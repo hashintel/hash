@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { productionMachines } from "../examples/production-with-machine-failure";
 import { sirModel } from "../examples/sir-model";
+import { metricTextOf } from "../expression/metric-source";
 import { compileHirArtifacts } from "../hir";
 import { toGpuMetricFrames, toGpuMetricSpecs } from "./gpu-metric-frames";
 import { decodeHistogramFrames } from "./runner/histogram-frames";
@@ -32,7 +33,7 @@ const modelMetricSpec = (
     kind: "expression",
     id: metric.id,
     label: metric.name,
-    code: metric.code,
+    code: metricTextOf(metric),
     artifact,
     ...overrides,
   };
@@ -108,14 +109,29 @@ describe("toGpuMetricSpecs", () => {
   });
 
   it("refuses an expression the shader cannot translate and names the construct", () => {
+    // A metric written in TypeScript that joins the tokens of two places.
+    const sdcpn: SDCPN = {
+      ...production,
+      metrics: [
+        {
+          id: "metric__fleet_damage",
+          name: "FleetDamage",
+          code: `const fleet = state.places.AvailableMachines.tokens.concat(
+  state.places.MachinesProducing.tokens,
+);
+if (fleet.length === 0) return 0;
+return fleet.reduce((sum, m) => sum + m.machine_damage_ratio, 0) / fleet.length;`,
+        },
+      ],
+    };
     const result = toGpuMetricSpecs(
-      [modelMetricSpec(production, "metric__average_machine_damage")],
-      { sdcpn: production },
+      [modelMetricSpec(sdcpn, "metric__fleet_damage")],
+      { sdcpn },
     );
 
     expect(result).toMatchObject({ ok: false });
     expect(result.ok ? "" : result.reason).toMatch(
-      /^Metric "Average machine damage" cannot be translated to WGSL: `\.concat` joins the tokens of two places, which the shader reads one place at a time\.$/,
+      /^Metric "FleetDamage" cannot be translated to WGSL: `\.concat` joins the tokens of two places, which the shader reads one place at a time\.$/,
     );
   });
 
@@ -128,7 +144,7 @@ describe("toGpuMetricSpecs", () => {
     expect(result).toStrictEqual({
       ok: false,
       reason:
-        'Metric "Infected Fraction" was compiled without its HIR tree, which the GPU shader is generated from; compile with includeHir.',
+        'Metric "InfectedFraction" was compiled without its HIR tree, which the GPU shader is generated from; compile with includeHir.',
     });
   });
 
@@ -153,7 +169,7 @@ describe("toGpuMetricSpecs", () => {
     expect(result).toStrictEqual({
       ok: false,
       reason:
-        'The GPU backend does not aggregate metrics over time yet; metric "Infected Fraction" uses a time aggregation.',
+        'The GPU backend does not aggregate metrics over time yet; metric "InfectedFraction" uses a time aggregation.',
     });
   });
 
@@ -197,7 +213,7 @@ describe("toGpuMetricFrames", () => {
     expect(frames).toStrictEqual([
       {
         metricId: "metric__infected_fraction",
-        label: "Infected Fraction",
+        label: "InfectedFraction",
         outputType: "distribution",
         frameNumber: 3,
         time: 1.5,

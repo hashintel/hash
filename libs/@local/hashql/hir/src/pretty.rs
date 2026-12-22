@@ -737,7 +737,7 @@ impl<'fmt, 'heap> FormatNode<'fmt, &GraphReadHead<'heap>> for NodeFormatter<'fmt
         match node {
             GraphReadHead::Entity { axis } => {
                 // Format as: entity(axis)
-                let keyword = self.fmt.keyword(sym::path::graph_head_entities);
+                let keyword = self.fmt.keyword(sym::path::graph::head::entities);
                 let axis = self.format_node(*axis);
                 keyword.append(self.fmt.parens(axis))
             }
@@ -750,7 +750,7 @@ impl<'fmt, 'heap> FormatNode<'fmt, &GraphReadBody<'heap>> for NodeFormatter<'fmt
         match node {
             GraphReadBody::Filter(closure) => {
                 // Format as: filter(closure)
-                let keyword = self.fmt.keyword(sym::path::graph_body_filter);
+                let keyword = self.fmt.keyword(sym::path::graph::body::filter);
 
                 format_call(
                     self,
@@ -770,7 +770,7 @@ impl<'fmt> FormatNode<'fmt, GraphReadTail> for NodeFormatter<'fmt, '_, '_> {
         match node {
             GraphReadTail::Collect => {
                 // Format as: collect
-                self.fmt.keyword(sym::path::graph_tail_collect)
+                self.fmt.keyword(sym::path::graph::tail::collect)
             }
         }
     }

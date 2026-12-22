@@ -1,13 +1,34 @@
 import { checkAggregationInput } from "./aggregation.js";
+import {
+  checkClassifyStep,
+  maxCategories,
+  maxCategoryNameLength,
+  minCategories,
+} from "./category.js";
+import { checkSendEmailStep } from "./email-address.js";
+import { checkEnrichPersonStep } from "./enrich-person.js";
 import { checkQueryInput } from "./entity-query.js";
 import {
   checkCreateEntityStep,
   checkUpdateEntityStep,
 } from "./entity-steps.js";
 import { checkConditionInput, filterableKinds } from "./filter-condition.js";
-import { maxDraftMessageEntities, maxEntitiesPerStep } from "./limits.js";
+import {
+  maxClassifyEntities,
+  maxDraftMessageEntities,
+  maxEntitiesPerStep,
+} from "./limits.js";
+import { checkUpdatePersonStep } from "./person-attributes.js";
+import {
+  checkFindPeopleStep,
+  defaultPeopleLimit,
+  maxPeopleLimit,
+  minPeopleLimit,
+} from "./person-filter.js";
+import { readEntityKinds } from "./read-entity.js";
 import { checkSortKeyInput } from "./sort-key.js";
 import { checkTakeCountInput } from "./take-count.js";
+import { checkTextTransformInput } from "./text-transform.js";
 import { allPayloadKinds } from "./types.js";
 
 import type { InferenceModelName } from "../ai-inference-types.js";
@@ -31,6 +52,7 @@ export type AiFlowActionDefinitionId =
   | "aggregate"
   | "analyzeEntityData"
   | "answerQuestion"
+  | "classify"
   | "createEntity"
   | "draftMessage"
   | "filterList"
@@ -50,8 +72,11 @@ export type AiFlowActionDefinitionId =
   | "persistEntities"
   | "persistEntity"
   | "queryEntities"
+  | "readEntity"
   | "researchEntities"
+  | "sendEmail"
   | "takeFirst"
+  | "transformText"
   | "updateEntity"
   | "webSearch"
   | "writeGoogleSheet";
@@ -60,10 +85,16 @@ export type AiFlowActionDefinitionId =
  * Activities that are registered to the 'integration' temporal task queue.
  */
 export type IntegrationFlowActionDefinitionId =
+  | "askAPerson"
+  | "enrichCompany"
+  | "enrichPerson"
+  | "findPeople"
   | "getHistoricalFlightArrivals"
   | "getLiveFlightPositions"
+  | "getPerson"
   | "getScheduledFlights"
-  | "persistIntegrationEntities";
+  | "persistIntegrationEntities"
+  | "updatePerson";
 
 /* How each action's activity is run (see `ActionActivitySettings`). */
 
@@ -114,12 +145,14 @@ const aiFlowActionDefinitionsAsConst = {
         description: "The user's visualization goal",
         required: true,
         array: false,
+        size: "medium",
       },
       {
         oneOfPayloadKinds: ["Text"],
         name: "refinementInstruction",
         required: false,
         array: false,
+        size: "medium",
       },
       {
         oneOfPayloadKinds: ["Text"],
@@ -132,6 +165,7 @@ const aiFlowActionDefinitionsAsConst = {
         name: "refinementScope",
         required: false,
         array: false,
+        size: "short",
       },
       {
         oneOfPayloadKinds: ["Text"],
@@ -139,6 +173,7 @@ const aiFlowActionDefinitionsAsConst = {
         description: "Optional target chart type",
         required: false,
         array: false,
+        size: "short",
       },
     ],
     outputs: [
@@ -184,6 +219,7 @@ const aiFlowActionDefinitionsAsConst = {
         name: "prompt",
         required: true,
         array: false,
+        size: "medium",
       },
       {
         oneOfPayloadKinds: ["Text"],
@@ -194,6 +230,7 @@ const aiFlowActionDefinitionsAsConst = {
           kind: "Text",
           value: "gpt-4-turbo" satisfies InferenceModelName,
         },
+        size: "short",
       },
     ],
     outputs: [
@@ -218,6 +255,7 @@ const aiFlowActionDefinitionsAsConst = {
         name: "query",
         required: true,
         array: false,
+        size: "short",
       },
       {
         oneOfPayloadKinds: ["Number"],
@@ -251,6 +289,7 @@ const aiFlowActionDefinitionsAsConst = {
         name: "url",
         required: true,
         array: false,
+        size: "short",
       },
     ],
     outputs: [
@@ -313,6 +352,7 @@ const aiFlowActionDefinitionsAsConst = {
         name: "content",
         required: true,
         array: false,
+        size: "long",
       },
       {
         oneOfPayloadKinds: ["VersionedUrl"],
@@ -329,12 +369,14 @@ const aiFlowActionDefinitionsAsConst = {
           value: "gpt-4-turbo" satisfies InferenceModelName,
         },
         array: false,
+        size: "short",
       },
       {
         oneOfPayloadKinds: ["Text"],
         name: "relevantEntitiesPrompt",
         required: false,
         array: false,
+        size: "medium",
       },
     ],
     outputs: [
@@ -464,18 +506,21 @@ const aiFlowActionDefinitionsAsConst = {
         name: "url",
         required: true,
         array: false,
+        size: "short",
       },
       {
         oneOfPayloadKinds: ["Text"],
         name: "description",
         required: false,
         array: false,
+        size: "medium",
       },
       {
         oneOfPayloadKinds: ["Text"],
         name: "displayName",
         required: false,
         array: false,
+        size: "short",
       },
     ],
     outputs: [
@@ -505,6 +550,7 @@ const aiFlowActionDefinitionsAsConst = {
         name: "prompt",
         required: true,
         array: false,
+        size: "medium",
       },
       {
         oneOfPayloadKinds: ["Text"],
@@ -553,6 +599,7 @@ const aiFlowActionDefinitionsAsConst = {
         name: "url",
         required: true,
         array: false,
+        size: "short",
       },
       {
         oneOfPayloadKinds: ["Text"],
@@ -563,6 +610,7 @@ const aiFlowActionDefinitionsAsConst = {
           kind: "Text",
           value: "claude-3-haiku" satisfies InferenceModelName,
         },
+        size: "short",
       },
       {
         oneOfPayloadKinds: ["Number"],
@@ -603,6 +651,7 @@ const aiFlowActionDefinitionsAsConst = {
         name: "question",
         required: true,
         array: false,
+        size: "medium",
       },
       {
         oneOfPayloadKinds: ["Text"],
@@ -671,6 +720,7 @@ const aiFlowActionDefinitionsAsConst = {
         description: "The type of chart to configure",
         required: true,
         array: false,
+        size: "short",
       },
       {
         oneOfPayloadKinds: ["Text"],
@@ -678,12 +728,14 @@ const aiFlowActionDefinitionsAsConst = {
         description: "The user's visualization goal",
         required: true,
         array: false,
+        size: "medium",
       },
       {
         oneOfPayloadKinds: ["Text"],
         name: "refinementInstruction",
         required: false,
         array: false,
+        size: "medium",
       },
       {
         oneOfPayloadKinds: ["Text"],
@@ -696,6 +748,7 @@ const aiFlowActionDefinitionsAsConst = {
         name: "refinementScope",
         required: false,
         array: false,
+        size: "short",
       },
     ],
     outputs: [
@@ -729,12 +782,14 @@ const aiFlowActionDefinitionsAsConst = {
         description: "The user's visualization goal in natural language",
         required: true,
         array: false,
+        size: "medium",
       },
       {
         oneOfPayloadKinds: ["Text"],
         name: "refinementInstruction",
         required: false,
         array: false,
+        size: "medium",
       },
       {
         oneOfPayloadKinds: ["Text"],
@@ -747,12 +802,14 @@ const aiFlowActionDefinitionsAsConst = {
         name: "existingChartType",
         required: false,
         array: false,
+        size: "short",
       },
       {
         oneOfPayloadKinds: ["Text"],
         name: "refinementScope",
         required: false,
         array: false,
+        size: "short",
       },
     ],
     outputs: [
@@ -792,12 +849,14 @@ const aiFlowActionDefinitionsAsConst = {
         name: "userGoal",
         required: true,
         array: false,
+        size: "medium",
       },
       {
         oneOfPayloadKinds: ["Text"],
         name: "refinementInstruction",
         required: true,
         array: false,
+        size: "medium",
       },
       {
         oneOfPayloadKinds: ["Text"],
@@ -816,6 +875,7 @@ const aiFlowActionDefinitionsAsConst = {
         name: "existingChartType",
         required: true,
         array: false,
+        size: "short",
       },
       {
         oneOfPayloadKinds: ["Text"],
@@ -1215,6 +1275,7 @@ const aiFlowActionDefinitionsAsConst = {
           "What the message should say, who it's for, and its tone, e.g. 'Thank the customer for their order and confirm the delivery date'.",
         required: true,
         array: false,
+        size: "medium",
       },
       {
         oneOfPayloadKinds: ["Text"],
@@ -1250,6 +1311,166 @@ const aiFlowActionDefinitionsAsConst = {
       },
     ],
   },
+  readEntity: {
+    actionDefinitionId: "readEntity",
+    activitySettings: defaultActivitySettings,
+    name: "Read Entity",
+    description:
+      "Read one property of an entity as a plain value, e.g. a person's email address to send an email to.",
+    kind: "action",
+    typeParameters: { T: readEntityKinds },
+    inputs: [
+      {
+        oneOfPayloadKinds: ["EntityId"],
+        name: "entityId",
+        description:
+          "The entity to read: the draft for an entity ID with a draft ID, otherwise the live entity.",
+        required: true,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["EntityProperty"],
+        name: "property",
+        description: "The property to read.",
+        required: true,
+        array: false,
+      },
+    ],
+    outputs: [
+      {
+        typeParameter: "T",
+        name: "value",
+        description: `The property's value, of the kind the step gives T: ${readEntityKinds.join(", ")}. Missing if the entity doesn't have the property.`,
+        array: false,
+        required: false,
+      },
+    ],
+  },
+  classify: {
+    actionDefinitionId: "classify",
+    activitySettings: defaultActivitySettings,
+    name: "Classify",
+    description:
+      "Sort text or entities into one of the categories given, with AI. It always picks one: add a category such as 'Other' to catch the rest.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "text",
+        description: "The text to classify. Give this or entities.",
+        required: false,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["EntityId"],
+        name: "entities",
+        description: `The entities to classify together, by their properties: the draft for an entity ID with a draft ID, otherwise the live entity. At most ${maxClassifyEntities}, each in the web the flow runs in. Any that is missing or can't be read fails the step. Give this or text.`,
+        required: false,
+        array: true,
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "entityProperties",
+        description:
+          "Required for entities: save up to 100 property type base URLs to send to OpenAI, separated by spaces. Use * alone to explicitly send all properties. Flow inputs and step outputs cannot supply this selection.",
+        constantOnly: true,
+        required: false,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["Category"],
+        name: "categories",
+        description: `The categories to pick from: ${minCategories} to ${maxCategories}, each with a name of at most ${maxCategoryNameLength} characters and optionally a description of what belongs in it. No two names can be the same, ignoring case and surrounding spaces.`,
+        required: true,
+        array: true,
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "instructions",
+        description:
+          "How to decide, e.g. 'Treat .edu addresses as organisations'.",
+        required: false,
+        array: false,
+        size: "medium",
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Text",
+        name: "category",
+        description:
+          "The name of the category picked, as given but without surrounding spaces, to compare in a later step.",
+        array: false,
+        required: true,
+      },
+      {
+        payloadKind: "Number",
+        name: "confidence",
+        description:
+          "How sure the model is of the category: how much more likely it is than the next most likely one, from 0 (no more likely) to 1 (certain).",
+        array: false,
+        required: true,
+      },
+    ],
+    check: checkClassifyStep,
+  },
+  sendEmail: {
+    actionDefinitionId: "sendEmail",
+    activitySettings: {
+      ...defaultActivitySettings,
+      heartbeatTimeoutSeconds: 10,
+      handlesCancellation: true,
+    },
+    name: "Send Email",
+    description:
+      "Send one plain-text email to one address. A retry never sends an email that may already have been sent: the step fails instead. Resetting the run to before the step runs it, and sends its email, again.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "to",
+        description: "The recipient's email address: one address.",
+        required: true,
+        array: false,
+        size: "short",
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "subject",
+        description: "The email's subject line, on one line.",
+        required: true,
+        array: false,
+        size: "short",
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "body",
+        description:
+          "The email's body, in plain text with line breaks: HTML and Markdown are sent as written, not formatted.",
+        required: true,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "replyTo",
+        description:
+          "The address replies go to. If omitted, replies go to the configured sender.",
+        required: false,
+        array: false,
+        size: "short",
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Text",
+        name: "messageId",
+        description: "The ID the email provider gave the email.",
+        array: false,
+        required: true,
+      },
+    ],
+    check: checkSendEmailStep,
+  },
   takeFirst: {
     actionDefinitionId: "takeFirst",
     activitySettings: defaultActivitySettings,
@@ -1282,12 +1503,452 @@ const aiFlowActionDefinitionsAsConst = {
     ],
     check: checkTakeCountInput,
   },
+  transformText: {
+    actionDefinitionId: "transformText",
+    activitySettings: defaultActivitySettings,
+    name: "Transform Text",
+    description:
+      "Get the domain of an email address, keep the first or last part of a text around a separator, trim its surrounding whitespace, or change its case.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "text",
+        required: true,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["TextTransform"],
+        name: "transform",
+        required: true,
+        array: false,
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Text",
+        name: "result",
+        description:
+          "The transformed text. Missing if it would be empty, or if the text to get a domain from isn't one email address.",
+        array: false,
+        required: false,
+      },
+    ],
+    check: checkTextTransformInput,
+  },
 } as const satisfies Record<
   AiFlowActionDefinitionId,
   DeepReadOnly<ActionDefinition<AiFlowActionDefinitionId>>
 >;
 
 const integrationFlowActionDefinitionsAsConst = {
+  askAPerson: {
+    actionDefinitionId: "askAPerson",
+    activitySettings: defaultActivitySettings,
+    name: "Ask a Person",
+    description:
+      "Ask people to approve or reject, and wait for the first of them to answer. The step fails if no one answers within 7 days.",
+    kind: "action",
+    awaitsDecision: { expiresAfterSeconds: 7 * 24 * 60 * 60 },
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "question",
+        description: "What to ask, e.g. 'Send this email?'",
+        required: true,
+        array: false,
+        size: "medium",
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "context",
+        description:
+          "What the people asked need to know to answer, shown below the question, e.g. the email's text.",
+        required: false,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["EntityId"],
+        name: "entities",
+        description: "Entities to show the people asked, to look at first.",
+        required: false,
+        array: true,
+      },
+      {
+        oneOfPayloadKinds: ["EntityId"],
+        name: "assignees",
+        description:
+          "The users to ask, any one of whom can answer. If none are given, it asks the user the flow runs as.",
+        required: false,
+        array: true,
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Text",
+        name: "approved",
+        description: "The answer's label, if they approved.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "rejected",
+        description: "The answer's label, if they rejected.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "comment",
+        description: "The comment given with the answer, if any.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "EntityId",
+        name: "reviewer",
+        description: "The user who answered.",
+        array: false,
+        required: true,
+      },
+    ],
+  },
+  enrichCompany: {
+    actionDefinitionId: "enrichCompany",
+    activitySettings: slowlyHeartbeatingActivitySettings,
+    name: "Enrich Company",
+    description:
+      "Look a company up by its domain or LinkedIn URL and return what is known about it. Each lookup that finds the company is paid for.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "company",
+        description:
+          "The company's domain, e.g. 'hash.ai', or its LinkedIn URL, which matches more accurately.",
+        required: true,
+        array: false,
+        size: "short",
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Boolean",
+        name: "found",
+        description:
+          "Whether the company was found. If not, the step still succeeds and no other output is set.",
+        array: false,
+        required: true,
+      },
+      {
+        payloadKind: "Text",
+        name: "name",
+        description: "The company's name.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "description",
+        description: "What the company does.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "industry",
+        description: "The company's industry.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "website",
+        description: "The company's website URL.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "domain",
+        description: "The company's domain, e.g. 'hash.ai'.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Number",
+        name: "employeeCount",
+        description: "How many people the company employs.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "size",
+        description: "The company's size as a range, e.g. '11-50 employees'.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "country",
+        description:
+          "The country the company is based in, as a two-letter code, e.g. 'GB'.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Number",
+        name: "founded",
+        description: "The year the company was founded.",
+        array: false,
+        required: false,
+      },
+    ],
+  },
+  enrichPerson: {
+    actionDefinitionId: "enrichPerson",
+    activitySettings: slowlyHeartbeatingActivitySettings,
+    name: "Enrich Person",
+    description:
+      "Look a person up by their email, their LinkedIn URL, or both, and return what is known about them and their current role. Each lookup that finds the person is paid for.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "email",
+        description:
+          "The person's email address. Give this, the LinkedIn URL, or both. A LinkedIn URL finds people more reliably: personal and small-company addresses often match nobody.",
+        required: false,
+        array: false,
+        size: "short",
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "linkedInUrl",
+        description:
+          "The person's LinkedIn profile URL. Give this, the email, or both.",
+        required: false,
+        array: false,
+        size: "short",
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Boolean",
+        name: "found",
+        description:
+          "Whether the person was found. If not, the step still succeeds and no other output is set.",
+        array: false,
+        required: true,
+      },
+      {
+        payloadKind: "Text",
+        name: "name",
+        description: "The person's full name.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "title",
+        description:
+          "The person's job title in their current role. Not set if no role is known to be current.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "headline",
+        description:
+          "The tagline on the person's profile, which may describe an earlier role or none.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "linkedInUrl",
+        description: "The person's LinkedIn profile URL.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "companyName",
+        description:
+          "The name of the company of the person's current role. Not set if no role is known to be current.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "companyDomain",
+        description:
+          "The domain of the company of the person's current role, e.g. 'hash.ai'. Not set if no role is known to be current.",
+        array: false,
+        required: false,
+      },
+    ],
+    check: checkEnrichPersonStep,
+  },
+  findPeople: {
+    actionDefinitionId: "findPeople",
+    activitySettings: defaultActivitySettings,
+    name: "Find People",
+    description:
+      "Search the Customer.io workspace of the user the flow runs as for the people who match all or any of the conditions given, and return their Customer.io IDs.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["PersonFilter"],
+        name: "filter",
+        description:
+          "The conditions, in one group a person matches all or any of: on an attribute, which equals or doesn't equal a text, or exists or doesn't, or on being in a saved segment or not. Use a segment for event or page visit rules.",
+        constantOnly: true,
+        required: true,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["Number"],
+        name: "limit",
+        description: `How many people to return at most: a whole number from ${minPeopleLimit} to ${maxPeopleLimit.toLocaleString("en")}.`,
+        required: true,
+        array: false,
+        default: { kind: "Number", value: defaultPeopleLimit },
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Text",
+        name: "people",
+        description:
+          "The Customer.io ID (cio_id) of each matching person, up to the limit. Empty if no one matches.",
+        array: true,
+        required: true,
+      },
+      {
+        payloadKind: "Boolean",
+        name: "hasMore",
+        description: "Whether more people match than were returned.",
+        array: false,
+        required: true,
+      },
+    ],
+    check: checkFindPeopleStep,
+  },
+  getPerson: {
+    actionDefinitionId: "getPerson",
+    activitySettings: defaultActivitySettings,
+    name: "Get Person",
+    description:
+      "Read a person from the Customer.io workspace of the user the flow runs as, by their Customer.io ID. A person who doesn't exist succeeds with found false.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "person",
+        description:
+          "The person's Customer.io ID (cio_id), e.g. from Find people.",
+        required: true,
+        array: false,
+        size: "short",
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "attributes",
+        description:
+          "The names of the attributes to return, e.g. 'title' or 'demo_offered_at'.",
+        constantOnly: true,
+        required: false,
+        array: true,
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Boolean",
+        name: "found",
+        description:
+          "Whether the person exists. If not, the step still succeeds and no other output is set.",
+        array: false,
+        required: true,
+      },
+      {
+        payloadKind: "Text",
+        name: "email",
+        description: "The person's email address, if they have one.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Boolean",
+        name: "unsubscribed",
+        description: "Whether the person unsubscribed, if Customer.io says.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "attributes",
+        description:
+          "Each attribute asked for that the person has, as 'name: value', one per line. Empty if they have none of them.",
+        array: false,
+        required: false,
+      },
+    ],
+  },
+  updatePerson: {
+    actionDefinitionId: "updatePerson",
+    activitySettings: {
+      ...defaultActivitySettings,
+      heartbeatTimeoutSeconds: 10,
+      handlesCancellation: true,
+    },
+    name: "Update Person",
+    description:
+      "Save attributes to an existing person in the Customer.io workspace of the user the flow runs as, by their Customer.io ID, leaving their other attributes as they are. Never creates a person.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "person",
+        description:
+          "The person's Customer.io ID (cio_id), e.g. from Find people.",
+        required: true,
+        array: false,
+        size: "short",
+      },
+      {
+        oneOfPayloadKinds: ["PersonAttributes"],
+        name: "attributes",
+        description:
+          "The attributes to save, by name, each a text, number or boolean. One that's missing, or is empty text, is left out and the others are still saved, as empty text would delete the attribute. Identity, subscription and reserved attributes can't be saved: id, email, created_at, unsubscribed, and names starting with cio_ or _.",
+        required: false,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "stamp",
+        description:
+          "An attribute to set to the time of the update, in Unix seconds, e.g. 'enriched_at' after a lookup found the person or 'processed_at' after it found no match. Set even if no other attribute is saved.",
+        constantOnly: true,
+        required: false,
+        array: false,
+        size: "short",
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Text",
+        name: "person",
+        description:
+          "The Customer.io ID given. Customer.io accepts an update without saying whether the person exists, and never creates one, so an update to a person who doesn't exist saves nothing.",
+        array: false,
+        required: true,
+      },
+    ],
+    check: checkUpdatePersonStep,
+  },
   getHistoricalFlightArrivals: {
     actionDefinitionId: "getHistoricalFlightArrivals",
     activitySettings: slowlyHeartbeatingActivitySettings,
@@ -1303,6 +1964,7 @@ const integrationFlowActionDefinitionsAsConst = {
           "The ICAO code of the airport (e.g. 'EGLL' for London Heathrow)",
         required: true,
         array: false,
+        size: "short",
       },
       {
         oneOfPayloadKinds: ["Date"],
@@ -1373,6 +2035,7 @@ const integrationFlowActionDefinitionsAsConst = {
           "The ICAO code of the airport (e.g. 'EGLL' for London Heathrow)",
         required: true,
         array: false,
+        size: "short",
       },
       {
         oneOfPayloadKinds: ["Date"],
@@ -1465,7 +2128,10 @@ export type TypedActionDefinitions = typeof typedActionDefinitions;
  * defined in a test.
  */
 export type ActionDefinitionTypes = DeepReadOnly<
-  Pick<ActionDefinition<FlowActionDefinitionId>, "inputs" | "outputs">
+  Pick<
+    ActionDefinition<FlowActionDefinitionId>,
+    "typeParameters" | "inputs" | "outputs"
+  >
 >;
 
 type InputDefinitionOf<Definition extends ActionDefinitionTypes> =
@@ -1557,23 +2223,22 @@ type InputValueOf<Definition extends ActionDefinitionTypes, Kinds, InputName> =
         array: infer IsArray extends boolean;
         required: infer IsRequired extends boolean;
       }
-      ?
-          | (Input extends { kindFrom: infer SourceName }
-              ? PayloadWithKind<GivenKind<Kinds, SourceName>, IsArray>
-              : InputName extends KindSourceNameOf<Definition>
-                ? PayloadWithKind<GivenKind<Kinds, InputName>, IsArray>
-                : IsUnion<
-                      AcceptedKinds<InputDefinitionOf<Definition>, Input>
-                    > extends true
-                  ? PayloadOfEachKind<
-                      AcceptedKinds<InputDefinitionOf<Definition>, Input>,
-                      IsArray
-                    >
-                  : PayloadValue<
-                      AcceptedKinds<InputDefinitionOf<Definition>, Input>,
-                      IsArray
-                    >)
-          | (IsRequired extends true ? never : undefined)
+      ? | (Input extends { kindFrom: infer SourceName }
+            ? PayloadWithKind<GivenKind<Kinds, SourceName>, IsArray>
+            : InputName extends KindSourceNameOf<Definition>
+              ? PayloadWithKind<GivenKind<Kinds, InputName>, IsArray>
+              : IsUnion<
+                    AcceptedKinds<InputDefinitionOf<Definition>, Input>
+                  > extends true
+                ? PayloadOfEachKind<
+                    AcceptedKinds<InputDefinitionOf<Definition>, Input>,
+                    IsArray
+                  >
+                : PayloadValue<
+                    AcceptedKinds<InputDefinitionOf<Definition>, Input>,
+                    IsArray
+                  >)
+        | (IsRequired extends true ? never : undefined)
       : never
     : never;
 
@@ -1744,9 +2409,11 @@ export const getSimplifiedFlowActionInputs = <
  *
  * An output with a derived kind is typed as a payload of the kind its kind source was given, out of `Kinds` (see
  * `InputKindsOf`). Where `Kinds` holds every kind each kind source accepts, as it does outside the action, the engine
- * checks the kind when the action returns.
+ * checks the kind when the action returns. An output whose kind is a type parameter (see `TypeParameterKind`) is typed
+ * as a payload of any kind the parameter allows, out of `TypeParameters`, and the engine checks it has the kind the step
+ * gives the parameter.
  */
-type ActionStepOutput<Output, Kinds> = Output extends {
+type ActionStepOutput<Output, Kinds, TypeParameters> = Output extends {
   name: infer OutputName extends string;
   array: infer IsArray extends boolean;
 }
@@ -1760,7 +2427,20 @@ type ActionStepOutput<Output, Kinds> = Output extends {
           outputName: OutputName;
           payload: PayloadWithKind<GivenKind<Kinds, KindSourceName>, IsArray>;
         }
-      : never
+      : Output extends { typeParameter: infer Parameter extends string }
+        ? {
+            outputName: OutputName;
+            payload: PayloadOfEachKind<
+              TypeParameters extends {
+                readonly [Name in Parameter]: readonly (infer Kind extends
+                  PayloadKind)[];
+              }
+                ? Kind
+                : never,
+              IsArray
+            >;
+          }
+        : never
   : never;
 
 /**
@@ -1769,7 +2449,11 @@ type ActionStepOutput<Output, Kinds> = Output extends {
 export type StepOutputOf<
   Definition extends ActionDefinitionTypes,
   Kinds = InputKindsOf<Definition>,
-> = ActionStepOutput<OutputDefinitionOf<Definition>, Kinds>;
+> = ActionStepOutput<
+  OutputDefinitionOf<Definition>,
+  Kinds,
+  Definition["typeParameters"]
+>;
 
 /**
  * Get the union of all typed StepOutput types for a given flow action.

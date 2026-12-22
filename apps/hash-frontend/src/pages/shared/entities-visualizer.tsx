@@ -40,7 +40,6 @@ import {
 } from "./filter-bar";
 import { QueryCount } from "./query-count";
 import { useSlideStack } from "./slide-stack";
-import { sortMenuTriggerChrome } from "./sort-menu-chrome";
 import { TableHeaderToggle } from "./table-header-toggle";
 import { TOP_CONTEXT_BAR_HEIGHT } from "./top-context-bar";
 import { visualizerViewIcons, visualizerViewLabels } from "./visualizer-views";
@@ -156,11 +155,31 @@ export const EntitiesVisualizer: FunctionComponent<{
    */
   entityTypeId?: VersionedUrl;
   /**
+   * Limit the entities displayed to only those matching any of these exact
+   * type versions. Takes precedence over `entityTypeId`.
+   */
+  entityTypeIds?: [VersionedUrl, ...VersionedUrl[]];
+  /**
+   * Whether every entity displayed is a page (a block page or a dashboard), so
+   * that clicking a row opens the page itself rather than its entity.
+   */
+  isViewingPages?: boolean;
+  /**
    * Hide specific columns from the table
    */
   hideColumns?: (keyof EntitiesTableRow)[];
-}> = ({ entityTypeBaseUrl, entityTypeId, hideColumns }) => {
+}> = ({
+  entityTypeBaseUrl,
+  entityTypeId,
+  entityTypeIds: providedEntityTypeIds,
+  isViewingPages = false,
+  hideColumns,
+}) => {
   const theme = useTheme();
+  const requestedEntityTypeIds = useMemo(
+    () => providedEntityTypeIds ?? (entityTypeId ? [entityTypeId] : undefined),
+    [providedEntityTypeIds, entityTypeId],
+  );
 
   const { isSpecialEntityTypeLookup } = useEntityTypesContextRequired();
 
@@ -283,7 +302,7 @@ export const EntitiesVisualizer: FunctionComponent<{
     [sort],
   );
 
-  const isTypePinned = !!entityTypeBaseUrl || !!entityTypeId;
+  const isTypePinned = !!entityTypeBaseUrl || !!requestedEntityTypeIds?.length;
 
   const usesTableEndpoint = view === "Table";
 
@@ -354,7 +373,7 @@ export const EntitiesVisualizer: FunctionComponent<{
     filterState,
     internalWebs,
     entityTypeBaseUrl,
-    entityTypeIds: entityTypeId ? [entityTypeId] : undefined,
+    entityTypeIds: requestedEntityTypeIds,
     summarySource,
   });
 
@@ -389,7 +408,7 @@ export const EntitiesVisualizer: FunctionComponent<{
     conversions,
     cursor: subgraphCursor,
     entityTypeBaseUrl,
-    entityTypeIds: entityTypeId ? [entityTypeId] : undefined,
+    entityTypeIds: requestedEntityTypeIds,
     filterState,
     internalWebs,
     limit: 500,
@@ -577,14 +596,14 @@ export const EntitiesVisualizer: FunctionComponent<{
         },
         internalWebIds: internalWebs.map(({ webId }) => webId),
         pinnedEntityTypeBaseUrl: entityTypeBaseUrl,
-        pinnedEntityTypeIds: entityTypeId ? [entityTypeId] : undefined,
+        pinnedEntityTypeIds: requestedEntityTypeIds,
       }),
     );
   }, [
     filterState,
     internalWebs,
     entityTypeBaseUrl,
-    entityTypeId,
+    requestedEntityTypeIds,
     linkEntityTypeIds,
     linkOnlyPropertyBaseUrls,
   ]);
@@ -709,6 +728,7 @@ export const EntitiesVisualizer: FunctionComponent<{
   }, [isDisplayingFilesOnly, setView]);
 
   const isViewingOnlyPages =
+    isViewingPages ||
     entityTypeBaseUrl === systemEntityTypes.page.entityTypeBaseUrl ||
     entityTypeId === systemEntityTypes.page.entityTypeId;
 
@@ -961,8 +981,6 @@ export const EntitiesVisualizer: FunctionComponent<{
           view === "Table" ? (
             <DsComponentsScope>
               <SortMenu<SortableEntitiesTableColumnKey>
-                size="xs"
-                className={sortMenuTriggerChrome}
                 position="bottom-end"
                 items={entitySorters}
                 value={{

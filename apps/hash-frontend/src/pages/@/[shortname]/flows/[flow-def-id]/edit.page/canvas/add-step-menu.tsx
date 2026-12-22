@@ -4,72 +4,66 @@ import { useEffect, useRef, useState } from "react";
 import { Menu, SelectableListSearch } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import { ActionIo, ActionIoTooltip } from "../shared/action-io";
+import { ActionIo } from "../shared/action-io";
 import { useRecentActions } from "../shared/recent-actions";
 import {
-  addableActionGroups,
+  findAddableAction,
+  forEachAddId,
+  getListedActionGroups,
+  isAddableAction,
   recommendedActions,
-  searchAddableActions,
+  searchListedActions,
   stepNoun,
+  upcomingNote,
 } from "../shared/step-display";
 
-import type { AddableAction } from "../shared/step-display";
+import type { AddableAction, ListedAction } from "../shared/step-display";
 import type { ItemOrGroup, MenuItem, Position } from "@hashintel/ds-components";
 import type { ReactElement } from "react";
 
-type OnPick = (actionDefinitionId: string) => void;
-type OnHighlight = (action: AddableAction | null) => void;
+/** Called with what was picked: an action definition id, or `forEachAddId`. */
+type OnPick = (addId: string) => void;
 
-/* As wide as the description, so the tooltip opens beside the row rather than over it. */
-const actionNameTrigger = css({ flex: "1" });
-/* The menu's text style, as the tooltip's trigger sets a line height of 0, which collapses the name onto its description. */
-const actionName = css({ textStyle: "sm" });
-const highlightedActionIo = css({
+// Reserve three lines plus ActionIo's row gap so a bottom-anchored menu can't move another row under the pointer.
+const footerArea = css({
+  boxSizing: "content-box",
+  height: "[calc(3lh + {spacing.0.5})]",
+  overflow: "hidden",
   pt: "1.5",
   borderTop: "1px solid {colors.neutral.s35}",
-  textStyle: "xs",
+  textStyle: "sm",
   color: "fg.muted",
 });
+const highlightedActionIo = css({
+  "& dd": { lineClamp: "1" },
+  "& dd:last-of-type": { lineClamp: "2" },
+});
+// Match the step panel width across categories. Menu still caps it at the viewport.
+const categoryMenu = css({ width: "[384px]" });
 
-/**
- * An action's name in its row, reporting the action while the row is highlighted. The DS `Menu` only reports the
- * highlighted item with key events, before the key moves it, and only for its top-level list, so this asks the Ark
- * menu rendering the row, which is the group's own menu for a row in a submenu.
- */
-const ActionItemName = ({
-  itemId,
-  action,
-  onHighlight,
-}: {
-  itemId: string;
-  action: AddableAction;
-  onHighlight: OnHighlight;
-}) => {
-  const highlighted = useMenuContext().highlightedValue === itemId;
-
-  useEffect(() => {
-    if (!highlighted) {
-      return;
-    }
-    onHighlight(action);
-
-    return () => onHighlight(null);
-  }, [highlighted, action, onHighlight]);
+/** Each footer reads its own menu's highlight. Only shortlist ids have a group prefix. */
+const ActionFooter = () => {
+  const { highlightedValue } = useMenuContext();
+  const action = findAddableAction(highlightedValue?.split(":").at(-1) ?? "");
 
   return (
-    <ActionIoTooltip
-      actionDefinitionId={action.actionDefinitionId}
-      className={actionNameTrigger}
-    >
-      <span className={actionName}>{action.label}</span>
-    </ActionIoTooltip>
+    <div className={footerArea}>
+      {action ? (
+        <ActionIo
+          actionDefinitionId={action.actionDefinitionId}
+          className={highlightedActionIo}
+        />
+      ) : (
+        `Highlight a ${stepNoun.singular} to see its inputs and outputs.`
+      )}
+    </div>
   );
 };
 
 /** `group` keeps ids apart when an action is listed twice in one menu. */
 const getActionItem = (
   action: AddableAction,
-  { onPick, onHighlight }: { onPick: OnPick; onHighlight: OnHighlight },
+  onPick: OnPick,
   group?: string,
 ): MenuItem => {
   const id = group
@@ -78,32 +72,72 @@ const getActionItem = (
 
   return {
     id,
-    text: (
-      <ActionItemName itemId={id} action={action} onHighlight={onHighlight} />
-    ),
+    text: action.label,
     description: action.description,
     icon: action.icon,
+    suffix: action.provider,
     onClick: () => onPick(action.actionDefinitionId),
   };
+};
+
+/**
+ * Shown while its item, which the menu marks `data-disabled`, is hovered. In the item's color, as a suffix's lighter
+ * one can't be read at a disabled item's opacity.
+ */
+const upcomingNoteLabel = css({
+  color: "fg.heading",
+  opacity: "0",
+  "[data-disabled]:hover &": { opacity: "1" },
+});
+
+/** An upcoming action is listed disabled, and says so while hovered. */
+const getListedActionItem = (
+  action: ListedAction,
+  onPick: OnPick,
+): MenuItem => {
+  if (isAddableAction(action)) {
+    return getActionItem(action, onPick);
+  }
+
+  const shared = {
+    text: action.label,
+    description: action.description,
+    icon: action.icon,
+  };
+
+  return "forEach" in action
+    ? {
+        ...shared,
+        id: forEachAddId,
+        onClick: () => onPick(forEachAddId),
+      }
+    : {
+        ...shared,
+        id: action.upcomingId,
+        suffix: <span className={upcomingNoteLabel}>{upcomingNote}</span>,
+        disabled: true,
+        onClick: () => {},
+      };
 };
 
 const getMenuItems = ({
   query,
   emptyFlow,
+  insideForEach,
   recentActions,
-  ...handlers
+  onPick,
 }: {
   query: string;
   emptyFlow: boolean;
+  insideForEach: boolean;
   recentActions: AddableAction[];
   onPick: OnPick;
-  onHighlight: OnHighlight;
 }): ItemOrGroup<MenuItem>[] => {
   if (query.trim() !== "") {
-    const matches = searchAddableActions(query);
+    const matches = searchListedActions(query, { insideForEach });
 
     return matches.length > 0
-      ? matches.map((action) => getActionItem(action, handlers))
+      ? matches.map((action) => getListedActionItem(action, onPick))
       : [
           {
             id: "no-matches",
@@ -129,21 +163,24 @@ const getMenuItems = ({
       .map(({ id, label, actions }) => ({
         id,
         label,
-        items: actions.map((action) => getActionItem(action, handlers, id)),
+        items: actions.map((action) => getActionItem(action, onPick, id)),
       })),
     {
       id: "browse-all",
       label: "Browse all",
-      items: addableActionGroups.map(
+      items: getListedActionGroups({ insideForEach }).map(
         ({ groupId, label, icon, actions }): MenuItem => ({
           id: groupId,
           text: label,
           icon,
+          subMenu: { className: categoryMenu, footer: <ActionFooter /> },
           subItems: [
             {
               id: groupId,
               label,
-              items: actions.map((action) => getActionItem(action, handlers)),
+              items: actions.map((action) =>
+                getListedActionItem(action, onPick),
+              ),
             },
           ],
         }),
@@ -157,6 +194,7 @@ export const AddStepMenu = ({
   trigger,
   position,
   emptyFlow,
+  insideForEach = false,
   onPick,
   onOpen,
 }: {
@@ -164,13 +202,12 @@ export const AddStepMenu = ({
   position?: Position;
   /** Whether the flow has no steps yet, when the menu recommends some to start with. */
   emptyFlow: boolean;
+  /** Whether the step will go inside a for-each step, where For each isn't offered. */
+  insideForEach?: boolean;
   onPick: OnPick;
   onOpen?: (open: boolean) => void;
 }) => {
   const [query, setQuery] = useState("");
-  /* Its inputs and outputs show in the footer, which the keyboard can reach, unlike the row's tooltip. */
-  const [highlightedAction, setHighlightedAction] =
-    useState<AddableAction | null>(null);
   const { recentActions, recordAddedAction } = useRecentActions();
 
   return (
@@ -180,12 +217,15 @@ export const AddStepMenu = ({
       items={getMenuItems({
         query,
         emptyFlow,
+        insideForEach,
         recentActions,
-        onPick: (actionDefinitionId) => {
-          recordAddedAction(actionDefinitionId);
-          onPick(actionDefinitionId);
+        onPick: (addId) => {
+          /* Recent lists actions only. */
+          if (addId !== forEachAddId) {
+            recordAddedAction(addId);
+          }
+          onPick(addId);
         },
-        onHighlight: setHighlightedAction,
       })}
       header={
         <SelectableListSearch
@@ -195,14 +235,7 @@ export const AddStepMenu = ({
           aria-label={`Search ${stepNoun.plural}`}
         />
       }
-      footer={
-        highlightedAction && (
-          <ActionIo
-            actionDefinitionId={highlightedAction.actionDefinitionId}
-            className={highlightedActionIo}
-          />
-        )
-      }
+      footer={<ActionFooter />}
       onOpen={(open) => {
         if (!open) {
           setQuery("");
@@ -214,18 +247,20 @@ export const AddStepMenu = ({
 };
 
 /**
- * The add menu at a point, open while mounted. The DS `Menu` only opens from its own trigger, so this clicks an
- * invisible trigger laid over `anchor`.
+ * The add menu beside `anchor`, the ghost card where the step will land, open while mounted. The DS `Menu` only opens
+ * from its own trigger, so this clicks an invisible trigger laid over `anchor`.
  */
 export const AddStepMenuAt = ({
   anchor,
   emptyFlow,
+  insideForEach,
   onPick,
   onClose,
 }: {
   /** In window coordinates. */
   anchor: DOMRect;
   emptyFlow: boolean;
+  insideForEach: boolean;
   onPick: OnPick;
   onClose: () => void;
 }) => {
@@ -240,7 +275,9 @@ export const AddStepMenuAt = ({
 
   return (
     <AddStepMenu
+      position="right-start"
       emptyFlow={emptyFlow}
+      insideForEach={insideForEach}
       onPick={onPick}
       onOpen={(open) => {
         if (!open) {

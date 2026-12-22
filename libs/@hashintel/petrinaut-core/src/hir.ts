@@ -19,6 +19,7 @@ export {
   type HirDependencies,
   type HirTokenRead,
 } from "./hir/analyze";
+export { classifyNet } from "./hir/classify-net";
 export {
   compileHirArtifacts,
   type CompileHirArtifactsOptions,
@@ -36,6 +37,8 @@ export {
   type HirCompiledBufferKernel,
   type HirCompiledBufferLambda,
   type HirCompiledMetric,
+  type HirConstraintArtifact,
+  type HirConstraintAtomArtifact,
   type HirDynamicsArtifact,
   type HirKernelArtifact,
   type HirKernelSink,
@@ -87,7 +90,7 @@ export {
   type ConstraintSource,
   type LowerConstraintContext,
   type LowerConstraintResult,
-} from "./constraint/lower";
+} from "./constraints/lower";
 export {
   hirExprSchema,
   hirFunctionSchema,

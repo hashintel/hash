@@ -3,6 +3,7 @@ import {
   getKindSources,
 } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { createStepShapeResolver } from "@local/hash-isomorphic-utils/flows/step-shapes";
+import { getTypeArgument } from "@local/hash-isomorphic-utils/flows/types";
 
 import { generateActionSubnetName } from "../../flow-net-keys.js";
 
@@ -116,12 +117,15 @@ export const indexFlowSteps = (flowDefinition: FlowDefinition) => {
   };
 
   /**
-   * The kinds a step's subnet is typed by, for an action with derived kinds: the kind connected to
-   * each input a `kindFrom` names. Empty for any other action.
+   * The kinds a step's subnet is typed by, for an action with derived kinds or type parameters: the kind
+   * connected to each input a `kindFrom` names, and the kind the step gives each type parameter. Empty for
+   * any other action.
    */
-  const getResolvedKinds = (step: ActionStepDefinition) =>
-    Object.fromEntries(
-      [...getKindSources(getActionDefinition(step)).keys()].map((inputName) => {
+  const getResolvedKinds = (step: ActionStepDefinition) => {
+    const actionDefinition = getActionDefinition(step);
+
+    return Object.fromEntries<PayloadKind>([
+      ...[...getKindSources(actionDefinition).keys()].map((inputName) => {
         const kind = shapes.getInputKind(step.stepId, inputName);
 
         if (!kind) {
@@ -130,25 +134,67 @@ export const indexFlowSteps = (flowDefinition: FlowDefinition) => {
           );
         }
 
-        return [inputName, kind];
+        return [inputName, kind] as const;
       }),
-    );
+      ...Object.keys(actionDefinition.typeParameters ?? {}).map(
+        (typeParameter) => {
+          const kind = getTypeArgument(
+            actionDefinition.typeParameters,
+            step.typeArguments,
+            typeParameter,
+          );
+
+          if (!kind) {
+            throw new Error(
+              `Step "${step.stepId}" doesn't give type parameter "${typeParameter}" a kind it allows`,
+            );
+          }
+
+          return [typeParameter, kind] as const;
+        },
+      ),
+    ]);
+  };
 
   const getSubnetName = (step: ActionStepDefinition) =>
     generateActionSubnetName(step.actionDefinitionId, getResolvedKinds(step));
+
+  /** The shape of the value connected to an action step's input, before any wrapping. */
+  const getInputShape = (
+    step: ActionStepDefinition,
+    inputName: string,
+  ): ValueShape => {
+    const source = step.inputs[inputName];
+    const shape =
+      source && shapes.getSourceShape(source, getStep(step.stepId).scope);
+
+    if (!shape) {
+      throw new Error(
+        `Input "${inputName}" of step "${step.stepId}" has no value`,
+      );
+    }
+
+    return { payloadKind: shape.payloadKind, array: shape.array };
+  };
 
   return {
     /** Every step, including those nested in for-each steps, in the order they appear in the definition. */
     entries: [...stepsById.values()],
     getStep,
     getForEachArrayShape,
+    getInputShape,
     getOutputShape,
     getResolvedKinds,
     getSubnetName,
   };
 };
 
-/** The ids of the steps a step runs after, each once. */
-export const getRunAfterStepIds = (step: StepDefinition) => [
-  ...new Set((step.runAfter ?? []).map(({ stepId }) => stepId)),
+/** The distinct `runAfter` entries of a step: a plain line and a path from the same step are both kept. */
+export const getRunAfterEntries = (step: StepDefinition) => [
+  ...new Map(
+    (step.runAfter ?? []).map((entry) => [
+      JSON.stringify([entry.stepId, entry.outputName]),
+      entry,
+    ]),
+  ).values(),
 ];

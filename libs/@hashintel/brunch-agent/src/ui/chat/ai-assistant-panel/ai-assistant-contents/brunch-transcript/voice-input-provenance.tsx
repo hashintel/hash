@@ -9,7 +9,7 @@ export const VoiceInputProvenance = ({ brief }: { brief: VoiceBrief }) => (
     className={css({
       alignSelf: "stretch",
       maxWidth: "full",
-      fontSize: "xs",
+      textStyle: "xs",
       color: "neutral.s80",
       "&[open] > summary [data-chevron]": { transform: "[rotate(90deg)]" },
     })}
@@ -62,7 +62,7 @@ export const VoiceInputProvenance = ({ brief }: { brief: VoiceBrief }) => (
         textAlign: "right",
       })}
     >
-      <p className={css({ margin: "[4px 0 6px]", fontSize: "[11px]" })}>
+      <p className={css({ margin: "[4px 0 6px]", fontSize: "xxs" })}>
         {brief.preparationFailed
           ? brief.state === "streaming"
             ? "Preparation failed; sending your original words"
@@ -79,13 +79,13 @@ export const VoiceInputProvenance = ({ brief }: { brief: VoiceBrief }) => (
           gap: "1.5",
           margin: "[0 5px 4px 0]",
           paddingRight: "3",
-          fontSize: "[13px]",
+          fontSize: "sm",
           lineHeight: "[1.45]",
           borderRight: "[2px solid {colors.neutral.a30}]",
           "& > div": { display: "flex", flexDirection: "column", gap: "[1px]" },
           "& dt": {
             color: "neutral.s80",
-            fontSize: "[11px]",
+            fontSize: "xxs",
             fontWeight: "semibold",
             letterSpacing: "[0.02em]",
             textTransform: "uppercase",

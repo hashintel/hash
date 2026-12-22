@@ -2,7 +2,10 @@ import {
   ledgerCommentsMessage,
   type LedgerComment,
 } from "@hashintel/brunch-agent";
-import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
+import {
+  admissionOutcome,
+  FlueChatAdmissionError,
+} from "@local/flue-aisdk-transport";
 
 import type { PetrinautAiComposerControlContext } from "../chat/ai-assistant-composer-control";
 
@@ -15,7 +18,11 @@ export type PendingCommentsState = {
 const createPendingComments = () => {
   let state: PendingCommentsState = { comments: [], sending: "idle" };
   // An ambiguous POST is retried with its original delivery key and payload.
-  let attempt: { id: string; comments: readonly LedgerComment[] } | undefined;
+  // `uncertain` stays set once any send of the attempt may have arrived: a
+  // later failure of a retry, whatever its kind, says nothing about that send.
+  let attempt:
+    | { id: string; comments: readonly LedgerComment[]; uncertain: boolean }
+    | undefined;
   const listeners = new Set<() => void>();
   const publish = (next: PendingCommentsState) => {
     state = next;
@@ -66,6 +73,7 @@ const createPendingComments = () => {
             ...comment,
             text: comment.text.trim(),
           })),
+          uncertain: false,
         };
       }
       const sent = attempt;
@@ -74,6 +82,7 @@ const createPendingComments = () => {
       void submitText({
         id: sent.id,
         target: "message",
+        ledgerComments: true,
         preserveDraft: true,
         text: ledgerCommentsMessage(sent.comments).body,
       }).then(
@@ -85,9 +94,12 @@ const createPendingComments = () => {
           });
         },
         (error: unknown) => {
-          const uncertain =
-            error instanceof FlueChatAdmissionError &&
-            error.failure.kind !== "rejected";
+          const outcome =
+            error instanceof FlueChatAdmissionError
+              ? admissionOutcome(error.failure)
+              : undefined;
+          const uncertain = sent.uncertain || outcome === "maybe-admitted";
+          sent.uncertain = uncertain;
           if (!uncertain) attempt = undefined;
           publish({ ...state, sending: uncertain ? "uncertain" : "failed" });
         },

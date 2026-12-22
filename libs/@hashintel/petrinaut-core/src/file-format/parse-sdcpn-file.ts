@@ -1,15 +1,22 @@
 /**
  * @layerRoot core.file-format
- * @role Reads and writes the on-disk SDCPN document format, plus export converters
+ * @role Reads a document of any age from file text or from a host object, writes the file format, and converts a document for export
  */
 
-import { migrateLegacyDynamics } from "../migrate-legacy-dynamics";
-import { canonicalizePetrinautIds } from "../petrinaut-id";
+import { canonicalizePetrinautIds } from "../document/petrinaut-id";
 import {
   describeDangerousSdcpnKeys,
   findDangerousSdcpnKeys,
 } from "../validation/record-keys";
 import { parseDocumentText } from "./document-text";
+import { migrateLegacyComponentKeys } from "./legacy/migrate-legacy-component-keys";
+import { migrateLegacyDynamics } from "./legacy/migrate-legacy-dynamics";
+import { migrateLegacyNameKeys } from "./legacy/migrate-legacy-name-keys";
+import { readNamedReferences } from "./named-references";
+import {
+  normalizeEntityNames,
+  type EntityNameChanges,
+} from "./normalize-entity-names";
 import {
   legacySdcpnFileSchema,
   SDCPN_FILE_FORMAT_VERSION,
@@ -24,7 +31,17 @@ type SDCPNWithTitle = SDCPN & { title: string };
  * Result of attempting to import an SDCPN file.
  */
 export type ImportResult =
-  | { ok: true; sdcpn: SDCPNWithTitle; hadMissingPositions: boolean }
+  | {
+      ok: true;
+      sdcpn: SDCPNWithTitle;
+      hadMissingPositions: boolean;
+      /**
+       * The entities that took another name to follow the rule of their
+       * kind, and the code that could not follow. Null where every name of
+       * the file stood.
+       */
+      nameChanges: EntityNameChanges | null;
+    }
   | { ok: false; error: string };
 
 /**
@@ -34,7 +51,7 @@ const hasMissingPositions = (sdcpn: {
   places: { x?: number; y?: number }[];
   transitions: { x?: number; y?: number }[];
   componentInstances?: { x?: number; y?: number }[];
-  subnets?: {
+  components?: {
     places: { x?: number; y?: number }[];
     transitions: { x?: number; y?: number }[];
     componentInstances?: { x?: number; y?: number }[];
@@ -49,8 +66,8 @@ const hasMissingPositions = (sdcpn: {
       return true;
     }
   }
-  for (const subnet of sdcpn.subnets ?? []) {
-    if (hasMissingPositions(subnet)) {
+  for (const component of sdcpn.components ?? []) {
+    if (hasMissingPositions(component)) {
       return true;
     }
   }
@@ -68,7 +85,7 @@ const fillMissingVisualInfo = (sdcpn: {
   transitions: Array<{ x?: number; y?: number }>;
   types: Array<{ iconSlug?: string; displayColor?: string }>;
   componentInstances?: Array<{ x?: number; y?: number }>;
-  subnets?: Array<{
+  components?: Array<{
     places: Array<{ x?: number; y?: number }>;
     transitions: Array<{ x?: number; y?: number }>;
     types: Array<{ iconSlug?: string; displayColor?: string }>;
@@ -97,28 +114,30 @@ const fillMissingVisualInfo = (sdcpn: {
       x: instance.x ?? 0,
       y: instance.y ?? 0,
     })),
-    subnets: (sdcpn.subnets ?? []).map((subnet) => ({
-      ...subnet,
-      places: subnet.places.map((place) => ({
+    components: (sdcpn.components ?? []).map((component) => ({
+      ...component,
+      places: component.places.map((place) => ({
         ...place,
         x: place.x ?? 0,
         y: place.y ?? 0,
       })),
-      transitions: subnet.transitions.map((transition) => ({
+      transitions: component.transitions.map((transition) => ({
         ...transition,
         x: transition.x ?? 0,
         y: transition.y ?? 0,
       })),
-      types: subnet.types.map((type) => ({
+      types: component.types.map((type) => ({
         ...type,
         iconSlug: type.iconSlug ?? "circle",
         displayColor: type.displayColor ?? "#808080",
       })),
-      componentInstances: (subnet.componentInstances ?? []).map((instance) => ({
-        ...instance,
-        x: instance.x ?? 0,
-        y: instance.y ?? 0,
-      })),
+      componentInstances: (component.componentInstances ?? []).map(
+        (instance) => ({
+          ...instance,
+          x: instance.x ?? 0,
+          y: instance.y ?? 0,
+        }),
+      ),
     })),
   }) as SDCPNWithTitle;
 
@@ -152,16 +171,13 @@ const toImportResult = (
       ok: true,
       sdcpn,
       hadMissingPositions: hasMissingPositions(sdcpnData),
+      nameChanges: null,
     }
   );
 };
 
-/**
- * Parses raw JSON data into an SDCPN, handling versioned, legacy, and old
- * pre-2025-11-28 formats. Pure — no DOM, no I/O. Callers (e.g. the `/ui`
- * file-picker wrapper) are responsible for sourcing the data.
- */
-export const parseSDCPNFile = (data: unknown): ImportResult => {
+/** The data of a file with an id on every object, through the schemas. */
+const parseDocumentData = (data: unknown): ImportResult => {
   // Try the versioned format first
   const versioned = sdcpnFileSchema.safeParse(data);
   if (versioned.success) {
@@ -201,6 +217,49 @@ export const parseSDCPNFile = (data: unknown): ImportResult => {
     ok: false,
     error: `Invalid SDCPN file: ${legacy.error.issues.map((i) => i.message).join(", ")}`,
   };
+};
+
+/**
+ * Parses the data of a document a program wrote from one that was already
+ * loaded, in any of the formats {@link parseSDCPNFile} reads, and leaves
+ * every name as written. What is stored beside such a snapshot can refer to
+ * its entities by name, as the bindings of an optimization name the
+ * parameters of its scenario, so a name that changed here would no longer be
+ * found. A file a person can have written goes through
+ * {@link parseSDCPNFile}.
+ */
+export const parseSDCPNSnapshot = (rawData: unknown): ImportResult => {
+  // Before the schemas, which drop the keys they do not know and expect an
+  // id on every object.
+  const { document, unresolved } = readNamedReferences(
+    migrateLegacyNameKeys(migrateLegacyComponentKeys(rawData)),
+  );
+  const parsed = parseDocumentData(document);
+  return parsed.ok && unresolved.length > 0
+    ? {
+        ok: false,
+        error: `Invalid SDCPN file: these references name nothing in the file: ${[
+          ...new Set(unresolved),
+        ]
+          .map((reference) => `\`${reference}\``)
+          .join(", ")}`,
+      }
+    : parsed;
+};
+
+/**
+ * Parses raw JSON data into an SDCPN, handling versioned, legacy, and old
+ * pre-2025-11-28 formats, and brings every name to the rule of its kind
+ * ({@link normalizeEntityNames}). Pure — no DOM, no I/O. Callers (e.g. the
+ * `/ui` file-picker wrapper) are responsible for sourcing the data.
+ */
+export const parseSDCPNFile = (rawData: unknown): ImportResult => {
+  const parsed = parseSDCPNSnapshot(rawData);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  const { sdcpn, nameChanges } = normalizeEntityNames(parsed.sdcpn);
+  return { ...parsed, sdcpn, nameChanges };
 };
 
 /**

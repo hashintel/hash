@@ -8,7 +8,6 @@
 //! [`ProvenanceValidator`]: type_system::provenance::validation::ProvenanceValidator
 
 use hash_codec::serde::non_null;
-use http::{HeaderMap, header::USER_AGENT};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use type_system::{
@@ -17,7 +16,7 @@ use type_system::{
     },
     principal::actor::ActorType,
     provenance::{
-        OriginProvenance, OriginType, SourceProvenance,
+        OriginProvenance, OriginType, SourceProvenance, UserAgent,
         validation::{MAX_SHORT_TEXT_LENGTH, MAX_SOURCES},
     },
 };
@@ -82,7 +81,7 @@ impl NewProvenance {
     pub(super) fn into_stored(
         self,
         actor_type: ActorType,
-        user_agent: Option<String>,
+        user_agent: Option<UserAgent>,
     ) -> ProvidedEntityEditionProvenance {
         let Self { origin, sources } = self;
         let NewOrigin {
@@ -106,14 +105,6 @@ impl NewProvenance {
             },
         }
     }
-}
-
-/// The `User-Agent` header of a request, cut to at most [`MAX_SHORT_TEXT_LENGTH`] characters.
-///
-/// A header that is not visible ASCII is left out.
-pub(super) fn user_agent(headers: &HeaderMap) -> Option<String> {
-    let user_agent = headers.get(USER_AGENT)?.to_str().ok()?;
-    Some(user_agent.chars().take(MAX_SHORT_TEXT_LENGTH).collect())
 }
 
 /// `sources` with the draft IDs left out of the entities they name.
@@ -213,15 +204,14 @@ impl Provenance {
 mod tests {
     use core::assert_matches;
 
-    use http::{HeaderMap, HeaderValue, header::USER_AGENT};
     use serde_json::json;
     use type_system::{
         knowledge::entity::provenance::ProvidedEntityEditionProvenance,
         principal::actor::ActorType,
-        provenance::{OriginProvenance, OriginType},
+        provenance::{OriginProvenance, OriginType, UserAgent},
     };
 
-    use super::{NewProvenance, Provenance, user_agent};
+    use super::{NewProvenance, Provenance};
 
     const ID: &str = "8d86c8c3-d66d-43d1-859b-676c3bcaeadc~be2c5b2f-e3e1-4f26-a0c4-0f8b5e9c4a1d";
     const DRAFT_ID: &str = "4b2a7c1e-9f3d-4e8a-b6c5-d1e2f3a4b5c6";
@@ -253,7 +243,7 @@ mod tests {
             "sources": [{ "type": "webpage" }],
         }))
         .expect("should be provenance")
-        .into_stored(ActorType::Machine, Some("importer/1.2.3".to_owned()));
+        .into_stored(ActorType::Machine, Some(UserAgent::new("importer/1.2.3")));
 
         assert_eq!(
             serde_json::to_value(&stored).expect("should serialize the provenance"),
@@ -276,7 +266,7 @@ mod tests {
     fn into_stored_empty() {
         let stored = parse(json!({}))
             .expect("should be provenance")
-            .into_stored(ActorType::User, Some("agent".to_owned()));
+            .into_stored(ActorType::User, Some(UserAgent::new("agent")));
 
         assert_eq!(
             serde_json::to_value(Provenance::from_stored(stored))
@@ -295,7 +285,7 @@ mod tests {
             device_id: Some("device".to_owned()),
             session_id: Some("session".to_owned()),
             api_key_public_id: Some("token".to_owned()),
-            user_agent: Some("agent".to_owned()),
+            user_agent: Some(UserAgent::new("agent")),
             environment: Some("production".to_owned()),
             ..OriginProvenance::from_empty_type(OriginType::Flow {
                 step_ids: ["f", "c", "a", "e", "b", "d"]
@@ -328,44 +318,6 @@ mod tests {
             }),
             "the token, the user agent, the session, the device, the environment and the draft ID \
              should be left out, and the step IDs should be sorted"
-        );
-    }
-
-    #[test]
-    fn user_agent_missing() {
-        assert_eq!(
-            user_agent(&HeaderMap::new()),
-            None,
-            "a missing header should give no user agent"
-        );
-    }
-
-    #[test]
-    fn user_agent_cut() {
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            USER_AGENT,
-            HeaderValue::from_str(&format!("{}{}", "a".repeat(255), "b".repeat(45)))
-                .expect("should be a header value"),
-        );
-        assert_eq!(
-            user_agent(&headers),
-            Some("a".repeat(255)),
-            "the user agent should keep its first 255 characters"
-        );
-    }
-
-    #[test]
-    fn user_agent_non_ascii() {
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            USER_AGENT,
-            HeaderValue::from_bytes("caf\u{e9}".as_bytes()).expect("should be a header value"),
-        );
-        assert_eq!(
-            user_agent(&headers),
-            None,
-            "a header that is not visible ASCII should give no user agent"
         );
     }
 }

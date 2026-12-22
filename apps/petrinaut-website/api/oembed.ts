@@ -1,6 +1,6 @@
 /**
  * @layerRoot website.api
- * @role Server functions: JSON oEmbed discovery and the AI chat proxy
+ * @role Server functions: JSON oEmbed discovery and the proxies of the AI chat and of its edits
  * @talksTo website.routes via the embed URL it returns to consumers
  */
 

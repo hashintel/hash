@@ -1,33 +1,51 @@
 import * as v from "valibot";
 import { z } from "zod";
 
-const zJson = z.json();
-// Use the existing JSON parser without cloning or normalizing the result.
-const vJson = v.custom<z.infer<typeof zJson>>(
-  (value) => zJson.safeParse(value).success,
+/**
+ * `z.json()`, except that an object property may be `undefined`: what
+ * `JSON.stringify` carries without loss, dropping only those properties.
+ */
+const jsonLikeZodSchema: z.ZodType = z.lazy(() =>
+  z.union([
+    z.string(),
+    z.number(),
+    z.boolean(),
+    z.null(),
+    z.array(jsonLikeZodSchema),
+    z.record(z.string(), jsonLikeZodSchema.optional()),
+  ]),
+);
+// Check without cloning or normalizing the result; typed as the JSON received.
+const jsonLikeSchema = v.custom<z.infer<ReturnType<typeof z.json>>>(
+  (value) => jsonLikeZodSchema.safeParse(value).success,
   "Expected a JSON value",
 );
 
 /** The result boundary, before HTTP serialization and after receipt. */
-export const vBrowserToolResult = v.object({
-  output: vJson,
+export const browserToolResultSchema = v.object({
+  output: jsonLikeSchema,
   /** Host-owned verified sidecar; canonical output remains unchanged. */
-  metadata: v.optional(vJson),
+  metadata: v.optional(jsonLikeSchema),
 });
 
 /** A browser-executed result, exchanged in band with the server. */
 export type ClientToolResult = Readonly<
-  v.InferOutput<typeof vBrowserToolResult>
+  v.InferOutput<typeof browserToolResultSchema>
 > & {
   readonly toolCallId: string;
   readonly toolName: string;
 };
 
 /** How the server records a settled browser result as the tool's output in history. */
-export type BrowserToolEnvelope = Pick<
+export type BrowserToolEnvelope<Output = ClientToolResult["output"]> = Pick<
   ClientToolResult,
-  "output" | "metadata"
-> & { readonly brunchBrowserResult: true };
+  "metadata"
+> & { readonly output: Output; readonly brunchBrowserResult: true };
+
+/** A browser tool's output as a message records it: the tool's own, or the server's envelope around it. */
+export type RecordedBrowserOutput<Output> =
+  | Output
+  | BrowserToolEnvelope<Output>;
 
 /** The settled browser-tool envelope a recorded tool output holds, if it is one. */
 export const browserToolEnvelopeOf = (
@@ -43,7 +61,7 @@ export const browserToolEnvelopeOf = (
     )
   )
     return undefined;
-  const parsed = v.safeParse(vBrowserToolResult, value);
+  const parsed = v.safeParse(browserToolResultSchema, value);
   return parsed.success
     ? { brunchBrowserResult: true, ...parsed.output }
     : undefined;
@@ -53,7 +71,10 @@ export const browserToolEnvelopeOf = (
  * The browser's own output inside a settled browser-tool envelope; any other
  * tool output is returned unchanged.
  */
-export const browserToolOutput = (output: unknown): unknown => {
+export const browserToolOutput = <Output>(
+  output: RecordedBrowserOutput<Output>,
+): Output => {
   const envelope = browserToolEnvelopeOf(output);
-  return envelope ? envelope.output : output;
+  // The server envelopes the output the tool gave, unchanged.
+  return envelope ? (envelope.output as Output) : (output as Output);
 };

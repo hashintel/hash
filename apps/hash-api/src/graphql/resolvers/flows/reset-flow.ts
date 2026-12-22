@@ -1,12 +1,11 @@
 import proto from "@temporalio/proto";
 import Long from "long";
 
-import { getFlowRunEntityById } from "@local/hash-backend-utils/flows";
+import { getFlowRunEntityWithWorkflowId } from "@local/hash-backend-utils/flows";
 import { getFlowRunRecord } from "@local/hash-backend-utils/flows/run-record";
 import { correctFlowRunStatusFromRecord } from "@local/hash-backend-utils/flows/shared/save-flow-run-status";
-import { saveOpenInputRequests } from "@local/hash-backend-utils/flows/shared/save-open-input-requests";
+import { restoreOpenInputRequests } from "@local/hash-backend-utils/flows/shared/save-open-input-requests";
 import { temporalNamespace } from "@local/hash-backend-utils/temporal";
-import { getOpenInputRequests } from "@local/hash-isomorphic-utils/flows/run-events";
 import { generateUuid } from "@local/hash-isomorphic-utils/generate-uuid";
 
 import { checkEntityPermission } from "../../../graph/knowledge/primitive/entity";
@@ -25,18 +24,19 @@ export const resetFlow: ResolverFn<
   { flowRunEntityId, checkpointId, eventId },
   { authentication, dataSources, provenance, temporal },
 ) => {
-  const flow = await getFlowRunEntityById({
+  const flowRun = await getFlowRunEntityWithWorkflowId({
     flowRunEntityId,
     graphApiClient: dataSources.graphApi,
+    storageProvider: dataSources.uploadProvider,
+    temporalClient: temporal,
     userAuthentication: authentication,
   });
 
-  if (!flow) {
+  if (!flowRun) {
     throw Error.notFound(`Flow with id ${flowRunEntityId} not found`);
   }
 
-  const workflowId =
-    flow.properties["https://hash.ai/@h/types/property-type/workflow-id/"];
+  const { flowRunEntity: flow, workflowId } = flowRun;
 
   const userCanModify = await checkEntityPermission(
     { graphApi: dataSources.graphApi, provenance },
@@ -71,11 +71,20 @@ export const resetFlow: ResolverFn<
    * A reset reopens the run and changes which requests are open, without the workflow saving either: it saves its
    * status only when it ends, and its requests only as it raises and answers them.
    */
-  const { header, events } = await getFlowRunRecord({
-    storageProvider: dataSources.uploadProvider,
-    temporalClient: temporal,
-    workflowId,
-  });
+  const header = await restoreOpenInputRequests(
+    {
+      flowRunEntityId,
+      graphApiClient: dataSources.graphApi,
+      temporalWorkflowId: workflowId,
+      userAuthentication: authentication,
+    },
+    () =>
+      getFlowRunRecord({
+        storageProvider: dataSources.uploadProvider,
+        temporalClient: temporal,
+        workflowId,
+      }),
+  );
 
   await correctFlowRunStatusFromRecord({
     flowRunEntity: flow,
@@ -83,22 +92,6 @@ export const resetFlow: ResolverFn<
     header,
     userAuthentication: authentication,
   });
-
-  const openInputRequests = getOpenInputRequests(events);
-
-  const savedOpenInputRequests =
-    flow.properties[
-      "https://hash.ai/@h/types/property-type/open-input-request/"
-    ] ?? [];
-
-  if (openInputRequests.length > 0 || savedOpenInputRequests.length > 0) {
-    await saveOpenInputRequests({
-      graphApiClient: dataSources.graphApi,
-      openInputRequests,
-      temporalWorkflowId: workflowId,
-      userAuthentication: authentication,
-    });
-  }
 
   return true;
 };

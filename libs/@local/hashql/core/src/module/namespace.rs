@@ -11,6 +11,7 @@ use super::{
 };
 use crate::{
     collections::FastHashSet,
+    heap::SymbolAllocator as _,
     module::resolver::{Resolver, ResolverMode, ResolverOptions},
     symbol::Symbol,
 };
@@ -65,6 +66,12 @@ impl<'env, 'heap> ModuleNamespace<'env, 'heap> {
     #[must_use]
     pub const fn registry(&self) -> &'env ModuleRegistry<'heap> {
         self.registry
+    }
+
+    /// Returns the imports, oldest first.
+    #[must_use]
+    pub fn imports(&self) -> impl IntoIterator<Item = Import<'heap>> {
+        self.imports.iter().copied()
     }
 
     fn import_commit(&mut self, name: Symbol<'heap>, glob: bool, iter: ResolveIter<'heap>) {
@@ -214,10 +221,10 @@ impl<'env, 'heap> ModuleNamespace<'env, 'heap> {
         name: &'static str,
         query: impl IntoIterator<Item = &'static str, IntoIter: Clone>,
     ) -> bool {
-        let name = self.registry.heap.intern_symbol(name);
+        let name = self.registry.heap.alloc_symbol(name);
         let query = query
             .into_iter()
-            .map(|symbol| self.registry.heap.intern_symbol(symbol));
+            .map(|symbol| self.registry.heap.alloc_symbol(symbol));
 
         self.import_absolute(
             name,
@@ -479,15 +486,37 @@ mod tests {
 
     use super::ModuleNamespace;
     use crate::{
-        heap::{BumpAllocator as _, Heap},
+        heap::{Heap, PhaseAllocator as _, SymbolAllocator as _},
         module::{
             ModuleRegistry, Reference, Universe,
             error::ResolutionError,
             item::{IntrinsicItem, IntrinsicTypeItem, IntrinsicValueItem, Item, ItemKind},
             namespace::{ImportOptions, ResolutionMode, ResolveOptions},
+            std_lib,
         },
-        r#type::environment::Environment,
+        symbol::{ConstantSymbol, Symbol, T},
+        r#type::{TypeBuilder, TypeId, environment::Environment},
     };
+
+    #[track_caller]
+    fn resolve_type(namespace: &ModuleNamespace<'_, '_>, path: &[ConstantSymbol]) -> TypeId {
+        let item = namespace
+            .resolve_absolute(
+                path.iter().copied().map(Symbol::from),
+                ResolveOptions {
+                    mode: ResolutionMode::Absolute,
+                    universe: Universe::Type,
+                },
+            )
+            .expect("type should exist")
+            .expect_item();
+
+        let ItemKind::Type(type_def) = item.kind else {
+            panic!("expected a type definition, found {:?}", item.kind);
+        };
+
+        type_def.id
+    }
 
     #[test]
     fn resolve_relative_value() {
@@ -500,7 +529,7 @@ mod tests {
 
         let item = namespace
             .resolve_relative(
-                [heap.intern_symbol("+")],
+                [heap.alloc_symbol("+")],
                 ResolveOptions {
                     mode: ResolutionMode::Relative,
                     universe: Universe::Value,
@@ -532,7 +561,7 @@ mod tests {
 
         let item = namespace
             .resolve_relative(
-                [heap.intern_symbol("Dict")],
+                [heap.alloc_symbol("Dict")],
                 ResolveOptions {
                     mode: ResolutionMode::Relative,
                     universe: Universe::Type,
@@ -564,9 +593,9 @@ mod tests {
         let item = namespace
             .resolve_absolute(
                 [
-                    heap.intern_symbol("kernel"),
-                    heap.intern_symbol("special_form"),
-                    heap.intern_symbol("let"),
+                    heap.alloc_symbol("kernel"),
+                    heap.alloc_symbol("special_form"),
+                    heap.alloc_symbol("let"),
                 ],
                 ResolveOptions {
                     mode: ResolutionMode::Absolute,
@@ -600,9 +629,9 @@ mod tests {
         let item = namespace
             .resolve_absolute(
                 [
-                    heap.intern_symbol("kernel"),
-                    heap.intern_symbol("type"),
-                    heap.intern_symbol("Dict"),
+                    heap.alloc_symbol("kernel"),
+                    heap.alloc_symbol("type"),
+                    heap.alloc_symbol("Dict"),
                 ],
                 ResolveOptions {
                     mode: ResolutionMode::Absolute,
@@ -634,10 +663,10 @@ mod tests {
 
         namespace
             .import_absolute(
-                heap.intern_symbol("special_form"),
+                heap.alloc_symbol("special_form"),
                 [
-                    heap.intern_symbol("kernel"),
-                    heap.intern_symbol("special_form"),
+                    heap.alloc_symbol("kernel"),
+                    heap.alloc_symbol("special_form"),
                 ],
                 ImportOptions {
                     glob: false,
@@ -649,10 +678,7 @@ mod tests {
 
         let item = namespace
             .resolve_relative(
-                [
-                    heap.intern_symbol("special_form"),
-                    heap.intern_symbol("let"),
-                ],
+                [heap.alloc_symbol("special_form"), heap.alloc_symbol("let")],
                 ResolveOptions {
                     universe: Universe::Value,
                     mode: ResolutionMode::Relative,
@@ -680,12 +706,12 @@ mod tests {
         let environment = Environment::new(&heap);
 
         let mut builder = ModuleRegistry::builder(&environment);
-        builder.insert_root_module(heap.intern_symbol("foo"), |id| {
-            heap.allocate_slice_copy(&[Item {
+        builder.insert_root_module(heap.alloc_symbol("foo"), |id| {
+            heap.alloc_slice_copy(&[Item {
                 module: id,
-                name: heap.intern_symbol("bar"),
+                name: heap.alloc_symbol("bar"),
                 kind: ItemKind::Intrinsic(IntrinsicItem::Type(IntrinsicTypeItem {
-                    name: heap.intern_symbol("::foo::bar"),
+                    name: heap.alloc_symbol("::foo::bar"),
                 })),
             }])
         });
@@ -696,7 +722,7 @@ mod tests {
 
         let import = namespace
             .resolve_relative(
-                [heap.intern_symbol("Dict")],
+                [heap.alloc_symbol("Dict")],
                 ResolveOptions {
                     universe: Universe::Type,
                     mode: ResolutionMode::Relative,
@@ -717,8 +743,8 @@ mod tests {
 
         namespace
             .import_absolute(
-                heap.intern_symbol("Dict"),
-                [heap.intern_symbol("foo"), heap.intern_symbol("bar")],
+                heap.alloc_symbol("Dict"),
+                [heap.alloc_symbol("foo"), heap.alloc_symbol("bar")],
                 ImportOptions {
                     glob: false,
                     mode: ResolutionMode::Absolute,
@@ -729,7 +755,7 @@ mod tests {
 
         let import = namespace
             .resolve_relative(
-                [heap.intern_symbol("Dict")],
+                [heap.alloc_symbol("Dict")],
                 ResolveOptions {
                     universe: Universe::Type,
                     mode: ResolutionMode::Relative,
@@ -760,8 +786,8 @@ mod tests {
         // first import the type module as a module
         namespace
             .import_absolute(
-                heap.intern_symbol("type"),
-                [heap.intern_symbol("kernel"), heap.intern_symbol("type")],
+                heap.alloc_symbol("type"),
+                [heap.alloc_symbol("kernel"), heap.alloc_symbol("type")],
                 ImportOptions {
                     glob: false,
                     mode: ResolutionMode::Absolute,
@@ -773,8 +799,8 @@ mod tests {
         // import `Dict` relative from type (now that it is imported)
         namespace
             .import_relative(
-                heap.intern_symbol("Dict"),
-                [heap.intern_symbol("type"), heap.intern_symbol("Dict")],
+                heap.alloc_symbol("Dict"),
+                [heap.alloc_symbol("type"), heap.alloc_symbol("Dict")],
                 ImportOptions {
                     glob: false,
                     mode: ResolutionMode::Relative,
@@ -786,7 +812,7 @@ mod tests {
         // We should be able to import `Dict` now
         let import = namespace
             .resolve_relative(
-                [heap.intern_symbol("Dict")],
+                [heap.alloc_symbol("Dict")],
                 ResolveOptions {
                     universe: Universe::Type,
                     mode: ResolutionMode::Relative,
@@ -810,8 +836,8 @@ mod tests {
         // first import the type module as a module
         namespace
             .import_absolute(
-                heap.intern_symbol("foo"),
-                [heap.intern_symbol("kernel"), heap.intern_symbol("type")],
+                heap.alloc_symbol("foo"),
+                [heap.alloc_symbol("kernel"), heap.alloc_symbol("type")],
                 ImportOptions {
                     glob: false,
                     mode: ResolutionMode::Absolute,
@@ -823,8 +849,8 @@ mod tests {
         // import `Dict` relative from type (now that it is imported)
         namespace
             .import_relative(
-                heap.intern_symbol("Dict"),
-                [heap.intern_symbol("foo"), heap.intern_symbol("Dict")],
+                heap.alloc_symbol("Dict"),
+                [heap.alloc_symbol("foo"), heap.alloc_symbol("Dict")],
                 ImportOptions {
                     glob: false,
                     mode: ResolutionMode::Relative,
@@ -845,8 +871,8 @@ mod tests {
         // First import the type module as a module
         namespace
             .import_absolute(
-                heap.intern_symbol("*"),
-                [heap.intern_symbol("kernel"), heap.intern_symbol("type")],
+                heap.alloc_symbol("*"),
+                [heap.alloc_symbol("kernel"), heap.alloc_symbol("type")],
                 ImportOptions {
                     glob: true,
                     mode: ResolutionMode::Absolute,
@@ -858,7 +884,7 @@ mod tests {
         // We should be able to import `Dict` now
         let import = namespace
             .resolve_relative(
-                [heap.intern_symbol("Dict")],
+                [heap.alloc_symbol("Dict")],
                 ResolveOptions {
                     universe: Universe::Type,
                     mode: ResolutionMode::Relative,
@@ -881,8 +907,8 @@ mod tests {
 
         let error = namespace
             .import_absolute(
-                heap.intern_symbol("*"),
-                [heap.intern_symbol("kernel"), heap.intern_symbol("foo")],
+                heap.alloc_symbol("*"),
+                [heap.alloc_symbol("kernel"), heap.alloc_symbol("foo")],
                 ImportOptions {
                     glob: true,
                     mode: ResolutionMode::Absolute,
@@ -910,14 +936,14 @@ mod tests {
         let mut namespace = ModuleNamespace::new(&registry);
         namespace.import_prelude();
 
-        namespace.local(heap.intern_symbol("+"), Universe::Value);
+        namespace.local(heap.alloc_symbol("+"), Universe::Value);
 
         assert_eq!(
             namespace
                 .locals(Universe::Value)
                 .into_iter()
                 .collect::<Vec<_>>(),
-            [heap.intern_symbol("+")]
+            [heap.alloc_symbol("+")]
         );
         assert_eq!(
             namespace
@@ -929,7 +955,7 @@ mod tests {
 
         let item = namespace
             .resolve_relative(
-                [heap.intern_symbol("+")],
+                [heap.alloc_symbol("+")],
                 ResolveOptions {
                     universe: Universe::Value,
                     mode: ResolutionMode::Relative,
@@ -946,12 +972,12 @@ mod tests {
         let environment = Environment::new(&heap);
 
         let mut builder = ModuleRegistry::builder(&environment);
-        let custom_module = builder.insert_root_module(heap.intern_symbol("custom"), |id| {
-            heap.allocate_slice_copy(&[Item {
+        let custom_module = builder.insert_root_module(heap.alloc_symbol("custom"), |id| {
+            heap.alloc_slice_copy(&[Item {
                 module: id,
-                name: heap.intern_symbol("my_add"),
+                name: heap.alloc_symbol("my_add"),
                 kind: ItemKind::Intrinsic(IntrinsicItem::Value(IntrinsicValueItem {
-                    name: heap.intern_symbol("::custom::my_add"),
+                    name: heap.alloc_symbol("::custom::my_add"),
                     r#type: crate::module::locals::TypeDef {
                         id: crate::r#type::builder::TypeBuilder::synthetic(&environment).never(),
                         arguments: crate::intern::Interned::empty(),
@@ -967,7 +993,7 @@ mod tests {
         // `+` resolves to `::core::math::add` via the prelude
         let original = namespace
             .resolve_relative(
-                [heap.intern_symbol("+")],
+                [heap.alloc_symbol("+")],
                 ResolveOptions {
                     universe: Universe::Value,
                     mode: ResolutionMode::Relative,
@@ -984,12 +1010,12 @@ mod tests {
             .next()
             .expect("module should have one item");
 
-        namespace.alias(heap.intern_symbol("+"), custom_item);
+        namespace.alias(heap.alloc_symbol("+"), custom_item);
 
         // `+` now resolves to the aliased item, not the prelude import
         let aliased = namespace
             .resolve_relative(
-                [heap.intern_symbol("+")],
+                [heap.alloc_symbol("+")],
                 ResolveOptions {
                     universe: Universe::Value,
                     mode: ResolutionMode::Relative,
@@ -1019,7 +1045,7 @@ mod tests {
 
         let original = namespace
             .resolve_relative(
-                [heap.intern_symbol("+")],
+                [heap.alloc_symbol("+")],
                 ResolveOptions {
                     universe: Universe::Value,
                     mode: ResolutionMode::Relative,
@@ -1031,12 +1057,12 @@ mod tests {
         let snapshot = namespace.snapshot();
 
         // Alias `+` to itself under a different name (simulating a `use` rebinding)
-        namespace.alias(heap.intern_symbol("+"), original);
+        namespace.alias(heap.alloc_symbol("+"), original);
 
         // Still resolves (to the alias, which points to the same item)
         let during = namespace
             .resolve_relative(
-                [heap.intern_symbol("+")],
+                [heap.alloc_symbol("+")],
                 ResolveOptions {
                     universe: Universe::Value,
                     mode: ResolutionMode::Relative,
@@ -1052,7 +1078,7 @@ mod tests {
         // After rollback, `+` resolves through the original prelude import
         let after = namespace
             .resolve_relative(
-                [heap.intern_symbol("+")],
+                [heap.alloc_symbol("+")],
                 ResolveOptions {
                     universe: Universe::Value,
                     mode: ResolutionMode::Relative,
@@ -1075,7 +1101,7 @@ mod tests {
 
         let item = namespace
             .resolve_relative(
-                [heap.intern_symbol("+")],
+                [heap.alloc_symbol("+")],
                 ResolveOptions {
                     universe: Universe::Value,
                     mode: ResolutionMode::Relative,
@@ -1084,13 +1110,103 @@ mod tests {
             .expect("prelude should have `+`")
             .expect_item();
 
-        namespace.alias(heap.intern_symbol("my_add"), item);
+        namespace.alias(heap.alloc_symbol("my_add"), item);
 
         // An alias is not a local binding, so it should not appear in locals
         assert!(
             !namespace
                 .locals(Universe::Value)
-                .contains(&heap.intern_symbol("my_add"))
+                .contains(&heap.alloc_symbol("my_add"))
+        );
+    }
+
+    #[test]
+    fn actor_entity_uuid_repr() {
+        let heap = Heap::new();
+        let environment = Environment::new(&heap);
+        let registry = ModuleRegistry::new(&environment);
+
+        let mut namespace = ModuleNamespace::new(&registry);
+        namespace.import_prelude();
+
+        let actor_entity_uuid = resolve_type(
+            &namespace,
+            &T![::graph::types::principal::actor::ActorEntityUuid],
+        );
+        let entity_uuid = resolve_type(
+            &namespace,
+            &T![::graph::types::knowledge::entity::EntityUuid],
+        );
+
+        let repr = environment
+            .r#type(actor_entity_uuid)
+            .kind
+            .opaque()
+            .expect("`ActorEntityUuid` should be opaque")
+            .repr;
+
+        assert_eq!(repr, entity_uuid);
+    }
+
+    /// The provenance module builds `EntityId` itself, because the entity module requests it.
+    #[test]
+    fn source_provenance_entity_id() {
+        let heap = Heap::new();
+        let environment = Environment::new(&heap);
+        let registry = ModuleRegistry::new(&environment);
+
+        let mut namespace = ModuleNamespace::new(&registry);
+        namespace.import_prelude();
+
+        let source_provenance = resolve_type(
+            &namespace,
+            &T![::graph::types::provenance::SourceProvenance],
+        );
+        let entity_id = resolve_type(&namespace, &T![::graph::types::knowledge::entity::EntityId]);
+
+        let ty = TypeBuilder::synthetic(&environment);
+        let source_type = std_lib::graph::types::provenance::types::source_type(&ty);
+        let location = std_lib::graph::types::provenance::types::location(&ty, None);
+        let timestamp = std_lib::graph::temporal::types::timestamp(&ty);
+
+        assert_eq!(
+            source_provenance,
+            std_lib::graph::types::provenance::types::source_provenance(
+                &ty,
+                Some(
+                    std_lib::graph::types::provenance::types::SourceProvenanceDependencies {
+                        source_type,
+                        entity_id,
+                        location,
+                        timestamp,
+                    }
+                ),
+            )
+        );
+    }
+
+    /// The type a query reads `provided` as is the one the entity module registers.
+    #[test]
+    fn provided_edition_provenance_registered() {
+        let heap = Heap::new();
+        let environment = Environment::new(&heap);
+        let registry = ModuleRegistry::new(&environment);
+
+        let mut namespace = ModuleNamespace::new(&registry);
+        namespace.import_prelude();
+
+        let provided = resolve_type(
+            &namespace,
+            &T![::graph::types::knowledge::entity::ProvidedEntityEditionProvenance],
+        );
+
+        let ty = TypeBuilder::synthetic(&environment);
+
+        assert_eq!(
+            provided,
+            std_lib::graph::types::knowledge::entity::types::provided_entity_edition_provenance(
+                &ty, None
+            )
         );
     }
 }

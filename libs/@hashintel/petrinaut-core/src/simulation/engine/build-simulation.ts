@@ -1,23 +1,35 @@
-import { getArcEndpointPlaceId } from "../../arc-endpoints";
-import { SDCPNItemError } from "../../errors";
+import {
+  flattenComponentInstancesForSimulation,
+  getArcPlaceNameOverrideKey,
+} from "../../composition/flatten-component-instances";
+import { sourceItemId } from "../../composition/scoped-id";
+import { getArcEndpointPlaceId } from "../../document/arc-endpoints";
+import {
+  deriveDefaultParameterValues,
+  mergeParameterValues,
+} from "../../document/parameter-values";
+import { getRunningEquationIds } from "../../document/place-dynamics";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
   getEffectiveTransitionLambdaType,
   getTransitionLogicAvailability,
   sanitizeSDCPNForExtensions,
   type PetrinautExtensionSettings,
-} from "../../extensions";
+} from "../../extensions/extensions";
 import {
   fingerprintHirCompilationInput,
   instantiateHirBufferDynamics,
   instantiateHirBufferKernel,
   instantiateHirBufferLambda,
 } from "../../hir-runtime";
+import { StringPool } from "../../tokens/string-pool";
 import {
-  deriveDefaultParameterValues,
-  mergeParameterValues,
-} from "../../parameter-values";
-import { getPlaceDynamicsEquationIds } from "../../place-dynamics";
+  computeTokenSlotLayout,
+  createTokenRegionViews,
+  encodeTokenToBytes,
+  type TokenSlotLayout,
+} from "../../tokens/token-layout";
+import { coerceTokenRecord } from "../../tokens/token-values";
 import {
   createUserKeyedRecord,
   describeDangerousSdcpnKeys,
@@ -30,24 +42,13 @@ import {
   type EngineFrameSnapshot,
   type EngineFrameLayout,
 } from "../frames/internal-frame";
+import { SDCPNItemError } from "../sdcpn-item-error";
 import {
   PLACE_CAPACITY_UNBOUNDED,
   computeTransitionCapacityConstraints,
   normalizePlaceCapacity,
 } from "./capacity";
 import { composeDerivatives } from "./compose-derivatives";
-import {
-  flattenComponentInstancesForSimulation,
-  getArcPlaceNameOverrideKey,
-} from "./flatten-component-instances";
-import { StringPool } from "./string-pool";
-import {
-  computeTokenSlotLayout,
-  createTokenRegionViews,
-  encodeTokenToBytes,
-  type TokenSlotLayout,
-} from "./token-layout";
-import { coerceTokenRecord } from "./token-values";
 
 import type {
   HirArtifacts,
@@ -227,18 +228,6 @@ function getPlaceElements(
   return type.elements;
 }
 
-/**
- * Recovers the pre-flattening item id: flattening scopes ids as
- * `instancePath::originalId`, while HIR artifacts are keyed by the original
- * (root or subnet-local) id.
- */
-function sourceItemId(flattenedId: string): string {
-  const separatorIndex = flattenedId.lastIndexOf("::");
-  return separatorIndex === -1
-    ? flattenedId
-    : flattenedId.slice(separatorIndex + 2);
-}
-
 /** Error for items whose code has no compiled artifact (outside the
  * supported subset, or artifacts not supplied). */
 function missingArtifactError(
@@ -324,6 +313,15 @@ function computeKernelStagingSize(
   return bytes;
 }
 
+/**
+ * The frame place index of each place a program reads through the metrics it
+ * reads, in the order of the artifact's `placeNames`. Nothing for a program
+ * that reads none.
+ */
+type ResolvePlaceIndices = (
+  placeNames: readonly string[] | undefined,
+) => Int32Array | undefined;
+
 function createLambdaFn({
   transition,
   sdcpn,
@@ -332,6 +330,7 @@ function createLambdaFn({
   artifact,
   expectedSlotCount,
   stringPool,
+  resolvePlaceIndices,
 }: {
   transition: SimulationInput["sdcpn"]["transitions"][number];
   sdcpn: SimulationInput["sdcpn"];
@@ -340,6 +339,7 @@ function createLambdaFn({
   artifact: HirLambdaArtifact | undefined;
   expectedSlotCount: number;
   stringPool: StringPool;
+  resolvePlaceIndices: ResolvePlaceIndices;
 }): { lambdaFn: HirCompiledBufferLambda; readsNoInputTokens: boolean } {
   const availability = getTransitionLogicAvailability(
     transition,
@@ -373,6 +373,7 @@ function createLambdaFn({
         artifact.source,
         parameterValues,
         stringPool,
+        resolvePlaceIndices(artifact.placeNames),
       ),
       readsNoInputTokens: artifact.readsNoInputTokens === true,
     };
@@ -394,6 +395,7 @@ function createTransitionKernelFn({
   expectedSlotCount,
   expectedStagingSize,
   stringPool,
+  resolvePlaceIndices,
 }: {
   transition: SimulationInput["sdcpn"]["transitions"][number];
   placesMap: ReadonlyMap<string, SimulationInput["sdcpn"]["places"][number]>;
@@ -402,6 +404,7 @@ function createTransitionKernelFn({
   expectedSlotCount: number;
   expectedStagingSize: number;
   stringPool: StringPool;
+  resolvePlaceIndices: ResolvePlaceIndices;
 }): HirCompiledBufferKernel | null {
   const hasTypedOutputPlace = transition.outputArcs.some((arc) => {
     const placeId = getArcEndpointPlaceId(arc);
@@ -440,6 +443,7 @@ function createTransitionKernelFn({
       artifact.source,
       parameterValues,
       stringPool,
+      resolvePlaceIndices(artifact.placeNames),
     );
   } catch (error) {
     throw new SDCPNItemError(
@@ -463,6 +467,7 @@ function createCompiledTransition({
   lambdaArtifact,
   kernelArtifact,
   stringPool,
+  resolvePlaceIndices,
 }: {
   transition: SimulationInput["sdcpn"]["transitions"][number];
   sdcpn: SimulationInput["sdcpn"];
@@ -475,6 +480,7 @@ function createCompiledTransition({
   lambdaArtifact: HirLambdaArtifact | undefined;
   kernelArtifact: HirKernelArtifact | undefined;
   stringPool: StringPool;
+  resolvePlaceIndices: ResolvePlaceIndices;
 }): CompiledTransition {
   const expectedSlotCount = computeInputSlotCount(
     transition,
@@ -495,6 +501,7 @@ function createCompiledTransition({
     artifact: lambdaArtifact,
     expectedSlotCount,
     stringPool,
+    resolvePlaceIndices,
   });
   const kernelFn = createTransitionKernelFn({
     transition,
@@ -504,6 +511,7 @@ function createCompiledTransition({
     expectedSlotCount,
     expectedStagingSize: stagingSize,
     stringPool,
+    resolvePlaceIndices,
   });
 
   const kernelStaging = new Uint8Array(stagingSize);
@@ -583,6 +591,9 @@ function createCompiledTransition({
     lambdaFn,
     lambdaReadsNoInputTokens: readsNoInputTokens,
     kernelFn,
+    readsMetrics:
+      (lambdaArtifact?.placeNames?.length ?? 0) > 0 ||
+      (kernelArtifact?.placeNames?.length ?? 0) > 0,
     placeBases: new Int32Array(coloredInputArcCount),
     indices: new Int32Array(expectedSlotCount),
     inputCounts: new Float64Array(transition.inputArcs.length),
@@ -622,7 +633,7 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
   const extensions = input.extensions ?? DEFAULT_PETRINAUT_EXTENSIONS;
   const sanitizedSdcpn = sanitizeSDCPNForExtensions(input.sdcpn, extensions);
 
-  // Simulation trust boundary: ids, parameter variable names and colour
+  // Simulation trust boundary: ids, parameter names and colour
   // element names key records and reach compiled code from here on. The
   // file-import boundary applies the same check; this one also covers nets
   // supplied programmatically by embedding applications.
@@ -706,9 +717,7 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
   // summed into the place's derivative when there are several.
   const differentialEquationFns = new Map<string, DifferentialEquationFn>();
   for (const place of sdcpn.places) {
-    const equationIds = place.dynamicsEnabled
-      ? getPlaceDynamicsEquationIds(place)
-      : [];
+    const equationIds = getRunningEquationIds(place);
     if (equationIds.length === 0) {
       continue;
     }
@@ -776,6 +785,32 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
 
   const frameLayout = createEngineFrameLayout(sdcpn);
 
+  // Metric code reads the places of the root net by name, and a root place
+  // keeps its id through flattening.
+  const rootPlaceIdByName = new Map(
+    sanitizedSdcpn.places.map((place) => [place.name, place.id]),
+  );
+  const resolvePlaceIndices: ResolvePlaceIndices = (placeNames) => {
+    if (!placeNames || placeNames.length === 0) {
+      return undefined;
+    }
+    const indices = new Int32Array(placeNames.length);
+    for (const [ordinal, placeName] of placeNames.entries()) {
+      const placeId = rootPlaceIdByName.get(placeName);
+      const placeIndex =
+        placeId === undefined
+          ? undefined
+          : frameLayout.placeIndexById.get(placeId);
+      if (placeIndex === undefined) {
+        throw new Error(
+          `A metric it reads reads place \`${placeName}\`, which does not exist in this simulation.`,
+        );
+      }
+      indices[ordinal] = placeIndex;
+    }
+    return indices;
+  };
+
   // Compile transitions into the shape used by the execution hot path.
   const compiledTransitions = new Map<string, CompiledTransition>();
   for (const transition of sdcpn.transitions) {
@@ -801,6 +836,7 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
           sourceItemId(transition.id),
         ),
         stringPool,
+        resolvePlaceIndices,
       }),
     );
   }

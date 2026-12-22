@@ -20,6 +20,32 @@ export const getFlowRunsQuery = gql`
   }
 `;
 
+export const getMyOpenInputRequestsQuery = gql`
+  query getMyOpenInputRequests(
+    $cursor: String
+    $limit: Int
+    $answered: [String!]
+  ) {
+    getMyOpenInputRequests(
+      cursor: $cursor
+      limit: $limit
+      answered: $answered
+    ) {
+      pendingAnswerKeys
+      totalCount
+      nextCursor
+      requests {
+        executionId
+        requestKey
+        request
+        flowRunEntityId
+        flowDefinitionEntityId
+        flowRunName
+      }
+    }
+  }
+`;
+
 export const getFlowRunById = gql`
   query getFlowRunById($flowRunEntityId: EntityId!) {
     getFlowRunById(flowRunEntityId: $flowRunEntityId) {
@@ -31,6 +57,7 @@ export const getFlowRunById = gql`
       status
       startedAt
       closedAt
+      updatedAt
       flowInputs
       dataSources
       outputs {
@@ -40,6 +67,7 @@ export const getFlowRunById = gql`
       failure {
         message
       }
+      openInputRequests
     }
   }
 `;
@@ -67,10 +95,12 @@ export const getFlowRunEventsQuery = gql`
 export const submitExternalInputResponseMutation = gql`
   mutation submitExternalInputResponse(
     $flowRunEntityId: EntityId!
+    $expectedExecutionId: String
     $response: ExternalInputResponseWithoutUser!
   ) {
     submitExternalInputResponse(
       flowRunEntityId: $flowRunEntityId
+      expectedExecutionId: $expectedExecutionId
       response: $response
     )
   }

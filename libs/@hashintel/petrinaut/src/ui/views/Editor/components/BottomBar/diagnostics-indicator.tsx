@@ -1,14 +1,12 @@
 import { use, useState } from "react";
 
-import { Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
+import { DiagnosticsIcon, useHashIconMotionAllowed } from "@hashintel/ds-icons";
 
 import { LanguageClientContext } from "../../../../../react/lsp/context";
-import {
-  DiagnosticsIcon,
-  useExperimentalIconMotionAllowed,
-  useExperimentalIconPackEnabled,
-} from "../../../../experimental-icons";
+import { severityOfDiagnostic } from "../../shared/diagnostic-severity";
+import { useCompositionProblems } from "../../shared/use-composition-problems";
+import { useEntityNameProblems } from "../../shared/use-entity-name-problems";
 import { ToolbarButton } from "./toolbar-button";
 
 const iconContainerStyle = cva({
@@ -30,7 +28,7 @@ const iconContainerStyle = cva({
         backgroundColor: "[rgba(245, 158, 11, 0.1)]",
         color: "[#d97706]",
       },
-      success: {
+      valid: {
         backgroundColor: "[rgba(34, 197, 94, 0.1)]",
         color: "[#16a34a]",
       },
@@ -38,16 +36,10 @@ const iconContainerStyle = cva({
   },
 });
 
-const countStyle = css({
-  fontSize: "sm",
-  fontWeight: "medium",
-});
-
 const animatedContainerStyle = css({
   display: "flex",
   alignItems: "center",
-  fontSize: "sm",
-  lineHeight: "[20px]",
+  textStyle: "sm",
   fontVariantNumeric: "tabular-nums",
   "& > svg": { flexShrink: "0", position: "relative", zIndex: "[1]" },
 });
@@ -118,23 +110,41 @@ interface DiagnosticsIndicatorProps {
 }
 
 /**
- * DiagnosticsIndicator shows the current SDCPN validation status.
- * - Green check icon if no issues
- * - Amber icon with count if only warnings/hints (simulation still allowed)
- * - Red cross icon with count if errors found
+ * Shows how many issues the net has: the errors and warnings of its code and
+ * of its composition, and the names that cannot stand, counted together. A note is not an issue to count,
+ * whether it is on the code, such as a name that is never used, or on the
+ * composition, such as a fused place that only accumulates. `DiagnosticsIcon`
+ * draws the status:
+ * - `valid`, in green and with no count, when there is no issue
+ * - `warning`, in amber with the count, when no issue stops a run: warnings,
+ *   and the errors of a visualizer
+ * - `error`, in red with the count, when at least one error stops a run
  */
 export const DiagnosticsIndicator: React.FC<DiagnosticsIndicatorProps> = ({
   onClick,
   isExpanded,
 }) => {
-  const { totalDiagnosticsCount, errorDiagnosticsCount } = use(
+  const { diagnosticsByUri, errorDiagnosticsCount } = use(
     LanguageClientContext,
   );
+  const codeIssues = [...diagnosticsByUri.values()]
+    .flat()
+    .filter((diagnostic) => severityOfDiagnostic(diagnostic) !== "info");
+  const compositionIssues = useCompositionProblems().filter(
+    ({ severity }) => severity !== "info",
+  );
+  // Every problem with a name is an error.
+  const entityNameProblemCount = useEntityNameProblems().length;
+  const issueCount =
+    codeIssues.length + compositionIssues.length + entityNameProblemCount;
+  const blockingErrorCount =
+    errorDiagnosticsCount +
+    compositionIssues.filter(({ severity }) => severity === "error").length +
+    entityNameProblemCount;
 
-  const hasErrors = errorDiagnosticsCount > 0;
-  const hasIssues = totalDiagnosticsCount > 0;
-  const experimentalIcons = useExperimentalIconPackEnabled();
-  const motionAllowed = useExperimentalIconMotionAllowed();
+  const hasErrors = blockingErrorCount > 0;
+  const hasIssues = issueCount > 0;
+  const motionAllowed = useHashIconMotionAllowed();
   const status = hasErrors ? "error" : hasIssues ? "warning" : "valid";
 
   return (
@@ -143,47 +153,30 @@ export const DiagnosticsIndicator: React.FC<DiagnosticsIndicatorProps> = ({
       onClick={onClick}
       ariaLabel={
         hasIssues
-          ? `${totalDiagnosticsCount} diagnostic issues found`
+          ? `${issueCount} diagnostic ${issueCount === 1 ? "issue" : "issues"} found`
           : "No diagnostic issues"
       }
       ariaExpanded={isExpanded}
-      style={
-        experimentalIcons
-          ? {
-              width: "auto",
-              minWidth: 32,
-              flexShrink: 0,
-              transition: motionAllowed ? undefined : "none",
-            }
-          : undefined
-      }
+      style={{
+        width: "auto",
+        minWidth: 32,
+        flexShrink: 0,
+        transition: motionAllowed ? undefined : "none",
+      }}
     >
       <div
-        className={iconContainerStyle({
-          status: hasErrors ? "error" : hasIssues ? "warning" : "success",
-        })}
-        style={
-          experimentalIcons
-            ? {
-                transition: motionAllowed
-                  ? "background-color 320ms ease, color 320ms ease"
-                  : "none",
-              }
-            : undefined
-        }
+        className={iconContainerStyle({ status })}
+        style={{
+          transition: motionAllowed
+            ? "background-color 320ms ease, color 320ms ease"
+            : "none",
+        }}
       >
-        {experimentalIcons ? (
-          <AnimatedDiagnosticsContents
-            count={totalDiagnosticsCount}
-            status={status}
-            motionAllowed={motionAllowed}
-          />
-        ) : (
-          <Icon name={hasIssues ? "close" : "check"} size="sm" />
-        )}
-        {!experimentalIcons && hasIssues && (
-          <span className={countStyle}>{totalDiagnosticsCount}</span>
-        )}
+        <AnimatedDiagnosticsContents
+          count={issueCount}
+          status={status}
+          motionAllowed={motionAllowed}
+        />
       </div>
     </ToolbarButton>
   );

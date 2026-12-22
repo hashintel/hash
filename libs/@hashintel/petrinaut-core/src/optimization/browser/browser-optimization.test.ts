@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createAbortController } from "../../environment";
-import { createOptimizationManifestInput } from "../../shared/optimization-manifest.fixtures";
+import { createAbortController } from "../../environment/environment";
 import {
   isUnknownOptimizationRunError,
   PETRINAUT_OPTIMIZATION_CANCELLED_ERROR_CODE,
   PETRINAUT_OPTIMIZATION_UNKNOWN_RUN_ERROR_CODE,
 } from "../index";
+import { createOptimizationManifestInput } from "../optimization-manifest.fixtures";
 import { createBrowserOptimization } from "./browser-optimization";
 
-import type { WorkerMessageHandler } from "../../environment";
+import type { WorkerMessageHandler } from "../../environment/environment";
 import type {
   PetrinautOptimizationChannel,
   PetrinautOptimizationEvent,
@@ -187,8 +187,7 @@ describe("createBrowserOptimization", () => {
     if (init?.type !== "init") {
       throw new Error("the first worker message must be init");
     }
-    expect(init.pyodide.indexURL).toBe("https://example.test/pyodide/");
-    expect(init.pyodide.packages.optuna).toMatch(/^\d/);
+    expect(init.pyodide).toEqual({ indexURL: "https://example.test/pyodide/" });
     expect(Object.keys(init.pythonSources)).toEqual([
       "petrinaut_optimizer_core/__init__.py",
       "petrinaut_optimizer_core/description.py",

@@ -5,6 +5,7 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
+import { netElementLookupOf } from "../../../petrinaut/net-element-lookup";
 import {
   type AiToolCall,
   type AiToolOutput,
@@ -26,6 +27,46 @@ type PetrinautAiMutationCall = Extract<
 >;
 
 /**
+ * Why a create may not take the ID it was given: the elements of the net that
+ * already hold it. Petrinaut refuses an edit that gives an ID another object
+ * of the document holds, but it refuses by throwing, and a thrown tool reaches
+ * the model without its message. This check refuses first, with a reason the
+ * model can act on: the ID and the kind of element that holds it. It covers
+ * the `add` tools whose input carries a top-level `id`, against every holder
+ * but a type element. A type element is neither checked nor a holder, whether
+ * added on its own or with its type: its ID is its own among the elements of
+ * its type, so two types may each hold an element with the same ID, a place
+ * may hold a type element's ID, and one that another element of its own type
+ * holds is left to Petrinaut. IDs nested in other creates, such as a
+ * component's contents, are not checked either.
+ */
+const duplicateIdReason = (
+  { toolName, input }: PetrinautAiMutationCall,
+  definition: SDCPN,
+): string | undefined => {
+  const id = "id" in input ? input.id : undefined;
+  if (!toolName.startsWith("add") || typeof id !== "string") {
+    return undefined;
+  }
+  // A type element's ID is its own among its type's elements, outside the
+  // document-wide ID space the `add` tools draw from.
+  const holders = netElementLookupOf(definition)({ id }).filter(
+    ({ kind }) => kind !== "typeElement",
+  );
+  if (holders.length === 0) {
+    return undefined;
+  }
+  const described = holders.map(({ kind }) => {
+    const words = kind.replace(
+      /[A-Z]/g,
+      (letter) => ` ${letter.toLowerCase()}`,
+    );
+    return `${/^[aeiou]/.test(words) ? "an" : "a"} ${words}`;
+  });
+  return `Not added: the ID "${id}" already belongs to ${described.join(" and ")}. Give the new element a different ID.`;
+};
+
+/**
  * Execute one canonical mutation while Petrinaut owns its no-op detection and
  * model-facing output. Hosts may observe around this synchronous boundary,
  * but do not need a full editor instance to use it. An edit the plugin API
@@ -45,6 +86,11 @@ export const executePetrinautAiMutation = ({
 
   if (!Object.hasOwn(mutationActionInputSchemas, aiToolCall.toolName)) {
     throw new Error(`Unsupported Petrinaut mutation: ${aiToolCall.toolName}`);
+  }
+
+  const duplicateReason = duplicateIdReason(aiToolCall, definition);
+  if (duplicateReason !== undefined) {
+    return { applied: false, reason: duplicateReason };
   }
 
   const summary = summarizePetrinautAiToolCall(aiToolCall, { definition });

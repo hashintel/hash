@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { getDocumentUri } from "./document-uris";
 import { createLanguageClient } from "./language-client";
-import { createSDCPN } from "./lib/helper/create-sdcpn";
+import { createSDCPN } from "./language-service/create-sdcpn.test-helpers";
 
 import type { LspTransport } from "./transport";
 import type {
   ClientMessage,
+  NetAnalysis,
   PublishDiagnosticsParams,
   ServerMessage,
 } from "./worker/protocol";
@@ -85,7 +87,7 @@ describe("createLanguageClient diagnostics", () => {
     const client = createLanguageClient({ transport });
     const firstDefinition = createSDCPN();
     const secondDefinition = createSDCPN({
-      parameters: [{ id: "second", name: "Second" }],
+      parameters: [{ id: "second", title: "Second" }],
     });
 
     const first = client.requestDiagnostics(firstDefinition);
@@ -101,6 +103,31 @@ describe("createLanguageClient diagnostics", () => {
       { id: 0, params: { sdcpn: firstDefinition } },
       { id: 1, params: { sdcpn: secondDefinition } },
     ]);
+  });
+
+  it("counts the errors that stop a run, and not those of a metric, a constraint or a visualizer", () => {
+    const { transport, publish } = createFakeTransport();
+    const client = createLanguageClient({ transport });
+    publish([
+      {
+        uri: getDocumentUri("transition-lambda", "serve"),
+        diagnostics: [diagnostic("lambda")],
+      },
+      {
+        uri: getDocumentUri("metric", "Backlog"),
+        diagnostics: [diagnostic("metric")],
+      },
+      {
+        uri: getDocumentUri("constraint", "Short"),
+        diagnostics: [diagnostic("constraint")],
+      },
+      {
+        uri: getDocumentUri("place-visualizer", "queue"),
+        diagnostics: [diagnostic("visualizer")],
+      },
+    ]);
+
+    expect(client.diagnostics.get()).toMatchObject({ total: 4, errorCount: 1 });
   });
 
   it("correlates snapshot responses without waiting for diagnostic changes", async () => {
@@ -175,29 +202,31 @@ describe("createLanguageClient diagnostics", () => {
     const client = createLanguageClient({ transport });
     const onChange = vi.fn();
     client.netAnalysis.subscribe(onChange);
+    const pushAnalysis = (params: NetAnalysis) =>
+      push({ jsonrpc: "2.0", method: "sdcpn/netAnalysis", params });
+    const netClass = {
+      time: "untimed",
+      coloring: "none",
+      chance: null,
+    } as const;
+    const analysis: NetAnalysis = {
+      metricShapes: { m1: "discrete", m2: "continuous" },
+      netClass,
+    };
 
-    push({
-      jsonrpc: "2.0",
-      method: "sdcpn/netAnalysis",
-      params: { metricShapes: { m1: "discrete", m2: "continuous" } },
-    });
-    push({
-      jsonrpc: "2.0",
-      method: "sdcpn/netAnalysis",
-      params: { metricShapes: { m1: "discrete", m2: "continuous" } },
-    });
+    pushAnalysis(analysis);
+    pushAnalysis({ ...analysis, netClass: { ...netClass } });
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(client.netAnalysis.get().metricShapes).toEqual({
-      m1: "discrete",
-      m2: "continuous",
-    });
+    expect(client.netAnalysis.get()).toEqual(analysis);
 
-    push({
-      jsonrpc: "2.0",
-      method: "sdcpn/netAnalysis",
-      params: { metricShapes: { m1: "continuous" } },
-    });
+    pushAnalysis({ ...analysis, metricShapes: { m1: "continuous" } });
     expect(onChange).toHaveBeenCalledTimes(2);
+
+    pushAnalysis({
+      metricShapes: { m1: "continuous" },
+      netClass: { ...netClass, chance: "deterministic" },
+    });
+    expect(onChange).toHaveBeenCalledTimes(3);
   });
 
   it("keeps the array of a document whose diagnostics did not change", () => {

@@ -88,7 +88,7 @@ Use an [inhibitor arc](petri-net-extensions.md#inhibitor-arcs) from a "busy" or 
 
 ## Source transitions (exogenous arrivals)
 
-A transition with **no input arcs** is always structurally enabled. Set a stochastic rate to model arrivals following a Poisson process.
+A transition with **no input arcs** is always structurally enabled. Set a stochastic rate to model arrivals following a Poisson process. A source transition left as a **Predicate** is an error in a [timed net](simulation.md#timed-and-untimed-nets), where it would fire without end at one instant; in an untimed net it fires once per step.
 
 ```ts
 return parameters.arrival_rate;
@@ -174,20 +174,18 @@ return (parameters.kcat * input.Enzyme.count * S) / (parameters.Km + S);
 
 ## Optimization objectives (metrics that read parameters)
 
-A [metric](simulation.md) can read `parameters` directly, not just place token counts. This lets one metric express an economic objective -- revenue minus costs -- whose value depends both on how the run unfolded and on the decision parameters that drove it. Maximizing (or minimizing) that metric turns the model into an optimization problem.
+A [metric](simulation.md) can read a parameter by its name, not just place token counts. This lets one metric express an economic objective -- revenue minus costs -- whose value depends both on how the run unfolded and on the decision parameters that drove it. Maximizing (or minimizing) that metric turns the model into an optimization problem.
 
 **Structure:**
 
-```ts
-// Profit objective: revenue from sold orders, net of holding, stockout, and
-// policy costs. `parameters` exposes the tunable decision levers.
-const revenue = state.places.SoldOrders.count * parameters.selling_price;
-const holdingCost = state.places.FinishedGoods.count * 0.05;
-const stockoutPenalty = state.places.LostSales.count * 12;
-const policyCost =
-  0.08 * parameters.production_rate + parameters.marketing_spend;
-return revenue - holdingCost - stockoutPenalty - policyCost;
+```text
+SoldOrders * selling_price
+  - FinishedGoods * 0.05
+  - LostSales * 12
+  - (0.08 * production_rate + marketing_spend)
 ```
+
+Revenue from sold orders, net of holding, stockout and policy costs. `selling_price`, `production_rate` and `marketing_spend` are the decision levers.
 
 Expose the levers you want to tune (production rate, price, reorder threshold, ...) as [global parameters](petri-net-extensions.md#global-parameters) or [scenario parameters](scenarios.md), keep the rest fixed, then search over parameter values to move the objective. Because policy costs are charged per observation, compare runs at the same simulation horizon.
 

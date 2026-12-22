@@ -12,35 +12,40 @@ graph TD
     1[<a href="../type_system/index.html">type-system</a>]
     2[<a href="../hash_codec/index.html">hash-codec</a>]
     3[<a href="../hash_codegen/index.html">hash-codegen</a>]
-    4[<a href="../hash_graph_api/index.html">hash-graph-api</a>]
-    5[<a href="../hash_graph_authorization/index.html">hash-graph-authorization</a>]
-    6[<a href="../hash_graph_store/index.html">hash-graph-store</a>]
-    7[<a href="../hash_graph_temporal_versioning/index.html">hash-graph-temporal-versioning</a>]
-    8[hash-graph-type-fetcher]
-    class 8 root
-    9[<a href="../hash_graph_types/index.html">hash-graph-types</a>]
-    10[<a href="../harpc_types/index.html">harpc-types</a>]
-    11[<a href="../harpc_wire_protocol/index.html">harpc-wire-protocol</a>]
-    12[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
-    13[<a href="../error_stack/index.html">error-stack</a>]
-    14[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
-    15[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
-    0 --> 4
-    1 --> 7
-    1 -.-> 15
+    4[<a href="../hash_doc_mermaid/index.html">hash-doc-mermaid</a>]
+    5[<a href="../hash_graph_api/index.html">hash-graph-api</a>]
+    6[<a href="../hash_graph_audit/index.html">hash-graph-audit</a>]
+    7[<a href="../hash_graph_authorization/index.html">hash-graph-authorization</a>]
+    8[<a href="../hash_graph_store/index.html">hash-graph-store</a>]
+    9[<a href="../hash_graph_temporal_versioning/index.html">hash-graph-temporal-versioning</a>]
+    10[hash-graph-type-fetcher]
+    class 10 root
+    11[<a href="../hash_graph_types/index.html">hash-graph-types</a>]
+    12[<a href="../harpc_types/index.html">harpc-types</a>]
+    13[<a href="../harpc_wire_protocol/index.html">harpc-wire-protocol</a>]
+    14[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
+    15[<a href="../error_stack/index.html">error-stack</a>]
+    16[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
+    17[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
+    0 --> 5
+    1 --> 9
+    1 -.-> 17
     2 -.-> 3
-    2 --> 11
-    4 --> 8
-    5 --> 1
-    6 --> 5
-    6 --> 9
-    6 --> 12
-    7 --> 2
-    8 --> 6
-    9 -.-> 15
-    11 -.-> 10
-    11 --> 10
-    11 --> 13
-    12 --> 1
-    14 -.-> 4
-    15 --> 6
+    2 --> 13
+    3 --> 4
+    5 --> 10
+    6 --> 1
+    7 --> 6
+    8 --> 7
+    8 --> 11
+    8 --> 14
+    9 --> 2
+    10 --> 8
+    11 -.-> 17
+    12 --> 4
+    13 -.-> 12
+    13 --> 12
+    13 --> 15
+    14 --> 1
+    16 -.-> 5
+    17 --> 8

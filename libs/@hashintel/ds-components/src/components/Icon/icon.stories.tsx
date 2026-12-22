@@ -37,7 +37,7 @@ const iconGrid = (args: React.ComponentProps<typeof Icon>, styles?: Styles) => (
           alignItems: "center",
           gap: "[8px]",
           padding: "[12px]",
-          borderRadius: "[8px]",
+          borderRadius: "lg",
           _hover: {
             backgroundColor: "neutral.s30",
           },
@@ -46,7 +46,7 @@ const iconGrid = (args: React.ComponentProps<typeof Icon>, styles?: Styles) => (
         <Icon {...args} name={name} />
         <span
           className={css({
-            fontSize: "[10px]",
+            textStyle: "xxs",
             color: "neutral.s80",
             textAlign: "center",
             wordBreak: "break-all",
@@ -83,7 +83,7 @@ export const Sizes: Story = {
           })}
         >
           <Icon {...args} size={size} />
-          <span className={css({ fontSize: "[12px]", color: "neutral.s80" })}>
+          <span className={css({ textStyle: "xs", color: "neutral.s80" })}>
             {size}
           </span>
         </div>

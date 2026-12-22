@@ -130,11 +130,16 @@ export const sirNetConstrainedOptimizationInput =
   });
 
 /** The seasonal flu scenario with an `isolation` switch beside its numeric parameters. */
-export const sirSwitchedOptimizationScenario: Scenario = {
+const sirSwitchedOptimizationScenario: Scenario = {
   ...scenario,
   scenarioParameters: [
     ...scenario.scenarioParameters,
-    { type: "boolean", identifier: "isolation", default: 0 },
+    {
+      id: "scenario-parameter-isolation",
+      type: "boolean",
+      name: "isolation",
+      default: 0,
+    },
   ],
 };
 

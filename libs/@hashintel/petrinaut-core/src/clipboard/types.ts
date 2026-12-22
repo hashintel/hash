@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { canonicalizePetrinautIds } from "../petrinaut-id";
+import { canonicalizePetrinautIds } from "../document/petrinaut-id";
 import {
   colorElementSchema as currentColorElementSchema,
   colorSchema as currentColorSchema,
@@ -48,7 +48,7 @@ const transitionSchema = z.object({
 
 const colorElementSchema = z.object({
   ...currentColorElementSchema.shape,
-  elementId: z.string(),
+  id: z.string(),
   name: z.string(),
 });
 

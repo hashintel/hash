@@ -1,15 +1,22 @@
 import * as v from "valibot";
 
-import { brunchSignals, brunchTools } from "../constants";
-import { petrinautUserMessageText } from "../petrinaut/contextual-user-message";
-import { vLedgerAppend, type LedgerAppend } from "./append";
-import { parseLedgerComments, type LedgerComment } from "./comments";
+import { brunchTools } from "../constants";
+import {
+  ledgerAppendSchema,
+  readRecordedLedgerAppend,
+  type LedgerAppend,
+} from "./append";
+import {
+  receiptUnexplainedChanges,
+  unexplainedChangesSchema,
+} from "./net-change-coverage";
 import {
   openComments,
   owedObligations,
   projectLedger,
 } from "./projection/project-ledger";
 import { questionStatuses, type Origin } from "./shared/epistemics";
+import { turnOpening, type TurnOpening } from "./turns";
 
 import type {
   ClaimRecord,
@@ -34,7 +41,7 @@ export interface LedgerHistory {
   readonly messages: readonly LedgerHistoryMessage[];
 }
 
-const vToolPart = v.object({
+const toolPartSchema = v.object({
   type: v.literal("dynamic-tool"),
   toolName: v.string(),
   toolCallId: v.string(),
@@ -43,7 +50,7 @@ const vToolPart = v.object({
   output: v.optional(v.unknown()),
 });
 
-type ToolPart = v.InferOutput<typeof vToolPart>;
+type ToolPart = v.InferOutput<typeof toolPartSchema>;
 
 interface LedgerCall {
   readonly part: ToolPart;
@@ -58,61 +65,6 @@ interface LedgerCall {
 }
 
 const isSettled = (part: ToolPart) => part.state.startsWith("output-");
-
-const vTextPart = v.object({ type: v.literal("text"), text: v.string() });
-
-const messageText = (message: LedgerHistoryMessage): string =>
-  message.parts
-    .flatMap((part) => {
-      const parsed = v.safeParse(vTextPart, part);
-      return parsed.success ? [parsed.output.text] : [];
-    })
-    .join(" ");
-
-const turnExcerptLength = 240;
-
-/** The opening of the user's words, enough to recognise the turn by. */
-const turnExcerpt = (words: string): string => {
-  const text = words.replace(/\s+/g, " ").trim();
-  const characters = Array.from(text);
-  return characters.length > turnExcerptLength
-    ? `${characters.slice(0, turnExcerptLength - 1).join("")}…`
-    : text;
-};
-
-/** A message the user opens a turn with: their words, or comments on the Ledger. */
-interface TurnOpening {
-  readonly turn: Turn;
-  readonly comments: readonly LedgerComment[];
-}
-
-const turnOpening = (
-  message: LedgerHistoryMessage,
-): TurnOpening | undefined => {
-  if (message.role === "user" && (message.purpose ?? "user") === "user")
-    return {
-      turn: {
-        id: message.id,
-        // A turn sent with host context is stored as a contextual envelope.
-        excerpt: turnExcerpt(petrinautUserMessageText(messageText(message))),
-      },
-      comments: [],
-    };
-  if (
-    message.role !== "system" ||
-    message.signal?.tagName !== brunchSignals.ledgerComments
-  )
-    return undefined;
-  const comments = parseLedgerComments(messageText(message));
-  if (comments === undefined) return undefined;
-  return {
-    turn: {
-      id: message.id,
-      excerpt: turnExcerpt(comments.map(({ text }) => text).join(" ")),
-    },
-    comments,
-  };
-};
 
 /** The message that opened the latest turn; absent while no turn has opened. */
 export const latestLedgerTurnId = (
@@ -150,7 +102,7 @@ const ledgerEvents = (history: LedgerHistory): LedgerEvent[] => {
     }
     if (message.role !== "assistant") return [];
     const parts = message.parts.flatMap((candidate) => {
-      const parsed = v.safeParse(vToolPart, candidate);
+      const parsed = v.safeParse(toolPartSchema, candidate);
       return parsed.success &&
         parsed.output.toolName === brunchTools.ledgerCommit
         ? [parsed.output]
@@ -179,26 +131,37 @@ export const ledgerAppendRefusalCodes = [
   "ambiguous-comment",
 ] as const;
 
-export const vLedgerAppendOutput = v.variant("status", [
-  v.object({
-    status: v.literal("recorded"),
-    commitId: v.string(),
-    revision: v.number(),
-    /** System-assigned record IDs, aligned with the submitted entries queue. */
-    ids: v.array(v.string()),
-    /** USER turns so far, comment turns included, through the one this commit follows. */
-    exchanges: v.optional(v.number()),
-    /** Current open and conflicted claims after this commit. */
-    openQuestions: v.optional(v.number()),
-    /** Obligations no reflection has discharged yet; absent when none are owed. */
-    owed: v.optional(v.array(v.object({ id: v.string(), text: v.string() }))),
-    /** The USER's comments no entry has resolved yet; absent when none are open. */
-    openComments: v.optional(
-      v.array(v.object({ id: v.string(), text: v.string() })),
-    ),
-    /** Consequences of this commit the model should weigh; absent when there are none. */
-    notes: v.optional(v.array(v.string())),
-  }),
+const ledgerAppendRecordedOutputSchema = v.object({
+  status: v.literal("recorded"),
+  commitId: v.string(),
+  revision: v.number(),
+  /** System-assigned record IDs, aligned with the submitted entries queue. */
+  ids: v.array(v.string()),
+  /** USER turns of their own words so far, through the turn this commit follows; comment turns are not counted. */
+  exchanges: v.optional(v.number()),
+  /** Current open and conflicted claims after this commit. */
+  openQuestions: v.optional(v.number()),
+  /** Obligations no reflection has discharged yet; absent when none are owed. */
+  owed: v.optional(v.array(v.object({ id: v.string(), text: v.string() }))),
+  /** Net elements this turn changed that no reflection names; absent when there are none. */
+  unexplainedChanges: v.optional(unexplainedChangesSchema),
+  /** The USER's comments no entry has resolved yet; absent when none are open. */
+  openComments: v.optional(
+    v.array(v.object({ id: v.string(), text: v.string() })),
+  ),
+  /** Consequences of this commit the model should weigh; absent when there are none. */
+  notes: v.optional(v.array(v.string())),
+});
+
+/** What the fold reads from a recorded receipt, whatever else it holds. */
+const foldedReceiptSchema = v.pick(ledgerAppendRecordedOutputSchema, [
+  "status",
+  "commitId",
+  "ids",
+]);
+
+export const ledgerAppendOutputSchema = v.variant("status", [
+  ledgerAppendRecordedOutputSchema,
   v.object({
     status: v.literal("refused"),
     /** Hosts mark a result with `applied: false` as having written nothing. */
@@ -209,13 +172,13 @@ export const vLedgerAppendOutput = v.variant("status", [
   }),
 ]);
 
-export type LedgerAppendOutput = v.InferOutput<typeof vLedgerAppendOutput>;
+export type LedgerAppendOutput = v.InferOutput<typeof ledgerAppendOutputSchema>;
 
 /** A `ledger_commit` result that recorded nothing and says why. */
 export const isRefusedLedgerCommit = (
   output: unknown,
 ): output is Extract<LedgerAppendOutput, { status: "refused" }> => {
-  const parsed = v.safeParse(vLedgerAppendOutput, output);
+  const parsed = v.safeParse(ledgerAppendOutputSchema, output);
   return parsed.success && parsed.output.status === "refused";
 };
 
@@ -552,15 +515,14 @@ const foldWithReservations = (
     const call = event;
     if (call.part.toolCallId === before) break;
     if (call.part.state !== "output-available") continue;
-    const output = v.safeParse(vLedgerAppendOutput, call.part.output);
+    const output = v.safeParse(foldedReceiptSchema, call.part.output);
     if (!output.success) continue;
     const recorded = output.output;
-    if (
-      recorded.status !== "recorded" ||
-      recorded.commitId !== call.part.toolCallId
-    )
-      continue;
-    const input = v.safeParse(vLedgerAppend, call.part.input);
+    if (recorded.commitId !== call.part.toolCallId) continue;
+    const input = v.safeParse(
+      ledgerAppendSchema,
+      readRecordedLedgerAppend(call.part.input),
+    );
     const derived = input.success
       ? deriveBatch(state, input.output.entries, call.turn, reserved)
       : undefined;
@@ -609,11 +571,17 @@ export const foldCommits = (
   return { state, commits, revision, rejected };
 };
 
+/** The receipt's note when its list of unexplained changes could not be derived. */
+export const uncheckedChangesNote =
+  "This turn's net changes could not be checked for ones no reflection names.";
+
 /** Record one batch, or refuse it; deterministic over the same history. */
 export const prepareAppend = (call: {
   readonly history: LedgerHistory;
   readonly toolCallId: string;
   readonly entries: LedgerAppend["entries"];
+  /** Told why a recorded commit's list of unexplained changes is missing. */
+  readonly reportUnexplainedChangesFailure?: (error: unknown) => void;
 }): LedgerAppendOutput => {
   const own = ledgerCalls(call.history).find(
     (candidate) => candidate.part.toolCallId === call.toolCallId,
@@ -672,11 +640,26 @@ export const prepareAppend = (call: {
     id: address,
     text,
   }));
+  const notes = accountDisplacements(derived.state, derived.ids);
+  let unexplainedChanges: ReturnType<typeof receiptUnexplainedChanges> = [];
+  try {
+    unexplainedChanges = receiptUnexplainedChanges({
+      history: call.history,
+      toolCallId: call.toolCallId,
+      reflections: derived.state.reflections,
+      turnId: own.turn?.id,
+    });
+  } catch (error) {
+    // The list is a report that requires nothing: a history it cannot be
+    // derived from never changes, so failing the commit would fail every
+    // later one and leave the Ledger unwritable.
+    call.reportUnexplainedChangesFailure?.(error);
+    notes.push(uncheckedChangesNote);
+  }
   const stillOpen = openComments(derived.state).map(({ id, text }) => ({
     id,
     text,
   }));
-  const notes = accountDisplacements(derived.state, derived.ids);
   return {
     status: "recorded",
     commitId: call.toolCallId,
@@ -685,6 +668,7 @@ export const prepareAppend = (call: {
     exchanges: exchangesThrough(call.history, own.turn?.id),
     openQuestions: projectLedger(derived.state).questions.length,
     ...(owed.length > 0 ? { owed } : {}),
+    ...(unexplainedChanges.length > 0 ? { unexplainedChanges } : {}),
     ...(stillOpen.length > 0 ? { openComments: stillOpen } : {}),
     ...(notes.length > 0 ? { notes } : {}),
   };
@@ -696,9 +680,11 @@ const exchangesThrough = (
 ): number => {
   if (messageId === undefined) return 0;
   const end = history.messages.findIndex(({ id }) => id === messageId);
+  // Comment turns sit outside the interview, as the website's allowance
+  // count treats them, so only the user's own words are exchanges.
   return history.messages
     .slice(0, end + 1)
-    .filter((message) => turnOpening(message) !== undefined).length;
+    .filter((message) => turnOpening(message)?.comments.length === 0).length;
 };
 
 const accountOrigins: ReadonlySet<Origin> = new Set(["stated", "evidenced"]);

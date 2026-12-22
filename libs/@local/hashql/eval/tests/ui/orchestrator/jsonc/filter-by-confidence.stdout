@@ -1,0 +1,49 @@
+[
+  {
+    "metadata": {
+      "confidence": 0.7
+    }
+  }
+]
+---
+query executed: body 8, block bb0
+row received
+filter started: body 7
+island entered: body 7, island 0, target interpreter
+filter rejected: body 7
+row rejected
+row received
+filter started: body 7
+island entered: body 7, island 0, target interpreter
+filter rejected: body 7
+row rejected
+row received
+filter started: body 7
+island entered: body 7, island 0, target interpreter
+filter rejected: body 7
+row rejected
+row received
+filter started: body 7
+island entered: body 7, island 0, target interpreter
+filter rejected: body 7
+row rejected
+row received
+filter started: body 7
+island entered: body 7, island 0, target interpreter
+filter accepted: body 7
+row accepted
+row received
+filter started: body 7
+island entered: body 7, island 0, target interpreter
+filter rejected: body 7
+row rejected
+row received
+filter started: body 7
+island entered: body 7, island 0, target interpreter
+filter rejected: body 7
+row rejected
+row received
+filter started: body 7
+island entered: body 7, island 0, target interpreter
+filter rejected: body 7
+row rejected

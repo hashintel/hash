@@ -1,3 +1,4 @@
+#![feature(async_fn_track_caller)]
 #![recursion_limit = "256"]
 #![expect(
     clippy::missing_panics_doc,
@@ -7,6 +8,7 @@
 
 extern crate alloc;
 
+mod agent_conversation;
 mod clustering;
 mod data_type;
 mod drafts;
@@ -30,6 +32,7 @@ use std::collections::{HashMap, HashSet};
 
 use error_stack::{Report, ResultExt as _};
 use hash_crypto::Secret;
+use hash_graph_audit::{Internal, StoreContext};
 use hash_graph_authorization::policies::store::{PolicyStore as _, PrincipalStore as _};
 use hash_graph_postgres_store::{
     Environment, load_env,
@@ -43,14 +46,14 @@ use hash_graph_store::{
         AccountStore as _, CreateAiActorParams, CreateMachineActorParams, CreateUserActorParams,
     },
     data_type::{
-        ArchiveDataTypeParams, CountDataTypesParams, CreateDataTypeParams, DataTypeStore,
+        ArchiveDataTypeParams, CountDataTypesParams, CreateDataTypeParams, DataTypeStore as _,
         FindDataTypeConversionTargetsParams, FindDataTypeConversionTargetsResponse,
         HasPermissionForDataTypesParams, QueryDataTypeSubgraphParams,
         QueryDataTypeSubgraphResponse, QueryDataTypesParams, QueryDataTypesResponse,
         UnarchiveDataTypeParams, UpdateDataTypeEmbeddingParams, UpdateDataTypesParams,
     },
     entity::{
-        CreateEntityParams, DeleteEntitiesParams, DeletionSummary, EntityStore,
+        CreateEntityParams, DeleteEntitiesParams, DeletionSummary, EntityStore as _,
         EntityValidationReport, HasPermissionForEntitiesParams, PatchEntityParams,
         QueryEntitiesParams, QueryEntitiesResponse, QueryEntitiesTableParams,
         QueryEntitiesTableResponse, QueryEntitySubgraphParams, QueryEntitySubgraphResponse,
@@ -58,8 +61,8 @@ use hash_graph_store::{
         SummarizeEntitiesResponse, UpdateEntityEmbeddingsParams, ValidateEntityParams,
     },
     entity_type::{
-        ArchiveEntityTypeParams, CountEntityTypesParams, CreateEntityTypeParams, EntityTypeStore,
-        GetClosedMultiEntityTypesResponse, HasPermissionForEntityTypesParams,
+        ArchiveEntityTypeParams, CountEntityTypesParams, CreateEntityTypeParams,
+        EntityTypeStore as _, GetClosedMultiEntityTypesResponse, HasPermissionForEntityTypesParams,
         IncludeResolvedEntityTypeOption, QueryEntityTypeSubgraphParams,
         QueryEntityTypeSubgraphResponse, QueryEntityTypesParams, QueryEntityTypesResponse,
         SearchEntityTypesParams, SearchEntityTypesResponse, UnarchiveEntityTypeParams,
@@ -72,9 +75,10 @@ use hash_graph_store::{
     pool::StorePool,
     property_type::{
         ArchivePropertyTypeParams, CountPropertyTypesParams, CreatePropertyTypeParams,
-        HasPermissionForPropertyTypesParams, PropertyTypeStore, QueryPropertyTypeSubgraphParams,
-        QueryPropertyTypeSubgraphResponse, QueryPropertyTypesParams, QueryPropertyTypesResponse,
-        UnarchivePropertyTypeParams, UpdatePropertyTypeEmbeddingParams, UpdatePropertyTypesParams,
+        HasPermissionForPropertyTypesParams, PropertyTypeStore as _,
+        QueryPropertyTypeSubgraphParams, QueryPropertyTypeSubgraphResponse,
+        QueryPropertyTypesParams, QueryPropertyTypesResponse, UnarchivePropertyTypeParams,
+        UpdatePropertyTypeEmbeddingParams, UpdatePropertyTypesParams,
     },
     query::ConflictBehavior,
     subgraph::temporal_axes::QueryTemporalAxesUnresolved,
@@ -101,35 +105,31 @@ use type_system::{
 
 pub struct DatabaseTestWrapper {
     _pool: PostgresStorePool,
-    connection: <PostgresStorePool as StorePool>::Store<'static>,
+    connection: <PostgresStorePool as StorePool>::Store<'static, StoreContext<(), Internal>>,
 }
 
 pub struct DatabaseApi<'pool> {
-    store: PostgresStore<Transaction<'pool>, InTransaction>,
+    store: PostgresStore<Transaction<'pool>, InTransaction, StoreContext<(), Internal>>,
     account_id: ActorId,
 }
 
 impl DatabaseApi<'_> {
     pub async fn create_machine(&mut self, identifier: &str) -> MachineId {
         self.store
-            .create_machine_actor(
-                self.account_id,
-                CreateMachineActorParams {
-                    identifier: identifier.to_owned(),
-                },
-            )
+            .acting_as(self.account_id)
+            .create_machine_actor(CreateMachineActorParams {
+                identifier: identifier.to_owned(),
+            })
             .await
             .expect("could not create machine actor")
     }
 
     pub async fn create_ai(&mut self, identifier: &str) -> AiId {
         self.store
-            .create_ai_actor(
-                self.account_id,
-                CreateAiActorParams {
-                    identifier: identifier.to_owned(),
-                },
-            )
+            .acting_as(self.account_id)
+            .create_ai_actor(CreateAiActorParams {
+                identifier: identifier.to_owned(),
+            })
             .await
             .expect("could not create AI actor")
     }
@@ -138,12 +138,8 @@ impl DatabaseApi<'_> {
     /// rights.
     pub async fn assign_web_administrator(&mut self, actor: ActorEntityUuid, web_id: WebId) {
         self.store
-            .assign_role(
-                self.account_id,
-                actor,
-                web_id.into(),
-                RoleName::Administrator,
-            )
+            .acting_as(self.account_id)
+            .assign_role(actor, web_id.into(), RoleName::Administrator)
             .await
             .expect("could not assign web administrator role");
     }
@@ -194,7 +190,9 @@ impl DatabaseTestWrapper {
                 .expect("could not connect to database");
 
         let connection = pool
-            .acquire_owned(None)
+            .acquire()
+            .origin(Internal)
+            .owned()
             .await
             .expect("could not acquire a database connection");
 
@@ -233,84 +231,76 @@ impl DatabaseTestWrapper {
             .await
             .change_context(InsertionError)?;
         let user_id = store
-            .create_user_actor(
-                system_account_id.into(),
-                CreateUserActorParams {
-                    user_id: None,
-                    shortname: Some("bench-user".to_owned()),
-                    registration_complete: true,
-                },
-            )
+            .acting_as(ActorId::from(system_account_id))
+            .create_user_actor(CreateUserActorParams {
+                user_id: None,
+                shortname: Some("bench-user".to_owned()),
+                registration_complete: true,
+            })
             .await
             .change_context(InsertionError)?
             .user_id;
 
         store
-            .create_data_types(
-                user_id.into(),
-                data_types.into_iter().map(|data_type_str| {
-                    let schema: DataType = serde_json::from_str(data_type_str)
-                        .expect("could not parse data type representation");
-                    CreateDataTypeParams {
-                        schema,
-                        ownership: OntologyOwnership::Local {
-                            web_id: user_id.into(),
-                        },
-                        conflict_behavior: ConflictBehavior::Skip,
-                        provenance: ProvidedOntologyEditionProvenance {
-                            actor_type: ActorType::User,
-                            origin: OriginProvenance::from_empty_type(OriginType::Api),
-                            sources: Vec::new(),
-                        },
-                        conversions: HashMap::new(),
-                    }
-                }),
-            )
+            .acting_as(ActorId::from(user_id))
+            .create_data_types(data_types.into_iter().map(|data_type_str| {
+                let schema: DataType = serde_json::from_str(data_type_str)
+                    .expect("could not parse data type representation");
+                CreateDataTypeParams {
+                    schema,
+                    ownership: OntologyOwnership::Local {
+                        web_id: user_id.into(),
+                    },
+                    conflict_behavior: ConflictBehavior::Skip,
+                    provenance: ProvidedOntologyEditionProvenance {
+                        actor_type: ActorType::User,
+                        origin: OriginProvenance::from_empty_type(OriginType::Api),
+                        sources: Vec::new(),
+                    },
+                    conversions: HashMap::new(),
+                }
+            }))
             .await?;
 
         store
-            .create_property_types(
-                user_id.into(),
-                property_types.into_iter().map(|property_type_str| {
-                    let schema: PropertyType = serde_json::from_str(property_type_str)
-                        .expect("could not property data type representation");
-                    CreatePropertyTypeParams {
-                        schema,
-                        ownership: OntologyOwnership::Local {
-                            web_id: user_id.into(),
-                        },
-                        conflict_behavior: ConflictBehavior::Skip,
-                        provenance: ProvidedOntologyEditionProvenance {
-                            actor_type: ActorType::User,
-                            origin: OriginProvenance::from_empty_type(OriginType::Api),
-                            sources: Vec::new(),
-                        },
-                    }
-                }),
-            )
+            .acting_as(ActorId::from(user_id))
+            .create_property_types(property_types.into_iter().map(|property_type_str| {
+                let schema: PropertyType = serde_json::from_str(property_type_str)
+                    .expect("could not property data type representation");
+                CreatePropertyTypeParams {
+                    schema,
+                    ownership: OntologyOwnership::Local {
+                        web_id: user_id.into(),
+                    },
+                    conflict_behavior: ConflictBehavior::Skip,
+                    provenance: ProvidedOntologyEditionProvenance {
+                        actor_type: ActorType::User,
+                        origin: OriginProvenance::from_empty_type(OriginType::Api),
+                        sources: Vec::new(),
+                    },
+                }
+            }))
             .await?;
 
         store
-            .create_entity_types(
-                user_id.into(),
-                entity_types.into_iter().map(|entity_type_str| {
-                    let schema: EntityType = serde_json::from_str(entity_type_str)
-                        .expect("could not entity data type representation");
-                    CreateEntityTypeParams {
-                        schema,
-                        ownership: OntologyOwnership::Local {
-                            web_id: user_id.into(),
-                        },
-                        conflict_behavior: ConflictBehavior::Skip,
-                        provenance: ProvidedOntologyEditionProvenance {
-                            actor_type: ActorType::User,
-                            origin: OriginProvenance::from_empty_type(OriginType::Api),
-                            sources: Vec::new(),
-                        },
-                        fetched_from_origin: false,
-                    }
-                }),
-            )
+            .acting_as(ActorId::from(user_id))
+            .create_entity_types(entity_types.into_iter().map(|entity_type_str| {
+                let schema: EntityType = serde_json::from_str(entity_type_str)
+                    .expect("could not entity data type representation");
+                CreateEntityTypeParams {
+                    schema,
+                    ownership: OntologyOwnership::Local {
+                        web_id: user_id.into(),
+                    },
+                    conflict_behavior: ConflictBehavior::Skip,
+                    provenance: ProvidedOntologyEditionProvenance {
+                        actor_type: ActorType::User,
+                        origin: OriginProvenance::from_empty_type(OriginType::Api),
+                        sources: Vec::new(),
+                    },
+                    fetched_from_origin: false,
+                }
+            }))
             .await?;
 
         Ok(DatabaseApi {
@@ -320,8 +310,11 @@ impl DatabaseTestWrapper {
     }
 }
 
-impl DataTypeStore for DatabaseApi<'_> {
-    async fn create_data_types<P>(
+/// The methods of [`DataTypeStore`], acting as the actor each call names.
+///
+/// [`DataTypeStore`]: hash_graph_store::data_type::DataTypeStore
+impl DatabaseApi<'_> {
+    pub async fn create_data_types<P>(
         &mut self,
         actor_id: ActorId,
         params: P,
@@ -329,19 +322,25 @@ impl DataTypeStore for DatabaseApi<'_> {
     where
         P: IntoIterator<Item = CreateDataTypeParams, IntoIter: Send> + Send,
     {
-        self.store.create_data_types(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .create_data_types(params)
+            .await
     }
 
-    async fn count_data_types(
-        &self,
+    pub async fn count_data_types(
+        &mut self,
         actor_id: Option<ActorId>,
         params: CountDataTypesParams<'_>,
     ) -> Result<usize, Report<QueryError>> {
-        self.store.count_data_types(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .count_data_types(params)
+            .await
     }
 
-    async fn query_data_types(
-        &self,
+    pub async fn query_data_types(
+        &mut self,
         actor_id: Option<ActorId>,
         mut params: QueryDataTypesParams<'_>,
     ) -> Result<QueryDataTypesResponse, Report<QueryError>> {
@@ -360,7 +359,11 @@ impl DataTypeStore for DatabaseApi<'_> {
             )
             .await?;
 
-        let mut response = self.store.query_data_types(actor_id, params).await?;
+        let mut response = self
+            .store
+            .acting_as(actor_id)
+            .query_data_types(params)
+            .await?;
 
         // We can ensure that `count_data_types` and `get_data_types` return the same count;
         assert_eq!(response.count, Some(count));
@@ -376,8 +379,8 @@ impl DataTypeStore for DatabaseApi<'_> {
         Ok(response)
     }
 
-    async fn query_data_type_subgraph(
-        &self,
+    pub async fn query_data_type_subgraph(
+        &mut self,
         actor_id: Option<ActorId>,
         mut params: QueryDataTypeSubgraphParams<'_>,
     ) -> Result<QueryDataTypeSubgraphResponse, Report<QueryError>> {
@@ -399,7 +402,8 @@ impl DataTypeStore for DatabaseApi<'_> {
 
         let mut response = self
             .store
-            .query_data_type_subgraph(actor_id, params)
+            .acting_as(actor_id)
+            .query_data_type_subgraph(params)
             .await?;
 
         // We can ensure that `count_data_types` and `get_data_type_subgraph` return the same count;
@@ -416,7 +420,7 @@ impl DataTypeStore for DatabaseApi<'_> {
         Ok(response)
     }
 
-    async fn update_data_types<P>(
+    pub async fn update_data_types<P>(
         &mut self,
         actor_id: ActorId,
         params: P,
@@ -424,62 +428,77 @@ impl DataTypeStore for DatabaseApi<'_> {
     where
         P: IntoIterator<Item = UpdateDataTypesParams, IntoIter: Send> + Send,
     {
-        self.store.update_data_types(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .update_data_types(params)
+            .await
     }
 
-    async fn archive_data_type(
+    pub async fn archive_data_type(
         &mut self,
         actor_id: ActorId,
         params: ArchiveDataTypeParams<'_>,
     ) -> Result<OntologyTemporalMetadata, Report<UpdateError>> {
-        self.store.archive_data_type(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .archive_data_type(params)
+            .await
     }
 
-    async fn unarchive_data_type(
+    pub async fn unarchive_data_type(
         &mut self,
         actor_id: ActorId,
         params: UnarchiveDataTypeParams,
     ) -> Result<OntologyTemporalMetadata, Report<UpdateError>> {
-        self.store.unarchive_data_type(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .unarchive_data_type(params)
+            .await
     }
 
-    async fn update_data_type_embeddings(
+    pub async fn update_data_type_embeddings(
         &mut self,
         actor_id: ActorId,
         params: UpdateDataTypeEmbeddingParams<'_>,
     ) -> Result<(), Report<UpdateError>> {
         self.store
-            .update_data_type_embeddings(actor_id, params)
+            .acting_as(actor_id)
+            .update_data_type_embeddings(params)
             .await
     }
 
-    async fn find_data_type_conversion_targets(
-        &self,
+    pub async fn find_data_type_conversion_targets(
+        &mut self,
         actor_id: Option<ActorId>,
         params: FindDataTypeConversionTargetsParams,
     ) -> Result<FindDataTypeConversionTargetsResponse, Report<QueryError>> {
         self.store
-            .find_data_type_conversion_targets(actor_id, params)
+            .acting_as(actor_id)
+            .find_data_type_conversion_targets(params)
             .await
     }
 
-    async fn reindex_data_type_cache(&mut self) -> Result<(), Report<UpdateError>> {
+    pub async fn reindex_data_type_cache(&mut self) -> Result<(), Report<UpdateError>> {
         self.store.reindex_entity_type_cache().await
     }
 
-    async fn has_permission_for_data_types(
-        &self,
+    pub async fn has_permission_for_data_types(
+        &mut self,
         authenticated_actor: ActorId,
         params: HasPermissionForDataTypesParams<'_>,
     ) -> Result<HashSet<VersionedUrl>, Report<CheckPermissionError>> {
         self.store
-            .has_permission_for_data_types(authenticated_actor, params)
+            .acting_as(authenticated_actor)
+            .has_permission_for_data_types(params)
             .await
     }
 }
 
-impl PropertyTypeStore for DatabaseApi<'_> {
-    async fn create_property_types<P>(
+/// The methods of [`PropertyTypeStore`], acting as the actor each call names.
+///
+/// [`PropertyTypeStore`]: hash_graph_store::property_type::PropertyTypeStore
+impl DatabaseApi<'_> {
+    pub async fn create_property_types<P>(
         &mut self,
         actor_id: ActorId,
         params: P,
@@ -487,19 +506,25 @@ impl PropertyTypeStore for DatabaseApi<'_> {
     where
         P: IntoIterator<Item = CreatePropertyTypeParams, IntoIter: Send> + Send,
     {
-        self.store.create_property_types(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .create_property_types(params)
+            .await
     }
 
-    async fn count_property_types(
-        &self,
+    pub async fn count_property_types(
+        &mut self,
         actor_id: Option<ActorId>,
         params: CountPropertyTypesParams<'_>,
     ) -> Result<usize, Report<QueryError>> {
-        self.store.count_property_types(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .count_property_types(params)
+            .await
     }
 
-    async fn query_property_types(
-        &self,
+    pub async fn query_property_types(
+        &mut self,
         actor_id: Option<ActorId>,
         mut params: QueryPropertyTypesParams<'_>,
     ) -> Result<QueryPropertyTypesResponse, Report<QueryError>> {
@@ -518,7 +543,11 @@ impl PropertyTypeStore for DatabaseApi<'_> {
             )
             .await?;
 
-        let mut response = self.store.query_property_types(actor_id, params).await?;
+        let mut response = self
+            .store
+            .acting_as(actor_id)
+            .query_property_types(params)
+            .await?;
 
         // We can ensure that `count_property_types` and `get_property_types` return the same count;
         assert_eq!(response.count, Some(count));
@@ -534,8 +563,8 @@ impl PropertyTypeStore for DatabaseApi<'_> {
         Ok(response)
     }
 
-    async fn query_property_type_subgraph(
-        &self,
+    pub async fn query_property_type_subgraph(
+        &mut self,
         actor_id: Option<ActorId>,
         mut params: QueryPropertyTypeSubgraphParams<'_>,
     ) -> Result<QueryPropertyTypeSubgraphResponse, Report<QueryError>> {
@@ -558,7 +587,8 @@ impl PropertyTypeStore for DatabaseApi<'_> {
 
         let mut response = self
             .store
-            .query_property_type_subgraph(actor_id, params)
+            .acting_as(actor_id)
+            .query_property_type_subgraph(params)
             .await?;
 
         // We can ensure that `count_property_types` and `get_property_type_subgraph` return the
@@ -576,7 +606,7 @@ impl PropertyTypeStore for DatabaseApi<'_> {
         Ok(response)
     }
 
-    async fn update_property_types<P>(
+    pub async fn update_property_types<P>(
         &mut self,
         actor_id: ActorId,
         params: P,
@@ -584,48 +614,62 @@ impl PropertyTypeStore for DatabaseApi<'_> {
     where
         P: IntoIterator<Item = UpdatePropertyTypesParams, IntoIter: Send> + Send,
     {
-        self.store.update_property_types(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .update_property_types(params)
+            .await
     }
 
-    async fn archive_property_type(
+    pub async fn archive_property_type(
         &mut self,
         actor_id: ActorId,
         params: ArchivePropertyTypeParams<'_>,
     ) -> Result<OntologyTemporalMetadata, Report<UpdateError>> {
-        self.store.archive_property_type(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .archive_property_type(params)
+            .await
     }
 
-    async fn unarchive_property_type(
+    pub async fn unarchive_property_type(
         &mut self,
         actor_id: ActorId,
         params: UnarchivePropertyTypeParams<'_>,
     ) -> Result<OntologyTemporalMetadata, Report<UpdateError>> {
-        self.store.unarchive_property_type(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .unarchive_property_type(params)
+            .await
     }
 
-    async fn update_property_type_embeddings(
+    pub async fn update_property_type_embeddings(
         &mut self,
         actor_id: ActorId,
         params: UpdatePropertyTypeEmbeddingParams<'_>,
     ) -> Result<(), Report<UpdateError>> {
         self.store
-            .update_property_type_embeddings(actor_id, params)
+            .acting_as(actor_id)
+            .update_property_type_embeddings(params)
             .await
     }
 
-    async fn has_permission_for_property_types(
-        &self,
+    pub async fn has_permission_for_property_types(
+        &mut self,
         authenticated_actor: ActorId,
         params: HasPermissionForPropertyTypesParams<'_>,
     ) -> Result<HashSet<VersionedUrl>, Report<CheckPermissionError>> {
         self.store
-            .has_permission_for_property_types(authenticated_actor, params)
+            .acting_as(authenticated_actor)
+            .has_permission_for_property_types(params)
             .await
     }
 }
 
-impl EntityTypeStore for DatabaseApi<'_> {
-    async fn create_entity_types<P>(
+/// The methods of [`EntityTypeStore`], acting as the actor each call names.
+///
+/// [`EntityTypeStore`]: hash_graph_store::entity_type::EntityTypeStore
+impl DatabaseApi<'_> {
+    pub async fn create_entity_types<P>(
         &mut self,
         actor_id: ActorId,
         params: P,
@@ -633,27 +677,36 @@ impl EntityTypeStore for DatabaseApi<'_> {
     where
         P: IntoIterator<Item = CreateEntityTypeParams, IntoIter: Send> + Send,
     {
-        self.store.create_entity_types(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .create_entity_types(params)
+            .await
     }
 
-    async fn count_entity_types(
-        &self,
+    pub async fn count_entity_types(
+        &mut self,
         actor_id: Option<ActorId>,
         params: CountEntityTypesParams<'_>,
     ) -> Result<usize, Report<QueryError>> {
-        self.store.count_entity_types(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .count_entity_types(params)
+            .await
     }
 
-    async fn search_entity_types(
-        &self,
+    pub async fn search_entity_types(
+        &mut self,
         actor_id: ActorId,
         params: SearchEntityTypesParams,
     ) -> Result<SearchEntityTypesResponse, Report<QueryError>> {
-        self.store.search_entity_types(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .search_entity_types(params)
+            .await
     }
 
-    async fn query_entity_types(
-        &self,
+    pub async fn query_entity_types(
+        &mut self,
         actor_id: Option<ActorId>,
         mut params: QueryEntityTypesParams<'_>,
     ) -> Result<QueryEntityTypesResponse, Report<QueryError>> {
@@ -674,7 +727,11 @@ impl EntityTypeStore for DatabaseApi<'_> {
             )
             .await?;
 
-        let mut response = self.store.query_entity_types(actor_id, params).await?;
+        let mut response = self
+            .store
+            .acting_as(actor_id)
+            .query_entity_types(params)
+            .await?;
 
         // We can ensure that `count_entity_types` and `get_entity_types` return the same count;
         assert_eq!(response.count, Some(count));
@@ -690,8 +747,8 @@ impl EntityTypeStore for DatabaseApi<'_> {
         Ok(response)
     }
 
-    async fn get_closed_multi_entity_types<I, J>(
-        &self,
+    pub async fn get_closed_multi_entity_types<I, J>(
+        &mut self,
         actor_id: Option<ActorId>,
         entity_type_ids: I,
         temporal_axes: QueryTemporalAxesUnresolved,
@@ -702,17 +759,13 @@ impl EntityTypeStore for DatabaseApi<'_> {
         J: IntoIterator<Item = VersionedUrl> + Send,
     {
         self.store
-            .get_closed_multi_entity_types(
-                actor_id,
-                entity_type_ids,
-                temporal_axes,
-                include_resolved,
-            )
+            .acting_as(actor_id)
+            .get_closed_multi_entity_types(entity_type_ids, temporal_axes, include_resolved)
             .await
     }
 
-    async fn query_entity_type_subgraph(
-        &self,
+    pub async fn query_entity_type_subgraph(
+        &mut self,
         actor_id: Option<ActorId>,
         mut params: QueryEntityTypeSubgraphParams<'_>,
     ) -> Result<QueryEntityTypeSubgraphResponse, Report<QueryError>> {
@@ -735,7 +788,8 @@ impl EntityTypeStore for DatabaseApi<'_> {
 
         let mut response = self
             .store
-            .query_entity_type_subgraph(actor_id, params)
+            .acting_as(actor_id)
+            .query_entity_type_subgraph(params)
             .await?;
 
         // We can ensure that `count_entity_types` and `get_entity_type_subgraph` return the same
@@ -753,7 +807,7 @@ impl EntityTypeStore for DatabaseApi<'_> {
         Ok(response)
     }
 
-    async fn update_entity_types<P>(
+    pub async fn update_entity_types<P>(
         &mut self,
         actor_id: ActorId,
         params: P,
@@ -761,108 +815,134 @@ impl EntityTypeStore for DatabaseApi<'_> {
     where
         P: IntoIterator<Item = UpdateEntityTypesParams, IntoIter: Send> + Send,
     {
-        self.store.update_entity_types(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .update_entity_types(params)
+            .await
     }
 
-    async fn archive_entity_type(
+    pub async fn archive_entity_type(
         &mut self,
         actor_id: ActorId,
         params: ArchiveEntityTypeParams<'_>,
     ) -> Result<OntologyTemporalMetadata, Report<UpdateError>> {
-        self.store.archive_entity_type(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .archive_entity_type(params)
+            .await
     }
 
-    async fn unarchive_entity_type(
+    pub async fn unarchive_entity_type(
         &mut self,
         actor_id: ActorId,
         params: UnarchiveEntityTypeParams<'_>,
     ) -> Result<OntologyTemporalMetadata, Report<UpdateError>> {
-        self.store.unarchive_entity_type(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .unarchive_entity_type(params)
+            .await
     }
 
-    async fn update_entity_type_embeddings(
+    pub async fn update_entity_type_embeddings(
         &mut self,
         actor_id: ActorId,
         params: UpdateEntityTypeEmbeddingParams<'_>,
     ) -> Result<(), Report<UpdateError>> {
         self.store
-            .update_entity_type_embeddings(actor_id, params)
+            .acting_as(actor_id)
+            .update_entity_type_embeddings(params)
             .await
     }
 
-    async fn reindex_entity_type_cache(&mut self) -> Result<(), Report<UpdateError>> {
+    pub async fn reindex_entity_type_cache(&mut self) -> Result<(), Report<UpdateError>> {
         self.store.reindex_entity_type_cache().await
     }
 
-    async fn has_permission_for_entity_types(
-        &self,
+    pub async fn has_permission_for_entity_types(
+        &mut self,
         authenticated_actor: ActorId,
         params: HasPermissionForEntityTypesParams<'_>,
     ) -> Result<HashSet<VersionedUrl>, Report<CheckPermissionError>> {
         self.store
-            .has_permission_for_entity_types(authenticated_actor, params)
+            .acting_as(authenticated_actor)
+            .has_permission_for_entity_types(params)
             .await
     }
 }
 
-impl EntityStore for DatabaseApi<'_> {
-    async fn create_entities(
+/// The methods of [`EntityStore`], acting as the actor each call names.
+///
+/// [`EntityStore`]: hash_graph_store::entity::EntityStore
+impl DatabaseApi<'_> {
+    pub async fn create_entities(
         &mut self,
         actor_id: ActorId,
         params: Vec<CreateEntityParams>,
     ) -> Result<Vec<Entity>, Report<EntityCreationError>> {
-        self.store.create_entities(actor_id, params).await
+        self.store.acting_as(actor_id).create_entities(params).await
     }
 
-    async fn validate_entities(
-        &self,
+    pub async fn validate_entities(
+        &mut self,
         actor_id: ActorId,
         params: Vec<ValidateEntityParams<'_>>,
     ) -> Result<HashMap<usize, EntityValidationReport>, Report<QueryError>> {
-        self.store.validate_entities(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .validate_entities(params)
+            .await
     }
 
-    async fn query_entities(
+    pub async fn query_entities(
         &mut self,
         actor_id: Option<ActorId>,
         params: QueryEntitiesParams<'_>,
     ) -> Result<QueryEntitiesResponse<'static>, Report<QueryError>> {
-        self.store.query_entities(actor_id, params).await
+        self.store.acting_as(actor_id).query_entities(params).await
     }
 
-    async fn search_entities(
+    pub async fn search_entities(
         &mut self,
         actor_id: ActorId,
         params: SearchEntitiesParams,
     ) -> Result<SearchEntitiesResponse, Report<QueryError>> {
-        self.store.search_entities(actor_id, params).await
+        self.store.acting_as(actor_id).search_entities(params).await
     }
 
-    async fn query_entity_subgraph(
+    pub async fn query_entity_subgraph(
         &mut self,
         actor_id: Option<ActorId>,
         params: QueryEntitySubgraphParams<'_>,
     ) -> Result<QueryEntitySubgraphResponse<'static>, Report<QueryError>> {
-        self.store.query_entity_subgraph(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .query_entity_subgraph(params)
+            .await
     }
 
-    async fn summarize_entities(
-        &self,
+    pub async fn summarize_entities(
+        &mut self,
         actor_id: ActorId,
         params: SummarizeEntitiesParams<'_>,
     ) -> Result<SummarizeEntitiesResponse, Report<QueryError>> {
-        self.store.summarize_entities(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .summarize_entities(params)
+            .await
     }
 
-    async fn query_entities_table(
+    pub async fn query_entities_table(
         &mut self,
         actor_id: ActorId,
         params: QueryEntitiesTableParams,
     ) -> Result<QueryEntitiesTableResponse, Report<QueryError>> {
-        self.store.query_entities_table(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .query_entities_table(params)
+            .await
     }
 
-    async fn get_entity_by_id(
+    pub async fn get_entity_by_id(
         &mut self,
         actor_id: Option<ActorId>,
         entity_id: EntityId,
@@ -870,57 +950,150 @@ impl EntityStore for DatabaseApi<'_> {
         decision_time: Option<Timestamp<DecisionTime>>,
     ) -> Result<Option<Entity>, Report<QueryError>> {
         self.store
-            .get_entity_by_id(actor_id, entity_id, transaction_time, decision_time)
+            .acting_as(actor_id)
+            .get_entity_by_id(entity_id, transaction_time, decision_time)
             .await
     }
 
-    async fn patch_entities(
+    pub async fn patch_entities(
         &mut self,
         actor_id: ActorId,
         params: Vec<PatchEntityParams>,
     ) -> Result<Vec<Entity>, Report<UpdateError>> {
-        self.store.patch_entities(actor_id, params).await
+        self.store.acting_as(actor_id).patch_entities(params).await
     }
 
-    async fn delete_entities(
+    pub async fn delete_entities(
         &mut self,
         actor_id: ActorId,
         params: DeleteEntitiesParams<'_>,
     ) -> Result<DeletionSummary, Report<DeletionError>> {
-        self.store.delete_entities(actor_id, params).await
+        self.store.acting_as(actor_id).delete_entities(params).await
     }
 
-    async fn update_entity_embeddings(
+    pub async fn update_entity_embeddings(
         &mut self,
         actor_id: ActorId,
         params: UpdateEntityEmbeddingsParams<'_>,
     ) -> Result<(), Report<UpdateError>> {
-        self.store.update_entity_embeddings(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .update_entity_embeddings(params)
+            .await
     }
 
-    async fn reindex_entity_cache(&mut self) -> Result<(), Report<UpdateError>> {
+    pub async fn reindex_entity_cache(&mut self) -> Result<(), Report<UpdateError>> {
         self.store.reindex_entity_cache().await
     }
 
-    async fn cluster_entities(
-        &self,
+    pub async fn cluster_entities(
+        &mut self,
         actor_id: ActorId,
         params: hash_graph_store::entity::ClusterEntitiesParams,
     ) -> Result<
         hash_graph_store::entity::ClusterEntitiesResponse,
         Report<hash_graph_store::error::ClusterError>,
     > {
-        self.store.cluster_entities(actor_id, params).await
+        self.store
+            .acting_as(actor_id)
+            .cluster_entities(params)
+            .await
     }
 
-    async fn has_permission_for_entities(
-        &self,
+    pub async fn has_permission_for_entities(
+        &mut self,
         authenticated_actor: ActorId,
         params: HasPermissionForEntitiesParams<'_>,
     ) -> Result<HashMap<EntityId, Vec<EntityEditionId>>, Report<CheckPermissionError>> {
         self.store
-            .has_permission_for_entities(authenticated_actor, params)
+            .acting_as(authenticated_actor)
+            .has_permission_for_entities(params)
             .await
+    }
+}
+
+/// The single-item store methods, acting as the actor each call names.
+impl DatabaseApi<'_> {
+    pub async fn create_data_type(
+        &mut self,
+        actor_id: ActorId,
+        params: CreateDataTypeParams,
+    ) -> Result<DataTypeMetadata, Report<InsertionError>> {
+        self.store
+            .acting_as(actor_id)
+            .create_data_type(params)
+            .await
+    }
+
+    pub async fn update_data_type(
+        &mut self,
+        actor_id: ActorId,
+        params: UpdateDataTypesParams,
+    ) -> Result<DataTypeMetadata, Report<UpdateError>> {
+        self.store
+            .acting_as(actor_id)
+            .update_data_type(params)
+            .await
+    }
+
+    pub async fn create_property_type(
+        &mut self,
+        actor_id: ActorId,
+        params: CreatePropertyTypeParams,
+    ) -> Result<PropertyTypeMetadata, Report<InsertionError>> {
+        self.store
+            .acting_as(actor_id)
+            .create_property_type(params)
+            .await
+    }
+
+    pub async fn update_property_type(
+        &mut self,
+        actor_id: ActorId,
+        params: UpdatePropertyTypesParams,
+    ) -> Result<PropertyTypeMetadata, Report<UpdateError>> {
+        self.store
+            .acting_as(actor_id)
+            .update_property_type(params)
+            .await
+    }
+
+    pub async fn create_entity_type(
+        &mut self,
+        actor_id: ActorId,
+        params: CreateEntityTypeParams,
+    ) -> Result<EntityTypeMetadata, Report<InsertionError>> {
+        self.store
+            .acting_as(actor_id)
+            .create_entity_type(params)
+            .await
+    }
+
+    pub async fn update_entity_type(
+        &mut self,
+        actor_id: ActorId,
+        params: UpdateEntityTypesParams,
+    ) -> Result<EntityTypeMetadata, Report<UpdateError>> {
+        self.store
+            .acting_as(actor_id)
+            .update_entity_type(params)
+            .await
+    }
+
+    pub async fn create_entity(
+        &mut self,
+        actor_id: ActorId,
+        params: CreateEntityParams,
+    ) -> Result<Entity, Report<EntityCreationError>> {
+        self.store.acting_as(actor_id).create_entity(params).await
+    }
+
+    pub async fn patch_entity(
+        &mut self,
+        actor_id: ActorId,
+        params: PatchEntityParams,
+    ) -> Result<Entity, Report<UpdateError>> {
+        self.store.acting_as(actor_id).patch_entity(params).await
     }
 }
 

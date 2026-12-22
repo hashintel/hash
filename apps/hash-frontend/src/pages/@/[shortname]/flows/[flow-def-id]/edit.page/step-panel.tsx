@@ -1,27 +1,60 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 
-import { Button, Form, Icon, TextInput } from "@hashintel/ds-components";
+import { Button, Form, TextInput } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
+import { generateFlowTriggersPath } from "@local/hash-isomorphic-utils/flows/frontend-paths";
 import { createStepShapeResolver } from "@local/hash-isomorphic-utils/flows/step-shapes";
 import { getOutputsAvailableToFlow } from "@local/hash-isomorphic-utils/flows/validate-flow-definition";
 
 import { findStep } from "./shared/find-step";
-import { getNameLabel } from "./shared/name-label";
+import { useItemNames } from "./shared/item-name";
+import {
+  getPickedProperty,
+  getStepOutputLabel,
+  usePropertyTitle,
+} from "./shared/picked-property";
 import { PanelSection, PanelTitle, SidePanel } from "./shared/side-panel";
 import {
   getActionDefinition,
   getStepDisplay,
+  getStepOutputNames,
   startDisplay,
 } from "./shared/step-display";
+import { StepIconTile } from "./shared/step-icon-tile";
+import { getStepPaths } from "./shared/step-paths";
+import { useRunBlocker } from "./shared/use-run-blocker";
 import { indexValueUses } from "./shared/value-uses";
-import { getFieldProblems } from "./step-panel/field-problems";
+import { AggregationField } from "./step-panel/aggregation-field";
+import { CategoriesField } from "./step-panel/categories-field";
+import { ClassifySubjectField } from "./step-panel/classify-subject-field";
+import { ConditionField } from "./step-panel/condition-field";
+import { EntityPropertyField } from "./step-panel/entity-property-field";
+import { EntityTypeField } from "./step-panel/entity-type-field";
+import {
+  getFieldProblems,
+  getForEachFieldProblems,
+} from "./step-panel/field-problems";
 import { FlowInputCard } from "./step-panel/flow-input-card";
+import { CollectField, ListField } from "./step-panel/for-each-fields";
 import { InputField } from "./step-panel/input-field";
 import { getNewFlowInput } from "./step-panel/input-sources";
+import { NamesField } from "./step-panel/names-field";
+import { OutputField } from "./step-panel/output-field";
+import { PathsField } from "./step-panel/paths-field";
+import { PeopleField } from "./step-panel/people-field";
+import { PersonAttributesField } from "./step-panel/person-attributes-field";
+import { PersonFilterField } from "./step-panel/person-filter-field";
+import { PropertyRowsField } from "./step-panel/property-rows-field";
 import { QueryField } from "./step-panel/query-field";
-import { UsedByField } from "./step-panel/used-by-field";
+import { SortKeyField } from "./step-panel/sort-key-field";
+import { TextTransformField } from "./step-panel/text-transform-field";
+import { TriggersPanelBody } from "./step-panel/triggers-panel";
+import { VendorField } from "./step-panel/vendor-field";
 
-import type { FlowValue } from "./shared/value-uses";
+import type { FlowSchedules } from "./shared/flow-triggers";
+import type { StepTone } from "./shared/step-display";
+import type { FlowValue, ValueUse } from "./shared/value-uses";
+import type { EntityId } from "@blockprotocol/type-system";
 import type { IconName } from "@hashintel/ds-components";
 import type { ConnectionTarget } from "@local/hash-isomorphic-utils/flows/can-connect";
 import type {
@@ -31,48 +64,111 @@ import type {
 import type {
   FlowDefinition,
   InputDefinition,
+  PayloadKind,
   StepDefinition,
 } from "@local/hash-isomorphic-utils/flows/types";
 import type { ReactNode } from "react";
 
-type StepsUsing = (value: FlowValue) => StepDefinition<string>[];
+type UsesOf = (value: FlowValue) => ValueUse[];
 
-const takesEntityQuery = (input: InputDefinition) =>
+const takesKind = (input: InputDefinition, kind: PayloadKind) =>
+  "oneOfPayloadKinds" in input && input.oneOfPayloadKinds.includes(kind);
+
+/* Not an input of any kind, such as Find's items. */
+const takesOnly = (input: InputDefinition, kind: PayloadKind) =>
   "oneOfPayloadKinds" in input &&
-  input.oneOfPayloadKinds.includes("EntityQuery");
+  input.oneOfPayloadKinds.length === 1 &&
+  input.oneOfPayloadKinds[0] === kind;
 
-/** What the panel shows: the start step, or one step at any depth. */
-export type StepPanelSubject = { start: true } | { stepId: string };
+/**
+ * The field for an input: a builder for a query, a condition, a sort, an aggregation, an entity's properties or
+ * changes to them, a person filter, person attributes or a text transform, a list of categories or other names,
+ * a picker for entity types or for one entity property, otherwise a menu of values.
+ */
+const getFieldFor = (input: InputDefinition) =>
+  takesKind(input, "EntityQuery")
+    ? QueryField
+    : takesKind(input, "FilterCondition")
+      ? ConditionField
+      : takesKind(input, "SortKey")
+        ? SortKeyField
+        : takesKind(input, "Aggregation")
+          ? AggregationField
+          : takesOnly(input, "PropertyObjectWithMetadata") ||
+              takesOnly(input, "PropertyPatch")
+            ? PropertyRowsField
+            : takesOnly(input, "VersionedUrl") && input.array
+              ? EntityTypeField
+              : takesOnly(input, "EntityProperty")
+                ? EntityPropertyField
+                : takesOnly(input, "Category") && input.array
+                  ? CategoriesField
+                  : takesKind(input, "TextTransform")
+                    ? TextTransformField
+                    : takesKind(input, "PersonFilter")
+                      ? PersonFilterField
+                      : takesKind(input, "PersonAttributes")
+                        ? PersonAttributesField
+                        : takesOnly(input, "Text") &&
+                            input.array &&
+                            input.constantOnly
+                          ? NamesField
+                          : InputField;
 
-const header = css({ display: "flex", alignItems: "flex-start", gap: "2" });
-const headerIcon = css({ display: "flex", color: "fg.body", pt: "0.5" });
+/** What the panel shows: the flow's triggers, the start step, or one step at any depth. */
+export type StepPanelSubject =
+  | { triggers: true }
+  | { start: true }
+  | { stepId: string };
+
+const header = css({ display: "flex", alignItems: "center", gap: "3" });
 const headerText = css({
   display: "flex",
   flexDirection: "column",
-  gap: "1",
   flex: "1",
   minWidth: "0",
 });
-const fixedDescription = css({ textStyle: "sm", color: "fg.body" });
+const headerSubtitle = css({
+  display: "flex",
+  alignItems: "center",
+  textStyle: "sm",
+  color: "fg.muted",
+});
+const headerGroup = css({ flexShrink: "0", whiteSpace: "pre" });
+const headerDescription = css({ flex: "1", minWidth: "0" });
+/* A for-each's derived name is what the step is called, so it reads as a description would, not as a hint. */
+const derivedDescription = css({
+  "& input::placeholder": { color: "[inherit]" },
+});
 const empty = css({ textStyle: "sm", color: "fg.subtle" });
 const addInputButton = css({ alignSelf: "flex-start" });
+const triggerLinks = css({ display: "flex", gap: "2" });
 
+/** The step's tile in its hue, then its type, then "Group · description" with the description given as `children`. */
 const PanelHeader = ({
   icon,
+  tone,
   title,
+  group,
   children,
 }: {
   icon: IconName;
+  tone: StepTone;
   title: string;
+  /** Left out for what belongs to no group, such as Start. */
+  group?: string;
   children: ReactNode;
 }) => (
   <div className={header}>
-    <span className={headerIcon}>
-      <Icon name={icon} size="sm" />
-    </span>
+    <StepIconTile icon={icon} tone={tone} size="header" />
     <div className={headerText}>
       <PanelTitle>{title}</PanelTitle>
-      {children}
+      <div className={headerSubtitle}>
+        {group !== undefined && (
+          <span className={headerGroup}>{`${group} · `}</span>
+        )}
+        <div className={headerDescription}>{children}</div>
+      </div>
     </div>
   </div>
 );
@@ -84,14 +180,67 @@ const newInputTarget: ConnectionTarget = {
   required: true,
 };
 
+const TriggersPanel = ({
+  editorState,
+  flowDefinitionEntityId,
+  schedules,
+}: {
+  editorState: FlowEditorState;
+  flowDefinitionEntityId: EntityId;
+  schedules: FlowSchedules;
+}) => {
+  /* A trigger can't be added to a flow that can't run, as it can't be scheduled. */
+  const addBlocker = useRunBlocker(editorState);
+  /* The panel is inert under the sheet "Show all" opens, so Tab and Esc stay in the sheet. */
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  return (
+    <SidePanel label="Triggers" inert={sheetOpen}>
+      <PanelHeader icon="lightning" tone="neutral" title="Triggers">
+        What can start this flow
+      </PanelHeader>
+      <TriggersPanelBody
+        schedules={schedules}
+        sheetOpen={sheetOpen}
+        onSheetOpenChange={setSheetOpen}
+      />
+      <div className={triggerLinks}>
+        <Button
+          variant="ghost"
+          tone="neutral"
+          size="sm"
+          href={generateFlowTriggersPath({ flowDefinitionEntityId, add: true })}
+          iconName="plus"
+          disabled={addBlocker !== null}
+          tooltip={addBlocker ?? undefined}
+        >
+          Add trigger
+        </Button>
+        <Button
+          variant="subtle"
+          tone="neutral"
+          size="sm"
+          href={generateFlowTriggersPath({ flowDefinitionEntityId })}
+          iconName="arrowRight"
+          iconPosition="right"
+        >
+          Edit flow triggers
+        </Button>
+      </div>
+    </SidePanel>
+  );
+};
+
 const StartPanel = ({
   editor,
   flowDefinition,
-  stepsUsing,
+  usesOf,
+  onSelectStep,
 }: {
   editor: FlowEditor;
   flowDefinition: FlowDefinition<string>;
-  stepsUsing: StepsUsing;
+  usesOf: UsesOf;
+  onSelectStep: (stepId: string) => void;
 }) => {
   /* The input "Add input" added last, whose label is ready to type in. */
   const [addedName, setAddedName] = useState<string | null>(null);
@@ -124,8 +273,12 @@ const StartPanel = ({
 
   return (
     <SidePanel label="Start">
-      <PanelHeader icon={startDisplay.icon} title={startDisplay.title}>
-        <span className={fixedDescription}>{startDisplay.description}</span>
+      <PanelHeader
+        icon={startDisplay.icon}
+        tone={startDisplay.tone}
+        title={startDisplay.title}
+      >
+        {startDisplay.description}
       </PanelHeader>
       <PanelSection title="Inputs">
         {inputs.length === 0 && <span className={empty}>No inputs yet</span>}
@@ -134,8 +287,9 @@ const StartPanel = ({
             key={key}
             editor={editor}
             input={input}
-            usedBy={stepsUsing({ kind: "flow-input", inputName: input.name })}
+            valueUses={usesOf({ kind: "flow-input", inputName: input.name })}
             autoFocus={input.name === addedName}
+            onSelectStep={onSelectStep}
           />
         ))}
         <Button
@@ -156,21 +310,22 @@ const SelectedStepPanel = ({
   editor,
   flowDefinition,
   problemsByStepId,
-  stepsUsing,
+  usesOf,
   step,
-  inner,
   onSelectStart,
+  onSelectStep,
 }: {
   editor: FlowEditor;
   flowDefinition: FlowDefinition<string>;
   problemsByStepId: FlowEditorState["problemsByStepId"];
-  stepsUsing: StepsUsing;
+  usesOf: UsesOf;
   step: StepDefinition<string>;
-  /** Inside a for-each step, so read-only (FE-1915). */
-  inner: boolean;
   onSelectStart: () => void;
+  onSelectStep: (stepId: string) => void;
 }) => {
-  const { title, icon } = getStepDisplay(step);
+  const { title, icon, tone, group } = getStepDisplay(step);
+  const getItemName = useItemNames(flowDefinition);
+  const paths = getStepPaths(step);
   const actionDefinition =
     step.kind === "action"
       ? getActionDefinition(step.actionDefinitionId)
@@ -179,10 +334,7 @@ const SelectedStepPanel = ({
 
   /* Which outputs can be flow outputs is checked once per edit, as the editor checks the definition, not per render. */
   const { outputNames, availableToFlow } = useMemo(() => {
-    const names =
-      step.kind === "for-each"
-        ? [step.collect.as]
-        : (actionDefinition?.outputs.map(({ name }) => name) ?? []);
+    const names = getStepOutputNames(step);
 
     return {
       outputNames: names,
@@ -192,23 +344,127 @@ const SelectedStepPanel = ({
         names,
       ),
     };
-  }, [actionDefinition, flowDefinition, step]);
+  }, [flowDefinition, step]);
 
-  const { byInputName, stepProblems } = getFieldProblems(
-    problemsByStepId.get(step.stepId) ?? [],
-    actionDefinition?.inputs.map(({ name }) => name) ?? [],
+  /* Picking a property sets the step's type arguments, as Read entity's does, and names its output. */
+  const propertyInput = actionDefinition?.inputs.find((input) =>
+    takesOnly(input, "EntityProperty"),
   );
+  const pickedProperty =
+    step.kind === "action" && propertyInput
+      ? getPickedProperty(step.inputs[propertyInput.name])
+      : null;
+  const propertyTitle = usePropertyTitle(pickedProperty);
+  const propertyTitles = useMemo(
+    () =>
+      pickedProperty && propertyTitle
+        ? new Map([[pickedProperty, propertyTitle]])
+        : undefined,
+    [pickedProperty, propertyTitle],
+  );
+
+  const problems = problemsByStepId.get(step.stepId) ?? [];
+  const { byInputName, stepProblems: otherProblems } = getFieldProblems(
+    problems,
+    actionDefinition?.inputs.map(({ name }) => name) ?? [],
+    propertyInput?.name,
+  );
+  const { listProblems, collectProblems, stepProblems } =
+    getForEachFieldProblems(otherProblems);
+
+  /* A step that branches on its condition, as If does, sets it on the path it's for, not with its inputs. */
+  const pathConditionInput = paths.some(({ showsCondition }) => showsCondition)
+    ? actionDefinition?.inputs.find((input) =>
+        takesKind(input, "FilterCondition"),
+      )
+    : undefined;
+
+  const peopleInput =
+    actionDefinition?.actionDefinitionId === "askAPerson"
+      ? actionDefinition.inputs.find(({ name }) => name === "assignees")
+      : undefined;
+
+  const renderField = (input: InputDefinition) => {
+    if (!actionDefinition) {
+      return null;
+    }
+
+    /* Classify's subject field owns its mode-specific inputs. */
+    const classify = actionDefinition.actionDefinitionId === "classify";
+
+    if (
+      classify &&
+      (input.name === "entities" || input.name === "entityProperties")
+    ) {
+      return null;
+    }
+
+    const source = step.kind === "action" ? step.inputs[input.name] : undefined;
+    if (input === peopleInput && (!source || source.kind === "constant")) {
+      return (
+        <PeopleField
+          editor={editor}
+          stepId={step.stepId}
+          source={source}
+          problems={byInputName.get(input.name) ?? []}
+        />
+      );
+    }
+
+    const Field =
+      classify && input.name === "text"
+        ? ClassifySubjectField
+        : getFieldFor(input);
+
+    return (
+      <Field
+        key={input.name}
+        editor={editor}
+        flowDefinition={flowDefinition}
+        stepId={step.stepId}
+        input={input}
+        actionDefinition={actionDefinition}
+        source={source}
+        description={
+          /* An input the step gives a value of its own, such as Find people's limit, says what it is. */
+          input.default?.kind === "Number"
+            ? `${input.default.value} if left empty`
+            : /* A name alone doesn't say what Update person sets the field to. */
+              actionDefinition.actionDefinitionId === "updatePerson" &&
+                input.name === "stamp"
+              ? "Set to the time of the update, e.g. enriched_at or processed_at"
+              : undefined
+        }
+        problems={
+          /* The subject field separates these by the active input. */
+          classify && input.name === "text"
+            ? [
+                ...(byInputName.get("text") ?? []),
+                ...(byInputName.get("entities") ?? []),
+                ...(byInputName.get("entityProperties") ?? []),
+              ]
+            : (byInputName.get(input.name) ?? [])
+        }
+        onSelectStart={onSelectStart}
+      />
+    );
+  };
 
   return (
     <SidePanel label={title}>
-      <PanelHeader icon={icon} title={title}>
+      <PanelHeader icon={icon} tone={tone} title={title} group={group}>
         <TextInput
           variant="subtle"
           size="sm"
           value={step.description}
-          placeholder="Add a description…"
+          placeholder={
+            /* With no description, a for-each is named after its list, as on the canvas. */
+            step.kind === "for-each"
+              ? `For each ${getItemName(step.stepId)}`
+              : "Add a description…"
+          }
+          className={step.kind === "for-each" ? derivedDescription : undefined}
           aria-label="Description"
-          readonly={inner}
           onChange={(description) =>
             editor.setStepDescription(step.stepId, description)
           }
@@ -223,30 +479,53 @@ const SelectedStepPanel = ({
       {step.kind === "action" && actionDefinition && (
         <PanelSection title="Inputs">
           <Form.Section>
-            {actionDefinition.inputs.map((input) => {
-              const Field = takesEntityQuery(input) ? QueryField : InputField;
-
-              return (
-                <Field
-                  key={input.name}
-                  editor={editor}
-                  flowDefinition={flowDefinition}
-                  stepId={step.stepId}
-                  input={input}
-                  actionDefinition={actionDefinition}
-                  source={step.inputs[input.name]}
-                  problems={byInputName.get(input.name) ?? []}
-                  readOnly={inner}
-                  onSelectStart={onSelectStart}
-                />
-              );
-            })}
+            {peopleInput && renderField(peopleInput)}
+            {actionDefinition.inputs
+              .filter(
+                (input) =>
+                  input !== pathConditionInput && input !== peopleInput,
+              )
+              .map(renderField)}
+            {actionDefinition.actionDefinitionId === "classify" && (
+              <VendorField />
+            )}
           </Form.Section>
         </PanelSection>
       )}
-      {/* TODO(FE-1915): edit a for-each step's list and what it collects */}
-      {outputNames.length > 0 && (
+      {paths.length > 0 && (
+        <PanelSection title="Paths">
+          <PathsField
+            editor={editor}
+            flowDefinition={flowDefinition}
+            step={step}
+            paths={paths}
+            condition={pathConditionInput && renderField(pathConditionInput)}
+          />
+        </PanelSection>
+      )}
+      {step.kind === "for-each" && (
+        <PanelSection title="Inputs">
+          <Form.Section>
+            <ListField
+              editor={editor}
+              flowDefinition={flowDefinition}
+              step={step}
+              problems={listProblems}
+            />
+          </Form.Section>
+        </PanelSection>
+      )}
+      {(outputNames.length > 0 || step.kind === "for-each") && (
         <PanelSection title="Outputs">
+          {step.kind === "for-each" && (
+            <Form.Section>
+              <CollectField
+                editor={editor}
+                step={step}
+                problems={collectProblems}
+              />
+            </Form.Section>
+          )}
           <Form.Section>
             {outputNames.map((outputName) => {
               const marked = flowDefinition.outputs.some(
@@ -255,12 +534,21 @@ const SelectedStepPanel = ({
                   output.outputName === outputName,
               );
 
+              /* An output whose kind the step gives, such as Read entity's, is named after the property it reads,
+                 which doesn't say its kind, so that's shown too. */
+              const output = actionDefinition?.outputs.find(
+                ({ name }) => name === outputName,
+              );
+              const kindGiven =
+                output !== undefined && "typeParameter" in output;
+
               return (
-                <UsedByField
+                <OutputField
                   key={outputName}
-                  name={getNameLabel(outputName)}
+                  name={getStepOutputLabel(step, outputName, propertyTitles)}
+                  showsKind={kindGiven}
                   shape={shapes.getStepOutputShape(step.stepId, outputName)}
-                  usedBy={stepsUsing({
+                  valueUses={usesOf({
                     kind: "step-output",
                     stepId: step.stepId,
                     outputName,
@@ -277,6 +565,7 @@ const SelectedStepPanel = ({
                         }
                       : undefined
                   }
+                  onSelectStep={onSelectStep}
                 />
               );
             })}
@@ -290,29 +579,44 @@ const SelectedStepPanel = ({
 /** The panel beside the canvas for the selected step: its description, the values it takes and those it gives. */
 export const StepPanel = ({
   editor,
+  flowDefinitionEntityId,
   subject,
+  schedules,
   onSelectStart,
+  onSelectStep,
 }: {
   editor: FlowEditor;
+  flowDefinitionEntityId: EntityId;
   subject: StepPanelSubject;
+  schedules: FlowSchedules;
   onSelectStart: () => void;
+  /** Selects a step that uses a value, picked from "Used in". */
+  onSelectStep: (stepId: string) => void;
 }) => {
-  const { flowDefinition, problemsByStepId } = useSyncExternalStore(
-    editor.subscribe,
-    editor.getState,
+  const editorState = useSyncExternalStore(editor.subscribe, editor.getState);
+  const { flowDefinition, problemsByStepId } = editorState;
+  const usesOf = useMemo(
+    () => indexValueUses(flowDefinition.steps),
+    [flowDefinition.steps],
   );
-  const stepsUsing = useMemo<StepsUsing>(() => {
-    const usesOf = indexValueUses(flowDefinition.steps);
 
-    return (value) => usesOf(value).map(({ step }) => step);
-  }, [flowDefinition.steps]);
+  if ("triggers" in subject) {
+    return (
+      <TriggersPanel
+        editorState={editorState}
+        flowDefinitionEntityId={flowDefinitionEntityId}
+        schedules={schedules}
+      />
+    );
+  }
 
   if ("start" in subject) {
     return (
       <StartPanel
         editor={editor}
         flowDefinition={flowDefinition}
-        stepsUsing={stepsUsing}
+        usesOf={usesOf}
+        onSelectStep={onSelectStep}
       />
     );
   }
@@ -326,10 +630,10 @@ export const StepPanel = ({
       editor={editor}
       flowDefinition={flowDefinition}
       problemsByStepId={problemsByStepId}
-      stepsUsing={stepsUsing}
+      usesOf={usesOf}
       step={found.step}
-      inner={found.inner}
       onSelectStart={onSelectStart}
+      onSelectStep={onSelectStep}
     />
   ) : null;
 };

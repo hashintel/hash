@@ -11,12 +11,18 @@ concurrency:
   group: ${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   warm_up_production_site:
     name: Warm up Vercel lambdas
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
 
     steps:
-      - uses: $/.github/actions/warm-up-vercel
+      - name: Warm up Vercel lambdas
+        uses: $/.github/actions/warm-up-vercel
         with:
           deployment-base-url: "https://app.hash.ai"

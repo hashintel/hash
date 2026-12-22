@@ -78,6 +78,19 @@ export type UpdateFlowScheduleInput = {
 };
 
 /**
+ * Set on the extensions of the error the API refuses a flow definition with when saving it would stop the flow's
+ * active schedules from running it, so that the editor can link to the flow's triggers.
+ */
+export const blockedBySchedulesExtension = {
+  blockedBySchedules: true,
+} as const;
+
+/** Whether a GraphQL error's extensions say it was refused because of the flow's schedules. */
+export const isBlockedBySchedules = (
+  extensions: Readonly<Record<string, unknown>>,
+): boolean => extensions.blockedBySchedules === true;
+
+/**
  * The default schedule overlap policy.
  */
 export const defaultScheduleOverlapPolicy: ScheduleOverlapPolicyDataType =

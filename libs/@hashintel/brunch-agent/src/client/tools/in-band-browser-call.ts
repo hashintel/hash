@@ -6,12 +6,13 @@ import {
   canonicalContent,
 } from "@hashintel/brunch-agent";
 
-import { vBrowserToolResult } from "../../client-tools/browser-tool-result";
+import { browserToolResultSchema } from "../../client-tools/browser-tool-result";
 import {
   browserExecutedTools,
   browserToolFacts,
 } from "../../petrinaut/browser-executed-tools";
 
+import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
 import type { BrunchConnection, BrunchFetch } from "../brunch-flue-client";
 import type { FlueClient } from "@flue/sdk";
 import type {
@@ -59,9 +60,11 @@ export const createInBandBrowserCalls = (
   input: Pick<BrunchConnection, "actorKey" | "legacyActorHeader" | "fetch"> & {
     readonly client: Promise<FlueClient>;
     readonly binding: BrowserContext["binding"];
+    /** Builds the metadata of a call's result from `handed`, the fields its tool handed it. */
     readonly metadataFor: (
       toolCallId: string,
       output: unknown,
+      handed?: HostToolResultMetadata,
     ) => ClientToolResultMetadata | undefined;
     readonly prepareInput: (call: {
       toolCallId: string;
@@ -69,6 +72,11 @@ export const createInBandBrowserCalls = (
       input: unknown;
     }) => void;
     readonly admit: InBandBrowserCallAdmission;
+    /**
+     * Called once a call this page ran has settled, reported or not, so the
+     * host can drop what it kept for that call.
+     */
+    readonly forgetCall?: (toolCallId: string) => void;
     /** Whether a change issued against `expected` may still run on the bound document. */
     readonly acceptsRevision: (expected: string) => boolean;
   },
@@ -187,11 +195,11 @@ export const createInBandBrowserCalls = (
             `Browser call failure was not accepted (${response.status}).`,
           );
       },
-      submit: async (output: unknown) => {
+      submit: async (output: unknown, handed?: HostToolResultMetadata) => {
         clearInterval(lease);
         if (call.signal.aborted) return;
-        const metadata = input.metadataFor(call.toolCallId, output);
-        const result = v.parse(vBrowserToolResult, {
+        const metadata = input.metadataFor(call.toolCallId, output, handed);
+        const result = v.parse(browserToolResultSchema, {
           output,
           ...(metadata === undefined ? {} : { metadata }),
         });
@@ -224,7 +232,10 @@ export const createInBandBrowserCalls = (
      */
     run: async (
       call: IssuedCall,
-      execute: (issuedInput: unknown) => Promise<unknown>,
+      execute: (issuedInput: unknown) => Promise<{
+        readonly output: unknown;
+        readonly metadata?: HostToolResultMetadata;
+      }>,
     ) => {
       const issued = await claim(call);
       let started = false;
@@ -237,13 +248,15 @@ export const createInBandBrowserCalls = (
         }
         issued.prepare();
         started = true;
-        await issued.submit(await execute(issued.input));
+        const { output, metadata } = await execute(issued.input);
+        await issued.submit(output, metadata);
       } catch (error) {
         if (!call.signal.aborted)
           await issued.fail(started ? "failed" : "unstarted").catch(() => {});
         throw error;
       } finally {
         issued.release();
+        input.forgetCall?.(call.toolCallId);
       }
     },
   };

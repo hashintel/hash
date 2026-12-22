@@ -11,14 +11,27 @@ import {
 import { useFlowRunEvents } from "../../../../shared/use-flow-run-events";
 import { flowSectionBorderRadius } from "./shared/styles";
 
+import type { FlowRunEvents } from "../../../../shared/use-flow-run-events";
 import type { EntityId } from "@blockprotocol/type-system";
 import type { SDCPN } from "@hashintel/petrinaut";
-import type { PetrinautPreviewProps } from "@hashintel/petrinaut/preview";
+import type {
+  PetrinautPreviewNavigationState,
+  PetrinautPreviewProps,
+} from "@hashintel/petrinaut/preview";
 import type {
   FlowActionDefinitionId,
   FlowDefinition,
 } from "@local/hash-isomorphic-utils/flows/types";
 import type { ReactNode } from "react";
+
+/** What the preview takes to leave its header out and open the net the host picks. */
+type HostOwnedHeader = Pick<PetrinautPreviewProps, "header" | "navigation">;
+
+const rootLocation: PetrinautPreviewNavigationState = {
+  scenarioId: null,
+  componentId: null,
+  selection: [],
+};
 
 const Message = ({ children }: { children: ReactNode }) => (
   <Box
@@ -117,11 +130,27 @@ const useCompiledFlowNet = (
     : { status: "compiling" };
 };
 
+/** A net of the compiled flow that can be opened: the root net, or one of its subnets. */
+export type FlowNetEntry = {
+  /** `null` for the root net. */
+  componentId: string | null;
+  name: string;
+};
+
+/** The nets a host can open, and the one open, for controls it draws over the net in place of Petrinaut's header. */
+export type FlowNetControls = {
+  nets: FlowNetEntry[];
+  openComponentId: string | null;
+  onOpen: (componentId: string | null) => void;
+};
+
 export type FlowNetViewRun = {
   flowRunEntityId: EntityId;
   name: string;
   /** Whether the run is still going, so new events may come. */
   live: boolean;
+  /** The run's events, when the page already reads them and reports their failures. Read here otherwise. */
+  events?: FlowRunEvents;
 };
 
 /**
@@ -133,14 +162,20 @@ const FlowRunNetPreview = ({
   flowRun,
   documentId,
   title,
+  host,
 }: {
   net: SDCPN;
   flowRun: FlowNetViewRun;
   documentId: EntityId;
   title: string;
+  host: HostOwnedHeader;
 }) => {
   const { flowRunEntityId, name, live } = flowRun;
-  const flowRunEvents = useFlowRunEvents({ flowRunEntityId, live });
+  const eventsReadHere = useFlowRunEvents({
+    flowRunEntityId: flowRun.events ? null : flowRunEntityId,
+    live,
+  });
+  const flowRunEvents = flowRun.events ?? eventsReadHere;
 
   const events =
     flowRunEvents.status === "loaded" ? flowRunEvents.events : null;
@@ -202,6 +237,16 @@ const FlowRunNetPreview = ({
         </Message>
       ) : (
         <>
+          <Box sx={{ flex: 1, minHeight: 0 }}>
+            <PetrinautPreview
+              actualMode={actualMode}
+              definition={net}
+              documentId={documentId}
+              title={title}
+              {...host}
+            />
+          </Box>
+          {/* Below the net, so they don't move what the editor floats over its top. */}
           {replay && replay.problems.length > 0 ? (
             <Typography
               variant="smallTextParagraphs"
@@ -211,7 +256,9 @@ const FlowRunNetPreview = ({
               events, so it may not show where everything is.
             </Typography>
           ) : null}
-          {flowRunEvents.status === "loaded" && flowRunEvents.checkFailure ? (
+          {!flowRun.events &&
+          flowRunEvents.status === "loaded" &&
+          flowRunEvents.checkFailure ? (
             <Typography
               variant="smallTextParagraphs"
               sx={{ color: ({ palette }) => palette.gray[60], px: 2, py: 1 }}
@@ -221,14 +268,6 @@ const FlowRunNetPreview = ({
               Trying again…
             </Typography>
           ) : null}
-          <Box sx={{ flex: 1, minHeight: 0 }}>
-            <PetrinautPreview
-              actualMode={actualMode}
-              definition={net}
-              documentId={documentId}
-              title={title}
-            />
-          </Box>
         </>
       )}
     </Stack>
@@ -242,22 +281,68 @@ export const FlowNetView = ({
   flowDefinition,
   flowDefinitionEntityId,
   flowRun,
+  framed = true,
+  renderControls,
 }: {
   flowDefinition: FlowDefinition<FlowActionDefinitionId>;
   /** Keys the viewport Petrinaut saves, so each flow opens at its own pan and zoom. */
   flowDefinitionEntityId: EntityId;
   flowRun?: FlowNetViewRun;
+  /** Whether it has a border and rounded corners, rather than filling its space edge to edge. */
+  framed?: boolean;
+  /**
+   * Controls to float over the net in place of Petrinaut's header, given the nets of the compiled flow, so the page
+   * draws the way between them. Without it, Petrinaut's header is shown, with its own.
+   */
+  renderControls?: (netControls: FlowNetControls) => ReactNode;
 }) => {
   const compiledNet = useCompiledFlowNet(flowDefinition);
+  const [location, setLocation] =
+    useState<PetrinautPreviewNavigationState>(rootLocation);
+  const nets: FlowNetEntry[] =
+    compiledNet.status === "compiled"
+      ? [
+          { componentId: null, name: "Root" },
+          ...(compiledNet.net.components ?? []).map(({ id, name }) => ({
+            componentId: id,
+            name,
+          })),
+        ]
+      : [];
+  // Forget a removed subnet so restoring it doesn't reopen it. While compiling,
+  // keep the location until the new net can tell us whether it still exists.
+  if (
+    compiledNet.status === "compiled" &&
+    location.componentId !== null &&
+    !nets.some(({ componentId }) => componentId === location.componentId)
+  ) {
+    setLocation(rootLocation);
+  }
+
+  const host: HostOwnedHeader = renderControls
+    ? {
+        header: false,
+        navigation: {
+          state: location,
+          onNavigate: setLocation,
+        },
+      }
+    : {};
 
   return (
     <Box
       sx={{
         background: ({ palette }) => palette.common.white,
-        border: ({ palette }) => `1px solid ${palette.gray[30]}`,
-        borderRadius: flowSectionBorderRadius,
+        ...(framed && {
+          border: ({ palette }) => `1px solid ${palette.gray[30]}`,
+          borderRadius: flowSectionBorderRadius,
+        }),
         height: "100%",
+        /* Keeps Petrinaut's layers inside, so what a page floats over the net stays on top. */
+        isolation: "isolate",
         overflow: "hidden",
+        /* For the controls floated over the net. */
+        position: "relative",
         width: "100%",
       }}
     >
@@ -268,12 +353,14 @@ export const FlowNetView = ({
             flowRun={flowRun}
             documentId={flowDefinitionEntityId}
             title={flowDefinition.name}
+            host={host}
           />
         ) : (
           <PetrinautPreview
             definition={compiledNet.net}
             documentId={flowDefinitionEntityId}
             title={flowDefinition.name}
+            {...host}
           />
         )
       ) : compiledNet.status === "failed" ? (
@@ -283,6 +370,11 @@ export const FlowNetView = ({
       ) : (
         <Message>Compiling the flow…</Message>
       )}
+      {renderControls?.({
+        nets,
+        openComponentId: location.componentId,
+        onOpen: (componentId) => setLocation({ ...rootLocation, componentId }),
+      })}
     </Box>
   );
 };

@@ -5,9 +5,9 @@ import {
   brunchTools,
   canonicalContent,
   type DraftPetrinautExperimentInput,
-  zDraftPetrinautExperimentInput,
+  draftPetrinautExperimentInputSchema,
   type DraftPetrinautExperimentOutput,
-  zDraftPetrinautExperimentOutput,
+  draftPetrinautExperimentOutputSchema,
   parseClientToolResultMetadata,
 } from "@hashintel/brunch-agent";
 import { Button } from "@hashintel/ds-components";
@@ -19,6 +19,7 @@ import {
 } from "@hashintel/petrinaut/react";
 import { useStore } from "@hashintel/petrinaut/ui/plugin";
 
+import { runCheckedExperiment } from "../../petrinaut/experiments/run-checked-experiment";
 import { ExperimentExecutionCard } from "../chat/ai-assistant-panel";
 import {
   definePetrinautAiInteractiveTool,
@@ -54,7 +55,10 @@ import type {
 
 /** The part of the Brunch plugin's `api` the draft card uses. */
 export type BrunchDraftExperimentApi = {
-  readonly document: Pick<BrunchEditorApi["document"], "net">;
+  readonly document: Pick<
+    BrunchEditorApi["document"],
+    "net" | "imports" | "extensions"
+  >;
   readonly experiments: BrunchEditorApi["experiments"];
   readonly editor: Pick<BrunchEditorApi["editor"], "navigate">;
 };
@@ -73,9 +77,9 @@ const containerStyle = css({
 
 const statusStyle = css({
   color: "neutral.s90",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
-  letterSpacing: "wide",
+  letterSpacing: "smallCaps",
   textTransform: "uppercase",
 });
 
@@ -93,7 +97,7 @@ const bodyStyle = css({
 
 const sectionLabelStyle = css({
   color: "neutral.s80",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   marginTop: "1",
 });
@@ -115,7 +119,7 @@ const tagStyle = css({
   borderRadius: "sm",
   backgroundColor: "neutral.a10",
   color: "neutral.s80",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
 });
 
@@ -263,11 +267,11 @@ const prepareOrExplain = (
  * tests; the app mounts it through the interactive-tool definition below.
  */
 export const BrunchDraftExperimentWidget = ({
-  input,
+  args: input,
+  result,
   readTitle,
   handle,
   readDraftAuthority,
-  state,
   claimAndSubmit,
   toolCallId,
   api,
@@ -286,6 +290,8 @@ export const BrunchDraftExperimentWidget = ({
   ) => Promise<void>;
   api: BrunchDraftExperimentApi;
 }) => {
+  // The card settles through the issued call, so it awaits until the call's result arrives.
+  const state = result === undefined ? "awaiting" : "submitted";
   const experiments = useStore(api.experiments.records);
   const optimizationUnavailableReason = useStore(
     api.experiments.optimizationUnavailableReason,
@@ -498,7 +504,8 @@ export const BrunchDraftExperimentWidget = ({
       run: { phase: "running", controller, progress: null },
     });
     try {
-      const result = await api.experiments.run(current.prepared.request, {
+      // A request whose code doesn't compile starts nothing and fails here.
+      const result = await runCheckedExperiment(api, current.prepared.request, {
         signal: controller.signal,
         onProgress: (progress) =>
           editorDrafts.update(toolCallId, {
@@ -826,8 +833,8 @@ export const createBrunchDraftExperimentInteractiveTool = ({
   >({
     toolName: brunchTools.draftPetrinautExperiment,
     placement: "card",
-    inputParser: zDraftPetrinautExperimentInput,
-    outputParser: zDraftPetrinautExperimentOutput,
+    inputParser: draftPetrinautExperimentInputSchema,
+    outputParser: draftPetrinautExperimentOutputSchema,
     component: (props) => (
       <WithBrunchEditorApi>
         {(api) => (
@@ -837,7 +844,7 @@ export const createBrunchDraftExperimentInteractiveTool = ({
             claimAndSubmit={(prepareOutput) =>
               settleIssuedDraft(
                 browserCalls,
-                { toolCallId: props.toolCallId, input: props.input },
+                { toolCallId: props.toolCallId, input: props.args },
                 prepareOutput,
               )
             }

@@ -6,8 +6,13 @@ import type {
   IntegrationFlowActionDefinitionId,
 } from "./action-definitions.js";
 import type { Aggregation } from "./aggregation.js";
+import type { Category } from "./category.js";
 import type { FilterCondition } from "./filter-condition.js";
+import type { PersonAttributes } from "./person-attributes.js";
+import type { PersonFilter } from "./person-filter.js";
+import type { EntityProperty } from "./read-entity.js";
 import type { SortKey } from "./sort-key.js";
+import type { TextTransform } from "./text-transform.js";
 import type {
   ActorEntityUuid,
   EntityId,
@@ -120,11 +125,13 @@ export type PayloadKindValues = {
   ActorType: ActorTypeDataType;
   Aggregation: Aggregation;
   Boolean: boolean;
+  Category: Category;
   Date: string; // e.g. "2025-01-01"
   /** An ISO 8601 instant with `Z` or an offset, e.g. "2026-10-16T14:00:00Z" */
   DateTime: string;
   Duration: Duration;
   EntityId: EntityId;
+  EntityProperty: EntityProperty;
   EntityQuery: EntityQuery;
   FailedEntityProposal: FailedEntityProposal;
   FilterCondition: FilterCondition;
@@ -133,6 +140,9 @@ export type PayloadKindValues = {
   GoogleSheet: GoogleSheet;
   Number: number;
   PersistedEntityMetadata: PersistedEntityMetadata;
+  /** The attributes Update person saves to a Customer.io profile, by name */
+  PersonAttributes: Record<string, PersonAttributes[string] | null>;
+  PersonFilter: PersonFilter;
   /** An entity's properties with their metadata, as the graph takes them to create an entity */
   PropertyObjectWithMetadata: PropertyObjectWithMetadata;
   /** A change to one of an entity's properties, as the graph takes it to update an entity */
@@ -141,6 +151,7 @@ export type PayloadKindValues = {
   ProposedEntityWithResolvedLinks: ProposedEntityWithResolvedLinks;
   SortKey: SortKey;
   Text: string;
+  TextTransform: TextTransform;
   VersionedUrl: VersionedUrl;
   WebPage: WebPage;
   WebSearchResult: WebSearchResult;
@@ -178,10 +189,12 @@ export const payloadKindTraits = {
   ActorType: { primitive: "text" },
   Aggregation: { primitive: null },
   Boolean: { primitive: "boolean" },
+  Category: { primitive: null },
   Date: { primitive: "date" },
   DateTime: { primitive: "datetime" },
   Duration: { primitive: null },
   EntityId: { primitive: "text", entity: true },
+  EntityProperty: { primitive: null },
   EntityQuery: { primitive: null },
   FailedEntityProposal: { primitive: null },
   FilterCondition: { primitive: null },
@@ -190,6 +203,8 @@ export const payloadKindTraits = {
   GoogleSheet: { primitive: null, fields: true },
   Number: { primitive: "number" },
   PersistedEntityMetadata: { primitive: null, fields: true },
+  PersonAttributes: { primitive: null },
+  PersonFilter: { primitive: null },
   PropertyObjectWithMetadata: { primitive: null },
   PropertyPatch: { primitive: null },
   ProposedEntity: { primitive: null, fields: true, entity: true },
@@ -200,6 +215,7 @@ export const payloadKindTraits = {
   },
   SortKey: { primitive: null },
   Text: { primitive: "text" },
+  TextTransform: { primitive: null },
   VersionedUrl: { primitive: "text" },
   WebPage: { primitive: null, fields: true },
   WebSearchResult: { primitive: null, fields: true },
@@ -374,9 +390,8 @@ export type PayloadValue<
   ? StoredPayloadRef<Kind, IsArray>
   : Kind extends StoredArrayPayloadKind
     ? IsArray extends true
-      ?
-          | ArrayStoredPayloadRef<Kind>
-          | (PayloadKindValues[Kind] | StoredItemRef<Kind>)[]
+      ? | ArrayStoredPayloadRef<Kind>
+        | (PayloadKindValues[Kind] | StoredItemRef<Kind>)[]
       : PayloadKindValues[Kind] | StoredItemRef<Kind>
     : IsArray extends true
       ? PayloadKindValues[Kind][]
@@ -504,6 +519,12 @@ export type AcceptedKinds<ActionInputs, Input> = Input extends {
     : never;
 
 /**
+ * How much room a value typed for an input takes in the flow editor: `short` fits beside its label, `medium` is a few
+ * lines beside it, and `long` takes a line of its own.
+ */
+export type InputSize = "short" | "medium" | "long";
+
+/**
  * An action's input: the kinds it accepts, or the kind connected to another input (see `KindFrom`).
  */
 export type InputDefinition = {
@@ -512,11 +533,56 @@ export type InputDefinition = {
   array: boolean;
   required: boolean;
   default?: Payload;
+  /** The author must save this input on the step; runtime sources cannot supply it. */
+  constantOnly?: boolean;
+  /**
+   * How much room a value typed for it takes in the editor, where its kind doesn't settle that (see `getInputSize`).
+   * Only the editor reads it.
+   */
+  size?: InputSize;
 } & ({ oneOfPayloadKinds: readonly PayloadKind[] } | KindFrom);
 
 /**
- * An action's output: a fixed kind, or the kind connected to one of its inputs (see `KindFrom`). A flow's outputs
- * are `FlowOutputDefinition`s.
+ * An action output whose kind is one of its action's type parameters (see `ActionDefinition.typeParameters`): the
+ * kind each step of the action saves for it in `typeArguments`. E.g. Read entity's `value` output has the kind `T`,
+ * which a step reading an email address sets to `Text`.
+ *
+ * The kind is saved on the step, so that it's known when the flow is defined, and the engine checks that the action
+ * returns it.
+ */
+export type TypeParameterKind = {
+  typeParameter: string;
+};
+
+/**
+ * The kind a step gives one of its action's type parameters, or `null` if it gives none, or one the parameter doesn't
+ * allow.
+ */
+export const getTypeArgument = (
+  typeParameters: ActionDefinition<FlowActionDefinitionId>["typeParameters"],
+  typeArguments: ActionStepDefinition<string>["typeArguments"],
+  typeParameter: string,
+): PayloadKind | null => {
+  if (
+    !typeParameters ||
+    !typeArguments ||
+    !Object.hasOwn(typeParameters, typeParameter) ||
+    !Object.hasOwn(typeArguments, typeParameter)
+  ) {
+    return null;
+  }
+
+  const kind = typeArguments[typeParameter];
+
+  return kind !== undefined && typeParameters[typeParameter]?.includes(kind)
+    ? kind
+    : null;
+};
+
+/**
+ * An action's output: a fixed kind, the kind connected to one of its inputs (see `KindFrom`), or the kind a step gives
+ * one of the action's type parameters (see `TypeParameterKind`). Exactly one of the three, so code that reads them in
+ * different orders agrees. A flow's outputs are `FlowOutputDefinition`s.
  */
 export type OutputDefinition<
   IsArray extends boolean = boolean,
@@ -526,7 +592,11 @@ export type OutputDefinition<
   description?: string;
   array: IsArray;
   required: boolean;
-} & ({ payloadKind: Kind } | KindFrom);
+} & (
+  | { payloadKind: Kind; kindFrom?: never; typeParameter?: never }
+  | (KindFrom & { payloadKind?: never; typeParameter?: never })
+  | (TypeParameterKind & { payloadKind?: never; kindFrom?: never })
+);
 
 /**
  * A check an action needs beyond the shapes of its inputs, e.g. that a constant fits the kind of another input.
@@ -535,11 +605,14 @@ export type ActionStepCheck = (params: {
   step: ActionStepDefinition<string>;
   /** The kind of the value connected to an input of the step, or `null` if it isn't connected or doesn't resolve. */
   getInputKind: (inputName: string) => PayloadKind | null;
-  /** Reports a problem with an input, or with the part of its source at `pathInSource`, e.g. `["payload", "value", "limit"]`. */
+  /**
+   * Reports a problem with an input, or with the part of its source at `pathInSource`, e.g. `["payload", "value", "limit"]`.
+   * It's an `invalidInput`, unless `missing` says the input is required and not given.
+   */
   report: (
     inputName: string,
     message: string,
-    pathInSource?: (string | number)[],
+    options?: { pathInSource?: (string | number)[]; missing?: boolean },
   ) => void;
 }) => void;
 
@@ -575,10 +648,23 @@ export type ActionDefinition<
   name: string;
   description: string;
   activitySettings: ActionActivitySettings;
+  /**
+   * The kinds each of the action's type parameters may be, by parameter name. Each step of the action gives every
+   * parameter one of them (see `ActionStepDefinition.typeArguments`), which outputs of that kind have (see
+   * `TypeParameterKind`).
+   */
+  typeParameters?: Record<string, readonly PayloadKind[]>;
   inputs: InputDefinition[];
   outputs: OutputDefinition[];
   /** Run when a flow is validated, for each step of the action. */
   check?: ActionStepCheck;
+  /**
+   * For an action whose activity raises a `decision` request, with the step run's id as its id, and returns no
+   * outputs: the run then waits for the answer, and the step finishes with the outputs the answer gives (see
+   * `getDecisionOutputs`), or fails once the request has gone unanswered for `expiresAfterSeconds`. Each of the
+   * request's choices has the name of one of the action's outputs as its value, as the choice made is the output given.
+   */
+  awaitsDecision?: { expiresAfterSeconds: number };
 };
 
 /**
@@ -606,30 +692,111 @@ export type ConstantPayload = {
   value: unknown;
 };
 
-/**
- * Where a step input's value comes from.
- */
-export type StepInputSource =
-  | ({ kind: "flow-input"; inputName: string } & ConnectionOptions)
+/** A value connected from a flow input, a step's output or an item, with `Options` for the connection. */
+type ConnectedSource<Options> =
+  | ({ kind: "flow-input"; inputName: string } & Options)
   | ({
       kind: "step-output";
       stepId: string;
       outputName: string;
-    } & ConnectionOptions)
+    } & Options)
   /** The current item of the nearest enclosing for-each step. */
-  | ({ kind: "item" } & ConnectionOptions)
+  | ({ kind: "item" } & Options);
+
+/**
+ * Where one value comes from.
+ */
+export type ValueSource =
+  | ConnectedSource<ConnectionOptions>
   /** A fixed value, the same in every run. */
   | { kind: "constant"; payload: ConstantPayload };
+
+/**
+ * Where the value of one of an entity's properties comes from, and the ID of the data type the graph checks it
+ * against. The value is a singular one of a kind a property can hold (see `propertyValueTarget`).
+ */
+export type PropertyValueSource = { dataTypeId: string; from: ValueSource };
+
+/**
+ * An entity's properties, each with a source of its own, so that a property can take a flow input or an earlier
+ * step's output. When the step starts they're built into the `PropertyObjectWithMetadata` a constant would give.
+ */
+type PropertiesSource = {
+  kind: "properties";
+  /**
+   * Each property's value, in the order they were given: one per property. A list, as where a definition is stored
+   * doesn't keep the order of an object's keys.
+   */
+  values: ({ propertyBaseUrl: string } & PropertyValueSource)[];
+};
+
+/** A change to one of an entity's properties: the graph's patch, with a source in place of its value. */
+type PropertyPatchSource =
+  | ({ op: "add" | "replace"; path: string[] } & PropertyValueSource)
+  | { op: "remove"; path: string[] };
+
+/**
+ * Changes to an entity's properties, each value with a source of its own. When the step starts they're built into the
+ * `PropertyPatch` list a constant would give.
+ */
+type PropertyPatchesSource = {
+  kind: "property-patches";
+  patches: PropertyPatchSource[];
+};
+
+/**
+ * The attributes Update person saves, each with a source of its own. When the step starts they're built into the
+ * `PersonAttributes` a constant would give. Unlike an entity's properties, a value that's missing then is left out, and
+ * the other attributes are still saved: a lookup that found only some of what it looks for saves what it found.
+ */
+type PersonAttributesSource = {
+  kind: "person-attributes";
+  /** Each attribute's value, in the order they were given: one per attribute name. */
+  values: { attribute: string; from: ValueSource }[];
+};
+
+/** A source that builds one value from several, each with a source of its own (see `built-sources.ts`). */
+export type BuiltSource =
+  | PropertiesSource
+  | PropertyPatchesSource
+  | PersonAttributesSource;
+
+/**
+ * One of the values of a `FallbackSource`: connected, as a constant is never missing. It's read, never consumed, so a
+ * step that doesn't need its fallback leaves it, and never skips its step on its own.
+ */
+export type FallbackValueSource = ConnectedSource<
+  Omit<ConnectionOptions, "whenMissing" | "access">
+>;
+
+/**
+ * An action input's value from `primary`, or from `fallback` when `primary` is missing: its step finished without it,
+ * or was skipped. A step that failed never gives a value, so nothing falls back from it. The step waits for `primary`
+ * to settle, then for `fallback` if it needs it, and is skipped when both are missing.
+ */
+export type FallbackSource = {
+  kind: "fallback";
+  primary: FallbackValueSource;
+  fallback: FallbackValueSource;
+};
+
+/**
+ * Where a step input's value comes from: one value, several built into one, or one with a fallback.
+ */
+export type StepInputSource = ValueSource | BuiltSource | FallbackSource;
 
 type StepDefinitionBase = {
   stepId: string;
   /** Where an editor shows the step. Nothing that runs or compiles a flow reads it. */
   position?: { x: number; y: number };
   /**
-   * Steps this step starts after, a line drawn in the editor. Only sets order: the step's values still come from its
-   * inputs. A skipped step counts as finished.
+   * Steps this step starts after, each a line drawn in the editor. The step's values still come from its inputs.
+   *
+   * With `outputName`, the line is that output's path, such as an If's `true`. A run follows a line once its step
+   * has finished, unless that step was skipped or didn't give the path's output. The step waits until every step it
+   * runs after is finished or skipped, then runs if at least one line was followed, and is skipped otherwise.
    */
-  runAfter?: { stepId: string }[];
+  runAfter?: { stepId: string; outputName?: string }[];
 };
 
 export type ActionStepDefinition<
@@ -644,7 +811,11 @@ export type ActionStepDefinition<
   description: string;
   /** The source of each of the action's inputs that is connected, by input name. */
   inputs: Record<string, StepInputSource>;
+  /** The kind given to each of the action's type parameters (see `ActionDefinition.typeParameters`), by name. */
+  typeArguments?: Record<string, PayloadKind>;
   retryCount?: number;
+  /** Names given to the step's paths, by output name, e.g. `{ true: "Over budget" }`. Only an editor reads them. */
+  pathNames?: Record<string, string>;
 };
 
 /**
@@ -652,15 +823,25 @@ export type ActionStepDefinition<
  * every item.
  *
  * e.g. for each input entity, do X with that entity in a separate branch.
+ *
+ * `over` and `collect` are optional in an unchecked definition (`string` action ids), which may be unfinished, and
+ * required once validated (see `getValidFlowDefinition`), so nothing that runs or compiles a flow handles them
+ * missing. `string extends ActionDefinitionId` would make the parameter invariant, and a validated definition would
+ * no longer pass as an unchecked one.
  */
 export type ForEachStepDefinition<
   ActionDefinitionId extends string = FlowActionDefinitionId,
 > = StepDefinitionBase & {
   kind: "for-each";
   description: string;
-  /** The array whose items each run the nested steps once. */
-  over: StepInputSource;
   steps: StepDefinition<ActionDefinitionId>[];
+} & ([ActionDefinitionId] extends [FlowActionDefinitionId]
+    ? ForEachListAndCollect
+    : Partial<ForEachListAndCollect>);
+
+type ForEachListAndCollect = {
+  /** The array whose items each run the nested steps once. */
+  over: ValueSource;
   /**
    * The output of a nested step, collected from every item into an array: singular outputs are gathered, and
    * array outputs concatenated. It must always be present, and it is the step's only output, called `as`.
@@ -751,6 +932,17 @@ export type ResolvedStepOutput = {
   payload: ResolvedPayload;
 };
 
+/**
+ * The value of one part of an input that's built from several (see `BuiltSource`), held by its step until the input
+ * has them all.
+ */
+export type StepInputPart = {
+  inputName: string;
+  /** Which part of the input's source the value is for (see `getSourceParts`). */
+  partKey: string;
+  payload: Payload;
+};
+
 export type ActionStep<
   ActionDefinitionId extends FlowActionDefinitionId = FlowActionDefinitionId,
 > = {
@@ -759,6 +951,8 @@ export type ActionStep<
   actionDefinitionId: ActionDefinitionId;
   retries?: number;
   inputs?: StepInput[];
+  /** Values for inputs that are built from several, and don't have them all yet. */
+  inputParts?: StepInputPart[];
   outputs?: StepOutput[];
 };
 
@@ -1067,7 +1261,17 @@ export type StepAttemptFailedSignal = {
   error: { message: string };
 };
 
-type ExternalInputRequestType = "human-input" | "get-urls-html-content";
+type ExternalInputRequestType =
+  | "human-input"
+  | "get-urls-html-content"
+  | "decision";
+
+/** One answer a person can give to a `decision` request. */
+export type DecisionChoice = {
+  /** What the answer records, which stays the same when its label changes. */
+  value: string;
+  label: string;
+};
 
 type ExternalInputRequestDataByType = {
   "human-input": {
@@ -1075,6 +1279,13 @@ type ExternalInputRequestDataByType = {
   };
   "get-urls-html-content": {
     urls: string[];
+  };
+  decision: {
+    question: string;
+    context?: string;
+    /** Entities the person should look at before choosing. */
+    entityIds?: EntityId[];
+    choices: DecisionChoice[];
   };
 };
 
@@ -1086,6 +1297,13 @@ export type ExternalInputRequestSignal<
     stepId: string;
     type: Type;
     data: ExternalInputRequestDataByType[Type];
+    /**
+     * The accounts asked to answer. A `decision` request accepts an answer only from one of them, so one without
+     * assignees accepts none.
+     */
+    assignees?: ActorEntityUuid[];
+    /** When the request stops waiting for an answer, as an ISO 8601 datetime, if it does. */
+    expiresAt?: string;
   };
 }[RequestType];
 
@@ -1096,12 +1314,19 @@ export type ExternalInputResponseByType = {
   "get-urls-html-content": {
     webPages: WebPage[];
   };
+  decision: {
+    /** The `value` of one of the request's choices. */
+    choice: string;
+    comment?: string;
+  };
 };
 
 export type ExternalInputResponseSignal<
   RequestType extends ExternalInputRequestType = ExternalInputRequestType,
 > = {
   [Type in RequestType]: {
+    /** API receipt time in epoch milliseconds. Older signals carry no timestamp. */
+    submittedAt?: number;
     resolvedBy: ActorEntityUuid;
     requestId: string;
     type: Type;
@@ -1111,7 +1336,7 @@ export type ExternalInputResponseSignal<
 
 export type ExternalInputResponseWithoutUser = DistributiveOmit<
   ExternalInputResponseSignal,
-  "resolvedBy"
+  "resolvedBy" | "submittedAt"
 >;
 
 export type ExternalInputRequest<
@@ -1119,10 +1344,14 @@ export type ExternalInputRequest<
 > = ExternalInputRequestSignal<RequestType> & {
   /** The answers given by the human, if it was a request for human input */
   answers?: string[];
+  /** The choice and comment given, if it was a request for a decision */
+  decision?: ExternalInputResponseByType["decision"];
   /** The time at which the request was resolved */
   resolvedAt?: string;
   /** The user that responded to the request (or the user whose device responded to the request) */
   resolvedBy?: ActorEntityUuid;
+  /** When and why the run stopped waiting for an answer, if it did without getting one. */
+  closed?: Pick<ClosedInputRequest, "reason" | "closedAt">;
   /** The time at which the request was made */
   raisedAt: string;
 };
@@ -1141,6 +1370,17 @@ export type SkippedStep = {
   /** The step's action, or `forEach` for a for-each step. */
   stepType: string;
   skippedAt: string;
+};
+
+/**
+ * An input request the run stopped waiting for without an answer: it expired, or its step failed. Nothing signals
+ * that, so the engine records each request it closes in an update of the run's Temporal memo of its own, under
+ * `closedInputRequest`, which the next closure replaces. The run's history holds every closure.
+ */
+export type ClosedInputRequest = {
+  requestId: string;
+  reason: "expired" | "stepFailed";
+  closedAt: string;
 };
 
 /**

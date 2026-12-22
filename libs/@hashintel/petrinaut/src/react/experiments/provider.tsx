@@ -6,25 +6,32 @@
 import { use, useEffect, useRef, useState } from "react";
 import { v4 as generateUuid } from "uuid";
 
-import { type MonteCarloExperiment } from "@hashintel/petrinaut-core";
+import {
+  entityLabel,
+  type MonteCarloExperiment,
+  runClockOf,
+} from "@hashintel/petrinaut-core";
 import {
   type ExperimentBackendRegistration,
   selectExperimentBackend,
   type ExperimentBackend,
 } from "@hashintel/petrinaut-core/experiments";
 
-import { useBlockWindowClose } from "../hooks/use-block-window-close";
-import { useLatest } from "../hooks/use-latest";
-import { useStableCallback } from "../hooks/use-stable-callback";
+import { SDCPNContext } from "../document/sdcpn-context";
+import { useExecutableDefinition } from "../document/use-executable-definition";
 import { LanguageClientContext } from "../lsp/context";
 import {
   openPetrinautSimulationResource,
   usePetrinautNavigation,
-} from "../navigation";
+} from "../navigation/navigation";
 import { NotificationsContext } from "../notifications/context";
+import { errorMessage } from "../shared/error-message";
+import { useBlockWindowClose } from "../shared/use-block-window-close";
+import { useLatest } from "../shared/use-latest";
+import { useStableCallback } from "../shared/use-stable-callback";
 import { findSimulator, SimulatorsContext } from "../simulators/context";
-import { SDCPNContext } from "../state/sdcpn-context";
 import {
+  computeBackendOf,
   type CreateExperimentOptions,
   type ExperimentRecord,
   ExperimentsActionsContext,
@@ -39,7 +46,6 @@ import {
   assertExperimentInput,
   buildSweepAxes,
   compileExperimentScenario,
-  computeBackendOf,
   createExperimentRequestBuilder,
   experimentSimulatorBackends,
   newExperimentRecord,
@@ -50,7 +56,6 @@ import {
   patchExperimentRecords,
 } from "./provider/experiment-records";
 import { createSweepBatchInstantiator } from "./provider/sweep-batch-instantiation";
-import { errorMessage } from "./shared/error-message";
 import { createSweepSession, type SweepSession } from "./sweep-session";
 
 import type { ExperimentParameterAxis } from "./parameter-grid";
@@ -58,8 +63,6 @@ import type {
   BuildExperimentRequest,
   SweptScenarioCompiler,
 } from "./provider/shared/experiment-request";
-
-export { buildSweepAxes } from "./provider/create-experiment";
 
 type ExperimentHandleRegistration = {
   handle: MonteCarloExperiment;
@@ -86,7 +89,8 @@ const fail: (message: string) => never = (message) => {
 export const ExperimentsProvider: React.FC<React.PropsWithChildren> = ({
   children,
 }) => {
-  const { extensions, petriNetDefinition } = use(SDCPNContext);
+  const { extensions } = use(SDCPNContext);
+  const petriNetDefinition = useExecutableDefinition();
   const languageClient = use(LanguageClientContext);
   const { addNotification } = use(NotificationsContext);
   const simulatorsRef = useLatest(use(SimulatorsContext));
@@ -182,6 +186,17 @@ export const ExperimentsProvider: React.FC<React.PropsWithChildren> = ({
     setExperiments((prev) =>
       patchExperimentRecords(prev, experimentId, patch, finishedAt),
     );
+  };
+
+  /** Marks an experiment failed, and says so unless a host owns it. */
+  const failExperiment = (
+    { id, name }: Pick<ExperimentRecord, "id" | "name">,
+    message: string,
+  ) => {
+    patchExperiment(id, { error: message, status: "error" });
+    if (!ownershipRef.current.has(id)) {
+      addNotification({ message: `${name} failed: ${message}`, tone: "error" });
+    }
   };
 
   /**
@@ -281,16 +296,7 @@ export const ExperimentsProvider: React.FC<React.PropsWithChildren> = ({
     const unsubscribeMetrics = handle.metrics.subscribe(sync);
     const unsubscribeEvents = handle.events.subscribe((event) => {
       if (event.type === "error") {
-        patchExperiment(experimentId, {
-          error: event.message,
-          status: "error",
-        });
-        if (!ownershipRef.current.has(experimentId)) {
-          addNotification({
-            message: `${experimentName} failed: ${event.message}`,
-            tone: "error",
-          });
-        }
+        failExperiment(experiment, event.message);
       } else {
         sync();
       }
@@ -395,16 +401,7 @@ export const ExperimentsProvider: React.FC<React.PropsWithChildren> = ({
         });
       },
       onError: (message) => {
-        patchExperiment(experimentId, {
-          error: message,
-          status: "error",
-        });
-        if (!ownershipRef.current.has(experimentId)) {
-          addNotification({
-            message: `${experiment.name} failed: ${message}`,
-            tone: "error",
-          });
-        }
+        failExperiment(experiment, message);
       },
     });
     sweepSessionsRef.current.set(experimentId, session);
@@ -469,19 +466,25 @@ export const ExperimentsProvider: React.FC<React.PropsWithChildren> = ({
     });
     options?.ownership?.signal.throwIfAborted();
 
+    const clock = runClockOf(experimentSdcpn, experimentExtensions);
     // Resolved before the record exists, so a simulator nobody registered
     // rejects the creation instead of listing an experiment that cannot run.
     const { registrations, samplePeriod } = experimentSimulatorBackends(
       simulatorsRef.current,
       input,
+      clock,
     );
 
     const experimentId = generateUuid();
     const experiment = newExperimentRecord({
       id: experimentId,
       input: samplePeriod === input.dt ? input : { ...input, dt: samplePeriod },
-      scenarioName:
-        scenario?.name ?? (input.adHocScenario ? "Ad-hoc scenario" : null),
+      clock,
+      scenarioName: scenario
+        ? entityLabel(scenario)
+        : input.adHocScenario
+          ? "Ad-hoc scenario"
+          : null,
       axes: compiled.axes,
       fixedScenarioValues: compiled.fixedScenarioValues,
       scenario: compiled.scenario,
@@ -536,7 +539,7 @@ export const ExperimentsProvider: React.FC<React.PropsWithChildren> = ({
             compiler: compiled.sweptCompiler,
             netParameterVariableNames: new Set(
               compiledExperimentSdcpn.parameters.map(
-                (parameter) => parameter.variableName,
+                (parameter) => parameter.name,
               ),
             ),
             onNote,
@@ -591,14 +594,7 @@ export const ExperimentsProvider: React.FC<React.PropsWithChildren> = ({
           return;
         }
 
-        const message = errorMessage(error);
-        patchExperiment(experimentId, { error: message, status: "error" });
-        if (!ownershipRef.current.has(experimentId)) {
-          addNotification({
-            message: `${experiment.name} failed: ${message}`,
-            tone: "error",
-          });
-        }
+        failExperiment(experiment, errorMessage(error));
       }
     };
 
@@ -624,6 +620,7 @@ export const ExperimentsProvider: React.FC<React.PropsWithChildren> = ({
           maxTime: input.maxTime,
           metricSpecs: input.metricSpecs,
         },
+        clock: input.clock,
         scenarioName: input.scenarioName,
         axes: [],
         fixedScenarioValues: {},

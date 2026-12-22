@@ -1,3 +1,4 @@
+import { toUuid } from "../../tokens/uuid";
 /**
  * Shared buffer-ABI transition execution helpers used by both the single-run
  * engine (`compute-possible-transition.ts`) and the Monte Carlo path
@@ -9,12 +10,12 @@
  * `kernelStaging` scratch lives on the `CompiledTransition` and is reused
  * across evaluations; the engine is single-threaded per simulation instance.
  */
+import { generateUuidFromRng } from "./generate-uuid-from-rng";
 import { sampleDistribution } from "./sample-distribution";
-import { generateUuidFromRng, toUuid } from "./uuid";
 
 import type { HirKernelSink } from "../../hir-runtime";
-import type { RuntimeDistribution } from "../authoring/user-code/distribution";
-import type { TokenRegionViews } from "./token-layout";
+import type { TokenRegionViews } from "../../tokens/token-layout";
+import type { RuntimeDistribution } from "./distribution";
 import type { CompiledTransition } from "./types";
 
 const UUID_LO_MASK = 0xffffffffffffffffn;
@@ -102,9 +103,13 @@ export function executeBufferKernel(args: {
   transition: CompiledTransition;
   /** Views over the frame's token byte region. */
   views: TokenRegionViews;
+  /** The frame's dense per-place token counts and byte offsets, read by the
+   * metrics the kernel reads. */
+  placeCounts: Uint32Array;
+  placeOffsets: Uint32Array;
   rngState: number;
 }): { add: Record<string, Uint8Array[]>; newRngState: number } {
-  const { transition, views, rngState } = args;
+  const { transition, views, placeCounts, placeOffsets, rngState } = args;
   const kernelFn = transition.kernelFn;
   if (kernelFn === null) {
     throw new Error(
@@ -151,6 +156,8 @@ export function executeBufferKernel(args: {
     kernelStagingViews.u8,
     sink,
     transition.inputCounts,
+    placeCounts,
+    placeOffsets,
   );
 
   const add: Record<string, Uint8Array[]> = {};

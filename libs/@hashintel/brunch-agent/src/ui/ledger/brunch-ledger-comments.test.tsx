@@ -20,6 +20,7 @@ import { pendingCommentsFor } from "./brunch-ledger-comments";
 import { BrunchLedgerCommentsBar } from "./brunch-ledger-comments-bar";
 
 import type { PetrinautAiComposerControlContext } from "../chat/ai-assistant-composer-control";
+import type { FlueChatAdmissionFailure } from "@local/flue-aisdk-transport";
 
 afterEach(cleanup);
 
@@ -92,6 +93,21 @@ test("keeps a rejected batch editable and sends its current text on retry", asyn
   await vi.waitFor(() => expect(comments.get().comments).toEqual([]));
 });
 
+// A submission conflict never arrives here: the transport records it as the
+// message's admission.
+test.each<[FlueChatAdmissionFailure, "failed" | "uncertain"]>([
+  [{ kind: "rejected", status: 403 }, "failed"],
+  [{ kind: "aborted", requestSent: false }, "failed"],
+  [{ kind: "aborted", requestSent: true }, "uncertain"],
+  [{ kind: "ambiguous" }, "uncertain"],
+])("a batch whose send fails with %o is %s", async (failure, sending) => {
+  const comments = pendingCommentsFor({}, "conversation");
+  comments.add(onCrew);
+  comments.send(() => Promise.reject(new FlueChatAdmissionError(failure)));
+  await vi.waitFor(() => expect(comments.get().sending).toBe(sending));
+  expect(comments.get().comments).toHaveLength(1);
+});
+
 test("retries an uncertain admission with the same immutable batch and delivery identity", async () => {
   const comments = pendingCommentsFor({}, "conversation");
   const first = comments.add(onCrew);
@@ -109,6 +125,54 @@ test("retries an uncertain admission with the same immutable batch and delivery 
     [first],
   );
   await vi.waitFor(() => expect(comments.get().comments).toEqual([later]));
+});
+
+// The refusal answers only the retry: the first attempt may have arrived.
+test.each([429, 401])(
+  "a refused retry (%i) of an uncertain batch stays uncertain under the same delivery identity",
+  async (status) => {
+    const comments = pendingCommentsFor({}, "conversation");
+    const comment = comments.add(onCrew);
+    const submitText = vi
+      .fn<PetrinautAiComposerControlContext["submitText"]>()
+      .mockRejectedValueOnce(new FlueChatAdmissionError({ kind: "ambiguous" }))
+      .mockRejectedValueOnce(
+        new FlueChatAdmissionError({ kind: "rejected", status }),
+      )
+      .mockResolvedValueOnce(admitted);
+    comments.send(submitText);
+    await vi.waitFor(() => expect(comments.get().sending).toBe("uncertain"));
+    comments.send(submitText);
+    await vi.waitFor(() => expect(submitText).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(comments.get().sending).toBe("uncertain"));
+    comments.edit(comment.id, "Changed after the refusal.");
+    expect(comments.get().comments).toEqual([comment]);
+    comments.send(submitText);
+    const firstId = submitText.mock.calls[0]?.[0].id;
+    expect(firstId).toEqual(expect.any(String));
+    expect(submitText.mock.calls[1]?.[0].id).toBe(firstId);
+    expect(submitText.mock.calls[2]?.[0].id).toBe(firstId);
+    await vi.waitFor(() => expect(comments.get().comments).toEqual([]));
+  },
+);
+
+test("a retry of an uncertain batch that fails with a plain error stays uncertain under the same delivery identity", async () => {
+  const comments = pendingCommentsFor({}, "conversation");
+  comments.add(onCrew);
+  const submitText = vi
+    .fn<PetrinautAiComposerControlContext["submitText"]>()
+    .mockRejectedValueOnce(new FlueChatAdmissionError({ kind: "ambiguous" }))
+    .mockRejectedValueOnce(new Error("The network was down."))
+    .mockResolvedValueOnce(admitted);
+  comments.send(submitText);
+  await vi.waitFor(() => expect(comments.get().sending).toBe("uncertain"));
+  comments.send(submitText);
+  await vi.waitFor(() => expect(submitText).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(comments.get().sending).toBe("uncertain"));
+  comments.send(submitText);
+  const firstId = submitText.mock.calls[0]?.[0].id;
+  expect(submitText.mock.calls[2]?.[0].id).toBe(firstId);
+  await vi.waitFor(() => expect(comments.get().comments).toEqual([]));
 });
 
 test("the composer follows the new conversation after Clear chat without sending old references", async () => {

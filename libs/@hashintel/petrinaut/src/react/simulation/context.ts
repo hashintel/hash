@@ -11,13 +11,13 @@ import {
   type Parameter,
   type InitialMarking,
   type InitialPlaceMarking,
+  type RunClock,
+  type RunContinuity,
   type ScenarioCompilationError,
   type SimulationFrameReader,
   type SimulationFrameState,
   type ReadableStore,
 } from "@hashintel/petrinaut-core";
-
-import { constantStore } from "../use-store";
 
 import type { SimulationMode, SimulatorSelection } from "../simulators/context";
 
@@ -64,8 +64,11 @@ export type StochasticRun = {
   readonly reader: ExperimentReader;
   readonly runCount: number;
   readonly seed: number;
+  /** What the experiment's positions count: simulated seconds, or steps. */
+  readonly clock: RunClock;
+  /** The time every run stops at, or the step on a clock of steps. */
   readonly maxTime: number;
-  /** The spacing of the experiment's samples, in simulated seconds. */
+  /** The spacing of the experiment's samples, in simulated seconds or steps. */
   readonly samplePeriod: number;
   /** The metrics the experiment computes: a token count per place. */
   readonly metricSpecs: readonly MonteCarloMetricSpec[];
@@ -79,44 +82,39 @@ export type StochasticRun = {
 };
 
 export type SimulationContextValue = {
-  // State values
-  /**
-   * Current lifecycle state of the simulation.
-   */
+  /** Current lifecycle state of the simulation. */
   state: SimulationState;
-  /**
-   * Error message if state is "Error".
-   */
+  /** Error message if state is "Error". */
   error: string | null;
-  /**
-   * ID of the SDCPN item that caused the error, if applicable.
-   */
+  /** ID of the SDCPN item that caused the error, if applicable. */
   errorItemId: string | null;
-  /**
-   * Current parameter values (string representation for UI binding).
-   */
+  /** Current parameter values (string representation for UI binding). */
   parameterValues: Record<string, string>;
-  /**
-   * Initial token distribution for each place.
-   */
+  /** Initial token distribution for each place. */
   initialMarking: InitialMarking;
   /**
-   * Maximum simulation time in seconds.
-   * When the simulation reaches this time, it will be paused.
-   * If null, the simulation runs until no transitions are enabled.
+   * Where a run ends, in simulated seconds or steps: a run that reaches it
+   * completes. Null means no end: the run goes on until no transition is
+   * enabled. A Stochastic simulation always has one.
    */
   maxTime: number | null;
-  /**
-   * Events the run has recorded so far, the initial state included. A store
-   * rather than a number, so the context value holds still while a run
-   * streams and only what shows the count renders on each batch.
-   */
-  totalFramesStore: ReadableStore<number>;
   /**
    * What Play computes: one run, or many. Changing it discards the current
    * run.
    */
   mode: SimulationMode;
+  /**
+   * What a position of the simulation counts: simulated seconds, or the
+   * steps of an untimed net, which has no clock. Read from the run or the
+   * experiment while one exists, and from the net before.
+   */
+  clock: RunClock;
+  /**
+   * What lies between two events of a run: the continuous evolution of a
+   * net with dynamics, or nothing. Read from the run while one exists, and
+   * from the net before.
+   */
+  continuity: RunContinuity;
   /**
    * The simulator the next run is computed by in the current mode, with its
    * parameter values. Each mode keeps its own. Changing either discards the
@@ -137,23 +135,6 @@ export type SimulationContextValue = {
    * reads its trace through it.
    */
   eventSimulation: EventSimulation | null;
-
-  // Frame access. A frame is the state an event of the run recorded, read
-  // from the trace the host already holds.
-  /**
-   * The frame at an index, or null when the index is out of bounds or no
-   * run exists.
-   */
-  getFrame: (frameIndex: number) => Promise<SimulationFrameReader | null>;
-
-  /**
-   * The frames from `startIndex` (inclusive) to `endIndex` (exclusive), or
-   * to the last one when `endIndex` is left out.
-   */
-  getFramesInRange: (
-    startIndex: number,
-    endIndex?: number,
-  ) => Promise<SimulationFrameReader[]>;
 
   selectedScenarioId: string | null;
   /**
@@ -189,7 +170,6 @@ export type SimulationContextValue = {
    */
   adHocNetParameters: Parameter[];
 
-  // Actions
   setSelectedScenarioId: (scenarioId: string | null) => void;
   setAdHocScenario: (state: AdHocScenarioState | null) => void;
   setScenarioParameterValue: (identifier: string, value: string) => void;
@@ -212,8 +192,8 @@ export type SimulationContextValue = {
     value: number | boolean | string,
   ) => void;
   /**
-   * Set the maximum simulation time in seconds.
-   * Pass null to disable the time limit.
+   * Sets where a run ends, in simulated seconds or steps. Null removes the
+   * end, and a Stochastic simulation then takes its default.
    */
   setMaxTime: (maxTime: number | null) => void;
   /**
@@ -243,15 +223,14 @@ export const DEFAULT_SIMULATION_CONTEXT: SimulationContextValue = {
   adHocScenario: null,
   adHocNetParameters: [],
   maxTime: null,
-  totalFramesStore: constantStore(0),
   mode: "quick",
+  clock: "time",
+  continuity: "continuous",
   simulatorSelection: { simulatorId: "", parameters: {} },
   runs: 100,
   stochasticRun: null,
   playbackSource: null,
   eventSimulation: null,
-  getFrame: () => Promise.resolve(null),
-  getFramesInRange: () => Promise.resolve([]),
   setSelectedScenarioId: () => {},
   setAdHocScenario: () => {},
   setScenarioParameterValue: () => {},

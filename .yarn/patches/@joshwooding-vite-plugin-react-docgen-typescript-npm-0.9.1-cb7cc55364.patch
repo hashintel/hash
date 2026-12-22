@@ -1,0 +1,80 @@
+diff --git a/dist/shared/vite-plugin-react-docgen-typescript.BMGr25-c.mjs b/dist/shared/vite-plugin-react-docgen-typescript.BMGr25-c.mjs
+index 94c25a67f745aade8d898c07c3fe202cbe64d16f..5777df609ce4278486d9440a6bed0583258b8bbd 100644
+--- a/dist/shared/vite-plugin-react-docgen-typescript.BMGr25-c.mjs
++++ b/dist/shared/vite-plugin-react-docgen-typescript.BMGr25-c.mjs
+@@ -218,7 +218,7 @@ function createFileSystemCacheNamespace(options, rootDir, backendFingerprint = "
+       rootDir,
+       moduleDirectory
+     ]),
+-    typescript: resolvePackageVersion("typescript", [rootDir, moduleDirectory])
++    typescript: resolvePackageVersion("@typescript/typescript6", [rootDir, moduleDirectory])
+   };
+   return hashValue(
+     stableStringify({
+@@ -675,7 +675,7 @@ const validateTypescriptModule = (moduleValue) => {
+   }
+   return candidate;
+ };
+-const loadTypescript = async (importer = () => import('typescript')) => {
++const loadTypescript = async (importer = () => import('@typescript/typescript6')) => {
+   let moduleValue;
+   try {
+     moduleValue = await importer();
+@@ -881,7 +881,7 @@ const createStubFileWatcher = () => ({
+   close: doNothing
+ });
+ const createProjectService = async (project) => {
+-  const { default: tsserver } = await import('typescript/lib/tsserverlibrary.js');
++  const { default: tsserver } = await import('@typescript/typescript6/lib/tsserverlibrary.js');
+   const projectServiceRootFiles = project.tsconfigPath ? project.configFiles : project.rootFiles;
+   const system = {
+     ...tsserver.sys,
+@@ -1250,7 +1250,7 @@ const collectUnresolvedModuleDependencies = (dependencyFiles, cacheByProgram, pr
+ const describeLegacyBackend = (_config, rootDir) => {
+   return Object.freeze({
+     cacheFingerprint: createDependencyVersionFingerprint({
+-      packageNames: ["react-docgen-typescript", "typescript"],
++      packageNames: ["react-docgen-typescript", "@typescript/typescript6"],
+       rootDir,
+       schema: "legacy-backend-1"
+     }),
+@@ -1368,6 +1368,7 @@ const createLegacyBackend = async (config, rootDir, fileSelection) => {
+   let latestRevision = 0;
+   let lifecycleToken = 0;
+   let pendingWatchUpdate;
++  let pendingCandidateTrackedFiles;
+   const clearDependencyAnalysisCache = () => {
+     dependencyCacheByProgram = /* @__PURE__ */ new WeakMap();
+   };
+@@ -1878,14 +1879,23 @@ const createLegacyBackend = async (config, rootDir, fileSelection) => {
+       );
+       let isCandidateProjectMember = candidateProject.projectFiles.includes(changedFile);
+       if (!isCandidateProjectMember) {
+-        const candidateProgram = await createProgram(
+-          candidateProject,
+-          typescriptModule
+-        );
+-        isCandidateProjectMember = collectTrackedProjectFilesFromProgram(
+-          candidateProject,
+-          candidateProgram.getProgram()
+-        ).includes(changedFile);
++        const activeTypescriptModule = typescriptModule;
++        // Files created in one burst share a candidate program.
++        pendingCandidateTrackedFiles ??= (async () => {
++          await new Promise((resolve) => setTimeout(resolve, 100));
++          pendingCandidateTrackedFiles = void 0;
++          const candidateProgram = await createProgram(
++            candidateProject,
++            activeTypescriptModule
++          );
++          return new Set(
++            collectTrackedProjectFilesFromProgram(
++              candidateProject,
++              candidateProgram.getProgram()
++            )
++          );
++        })();
++        isCandidateProjectMember = (await pendingCandidateTrackedFiles).has(changedFile);
+       }
+       if (!isCandidateProjectMember) {
+         return { revision: change.revision, status: "ignored" };

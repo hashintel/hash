@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
+import { resolveNetParameterValues } from "../document/parameter-values";
+import { bicycleAssembly } from "../examples/bicycle-assembly";
 import { dronePatrol } from "../examples/drone-patrol";
 import { probabilisticSatellitesSDCPN } from "../examples/satellites-launcher";
 import { sirModel } from "../examples/sir-model";
 import { vaccinationCampaign } from "../examples/vaccination-campaign";
 import { compileHirArtifacts } from "../hir";
 import { lowerTypeScriptToHir } from "../hir/lower-typescript";
-import { resolveNetParameterValues } from "../parameter-values";
 import {
   compileNetShader,
   GPU_HISTOGRAM_MAX_BINS,
@@ -51,6 +52,39 @@ const modelMetric = (sdcpn: SDCPN, metricId: string): GpuMetricSpec => {
   }
   return expression(metricId, hir);
 };
+
+/**
+ * A metric written in TypeScript on `sdcpn`, compiled with the net's names.
+ * The examples write their metrics as expressions, so the shapes TypeScript
+ * takes (hoisted `const`s, an early return, a named reduce) are given here.
+ */
+const typeScriptMetric = (
+  sdcpn: SDCPN,
+  id: string,
+  code: string,
+): GpuMetricSpec =>
+  modelMetric({ ...sdcpn, metrics: [{ id, name: "Fixture", code }] }, id);
+
+const infectedFractionCode = `const s = state.places.Susceptible.count;
+const i = state.places.Infected.count;
+const r = state.places.Recovered.count;
+const total = s + i + r;
+return total === 0 ? 0 : i / total;`;
+
+const averageOrbitalSpeedCode = `const sats = state.places.Space.tokens;
+if (sats.length === 0) return 0;
+return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`;
+
+const totalCostCode = `const cases = state.places.Infected.count + state.places.Recovered.count;
+const population =
+  state.places.Susceptible.count + state.places.Vaccinated.count + cases;
+const coverage = parameters.vaccination_coverage;
+const reduction = parameters.contact_reduction;
+return (
+  cases * parameters.case_cost +
+  coverage * coverage * parameters.campaign_cost * population +
+  reduction * reduction * parameters.distancing_cost * population
+);`;
 
 /** A metric body lowered without a net context, for shapes no example has. */
 const loweredMetric = (id: string, code: string): GpuMetricSpec => {
@@ -228,6 +262,16 @@ describe("compileNetShader", () => {
     );
   });
 
+  it("marks a run of an untimed net deadlocked as soon as nothing fired, at the frame limit too", () => {
+    const result = compileFor(bicycleAssembly.petriNetDefinition);
+    if (!result.ok) throw new Error(result.reason);
+    const { wgsl } = result.shader;
+
+    // The later assignment wins: the deadlock test follows the frame limit.
+    const deadlock = wgsl.indexOf("if (!any_fired) { status = 1u; }");
+    expect(deadlock).toBeGreaterThan(wgsl.indexOf("{ status = 2u; }"));
+  });
+
   it.each([
     ["euler", 1],
     ["rk2", 2],
@@ -241,7 +285,7 @@ describe("compileNetShader", () => {
           name: "Item",
           iconSlug: "circle",
           displayColor: "#0f0",
-          elements: [{ elementId: "v", name: "v", type: "real" }],
+          elements: [{ id: "v", name: "v", type: "real" }],
         },
       ],
       places: [
@@ -597,7 +641,7 @@ describe("state layout offsets", () => {
         name: "Tank",
         iconSlug: "circle",
         displayColor: "#3366ff",
-        elements: [{ elementId: "el__level", name: "level", type: "real" }],
+        elements: [{ id: "el__level", name: "level", type: "real" }],
       },
     ],
     places: sir.places.map((place, index) =>
@@ -981,8 +1025,9 @@ function unbalancedBraces(wgsl: string): number {
 /**
  * Expression metrics are emitted from their HIR at the top of the frame,
  * inside the same status-guarded block a place count is sampled in. These pin
- * the emitted text for the shapes the bundled examples use: count arithmetic
- * with a conditional, a `tokens.reduce` loop, and a swept parameter.
+ * the emitted text for the shapes a metric written in TypeScript takes: count
+ * arithmetic with a conditional, a `tokens.reduce` loop, and a swept
+ * parameter. The last one scans the expressions the satellites example holds.
  *
  * Validated by hand with naga 30.0.1 (`naga <file>.wgsl`, "Validation
  * successful") on three dumps of this emitter: SIR with Infected Fraction
@@ -999,12 +1044,18 @@ describe("expression metrics", () => {
     places: satellites.places.map((place) => ({ ...place, capacity: 16 })),
   });
 
-  it("emits SIR's Infected Fraction as hoisted counts and a select", () => {
+  it("emits an infected fraction as hoisted counts and a select", () => {
     // Susceptible, Infected, Recovered are profile indices 0, 1, 2; the
     // metric's `const` bindings hoist under the `m0_` scope in order, and
     // the `if (total === 0) return 0` becomes a `select` over both arms.
     const result = compileFor(sir, {
-      metrics: [modelMetric(sir, "metric__infected_fraction")],
+      metrics: [
+        typeScriptMetric(
+          sir,
+          "metric__infected_fraction",
+          infectedFractionCode,
+        ),
+      ],
     });
     if (!result.ok) throw new Error(result.reason);
 
@@ -1025,7 +1076,7 @@ describe("expression metrics", () => {
   });
 
   it("emits a `tokens.reduce` metric as a loop over the place's live slots", () => {
-    // Satellites' "Average orbital speed": `const sats = ...tokens` binds the
+    // An average orbital speed: `const sats = ...tokens` binds the
     // span and hoists nothing, the reduce loops to the live count, and the
     // token read is the slot arithmetic the dynamics loop uses. The Satellite
     // colour has four real attributes, `velocity` last.
@@ -1033,7 +1084,13 @@ describe("expression metrics", () => {
       (place) => place.name === "Space",
     );
     const result = compileFor(cappedSatellites(), {
-      metrics: [modelMetric(satellites, "metric__average_orbital_speed")],
+      metrics: [
+        typeScriptMetric(
+          satellites,
+          "metric__average_orbital_speed",
+          averageOrbitalSpeedCode,
+        ),
+      ],
     });
     if (!result.ok) throw new Error(result.reason);
     const { wgsl, placeTokenOffsets, placeTokenStrides } = result.shader;
@@ -1055,11 +1112,13 @@ describe("expression metrics", () => {
   });
 
   it("reads a swept parameter from its per-run local inside a metric", () => {
-    // Vaccination's "Total cost" reads `parameters.vaccination_coverage`; swept,
+    // A total cost reads `parameters.vaccination_coverage`; swept,
     // it resolves to `run_param_0` exactly as it does inside a lambda, while
     // the fixed parameters stay literals.
     const result = compileFor(vaccination, {
-      metrics: [modelMetric(vaccination, "metric__total_cost")],
+      metrics: [
+        typeScriptMetric(vaccination, "metric__total_cost", totalCostCode),
+      ],
       runParameters: ["vaccination_coverage"],
     });
     if (!result.ok) throw new Error(result.reason);
@@ -1101,7 +1160,11 @@ describe("expression metrics", () => {
     // metric's `let` would redeclare the first's in the frame loop's scope.
     const result = compileFor(sir, {
       metrics: [
-        modelMetric(sir, "metric__infected_fraction"),
+        typeScriptMetric(
+          sir,
+          "metric__infected_fraction",
+          infectedFractionCode,
+        ),
         loweredMetric(
           "alive",
           "const total = state.places.Susceptible.count + state.places.Infected.count;\nreturn total;",
@@ -1129,12 +1192,13 @@ describe("expression metrics", () => {
     const { wgsl, metricIds } = result.shader;
 
     expect(metricIds).toHaveLength(4);
-    // Both reduce metrics loop to the live count under their own scope.
+    // Both averages loop to the live count under their own scope. The names
+    // are the ones an expression lowers to, with `$` written as `_`.
     expect(wgsl).toContain(
-      "for (var m2_u_1_s: u32 = 0u; m2_u_1_s < counts[0u];",
+      "for (var m2_u_1__token: u32 = 0u; m2_u_1__token < counts[0u];",
     );
     expect(wgsl).toContain(
-      "for (var m3_u_1_s: u32 = 0u; m3_u_1_s < counts[0u];",
+      "for (var m3_u_1__token: u32 = 0u; m3_u_1__token < counts[0u];",
     );
     expect(sameScopeRedeclarations(wgsl)).toStrictEqual([]);
     expect(unbalancedBraces(wgsl)).toBe(0);
@@ -1200,7 +1264,11 @@ describe("run sampling", () => {
       metrics: [
         placeCount("infected", "place__infected"),
         {
-          ...modelMetric(sir, "metric__infected_fraction"),
+          ...typeScriptMetric(
+            sir,
+            "metric__infected_fraction",
+            infectedFractionCode,
+          ),
           sampleRuns: "all",
         },
       ],

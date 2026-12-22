@@ -16,7 +16,8 @@ A quick map of the things you'll encounter:
 
 - **Net** -- the document you're editing: places, transitions, arcs, types, parameters, differential equations.
 - **Scenario** -- a saved, named configuration for running the net (initial markings, scenario parameters, parameter overrides). Optional.
-- **Metric** -- a built-in or user-authored function over simulation state that returns a number to plot on the Timeline.
+- **Metric** -- a built-in or user-authored expression over simulation state that gives a number to plot on the Timeline.
+- **Constraint** -- a condition the model is meant to keep, written over its places, parameters and metrics.
 - **Experiment** -- a Monte Carlo batch: many independent simulation runs of the current net, optionally against one scenario, aggregated as distributions over time.
 - **Parameter sweep** -- an experiment over intervals of scenario parameters,
   whose sliders the in-browser optimizer can drive to maximize or minimize one metric.
@@ -32,6 +33,7 @@ Petrinaut has three global modes in the top bar, though **Actual** is only enabl
 - [Drawing a Net](drawing-a-net.md) -- Top bar, Canvas and Definitions views, sidebars, adding nodes and connecting arcs, selection, keyboard shortcuts, import/export, auto-layout.
 - [Petri Net Extensions](petri-net-extensions.md) -- Types, dynamics, transition kernels, firing rules, read/inhibitor arcs, as well as parameters and state visualizers.
 - [Useful Patterns](useful-patterns.md) -- Common modelling techniques, including duration and resource pools.
+- [Composition](composition.md) -- Components and instances, ports, and fusing places so they act as one place.
 - [Simulation](simulation.md) -- Set initial state, run a single simulation, use the timeline, control playback.
 - [Scenarios](scenarios.md) -- Save and switch between named simulation configurations.
 - [Ad-hoc Scenarios](ad-hoc-scenarios.md) -- The scenario form: define initial state and parameters inline for one run, or save them as a scenario.

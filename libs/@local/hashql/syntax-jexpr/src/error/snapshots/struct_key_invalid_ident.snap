@@ -1,0 +1,8 @@
+---
+source: libs/@local/hashql/syntax-jexpr/src/error/tests.rs
+expression: "{\"#struct\": {\"123bad\": {\"#literal\": 1}}}"
+---
+error[jexpr::basin::unexpected-token]: Unexpected token
+  ╭▸ 
+1 │ {"#struct": {"123bad": {"#literal": 1}}}
+  ╰╴              ━━━ expected an identifier, found integer

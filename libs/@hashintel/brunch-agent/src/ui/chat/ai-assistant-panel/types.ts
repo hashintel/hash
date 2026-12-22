@@ -1,3 +1,4 @@
+import type { RecordedBrowserOutput } from "../../../client-tools/browser-tool-result";
 import type { AiToolCall, AiToolOutput } from "./tool-summaries";
 import type {
   createExperimentToolName,
@@ -28,7 +29,8 @@ export type PetrinautAiMutationExecutor = (
   },
 ) => AiToolOutput;
 
-type PetrinautAiUiTools = {
+/** The tools of Brunch's chat, with their inputs and outputs. */
+export type PetrinautAiUiTools = {
   [Name in PetrinautAiMutationToolName]: {
     input: PetrinautAiMutationToolInput<Name>;
     output: AiToolOutput;
@@ -70,6 +72,8 @@ type PetrinautAiUiTools = {
  */
 export type PetrinautAiMessageMetadata = {
   source?: "voice";
+  /** This user turn is a batch of Ledger comments, sent as their signal. */
+  ledgerComments?: true;
   /** This assistant response was stopped, rather than completed normally. */
   stopped?: true;
   /**
@@ -83,11 +87,19 @@ export type PetrinautAiMessageMetadata = {
   toolCallId?: string;
 };
 
-/** A message in Brunch's chat, with its tools' inputs and outputs typed. */
+/** Each tool as a message records it: a browser tool's output may be the server's envelope. */
+type PetrinautAiRecordedUiTools = {
+  [Name in keyof PetrinautAiUiTools]: {
+    input: PetrinautAiUiTools[Name]["input"];
+    output: RecordedBrowserOutput<PetrinautAiUiTools[Name]["output"]>;
+  };
+};
+
+/** A message in Brunch's chat, as the chat, the server and the host hold it. */
 export type PetrinautAiMessage = UIMessage<
   PetrinautAiMessageMetadata,
   UIDataTypes,
-  PetrinautAiUiTools
+  PetrinautAiRecordedUiTools
 >;
 
 /** Sends each request and streams the reply. */

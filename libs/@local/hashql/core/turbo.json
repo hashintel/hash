@@ -43,7 +43,7 @@
         "--",
         "co_sort",
         "try_scan",
-        "heap::transfer",
+        "heap::",
         "stable_empty_slice",
         "id::slice",
         "tarjan::tests::members",
@@ -53,6 +53,12 @@
     },
     "test:unit": {
       "command": ["mise", "run", "test:unit", "hashql-core"]
+    },
+    "build:stdlib:debug": {
+      "command": ["cargo", "build", "--bin", "hashql-stdlib"],
+      "dependsOn": ["^manifest"],
+      "inputs": ["src/**", "Cargo.toml"],
+      "outputs": ["$TURBO_ROOT$/target/debug/hashql-stdlib"]
     }
   }
 }

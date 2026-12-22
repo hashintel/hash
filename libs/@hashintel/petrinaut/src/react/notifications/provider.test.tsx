@@ -9,97 +9,24 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { use } from "react";
+import { use, useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { NotificationsContext } from "./context";
-import { NotificationsProvider } from "./provider";
-import { notificationsToaster } from "./toaster";
-
-const propertyRestorers: Array<() => void> = [];
-
-const stubProperty = (
-  target: object,
-  property: PropertyKey,
-  value: unknown,
-) => {
-  const original = Object.getOwnPropertyDescriptor(target, property);
-  Object.defineProperty(target, property, { configurable: true, value });
-  propertyRestorers.push(() => {
-    if (original) {
-      Object.defineProperty(target, property, original);
-    } else {
-      Reflect.deleteProperty(target, property);
-    }
-  });
-};
+import { NotificationsKeeper, NotificationsProvider } from "./provider";
 
 afterEach(() => {
-  vi.useRealTimers();
   cleanup();
-  notificationsToaster.remove();
-  for (const restore of propertyRestorers.splice(0).reverse()) {
-    restore();
-  }
+  Reflect.deleteProperty(navigator, "clipboard");
   vi.restoreAllMocks();
 });
 
-test("keeps error notifications open while preserving the default for other tones", async () => {
-  const createToast = vi.spyOn(notificationsToaster, "create");
-  const Trigger = () => {
-    const { addNotification } = use(NotificationsContext);
-
-    return (
-      <>
-        <button
-          type="button"
-          onClick={() =>
-            addNotification({
-              detail: "The complete elicitor failure.",
-              message: "AI assistant error",
-              tone: "error",
-            })
-          }
-        >
-          Error
-        </button>
-        <button
-          type="button"
-          onClick={() => addNotification({ message: "Saved", tone: "success" })}
-        >
-          Success
-        </button>
-      </>
-    );
-  };
-
-  render(
-    <NotificationsProvider>
-      <Trigger />
-    </NotificationsProvider>,
-  );
-
-  fireEvent.click(screen.getByRole("button", { name: "Error" }));
-  fireEvent.click(screen.getByRole("button", { name: "Success" }));
-
-  await waitFor(() => expect(createToast).toHaveBeenCalledTimes(2));
-  expect(createToast).toHaveBeenNthCalledWith(1, {
-    description: "The complete elicitor failure.",
-    duration: Infinity,
-    id: "notification-0",
-    title: "AI assistant error",
-    type: "error",
-  });
-  expect(createToast).toHaveBeenNthCalledWith(2, {
-    description: undefined,
-    duration: 3000,
-    id: "notification-1",
-    title: "Saved",
-    type: "success",
-  });
-});
-
 test("shows a way out only where a notification needs one", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  });
   const Trigger = () => {
     const { addNotification } = use(NotificationsContext);
 
@@ -133,9 +60,6 @@ test("shows a way out only where a notification needs one", async () => {
     </NotificationsProvider>,
   );
 
-  // The toaster is a module singleton whose toasts outlive a test, so each
-  // notification is read from its own toast rather than from the document,
-  // under a title no other test uses.
   const toastFor = async (title: string) =>
     (await screen.findByText(title)).closest("[data-part='root']");
 
@@ -143,168 +67,26 @@ test("shows a way out only where a notification needs one", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Error" }));
 
   const complete = await toastFor("Simulation complete");
-  expect(complete?.hasAttribute("data-detail")).toBe(false);
   expect(
-    complete?.querySelector("[aria-label='Close notification']"),
+    complete?.querySelector("[aria-label='Dismiss notification']"),
   ).toBeNull();
   expect(complete?.querySelector("[aria-label='Copy details']")).toBeNull();
 
   const failure = await toastFor("Assistant run failed");
-  expect(failure?.hasAttribute("data-detail")).toBe(true);
   await waitFor(() =>
     expect(
-      failure?.querySelector("[aria-label='Close notification']"),
+      failure?.querySelector("[aria-label='Dismiss notification']"),
     ).toBeTruthy(),
   );
-  expect(failure?.querySelector("[aria-label='Copy details']")).toBeTruthy();
-});
+  const copyDetails = failure?.querySelector("[aria-label='Copy details']");
+  expect(copyDetails).toBeInstanceOf(HTMLElement);
 
-const stubCopyMethods = ({
-  clipboardSucceeds,
-  documentCopySucceeds,
-}: {
-  clipboardSucceeds: boolean;
-  documentCopySucceeds: boolean;
-}) => {
-  const writeText = clipboardSucceeds
-    ? vi.fn().mockResolvedValue(undefined)
-    : vi
-        .fn()
-        .mockRejectedValue(new DOMException("Clipboard permission denied"));
-  const execCommand = vi.fn().mockReturnValue(documentCopySucceeds);
+  fireEvent.click(copyDetails as HTMLElement);
 
-  stubProperty(navigator, "clipboard", { writeText });
-  stubProperty(document, "execCommand", execCommand);
-  return { execCommand, writeText };
-};
-
-const renderCopyNotification = async (title: string) => {
-  const detail = "The assistant failure details.";
-  const Trigger = () => {
-    const { addNotification } = use(NotificationsContext);
-    return (
-      <button
-        type="button"
-        onClick={() =>
-          addNotification({ detail, message: title, tone: "error" })
-        }
-      >
-        Show notification
-      </button>
-    );
-  };
-
-  render(
-    <NotificationsProvider>
-      <Trigger />
-    </NotificationsProvider>,
+  expect(writeText).toHaveBeenCalledWith("The complete elicitor failure.");
+  await waitFor(() =>
+    expect(failure?.querySelector("[aria-label='Copied']")).toBeTruthy(),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Show notification" }));
-  await screen.findByText(title);
-
-  return {
-    copyButton: screen.getByRole("button", { name: "Copy details" }),
-    detail,
-  };
-};
-
-test("falls back to a document copy when the Clipboard API rejects", async () => {
-  const { execCommand, writeText } = stubCopyMethods({
-    clipboardSucceeds: false,
-    documentCopySucceeds: true,
-  });
-  const { copyButton, detail } = await renderCopyNotification("Copy fallback");
-  copyButton.focus();
-
-  fireEvent.click(copyButton);
-
-  await waitFor(() => expect(execCommand).toHaveBeenCalledWith("copy"));
-  expect(writeText).toHaveBeenCalledWith(detail);
-  expect(document.activeElement).toBe(copyButton);
-});
-
-test("shows Copied after copying notification details", async () => {
-  stubCopyMethods({
-    clipboardSucceeds: true,
-    documentCopySucceeds: false,
-  });
-  const { copyButton } = await renderCopyNotification("Copy succeeded");
-
-  vi.useFakeTimers();
-  await act(async () => {
-    fireEvent.click(copyButton);
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-
-  expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
-  await act(async () => {
-    vi.advanceTimersByTime(2000);
-  });
-  expect(screen.getByRole("button", { name: "Copy details" })).toBeTruthy();
-});
-
-test("restarts Copied feedback after another copy", async () => {
-  stubCopyMethods({
-    clipboardSucceeds: true,
-    documentCopySucceeds: false,
-  });
-  const { copyButton } = await renderCopyNotification("Copy repeated");
-
-  vi.useFakeTimers();
-  await act(async () => {
-    fireEvent.click(copyButton);
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-  await act(async () => {
-    vi.advanceTimersByTime(1500);
-  });
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Copied" }));
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-  await act(async () => {
-    vi.advanceTimersByTime(500);
-  });
-
-  expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
-  await act(async () => {
-    vi.advanceTimersByTime(1500);
-  });
-  expect(screen.getByRole("button", { name: "Copy details" })).toBeTruthy();
-});
-
-test("shows Copy failed when both copy methods fail", async () => {
-  stubCopyMethods({
-    clipboardSucceeds: false,
-    documentCopySucceeds: false,
-  });
-  const { copyButton } = await renderCopyNotification("Copy failed");
-
-  fireEvent.click(copyButton);
-
-  expect(
-    await screen.findByRole("button", { name: "Copy failed" }),
-  ).toBeTruthy();
-});
-
-test("shows Copy failed when preparing the document fallback throws", async () => {
-  stubCopyMethods({
-    clipboardSucceeds: false,
-    documentCopySucceeds: true,
-  });
-  vi.spyOn(HTMLTextAreaElement.prototype, "select").mockImplementation(() => {
-    throw new Error("Selection failed");
-  });
-  const { copyButton } = await renderCopyNotification("Fallback threw");
-
-  fireEvent.click(copyButton);
-
-  expect(
-    await screen.findByRole("button", { name: "Copy failed" }),
-  ).toBeTruthy();
 });
 
 test("deduplicates a notice and offers its action without stealing focus", async () => {
@@ -385,4 +167,328 @@ test("leaves no notification behind for the next editor", async () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
   expect(screen.queryByText("From the first editor")).toBeNull();
+});
+
+test("a notification asked to stay until dismissed offers a way out", async () => {
+  const Warn = () => {
+    const { addNotification } = use(NotificationsContext);
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          addNotification({
+            message: "Code was left as written",
+            tone: "warning",
+            durationMs: Infinity,
+          })
+        }
+      >
+        Warn
+      </button>
+    );
+  };
+  render(
+    <NotificationsProvider>
+      <Warn />
+    </NotificationsProvider>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Warn" }));
+
+  const warning = (await screen.findByText("Code was left as written")).closest(
+    "[data-part='root']",
+  );
+  await waitFor(() =>
+    expect(
+      warning?.querySelector("[aria-label='Dismiss notification']"),
+    ).toBeTruthy(),
+  );
+});
+
+test("a switch of net keeps the notice asked to outlive it, and no other", async () => {
+  const Editor = ({ openNextNet }: { openNextNet: () => void }) => {
+    const { addNotification } = use(NotificationsContext);
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() =>
+            addNotification({
+              message: "About the last net",
+              tone: "neutral",
+              durationMs: 60_000,
+            })
+          }
+        >
+          Notify
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            openNextNet();
+            // Added by the provider that the switch unmounts.
+            addNotification({
+              message: "About the net that opens",
+              tone: "neutral",
+              durationMs: 60_000,
+              outlivesNetSwitch: true,
+            });
+          }}
+        >
+          Open
+        </button>
+      </>
+    );
+  };
+  const Host = () => {
+    const [net, setNet] = useState(0);
+    return (
+      <NotificationsKeeper net={`net-${net}`}>
+        <NotificationsProvider key={net}>
+          <Editor openNextNet={() => setNet(net + 1)} />
+          <button type="button" onClick={() => setNet(net + 1)}>
+            New
+          </button>
+          <span>Net {net}</span>
+        </NotificationsProvider>
+      </NotificationsKeeper>
+    );
+  };
+  render(<Host />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Notify" }));
+  await screen.findByText("About the last net");
+  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+  await screen.findByText("Net 1");
+  expect(await screen.findByText("About the net that opens")).toBeTruthy();
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  expect(screen.queryByText("About the last net")).toBeNull();
+  expect(screen.getAllByText("About the net that opens")).toHaveLength(1);
+
+  // The notice is about net 1, so it goes when that net closes.
+  fireEvent.click(screen.getByRole("button", { name: "New" }));
+  await screen.findByText("Net 2");
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  expect(screen.queryByText("About the net that opens")).toBeNull();
+});
+
+test("a caller that rendered in a net that has closed adds only a notice about the net that opened", async () => {
+  const added: ((outlivesNetSwitch: boolean) => void)[] = [];
+  const Editor = () => {
+    const { addNotification } = use(NotificationsContext);
+    added.push((outlivesNetSwitch) =>
+      addNotification({
+        message: outlivesNetSwitch ? "About the open net" : "About a past net",
+        tone: "neutral",
+        durationMs: 60_000,
+        outlivesNetSwitch,
+      }),
+    );
+    return null;
+  };
+  const Host = () => {
+    const [net, setNet] = useState(0);
+    return (
+      <NotificationsKeeper net={`net-${net}`}>
+        <NotificationsProvider key={net}>
+          <Editor />
+          <button type="button" onClick={() => setNet(net + 1)}>
+            New
+          </button>
+          <span>Net {net}</span>
+        </NotificationsProvider>
+      </NotificationsKeeper>
+    );
+  };
+  render(<Host />);
+  const [addInFirstNet] = added;
+
+  fireEvent.click(screen.getByRole("button", { name: "New" }));
+  await screen.findByText("Net 1");
+  // As an import does that ends once its net has opened.
+  act(() => {
+    addInFirstNet!(false);
+    addInFirstNet!(true);
+  });
+
+  expect(await screen.findByText("About the open net")).toBeTruthy();
+  expect(screen.queryByText("About a past net")).toBeNull();
+});
+
+test("shows one id once, whether or not it is to outlive a switch of net", async () => {
+  // React reports two children of one list with the same key.
+  const reported = vi.spyOn(console, "error").mockImplementation(() => {});
+  const Notify = () => {
+    const { addNotification } = use(NotificationsContext);
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          for (const outlivesNetSwitch of [false, true]) {
+            addNotification({
+              id: "names-changed",
+              message: "3 names were changed",
+              tone: "neutral",
+              durationMs: 60_000,
+              outlivesNetSwitch,
+            });
+          }
+        }}
+      >
+        Notify
+      </button>
+    );
+  };
+  render(
+    <NotificationsKeeper net="net">
+      <NotificationsProvider>
+        <Notify />
+      </NotificationsProvider>
+    </NotificationsKeeper>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Notify" }));
+
+  await screen.findByText("3 names were changed");
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  expect(screen.getAllByText("3 names were changed")).toHaveLength(1);
+  expect(reported).not.toHaveBeenCalled();
+});
+
+test("keeps the notice on screen when its id is added again, and not the later one", async () => {
+  const Notify = () => {
+    const { addNotification } = use(NotificationsContext);
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          addNotification({
+            id: "code-left",
+            message: "Stays until dismissed",
+            tone: "warning",
+            durationMs: Infinity,
+            outlivesNetSwitch: true,
+          });
+          addNotification({
+            id: "code-left",
+            message: "Gone at once",
+            tone: "neutral",
+            durationMs: 10,
+          });
+        }}
+      >
+        Notify
+      </button>
+    );
+  };
+  render(
+    <NotificationsKeeper net="net">
+      <NotificationsProvider>
+        <Notify />
+      </NotificationsProvider>
+    </NotificationsKeeper>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Notify" }));
+
+  await screen.findByText("Stays until dismissed");
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  });
+  expect(screen.getByText("Stays until dismissed")).toBeTruthy();
+  expect(screen.queryByText("Gone at once")).toBeNull();
+});
+
+test("shows the notice that outlives a switch after it, when its id was on screen", async () => {
+  const Editor = ({ openNextNet }: { openNextNet: () => void }) => {
+    const { addNotification } = use(NotificationsContext);
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() =>
+            addNotification({
+              id: "names",
+              message: "About the last net",
+              tone: "neutral",
+              durationMs: 60_000,
+            })
+          }
+        >
+          Notify
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            openNextNet();
+            addNotification({
+              id: "names",
+              message: "About the net that opens",
+              tone: "neutral",
+              durationMs: 60_000,
+              outlivesNetSwitch: true,
+            });
+          }}
+        >
+          Open
+        </button>
+      </>
+    );
+  };
+  const Host = () => {
+    const [net, setNet] = useState(0);
+    return (
+      <NotificationsKeeper net={`net-${net}`}>
+        <NotificationsProvider key={net}>
+          <Editor openNextNet={() => setNet(net + 1)} />
+          <span>Net {net}</span>
+        </NotificationsProvider>
+      </NotificationsKeeper>
+    );
+  };
+  render(<Host />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Notify" }));
+  await screen.findByText("About the last net");
+  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+  await screen.findByText("Net 1");
+  expect(await screen.findByText("About the net that opens")).toBeTruthy();
+  expect(screen.queryByText("About the last net")).toBeNull();
+});
+
+test("without a keeper, a notice asked to outlive a switch is still shown", async () => {
+  const Notify = () => {
+    const { addNotification } = use(NotificationsContext);
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          addNotification({
+            message: "About the net that opens",
+            tone: "neutral",
+            outlivesNetSwitch: true,
+          })
+        }
+      >
+        Notify
+      </button>
+    );
+  };
+  render(
+    <NotificationsProvider>
+      <Notify />
+    </NotificationsProvider>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Notify" }));
+
+  expect(await screen.findByText("About the net that opens")).toBeTruthy();
 });

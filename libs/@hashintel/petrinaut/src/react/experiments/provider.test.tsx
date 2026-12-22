@@ -13,10 +13,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   type AdHocScenarioState,
   type CompileHirArtifactsOptions,
-  createJsAdaptiveSimulator,
-  createJsFixedStepSimulator,
-  createWebGpuFixedStepSimulator,
-  FIXED_STEP_SIMULATOR_ID,
   type MonteCarloExperiment,
   type MonteCarloUserDefinedMetricFrame,
   DEFAULT_PETRINAUT_EXTENSIONS,
@@ -30,32 +26,34 @@ import {
   lowerScenarioToHir,
 } from "@hashintel/petrinaut-core/hir";
 
-import { LanguageClientContext } from "../lsp/context";
 import {
-  PetrinautNavigationProvider,
-  usePetrinautNavigation,
-} from "../navigation";
+  SDCPNContext,
+  type SDCPNContextValue,
+} from "../document/sdcpn-context";
+import { LanguageClientContext } from "../lsp/context";
+import { usePetrinautNavigation } from "../navigation/navigation";
+import { PetrinautNavigationProvider } from "../navigation/navigation-provider";
 import {
   NotificationsContext,
   type AddNotificationInput,
 } from "../notifications/context";
+import { createBuiltInSimulators } from "../simulators/built-in-simulators";
 import {
+  defaultSimulatorSelections,
   SimulatorsContext,
   type SimulatorsContextValue,
 } from "../simulators/context";
 import { SimulatorsProvider } from "../simulators/provider";
-import { SDCPNContext, type SDCPNContextValue } from "../state/sdcpn-context";
 import {
   type CreateExperimentInput,
   type ExperimentRecord,
   ExperimentsContext,
   type ExperimentsContextValue,
 } from "./context";
-import { buildSweepAxes, ExperimentsProvider } from "./provider";
-import { compileExperimentScenario } from "./provider/create-experiment";
+import { ExperimentsProvider } from "./provider";
 
 import type { LanguageClientContextValue } from "../lsp/context";
-import type { PetrinautNavigationState } from "../navigation";
+import type { PetrinautNavigationState } from "../navigation/navigation";
 import type {
   MonteCarloToMainMessage,
   MonteCarloToWorkerMessage,
@@ -68,6 +66,24 @@ const EMPTY_SDCPN: SDCPN = {
   types: [],
   parameters: [],
   differentialEquations: [],
+};
+
+/** A net with a rate in it: its experiments are sampled over time. */
+const TIMED_SDCPN: SDCPN = {
+  ...EMPTY_SDCPN,
+  transitions: [
+    {
+      id: "arrive",
+      name: "Arrive",
+      inputArcs: [],
+      outputArcs: [],
+      lambdaType: "stochastic",
+      lambdaCode: "",
+      transitionKernelCode: "",
+      x: 0,
+      y: 0,
+    },
+  ],
 };
 
 const CONSTANT_METRIC_SPEC = [
@@ -227,15 +243,10 @@ const withWebGpuAvailable = async (body: () => Promise<void>) => {
 };
 
 const sdcpnContextValue: SDCPNContextValue = {
-  createNewNet: () => {},
-  existingNets: [],
-  loadPetriNet: () => {},
   petriNetId: "test-net",
   petriNetDefinition: EMPTY_SDCPN,
   readonly: false,
   extensions: DEFAULT_PETRINAUT_EXTENSIONS,
-  setTitle: () => {},
-  title: "Test",
   getItemType: () => null,
 };
 
@@ -322,24 +333,8 @@ const simulatorsOver = (
     shardCount: 1,
   };
   const simulators: SimulatorsContextValue = {
-    registrations: [
-      createJsFixedStepSimulator(workers),
-      createJsAdaptiveSimulator(workers),
-      createWebGpuFixedStepSimulator({
-        loadBackend: async (options) => {
-          const { createWebGpuExperimentBackend } =
-            await import("@hashintel/petrinaut-core/webgpu");
-          return createWebGpuExperimentBackend(options);
-        },
-      }),
-    ],
-    defaultSelections: {
-      quick: { simulatorId: FIXED_STEP_SIMULATOR_ID },
-      stochastic: {
-        simulatorId: FIXED_STEP_SIMULATOR_ID,
-        parameters: { dt: 0.1 },
-      },
-    },
+    registrations: createBuiltInSimulators(workers),
+    defaultSelections: defaultSimulatorSelections,
   };
   simulatorsByWorker.set(worker, simulators);
   return simulators;
@@ -365,7 +360,6 @@ const TestWrapper = ({
   <NotificationsContext
     value={{
       addNotification: addNotification ?? (() => ""),
-      dismissNotification: () => {},
     }}
   >
     <SDCPNContext.Provider
@@ -431,55 +425,6 @@ function renderExperimentsProvider(
   };
 }
 
-describe("buildSweepAxes", () => {
-  const scenario = {
-    id: "scenario",
-    name: "Scenario",
-    scenarioParameters: [
-      { type: "real" as const, identifier: "beta", default: 0.5 },
-      { type: "integer" as const, identifier: "count", default: 10 },
-    ],
-    parameterOverrides: {},
-    initialState: { type: "per_place" as const, content: {} },
-  };
-
-  it("splits fixed values from sweep axes", () => {
-    const { fixedValues, axes } = buildSweepAxes(scenario, {
-      beta: { mode: "range", min: 0, max: 1 },
-      count: { mode: "fixed", value: "12" },
-    });
-
-    expect(fixedValues).toEqual({ count: "12" });
-    expect(axes).toEqual([
-      { identifier: "beta", min: 0, max: 1, stepCount: 50, integer: false },
-    ]);
-  });
-
-  it("gives integer parameters one step per integer on narrow intervals", () => {
-    const { axes } = buildSweepAxes(scenario, {
-      count: { mode: "range", min: 0, max: 20 },
-    });
-    expect(axes).toEqual([
-      { identifier: "count", min: 0, max: 20, stepCount: 20, integer: true },
-    ]);
-  });
-
-  it("rejects an invalid range with the parameter named", () => {
-    expect(() =>
-      buildSweepAxes(scenario, {
-        beta: { mode: "range", min: 1, max: 0 },
-      }),
-    ).toThrow("beta");
-  });
-
-  it("ignores inputs for parameters the scenario does not declare", () => {
-    const { axes } = buildSweepAxes(scenario, {
-      ghost: { mode: "range", min: 0, max: 1 },
-    });
-    expect(axes).toEqual([]);
-  });
-});
-
 describe("ExperimentsProvider", () => {
   it("keeps user navigation from changing a host-controlled sweep", async () => {
     const worker = new FakeMonteCarloWorker();
@@ -511,7 +456,12 @@ describe("ExperimentsProvider", () => {
                     id: "scenario",
                     name: "Scenario",
                     scenarioParameters: [
-                      { identifier: "rate", type: "real", default: 0.5 },
+                      {
+                        id: "scenario-parameter-rate",
+                        name: "rate",
+                        type: "real",
+                        default: 0.5,
+                      },
                     ],
                     parameterOverrides: {},
                     initialState: { type: "per_place", content: {} },
@@ -979,17 +929,12 @@ describe("ExperimentsProvider", () => {
 
     const valueHolder = { current: null as ExperimentsContextValue | null };
     const renderResult = render(
-      <NotificationsContext
-        value={{ addNotification: () => "", dismissNotification: () => {} }}
-      >
+      <NotificationsContext value={{ addNotification: () => "" }}>
         <SDCPNContext.Provider value={sdcpnContextValue}>
           <LanguageClientOverride requestHirArtifacts={undefined}>
             {/* The pool is the simulators provider's: the experiments
                 provider leases from it through the simulator. */}
-            <SimulatorsProvider
-              experimentWorkerFactory={createAutoAckWorker}
-              experimentShardCount={1}
-            >
+            <SimulatorsProvider experimentWorkerFactory={createAutoAckWorker}>
               <ExperimentsProvider>
                 <ExperimentsContextConsumer
                   onContextValue={(value) => {
@@ -1257,7 +1202,7 @@ describe("ExperimentsProvider", () => {
         expect(initMessage.sdcpn.metrics).toEqual([
           {
             id: "constant",
-            name: "Constant",
+            name: "experiment:constant",
             code: "return 1;",
           },
         ]);
@@ -1687,7 +1632,9 @@ describe("ExperimentsProvider", () => {
 
   it("runs an experiment on the simulator it names, sampled as asked, and records the simulator", async () => {
     const worker = new FakeMonteCarloWorker();
-    const { getValue, renderResult } = renderExperimentsProvider(worker);
+    const { getValue, renderResult } = renderExperimentsProvider(worker, {
+      petriNetDefinition: TIMED_SDCPN,
+    });
 
     try {
       await act(async () => {
@@ -1714,6 +1661,7 @@ describe("ExperimentsProvider", () => {
         simulatorLabel: "JS adaptive",
         computeBackend: "cpu",
         computeBackendFallbackReason: null,
+        clock: "time",
         dt: 0.5,
         status: "running",
       });
@@ -1728,9 +1676,50 @@ describe("ExperimentsProvider", () => {
     }
   });
 
-  it("samples a fixed-step simulator at its time step, whatever spacing is asked for", async () => {
+  it("samples an untimed net at every step, whatever the simulator and the spacing asked for", async () => {
     const worker = new FakeMonteCarloWorker();
     const { getValue, renderResult } = renderExperimentsProvider(worker);
+
+    try {
+      await act(async () => {
+        const createPromise = createSelectedExperiment(getValue, {
+          name: "Untimed experiment",
+          scenarioId: null,
+          scenarioParameterValues: {},
+          runCount: 1,
+          seed: 42,
+          dt: 0.5,
+          maxTime: 9.5,
+          metricSpecs: CONSTANT_METRIC_SPEC,
+          simulator: {
+            simulatorId: "js-adaptive",
+            parameters: { tolerance: 1e-4 },
+          },
+        });
+        await flushWorkerSetup();
+        worker.emit({ type: "ready" });
+        await createPromise;
+      });
+
+      // The runs count steps, and stop at the first one at or past the end.
+      expect(getValue().selectedExperiment).toMatchObject({
+        simulatorLabel: "JS adaptive",
+        clock: "steps",
+        dt: 1,
+        maxTime: 10,
+        status: "running",
+      });
+      expect(worker.sent[0]).toMatchObject({ type: "init", dt: 1 });
+    } finally {
+      renderResult.unmount();
+    }
+  });
+
+  it("samples a fixed-step simulator at its time step, whatever spacing is asked for", async () => {
+    const worker = new FakeMonteCarloWorker();
+    const { getValue, renderResult } = renderExperimentsProvider(worker, {
+      petriNetDefinition: TIMED_SDCPN,
+    });
 
     try {
       await act(async () => {
@@ -1764,7 +1753,7 @@ describe("ExperimentsProvider", () => {
     }
   });
 
-  it("falls back to the default simulator at the same step when the GPU simulator declines the net", async () => {
+  it("falls back to the default simulator when the GPU simulator declines the net", async () => {
     const worker = new FakeMonteCarloWorker();
     const notifications: AddNotificationInput[] = [];
     const { getValue, renderResult } = renderExperimentsProvider(worker, {
@@ -1800,16 +1789,19 @@ describe("ExperimentsProvider", () => {
           await createPromise;
         });
 
+        // A net with no transitions is untimed, so either simulator samples
+        // it at every step. The fallback at a time step is covered with
+        // `experimentSimulatorBackends`.
         expect(getValue().selectedExperiment).toMatchObject({
           simulatorLabel: "JS fixed step",
           computeBackend: "cpu",
-          dt: 0.5,
+          clock: "steps",
+          dt: 1,
         });
         expect(
           getValue().selectedExperiment?.computeBackendFallbackReason,
         ).toMatch(/no transitions/i);
-        // The fallback steps at the step the GPU simulator was given.
-        expect(worker.sent[0]).toMatchObject({ type: "init", dt: 0.5 });
+        expect(worker.sent[0]).toMatchObject({ type: "init", dt: 1 });
         expect(
           notifications.some((notification) =>
             /running on JS fixed step/i.test(notification.message),
@@ -1903,7 +1895,12 @@ describe("ExperimentsProvider", () => {
             id: "scenario",
             name: "Scenario",
             scenarioParameters: [
-              { type: "real", identifier: "beta", default: 0.5 },
+              {
+                id: "scenario-parameter-beta",
+                type: "real",
+                name: "beta",
+                default: 0.5,
+              },
             ],
             parameterOverrides: {},
             initialState: { type: "per_place", content: {} },
@@ -1962,7 +1959,12 @@ describe("ExperimentsProvider", () => {
             id: "scenario",
             name: "Scenario",
             scenarioParameters: [
-              { type: "real", identifier: "beta", default: 0.5 },
+              {
+                id: "scenario-parameter-beta",
+                type: "real",
+                name: "beta",
+                default: 0.5,
+              },
             ],
             parameterOverrides: {},
             initialState: { type: "per_place", content: {} },
@@ -2034,7 +2036,12 @@ describe("ExperimentsProvider", () => {
             id: "scenario",
             name: "Scenario",
             scenarioParameters: [
-              { type: "real", identifier: "beta", default: 0.5 },
+              {
+                id: "scenario-parameter-beta",
+                type: "real",
+                name: "beta",
+                default: 0.5,
+              },
             ],
             parameterOverrides: {},
             initialState: { type: "per_place", content: {} },
@@ -2101,81 +2108,6 @@ describe("ExperimentsProvider", () => {
   });
 });
 
-describe("compileExperimentScenario with an ad-hoc definition", () => {
-  const sdcpn: SDCPN = {
-    ...EMPTY_SDCPN,
-    places: [
-      {
-        id: "place-queue",
-        name: "Queue",
-        colorId: null,
-        dynamicsEnabled: false,
-        x: 0,
-        y: 0,
-      },
-    ],
-  };
-  const adHocScenario: AdHocScenarioState = {
-    variables: [],
-    netParameters: [],
-    places: {
-      "place-queue": {
-        kind: "uncoloured",
-        count: {
-          expression: "4",
-          optimize: { min: "2", max: "8", scale: "linear" },
-        },
-      },
-    },
-  };
-  const compile = (adHocSweeps: boolean) =>
-    compileExperimentScenario({
-      input: {
-        name: "Ad-hoc sweep",
-        scenarioId: null,
-        scenarioParameterValues: {},
-        adHocScenario,
-        adHocSweeps,
-        runCount: 2,
-        seed: 42,
-        dt: 1,
-        maxTime: 1,
-        metricSpecs: CONSTANT_METRIC_SPEC,
-      },
-      scenario: null,
-      fixedValues: {},
-      axes: [],
-      sdcpn,
-      requestScenarioHir: (scenario, adHocContext) =>
-        Promise.resolve(lowerScenarioToHir(scenario, { adHocContext })),
-    });
-
-  it("sweeps each selection as a generated parameter with the value's label", async () => {
-    const compiled = await compile(true);
-    expect(compiled.axes).toEqual([
-      {
-        identifier: "adhoc_count_Queue",
-        label: "Queue › count",
-        min: 2,
-        max: 8,
-        stepCount: 6,
-        integer: true,
-      },
-    ]);
-    expect(
-      compiled.sweptCompiler?.compileForValues({ adhoc_count_Queue: 5 }).result
-        .initialState["place-queue"],
-    ).toBe(5);
-  });
-
-  it("runs the definition at its fixed values when sweeps are off", async () => {
-    const compiled = await compile(false);
-    expect(compiled.axes).toEqual([]);
-    expect(compiled.sweptCompiler).toBeNull();
-    expect(compiled.initialMarking["place-queue"]).toBe(4);
-  });
-});
-
 describe("adoptExperiment", () => {
   /** An experiment something else started, reporting what it is told to. */
   const makeStartedExperiment = (initial: "Running" | "Complete") => {
@@ -2229,6 +2161,7 @@ describe("adoptExperiment", () => {
     scenarioName: null,
     runCount: 100,
     seed: 7,
+    clock: "time" as const,
     dt: 0.1,
     maxTime: 60,
     metricSpecs: CONSTANT_METRIC_SPEC,

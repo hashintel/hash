@@ -3,6 +3,7 @@ import { wrapFlowActionActivities } from "@local/hash-backend-utils/flows/wrap-f
 import { aggregateAction } from "./flow-activities/aggregate-action.js";
 import { analyzeEntityDataAction } from "./flow-activities/analyze-entity-data-action.js";
 import { answerQuestionAction } from "./flow-activities/answer-question-action.js";
+import { classifyAction } from "./flow-activities/classify-action.js";
 import { createEntityAction } from "./flow-activities/create-entity-action.js";
 import { draftMessageAction } from "./flow-activities/draft-message-action.js";
 import { filterListAction } from "./flow-activities/filter-list-action.js";
@@ -23,8 +24,11 @@ import { persistEntityAction } from "./flow-activities/persist-entity-action.js"
 import { planDashboardRefinementAction } from "./flow-activities/plan-dashboard-refinement-action.js";
 import { processAutomaticBrowsingSettingsAction } from "./flow-activities/process-automatic-browsing-settings-action.js";
 import { queryEntitiesAction } from "./flow-activities/query-entities-action.js";
+import { readEntityAction } from "./flow-activities/read-entity-action.js";
 import { researchEntitiesAction } from "./flow-activities/research-entities-action.js";
+import { sendEmailAction } from "./flow-activities/send-email-action.js";
 import { takeFirstAction } from "./flow-activities/take-first-action.js";
+import { transformTextAction } from "./flow-activities/transform-text-action.js";
 import { updateEntityAction } from "./flow-activities/update-entity-action.js";
 import { webSearchAction } from "./flow-activities/web-search-action.js";
 import { writeGoogleSheetAction } from "./flow-activities/write-google-sheet-action.js";
@@ -41,6 +45,7 @@ export const createFlowActionActivities: CreateFlowActivities<
     analyzeEntityDataAction,
     generateStructuralQueryAction,
     answerQuestionAction,
+    classifyAction,
     createEntityAction,
     draftMessageAction,
     filterListAction,
@@ -59,8 +64,11 @@ export const createFlowActionActivities: CreateFlowActivities<
     persistEntityAction,
     processAutomaticBrowsingSettingsAction,
     queryEntitiesAction,
+    readEntityAction,
     researchEntitiesAction,
+    sendEmailAction,
     takeFirstAction,
+    transformTextAction,
     updateEntityAction,
     webSearchAction,
     writeGoogleSheetAction(

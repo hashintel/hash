@@ -124,6 +124,7 @@ const historyCategory = css({
 const historyComment = css({
   mt: "1",
   textStyle: "sm",
+  lineHeight: "relaxed",
   color: "fg.muted",
   whiteSpace: "pre-wrap",
 });

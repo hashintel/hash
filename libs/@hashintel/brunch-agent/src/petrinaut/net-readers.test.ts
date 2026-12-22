@@ -78,6 +78,29 @@ test("the outline also drops code bodies", () => {
   });
 });
 
+test("the outline keeps the id and the name of a metric and of a constraint and drops their expressions", () => {
+  const constrained = {
+    ...definition,
+    metrics: [{ id: "metric-1", name: "Load", expression: "Queue * 2" }],
+    constraints: [
+      { id: "constraint-1", name: "ShortQueue", expression: "Queue <= 10" },
+    ],
+  };
+  expect(projectNetDefinition(constrained, "outline")).toMatchObject({
+    metrics: [{ id: "metric-1", name: "Load" }],
+    constraints: [{ id: "constraint-1", name: "ShortQueue" }],
+  });
+  expect(
+    JSON.stringify(projectNetDefinition(constrained, "outline")),
+  ).not.toMatch(/expression/u);
+  expect(projectNetDefinition(constrained, "structure")).toMatchObject({
+    metrics: [{ id: "metric-1", name: "Load", expression: "Queue * 2" }],
+    constraints: [
+      { id: "constraint-1", name: "ShortQueue", expression: "Queue <= 10" },
+    ],
+  });
+});
+
 const sharedValue = (expression: string) => ({ expression, optimize: null });
 
 const scenarioDefinition = {
@@ -213,13 +236,24 @@ test("the outline drops scenario code and expressions but keeps the ad-hoc shape
   });
 });
 
-test("presentational and code fields are stripped from subnet items too", () => {
+test("presentational and code fields are stripped from component items too", () => {
   const nested = projectNetDefinition(
-    { ...definition, subnets: [{ id: "n1", name: "Sub", ...definition }] },
+    {
+      ...definition,
+      components: [
+        {
+          id: "n1",
+          name: "Sub",
+          iconSvg: "<svg><circle r='4'/></svg>",
+          displayColor: "#3b82f6",
+          ...definition,
+        },
+      ],
+    },
     "outline",
   );
   expect(nested).toMatchObject({
-    subnets: [
+    components: [
       {
         id: "n1",
         places: [{ id: "p1", name: "Queue", colorId: null }],
@@ -228,6 +262,6 @@ test("presentational and code fields are stripped from subnet items too", () => 
     ],
   });
   expect(JSON.stringify(nested)).not.toMatch(
-    /"x"|"metadata"|lambdaCode|visualizerCode/u,
+    /"x"|"metadata"|lambdaCode|visualizerCode|iconSvg|displayColor/u,
   );
 });

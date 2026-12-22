@@ -1,7 +1,5 @@
 /** What a plugin declares, as tags for its row in the Plugins section. */
 
-import { formatShortcutKeys } from "../../react/commands/format-shortcut";
-
 import type {
   PetrinautPluginManifest,
   PluginButtonPlace,
@@ -12,12 +10,14 @@ export type PluginContributionKind =
   | "access"
   | "button"
   | "top-bar-item"
+  | "bottom-panel-view"
   | "read-only-action"
   | "command"
   | "setting"
   | "provides"
   | "root"
-  | "assistant";
+  | "assistant"
+  | "text-edit";
 
 export interface PluginContributionItem {
   readonly kind: PluginContributionKind;
@@ -25,6 +25,8 @@ export interface PluginContributionItem {
   readonly subject: string;
   /** Where it appears or how far it reaches, when the subject does not say. */
   readonly detail?: string;
+  /** The keys that run a command, as its manifest writes them. */
+  readonly shortcut?: string;
 }
 
 const placeText: Record<PluginButtonPlace, string> = {
@@ -57,6 +59,11 @@ export const describePluginContributions = (
     subject: key,
     detail: placeText[spec.place],
   })),
+  ...Object.values(manifest.bottomPanelViews ?? {}).map((spec) => ({
+    kind: "bottom-panel-view" as const,
+    subject: spec.title,
+    detail: "Bottom panel",
+  })),
   ...(manifest.readOnlyAction === undefined
     ? []
     : [
@@ -68,9 +75,7 @@ export const describePluginContributions = (
   ...Object.values(manifest.commands ?? {}).map((spec) => ({
     kind: "command" as const,
     subject: spec.label,
-    ...(spec.shortcut !== undefined && {
-      detail: formatShortcutKeys(spec.shortcut).join(" "),
-    }),
+    ...(spec.shortcut !== undefined && { shortcut: spec.shortcut }),
   })),
   ...Object.values(manifest.settings ?? {}).map((spec) => ({
     kind: "setting" as const,
@@ -85,5 +90,8 @@ export const describePluginContributions = (
     : []),
   ...(manifest.assistant === true
     ? [{ kind: "assistant" as const, subject: "AI assistant panel" }]
+    : []),
+  ...(manifest.textEdit === true
+    ? [{ kind: "text-edit" as const, subject: "Code and expressions" }]
     : []),
 ];

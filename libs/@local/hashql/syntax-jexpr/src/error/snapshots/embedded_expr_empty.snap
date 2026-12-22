@@ -1,0 +1,10 @@
+---
+source: libs/@local/hashql/syntax-jexpr/src/error/tests.rs
+expression: "\"\""
+---
+error[jexpr::basin::empty-input]: Empty input
+  ╭▸ 
+1 │ ""
+  │ ━━ expected an expression, found empty input
+  │
+  ╰ help: provide an expression here

@@ -157,6 +157,7 @@ const OverflowRowBase = ({
     gapless,
     align,
     ringRoom: withKeyboardControl !== undefined,
+    focusWithin: focusWithin === true && withInput !== undefined,
   });
   const count = items.length;
   const hasSeparator = separator !== undefined;
@@ -373,7 +374,15 @@ const OverflowRowBase = ({
       }
     }
     return () => observer.disconnect();
-  }, [overflow, measure, updateClip, updateInputCap, namesKey, hasSeparator]);
+  }, [
+    overflow,
+    measure,
+    updateClip,
+    updateInputCap,
+    namesKey,
+    hasSeparator,
+    focusWithin,
+  ]);
 
   const rowSeparator = hasSeparator ? (
     <span className={classes.separator}>{separator}</span>

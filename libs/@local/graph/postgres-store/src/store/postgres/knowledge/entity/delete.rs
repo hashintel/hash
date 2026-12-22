@@ -78,7 +78,7 @@ enum DeletionTarget<'a> {
 /// Without a transaction these locks would be released immediately, defeating the purpose.
 ///
 /// [`patch_entity`]: hash_graph_store::entity::EntityStore::patch_entity
-impl<C> PostgresStore<C, InTransaction>
+impl<C, A: Send + Sync> PostgresStore<C, InTransaction, A>
 where
     C: AsClient,
 {

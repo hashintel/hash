@@ -34,7 +34,9 @@ export const CanvasToolbar = ({
   onToolChange: (tool: CanvasTool) => void;
   /** `null` on a canvas that can't be edited, such as a run's, which has no Add or Organize. */
   editing: {
-    onAddStep: (actionDefinitionId: string) => void;
+    /** Called with what was picked: an action definition id, or `forEachAddId`. */
+    onAddStep: (addId: string) => void;
+    onAddMenuOpen: (open: boolean) => void;
     /** Whether the flow has no steps yet, when the add menu recommends some and there's nothing to organize. */
     emptyFlow: boolean;
     onOrganize: () => void;
@@ -54,7 +56,7 @@ export const CanvasToolbar = ({
           trigger={
             <Button
               variant="ghost"
-              size="sm"
+              size="md"
               aria-label={`Zoom ${zoomPercent}`}
               prefix={<Icon name="search" size="sm" />}
               suffix={<Icon name="chevronDown" size="sm" />}
@@ -100,7 +102,7 @@ export const CanvasToolbar = ({
                 {
                   id: "zoom-to-100",
                   text: "Zoom to 100%",
-                  icon: "search",
+                  icon: "oneHundred",
                   onClick: () => {
                     void zoomTo(1);
                   },
@@ -110,8 +112,7 @@ export const CanvasToolbar = ({
           ]}
         />
         <Button
-          variant={tool === "hand" ? "solid" : "ghost"}
-          tone={tool === "hand" ? "brand" : "neutral"}
+          variant={tool === "hand" ? "subtle" : "ghost"}
           size="md"
           iconName="hand"
           tooltip="Hand"
@@ -119,8 +120,7 @@ export const CanvasToolbar = ({
           onClick={() => onToolChange("hand")}
         />
         <Button
-          variant={tool === "select" ? "solid" : "ghost"}
-          tone={tool === "select" ? "brand" : "neutral"}
+          variant={tool === "select" ? "subtle" : "ghost"}
           size="md"
           iconName="cursor"
           tooltip="Select"
@@ -142,6 +142,7 @@ export const CanvasToolbar = ({
               }
               emptyFlow={editing.emptyFlow}
               onPick={editing.onAddStep}
+              onOpen={editing.onAddMenuOpen}
             />
             <Button
               variant="ghost"

@@ -5,11 +5,17 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
+    // Storybook serves the optimizer's Pyodide bundle at `/pyodide/` for the
+    // optimizer story, straight from its build directory.
+    "build:storybook": {
+      "dependsOn": ["^build", "@local/petrinaut-optimizer-core#build:pyodide"],
+      "outputs": [".build/storybook/**"]
+    },
     "test:unit": {
       "dependsOn": ["^build"]
     },
     "dev": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "@local/petrinaut-optimizer-core#build:pyodide"],
       "passThroughEnv": ["PORT"]
     }
   }

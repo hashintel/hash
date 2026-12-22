@@ -44,6 +44,7 @@ test.each(Object.entries(examples))(
         serializeSDCPN({
           petriNetDefinition: input.definition,
           title: input.title,
+          keepIds: true,
           format: "json",
         }),
       ) as unknown,
@@ -57,6 +58,35 @@ test.each(Object.entries(examples))(
     expect(hash.length).toBeLessThan(JSON.stringify(input).length);
   },
 );
+
+test("keeps the id of each object, so the view a link carries still finds what it selects", () => {
+  const opened = parseSDCPNFile(
+    JSON.parse(
+      serializeSDCPN({
+        petriNetDefinition: snapshot.definition,
+        title: snapshot.title,
+        format: "json",
+      }),
+    ) as unknown,
+  );
+  if (!opened.ok) throw new Error(opened.error);
+  // What the editor holds: a document whose ids are the ones a view names.
+  const { title, ...definition } = opened.sdcpn;
+  const selected = definition.places[0]!.id;
+
+  const shared = decodeSnapshot(
+    encodeSnapshot({ title, definition }, brotli),
+    brotli,
+  );
+
+  expect(shared.definition.places[0]!.id).toBe(selected);
+  expect(shared.definition.places.map((place) => place.id)).toEqual(
+    definition.places.map((place) => place.id),
+  );
+  expect(
+    shared.definition.transitions.map((transition) => transition.id),
+  ).toEqual(definition.transitions.map((transition) => transition.id));
+});
 
 test("decodes compatible snapshots produced independently of the browser encoder", () => {
   const document = serializeSDCPN({
@@ -139,11 +169,11 @@ test("puts only resumable view parameters in the query, with the document in the
     snapshotUrl("https://demo.petrinaut.org", hash, {
       mode: "simulate",
       view: "scenarios",
-      subnet: "subnet / α",
+      component: "component / α",
     }),
   );
   expect(url.pathname).toBe("/share");
   expect(url.hash).toBe(`#${hash}`);
-  expect(url.searchParams.get("subnet")).toBe("subnet / α");
+  expect(url.searchParams.get("component")).toBe("component / α");
   expect(new URL(snapshotUrl(url.origin, hash)).search).toBe("");
 });

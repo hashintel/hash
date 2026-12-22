@@ -2,27 +2,29 @@ import {
   compileScenario,
   constraintLabel,
   experimentBackendOfSimulator,
+  experimentSamplePeriod,
   getOwn,
   prepareScenarioCompiler,
   synthesizeAdHocOptimization,
-  simulatorSamplePeriod,
   synthesizeAdHocScenario,
   WEBGPU_FIXED_STEP_SIMULATOR_ID,
   type InitialMarking,
   type PetrinautExtensionSettings,
+  type RunClock,
   type Scenario,
   type ScenarioParameter,
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
+import { runEndOf } from "../../simulation/run-end";
 import { findSimulator } from "../../simulators/context";
 import { constraintIndicatorSpecs } from "../constraint-indicators";
 import {
   buildAdHocSweepAxes,
   buildParameterAxis,
   pointSweepSelection,
+  sweepSelectionKey,
 } from "../parameter-grid";
-import { sweepSelectionKey } from "../sweep-session";
 
 import type { LanguageClientContextValue } from "../../lsp/context";
 import type {
@@ -31,7 +33,6 @@ import type {
 } from "../../simulators/context";
 import type {
   CreateExperimentInput,
-  ExperimentComputeBackend,
   ExperimentRecord,
   ExperimentSweepState,
 } from "../context";
@@ -107,9 +108,9 @@ export const buildSweepAxes = (
   const axes: ExperimentParameterAxis[] = [];
 
   for (const parameter of scenario?.scenarioParameters ?? []) {
-    const input = inputs[parameter.identifier] ?? { mode: "fixed", value: "" };
+    const input = inputs[parameter.name] ?? { mode: "fixed", value: "" };
     if (input.mode === "fixed") {
-      fixedValues[parameter.identifier] = input.value;
+      fixedValues[parameter.name] = input.value;
       continue;
     }
 
@@ -140,18 +141,18 @@ const parseScenarioParameterValue = (
     if (["0", "false", "no", "off"].includes(normalizedValue)) {
       return 0;
     }
-    return `${parameter.identifier} must be true or false`;
+    return `${parameter.name} must be true or false`;
   }
 
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) {
-    return `${parameter.identifier} must be a finite number`;
+    return `${parameter.name} must be a finite number`;
   }
   if (parameter.type === "integer" && !Number.isInteger(parsed)) {
-    return `${parameter.identifier} must be an integer`;
+    return `${parameter.name} must be an integer`;
   }
   if (parameter.type === "ratio" && (parsed < 0 || parsed > 1)) {
-    return `${parameter.identifier} must be between 0 and 1`;
+    return `${parameter.name} must be between 0 and 1`;
   }
 
   return parsed;
@@ -173,11 +174,11 @@ const parseFixedScenarioValues = (
   for (const parameter of scenario.scenarioParameters) {
     const parsed = parseScenarioParameterValue(
       parameter,
-      fixedValues[parameter.identifier],
+      fixedValues[parameter.name],
     );
     if (typeof parsed !== "string") {
-      values[parameter.identifier] = parsed;
-    } else if (!swept.has(parameter.identifier)) {
+      values[parameter.name] = parsed;
+    } else if (!swept.has(parameter.name)) {
       errors.push(parsed);
     }
   }
@@ -364,7 +365,7 @@ export const compileExperimentScenario = async ({
   };
 };
 
-/** A sweep's state before anything computed: the whole space selected. */
+/** A sweep's state before anything computed: the midpoint of every axis selected. */
 const idleSweepState = (
   axes: readonly ExperimentParameterAxis[],
 ): ExperimentSweepState => {
@@ -383,6 +384,7 @@ const idleSweepState = (
 export const newExperimentRecord = ({
   id,
   input,
+  clock,
   scenarioName,
   axes,
   fixedScenarioValues,
@@ -390,6 +392,8 @@ export const newExperimentRecord = ({
 }: {
   id: string;
   input: CreateExperimentInput;
+  /** What the experiment's positions count, as its net says. */
+  clock: RunClock;
   scenarioName: string | null;
   axes: readonly ExperimentParameterAxis[];
   fixedScenarioValues: Readonly<Record<string, number>>;
@@ -402,8 +406,9 @@ export const newExperimentRecord = ({
   scenarioName,
   runCount: input.runCount,
   seed: input.seed,
+  clock,
   dt: input.dt,
-  maxTime: input.maxTime,
+  maxTime: runEndOf(clock, input.maxTime),
   status: "initializing",
   error: null,
   metricSpecs: input.metricSpecs,
@@ -447,7 +452,7 @@ export const createExperimentRequestBuilder = ({
   input: CreateExperimentInput;
   /** The spacing of the samples, when the simulator sets it. Defaults to the input's. */
   dt?: number;
-  /** The exact snapshot to run, metrics substituted. */
+  /** The exact snapshot to run, the experiment's metrics among the model's. */
   sdcpn: SDCPN;
   extensions: PetrinautExtensionSettings;
   compiled: CompiledExperimentScenario;
@@ -559,14 +564,16 @@ const experimentSimulatorSelection = (
  * spacing of its samples.
  *
  * A simulator that samples at its time step fixes the spacing; any other
- * takes the one asked for. A fixed-step simulator that is not the default is
- * followed by the default one at the same step, so a net the GPU cannot take
- * still runs. The default is the simulator a Stochastic simulation starts
- * on.
+ * takes the one asked for. On a clock of steps every simulator samples at
+ * each step. A simulator that fixes the spacing and is not the default is
+ * followed by the default one at the same spacing, so a net the GPU cannot
+ * take still runs. The default is the simulator a Stochastic simulation
+ * starts on.
  */
 export const experimentSimulatorBackends = (
   simulators: SimulatorsContextValue,
   input: Pick<CreateExperimentInput, "simulator" | "computeBackend" | "dt">,
+  clock: RunClock,
 ): {
   registrations: ExperimentBackendRegistration[];
   samplePeriod: number;
@@ -579,7 +586,11 @@ export const experimentSimulatorBackends = (
   if (!registration) {
     throw new Error(`Simulator "${selection.simulatorId}" is not registered`);
   }
-  const timeStep = simulatorSamplePeriod(registration, selection.parameters);
+  const timeStep = experimentSamplePeriod(
+    clock,
+    registration,
+    selection.parameters,
+  );
   const samplePeriod = timeStep ?? input.dt;
   const registrations = [
     experimentBackendOfSimulator(registration, selection.parameters),
@@ -590,27 +601,23 @@ export const experimentSimulatorBackends = (
     simulators.registrations,
     fallbackSelection.simulatorId,
   );
+  // A run in steps reads no time step, so any simulator can stand in.
+  const fallbackTimeStepParameter =
+    clock === "steps" ? undefined : fallback?.samplePeriodParameter;
   if (
     timeStep !== null &&
     fallback !== undefined &&
     fallback.id !== registration.id &&
-    fallback.samplePeriodParameter !== undefined
+    (clock === "steps" || fallbackTimeStepParameter !== undefined)
   ) {
     registrations.push(
       experimentBackendOfSimulator(fallback, {
         ...fallbackSelection.parameters,
-        [fallback.samplePeriodParameter]: samplePeriod,
+        ...(fallbackTimeStepParameter === undefined
+          ? {}
+          : { [fallbackTimeStepParameter]: samplePeriod }),
       }),
     );
   }
   return { registrations, samplePeriod };
 };
-
-/**
- * Which of the two compute paths the backend that ran is: the graphics
- * card, or worker threads.
- */
-export const computeBackendOf = (
-  backendId: string,
-): ExperimentComputeBackend =>
-  backendId === WEBGPU_FIXED_STEP_SIMULATOR_ID ? "webgpu" : "cpu";

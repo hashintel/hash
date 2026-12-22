@@ -1,13 +1,15 @@
 import {
+  type ArcEndpoint,
+  entityLabel,
   generateArcId,
   getArcEndpointKey,
   mutationActionInputSchemas,
-  placeArcEndpoint,
-  type ArcEndpoint,
   type PetrinautAiCommandToolInput,
   type PetrinautAiCommandToolName,
   type PetrinautAiMutationToolInput,
   type PetrinautAiMutationToolName,
+  placeArcEndpoint,
+  resolveComponent,
   type SDCPN,
   type SelectionItem,
 } from "@hashintel/petrinaut-core";
@@ -84,6 +86,11 @@ const findById = <Item extends { id: string }>(
   id: string,
 ): Item | undefined => items?.find((item) => item.id === id);
 
+/** What a reader calls `item`: its title, or its name when it has none. */
+const labelOf = (
+  item: { name: string; title?: string } | undefined,
+): string | undefined => item && entityLabel(item);
+
 const entityName = (
   definition: SDCPN | undefined,
   target: SelectionItem,
@@ -98,7 +105,7 @@ const entityName = (
     case "differentialEquation":
       return findById(definition?.differentialEquations, target.id)?.name;
     case "parameter":
-      return findById(definition?.parameters, target.id)?.name;
+      return labelOf(findById(definition?.parameters, target.id));
     case "arc":
       return undefined;
   }
@@ -107,12 +114,12 @@ const entityName = (
 const scenarioName = (
   definition: SDCPN | undefined,
   scenarioId: string,
-): string | undefined => findById(definition?.scenarios, scenarioId)?.name;
+): string | undefined => labelOf(findById(definition?.scenarios, scenarioId));
 
 const metricName = (
   definition: SDCPN | undefined,
   metricId: string,
-): string | undefined => findById(definition?.metrics, metricId)?.name;
+): string | undefined => labelOf(findById(definition?.metrics, metricId));
 
 const typeElementName = (
   definition: SDCPN | undefined,
@@ -120,7 +127,7 @@ const typeElementName = (
   elementId: string,
 ): string | undefined =>
   findById(definition?.types, typeId)?.elements.find(
-    (element) => element.elementId === elementId,
+    (element) => element.id === elementId,
   )?.name;
 
 const updatedOrExistingName = ({
@@ -173,10 +180,13 @@ const componentPortName = (
   const instance = definition?.componentInstances?.find(
     ({ id }) => id === endpoint.componentInstanceId,
   );
-  const subnet = definition?.subnets?.find(
-    ({ id }) => id === instance?.subnetId,
-  );
-  const port = subnet?.places.find(
+  // A port of a component of an import is named by its id: its library is
+  // not among what a summary reads.
+  const component =
+    definition && instance
+      ? resolveComponent(definition, instance.component)
+      : undefined;
+  const port = component?.places.find(
     (place) => place.id === endpoint.portPlaceId,
   );
   return `${instance?.name ?? endpoint.componentInstanceId}.${

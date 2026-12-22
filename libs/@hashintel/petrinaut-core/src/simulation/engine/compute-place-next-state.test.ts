@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
 
-import { computePlaceNextState } from "./compute-place-next-state";
-import { computeTokenSlotLayout } from "./token-layout";
+import { computeTokenSlotLayout } from "../../tokens/token-layout";
 import {
   buildTokenBytes,
   decodeTokenBlock,
   realElements,
   type ColorElement,
-} from "./token-layout.test-helpers";
+} from "../frames/internal-frame.test-helpers";
+import { computePlaceNextState } from "./compute-place-next-state";
 
 import type { TokenRecord } from "../../types/sdcpn";
 import type { PlaceDifferentialEquation } from "./compute-place-next-state";
@@ -107,9 +107,9 @@ it("adds derivative to current state value", () => {
 it("leaves discrete fields untouched while integrating real fields", () => {
   // GIVEN a colour mixing real, integer, and boolean elements
   const elements: ColorElement[] = [
-    { elementId: "amount", name: "amount", type: "real" },
-    { elementId: "count", name: "count", type: "integer" },
-    { elementId: "active", name: "active", type: "boolean" },
+    { id: "amount", name: "amount", type: "real" },
+    { id: "count", name: "count", type: "integer" },
+    { id: "active", name: "active", type: "boolean" },
   ];
   const layout = computeTokenSlotLayout(elements);
   const numberOfTokens = 1;

@@ -1,0 +1,16 @@
+// Filter on `edition.provided.sources != []`. The store omits an empty list, and the query reads
+// the absent key as the empty list. Only the organization's edition names sources: a webpage with
+// every optional field set, whose stored entity ID and timestamps are read as an `EntityId` and
+// epoch milliseconds, and a document with none.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["!=",
+        "vertex.metadata.provenance.edition.provided.sources",
+        ["as", { "#list": [] }, "List<::graph::types::provenance::SourceProvenance>"]
+      ]
+    ]
+  ]
+]

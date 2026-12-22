@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 
 use error_stack::{Report, ResultExt as _};
 use futures::{StreamExt as _, TryStreamExt as _};
+use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual as _};
 use hash_graph_authorization::policies::{
     Authorized, MergePolicies, PolicyComponents, Request, RequestContext, ResourceId,
     action::ActionName,
@@ -61,7 +62,7 @@ use crate::store::{
     validation::StoreProvider,
 };
 
-impl<C, S> PostgresStore<C, S>
+impl<C, S, A: Send + Sync> PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,
@@ -487,21 +488,22 @@ where
     }
 }
 
-impl<C, S> PropertyTypeStore for PostgresStore<C, S>
+impl<C, S, A: Send + Sync> PropertyTypeStore for PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,
 {
-    #[tracing::instrument(level = "info", skip(self, params))]
+    #[tracing::instrument(level = "info", skip(self, params), fields(actor_id = ?self.context().actor()))]
     #[expect(clippy::too_many_lines)]
     async fn create_property_types<P>(
         &mut self,
-        actor_id: ActorId,
         params: P,
     ) -> Result<Vec<PropertyTypeMetadata>, Report<InsertionError>>
     where
+        A: CallerAttribution,
         P: IntoIterator<Item = CreatePropertyTypeParams, IntoIter: Send> + Send,
     {
+        let actor_id = self.context().actor();
         let transaction = self
             .begin_transaction()
             .await
@@ -638,9 +640,12 @@ where
 
     async fn count_property_types(
         &self,
-        actor_id: Option<ActorId>,
         mut params: CountPropertyTypesParams<'_>,
-    ) -> Result<usize, Report<QueryError>> {
+    ) -> Result<usize, Report<QueryError>>
+    where
+        A: ActorAttribution,
+    {
+        let actor_id = self.context().actor().into();
         let policy_components = PolicyComponents::builder(self, actor_id)
             .with_action(ActionName::ViewPropertyType, MergePolicies::Yes)
             .await
@@ -686,9 +691,12 @@ where
 
     async fn query_property_types(
         &self,
-        actor_id: Option<ActorId>,
         mut params: QueryPropertyTypesParams<'_>,
-    ) -> Result<QueryPropertyTypesResponse, Report<QueryError>> {
+    ) -> Result<QueryPropertyTypesResponse, Report<QueryError>>
+    where
+        A: ActorAttribution,
+    {
+        let actor_id = self.context().actor().into();
         let policy_components = PolicyComponents::builder(self, actor_id)
             .with_action(ActionName::ViewPropertyType, MergePolicies::Yes)
             .await
@@ -705,13 +713,16 @@ where
             .await
     }
 
-    #[tracing::instrument(level = "info", skip(self))]
+    #[tracing::instrument(level = "info", skip(self), fields(actor_id = ?self.context().actor()))]
     #[expect(clippy::too_many_lines)]
     async fn query_property_type_subgraph(
         &self,
-        actor_id: Option<ActorId>,
         params: QueryPropertyTypeSubgraphParams<'_>,
-    ) -> Result<QueryPropertyTypeSubgraphResponse, Report<QueryError>> {
+    ) -> Result<QueryPropertyTypeSubgraphResponse, Report<QueryError>>
+    where
+        A: ActorAttribution,
+    {
+        let actor_id = self.context().actor().into();
         let actions = params.view_actions();
 
         let policy_components = PolicyComponents::builder(self, actor_id)
@@ -832,16 +843,17 @@ where
         })
     }
 
-    #[tracing::instrument(level = "info", skip(self, params))]
+    #[tracing::instrument(level = "info", skip(self, params), fields(actor_id = ?self.context().actor()))]
     #[expect(clippy::too_many_lines)]
     async fn update_property_types<P>(
         &mut self,
-        actor_id: ActorId,
         params: P,
     ) -> Result<Vec<PropertyTypeMetadata>, Report<UpdateError>>
     where
+        A: CallerAttribution,
         P: IntoIterator<Item = UpdatePropertyTypesParams, IntoIter: Send> + Send,
     {
+        let actor_id = self.context().actor();
         let transaction = self.begin_transaction().await.change_context(UpdateError)?;
 
         let mut updated_property_type_metadata = Vec::new();
@@ -979,12 +991,15 @@ where
         Ok(updated_property_type_metadata)
     }
 
-    #[tracing::instrument(level = "info", skip(self))]
+    #[tracing::instrument(level = "info", skip(self), fields(actor_id = ?self.context().actor()))]
     async fn archive_property_type(
         &mut self,
-        actor_id: ActorId,
         params: ArchivePropertyTypeParams<'_>,
-    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>> {
+    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>>
+    where
+        A: CallerAttribution,
+    {
+        let actor_id = self.context().actor();
         let policy_components = PolicyComponents::builder(self, Some(actor_id))
             .with_property_type_id(&params.property_type_id)
             .with_actions([ActionName::ArchivePropertyType], MergePolicies::No)
@@ -1022,12 +1037,15 @@ where
             .await
     }
 
-    #[tracing::instrument(level = "info", skip(self))]
+    #[tracing::instrument(level = "info", skip(self), fields(actor_id = ?self.context().actor()))]
     async fn unarchive_property_type(
         &mut self,
-        actor_id: ActorId,
         params: UnarchivePropertyTypeParams<'_>,
-    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>> {
+    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>>
+    where
+        A: CallerAttribution,
+    {
+        let actor_id = self.context().actor();
         let policy_components = PolicyComponents::builder(self, Some(actor_id))
             .with_property_type_id(&params.property_type_id)
             .with_actions([ActionName::ArchivePropertyType], MergePolicies::No)
@@ -1075,9 +1093,11 @@ where
     #[tracing::instrument(level = "info", skip(self, params))]
     async fn update_property_type_embeddings(
         &mut self,
-        _: ActorId,
         params: UpdatePropertyTypeEmbeddingParams<'_>,
-    ) -> Result<(), Report<UpdateError>> {
+    ) -> Result<(), Report<UpdateError>>
+    where
+        A: CallerAttribution,
+    {
         let ontology_id = OntologyTypeUuid::from(DataTypeUuid::from_url(&params.property_type_id));
 
         // TODO: Add permission to allow updating embeddings
@@ -1152,12 +1172,15 @@ where
         Ok(())
     }
 
-    #[tracing::instrument(skip(self, params))]
+    #[tracing::instrument(skip(self, params), fields(authenticated_actor = ?self.context().actor()))]
     async fn has_permission_for_property_types(
         &self,
-        authenticated_actor: ActorId,
         params: HasPermissionForPropertyTypesParams<'_>,
-    ) -> Result<HashSet<VersionedUrl>, Report<hash_graph_store::error::CheckPermissionError>> {
+    ) -> Result<HashSet<VersionedUrl>, Report<hash_graph_store::error::CheckPermissionError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
+        let authenticated_actor = self.context().actor();
         let temporal_axes = QueryTemporalAxesUnresolved::live_only().resolve();
         let mut compiler = SelectCompiler::new(Some(&temporal_axes), true);
 

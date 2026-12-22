@@ -5,31 +5,35 @@
 
 import { z } from "zod";
 
-import { MAX_DIFFERENTIAL_EQUATION_ARITY } from "../equation-arity";
-import { getParameterValueError } from "../parameter-values";
-import { canonicalizeArcId, petrinautIdSchema } from "../petrinaut-id";
-import { COLOR_ELEMENT_TYPES } from "../simulation/engine/type-policies";
-import { displayNameSchema } from "../validation/display-name";
+import { fusionMemberIssues } from "../composition/fusions";
+import { portDirections } from "../composition/ports";
+import { MAX_DIFFERENTIAL_EQUATION_ARITY } from "../document/equation-arity";
+import { getParameterValueError } from "../document/parameter-values";
+import { canonicalizeArcId, petrinautIdSchema } from "../document/petrinaut-id";
+import { COLOR_ELEMENT_TYPES } from "../tokens/type-policies";
 import { entityNameSchema } from "../validation/entity-name";
-import { isDangerousRecordKey } from "../validation/record-keys";
-import { variableNameSchema } from "../validation/variable-name";
+import { titleSchema } from "../validation/title";
 
 import type {
   ArcEndpoint,
   Color,
+  Component,
   ComponentInstance,
+  ComponentReference,
   DifferentialEquation,
+  Fusion,
+  FusionMember,
+  Import,
   InputArc,
   OutputArc,
   Parameter,
   Place,
-  Subnet,
   Transition,
 } from "../types/sdcpn";
 
 export const idSchema = petrinautIdSchema.meta({
   description:
-    "Stable identifier for an SDCPN entity, a UUID. Use unique IDs within the net. Any other string is converted to a stable UUID, so the same string always names the same entity.",
+    "Stable identifier for an SDCPN entity, a UUID. A new entity takes an ID no other object of the document has: an entity added under a taken ID is refused. Any other string is converted to a stable UUID, so the same string always names the same entity.",
 });
 
 export const arcIdSchema = z.string().min(1).overwrite(canonicalizeArcId).meta({
@@ -88,13 +92,13 @@ export const arcEndpointSchema = z
       }),
       portPlaceId: idSchema.meta({
         description:
-          "ID of a place marked `isPort: true` in the component instance's referenced subnet.",
+          "ID of a place marked `isPort: true` in the component the instance instantiates.",
       }),
     }),
   ])
   .meta({
     description:
-      "Arc endpoint. Normal arcs reference a place in the same net; component-port arcs reference a port place on a subnet instance.",
+      "Arc endpoint. Normal arcs reference a place in the same net; component-port arcs reference a port place on a component instance.",
   }) satisfies z.ZodType<ArcEndpoint>;
 
 const assertSingleArcEndpoint = (ctx: {
@@ -169,25 +173,13 @@ export const arcDirectionSchema = z.enum(["input", "output"]).meta({
 
 export const colorElementSchema = z
   .strictObject({
-    elementId: idSchema.meta({
-      description: "Stable identifier for this colour element.",
+    id: idSchema.meta({
+      description: "Stable identifier for this token attribute.",
     }),
-    name: displayNameSchema
-      .check(
-        z.refine((val) => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(val), {
-          message:
-            "Element name must be a valid JavaScript identifier (start with a letter, `_`, or `$`; only letters, digits, `_`, `$` allowed).",
-        }),
-        // Element names key token records throughout the engine and UI.
-        z.refine((val) => !isDangerousRecordKey(val), {
-          message:
-            "Element name must not be a reserved JavaScript property name (e.g., `constructor`, `toString`, `__proto__`).",
-        }),
-      )
-      .meta({
-        description:
-          "Token attribute identifier used DIRECTLY in code. Lambdas, kernels, dynamics, visualizers, and metrics destructure tokens as `{ <name> }`, so this must be a valid JavaScript identifier (e.g. `machine_damage_ratio`, `x`, `velocity`). Spaces, hyphens, and leading digits will break user code that references the attribute; prefer lower_snake_case for consistency with parameter naming.",
-      }),
+    name: entityNameSchema("typeElement").meta({
+      description:
+        "snake_case name of the token attribute, unique in its type and used DIRECTLY in code. Lambdas, kernels, dynamics, visualizers, and metrics destructure tokens as `{ <name> }` (e.g. `machine_damage_ratio`, `x`, `velocity`). At most 32 characters.",
+    }),
     type: z.enum(COLOR_ELEMENT_TYPES).meta({
       description:
         "`real` is continuous and may be updated by dynamics. `integer`, `boolean`, `uuid`, and `string` are discrete token attributes updated by transition kernels. `integer` values are stored as Float64 and rounded on read/write: they are exact only within ±2^53 (±9,007,199,254,740,992); values beyond that lose precision silently. `uuid` is a 128-bit RFC 4122 identifier: runtime code sees it as a `bigint`, frame buffers store it as two little-endian 64-bit lanes, and at-rest data (documents, scenarios) uses canonical lowercase strings. `uuid` fields are OPTIONAL in kernel outputs — omitted values are auto-generated deterministically from the seeded simulation RNG — and non-UUID inputs are converted deterministically via UUIDv5. `string` is variable-length text, compared by value: runtime code sees plain JS strings, and each distinct value is stored once per run via interning — frame buffers hold 64-bit pool references. Kernels and markings write `string` values (missing values become the empty string); dynamics can read but never update them.",
@@ -200,10 +192,11 @@ export const colorElementSchema = z
 export const placeSchema = z
   .strictObject({
     id: idSchema,
-    name: entityNameSchema.meta({
+    name: entityNameSchema("place").meta({
       description:
-        "PascalCase identifier used DIRECTLY in user code: lambdas and kernels reference input/output places as `input.PlaceName` and `{ PlaceName: [...] }`, metrics access them as `state.places.PlaceName.count`, scenario code-mode initial state keys are place names, and visualizer scope is implicitly per-place. Renaming a place breaks every code reference, so rename only when you also update dependent lambda/kernel/dynamics/metric/visualizer/scenario code in the same batch.",
+        "PascalCase identifier used DIRECTLY in user code: lambdas and kernels reference input/output places as `input.PlaceName` and `{ PlaceName: [...] }`, metrics and constraints read a place by its name, scenario code-mode initial state keys are place names, and visualizer scope is implicitly per-place. Renaming a place with updatePlace rewrites the code that reads it.",
     }),
+    title: titleSchema,
     description: descriptionSchema,
     colorId: idSchema.nullable().meta({
       description:
@@ -233,11 +226,15 @@ export const placeSchema = z
     }),
     isPort: z.boolean().optional().meta({
       description:
-        "When true, this place is exposed as a component port on instances of the subnet that contains it.",
+        "When true, this place is exposed as a component port on instances of the component that contains it.",
+    }),
+    portDirection: z.enum(portDirections).optional().meta({
+      description:
+        'For a port: the direction the component promises. `"in"`: the component\'s transitions only consume from the port. `"out"`: they only produce into it. `"inout"`: both. A read or an inhibitor arc moves no token and counts as neither. Omit to infer it from the component\'s arcs on the port and on what the component fuses it with.',
     }),
     visualizerCode: z.string().optional().meta({
       description:
-        'Optional JavaScript function body with JSX returning one `<Visualizer.Svg>…</Visualizer.Svg>`. `tokens` holds this place\'s current tokens; `parameters` is keyed by each parameter\'s `variableName`. Ambient `width` and `height` are the drawable window dimensions. Optional root properties: `origin` ("top-left" or "center"), `viewBox` (instead of origin), and `navigation` ("none" or "pan-zoom"). Native `<svg>` is forbidden. No function wrapper or export is needed. Use `backgroundColor="#eff6ff"` for the background; Petrinaut controls the SVG size and window corners. SVG elements only; no imports, hooks or event handlers. Legacy `export default Visualization(({ tokens, parameters }) => …)` wrappers remain supported.',
+        'Optional JavaScript function body with JSX returning one `<Visualizer.Svg>…</Visualizer.Svg>`. `tokens` holds this place\'s current tokens; `parameters` is keyed by each parameter\'s `name`. Ambient `width` and `height` are the drawable window dimensions. Optional root properties: `origin` ("top-left" or "center"), `viewBox` (instead of origin), and `navigation` ("none" or "pan-zoom"). Native `<svg>` is forbidden. No function wrapper or export is needed. Use `backgroundColor="#eff6ff"` for the background; Petrinaut controls the SVG size and window corners. SVG elements only; no imports, hooks or event handlers. Legacy `export default Visualization(({ tokens, parameters }) => …)` wrappers remain supported.',
     }),
     showAsInitialState: z.boolean().optional().meta({
       description:
@@ -258,9 +255,11 @@ export const placeSchema = z
 export const transitionSchema = z
   .strictObject({
     id: idSchema,
-    name: displayNameSchema.meta({
-      description: "Human-readable transition name.",
+    name: entityNameSchema("transition").meta({
+      description:
+        "PascalCase name of the transition (e.g. ServeCustomer), unique in its net and at most 32 characters. Put free text for readers in `title`.",
     }),
+    title: titleSchema,
     description: descriptionSchema,
     metadata: metadataSchema,
     inputArcs: z.array(inputArcSchema).meta({
@@ -283,7 +282,7 @@ export const transitionSchema = z
         "Read arc tokens are present in `input` but are not consumed when the transition fires.",
         "Inhibitor arcs and uncoloured input places are NOT present in `input`.",
         "Each token is an object keyed by the colour type's element names (e.g. `{ x, y, velocity }`).",
-        "`parameters` is keyed by each parameter's `variableName` value (lower_snake_case, e.g. `parameters.infection_rate`).",
+        "`parameters` is keyed by each parameter's `name` (snake_case, e.g. `parameters.infection_rate`).",
         "Predicate lambdas MUST return a boolean (true = enabled given these tokens, false = disabled).",
         "Stochastic lambdas MUST return a non-negative number = expected firings per simulation second (0 disables, Infinity always fires).",
         "Lambda is called per token combination satisfying arc weights, so it MUST be deterministic — put randomness in the transition kernel, not here.",
@@ -315,9 +314,11 @@ export const transitionSchema = z
 export const colorSchema = z
   .strictObject({
     id: idSchema,
-    name: displayNameSchema.meta({
-      description: "Human-readable colour/type name.",
+    name: entityNameSchema("type").meta({
+      description:
+        "PascalCase name of the colour/type (e.g. Customer), unique in its net and at most 32 characters. Put free text for readers in `title`.",
     }),
+    title: titleSchema,
     description: descriptionSchema,
     iconSlug: z.string().min(1).meta({
       description:
@@ -340,9 +341,11 @@ export const colorSchema = z
 export const differentialEquationSchema = z
   .strictObject({
     id: idSchema,
-    name: displayNameSchema.meta({
-      description: "Human-readable dynamics name.",
+    name: entityNameSchema("differentialEquation").meta({
+      description:
+        "PascalCase name of the dynamics (e.g. Cooling), unique in its net and at most 32 characters. Put free text for readers in `title`.",
     }),
+    title: titleSchema,
     colorId: idSchema.nullable().meta({
       description:
         "ID of the colour/type whose token attributes this dynamics function updates. MUST match the `colorId` of every place that lists this equation in `dynamics`.",
@@ -353,7 +356,7 @@ export const differentialEquationSchema = z
         "With `arity` 1 the input is `token`, ONE token of THIS place (`return { level: -token.level };`), and `tokens` is NOT defined. With `arity` 2 and above the input is `tokens`, a tuple of exactly `arity` tokens of THIS place (`const [a, b] = tokens;`). Neither is all tokens of the place, and neither holds other places' tokens.",
         "MUST return real-valued derivatives (i.e. dx/dt, NOT the new value): one record for arity 1, an array of `arity` records (one per token, in order) above that.",
         "Integer and boolean elements are discrete and remain unchanged by dynamics.",
-        "`parameters` is keyed by each parameter's `variableName` value (lower_snake_case, e.g. `parameters.damage_per_second`).",
+        "`parameters` is keyed by each parameter's `name` (snake_case, e.g. `parameters.damage_per_second`).",
       ].join(" "),
     }),
     arity: z
@@ -371,13 +374,11 @@ export const differentialEquationSchema = z
 
 export const parameterObjectSchema = z.strictObject({
   id: idSchema,
-  name: displayNameSchema.meta({
-    description: "Human-readable parameter name.",
-  }),
-  variableName: variableNameSchema.meta({
+  name: entityNameSchema("parameter").meta({
     description:
-      "lower_snake_case identifier used DIRECTLY in user code as `parameters.<value>` (e.g. `parameters.crash_threshold`, NOT `parameters.crashThreshold`). Must start with a lowercase letter; only `[a-z0-9_]` allowed.",
+      "snake_case name used DIRECTLY in user code as `parameters.<name>` (e.g. `parameters.crash_threshold`, NOT `parameters.crashThreshold`). Starts with a lowercase letter, holds only `[a-z0-9_]`, is unique in its net and at most 32 characters. Put free text for readers in `title`.",
   }),
+  title: titleSchema,
   type: z.enum(["real", "integer", "boolean"]).meta({
     description:
       'Primitive parameter type. Real and integer values use numeric strings; boolean values use the literal strings `"true"` and `"false"`.',
@@ -407,22 +408,62 @@ export const parameterSchema = parameterObjectSchema
       "A net-level parameter available to executable SDCPN code and scenarios.",
   }) satisfies z.ZodType<Parameter>;
 
+export const importSchema = z
+  .strictObject({
+    id: z.string().min(1).meta({
+      description:
+        "The library's ID, as its publisher writes it, e.g. `@hashintel/logistics`. Kept as written.",
+    }),
+  })
+  .meta({
+    description:
+      "A library the document takes components from. Only its ID is stored: what it holds is resolved when the document is opened.",
+  }) satisfies z.ZodType<Import>;
+
+export const componentReferenceSchema = z
+  .union([
+    z.strictObject({
+      id: idSchema.meta({
+        description:
+          "The ID of a component of the document, a UUID. Any other string is converted to a stable UUID.",
+      }),
+    }),
+    z.strictObject({
+      from: z.string().min(1).meta({
+        description: "The ID of the import the component comes from.",
+      }),
+      id: z.string().min(1).meta({
+        description:
+          "The component's ID inside that library, as the library writes it.",
+      }),
+    }),
+  ])
+  .meta({
+    description:
+      "A reference to a component: `{ id }` names a component of the document, `{ from, id }` a component of an import.",
+  }) satisfies z.ZodType<ComponentReference>;
+
 export const componentInstanceSchema = z
   .strictObject({
     id: idSchema,
-    name: entityNameSchema.meta({
+    name: entityNameSchema("componentInstance").meta({
       description:
         "PascalCase name for the component instance (e.g. MainProcessor, Ward2). Used as a code-level identifier.",
     }),
+    title: titleSchema,
     description: descriptionSchema,
     metadata: metadataSchema,
-    subnetId: idSchema.meta({
+    component: componentReferenceSchema.meta({
       description:
-        "ID of the subnet definition this component instantiates, a UUID. Any other string is converted to a stable UUID.",
+        "The component this instance instantiates, as `{ id }` for a component of the document or `{ from, id }` for a component of an import.",
     }),
     parameterValues: z.record(idSchema, z.string()).meta({
       description:
-        "Per-instance parameter values keyed by parameter ID from the referenced subnet.",
+        "Per-instance parameter values keyed by parameter ID from the referenced component.",
+    }),
+    implementation: componentReferenceSchema.optional().meta({
+      description:
+        "For an instance of an interface: the component to run, as `{ id }` for a component of the document or `{ from, id }` for a component of an import. Omit to run the document's default implementation for the interface.",
     }),
     x: z.number().meta({
       description: "Horizontal canvas position.",
@@ -433,40 +474,166 @@ export const componentInstanceSchema = z
   })
   .meta({
     description:
-      "A placed instance of a subnet. Parent nets connect to exposed subnet ports with transition arcs.",
+      "A placed instance of a component: a component of the document, or a component of an import. Parent nets connect to its ports with fusions and transition arcs.",
   }) satisfies z.ZodType<ComponentInstance>;
 
-export const subnetSchema = z
+/** A fusion member names a place the way an arc endpoint does. */
+export const fusionMemberSchema = arcEndpointSchema.meta({
+  description:
+    'A fusion member: `kind: "place"` names a place of the net the fusion belongs to; `kind: "componentPort"` names a port of one of that net\'s component instances.',
+}) satisfies z.ZodType<FusionMember>;
+
+export const fusionSchema = z
   .strictObject({
     id: idSchema,
-    name: displayNameSchema.meta({
-      description: "Human-readable subnet name.",
+    members: z
+      .array(fusionMemberSchema)
+      .min(2)
+      .check((context) => {
+        const { duplicates, multipleAnchors } = fusionMemberIssues(
+          context.value,
+        );
+        for (const index of duplicates) {
+          context.issues.push({
+            code: "custom",
+            path: [index],
+            message: "A fusion names each place or port once.",
+            input: context.value[index],
+          });
+        }
+        if (multipleAnchors) {
+          context.issues.push({
+            code: "custom",
+            message:
+              "A fusion holds at most one place of its own net; the other members are ports of component instances.",
+            input: context.value,
+          });
+        }
+      })
+      .meta({
+        description:
+          "The places and ports that are one place when the net runs: at most one place of the net itself, plus ports of its component instances. At least two members.",
+      }),
+  })
+  .meta({
+    description:
+      "A fusion set: a place of the net and ports of its component instances that act as one place in simulation.",
+  }) satisfies z.ZodType<Fusion>;
+
+/** The longest icon a component may carry, in characters of SVG markup. */
+export const maxComponentIconLength = 16_384;
+
+/** The elements an icon may hold: the root, groups and plain shapes. */
+const componentIconElements = [
+  "svg",
+  "g",
+  "path",
+  "rect",
+  "circle",
+  "ellipse",
+  "line",
+  "polyline",
+  "polygon",
+];
+
+/**
+ * The first element of icon markup that an icon may not hold, as the markup
+ * writes it, or `undefined` when there is none. A name in another case or
+ * under a prefix is another element. What is left out can load, run or draw
+ * without bound: a `use` draws another element again, so groups that each
+ * use the one before twice ask for a billion shapes from an icon well under
+ * the length limit.
+ *
+ * Every `<name` and `</name` counts, in a comment or an attribute too, and a
+ * name ends where an HTML parser ends it, so nothing a parser may take for a
+ * tag gets past.
+ */
+export const disallowedComponentIconElement = (
+  markup: string,
+): string | undefined => {
+  const tagNames = /<\/?([^\t\n\f\r <>/!?][^\t\n\f\r <>/]*)/g;
+  for (const [, name] of markup.matchAll(tagNames)) {
+    if (name !== undefined && !componentIconElements.includes(name)) {
+      return name;
+    }
+  }
+  return undefined;
+};
+
+/** Why an icon that holds `element` is refused. */
+export const describeDisallowedComponentIconElement = (
+  element: string,
+): string =>
+  `An icon cannot hold a \`${element}\` element: only ${componentIconElements.slice(0, -1).join(", ")} and ${componentIconElements.at(-1)}.`;
+
+export const componentSchema = z
+  .strictObject({
+    id: idSchema,
+    name: entityNameSchema("component").meta({
+      description:
+        "PascalCase name of the component (e.g. PackingLine), unique among the document's components and at most 32 characters. Put free text for readers in `title`.",
     }),
+    title: titleSchema,
     description: descriptionSchema,
     metadata: metadataSchema,
+    iconSvg: z
+      .string()
+      .min(1)
+      .max(maxComponentIconLength)
+      .check((context) => {
+        const element = disallowedComponentIconElement(context.value);
+        if (element !== undefined) {
+          context.issues.push({
+            code: "custom",
+            message: describeDisallowedComponentIconElement(element),
+            input: context.value,
+          });
+        }
+      })
+      .optional()
+      .meta({
+        description:
+          "SVG markup for the component's icon. Its shape is drawn in one colour on the component's instances, in place of the default cube. Keep it small: one `<svg>` with a `viewBox` that holds only `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline` and `polygon` elements. Any other element is refused.",
+      }),
+    displayColor: z.string().min(1).optional().meta({
+      description:
+        'CSS colour string for the component\'s icon and its tile, e.g. `"#1E90FF"`. Omit for the default glyph colour.',
+    }),
+    interface: z.literal(true).optional().meta({
+      description:
+        "When true, the component is an interface: a signature of ports, types and parameters with no transitions, which implements no interface itself. Instances of it run the implementation bound to them.",
+    }),
+    implements: z.array(idSchema).optional().meta({
+      description:
+        "IDs of the interface components this component implements: it has a port of the same name and token type for each of theirs, and a parameter of each name. Not for a component that is an interface: an interface cannot implement an interface.",
+    }),
     places: z.array(placeSchema).meta({
-      description: "Places local to this subnet.",
+      description: "Places local to this component.",
     }),
     transitions: z.array(transitionSchema).meta({
-      description: "Transitions local to this subnet.",
+      description: "Transitions local to this component.",
     }),
     types: z.array(colorSchema).meta({
-      description: "Token types local to this subnet.",
+      description: "Token types local to this component.",
     }),
     differentialEquations: z.array(differentialEquationSchema).meta({
-      description: "Differential equations local to this subnet.",
+      description: "Differential equations local to this component.",
     }),
     parameters: z.array(parameterSchema).meta({
-      description: "Parameters local to this subnet.",
+      description: "Parameters local to this component.",
     }),
     componentInstances: z.array(componentInstanceSchema).optional().meta({
-      description: "Nested component instances local to this subnet.",
+      description: "Component instances placed inside this component.",
+    }),
+    fusions: z.array(fusionSchema).optional().meta({
+      description:
+        "Fusions among this component's places and the ports of the instances inside it.",
     }),
   })
   .meta({
     description:
-      "A reusable subnet definition that can be instantiated as a component.",
-  }) satisfies z.ZodType<Subnet>;
+      "A component: a net of its own, placed in other nets as component instances.",
+  }) satisfies z.ZodType<Component>;
 
 export type PlaceSchema = typeof placeSchema;
 export type TransitionSchema = typeof transitionSchema;
@@ -474,4 +641,5 @@ export type ColorSchema = typeof colorSchema;
 export type DifferentialEquationSchema = typeof differentialEquationSchema;
 export type ParameterSchema = typeof parameterSchema;
 export type ComponentInstanceSchema = typeof componentInstanceSchema;
-export type SubnetSchema = typeof subnetSchema;
+export type ComponentSchema = typeof componentSchema;
+export type FusionSchema = typeof fusionSchema;

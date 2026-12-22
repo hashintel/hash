@@ -18,7 +18,11 @@
   break-after: auto;
 }
 
-.deck-print__stage {
+/*
+ * Both classes, so this outranks `.deck`, which fixes a deck over the window,
+ * whichever of the two stylesheets the browser loads last.
+ */
+.deck.deck-print__stage {
   position: relative;
   inset: auto;
   width: 1600px;

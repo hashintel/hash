@@ -2,8 +2,9 @@ import { useInstruction, useModel, useSkill, useTool } from "@flue/runtime";
 
 import {
   brunchTools,
-  vLedgerAppendWith,
-  vOriginWith,
+  hashEvidencedDescription,
+  ledgerAppendSchemaWith,
+  originSchemaWith,
 } from "@hashintel/brunch-agent";
 
 import { interviewBudgetInstruction } from "../shared/interview-budget-instruction.ts";
@@ -21,11 +22,10 @@ import type {
   PetrinautSubmissionContext,
 } from "@hashintel/brunch-agent";
 
-/** The `evidenced` origin here: what the agent reads from HASH counts too. */
-export const hashEvidencedDescription =
-  "It is in material the USER shared, such as a log or a document, or in records of the USER's own organisation that the agent read from HASH. What a tool computed, such as a run or an optimization, is not evidence for the account: record what it showed in a reflection.";
-
-const ledgerAppend = vLedgerAppendWith(vOriginWith(hashEvidencedDescription));
+/** HASH's Ledger entries: what the agent reads from HASH counts as evidenced too. */
+const hashLedgerAppendSchema = ledgerAppendSchemaWith({
+  origin: originSchemaWith({ evidencedDescription: hashEvidencedDescription }),
+});
 
 /**
  * Everything the model reads, and every tool that writes or reads the Ledger.
@@ -56,7 +56,7 @@ export const useGuidance = (
   useSkill(hashGraph);
   for (const tool of createLedgerTools(
     readHistory,
-    ledgerAppend,
+    hashLedgerAppendSchema,
     brunchTools.ledgerQuery,
   ))
     useTool(tool);

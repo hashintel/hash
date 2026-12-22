@@ -5,9 +5,12 @@
 import { toolName } from "./conversation/naming";
 
 export {
-  vBrowserCallFailureBody,
-  vBrowserCallLeaseBody,
-  vBrowserCallResultBody,
+  browserCallEndedWithoutResult,
+  browserCallStaleRefusal,
+  browserCallUnstartedRefusal,
+  browserCallFailureBodySchema,
+  browserCallLeaseBodySchema,
+  browserCallResultBodySchema,
   type BrowserCallClaim,
   type BrowserCallFailureBody,
   type BrowserCallFailureDisposition,

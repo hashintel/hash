@@ -5,12 +5,17 @@
  * part of the public simulation API.
  */
 
-import type { PetrinautExtensionSettings } from "../../extensions";
+import type { PetrinautExtensionSettings } from "../../extensions/extensions";
 import type {
   HirArtifacts,
   HirCompiledBufferKernel,
   HirCompiledBufferLambda,
 } from "../../hir-runtime";
+import type { StringPool } from "../../tokens/string-pool";
+import type {
+  TokenRegionViews,
+  TokenSlotLayout,
+} from "../../tokens/token-layout";
 import type {
   Color,
   InputArcType,
@@ -21,8 +26,6 @@ import type {
 import type { InitialMarking } from "../api";
 import type { EngineFrame, EngineFrameLayout } from "../frames/internal-frame";
 import type { TransitionCapacityConstraint } from "./capacity";
-import type { StringPool } from "./string-pool";
-import type { TokenRegionViews, TokenSlotLayout } from "./token-layout";
 
 /**
  * Runtime parameter values used during simulation execution.
@@ -93,6 +96,9 @@ export type CompiledTransition = {
   /** Buffer-ABI kernel writing into `kernelStaging`, or null when the
    * transition has no colored output places. */
   kernelFn: HirCompiledBufferKernel | null;
+  /** Whether the lambda or the kernel reads a metric of the model, and so
+   * the frame's per-place counts and offsets. */
+  readsMetrics: boolean;
   /** Reusable scratch (single-threaded per instance): one base BYTE offset
    * per colored non-inhibitor input arc, in arc order. */
   placeBases: Int32Array;
@@ -137,7 +143,7 @@ export type SimulationInput = {
 };
 
 /**
- * A running simulation instance with compiled functions and frame history.
+ * A running simulation instance with compiled functions and its frames.
  * Contains all state needed to execute and advance the simulation.
  */
 export type SimulationInstance = {
@@ -157,7 +163,7 @@ export type SimulationInstance = {
   dt: number;
   /** Maximum simulation time (immutable). Null means no limit. */
   maxTime: number | null;
-  /** Simulation time for the current frame, owned by the run controller. */
+  /** Simulation time of the current frame, advanced by `dt` with each step. */
   currentTime: number;
   /** Current state of the seeded random number generator */
   rngState: number;
@@ -169,7 +175,10 @@ export type SimulationInstance = {
   stringPool: StringPool;
   /** SDCPN-specialized binary frame layout for this simulation run. */
   frameLayout: EngineFrameLayout;
-  /** History of all computed frames */
+  /**
+   * The current frame, and the earlier ones until the caller that steps drops
+   * them: `computeNextFrame` appends a frame and removes none.
+   */
   frames: EngineFrame[];
   /** Index of the current frame in the frames array */
   currentFrameNumber: number;

@@ -2,91 +2,84 @@ import { defineTool } from "@flue/runtime";
 import * as v from "valibot";
 
 import {
-  arcDirections,
+  basisDeclaredAlsoThroughParentReason,
+  basisDeclaredThroughParentReason,
+  basisQueryAmbiguousTypeElementReason,
+  basisQueryReasons,
   brunchTools,
   foldCommits,
+  fusionName,
   generatedArcId,
+  isSameElement,
   namesId,
-  netElementKinds,
+  netElementParentIn,
+  parentChainOf,
+  queryBasisToolDescription,
+  recordedNetChanges,
+  reflectionNamesChangeWith,
   traceLedger,
+  turnIdsOf,
+  unexplainedChangesTo,
+  vBasisQueryInput,
 } from "@hashintel/brunch-agent";
+import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
 
 import {
-  callsForElement,
   isAppliedChange,
   latestNetDefinition,
   netCalls,
   type NetCall,
-  type NetElement,
 } from "../../shared/conversation/net-changes.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
 import type {
   ArcElement,
+  BasisQuerySelector,
   BrowserContext,
   LedgerTrace,
-  NetElementAddress,
   NetStructure,
+  RecordedNetChange,
+  ReflectionRecord,
+  ScopedNetElement,
 } from "@hashintel/brunch-agent";
 
-export const queryBasisToolDescription =
-  "Use when the USER asks why a visible net element exists or is modelled as it is, instead of answering from memory. Finds the element in the latest net read, or in the net read back after a later change, and returns its recorded basis: the reflections that name the element and, behind them, the claims, entities and discharged obligations they rest on, each with its ID, and the conversation turns those records came from, each with its ID and the opening of the USER's words. Answer from that basis and cite its record IDs. Cite every returned turn too, by quoting the opening of the USER's words, never by its ID, so the USER can see what they said that the answer rests on. A claim under `superseded` was later replaced: say so, and give its replacement. It also lists the canonical calls that changed the element, with their document and Ledger revisions. A basis-absent disposition means no reflection names the element: say plainly that its basis was not recorded rather than reconstructing one. You may point to related records, but do not offer a rationale of your own for it. A stale-read disposition means the net changed after the latest net view, a read or a change's read-back, without a later read-back: read it again, then query.";
-
-const vElement = v.object({
-  selector: v.pipe(
-    v.object({
-      kind: v.picklist(netElementKinds),
-      name: v.optional(
-        v.pipe(
-          v.string(),
-          v.description("The element's recorded name, unique within its kind."),
-        ),
-      ),
-      id: v.optional(v.pipe(v.string(), v.description("The element's ID."))),
-      transitionId: v.optional(
-        v.pipe(v.string(), v.description("For an arc: its transition's ID.")),
-      ),
-      arcDirection: v.optional(
-        v.pipe(
-          v.picklist(arcDirections),
-          v.description(
-            "For an arc: its direction relative to the transition.",
-          ),
-        ),
-      ),
-      placeId: v.optional(
-        v.pipe(v.string(), v.description("For an arc: its place's ID.")),
-      ),
-    }),
-    v.description(
-      "One element by kind and its name or ID; an arc by transitionId, arcDirection and placeId.",
-    ),
-  ),
-});
-type Selector = v.InferOutput<typeof vElement>["selector"];
-
 /** A net element the selector can match: by ID, by name, or by its arc's endpoints. */
-type ElementCandidate = Omit<NetElement, "kind"> & { readonly name: string };
+interface ElementCandidate {
+  readonly id: string;
+  readonly name: string;
+  readonly arc?: ArcElement;
+  /** For a type element: its type, among whose elements its ID is its own. */
+  readonly typeId?: string;
+}
 
-/** The root net and each subnet: places, transitions and their other items can sit in either. */
+/** The root net and each component: places, transitions and their other items can sit in either. */
 const netsOf = (definition: NetStructure) => [
   definition,
-  ...(definition.subnets ?? []),
+  ...(definition.components ?? []),
 ];
 
 const elements = (
   definition: NetStructure,
-  kind: Selector["kind"],
+  kind: BasisQuerySelector["kind"],
 ): ElementCandidate[] => {
   if (kind === "scenario") return definition.scenarios ?? [];
   if (kind === "metric") return definition.metrics ?? [];
-  if (kind === "subnet") return definition.subnets ?? [];
-  return netsOf(definition).flatMap((net) => netElements(net, kind));
+  if (kind === "constraint") return definition.constraints ?? [];
+  if (kind === "component") return definition.components ?? [];
+  return netsOf(definition).flatMap((net) =>
+    netElements(definition, net, kind),
+  );
 };
 
+type Net = ReturnType<typeof netsOf>[number];
+
 const netElements = (
-  net: ReturnType<typeof netsOf>[number],
-  kind: Exclude<Selector["kind"], "scenario" | "metric" | "subnet">,
+  definition: NetStructure,
+  net: Net,
+  kind: Exclude<
+    BasisQuerySelector["kind"],
+    "scenario" | "metric" | "constraint" | "component"
+  >,
 ): ElementCandidate[] => {
   if (kind === "place") return net.places;
   if (kind === "transition") return net.transitions;
@@ -94,13 +87,16 @@ const netElements = (
   if (kind === "parameter") return net.parameters;
   if (kind === "differentialEquation") return net.differentialEquations;
   if (kind === "componentInstance") return net.componentInstances ?? [];
+  if (kind === "fusion")
+    return (net.fusions ?? []).map((fusion) => ({
+      id: fusion.id,
+      name: fusionName(definition, net, fusion),
+    }));
   if (kind === "typeElement")
     return net.types.flatMap((color) =>
-      color.elements.map((element) => ({
-        id: element.elementId,
-        name: element.name,
-      })),
+      color.elements.map((element) => ({ ...element, typeId: color.id })),
     );
+  kind satisfies "arc";
   // An arc is selected by its transition and endpoint, and identified by the ID Petrinaut generates from them.
   return net.transitions.flatMap((transition) => {
     const arcElements = (
@@ -145,12 +141,6 @@ const basisContent = (trace: LedgerTrace) => ({
   turns: trace.turns,
 });
 
-/** Whether a reflection's net element address names the target, as the document or the model wrote it. */
-const namesTarget =
-  (kind: Selector["kind"], target: Omit<NetElement, "kind">) =>
-  (address: NetElementAddress) =>
-    address.kind === kind && namesId(address.id, target.id);
-
 /** The Ledger revision current when a call was made. */
 const ledgerRevisionAt = (
   snapshot: FlueConversationSnapshot,
@@ -166,10 +156,73 @@ const ledgerRevisionAt = (
   }).revision;
 };
 
+/**
+ * The recorded changes to one element, each with its turn and what it did to
+ * the element: found by comparing the net before and after each change, so a
+ * removal's cascade is found too.
+ */
+const recordedChangesOf = (
+  snapshot: FlueConversationSnapshot,
+  target: ScopedNetElement,
+  recorded: readonly RecordedNetChange[] = recordedNetChanges(snapshot),
+) => {
+  const calls = netCalls(snapshot);
+  return recorded.flatMap((change) => {
+    if (
+      change.element === undefined ||
+      !isSameElement(target, change.element, change.parent)
+    )
+      return [];
+    const call = calls.find(
+      ({ toolCallId }) => toolCallId === change.toolCallId,
+    );
+    return [
+      {
+        toolCallId: change.toolCallId,
+        operation: change.operation,
+        petrinautRevisionId: change.revision,
+        ledgerRevision:
+          call === undefined ? undefined : ledgerRevisionAt(snapshot, call),
+        change: change.change,
+        turn: change.turn,
+      },
+    ];
+  });
+};
+
+/** Which outcome a found element has, and why. */
+const undeclaredOutcome = (
+  declared: "itself" | "through-parent" | undefined,
+  changes: readonly unknown[],
+  namedThrough: boolean,
+) => {
+  if (declared === "itself")
+    return {
+      disposition: "basis-declared" as const,
+      reason: namedThrough
+        ? basisDeclaredAlsoThroughParentReason
+        : basisQueryReasons["basis-declared"],
+    };
+  if (declared === "through-parent")
+    return {
+      disposition: "basis-declared" as const,
+      reason: basisDeclaredThroughParentReason,
+    };
+  if (changes.length > 0)
+    return {
+      disposition: "basis-recorded" as const,
+      reason: basisQueryReasons["basis-recorded"],
+    };
+  return {
+    disposition: "basis-absent" as const,
+    reason: basisQueryReasons["basis-absent"],
+  };
+};
+
 export const queryBasis = (input: {
   snapshot: FlueConversationSnapshot;
   browser: BrowserContext;
-  query: Selector;
+  query: BasisQuerySelector;
 }) => {
   // The latest read, or the latest change carrying its read-back; a change
   // after it carried none.
@@ -188,64 +241,157 @@ export const queryBasis = (input: {
     return {
       binding: input.browser.binding,
       disposition: "stale-read" as const,
-      reason:
-        "The net changed after the latest net view without a subsequent read-back; read it again, then query.",
+      reason: basisQueryReasons["stale-read"],
       target: undefined,
       readToolCallId: view.toolCallId,
       basis: undefined,
       changes: [],
     };
-  const candidates = latest
-    ? elements(latest.definition, input.query.kind).filter(
+  // A stored view can list its components under `subnets`, as a document
+  // written with that key does: it is read the way a file is.
+  const net = latest && migrateLegacyComponentKeys(latest.definition);
+  const { typeId } = input.query;
+  const candidates = net
+    ? elements(net, input.query.kind).filter(
         (element) =>
-          namesId(input.query.id, element.id) ||
-          (input.query.name !== undefined &&
-            element.name === input.query.name) ||
-          (input.query.kind === "arc" &&
-            element.arc !== undefined &&
-            namesId(input.query.transitionId, element.arc.transitionId) &&
-            input.query.arcDirection === element.arc.arcDirection &&
-            namesId(input.query.placeId, element.arc.placeId)),
+          (namesId(input.query.id, element.id) ||
+            (input.query.name !== undefined &&
+              element.name === input.query.name) ||
+            (input.query.kind === "arc" &&
+              element.arc !== undefined &&
+              namesId(input.query.transitionId, element.arc.transitionId) &&
+              input.query.arcDirection === element.arc.arcDirection &&
+              namesId(input.query.placeId, element.arc.placeId))) &&
+          // A type element's ID and name are its own only within its type.
+          (typeId === undefined ||
+            element.typeId === undefined ||
+            namesId(typeId, element.typeId)),
       )
     : [];
   const target = candidates.length === 1 ? candidates.at(0) : undefined;
-  if (!target)
+  if (!net || !target)
     return {
       binding: input.browser.binding,
       disposition: "not-found" as const,
       reason:
-        "The named element is absent or ambiguous in the latest net view.",
+        input.query.kind === "typeElement" &&
+        typeId === undefined &&
+        new Set(candidates.map((candidate) => candidate.typeId)).size > 1
+          ? basisQueryAmbiguousTypeElementReason
+          : basisQueryReasons["not-found"],
       target,
       readToolCallId: latest?.call.toolCallId,
       basis: undefined,
       changes: [],
     };
-  const changes = callsForElement(input.snapshot, {
+  const element: ScopedNetElement = {
     kind: input.query.kind,
     id: target.id,
-    ...(target.arc === undefined ? {} : { arc: target.arc }),
-  }).map((call) => ({
-    toolCallId: call.toolCallId,
-    operation: call.toolName,
-    petrinautRevisionId: call.revisionAfter,
-    ledgerRevision: ledgerRevisionAt(input.snapshot, call),
-  }));
-  const trace = traceLedger(foldCommits(input.snapshot).state, {
-    netElement: namesTarget(input.query.kind, target),
+    ...(target.typeId === undefined ? {} : { typeId: target.typeId }),
+  };
+  const recorded = recordedNetChanges(input.snapshot);
+  const changes = recordedChangesOf(input.snapshot, element, recorded);
+  const state = foldCommits(input.snapshot).state;
+  const turns = turnIdsOf(input.snapshot);
+  const names = (
+    reflection: ReflectionRecord,
+    named: { readonly id: string },
+  ) =>
+    (reflection.netElements ?? []).some((address) =>
+      namesId(address.id, named.id),
+    );
+  // A reflection joins the basis when one of its addresses names the target's
+  // ID. An address carries only an ID, so where elements of two kinds share
+  // it, a reflection naming it is the basis of both.
+  const own = state.reflections.filter((reflection) =>
+    names(reflection, target),
+  );
+  // Petrinaut stores an arc on its transition, a type element on its type, and
+  // a component's contents in the component, and the commit receipt counts a
+  // reflection naming any of those as naming the element. One naming a parent
+  // joins the basis only where it explains one of the element's changes by the
+  // receipt's rule, so a reflection older than every change to the element is
+  // not offered as its reasoning. With none naming the element itself and none
+  // naming a parent admitted that way, the reflections naming its nearest
+  // named parent answer, and changesWithoutReasoning lists what they leave
+  // unexplained.
+  const chain = parentChainOf(netElementParentIn(latest.definition, element));
+  const namesChange = reflectionNamesChangeWith({ turns });
+  const elementChanges = recorded.filter(
+    (change) =>
+      change.element !== undefined &&
+      isSameElement(element, change.element, change.parent),
+  );
+  const explaining = state.reflections.filter(
+    (reflection) =>
+      !names(reflection, target) &&
+      chain.some((parent) => names(reflection, parent)) &&
+      elementChanges.some((change) => namesChange(reflection, change)),
+  );
+  const nearestNamed =
+    own.length > 0 || explaining.length > 0
+      ? undefined
+      : chain.find((parent) =>
+          state.reflections.some((reflection) => names(reflection, parent)),
+        );
+  const viaParents =
+    nearestNamed === undefined
+      ? explaining
+      : state.reflections.filter((reflection) =>
+          names(reflection, nearestNamed),
+        );
+  const through = chain.find((parent) =>
+    viaParents.some((reflection) => names(reflection, parent)),
+  );
+  const trace = traceLedger(state, {
+    records: [...own, ...viaParents].map(({ address }) => address),
   });
-  const declared = trace.reflections.length > 0;
+  const declared =
+    own.length > 0
+      ? ("itself" as const)
+      : through === undefined
+        ? undefined
+        : ("through-parent" as const);
+  const { disposition, reason } = undeclaredOutcome(
+    declared,
+    changes,
+    through !== undefined,
+  );
+  // Reflections explain a change only from its own turn on, as the commit
+  // receipt counts them: a later change none names carries no reasoning.
+  const withoutReasoning =
+    declared === undefined
+      ? []
+      : recordedChangesOf(
+          input.snapshot,
+          element,
+          unexplainedChangesTo({
+            element,
+            changes: recorded,
+            reflections: state.reflections,
+            turns,
+          }),
+        );
   return {
     binding: input.browser.binding,
-    disposition: declared
-      ? ("basis-declared" as const)
-      : ("basis-absent" as const),
-    reason: declared
-      ? "Reflections name this element; the basis is what they rest on."
-      : "No reflection names this element, so its basis was not recorded.",
+    disposition,
+    reason,
     target,
-    readToolCallId: latest?.call.toolCallId,
-    basis: declared ? basisContent(trace) : undefined,
+    ...(through === undefined
+      ? {}
+      : {
+          namedThrough: {
+            kind: through.kind,
+            id: through.id,
+            ...(through.name === undefined ? {} : { name: through.name }),
+          },
+        }),
+    readToolCallId: latest.call.toolCallId,
+    basis: declared === undefined ? undefined : basisContent(trace),
     changes,
+    ...(withoutReasoning.length === 0
+      ? {}
+      : { changesWithoutReasoning: withoutReasoning }),
   };
 };
 
@@ -262,7 +408,7 @@ export const createQueryBasisTool = (options: {
   defineTool({
     name: options.name ?? brunchTools.queryBasis,
     description: queryBasisToolDescription,
-    input: vElement,
+    input: vBasisQueryInput,
     output: v.custom<ReturnType<typeof queryBasis>>(() => true),
     async run({ data }) {
       return {

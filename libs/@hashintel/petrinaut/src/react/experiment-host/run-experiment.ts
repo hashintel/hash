@@ -1,5 +1,13 @@
-import { axisValueAt, sweepPointFor } from "../experiments/parameter-grid";
+import {
+  axisValueAt,
+  sweepPointFor,
+  sweepSelectionKey,
+} from "../experiments/parameter-grid";
 import { sweepCellObjective } from "../experiments/sweep-cell-objective";
+import {
+  currentTrialNumber,
+  finishedTrialCount,
+} from "../optimizations/context";
 import { prepareExperiment } from "./prepare-experiment";
 
 import type {
@@ -31,7 +39,7 @@ export type ExperimentHostDependencies = {
   ) => Promise<void>;
   experiments: ReadableStore<readonly ExperimentRecord[]>;
   optimizations: ReadableStore<readonly OptimizationRecord[]>;
-  optimizationUnavailableReason?: string | null;
+  optimizationUnavailableReason: string | null;
   actions: Pick<
     ExperimentsActionsValue,
     "createExperiment" | "navigateSweep" | "cancelExperiment"
@@ -41,6 +49,9 @@ export type ExperimentHostDependencies = {
       "createOptimization" | "cancelOptimization"
     >;
 };
+
+const runsCompletedOf = (experiment: ExperimentRecord): number =>
+  experiment.sweep?.runsCompleted ?? experiment.progress?.completedRuns ?? 0;
 
 const abortable = <Value>(
   operation: Promise<Value>,
@@ -134,20 +145,11 @@ export const runExperiment = async (
         experimentId: experiment.id,
         name: experiment.name,
         phase,
-        runsCompleted:
-          experiment.sweep?.runsCompleted ??
-          experiment.progress?.completedRuns ??
-          0,
+        runsCompleted: runsCompletedOf(experiment),
         runsTarget: phase === "optimizing" ? searchRuns : experiment.runCount,
         ...(study
           ? {
-              step: Math.min(
-                study.requestedTrials,
-                study.completedTrials +
-                  study.prunedTrials +
-                  study.failedTrials +
-                  1,
-              ),
+              step: currentTrialNumber(study),
               steps: study.requestedTrials,
             }
           : {}),
@@ -189,14 +191,8 @@ export const runExperiment = async (
       definition,
       dependencies.title,
     );
-    const optimizationUnavailableReason =
-      dependencies.optimizationUnavailableReason;
-    if (
-      optimization &&
-      optimizationUnavailableReason !== null &&
-      optimizationUnavailableReason !== undefined
-    ) {
-      throw new Error(optimizationUnavailableReason);
+    if (optimization && dependencies.optimizationUnavailableReason !== null) {
+      throw new Error(dependencies.optimizationUnavailableReason);
     }
     searchRuns =
       request.execution.mode === "optimize"
@@ -291,6 +287,41 @@ export const runExperiment = async (
             "The best point did not finish its requested runs",
         );
       }
+      // The sweep resolves the point before the record that shows it is
+      // published. Return once the record is the point's settled one, so a
+      // host reading it reads the point's frames at its full run count. An
+      // error counts only at the point, for an optimizer that carries on past
+      // a failed trial and leaves that trial's error on the record.
+      const pointKey = sweepSelectionKey(experiment.parameterAxes, point);
+      const refined = await waitForRecord(
+        dependencies.experiments,
+        experimentId,
+        (record) => {
+          if (record.status === "cancelled") {
+            return true;
+          }
+          if (record.sweep?.selectionKey !== pointKey) {
+            return false;
+          }
+          return (
+            record.status === "error" ||
+            (!record.sweep.computing &&
+              record.sweep.runsCompleted >= request.runCount)
+          );
+        },
+        signal,
+      );
+      if (refined.status === "cancelled") {
+        cancel();
+        signal.throwIfAborted();
+      }
+      if (refined.status === "error") {
+        throw new Error(
+          refined.error ??
+            getExecutionError() ??
+            "The best point's runs failed",
+        );
+      }
       const parameters = { ...fixedValues };
       for (const axis of experiment.parameterAxes) {
         const position = cell.position[axis.identifier];
@@ -315,8 +346,7 @@ export const runExperiment = async (
           parameters,
           objectiveValue:
             cell.means[request.execution.objectiveMetricId] ?? null,
-          stepsCompleted:
-            study.completedTrials + study.prunedTrials + study.failedTrials,
+          stepsCompleted: finishedTrialCount(study),
         },
       };
     }
@@ -366,8 +396,7 @@ export const runExperiment = async (
         : error instanceof Error
           ? error.message
           : String(error),
-      runsCompleted:
-        record?.sweep?.runsCompleted ?? record?.progress?.completedRuns ?? 0,
+      runsCompleted: record ? runsCompletedOf(record) : 0,
       metrics: [],
     };
   } finally {

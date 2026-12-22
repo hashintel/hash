@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { applyActualModeTransitionFiring } from "@hashintel/petrinaut-core";
+import {
+  applyActualModeTransitionFiring,
+  createActualModeRecording,
+  parseActualModeRecording,
+  toPetrinautId,
+} from "@hashintel/petrinaut-core";
 import { typedActionDefinitions as actions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import {
   defineFlow,
@@ -9,6 +14,15 @@ import {
 import { FlowRunStatus } from "@local/hash-isomorphic-utils/graphql/api-types.gen";
 
 import { compileFlowDefinition } from "./compile-flow-definition.js";
+import {
+  failedStepRunsPlaceKey,
+  generateCopyOutputTransitionKey,
+  generateCopyPlaceKey,
+  generateInputConsumerKey,
+  generateInstanceKey,
+  generateOutputValueKey,
+  generateValuePlaceKey,
+} from "./flow-net-keys.js";
 import { startFlowNetRun } from "./interpret-flow-net.js";
 import {
   replayFlowRunEvents,
@@ -17,10 +31,12 @@ import {
 import {
   fileFlowDefinition,
   forEachFlowDefinition,
+  ifPathsFlowDefinition,
+  sharedOutputFlowDefinition,
 } from "./testing/flow-definitions.js";
 
 import type { FlowRunReplay } from "./replay-flow-run-events.js";
-import type { ActualModeMarking } from "@hashintel/petrinaut-core";
+import type { ActualModeMarking, SDCPN } from "@hashintel/petrinaut-core";
 import type {
   FlowRunEvent,
   FlowRunEventStepRun,
@@ -211,8 +227,12 @@ describe("replayFlowRunEvents", () => {
     expect(
       replay.firings
         .map(({ role }) => role)
-        .filter((role) => role === "giveUp" || role === "recordStepFailure"),
-    ).toEqual(["giveUp", "recordStepFailure"]);
+        .filter((role) => role === "giveUp"),
+    ).toEqual(["giveUp"]);
+    expect(replay.marking).toContainEqual({
+      path: [toPetrinautId(failedStepRunsPlaceKey)],
+      token: { kind: "stepFailure", stepId: "get", itemPath: [] },
+    });
     expect(replay.held).toEqual([]);
   });
 
@@ -429,6 +449,204 @@ describe("replayFlowRunEvents", () => {
     expect(replay.skippedStepRuns).toEqual([getStepRun]);
   });
 
+  it("starts a step on its fallback once its value is missing, as the run did", async () => {
+    const sourceCode = (stepId: string) =>
+      ({ kind: "step-output", stepId, outputName: "sourceCode" }) as const;
+    const net = await compileFlowDefinition({
+      name: "Get from a URL or its fallback",
+      description: "",
+      inputs: [
+        { name: "question", payloadKind: "Text", array: false, required: true },
+      ],
+      steps: [
+        ...["person", "email"].map((stepId) => ({
+          kind: "action" as const,
+          stepId,
+          actionDefinitionId: "answerQuestion" as const,
+          description: "",
+          inputs: {
+            question: { kind: "flow-input" as const, inputName: "question" },
+          },
+        })),
+        {
+          kind: "action",
+          stepId: "get",
+          actionDefinitionId: "getFileFromUrl",
+          description: "",
+          inputs: {
+            url: {
+              kind: "fallback",
+              primary: sourceCode("person"),
+              fallback: sourceCode("email"),
+            },
+          },
+        },
+      ],
+      outputs: [],
+    });
+    const answered = (stepId: string, url?: string): UnplacedEvent[] => {
+      const stepRun = { stepId, itemPath: [] };
+
+      return [
+        {
+          kind: "stepStarted",
+          stepRun,
+          stepType: "answerQuestion",
+          inputs: [],
+        },
+        { kind: "attemptStarted", stepRun, attempt: 1 },
+        {
+          kind: "attemptSucceeded",
+          stepRun,
+          attempt: 1,
+          outputs: [
+            {
+              outputName: "explanation",
+              payload: { kind: "Text", value: "" },
+            },
+            ...(url
+              ? [
+                  {
+                    outputName: "sourceCode",
+                    payload: { kind: "Text" as const, value: url },
+                  },
+                ]
+              : []),
+          ],
+        },
+      ];
+    };
+
+    const replay = replayFlowRunEvents(
+      net,
+      placed([
+        {
+          kind: "runStarted",
+          flowInputs: { question: { kind: "Text", value: "Domain?" } },
+        },
+        ...answered("person"),
+        ...answered("email", "https://hash.ai"),
+        getStarted,
+        { kind: "attemptStarted", stepRun: getStepRun, attempt: 1 },
+      ]),
+    );
+
+    expect(replay.problems).toEqual([]);
+    expect(
+      replay.firings
+        .filter(({ stepRun }) => stepRun.stepId === "get")
+        .map(({ role }) => role),
+    ).toEqual(["useFallback", "startStep", "startAttempt"]);
+    expect(replay.held).toEqual(attemptEnds(getStepRun, 1));
+  });
+
+  describe("a run of a flow with an if", () => {
+    const stepRun = (stepId: string) => ({ stepId, itemPath: [] });
+
+    const succeeded = (
+      stepId: string,
+      stepType: string,
+      outputName: string,
+    ): UnplacedEvent[] => [
+      { kind: "stepStarted", stepRun: stepRun(stepId), stepType, inputs: [] },
+      { kind: "attemptStarted", stepRun: stepRun(stepId), attempt: 1 },
+      {
+        kind: "attemptSucceeded",
+        stepRun: stepRun(stepId),
+        attempt: 1,
+        outputs: [
+          { outputName, payload: { kind: "Text", value: "https://a.com" } },
+        ],
+      },
+    ];
+
+    const skipped = (stepId: string): UnplacedEvent => ({
+      kind: "stepSkipped",
+      stepRun: stepRun(stepId),
+      stepType: "getFileFromUrl",
+    });
+
+    const started: UnplacedEvent = {
+      kind: "runStarted",
+      flowInputs: {
+        url: { kind: "Text", value: "https://a.com" },
+        urls: { kind: "Text", value: [] },
+      },
+    };
+
+    const emptyForEach: UnplacedEvent = {
+      kind: "forEachStarted",
+      stepRun: stepRun("each"),
+      itemCount: 0,
+    };
+
+    it("replays the path the if took, and records the steps on the other skipped", async () => {
+      const net = await compileFlowDefinition(ifPathsFlowDefinition);
+
+      const replay = replayFlowRunEvents(
+        net,
+        placed([
+          started,
+          emptyForEach,
+          ...succeeded("check", "if", "false"),
+          skipped("yes"),
+          skipped("afterYes"),
+          ...succeeded("no", "getFileFromUrl", "fileEntity"),
+        ]),
+      );
+
+      expect(replay.problems).toEqual([]);
+      expect(replay.skippedStepRuns).toEqual([
+        stepRun("yes"),
+        stepRun("afterYes"),
+      ]);
+      expect(
+        replay.firings
+          .filter(({ role }) => role === "startStep")
+          .map(({ stepRun: { stepId } }) => stepId),
+      ).toEqual(["check", "no"]);
+      expect(replay.held).toEqual([]);
+    });
+
+    it("holds no start for a step on the path the if didn't take", async () => {
+      const net = await compileFlowDefinition(ifPathsFlowDefinition);
+
+      const replay = replayFlowRunEvents(
+        net,
+        placed([
+          started,
+          emptyForEach,
+          ...succeeded("check", "if", "true"),
+          ...succeeded("yes", "getFileFromUrl", "fileEntity"),
+          ...succeeded("afterYes", "getFileFromUrl", "fileEntity"),
+          skipped("no"),
+        ]),
+      );
+
+      expect(replay.problems).toEqual([]);
+      expect(replay.held).toEqual([]);
+    });
+
+    it("replays a run whose if was skipped", async () => {
+      const net = await compileFlowDefinition(ifPathsFlowDefinition);
+
+      const replay = replayFlowRunEvents(
+        net,
+        placed([
+          started,
+          emptyForEach,
+          ...["check", "yes", "no", "afterYes", "rejoin"].map(skipped),
+        ]),
+      );
+
+      expect(replay.problems).toEqual([]);
+      /* The net has no transition to skip a step, so it still holds the if's start, but nothing on its paths. */
+      expect(replay.held).toEqual([
+        { role: "startStep", stepRun: stepRun("check") },
+      ]);
+    });
+  });
+
   it("is empty until the run starts", async () => {
     const net = await compileFlowDefinition(fileFlowDefinition);
 
@@ -444,18 +662,50 @@ describe("replayFlowRunEvents", () => {
 });
 
 describe("toRootNetActualModeExecution", () => {
-  it("replays in Actual mode to the run's tokens in the root net", async () => {
-    const net = await compileFlowDefinition(forEachFlowDefinition);
-    const replay = replayFlowRunEvents(net, placed(forEachRunEvents));
+  /**
+   * Checks a replay followed every event, and that its execution for Actual mode survives a recording, only moves
+   * tokens between places of the root net, and ends with the replay's tokens in the root net. Returns its firings.
+   *
+   * Actual mode only resolves the root net's `transitions`. A subnet's firing that moves a token in a place of the root
+   * net, through a fused port, is projected onto its instance's id instead, which no transition has.
+   */
+  const expectReplaysInActualMode = (net: SDCPN, replay: FlowRunReplay) => {
+    expect(replay.problems).toEqual([]);
+
     const { initialState, transitionFirings } =
       toRootNetActualModeExecution(replay);
     const rootTransitionIds = new Set(net.transitions.map(({ id }) => id));
     const rootPlaceIds = new Set(net.places.map(({ id }) => id));
 
+    expect(
+      parseActualModeRecording(
+        createActualModeRecording({
+          title: null,
+          source: null,
+          definition: net,
+          initialState,
+          transitionFirings,
+        }),
+      ).transitionFirings,
+    ).toEqual(transitionFirings);
+
+    expect(
+      transitionFirings
+        .map(({ transitionId }) => transitionId)
+        .filter((transitionId) => !rootTransitionIds.has(transitionId)),
+    ).toEqual(
+      replay.firings
+        .filter(
+          ({ transitionPath, consumed, produced }) =>
+            transitionPath.length === 2 &&
+            [...consumed, ...produced].some(({ path }) => path.length === 1),
+        )
+        .map(({ transitionPath }) => transitionPath[0]),
+    );
+
     let marking: ActualModeMarking = initialState;
 
     for (const firing of transitionFirings) {
-      expect(rootTransitionIds.has(firing.transitionId)).toBe(true);
       expect(
         [...Object.keys(firing.input), ...Object.keys(firing.output)].every(
           (placeId) => rootPlaceIds.has(placeId),
@@ -473,9 +723,9 @@ describe("toRootNetActualModeExecution", () => {
 
     const rootCounts: Record<string, number> = {};
 
-    for (const { position } of replay.marking) {
-      if (position.kind === "place") {
-        rootCounts[position.placeId] = (rootCounts[position.placeId] ?? 0) + 1;
+    for (const { path } of replay.marking) {
+      if (path.length === 1) {
+        rootCounts[path[0]] = (rootCounts[path[0]] ?? 0) + 1;
       }
     }
 
@@ -486,6 +736,135 @@ describe("toRootNetActualModeExecution", () => {
     ).toEqual(rootCounts);
     expect(transitionFirings.at(-1)?.ts).toBe(
       replay.firings.at(-1)?.occurredAt,
+    );
+
+    return transitionFirings;
+  };
+
+  it("replays in Actual mode to the run's tokens in the root net", async () => {
+    const net = await compileFlowDefinition(forEachFlowDefinition);
+
+    const transitionFirings = expectReplaysInActualMode(
+      net,
+      replayFlowRunEvents(net, placed(forEachRunEvents)),
+    );
+
+    /* Each item's output fills the place the collecting takes it from. */
+    expect(
+      transitionFirings.filter(
+        ({ transitionId }) =>
+          transitionId === toPetrinautId(generateInstanceKey("get")),
+      ),
+    ).toHaveLength(2);
+  });
+
+  it("replays a forEach step's item giving up into FailedStepRuns, under its instance's id", async () => {
+    const net = await compileFlowDefinition(forEachFlowDefinition);
+    const [runStartedEvent, forEachStarted] = forEachRunEvents;
+    const stepRun = (index: number) => ({ stepId: "get", itemPath: [index] });
+
+    const transitionFirings = expectReplaysInActualMode(
+      net,
+      replayFlowRunEvents(
+        net,
+        placed([
+          runStartedEvent!,
+          forEachStarted!,
+          { ...getStarted, stepRun: stepRun(1) },
+          { kind: "attemptStarted", stepRun: stepRun(1), attempt: 1 },
+          {
+            kind: "attemptFailed",
+            stepRun: stepRun(1),
+            attempt: 1,
+            error: { message: "Not found" },
+            retrying: false,
+          },
+          { ...getStarted, stepRun: stepRun(0) },
+          { kind: "attemptStarted", stepRun: stepRun(0), attempt: 1 },
+          {
+            kind: "attemptSucceeded",
+            stepRun: stepRun(0),
+            attempt: 1,
+            outputs: fileOutput,
+          },
+          { kind: "runFinished", status: FlowRunStatus.Failed },
+        ]),
+      ),
+    );
+
+    expect(transitionFirings).toContainEqual(
+      expect.objectContaining({
+        transitionId: toPetrinautId(generateInstanceKey("get")),
+        output: { [toPetrinautId(failedStepRunsPlaceKey)]: 1 },
+      }),
+    );
+  });
+
+  it("replays an output copied for a step that consumes it and one that reads it", async () => {
+    const net = await compileFlowDefinition(sharedOutputFlowDefinition);
+    const succeeded = (
+      stepId: string,
+      stepType: string,
+      outputs: StepOutput[],
+    ): UnplacedEvent[] => {
+      const stepRun = { stepId, itemPath: [] };
+
+      return [
+        { kind: "stepStarted", stepRun, stepType, inputs: [] },
+        { kind: "attemptStarted", stepRun, attempt: 1 },
+        { kind: "attemptSucceeded", stepRun, attempt: 1, outputs },
+      ];
+    };
+    const proposedEntities = generateOutputValueKey(
+      "research",
+      "proposedEntities",
+    );
+
+    const transitionFirings = expectReplaysInActualMode(
+      net,
+      replayFlowRunEvents(
+        net,
+        placed([
+          {
+            kind: "runStarted",
+            flowInputs: { prompt: { kind: "Text", value: "Find companies" } },
+          },
+          ...succeeded("research", "researchEntities", [
+            {
+              outputName: "proposedEntities",
+              payload: { kind: "Text", value: "proposed entities" },
+            },
+          ]),
+          ...["persist", "review"].flatMap((stepId) =>
+            succeeded(stepId, "persistEntities", [
+              {
+                outputName: "persistedEntities",
+                payload: { kind: "Text", value: "persisted entities" },
+              },
+            ]),
+          ),
+          { kind: "runFinished", status: FlowRunStatus.Completed },
+        ]),
+      ),
+    );
+
+    /* `copyOutput` takes the output from the research step's port, which isn't a place of the root net. */
+    expect(transitionFirings).toContainEqual(
+      expect.objectContaining({
+        transitionId: toPetrinautId(
+          generateCopyOutputTransitionKey("research", "proposedEntities"),
+        ),
+        input: {},
+        output: {
+          [toPetrinautId(generateValuePlaceKey(proposedEntities))]: 1,
+          [toPetrinautId(
+            generateCopyPlaceKey(
+              proposedEntities,
+              generateInputConsumerKey("persist", "proposedEntities"),
+            ),
+          )]: 1,
+        },
+      }),
     );
   });
 });

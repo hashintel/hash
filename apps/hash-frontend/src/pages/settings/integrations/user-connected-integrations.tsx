@@ -12,15 +12,13 @@ import { SettingsTable } from "../shared/settings-table";
 import { SettingsTableCell } from "../shared/settings-table-cell";
 import { UserIntegrationContextMenu } from "./user-connected-integrations/integration-context-menu";
 
-import type { EntityId } from "@blockprotocol/type-system";
-
 export type UserConnectedIntegration = {
-  entityId: EntityId;
   /** The integration's name in the integrations catalog. */
   integrationName: string;
   /** The path segment of the integration's page under `/settings/integrations`. */
   integrationSlug: string;
   sourceResource: { name: string; logoUrl?: string | null };
+  /** Empty for an integration that syncs nothing. */
   syncedWebNames: string[];
 };
 
@@ -49,7 +47,7 @@ export const UserConnectedIntegrations = ({
         </TableHead>
         <TableBody>
           {integrations.map((integration) => (
-            <TableRow key={integration.entityId}>
+            <TableRow key={integration.integrationSlug}>
               <SettingsTableCell>
                 <Stack direction="row" alignItems="center" gap={1}>
                   <IntegrationIconTile
@@ -72,7 +70,7 @@ export const UserConnectedIntegrations = ({
                 </Stack>
               </SettingsTableCell>
               <SettingsTableCell>
-                {integration.syncedWebNames.join(", ")}
+                {integration.syncedWebNames.join(", ") || "–"}
               </SettingsTableCell>
               <SettingsTableCell>
                 <UserIntegrationContextMenu

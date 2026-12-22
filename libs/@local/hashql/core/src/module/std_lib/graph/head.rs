@@ -60,7 +60,7 @@ impl<'heap> StandardLibraryModule<'heap> for Head {
         );
         func(
             &mut def,
-            sym::path::graph_head_entities,
+            sym::path::graph::head::entities,
             [sym::entities],
             decl!(context; <>(axis: query_temporal_axes_ty.id) -> entities_returns),
         );

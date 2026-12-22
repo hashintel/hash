@@ -12,10 +12,10 @@ import {
   petrinautDocNames,
   petrinautDocSummaries,
 } from "./ai";
-import { generateArcId } from "./arc-id";
+import { generateArcId } from "./document/arc-id";
+import { toPetrinautId } from "./document/petrinaut-id";
 import { createJsonDocHandle } from "./handle";
-import { createPetrinaut } from "./instance";
-import { toPetrinautId } from "./petrinaut-id";
+import { createPetrinaut } from "./instance/instance";
 
 const createInstance = () =>
   createPetrinaut({
@@ -80,16 +80,20 @@ describe("Petrinaut AI core exports", () => {
         name: "scenarios",
         pattern: /Scenario per_place initial state/u,
       },
-      { name: "metrics", pattern: /Metric \(`metric\.code`\)/u },
+      {
+        name: "metrics and constraints",
+        pattern:
+          /Metric: NOT a code surface.*Expression language \(metrics and constraints\).*`RATIO\(.*`ALWAYS\[/su,
+      },
       {
         name: "hierarchy",
-        pattern: /addSubnet.*subnet.*addComponentInstance/su,
+        pattern: /addComponent.*component.*addComponentInstance/su,
       },
       { name: "layout", pattern: /Auto-layout policy.*applyAutoLayout/su },
       {
         name: "diagnostics",
         pattern:
-          /getNetCompilationErrors.*Validate every code-writing change/su,
+          /getNetCompilationErrors.*Validate every change that writes code or an expression/su,
       },
       { name: "experiments", pattern: /createExperiment.*experiment/su },
     ] as const;
@@ -120,6 +124,29 @@ describe("Petrinaut AI core exports", () => {
       expect(tool.description).toBe(tool.inputSchema.description);
       expect("execute" in tool).toBe(false);
     }
+  });
+
+  test("metric tools take an expression, and no code", () => {
+    type Described = {
+      properties?: Record<string, { description?: string } | undefined>;
+      required?: string[];
+    };
+    const added = z.toJSONSchema(
+      petrinautAiToolInputSchemas.addMetric,
+    ) as Described;
+    const updated = (
+      z.toJSONSchema(petrinautAiToolInputSchemas.updateMetric) as {
+        properties?: { update?: Described };
+      }
+    ).properties?.update;
+
+    for (const schema of [added, updated]) {
+      expect(schema?.properties?.expression?.description).toContain(
+        "This is how a metric is written.",
+      );
+      expect(schema?.properties).not.toHaveProperty("code");
+    }
+    expect(added.required).toEqual(["id", "name", "expression"]);
   });
 
   test("AI command schemas are exposed as tools", () => {
@@ -164,7 +191,7 @@ describe("Petrinaut AI core exports", () => {
       {};
 
     expect(
-      propertiesOf(petrinautAiTools.removeSubnet.inputSchema).subnetId,
+      propertiesOf(petrinautAiTools.removeComponent.inputSchema).componentId,
     ).toMatchObject({ type: "string" });
     expect(
       propertiesOf(petrinautAiTools.addPlace.inputSchema).id,
@@ -183,6 +210,32 @@ describe("Petrinaut AI core exports", () => {
       propertiesOf(petrinautAiTools[createExperimentToolName].inputSchema)
         .scenarioId,
     ).toMatchObject({ type: "string" });
+  });
+
+  test("the update tools tell a model how to clear an instance's choice and an interface flag", () => {
+    type JsonSchemaNode = {
+      type?: unknown;
+      description?: string;
+      properties?: Record<string, JsonSchemaNode>;
+      anyOf?: JsonSchemaNode[];
+    };
+    const updateOf = (schema: z.ZodType) =>
+      (z.toJSONSchema(schema) as JsonSchemaNode).properties?.update
+        ?.properties ?? {};
+
+    const { implementation } = updateOf(
+      petrinautAiTools.updateComponentInstance.inputSchema,
+    );
+    // Beside the two ways to name a component.
+    expect(implementation?.anyOf).toContainEqual({ type: "null" });
+    expect(implementation?.description).toMatch(/null to clear/u);
+    expect(implementation?.description).toMatch(/Omit to leave/u);
+
+    const { interface: flag } = updateOf(
+      petrinautAiTools.updateComponent.inputSchema,
+    );
+    expect(flag).toMatchObject({ type: "boolean" });
+    expect(flag?.description).toMatch(/false/u);
   });
 
   test("converts invented entity ids so references and arc ids resolve", () => {

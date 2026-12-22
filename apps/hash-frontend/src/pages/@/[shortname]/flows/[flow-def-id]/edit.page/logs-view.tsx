@@ -1,13 +1,24 @@
-import { Banner, Button, LoadingSpinner } from "@hashintel/ds-components";
+import { Banner, LoadingSpinner } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { useAuthenticatedUser } from "../../../../../shared/auth-info-context";
 import { toRunRow } from "./logs-view/run-list";
 import { RunsTable } from "./logs-view/runs-table";
-import { useFlowRuns } from "./logs-view/use-flow-runs";
 
+import type { FlowRunner } from "./shared/run-flow";
+import type { FlowRuns } from "./shared/use-flow-runs";
 import type { EntityId, WebId } from "@blockprotocol/type-system";
+import type { ReactNode } from "react";
 
+/* Outside the page, so they stay in view as the runs scroll. */
+const noticeArea = css({ px: "6", pt: "6" });
+const noticeList = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "2",
+  maxWidth: "[560px]",
+  mx: "auto",
+});
 const page = css({ flex: "1", minHeight: "0", overflowY: "auto", p: "6" });
 const heading = css({
   display: "flex",
@@ -30,51 +41,82 @@ const centered = css({
   height: "full",
   textAlign: "center",
 });
-const emptyTitle = css({ fontWeight: "medium", color: "fg.heading" });
+const emptyTitle = css({
+  textStyle: "base",
+  fontWeight: "medium",
+  color: "fg.heading",
+});
 const emptyText = css({ textStyle: "sm", color: "fg.muted" });
 const failure = css({ maxWidth: "[560px]", mx: "auto" });
 
+const LogsPage = ({
+  notices,
+  children,
+}: {
+  notices: ReactNode;
+  children: ReactNode;
+}) => (
+  <>
+    {notices ? (
+      <div className={noticeArea}>
+        <div className={noticeList}>{notices}</div>
+      </div>
+    ) : null}
+    <div className={page}>{children}</div>
+  </>
+);
+
 /** The editor's Logs view: the flow's runs. */
 export const LogsView = ({
-  flowDefinitionEntityId,
+  flowRuns,
+  notices,
+  onRetry,
   getRunPath,
+  runner,
 }: {
-  flowDefinitionEntityId: EntityId;
+  flowRuns: FlowRuns;
+  /** Banners shown above the runs, e.g. that an autosave was refused. */
+  notices: ReactNode;
+  /** Reads the runs again after they couldn't be loaded. */
+  onRetry: () => void;
   /** Where a run opens. */
   getRunPath: (flowRunEntityId: EntityId) => string;
+  /** What a run's Re-run runs the flow with. */
+  runner: FlowRunner;
 }) => {
-  const { flowRuns, retry } = useFlowRuns(flowDefinitionEntityId);
   const { authenticatedUser } = useAuthenticatedUser();
 
   if (flowRuns.status === "loading") {
     return (
-      <div className={page}>
+      <LogsPage notices={notices}>
         <div className={centered}>
           <LoadingSpinner size="lg" />
         </div>
-      </div>
+      </LogsPage>
     );
   }
 
   if (flowRuns.status === "failed") {
     return (
-      <div className={page}>
+      <LogsPage notices={notices}>
         <div className={failure}>
           <Banner tone="error">
             <Banner.Title>Couldn't load this flow's runs</Banner.Title>
             <Banner.Description>{flowRuns.message}</Banner.Description>
-            <Button size="sm" variant="subtle" onClick={retry}>
-              Try again
-            </Button>
+            <Banner.Actions>
+              <Banner.ActionButton onClick={onRetry}>
+                Try again
+              </Banner.ActionButton>
+            </Banner.Actions>
           </Banner>
         </div>
-      </div>
+      </LogsPage>
     );
   }
 
   if (flowRuns.runs.length === 0) {
     return (
-      <div className={page}>
+      <LogsPage notices={notices}>
         <div className={centered}>
           <span className={emptyTitle}>No runs yet</span>
           <span className={emptyText}>
@@ -82,7 +124,7 @@ export const LogsView = ({
             schedule.
           </span>
         </div>
-      </div>
+      </LogsPage>
     );
   }
 
@@ -95,7 +137,7 @@ export const LogsView = ({
   ]);
 
   return (
-    <div className={page}>
+    <LogsPage notices={notices}>
       <div className={heading}>
         <span className={title}>Runs</span>
         <span className={runCount}>
@@ -110,7 +152,8 @@ export const LogsView = ({
         )}
         now={flowRuns.loadedAt}
         getRunPath={getRunPath}
+        runner={runner}
       />
-    </div>
+    </LogsPage>
   );
 };

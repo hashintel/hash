@@ -1,11 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { StringPool } from "../simulation/engine/string-pool";
+import { StringPool } from "../tokens/string-pool";
 import {
   createTokenRegionViews,
   encodeTokenToBytes,
   computeTokenSlotLayout,
-} from "../simulation/engine/token-layout";
+} from "../tokens/token-layout";
 import {
   emitBufferDynamicsJs,
   emitBufferKernelJs,
@@ -20,7 +20,7 @@ import {
 } from "./instantiate";
 import { lowerTypeScriptToHir } from "./lower-typescript";
 
-import type { RuntimeDistribution } from "../simulation/authoring/user-code/distribution";
+import type { RuntimeDistribution } from "../simulation/engine/distribution";
 import type { HirFunction } from "./hir";
 import type {
   HirKernelContext,
@@ -54,7 +54,7 @@ const poolElements = [
   { name: "alive", type: "boolean" as const },
 ];
 const poolColorElements = poolElements.map((element, index) => ({
-  elementId: `e${index}`,
+  id: `e${index}`,
   name: element.name,
   type: element.type,
 }));
@@ -250,7 +250,7 @@ describe("emitBufferKernelJs (token format v2)", () => {
   ];
   const outLayout = computeTokenSlotLayout(
     outElements.map((element, index) => ({
-      elementId: `o${index}`,
+      id: `o${index}`,
       name: element.name,
       type: element.type,
     })),
@@ -588,11 +588,11 @@ const metricContext: HirMetricContext = {
 };
 
 const metricPoolLayout = computeTokenSlotLayout([
-  { elementId: "e0", name: "x", type: "real" },
-  { elementId: "e1", name: "status", type: "string" },
+  { id: "e0", name: "x", type: "real" },
+  { id: "e1", name: "status", type: "string" },
 ]);
 const metricBufferLayout = computeTokenSlotLayout([
-  { elementId: "e0", name: "x", type: "real" },
+  { id: "e0", name: "x", type: "real" },
 ]);
 
 /**
@@ -729,6 +729,75 @@ return state.places.Pool.count * weight;`,
         frame.placeOffsets,
       ),
     ).toBe(1.5 + 2.5 + 3);
+  });
+
+  it("computes the left of an operator before the loop of its right", () => {
+    const pool = new StringPool();
+    const frame = makeMetricFrame(pool);
+    const fn = compileMetric(
+      `return Math.random() - state.places.Pool.tokens.reduce((sum, t) => sum + t.x, Math.random());`,
+      pool,
+      frame.placeIndexByName,
+    );
+    const draws = [0.25, 0.75];
+    const random = vi
+      .spyOn(Math, "random")
+      .mockImplementation(() => draws.shift() ?? 0);
+    try {
+      // The left operand takes the first draw, and the sum starts from the
+      // second one. Pool adds up to 7.
+      expect(
+        fn(
+          frame.views.f64,
+          frame.views.u64,
+          frame.views.u8,
+          frame.placeCounts,
+          frame.placeOffsets,
+        ),
+      ).toBe(0.25 - (0.75 + 7));
+    } finally {
+      random.mockRestore();
+    }
+  });
+
+  it("keeps the loop of a reduce on the right of an operator", () => {
+    const pool = new StringPool();
+    const frame = makeMetricFrame(pool);
+    const fn = compileMetric(
+      `return state.places.Pool.tokens.reduce((sum, t) => sum + t.x, 0) - state.places.Buffer.tokens.reduce((sum, t) => sum + t.x, 0);`,
+      pool,
+      frame.placeIndexByName,
+    );
+    // Pool adds up to 7 and Buffer to 30.
+    expect(
+      fn(
+        frame.views.f64,
+        frame.views.u64,
+        frame.views.u8,
+        frame.placeCounts,
+        frame.placeOffsets,
+      ),
+    ).toBe(7 - 30);
+  });
+
+  it("writes a negative base of a power in parentheses", () => {
+    const pool = new StringPool();
+    const frame = makeMetricFrame(pool);
+    const fn = compileMetric(
+      `return (-2) ** state.places.Pool.count;`,
+      pool,
+      frame.placeIndexByName,
+    );
+    // Pool holds three tokens.
+    expect(
+      fn(
+        frame.views.f64,
+        frame.views.u64,
+        frame.views.u8,
+        frame.placeCounts,
+        frame.placeOffsets,
+      ),
+    ).toBe(-8);
   });
 
   it("compiles reduce over a concat as sequential loops with a running index", () => {
@@ -935,5 +1004,86 @@ return tokens.length > 0 && tokens[0].x > 0;`,
         metricContext,
       ),
     ).toBeNull();
+  });
+
+  it("compiles a concatenation of a few lists, one loop for each", () => {
+    const pool = new StringPool();
+    const frame = makeMetricFrame(pool);
+    const lists = ["Pool", "Buffer", "Pool", "Buffer", "Pool"].map(
+      (name) => `state.places.${name}.tokens`,
+    );
+    const [first, ...rest] = lists;
+    const fn = compileMetric(
+      `const all = ${first}${rest.map((list) => `.concat(${list})`).join("")};
+return all.reduce((sum, token) => sum + token.x, 0) + all.length;`,
+      pool,
+      frame.placeIndexByName,
+    );
+    // Pool adds up to 7 over three tokens and Buffer to 30 over two.
+    expect(
+      fn(
+        frame.views.f64,
+        frame.views.u64,
+        frame.views.u8,
+        frame.placeCounts,
+        frame.placeOffsets,
+      ),
+    ).toBe(3 * 7 + 2 * 30 + 3 * 3 + 2 * 2);
+  });
+
+  it("bails to null on a list concatenated with itself thirty times over", () => {
+    const lines = ["const list0 = state.places.Pool.tokens;"];
+    for (let index = 1; index <= 30; index++) {
+      lines.push(
+        `const list${index} = list${index - 1}.concat(list${index - 1});`,
+      );
+    }
+    lines.push("return 1;");
+    const fn = lower(lines.join("\n"), "metric");
+
+    const started = Date.now();
+    const program = emitBufferMetricJs(fn, metricContext);
+    const elapsedMs = Date.now() - started;
+
+    expect(program).toBeNull();
+    // Each line doubles the parts of the list: holding them all takes
+    // gigabytes.
+    expect(elapsedMs).toBeLessThan(500);
+  });
+
+  it("bails to null on reduces inside one another over a list of many parts", () => {
+    const parts = Array.from({ length: 40 }, () => "state.places.Pool.tokens");
+    const [first, ...rest] = parts;
+    const fn = lower(
+      `const all = ${first}${rest.map((part) => `.concat(${part})`).join("")};
+return all.reduce((outerSum, outerToken) => outerSum + all.reduce((middleSum, middleToken) => middleSum + all.reduce((sum, token) => sum + token.x, 0), 0), 0);`,
+      "metric",
+    );
+
+    const started = Date.now();
+    const program = emitBufferMetricJs(fn, metricContext);
+    const elapsedMs = Date.now() - started;
+
+    expect(program).toBeNull();
+    // Each reduce writes its body once for each part: over 64,000 loops in
+    // all.
+    expect(elapsedMs).toBeLessThan(500);
+  });
+
+  it("bails to null on maps inside one another over a list of many items", () => {
+    const items = `[${Array.from({ length: 16 }, (_, index) => index).join(", ")}]`;
+    const letters = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    const fn = lower(
+      `const items = ${items};
+return ${letters.map((letter) => `items.map((${letter}) => `).join("")}a + h${")".repeat(letters.length)};`,
+      "lambda",
+    );
+
+    const started = Date.now();
+    const program = emitBufferLambdaJs(fn, lambdaContext);
+
+    expect(program).toBeNull();
+    // Each map writes its body once for each item: 16^8 bodies in all.
+    expect(Date.now() - started).toBeLessThan(500);
   });
 });

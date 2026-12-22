@@ -1,7 +1,8 @@
 {
   "package": "hash-config",
   "dependencies": [
-    "error-stack"
+    "error-stack",
+    "hash-doc-mermaid"
   ],
   "tasks": {
     "doc:dependency-diagram": {

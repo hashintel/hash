@@ -6,12 +6,12 @@ import type {
   AdHocRow,
   AdHocScenarioState,
   AdHocValue,
+  Component,
   ComponentInstance,
   DifferentialEquation,
   Metric,
   Scenario,
   SDCPN,
-  Subnet,
   Transition,
 } from "@hashintel/petrinaut-core";
 
@@ -23,16 +23,16 @@ export const netReaderToolNames = {
 
 export type NetReaderLevel = keyof typeof netReaderToolNames;
 
-export const vNetReaderInput = v.strictObject({});
+export const netReaderInputSchema = v.strictObject({});
 
 export const parseNetReaderInput = (value: unknown) =>
-  v.parse(vNetReaderInput, value);
+  v.parse(netReaderInputSchema, value);
 
 export const netReaderDescriptions: Record<NetReaderLevel, string> = {
   outline:
-    "Read a compact outline of the current net: ids, names and core properties of places, transitions with their input and output arcs, token types, parameters, equations, scenarios, metrics, subnets and component instances. Code and expressions are left out: lambda, kernel, equation and metric code, parameter overrides, component parameter values, and scenario initial states other than the shape of an ad-hoc one. Canvas positions, visual settings and host metadata are left out too. Returns { title, definition, extensions }.",
+    "Read a compact outline of the current net: ids, names and core properties of places, transitions with their input and output arcs, token types, parameters, equations, scenarios, metrics, constraints, components and component instances. Code and expressions are left out: lambda, kernel, equation and metric code, the expression of a metric or a constraint, parameter overrides, component parameter values, and scenario initial states other than the shape of an ad-hoc one. Canvas positions, visual settings and host metadata are left out too. Returns { title, definition, extensions }.",
   structure:
-    "Read the current net's structure with every core property, including lambda, kernel, equation, scenario and metric code. Canvas positions, visualizer code, icons, colours and host metadata are left out. Returns { title, definition, extensions }.",
+    "Read the current net's structure with every core property, including lambda, kernel, equation, scenario and metric code and the expression of each metric and constraint. Canvas positions, visualizer code, icons, colours and host metadata are left out. Returns { title, definition, extensions }.",
 };
 
 type Projection = (value: unknown) => unknown;
@@ -94,13 +94,14 @@ const presentationalFields = [
   "visualizerCode",
   "showAsInitialState",
   "iconSlug",
+  "iconSvg",
   "displayColor",
   "metadata",
-] as const satisfies readonly KeyOf<SDCPN | Subnet | NetItem>[];
+] as const satisfies readonly KeyOf<SDCPN | Component | NetItem>[];
 
 type PresentationalField = (typeof presentationalFields)[number];
 
-const presentationalRules = omitAll<SDCPN | Subnet | NetItem>(
+const presentationalRules = omitAll<SDCPN | Component | NetItem>(
   presentationalFields,
 );
 
@@ -156,7 +157,7 @@ const initialStateOutline = (state: unknown) => {
   }
 };
 
-/** Item collections of a net or subnet, apart from `subnets` themselves. */
+/** Item collections of a net or component, apart from `components` themselves. */
 const itemCollections = [
   "places",
   "transitions",
@@ -165,6 +166,7 @@ const itemCollections = [
   "parameters",
   "scenarios",
   "metrics",
+  "constraints",
   "componentInstances",
 ] as const satisfies readonly (keyof SDCPN)[];
 
@@ -181,7 +183,8 @@ const outlineItemRules: {
   transitions: omitAll<Transition>(["lambdaCode", "transitionKernelCode"]),
   differentialEquations: omitAll<DifferentialEquation>(["code"]),
   scenarios: { parameterOverrides: "omit", initialState: initialStateOutline },
-  metrics: omitAll<Metric>(["code"]),
+  metrics: omitAll<Metric>(["code", "expression"]),
+  constraints: { expression: "omit" },
   componentInstances: omitAll<ComponentInstance>(["parameterValues"]),
 };
 
@@ -197,7 +200,7 @@ type CollectionsOf<Net> = Pick<Net, ItemCollection & keyof Net>;
 
 type StructureOf<Net> = Omit<
   Net,
-  PresentationalField | ItemCollection | "subnets"
+  PresentationalField | ItemCollection | "components"
 > & {
   [Collection in keyof CollectionsOf<Net>]: ItemsWithoutPresentation<
     CollectionsOf<Net>[Collection]
@@ -206,21 +209,21 @@ type StructureOf<Net> = Omit<
 
 /** A net at the `structure` level: every core field, without presentational ones. */
 export type NetStructure = StructureOf<SDCPN> & {
-  subnets?: StructureOf<Subnet>[];
+  components?: StructureOf<Component>[];
 };
 
 /**
- * Drop presentational fields from the net, its subnets and the items of their
- * collections; the outline also drops code and expressions. Fields are matched
- * by their place in the net, so user-named keys such as an ad-hoc scenario's
- * shared columns are never mistaken for them, and fields not named here pass
- * through, so new core fields appear without changes here.
+ * Drop presentational fields from the net, its components and the items of
+ * their collections; the outline also drops code and expressions. Fields are
+ * matched by their place in the net, so user-named keys such as an ad-hoc
+ * scenario's shared columns are never mistaken for them, and fields not named
+ * here pass through, so new core fields appear without changes here.
  */
 export const projectNetDefinition = (
   value: unknown,
   level: NetReaderLevel,
 ): unknown =>
-  projectObject<SDCPN | Subnet>(value, {
+  projectObject<SDCPN | Component>(value, {
     ...presentationalRules,
     ...Object.fromEntries(
       itemCollections.map((collection) => {
@@ -231,9 +234,38 @@ export const projectNetDefinition = (
         return [collection, eachItem((item) => projectObject(item, itemRules))];
       }),
     ),
-    subnets: eachItem((subnet) => projectNetDefinition(subnet, level)),
+    components: eachItem((component) => projectNetDefinition(component, level)),
   });
 
 /** The net's structure, as `readNetStructure` and a change's read-back show it. */
 export const netStructureOf = (definition: SDCPN): NetStructure =>
   projectNetDefinition(definition, "structure") as NetStructure;
+
+/** The root net or one of its components, at the `structure` level. */
+type NetOrComponent =
+  | NetStructure
+  | NonNullable<NetStructure["components"]>[number];
+
+/**
+ * What a fusion goes by, since it has no name of its own: the place of its net it holds, else its first port as
+ * `Instance.Port`, else its ID.
+ */
+export const fusionName = (
+  definition: NetStructure,
+  net: NetOrComponent,
+  fusion: NonNullable<NetOrComponent["fusions"]>[number],
+): string => {
+  const hub =
+    fusion.members.find((member) => member.kind === "place") ??
+    fusion.members[0];
+  if (hub?.kind === "place") {
+    return net.places.find(({ id }) => id === hub.placeId)?.name ?? fusion.id;
+  }
+  const instance = (net.componentInstances ?? []).find(
+    ({ id }) => id === hub?.componentInstanceId,
+  );
+  const port = (definition.components ?? [])
+    .find(({ id }) => id === instance?.component.id)
+    ?.places.find(({ id }) => id === hub?.portPlaceId);
+  return instance && port ? `${instance.name}.${port.name}` : fusion.id;
+};

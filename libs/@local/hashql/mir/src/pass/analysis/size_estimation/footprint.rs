@@ -10,7 +10,7 @@
 
 use core::{alloc::Allocator, fmt};
 
-use hashql_core::heap::TryCloneIn;
+use hashql_core::heap::CloneIn;
 
 use super::{
     InformationUnit,
@@ -59,17 +59,17 @@ impl<A: Allocator, B: Allocator> PartialEq<BodyFootprint<B>> for BodyFootprint<A
 
 impl<A: Allocator> Eq for BodyFootprint<A> {}
 
-impl<A: Allocator, B: Allocator> TryCloneIn<B> for BodyFootprint<A> {
+impl<A: Allocator, B: Allocator> CloneIn<B> for BodyFootprint<A> {
     type Cloned = BodyFootprint<B>;
 
-    fn try_clone_in(&self, allocator: B) -> Result<Self::Cloned, core::alloc::AllocError> {
+    fn try_clone_in(&self, alloc: B) -> Result<Self::Cloned, core::alloc::AllocError> {
         let Self {
             args: params,
             locals,
             returns,
         } = self;
 
-        let locals = locals.try_clone_in(allocator)?;
+        let locals = locals.try_clone_in(alloc)?;
 
         Ok(BodyFootprint {
             args: *params,
@@ -80,8 +80,8 @@ impl<A: Allocator, B: Allocator> TryCloneIn<B> for BodyFootprint<A> {
 
     fn try_clone_into(
         &self,
-        into: &mut Self::Cloned,
-        allocator: B,
+        target: &mut Self::Cloned,
+        alloc: B,
     ) -> Result<(), core::alloc::AllocError> {
         let Self {
             args: params,
@@ -89,9 +89,9 @@ impl<A: Allocator, B: Allocator> TryCloneIn<B> for BodyFootprint<A> {
             returns,
         } = self;
 
-        into.args = *params;
-        locals.try_clone_into(&mut into.locals, allocator)?;
-        into.returns.clone_from(returns);
+        target.args = *params;
+        locals.try_clone_into(&mut target.locals, alloc)?;
+        target.returns.clone_from(returns);
 
         Ok(())
     }
@@ -458,12 +458,12 @@ mod tests {
         let Estimate::Affine(units_eq) = &footprint.units else {
             panic!("expected Affine variant for units");
         };
-        assert_eq!(units_eq.coefficients.as_slice(), &[0, 0, 1, 0, 0]);
+        assert_eq!(units_eq.coefficients.as_ref(), &[0, 0, 1, 0, 0]);
 
         let Estimate::Affine(card_eq) = &footprint.cardinality else {
             panic!("expected Affine variant for cardinality");
         };
-        assert_eq!(card_eq.coefficients.as_slice(), &[0, 0, 1, 0, 0]);
+        assert_eq!(card_eq.coefficients.as_ref(), &[0, 0, 1, 0, 0]);
     }
 
     #[test]
@@ -572,7 +572,7 @@ mod tests {
         let Estimate::Affine(eq) = &result else {
             panic!("expected Affine, got {result:?}");
         };
-        assert_eq!(eq.coefficients.as_slice(), &[5, 0]);
+        assert_eq!(eq.coefficients.as_ref(), &[5, 0]);
         assert_eq!(
             eq.constant,
             InformationRange::new(
@@ -613,7 +613,7 @@ mod tests {
         let Estimate::Affine(eq) = &result else {
             panic!("expected Affine, got {result:?}");
         };
-        assert_eq!(eq.coefficients.as_slice(), &[1, 0]);
+        assert_eq!(eq.coefficients.as_ref(), &[1, 0]);
         assert_eq!(eq.constant, InformationRange::empty());
     }
 
@@ -641,7 +641,7 @@ mod tests {
         let Estimate::Affine(eq) = &result else {
             panic!("expected Affine, got {result:?}");
         };
-        assert_eq!(eq.coefficients.as_slice(), &[6]);
+        assert_eq!(eq.coefficients.as_ref(), &[6]);
         assert_eq!(eq.constant, InformationRange::empty());
     }
 }

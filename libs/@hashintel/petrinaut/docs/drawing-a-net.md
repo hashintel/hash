@@ -13,6 +13,8 @@ The editor is organized around a central canvas where you build your net:
 - **Bottom panel** -- tabs for Diagnostics (code errors), Simulation Settings, and Timeline (during simulation).
 - **Bottom toolbar** -- editing mode buttons, simulation controls, the AI assistant toggle, and a show/hide button for the bottom panel.
 
+Drag the inner edge of the left sidebar, the properties panel, the bottom panel or the docked AI assistant to resize it. Where two of these edges meet, drag the corner to resize both panels at once.
+
 The bottom toolbar sits centered on the canvas and steps aside rather than
 slide under anything: open a panel wide enough to reach it and it shifts to the
 free side, keeping clear of the left sidebar, the properties panel and the
@@ -28,7 +30,7 @@ The toolbar blurs the canvas behind it. Chromium browsers also show a refractive
 
 ## Properties panel
 
-Select an entity to inspect its properties. Subtle lines separate section headers from their content. Places use the same Name and Description fields as transitions and types.
+Select an entity to inspect its properties. Subtle lines separate section headers from their content. Every kind of object has the same **Name**, **Title** and **Description** fields at the top of its panel; see [Names and titles](#names-and-titles).
 
 Place settings include an **Options** section for **Component port**, **Token capacity**, and **Default starting place**. Click a checkbox or its label to toggle the setting. Enabling Token capacity expands a compact **Maximum tokens** row beneath it. Point at the info icons for an explanation of each option.
 
@@ -44,6 +46,20 @@ The lighter parent name in the header returns to the property's sections and hig
 
 Differential equations already occupy the full properties panel. Their code editor uses the same edge-to-edge layout and stays visible, read-only, during simulation.
 
+Select a metric in the **Metrics** group to edit its **Name**, **Title**, **Description** and **Expression** in the same panel. Its name follows the rules under [Names and titles](#names-and-titles). Add one with the **+** of the group. Delete a metric from its **⋯** menu in the tree, or select it and press Delete.
+
+A metric is written as an expression. An expression comes to one number. A parameter's name stands for its value and another metric's name for that metric's value. A place's name stands for the list of its tokens, and where a number is needed it is how many tokens the place holds: `Infected + Recovered`, `RATIO(Infected, Population)`. `Infected.count` says the same and is never needed. No single token is reached by its position: a list is filtered or aggregated.
+
+An expression is written like a spreadsheet formula. A function on a list takes the list first, then what to compute for each token, where `.wait` is the `wait` attribute of the token at hand: `FILTER(Queue, .wait > 10)` keeps the tokens the condition holds for and is a list again, so `FILTER(Queue, .urgent) / Queue` is the share of urgent tokens. `SUM(Queue, .wait)`, `AVERAGE`, `MIN` and `MAX` make one number of a list; for an empty list `SUM` gives 0, and the others 0 or the value you add as a last argument. `SUM`, `AVERAGE`, `MIN` and `MAX` also take plain numbers, and that is how they read a list whose next argument reads no token: `MAX(Queue, .wait)` is the longest wait in the queue, and `MAX(Queue, Served)` is the larger of two counts. `RATIO(part, whole)` divides and gives 0 where the whole is 0, or the value you add as a third argument. Arithmetic is `+ - * / ^` with parentheses, and the other functions are `ABS`, `SQRT`, `EXP`, `LN`, `LOG10`, `ROUND`, `FLOOR`, `CEILING` and `IF(condition, then, otherwise)`. A condition compares two numbers with `< <= > >= = <>` and joins with `AND`, `OR` and `NOT`. An attribute whose type is String is a text. A text is written between single quotes and compared with `=` or `<>`, as in `FILTER(Orders, .kind = 'contract')`, and nothing else is done with it; a quote inside a text is written twice, `'driver''s seat'`. Double quotes are for a name that is more than one word, such as `"Served today"`. A parameter whose type is boolean is a condition by itself, as in `IF(night_shift, 2, 4)`, and is no number. Function names can be typed in any case. An expression holds 250 names, numbers and symbols at most, and nests 32 levels deep at most: a longer or a deeper one is not checked.
+
+A name the model has is drawn as a chip, with a blue dot for a place, a purple diamond for a parameter and a green dash for a metric, and `.count` written after a place joins its chip as the second half of one pill. An attribute of a token is a chip that starts with its dot. A function is drawn as a lightly coloured frame around its arguments, in the colour of its kind, a list completes names, attributes and functions as you type, a one-line hint above the text shows the arguments of the function you are in, with what the function does until you type, and the row under the field shows the value on the initial marking, with each parameter at the value set for the run, or the first error, with a button to apply a suggestion where the text can be edited. The row shows no value for a text that asks for more work than the editor gives one, such as sums written many deep inside one another over long lists. A run still computes it. Leaving the field tidies a text that checks. Where the [AI assistant](ai-assistant.md) of the host can write expressions, a sparkles button at the end of the field turns it into a request: type what the metric should give, or what to change, and press **Enter**. The assistant writes the expression and it replaces the text; **Cmd/Ctrl+Z** brings the old one back. The request goes to the assistant with the expression, the names of the net's places, parameters and metrics, and the field's check, so an assistant can check what it writes before it answers and write again where the check fails, and the row says which attempt failed and why. An expression that still has an error is marked in the field as one you typed would be. An expression that comes back after the text changed is not applied: the row says so, and **Enter** asks again. **Enter** with nothing typed asks for a fix of an expression that has an error, and **Esc** goes back to the text. A metric cannot read itself, straight or through other metrics.
+
+A model saved before metrics were expressions can hold a metric written in **TypeScript**. It runs as before, and other metrics and constraints read it by its name, but its name, title, description and code are shown and cannot be edited. Delete it and write a metric as an expression to change it.
+
+Select a constraint in the **Constraints** group to edit its **Name**, **Title**, **Description** and **Condition**. Its name follows the rules under [Names and titles](#names-and-titles). A constraint is a condition the model is meant to keep, written in the same language and the same field as a metric: `Queue <= 10` holds at one instant, and a constraint can compare metrics, as in `ServiceLevel >= 0.9`. `ALWAYS(condition)` and `EVENTUALLY(condition)` read the rest of a run. A time window in square brackets after the name, as in `EVENTUALLY[0, 10](Sold >= 5)`, makes them read between two times counted from the instant judged. The row under the field says whether a condition on one instant holds on the initial marking. A constraint is checked as you type and kept in the model file. A Quick simulation judges it while it runs: a mark on its row in the tree and the row under the field say whether it holds on the run. See [Constraints on a run](simulation.md#constraints-on-a-run). Add one with the **+** of the group, and delete it from its **⋯** menu or with Delete.
+
+A metric or a constraint that does not check is listed in the **Diagnostics** tab under its name, with the others of the net, and so is a metric with no expression. None of them stops a simulation.
+
 ## Top bar
 
 Spans the full editor width and has three sections.
@@ -51,7 +67,7 @@ Spans the full editor width and has three sections.
 **Left**
 
 - **Sidebar toggle** -- collapses or expands the left sidebar.
-- **Menu** (hamburger icon) -- file operations: **Export** (YAML or JSON, each with or without visual info, or TikZ), **Layout** (apply auto-layout), and **Docs**. **Layout** is not offered on a read-only net, because it moves nodes. A standalone embed of Petrinaut may additionally show **New**, **Open**, **Import**, and **Load example**.
+- **Menu** (hamburger icon) -- file operations: **Export** (YAML or JSON, each with or without visual info, or with imports inlined when the net imports a library, or TikZ), **Layout** (apply auto-layout), and **Docs**. **Layout** is not offered on a read-only net, because it moves nodes. A standalone embed of Petrinaut may additionally show **New**, **Open**, **Import**, and **Load example**.
 - The host application, or its plugins, may add buttons or items before the title.
 - **Net title** -- inline title for the current net. The host application decides whether the title is editable or read-only, and may hide it entirely.
 
@@ -118,9 +134,30 @@ Use the bottom toolbar to add nodes:
 - **Add Place** (shortcut: **N**) -- click the canvas to drop a place, or click and drag the button onto the canvas.
 - **Add Transition** (shortcut: **T**) -- click the canvas to drop a transition, or drag the button onto the canvas.
 
-New nodes are named automatically (Place1, Place2, Transition1, etc.). Rename them by selecting the node and editing the name in the properties panel. Places, transitions, component instances, and types can also carry an optional **Description**, edited in the same panel below the name.
+New nodes are named automatically (Place1, Place2, Transition1, etc.). Rename them by selecting the node and editing the name in the properties panel. Places, transitions, component instances, and types can also carry an optional **Description**, edited in the same panel below the name and the title.
 
 <img width="160" height="58" alt="add-place-transition-toolbar" src="https://github.com/user-attachments/assets/9bb72c0b-6faa-4d17-a74d-ae6962087dab" />
+
+## Names and titles
+
+Every object of a net has a **name**: a place, a transition, a token type, a differential equation, a parameter, a component, a component instance, a metric, a constraint and a scenario. Code, expressions and exported files refer to an object by its name, so each kind writes its name in one form:
+
+| Kind                                                                                                              | Form                                                                        | Example                 |
+| ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ----------------------- |
+| Place, transition, token type, differential equation, component, component instance, metric, constraint, scenario | PascalCase: a capital letter, then letters and digits                       | `WaitingLine`, `Stage1` |
+| Parameter, token attribute, scenario parameter                                                                    | lower_snake_case: a lower-case letter, then lower-case letters, digits, `_` | `arrival_rate`          |
+
+A name is 32 characters at most, and it cannot be a word code reads as something else, such as `constructor`. A name is unique in its net, whatever the kind: a place cannot share its name with a transition or a parameter of the same net, and in the root net neither can a metric, a constraint or a scenario. The attributes of a token type are unique within that type, the parameters of a scenario within that scenario, and the components within the document.
+
+A **Name** field refuses a text that breaks the rule and says why, and the object keeps the name it had. The **Dimensions** table of a token type turns what you type into a name instead, so `Position X` becomes `position_x`.
+
+Code follows a rename: when a place, a parameter, a token attribute, a component instance, a scenario parameter or a metric takes a new name, the code that reads it by the former name is rewritten in the same edit, and one undo restores both. So is the expression of a metric or a constraint that reads it. Code that reaches a name another way, such as through a variable that holds `input`, stays as written, and **Diagnostics** reports it. Renaming a token attribute leaves what code reads off a place itself alone: with an attribute called `count`, `input.Queue[0].count` follows the rename and `input.Queue.count`, the number of tokens in the place, does not. Neither does `queue.count` after `const queue = input.Queue`.
+
+While you type a name the object can take, a note under the **Name** field of a place, a parameter, a component instance or a metric says what the rename will do to code: **Also updates 3 pieces of code.**, or **Updates no code.** The count includes the expressions of the [ad-hoc scenario](ad-hoc-scenarios.md) entered in **Simulation Settings**, which follow the rename as well. Where code reads the name in a way a rename cannot follow, the note counts that code too. The note counts the code the rename finds: code that reaches the name through a variable, as `const tokens = input; return tokens.Queue.length;` does, is in neither count, so check **Diagnostics** after the rename. The note goes when you leave the field.
+
+What you set up for a run follows a rename as well. A value typed for a parameter in Simulate mode, or for a parameter of the selected scenario, stays with its parameter under the new name, and an ad-hoc scenario reads the renamed parameter, place or token attribute by its new name.
+
+A **title** is optional free text for readers, such as `Waiting line, ward B`. The canvas, the left sidebar, the search, the **Nets** and **Components** panels, and the lists and charts of Simulate mode show an object's title where it has one. On the canvas that covers a node's label, the ports of a component instance and the component named on its card. Code and the references of an exported file always use the name, which the **Name** field of the selected object shows. Type in the **Title** field below the name to give an object a title, and empty the field to remove it. A component's title is in the options on its row in the **Nets** panel. Token attributes and scenario parameters have no title.
 
 ## Connecting with arcs
 
@@ -139,16 +176,18 @@ Petri nets are bipartite: you cannot connect a place to another place or a trans
 
 ## Component ports
 
-Subnets can expose selected places as ports. If you don't see subnet or component controls, enable **User settings → Labs → Net Components** first.
+Components can expose selected places as ports. If you don't see the component controls, enable **User settings → Labs → Net Components** first.
 
-Open the subnet, select a boundary place, and enable **Component port** in the place properties panel.
+Open the component, select a boundary place, and enable **Component port** in the place properties panel.
 
-When you instantiate that subnet as a component, each port appears as a handle on the component instance:
+When you place an instance of that component, each port appears as a handle on the component instance:
 
 - Drag a transition's outgoing handle onto a component port to create an output arc into that port.
 - Drag from a component port onto a transition to create an input arc from that port.
 
 A port arc meets the component at its port rather than at its outline. Port arcs behave like ordinary transition arcs: they have weights, input arcs can be Standard, Read, or Inhibitor, and simulation treats the port as the corresponding place inside that component instance.
+
+Ports can also be **fused** with a place of the net, or with each other, so the fused places are one place: see [Composition](composition.md#fusing-places).
 
 ## Arc weight
 
@@ -194,7 +233,7 @@ With a selection, you can:
 - **Move** -- drag selected nodes to reposition them.
 - **Delete** -- press **Backspace** or **Delete**.
 - **Copy** -- **Cmd+C** (Mac) / **Ctrl+C** (Windows/Linux).
-- **Paste** -- **Cmd+V** / **Ctrl+V**.
+- **Paste** -- **Cmd+V** / **Ctrl+V**. A pasted object whose name the net already has takes the name with a number, as `Queue2`. The code pasted with it follows, so a copied transition reads the copy of its place. A notice names what the paste renamed, such as **Pasted `Queue` as `Queue2`**.
 
 Whether a node must be fully inside or only partially inside the selection box is configurable in [visual settings](visual-settings.md).
 
@@ -214,7 +253,7 @@ The arcs joining them are cased in the same colours, keeping their own colour in
 
 Each highlighted node and arc also carries a white band between its own edge and the colour, lifting it off the canvas. A place keeps its own outline visible throughout the fade, including places without a token type. The [minimap](visual-settings.md) rings and fades its shapes to match, so you can see where the neighbourhood sits in a net larger than the screen.
 
-Nodes and arcs further away fade back smoothly, keeping their shape and position so the net still reads as a whole. The highlight follows the pointer once it comes to rest, not on the way past, and fades in and out rather than switching -- moving across a crowded net does not make it flicker. Dragging a node starts its highlight immediately and keeps it highlighted until you drop it, even while the pointer is moving. These fades respect the **Animations** setting and your system's reduced-motion preference.
+Nodes further away dim and arcs further away fade back, keeping their shape and position so the net still reads as a whole. The highlight follows the pointer once it comes to rest, not on the way past, so moving across a crowded net does not make it flicker. The rings and the arcs fade in and out. The nodes outside the highlight dim and return in one step, and so do read and inhibitor arcs. Dragging a node starts its highlight immediately and keeps it highlighted until you drop it, even while the pointer is moving. Panning highlights nothing that passes under the pointer: what is under it when you let go is highlighted once the pointer rests. The same holds while the view slides to bring a selection into sight: what is under the pointer when the view stops is highlighted. These fades respect the **Animations** setting and your system's reduced-motion preference.
 
 A selected node stays ringed while you point at something else. If you would rather the pointer left the net alone, turn off **Highlight on hover** in [visual settings](visual-settings.md); selecting a node still highlights it.
 
@@ -228,8 +267,12 @@ The left sidebar holds **Entities**, one tree of everything in the net, in these
 | **Token Types**            | Token types (colours). Click **+** to create a new type.             |
 | **Differential Equations** | ODE definitions for continuous dynamics. Click **+** to create.      |
 | **Parameters**             | Global parameters available in all user code. Click **+** to create. |
+| **Metrics**                | The model's metrics, saved with the net. Click **+** to create.      |
+| **Constraints**            | The conditions the model is meant to keep. Click **+** to create.    |
 
-A group appears only when the net's [extensions](petri-net-extensions.md) allow it: Token Types needs colours, Differential Equations needs colours and dynamics, Parameters needs parameters. A net with subnets gets a **Subnets** panel below the tree, once **Net Components** is switched on in [visual settings](visual-settings.md); that setting is off by default.
+A group appears only when the net's [extensions](petri-net-extensions.md) allow it: Token Types needs colours, Differential Equations needs colours and dynamics, Parameters needs parameters. Metrics and constraints are always listed for the root net; they belong to the whole model, so the two groups are not shown while you edit a component. A metric or a constraint that is selected stays selected when you open a component or go back to the root net, and its panel stays open. A net with components gets a **Components** panel below the tree, once **Net Components** is switched on in [visual settings](visual-settings.md); that setting is off by default.
+
+A row shows the object's name. An object with a [title](#names-and-titles) shows the title, with its name below it.
 
 Toggle the sidebar with the button in the top-left corner.
 
@@ -237,7 +280,7 @@ The tree is a single Tab stop. Arrow keys move through the rows and select as th
 
 ## Search
 
-Press **Cmd+F** / **Ctrl+F** to open a search bar. Type to filter entities by name. Press **Escape** to close.
+Press **Cmd+F** / **Ctrl+F** to open a search bar. Type to filter entities by name or by title. A result with a title shows it above the name. Press **Escape** to close.
 
 ArrowDown moves from the search input into the results; arrows then walk the results and select as they move, and ArrowUp from the first result returns to the input.
 
@@ -246,7 +289,7 @@ ArrowDown moves from the search input into the results; arrows then walk the res
 On hosts with app navigation enabled, Browser **Back** and **Forward** move
 through the app locations you visited. This includes switching global
 modes or Simulate sections, opening an existing scenario, metric or
-experiment, opening or closing their creation drawers, changing subnet,
+experiment, opening or closing their creation drawers, switching nets,
 committing a selection, and opening or closing Viewport Settings. Creation
 drawers opened from Simulation Settings or the timeline are included too. A
 drag-selection gesture creates one location after you finish drawing the
@@ -293,12 +336,34 @@ When enabled, node positions snap to a grid when placing or dragging. Toggle thi
 
 From the top-bar menu (hamburger icon), under **Export**:
 
-- **YAML** -- the full SDCPN: places, transitions, arcs, types, dynamics, parameters, scenarios, metrics, **and** canvas positions / display colours. This is the default format, and the one other Petrinaut instances re-import faithfully. It is easier to read and hand-edit than JSON: multi-line code fields (transition kernels, metrics) appear as indented blocks rather than escaped one-line strings.
+- **YAML** -- the full SDCPN: places, transitions, arcs, types, dynamics, parameters, scenarios, metrics, **and** canvas positions / display colours. This is the default format, and the one other Petrinaut instances re-import faithfully. It is easier to read and hand-edit than JSON: multi-line code fields (transition kernels, dynamics) appear as indented blocks rather than escaped one-line strings.
 - **YAML without visual info** -- the same payload minus node positions and type display colours. Useful when only the logical structure matters (sharing for review, embedding in another tool, comparing two nets without layout noise). On import, the receiving editor applies auto-layout to fill in positions.
 - **JSON** / **JSON without visual info** -- the same two payloads encoded as JSON, for tools that expect it.
+- **YAML with imports inlined** / **JSON with imports inlined** -- offered when the net imports a library. Each component the net takes from a library is written into the file as a component of its own, so the file reads without the libraries. See [Composition](composition.md).
 - **TikZ** -- a `.tex` file with a structural diagram. This is a simplified view: only the place / transition / arc structure is included. Token types, dynamics, read/inhibitor arcs, scenarios, and metrics are **not** encoded. Intended for papers and presentations.
 
-**Import**: loads a net from a `.yaml`, `.yml`, or `.json` file -- the format is detected from the content, so files exported by any Petrinaut version load the same way. If node positions are missing, an automatic layout is applied on load.
+An exported file names its objects. No object carries an id, and an arc or any other link holds the name of what it points to:
+
+```yaml
+places:
+  - name: Queue
+    type: Ticket
+  - name: Served
+transitions:
+  - name: Serve
+    inputArcs:
+      - place: Queue
+    outputArcs:
+      - place: Served
+```
+
+To add a place by hand, give it a name, and write that name where an arc uses it. A link uses these keys: `place` on an arc, `type` on a place or a differential equation, `equation` in a place's `dynamics`, `component` and `implementation` on a component instance, `instance` and `port` on an arc or a fusion that reaches into a component, and `parameter` in a scenario. What a scenario sets for a place or a parameter is keyed by its name.
+
+A net in which a name breaks its rule, or two objects share a name, is exported with ids instead: there a name would not say which object is meant. What comes from a library keeps the id the library gives it.
+
+**Import**: loads a net from a `.yaml`, `.yml`, or `.json` file -- the format is detected from the content, so files exported by any Petrinaut version load the same way. A file may name its objects, give them ids, or mix the two. A link that names nothing in the file stops the import, and the message says which one. If node positions are missing, an automatic layout is applied on load.
+
+A net written before names had a rule is brought to it when it is opened or imported. A name written as free text takes the case of its kind, so `Waiting line` becomes `WaitingLine` and a parameter `arrivalRate` becomes `arrival_rate`. A name another object of the same net already has takes a number, as `Served2`. The name the object came with becomes its title, and the code that read the former name is rewritten. Where two places shared a name, the code of a transition follows the place its arcs reach; code that could mean either place stays as written. Arcs and every other link between objects stay as they were. After an import, a notice counts the names that were changed. Where code that reads a former name could not be rewritten, a warning names the objects that hold it, with the component of an object inside one. It stays until you dismiss it or open another net. The warning points to **Diagnostics** where the tab lists the errors. It does not for code inside a component, which **Diagnostics** does not check. Code that reads a name two objects shared may still run, reading the object that kept the name, so the warning asks you to check which of the two it means.
 
 ## Auto-layout
 

@@ -7,6 +7,7 @@ import {
   type ReadableStore,
 } from "@hashintel/petrinaut-core";
 
+import { MarkdownErrorTrackerContext } from "../ai-assistant-panel/ai-assistant-contents/shared/load-once";
 import { AiAssistantEditorApiContext } from "../ai-assistant-panel/editor-api";
 
 import type { AiAssistantEditorApi } from "../ai-assistant-panel/editor-api";
@@ -46,7 +47,7 @@ const restingNavigation: PetrinautNavigationState = {
   simulateView: "experiments",
   simulateResource: null,
   scenarioId: undefined,
-  subnetId: null,
+  componentId: null,
   selection: [],
   expandedSubView: null,
   overlay: null,
@@ -114,7 +115,9 @@ export const createTestEditorApi = (
     notifications: { add: notify },
     document: {
       id: instance.handle.id,
+      handle: instance.handle,
       net: instance.definition,
+      imports: instance.imports,
       title: titleStore,
       extensions: instance.extensions,
       diagnostics: createReadableStore<DiagnosticsSnapshot>({
@@ -170,6 +173,9 @@ export const TestEditorApi = ({
   children: ReactNode;
 }) => (
   <AiAssistantEditorApiContext value={api}>
-    {children}
+    {/* As the panel does: Markdown reports to the host's tracker. */}
+    <MarkdownErrorTrackerContext value={api.errors}>
+      {children}
+    </MarkdownErrorTrackerContext>
   </AiAssistantEditorApiContext>
 );

@@ -114,7 +114,7 @@ describe("findDangerousSdcpnKeys", () => {
           name: "Colour 1",
           iconSlug: "circle",
           displayColor: "#808080",
-          elements: [{ elementId: "e1", name: "valueOf", type: "real" }],
+          elements: [{ id: "e1", name: "valueOf", type: "real" }],
         },
       ],
       differentialEquations: [
@@ -129,19 +129,27 @@ describe("findDangerousSdcpnKeys", () => {
       parameters: [
         {
           id: "prototype",
-          name: "Parameter 1",
-          variableName: "constructor",
+          name: "constructor",
+          title: "Parameter 1",
           type: "real",
           defaultValue: "1",
         },
       ],
       metrics: [{ id: "__defineGetter__", name: "Metric 1", code: "" }],
+      constraints: [
+        { id: "propertyIsEnumerable", name: "Constraint 1", expression: "" },
+      ],
       scenarios: [
         {
           id: "isPrototypeOf",
           name: "Scenario 1",
           scenarioParameters: [
-            { identifier: "constructor", type: "real", default: 1 },
+            {
+              id: "scenario-parameter-constructor",
+              name: "constructor",
+              type: "real",
+              default: 1,
+            },
           ],
           parameterOverrides: {},
           initialState: { type: "per_place", content: {} },
@@ -169,7 +177,7 @@ describe("findDangerousSdcpnKeys", () => {
       key: "prototype",
     });
     expect(found).toContainEqual({
-      location: "parameter variable name",
+      location: "parameter name",
       key: "constructor",
     });
     expect(found).toContainEqual({
@@ -177,21 +185,25 @@ describe("findDangerousSdcpnKeys", () => {
       key: "__defineGetter__",
     });
     expect(found).toContainEqual({
+      location: "constraint id",
+      key: "propertyIsEnumerable",
+    });
+    expect(found).toContainEqual({
       location: "scenario id",
       key: "isPrototypeOf",
     });
     expect(found).toContainEqual({
-      location: "scenario parameter identifier",
+      location: "scenario parameter name",
       key: "constructor",
     });
   });
 
-  it("walks subnets", () => {
+  it("walks components", () => {
     const sdcpn = emptySdcpn();
-    sdcpn.subnets = [
+    sdcpn.components = [
       {
         id: "s1",
-        name: "Subnet 1",
+        name: "Component 1",
         places: [
           {
             id: "constructor",
@@ -210,7 +222,7 @@ describe("findDangerousSdcpnKeys", () => {
     ];
 
     expect(findDangerousSdcpnKeys(sdcpn)).toEqual([
-      { location: 'subnet "s1" place id', key: "constructor" },
+      { location: 'component "s1" place id', key: "constructor" },
     ]);
   });
 

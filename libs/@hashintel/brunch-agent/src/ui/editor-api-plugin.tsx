@@ -32,7 +32,7 @@ export type BrunchEditorApi = AccessApi<typeof brunchAccess>;
 
 /**
  * Brunch's assistant, between the host that assembles it outside the editor
- * and the plugin that renders it inside. The host provides it above
+ * and the plugin that renders it inside. `BrunchProvider` provides it above
  * `<Petrinaut>`. The plugin's content calls `show` while the editor shows
  * Brunch's assistant on a document, and the host assembles `assistant` for
  * that document only.
@@ -118,10 +118,6 @@ const useBrunchPlugin: PluginHook<typeof BrunchPlugin> = (api) => {
               api={api}
               initialMessage={promptText}
               onInitialMessageConsumed={() => setPromptText(null)}
-              // Text from the prompt selects text, as the built-in chat's did,
-              // so it never reaches a Voice mode left from an earlier session.
-              initialInteractionMode={promptText === null ? null : "text"}
-              onInitialInteractionModeConsumed={() => setPromptText(null)}
             />
           )}
         </BrunchAssistantContent>

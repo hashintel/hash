@@ -3,7 +3,12 @@ import { expect, test } from "vitest";
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 import { petrinautAiTools } from "@hashintel/petrinaut-core/ai";
 
-import { hashPetrinautTools, hashProcessEditorId } from "./petrinaut-tools";
+import {
+  hashNoNetViewRefusal,
+  hashPetrinautTools,
+  hashProcessEditorId,
+  unknownEditorRefusal,
+} from "./petrinaut-tools";
 
 /** Catalogue operations the HASH agent drops for its per-kind tools. */
 const dropped = ["deleteItemsByIds", "commitNodePositions"];
@@ -48,6 +53,39 @@ test("a merged update makes the canonical calls its input names, its failable st
   ).toEqual([]);
 });
 
+test("an update carries the value that clears an instance's choice, or an interface flag, to its canonical call", () => {
+  expect(
+    hashPetrinautTools.petrinaut_update_component_instance.parseCall({
+      editor_id: hashProcessEditorId,
+      instanceId: "worker",
+      update: { implementation: null },
+    }).calls,
+  ).toEqual([
+    {
+      toolName: "updateComponentInstance",
+      input: {
+        instanceId: toPetrinautId("worker"),
+        update: { implementation: null },
+      },
+    },
+  ]);
+  expect(
+    hashPetrinautTools.petrinaut_update_component.parseCall({
+      editor_id: hashProcessEditorId,
+      componentId: "stage",
+      update: { interface: false },
+    }).calls,
+  ).toEqual([
+    {
+      toolName: "updateComponent",
+      input: {
+        componentId: toPetrinautId("stage"),
+        update: { interface: false },
+      },
+    },
+  ]);
+});
+
 test.each([
   { weight: 2 },
   { type: "inhibitor" },
@@ -71,7 +109,7 @@ test.each([
   "petrinaut_update_arc rejects ambiguous or missing endpoints before execution: %j",
   (change) => {
     expect(
-      hashPetrinautTools.petrinaut_update_arc.zInput.safeParse({
+      hashPetrinautTools.petrinaut_update_arc.inputSchema.safeParse({
         editor_id: hashProcessEditorId,
         transitionId: "serve",
         arcDirection: "input",
@@ -91,7 +129,7 @@ test.each([
       portPlaceId: "inbox",
     },
     weight: 2,
-    targetSubnetId: "pipeline",
+    targetComponentId: "pipeline",
   },
   {
     placeId: "queue",
@@ -113,7 +151,8 @@ test.each([
       ...change,
     };
     expect(
-      hashPetrinautTools.petrinaut_update_arc.zInput.safeParse(input).success,
+      hashPetrinautTools.petrinaut_update_arc.inputSchema.safeParse(input)
+        .success,
     ).toBe(true);
     expect(
       hashPetrinautTools.petrinaut_update_arc.parseCall(input).calls.length,
@@ -128,7 +167,8 @@ test("petrinaut_update_arc preserves calls requesting no change", () => {
     arcDirection: "input",
   };
   expect(
-    hashPetrinautTools.petrinaut_update_arc.zInput.safeParse(input).success,
+    hashPetrinautTools.petrinaut_update_arc.inputSchema.safeParse(input)
+      .success,
   ).toBe(true);
   expect(
     hashPetrinautTools.petrinaut_update_arc.parseCall(input).calls,
@@ -137,7 +177,7 @@ test("petrinaut_update_arc preserves calls requesting no change", () => {
 
 test("petrinaut_update_arc rejects an input-arc type on an output arc", () => {
   expect(
-    hashPetrinautTools.petrinaut_update_arc.zInput.safeParse({
+    hashPetrinautTools.petrinaut_update_arc.inputSchema.safeParse({
       editor_id: hashProcessEditorId,
       transitionId: "serve",
       arcDirection: "output",
@@ -175,7 +215,7 @@ test("petrinaut_create_scenario refuses an ad-hoc initial state and takes a per-
   const scenario = {
     editor_id: hashProcessEditorId,
     id: "rush-hour",
-    name: "Rush hour",
+    name: "RushHour",
     scenarioParameters: [],
   };
   expect(() =>
@@ -210,13 +250,18 @@ test("petrinaut_update_scenario refuses setting an ad-hoc initial state, but edi
   // A rename or a change of parameters leaves the initial state as it is.
   expect(
     update({
-      name: "Port strike",
+      name: "PortStrike",
       scenarioParameters: [
-        { type: "integer", identifier: "strike_days", default: 5 },
+        {
+          id: "scenario-parameter-strike_days",
+          type: "integer",
+          name: "strike_days",
+          default: 5,
+        },
       ],
     }),
   ).toMatchObject([
-    { toolName: "updateScenario", input: { update: { name: "Port strike" } } },
+    { toolName: "updateScenario", input: { update: { name: "PortStrike" } } },
   ]);
   expect(update({ initialState: perPlaceInitialState })).toMatchObject([
     {
@@ -241,4 +286,13 @@ test("petrinaut_create_experiment enforces cross-field experiment rules on its i
       execution: { mode: "simulate" },
     }),
   ).toThrow(/Metric IDs must be unique/u);
+});
+
+test("the refusals of a call that is not started are pinned", () => {
+  expect(unknownEditorRefusal("other-editor")).toMatchInlineSnapshot(
+    `"Not started: editor_id "other-editor" names no open editor; the open editor is "process-editor"."`,
+  );
+  expect(hashNoNetViewRefusal).toMatchInlineSnapshot(
+    `"Not started: no current view of the net is in your context, either because none was read or because it was compacted away. Read the net (petrinaut_get_net), then make the change."`,
+  );
 });

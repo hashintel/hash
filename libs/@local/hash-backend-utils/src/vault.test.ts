@@ -1,9 +1,19 @@
+import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
-import { Logger } from "./logger.js";
-import { VaultClient } from "./vault.js";
+import { Logger, safeStringify } from "./logger.js";
+import { createVaultClient, VaultClient } from "./vault.js";
 
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
 import type { AddressInfo } from "node:net";
@@ -15,6 +25,8 @@ const otherAccountId =
 const legitimatePaths = [
   `users/${ownAccountId}/google/account/108234567890123456789`,
   `users/${ownAccountId}/linear/workspace/9cfb4a3e-2f8d-4c5b-a1e6-7d0b3c2e1f4a`,
+  `users/${ownAccountId}/clay/api-key`,
+  `users/${ownAccountId}/customerio/private-key`,
 ] as const;
 
 const invalidPaths = [
@@ -42,10 +54,12 @@ describe("VaultClient", () => {
   let server: Server;
   let client: VaultClient;
   const requestedUrls: string[] = [];
+  const requestedMethods: string[] = [];
 
   beforeAll(async () => {
     server = createServer((request, response) => {
       requestedUrls.push(request.url ?? "");
+      requestedMethods.push(request.method ?? "");
       response.setHeader("content-type", "application/json");
       response.end(JSON.stringify({ data: { data: {}, metadata: {} } }));
     });
@@ -70,6 +84,7 @@ describe("VaultClient", () => {
 
   beforeEach(() => {
     requestedUrls.length = 0;
+    requestedMethods.length = 0;
   });
 
   describe("read", () => {
@@ -116,5 +131,191 @@ describe("VaultClient", () => {
 
       expect(requestedUrls).toStrictEqual([]);
     });
+  });
+
+  describe("delete", () => {
+    it.each(legitimatePaths)(
+      "deletes every version of %s, through its metadata",
+      async (path) => {
+        await client.delete({ path, userAccountId: ownAccountId });
+
+        expect(requestedUrls).toStrictEqual([`/v1/secret/metadata/${path}`]);
+        expect(requestedMethods).toStrictEqual(["DELETE"]);
+      },
+    );
+
+    it("rejects a path owned by another account without a request", async () => {
+      await expect(
+        client.delete({
+          path: `users/${otherAccountId}/google/account/1`,
+          userAccountId: ownAccountId,
+        }),
+      ).rejects.toThrow("does not match provided accountId");
+
+      expect(requestedUrls).toStrictEqual([]);
+    });
+  });
+});
+
+describe("createVaultClient, logging in via IAM", () => {
+  const leaseSeconds = 3_600;
+
+  let server: Server;
+  let refuseLogin = false;
+  let refuseRenewal = false;
+  let issuedTokens = 0;
+  /** What the stand-in Vault was asked, in order */
+  const requests: string[] = [];
+  const logged: unknown[][] = [];
+
+  const log = (...args: unknown[]) => {
+    logged.push(args);
+  };
+  const logger = { info: log, warn: log, error: log } as unknown as Logger;
+
+  const createClient = async () => {
+    const client = await createVaultClient({ logger });
+    if (!client) {
+      throw new Error("Expected a Vault client");
+    }
+    return client;
+  };
+
+  const readSecret = (client: VaultClient) =>
+    client.read({
+      path: `users/${ownAccountId}/clay/api-key`,
+      userAccountId: ownAccountId,
+    });
+
+  beforeAll(async () => {
+    server = createServer((request, response) => {
+      const respond = (status: number, body: object) => {
+        response.statusCode = status;
+        response.setHeader("content-type", "application/json");
+        response.end(JSON.stringify(body));
+      };
+      const token = String(request.headers["x-vault-token"]);
+
+      if (request.url === "/v1/auth/aws/login") {
+        requests.push("login");
+
+        if (refuseLogin) {
+          // Vault can pass on AWS's error text, which can quote the signed request
+          respond(400, {
+            errors: ["signature mismatch in iam_request_headers"],
+          });
+        } else {
+          issuedTokens += 1;
+          respond(200, {
+            auth: {
+              client_token: `issued-token-${issuedTokens}`,
+              lease_duration: leaseSeconds,
+              renewable: true,
+            },
+          });
+        }
+      } else if (request.url === "/v1/auth/token/renew-self") {
+        requests.push(`renew ${token}`);
+
+        if (refuseRenewal) {
+          respond(403, { errors: ["permission denied"] });
+        } else {
+          respond(200, {
+            auth: { lease_duration: leaseSeconds, renewable: true },
+          });
+        }
+      } else {
+        requests.push(`read ${token}`);
+        respond(200, { data: { data: {}, metadata: {} } });
+      }
+    });
+
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", resolve);
+    });
+  });
+
+  afterAll(() => {
+    server.close();
+  });
+
+  beforeEach(() => {
+    const { port } = server.address() as AddressInfo;
+
+    vi.stubEnv("HASH_VAULT_HOST", "http://127.0.0.1");
+    vi.stubEnv("HASH_VAULT_PORT", port.toString());
+    vi.stubEnv("HASH_VAULT_MOUNT_PATH", "secret");
+    vi.stubEnv("HASH_VAULT_ROOT_TOKEN", "");
+    vi.stubEnv("AWS_REGION", "us-east-1");
+    vi.stubEnv("AWS_ACCESS_KEY_ID", "test-access-key-id");
+    // Generated because code scanning reports a literal set as a secret key, and any value signs the request
+    vi.stubEnv("AWS_SECRET_ACCESS_KEY", randomUUID());
+    // The AWS SDK ignores credentials in the environment when a profile is set
+    vi.stubEnv("AWS_PROFILE", "");
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+
+    refuseLogin = false;
+    refuseRenewal = false;
+    issuedTokens = 0;
+    requests.length = 0;
+    logged.length = 0;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it("renews its token before the lease ends, and logs in again once a lease has ended", async () => {
+    const client = await createClient();
+    await readSecret(client);
+
+    vi.setSystemTime(Date.now() + (leaseSeconds - 30) * 1_000);
+    await readSecret(client);
+    await readSecret(client);
+
+    vi.setSystemTime(Date.now() + (leaseSeconds + 1) * 1_000);
+    await readSecret(client);
+
+    expect(requests).toStrictEqual([
+      "login",
+      "read issued-token-1",
+      "renew issued-token-1",
+      "read issued-token-1",
+      "read issued-token-1",
+      "login",
+      "read issued-token-2",
+    ]);
+  });
+
+  it("logs in again when Vault refuses to renew its token, without logging the token", async () => {
+    const client = await createClient();
+
+    refuseRenewal = true;
+    vi.setSystemTime(Date.now() + (leaseSeconds - 30) * 1_000);
+    await readSecret(client);
+
+    expect(requests).toStrictEqual([
+      "login",
+      "renew issued-token-1",
+      "login",
+      "read issued-token-2",
+    ]);
+
+    const logs = safeStringify(logged);
+    expect(logs).not.toContain("issued-token-1");
+    expect(logs).toContain("status code 403");
+  });
+
+  it("does not log the signed AWS request when the login fails", async () => {
+    refuseLogin = true;
+
+    await expect(createVaultClient({ logger })).resolves.toBeUndefined();
+
+    const logs = safeStringify(logged);
+    // Names the field of the login request that holds the signed AWS request
+    expect(logs).not.toContain("iam_request_headers");
+    expect(logs).toContain("status code 400");
   });
 });

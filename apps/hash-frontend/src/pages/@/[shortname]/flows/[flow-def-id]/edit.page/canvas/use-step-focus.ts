@@ -1,16 +1,45 @@
 import { useNodesInitialized, useReactFlow, useStore } from "@xyflow/react";
 import { useEffect, useRef } from "react";
 
-import { getStepNodeId } from "./flow-graph";
+import { getStepNodeId, startNodeId } from "./flow-graph";
 import { stepCardSize } from "./sizes";
 
+import type { Viewport } from "@xyflow/react";
+
 /**
- * Pans to centre the step a focus request names, in the part of the canvas a panel doesn't cover. Retried as nodes
- * appear, until the step can be brought into view.
+ * Where to centre the view, at the same zoom, to bring a card wholly into the part of the canvas a panel doesn't cover;
+ * `null` when it's there already.
+ */
+export const getCenterToReveal = (
+  card: { x: number; y: number; width: number; height: number },
+  viewport: Viewport,
+  pane: { width: number; height: number },
+  /** How much of the canvas's right edge a panel covers, in pixels. */
+  coveredRight: number,
+) => {
+  const left = card.x * viewport.zoom + viewport.x;
+  const top = card.y * viewport.zoom + viewport.y;
+
+  return left < 0 ||
+    top < 0 ||
+    left + card.width * viewport.zoom > pane.width - coveredRight ||
+    top + card.height * viewport.zoom > pane.height
+    ? {
+        x: card.x + card.width / 2 + coveredRight / 2 / viewport.zoom,
+        y: card.y + card.height / 2,
+      }
+    : null;
+};
+
+/** Start or a step to bring into view. A new object each time, so the same one can be focused twice. */
+export type FocusRequest = { start: true } | { stepId: string };
+
+/**
+ * Pans to centre Start or the step a focus request names, in the part of the canvas a panel doesn't cover. Retried as
+ * nodes appear, until it can be brought into view.
  */
 export const useStepFocus = (
-  /** A new object each time, so the same step can be focused twice. */
-  focusRequest: { stepId: string } | null,
+  focusRequest: FocusRequest | null,
   /** How much of the canvas's right edge a panel covers, in pixels. */
   coveredRight: number,
 ) => {
@@ -23,7 +52,11 @@ export const useStepFocus = (
       return;
     }
 
-    const node = getInternalNode(getStepNodeId(focusRequest.stepId));
+    const node = getInternalNode(
+      "start" in focusRequest
+        ? startNodeId
+        : getStepNodeId(focusRequest.stepId),
+    );
 
     if (node) {
       focusedRequestRef.current = focusRequest;
@@ -54,7 +87,9 @@ export const useSelectedStepInView = (
   selectedStepIds: string[],
   /** How much of the canvas's right edge a panel covers, in pixels. */
   coveredRight: number,
+  restoringViewport = false,
 ) => {
+  const restoringRef = useRef(restoringViewport);
   const { getInternalNode, getViewport, setCenter } = useReactFlow();
   const nodesInitialized = useNodesInitialized();
   const paneWidth = useStore((state) => state.width);
@@ -63,6 +98,12 @@ export const useSelectedStepInView = (
     selectedStepIds.length === 1 ? selectedStepIds[0] : undefined;
 
   useEffect(() => {
+    /* A retained selection isn't a new request to pan back to that step. */
+    if (restoringRef.current) {
+      restoringRef.current = !nodesInitialized;
+      return;
+    }
+
     const node = soleSelectedStepId
       ? getInternalNode(getStepNodeId(soleSelectedStepId))
       : undefined;
@@ -71,24 +112,23 @@ export const useSelectedStepInView = (
       return;
     }
 
-    const { x, y } = node.internals.positionAbsolute;
-    const width = node.measured.width ?? stepCardSize.width;
-    const height = node.measured.height ?? stepCardSize.height;
     const viewport = getViewport();
-    const left = x * viewport.zoom + viewport.x;
-    const top = y * viewport.zoom + viewport.y;
+    const center = getCenterToReveal(
+      {
+        ...node.internals.positionAbsolute,
+        width: node.measured.width ?? stepCardSize.width,
+        height: node.measured.height ?? stepCardSize.height,
+      },
+      viewport,
+      { width: paneWidth, height: paneHeight },
+      coveredRight,
+    );
 
-    if (
-      left < 0 ||
-      top < 0 ||
-      left + width * viewport.zoom > paneWidth - coveredRight ||
-      top + height * viewport.zoom > paneHeight
-    ) {
-      void setCenter(
-        x + width / 2 + coveredRight / 2 / viewport.zoom,
-        y + height / 2,
-        { zoom: viewport.zoom, duration: 300 },
-      );
+    if (center) {
+      void setCenter(center.x, center.y, {
+        zoom: viewport.zoom,
+        duration: 300,
+      });
     }
   }, [
     soleSelectedStepId,

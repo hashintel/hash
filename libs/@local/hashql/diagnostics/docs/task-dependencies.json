@@ -1,6 +1,8 @@
 {
   "package": "hashql-diagnostics",
-  "dependencies": [],
+  "dependencies": [
+    "hash-doc-mermaid"
+  ],
   "tasks": {
     "doc:dependency-diagram": {
       "dependsOn": [

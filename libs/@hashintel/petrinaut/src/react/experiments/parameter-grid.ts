@@ -12,7 +12,7 @@ import type {
  * An empty `value` falls back to the parameter's default (same as before
  * ranges existed).
  */
-export type ExperimentParameterFixedInput = {
+type ExperimentParameterFixedInput = {
   mode: "fixed";
   value: string;
 };
@@ -22,7 +22,7 @@ export type ExperimentParameterFixedInput = {
  * quantizes internally (`buildParameterAxis`); nothing about its resolution
  * is declared here.
  */
-export type ExperimentParameterRangeInput = {
+type ExperimentParameterRangeInput = {
   mode: "range";
   min: number;
   max: number;
@@ -72,6 +72,26 @@ export type SweepAxisSelection = { from: number; to: number };
  * parameter.
  */
 export type SweepSelection = Readonly<Record<string, SweepAxisSelection>>;
+
+/**
+ * Canonical cache key for a selection: quantized positions in axis order, a
+ * point as `x=2` and a range as `x=0..2`.
+ */
+export const sweepSelectionKey = (
+  axes: readonly ExperimentParameterAxis[],
+  selection: SweepSelection,
+): string =>
+  axes
+    .map((axis) => {
+      const range = selection[axis.identifier] ?? {
+        from: 0,
+        to: axis.stepCount,
+      };
+      return range.from === range.to
+        ? `${axis.identifier}=${range.from}`
+        : `${axis.identifier}=${range.from}..${range.to}`;
+    })
+    .join("|");
 
 /**
  * The midpoint of a selection's range on one axis, in position space. The
@@ -127,7 +147,7 @@ export function getNextRunTarget(
   return Math.min(target, maxRuns);
 }
 
-export type BuildAxisOutcome =
+type BuildAxisOutcome =
   | { ok: true; axis: ExperimentParameterAxis }
   | { ok: false; error: string };
 
@@ -142,27 +162,27 @@ function normalizeRangeValue(value: number): number {
  * `SWEEP_AXIS_STEPS`, so every position is a distinct integer.
  */
 export function buildParameterAxis(
-  parameter: Pick<ScenarioParameter, "identifier" | "type">,
+  parameter: Pick<ScenarioParameter, "name" | "type">,
   range: Pick<ExperimentParameterRangeInput, "min" | "max">,
 ): BuildAxisOutcome {
-  const { identifier, type } = parameter;
+  const { name, type } = parameter;
 
   if (type === "boolean") {
     return {
       ok: false,
-      error: `${identifier}: boolean parameters do not support ranges`,
+      error: `${name}: boolean parameters do not support ranges`,
     };
   }
   if (!Number.isFinite(range.min) || !Number.isFinite(range.max)) {
     return {
       ok: false,
-      error: `${identifier}: range min and max must be finite numbers`,
+      error: `${name}: range min and max must be finite numbers`,
     };
   }
   if (type === "ratio" && (range.min < 0 || range.max > 1)) {
     return {
       ok: false,
-      error: `${identifier}: ratio ranges must stay between 0 and 1`,
+      error: `${name}: ratio ranges must stay between 0 and 1`,
     };
   }
 
@@ -171,14 +191,14 @@ export function buildParameterAxis(
   if (max <= min) {
     return {
       ok: false,
-      error: `${identifier}: range max must be greater than min`,
+      error: `${name}: range max must be greater than min`,
     };
   }
 
   return {
     ok: true,
     axis: {
-      identifier,
+      identifier: name,
       min,
       max,
       stepCount:
@@ -190,7 +210,7 @@ export function buildParameterAxis(
   };
 }
 
-export type BuildAxesOutcome =
+type BuildAxesOutcome =
   | { ok: true; axes: ExperimentParameterAxis[] }
   | { ok: false; error: string };
 
@@ -214,7 +234,7 @@ export function buildAdHocSweepAxes(
     }
     const outcome = buildParameterAxis(
       {
-        identifier: field.parameterName,
+        name: field.parameterName,
         type: field.domain.kind === "integer" ? "integer" : "real",
       },
       { min: field.domain.minimum, max: field.domain.maximum },

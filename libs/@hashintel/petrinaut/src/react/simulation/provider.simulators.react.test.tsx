@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { use } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -12,6 +12,7 @@ import {
   type HirArtifacts,
   type MonteCarloExperiment,
   type MonteCarloExperimentState,
+  type Scenario,
   type SDCPN,
   type SimulatorExperimentRequest,
   type SimulationRequest,
@@ -19,9 +20,12 @@ import {
   type SimulatorRegistration,
 } from "@hashintel/petrinaut-core";
 
-import { PetrinautNavigationProvider } from "../navigation";
+import {
+  SDCPNContext,
+  type SDCPNContextValue,
+} from "../document/sdcpn-context";
+import { PetrinautNavigationProvider } from "../navigation/navigation-provider";
 import { SimulatorsContext } from "../simulators/context";
-import { SDCPNContext, type SDCPNContextValue } from "../state/sdcpn-context";
 import { SimulationContext, type SimulationContextValue } from "./context";
 import { SimulationProvider, type SimulationCompiler } from "./provider";
 
@@ -33,21 +37,34 @@ const sdcpn: SDCPN = {
   types: [],
   parameters: [],
   differentialEquations: [],
-  subnets: [],
+  components: [],
   componentInstances: [],
   scenarios: [],
 };
 
+/** The net with a rate in it, so that time passes in its runs. */
+const timedSdcpn: SDCPN = {
+  ...sdcpn,
+  transitions: [
+    {
+      id: "arrive",
+      name: "Arrive",
+      inputArcs: [],
+      outputArcs: [],
+      lambdaType: "stochastic",
+      lambdaCode: "return 1;",
+      transitionKernelCode: "",
+      x: 0,
+      y: 0,
+    },
+  ],
+};
+
 const sdcpnContextValue: SDCPNContextValue = {
-  createNewNet: () => {},
-  existingNets: [],
-  loadPetriNet: () => {},
   petriNetId: "test-net",
   petriNetDefinition: sdcpn,
   readonly: false,
   extensions: DEFAULT_PETRINAUT_EXTENSIONS,
-  setTitle: () => {},
-  title: "Test",
   getItemType: () => null,
 };
 
@@ -176,9 +193,9 @@ const renderProvider = (
     holder.current = use(SimulationContext);
     return null;
   };
-  render(
+  const tree = (current: SDCPN) => (
     <SDCPNContext.Provider
-      value={{ ...sdcpnContextValue, petriNetDefinition: definition }}
+      value={{ ...sdcpnContextValue, petriNetDefinition: current }}
     >
       <PetrinautNavigationProvider>
         <SimulatorsContext
@@ -198,9 +215,15 @@ const renderProvider = (
           </SimulationProvider>
         </SimulatorsContext>
       </PetrinautNavigationProvider>
-    </SDCPNContext.Provider>,
+    </SDCPNContext.Provider>
   );
-  return { getValue: () => holder.current!, requestHirArtifacts };
+  const { rerender, unmount } = render(tree(definition));
+  return {
+    getValue: () => holder.current!,
+    requestHirArtifacts,
+    rerender: (next: SDCPN) => rerender(tree(next)),
+    unmount,
+  };
 };
 
 describe("SimulationProvider on a registered simulator", () => {
@@ -234,6 +257,64 @@ describe("SimulationProvider on a registered simulator", () => {
     expect(requestHirArtifacts.mock.calls[0]![2]).toBeUndefined();
     // The context holds the run with its simulator's release attached.
     expect(getValue().eventSimulation?.status).toBe(handle.status);
+  });
+
+  it("counts steps for an untimed net in either mode, and time for a timed one", () => {
+    const simulator = makeSimulator({
+      id: "test.plain",
+      needsHirTrees: false,
+      start: () => Promise.resolve({ ok: true, handle: makeHandle() }),
+    });
+
+    const untimed = renderProvider([simulator.registration]);
+    expect(untimed.getValue().clock).toBe("steps");
+    // Many runs of an untimed net are compared at the same steps.
+    act(() => untimed.getValue().setMode("stochastic"));
+    expect(untimed.getValue().clock).toBe("steps");
+    cleanup();
+
+    const timed = renderProvider([simulator.registration], timedSdcpn);
+    expect(timed.getValue().clock).toBe("time");
+    act(() => timed.getValue().setMode("stochastic"));
+    expect(timed.getValue().clock).toBe("time");
+  });
+
+  it("reads the clock from the run while one exists", async () => {
+    const simulator = makeSimulator({
+      id: "test.plain",
+      needsHirTrees: false,
+      start: () =>
+        Promise.resolve({
+          ok: true,
+          handle: { ...makeHandle(), clock: "time" },
+        }),
+    });
+    const { getValue } = renderProvider([simulator.registration]);
+    expect(getValue().clock).toBe("steps");
+
+    await act(() => getValue().initialize({ seed: 1 }));
+
+    expect(getValue().clock).toBe("time");
+  });
+
+  it("says whether a run evolves between its events, from the net and then from the run", async () => {
+    const simulator = makeSimulator({
+      id: "test.plain",
+      needsHirTrees: false,
+      start: () =>
+        Promise.resolve({
+          ok: true,
+          handle: { ...makeHandle(), continuity: "continuous" },
+        }),
+    });
+    // A rate takes time, and nothing moves between two of its firings.
+    const { getValue } = renderProvider([simulator.registration], timedSdcpn);
+    expect(getValue().clock).toBe("time");
+    expect(getValue().continuity).toBe("discrete");
+
+    await act(() => getValue().initialize({ seed: 1 }));
+
+    expect(getValue().continuity).toBe("continuous");
   });
 
   it("asks for the HIR trees when the simulator reads them", async () => {
@@ -289,6 +370,55 @@ describe("SimulationProvider on a registered simulator", () => {
       simulatorId: "test.first",
       parameters: { step: 0.25 },
     });
+  });
+
+  it("discards the run when another scenario comes into effect", async () => {
+    const handle = makeHandle();
+    const simulator = makeSimulator({
+      id: "test.first",
+      needsHirTrees: false,
+      start: () => Promise.resolve({ ok: true, handle }),
+    });
+    const { getValue } = renderProvider([simulator.registration], {
+      ...sdcpn,
+      scenarios: [
+        {
+          id: "busy",
+          name: "Busy",
+          scenarioParameters: [],
+          parameterOverrides: {},
+          initialState: { type: "per_place", content: {} },
+        },
+      ],
+    });
+
+    act(() => getValue().setSelectedScenarioId(null));
+    await act(() => getValue().initialize({ seed: 1 }));
+    expect(getValue().eventSimulation?.status).toBe(handle.status);
+
+    act(() => getValue().setSelectedScenarioId("busy"));
+    expect(handle.dispose).toHaveBeenCalledTimes(1);
+    expect(simulator.disposed).toHaveBeenCalledTimes(1);
+    expect(getValue().eventSimulation).toBeNull();
+    expect(getValue().selectedScenarioId).toBe("busy");
+  });
+
+  it("ends the run and releases its simulator when the provider unmounts", async () => {
+    const handle = makeHandle();
+    const simulator = makeSimulator({
+      id: "test.first",
+      needsHirTrees: false,
+      start: () => Promise.resolve({ ok: true, handle }),
+    });
+    const { getValue, unmount } = renderProvider([simulator.registration]);
+
+    await act(() => getValue().initialize({ seed: 1 }));
+    expect(handle.dispose).not.toHaveBeenCalled();
+    expect(simulator.disposed).not.toHaveBeenCalled();
+
+    unmount();
+    expect(handle.dispose).toHaveBeenCalledTimes(1);
+    expect(simulator.disposed).toHaveBeenCalledTimes(1);
   });
 
   it("reports why a simulator refused to start, and starts nothing", async () => {
@@ -373,22 +503,71 @@ describe("SimulationProvider on a registered simulator", () => {
   });
 });
 
-describe("SimulationProvider in Stochastic mode", () => {
-  const withPlaces: SDCPN = {
-    ...sdcpn,
-    places: [
+describe("SimulationProvider on a net with scenarios", () => {
+  const makeScenario = (id: string, defaultRate: number): Scenario => ({
+    id,
+    name: id,
+    scenarioParameters: [
       {
-        id: "queue",
-        name: "Queue",
-        colorId: null,
-        dynamicsEnabled: false,
-        x: 0,
-        y: 0,
+        id: "scenario-parameter-rate",
+        type: "real",
+        name: "rate",
+        default: defaultRate,
       },
     ],
-  };
+    parameterOverrides: {},
+    initialState: { type: "per_place", content: {} },
+  });
 
-  const stochastic = () => {
+  it("does not leak implicit first-scenario overrides after reorder and deletion", async () => {
+    const firstScenario = makeScenario("scenario-a", 1);
+    const secondScenario = makeScenario("scenario-b", 2);
+    const simulator = makeSimulator({
+      id: "test.plain",
+      needsHirTrees: false,
+      start: () => Promise.resolve({ ok: true, handle: makeHandle() }),
+    });
+    const { getValue, rerender } = renderProvider([simulator.registration], {
+      ...sdcpn,
+      scenarios: [firstScenario, secondScenario],
+    });
+
+    expect(getValue().selectedScenarioId).toBe(firstScenario.id);
+
+    act(() => {
+      getValue().setScenarioParameterValue("rate", "99");
+    });
+
+    expect(getValue().scenarioParameterValues).toEqual({ rate: "99" });
+
+    rerender({ ...sdcpn, scenarios: [secondScenario, firstScenario] });
+
+    expect(getValue().selectedScenarioId).toBe(firstScenario.id);
+    expect(getValue().scenarioParameterValues).toEqual({ rate: "99" });
+
+    rerender({ ...sdcpn, scenarios: [secondScenario] });
+
+    await waitFor(() => {
+      expect(getValue().selectedScenarioId).toBe(secondScenario.id);
+      expect(getValue().scenarioParameterValues).toEqual({ rate: "2" });
+    });
+  });
+});
+
+describe("SimulationProvider in Stochastic mode", () => {
+  const queue: SDCPN["places"] = [
+    {
+      id: "queue",
+      name: "Queue",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    },
+  ];
+  const withPlaces: SDCPN = { ...timedSdcpn, places: queue };
+
+  const stochastic = (net: SDCPN = withPlaces) => {
     const experiment = makeExperiment();
     const requested = vi.fn<(request: SimulatorExperimentRequest) => void>();
     const simulator = makeSimulator({
@@ -400,7 +579,7 @@ describe("SimulationProvider in Stochastic mode", () => {
         return Promise.resolve({ ok: true, handle: experiment });
       },
     });
-    const rendered = renderProvider([simulator.registration], withPlaces);
+    const rendered = renderProvider([simulator.registration], net);
     return { experiment, requested, simulator, ...rendered };
   };
 
@@ -432,6 +611,7 @@ describe("SimulationProvider in Stochastic mode", () => {
     expect(getValue().stochasticRun).toMatchObject({
       runCount: 250,
       seed: 3,
+      clock: "time",
       maxTime: 12,
       samplePeriod: 0.1,
       kept: false,
@@ -448,6 +628,25 @@ describe("SimulationProvider in Stochastic mode", () => {
     act(() => getValue().run());
     expect(experiment.start).toHaveBeenCalledTimes(1);
     expect(getValue().state).toBe("Running");
+  });
+
+  it("samples an untimed net at every step, and counts the experiment in steps", async () => {
+    const { requested, getValue } = stochastic({ ...sdcpn, places: queue });
+
+    act(() => getValue().setMode("stochastic"));
+    act(() => getValue().setMaxTime(7.5));
+    await act(() => getValue().initialize({ seed: 3 }));
+
+    expect(requested).toHaveBeenCalledWith(
+      expect.objectContaining({ samplePeriod: 1 }),
+    );
+    // The runs stop at the first step at or past the end.
+    expect(getValue().stochasticRun).toMatchObject({
+      clock: "steps",
+      maxTime: 8,
+      samplePeriod: 1,
+    });
+    expect(getValue().clock).toBe("steps");
   });
 
   it("gives a Stochastic simulation an end time when none was set", () => {

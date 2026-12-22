@@ -15,16 +15,19 @@ import {
   useTool,
   type AgentProps,
 } from "@flue/runtime";
+import { resolveModel } from "@flue/runtime/internal";
 import { createAgentRouter } from "@flue/runtime/routing";
 import { createFlueClient } from "@flue/sdk";
 
 import {
   browserToolFacts,
+  brunchSignals,
   canonicalContent,
+  hashNoNetViewRefusal,
   parsePetrinautUserMessageBody,
   readPetrinautSubmissionContext,
   type SdcpnInitialData,
-  vSdcpnInitialData,
+  sdcpnInitialDataSchema,
 } from "@hashintel/brunch-agent";
 
 import {
@@ -37,24 +40,29 @@ import {
   issueBrowserCall,
 } from "../../shared/conversation/browser-call-rendezvous.ts";
 import {
-  createNetViewTracker,
   expectedNetRevision,
+  netViews,
 } from "../../shared/conversation/net-freshness.ts";
 import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts";
 import { useWords } from "../../shared/words.ts";
+import { useTurnEndCheck } from "../shared/turn-end-check.ts";
+import { useTurnSubmissionContext } from "../shared/turn-submission-context.ts";
 import { useGuidance } from "./guidance.ts";
 import { createHashPetrinautSaveTool } from "./petrinaut/save-net.ts";
 import { withPetrinautVersionLoadNotes } from "./petrinaut/version-load-note.ts";
 import { createHashGraphReadTools } from "./tools/hash-graph-reads.ts";
-import {
-  createHashPetrinautTools,
-  hashNoNetViewRefusal,
-} from "./tools/hash-petrinaut-tools.ts";
+import { createHashPetrinautTools } from "./tools/hash-petrinaut-tools.ts";
 
 import type { BrowserToolExecutor } from "../../shared/conversation/browser-tool-executor.ts";
 
 const chatModelSpecifier = selectChatModelSpecifier();
 const chatThinkingLevel = selectChatThinking();
+
+// The commit check isn't mounted here, so only the end-of-turn signal
+// continues the person's turn.
+const continuingSignalTypes = new Set<string>([
+  brunchSignals.unexplainedChanges,
+]);
 
 const testCompactionConfig = loadTestCompactionConfig();
 const chatModelOptions = {
@@ -66,30 +74,37 @@ const chatModelOptions = {
     : { compaction: testCompactionConfig }),
 };
 
-/** Instance IDs are unique only within an agent name, so each copy keeps its own. */
-const netViewTracker = createNetViewTracker();
-
 export const HashAgent = ({ id }: AgentProps): string => {
   const initialData = useInitialData<SdcpnInitialData>();
-  // Initial data is fixed when the conversation is created; the current user
-  // delivery carries the changing host context. An absent or malformed
-  // allowance means Off, and absent or malformed words an empty snapshot. A
-  // signal delivery, such as a turn of Ledger comments, carries neither: it
-  // sits outside the interview, and the kept words still apply.
+  // Initial data is fixed when the conversation is created; the person's
+  // message carries the changing host context, kept for the signal that
+  // continues its turn. An absent or malformed allowance means Off, and absent
+  // or malformed words an empty snapshot. Another signal delivery, such as a
+  // turn of Ledger comments, carries neither: it sits outside the interview,
+  // and the kept words still apply.
   const delivery = useDelivery();
-  const submitted =
-    delivery.kind === "user"
-      ? readPetrinautSubmissionContext(
-          parsePetrinautUserMessageBody(delivery.body),
-        )
-      : undefined;
+  const submitted = useTurnSubmissionContext({
+    delivery,
+    incoming:
+      delivery.kind === "user"
+        ? readPetrinautSubmissionContext(
+            parsePetrinautUserMessageBody(delivery.body),
+          )
+        : undefined,
+    continuingSignalTypes,
+  });
   const words = useWords(submitted?.words);
   // A turn sent after the user loaded another saved version tells the model
   // which one, once, where it happened.
   useContextProjection(
     withPetrinautVersionLoadNotes(
       createBrunchContextProjection({
-        observe: (entries) => netViewTracker.observe(id, entries),
+        chatModel: () => resolveModel(chatModelSpecifier),
+        observe: (_entries, net) =>
+          netViews.observe(
+            { agentName: HashAgent.agentName, instanceId: id },
+            net,
+          ),
       }),
     ),
   );
@@ -120,9 +135,7 @@ export const HashAgent = ({ id }: AgentProps): string => {
     }) => {
       const expected = browserToolFacts(toolName).requiresFreshView
         ? expectedNetRevision(
-            await history(),
-            toolCallId,
-            netViewTracker.view(id),
+            netViews.view({ agentName: HashAgent.agentName, instanceId: id }),
           )
         : undefined;
       // HASH's own read is the one to make; the refusal is otherwise the same.
@@ -146,6 +159,7 @@ export const HashAgent = ({ id }: AgentProps): string => {
     for (const tool of createHashPetrinautTools(executeBrowserTool))
       useTool(tool);
     useTool(createQueryBasisTool({ browser: initialData, history }));
+    useTurnEndCheck({ instanceId: id, history });
     // HASH's page runs them as the signed-in user, like net reads.
     for (const read of createHashGraphReadTools(executeBrowserTool))
       useTool(read);
@@ -168,4 +182,4 @@ export const HashAgent = ({ id }: AgentProps): string => {
  * the Petrinaut agent's, so the two never share a conversation.
  */
 HashAgent.agentName = "brunch-hash-agent";
-HashAgent.initialData = vSdcpnInitialData;
+HashAgent.initialData = sdcpnInitialDataSchema;

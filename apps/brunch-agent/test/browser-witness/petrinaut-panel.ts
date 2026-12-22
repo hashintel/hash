@@ -100,8 +100,8 @@ const canonicalConstruction = async () => {
         name: "Item",
         iconSlug: "circle",
         displayColor: "#1E90FF",
-        elements: [{ elementId: "level", name: "level", type: "real" }],
-        targetSubnetId: null,
+        elements: [{ id: "level", name: "level", type: "real" }],
+        targetComponentId: null,
       },
       "type-1",
     ),
@@ -113,7 +113,7 @@ const canonicalConstruction = async () => {
         colorId: "item",
         code: dirtyCode,
         arity: 1,
-        targetSubnetId: null,
+        targetComponentId: null,
       },
       "equation-dirty",
     ),
@@ -127,7 +127,7 @@ const canonicalConstruction = async () => {
         dynamics: [{ differentialEquationId: "decay" }],
         x: 0,
         y: 0,
-        targetSubnetId: null,
+        targetComponentId: null,
       },
       "place-1",
     ),
@@ -137,7 +137,7 @@ const canonicalConstruction = async () => {
       {
         equationId: "decay",
         update: { code: repairedCode },
-        targetSubnetId: null,
+        targetComponentId: null,
       },
       "equation-repair",
     ),
@@ -178,7 +178,7 @@ const canonicalConstruction = async () => {
   );
   assert.equal(
     call("diagnostics-clean").output,
-    "No errors or warnings found in net function code. Scenario and metric compilation is checked when creating an experiment.",
+    "No errors or warnings found in net function code. Scenario compilation is checked when creating an experiment.",
   );
   assertContentRevision(repair.revisionAfter);
   assert.notEqual(repair.revisionAfter, repair.revisionBefore);
@@ -360,7 +360,7 @@ const callsAfterStreamLoss = async () => {
           dynamicsEnabled: false,
           x: 0,
           y: 0,
-          targetSubnetId: null,
+          targetComponentId: null,
         },
         "place-after-cut",
       );

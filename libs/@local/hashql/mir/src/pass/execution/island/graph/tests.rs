@@ -77,7 +77,7 @@ fn single_island_no_fetch() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: ?;
         @proj props = vertex.properties: ?;
 
         bb0() {
@@ -114,7 +114,7 @@ fn data_edge_from_predecessor() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val1: ?, val2: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val1: ?, val2: ?;
         @proj props = vertex.properties: ?;
 
         bb0() {
@@ -171,7 +171,7 @@ fn fetch_island_for_unsatisfied_requirement() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: ?;
         @proj enc = vertex.encodings: ?,
               vecs = enc.vectors: ?;
 
@@ -211,7 +211,7 @@ fn diamond_branch_needs_fetch() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              val: ?, cond: Bool;
         @proj props = vertex.properties: ?,
               enc = vertex.encodings: ?,
@@ -297,7 +297,7 @@ fn inherits_edge_same_target_dominator() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val1: ?, val2: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val1: ?, val2: ?;
         @proj props = vertex.properties: ?;
 
         bb0() {
@@ -379,7 +379,7 @@ fn data_island_reused_across_consumers() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: ?;
         @proj enc = vertex.encodings: ?,
               vecs = enc.vectors: ?;
 
@@ -443,7 +443,7 @@ fn entry_island_needs_fetch() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: ?;
         @proj props = vertex.properties: ?;
 
         bb0() {
@@ -479,7 +479,7 @@ fn data_flow_edge_dedup() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val1: ?, val2: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val1: ?, val2: ?;
         @proj props = vertex.properties: ?,
               meta = vertex.metadata: ?,
               rec = meta.record_id: ?,
@@ -536,7 +536,7 @@ fn control_flow_edge_dedup() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              val: ?, cond: Bool;
 
         bb0() {

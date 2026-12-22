@@ -1,0 +1,8 @@
+---
+source: libs/@local/hashql/syntax-jexpr/src/error/tests.rs
+expression: "[\"fn\", \":123bad\"]"
+---
+error[jexpr::basin::unexpected-token]: Unexpected token
+  ╭▸ 
+1 │ ["fn", ":123bad"]
+  ╰╴         ━━━ expected an identifier, found integer

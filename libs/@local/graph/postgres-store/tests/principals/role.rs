@@ -26,15 +26,13 @@ async fn create_role() -> Result<(), Box<dyn Error>> {
 
     // First create a web to associate the role with
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
 
@@ -64,15 +62,13 @@ async fn create_role_with_id() -> Result<(), Box<dyn Error>> {
 
     // First create a web to associate the role with
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
 
@@ -125,15 +121,13 @@ async fn get_role() -> Result<(), Box<dyn Error>> {
 
     // First create a web to associate the role with
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
 
@@ -160,15 +154,13 @@ async fn delete_role() -> Result<(), Box<dyn Error>> {
 
     // First create a web to associate the role with
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
 
@@ -179,19 +171,20 @@ async fn delete_role() -> Result<(), Box<dyn Error>> {
         .id();
 
     let role_policies = client
-        .query_policies(
-            actor_id,
-            &PolicyFilter {
-                name: None,
-                principal: Some(PrincipalFilter::Constrained(PrincipalConstraint::Role {
-                    role: role_id,
-                    actor_type: None,
-                })),
-            },
-        )
+        .acting_as(actor_id)
+        .query_policies(&PolicyFilter {
+            name: None,
+            principal: Some(PrincipalFilter::Constrained(PrincipalConstraint::Role {
+                role: role_id,
+                actor_type: None,
+            })),
+        })
         .await?;
     for policy in role_policies {
-        client.delete_policy_by_id(actor_id, policy.id).await?;
+        client
+            .acting_as(actor_id)
+            .delete_policy_by_id(policy.id)
+            .await?;
     }
 
     // Delete the role
@@ -225,15 +218,13 @@ async fn assign_role_to_actor() -> Result<(), Box<dyn Error>> {
 
     // Create a team, role, and user
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
 
@@ -278,15 +269,13 @@ async fn assign_role_to_nonexistent_actor() -> Result<(), Box<dyn Error>> {
 
     // Create a team and role
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
     let role_id = client
@@ -338,15 +327,13 @@ async fn unassign_role_from_actor() -> Result<(), Box<dyn Error>> {
 
     // Create a team, role, and user
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
     let role_id = client
@@ -414,15 +401,13 @@ async fn get_role_actors_empty() -> Result<(), Box<dyn Error>> {
 
     // First create a web to associate the role with
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
 
@@ -445,15 +430,13 @@ async fn create_web_team_role() -> Result<(), Box<dyn Error>> {
 
     // Create a web team
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
 
@@ -482,15 +465,13 @@ async fn assign_role_to_machine() -> Result<(), Box<dyn Error>> {
 
     // Create a web team, role, and machine
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
     let role_id = client

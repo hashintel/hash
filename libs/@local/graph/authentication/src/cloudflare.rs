@@ -8,7 +8,7 @@ use hash_middleware::authentication::{
     provider::{AuthenticationProvider, Caller},
     request::AuthenticationError,
 };
-use http::HeaderMap;
+use http::request::Parts;
 use type_system::principal::actor::{ActorId, UserId};
 
 use crate::jwt::{JwtError, JwtValidator};
@@ -100,8 +100,9 @@ where
 {
     async fn authenticate(
         &self,
-        headers: &HeaderMap,
+        request: &Parts,
     ) -> ControlFlow<Result<C, Arc<Report<AuthenticationError>>>> {
+        let headers = &request.headers;
         let Some(token) = headers.get(ACCESS_JWT_HEADER) else {
             return ControlFlow::Continue(());
         };
@@ -136,7 +137,7 @@ mod tests {
     use error_stack::Report;
     use hash_middleware::authentication::{
         AuthenticationProblem, Challenge,
-        provider::{AuthenticationProvider as _, expect_rejection},
+        provider::{AuthenticationProvider as _, expect_rejection, request_parts},
         request::{AuthenticationError, AuthenticationErrorKind},
     };
     use http::{HeaderMap, HeaderValue, StatusCode};
@@ -324,15 +325,15 @@ i3YB+IEvO6Qr8c5tSNv9NB0=
         let provider = provider_for(actors).await;
 
         let authentication: ControlFlow<Result<ActorId, _>> = provider
-            .authenticate(&access_token_header(&mint_token(&valid_claims(EMAIL))))
+            .authenticate(&request_parts(&access_token_header(&mint_token(
+                &valid_claims(EMAIL),
+            ))))
             .await;
 
-        assert!(
-            matches!(
-                authentication,
-                ControlFlow::Break(Ok(ActorId::User(user_id)))
-                    if ActorEntityUuid::new(user_id) == actor_id
-            ),
+        assert_matches!(
+            authentication,
+            ControlFlow::Break(Ok(ActorId::User(user_id)))
+                if ActorEntityUuid::new(user_id) == actor_id,
             "a valid token should verify to the actor resolved from its email claim"
         );
     }
@@ -341,10 +342,12 @@ i3YB+IEvO6Qr8c5tSNv9NB0=
     async fn request_without_access_token_carries_no_credential() {
         let provider = provider_for(HashMap::new()).await;
 
-        let decision: ControlFlow<Result<ActorId, _>> =
-            provider.authenticate(&HeaderMap::new()).await;
-        assert!(
-            matches!(decision, ControlFlow::Continue(())),
+        let decision: ControlFlow<Result<ActorId, _>> = provider
+            .authenticate(&request_parts(&HeaderMap::new()))
+            .await;
+        assert_matches!(
+            decision,
+            ControlFlow::Continue(()),
             "a request without an Access token should not be recognized"
         );
     }
@@ -360,7 +363,8 @@ i3YB+IEvO6Qr8c5tSNv9NB0=
                 .expect("the token should be a valid header value"),
         );
 
-        let report = expect_rejection::<ActorId>(provider.authenticate(&headers).await);
+        let report =
+            expect_rejection::<ActorId>(provider.authenticate(&request_parts(&headers)).await);
         assert_matches!(
             report.current_context().kind(),
             AuthenticationErrorKind::InvalidAccessToken,
@@ -393,7 +397,7 @@ i3YB+IEvO6Qr8c5tSNv9NB0=
 
         let report = expect_rejection::<ActorId>(
             provider
-                .authenticate(&access_token_header(&mint_token(&claims)))
+                .authenticate(&request_parts(&access_token_header(&mint_token(&claims))))
                 .await,
         );
         assert_matches!(
@@ -419,8 +423,11 @@ i3YB+IEvO6Qr8c5tSNv9NB0=
         )
         .expect("the token should encode");
 
-        let report =
-            expect_rejection::<ActorId>(provider.authenticate(&access_token_header(&token)).await);
+        let report = expect_rejection::<ActorId>(
+            provider
+                .authenticate(&request_parts(&access_token_header(&token)))
+                .await,
+        );
         assert_matches!(
             report.current_context().kind(),
             AuthenticationErrorKind::InvalidAccessToken,
@@ -443,8 +450,11 @@ i3YB+IEvO6Qr8c5tSNv9NB0=
             .expect("the token should contain a signature segment");
         let forged = format!("{target_message}.{victim_signature}");
 
-        let report =
-            expect_rejection::<ActorId>(provider.authenticate(&access_token_header(&forged)).await);
+        let report = expect_rejection::<ActorId>(
+            provider
+                .authenticate(&request_parts(&access_token_header(&forged)))
+                .await,
+        );
         assert_matches!(
             report.current_context().kind(),
             AuthenticationErrorKind::InvalidAccessToken,
@@ -474,7 +484,7 @@ i3YB+IEvO6Qr8c5tSNv9NB0=
 
         let report = expect_rejection::<ActorId>(
             provider
-                .authenticate(&access_token_header(&mint_token(&claims)))
+                .authenticate(&request_parts(&access_token_header(&mint_token(&claims))))
                 .await,
         );
         assert_matches!(
@@ -499,9 +509,11 @@ i3YB+IEvO6Qr8c5tSNv9NB0=
                 .expect("the email should be a valid header value"),
         );
 
-        let decision: ControlFlow<Result<ActorId, _>> = provider.authenticate(&headers).await;
-        assert!(
-            matches!(decision, ControlFlow::Continue(())),
+        let decision: ControlFlow<Result<ActorId, _>> =
+            provider.authenticate(&request_parts(&headers)).await;
+        assert_matches!(
+            decision,
+            ControlFlow::Continue(()),
             "the unsigned email header should not be recognized as a credential"
         );
     }
@@ -519,7 +531,7 @@ i3YB+IEvO6Qr8c5tSNv9NB0=
 
         let report = expect_rejection::<ActorId>(
             provider
-                .authenticate(&access_token_header(&mint_token(&claims)))
+                .authenticate(&request_parts(&access_token_header(&mint_token(&claims))))
                 .await,
         );
         assert_matches!(
@@ -535,7 +547,9 @@ i3YB+IEvO6Qr8c5tSNv9NB0=
 
         let report = expect_rejection::<ActorId>(
             provider
-                .authenticate(&access_token_header(&mint_token(&valid_claims(EMAIL))))
+                .authenticate(&request_parts(&access_token_header(&mint_token(
+                    &valid_claims(EMAIL),
+                ))))
                 .await,
         );
         assert_matches!(
@@ -558,8 +572,11 @@ i3YB+IEvO6Qr8c5tSNv9NB0=
         header.kid = key_id.map(str::to_owned);
         let token = sign(&header, &valid_claims(EMAIL));
 
-        let report =
-            expect_rejection::<ActorId>(provider.authenticate(&access_token_header(&token)).await);
+        let report = expect_rejection::<ActorId>(
+            provider
+                .authenticate(&request_parts(&access_token_header(&token)))
+                .await,
+        );
         assert_matches!(
             report.current_context().kind(),
             AuthenticationErrorKind::InvalidAccessToken,
@@ -580,7 +597,9 @@ i3YB+IEvO6Qr8c5tSNv9NB0=
 
         let report = expect_rejection::<ActorId>(
             provider
-                .authenticate(&access_token_header(&mint_token(&valid_claims(EMAIL))))
+                .authenticate(&request_parts(&access_token_header(&mint_token(
+                    &valid_claims(EMAIL),
+                ))))
                 .await,
         );
         assert_matches!(

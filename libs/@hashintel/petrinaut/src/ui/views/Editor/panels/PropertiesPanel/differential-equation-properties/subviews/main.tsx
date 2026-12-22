@@ -1,11 +1,9 @@
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 
 import {
   Button,
   Dialog,
   Form,
-  Icon,
-  Menu,
   Select,
   Tooltip,
 } from "@hashintel/ds-components";
@@ -13,28 +11,34 @@ import { css } from "@hashintel/ds-helpers/css";
 import {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
   generateDefaultDifferentialEquationCode,
+  getDocumentUri,
   placeUsesDifferentialEquation,
-  validateDisplayName,
 } from "@hashintel/petrinaut-core";
 
-import { useIsReadOnly } from "../../../../../../../react/state/use-is-read-only";
-import { DraftFieldInput } from "../../../../../../components/draft-field-input";
-import { PropertyValue } from "../../../../../../components/property-value";
-import { DifferentialEquationIcon } from "../../../../../../constants/entity-icons";
-import { UI_MESSAGES } from "../../../../../../constants/ui-messages";
-import { usePetrinautPresentation } from "../../../../../shared/presentation-context";
+import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
+import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
+import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
+import { usePetrinautPresentation } from "../../../../../../presentation/presentation-context";
+import { UI_MESSAGES } from "../../../../shared/ui-messages";
+import { CodeTemplateMenu } from "../../code-template-menu";
+import { DraftFieldInput } from "../../draft-field-input";
+import { PropertyValue } from "../../property-value";
+import { TitleField } from "../../title-field";
 import { tokenCountLabel } from "../../token-count-label";
 import { useDiffEqPropertiesContext } from "../context";
+import { defaultEquationCode } from "../default-equation-code";
+import { DifferentialEquationCodeField } from "./code-field";
 
-import type { SubView } from "../../../../../../components/sub-view/types";
 import type { Color, DifferentialEquation } from "@hashintel/petrinaut-core";
 
-// the section fills the panel; the last row (Code) takes the remaining height
-const fieldsSectionStyle = css({
+// A column that fills the panel: the section of fields keeps its own height,
+// and Code, below it, takes the height left over.
+const equationColumnStyle = css({
+  display: "flex",
+  flexDirection: "column",
   paddingTop: "3",
   flex: "[1]",
   minHeight: "[0]",
-  gridTemplateRows: "[auto auto auto minmax(0, 1fr)]",
 });
 
 const colorDotStyle = css({
@@ -45,30 +49,24 @@ const colorDotStyle = css({
 });
 
 const confirmTextStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s90",
   marginBottom: "3",
 });
 
 const confirmListStyle = css({
-  fontSize: "[13px]",
+  textStyle: "sm",
   color: "neutral.s90",
   marginBottom: "3",
   paddingLeft: "[20px]",
 });
 
 const confirmHintStyle = css({
-  fontSize: "[13px]",
+  textStyle: "sm",
   color: "neutral.s80",
 });
 
-const aiMenuItemStyle = css({
-  display: "flex",
-  alignItems: "center",
-  gap: "[6px]",
-});
-
-const arcStyle = css({
+const typeOptionStyle = css({
   display: "flex",
   gap: "2",
   alignItems: "center",
@@ -107,15 +105,11 @@ const codeForArity = (
     : code;
 };
 
-const DeferredDifferentialEquationCodeField = lazy(async () => {
-  const { DifferentialEquationCodeField } = await import("./code-field");
-  return { default: DifferentialEquationCodeField };
-});
-
-const DiffEqMainContent: React.FC = () => {
-  const { differentialEquation, types, places, updateDifferentialEquation } =
-    useDiffEqPropertiesContext();
-  const [showConfirmDialog, setShowConfirmDialog] = useState(false);
+export const DiffEqMainContent: React.FC = () => {
+  const { differentialEquation, types, places } = useDiffEqPropertiesContext();
+  const { updateDifferentialEquation } = usePetrinautMutations();
+  const names = useEntityNames();
+  // The type the user picked, while the dialog asks to confirm it.
   const [pendingTypeId, setPendingTypeId] = useState<string | null>(null);
   const isReadOnly = useIsReadOnly();
   const presentation = usePetrinautPresentation();
@@ -141,7 +135,6 @@ const DiffEqMainContent: React.FC = () => {
   const handleTypeChange = (newTypeId: string) => {
     if (placesUsingEquation.length > 0) {
       setPendingTypeId(newTypeId);
-      setShowConfirmDialog(true);
     } else {
       updateDifferentialEquation({
         equationId: differentialEquation.id,
@@ -157,104 +150,106 @@ const DiffEqMainContent: React.FC = () => {
         update: { colorId: pendingTypeId },
       });
     }
-    setShowConfirmDialog(false);
     setPendingTypeId(null);
   };
 
-  const cancelTypeChange = () => {
-    setShowConfirmDialog(false);
-    setPendingTypeId(null);
-  };
+  const cancelTypeChange = () => setPendingTypeId(null);
 
   return (
     <>
-      <Form.Section className={fieldsSectionStyle}>
-        <DraftFieldInput
-          label="Name"
-          sourceId={differentialEquation.id}
-          sourceValue={differentialEquation.name}
-          validate={validateDisplayName}
-          onCommit={(name) =>
-            updateDifferentialEquation({
-              equationId: differentialEquation.id,
-              update: { name },
-            })
-          }
-          disabled={isReadOnly}
-          tooltip={isReadOnly ? UI_MESSAGES.READ_ONLY_MODE : undefined}
-        />
-
-        <Form.Field label="Associated Type" size="sm">
-          <PropertyValue
-            text={
-              types.find(
-                (candidate) => candidate.id === differentialEquation.colorId,
-              )?.name
+      <div className={equationColumnStyle}>
+        <Form.Section>
+          <DraftFieldInput
+            label="Name"
+            sourceId={differentialEquation.id}
+            sourceValue={differentialEquation.name}
+            validate={(value) =>
+              names.validate(
+                { kind: "differentialEquation" },
+                value,
+                differentialEquation.id,
+              )
             }
-          >
-            <Tooltip
-              content={UI_MESSAGES.READ_ONLY_MODE}
-              disableTooltip={!isReadOnly}
-            >
-              <Select
-                required
-                value={differentialEquation.colorId ?? ""}
-                onChange={(colorId) => {
-                  if (colorId) {
-                    handleTypeChange(colorId);
-                  }
-                }}
-                items={types.map((type) => ({
-                  value: type.id,
-                  text: type.name,
-                }))}
-                placeholder="Select a type"
-                size="sm"
-                disabled={isReadOnly}
-                renderItem={(value) => {
-                  const type = types.find((tp) => tp.id === value);
-                  return (
-                    <div className={arcStyle}>
-                      <div
-                        className={colorDotStyle}
-                        style={{ backgroundColor: type?.displayColor }}
-                      />
-                      {type?.name ?? value}
-                    </div>
-                  );
-                }}
-              />
-            </Tooltip>
-          </PropertyValue>
-        </Form.Field>
+            onCommit={(name) =>
+              updateDifferentialEquation({
+                equationId: differentialEquation.id,
+                update: { name },
+              })
+            }
+            monospace
+          />
 
-        <Form.Field label="Tokens" size="sm">
-          <PropertyValue text={tokenCountLabel(differentialEquation.arity)}>
-            <Tooltip
-              content={UI_MESSAGES.READ_ONLY_MODE}
-              disableTooltip={!isReadOnly}
-            >
-              <Select
-                aria-label="Tokens"
-                required
-                value={String(differentialEquation.arity)}
-                onChange={handleArityChange}
-                items={arityItems(differentialEquation.arity)}
-                size="sm"
-                disabled={isReadOnly}
-              />
-            </Tooltip>
-          </PropertyValue>
-        </Form.Field>
+          <TitleField
+            sourceId={differentialEquation.id}
+            sourceValue={differentialEquation.title}
+            onCommit={(title) =>
+              updateDifferentialEquation({
+                equationId: differentialEquation.id,
+                update: { title },
+              })
+            }
+          />
 
-        {presentation.showSourceCode && (
-          <Suspense fallback={null}>
-            <DeferredDifferentialEquationCodeField />
-          </Suspense>
-        )}
-      </Form.Section>
+          <Form.Field label="Associated Type" size="md">
+            <PropertyValue text={equationType?.name}>
+              <Tooltip
+                content={UI_MESSAGES.READ_ONLY_MODE}
+                disableTooltip={!isReadOnly}
+              >
+                <Select
+                  required
+                  value={differentialEquation.colorId ?? ""}
+                  onChange={(colorId) => {
+                    if (colorId) {
+                      handleTypeChange(colorId);
+                    }
+                  }}
+                  items={types.map((type) => ({
+                    value: type.id,
+                    text: type.name,
+                  }))}
+                  placeholder="Select a type"
+                  size="md"
+                  renderItem={(value) => {
+                    const type = types.find((tp) => tp.id === value);
+                    return (
+                      <div className={typeOptionStyle}>
+                        <div
+                          className={colorDotStyle}
+                          style={{ backgroundColor: type?.displayColor }}
+                        />
+                        {type?.name ?? value}
+                      </div>
+                    );
+                  }}
+                />
+              </Tooltip>
+            </PropertyValue>
+          </Form.Field>
 
-      {showConfirmDialog && (
+          <Form.Field label="Tokens" size="md">
+            <PropertyValue text={tokenCountLabel(differentialEquation.arity)}>
+              <Tooltip
+                content={UI_MESSAGES.READ_ONLY_MODE}
+                disableTooltip={!isReadOnly}
+              >
+                <Select
+                  aria-label="Tokens"
+                  required
+                  value={String(differentialEquation.arity)}
+                  onChange={handleArityChange}
+                  items={arityItems(differentialEquation.arity)}
+                  size="md"
+                />
+              </Tooltip>
+            </PropertyValue>
+          </Form.Field>
+        </Form.Section>
+
+        {presentation.showSourceCode && <DifferentialEquationCodeField />}
+      </div>
+
+      {pendingTypeId !== null && (
         <Dialog size="xs" onClose={cancelTypeChange}>
           <Dialog.Header title="Change Associated Type?" />
           <Dialog.Body>
@@ -287,7 +282,7 @@ const DiffEqMainContent: React.FC = () => {
                 <Button
                   variant="subtle"
                   tone="neutral"
-                  size="sm"
+                  size="md"
                   onClick={cancelTypeChange}
                 >
                   Cancel
@@ -295,7 +290,7 @@ const DiffEqMainContent: React.FC = () => {
                 <Button
                   variant="solid"
                   tone="brand"
-                  size="sm"
+                  size="md"
                   onClick={confirmTypeChange}
                 >
                   Change Type
@@ -309,9 +304,9 @@ const DiffEqMainContent: React.FC = () => {
   );
 };
 
-const DiffEqCodeAction: React.FC = () => {
-  const { differentialEquation, types, updateDifferentialEquation } =
-    useDiffEqPropertiesContext();
+export const DiffEqCodeAction: React.FC = () => {
+  const { differentialEquation, types } = useDiffEqPropertiesContext();
+  const { updateDifferentialEquation } = usePetrinautMutations();
   const isReadOnly = useIsReadOnly();
 
   if (isReadOnly) {
@@ -319,69 +314,14 @@ const DiffEqCodeAction: React.FC = () => {
   }
 
   return (
-    <Menu
-      trigger={
-        <Button
-          aria-label="More options"
-          tooltip="More options"
-          variant="ghost"
-          size="xs"
-          iconName="ellipsisVertical"
-        />
+    <CodeTemplateMenu
+      path={getDocumentUri("differential-equation", differentialEquation.id)}
+      onLoadDefault={() =>
+        updateDifferentialEquation({
+          equationId: differentialEquation.id,
+          update: { code: defaultEquationCode(differentialEquation, types) },
+        })
       }
-      items={[
-        {
-          id: "load-default",
-          text: "Load default template",
-          onClick: () => {
-            const equationType = types.find(
-              (tp) => tp.id === differentialEquation.colorId,
-            );
-
-            updateDifferentialEquation({
-              equationId: differentialEquation.id,
-              update: {
-                code: equationType
-                  ? generateDefaultDifferentialEquationCode(
-                      equationType,
-                      differentialEquation.arity,
-                    )
-                  : DEFAULT_DIFFERENTIAL_EQUATION_CODE,
-              },
-            });
-          },
-        },
-        {
-          id: "generate-ai",
-          text: (
-            <Tooltip
-              content={UI_MESSAGES.AI_FEATURE_COMING_SOON}
-              position="bottom"
-            >
-              <div className={aiMenuItemStyle}>
-                <Icon name="sparkles" size="sm" />
-                Generate with AI
-              </div>
-            </Tooltip>
-          ),
-          disabled: true,
-          onClick: () => {
-            // TODO: Implement AI generation
-          },
-        },
-      ]}
     />
   );
-};
-
-export const diffEqMainContentSubView: SubView = {
-  id: "diff-eq-main-content",
-  fullWidthCodeEditor: true,
-  title: "Differential Equation",
-  icon: DifferentialEquationIcon,
-  main: true,
-  component: DiffEqMainContent,
-  renderHeaderAction: () => <DiffEqCodeAction />,
-  headerActionMutates: true,
-  alwaysShowHeaderAction: true,
 };

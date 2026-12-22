@@ -7,6 +7,7 @@ import { PropsTable } from "../../../docs/blocks/props-table";
 import { ReferenceLinks } from "../../../docs/blocks/reference-links";
 import { Stage } from "../../../docs/blocks/stage";
 import { Button } from "../Button/button";
+import { Kbd } from "../Kbd/kbd";
 import { Select } from "../Select/select";
 import { TextInput } from "../TextInput/text-input";
 import { ReorderableList } from "./reorderable-list";
@@ -48,7 +49,8 @@ export const applyOrder = (rows, orderedIds) =>
   orderedIds.flatMap((id) => rows.filter((row) => row.id === id));
 
 export const rowNameStyle = {
-  fontSize: 14,
+  fontSize: 15.5,
+  lineHeight: "20px",
   fontWeight: 500,
   flexGrow: 1,
 };
@@ -235,7 +237,11 @@ export const DisabledDemo = () => {
           >
             <span style={rowNameStyle}>{column.name}</span>
             {column.pinned ? (
-              <span style={{ fontSize: 14, color: "#91A5BA" }}>Pinned</span>
+              <span
+                style={{ fontSize: 15.5, lineHeight: "20px", color: "#91A5BA" }}
+              >
+                Pinned
+              </span>
             ) : null}
           </ReorderableList.Item>
         ))}
@@ -345,19 +351,16 @@ export const rowContentCode = `<ReorderableList
       <TextInput
         value={channel.key}
         onChange={(key) => updateChannel(channel.id, { key })}
-        size="sm"
       />
       <Select
         items={sourceItems}
         value={channel.source}
         onChange={(source) => updateChannel(channel.id, { source })}
-        size="sm"
       />
       <span style={{ flexGrow: 1 }} />
       <Button
         variant="linkSubtle"
         tone="neutral"
-        size="sm"
         iconName="close"
         aria-label={\`Remove \${channel.key}\`}
         onClick={() => removeChannel(channel.id)}
@@ -396,7 +399,6 @@ export const RowContentDemo = () => {
               <TextInput
                 value={channel.key}
                 onChange={(key) => updateChannel(channel.id, { key })}
-                size="sm"
               />
             </span>
             <span style={{ width: 180, flexShrink: 0, display: "flex" }}>
@@ -412,14 +414,12 @@ export const RowContentDemo = () => {
                     updateChannel(channel.id, { source });
                   }
                 }}
-                size="sm"
               />
             </span>
             <span style={{ flexGrow: 1 }} />
             <Button
               variant="linkSubtle"
               tone="neutral"
-              size="sm"
               iconName="close"
               aria-label={`Remove ${channel.key}`}
               onClick={noop}
@@ -473,10 +473,10 @@ move, and drop is announced to screen readers with the row's position.
 
 | Key | Action |
 | --- | --- |
-| <kbd>Tab</kbd> | Focus a row's drag handle |
-| <kbd>Space</kbd> / <kbd>Enter</kbd> | Pick up the row; press again to drop it |
-| <kbd>↑</kbd> / <kbd>↓</kbd> | Move the picked-up row |
-| <kbd>Esc</kbd> | Cancel and restore the original position |
+| <Kbd keys="tab" /> | Focus a row's drag handle |
+| <Kbd keys="space" /> / <Kbd keys="enter" /> | Pick up the row; press again to drop it |
+| <Kbd keys="up" /> / <Kbd keys="down" /> | Move the picked-up row |
+| <Kbd keys="escape" /> | Cancel and restore the original position |
 
 ## API reference
 

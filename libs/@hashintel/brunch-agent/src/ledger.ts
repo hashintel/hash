@@ -6,39 +6,77 @@
  */
 
 export {
-  vLedgerAppendWith,
-  vLedgerAppend,
+  droppedAddressKinds,
+  ledgerAppendSchemaWith,
+  ledgerAppendSchema,
+  readRecordedLedgerAppend,
   type LedgerAppend,
 } from "./ledger/append";
 export {
   ledgerCommentsMessage,
+  ledgerCommentsVersionLoad,
   parseLedgerComments,
+  withoutLedgerCommentsVersionLoad,
   type LedgerComment,
 } from "./ledger/comments";
 export {
   foldCommits,
   isRefusedLedgerCommit,
   latestLedgerTurnId,
-  vLedgerAppendOutput,
+  ledgerAppendOutputSchema,
   prepareAppend,
   type FoldedLedger,
   type LedgerHistory,
   type LedgerHistoryMessage,
 } from "./ledger/commits";
 export {
+  listsChange,
+  netChangeCoverage,
+  reflectionNamesChangeWith,
+  turnUnexplainedChanges,
+  unexplainedChangesSchema,
+  unexplainedChangesTo,
+  type NetChangeCoverage,
+  type UnexplainedChanges,
+} from "./ledger/net-change-coverage";
+export {
+  signalUnexplainedChanges,
+  turnEndMessage,
+  turnEndUnexplainedChanges,
+  unexplainedChangesMessage,
+} from "./ledger/turn-end-check";
+export { turnIdsOf } from "./ledger/turns";
+export {
   latestTurnChanges,
   type LedgerChange,
 } from "./ledger/latest-turn-changes";
-export { vClaim } from "./ledger/elicitation/claims";
+export { claimSchema } from "./ledger/elicitation/claims";
 export {
   entityKindStages,
-  vEntity,
-  vEntityKind,
+  entitySchema,
+  entityKindSchema,
 } from "./ledger/elicitation/entities";
 export {
-  vReflection,
+  reflectionSchema,
   type NetElementAddress,
 } from "./ledger/construction/reflections";
-export { vOriginWith, vOrigin, vStatus } from "./ledger/shared/epistemics";
+export {
+  originSchemaWith,
+  originSchema,
+  statusSchema,
+} from "./ledger/shared/epistemics";
+export {
+  basisDeclaredAlsoThroughParentReason,
+  basisDeclaredThroughParentReason,
+  basisQueryAmbiguousTypeElementReason,
+  basisQueryReasons,
+  queryBasisToolDescription,
+  vBasisQueryInput,
+  type BasisQuerySelector,
+} from "./ledger/basis-query";
+export {
+  commitToolDescription,
+  compileToolDescription,
+} from "./ledger/tool-descriptions";
 export { traceLedger, type LedgerTrace } from "./ledger/trace";
 export * from "./ledger/projection";

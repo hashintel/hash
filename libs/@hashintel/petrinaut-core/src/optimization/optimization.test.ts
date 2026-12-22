@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { toPetrinautId } from "../petrinaut-id";
+import { toPetrinautId } from "../document/petrinaut-id";
 import {
   petrinautOptimizationEventSchema,
   petrinautOptimizationManifestSchema,
@@ -10,10 +10,30 @@ const scenario = {
   id: toPetrinautId("baseline"),
   name: "Baseline",
   scenarioParameters: [
-    { identifier: "rate", type: "real" as const, default: 0.5 },
-    { identifier: "count", type: "integer" as const, default: 10 },
-    { identifier: "enabled", type: "boolean" as const, default: 1 },
-    { identifier: "share", type: "ratio" as const, default: 0.25 },
+    {
+      id: toPetrinautId("sp-rate"),
+      name: "rate",
+      type: "real" as const,
+      default: 0.5,
+    },
+    {
+      id: toPetrinautId("sp-count"),
+      name: "count",
+      type: "integer" as const,
+      default: 10,
+    },
+    {
+      id: toPetrinautId("sp-enabled"),
+      name: "enabled",
+      type: "boolean" as const,
+      default: 1,
+    },
+    {
+      id: toPetrinautId("sp-share"),
+      name: "share",
+      type: "ratio" as const,
+      default: 0.25,
+    },
   ],
   parameterOverrides: {},
   initialState: { type: "per_place" as const, content: {} },
@@ -25,7 +45,7 @@ const definition = {
   types: [],
   differentialEquations: [],
   parameters: [],
-  subnets: [],
+  components: [],
   componentInstances: [],
   scenarios: [scenario],
   metrics: [{ id: toPetrinautId("profit"), name: "Profit", code: "return 1;" }],
@@ -187,7 +207,12 @@ describe("petrinautOptimizationManifestSchema", () => {
             {
               ...scenario,
               scenarioParameters: [
-                { identifier: "constructor", type: "real", default: 1 },
+                {
+                  id: toPetrinautId("sp-constructor"),
+                  name: "constructor",
+                  type: "real",
+                  default: 1,
+                },
               ],
             },
           ],
@@ -205,7 +230,7 @@ describe("petrinautOptimizationManifestSchema", () => {
         expect.objectContaining({
           path: ["model"],
           message: expect.stringContaining(
-            'scenario parameter identifier "constructor"',
+            'scenario parameter name "constructor"',
           ) as string,
         }),
       );

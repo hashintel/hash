@@ -1,6 +1,10 @@
 import { css, cx } from "@hashintel/ds-helpers/css";
 
-import { getBarSegments, stepStateLabels } from "./step-states";
+import {
+  getBarSegments,
+  getCardStateText,
+  stepStateLabels,
+} from "./step-states";
 
 import type { ItemState, StepRunMark, StepState } from "./step-states";
 import type { ReactNode } from "react";
@@ -66,10 +70,13 @@ export const RunGlyph = ({
   state,
   exclaim = false,
   size = 16,
+  label = stepStateLabels[state],
 }: {
   state: StepState;
   exclaim?: boolean;
   size?: 12 | 16;
+  /** What it's named for screen readers, when it marks something other than a step, such as a whole run. */
+  label?: string;
 }) => {
   const exclaims = exclaim && state === "failed";
 
@@ -79,7 +86,7 @@ export const RunGlyph = ({
       height={size}
       viewBox="0 0 16 16"
       role="img"
-      aria-label={stepStateLabels[state]}
+      aria-label={label}
       fill="none"
       stroke="currentColor"
       strokeWidth="1.25"
@@ -104,7 +111,7 @@ const visuallyHidden = css({
 
 /** A step's state as text for screen readers only, for a card: its status bar is all that shows the state. */
 export const StepStateText = ({ state }: { state: StepState }) => (
-  <span className={visuallyHidden}>{stepStateLabels[state]}</span>
+  <span className={visuallyHidden}>{getCardStateText(state)}</span>
 );
 
 const segmentColors: Record<ItemState, string> = {

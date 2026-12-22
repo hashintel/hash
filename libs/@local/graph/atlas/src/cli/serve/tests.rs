@@ -10,7 +10,10 @@ use axum::{
     Router,
     body::{Body, to_bytes},
     extract::ConnectInfo,
-    http::{HeaderMap, Request, StatusCode, header, request::Builder},
+    http::{
+        Request, StatusCode, header,
+        request::{Builder, Parts},
+    },
     response::Response,
 };
 use camino::Utf8PathBuf;
@@ -51,9 +54,10 @@ struct HeaderActor;
 impl AuthenticationProvider<ActorId> for HeaderActor {
     fn authenticate(
         &self,
-        headers: &HeaderMap,
+        request: &Parts,
     ) -> impl Future<Output = ControlFlow<Result<ActorId, Arc<Report<AuthenticationError>>>>> + Send
     {
+        let headers = &request.headers;
         core::future::ready(match actor_id_from_header(headers) {
             Ok(actor) => ControlFlow::Break(Ok(ActorId::User(UserId::new(actor)))),
             Err(error) if *error.kind() == AuthenticationErrorKind::MissingDelegatedActor => {
@@ -234,8 +238,9 @@ async fn layers_actor_budget() {
         .iter()
         .map(|item| item.to_str().expect("the item should be ASCII"))
         .collect::<Vec<_>>();
-    assert!(
-        matches!(items.as_slice(), [actor, gate] if *actor == r#""actor";r=0"# && gate.starts_with(r#""gate";"#)),
+    assert_matches!(
+        items.as_slice(),
+        [actor, gate] if *actor == r#""actor";r=0"# && gate.starts_with(r#""gate";"#),
         "the problem should report the crossed budget ahead of the gate, got {items:?}"
     );
     let document = problem(response).await;

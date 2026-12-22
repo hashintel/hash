@@ -16,13 +16,13 @@ time           = { workspace = true, public = true, features = ["serde", "parsin
 utoipa         = { workspace = true, public = true, optional = true }
 
 # Private workspace dependencies
-hash-codec = { workspace = true, features = ["serde"] }
+hash-codec       = { workspace = true, features = ["serde"] }
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 derive-where      = { workspace = true }
 postgres-protocol = { workspace = true, optional = true }
 serde             = { workspace = true, features = ["alloc", "derive"] }
-simple-mermaid    = { workspace = true }
 tracing           = { workspace = true, optional = true }
 
 [features]

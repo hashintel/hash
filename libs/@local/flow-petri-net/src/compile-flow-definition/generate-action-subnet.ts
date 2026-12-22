@@ -1,6 +1,9 @@
+import { toPetrinautId } from "@hashintel/petrinaut-core";
+
 import {
   generateActionSubnetName,
   generateDonePortKey,
+  generateDonePortName,
   generateGaveUpPortKey,
   generateInputPortKey,
   generateOutputPortKey,
@@ -14,6 +17,7 @@ import {
   createOneOfPayloadColor,
   createPayloadColor,
   lifecycleColor,
+  stepFailureColor,
 } from "./shared/colors.js";
 import { type KernelPlace, withKernel } from "./shared/kernels.js";
 import { layOut } from "./shared/lay-out.js";
@@ -26,8 +30,8 @@ import {
   placeEndpoint,
 } from "./shared/net-elements.js";
 
-import type { SubnetMetadata } from "../flow-net-metadata.js";
-import type { ArcEndpoint, Color, Subnet } from "@hashintel/petrinaut-core";
+import type { SubnetMetadata, SubnetPort } from "../flow-net-metadata.js";
+import type { ArcEndpoint, Color, Component } from "@hashintel/petrinaut-core";
 import type {
   ActionDefinition,
   FlowActionDefinitionId,
@@ -35,8 +39,8 @@ import type {
 
 /**
  * The colour a port is typed by. An input or output that takes its kind from an input (`kindFrom`), or that a
- * `kindFrom` names, has the step's resolved kind. Any other input accepting several kinds has a `oneOf` colour
- * of them, whose tokens say which kind they carry.
+ * `kindFrom` names, and an output whose kind is a type parameter, has the step's resolved kind. Any other input
+ * accepting several kinds has a `oneOf` colour of them, whose tokens say which kind they carry.
  */
 const portColor = (
   definition:
@@ -44,7 +48,7 @@ const portColor = (
     | ActionDefinition<FlowActionDefinitionId>["outputs"][number],
   resolvedKinds: ResolvedKinds,
 ): Color => {
-  if ("kindFrom" in definition) {
+  if ("kindFrom" in definition && definition.kindFrom !== undefined) {
     const kind = resolvedKinds[definition.kindFrom];
 
     if (kind === undefined) {
@@ -56,8 +60,20 @@ const portColor = (
     return createPayloadColor(kind, definition.array);
   }
 
-  if ("payloadKind" in definition) {
+  if ("payloadKind" in definition && definition.payloadKind !== undefined) {
     return createPayloadColor(definition.payloadKind, definition.array);
+  }
+
+  if ("typeParameter" in definition) {
+    const kind = resolvedKinds[definition.typeParameter];
+
+    if (kind === undefined) {
+      throw new Error(
+        `"${definition.name}" has the kind of type parameter "${definition.typeParameter}", which isn't resolved`,
+      );
+    }
+
+    return createPayloadColor(kind, definition.array);
   }
 
   const resolvedKind = resolvedKinds[definition.name];
@@ -84,13 +100,14 @@ const portColor = (
  * - Every input port receives a token when a step starts – the value's reference, or a token with `present`
  *   false for an optional input that isn't connected – so `startAttempt` consumes one token from each.
  * - `succeedAttempt` puts a token in every output port (with `present` false for an optional output the action didn't
- *   produce). `failAttempt` and `retryAttempt` loop until `giveUp`, bounded by the `max_retries` parameter.
+ *   produce), and one in the `Done` port, which a step that runs after it reads. `failAttempt` and `retryAttempt`
+ *   loop until `giveUp`, bounded by the `max_retries` parameter.
  */
 export const generateActionSubnet = async (
   actionDefinition: ActionDefinition<FlowActionDefinitionId>,
   resolvedKinds: ResolvedKinds = {},
   { layout = true }: { layout?: boolean } = {},
-): Promise<Subnet> => {
+): Promise<Component> => {
   const { actionDefinitionId, name, description, inputs, outputs } =
     actionDefinition;
 
@@ -117,7 +134,7 @@ export const generateActionSubnet = async (
               input.required ? "Required." : "Optional.",
             ].join(" "),
             colorId: addColor(portColor(input, resolvedKinds)),
-            isPort: true,
+            portDirection: "in",
           }),
         )
       : [
@@ -126,33 +143,31 @@ export const generateActionSubnet = async (
             name: "Start",
             description: "Starts the action (it has no inputs).",
             colorId: lifecycleColor.id,
-            isPort: true,
+            portDirection: "in",
           }),
         ];
 
-  const outputPorts =
-    outputs.length > 0
-      ? outputs.map((output) =>
-          createPlace({
-            id: generateOutputPortKey(subnetName, output.name),
-            name: output.name,
-            description: [
-              output.description ?? `The ${output.name} output.`,
-              output.required ? "Always produced." : "May be missing.",
-            ].join(" "),
-            colorId: addColor(portColor(output, resolvedKinds)),
-            isPort: true,
-          }),
-        )
-      : [
-          createPlace({
-            id: generateDonePortKey(subnetName),
-            name: "Done",
-            description: "The action succeeded (it has no outputs).",
-            colorId: lifecycleColor.id,
-            isPort: true,
-          }),
-        ];
+  const outputPorts = [
+    ...outputs.map((output) =>
+      createPlace({
+        id: generateOutputPortKey(subnetName, output.name),
+        name: output.name,
+        description: [
+          output.description ?? `The ${output.name} output.`,
+          output.required ? "Always produced." : "May be missing.",
+        ].join(" "),
+        colorId: addColor(portColor(output, resolvedKinds)),
+        portDirection: "out",
+      }),
+    ),
+    createPlace({
+      id: generateDonePortKey(subnetName),
+      name: generateDonePortName(actionDefinition),
+      description: `${name} succeeded.`,
+      colorId: lifecycleColor.id,
+      portDirection: "out",
+    }),
+  ];
 
   const inProgress = createPlace({
     id: generateSubnetElementKey("p", subnetName, "inProgress"),
@@ -168,15 +183,30 @@ export const generateActionSubnet = async (
     colorId: lifecycleColor.id,
   });
 
+  /* Typed as the run's failed steps it's fused with. */
   const gaveUp = createPlace({
     id: generateGaveUpPortKey(subnetName),
     name: "GaveUp",
     description: `${name} failed on every attempt.`,
-    colorId: lifecycleColor.id,
-    isPort: true,
+    colorId: addColor(stepFailureColor),
+    portDirection: "out",
   });
 
   const places = [...inputPorts, inProgress, failed, gaveUp, ...outputPorts];
+
+  /* Keyed by Petrinaut id, as the ids of the places will be: metadata is left as written when the net's ids are converted. */
+  const portEntries: [string, SubnetPort][] = [
+    ...inputs.map((input): [string, SubnetPort] => [
+      toPetrinautId(generateInputPortKey(subnetName, input.name)),
+      { kind: "input", name: input.name },
+    ]),
+    ...outputs.map((output): [string, SubnetPort] => [
+      toPetrinautId(generateOutputPortKey(subnetName, output.name)),
+      { kind: "output", name: output.name },
+    ]),
+    [toPetrinautId(generateDonePortKey(subnetName)), { kind: "done" }],
+  ];
+  const ports: SubnetMetadata["ports"] = Object.fromEntries(portEntries);
 
   const transitions = [
     createTransition({
@@ -249,7 +279,7 @@ export const generateActionSubnet = async (
     id: generateSubnetKey(subnetName),
     name: actionDefinitionId,
     description,
-    metadata: { actionDefinitionId } satisfies SubnetMetadata,
+    metadata: { actionDefinitionId, ports } satisfies SubnetMetadata,
     places: laidOut.places,
     transitions: laidOut.transitions,
     types: [...colors.values()],
@@ -257,8 +287,8 @@ export const generateActionSubnet = async (
     parameters: [
       {
         id: maxRetriesParameterKey,
-        name: "Max retries",
-        variableName: "max_retries",
+        name: "max_retries",
+        title: "Max retries",
         type: "integer",
         defaultValue: String(defaultMaxRetries),
       },

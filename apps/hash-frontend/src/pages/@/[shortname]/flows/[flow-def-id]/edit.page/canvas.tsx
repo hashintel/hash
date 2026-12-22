@@ -2,18 +2,19 @@ import * as Sentry from "@sentry/nextjs";
 import {
   Background,
   BackgroundVariant,
-  MiniMap,
   Panel,
   ReactFlow,
   ReactFlowProvider,
   useNodesInitialized,
   useReactFlow,
   useStoreApi,
+  ViewportPortal,
 } from "@xyflow/react";
 import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -25,25 +26,61 @@ import { RightClickMenu } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { AddStepMenuAt } from "./canvas/add-step-menu";
-import { CanvasActionsContext } from "./canvas/canvas-actions";
+import { addPickedStep, CanvasActionsContext } from "./canvas/canvas-actions";
 import { CanvasToolbar } from "./canvas/canvas-toolbar";
 import { ConnectionEdge } from "./canvas/connection-edge";
 import { getContextMenuItems } from "./canvas/context-menu";
-import { getFlowGraph, getStepNodeId, startNodeId } from "./canvas/flow-graph";
-import { ForEachNode, StartNode, StepNode } from "./canvas/flow-nodes";
+import { DeleteStepsDialog } from "./canvas/delete-steps-dialog";
+import { getDeletedMessage } from "./canvas/deleted-steps";
+import { DeletedStepsToast } from "./canvas/deleted-steps-toast";
+import {
+  firstPlaceInBox,
+  getFlowGraph,
+  getStepNodeId,
+  startNodeId,
+} from "./canvas/flow-graph";
+import {
+  FlowMiniMap,
+  ForEachNode,
+  StartNode,
+  StepNode,
+  TriggerNode,
+} from "./canvas/flow-nodes";
 import { getFreePosition, layOutFlow } from "./canvas/layout";
-import { stepCardSize, stepGap } from "./canvas/sizes";
-import { useSelectedStepInView, useStepFocus } from "./canvas/use-step-focus";
+import {
+  emptyForEachSize,
+  forEachBoxPadding,
+  getStepCardSize,
+  stepCardSize,
+  stepGap,
+} from "./canvas/sizes";
+import {
+  getCenterToReveal,
+  useSelectedStepInView,
+  useStepFocus,
+} from "./canvas/use-step-focus";
+import { getScheduleSummary } from "./shared/flow-triggers";
+import { useItemNames } from "./shared/item-name";
+import { forEachAddId } from "./shared/step-display";
+import { connectFromNewStep, getActionPaths } from "./shared/step-paths";
 
 import type { CanvasActions } from "./canvas/canvas-actions";
 import type { CanvasTool } from "./canvas/canvas-toolbar";
 import type { AddStepAt, ContextTarget } from "./canvas/context-menu";
+import type { DeletedSteps } from "./canvas/deleted-steps";
 import type {
   ConnectionEdge as ConnectionEdgeType,
   FlowNode,
   ForEachLayout,
+  TriggerCard,
 } from "./canvas/flow-graph";
-import type { FlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor";
+import type { FocusRequest } from "./canvas/use-step-focus";
+import type { FlowSchedules, TriggerKind } from "./shared/flow-triggers";
+import type {
+  FlowEditor,
+  RemovedStep,
+} from "@local/hash-isomorphic-utils/flows/flow-editor";
+import type { StepDefinition } from "@local/hash-isomorphic-utils/flows/types";
 import type {
   Connection,
   EdgeChange,
@@ -52,6 +89,7 @@ import type {
   NodeMouseHandler,
   OnBeforeDelete,
   OnConnectEnd,
+  Viewport,
   XYPosition,
 } from "@xyflow/react";
 import type {
@@ -61,6 +99,7 @@ import type {
 } from "react";
 
 const nodeTypes = {
+  trigger: TriggerNode,
   start: StartNode,
   step: StepNode,
   forEach: ForEachNode,
@@ -69,13 +108,59 @@ const nodeTypes = {
 const edgeTypes = { connection: ConnectionEdge };
 
 const canvas = css({ position: "relative", width: "full", height: "full" });
+const ghostCard = css({
+  position: "absolute",
+  boxSizing: "border-box",
+  borderWidth: "1px",
+  borderStyle: "dashed",
+  borderColor: "neutral.s70",
+  borderRadius: "lg",
+  bg: "neutral.s00",
+  opacity: "[0.5]",
+  pointerEvents: "none",
+});
 
 const getNodeStepId = (node: FlowNode) =>
-  node.type === "start" ? null : node.data.step.stepId;
+  node.type === "trigger" || node.type === "start"
+    ? null
+    : node.data.step.stepId;
 
 type AddMenuState = {
-  anchor: DOMRect;
-  addStep: (actionDefinitionId: string) => void;
+  /** Where the picked step will land, shown as a ghost card the menu opens beside. On the canvas, not in a box. */
+  position: XYPosition;
+  /** Whether the step will go inside a for-each step, where For each isn't offered. */
+  insideForEach: boolean;
+  /** Called with what was picked (see `addPickedStep`). */
+  addStep: (addId: string) => void;
+};
+
+const addPoints = (first: XYPosition, second: XYPosition) => ({
+  x: first.x + second.x,
+  y: first.y + second.y,
+});
+
+/** Every step at any depth, by id, and the for-each step it's directly inside, if any. */
+const indexSteps = (steps: StepDefinition<string>[]) => {
+  const index = new Map<
+    string,
+    { step: StepDefinition<string>; parentStepId: string | null }
+  >();
+  const visit = (
+    children: StepDefinition<string>[],
+    parentStepId: string | null,
+  ) => {
+    for (const step of children) {
+      index.set(step.stepId, { step, parentStepId });
+
+      if (step.kind === "for-each") {
+        visit(step.steps, step.stepId);
+      }
+    }
+  };
+
+  visit(steps, null);
+
+  return index;
 };
 
 const refuseContextMenu = (event: ReactMouseEvent | MouseEvent) => {
@@ -89,35 +174,48 @@ const cardBeside = (point: XYPosition, side: "left" | "right") => ({
 });
 
 export type CanvasHandle = {
-  /** Adds a step in the middle of the view, and selects it. */
-  addStepInView: (actionDefinitionId: string) => void;
+  /** Adds what was picked (see `addPickedStep`) in the middle of the view, and selects it. */
+  addStepInView: (addId: string) => void;
+};
+
+export type CanvasSelection = {
+  stepIds: string[];
+  start: boolean;
+  trigger: TriggerKind | null;
 };
 
 type CanvasProps = {
   ref?: Ref<CanvasHandle>;
   editor: FlowEditor;
+  initialViewport?: Viewport;
+  onLeaveCanvas: (viewport: Viewport) => void;
   selectedStepIds: string[];
   /** Whether the start step is selected, which opens its panel. */
   startSelected: boolean;
-  onSelectionChange: (selection: { stepIds: string[]; start: boolean }) => void;
-  /** A new object each time, so the same step can be focused twice. */
-  focusRequest: { stepId: string } | null;
+  selectedTrigger: TriggerKind | null;
+  onSelectionChange: (selection: CanvasSelection) => void;
+  focusRequest: FocusRequest | null;
   collapsedStepIds: Set<string>;
   onToggleCollapsed: (stepId: string) => void;
   /** How much of the canvas's right edge a panel covers, in pixels. Steps are centred and fitted in the rest. */
   coveredRight: number;
+  schedules: FlowSchedules;
 };
 
 const FlowCanvas = ({
   ref,
   editor,
+  initialViewport,
+  onLeaveCanvas,
   selectedStepIds,
   startSelected,
+  selectedTrigger,
   onSelectionChange,
   focusRequest,
   collapsedStepIds,
   onToggleCollapsed,
   coveredRight,
+  schedules,
 }: CanvasProps) => {
   const { flowDefinition, problemsByStepId } = useSyncExternalStore(
     editor.subscribe,
@@ -126,9 +224,12 @@ const FlowCanvas = ({
   const {
     deleteElements,
     fitView,
+    flowToScreenPosition,
     getInternalNode,
     getNodes,
+    getViewport,
     screenToFlowPosition,
+    setCenter,
   } = useReactFlow<FlowNode, ConnectionEdgeType>();
   const store = useStoreApi<FlowNode, ConnectionEdgeType>();
   const nodesInitialized = useNodesInitialized();
@@ -162,6 +263,21 @@ const FlowCanvas = ({
   );
   const contextPointRef = useRef<XYPosition>({ x: 0, y: 0 });
   const [addMenu, setAddMenu] = useState<AddMenuState | null>(null);
+  /** Bumped by each add menu opened and each move by hand, so a menu waiting on its pan doesn't open after either. */
+  const addMenuRequestRef = useRef(0);
+  /** The last delete, while its toast offers to undo it. A canvas for another editor starts without one. */
+  const [deleted, setDeleted] = useState<DeletedSteps | null>(null);
+  const deleteCountRef = useRef(0);
+  const undoneKeyRef = useRef(0);
+  /** A delete of several steps, waiting for the user to confirm it. */
+  const [deleteToConfirm, setDeleteToConfirm] = useState<{
+    nodes: FlowNode[];
+    edges: ConnectionEdgeType[];
+    stepCount: number;
+  } | null>(null);
+  /** Where a step picked from the toolbar's add menu will land, while that menu is open. */
+  const [toolbarAddPosition, setToolbarAddPosition] =
+    useState<XYPosition | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -172,11 +288,16 @@ const FlowCanvas = ({
           return;
         }
 
-        /* On open, only steps with no saved position are placed. */
+        /* On open, only steps with no saved position are placed: those inside a box where it lays them out. */
         const unplacedPositions = new Map<string, XYPosition>();
 
-        for (const step of editor.getState().flowDefinition.steps) {
-          const position = positions.get(step.stepId);
+        for (const { step, parentStepId } of indexSteps(
+          editor.getState().flowDefinition.steps,
+        ).values()) {
+          const position =
+            parentStepId === null
+              ? positions.get(step.stepId)
+              : layouts.get(parentStepId)?.positions.get(step.stepId);
 
           if (!step.position && position) {
             unplacedPositions.set(step.stepId, position);
@@ -201,14 +322,25 @@ const FlowCanvas = ({
   }, [editor]);
 
   const fittedRef = useRef(false);
+  /* Read the final transform before React Flow tears down its store, even mid-pan. */
+  useLayoutEffect(() => {
+    return () => {
+      if (fittedRef.current) {
+        onLeaveCanvas(getViewport());
+      }
+    };
+  }, [getViewport, onLeaveCanvas]);
+
   useEffect(() => {
     if (nodesInitialized && !fittedRef.current) {
       fittedRef.current = true;
-      void fitView({ maxZoom: 1, padding: fitPadding });
+      if (!initialViewport) {
+        void fitView({ maxZoom: 1, padding: fitPadding });
+      }
     }
-  }, [nodesInitialized, fitView, fitPadding]);
+  }, [nodesInitialized, fitView, fitPadding, initialViewport]);
 
-  /* A step picked in the Steps tab replaces any selected connections. */
+  /* Start or a step picked in the Steps tab replaces any selected connections. */
   const [lastFocusRequest, setLastFocusRequest] = useState(focusRequest);
   if (focusRequest !== lastFocusRequest) {
     setLastFocusRequest(focusRequest);
@@ -217,8 +349,24 @@ const FlowCanvas = ({
 
   useStepFocus(focusRequest, coveredRight);
 
-  useSelectedStepInView(selectedStepIds, coveredRight);
+  useSelectedStepInView(selectedStepIds, coveredRight, !!initialViewport);
 
+  const getItemName = useItemNames(flowDefinition);
+  const triggers = useMemo(
+    (): TriggerCard[] => [
+      { kind: "manual", line: "On", on: true },
+      {
+        kind: "schedule",
+        line: Array.isArray(schedules)
+          ? getScheduleSummary(schedules)
+          : schedules === "loading"
+            ? "Loading…"
+            : "Couldn't load",
+        on: Array.isArray(schedules) && schedules.some(({ on }) => on),
+      },
+    ],
+    [schedules],
+  );
   const graph = useMemo(
     () =>
       forEachLayouts
@@ -227,9 +375,18 @@ const FlowCanvas = ({
             problemsByStepId,
             forEachLayouts,
             collapsedStepIds,
+            getItemName,
+            triggers,
           })
         : { nodes: [], edges: [] },
-    [flowDefinition, problemsByStepId, forEachLayouts, collapsedStepIds],
+    [
+      flowDefinition,
+      problemsByStepId,
+      forEachLayouts,
+      collapsedStepIds,
+      getItemName,
+      triggers,
+    ],
   );
   /* Connections removed other than by Delete (hover, right-click or a side panel) are no longer selected. */
   useEffect(() => {
@@ -265,11 +422,15 @@ const FlowCanvas = ({
       const stepId = getNodeStepId(node);
 
       const selected =
-        stepId === null ? startSelected : selectedStepIdSet.has(stepId);
+        node.type === "trigger"
+          ? node.data.kind === selectedTrigger
+          : node.type === "start"
+            ? startSelected
+            : stepId !== null && selectedStepIdSet.has(stepId);
 
       return selected ? { ...node, selected: true } : node;
     });
-  }, [measuredNodes, selectedStepIds, startSelected]);
+  }, [measuredNodes, selectedStepIds, startSelected, selectedTrigger]);
   const nodes = useMemo(
     () =>
       selectionNodes.map((node) => {
@@ -287,52 +448,86 @@ const FlowCanvas = ({
     [graph.edges, selectedEdgeIds],
   );
 
-  const topLevelSteps = useMemo(
-    () => new Map(flowDefinition.steps.map((step) => [step.stepId, step])),
+  const steps = useMemo(
+    () => indexSteps(flowDefinition.steps),
     [flowDefinition.steps],
   );
-  /** `null` for Start and inner steps. */
-  const getTopLevelStepId = useCallback(
+  /** `null` for Start and triggers. */
+  const getStepIdOf = useCallback(
     (nodeId: string) => {
       const node = graphNodesById.get(nodeId);
-      const stepId = node ? getNodeStepId(node) : null;
 
-      return stepId !== null && topLevelSteps.has(stepId) ? stepId : null;
+      return node ? getNodeStepId(node) : null;
     },
-    [graphNodesById, topLevelSteps],
+    [graphNodesById],
   );
-  const getTopLevelStepIds = (stepNodes: FlowNode[]) =>
+  const getStepIds = (stepNodes: FlowNode[]) =>
     stepNodes.flatMap((node) => {
-      const stepId = getTopLevelStepId(node.id);
+      const stepId = getStepIdOf(node.id);
 
       return stepId === null ? [] : [stepId];
     });
+  const getParentStepId = useCallback(
+    (stepId: string | null) =>
+      stepId === null ? null : (steps.get(stepId)?.parentStepId ?? null),
+    [steps],
+  );
 
   const selectStep = useCallback(
     (stepId: string) => {
-      onSelectionChange({ stepIds: [stepId], start: false });
+      onSelectionChange({ stepIds: [stepId], start: false, trigger: null });
       setSelectedEdgeIds(new Set());
     },
     [onSelectionChange],
   );
 
+  /** The places of the cards on the canvas, or inside the box of `parentStepId`, relative to it. */
   const getTakenPlaces = useCallback(
-    () =>
-      getNodes()
-        .filter((node) => node.parentId === undefined)
+    (parentStepId: string | null = null) => {
+      const parentNodeId =
+        parentStepId === null ? undefined : getStepNodeId(parentStepId);
+
+      return getNodes()
+        .filter((node) => node.parentId === parentNodeId)
         .map((node) => ({
           position: node.position,
           width: node.measured?.width ?? stepCardSize.width,
           height: node.measured?.height ?? stepCardSize.height,
-        })),
+        }));
+    },
     [getNodes],
   );
 
-  const addStepInView = (actionDefinitionId: string) => {
+  /** Where the box of `parentStepId` is on the canvas, which places inside it are relative to. */
+  const getBoxOrigin = useCallback(
+    (parentStepId: string | null): XYPosition =>
+      (parentStepId === null
+        ? undefined
+        : getInternalNode(getStepNodeId(parentStepId))?.internals
+            .positionAbsolute) ?? { x: 0, y: 0 },
+    [getInternalNode],
+  );
+
+  /** `position`, or below it if a new step's card would cover another card there. The ghost card is sized as a
+   * step without paths, so a step with paths, or an empty box, is moved further down if it wouldn't fit. */
+  const getNewStepPosition = useCallback(
+    (addId: string, position: XYPosition, parentStepId: string | null = null) =>
+      getFreePosition(
+        position,
+        addId === forEachAddId
+          ? emptyForEachSize
+          : getStepCardSize(getActionPaths(addId).length),
+        getTakenPlaces(parentStepId),
+      ),
+    [getTakenPlaces],
+  );
+
+  /** Where a step added in the middle of the view lands. */
+  const getPositionInView = () => {
     const bounds = containerRef.current?.getBoundingClientRect();
 
     if (!bounds) {
-      return;
+      return null;
     }
 
     const center = screenToFlowPosition({
@@ -340,26 +535,64 @@ const FlowCanvas = ({
       y: bounds.top + bounds.height / 2,
     });
 
-    selectStep(
-      editor.addStep(actionDefinitionId, {
-        position: getFreePosition(
-          {
-            x: Math.round(center.x - stepCardSize.width / 2),
-            y: Math.round(center.y - stepCardSize.height / 2),
-          },
-          getTakenPlaces(),
-        ),
-      }),
+    return getFreePosition(
+      {
+        x: Math.round(center.x - stepCardSize.width / 2),
+        y: Math.round(center.y - stepCardSize.height / 2),
+      },
+      stepCardSize,
+      getTakenPlaces(),
     );
   };
 
+  const addStepInView = (addId: string, position = getPositionInView()) => {
+    if (position) {
+      selectStep(
+        addPickedStep(editor, addId, {
+          position: getNewStepPosition(addId, position),
+        }),
+      );
+    }
+  };
+
   useImperativeHandle(ref, () => ({ addStepInView }));
+
+  /** Opens the add menu beside its ghost card, first panning the card out from under a panel or the canvas's edge. */
+  const openAddMenu = useCallback(
+    (menu: AddMenuState) => {
+      addMenuRequestRef.current += 1;
+      const request = addMenuRequestRef.current;
+      const viewport = getViewport();
+      const { width, height } = store.getState();
+      const center = getCenterToReveal(
+        { ...menu.position, ...stepCardSize },
+        viewport,
+        { width, height },
+        coveredRight,
+      );
+
+      if (!center) {
+        setAddMenu(menu);
+        return;
+      }
+
+      void setCenter(center.x, center.y, {
+        zoom: viewport.zoom,
+        duration: 300,
+      }).then(() => {
+        if (addMenuRequestRef.current === request) {
+          setAddMenu(menu);
+        }
+      });
+    },
+    [getViewport, store, coveredRight, setCenter],
+  );
 
   /* Kept the same while dragging, as every card and line reads it. */
   const canvasActions = useMemo<CanvasActions>(
     () => ({
       editing: {
-        openAddMenuAfter: (anchor, stepId) => {
+        openAddMenuAfter: (stepId, outputName) => {
           const node = getInternalNode(
             stepId === null ? startNodeId : getStepNodeId(stepId),
           );
@@ -368,7 +601,9 @@ const FlowCanvas = ({
             return;
           }
 
-          const position = getFreePosition(
+          /* After a step inside a box, the new step goes beside it in the box. */
+          const parentStepId = getParentStepId(stepId);
+          const ghostPosition = getFreePosition(
             {
               x:
                 node.position.x +
@@ -376,17 +611,52 @@ const FlowCanvas = ({
                 stepGap,
               y: node.position.y,
             },
-            getTakenPlaces(),
+            stepCardSize,
+            getTakenPlaces(parentStepId),
           );
 
-          setAddMenu({
-            anchor: anchor.getBoundingClientRect(),
-            addStep: (actionDefinitionId) =>
+          openAddMenu({
+            position: addPoints(getBoxOrigin(parentStepId), ghostPosition),
+            insideForEach: parentStepId !== null,
+            addStep: (addId) => {
+              const position = getNewStepPosition(
+                addId,
+                ghostPosition,
+                parentStepId,
+              );
+
               selectStep(
-                editor.addStep(
-                  actionDefinitionId,
-                  stepId === null ? { position } : { after: stepId, position },
+                addPickedStep(
+                  editor,
+                  addId,
+                  stepId === null
+                    ? { position }
+                    : { after: stepId, outputName, position },
                 ),
+              );
+            },
+          });
+        },
+        openAddMenuInside: (forEachStepId) => {
+          const ghostPosition = getFreePosition(
+            firstPlaceInBox,
+            stepCardSize,
+            getTakenPlaces(forEachStepId),
+          );
+
+          openAddMenu({
+            position: addPoints(getBoxOrigin(forEachStepId), ghostPosition),
+            insideForEach: true,
+            addStep: (addId) =>
+              selectStep(
+                addPickedStep(editor, addId, {
+                  position: getNewStepPosition(
+                    addId,
+                    ghostPosition,
+                    forEachStepId,
+                  ),
+                  inside: forEachStepId,
+                }),
               ),
           });
         },
@@ -394,19 +664,53 @@ const FlowCanvas = ({
       },
       toggleCollapsed: onToggleCollapsed,
     }),
-    [editor, getInternalNode, getTakenPlaces, selectStep, onToggleCollapsed],
+    [
+      editor,
+      getBoxOrigin,
+      getInternalNode,
+      getNewStepPosition,
+      getParentStepId,
+      getTakenPlaces,
+      openAddMenu,
+      selectStep,
+      onToggleCollapsed,
+    ],
   );
 
-  const openAddMenuAtContextPoint = (addStep: AddStepAt) => {
-    const point = contextPointRef.current;
-    const position = getFreePosition(
-      cardBeside(screenToFlowPosition(point), "right"),
-      getTakenPlaces(),
-    );
+  /** Where a card at `point` on screen goes in the box of `parentStepId`, or on the canvas. */
+  const getPlaceAt = (
+    point: XYPosition,
+    side: "left" | "right",
+    parentStepId: string | null,
+  ) => {
+    const origin = getBoxOrigin(parentStepId);
+    const card = cardBeside(screenToFlowPosition(point), side);
+    const place = { x: card.x - origin.x, y: card.y - origin.y };
 
-    setAddMenu({
-      anchor: new DOMRect(point.x, point.y, 0, 0),
-      addStep: (actionDefinitionId) => addStep(actionDefinitionId, position),
+    return getFreePosition(
+      /* In a box, not past its top or left edge, which it doesn't grow to. */
+      parentStepId === null
+        ? place
+        : {
+            x: Math.max(place.x, forEachBoxPadding.side),
+            y: Math.max(place.y, forEachBoxPadding.header),
+          },
+      stepCardSize,
+      getTakenPlaces(parentStepId),
+    );
+  };
+
+  const openAddMenuAtContextPoint = (
+    addStep: AddStepAt,
+    parentStepId: string | null,
+  ) => {
+    const position = getPlaceAt(contextPointRef.current, "right", parentStepId);
+
+    openAddMenu({
+      position: addPoints(getBoxOrigin(parentStepId), position),
+      insideForEach: parentStepId !== null,
+      addStep: (addId) =>
+        addStep(addId, getNewStepPosition(addId, position, parentStepId)),
     });
   };
 
@@ -415,6 +719,7 @@ const FlowCanvas = ({
     const nextDragPositions = new Map(dragPositions);
     const nextSelected = new Set(selectedStepIds);
     let nextStartSelected = startSelected;
+    let nextTrigger = selectedTrigger;
     let measurementsChanged = false;
     let dragPositionsChanged = false;
     let selectionChanged = false;
@@ -441,7 +746,15 @@ const FlowCanvas = ({
         const node = graphNodesById.get(change.id);
         const stepId = node ? getNodeStepId(node) : null;
 
-        if (change.id === startNodeId) {
+        if (node?.type === "trigger") {
+          selectionChanged = true;
+
+          if (change.selected) {
+            nextTrigger = node.data.kind;
+          } else if (nextTrigger === node.data.kind) {
+            nextTrigger = null;
+          }
+        } else if (change.id === startNodeId) {
           selectionChanged = true;
           nextStartSelected = change.selected;
         } else if (stepId !== null) {
@@ -469,6 +782,7 @@ const FlowCanvas = ({
       onSelectionChange({
         stepIds: [...nextSelected],
         start: nextStartSelected,
+        trigger: nextTrigger,
       });
     }
   };
@@ -491,12 +805,23 @@ const FlowCanvas = ({
 
   const savePositions = (draggedNodes: FlowNode[]) => {
     for (const node of draggedNodes) {
-      const stepId = getTopLevelStepId(node.id);
+      const stepId = getStepIdOf(node.id);
 
       if (stepId !== null) {
+        /* A card dragged out of its box's top or left goes back to its edge; the box grows to the right and down. */
+        const inBox = node.parentId !== undefined;
+
         editor.moveStep(stepId, {
-          x: Math.round(node.position.x),
-          y: Math.round(node.position.y),
+          x: Math.round(
+            inBox
+              ? Math.max(node.position.x, forEachBoxPadding.side)
+              : node.position.x,
+          ),
+          y: Math.round(
+            inBox
+              ? Math.max(node.position.y, forEachBoxPadding.header)
+              : node.position.y,
+          ),
         });
       }
     }
@@ -504,18 +829,27 @@ const FlowCanvas = ({
     setDragPositions(new Map());
   };
 
+  /**
+   * A step can run after a step beside it, in its box or on the canvas, or inside a box after a step on the canvas
+   * other than the box. Not twice after the same step.
+   */
   const isValidConnection = ({
     source,
     target,
   }: Pick<Connection, "source" | "target">) => {
-    const from = getTopLevelStepId(source);
-    const to = getTopLevelStepId(target);
+    const from = getStepIdOf(source);
+    const to = getStepIdOf(target);
+
+    if (from === null || to === null || from === to) {
+      return false;
+    }
+
+    const fromParent = getParentStepId(from);
+    const toParent = getParentStepId(to);
 
     return (
-      from !== null &&
-      to !== null &&
-      from !== to &&
-      !topLevelSteps.get(to)?.runAfter?.some(({ stepId }) => stepId === from)
+      (fromParent === toParent || (fromParent === null && from !== toParent)) &&
+      !steps.get(to)?.step.runAfter?.some(({ stepId }) => stepId === from)
     );
   };
 
@@ -527,7 +861,7 @@ const FlowCanvas = ({
       return;
     }
 
-    const fromStepId = getTopLevelStepId(fromNode.id);
+    const fromStepId = getStepIdOf(fromNode.id);
 
     if (fromNode.id !== startNodeId && fromStepId === null) {
       return;
@@ -539,43 +873,55 @@ const FlowCanvas = ({
       return;
     }
 
+    /* From a step inside a box, the new step goes in the box too. */
+    const parentStepId = getParentStepId(fromStepId);
     const fromOutput = fromHandle.type === "source";
-    const position = getFreePosition(
-      cardBeside(
-        screenToFlowPosition({ x: point.clientX, y: point.clientY }),
-        fromOutput ? "right" : "left",
-      ),
-      getTakenPlaces(),
+    const ghostPosition = getPlaceAt(
+      { x: point.clientX, y: point.clientY },
+      fromOutput ? "right" : "left",
+      parentStepId,
     );
 
-    setAddMenu({
-      anchor: new DOMRect(point.clientX, point.clientY, 0, 0),
-      addStep: (actionDefinitionId) => {
+    openAddMenu({
+      position: addPoints(getBoxOrigin(parentStepId), ghostPosition),
+      insideForEach: parentStepId !== null,
+      addStep: (addId) => {
+        const position = getNewStepPosition(addId, ghostPosition, parentStepId);
+
         if (fromStepId === null) {
-          selectStep(editor.addStep(actionDefinitionId, { position }));
+          selectStep(addPickedStep(editor, addId, { position }));
         } else if (fromOutput) {
           selectStep(
-            editor.addStep(actionDefinitionId, {
+            addPickedStep(editor, addId, {
               after: fromStepId,
+              outputName: fromHandle.id ?? undefined,
               position,
             }),
           );
         } else {
-          const stepId = editor.addStep(actionDefinitionId, { position });
+          const stepId = addPickedStep(editor, addId, {
+            position,
+            ...(parentStepId !== null && { inside: parentStepId }),
+          });
 
-          editor.addConnection({ from: stepId, to: fromStepId });
+          connectFromNewStep(
+            editor,
+            { stepId, actionDefinitionId: addId },
+            fromStepId,
+          );
           selectStep(stepId);
         }
       },
     });
   };
 
-  /* Deletes go through the editor; React Flow never removes anything itself. */
-  const onBeforeDelete: OnBeforeDelete<FlowNode, ConnectionEdgeType> = ({
-    nodes: deletedNodes,
-    edges: deletedEdges,
-  }) => {
-    const removedStepIds = new Set(getTopLevelStepIds(deletedNodes));
+  const deleteSelected = (
+    deletedNodes: FlowNode[],
+    deletedEdges: ConnectionEdgeType[],
+  ) => {
+    /* With a box, React Flow deletes the steps inside it too, which removing the box removes. */
+    const removedStepIds = new Set(getStepIds(deletedNodes));
+    const before = editor.getState();
 
     for (const { data } of deletedEdges) {
       if (
@@ -587,18 +933,82 @@ const FlowCanvas = ({
       }
     }
 
+    const removals: RemovedStep[] = [];
+
     for (const stepId of removedStepIds) {
-      editor.removeStep(stepId);
+      const parentStepId = getParentStepId(stepId);
+
+      if (parentStepId === null || !removedStepIds.has(parentStepId)) {
+        removals.push(editor.removeStep(stepId));
+      }
+    }
+
+    /* Only the last delete can be undone, so a new one replaces the toast of the one before, which is then final. */
+    if (removals.length > 0) {
+      deleteCountRef.current += 1;
+      setDeleted({
+        key: deleteCountRef.current,
+        removals,
+        message: getDeletedMessage(removals.length, before, editor.getState()),
+      });
     }
 
     onSelectionChange({
       stepIds: selectedStepIds.filter((stepId) => !removedStepIds.has(stepId)),
       start: startSelected,
+      trigger: selectedTrigger,
     });
     setSelectedEdgeIds(new Set());
+  };
+
+  /* Deletes go through the editor; React Flow never removes anything itself. */
+  const onBeforeDelete: OnBeforeDelete<FlowNode, ConnectionEdgeType> = ({
+    nodes: deletedNodes,
+    edges: deletedEdges,
+  }) => {
+    /* A box counts as one step with the steps inside it. */
+    const stepIds = new Set(getStepIds(deletedNodes));
+    const stepCount = [...stepIds].filter((stepId) => {
+      const parentStepId = getParentStepId(stepId);
+
+      return parentStepId === null || !stepIds.has(parentStepId);
+    }).length;
+
+    if (stepCount > 1) {
+      setDeleteToConfirm({
+        nodes: deletedNodes,
+        edges: deletedEdges,
+        stepCount,
+      });
+    } else {
+      deleteSelected(deletedNodes, deletedEdges);
+    }
 
     return Promise.resolve(false);
   };
+
+  /** Restores the steps a delete removed, last removed first, and selects them. Edits made since are kept. */
+  const undoDelete = useCallback(
+    (toUndo: DeletedSteps) => {
+      if (undoneKeyRef.current === toUndo.key) {
+        return;
+      }
+
+      undoneKeyRef.current = toUndo.key;
+
+      for (const removal of toUndo.removals.toReversed()) {
+        editor.restoreStep(removal);
+      }
+
+      onSelectionChange({
+        stepIds: toUndo.removals.map(({ step }) => step.stepId),
+        start: false,
+        trigger: null,
+      });
+      setSelectedEdgeIds(new Set());
+    },
+    [editor, onSelectionChange],
+  );
 
   /*
    * React Flow's own delete key listens on the whole page, so a key pressed in the step panel or its menus would delete
@@ -638,7 +1048,10 @@ const FlowCanvas = ({
       return;
     }
 
-    for (const [stepId, position] of positions) {
+    for (const [stepId, position] of [
+      ...positions,
+      ...[...layouts.values()].flatMap((layout) => [...layout.positions]),
+    ]) {
       editor.moveStep(stepId, position);
     }
 
@@ -655,7 +1068,7 @@ const FlowCanvas = ({
   /* Every card and line is given these, so they are kept the same while dragging. */
   const onNodeContextMenu = useCallback<NodeMouseHandler<FlowNode>>(
     (event, node) => {
-      const stepId = getTopLevelStepId(node.id);
+      const stepId = getStepIdOf(node.id);
 
       if (stepId === null) {
         refuseContextMenu(event);
@@ -675,11 +1088,12 @@ const FlowCanvas = ({
               kind: "port",
               stepId,
               side: handle.classList.contains("source") ? "output" : "input",
+              outputName: handle.getAttribute("data-handleid") ?? undefined,
             }
           : { kind: "step", stepId },
       );
     },
-    [getTopLevelStepId],
+    [getStepIdOf],
   );
   const onEdgeContextMenu = useCallback<EdgeMouseHandler<ConnectionEdgeType>>(
     (event, edge) => {
@@ -701,6 +1115,23 @@ const FlowCanvas = ({
   );
 
   const emptyFlow = flowDefinition.steps.length === 0;
+  const ghostPosition = addMenu?.position ?? toolbarAddPosition;
+
+  /** Where a card at `position` is on screen. */
+  const getScreenRect = ({ x, y }: XYPosition) => {
+    const topLeft = flowToScreenPosition({ x, y });
+    const bottomRight = flowToScreenPosition({
+      x: x + stepCardSize.width,
+      y: y + stepCardSize.height,
+    });
+
+    return new DOMRect(
+      topLeft.x,
+      topLeft.y,
+      bottomRight.x - topLeft.x,
+      bottomRight.y - topLeft.y,
+    );
+  };
 
   return (
     <CanvasActionsContext value={canvasActions}>
@@ -709,12 +1140,16 @@ const FlowCanvas = ({
           items={getContextMenuItems({
             target: contextTarget,
             editor,
-            topLevelSteps,
+            steps,
             openAddMenu: openAddMenuAtContextPoint,
             selectStep,
+            deleteStep: (stepId) => {
+              void deleteElements({ nodes: [{ id: getStepNodeId(stepId) }] });
+            },
           })}
         >
           <ReactFlow<FlowNode, ConnectionEdgeType>
+            defaultViewport={initialViewport}
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
@@ -728,12 +1163,16 @@ const FlowCanvas = ({
               savePositions(draggedNodes)
             }
             isValidConnection={isValidConnection}
-            onConnect={({ source, target }) => {
-              const from = getTopLevelStepId(source);
-              const to = getTopLevelStepId(target);
+            onConnect={({ source, sourceHandle, target }) => {
+              const from = getStepIdOf(source);
+              const to = getStepIdOf(target);
 
               if (from !== null && to !== null) {
-                editor.addConnection({ from, to });
+                editor.addConnection({
+                  from,
+                  to,
+                  outputName: sourceHandle ?? undefined,
+                });
               }
             }}
             onConnectEnd={onConnectEnd}
@@ -748,32 +1187,52 @@ const FlowCanvas = ({
               rememberContextPoint(event);
               setContextTarget({
                 kind: "selection",
-                stepIds: getTopLevelStepIds(selectedNodes),
+                stepIds: getStepIds(selectedNodes),
               });
             }}
             onPaneContextMenu={refuseContextMenu}
+            /* The menu wouldn't follow its ghost card, so panning or zooming by hand closes it. Moves made in code,
+               such as panning the card into view, have no event. */
+            onMoveStart={(event) => {
+              if (event) {
+                addMenuRequestRef.current += 1;
+                setAddMenu(null);
+              }
+            }}
             panOnDrag={tool === "hand" ? true : [1]}
             selectionOnDrag={tool === "select"}
             proOptions={{ hideAttribution: true }}
           >
             <Background variant={BackgroundVariant.Dots} />
-            <MiniMap
-              position="top-right"
-              pannable
-              zoomable
-              style={{ marginRight: coveredRight + 15 }}
-            />
+            {ghostPosition && (
+              <ViewportPortal>
+                <div
+                  className={ghostCard}
+                  style={{
+                    ...stepCardSize,
+                    transform: `translate(${ghostPosition.x}px, ${ghostPosition.y}px)`,
+                  }}
+                />
+              </ViewportPortal>
+            )}
+            <FlowMiniMap coveredRight={coveredRight} />
           </ReactFlow>
         </RightClickMenu>
         {/* Outside the right-click menu, whose Ark context would otherwise make
             the toolbar's menus its submenus: they open sideways and close as
             soon as the pointer leaves the trigger. */}
-        <Panel position="bottom-center">
+        <Panel
+          position="bottom-center"
+          style={{ left: `calc(50% - ${coveredRight / 2}px)` }}
+        >
           <CanvasToolbar
             tool={tool}
             onToolChange={setTool}
             editing={{
-              onAddStep: addStepInView,
+              onAddStep: (addId) =>
+                addStepInView(addId, toolbarAddPosition ?? undefined),
+              onAddMenuOpen: (open) =>
+                setToolbarAddPosition(open ? getPositionInView() : null),
               emptyFlow,
               onOrganize: () => {
                 void organize();
@@ -782,10 +1241,29 @@ const FlowCanvas = ({
             fitPadding={fitPadding}
           />
         </Panel>
+        <DeletedStepsToast
+          deleted={deleted}
+          coveredRight={coveredRight}
+          onUndo={() => deleted && undoDelete(deleted)}
+          onExit={(key) =>
+            setDeleted((current) => (current?.key === key ? null : current))
+          }
+        />
+        {deleteToConfirm && (
+          <DeleteStepsDialog
+            stepCount={deleteToConfirm.stepCount}
+            onDelete={() => {
+              deleteSelected(deleteToConfirm.nodes, deleteToConfirm.edges);
+              setDeleteToConfirm(null);
+            }}
+            onClose={() => setDeleteToConfirm(null)}
+          />
+        )}
         {addMenu && (
           <AddStepMenuAt
-            anchor={addMenu.anchor}
+            anchor={getScreenRect(addMenu.position)}
             emptyFlow={emptyFlow}
+            insideForEach={addMenu.insideForEach}
             onPick={addMenu.addStep}
             onClose={() => setAddMenu(null)}
           />

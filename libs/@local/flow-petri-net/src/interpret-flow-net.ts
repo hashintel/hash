@@ -1,4 +1,8 @@
-import { getArcEndpoint, toPetrinautId } from "@hashintel/petrinaut-core";
+import {
+  getArcEndpoint,
+  scopedId,
+  toPetrinautId,
+} from "@hashintel/petrinaut-core";
 import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 
 import {
@@ -8,18 +12,22 @@ import {
 } from "./flow-net-keys.js";
 
 import type {
+  ConnectedValue,
   FlowNetMetadata,
   InstanceMetadata,
+  SubnetMetadata,
+  SubnetPort,
   TransitionMetadata,
   TransitionRole,
 } from "./flow-net-metadata.js";
 import type {
   ArcEndpoint,
+  Component,
   ComponentInstance,
   InputArc,
   JsonValue,
+  PlaceArcEndpoint,
   SDCPN,
-  Subnet,
   Transition,
 } from "@hashintel/petrinaut-core";
 import type {
@@ -34,7 +42,7 @@ import type {
  * Each transition is either internal or held:
  *
  * - An internal transition fires as soon as it's enabled. Nothing outside the net has a say in it: `startAttempt`,
- *   `copyOutput`, `startItem`, `startCollecting`, `collectItem`, `finishCollecting` and `recordStepFailure`.
+ *   `copyOutput`, `useValue`, `useFallback`, `startItem`, `startCollecting`, `collectItem` and `finishCollecting`.
  * - A held transition can be enabled and still not fire, because what happens outside the net decides whether it
  *   does (see `heldRoles`). The driver fires it: the replay of a run's events now, and the executor eventually.
  *   - `startForEach` needs to know how many items its array has, unless the array is a constant, when it's internal.
@@ -54,13 +62,15 @@ import type {
  *
  * An action step's attempts go round its instance of its action's subnet:
  *
- *   startStep ─▶ input ports ─▶ startAttempt ─▶ InProgress ─┬─▶ succeedAttempt ─▶ output ports
+ *   startStep ─▶ input ports ─▶ startAttempt ─▶ InProgress ─┬─▶ succeedAttempt ─▶ output ports, Done port
  *                                                  ▲        └─▶ failAttempt ─▶ Failed ─┬─▶ giveUp ─▶ GaveUp port
  *                                                  └──────────── retryAttempt ◀────────┘
  *
  * The attempt token counts the attempts: `startAttempt` makes the first, and each `retryAttempt` adds one. A step
- * that gives up puts its token in its instance's `GaveUp` port, which the internal `recordStepFailure` moves into
- * `FailedStepRuns`.
+ * that gives up puts a token naming it in its instance's `GaveUp` port, which is fused with `FailedStepRuns`.
+ *
+ * A port fused with a place of the root net (see the net's `fusions`) is that place: a token put into the port is in
+ * the place, at the place's path.
  *
  * A held transition fires for one step run, which says which tokens it takes: the `Pending` token of the step
  * run's item for a start, and the step run's attempt token for an attempt's end. Firing one that isn't enabled for
@@ -71,12 +81,19 @@ import type {
 export type FlowNetStepRun = { stepId: string; itemPath: number[] };
 
 /**
- * Where a token is: a place of the root net, or a place inside a step's instance of its action's subnet. Every
- * instance of a subnet shares its places' ids, so a place inside one is only identified with its instance.
+ * Where a place or transition is, as ids from the root net down, with the root implied: `[placeId]` in the root net,
+ * `[componentInstanceId, placeId]` inside a step's instance. A port fused with a place of the root net is at that
+ * place's path, as Petrinaut's flattener keeps the root place's id for the fused place. Not to be confused with a
+ * token's `itemPath`.
  */
-export type FlowNetPosition =
-  | { kind: "place"; placeId: string }
-  | { kind: "instancePlace"; componentInstanceId: string; placeId: string };
+export type FlowNetPath = readonly [string, ...string[]];
+
+/** The id Petrinaut's flattener gives the item at this path. */
+export const flowNetPathKey: (path: FlowNetPath) => string = scopedId;
+
+export const isSameFlowNetPath = (path: FlowNetPath, otherPath: FlowNetPath) =>
+  path.length === otherPath.length &&
+  path.every((id, index) => otherPath[index] === id);
 
 /** Where the value a token refers to comes from. Tokens carry references to values, never the values themselves. */
 export type FlowNetValueRef =
@@ -91,6 +108,16 @@ export type FlowNetValueRef =
   | { kind: "constant"; stepId: string; inputName: string }
   /** The default of an input nothing is connected to. */
   | { kind: "default"; stepId: string; inputName: string }
+  /**
+   * A value the step builds from several when it starts, as its `startStep` records in its `inputSources`. `parts`
+   * refers to each value it took, by part key; the source there gives its constants.
+   */
+  | {
+      kind: "built";
+      stepId: string;
+      inputName: string;
+      parts: Record<string, FlowNetValueRef>;
+    }
   /** One item of a `forEach` step's array: the last index of `itemPath` is the item's. */
   | { kind: "item"; forEachStepId: string; itemPath: number[] }
   /** A `forEach` step's collected output, from each of its items in order. */
@@ -104,7 +131,7 @@ export type FlowNetToken = {
   | { kind: "value"; present: true; ref: FlowNetValueRef }
   /** A value that's missing, such as an optional input nothing is connected to. */
   | { kind: "value"; present: false }
-  /** Starts an action with no inputs, or records that an action with no outputs succeeded. */
+  /** Starts an action with no inputs, or records that an action succeeded. */
   | { kind: "signal" }
   | { kind: "attempt"; attempts: number }
   | { kind: "stepFailure"; stepId: string }
@@ -113,14 +140,12 @@ export type FlowNetToken = {
 );
 
 export type FlowNetPlacedToken = {
-  position: FlowNetPosition;
+  path: FlowNetPath;
   token: FlowNetToken;
 };
 
 export type FlowNetFiring = {
-  transitionId: string;
-  /** The instance a transition of an action's subnet fired in. */
-  componentInstanceId?: string;
+  transitionPath: FlowNetPath;
   role: TransitionRole;
   /** The step run the transition fired for: a `forEach` step's own run for its iterating and collecting. */
   stepRun: FlowNetStepRun;
@@ -223,34 +248,19 @@ export type FlowNetRun = {
   fire: (firing: FlowNetHeldFiring) => FlowNetFiring[];
 };
 
-const isPrefixOf = (prefix: number[], path: number[]) =>
-  prefix.length <= path.length &&
-  prefix.every((index, position) => path[position] === index);
+const isPrefixOf = (prefix: number[], itemPath: number[]) =>
+  prefix.length <= itemPath.length &&
+  prefix.every((index, depth) => itemPath[depth] === index);
 
-const isSamePath = (path: number[], otherPath: number[]) =>
-  path.length === otherPath.length && isPrefixOf(path, otherPath);
+const isSameItemPath = (itemPath: number[], otherItemPath: number[]) =>
+  itemPath.length === otherItemPath.length &&
+  isPrefixOf(itemPath, otherItemPath);
 
-const positionKey = (position: FlowNetPosition) =>
-  position.kind === "place"
-    ? `place:${position.placeId}`
-    : `instancePlace:${position.componentInstanceId}:${position.placeId}`;
-
-const placePosition = (placeId: string): FlowNetPosition => ({
-  kind: "place",
-  placeId,
-});
-
-const instancePlacePosition = (
-  componentInstanceId: string,
-  placeId: string,
-): FlowNetPosition => ({ kind: "instancePlace", componentInstanceId, placeId });
-
-/** The position an endpoint of an arc of the root net points at. */
-const rootPosition = (endpoint: ArcEndpoint): FlowNetPosition =>
+/** The path an endpoint of an arc of the root net points at. */
+const rootPath = (endpoint: ArcEndpoint): FlowNetPath =>
   endpoint.kind === "place"
-    ? placePosition(endpoint.placeId)
-    : instancePlacePosition(endpoint.componentInstanceId, endpoint.portPlaceId);
-
+    ? [endpoint.placeId]
+    : [endpoint.componentInstanceId, endpoint.portPlaceId];
 const placeIdOf = (key: string) => toPetrinautId(key);
 
 /** The step an action's subnet runs for, in one of its instances. */
@@ -261,9 +271,31 @@ type InstanceScope = {
   subnet: IndexedSubnet;
 };
 
+const pathIn = (scope: InstanceScope | null, id: string): FlowNetPath =>
+  scope ? [scope.instance.id, id] : [id];
+
+/** What the port of the scope's instance at `path` carries, read from the subnet's metadata and never from a place's name. */
+const instancePort = (scope: InstanceScope, path: FlowNetPath) =>
+  path.length === 2 && path[0] === scope.instance.id && path[1] !== undefined
+    ? scope.subnet.ports.get(path[1])
+    : undefined;
+
+/** The name of the action's input or output the port at `path` carries, if it carries one. */
+const instancePortName = (
+  scope: InstanceScope,
+  path: FlowNetPath,
+  kind: "input" | "output",
+) => {
+  const port = instancePort(scope, path);
+
+  return port?.kind === kind ? port.name : undefined;
+};
+
 type IndexedSubnet = {
-  subnet: Subnet;
+  subnet: Component;
   transitionsByRole: Map<TransitionRole, Transition>;
+  /** Port place id → what the port carries (see `SubnetPort`). */
+  ports: Map<string, SubnetPort>;
   /** The places `startAttempt` takes from: a port per input, or a `Start` port. */
   inputPortIds: string[];
   inProgressPlaceId: string;
@@ -273,7 +305,7 @@ type IndexedSubnet = {
 /** A token an input arc of a firing takes or reads. */
 type Binding = {
   arc: InputArc;
-  position: FlowNetPosition;
+  path: FlowNetPath;
   token: FlowNetToken;
 };
 
@@ -302,7 +334,7 @@ const singleOutputPlaceId = (transition: Transition) => {
   return endpoint.placeId;
 };
 
-const indexSubnet = (subnet: Subnet): IndexedSubnet => {
+const indexSubnet = (subnet: Component): IndexedSubnet => {
   const transitionsByRole = new Map(
     subnet.transitions.map((transition) => [roleOf(transition), transition]),
   );
@@ -319,9 +351,18 @@ const indexSubnet = (subnet: Subnet): IndexedSubnet => {
     return transition;
   };
 
+  const { ports } = (subnet.metadata ?? {}) as Partial<SubnetMetadata>;
+
+  if (!ports) {
+    throw new FlowNetInterpreterError(
+      `Subnet "${subnet.name}" doesn't say what its ports carry`,
+    );
+  }
+
   return {
     subnet,
     transitionsByRole,
+    ports: new Map(Object.entries(ports)),
     inputPortIds: transitionWithRole("startAttempt").inputArcs.map((arc) => {
       const endpoint = getArcEndpoint(arc);
 
@@ -367,8 +408,31 @@ export const startFlowNetRun = (
   }
 
   const subnetsById = new Map(
-    (net.subnets ?? []).map((subnet) => [subnet.id, indexSubnet(subnet)]),
+    (net.components ?? []).map((subnet) => [subnet.id, indexSubnet(subnet)]),
   );
+
+  /* A fused port's path → the path of the place of the root net it's fused with. */
+  const fusedPaths = new Map<string, FlowNetPath>();
+
+  for (const fusion of net.fusions ?? []) {
+    const anchor = fusion.members.find(({ kind }) => kind === "place");
+
+    if (anchor?.kind !== "place") {
+      throw new FlowNetInterpreterError(
+        `Fusion "${fusion.id}" has no place of the root net`,
+      );
+    }
+
+    for (const member of fusion.members) {
+      if (member.kind === "componentPort") {
+        fusedPaths.set(flowNetPathKey(rootPath(member)), [anchor.placeId]);
+      }
+    }
+  }
+
+  /** Where a token at `path` is: the place of the root net a fused port is fused with. */
+  const placedAt = (path: FlowNetPath): FlowNetPath =>
+    fusedPaths.get(flowNetPathKey(path)) ?? path;
 
   const rootTransitions: RootTransition[] = net.transitions.map(
     (transition) => ({
@@ -411,7 +475,9 @@ export const startFlowNetRun = (
             ({ id }) => id === endpoint.componentInstanceId,
           )
         : undefined;
-    const subnet = instance ? subnetsById.get(instance.subnetId) : undefined;
+    const subnet = instance
+      ? subnetsById.get(instance.component.id)
+      : undefined;
 
     if (!instance || !subnet) {
       throw new FlowNetInterpreterError(
@@ -456,32 +522,32 @@ export const startFlowNetRun = (
    * The marking.
    */
 
-  const tokensByPosition = new Map<
+  const tokensByPath = new Map<
     string,
-    { position: FlowNetPosition; tokens: FlowNetToken[] }
+    { path: FlowNetPath; tokens: FlowNetToken[] }
   >();
 
-  const tokensAt = (position: FlowNetPosition): readonly FlowNetToken[] =>
-    tokensByPosition.get(positionKey(position))?.tokens ?? [];
+  const tokensAt = (path: FlowNetPath): readonly FlowNetToken[] =>
+    tokensByPath.get(flowNetPathKey(path))?.tokens ?? [];
 
-  const addToken = ({ position, token }: FlowNetPlacedToken) => {
-    const key = positionKey(position);
-    const entry = tokensByPosition.get(key);
+  const addToken = ({ path, token }: FlowNetPlacedToken) => {
+    const key = flowNetPathKey(path);
+    const entry = tokensByPath.get(key);
 
     if (entry) {
       entry.tokens.push(token);
     } else {
-      tokensByPosition.set(key, { position, tokens: [token] });
+      tokensByPath.set(key, { path, tokens: [token] });
     }
   };
 
-  const removeToken = ({ position, token }: FlowNetPlacedToken) => {
-    const tokens = tokensByPosition.get(positionKey(position))?.tokens;
+  const removeToken = ({ path, token }: FlowNetPlacedToken) => {
+    const tokens = tokensByPath.get(flowNetPathKey(path))?.tokens;
     const index = tokens?.indexOf(token) ?? -1;
 
     if (!tokens || index === -1) {
       throw new FlowNetInterpreterError(
-        `There is no such token at ${positionKey(position)} to take`,
+        `There is no such token at ${flowNetPathKey(path)} to take`,
       );
     }
 
@@ -492,10 +558,13 @@ export const startFlowNetRun = (
    * Firing.
    */
 
-  /** Where an endpoint of a transition's arc points, in the root net or inside an instance. */
-  const positionOf = (endpoint: ArcEndpoint, scope: InstanceScope | null) => {
+  /** Where an endpoint of a transition's arc points, in the root net or inside an instance, fused or not. */
+  const endpointPath = (
+    endpoint: ArcEndpoint,
+    scope: InstanceScope | null,
+  ): FlowNetPath => {
     if (!scope) {
-      return rootPosition(endpoint);
+      return rootPath(endpoint);
     }
 
     if (endpoint.kind !== "place") {
@@ -504,11 +573,15 @@ export const startFlowNetRun = (
       );
     }
 
-    return instancePlacePosition(scope.instance.id, endpoint.placeId);
+    return pathIn(scope, endpoint.placeId);
   };
 
+  /** Where the tokens an endpoint of a transition's arc takes, reads or puts are. */
+  const pathOf = (endpoint: ArcEndpoint, scope: InstanceScope | null) =>
+    placedAt(endpointPath(endpoint, scope));
+
   /**
-   * The tokens a transition would take and read, with `anchor` as the token at `anchorPosition`. Every other input
+   * The tokens a transition would take and read, with `anchor` as the token at `anchorPath`. Every other input
    * takes a token of the same item or of an enclosing one (`accepts` can say otherwise), and `guard` can refuse a
    * binding. Read arcs from one place can read the same token, but a token taken through a standard arc is bound to
    * that arc alone.
@@ -516,7 +589,7 @@ export const startFlowNetRun = (
   const bind = ({
     transition,
     scope,
-    anchorPosition,
+    anchorPath,
     anchorAccepts = () => true,
     accepts = (anchor, candidate) =>
       isPrefixOf(candidate.itemPath, anchor.itemPath),
@@ -524,34 +597,34 @@ export const startFlowNetRun = (
   }: {
     transition: Transition;
     scope: InstanceScope | null;
-    anchorPosition: FlowNetPosition;
+    anchorPath: FlowNetPath;
     anchorAccepts?: (anchor: FlowNetToken) => boolean;
     accepts?: (anchor: FlowNetToken, candidate: FlowNetToken) => boolean;
     guard?: (bindings: Binding[]) => boolean;
   }): Binding[] | null => {
     const arcs = transition.inputArcs.map((arc) => ({
       arc,
-      position: positionOf(getArcEndpoint(arc), scope),
+      path: pathOf(getArcEndpoint(arc), scope),
     }));
 
-    const anchorArc = arcs.find(
-      ({ position }) => positionKey(position) === positionKey(anchorPosition),
+    const anchorArc = arcs.find(({ path }) =>
+      isSameFlowNetPath(path, placedAt(anchorPath)),
     );
 
     if (!anchorArc) {
       throw new FlowNetInterpreterError(
-        `Transition "${transition.name}" takes nothing from ${positionKey(anchorPosition)}`,
+        `Transition "${transition.name}" takes nothing from ${flowNetPathKey(anchorPath)}`,
       );
     }
 
-    for (const anchor of tokensAt(anchorPosition)) {
+    for (const anchor of tokensAt(placedAt(anchorPath))) {
       if (!anchorAccepts(anchor)) {
         continue;
       }
 
       const bindings: Binding[] = [];
 
-      for (const { arc, position } of arcs) {
+      for (const { arc, path } of arcs) {
         if (arc.type === "inhibitor") {
           throw new FlowNetInterpreterError(
             `Transition "${transition.name}" has an inhibitor arc`,
@@ -561,7 +634,7 @@ export const startFlowNetRun = (
         const token =
           arc === anchorArc.arc
             ? anchor
-            : tokensAt(position).find(
+            : tokensAt(path).find(
                 (candidate) =>
                   accepts(anchor, candidate) &&
                   !bindings.some(
@@ -576,7 +649,7 @@ export const startFlowNetRun = (
           break;
         }
 
-        bindings.push({ arc, position, token });
+        bindings.push({ arc, path, token });
       }
 
       if (bindings.length === arcs.length && guard(bindings)) {
@@ -601,16 +674,16 @@ export const startFlowNetRun = (
     scope: InstanceScope | null;
     stepRun: FlowNetStepRun;
     bindings: Binding[];
-    /** The token each output arc puts in the position it points at. */
-    produce: (position: FlowNetPosition) => FlowNetToken;
+    /** The token each output arc puts in the place it points at, given by its path before any fusion. */
+    produce: (path: FlowNetPath) => FlowNetToken;
   }): FlowNetFiring => {
     const consumed = bindings
       .filter(({ arc }) => arc.type === "standard")
-      .map(({ position, token }) => ({ position, token }));
+      .map(({ path, token }) => ({ path, token }));
 
     const read = bindings
       .filter(({ arc }) => arc.type === "read")
-      .map(({ position, token }) => ({ position, token }));
+      .map(({ path, token }) => ({ path, token }));
 
     for (const placedToken of consumed) {
       removeToken(placedToken);
@@ -618,9 +691,9 @@ export const startFlowNetRun = (
 
     /* Each token is an object of its own: bindings tell tokens apart by identity. */
     const produced = transition.outputArcs.map((arc) => {
-      const position = positionOf(getArcEndpoint(arc), scope);
+      const path = endpointPath(getArcEndpoint(arc), scope);
 
-      return { position, token: { ...produce(position) } };
+      return { path: placedAt(path), token: { ...produce(path) } };
     });
 
     for (const placedToken of produced) {
@@ -628,8 +701,7 @@ export const startFlowNetRun = (
     }
 
     const firing: FlowNetFiring = {
-      transitionId: transition.id,
-      ...(scope ? { componentInstanceId: scope.instance.id } : {}),
+      transitionPath: pathIn(scope, transition.id),
       role: roleOf(transition),
       stepRun,
       consumed,
@@ -642,22 +714,25 @@ export const startFlowNetRun = (
     return firing;
   };
 
-  const pendingPosition = (stepId: string) =>
-    placePosition(placeIdOf(generatePendingPlaceKey(stepId)));
+  const pendingPath = (stepId: string): FlowNetPath => [
+    placeIdOf(generatePendingPlaceKey(stepId)),
+  ];
 
-  const iteratorPosition = (forEachStepId: string) =>
-    placePosition(placeIdOf(generateIteratorPlaceKey(forEachStepId)));
+  const iteratorPath = (forEachStepId: string): FlowNetPath => [
+    placeIdOf(generateIteratorPlaceKey(forEachStepId)),
+  ];
 
-  const accumulatorPosition = (forEachStepId: string) =>
-    placePosition(placeIdOf(generateAccumulatorPlaceKey(forEachStepId)));
+  const accumulatorPath = (forEachStepId: string): FlowNetPath => [
+    placeIdOf(generateAccumulatorPlaceKey(forEachStepId)),
+  ];
 
-  const pendingPositionKeys = new Set(
+  const pendingPathKeys = new Set(
     [...rootTransitionsByStep.keys()].map((stepId) =>
-      positionKey(pendingPosition(stepId)),
+      flowNetPathKey(pendingPath(stepId)),
     ),
   );
 
-  const onlyInputPosition = (transition: Transition) => {
+  const onlyInputPath = (transition: Transition) => {
     const [arc, ...otherArcs] = transition.inputArcs;
 
     if (!arc || otherArcs.length > 0) {
@@ -666,18 +741,15 @@ export const startFlowNetRun = (
       );
     }
 
-    return rootPosition(getArcEndpoint(arc));
+    return rootPath(getArcEndpoint(arc));
   };
-
-  const isAt = (position: FlowNetPosition, otherPosition: FlowNetPosition) =>
-    positionKey(position) === positionKey(otherPosition);
 
   /** The token a `startStep` puts in each input port of its step's instance. */
   const startStepToken = (
     metadata: Extract<TransitionMetadata, { role: "startStep" }>,
     itemPath: number[],
     bindings: Binding[],
-    position: FlowNetPosition,
+    portPath: FlowNetPath,
   ): FlowNetToken => {
     const scope = scopeOfStep(metadata.stepId);
 
@@ -685,11 +757,7 @@ export const startFlowNetRun = (
       return { kind: "signal", itemPath };
     }
 
-    const port =
-      position.kind === "instancePlace"
-        ? scope.subnet.subnet.places.find(({ id }) => id === position.placeId)
-        : undefined;
-    const inputName = port?.name;
+    const inputName = instancePortName(scope, portPath, "input");
     const source = inputName ? metadata.inputSources[inputName] : undefined;
 
     if (!inputName || !source) {
@@ -698,21 +766,53 @@ export const startFlowNetRun = (
       );
     }
 
+    /** The token of a value the step takes or reads. */
+    const takenToken = ({ from }: ConnectedValue) => {
+      const binding = bindings.find(({ path }) =>
+        isSameFlowNetPath(path, rootPath(from)),
+      );
+
+      if (binding?.token.kind !== "value") {
+        throw new FlowNetInterpreterError(
+          `Step "${metadata.stepId}" takes no value for its ${inputName} input`,
+        );
+      }
+
+      return binding.token;
+    };
+
     switch (source.kind) {
       case "value": {
-        const binding = bindings.find(({ position: boundPosition }) =>
-          isAt(boundPosition, rootPosition(source.from)),
-        );
+        const token = takenToken(source);
 
-        if (binding?.token.kind !== "value") {
-          throw new FlowNetInterpreterError(
-            `Step "${metadata.stepId}" takes no value for its ${inputName} input`,
-          );
+        return token.present
+          ? { kind: "value", present: true, ref: token.ref, itemPath }
+          : { kind: "value", present: false, itemPath };
+      }
+      /* Built from every value it takes, so missing if one of them is, unless that one is left out when missing. */
+      case "built": {
+        const parts: Record<string, FlowNetValueRef> = {};
+
+        for (const [partKey, part] of Object.entries(source.parts)) {
+          const token = takenToken(part);
+
+          if (!token.present) {
+            if (part.optional) {
+              continue;
+            }
+
+            return { kind: "value", present: false, itemPath };
+          }
+
+          parts[partKey] = token.ref;
         }
 
-        return binding.token.present
-          ? { kind: "value", present: true, ref: binding.token.ref, itemPath }
-          : { kind: "value", present: false, itemPath };
+        return {
+          kind: "value",
+          present: true,
+          ref: { kind: "built", stepId: metadata.stepId, inputName, parts },
+          itemPath,
+        };
       }
       case "constant":
         return {
@@ -743,41 +843,88 @@ export const startFlowNetRun = (
   ) => {
     const { actionDefinition } = scopeOfStep(metadata.stepId);
 
-    return Object.entries(metadata.inputSources).some(
-      ([inputName, source]) =>
-        source.kind === "value" &&
-        source.whenMissing === "skip" &&
-        actionDefinition.inputs.some(
-          ({ name, required }) => name === inputName && required,
-        ) &&
+    /* A value an input is built from is needed unless it's left out when missing, whether or not the input is required. */
+    const neededValues = Object.entries(metadata.inputSources).flatMap(
+      ([inputName, source]): ConnectedValue[] => {
+        if (source.kind === "built") {
+          return Object.values(source.parts).filter(
+            ({ optional }) => !optional,
+          );
+        }
+
+        return source.kind === "value" &&
+          actionDefinition.inputs.some(
+            ({ name, required }) => name === inputName && required,
+          )
+          ? [source]
+          : [];
+      },
+    );
+
+    return neededValues.some(
+      ({ from, whenMissing }) =>
+        whenMissing === "skip" &&
         bindings.some(
-          ({ position, token }) =>
-            isAt(position, rootPosition(source.from)) &&
+          ({ path, token }) =>
+            isSameFlowNetPath(path, rootPath(from)) &&
             token.kind === "value" &&
             !token.present,
         ),
     );
   };
 
-  /** A `forEach` step can't start while its array is missing. What it reads for `runAfter` isn't its array. */
+  /** A step none of whose paths was taken waits (see `paths`), and the executor skips it. */
+  const isOnPathsNotTaken = (
+    metadata: Extract<
+      TransitionMetadata,
+      { role: "startStep" | "startForEach" }
+    >,
+    bindings: Binding[],
+  ) =>
+    (metadata.paths ?? []).length > 0 &&
+    (metadata.paths ?? []).every((endpoint) =>
+      bindings.some(
+        ({ path, token }) =>
+          isSameFlowNetPath(path, rootPath(endpoint)) &&
+          token.kind === "value" &&
+          !token.present,
+      ),
+    );
+
+  /** A `forEach` step can't start while its array is missing. A path's output it runs after can be absent too. */
   const hasMissingArray = (
     metadata: Extract<TransitionMetadata, { role: "startForEach" }>,
     bindings: Binding[],
   ) =>
+    "array" in metadata &&
     bindings.some(
-      ({ position, token }) =>
+      ({ path, token }) =>
+        isSameFlowNetPath(path, rootPath(metadata.array)) &&
         token.kind === "value" &&
-        !token.present &&
-        !(metadata.runAfter ?? []).some((endpoint) =>
-          isAt(position, rootPosition(endpoint)),
-        ),
+        !token.present,
     );
 
-  const constantItemCount = (constant: JsonValue | undefined) => {
-    if (constant === undefined) {
+  /** Whether a held start can fire with `bindings`, which the executor decides the same way. */
+  const canStart = (
+    metadata: Extract<
+      TransitionMetadata,
+      { role: "startStep" | "startForEach" }
+    >,
+    bindings: Binding[],
+  ) =>
+    !isOnPathsNotTaken(metadata, bindings) &&
+    (metadata.role === "startForEach"
+      ? !hasMissingArray(metadata, bindings)
+      : !hasMissingSkipInput(metadata, bindings));
+
+  const constantItemCount = (
+    metadata: Extract<TransitionMetadata, { role: "startForEach" }>,
+  ) => {
+    if (!("constant" in metadata)) {
       return null;
     }
 
+    const { constant } = metadata;
     const value =
       typeof constant === "object" && constant !== null && "value" in constant
         ? (constant as { value: JsonValue }).value
@@ -809,19 +956,19 @@ export const startFlowNetRun = (
         const bindings = bind({
           transition,
           scope: null,
-          anchorPosition: pendingPosition(metadata.stepId),
+          anchorPath: pendingPath(metadata.stepId),
           anchorAccepts: (anchor) =>
             fired?.role !== "startStep" ||
-            isSamePath(anchor.itemPath, fired.stepRun.itemPath),
-          guard: (candidate) => !hasMissingSkipInput(metadata, candidate),
+            isSameItemPath(anchor.itemPath, fired.stepRun.itemPath),
+          guard: (candidate) => canStart(metadata, candidate),
         });
 
         if (!bindings) {
           return null;
         }
 
-        const { itemPath } = bindings.find(({ position }) =>
-          isAt(position, pendingPosition(metadata.stepId)),
+        const { itemPath } = bindings.find(({ path }) =>
+          isSameFlowNetPath(path, pendingPath(metadata.stepId)),
         )!.token;
 
         return fire({
@@ -829,13 +976,13 @@ export const startFlowNetRun = (
           scope: null,
           stepRun: { stepId: metadata.stepId, itemPath },
           bindings,
-          produce: (position) =>
-            startStepToken(metadata, itemPath, bindings, position),
+          produce: (portPath) =>
+            startStepToken(metadata, itemPath, bindings, portPath),
         });
       }
       case "startForEach": {
         const itemCount =
-          constantItemCount(metadata.constant) ??
+          constantItemCount(metadata) ??
           (fired?.role === "startForEach" ? fired.itemCount : null);
 
         if (itemCount === null) {
@@ -845,19 +992,19 @@ export const startFlowNetRun = (
         const bindings = bind({
           transition,
           scope: null,
-          anchorPosition: pendingPosition(metadata.stepId),
+          anchorPath: pendingPath(metadata.stepId),
           anchorAccepts: (anchor) =>
             fired?.role !== "startForEach" ||
-            isSamePath(anchor.itemPath, fired.stepRun.itemPath),
-          guard: (candidate) => !hasMissingArray(metadata, candidate),
+            isSameItemPath(anchor.itemPath, fired.stepRun.itemPath),
+          guard: (candidate) => canStart(metadata, candidate),
         });
 
         if (!bindings) {
           return null;
         }
 
-        const { itemPath } = bindings.find(({ position }) =>
-          isAt(position, pendingPosition(metadata.stepId)),
+        const { itemPath } = bindings.find(({ path }) =>
+          isSameFlowNetPath(path, pendingPath(metadata.stepId)),
         )!.token;
 
         return fire({
@@ -868,12 +1015,11 @@ export const startFlowNetRun = (
           produce: () => ({ kind: "iterator", itemCount, next: 0, itemPath }),
         });
       }
-      case "copyOutput":
-      case "recordStepFailure": {
+      case "copyOutput": {
         const bindings = bind({
           transition,
           scope: null,
-          anchorPosition: onlyInputPosition(transition),
+          anchorPath: onlyInputPath(transition),
         });
 
         if (!bindings) {
@@ -887,14 +1033,56 @@ export const startFlowNetRun = (
           scope: null,
           stepRun: { stepId: metadata.stepId, itemPath: token.itemPath },
           bindings,
+          produce: () => token,
+        });
+      }
+      case "useValue":
+      case "useFallback": {
+        const isUseValue = metadata.role === "useValue";
+        const chosenPath = rootPath(metadata.chosen);
+        const isValueAt =
+          (endpoint: PlaceArcEndpoint, present: boolean) =>
+          ({ path, token }: Binding) =>
+            !isSameFlowNetPath(path, rootPath(endpoint)) ||
+            (token.kind === "value" && token.present === present);
+
+        /* A step run chooses once, while it's pending: each read token is of its item or an enclosing one. */
+        const bindings = bind({
+          transition,
+          scope: null,
+          anchorPath: pendingPath(metadata.stepId),
+          anchorAccepts: (anchor) =>
+            !tokensAt(chosenPath).some(({ itemPath }) =>
+              isSameItemPath(itemPath, anchor.itemPath),
+            ),
+          guard: (candidate) =>
+            candidate.every(isValueAt(metadata.value, isUseValue)),
+        });
+
+        if (!bindings) {
+          return null;
+        }
+
+        const { itemPath } = bindings.find(({ path }) =>
+          isSameFlowNetPath(path, pendingPath(metadata.stepId)),
+        )!.token;
+
+        const chosen = bindings.find(({ path }) =>
+          isSameFlowNetPath(
+            path,
+            rootPath(isUseValue ? metadata.value : metadata.fallback),
+          ),
+        )?.token;
+
+        return fire({
+          transition,
+          scope: null,
+          stepRun: { stepId: metadata.stepId, itemPath },
+          bindings,
           produce: () =>
-            metadata.role === "copyOutput"
-              ? token
-              : {
-                  kind: "stepFailure",
-                  stepId: metadata.stepId,
-                  itemPath: token.itemPath,
-                },
+            chosen?.kind === "value" && chosen.present
+              ? { kind: "value", present: true, ref: chosen.ref, itemPath }
+              : { kind: "value", present: false, itemPath },
         });
       }
       case "startItem":
@@ -903,7 +1091,7 @@ export const startFlowNetRun = (
         const bindings = bind({
           transition,
           scope: null,
-          anchorPosition: iteratorPosition(metadata.stepId),
+          anchorPath: iteratorPath(metadata.stepId),
           anchorAccepts: (anchor) =>
             anchor.kind === "iterator" &&
             (isStartItem
@@ -928,7 +1116,7 @@ export const startFlowNetRun = (
           scope: null,
           stepRun: { stepId: metadata.stepId, itemPath },
           bindings,
-          produce: (position): FlowNetToken => {
+          produce: (path): FlowNetToken => {
             if (!isStartItem) {
               return {
                 kind: "accumulator",
@@ -940,11 +1128,11 @@ export const startFlowNetRun = (
 
             const itemItemPath = [...itemPath, next];
 
-            if (isAt(position, iteratorPosition(metadata.stepId))) {
+            if (isSameFlowNetPath(path, iteratorPath(metadata.stepId))) {
               return { ...iterator, next: next + 1 };
             }
 
-            if (pendingPositionKeys.has(positionKey(position))) {
+            if (pendingPathKeys.has(flowNetPathKey(path))) {
               return { kind: "pending", itemPath: itemItemPath };
             }
 
@@ -965,7 +1153,7 @@ export const startFlowNetRun = (
         const bindings = bind({
           transition,
           scope: null,
-          anchorPosition: accumulatorPosition(metadata.stepId),
+          anchorPath: accumulatorPath(metadata.stepId),
           anchorAccepts: (anchor) =>
             anchor.kind === "accumulator" && anchor.done < anchor.expected,
           accepts: (anchor, candidate) =>
@@ -977,8 +1165,8 @@ export const startFlowNetRun = (
           return null;
         }
 
-        const accumulator = bindings.find(({ position }) =>
-          isAt(position, accumulatorPosition(metadata.stepId)),
+        const accumulator = bindings.find(({ path }) =>
+          isSameFlowNetPath(path, accumulatorPath(metadata.stepId)),
         )!.token;
 
         if (accumulator.kind !== "accumulator") {
@@ -997,7 +1185,7 @@ export const startFlowNetRun = (
         const bindings = bind({
           transition,
           scope: null,
-          anchorPosition: accumulatorPosition(metadata.stepId),
+          anchorPath: accumulatorPath(metadata.stepId),
           anchorAccepts: (anchor) =>
             anchor.kind === "accumulator" && anchor.done === anchor.expected,
         });
@@ -1064,9 +1252,9 @@ export const startFlowNetRun = (
     const bindings = bind({
       transition,
       scope,
-      anchorPosition: instancePlacePosition(scope.instance.id, firstPortId),
+      anchorPath: pathIn(scope, firstPortId),
       accepts: (anchor, candidate) =>
-        isSamePath(anchor.itemPath, candidate.itemPath),
+        isSameItemPath(anchor.itemPath, candidate.itemPath),
     });
 
     if (!bindings) {
@@ -1131,15 +1319,12 @@ export const startFlowNetRun = (
     placeOf: (subnet: IndexedSubnet) => string,
   ) => {
     const scope = scopeOfStep(stepRun.stepId);
-    const position = instancePlacePosition(
-      scope.instance.id,
-      placeOf(scope.subnet),
-    );
-    const token = tokensAt(position).find(({ itemPath }) =>
-      isSamePath(itemPath, stepRun.itemPath),
+    const path = pathIn(scope, placeOf(scope.subnet));
+    const token = tokensAt(path).find(({ itemPath }) =>
+      isSameItemPath(itemPath, stepRun.itemPath),
     );
 
-    return token?.kind === "attempt" ? { scope, position, token } : null;
+    return token?.kind === "attempt" ? { scope, path, token } : null;
   };
 
   const inProgressToken = (stepRun: FlowNetStepRun) =>
@@ -1158,7 +1343,7 @@ export const startFlowNetRun = (
     scope: InstanceScope;
     role: TransitionRole;
     from: FlowNetPlacedToken;
-    produce: (position: FlowNetPosition) => FlowNetToken;
+    produce: (path: FlowNetPath) => FlowNetToken;
   }) => {
     const transition = subnetTransition(scope, role);
     const [arc, ...otherArcs] = transition.inputArcs;
@@ -1166,7 +1351,7 @@ export const startFlowNetRun = (
     if (
       !arc ||
       otherArcs.length > 0 ||
-      !isAt(positionOf(getArcEndpoint(arc), scope), from.position)
+      !isSameFlowNetPath(pathOf(getArcEndpoint(arc), scope), from.path)
     ) {
       throw new FlowNetInterpreterError(
         `Step "${scope.stepId}"'s ${role} transition doesn't take the attempt's token`,
@@ -1220,36 +1405,30 @@ export const startFlowNetRun = (
         return firing;
       }
       case "failAttempt": {
-        const { scope, position, token } = attemptToEnd(stepRun);
+        const { scope, path, token } = attemptToEnd(stepRun);
 
         return fireAttemptTransition({
           scope,
           role: "failAttempt",
-          from: { position, token },
+          from: { path, token },
           produce: () => token,
         });
       }
       case "succeedAttempt": {
-        const { scope, position, token } = attemptToEnd(stepRun);
+        const { scope, path, token } = attemptToEnd(stepRun);
         const { itemPath } = token;
-        const { outputs } = scope.actionDefinition;
         const { outputNames } = held;
 
         return fireAttemptTransition({
           scope,
           role: "succeedAttempt",
-          from: { position, token },
-          produce: (outputPosition): FlowNetToken => {
-            if (outputs.length === 0) {
+          from: { path, token },
+          produce: (outputPath): FlowNetToken => {
+            if (instancePort(scope, outputPath)?.kind === "done") {
               return { kind: "signal", itemPath };
             }
 
-            const outputName =
-              outputPosition.kind === "instancePlace"
-                ? scope.subnet.subnet.places.find(
-                    ({ id }) => id === outputPosition.placeId,
-                  )?.name
-                : undefined;
+            const outputName = instancePortName(scope, outputPath, "output");
 
             if (!outputName) {
               throw new FlowNetInterpreterError(
@@ -1283,19 +1462,20 @@ export const startFlowNetRun = (
           );
         }
 
-        const { scope, position, token } = failed;
+        const { scope, path, token } = failed;
 
         return fireAttemptTransition({
           scope,
           role: held.role,
-          from: { position, token },
-          produce: () => ({
-            ...token,
-            attempts:
-              held.role === "retryAttempt"
-                ? token.attempts + 1
-                : token.attempts,
-          }),
+          from: { path, token },
+          produce: () =>
+            held.role === "retryAttempt"
+              ? { ...token, attempts: token.attempts + 1 }
+              : {
+                  kind: "stepFailure",
+                  stepId: scope.stepId,
+                  itemPath: token.itemPath,
+                },
         });
       }
     }
@@ -1312,7 +1492,7 @@ export const startFlowNetRun = (
     if (
       !(
         (transitionMetadata.role === "startForEach" &&
-          constantItemCount(transitionMetadata.constant) === null) ||
+          constantItemCount(transitionMetadata) === null) ||
         (transitionMetadata.role === "startStep" && waitForStepStarts)
       )
     ) {
@@ -1321,20 +1501,17 @@ export const startFlowNetRun = (
 
     const { role, stepId } = transitionMetadata;
 
-    return tokensAt(pendingPosition(stepId))
+    return tokensAt(pendingPath(stepId))
       .filter(
         (pending) =>
           (forItemPath === undefined ||
-            isSamePath(pending.itemPath, forItemPath)) &&
+            isSameItemPath(pending.itemPath, forItemPath)) &&
           bind({
             transition,
             scope: null,
-            anchorPosition: pendingPosition(stepId),
+            anchorPath: pendingPath(stepId),
             anchorAccepts: (anchor) => anchor === pending,
-            guard: (candidate) =>
-              transitionMetadata.role === "startForEach"
-                ? !hasMissingArray(transitionMetadata, candidate)
-                : !hasMissingSkipInput(transitionMetadata, candidate),
+            guard: (candidate) => canStart(transitionMetadata, candidate),
           }) !== null,
       )
       .map(({ itemPath }) => ({ role, stepRun: { stepId, itemPath } }));
@@ -1349,7 +1526,7 @@ export const startFlowNetRun = (
   const initialMarking: FlowNetPlacedToken[] = [
     ...Object.entries(flowInputs).flatMap(([inputName, endpoints]) =>
       endpoints.map((endpoint): FlowNetPlacedToken => ({
-        position: rootPosition(endpoint),
+        path: rootPath(endpoint),
         token: givenFlowInputs.has(inputName)
           ? {
               kind: "value",
@@ -1361,7 +1538,7 @@ export const startFlowNetRun = (
       })),
     ),
     ...pendingAtStart.map((endpoint): FlowNetPlacedToken => ({
-      position: rootPosition(endpoint),
+      path: rootPath(endpoint),
       token: { kind: "pending", itemPath: [] },
     })),
   ];
@@ -1376,8 +1553,8 @@ export const startFlowNetRun = (
     initialMarking,
     firings,
     marking: () =>
-      [...tokensByPosition.values()].flatMap(({ position, tokens }) =>
-        tokens.map((token) => ({ position, token })),
+      [...tokensByPath.values()].flatMap(({ path, tokens }) =>
+        tokens.map((token) => ({ path, token })),
       ),
     held: () => {
       const held: FlowNetHeldTransition[] = [];
@@ -1387,9 +1564,7 @@ export const startFlowNetRun = (
           [scope.subnet.inProgressPlaceId, ["succeedAttempt", "failAttempt"]],
           [scope.subnet.failedPlaceId, ["retryAttempt", "giveUp"]],
         ] as const) {
-          for (const token of tokensAt(
-            instancePlacePosition(scope.instance.id, placeId),
-          )) {
+          for (const token of tokensAt(pathIn(scope, placeId))) {
             if (token.kind === "attempt") {
               const stepRun = {
                 stepId: scope.stepId,
@@ -1438,8 +1613,8 @@ export const startFlowNetRun = (
         ? (inProgressToken(stepRun)?.token.attempts ?? null)
         : null,
     isPending: (stepRun) =>
-      tokensAt(pendingPosition(stepRun.stepId)).some(({ itemPath }) =>
-        isSamePath(itemPath, stepRun.itemPath),
+      tokensAt(pendingPath(stepRun.stepId)).some(({ itemPath }) =>
+        isSameItemPath(itemPath, stepRun.itemPath),
       ),
     attemptInputs: (firing) => {
       if (firing.role !== "startAttempt") {
@@ -1455,15 +1630,10 @@ export const startFlowNetRun = (
         return { stepRun: firing.stepRun, inputs: {} };
       }
 
-      const { subnet } = scope.subnet;
-
       const inputs: FlowNetAttemptInputs["inputs"] = {};
 
-      for (const { position, token } of firing.consumed) {
-        const inputName =
-          position.kind === "instancePlace"
-            ? subnet.places.find(({ id }) => id === position.placeId)?.name
-            : undefined;
+      for (const { path, token } of firing.consumed) {
+        const inputName = instancePortName(scope, path, "input");
 
         if (!inputName || token.kind !== "value") {
           throw new FlowNetInterpreterError(

@@ -1,3 +1,11 @@
+use hashql_core::{
+    id::{self, HasId},
+    intern::Interned,
+    span::SpanId,
+};
+
+use self::kind::NodeKind;
+
 pub mod access;
 pub mod branch;
 pub mod call;
@@ -8,15 +16,10 @@ pub mod kind;
 pub mod r#let;
 pub mod operation;
 pub mod thunk;
+mod value;
 pub mod variable;
 
-use hashql_core::{
-    id::{self, HasId},
-    intern::Interned,
-    span::SpanId,
-};
-
-use self::kind::NodeKind;
+pub use self::value::Value;
 
 id::newtype!(
     /// A unique identifier for nodes in the HashQL High-Level Intermediate Representation (HIR).

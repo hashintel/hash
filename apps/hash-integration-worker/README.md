@@ -16,3 +16,7 @@ The service uses the following environment variables:
 - `HASH_VAULT_PORT`: The port that the Vault server is running on, e.g. `8200`
 - `HASH_VAULT_ROOT_TOKEN`: The token to authenticate with the Vault server. If not present, login via AWS IAM is attempted instead.
 - `HASH_VAULT_MOUNT_PATH`: The mount path for the KV secrets engine, e.g. `secret`.
+
+The **Enrich company** and **Enrich person** steps use the [Clay](https://www.clay.com) API key that the user a flow runs as connected under Settings > Integrations, with the workspace routine ID (`function:t_...`) they saved for that step. The worker reads them from Vault, so it needs the `HASH_VAULT_*` variables.
+
+The **Find people** and **Get person** steps read people from [Customer.io](https://customer.io) with the private key that the user a flow runs as connected under Settings > Integrations, which the worker also reads from Vault. **Update person** writes to an existing person with the same key, through the Track API, and never creates one (`_update: true`). They make up to five attempts in total. If `Retry-After` exceeds 30 seconds, they stop without retrying. An update stamps the time its activity was first scheduled, and sends it as `_timestamp`, so a retry saves the same values. When Update person follows Enrich person, a completed lookup with no matching attributes can still stamp the profile. If enrichment itself is skipped and it is the only incoming path, Update person is skipped too.

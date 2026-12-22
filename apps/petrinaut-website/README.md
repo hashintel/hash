@@ -26,16 +26,6 @@ The dev server runs at [http://localhost:5173](http://localhost:5173). A plugin 
 In production, the functions in the `api` folder are automatically deployed as
 Vercel Functions.
 
-## Petricon
-
-`/petricon` is the interactive icon collection. Browse the symbols, adjust their
-weight and timing, compare states, and copy React examples. Modeling studies offer
-three alternatives each for equations, parameters, variables, token types, and
-subnets, with action and progressive drawing playback. The inspector supports
-drawing order and manual progress. Math, code, and AI studies offer paired
-alternatives. The page uses the same Petricon
-renderer as the editor.
-
 ## Local document URLs
 
 `/local/<net id>` opens a net saved in this browser's local storage. The net id
@@ -70,7 +60,7 @@ When Voice is enabled for Brunch, Labs also shows **Realtime mode**, off by defa
 
 With Brunch as the assistant, Labs also shows **Interview length**, off by default, for choosing how many questions Brunch asks before wrapping up. The toggle and the chosen level are saved under `petrinaut-website:interview-budget-enabled` and `petrinaut-website:interview-budget`. See [Interview length](docs/interview-length.md).
 
-With Petrinaut AI shown, the panel talks to `/api/chat` with the stock tool surface and keeps its messages in the local store. Brunch then creates no Flue client, reads no history, checks no Voice and mounts no tools; its conversation lives in Flue history and is untouched. Choosing Brunch again restores it.
+With Petrinaut AI shown, the panel talks to `/api/chat` with the stock tool surface and keeps its messages in the local store. A request typed above a code editor or in an expression field goes to `/api/edit` whichever assistant is shown, since Petrinaut AI is the plugin that writes text. The endpoint answers with the text to write and keeps nothing, and the plugin asks it again with what the editor's check said of a text that fails, four times at most. Brunch then creates no Flue client, reads no history, checks no Voice and mounts no tools; its conversation lives in Flue history and is untouched. Choosing Brunch again restores it.
 
 **User settings → Plugins** lists both: **Petrinaut AI**, the `website.petrinaut-ai` plugin in `src/main/app/plugins/petrinaut-ai/plugin.tsx`, and **Brunch**, the `website.brunch` plugin in `libs/@hashintel/brunch-agent/src/ui/editor-api-plugin.tsx`. Each renders its chat in the assistant panel while shown. Switching Brunch off there shows Petrinaut AI and closes Brunch's connections, even while Brunch is the chosen assistant. Brunch's cards read the open net, its experiments and the editor's navigation through its plugin `api`.
 
@@ -94,7 +84,7 @@ and the fragment at 16,000 characters; a larger net can be downloaded as a file
 from the same dropdown.
 
 A snapshot holds the net as it was when shared: title, layout, code,
-parameters, types, subnets, scenarios and metrics. Running simulations,
+parameters, types, components, scenarios and metrics. Running simulations,
 results, assistant conversations and preferences stay behind, and later edits
 do not change a link already shared.
 
@@ -138,13 +128,13 @@ from jsDelivr and Optuna from PyPI; later runs use the browser cache.
 
 | Name                                | Required         | Used by          | Notes                                                                                                            |
 | ----------------------------------- | ---------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `OPENAI_API_KEY`                    | for chat to work | `api/chat.ts`    | OpenAI key the function uses to call `streamText`.                                                               |
+| `OPENAI_API_KEY`                    | for chat to work | AI functions     | OpenAI key that `api/chat.ts` and `api/edit.ts` call the model with.                                             |
 | `OPENAI_VOICE_API_KEY`              | for voice        | voice API        | Dedicated OpenAI key used to create Voice WebRTC sessions.                                                       |
 | `PETRINAUT_OPENAI_VOICE_ENABLED`    | no               | voice API        | Set to `true` to enable voice, including in production.                                                          |
 | `PETRINAUT_VOICE_PROVIDER`          | no               | voice API        | `realtime` or `live`; see [provider defaults](#voice-provider-defaults). Invalid values disable Voice discovery. |
 | `TYPESAFE_API_KEY`                  | for judgment     | voice API        | Server-only TypeSafe key for Live utterance experiments.                                                         |
 | `PETRINAUT_LIVE_UTTERANCE_JUDGMENT` | no               | voice API        | `log` judges eligible Live transcripts alongside submission, in local development and previews. Others are off.  |
-| `PETRINAUT_AI_MODEL`                | no               | `api/chat.ts`    | Overrides the model id; the default is `stockAssistantModel` in `src/shared/stock-assistant-model.ts`.           |
+| `PETRINAUT_AI_MODEL`                | no               | AI functions     | Overrides the model id of both; the default is `stockAssistantModel` in `src/shared/stock-assistant-model.ts`.   |
 | `PETRINAUT_AI_REASONING_EFFORT`     | no               | `api/chat.ts`    | Overrides the reasoning effort; the default is `stockAssistantModel.reasoningEffort`.                            |
 | `VITE_BRUNCH_CHAT_ENDPOINT`         | for Brunch       | website          | Base URL of the mounted Brunch Flue route, such as `https://<brunch host>/agents/petrinaut`.                     |
 | `VITE_PETRINAUT_DEFAULT_ASSISTANT`  | no               | website          | Build/start fallback: `stock` (default) or `brunch`; explicit stored choices still win.                          |
@@ -599,7 +589,9 @@ Useful when you want to serve the literal `dist/` artifact you just built and av
 
    ```js
    import { createServer } from "node:http";
+
    import { createServerAdapter } from "@whatwg-node/server";
+
    import handler from "../api/chat.ts";
 
    createServer(createServerAdapter(handler)).listen(3001, () => {
@@ -619,5 +611,5 @@ Useful when you want to serve the literal `dist/` artifact you just built and av
 
 ## Known caveats
 
-- **In-memory rate limiting.** [`api/chat.ts`](api/chat.ts) keys rate-limit buckets by the client IP that Vercel's edge writes into `x-forwarded-for` (which Vercel actively prevents the caller from spoofing - see the [request headers docs](https://vercel.com/docs/edge-network/headers/request-headers)). The bucket map lives in module scope, so it resets on cold start and is not shared between concurrent function instances.
+- **In-memory rate limiting.** [`api/chat.ts`](api/chat.ts) and [`api/edit.ts`](api/edit.ts) each key rate-limit buckets by the client IP that Vercel's edge writes into `x-forwarded-for` (which Vercel actively prevents the caller from spoofing - see the [request headers docs](https://vercel.com/docs/edge-network/headers/request-headers)). Each function keeps its own bucket map in memory, so it resets on cold start and is not shared between concurrent function instances.
 - **`vercel-build.sh` deletes the repo-root `.env`.** This is intentional (mise picks it up otherwise), but worth knowing if you run `vercel dev` locally and keep secrets there.

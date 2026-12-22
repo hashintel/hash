@@ -4,6 +4,7 @@ import { useMergeRefs } from "use-callback-ref";
 import { cx } from "@hashintel/ds-helpers/css";
 
 import { OverflowRow } from "../../primitives/OverflowRow/overflow-row";
+import { ClearGlyph } from "../../util/clear-glyph";
 import {
   preventAutocompleteProps,
   resolveAutoFocusProps,
@@ -14,13 +15,11 @@ import { renderAdornment } from "../../util/render-adornment";
 import { Chip } from "../Chip/chip";
 import { comboboxMultiRecipe } from "../Combobox/combobox.recipe";
 import { useFieldId } from "../Form/field-id-context";
-import { Icon } from "../Icon/icon";
 import { LoadingSpinner } from "../Loading/loading-spinner";
 import { baseInputRecipe } from "../TextInput/base-input.recipe";
 import { InputConnector } from "../TextInput/input-connector";
 
 import type { FormInputSize } from "../../util/form-shared";
-import type { ChipSize } from "../Chip/chip-util";
 import type { TextInput } from "../TextInput/text-input";
 
 export type TagsInputProps = Omit<
@@ -44,6 +43,8 @@ export type TagsInputProps = Omit<
   onChange: (value: string[]) => void;
   /** Whether committing an already-present value adds another occurrence instead of being ignored. */
   allowDuplicates?: boolean;
+  /** Maximum number of values. At the limit, submitting keeps the draft and existing values can still be removed. */
+  maxItems?: number;
   /** How the values render in the input when no `renderSelectedAll` is given: a chip row that scrolls horizontally (the default), a chip row that truncates with a "+X" badge, or a plain-text summary of the values (falling back to "X selected" once they no longer fit). */
   overflow?: "scroll" | "truncate" | "summary";
   /** Custom renderer for a selected value, replacing its default chip entirely — remove button included; removal stays available through the keyboard and `clearable`. */
@@ -52,22 +53,6 @@ export type TagsInputProps = Omit<
   renderSelectedAll?: (values: string[]) => React.ReactNode;
   /** Whether the input can be cleared. `true` empties the values and the typed draft (`onChange` fires with `[]`); pass `{ onClear }` to control clearing yourself; `false` reserves the clear button's space without enabling it. */
   clearable?: boolean | { onClear: () => void };
-};
-
-const chipSizeMap: Record<FormInputSize, ChipSize> = {
-  xxs: "xxs",
-  xs: "xs",
-  sm: "md",
-  md: "lg",
-  lg: "xl",
-};
-
-const iconSizeMap: Record<FormInputSize, FormInputSize> = {
-  xxs: "xs",
-  xs: "xs",
-  sm: "sm",
-  md: "md",
-  lg: "md",
 };
 
 const loadingSizeMap: Record<FormInputSize, FormInputSize> = {
@@ -105,6 +90,7 @@ export const TagsInput = ({
   value,
   onChange,
   allowDuplicates,
+  maxItems,
   onFocus,
   onBlur,
   size = "md",
@@ -170,7 +156,7 @@ export const TagsInput = ({
             renderSelectedItem(val)
           ) : (
             <Chip
-              size={chipSizeMap[size]}
+              size={size}
               removeable={
                 chipsRemovable
                   ? {
@@ -201,6 +187,7 @@ export const TagsInput = ({
         : "text",
     connectsLeft,
     connectsRight,
+    align,
   });
 
   if (readonly) {
@@ -213,9 +200,14 @@ export const TagsInput = ({
       >
         {customSelection ??
           (overflow === "summary" ? (
-            <OverflowRow items={rowItems} separator=", " overflow="summary" />
+            <OverflowRow
+              items={rowItems}
+              separator=", "
+              overflow="summary"
+              align={align}
+            />
           ) : (
-            <OverflowRow items={rowItems} overflow={overflow} />
+            <OverflowRow items={rowItems} overflow={overflow} align={align} />
           ))}
       </span>
     );
@@ -240,6 +232,17 @@ export const TagsInput = ({
   ) => {
     // Cmd/Ctrl+Enter is the consumer's (e.g. submitting a surrounding form).
     if (event.key === "Enter" && hasCommandModifier(event)) {
+      onKeyDown?.(event);
+      return;
+    }
+    // Stop before the row's machine commits and clears the draft.
+    if (
+      event.key === "Enter" &&
+      maxItems !== undefined &&
+      value.length >= maxItems &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
       onKeyDown?.(event);
       return;
     }
@@ -316,6 +319,12 @@ export const TagsInput = ({
     onRemove: (identity: string) => removeValueAt(parseInt(identity, 10)),
   };
 
+  const loadingSpinner = loading && (
+    <span className={multiClasses.loading} data-part="loading">
+      <LoadingSpinner size={loadingSizeMap[size]} variant="bars" />
+    </span>
+  );
+
   return (
     <div
       ref={mergedWrapperRef as React.Ref<HTMLDivElement>}
@@ -365,6 +374,7 @@ export const TagsInput = ({
           renderAdornment("prefix", prefix, size, adornmentClasses)}
         {connectsLeft && (
           <InputConnector
+            size={size}
             className={cx(
               adornmentClasses.connector,
               adornmentClasses.connectLeft,
@@ -373,6 +383,7 @@ export const TagsInput = ({
             data-part="connector"
           />
         )}
+        {align === "right" && loadingSpinner}
         <div className={multiClasses.content}>
           {customSelection !== undefined && (
             <span className={multiClasses.customSelection}>
@@ -424,23 +435,16 @@ export const TagsInput = ({
               )}
               aria-label="Clear input"
             >
-              <Icon
-                name="close"
-                size={iconSizeMap[size]}
-                className={multiClasses.clearIcon}
-              />
+              <ClearGlyph className={multiClasses.clearIcon} />
             </button>
           )}
         </div>
-        {loading && (
-          <span className={multiClasses.loading} data-part="loading">
-            <LoadingSpinner size={loadingSizeMap[size]} variant="bars" />
-          </span>
-        )}
+        {align !== "right" && loadingSpinner}
         {suffix != null &&
           renderAdornment("suffix", suffix, size, adornmentClasses)}
         {connectsRight && (
           <InputConnector
+            size={size}
             className={cx(
               adornmentClasses.connector,
               adornmentClasses.connectRight,

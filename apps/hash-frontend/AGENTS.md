@@ -33,6 +33,7 @@ Use `queryEntitySubgraphQuery` to fetch entities and their relationships.
 
 ```typescript
 import { useQuery } from "@apollo/client";
+
 import {
   getRoots,
   getOutgoingLinkAndTargetEntities,
@@ -47,11 +48,12 @@ import {
   systemLinkEntityTypes,
 } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
+import { queryEntitySubgraphQuery } from "../../graphql/queries/knowledge/entity.queries";
+
 import type {
   QueryEntitySubgraphQuery,
   QueryEntitySubgraphQueryVariables,
 } from "../../graphql/api-types.gen";
-import { queryEntitySubgraphQuery } from "../../graphql/queries/knowledge/entity.queries";
 
 const { data, loading } = useQuery<
   QueryEntitySubgraphQuery,
@@ -216,7 +218,7 @@ Examples in the codebase:
 - Querying with links: `src/pages/notifications.page/notifications-with-links-context.tsx`
 - Creating entities: `src/pages/@/[shortname]/entities/[entity-uuid].page/create-entity-page.tsx`
 - Updating entities: `src/components/hooks/use-update-authenticated-user.ts`
-- Dashboard queries: `src/pages/dashboards.page.tsx`
+- Dashboard queries: `src/shared/layout/layout-with-sidebar/sidebar/pages-section/dashboard-list.tsx`
 
 <!-- BEGIN:nextjs-agent-rules -->
 

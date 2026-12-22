@@ -1,3 +1,4 @@
+import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { asPayload } from "@local/hash-isomorphic-utils/flows/types";
 import { validateActionOutputs } from "@local/hash-isomorphic-utils/flows/validate-payloads";
 import { StatusCode } from "@local/status";
@@ -5,6 +6,7 @@ import { StatusCode } from "@local/status";
 import type { ActionName, FlowActionActivity } from "./action-types.js";
 import type { FlowActionStepOutput } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import type {
+  ActionStepDefinition,
   FlowActionDefinitionId,
   StepInput,
   StepOutput,
@@ -30,12 +32,19 @@ export const checkActionOutputs = <
         -actionNameSuffix.length,
       ) as ActionDefinitionId;
 
-      const checkedActivity = (async (params: { inputs: StepInput[] }) => {
+      const checkedActivity = (async (params: {
+        inputs: StepInput[];
+        typeArguments?: ActionStepDefinition["typeArguments"];
+      }) => {
         const response: Status<{
           outputs: FlowActionStepOutput<FlowActionDefinitionId>[];
         }> = await activity(params);
 
-        if (response.code !== StatusCode.Ok) {
+        /* An action that waits for a decision returns no outputs (see `ActionDefinition.awaitsDecision`). */
+        if (
+          response.code !== StatusCode.Ok ||
+          actionDefinitions[actionDefinitionId].awaitsDecision
+        ) {
           return response;
         }
 
@@ -49,6 +58,7 @@ export const checkActionOutputs = <
         const invalidOutputMessage = validateActionOutputs({
           actionDefinitionId,
           inputs: params.inputs,
+          typeArguments: params.typeArguments,
           outputs,
         });
 

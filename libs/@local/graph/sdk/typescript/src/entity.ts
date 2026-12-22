@@ -1,3 +1,5 @@
+import { dequal } from "dequal";
+
 import {
   extractBaseUrl,
   isArrayMetadata,
@@ -6,7 +8,9 @@ import {
   isValueMetadata,
 } from "@blockprotocol/type-system";
 import { typedEntries, typedKeys } from "@local/advanced-types/typed-entries";
+import { actorHeaders } from "@local/hash-graph-client";
 
+import { ensureConversationClassificationPreserved } from "./conversation-entity-restrictions.js";
 import {
   mapGraphApiClosedMultiEntityTypeMapToClosedMultiEntityTypeMap,
   mapGraphApiEntityTypeResolveDefinitionsToEntityTypeResolveDefinitions,
@@ -100,7 +104,7 @@ import type {
   QueryEntitiesResponse as QueryEntitiesResponseGraphApi,
   QueryEntitiesTableParams as QueryEntitiesTableParamsGraphApi,
   QueryEntitiesTableResponse as QueryEntitiesTableResponseGraphApi,
-  QueryEntitiesTableResponseSummary as QueryEntitiesTableResponseSummaryGraphApi,
+  EntityTableSummary as QueryEntitiesTableResponseSummaryGraphApi,
   QueryEntitySubgraphRequest as QueryEntitySubgraphRequestGraphApi,
   QueryEntitySubgraphResponse as QueryEntitySubgraphResponseGraphApi,
   ValidateEntityParams,
@@ -197,8 +201,9 @@ export type CreateEntityParameters<
 
 export type PatchEntityParameters = Omit<
   GraphApiPatchEntityParams,
-  "entityId" | "decisionTime" | "properties" | "provenance"
+  "entityId" | "decisionTime" | "entityTypeIds" | "properties" | "provenance"
 > & {
+  entityTypeIds?: [VersionedUrl, ...VersionedUrl[]];
   propertyPatches?: PropertyPatchOperation[];
   provenance: ProvidedEntityEditionProvenance;
   /**
@@ -426,8 +431,8 @@ export const queryEntitySubgraph = async <
   params: QueryEntitySubgraphRequest,
 ): Promise<QueryEntitySubgraphResponse<PropertyMap>> => {
   return await context.graphApi
-    .queryEntitySubgraph(authentication.actorId, params)
-    .then(({ data }) => {
+    .queryEntitySubgraph(params, actorHeaders(authentication.actorId))
+    .then((data) => {
       const { subgraph: unfilteredSubgraph, ...response } = data;
 
       const subgraph = mapGraphApiSubgraphToSubgraph<
@@ -537,7 +542,7 @@ export const propertyObjectToPatches = (
 
 /**
  * Creates an array of PropertyPatchOperations that, if applied, will transform the oldProperties into the
- * newProperties.
+ * newProperties. A property whose value and metadata are deep-equal in both is left out of the patches.
  *
  * @deprecated this is a function for migration purposes only.
  *    For new code, track which properties are actually changed where they are changed, and create the patch operations
@@ -550,25 +555,24 @@ export const patchesFromPropertyObjects = ({
   newProperties,
   removeProperties = true,
 }: {
-  oldProperties: PropertyObject;
+  oldProperties: PropertyObjectWithMetadata;
   newProperties: PropertyObjectWithMetadata;
   removeProperties?: boolean;
 }): PropertyPatchOperation[] => {
   const patches: PropertyPatchOperation[] = [];
 
   for (const [key, property] of typedEntries(newProperties.value)) {
-    if (
-      typeof oldProperties[key] !== "undefined" &&
-      oldProperties[key] !== property.value
-    ) {
+    const oldProperty = oldProperties.value[key];
+
+    if (oldProperty === undefined) {
       patches.push({
-        op: "replace",
+        op: "add",
         path: [key],
         property,
       });
-    } else {
+    } else if (!dequal(oldProperty, property)) {
       patches.push({
-        op: "add",
+        op: "replace",
         path: [key],
         property,
       });
@@ -576,7 +580,7 @@ export const patchesFromPropertyObjects = ({
   }
 
   if (removeProperties) {
-    for (const key of typedKeys(oldProperties)) {
+    for (const key of typedKeys(oldProperties.value)) {
       if (typeof newProperties.value[key] === "undefined") {
         patches.push({
           op: "remove",
@@ -1230,15 +1234,15 @@ export class HashEntity<
   ): Promise<{ [I in keyof T]: HashEntity<T[I]> }> {
     return graphAPI
       .createEntities(
-        authentication.actorId,
         params.map(({ entityTypeIds, draft, ...rest }) => ({
           entityTypeIds,
           draft: draft ?? false,
           ...rest,
         })),
+        actorHeaders(authentication.actorId),
       )
       .then(
-        ({ data: entities }) =>
+        (entities) =>
           // @todo: https://linear.app/hash/issue/H-3769/investigate-new-eslint-errors
           // eslint-disable-next-line @typescript-eslint/no-unused-vars
           entities.map((entity, index) => {
@@ -1255,8 +1259,8 @@ export class HashEntity<
     },
   ): Promise<EntityValidationReport | undefined> {
     return await graphAPI
-      .validateEntity(authentication.actorId, params)
-      .then(({ data }) => data["0"] as EntityValidationReport);
+      .validateEntity(params, actorHeaders(authentication.actorId))
+      .then((data) => data["0"] as EntityValidationReport);
   }
 
   public async patch(
@@ -1279,17 +1283,25 @@ export class HashEntity<
      *    )
      */
   ): Promise<this> {
+    if (entityTypeIds) {
+      await ensureConversationClassificationPreserved({
+        graphApi: graphAPI,
+        authentication,
+        previousEntityTypeIds: this.metadata.entityTypeIds,
+        nextEntityTypeIds: entityTypeIds,
+      });
+    }
     return graphAPI
       .patchEntity(
-        authentication.actorId,
         this.preparePatch({
           entityTypeIds,
           propertyPatches,
           additionalAllowedPropertyBaseUrls,
           ...params,
         }),
+        actorHeaders(authentication.actorId),
       )
-      .then(({ data }) => new HashEntity(data) as this);
+      .then((data) => new HashEntity(data) as this);
   }
 
   public preparePatch({
@@ -1418,11 +1430,14 @@ export class HashEntity<
     authentication: AuthenticationContext,
     provenance: ProvidedEntityEditionProvenance,
   ): Promise<void> {
-    await graphAPI.patchEntity(authentication.actorId, {
-      entityId: this.entityId,
-      archived: true,
-      provenance,
-    });
+    await graphAPI.patchEntity(
+      {
+        entityId: this.entityId,
+        archived: true,
+        provenance,
+      },
+      actorHeaders(authentication.actorId),
+    );
   }
 
   public async unarchive(
@@ -1430,11 +1445,14 @@ export class HashEntity<
     authentication: AuthenticationContext,
     provenance: ProvidedEntityEditionProvenance,
   ): Promise<void> {
-    await graphAPI.patchEntity(authentication.actorId, {
-      entityId: this.entityId,
-      archived: false,
-      provenance,
-    });
+    await graphAPI.patchEntity(
+      {
+        entityId: this.entityId,
+        archived: false,
+        provenance,
+      },
+      actorHeaders(authentication.actorId),
+    );
   }
 
   public get metadata(): EntityMetadata {
@@ -1532,15 +1550,15 @@ export class HashLinkEntity<
   ): Promise<{ [I in keyof T]: HashLinkEntity<T[I]> }> {
     return graphAPI
       .createEntities(
-        authentication.actorId,
         params.map(({ entityTypeIds, draft, ...rest }) => ({
           entityTypeIds,
           draft: draft ?? false,
           ...rest,
         })),
+        actorHeaders(authentication.actorId),
       )
       .then(
-        ({ data: entities }) =>
+        (entities) =>
           entities.map((entity) => new HashLinkEntity(entity)) as {
             [I in keyof T]: HashLinkEntity<T[I]>;
           },
@@ -1569,17 +1587,25 @@ export class HashLinkEntity<
       ...params
     }: PatchEntityParameters,
   ): Promise<this> {
+    if (entityTypeIds) {
+      await ensureConversationClassificationPreserved({
+        graphApi: graphAPI,
+        authentication,
+        previousEntityTypeIds: this.metadata.entityTypeIds,
+        nextEntityTypeIds: entityTypeIds,
+      });
+    }
     return graphAPI
       .patchEntity(
-        authentication.actorId,
         this.preparePatch({
           entityTypeIds,
           propertyPatches,
           additionalAllowedPropertyBaseUrls,
           ...params,
         }),
+        actorHeaders(authentication.actorId),
       )
-      .then(({ data }) => new HashLinkEntity(data) as this);
+      .then((data) => new HashLinkEntity(data) as this);
   }
 
   public preparePatch({
@@ -1637,8 +1663,8 @@ export const queryEntities = async <
   params: QueryEntitiesRequest,
 ): Promise<QueryEntitiesResponse<PropertyMap>> => {
   return context.graphApi
-    .queryEntities(authentication.actorId, params)
-    .then(({ data: response }) => ({
+    .queryEntities(params, actorHeaders(authentication.actorId))
+    .then((response) => ({
       ...response,
       entities: response.entities.map((entity) => new HashEntity(entity)),
       closedMultiEntityTypes: response.closedMultiEntityTypes
@@ -1663,8 +1689,8 @@ export const searchEntities = async (
   params: SearchEntitiesRequest,
 ): Promise<SearchEntitiesResponse> =>
   context.graphApi
-    .searchEntities(authentication.actorId, params)
-    .then(({ data: response }) => ({
+    .searchEntities(params, actorHeaders(authentication.actorId))
+    .then((response) => ({
       ...response,
       entities: response.entities.map((entity) => new HashEntity(entity)),
       closedMultiEntityTypes: response.closedMultiEntityTypes
@@ -1682,8 +1708,8 @@ export const summarizeEntities = async (
   params: SummarizeEntitiesParams,
 ): Promise<SummarizeEntitiesResponse> =>
   context.graphApi
-    .summarizeEntities(authentication.actorId, params)
-    .then(({ data: response }) => ({
+    .summarizeEntities(params, actorHeaders(authentication.actorId))
+    .then((response) => ({
       ...response,
       webIds: response.webIds,
       createdByIds: response.createdByIds,
@@ -1700,8 +1726,8 @@ export const queryEntitiesTable = async (
   params: QueryEntitiesTableParams,
 ): Promise<QueryEntitiesTableResponse> =>
   context.graphApi
-    .queryEntitiesTable(authentication.actorId, params)
-    .then(({ data: response }) => ({
+    .queryEntitiesTable(params, actorHeaders(authentication.actorId))
+    .then((response) => ({
       ...response,
       rows: response.rows as QueryEntitiesTableResponse["rows"],
       summary: response.summary,

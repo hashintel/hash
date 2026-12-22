@@ -6,8 +6,11 @@ import {
   parseActualModeRecording,
   retimeActualModeRecordingForReplay,
 } from ".";
+import {
+  canonicalizePetrinautIds,
+  toPetrinautId,
+} from "../document/petrinaut-id";
 import { compileHirArtifacts } from "../hir/compile";
-import { canonicalizePetrinautIds, toPetrinautId } from "../petrinaut-id";
 import { createHirMetricEvaluator } from "../simulation/frames/hir-metric";
 
 import type { SDCPN } from "../types/sdcpn";
@@ -111,6 +114,52 @@ describe("Actual mode recordings", () => {
 
     expect(parsed.definition.types).toEqual([]);
     expect(parsed.definition.places[0]?.id).toBe(toPetrinautId("queued"));
+  });
+
+  it("reads a recording made before names followed the rule, with its recorded values", () => {
+    const parsed = parseActualModeRecording({
+      version: 1,
+      exportedAt: "2026-06-05T10:01:00.000Z",
+      title: "Replay",
+      source: null,
+      definition: {
+        places: [{ ...definition.places[0], colorId: "patient" }],
+        transitions: [],
+        types: [
+          {
+            id: "patient",
+            name: "Patient",
+            iconSlug: "circle",
+            displayColor: "#000000",
+            elements: [
+              { elementId: "body-temp", name: "bodyTemp", type: "real" },
+            ],
+          },
+        ],
+        parameters: [
+          {
+            id: "fever",
+            name: "Fever threshold",
+            variableName: "fever_threshold",
+            type: "real",
+            defaultValue: "38",
+          },
+        ],
+      },
+      initialState: { queued: [{ bodyTemp: 37 }] },
+      transitionFirings: [],
+    });
+
+    expect(parsed.definition.types[0]?.elements).toEqual([
+      { id: toPetrinautId("body-temp"), name: "body_temp", type: "real" },
+    ]);
+    expect(parsed.definition.parameters[0]).toMatchObject({
+      name: "fever_threshold",
+      title: "Fever threshold",
+    });
+    expect(parsed.initialState).toEqual({
+      [toPetrinautId("queued")]: [{ body_temp: 37 }],
+    });
   });
 
   it("rejects transition firings with extra fields", () => {
@@ -240,7 +289,7 @@ describe("Actual mode recordings", () => {
           displayColor: "#00FF00",
           elements: [
             {
-              elementId: "value",
+              id: "value",
               name: "value",
               type: "real",
             },

@@ -1,0 +1,30 @@
+{
+  "customer": {
+    "attributes": {
+      "_cio_subscription_preferences_computed": "{\"topics\":{\"topic_6\":false}}",
+      "cio_id": "a3000001",
+      "email": "ada@example.com",
+      "id": "1",
+      "_last_emailed": "1528932553",
+      "created_at": "1489014595",
+      "title": "Founder",
+      "company": "Example Co",
+      "enriched_at": "1765800000",
+      "lead_tier": "",
+      "notes": "Met at the conference.\nFollow up in January."
+    },
+    "devices": [],
+    "id": "1",
+    "identifiers": {
+      "cio_id": "a3000001",
+      "email": "ada@example.com",
+      "id": "1"
+    },
+    "timestamps": {
+      "cio_id": 1489014595,
+      "email": 1508932553,
+      "title": 1508932553
+    },
+    "unsubscribed": false
+  }
+}

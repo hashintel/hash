@@ -6,6 +6,7 @@ import {
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
+import { sweepSelectionKey } from "../experiments/parameter-grid";
 import { sweepCellObjective } from "../experiments/sweep-cell-objective";
 import { prepareExperiment } from "./prepare-experiment";
 import { runExperiment } from "./run-experiment";
@@ -37,9 +38,24 @@ const makeDefinition = (): SDCPN => ({
       id: scenarioEntityId,
       name: "Scenario",
       scenarioParameters: [
-        { identifier: "rate", type: "real", default: 0.5 },
-        { identifier: "count", type: "integer", default: 3 },
-        { identifier: "enabled", type: "boolean", default: 0 },
+        {
+          id: "scenario-parameter-rate",
+          name: "rate",
+          type: "real",
+          default: 0.5,
+        },
+        {
+          id: "scenario-parameter-count",
+          name: "count",
+          type: "integer",
+          default: 3,
+        },
+        {
+          id: "scenario-parameter-enabled",
+          name: "enabled",
+          type: "boolean",
+          default: 0,
+        },
       ],
       parameterOverrides: {},
       initialState: { type: "per_place", content: {} },
@@ -83,6 +99,7 @@ const makeRecord = (optimize = false): ExperimentRecord => ({
   constraintPolicy: null,
   runCount: 25,
   seed: 1,
+  clock: "time",
   dt: 1,
   maxTime: 10,
   status: optimize ? "idle" : "running",
@@ -207,6 +224,35 @@ const completeSearch = (harness: ReturnType<typeof createHarness>) => {
     },
   ]);
 };
+
+/** The best point `completeSearch` reports, as the sweep selects it. */
+const bestPoint = { rate: { from: 13, to: 13 } };
+
+/**
+ * The record as the sweep publishes it once `cell` is selected and nothing
+ * computes.
+ */
+const settledAt = (
+  harness: ReturnType<typeof createHarness>,
+  cell: SweepVisitedCell,
+  patch: Partial<ExperimentRecord> = {},
+): ExperimentRecord => ({
+  ...harness.record,
+  status: "idle",
+  sweep: {
+    selection: bestPoint,
+    selectionKey: sweepSelectionKey(harness.record.parameterAxes, bestPoint),
+    runsCompleted: cell.runsCompleted,
+    runsSampled: cell.runsCompleted,
+    runTarget: null,
+    computing: false,
+    visited: [cell],
+  },
+  ...patch,
+});
+
+/** Lets every queued promise continuation and timer of this turn run. */
+const settleTurn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("runExperiment", () => {
   it("uses the sweep's rounded integer bounds for optimization", () => {
@@ -405,17 +451,18 @@ describe("runExperiment", () => {
       runSampleCount: 25,
       timeSampleCount: 25,
     };
-    harness.experiments.set([
-      { ...harness.record, metricFrames: [refinedFrame] },
-    ]);
-    harness.refinement.resolve({
+    const cell: SweepVisitedCell = {
       position: { rate: 13 },
       runsCompleted: 25,
       means: {
         [metricEntityId]: sweepCellObjective([refinedFrame], metricEntityId)!,
       },
       sampleCounts: { [metricEntityId]: 25 },
-    });
+    };
+    harness.experiments.set([
+      settledAt(harness, cell, { metricFrames: [refinedFrame] }),
+    ]);
+    harness.refinement.resolve(cell);
     expect(harness.experiments.get()[0]?.metricFrames).toEqual([refinedFrame]);
     expect(await pending).toMatchObject({
       status: "complete",
@@ -428,6 +475,108 @@ describe("runExperiment", () => {
       },
     });
     expect(harness.released).toBe(true);
+  });
+
+  it("returns only once the experiment publishes the best point's settled record", async () => {
+    const harness = createHarness(true);
+    const pending = runExperiment(harness.dependencies, makeRequest(true));
+    let settled = false;
+    void pending.then(() => {
+      settled = true;
+    });
+    await vi.waitFor(() =>
+      expect(harness.actions.createOptimization).toHaveBeenCalledOnce(),
+    );
+    completeSearch(harness);
+    await vi.waitFor(() =>
+      expect(harness.actions.navigateSweep).toHaveBeenCalledOnce(),
+    );
+    const cell: SweepVisitedCell = {
+      position: { rate: 13 },
+      runsCompleted: 25,
+      means: { [metricEntityId]: 8 },
+      sampleCounts: { [metricEntityId]: 25 },
+    };
+    // The sweep resolves the point before its record says so: the store
+    // still holds the last trial's point.
+    harness.refinement.resolve(cell);
+    await settleTurn();
+    expect(settled).toBe(false);
+    expect(harness.released).toBe(false);
+
+    // The best point as a search trial left it: idle, at the trial's runs.
+    const trialCell: SweepVisitedCell = {
+      ...cell,
+      runsCompleted: 4,
+      sampleCounts: { [metricEntityId]: 4 },
+    };
+    harness.experiments.set([settledAt(harness, trialCell)]);
+    await settleTurn();
+    expect(settled).toBe(false);
+
+    // The best point, still computing its last runs.
+    harness.experiments.set([
+      settledAt(harness, cell, {
+        status: "running",
+        sweep: {
+          ...settledAt(harness, cell).sweep!,
+          runsCompleted: 20,
+          runTarget: 25,
+          computing: true,
+        },
+      }),
+    ]);
+    await settleTurn();
+    expect(settled).toBe(false);
+
+    harness.experiments.set([settledAt(harness, cell)]);
+    expect(await pending).toMatchObject({
+      status: "complete",
+      runsCompleted: 25,
+      metrics: [{ id: metricEntityId, value: 8 }],
+      optimization: { objectiveValue: 8 },
+    });
+    expect(harness.released).toBe(true);
+  });
+
+  it("returns the error the record reaches at the best point, not a failed trial's", async () => {
+    const harness = createHarness(true);
+    const pending = runExperiment(harness.dependencies, makeRequest(true));
+    await vi.waitFor(() =>
+      expect(harness.actions.createOptimization).toHaveBeenCalledOnce(),
+    );
+    completeSearch(harness);
+    await vi.waitFor(() =>
+      expect(harness.actions.navigateSweep).toHaveBeenCalledOnce(),
+    );
+    const cell: SweepVisitedCell = {
+      position: { rate: 13 },
+      runsCompleted: 25,
+      means: { [metricEntityId]: 8 },
+      sampleCounts: { [metricEntityId]: 25 },
+    };
+    harness.refinement.resolve(cell);
+    await settleTurn();
+    // With an optimizer that carries on past a failed trial, that trial's
+    // error stays on the record until the best point's record replaces it.
+    harness.experiments.set([
+      { ...harness.record, status: "error", error: "A trial's runs failed" },
+    ]);
+    await settleTurn();
+    expect(harness.released).toBe(false);
+
+    harness.experiments.set([
+      settledAt(harness, cell, {
+        status: "error",
+        error: "The worker stopped",
+        sweep: { ...settledAt(harness, cell).sweep!, computing: true },
+      }),
+    ]);
+    expect(await pending).toMatchObject({
+      status: "error",
+      message: "The worker stopped",
+      metrics: [],
+    });
   });
 
   it("cancels both the optimizer and final refinement without returning success", async () => {
@@ -540,21 +689,6 @@ describe("runExperiment", () => {
     });
     validation.resolve();
     expect(harness.actions.createExperiment).not.toHaveBeenCalled();
-  });
-
-  it("treats an omitted availability reason from a legacy context as available", async () => {
-    const harness = createHarness(true);
-    const {
-      optimizationUnavailableReason: _optimizationUnavailableReason,
-      ...legacyDependencies
-    } = harness.dependencies;
-    const pending = runExperiment(legacyDependencies, makeRequest(true));
-
-    await vi.waitFor(() =>
-      expect(harness.actions.createOptimization).toHaveBeenCalledOnce(),
-    );
-    harness.createOptions?.ownership?.cancel();
-    expect((await pending).status).toBe("cancelled");
   });
 
   it.each<Partial<PetrinautExperimentRequest>>([

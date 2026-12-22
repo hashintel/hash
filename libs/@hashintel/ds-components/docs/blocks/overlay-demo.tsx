@@ -50,7 +50,7 @@ export const OverlayDemo = ({
 
   return (
     <div ref={frameRef} className={classes.frame}>
-      <PortalContainerContext.Provider value={frameRef}>
+      <PortalContainerContext value={frameRef}>
         {labels.map((label) => (
           <Button
             key={label}
@@ -79,7 +79,7 @@ export const OverlayDemo = ({
             })
           : null}
         {/* eslint-enable react-hooks/refs */}
-      </PortalContainerContext.Provider>
+      </PortalContainerContext>
     </div>
   );
 };

@@ -1,4 +1,3 @@
-import { SDCPNItemError } from "../../errors";
 import {
   executeBufferKernel,
   fillInputCounts,
@@ -11,6 +10,7 @@ import {
   firstWeightedMarkingIndices,
 } from "../engine/enumerate-weighted-markings";
 import { nextRandom } from "../engine/seeded-rng";
+import { SDCPNItemError } from "../sdcpn-item-error";
 import { getPlaceIndex } from "./layout";
 
 import type { CompiledTransition } from "../engine/types";
@@ -122,6 +122,8 @@ export function computeTransitionEffect(
         transition.placeBases,
         transition.indices,
         transition.inputCounts,
+        frame.placeCounts,
+        frame.placeOffsets,
       );
     } catch (error) {
       throw new SDCPNItemError(
@@ -165,6 +167,8 @@ export function computeTransitionEffect(
           executeBufferKernel({
             transition,
             views: frame.tokenViews,
+            placeCounts: frame.placeCounts,
+            placeOffsets: frame.placeOffsets,
             rngState: candidateRngState,
           });
         add = kernelAdd;

@@ -2,6 +2,11 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { brunchTools, canonicalContent } from "@hashintel/brunch-agent";
 
+import { executeSetNetTitle } from "../../ui/chat/ai-assistant-panel/editor-commands";
+import {
+  summarizePetrinautAiToolCall,
+  toPetrinautAiToolOutput,
+} from "../../ui/chat/ai-assistant-panel/tool-summaries";
 import { createInBandBrowserCalls } from "./in-band-browser-call";
 
 import type { FlueClient } from "@flue/sdk";
@@ -66,7 +71,7 @@ test("an unknown mutation record is submitted without failing the call", async (
         input,
         signal: new AbortController().signal,
       },
-      async () => ({ applied: true }),
+      async () => ({ output: { applied: true } }),
     ),
   ).resolves.toBeUndefined();
   expect(posted).toEqual([
@@ -111,7 +116,7 @@ test("the binding matches the issued call whatever its key order", async () => {
       input,
       signal: new AbortController().signal,
     },
-    async () => ({ applied: true }),
+    async () => ({ output: { applied: true } }),
   );
 
   expect(new URL(claimUrls[0] ?? "").searchParams.get("binding")).toBe(
@@ -151,6 +156,7 @@ const createCalls = (
   prepareInput: Parameters<
     typeof createInBandBrowserCalls
   >[0]["prepareInput"] = () => {},
+  forgetCall?: (toolCallId: string) => void,
 ) =>
   createInBandBrowserCalls({
     client: Promise.resolve({
@@ -162,9 +168,74 @@ const createCalls = (
     prepareInput,
     admit: async () => ({ admitted: true }),
     acceptsRevision: () => true,
+    forgetCall,
   });
 
-test.each([undefined, { invalid: undefined }, [NaN], new Date()])(
+test.each([
+  [
+    "setNetTitle with no previous title",
+    executeSetNetTitle({
+      input: { title: "Replenishment" },
+      document: {
+        title: { get: () => "", subscribe: () => () => {} },
+        setTitle: () => ({ applied: true, value: undefined }),
+      },
+    }),
+  ],
+  [
+    "updateTransition without a rename",
+    toPetrinautAiToolOutput(
+      summarizePetrinautAiToolCall({
+        toolName: "updateTransition",
+        input: {
+          transitionId: "transition",
+          update: { lambdaCode: "export default Lambda(() => 1);" },
+        },
+      }),
+    ),
+  ],
+])(
+  "an edit output with undefined properties is submitted without them: %s",
+  async (_name, output) => {
+    const posted: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (_url, init) => {
+        if (init?.method === "POST") {
+          posted.push(
+            typeof init.body === "string" ? JSON.parse(init.body) : init.body,
+          );
+          return new Response(null, { status: 200 });
+        }
+        return Response.json({
+          capability: "capability",
+          binding: canonicalContent(binding),
+          toolName: "addPlace",
+          input,
+        });
+      }),
+    );
+    expect(Object.values(output)).toContain(undefined);
+
+    await createCalls().run(
+      {
+        toolCallId: "call",
+        toolName: "addPlace",
+        input,
+        signal: new AbortController().signal,
+      },
+      async () => ({ output }),
+    );
+
+    expect(posted).toStrictEqual([
+      expect.objectContaining({
+        output: JSON.parse(JSON.stringify(output)) as unknown,
+      }),
+    ]);
+  },
+);
+
+test.each([undefined, [undefined], [NaN], new Date()])(
   "a non-JSON result fails before HTTP serialization: %s",
   async (output) => {
     const posted = stubIssuingFetch();
@@ -176,7 +247,7 @@ test.each([undefined, { invalid: undefined }, [NaN], new Date()])(
           input,
           signal: new AbortController().signal,
         },
-        async () => output,
+        async () => ({ output }),
       ),
     ).rejects.toThrow("Expected a JSON value");
     expect(posted).toEqual([
@@ -215,7 +286,7 @@ test("a call that throws once executed is reported failed", async () => {
 
 test("a call that cannot be prepared is reported unstarted without executing", async () => {
   const posted = stubIssuingFetch();
-  const execute = vi.fn(async () => ({ applied: true }));
+  const execute = vi.fn(async () => ({ output: { applied: true } }));
 
   await expect(
     createCalls(() => {
@@ -239,10 +310,53 @@ test("a call that cannot be prepared is reported unstarted without executing", a
   ]);
 });
 
+test.each<{
+  outcome: string;
+  prepareInput?: () => void;
+  execute: () => Promise<{ readonly output: unknown }>;
+}>([
+  {
+    outcome: "is submitted",
+    execute: async () => ({ output: { applied: true } }),
+  },
+  {
+    outcome: "fails once executed",
+    execute: async () => {
+      throw new Error("executor failed");
+    },
+  },
+  {
+    outcome: "cannot be prepared",
+    prepareInput: () => {
+      throw new Error("input mapping failed");
+    },
+    execute: async () => ({ output: { applied: true } }),
+  },
+])(
+  "the host forgets a call once it settles: one that $outcome",
+  async ({ prepareInput, execute }) => {
+    stubIssuingFetch();
+    const forgetCall = vi.fn();
+
+    await createCalls(prepareInput, forgetCall)
+      .run(
+        {
+          toolCallId: "call",
+          toolName: "addPlace",
+          input,
+          signal: new AbortController().signal,
+        },
+        execute,
+      )
+      .catch(() => {});
+    expect(forgetCall).toHaveBeenCalledExactlyOnceWith("call");
+  },
+);
+
 test("a call stopped during its claim neither executes nor reports", async () => {
   const posted = stubIssuingFetch();
   const stop = new AbortController();
-  const execute = vi.fn(async () => ({ applied: true }));
+  const execute = vi.fn(async () => ({ output: { applied: true } }));
   const calls = createCalls(() => {});
   const running = calls.run(
     { toolCallId: "call", toolName: "addPlace", input, signal: stop.signal },
@@ -252,6 +366,65 @@ test("a call stopped during its claim neither executes nor reports", async () =>
 
   await running.catch(() => {});
   expect(execute).not.toHaveBeenCalled();
+  expect(posted).toEqual([]);
+});
+
+const createCallsWithMetadata = (
+  metadataFor: Parameters<typeof createInBandBrowserCalls>[0]["metadataFor"],
+) =>
+  createInBandBrowserCalls({
+    client: Promise.resolve({
+      url: "http://brunch.local/agents/petrinaut/instance",
+    } as FlueClient),
+    actorKey: "owner",
+    binding,
+    metadataFor,
+    prepareInput: () => {},
+    admit: async () => ({ admitted: true }),
+    acceptsRevision: () => true,
+  });
+
+test("the fields an execution resolves beside its output reach the metadata builder", async () => {
+  stubIssuingFetch();
+  const metadataFor = vi.fn(() => undefined);
+
+  await createCallsWithMetadata(metadataFor).run(
+    {
+      toolCallId: "call",
+      toolName: "addPlace",
+      input,
+      signal: new AbortController().signal,
+    },
+    async () => ({
+      output: { applied: true },
+      metadata: { run: { format: "test" } },
+    }),
+  );
+
+  expect(metadataFor).toHaveBeenCalledExactlyOnceWith(
+    "call",
+    { applied: true },
+    { run: { format: "test" } },
+  );
+});
+
+test("a call stopped after its execution resolves submits nothing and builds no metadata", async () => {
+  const posted = stubIssuingFetch();
+  const stop = new AbortController();
+  const metadataFor = vi.fn(() => undefined);
+
+  await createCallsWithMetadata(metadataFor).run(
+    { toolCallId: "call", toolName: "addPlace", input, signal: stop.signal },
+    async () => {
+      stop.abort();
+      return {
+        output: { applied: true },
+        metadata: { run: { format: "test" } },
+      };
+    },
+  );
+
+  expect(metadataFor).not.toHaveBeenCalled();
   expect(posted).toEqual([]);
 });
 
@@ -276,7 +449,7 @@ test("a call the server issues after a few refused claims is still claimed and r
           });
     }),
   );
-  const execute = vi.fn(async () => ({ applied: true }));
+  const execute = vi.fn(async () => ({ output: { applied: true } }));
 
   await createCalls().run(
     {
@@ -383,7 +556,7 @@ test("HASH's entity read is claimed for the input the server issued and settles 
     },
     async (issuedInput) => {
       expect(issuedInput).toEqual(hashRead.input);
-      return output;
+      return { output };
     },
   );
 
