@@ -1253,8 +1253,10 @@ const literalsOf = (schema: DescribedEnums) =>
 
 test("each entity kind's description gives an example and does not open with a stage name", () => {
   for (const { literal, description } of literalsOf(entityKindSchema)) {
-    expect(description, literal).toMatch(/, e\.g\. '/);
-    expect(description, literal).not.toMatch(/^\w+ — /);
+    expect(description, literal).toMatch(/^[^.]+, e\.g\. '/);
+    expect(description, literal).not.toMatch(
+      /^(framing|scope|input|system|output|case)\s*[:—-]/i,
+    );
   }
 });
 
