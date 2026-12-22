@@ -22,7 +22,7 @@ A vendor is its folder in `vendors/`. A person or an agent writes `vendor.yaml`,
 - Something new enters the shared code when a second vendor needs it. Until then it is the first vendor's Python file.
 - Before changing the shared code, say which assumption a vendor breaks and why a setting cannot solve it.
 - After the change, `check` has to say "the same bytes when generated again" for every vendor that the change was not meant for.
-- A new way to fill a table or a column gets a case in `tests/example`, the made-up vendor. A new refusal of the generate step gets a case in `tests/example/refusals.yaml`.
+- A new way to fill a table or a column gets a case in `tests/example`, the made-up vendor. A new refusal of the generate step gets a case in `tests/example/refusals.yaml`. A new check of a `types` block gets a case in `tests/example/faults.yaml`.
 - A change to a fetcher is not covered by `check`. Run `compare` on a vendor that uses the changed path.
 
 ## Cases

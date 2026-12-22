@@ -196,3 +196,107 @@ references:
     columns: [branch_id]
     referenced_table: branches
     referenced_columns: [id]
+
+# The entity types that the tables are mapped to. A book shows every type of column that can
+# hold a property, two links to one entity type, and a link that is read from a table of its
+# own. A chapter shows a key of several columns.
+types:
+  property_types:
+    https://hash.ai/@example/types/property-type/name/v/1:
+      title: Name
+      description: The name of an author or a genre.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@example/types/property-type/pages/v/1:
+      title: Pages
+      description: The number of pages of a book or a chapter.
+      data_type: https://hash.ai/@h/types/data-type/integer/v/1
+    https://hash.ai/@example/types/property-type/price/v/1:
+      title: Price
+      description: What a book costs.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/number/v/1
+    https://hash.ai/@example/types/property-type/in-print/v/1:
+      title: In Print
+      description: Whether a book is still printed.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/boolean/v/1
+    https://hash.ai/@example/types/property-type/published-on/v/1:
+      title: Published On
+      description: The day a book was published.
+      data_type: https://hash.ai/@h/types/data-type/date/v/1
+    https://hash.ai/@example/types/property-type/updated-at/v/1:
+      title: Updated At
+      description: When a book was last changed.
+      data_type: https://hash.ai/@h/types/data-type/datetime/v/1
+    https://hash.ai/@example/types/property-type/dimensions/v/1:
+      title: Dimensions
+      description: The height and the width of a book.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/object/v/1
+    https://hash.ai/@example/types/property-type/number/v/1:
+      title: Number
+      description: The place of a chapter in its book.
+      data_type: https://hash.ai/@h/types/data-type/integer/v/1
+  link_types:
+    https://hash.ai/@example/types/entity-type/has-author/v/1:
+      title: Has Author
+      description: The author who wrote a book.
+    https://hash.ai/@example/types/entity-type/has-editor/v/1:
+      title: Has Editor
+      description: The author who edited a book.
+    https://hash.ai/@example/types/entity-type/has-genre/v/1:
+      title: Has Genre
+      description: A genre a book belongs to.
+    https://hash.ai/@example/types/entity-type/belongs-to-book/v/1:
+      title: Belongs To Book
+      description: The book a chapter is part of.
+  entity_types:
+    https://hash.ai/@example/types/entity-type/book/v/1:
+      title: Book
+      description: A book of the library.
+      table: books
+      key: [id]
+      properties:
+        https://hash.ai/@h/types/property-type/title/v/1: title
+        https://hash.ai/@example/types/property-type/pages/v/1: pages
+        https://hash.ai/@example/types/property-type/price/v/1: price
+        https://hash.ai/@example/types/property-type/in-print/v/1: in_print
+        https://hash.ai/@example/types/property-type/published-on/v/1: published_on
+        https://hash.ai/@example/types/property-type/updated-at/v/1: updated_at
+        https://hash.ai/@example/types/property-type/dimensions/v/1: dimensions
+      links:
+        - type: https://hash.ai/@example/types/entity-type/has-author/v/1
+          column: author_id
+          to: https://hash.ai/@example/types/entity-type/author/v/1
+        - type: https://hash.ai/@example/types/entity-type/has-editor/v/1
+          column: editor_id
+          to: https://hash.ai/@example/types/entity-type/author/v/1
+        - type: https://hash.ai/@example/types/entity-type/has-genre/v/1
+          table: book_genres
+          left: book_id
+          right: genre_id
+          to: https://hash.ai/@example/types/entity-type/genre/v/1
+    https://hash.ai/@example/types/entity-type/author/v/1:
+      title: Author
+      description: A person who writes or edits books.
+      table: authors
+      key: [id]
+      properties:
+        https://hash.ai/@example/types/property-type/name/v/1: name
+    https://hash.ai/@example/types/entity-type/genre/v/1:
+      title: Genre
+      description: A kind of book.
+      table: genres
+      key: [id]
+      properties:
+        https://hash.ai/@example/types/property-type/name/v/1: name
+    https://hash.ai/@example/types/entity-type/chapter/v/1:
+      title: Chapter
+      description: A chapter of a book.
+      table: chapters
+      key: [book_id, number]
+      properties:
+        https://hash.ai/@h/types/property-type/title/v/1: title
+        https://hash.ai/@example/types/property-type/number/v/1: number
+        https://hash.ai/@example/types/property-type/pages/v/1: pages
+      links:
+        - type: https://hash.ai/@example/types/entity-type/belongs-to-book/v/1
+          column: book_id
+          to: https://hash.ai/@example/types/entity-type/book/v/1

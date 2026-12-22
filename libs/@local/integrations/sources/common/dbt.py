@@ -343,22 +343,42 @@ def rendered(content: dict) -> str:
     )
 
 
-def issues(block: dict) -> list[str]:
+def issues(block: dict, spec: dict) -> list[str]:
     """Return what keeps the `types` block from being written as a dbt project.
 
-    The block fits its source file already. What is left is what dbt and the package cannot
-    hold: a property type without a known data type, one column for two properties, and two
-    models of one name.
+    The block fits the source file `spec` already. What is left is what dbt and the package
+    cannot hold: a property type without a known data type, a property type of another block
+    on a column that its data type does not fit, one column for two properties, a table of
+    links that can hold one link twice, and two models of one name.
     """
     found = []
+    tables = {table["name"]: table for table in spec["resources"] if "columns" in table}
     known = REUSED.keys() | block.get("property_types", {}).keys()
     names: list[str] = []
     for url, entity_type in block["entity_types"].items():
         title = entity_type["title"]
+        columns_of = tables[entity_type["table"]]["columns"]
         found += [
             f"{title}: the data type of {property_type} is not known"
             for property_type in entity_type["properties"]
             if property_type not in known
+        ]
+        found += [
+            f"{title}: `{column}` is {columns_of[column]['data_type']}, which does not fit the "
+            f"data type of {property_type}"
+            for property_type, column in entity_type["properties"].items()
+            if property_type in REUSED
+            and REUSED[property_type]
+            not in entity_types.FITS.get(columns_of[column]["data_type"], set())
+        ]
+        # A row of the table is a link, so the two columns have to tell one row from another.
+        found += [
+            f"{title}: the key of `{link['table']}` is not `{link['left']}` and `{link['right']}`,"
+            " so one link can be there twice"
+            for link in entity_type.get("links", [])
+            if "table" in link
+            and sorted(tables[link["table"]]["primary_key"])
+            != sorted([link["left"], link["right"]])
         ]
         columns = list(entity_type["properties"].values())
         found += [
@@ -376,13 +396,24 @@ def issues(block: dict) -> list[str]:
     return found
 
 
-def project_of(vendor: Vendor, spec: dict) -> Project:
-    """Return the dbt project of the vendor's `types` block, or say what is wrong with the block."""
+def issues_of(vendor: Vendor, spec: dict) -> list[str]:
+    """Return what is wrong with the vendor's `types` block.
+
+    `spec` is the newest source file. The block has to fit it, and it has to be something a
+    dbt project can hold. A vendor without the block has no issues.
+    """
+    if "types" not in vendor.settings:
+        return []
     block = vendor.settings["types"]
-    found = entity_types.block_issues(block, spec) or issues(block)
+    return entity_types.block_issues(block, spec) or issues(block, spec)
+
+
+def project_of(vendor: Vendor, spec: dict) -> Project:
+    """Return the dbt project of the vendor's `types` block, or say what is wrong with it."""
+    found = issues_of(vendor, spec)
     if found:
         sys.exit("\n".join(f"issue     {issue}" for issue in found))
-    return Project.of(vendor.folder.name, vendor.source_path().name, block, spec)
+    return Project.of(vendor.folder.name, vendor.source_path().name, vendor.settings["types"], spec)
 
 
 def main(arguments: argparse.Namespace) -> None:

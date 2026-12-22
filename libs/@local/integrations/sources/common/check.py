@@ -26,7 +26,8 @@ The step also compares `tables.md`, the page of the tables for a person to read,
 tables step writes from the newest source file.
 
 For a vendor whose `vendor.yaml` has a `types` block, the step also checks that the block fits
-the newest source file.
+the newest source file and can be written as a dbt project. A vendor's `faults.yaml` lists
+changes to the block that this part of the check has to find.
 
 The step writes no file, and exits with 1 on a breaking difference or an issue.
 Without a vendor's name it checks every vendor.
@@ -42,7 +43,7 @@ from pathlib import Path
 import yaml
 from dlt.common.normalizers.naming.snake_case import NamingConvention
 
-from common import entity_types, selection, source_file
+from common import dbt, selection, source_file
 from common.connection import Connection
 from common.tables import PAGE, page_of
 from common.vendor import RefusedError, Vendor, merged, vendor_names
@@ -158,6 +159,7 @@ def selection_issues(source_path: Path, spec: dict) -> tuple[list[str], int]:
 
 
 REFUSED = "refusals.yaml"
+FAULTS = "faults.yaml"
 # How many entries an issue names before it counts the rest.
 NAMED = 3
 # How many of the lines that differ are shown.
@@ -221,6 +223,28 @@ def refusal_issues(vendor: Vendor) -> tuple[list[str], int]:
             continue
         if case["message"] not in ended:
             issues.append(f"`{case['case']}` ends with `{ended}`, without `{case['message']}`")
+    return issues, len(cases)
+
+
+def fault_issues(vendor: Vendor, spec: dict) -> tuple[list[str], int]:
+    """Return which cases of the vendor's `faults.yaml` the check on its types does not find.
+
+    A case lays a change over the vendor's settings so that the `types` block is wrong. The
+    check has to find an issue that holds the case's `issue`.
+
+    The second value is the number of cases. A vendor without the file has none.
+    """
+    path = vendor.folder / FAULTS
+    if not path.exists():
+        return [], 0
+    cases = yaml.safe_load(path.read_text())
+    issues = []
+    for case in cases:
+        changed = Vendor.of(vendor.folder, merged(vendor.settings, case["settings"]))
+        found = dbt.issues_of(changed, spec)
+        if not any(case["issue"] in issue for issue in found):
+            ended = f"`{'`, `'.join(found)}`" if found else "nothing"
+            issues.append(f"`{case['case']}` finds {ended}, without `{case['issue']}`")
     return issues, len(cases)
 
 
@@ -289,7 +313,7 @@ def passes(vendor: Vendor, arguments: argparse.Namespace) -> bool:
         issues.append(f"{source_path.name} declares x-version {spec['x-version']}")
     of_selection, selections = selection_issues(source_path, spec)
     issues += of_selection
-    bytes_summary = refusals_summary = ""
+    bytes_summary = refusals_summary = faults_summary = ""
     if not arguments.live:
         issues += inventory_issues(vendor)
         of_refusals, refusals = refusal_issues(vendor)
@@ -305,7 +329,10 @@ def passes(vendor: Vendor, arguments: argparse.Namespace) -> bool:
         ):
             issues.append(f"{PAGE} is not what the tables step writes now: run it")
         if source_path == vendor.source_path():
-            issues += entity_types.issues(vendor, spec)
+            issues += dbt.issues_of(vendor, spec)
+            of_faults, faults = fault_issues(vendor, spec)
+            issues += of_faults
+            faults_summary = f"{faults} faults, " if faults else ""
     else:
         details = []
     changes = source_file.changes_between(spec, generated)
@@ -317,7 +344,8 @@ def passes(vendor: Vendor, arguments: argparse.Namespace) -> bool:
     print(
         f"{name}: {columns} columns of {len(tables)} tables against {against}: "
         f"{len(breaking)} breaking and {len(additive)} additive differences, "
-        f"{bytes_summary}{selections} selections, {refusals_summary}{len(issues)} issues"
+        f"{bytes_summary}{selections} selections, {refusals_summary}{faults_summary}"
+        f"{len(issues)} issues"
     )
     for description in breaking:
         print(f"  breaking  {description}")
