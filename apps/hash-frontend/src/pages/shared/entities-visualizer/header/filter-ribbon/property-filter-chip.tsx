@@ -5,6 +5,7 @@ import { Filter } from "@hashintel/ds-components";
 
 import { operatorDescriptionClass } from "../../../filter-bar";
 import { getOperatorsForKind } from "../../shared/property-filters/get-operators-for-kind";
+import { filterTitleFromUrl } from "../filter-title";
 
 import type {
   FilterableProperty,
@@ -206,7 +207,12 @@ export const PropertyFilterChip: FunctionComponent<{
     <Filter<PropertyFilterValueMap>
       className={className}
       property={filter.id}
-      propertyLabel={metadata?.title ?? filter.title}
+      propertyLabel={
+        metadata?.title ??
+        (filter.title === filter.baseUrl
+          ? filterTitleFromUrl(filter.baseUrl)
+          : filter.title)
+      }
       propertyMenu={propertyMenu}
       operators={operators}
       value={value}
