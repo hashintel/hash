@@ -13,6 +13,7 @@
 import type { PetrinautSettingsSection } from "../../react/navigation/navigation";
 import type { PluginBottomPanelTab } from "../../react/state/editor-context";
 import type { AccessApi, PluginAccess } from "./plugin-access";
+import type { TextEditReply, TextEditRequest } from "./text-edit";
 import type { ReactNode, Ref } from "react";
 
 /** Where the editor renders a plugin button. */
@@ -205,6 +206,14 @@ export interface PetrinautPluginManifest {
    * `assistant`. The editor shows the first running plugin that declares one.
    */
   readonly assistant?: true;
+  /**
+   * Writes the text of the editor's inputs from a request in words. The hook
+   * returns what writes under `textEdit`. A plugin can declare it with an
+   * assistant or without one. The inputs ask the plugin whose assistant the
+   * editor shows where it declares one, else the first running plugin that
+   * does.
+   */
+  readonly textEdit?: true;
   /** The service the hook returns under `provides`, declared with `pluginService<T>()`. */
   readonly provides?: PluginService<unknown>;
 }
@@ -318,10 +327,24 @@ export interface PluginAssistant {
   readonly onPrompt?: (text: string) => void;
 }
 
+/** What writes the text of the editor's inputs for a plugin. */
+export interface PluginTextEdit {
+  /**
+   * Writes or changes the text of one of the editor's inputs from a request
+   * in words. An input offers to ask only while a running plugin provides
+   * one. The editor puts the text of the reply in the input and checks it
+   * there as it checks what the user types, whether it passes or not: the
+   * request carries that check, for a plugin that wants to answer with a
+   * text that passes. `edit` keeps nothing between calls.
+   */
+  readonly edit: (request: TextEditRequest) => Promise<TextEditReply>;
+}
+
 interface ContributionTable<M extends PetrinautPluginManifest> {
   /** Rendered inside the editor behind the plugin's error boundary; `null` while there is nothing to show. */
   root: ReactNode;
   assistant: PluginAssistant;
+  textEdit: PluginTextEdit;
   commands: {
     readonly [K in keyof NonNullable<M["commands"]>]: PluginCommand;
   };
@@ -386,6 +409,7 @@ export interface AnyPluginContributions {
   readonly root?: ReactNode;
   readonly overlay?: boolean;
   readonly assistant?: PluginAssistant;
+  readonly textEdit?: PluginTextEdit;
   readonly commands?: Readonly<Record<string, PluginCommand>>;
   readonly buttons?: Readonly<Record<string, PluginButton>>;
   readonly topBarItems?: Readonly<Record<string, ReactNode>>;

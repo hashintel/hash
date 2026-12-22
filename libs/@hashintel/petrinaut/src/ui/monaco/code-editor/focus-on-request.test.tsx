@@ -39,6 +39,8 @@ const renderWithRequest = (
         open: () => true,
         focusRequest,
         acknowledgeFocus,
+        promptPath: null,
+        closePrompt: () => {},
       }}
     >
       <FocusOnRequest path="kernel.ts" editorInstance={editorInstance} />

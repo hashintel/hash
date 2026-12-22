@@ -36,6 +36,9 @@ vi.mock("../../use-user-preferences", () => ({
 vi.mock("../../draft-entities-count-context", () => ({
   useDraftEntitiesCount: () => ({ count: 2 }),
 }));
+vi.mock("../../open-input-requests-count-context", () => ({
+  useOpenInputRequestsCount: () => ({ count: 4 }),
+}));
 vi.mock("../../notification-count-context", () => ({
   useNotificationCount: () => ({ numberOfUnreadNotifications: 3 }),
 }));
@@ -94,7 +97,8 @@ test("keeps core links in order even when entity and type lists are preferred", 
   renderSidebar();
   expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
     "Home",
-    "Inbox6",
+    /* 2 drafts, 4 requests waiting on the viewer, 3 notifications and 1 invite. */
+    "Inbox10",
     "Processes",
     "Environments",
     "Entities",

@@ -54,9 +54,11 @@ const withScenario = (
 
 const withMetricCode = (net: SDCPN, id: string, code: string): SDCPN => ({
   ...net,
-  metrics: (net.metrics ?? []).map((metric) =>
-    metric.id === id ? { ...metric, code } : metric,
-  ),
+  metrics: (net.metrics ?? []).map((metric) => {
+    if (metric.id !== id) return metric;
+    const { expression: _expression, ...fields } = metric;
+    return { ...fields, code };
+  }),
 });
 
 const sirWithCodeInitialState = (content: string) =>
@@ -79,6 +81,34 @@ describe("checkExperimentCode", () => {
           name: "InfectedFraction",
           label: "Infected Fraction",
           message: "Expression expected.",
+        },
+      ],
+    });
+  });
+
+  test("names a metric whose expression does not check, with what it does not check for", () => {
+    const drafted: SDCPN = {
+      ...sir,
+      metrics: (sir.metrics ?? []).map((metric) =>
+        metric.id === "metric__infected_fraction"
+          ? {
+              id: metric.id,
+              name: metric.name,
+              title: metric.title,
+              expression: "Infected + Gone",
+            }
+          : metric,
+      ),
+    };
+    expect(check(drafted)).toEqual({
+      ok: false,
+      errors: [
+        {
+          item: "metric",
+          id: expect.any(String) as unknown,
+          name: "InfectedFraction",
+          label: "Infected Fraction",
+          message: 'No place, parameter or metric named "Gone".',
         },
       ],
     });

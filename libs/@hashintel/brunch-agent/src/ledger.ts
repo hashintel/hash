@@ -68,6 +68,7 @@ export {
 export {
   basisDeclaredAlsoThroughParentReason,
   basisDeclaredThroughParentReason,
+  basisQueryAmbiguousTypeElementReason,
   basisQueryReasons,
   queryBasisToolDescription,
   vBasisQueryInput,

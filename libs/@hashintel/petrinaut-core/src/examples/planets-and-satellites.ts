@@ -300,12 +300,13 @@ return [
         defaultValue: "3",
       },
     ],
+    // Each metric is written as an expression.
     metrics: [
       {
         id: "metric__bodies",
         name: "Bodies",
         description: "Number of bodies in space.",
-        code: `return state.places.Space.count;`,
+        expression: "Space",
       },
       {
         id: "metric__total_mass",
@@ -313,17 +314,14 @@ return [
         title: "Total mass",
         description:
           "Mass of every body added up; merges conserve it, launches add satellites.",
-        code: `return state.places.Space.tokens.reduce((sum, body) => sum + body.mass, 0);`,
+        expression: "SUM(Space, .mass)",
       },
       {
         id: "metric__heaviest_body",
         name: "HeaviestBody",
         title: "Heaviest body",
         description: "Mass of the heaviest body; it grows when bodies merge.",
-        code: `return state.places.Space.tokens.reduce(
-  (heaviest, body) => Math.max(heaviest, body.mass),
-  0,
-);`,
+        expression: "MAX(Space, .mass)",
       },
     ],
     scenarios: [

@@ -12,6 +12,12 @@ import type {
  * the workers send. The run's workflow handles these (see `processFlowWorkflow`).
  */
 
+/**
+ * Each save carries at most one decision. Its serialized request uses at most three UTF-8 bytes per UTF-16 code
+ * unit, leaving over 500 KiB for the activity arguments and Graph patch metadata below either 2 MiB limit.
+ */
+export const maxInputRequestLength = 500_000;
+
 export const externalInputRequestSignal = defineSignal<
   [ExternalInputRequestSignal]
 >("externalInputRequest" satisfies FlowSignalType);
