@@ -12,6 +12,7 @@ import type {
 
 export type PropertyTypesContextValues = {
   propertyTypes: Record<VersionedUrl, PropertyTypeWithMetadata> | null;
+  error?: Error;
   ensureFetched: () => void;
   refetch: () => Promise<void>;
 };

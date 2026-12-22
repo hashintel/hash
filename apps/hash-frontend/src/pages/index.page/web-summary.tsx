@@ -33,8 +33,9 @@ import type {
 import type { WebId } from "@blockprotocol/type-system";
 
 const useTypeCounts = () => {
-  const { latestEntityTypes } = useLatestEntityTypesOptional();
-  const { propertyTypes } = usePropertyTypes({
+  const { latestEntityTypes, error: entityError } =
+    useLatestEntityTypesOptional();
+  const { propertyTypes, error: propertyError } = usePropertyTypes({
     latestOnly: true,
     includeArchived: true,
   });
@@ -60,7 +61,7 @@ const useTypeCounts = () => {
     }
     return byWeb;
   }, [latestEntityTypes, propertyTypes, latestDataTypes]);
-  return { counts, error };
+  return { counts, error: entityError ?? propertyError ?? error };
 };
 
 const Count = ({ value, failed }: { value?: number; failed: boolean }) =>
