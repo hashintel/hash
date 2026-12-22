@@ -66,6 +66,13 @@ export {
   IconProvider,
 } from "./components/Icon/icon";
 export { iconNames } from "./components/Icon/icon-util";
+export { Kbd, type KbdKeyName, type KbdProps } from "./components/Kbd/kbd";
+export {
+  detectPlatform,
+  type KbdKey,
+  type KbdPlatform,
+  resolveKbdKeys,
+} from "./components/Kbd/kbd-util";
 export {
   LoadingSpinner,
   type LoadingSpinnerVariant,
@@ -90,16 +97,21 @@ export {
   Select,
   type SelectItem,
 } from "./components/Select/select";
-export {
-  Slider,
-  type SliderProps,
-  type SliderVariant,
-} from "./components/Slider/slider";
+export { Slider } from "./components/Slider/slider";
+export type { SliderMark } from "./components/Slider/slider-util";
 export { type TabItem, Tabs } from "./components/Tabs/tabs";
 export { TagsInput } from "./components/TagsInput/tags-input";
 export { TextArea } from "./components/TextArea/text-area";
 export { TextInput } from "./components/TextInput/text-input";
 export { TextMark } from "./components/TextMark/text-mark";
+export { Toast, type ToastStatus } from "./components/Toast/toast";
+export { Toaster } from "./components/Toast/toaster";
+export {
+  type ToastElement,
+  toaster,
+  type ToasterPromiseOptions,
+  type ToastOptions,
+} from "./components/Toast/toaster-api";
 export { Toggle } from "./components/Toggle/toggle";
 export { BaseTooltip, type Position } from "./components/Tooltip/base-tooltip";
 export { Tooltip } from "./components/Tooltip/tooltip";

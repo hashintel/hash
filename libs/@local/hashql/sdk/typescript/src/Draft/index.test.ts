@@ -13,15 +13,8 @@ import * as Draft from "./index.js";
 
 import type * as Type from "../Type.js";
 
-const {
-  Expression,
-  Module,
-  Namespace,
-  Operators,
-  Prelude,
-  Structural,
-  TypeExpression,
-} = Program;
+const { Expression, Module, Namespace, Operators, Prelude, TypeExpression } =
+  Program;
 
 /** A built program root, or the failure that stopped it. */
 type Built = Result.Result<
@@ -57,7 +50,7 @@ const literal = (value: string | number | boolean): Schema.Json => ({
   "#literal": value,
 });
 
-const integer = Result.getOrThrow(Structural.type(BigInt));
+const integer = Result.getOrThrow(TypeExpression.Structural.type(BigInt));
 
 /** The reason a program failed with, for comparison by structure. */
 const reason = (result: Built): Program.ProgramError.Construction["reason"] => {
@@ -140,7 +133,10 @@ const importedNominal = (shadow: boolean): Built =>
       $.let("Box", 1n);
     }
 
-    return Structural.tuple([imported(2n), Structural.list(imported, [])]);
+    return Expression.Structural.tuple([
+      imported(2n),
+      Expression.Structural.list(imported, []),
+    ]);
   });
 
 describe("program", () => {
@@ -167,17 +163,17 @@ describe("program", () => {
     expect(JSON.parse(output)).toStrictEqual(
       call(
         "::kernel::special_form::type",
-        "Count",
-        "::kernel::type::Integer",
+        "`Count`",
+        "::`kernel`::`type`::`Integer`",
         call(
           "::kernel::special_form::newtype",
-          "Foo",
-          { "#struct": { foo: "Count" } },
+          "`Foo`",
+          { "#struct": { "`foo`": "`Count`" } },
           call(
             "::kernel::special_form::let",
-            "value",
-            call("Foo", { "#struct": { foo: literal(2) } }),
-            "value",
+            "`value`",
+            call("`Foo`", { "#struct": { "`foo`": literal(2) } }),
+            "`value`",
           ),
         ),
       ),
@@ -194,15 +190,15 @@ describe("program", () => {
     expect(syntax(result)).toStrictEqual(
       call(
         "::kernel::special_form::newtype",
-        "Flag",
+        "`Flag`",
         {
           "#struct": {
-            enabled: "::kernel::type::Boolean",
-            label: "::kernel::type::String",
+            "`enabled`": "::`kernel`::`type`::`Boolean`",
+            "`label`": "::`kernel`::`type`::`String`",
           },
         },
-        call("Flag", {
-          "#struct": { enabled: literal(true), label: literal("on") },
+        call("`Flag`", {
+          "#struct": { "`enabled`": literal(true), "`label`": literal("on") },
         }),
       ),
     );
@@ -228,8 +224,8 @@ describe("program", () => {
       call(
         "::kernel::special_form::if",
         literal(false),
-        call("::kernel::special_form::let", "inside", literal(1), "inside"),
-        call("::kernel::special_form::let", "other", literal(2), "other"),
+        call("::kernel::special_form::let", "`inside`", literal(1), "`inside`"),
+        call("::kernel::special_form::let", "`other`", literal(2), "`other`"),
       ),
     );
   });
@@ -243,7 +239,7 @@ describe("program", () => {
       call(
         "::kernel::special_form::if",
         literal(true),
-        call("::kernel::special_form::let", "inside", literal(1), "inside"),
+        call("::kernel::special_form::let", "`inside`", literal(1), "`inside`"),
       ),
     );
   });
@@ -254,7 +250,7 @@ describe("program", () => {
       const outer = $.let("outer", 1n);
       const inner = Draft.program({}, (nested) => nested.let("inner", 2n));
       expect(syntax(inner)).toStrictEqual(
-        call("::kernel::special_form::let", "inner", literal(2), "inner"),
+        call("::kernel::special_form::let", "`inner`", literal(2), "`inner`"),
       );
       return $.if(true, {
         then: (branch) =>
@@ -265,8 +261,8 @@ describe("program", () => {
         else: () => outer,
       });
     });
-    expect(text(result)).not.toContain('"inner"');
-    expect(text(result)).toContain('"deep"');
+    expect(text(result)).not.toContain('"`inner`"');
+    expect(text(result)).toContain('"`deep`"');
   });
 
   test("detached_members", () => {
@@ -281,14 +277,14 @@ describe("program", () => {
         newtype,
         if: choose,
       } = $;
-      const { add } = prelude();
-      const { sum } = use(modules().math, { add: "sum" });
+      const { "+": add } = prelude();
+      const { sum } = use(modules().core.math, { add: "sum" });
       const Count = newtype("Count", type("Whole", BigInt));
       const total = bind("total", Count(sum(add(1n, 2n), 3n)));
       return choose(flag, { then: () => total, else: () => total });
     });
     expect(text(result)).toBe(
-      '["::kernel::special_form::use","::core::math",{"#struct":{"add":"sum"}},["::kernel::special_form::type","Whole","::kernel::type::Integer",["::kernel::special_form::newtype","Count","Whole",["::kernel::special_form::let","total",["Count",["sum",["::core::math::add",{"#literal":1},{"#literal":2}],{"#literal":3}]],["::kernel::special_form::if",["::kernel::special_form::input","flag","::kernel::type::Boolean"],"total","total"]]]]]',
+      '["::kernel::special_form::use","::`core`::`math`",{"#struct":{"`add`":"`sum`"}},["::kernel::special_form::type","`Whole`","::`kernel`::`type`::`Integer`",["::kernel::special_form::newtype","`Count`","`Whole`",["::kernel::special_form::let","`total`",["`Count`",["`sum`",["::`core`::`math`::`add`",{"#literal":1},{"#literal":2}],{"#literal":3}]],["::kernel::special_form::if",["::kernel::special_form::input","`flag`","::`kernel`::`type`::`Boolean`"],"`total`","`total`"]]]]]',
     );
   });
 
@@ -309,7 +305,115 @@ describe("program", () => {
     });
     expect(text(result)).toContain('"#tuple"');
     expect(text(result)).toContain(
-      "::kernel::type::List<::kernel::type::Integer>",
+      "::`kernel`::`type`::`List`<::`kernel`::`type`::`Integer`>",
+    );
+  });
+
+  test("structural_constructors", () => {
+    expect.hasAssertions();
+    const result = Draft.program({ count: BigInt }, ($, { count }) => {
+      const { tuple } = $;
+      const pair = $.let("pair", tuple([count, "two"]));
+      return $.if(true, {
+        then: (branch) =>
+          branch.struct({
+            pair,
+            items: branch.list(BigInt, [count]),
+            names: branch.dict(String, BigInt, { one: 1n }),
+          }),
+      });
+    });
+    const input = call(
+      "::kernel::special_form::input",
+      "`count`",
+      "::`kernel`::`type`::`Integer`",
+    );
+    expect(syntax(result)).toStrictEqual(
+      call(
+        "::kernel::special_form::let",
+        "`pair`",
+        { "#tuple": [input, literal("two")] },
+        call("::kernel::special_form::if", literal(true), {
+          "#struct": {
+            "`pair`": "`pair`",
+            "`items`": {
+              "#list": [input],
+              "#type":
+                "::`kernel`::`type`::`List`<::`kernel`::`type`::`Integer`>",
+            },
+            "`names`": {
+              "#dict": [[literal("one"), literal(1)]],
+              "#type":
+                "::`kernel`::`type`::`Dict`<::`kernel`::`type`::`String`, ::`kernel`::`type`::`Integer`>",
+            },
+          },
+        }),
+      ),
+    );
+  });
+
+  test("structural_values", () => {
+    expect.hasAssertions();
+    const result = Draft.program({ count: BigInt }, ($, { count }) => {
+      const row = $.let("row", { count, pair: [1n, "x"] });
+      return $.if($.eq(row, { count: 1n, pair: [1n, "x"] }), {
+        then: () => ({ total: row.count }),
+        else: () => ({ total: $.as(2n, BigInt) }),
+      });
+    });
+    expect(text(result)).toBe(
+      '["::kernel::special_form::let","`row`",{"#struct":{"`count`":["::kernel::special_form::input","`count`","::`kernel`::`type`::`Integer`"],"`pair`":{"#tuple":[{"#literal":1},{"#literal":"x"}]}}},["::kernel::special_form::if",["::core::cmp::eq","`row`",{"#struct":{"`count`":{"#literal":1},"`pair`":{"#tuple":[{"#literal":1},{"#literal":"x"}]}}}],{"#struct":{"`total`":["::kernel::special_form::access","`row`","`count`"]}},{"#struct":{"`total`":["::kernel::special_form::as",{"#literal":2},"::`kernel`::`type`::`Integer`"]}}]]',
+    );
+  });
+
+  test("structural_root", () => {
+    expect.hasAssertions();
+    expect(text(Draft.program({}, () => 1n))).toBe('{"#literal":1}');
+    expect(text(Draft.program({}, () => ({ ready: true })))).toBe(
+      '{"#struct":{"`ready`":{"#literal":true}}}',
+    );
+    // @ts-expect-error exercise an unchecked JavaScript caller
+    const map = Draft.program({}, () => new Map());
+    expect(reason(map)).toStrictEqual(
+      Program.ProgramError.Reason.make({ _tag: "InvalidBodyResult" }),
+    );
+  });
+
+  test("host_objects", () => {
+    expect.hasAssertions();
+    const result = Draft.program({}, ($) =>
+      // @ts-expect-error exercise an unchecked JavaScript caller
+      $.let("row", { at: new Map() }),
+    );
+    expect(reason(result)._tag).toBe("InvalidExpression");
+  });
+
+  test("type_assertion", () => {
+    expect.hasAssertions();
+    const result = Draft.program({}, ($) => {
+      const { Number: NumberType } = $.prelude();
+      const foo = $.let("foo", $.as(2n, NumberType));
+      return $.if(true, { then: (branch) => branch.as(foo, NumberType) });
+    });
+    expect(syntax(result)).toStrictEqual(
+      call(
+        "::kernel::special_form::let",
+        "`foo`",
+        call(
+          "::kernel::special_form::as",
+          literal(2),
+          "::`kernel`::`type`::`Number`",
+        ),
+        call(
+          "::kernel::special_form::if",
+          literal(true),
+          call(
+            "::kernel::special_form::as",
+            "`foo`",
+            "::`kernel`::`type`::`Number`",
+          ),
+        ),
+      ),
     );
   });
 
@@ -396,28 +500,28 @@ describe("program", () => {
         "::kernel::special_form::if",
         call(
           "::kernel::special_form::input",
-          "flag",
-          "::kernel::type::Boolean",
+          "`flag`",
+          "::`kernel`::`type`::`Boolean`",
         ),
         call(
           "::kernel::special_form::access",
-          call("::kernel::special_form::input", "point", {
+          call("::kernel::special_form::input", "`point`", {
             "#struct": {
-              width: "::kernel::type::Number",
-              height: "::kernel::type::Number",
+              "`width`": "::`kernel`::`type`::`Number`",
+              "`height`": "::`kernel`::`type`::`Number`",
             },
           }),
-          "width",
+          "`width`",
         ),
         call(
           "::kernel::special_form::access",
-          call("::kernel::special_form::input", "point", {
+          call("::kernel::special_form::input", "`point`", {
             "#struct": {
-              width: "::kernel::type::Number",
-              height: "::kernel::type::Number",
+              "`width`": "::`kernel`::`type`::`Number`",
+              "`height`": "::`kernel`::`type`::`Number`",
             },
           }),
-          "height",
+          "`height`",
         ),
       ),
     );
@@ -436,11 +540,11 @@ describe("program", () => {
     expect(syntax(result)).toStrictEqual(
       call(
         "::kernel::special_form::let",
-        "unused",
+        "`unused`",
         call(
           "::kernel::special_form::input",
-          "count",
-          "::kernel::type::Integer",
+          "`count`",
+          "::`kernel`::`type`::`Integer`",
         ),
         literal(true),
       ),
@@ -494,7 +598,7 @@ describe("references", () => {
     expect.hasAssertions();
     // Without the check this emits `eq(n, n)`, which is true for every limit.
     const result = Draft.program({ limit: BigInt }, ($, { limit }) => {
-      const { add } = $.prelude();
+      const { "+": add } = $.prelude();
       const before = $.let("n", limit);
       const after = $.let("n", add(before, 1n));
       return $.eq(before, after);
@@ -506,7 +610,7 @@ describe("references", () => {
     expect.hasAssertions();
     const annotated = Draft.program({}, ($) => $.let("x", 1n, Number));
     expect(text(annotated)).toBe(
-      '["::kernel::special_form::let","x","::kernel::type::Number",{"#literal":1},"x"]',
+      '["::kernel::special_form::let","`x`","::`kernel`::`type`::`Number`",{"#literal":1},"`x`"]',
     );
 
     // The annotation names a type binding, which the check follows like any other use.
@@ -518,23 +622,42 @@ describe("references", () => {
     expect(reason(shadowed)).toStrictEqual(stale("T"));
   });
 
+  test("as_type", () => {
+    expect.hasAssertions();
+    const asserted = Draft.program({}, ($) => {
+      const count = $.type("Count", BigInt);
+      return $.let("foo", $.as(2n, count));
+    });
+    expect(text(asserted)).toBe(
+      '["::kernel::special_form::type","`Count`","::`kernel`::`type`::`Integer`",["::kernel::special_form::let","`foo`",["::kernel::special_form::as",{"#literal":2},"`Count`"],"`foo`"]]',
+    );
+
+    // The asserted type names a type binding, which the check follows like any other use.
+    const shadowed = Draft.program({}, ($) => {
+      const alias = $.type("T", BigInt);
+      $.type("T", String);
+      return $.as(1n, alias);
+    });
+    expect(reason(shadowed)).toStrictEqual(stale("T"));
+  });
+
   test("shadowing_initializer", () => {
     expect.hasAssertions();
     const result = Draft.program({}, ($) => {
-      const { add } = $.prelude();
+      const { "+": add } = $.prelude();
       const first = $.let("n", 1n);
       return $.let("n", add(first, 1n));
     });
     expect(syntax(result)).toStrictEqual(
       call(
         "::kernel::special_form::let",
-        "n",
+        "`n`",
         literal(1),
         call(
           "::kernel::special_form::let",
-          "n",
-          call("::core::math::add", "n", literal(1)),
-          "n",
+          "`n`",
+          call("::`core`::`math`::`add`", "`n`", literal(1)),
+          "`n`",
         ),
       ),
     );
@@ -581,9 +704,24 @@ describe("references", () => {
           return inner;
         },
       });
-      return Structural.tuple([conditional, inner]);
+      return Expression.Structural.tuple([conditional, inner]);
     });
     expect(reason(result)).toStrictEqual(stale("inner"));
+  });
+
+  test("outer_context", () => {
+    expect.hasAssertions();
+    // The outer `$` declares inside the branch being built.
+    const result = Draft.program({}, ($) =>
+      $.if(true, { then: () => $.let("inner", 1n) }),
+    );
+    expect(syntax(result)).toStrictEqual(
+      call(
+        "::kernel::special_form::if",
+        literal(true),
+        call("::kernel::special_form::let", "`inner`", literal(1), "`inner`"),
+      ),
+    );
   });
 
   test("embedded_program", () => {
@@ -597,9 +735,9 @@ describe("references", () => {
     expect(syntax(result)).toStrictEqual(
       call(
         "::kernel::special_form::let",
-        "v",
+        "`v`",
         literal("text"),
-        call("::kernel::special_form::let", "v", literal(1), "v"),
+        call("::kernel::special_form::let", "`v`", literal(1), "`v`"),
       ),
     );
   });
@@ -634,13 +772,13 @@ describe("references", () => {
     expect(syntax(result)).toStrictEqual(
       call(
         "::kernel::special_form::let",
-        "T",
+        "`T`",
         literal(1),
         call(
           "::kernel::special_form::type",
-          "T",
-          "::kernel::type::Integer",
-          "T",
+          "`T`",
+          "::`kernel`::`type`::`Integer`",
+          "`T`",
         ),
       ),
     );
@@ -657,16 +795,16 @@ describe("references", () => {
     const type = Draft.program({}, ($) => {
       const alias = $.type("T", BigInt);
       $.let("T", 1n);
-      return Structural.list(alias, []);
+      return Expression.Structural.list(alias, []);
     });
     expect(syntax(type)).toStrictEqual(
       call(
         "::kernel::special_form::type",
-        "T",
-        "::kernel::type::Integer",
-        call("::kernel::special_form::let", "T", literal(1), {
+        "`T`",
+        "::`kernel`::`type`::`Integer`",
+        call("::kernel::special_form::let", "`T`", literal(1), {
           "#list": [],
-          "#type": "::kernel::type::List<T>",
+          "#type": "::`kernel`::`type`::`List`<`T`>",
         }),
       ),
     );
@@ -677,7 +815,7 @@ describe("references", () => {
     const result = Draft.program({}, ($) => {
       const first = $.type("T", BigInt);
       $.type("T", String);
-      return Structural.list(first, []);
+      return Expression.Structural.list(first, []);
     });
     expect(reason(result)).toStrictEqual(stale("T"));
   });
@@ -704,7 +842,7 @@ describe("references", () => {
     const result = Draft.program({}, ($) => {
       const Old = $.newtype("Id", BigInt);
       $.newtype("Id", String);
-      return Structural.dict(String, Old, []);
+      return Expression.Structural.dict(String, Old, []);
     });
     expect(reason(result)).toStrictEqual(stale("Id"));
   });
@@ -741,13 +879,18 @@ describe("references", () => {
           return 1n;
         },
       });
-      return Structural.tuple([conditional, Structural.list(escaped, [])]);
+      return Expression.Structural.tuple([
+        conditional,
+        Expression.Structural.list(escaped, []),
+      ]);
     });
     Draft.program({}, ($) => {
       escaped = $.type("Local", BigInt);
       return $.literal(true);
     });
-    const other = Draft.program({}, () => Structural.list(escaped, []));
+    const other = Draft.program({}, () =>
+      Expression.Structural.list(escaped, []),
+    );
     expect(reason(branch)).toStrictEqual(stale("Inner"));
     expect(reason(other)).toStrictEqual(stale("Local"));
   });
@@ -764,7 +907,7 @@ describe("references", () => {
     const type = Draft.program({}, ($) => {
       const { Whole } = $.import(declarations, ["Whole"]);
       $.type("Whole", String);
-      return Structural.list(Whole, []);
+      return Expression.Structural.list(Whole, []);
     });
     expect(reason(type)).toStrictEqual(stale("Whole"));
 
@@ -772,7 +915,7 @@ describe("references", () => {
     const universes = Draft.program({}, ($) => {
       const { Whole } = $.import(declarations, ["Whole"]);
       $.let("Whole", 1n);
-      return Structural.list(Whole, []);
+      return Expression.Structural.list(Whole, []);
     });
     expect(Result.isSuccess(universes)).toBe(true);
   });
@@ -792,7 +935,7 @@ describe("references", () => {
           return 1n;
         },
       });
-      return Structural.tuple([conditional, escaped(1n)]);
+      return Expression.Structural.tuple([conditional, escaped(1n)]);
     });
     expect(reason(result)).toStrictEqual(stale("Whole"));
   });
@@ -819,7 +962,7 @@ describe("references", () => {
       return first.enabled;
     });
     expect(text(value)).toBe(
-      '["::kernel::special_form::use","::example",{"#tuple":["child"]},["::kernel::special_form::let","child",{"#literal":1},"child::enabled"]]',
+      '["::kernel::special_form::use","::`example`",{"#tuple":["`child`"]},["::kernel::special_form::let","`child`",{"#literal":1},"`child`::`enabled`"]]',
     );
 
     // An import through an imported module reads the module's binding in its own path.
@@ -854,13 +997,15 @@ describe("with_prelude", () => {
       const { Item } = $.prelude();
       expect(TypeExpression.isExport(Item)).toBe(true);
       expect(Expression.isExpression(Item)).toBe(true);
-      expect($.prelude()).not.toHaveProperty("Uuid");
+      expect($.prelude()).not.toHaveProperty("Integer");
       expect(Result.getOrThrow(TypeExpression.toType(Item))).toStrictEqual(
         Result.getOrThrow(TypeExpression.toType(custom.types.Item)),
       );
       return Item(2n);
     });
-    expect(syntax(result)).toStrictEqual(call("::custom::Item", literal(2)));
+    expect(syntax(result)).toStrictEqual(
+      call("::`custom`::`Item`", literal(2)),
+    );
     expect(Reflect.ownKeys(custom.types.Item)).toStrictEqual(originalKeys);
     expect(Object.isFrozen(custom.types)).toBe(true);
   });
@@ -869,7 +1014,7 @@ describe("with_prelude", () => {
     expect.hasAssertions();
     const custom = Result.getOrThrow(
       Module.define("::custom", {
-        types: { Both: Module.genericType<Program.Prelude.List>(1) },
+        types: { Both: Module.genericType<List>(1) },
         values: {
           Both: Module.value<
             Type.Function<
@@ -891,7 +1036,9 @@ describe("with_prelude", () => {
       );
       return Both(2n);
     });
-    expect(syntax(result)).toStrictEqual(call("::custom::Both", literal(2)));
+    expect(syntax(result)).toStrictEqual(
+      call("::`custom`::`Both`", literal(2)),
+    );
   });
 
   test("three_namespace_collision", () => {
@@ -903,7 +1050,7 @@ describe("with_prelude", () => {
     );
     const generic = Result.getOrThrow(
       Module.define("::custom", {
-        types: { Both: Module.genericType<Program.Prelude.List>(1) },
+        types: { Both: Module.genericType<List>(1) },
         values: {
           Both: Module.value<Type.GenericFunction<IdentitySignature>>(),
         },
@@ -929,7 +1076,7 @@ describe("with_prelude", () => {
       const combinedArgument = Draft.withPrelude(Prelude.builtin).program(
         {},
         (inner) => {
-          const result = Both(inner.prelude().Uuid);
+          const result = Both(inner.prelude().Url);
           expect([
             TypeExpression.isExport(result),
             Expression.isExpression(result),
@@ -940,14 +1087,17 @@ describe("with_prelude", () => {
       expect(Result.isSuccess(combinedArgument)).toBe(true);
       return Both(2n);
     });
-    expect(syntax(built)).toStrictEqual(call("::custom::Both", literal(2)));
+    expect(syntax(built)).toStrictEqual(call("::`custom`::`Both`", literal(2)));
   });
 
   test("nested_nominal_export", () => {
     expect.hasAssertions();
+    const { core, graph } = Namespace.modules(Prelude.builtin);
     const library = Result.getOrThrow(
       Module.define("::custom::library", {
-        modules: { entity: Prelude.builtin.modules.entity },
+        modules: {
+          entity: graph.modules.types.modules.knowledge.modules.entity,
+        },
       }),
     );
     const root = Result.getOrThrow(
@@ -955,7 +1105,7 @@ describe("with_prelude", () => {
     );
     const result = Draft.withPrelude({
       modules: { root },
-      values: { Uuid: Prelude.builtin.values.Uuid },
+      values: { Uuid: core.uuid.values.Uuid },
     }).program({}, ($) => {
       const EntityUuid = $.modules().root.library.entity.EntityUuid;
       expect(TypeExpression.isExport(EntityUuid)).toBe(true);
@@ -968,11 +1118,11 @@ describe("with_prelude", () => {
     expect(syntax(result)).toStrictEqual(
       call(
         "::kernel::special_form::type",
-        "Id",
-        "::graph::types::knowledge::entity::EntityUuid",
+        "`Id`",
+        "::`graph`::`types`::`knowledge`::`entity`::`EntityUuid`",
         call(
-          "::graph::types::knowledge::entity::EntityUuid",
-          call("::core::uuid::Uuid", literal("uuid")),
+          "::`graph`::`types`::`knowledge`::`entity`::`EntityUuid`",
+          call("::`core`::`uuid`::`Uuid`", literal("uuid")),
         ),
       ),
     );
@@ -998,7 +1148,11 @@ describe("with_prelude", () => {
       return Shared.$project("syntax");
     });
     expect(syntax(result)).toStrictEqual(
-      call("::kernel::special_form::access", "::custom::Shared", "syntax"),
+      call(
+        "::kernel::special_form::access",
+        "::`custom`::`Shared`",
+        "`syntax`",
+      ),
     );
   });
 
@@ -1046,7 +1200,7 @@ describe("boundary", () => {
       // oxlint-disable-next-line eslint/no-proto -- this is a declared HashQL input, not the JavaScript prototype accessor
       return inputs.__proto__;
     });
-    expect(text(result)).toContain('"__proto__"');
+    expect(text(result)).toContain('"`__proto__`"');
   });
 
   test("nominal_relocation", () => {
@@ -1080,7 +1234,7 @@ describe("boundary", () => {
       return moved({ value: 2n });
     });
     expect(text(result)).toContain(
-      '["::second::Box",{"#struct":{"value":{"#literal":2}}}]',
+      '["::`second`::`Box`",{"#struct":{"`value`":{"#literal":2}}}]',
     );
   });
 });
@@ -1127,14 +1281,14 @@ describe("import", () => {
         JExpr.Type.compile(
           Result.getOrThrow(TypeExpression.toType(ListType(String))),
         ),
-      ).toBe("List<::kernel::type::String>");
+      ).toBe("`List`<::`kernel`::`type`::`String`>");
       expect(
         JExpr.Type.compile(Result.getOrThrow(TypeExpression.toType(Whole))),
-      ).toBe("Whole");
+      ).toBe("`Whole`");
       return Whole(1n);
     });
     expect(text(result)).toBe(
-      '["::kernel::special_form::use","::example",{"#tuple":["Whole","List"]},["Whole",{"#literal":1}]]',
+      '["::kernel::special_form::use","::`example`",{"#tuple":["`Whole`","`List`"]},["`Whole`",{"#literal":1}]]',
     );
   });
 
@@ -1147,7 +1301,7 @@ describe("import", () => {
       return $.and(active, true);
     });
     expect(text(result)).toBe(
-      '["::kernel::special_form::use","::example","*",["::kernel::special_form::use","child",{"#struct":{"enabled":"active"}},["::core::bool::and","active",{"#literal":true}]]]',
+      '["::kernel::special_form::use","::`example`","*",["::kernel::special_form::use","`child`",{"#struct":{"`enabled`":"`active`"}},["::core::bool::and","`active`",{"#literal":true}]]]',
     );
   });
 
@@ -1163,7 +1317,7 @@ describe("import", () => {
       }),
     );
     expect(text(result)).toBe(
-      '["::kernel::special_form::if",{"#literal":true},["::kernel::special_form::use","::example",{"#struct":{"Whole":"Whole"}},["Whole",{"#literal":1}]],{"#literal":0}]',
+      '["::kernel::special_form::if",{"#literal":true},["::kernel::special_form::use","::`example`",{"#struct":{"`Whole`":"`Whole`"}},["`Whole`",{"#literal":1}]],{"#literal":0}]',
     );
   });
 
@@ -1193,7 +1347,7 @@ describe("import", () => {
       return invoke({ text: "value" });
     });
     expect(text(result)).toBe(
-      '["::kernel::special_form::use","::adapted",{"#struct":{"call":"invoke"}},["invoke",{"#literal":"value"}]]',
+      '["::kernel::special_form::use","::`adapted`",{"#struct":{"`call`":"`invoke`"}},["`invoke`",{"#literal":"value"}]]',
     );
   });
 
@@ -1205,7 +1359,7 @@ describe("import", () => {
       return imported["+"](1n);
     });
     expect(text(result)).toBe(
-      '["::kernel::special_form::use","::example",{"#struct":{"Whole":"`+`"}},["`+`",{"#literal":1}]]',
+      '["::kernel::special_form::use","::`example`",{"#struct":{"`Whole`":"`+`"}},["`+`",{"#literal":1}]]',
     );
   });
 
@@ -1224,7 +1378,7 @@ describe("import", () => {
       return $.and(prototypeNamed, imported.hidden);
     });
     expect(text(result)).toBe(
-      '["::kernel::special_form::use","::own","*",["::core::bool::and","__proto__","hidden"]]',
+      '["::kernel::special_form::use","::`own`","*",["::core::bool::and","`__proto__`","`hidden`"]]',
     );
     expect(Object.isFrozen(values)).toBe(false);
   });
@@ -1258,7 +1412,7 @@ describe("import", () => {
       $.import(declarations, selection);
       return $.literal(true);
     });
-    expect(text(result)).toContain('{"#struct":{"Whole":"Whole"}}');
+    expect(text(result)).toContain('{"#struct":{"`Whole`":"`Whole`"}}');
     expect(text(result)).not.toContain("hidden");
   });
 
@@ -1360,7 +1514,7 @@ describe("query", () => {
       },
     );
     expect(text(result)).toBe(
-      '["::kernel::special_form::use","::example::graph",{"#tuple":["entities"]},["::graph::tail::collect",["::graph::body::filter",["entities",["::kernel::special_form::input","axis","::kernel::type::Integer"]],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"vertex":"_"}},"_",["::kernel::special_form::let","selected",["::kernel::special_form::access","vertex","enabled"],["::core::bool::and","selected",["::kernel::special_form::input","flag","::kernel::type::Boolean"]]]]]]]',
+      '["::kernel::special_form::use","::`example`::`graph`",{"#tuple":["`entities`"]},["::graph::tail::collect",["::graph::body::filter",["`entities`",["::kernel::special_form::input","`axis`","::`kernel`::`type`::`Integer`"]],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"`vertex`":"_"}},"_",["::kernel::special_form::let","`selected`",["::kernel::special_form::access","`vertex`","`enabled`"],["::core::bool::and","`selected`",["::kernel::special_form::input","`flag`","::`kernel`::`type`::`Boolean`"]]]]]]]',
     );
     expect(calls).toBe(1);
   });
@@ -1374,7 +1528,7 @@ describe("query", () => {
         .collect(),
     );
     expect(text(result)).toBe(
-      '["::graph::tail::collect",["::graph::body::filter",["::graph::body::filter",["::example::graph::entities",{"#literal":1}],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"first":"_"}},"_",{"#literal":true}]],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"second":"_"}},"_",["::core::cmp::eq",["::kernel::special_form::access","second","enabled"],{"#literal":true}]]]]',
+      '["::graph::tail::collect",["::graph::body::filter",["::graph::body::filter",["::`example`::`graph`::`entities`",{"#literal":1}],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"`first`":"_"}},"_",{"#literal":true}]],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"`second`":"_"}},"_",["::core::cmp::eq",["::kernel::special_form::access","`second`","`enabled`"],{"#literal":true}]]]]',
     );
   });
 
@@ -1391,7 +1545,7 @@ describe("query", () => {
       return Program.Query.collect(enabled);
     });
     expect(text(result)).toBe(
-      '["::kernel::special_form::let","enabled",["::graph::body::filter",["::example::graph::entities",{"#literal":1}],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"vertex":"_"}},"_",["::core::cmp::eq",["::kernel::special_form::access","vertex","enabled"],{"#literal":true}]]],["::graph::tail::collect","enabled"]]',
+      '["::kernel::special_form::let","`enabled`",["::graph::body::filter",["::`example`::`graph`::`entities`",{"#literal":1}],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"`vertex`":"_"}},"_",["::core::cmp::eq",["::kernel::special_form::access","`vertex`","`enabled`"],{"#literal":true}]]],["::graph::tail::collect","`enabled`"]]',
     );
   });
 
@@ -1404,13 +1558,13 @@ describe("query", () => {
         .collect(),
     );
     expect(text(result)).toBe(
-      '["::graph::tail::collect",["::graph::body::filter",["::graph::head::entities",["::kernel::special_form::input","axis","::graph::temporal::QueryTemporalAxes"]],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"entity":"_"}},"_",{"#literal":true}]]]',
+      '["::graph::tail::collect",["::graph::body::filter",["::graph::head::entities",["::kernel::special_form::input","`axis`","::`graph`::`temporal`::`QueryTemporalAxes`"]],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"`entity`":"_"}},"_",{"#literal":true}]]]',
     );
   });
 
-  test("predicate_escape", () => {
+  test("outer_context", () => {
     expect.hasAssertions();
-    // The outer `$` emits its `let` outside the closure, where `vertex` names nothing.
+    // The outer `$` declares inside the predicate being built, where `vertex` is in scope.
     const result = Draft.withPrelude(graph).program({}, ($) =>
       $.query($.prelude().entities(1n))
         .filter("vertex", (_, vertex) =>
@@ -1418,7 +1572,9 @@ describe("query", () => {
         )
         .collect(),
     );
-    expect(reason(result)).toStrictEqual(stale("vertex"));
+    expect(text(result)).toBe(
+      '["::graph::tail::collect",["::graph::body::filter",["::`example`::`graph`::`entities`",{"#literal":1}],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"`vertex`":"_"}},"_",["::kernel::special_form::let","`enabled`",["::core::cmp::eq",["::kernel::special_form::access","`vertex`","`enabled`"],{"#literal":true}],"`enabled`"]]]]',
+    );
   });
 
   test("parameter_shadows", () => {
@@ -1531,9 +1687,9 @@ describe("namespace", () => {
       const { Both } = $.prelude();
       expect(Both.name).toBe(child.values.name);
       expect(Both).toSatisfy(TypeExpression.isConstructor);
-      expect(Both(Result.getOrThrow(Structural.type(BigInt)))).toSatisfy(
-        TypeExpression.isExport,
-      );
+      expect(
+        Both(Result.getOrThrow(TypeExpression.Structural.type(BigInt))),
+      ).toSatisfy(TypeExpression.isExport);
       return Both.name;
     });
     expect(result).toSatisfy(Result.isSuccess);
@@ -1629,6 +1785,48 @@ describe("exception", () => {
           reason: { _tag: "CallbackException", cause: { cause: thrown } },
         },
       });
+    }
+  });
+
+  test("failed_body_declarations", () => {
+    expect.hasAssertions();
+    // Each program discards a failed callback's result, so none of its declarations may reach the root, and the root keeps the declaration it made before the callback ran.
+    const results = [
+      Draft.program({}, ($) => {
+        const kept = $.let("kept", 0n);
+        $.if(true, {
+          then: (branch) => {
+            branch.let("leaked", 1n);
+            throw new Error("branch callback");
+          },
+        });
+        return kept;
+      }),
+      Draft.program({}, ($) => {
+        const kept = $.let("kept", 0n);
+        $.if(true, {
+          // @ts-expect-error exercise an unchecked JavaScript caller
+          // oxlint-disable-next-line typescript/promise-function-async -- this branch supplies a Promise where the synchronous API rejects one
+          then: (branch) => {
+            branch.let("leaked", 1n);
+            return asynchronousBody();
+          },
+        });
+        return kept;
+      }),
+      Draft.withPrelude(graph).program({}, ($) => {
+        const kept = $.let("kept", 0n);
+        $.query($.prelude().entities(1n)).filter("vertex", (predicate) => {
+          predicate.let("leaked", 1n);
+          throw new Error("predicate callback");
+        });
+        return kept;
+      }),
+    ];
+    for (const result of results) {
+      expect(syntax(result)).toStrictEqual(
+        call("::kernel::special_form::let", "`kept`", literal(0), "`kept`"),
+      );
     }
   });
 });

@@ -78,15 +78,13 @@ async fn seed_db(
         .expect("could not create user");
 
     transaction
-        .create_web(
-            ActorId::from(system_account_id),
-            CreateWebParameter {
-                id: Some(user_id.into()),
-                administrator: Some(user_id.into()),
-                shortname: Some("alice".to_owned()),
-                is_actor_web: true,
-            },
-        )
+        .acting_as(ActorId::from(system_account_id))
+        .create_web(CreateWebParameter {
+            id: Some(user_id.into()),
+            administrator: Some(user_id.into()),
+            shortname: Some("alice".to_owned()),
+            is_actor_web: true,
+        })
         .await
         .expect("could not create web");
 
@@ -130,8 +128,8 @@ async fn seed_db(
     let web_id = WebId::new(account_id);
 
     let entity_list = transaction
+        .acting_as(account_id)
         .create_entities(
-            account_id,
             repeat_n(
                 CreateEntityParams {
                     web_id,
@@ -159,8 +157,8 @@ async fn seed_db(
         .expect("failed to create entities");
 
     let link_entity_metadata_list = transaction
+        .acting_as(account_id)
         .create_entities(
-            account_id,
             entity_list
                 .iter()
                 .flat_map(|entity_a| {
@@ -249,25 +247,23 @@ pub fn bench_get_entity_by_id(
             async move {
                 store
                     .borrow_mut()
-                    .query_entity_subgraph(
-                        Some(actor_id),
-                        QueryEntitySubgraphParams::from_parts(
-                            QueryEntitiesParams {
-                                filter: Filter::for_entity_by_entity_id(entity_record_id.entity_id),
-                                temporal_axes: QueryTemporalAxesUnresolved::all(),
-                                sorting: EntityQuerySorting {
-                                    paths: Vec::new(),
-                                    cursor: None,
-                                },
-                                limit: 1000,
-                                conversions: Vec::new(),
-                                include_entity_types: None,
-                                include_drafts: false,
-                                include_permissions: false,
+                    .acting_as(Some(actor_id))
+                    .query_entity_subgraph(QueryEntitySubgraphParams::from_parts(
+                        QueryEntitiesParams {
+                            filter: Filter::for_entity_by_entity_id(entity_record_id.entity_id),
+                            temporal_axes: QueryTemporalAxesUnresolved::all(),
+                            sorting: EntityQuerySorting {
+                                paths: Vec::new(),
+                                cursor: None,
                             },
-                            traversal_params,
-                        ),
-                    )
+                            limit: 1000,
+                            conversions: Vec::new(),
+                            include_entity_types: None,
+                            include_drafts: false,
+                            include_permissions: false,
+                        },
+                        traversal_params,
+                    ))
                     .await
                     .expect("failed to read entity from store");
             }

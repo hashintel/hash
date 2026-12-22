@@ -1,20 +1,30 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { use, type ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import {
   createJsonDocHandle,
   createPetrinaut,
+  serializeSelection,
+  type ApplyClipboardPasteResult,
   type PetrinautRules,
   type SelectionItem,
 } from "@hashintel/petrinaut-core";
 
-import { PetrinautInstanceContext } from "../../../../../react/instance-context";
-import { ActiveNetContext } from "../../../../../react/state/active-net-context";
-import { CompositionContext } from "../../../../../react/state/composition-context";
+import { ActiveNetContext } from "../../../../../react/document/active-net-context";
+import { CompositionContext } from "../../../../../react/document/composition-context";
+import { PetrinautInstanceContext } from "../../../../../react/document/instance-context";
+import { UndoRedoContext } from "../../../../../react/document/undo-redo-context";
+import { NotificationsContext } from "../../../../../react/notifications/context";
+import { constantStore } from "../../../../../react/shared/use-store";
 import { EditorContext } from "../../../../../react/state/editor-context";
-import { UndoRedoContext } from "../../../../../react/state/undo-redo-context";
 import { useKeyboardShortcuts } from "./use-keyboard-shortcuts";
 
 const actions = vi.hoisted(() => ({
@@ -26,18 +36,20 @@ const actions = vi.hoisted(() => ({
   paste: vi.fn(),
   mode: vi.fn(),
 }));
-vi.mock("../../../../../react", () => ({
+vi.mock("../../../../../react/editing/use-petrinaut-mutations", () => ({
   usePetrinautMutations: () => ({ deleteItemsByIds: actions.remove }),
+}));
+vi.mock("../../../../../react/editing/use-petrinaut-commands", () => ({
   usePetrinautCommands: () => ({ applyClipboardPaste: actions.paste }),
 }));
-vi.mock("../../../../../react/hooks/use-read-only-feedback", () => ({
+vi.mock("../../../../../react/editing/use-read-only-feedback", () => ({
   useReadOnlyFeedback: () => actions.notify,
 }));
-vi.mock("../../../../../react/state/use-is-read-only", () => ({
+vi.mock("../../../../../react/editing/use-is-read-only", () => ({
   useIsReadOnly: () => actions.readOnly,
 }));
 vi.mock(
-  import("../../../../../react/state/use-read-only-reason"),
+  import("../../../../../react/editing/use-read-only-reason"),
   async (importOriginal) => ({
     ...(await importOriginal()),
     useReadOnlyReason: () =>
@@ -47,6 +59,7 @@ vi.mock(
 afterEach(() => {
   actions.readOnly = true;
   actions.reason = "host-readonly";
+  Reflect.deleteProperty(navigator, "clipboard");
   cleanup();
 });
 
@@ -65,7 +78,7 @@ const createInstance = (rules?: PetrinautRules) =>
 const plainInstance = createInstance();
 
 const BoundShortcuts = () => {
-  useKeyboardShortcuts("edit", actions.mode, () => {});
+  useKeyboardShortcuts();
   return <input aria-label="Search" />;
 };
 /** The shortcuts, on a plain instance unless a test mounts its own. */
@@ -73,7 +86,11 @@ const Shortcuts = () => (
   <PetrinautInstanceContext
     value={use(PetrinautInstanceContext) ?? plainInstance}
   >
-    <BoundShortcuts />
+    <EditorContext
+      value={{ ...use(EditorContext), setEditionMode: actions.mode }}
+    >
+      <BoundShortcuts />
+    </EditorContext>
   </PetrinautInstanceContext>
 );
 const Selection = ({ children }: { children: ReactNode }) => {
@@ -239,10 +256,9 @@ test("undoes in Simulate mode, where scenario and metric edits can be undone", (
       value={{
         undo: actions.undo,
         redo: vi.fn(),
-        canUndo: true,
-        canRedo: false,
-        history: [],
-        currentIndex: 0,
+        canUndo: constantStore(true),
+        canRedo: constantStore(false),
+        history: constantStore({ entries: [], currentIndex: 0 }),
         goToIndex: vi.fn(),
       }}
     >
@@ -279,3 +295,54 @@ test.each(["metaKey", "ctrlKey"])(
     expect(find.defaultPrevented).toBe(true);
   },
 );
+
+/** Presses the paste shortcut on a clipboard that holds a copied selection, and gives what the paste then notified. */
+const paste = async (pasted: ApplyClipboardPasteResult) => {
+  actions.readOnly = false;
+  const copied = serializeSelection(emptyNet, new Map(), null);
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { readText: () => Promise.resolve(JSON.stringify(copied)) },
+  });
+  actions.paste.mockReturnValueOnce(pasted);
+  const addNotification = vi.fn();
+  const setSelection = vi.fn();
+  const Wrapper = ({ children }: { children: ReactNode }) => (
+    <NotificationsContext value={{ addNotification }}>
+      <EditorContext value={{ ...use(EditorContext), setSelection }}>
+        {children}
+      </EditorContext>
+    </NotificationsContext>
+  );
+  render(<Shortcuts />, { wrapper: Wrapper });
+
+  fireEvent.keyDown(document.body, { key: "v", metaKey: true });
+
+  // The selection is set in the same step as the notification is added.
+  await waitFor(() => expect(setSelection).toHaveBeenCalledOnce());
+  return addNotification;
+};
+
+test("a paste says which name it changed", async () => {
+  const addNotification = await paste({
+    newItemIds: [{ type: "place", id: "place-2" }],
+    renamedItems: [
+      { type: "place", id: "place-2", from: "Queue", to: "Queue2" },
+    ],
+  });
+
+  expect(addNotification).toHaveBeenCalledExactlyOnceWith({
+    message: "Pasted `Queue` as `Queue2`",
+    tone: "neutral",
+    durationMs: 4500,
+  });
+});
+
+test("a paste that kept every name says nothing", async () => {
+  const addNotification = await paste({
+    newItemIds: [{ type: "place", id: "place-1" }],
+    renamedItems: [],
+  });
+
+  expect(addNotification).not.toHaveBeenCalled();
+});

@@ -4,17 +4,17 @@ import { describe, expect, it } from "vitest";
 
 import { compileHirArtifacts } from "../../hir";
 import { instantiateHirBufferKernel } from "../../hir-runtime";
+import { StringPool } from "../../tokens/string-pool";
+import { formatUuid, parseUuid, toUuid } from "../../tokens/uuid";
 import { createEngineFrameLayout } from "../frames/internal-frame";
-import { makeCompiledTransition } from "./compiled-transition.test-helpers";
-import { computePossibleTransition as computePossibleTransitionImpl } from "./compute-possible-transition";
-import { nextRandom } from "./seeded-rng";
-import { StringPool } from "./string-pool";
 import {
   decodeTokenBlock,
   makeTestFrame,
   type TestFrame,
-} from "./token-layout.test-helpers";
-import { formatUuid, parseUuid, toUuid } from "./uuid";
+} from "../frames/internal-frame.test-helpers";
+import { makeCompiledTransition } from "./compiled-transition.test-helpers";
+import { computePossibleTransition as computePossibleTransitionImpl } from "./compute-possible-transition";
+import { nextRandom } from "./seeded-rng";
 
 import type {
   HirCompiledBufferKernel,
@@ -28,7 +28,7 @@ const type1: Color = {
   name: "Type1",
   iconSlug: "circle",
   displayColor: "#FF0000",
-  elements: [{ elementId: "e1", name: "x", type: "real" }],
+  elements: [{ id: "e1", name: "x", type: "real" }],
 };
 
 /**
@@ -565,9 +565,9 @@ describe("computePossibleTransition", () => {
       iconSlug: "circle",
       displayColor: "#FF0000",
       elements: [
-        { elementId: "amount", name: "amount", type: "real" },
-        { elementId: "count", name: "count", type: "integer" },
-        { elementId: "active", name: "active", type: "boolean" },
+        { id: "amount", name: "amount", type: "real" },
+        { id: "count", name: "count", type: "integer" },
+        { id: "active", name: "active", type: "boolean" },
       ],
     };
     // Packed layout: amount(f64)@0, count(f64)@8, active(u8)@16 — stride 24.
@@ -646,8 +646,8 @@ describe("computePossibleTransition", () => {
       iconSlug: "circle",
       displayColor: "#FF0000",
       elements: [
-        { elementId: "id", name: "id", type: "uuid" },
-        { elementId: "x", name: "x", type: "real" },
+        { id: "id", name: "id", type: "uuid" },
+        { id: "x", name: "x", type: "real" },
       ],
     };
     const uuidPlaces = [
@@ -821,8 +821,8 @@ describe("computePossibleTransition", () => {
       iconSlug: "circle",
       displayColor: "#FF0000",
       elements: [
-        { elementId: "label", name: "label", type: "string" },
-        { elementId: "x", name: "x", type: "real" },
+        { id: "label", name: "label", type: "string" },
+        { id: "x", name: "x", type: "real" },
       ],
     };
     const stringPlaces = [

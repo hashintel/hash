@@ -1,8 +1,8 @@
-import { use, useId } from "react";
+import { useId } from "react";
 
 import { css, cva } from "@hashintel/ds-helpers/css";
 
-import { UserSettingsContext } from "../../../react/state/user-settings-context";
+import { useUserSettings } from "../../../react/state/user-settings-context";
 import { useNetGraphTransition } from "./net-graph-animation";
 import {
   edgePath,
@@ -65,7 +65,7 @@ const nodeGroupStyle = css({
 
 const labelStyle = cva({
   base: {
-    fontSize: "[9px]",
+    textStyle: "xxs",
     textAnchor: "middle",
     dominantBaseline: "central",
     pointerEvents: "none",
@@ -111,7 +111,7 @@ const arrowFillStyle = cva({
 });
 
 const emptyHintStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.subtle",
   padding: "3",
 });
@@ -133,7 +133,8 @@ const EDGE_ROLES = ["incoming", "outgoing", "plain", "muted"] as const;
 const markerId = (instanceId: string, role: EdgeRole) =>
   `${instanceId}-net-graph-arrow-${role}`;
 
-const MAX_LABEL_CHARS = 13;
+// Calibrated to the node width at the `xxs` size: ten characters fit in HASH Sans, Inter and San Francisco.
+const MAX_LABEL_CHARS = 10;
 
 const truncate = (name: string, maxChars: number): string =>
   name.length > maxChars ? `${name.slice(0, maxChars - 1)}…` : name;
@@ -142,7 +143,7 @@ const truncate = (name: string, maxChars: number): string =>
 const cornerRadius = (node: NetGraphNode): number =>
   node.kind === "place" ? NET_NODE_HEIGHT / 2 : 3;
 
-export interface NetGraphViewProps {
+interface NetGraphViewProps {
   graph: NetGraph;
   /** The selected place or transition, or null when nothing relevant is selected. */
   selectedId: string | null;
@@ -177,7 +178,7 @@ export const NetGraphView: React.FC<NetGraphViewProps> = ({
 }) => {
   const instanceId = useId();
   const layout = layoutNetGraph(graph, { focusId });
-  const { showAnimations } = use(UserSettingsContext);
+  const showAnimations = useUserSettings((settings) => settings.showAnimations);
   const { nodeRef, edgeRef } = useNetGraphTransition(layout, {
     enabled: showAnimations,
   });

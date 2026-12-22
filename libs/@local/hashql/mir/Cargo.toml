@@ -15,12 +15,11 @@ hashql-hir         = { workspace = true, public = true }
 # Public third-party dependencies
 
 # Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
-anstyle-svg    = { workspace = true }
-bstr           = { workspace = true }
-rpds           = { workspace = true }
-simple-mermaid = { workspace = true }
+bstr = { workspace = true }
+rpds = { workspace = true }
 
 [dev-dependencies]
 codspeed-criterion-compat = { workspace = true }

@@ -36,14 +36,14 @@ export const compileForEachStep = ({
 }) => {
   const overShape = steps.getForEachArrayShape(step);
 
-  const iteratorPlaceId = net.addPlace({
+  const { id: iteratorPlaceId } = net.addPlace({
     id: generateIteratorPlaceKey(step.stepId),
     name: `Iterator: ${step.stepId}`,
     description: `Iterates over the array step ${step.stepId} runs its steps for.`,
     colorId: net.registerColor(createIteratorColor(overShape.payloadKind)),
   });
 
-  const accumulatorPlaceId = net.addPlace({
+  const { id: accumulatorPlaceId } = net.addPlace({
     id: generateAccumulatorPlaceKey(step.stepId),
     name: `Accumulator: ${step.stepId}`,
     description: `Counts the items of step ${step.stepId} that have finished.`,
@@ -51,7 +51,20 @@ export const compileForEachStep = ({
   });
 
   const arrayArc = values.forEachArrayArc(step.stepId);
-  const runAfterArcs = values.runAfterArcs(step, arrayArc ? [arrayArc] : []);
+  const { arcs: runAfterArcs, paths } = values.runAfterArcs(
+    step,
+    arrayArc ? [arrayArc] : [],
+  );
+  const over =
+    step.over.kind === "constant"
+      ? { constant: step.over.payload as JsonValue }
+      : arrayArc
+        ? { array: toPetrinautEndpoint(arrayArc.endpoint) }
+        : null;
+
+  if (!over) {
+    throw new Error(`For-each step "${step.stepId}" has no array`);
+  }
 
   net.addTransitions(
     createTransition({
@@ -61,16 +74,8 @@ export const compileForEachStep = ({
       metadata: {
         role: "startForEach",
         stepId: step.stepId,
-        ...(step.over.kind === "constant"
-          ? { constant: step.over.payload as JsonValue }
-          : {}),
-        ...(runAfterArcs.length > 0
-          ? {
-              runAfter: runAfterArcs.map(({ endpoint }) =>
-                toPetrinautEndpoint(endpoint),
-              ),
-            }
-          : {}),
+        ...over,
+        ...(paths.length > 0 ? { paths: paths.map(toPetrinautEndpoint) } : {}),
       },
       inputArcs: [
         inputArc(placeEndpoint(generatePendingPlaceKey(step.stepId))),

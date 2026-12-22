@@ -1,0 +1,10 @@
+---
+source: libs/@local/hashql/syntax-jexpr/src/error/tests.rs
+expression: "{\"#literal\": 1, \"#type\": \"(name: String, age Int)\"}"
+---
+error[jexpr::basin::unexpected-token]: Unexpected token
+  ╭▸ 
+1 │ {"#literal": 1, "#type": "(name: String, age Int)"}
+  │                                              ━━━ expected `:` between struct field name and type
+  │
+  ╰ help: write struct fields as `name: Type`

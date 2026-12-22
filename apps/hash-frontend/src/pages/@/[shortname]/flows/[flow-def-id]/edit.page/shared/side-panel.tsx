@@ -49,7 +49,8 @@ export const PanelSection = ({
   title,
   children,
 }: {
-  title: string;
+  /** Its name, and a mark after it where it has one, e.g. a section that needs a look. */
+  title: ReactNode;
   children: ReactNode;
 }) => (
   <section className={section}>

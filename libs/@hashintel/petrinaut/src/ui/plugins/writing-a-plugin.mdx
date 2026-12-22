@@ -290,6 +290,59 @@ const ChatPanel = ({ chat }: { chat: Chat<UIMessage> }) => {
 };
 ```
 
+## Write the text of the editor's inputs
+
+An input of the editor, such as the field a metric or a constraint is written
+in or the code of a transition, offers to be asked in words while a running
+plugin declares `textEdit: true` and returns `textEdit.edit`. A text edit is a
+contribution of its own: a plugin declares it with an assistant or without
+one. The inputs ask the plugin whose assistant the editor shows where that
+plugin writes text, and else the first running plugin that does.
+
+The editor calls `edit` with a `TextEditRequest`: the user's `instruction`,
+the `text` of the input, the `selection` inside it or `null`, and `guidance`,
+which the editor writes and which holds the language and the names the text
+can use. `edit` answers `{ kind: "edit", text, note }`, or
+`{ kind: "declined", note }` where the instruction cannot be followed.
+`target.language` says what the text is: `petrinaut-expression` for a metric
+or a constraint, and the language of the code editor, such as `typescript`,
+for code. Where the request has a `selection`, the `text` of the answer
+replaces that part alone.
+
+The editor puts the text of the answer in the input and checks it there as it
+checks what the user types, whether it passes or not. The request carries
+that check: `check(text)` gives what the editor says of the input with `text`
+as the answer, one problem each, and none where it passes. A plugin that
+wants to answer with a text that passes calls it before it answers.
+`writeUntilChecked` does so: it calls `write` with what the check says of the
+input's text and of each text written so far, until one passes or four have
+been written. `textEditMessages` gives the request and those texts as a
+system prompt and messages for a language model. `askModel` is the plugin's
+own: it reaches the model through the plugin's server and reads its answer.
+
+```ts
+const edit = (request: TextEditRequest): Promise<TextEditReply> =>
+  writeUntilChecked({
+    request,
+    write: async (checked) => {
+      const { system, messages } = textEditMessages(request, checked);
+      const { text, note } = await askModel({
+        system,
+        messages,
+        signal: request.signal,
+      });
+      return text === null
+        ? { kind: "declined", note }
+        : { kind: "edit", text, note };
+    },
+  });
+
+export const writingPlugin = definePetrinautPlugin(
+  { id: "example.writing", name: "Writing", textEdit: true },
+  { textEdit: { edit } },
+);
+```
+
 ## Add settings
 
 Declare each setting under `settings`. The editor renders its row in User
@@ -485,11 +538,12 @@ rather than closing over the value.
 ## What plugin code imports
 
 Plugin code imports the plugin API from `@hashintel/petrinaut/ui/plugin`,
-icons and other components from `@hashintel/petrinaut/ui`, and domain contracts
-(SDCPN and experiment types, AI tool schemas, `hashPetrinautDocument`) from
-`@hashintel/petrinaut-core`. It never imports `@hashintel/petrinaut/react`, a
-handle, an instance or a Petrinaut context. Host state reaches contributions
-through the host's own context, rendered above `<Petrinaut>`; the
+icons from `@hashintel/ds-icons`, `KeyboardShortcut` from
+`@hashintel/petrinaut/ui`, and domain contracts (SDCPN and experiment types, AI
+tool schemas, `hashPetrinautDocument`) from `@hashintel/petrinaut-core`. It
+never imports `@hashintel/petrinaut/react`, a handle, an instance or a
+Petrinaut context. Host state reaches contributions through the host's own
+context, rendered above `<Petrinaut>`; the
 [reference implementations](doc:core.handle/host-integration#reference-implementations-in-this-repo)
 include a host plugin built this way. The reference lists
 [every export](doc:ui.plugins/reference#exports).

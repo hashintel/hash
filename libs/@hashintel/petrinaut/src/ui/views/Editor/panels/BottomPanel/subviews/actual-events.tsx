@@ -3,11 +3,10 @@ import { use } from "react";
 import { Button, Icon, Menu, type MenuItem } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
-import { ActualModeContext } from "../../../../../../react/actual-mode-context";
-import { exportActualModeRecording } from "../../../../../file-io/export-actual-mode-recording";
-import { exportSDCPN } from "../../../../../file-io/export-sdcpn";
+import { ActualModeContext } from "../../../../../../react/host/actual-mode-context";
+import { exportActualModeRecording } from "../../../shared/file-io/export-actual-mode-recording";
+import { exportSDCPN } from "../../../shared/file-io/export-sdcpn";
 
-import type { SubView } from "../../../../../components/sub-view/types";
 import type {
   ActualModeMarking,
   ActualModeTransitionFiring,
@@ -38,7 +37,7 @@ const statusStyle = css({
   alignItems: "center",
   gap: "2",
   color: "neutral.s105",
-  fontSize: "xs",
+  textStyle: "xs",
 });
 
 const countStyle = css({
@@ -53,7 +52,7 @@ const exportChevronStyle = css({
 const emptyStyle = css({
   color: "neutral.s100",
   fontStyle: "italic",
-  fontSize: "xs",
+  textStyle: "xs",
 });
 
 const tableWrapperStyle = css({
@@ -77,9 +76,9 @@ const headerRowStyle = css({
   backgroundColor: "white.a85",
   backdropFilter: "[blur(13px)]",
   color: "neutral.s95",
-  fontSize: "[10px]",
+  textStyle: "xxs",
   fontWeight: "semibold",
-  letterSpacing: "[0]",
+  letterSpacing: "smallCaps",
   lineHeight: "[1]",
   textTransform: "uppercase",
 });
@@ -133,12 +132,12 @@ const transitionCellStyle = css({
 const markingCellStyle = css({
   color: "neutral.s115",
   fontFamily: "mono",
-  fontSize: "[11px]",
+  textStyle: "xs",
 });
 
 const footerNoteStyle = css({
   color: "neutral.s90",
-  fontSize: "[11px]",
+  textStyle: "xs",
   flexShrink: 0,
 });
 
@@ -241,7 +240,7 @@ const EventRow: React.FC<{
   </tr>
 );
 
-const ActualEventsContent: React.FC = () => {
+export const ActualEventsContent: React.FC = () => {
   const actualMode = use(ActualModeContext);
   const canExportRecording =
     actualMode.available &&
@@ -407,12 +406,4 @@ const ActualEventsContent: React.FC = () => {
       )}
     </div>
   );
-};
-
-export const actualEventsSubView: SubView = {
-  id: "actual-events",
-  title: "Events",
-  tooltip:
-    "Inspect the Actual mode transition stream and export a recording or the net.",
-  component: ActualEventsContent,
 };

@@ -1,26 +1,23 @@
 import { Form, Tooltip } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
-import { validateDisplayName } from "@hashintel/petrinaut-core";
 
-import { useIsReadOnly } from "../../../../../../../react/state/use-is-read-only";
-import { ColorSelect } from "../../../../../../components/color-select";
-import { DescriptionField } from "../../../../../../components/description-field";
-import { DraftFieldInput } from "../../../../../../components/draft-field-input";
-import { SectionList } from "../../../../../../components/section";
-import { TokenTypeIcon } from "../../../../../../constants/entity-icons";
-import { UI_MESSAGES } from "../../../../../../constants/ui-messages";
-import { usePetrinautPresentation } from "../../../../../shared/presentation-context";
+import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
+import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
+import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
+import { usePetrinautPresentation } from "../../../../../../presentation/presentation-context";
+import { ColorSelect } from "../../../../../../shared/color-select";
+import { SectionList } from "../../../../../../shared/section";
+import { UI_MESSAGES } from "../../../../shared/ui-messages";
+import { DescriptionField } from "../../description-field";
+import { DraftFieldInput } from "../../draft-field-input";
+import { fieldsSectionStyle } from "../../styles";
+import { TitleField } from "../../title-field";
 import { useTypePropertiesContext } from "../context";
 import { DimensionsTable } from "./dimensions-table";
 
-import type { SubView } from "../../../../../../components/sub-view/types";
-
-const fieldsSectionStyle = css({
-  paddingY: "3",
-});
-
-const TypeMainContent: React.FC = () => {
-  const { type, updateType } = useTypePropertiesContext();
+export const TypeMainContent: React.FC = () => {
+  const { type } = useTypePropertiesContext();
+  const { updateType } = usePetrinautMutations();
+  const names = useEntityNames();
   const isDisabled = useIsReadOnly();
   const presentation = usePetrinautPresentation();
 
@@ -31,15 +28,25 @@ const TypeMainContent: React.FC = () => {
           label="Name"
           sourceId={type.id}
           sourceValue={type.name}
-          validate={validateDisplayName}
+          validate={(value) => names.validate({ kind: "type" }, value, type.id)}
           onCommit={(name) =>
             updateType({
               typeId: type.id,
               update: { name },
             })
           }
-          disabled={isDisabled}
-          tooltip={isDisabled ? UI_MESSAGES.READ_ONLY_MODE : undefined}
+          monospace
+        />
+
+        <TitleField
+          sourceId={type.id}
+          sourceValue={type.title}
+          onCommit={(title) =>
+            updateType({
+              typeId: type.id,
+              update: { title },
+            })
+          }
         />
 
         <DescriptionField
@@ -51,11 +58,9 @@ const TypeMainContent: React.FC = () => {
               update: { description },
             })
           }
-          disabled={isDisabled}
-          tooltip={isDisabled ? UI_MESSAGES.READ_ONLY_MODE : undefined}
         />
 
-        <Form.Field label="Color" size="sm" disabled={isDisabled}>
+        <Form.Field label="Color" size="md" disabled={isDisabled}>
           <Tooltip
             content={isDisabled ? UI_MESSAGES.READ_ONLY_MODE : ""}
             disableTooltip={!isDisabled}
@@ -78,7 +83,7 @@ const TypeMainContent: React.FC = () => {
         <Form.Field
           as="legend"
           label="Dimensions"
-          size="sm"
+          size="md"
           disabled={isDisabled}
           labelTooltip="A type is an ordered tuple of token attributes. Real attributes can be updated by dynamics; the other kinds are discrete. Drag a row's gutter, or press Alt with an arrow key, to reorder."
         >
@@ -89,12 +94,4 @@ const TypeMainContent: React.FC = () => {
       </Form.Section>
     </SectionList>
   );
-};
-
-export const typeMainContentSubView: SubView = {
-  id: "type-main-content",
-  title: "Type",
-  icon: TokenTypeIcon,
-  main: true,
-  component: TypeMainContent,
 };

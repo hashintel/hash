@@ -4,12 +4,21 @@ import { stepRunIdSeparator } from "./step-run-id.js";
 import { allPayloadKinds } from "./types.js";
 
 import type {
+  FallbackValueSource,
   FlowDefinition,
   StepDefinition,
   StepInputSource,
+  ValueSource,
 } from "./types.js";
 
-const payloadKindSchema = z.enum(allPayloadKinds);
+/*
+ * Says which kind isn't known rather than listing every kind that is. An editor newer than the API it saves to can
+ * send one.
+ */
+const payloadKindSchema = z.enum(allPayloadKinds, {
+  error: ({ input }) =>
+    `Values of kind ${JSON.stringify(input)} aren't supported by this version of HASH`,
+});
 
 const connectionOptionsShape = {
   access: z.enum(["read", "consume"]).optional(),
@@ -28,7 +37,7 @@ const stepIdSchema = z
     message: `A step id cannot contain "${stepRunIdSeparator}"`,
   });
 
-const stepInputSourceSchema = z.discriminatedUnion("kind", [
+const valueSourceSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("flow-input"),
     inputName: z.string(),
@@ -47,6 +56,70 @@ const stepInputSourceSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("constant"),
     payload: z.strictObject({ kind: payloadKindSchema, value: z.unknown() }),
+  }),
+]) satisfies z.ZodType<ValueSource>;
+
+/* Base URLs and data type IDs are plain strings here: `validateFlowDefinition` reports those that aren't valid. */
+const propertyValueSourceShape = {
+  dataTypeId: z.string(),
+  from: valueSourceSchema,
+};
+
+const propertyPathSchema = z.array(z.string());
+
+const fallbackValueSourceSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("flow-input"),
+    inputName: z.string(),
+    wrap: connectionOptionsShape.wrap,
+  }),
+  z.strictObject({
+    kind: z.literal("step-output"),
+    stepId: stepIdSchema,
+    outputName: z.string(),
+    wrap: connectionOptionsShape.wrap,
+  }),
+  z.strictObject({
+    kind: z.literal("item"),
+    wrap: connectionOptionsShape.wrap,
+  }),
+]) satisfies z.ZodType<FallbackValueSource>;
+
+const stepInputSourceSchema = z.discriminatedUnion("kind", [
+  ...valueSourceSchema.options,
+  z.strictObject({
+    kind: z.literal("fallback"),
+    primary: fallbackValueSourceSchema,
+    fallback: fallbackValueSourceSchema,
+  }),
+  z.strictObject({
+    kind: z.literal("properties"),
+    values: z.array(
+      z.strictObject({
+        propertyBaseUrl: z.string(),
+        ...propertyValueSourceShape,
+      }),
+    ),
+  }),
+  z.strictObject({
+    kind: z.literal("property-patches"),
+    patches: z.array(
+      z.discriminatedUnion("op", [
+        z.strictObject({
+          op: z.enum(["add", "replace"]),
+          path: propertyPathSchema,
+          ...propertyValueSourceShape,
+        }),
+        z.strictObject({ op: z.literal("remove"), path: propertyPathSchema }),
+      ]),
+    ),
+  }),
+  /* Attribute names are plain strings here: `validateFlowDefinition` reports those Update person can't save. */
+  z.strictObject({
+    kind: z.literal("person-attributes"),
+    values: z.array(
+      z.strictObject({ attribute: z.string(), from: valueSourceSchema }),
+    ),
   }),
 ]) satisfies z.ZodType<StepInputSource>;
 
@@ -75,6 +148,7 @@ const stepDefinitionSchema: z.ZodType<StepDefinition<string>> = z.lazy(() =>
       actionDefinitionId: z.string(),
       description: z.string(),
       inputs: z.record(z.string(), stepInputSourceSchema),
+      typeArguments: z.record(z.string(), payloadKindSchema).optional(),
       retryCount: z.int().nonnegative().optional(),
       pathNames: z.record(z.string(), z.string()).optional(),
     }),
@@ -82,13 +156,16 @@ const stepDefinitionSchema: z.ZodType<StepDefinition<string>> = z.lazy(() =>
       kind: z.literal("for-each"),
       ...stepDefinitionBaseShape,
       description: z.string(),
-      over: stepInputSourceSchema,
+      /* Optional so that a for-each step just added saves: `validateFlowDefinition` reports them missing. */
+      over: valueSourceSchema.optional(),
       steps: z.array(stepDefinitionSchema),
-      collect: z.strictObject({
-        stepId: stepIdSchema,
-        outputName: z.string(),
-        as: z.string(),
-      }),
+      collect: z
+        .strictObject({
+          stepId: stepIdSchema,
+          outputName: z.string(),
+          as: z.string(),
+        })
+        .optional(),
     }),
   ]),
 );

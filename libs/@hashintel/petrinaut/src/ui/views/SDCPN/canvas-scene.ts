@@ -9,6 +9,7 @@
 import {
   componentKey,
   effectivePortDirections,
+  entityLabel,
   resolveImplementation,
   generateArcId,
   getArcEndpoint,
@@ -21,11 +22,10 @@ import {
   indexDocument,
 } from "@hashintel/petrinaut-core";
 
-import { fusionLinks, type FusionStatus } from "./fusion-links";
+import { fusionLinks } from "./fusion-links";
 import { arcStrokeColor } from "./styles/type-colors";
 
-import type { ActiveNetDefinition } from "../../../react/state/active-net-context";
-import type { DraggingStateByNodeId } from "../../../react/state/editor-context";
+import type { ActiveNetDefinition } from "../../../react/document/active-net-context";
 import type {
   CanvasArcFocus,
   CanvasFocus,
@@ -56,10 +56,10 @@ type CanvasNodeBase = {
   position: CanvasPoint;
   width: number;
   height: number;
+  /** What a reader calls the object: its title, or its name when it has none. */
   label: string;
   dragging: boolean;
   selected: boolean;
-  hovered: boolean;
   /** Where this node stands relative to the focused item. */
   focus: CanvasNodeFocus;
 };
@@ -69,7 +69,6 @@ export type CanvasPlaceNode = CanvasNodeBase & {
   /** The direction of the port this place is, `null` for a plain place. */
   portDirection: PortDirection | null;
   dynamicsEnabled: boolean;
-  hasColorType: boolean;
   /** Whether the place defines custom visualizer code. */
   hasVisualizer: boolean;
   /** Whether its visualizer stays open without a hover. */
@@ -86,6 +85,7 @@ export type CanvasTransitionNode = CanvasNodeBase & {
 
 export type CanvasPort = {
   id: string;
+  /** What the card calls the port: its title, or its name when it has none. */
   name: string;
   /** Which way tokens cross the port, as the component declares or uses it. */
   direction: PortDirection;
@@ -109,7 +109,7 @@ const foldThreshold = 4;
 
 export type CanvasComponentInstanceNode = CanvasNodeBase & {
   kind: "componentInstance";
-  /** The name of what the instance points at: a component or an interface. */
+  /** What a reader calls what the instance points at: a component or an interface. */
   componentName: string;
   binding: CanvasInstanceBinding;
   /** The component's icon as SVG markup, or `null` for the default glyph. */
@@ -182,8 +182,6 @@ export type CanvasFusionLink = CanvasLinkEnds & {
   /** Unique per link: the fusion id and the member the link leads to. */
   id: string;
   fusionId: string;
-  /** The fusion's name, shown on the link when selected or hovered. */
-  name: string;
   selected: boolean;
   /** The worst of the fusion's problems, or `null` when it has none. */
   severity: ProblemSeverity | null;
@@ -200,13 +198,15 @@ export type CanvasScene = {
   nodes: CanvasNode[];
   arcs: CanvasArc[];
   fusions: CanvasFusionLink[];
-  dimensions: RenderNodeDimensions;
   /**
    * Whether anything is focused. Drives the muting of everything outside the
    * neighbourhood from the pane, so a hover leaves the other items untouched.
    */
   focusActive: boolean;
 };
+
+/** Where each dragged node is shown until its drag ends and commits. */
+export type CanvasDragPreview = ReadonlyMap<string, CanvasPoint>;
 
 export type CanvasSceneInput = {
   net: ActiveNetDefinition;
@@ -215,13 +215,13 @@ export type CanvasSceneInput = {
   /** The libraries the document's imports resolved to. */
   libraries: ResolvedLibraries;
   /** The worst problem of each of the net's fusions. */
-  fusionStatuses: ReadonlyMap<string, FusionStatus>;
+  fusionSeverities: ReadonlyMap<string, ProblemSeverity | null>;
+  /** How each transition of the net gives its rate. */
+  lambdaTypes: ReadonlyMap<string, CanvasTransitionNode["lambdaType"]>;
   extensions: PetrinautExtensionSettings;
   dimensions: RenderNodeDimensions;
-  draggingStateByNodeId: DraggingStateByNodeId;
-  isSelected: (id: string) => boolean;
-  /** The node under the pointer, once the hover has settled. */
-  hoveredId: string | null;
+  dragPreview: CanvasDragPreview;
+  selectedIds: ReadonlySet<string>;
   focus: CanvasFocus;
   /** Places whose state visualizer stays open without a hover. */
   keptOpenVisualizerIds: ReadonlySet<string>;
@@ -232,11 +232,11 @@ export type CanvasSceneInput = {
 
 const positionOf = (
   item: { id: string; x: number; y: number },
-  draggingStateByNodeId: DraggingStateByNodeId,
+  dragPreview: CanvasDragPreview,
 ): { position: CanvasPoint; dragging: boolean } => {
-  const draggingState = draggingStateByNodeId[item.id];
-  return draggingState?.dragging
-    ? { position: draggingState.position, dragging: true }
+  const previewed = dragPreview.get(item.id);
+  return previewed
+    ? { position: previewed, dragging: true }
     : { position: { x: item.x, y: item.y }, dragging: false };
 };
 
@@ -245,13 +245,13 @@ const portIdOf = (endpoint: ArcEndpoint): string | null =>
 
 const buildFusionLinks = ({
   fusion,
-  status,
+  severity,
   nodes,
   selected,
   focus,
 }: {
   fusion: ActiveNetDefinition["fusions"][number];
-  status: FusionStatus | undefined;
+  severity: ProblemSeverity | null;
   nodes: readonly CanvasNode[];
   selected: boolean;
   focus: CanvasFocus;
@@ -270,37 +270,65 @@ const buildFusionLinks = ({
     return {
       id,
       fusionId: fusion.id,
-      name: fusion.name,
       sourceId: getArcEndpointNodeId(source),
       targetId: getArcEndpointNodeId(target),
       sourcePortId: portIdOf(source),
       targetPortId: portIdOf(target),
       selected,
-      severity: status?.severity ?? null,
+      severity,
       focus: focus.arcFocus(id),
       movableEnds: fusion.members.length > 2 ? memberEnd : "both",
     };
   });
 };
 
+/**
+ * How each transition of `net` gives its rate, or "none" where the net's
+ * extensions leave it none. It depends on the net alone, and Core reads
+ * every place of the net for each transition: work it out once per net, not
+ * once per scene.
+ */
+export const transitionLambdaTypes = (
+  net: ActiveNetDefinition,
+  sdcpn: SDCPN,
+  extensions: PetrinautExtensionSettings,
+  libraries: ResolvedLibraries,
+): CanvasSceneInput["lambdaTypes"] =>
+  new Map(
+    net.transitions.map((transition) => {
+      const availability = getTransitionLogicAvailability(
+        transition,
+        sdcpn,
+        extensions,
+        net,
+        libraries,
+      );
+      return [
+        transition.id,
+        availability.lambda
+          ? getEffectiveTransitionLambdaType(transition, availability)
+          : "none",
+      ];
+    }),
+  );
+
 export const buildCanvasScene = ({
   net,
   sdcpn,
   libraries,
-  fusionStatuses,
+  fusionSeverities,
+  lambdaTypes,
   extensions,
   dimensions,
-  draggingStateByNodeId,
-  isSelected,
-  hoveredId,
+  dragPreview,
+  selectedIds,
   focus,
   keptOpenVisualizerIds,
   activeVisualizerIds,
   unfoldedInstanceIds,
 }: CanvasSceneInput): CanvasScene => {
   const interaction = (id: string) => ({
-    selected: isSelected(id),
-    hovered: hoveredId === id,
+    selected: selectedIds.has(id),
     focus: focus.nodeFocus(id),
   });
 
@@ -323,16 +351,15 @@ export const buildCanvasScene = ({
     nodes.push({
       kind: "place",
       id: place.id,
-      label: place.name,
+      label: entityLabel(place),
       ...dimensions.place,
-      ...positionOf(place, draggingStateByNodeId),
+      ...positionOf(place, dragPreview),
       ...interaction(place.id),
       portDirection: place.isPort
         ? (ownPortDirections.get(place.id) ?? "inout")
         : null,
       dynamicsEnabled:
         extensions.colors && extensions.dynamics && place.dynamicsEnabled,
-      hasColorType: (placeType?.elements.length ?? 0) > 0,
       hasVisualizer: place.visualizerCode !== undefined,
       visualizerKeptOpen: keptOpenVisualizerIds.has(place.id),
       visualizerActive: activeVisualizerIds?.has(place.id) ?? false,
@@ -341,23 +368,14 @@ export const buildCanvasScene = ({
   }
 
   for (const transition of net.transitions) {
-    const logicAvailability = getTransitionLogicAvailability(
-      transition,
-      sdcpn,
-      extensions,
-      net,
-      libraries,
-    );
     nodes.push({
       kind: "transition",
       id: transition.id,
-      label: transition.name,
+      label: entityLabel(transition),
       ...dimensions.transition,
-      ...positionOf(transition, draggingStateByNodeId),
+      ...positionOf(transition, dragPreview),
       ...interaction(transition.id),
-      lambdaType: logicAvailability.lambda
-        ? getEffectiveTransitionLambdaType(transition, logicAvailability)
-        : "none",
+      lambdaType: lambdaTypes.get(transition.id) ?? "none",
     });
   }
 
@@ -380,7 +398,7 @@ export const buildCanvasScene = ({
       .filter((place) => place.isPort)
       .map((place) => ({
         id: place.id,
-        name: place.name,
+        name: entityLabel(place),
         direction: directions.get(place.id) ?? "inout",
         typeColor:
           extensions.colors && place.colorId
@@ -415,7 +433,10 @@ export const buildCanvasScene = ({
         ? { kind: "unresolved" }
         : resolved.kind === "component"
           ? { kind: "component" }
-          : { kind: "interface", implementationName: running?.name ?? null };
+          : {
+              kind: "interface",
+              implementationName: running ? entityLabel(running) : null,
+            };
     const foldable = ports.length > foldThreshold;
     const unfolded = !foldable || unfoldedInstanceIds.has(instance.id);
     const foldedHeight = dimensions.componentInstance.height;
@@ -423,11 +444,11 @@ export const buildCanvasScene = ({
       ? getComponentInstanceHeight(dimensions, ports.length)
       : foldedHeight;
     const anchorOffset = foldable ? (height - foldedHeight) / 2 : 0;
-    const { position, dragging } = positionOf(instance, draggingStateByNodeId);
+    const { position, dragging } = positionOf(instance, dragPreview);
     nodes.push({
       kind: "componentInstance",
       id: instance.id,
-      label: instance.name,
+      label: entityLabel(instance),
       width: dimensions.componentInstance.width,
       height,
       position: { x: position.x, y: position.y + anchorOffset },
@@ -435,11 +456,11 @@ export const buildCanvasScene = ({
       anchorOffset,
       ...interaction(instance.id),
       // A component of an import that cannot be read goes by its id there.
-      componentName:
-        component?.name ??
-        (instance.component.from === undefined
+      componentName: component
+        ? entityLabel(component)
+        : instance.component.from === undefined
           ? "Unknown component"
-          : instance.component.id),
+          : instance.component.id,
       binding,
       // The card wears what runs: an implementation's icon and colour come
       // before those of the interface it stands in for.
@@ -483,7 +504,7 @@ export const buildCanvasScene = ({
         targetPortId: null,
         transitionId: transition.id,
         color: arcStrokeColor(endpointColor(endpoint)),
-        selected: isSelected(id),
+        selected: selectedIds.has(id),
         focus: focus.arcFocus(id),
       });
     }
@@ -504,7 +525,7 @@ export const buildCanvasScene = ({
         targetPortId: portIdOf(endpoint),
         transitionId: transition.id,
         color: arcStrokeColor(endpointColor(endpoint)),
-        selected: isSelected(id),
+        selected: selectedIds.has(id),
         focus: focus.arcFocus(id),
       });
     }
@@ -513,12 +534,12 @@ export const buildCanvasScene = ({
   const fusions: CanvasFusionLink[] = net.fusions.flatMap((fusion) =>
     buildFusionLinks({
       fusion,
-      status: fusionStatuses.get(fusion.id),
+      severity: fusionSeverities.get(fusion.id) ?? null,
       nodes,
-      selected: isSelected(fusion.id),
+      selected: selectedIds.has(fusion.id),
       focus,
     }),
   );
 
-  return { nodes, arcs, fusions, dimensions, focusActive: focus.active };
+  return { nodes, arcs, fusions, focusActive: focus.active };
 };

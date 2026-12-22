@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
-import { ExperimentalIcon } from "@hashintel/petrinaut/ui";
+import { HashIcon } from "@hashintel/ds-icons";
 import { AssistantPanelTitle } from "@hashintel/petrinaut/ui/plugin";
 
 import { AiAssistantComposer } from "./chat-view/composer";
@@ -58,9 +58,8 @@ const emptyStyle = css({
   minHeight: "[240px]",
   color: "neutral.s90",
   textAlign: "center",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
-  lineHeight: "[20px]",
   padding: "[20px]",
 });
 
@@ -152,13 +151,13 @@ export const ChatView = ({
         actions={
           messages.length > 0 && (
             <Button
-              size="xs"
+              size="sm"
               variant="ghost"
               tone="error"
               className={titleButtonStyle}
               aria-label="Clear AI chat"
               onClick={onClearMessages}
-              prefix={<ExperimentalIcon name="trash" size={14} />}
+              prefix={<HashIcon name="trash" size={16} />}
               tooltip="Clear AI chat"
             />
           )

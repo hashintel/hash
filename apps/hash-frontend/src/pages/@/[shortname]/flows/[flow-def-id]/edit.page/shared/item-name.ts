@@ -74,10 +74,37 @@ const findListQuery = (
     );
 
     source =
-      output && "kindFrom" in output ? step.inputs[output.kindFrom] : undefined;
+      output?.kindFrom !== undefined ? step.inputs[output.kindFrom] : undefined;
   }
 
   return undefined;
+};
+
+/**
+ * The entity types a step's value is limited to by the Find entities query it comes from, directly or through a
+ * for-each's item. Empty when it doesn't come from one, or the query isn't limited.
+ */
+export const getSourceEntityTypes = (
+  flowDefinition: FlowDefinition<string>,
+  stepId: string,
+  source: StepInputSource | undefined,
+): BaseUrl[] => {
+  const forEachStepId = getForEachScope(flowDefinition.steps, stepId)?.at(-1);
+  const forEach =
+    forEachStepId === undefined
+      ? undefined
+      : findStep(flowDefinition.steps, forEachStepId)?.step;
+  const list =
+    source?.kind === "item"
+      ? forEach?.kind === "for-each"
+        ? forEach.over
+        : undefined
+      : source;
+  const query = findListQuery(flowDefinition, list);
+
+  return query?.kind === "constant"
+    ? readQueryEntityTypes(query.payload.value)
+    : [];
 };
 
 /**
@@ -97,7 +124,7 @@ export const getItemName = ({
   const forEach = findStep(flowDefinition.steps, forEachStepId)?.step;
   const scope = getForEachScope(flowDefinition.steps, forEachStepId);
 
-  if (forEach?.kind !== "for-each" || !scope) {
+  if (forEach?.kind !== "for-each" || !forEach.over || !scope) {
     return "item";
   }
 

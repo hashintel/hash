@@ -12,6 +12,11 @@ import {
 } from "@blockprotocol/type-system";
 import { typedKeys } from "@local/advanced-types/typed-entries";
 import { publicUserAccountId } from "@local/hash-backend-utils/public-user-account-id";
+import { actorHeaders } from "@local/hash-graph-client";
+import {
+  ConversationClassificationError,
+  ensureConversationClassificationsPreserved,
+} from "@local/hash-graph-sdk/conversation-entity-restrictions";
 import {
   type CreateEntityParameters,
   type DiffEntityInput,
@@ -35,6 +40,7 @@ import * as GraphQlError from "../../../graphql/error";
 import { linkedTreeFlatten } from "../../../util";
 import { afterCreateEntityHooks } from "./entity/after-create-entity-hooks";
 import { afterUpdateEntityHooks } from "./entity/after-update-entity-hooks";
+import { assertUpdateKeepsFlowRunWorkflow } from "./entity/assert-update-keeps-flow-run-workflow";
 import { beforeCreateEntityHooks } from "./entity/before-create-entity-hooks";
 import { beforeUpdateEntityHooks } from "./entity/before-update-entity-hooks";
 import { createLinkEntity, isEntityLinkEntity } from "./link-entity";
@@ -60,7 +66,6 @@ import type {
 import type { Subtype } from "@local/advanced-types/subtype";
 import type { ActionName } from "@local/hash-graph-authorization/types";
 import type {
-  AllFilter,
   DiffEntityResult,
   Filter,
   HasPermissionForEntitiesParams,
@@ -209,7 +214,7 @@ export const getLatestEntityById = async <
 
   const [webId, entityUuid, draftId] = splitEntityId(entityId);
 
-  const allFilter: AllFilter["all"] = [
+  const allFilter: Filter[] = [
     {
       equal: [{ path: ["uuid"] }, { parameter: entityUuid }],
     },
@@ -300,7 +305,7 @@ export const canUserReadEntity: ImpureGraphFunction<
 
   const [webId, entityUuid, draftId] = splitEntityId(entityId);
 
-  const allFilter: AllFilter["all"] = [
+  const allFilter: Filter[] = [
     {
       equal: [{ path: ["uuid"] }, { parameter: entityUuid }],
     },
@@ -483,6 +488,8 @@ const prepareEntityUpdate: ImpureGraphFunction<
 > = async (context, authentication, params) => {
   const { entity, entityTypeIds, propertyPatches } = params;
 
+  assertUpdateKeepsFlowRunWorkflow({ entity, entityTypeIds, propertyPatches });
+
   for (const beforeUpdateHook of beforeUpdateEntityHooks) {
     if (entity.metadata.entityTypeIds.includes(beforeUpdateHook.entityTypeId)) {
       await beforeUpdateHook.callback({
@@ -548,6 +555,31 @@ export const updateEntities: ImpureGraphFunction<
   false,
   true
 > = async (context, authentication, updates) => {
+  const typeTransitions = updates.flatMap((update) =>
+    !isEntityLinkEntity(update.entity) && update.entityTypeIds
+      ? [
+          {
+            previousEntityTypeIds: update.entity.metadata.entityTypeIds,
+            nextEntityTypeIds: update.entityTypeIds,
+          },
+        ]
+      : [],
+  );
+  if (typeTransitions.length > 0) {
+    try {
+      await ensureConversationClassificationsPreserved({
+        graphApi: context.graphApi,
+        authentication,
+        transitions: typeTransitions,
+      });
+    } catch (error) {
+      if (error instanceof ConversationClassificationError) {
+        throw GraphQlError.forbidden(error.message);
+      }
+      throw error;
+    }
+  }
+
   const patches = await Promise.all(
     updates.map(async (update) => {
       const params = isEntityLinkEntity(update.entity)
@@ -561,9 +593,9 @@ export const updateEntities: ImpureGraphFunction<
     }),
   );
 
-  const { data } = await context.graphApi.patchEntities(
-    authentication.actorId,
+  const data = await context.graphApi.patchEntities(
     patches,
+    actorHeaders(authentication.actorId),
   );
   if (data.length !== updates.length) {
     throw new Error("Bulk update returned an unexpected number of entities");
@@ -597,11 +629,15 @@ export const updateEntity = async <
   const [context, authentication, params] = args;
   const { entity } = params;
   const patch = await prepareEntityUpdate(context, authentication, params);
-  const updatedEntity = await entity.patch(
-    context.graphApi,
-    authentication,
-    patch,
-  );
+  let updatedEntity: HashEntity<Properties>;
+  try {
+    updatedEntity = await entity.patch(context.graphApi, authentication, patch);
+  } catch (error) {
+    if (error instanceof ConversationClassificationError) {
+      throw GraphQlError.forbidden(error.message);
+    }
+    throw error;
+  }
   runAfterEntityUpdateHooks(context, authentication, {
     ...params,
     updatedEntity,
@@ -842,9 +878,9 @@ export const hasPermissionForEntities: ImpureGraphFunction<
   Promise<Record<EntityId, [EntityEditionId, ...EntityEditionId[]]>>
 > = async ({ graphApi }, { actorId }, params) =>
   graphApi
-    .hasPermissionForEntities(actorId, params)
+    .hasPermissionForEntities(params, actorHeaders(actorId))
     .then(
-      ({ data }) =>
+      (data) =>
         data as Record<EntityId, [EntityEditionId, ...EntityEditionId[]]>,
     );
 
@@ -952,4 +988,4 @@ export const calculateEntityDiff: ImpureGraphFunction<
   DiffEntityInput,
   Promise<DiffEntityResult>
 > = async ({ graphApi }, { actorId }, params) =>
-  graphApi.diffEntity(actorId, params).then(({ data }) => data);
+  graphApi.diffEntity(params, actorHeaders(actorId));

@@ -32,13 +32,35 @@ The persona is a naive domain expert. It knows its own work, as its case's situa
 
 Brunch sees only what the persona types. The pack is legitimately the persona's own knowledge, so the persona needs no sandbox; the agent starts in a temporary directory only so that the repository's development `AGENTS.md` and `CLAUDE.md` files stay out of its context.
 
-## Choose the persona agent
+## Choose the persona driver
+
+Use at most one of `--agent`, `--agent-command`, or `--script`:
 
 - `--agent claude|codex|cursor-agent|pi` starts that agent with a one-line launch prompt pointing at the private persona brief. `--persona-model` goes to the agent's own model flag; `--persona-thinking` goes to `pi --thinking` and is accepted only with `--agent pi`.
 - `--agent-command '<shell command>'` starts any other agent. Every `{prompt}` in the template becomes the quoted launch prompt, for example `--agent-command 'opencode run {prompt}'`.
-- With neither option, the launcher prints the launch prompt and the helper path. Start any agent yourself, in any terminal, and give it that prompt.
+- `--script <file>` drives turns non-interactively from a declarative JSON script without launching an LLM persona, writing a persona brief, or requiring a TTY or Herdr. Use it for deterministic smoke tests and reproducible bug repros on either host:
 
-The agent runs in a sibling Herdr pane when the launcher runs inside Herdr (`HERDR_ENV=1`); otherwise it takes over the launcher's terminal. It starts in a fresh directory under the system temporary directory, outside the repository. It keeps your normal shell environment, so it uses its own login, credentials and user-level instructions. Its permission prompts are its own: approve reading the brief and running the helper command when asked, or allow them in the agent's settings.
+```json
+{
+  "steps": [
+    { "type": "open" },
+    {
+      "type": "say",
+      "message": "We run two shifts, 40 hours each.",
+      "pick": ["Quick"]
+    },
+    { "type": "end", "reason": "Smoke complete" }
+  ]
+}
+```
+
+  Supported step types are `open` (sends the case's opening; requires `--case` and may appear only as the first step), `say` (a nonblank `message`, a `pick` list of option labels, or both), and `end` (optional `reason`; may appear only as the final step).
+
+  A `say` answers whatever is docked on the composer when it is sent (see [Questions docked on the composer](#questions-docked-on-the-composer)), by the rules given there. The runner keeps nothing between steps: the launcher reads the docked questions from the conversation before each `say`, so a continuation script on resume answers the questions the interrupted run's last reply left docked. A `say` that cannot be sent (its message has no question left, or it answers no question) fails its step. `--case` may be omitted when the script has no `open` step (when supplied with a script that has no `open` step, the case metadata is recorded without requiring `open`); `--objective` is rejected with `--script`. The launcher snapshots the validated preflight script under `<run>/script-<hash>.json` and verifies its SHA-256 before step 1. The runner sends each step in order over the browser bridge without reading or adapting to Brunch's replies. If any step fails, the run stops immediately, logs `script-step-failed` in `bridge-log.jsonl`, writes the run packet, and exits non-zero.
+
+- With none of those options (`external` driver), the launcher prints the launch prompt and the helper path. Start any agent yourself, in any terminal, and give it that prompt.
+
+Agents (`--agent` / `--agent-command`) run in a sibling Herdr pane when the launcher runs inside Herdr (`HERDR_ENV=1`); otherwise they take over the launcher's terminal. They start in a fresh directory under the system temporary directory, outside the repository, keeping your normal shell environment so they use their own login, credentials and user-level instructions. Their permission prompts are their own: approve reading the brief and running the helper command when asked, or allow them in the agent's settings.
 
 ## How the agent talks to Brunch
 
@@ -50,6 +72,7 @@ persona say "We lose about a day a week to expediting."   # prints Brunch's repl
 persona say <<'EOF'
 A longer message, typed as one chat turn.
 EOF
+persona answer "Stays open" "" "About nine days."   # one answer per docked question
 persona transcript          # the visible conversation so far
 persona state               # run and turn state as JSON
 persona end "Goal reached"  # ends the conversation and closes the run
@@ -58,13 +81,28 @@ persona rpc '{"type":"get_state"}'   # one raw record in, JSONL records out
 
 The persona starts the conversation itself with `open`, which sends the case's opening exactly as written, so the opening exchange is in its own context and the time before its second message is its own. The bridge refuses `say` until `open` has been admitted, and refuses `open` after that and on resume. `open` and `say` block until Brunch has completely finished, including browser-tool continuations; a turn can take several minutes. Interrupting the command (or a shell-tool timeout) stops Brunch's turn. Errors go to stderr with exit status 1, and the persona is told never to resend a failed message: it may already have been admitted.
 
-The helper speaks a Pi-style JSONL protocol to the bridge. Commands are `{ "id"?, "type", ... }` records: `open`, `prompt` (with `message`), `get_state`, `get_transcript` and `end` (with optional `reason`). Each command gets one `response` record with `success` and `data` or `error`. An accepted `open` or `prompt` is followed by `turn_start`, `assistant_message` and `turn_settled` events (`replied`, `failed` or `aborted`). Records are framed on LF only. New interaction types, such as structured answers to a question card, are added as new command and event types.
+The helper speaks a Pi-style JSONL protocol to the bridge. Commands are `{ "id"?, "type", ... }` records: `open`, `prompt` (with `message`, `pick` or both), `answer` (with `answers`), `get_state`, `get_transcript` and `end` (with optional `reason`). Each command gets one `response` record with `success` and `data` or `error`. An accepted `open` or `prompt` is followed by `turn_start`, `assistant_message` and `turn_settled` events (`replied`, `failed` or `aborted`). Records are framed on LF only. New interaction types are added as new command and event types.
+
+### Questions docked on the composer
+
+When a reply offers quick answers, the panel docks its questions on the composer one at a time, and the composer's Send moves to the next question rather than sending. So the persona gets the whole set at once and answers it at once:
+
+- The `assistant_message` event carries `questions`: each question's label, wording and kind, with its options (label and fuller value) or its value fields. The helper prints them as a numbered list after the reply.
+- Before each `say` or `answer`, the launcher reads what is docked from the conversation (the questions its latest completed reply offered), never from a copy, and resolves the persona's words against them once: each docked question gets a click on one of its options, typed text, or a skip. The browser then drives the dock as a person would, presses Send between questions and sends them all from the last; it matches no labels itself, and it refuses when the panel shows a different number of questions from the conversation. Brunch receives the one message the panel composes, for example `1. Decision and success: We run two shifts, 40 hours each.` and `3. Session depth: Quick: …`, followed by `Not answered yet: Shipment scope.`
+- `answer` (with `answers`, one string per question in order): an answer equal to one of its question's option labels (ignoring case and outer spaces) clicks that option, any other is typed, and a blank one skips its question. The number of answers must match the number of docked questions. So an answer that is exactly an option's label is always a click, never typed text.
+- `prompt` (`say`), with a `message`, a `pick` list or both, is the same for any number of docked questions: each question one of whose option labels a `pick` names (ignoring case; the first in `pick` order) gets that option clicked, the message is typed into the first question no pick took, and the rest are skipped. With one question docked, a matching pick clicks its option; with none docked, the message is sent as typed. A message is never matched against option labels, so a scripted message equal to a label is typed. It fails before anything is typed when every question took a pick and there is a message left, or when it answers no question.
+- **A pick that names no option of any docked question is a warning, not a failure:** Brunch writes its option labels anew each run, so a script's picks are preferences. The launcher prints `Warning: pick "…" matched no option of the docked questions.`, the step goes on with the rest, `turn_start` carries `unmatchedPicks`, and the admitted utterance's record in `bridge-log.jsonl` lists them.
+- `turn_start` carries `unanswered`, the labels of the docked questions the turn skipped, and the helper prints `You left unanswered: …` before Brunch's reply, so a persona that used `say` with several docked learns which it left out.
+
+`bridge-log.jsonl` records the text Brunch received, which with questions docked is the one message the panel composed.
 
 ## Stopping
 
 The persona stops by its own rule: when the person has what they came for, when the conversation is going nowhere, or when they run out of patience. It then runs `persona end` and tells you why it stopped. You, or an agent supervising the run, can force a stop at any point, for example after a chosen number of turns, with `<run>/bin/persona end`, or with Ctrl-C in the launcher when the agent runs in its own pane.
 
 **Persona runs have no automatic accounting cutoff.** The launcher disables the campaign accounting wrapper for Brunch even if `BRUNCH_STEP_A_ACCOUNTING` was inherited. `--max-messages <n>` stops the run once Brunch has replied to the persona's nth message; the case's opening is not counted, and the run packet is written as on any other stop. With `--hold`, the persona stopping, whether at that limit, by `persona end` or by its agent exiting, closes nothing: the bridge refuses any further persona messages and you carry on in the same Chrome window and conversation. Ctrl-C in the launcher (once a foreground agent has exited) or closing Chrome then stops the run as usual. A live-provider run requires explicit model and spend authorization; the existence of this command grants none.
+
+Stopping a run sends SIGTERM to the `yarn` process that leads each service it started, and each yarn layer passes it on, so the dev server receives it once and closes: Flue stops, and the store's close sends the spans, log records and metrics already recorded. A service still running 10 seconds after the signal is killed with its whole process group, and what it had not sent is lost. `test/integration/persona-service-stop.test.ts` starts the real service chain and checks both: one SIGTERM reaches the server, and its close sends all three.
 
 ## Guidance provenance
 
@@ -124,7 +162,7 @@ The debugging endpoint controls this browser: keep it loopback-only and keep its
 
 ### Resume the Brunch conversation
 
-Use `yarn brunch:persona --resume <run-directory>`; the run's host comes from `run.json`. A website run returns to the panel port recorded there, since the browser keeps the run's net and settings under that origin, and takes a free chat port. A HASH run reopens its process, signing in again if the profile's session has lapsed. The HASH editor opens a process as last saved, so before Brunch recovers anything a HASH resume refuses when the process is gone or archived, when the run never captured its live net, when its last capture failed, or when the reopened net differs from `evidence/net.json`: in each case edits the conversation relies on may not be in the editor. Resume reuses the saved Chrome profile, database and settings; it does not replay the opening or import a snapshot. It starts a **fresh** persona agent (the original agent and model unless you pass agent options) with `resume-brief.md`, which points back to the original brief and tells it to read `persona transcript` first. The earlier agent's own session is not resumed, so a resumed run is one Brunch conversation played by successive persona sessions, possibly on different models; `bridge-log.jsonl` records which agent settings wrote each persona utterance. Fresh-run options, including `--objective`, are rejected.
+Use `yarn brunch:persona --resume <run-directory>`; the run's host comes from `run.json`. A website run returns to the panel port recorded there, since the browser keeps the run's net and settings under that origin, and takes a free chat port. A HASH run reopens its process, signing in again if the profile's session has lapsed. The HASH editor opens a process as last saved, so before Brunch recovers anything a HASH resume refuses when the process is gone or archived, when the run never captured its live net, when its last capture failed, or when the reopened net differs from `evidence/net.json`: in each case edits the conversation relies on may not be in the editor. Resume reuses the saved Chrome profile, database and settings; it does not replay the opening or import a snapshot. For agent runs it starts a **fresh** persona agent (the original agent and model unless you pass driver options) with `resume-brief.md`, which points back to the original brief and tells it to read `persona transcript` first. For scripted runs, resume requires an explicit driver option (`--script <continuation.json>` with no `open` step, `--agent`, or `--agent-command`) so the original script is never silently replayed from step 0. The earlier agent's own session is not resumed, so a resumed run is one Brunch conversation played by successive persona sessions, possibly on different drivers; `bridge-log.jsonl` records `personaDriver` on every admitted utterance. Fresh-run options, including `--objective`, are rejected.
 
 The panel opens first and the launcher waits for recording readiness **before starting backend recovery or the agent**. After Enter, Flue settles the prior admitted submission; the launcher checks it against the last admitted utterance in `bridge-log.jsonl` and refuses mismatches or unanswered browser calls. The interrupted utterance is never resent. Runs made with the earlier Pi extension launcher have no bridge log and cannot be resumed.
 
@@ -132,12 +170,13 @@ The panel opens first and the launcher waits for recording readiness **before st
 
 Each launch prints its directory under `apps/brunch-agent/.data-wipe-me/persona-runs/`:
 
-- `run.json`: case and configuration paths, effective Brunch model settings, the selected persona agent, the bridge socket path and owned process/pane identifiers; no credentials.
+- `run.json`: case and configuration paths, effective Brunch model settings, `personaDriver` (tagged union: `agent`, `command`, `scripted` with `scriptPath` and `scriptSha256`, or `external`), the bridge socket path and owned process/pane identifiers; no credentials.
 - `configuration-preflight.json`: request-free Brunch configuration checks.
 - `conversation.db`: this run's local Flue database, including conversation history, including the Ledger's commits, and provider usage records.
 - `session.json`: private native browser attachment, not a reusable template or public artifact.
-- `persona-brief.md`, `resume-brief.md` and `bin/persona`: the agent's private brief, latest resume notice and bridge helper.
-- `bridge-log.jsonl`: every utterance Brunch admitted, with the persona agent settings that wrote each persona utterance (empty when you started the agent yourself), used to reconcile resume; and every destructive edit or save the launcher allowed, with what its approval panel showed.
+- `persona-brief.md`, `resume-brief.md` and `bin/persona`: the agent's private brief, latest resume notice and bridge helper (brief files are omitted on `--script` runs).
+- `script-<hash>.json` (`--script` runs only): immutable content-addressed copy of the exact preflight script bytes executed for that run (or resume).
+- `bridge-log.jsonl`: every utterance Brunch admitted, with `personaDriver` on each admitted utterance, used to reconcile resume; every destructive edit or save the launcher allowed, with what its approval panel showed; and any `script-step-failed` record if a scripted driver halted on an error.
 - `net-capture-failed.json` (HASH only): written when capturing the editor's net fails and removed by the next capture that succeeds; while it stands, `evidence/net.json` may be out of date and resume refuses.
 - `evidence/`: canonical snapshot and derived transcript, tool trace, compiled `ledger.md` with its `ledger.json` commits, and `net.json`; refreshed after completed turns and on shutdown. On the website `net.json` is the bound document as the browser stores it. In HASH it is the net the editor holds, saved or not, taken through the editor's own **Export → JSON** (a download, so nothing the agent sees changes), and `saved-net.json` beside it is the process's latest saved version. Both have the website's shape, which the run packet reads.
 - `evidence/packet.json` and `packet.md`: the run packet, written on shutdown (see [Run packets](../petrinaut/README.md#run-packets)).

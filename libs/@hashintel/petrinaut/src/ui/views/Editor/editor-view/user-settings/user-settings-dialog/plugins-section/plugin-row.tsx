@@ -6,12 +6,18 @@
  * disclosure. From the line, ArrowRight opens them and ArrowLeft closes them.
  */
 
-import { use, useId, useState } from "react";
+import { useId, useState } from "react";
 
-import { Chip, Icon, type IconName, Toggle } from "@hashintel/ds-components";
+import {
+  Chip,
+  Icon,
+  type IconName,
+  Kbd,
+  Toggle,
+} from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
-import { UserSettingsContext } from "../../../../../../../react/state/user-settings-context";
+import { useUserSettings } from "../../../../../../../react/state/user-settings-context";
 import {
   describePluginContributions,
   type PluginContributionItem,
@@ -77,7 +83,7 @@ const monogramStyle = css({
   width: "[24px]",
   height: "[24px]",
   borderRadius: "md",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "semibold",
   lineHeight: "[1]",
   transition: "[background-color 150ms ease, color 150ms ease]",
@@ -109,7 +115,7 @@ const nameStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "semibold",
   color: "neutral.fg.heading",
   "[data-off] &": { color: "neutral.fg.subtle" },
@@ -118,7 +124,7 @@ const nameStyle = css({
 
 const authorStyle = css({
   flexShrink: "0",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.subtle",
 });
 
@@ -154,8 +160,7 @@ const detailsStyle = css({
 });
 
 const descriptionStyle = css({
-  fontSize: "xs",
-  lineHeight: "[1.45]",
+  textStyle: "xs",
   color: "neutral.fg.body",
 });
 
@@ -177,7 +182,7 @@ const tagStyle = css({
   border: "[1px solid {colors.neutral.s30}]",
   borderRadius: "md",
   background: "neutral.s10",
-  fontSize: "[11px]",
+  textStyle: "xs",
   lineHeight: "[1]",
   whiteSpace: "nowrap",
   color: "neutral.fg.body",
@@ -190,13 +195,13 @@ const tagIconStyle = css({
 
 const tagKindStyle = css({ color: "neutral.fg.subtle" });
 
-const tagCodeStyle = css({ fontFamily: "mono", fontSize: "[10.5px]" });
+const tagCodeStyle = css({ fontFamily: "mono", textStyle: "xxs" });
 
 const tagDetailStyle = css({ color: "neutral.fg.subtle" });
 
 const noContributionsStyle = css({
   marginTop: "1.5",
-  fontSize: "[11px]",
+  textStyle: "xs",
   color: "neutral.fg.subtle",
 });
 
@@ -214,6 +219,7 @@ const contributionKinds: Record<
   provides: { label: "Provides", icon: "plug", code: true },
   root: { label: "Renders", icon: "layer" },
   assistant: { label: "Assistant", icon: "magic" },
+  "text-edit": { label: "Writes", icon: "magic" },
 };
 
 const ContributionTag = ({ item }: { item: PluginContributionItem }) => {
@@ -230,6 +236,12 @@ const ContributionTag = ({ item }: { item: PluginContributionItem }) => {
       {item.detail !== undefined && (
         <span className={tagDetailStyle}>{` · ${item.detail}`}</span>
       )}
+      {item.shortcut !== undefined && (
+        <span className={tagDetailStyle}>
+          {" · "}
+          <Kbd keys={item.shortcut} variant="naked" />
+        </span>
+      )}
     </li>
   );
 };
@@ -240,7 +252,9 @@ export interface PluginRowProps {
 }
 
 export const PluginRow = ({ manifest, status }: PluginRowProps) => {
-  const { setPluginEnabled } = use(UserSettingsContext);
+  const setPluginEnabled = useUserSettings(
+    (settings) => settings.setPluginEnabled,
+  );
   const [open, setOpen] = useState(false);
   const id = useId();
   const contributions = describePluginContributions(manifest);
@@ -301,7 +315,7 @@ export const PluginRow = ({ manifest, status }: PluginRowProps) => {
                 }
                 value={status !== "off"}
                 onChange={(enabled) => setPluginEnabled(manifest.id, enabled)}
-                size="sm"
+                size="md"
               />
             </span>
           )}
@@ -330,7 +344,7 @@ export const PluginRow = ({ manifest, status }: PluginRowProps) => {
               >
                 {contributions.map((item) => (
                   <ContributionTag
-                    key={`${item.kind}:${item.subject}:${item.detail ?? ""}`}
+                    key={`${item.kind}:${item.subject}:${item.detail ?? ""}:${item.shortcut ?? ""}`}
                     item={item}
                   />
                 ))}

@@ -10,13 +10,14 @@
  * fusion shows: `place-fusion.mdx` lists those cases.
  */
 
-import { arcMatchesEndpoint } from "../arc-endpoints";
-import { getRunningEquationIds } from "../place-dynamics";
+import { arcMatchesEndpoint } from "../document/arc-endpoints";
+import { getRunningEquationIds } from "../document/place-dynamics";
 import {
   colorsStructurallyEqual,
   describeResolvedMember,
   equationKey,
   fusionHolds,
+  fusionLabel,
   fusionMemberIssues,
   resolveFusionMember,
   type FusionNet,
@@ -304,7 +305,9 @@ export const checkFusion = (
   pass: FusionCheckPass = fusionCheckPass(sdcpn, libraries),
 ): FusionProblem[] => {
   const problems: FusionProblem[] = [];
-  const fusionName = `the fusion ${fusion.name}`;
+  const hubLabel = fusionLabel(sdcpn, net, fusion, libraries);
+  const fusionName =
+    hubLabel === null ? "this fusion" : `the fusion of ${hubLabel}`;
   const report = (code: FusionProblemCode, message: string) =>
     problems.push({
       kind: "fusion",

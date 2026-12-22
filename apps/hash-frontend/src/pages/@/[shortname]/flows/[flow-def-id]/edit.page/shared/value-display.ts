@@ -26,6 +26,7 @@ const kindDisplays: Record<
     plural: "true or false values",
     icon: "squareCheck",
   },
+  Category: { label: "category", icon: "layer" },
   Date: { label: "date", icon: "calendar" },
   DateTime: {
     label: "date and time",
@@ -33,7 +34,8 @@ const kindDisplays: Record<
     icon: "calendarClock",
   },
   Duration: { label: "duration", icon: "clock" },
-  EntityId: { label: "entity", icon: "cube" },
+  EntityId: { label: "entity", icon: "asterisk" },
+  EntityProperty: { label: "entity property", icon: "bracketsCurly" },
   EntityQuery: { label: "entity query", icon: "search" },
   FailedEntityProposal: { label: "failed entity proposal", icon: "warning" },
   FilterCondition: { label: "filter condition", icon: "filter" },
@@ -41,19 +43,22 @@ const kindDisplays: Record<
   GoogleAccountId: { label: "Google account", icon: "user" },
   GoogleSheet: { label: "Google Sheet", icon: "fileSpreadsheet" },
   Number: { label: "number", icon: "oneHundred" },
-  PersistedEntityMetadata: { label: "saved entity", icon: "cube" },
+  PersistedEntityMetadata: { label: "saved entity", icon: "asterisk" },
+  PersonAttributes: { label: "person attributes", icon: "user" },
+  PersonFilter: { label: "person filter", icon: "filter" },
   PropertyObjectWithMetadata: {
     label: "entity properties",
     icon: "bracketsCurly",
   },
   PropertyPatch: { label: "property change", icon: "edit" },
-  ProposedEntity: { label: "proposed entity", icon: "cube" },
+  ProposedEntity: { label: "proposed entity", icon: "asterisk" },
   ProposedEntityWithResolvedLinks: {
     label: "proposed entity",
-    icon: "cube",
+    icon: "asterisk",
   },
   SortKey: { label: "sort order", icon: "sortDown" },
   Text: { label: "text", icon: "text" },
+  TextTransform: { label: "text transform", icon: "text" },
   VersionedUrl: { label: "type", icon: "shapes" },
   WebPage: { label: "web page", icon: "file" },
   WebSearchResult: { label: "web search result", icon: "search" },
@@ -83,18 +88,12 @@ export const getKindLabel = ({
   return array ? `list of ${upperFirst(plural ?? pluralize(label))}` : label;
 };
 
-/** An array of entities shows the many-entities icon, as Figma's Entities output does. */
+/** A list shows its items' icon. Entities take the asterisk either way, which has no plural form. */
 export const getKindIcon = ({
   payloadKind,
-  array,
 }: {
   payloadKind: PayloadKind;
-  array: boolean;
-}): IconName => {
-  const { icon } = kindDisplays[payloadKind];
-
-  return array && icon === "cube" ? "cubes" : icon;
-};
+}): IconName => kindDisplays[payloadKind].icon;
 
 /** "a date", "an entity". */
 export const withArticle = (noun: string) =>

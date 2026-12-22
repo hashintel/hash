@@ -7,21 +7,21 @@ import {
   type SelectionMap,
 } from "@hashintel/petrinaut-core";
 
-import { ActiveNetContext } from "./active-net-context";
-import { EditorContext } from "./editor-context";
-import { SDCPNContext } from "./sdcpn-context";
+import { ActiveNetContext } from "../document/active-net-context";
+import { SDCPNContext } from "../document/sdcpn-context";
+import { useEditorActions, useEditorState } from "./editor-context";
 
 /**
  * Reactively removes stale IDs from the selection when items are deleted from the SDCPN.
  */
 export function useSelectionCleanup() {
   const { activeNet } = use(ActiveNetContext);
-  const { extensions } = use(SDCPNContext);
-  const { selection, setSelection, hoveredItem, clearHoveredItem } =
-    use(EditorContext);
+  const { extensions, petriNetDefinition } = use(SDCPNContext);
+  const selection = useEditorState((editor) => editor.selection);
+  const { setSelection } = useEditorActions();
 
   useEffect(() => {
-    if (selection.size === 0 && !hoveredItem) {
+    if (selection.size === 0) {
       return;
     }
 
@@ -73,6 +73,13 @@ export function useSelectionCleanup() {
     for (const fusion of activeNet.fusions) {
       validIds.add(fusion.id);
     }
+    // Metrics belong to the document, so they stay valid in every net.
+    for (const metric of petriNetDefinition.metrics ?? []) {
+      validIds.add(metric.id);
+    }
+    for (const constraint of petriNetDefinition.constraints ?? []) {
+      validIds.add(constraint.id);
+    }
 
     // Check if any selected ID is stale
     let hasStale = false;
@@ -97,17 +104,12 @@ export function useSelectionCleanup() {
         { cause: "normalization" },
       );
     }
-
-    // Clear hoveredItem if it references a deleted element
-    if (hoveredItem && !validIds.has(hoveredItem.id)) {
-      clearHoveredItem();
-    }
   }, [
     activeNet,
     extensions,
+    petriNetDefinition.metrics,
+    petriNetDefinition.constraints,
     selection,
     setSelection,
-    hoveredItem,
-    clearHoveredItem,
   ]);
 }

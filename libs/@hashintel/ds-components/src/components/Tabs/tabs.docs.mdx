@@ -274,7 +274,10 @@ a contained surface.
 ### Sizes
 
 Four sizes run from `xs` to `lg`. Use `xs`/`sm` in dense chrome such as panel
-headers, and `lg` where the tabs head a whole page.
+headers, and `lg` where the tabs head a whole page. A horizontal list is as
+tall as a `Button` or input of the same size. The hairline of the `line` and
+`folder` variants is drawn in the pixel row just below the list, so leave that
+row clear of anything opaque.
 
 <Stage>
   <DemoState data-harness>
@@ -424,8 +427,8 @@ the route rather than local state.
 ### Actions
 
 `actions` pins extra controls at the trailing edge of the list — outside the
-tablist, aligned to the tabs' baseline, and excluded from scrolling. Size them
-below the tabs so they read as secondary.
+tablist, centered on the tabs, and excluded from scrolling. Size them below
+the tabs so they read as secondary.
 
 <Stage>
   <div style={{ maxWidth: 440 }} data-harness>
@@ -514,6 +517,10 @@ out of the list, arrow keys move between tabs, and selection follows focus.
 
 - Keep a readable text label inside each tab's `children` — it is the tab's
   accessible name, even when you add icons or tooltips around it.
+- Make a scrolling panel its own scroll container — set the overflow through
+  `className`; an item's `ref` and `onScroll` reach the element — instead of
+  nesting one inside it. The panel is the tab stop, so it is the element the
+  keyboard scrolls.
 
 ## API reference
 

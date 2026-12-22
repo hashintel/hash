@@ -9,6 +9,10 @@ import {
 } from "@hashintel/brunch-agent";
 
 import { parseBrunchLog } from "../../../src/server/telemetry-readback.ts";
+import {
+  driverFromRun,
+  personaDriverLabel,
+} from "../../persona/launch/driver.ts";
 import { netSizeOf } from "./build-run-packet.ts";
 
 import type {
@@ -19,6 +23,7 @@ import type {
   RunSubmission,
   StreamEvent,
 } from "./build-run-packet.ts";
+import type { RunHistory, RunHistoryMessage } from "./net-change-account.ts";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -100,17 +105,21 @@ const readConversationDb = (
   }
 };
 
+const personaDriverFromRun = (run: Record<string, unknown>): string | null => {
+  if (run.personaDriver === undefined && run.personaAgent === undefined)
+    return null;
+  try {
+    const driver = driverFromRun(run);
+    return driver.kind === "external" ? "external" : personaDriverLabel(driver);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return `invalid (${message})`;
+  }
+};
+
 const readMetadata = async (directory: string): Promise<RunMetadata | null> => {
   const run = await readJson(join(directory, "run.json"));
   if (!isRecord(run)) return null;
-  const persona = isRecord(run.personaAgent) ? run.personaAgent : {};
-  const personaAgent = [
-    persona.agent,
-    persona.personaModel,
-    persona.personaThinking,
-  ]
-    .filter((part): part is string => typeof part === "string")
-    .join(" / ");
   return {
     caseName:
       typeof run.caseDirectory === "string"
@@ -118,7 +127,7 @@ const readMetadata = async (directory: string): Promise<RunMetadata | null> => {
         : null,
     brunchModel: stringOrNull(run.brunchModel),
     brunchThinking: stringOrNull(run.brunchThinking),
-    personaAgent: personaAgent === "" ? null : personaAgent,
+    personaDriver: personaDriverFromRun(run),
     guidanceSha256: isRecord(run.guidance)
       ? stringOrNull(run.guidance.sha256)
       : null,
@@ -157,6 +166,22 @@ const isHistoryMessage = (message: unknown): message is LedgerHistoryMessage =>
     message.role === "system") &&
   Array.isArray(message.parts);
 
+/** The snapshot's history, each message with the submission it belongs to. */
+const runHistoryOf = (snapshot: unknown): RunHistory | null => {
+  if (!isRecord(snapshot) || !Array.isArray(snapshot.messages)) return null;
+  return {
+    messages: snapshot.messages.flatMap(
+      (message: unknown): RunHistoryMessage[] => {
+        const submissionId = isRecord(message)
+          ? stringOrNull(message.submissionId)
+          : null;
+        if (!isHistoryMessage(message)) return [];
+        return [submissionId === null ? message : { ...message, submissionId }];
+      },
+    ),
+  };
+};
+
 const finalLedgerOf = (history: unknown): FinalLedgerSummary | null => {
   if (!isRecord(history) || !Array.isArray(history.messages)) return null;
   const { state, commits } = foldCommits({
@@ -174,7 +199,8 @@ const finalLedgerOf = (history: unknown): FinalLedgerSummary | null => {
  * Everything a packet reads from a persona run or turn-probe directory:
  * `conversation.db` (required), and when present `dev-brunch-server.log`,
  * `run.json`, `evidence/net.json`, and `evidence/snapshot.json` or
- * `history.json` for the final Ledger.
+ * `history.json` for the final Ledger. Net-change accounts need the
+ * snapshot, whose messages carry their submissions.
  */
 export const readRunDirectory = async (
   directory: string,
@@ -207,5 +233,6 @@ export const readRunDirectory = async (
     },
     finalLedger: finalLedgerOf(snapshot ?? history),
     finalNet: finalNetOf(net),
+    history: runHistoryOf(snapshot),
   };
 };

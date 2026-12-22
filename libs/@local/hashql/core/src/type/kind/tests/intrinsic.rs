@@ -3,7 +3,7 @@ use core::assert_matches;
 use hashql_diagnostics::Success;
 
 use crate::{
-    heap::Heap,
+    heap::{Heap, SymbolAllocator as _},
     span::SpanId,
     symbol::Ident,
     r#type::{
@@ -365,6 +365,88 @@ fn is_subtype_of_dict() {
 
     // Dict<Integer, Number> should not be a subtype of Dict<String, Number> (invariant keys)
     assert!(!integer_key_number_value.is_subtype_of(dict_string_number, &mut analysis_env));
+}
+
+#[test]
+fn is_subtype_of_dict_never_key() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+
+    dict!(
+        env,
+        dict_never_integer,
+        instantiate(&env, TypeKind::Never),
+        primitive!(env, PrimitiveType::Integer)
+    );
+    dict!(
+        env,
+        dict_string_number,
+        primitive!(env, PrimitiveType::String),
+        primitive!(env, PrimitiveType::Number)
+    );
+    dict!(
+        env,
+        dict_string_string,
+        primitive!(env, PrimitiveType::String),
+        primitive!(env, PrimitiveType::String)
+    );
+
+    let mut analysis_env = AnalysisEnvironment::new(&env);
+
+    // Dict<!, Integer> should be a subtype of Dict<String, Number> (no entries to look up)
+    assert!(dict_never_integer.is_subtype_of(dict_string_number, &mut analysis_env));
+
+    // Dict<!, Integer> should not be a subtype of Dict<String, String> (covariant values)
+    assert!(!dict_never_integer.is_subtype_of(dict_string_string, &mut analysis_env));
+
+    // Dict<String, Number> should not be a subtype of Dict<!, Integer>
+    assert!(!dict_string_number.is_subtype_of(dict_never_integer, &mut analysis_env));
+
+    // Dict<!, Integer> should not be equivalent to Dict<String, Number>
+    assert!(!dict_never_integer.is_equivalent(dict_string_number, &mut analysis_env));
+}
+
+#[test]
+fn is_subtype_of_dict_inhabited_intersection_key() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+
+    // Every `Integer` is a member of `(Integer | String) & (Integer | Boolean)`
+    let key = intersection!(
+        env,
+        [
+            union!(
+                env,
+                [
+                    primitive!(env, PrimitiveType::Integer),
+                    primitive!(env, PrimitiveType::String)
+                ]
+            ),
+            union!(
+                env,
+                [
+                    primitive!(env, PrimitiveType::Integer),
+                    primitive!(env, PrimitiveType::Boolean)
+                ]
+            )
+        ]
+    );
+    dict!(
+        env,
+        dict_overlap_integer,
+        key,
+        primitive!(env, PrimitiveType::Integer)
+    );
+    dict!(
+        env,
+        dict_boolean_integer,
+        primitive!(env, PrimitiveType::Boolean),
+        primitive!(env, PrimitiveType::Integer)
+    );
+
+    let mut analysis_env = AnalysisEnvironment::new(&env);
+
+    assert!(!dict_overlap_integer.is_subtype_of(dict_boolean_integer, &mut analysis_env));
 }
 
 #[test]
@@ -1103,7 +1185,7 @@ fn instantiate_list() {
         opaque!(env, "A", list!(env, param)),
         [GenericArgument {
             id: argument,
-            name: heap.intern_symbol("T"),
+            name: heap.alloc_symbol("T"),
             constraint: None
         }]
     );
@@ -1153,7 +1235,7 @@ fn instantiate_dict() {
         opaque!(env, "A", dict!(env, param, param)),
         [GenericArgument {
             id: argument,
-            name: heap.intern_symbol("T"),
+            name: heap.alloc_symbol("T"),
             constraint: None
         }]
     );
@@ -1213,7 +1295,7 @@ fn list_projection() {
     let list = list!(env, primitive!(env, PrimitiveType::String));
 
     let mut lattice = LatticeEnvironment::new(&env);
-    lattice.projection(list, Ident::synthetic(heap.intern_symbol("foo")));
+    lattice.projection(list, Ident::synthetic(heap.alloc_symbol("foo")));
 
     let diagnostics = lattice.take_diagnostics();
     assert_eq!(diagnostics.len(), 1);
@@ -1237,7 +1319,7 @@ fn dict_projection() {
     );
 
     let mut lattice = LatticeEnvironment::new(&env);
-    lattice.projection(dict, Ident::synthetic(heap.intern_symbol("foo")));
+    lattice.projection(dict, Ident::synthetic(heap.alloc_symbol("foo")));
 
     let diagnostics = lattice.take_diagnostics();
     assert_eq!(diagnostics.len(), 1);

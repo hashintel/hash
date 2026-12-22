@@ -9,7 +9,7 @@
  *   kernel: (f64, u64, u8, placeBases, indices, outF64, outU64, outU8, sink) => void
  *   metric: (f64, u64, u8, placeCounts, placeOffsets) => number
  *
- * The full ABI is documented in `BUFFER_ABI.md`.
+ * The full ABI is documented in `buffer-abi.mdx`.
  *
  * Emission works by symbolic evaluation: structural values (input tuples,
  * tokens, records, arrays) exist only at compile time; everything that
@@ -24,9 +24,9 @@
 import {
   computeTokenSlotLayout,
   type TokenSlotLayout,
-} from "../simulation/engine/token-layout";
+} from "../tokens/token-layout";
 import { foldHir } from "./analyze";
-import { walkHir } from "./hir";
+import { hirMetricStateName, walkHir } from "./hir";
 
 import type { HirExpr, HirFunction, HirLetBinding } from "./hir";
 import type {
@@ -43,6 +43,12 @@ export type BufferProgram = {
   source: string;
   /** Expected `indices.length` — engine-side sanity check. */
   inputSlotCount: number;
+  /**
+   * The places the program reads through the metrics it reads, in
+   * emitted-ordinal order: the instantiation binds `__places[ordinal]` to
+   * the frame's place index. Empty for a program that reads no metric.
+   */
+  placeNames: string[];
 };
 
 export type BufferKernelProgram = BufferProgram & {
@@ -88,6 +94,20 @@ const RESERVED_NAMES = [
 
 /** Internal bail signal: shape outside the buffer-ABI subset. */
 class BailError extends Error {}
+
+/**
+ * The most parts one concatenation of token lists may hold. A list
+ * concatenated with itself doubles its parts, so a few lines of code reach any
+ * number of them.
+ */
+const maxConcatParts = 128;
+
+/**
+ * The most times one program may repeat a body. A map emits its body once for
+ * each item and a reduce once for each part of its list, so ones written
+ * inside one another multiply.
+ */
+const maxRepeats = 1024;
 
 /** One place referenced by a metric program (registered ordinal + color). */
 type MetricPlaceRef = {
@@ -188,6 +208,8 @@ class BufferEmitter {
     { name: string; elements: HirTokenElementInfo[] }
   > | null;
   private readonly metricOrdinalByName = new Map<string, number>();
+  /** The bodies the maps and reduces of this program have repeated so far. */
+  private repeats = 0;
 
   constructor(
     readonly inputSlots: HirArcSlot[],
@@ -258,7 +280,7 @@ class BufferEmitter {
   private layoutOf(elements: readonly HirTokenElementInfo[]): TokenSlotLayout {
     return computeTokenSlotLayout(
       elements.map((element, index) => ({
-        elementId: String(index),
+        id: String(index),
         name: element.name,
         type: element.type,
       })),
@@ -361,6 +383,14 @@ class BufferEmitter {
       throw new BailError();
     }
     return value.code;
+  }
+
+  /** Counts `times` more bodies, and bails past the most a program may repeat. */
+  private repeat(times: number): void {
+    this.repeats += times;
+    if (this.repeats > maxRepeats) {
+      throw new BailError();
+    }
   }
 
   eval(expr: HirExpr, env: Map<string, Value>): Value {
@@ -559,9 +589,21 @@ class BufferEmitter {
           );
           return { kind: "scalar", code: result };
         }
+        // Every other operator evaluates both operands, the left one first.
+        // Where the right one emits statements, the left one is computed
+        // into a constant before them, so that it comes first.
+        let first = left;
+        if (rightLines.length > 0) {
+          first = this.names.allocate("__left");
+          this.lines.push(`const ${first} = ${left};`, ...rightLines);
+        }
+        // JavaScript takes no unary minus straight before `**`, so a negative
+        // number as the base is written in parentheses.
+        const base =
+          op === "**" && first.startsWith("-") ? `(${first})` : first;
         return {
           kind: "scalar",
-          code: `(${left} ${op} ${right})`,
+          code: `(${base} ${op} ${right})`,
         };
       }
       case "cond": {
@@ -660,6 +702,7 @@ class BufferEmitter {
         } else {
           throw new BailError();
         }
+        this.repeat(items.length);
         return {
           kind: "array",
           items: items.map((item, index) => {
@@ -680,9 +723,14 @@ class BufferEmitter {
       case "arrayConcat": {
         const left = this.eval(expr.left, env);
         const right = this.eval(expr.right, env);
+        const leftParts = this.concatParts(left);
+        const rightParts = this.concatParts(right);
+        if (leftParts.length + rightParts.length > maxConcatParts) {
+          throw new BailError();
+        }
         return {
           kind: "placeTokensConcat",
-          parts: [...this.concatParts(left), ...this.concatParts(right)],
+          parts: [...leftParts, ...rightParts],
         };
       }
       case "distribution": {
@@ -732,6 +780,7 @@ class BufferEmitter {
   ): Value {
     const target = this.eval(expr.target, env);
     const parts = this.concatParts(target);
+    this.repeat(parts.length);
     const initial = this.scalar(this.eval(expr.initial, env));
 
     const accName = this.names.allocate(expr.accParam.name);
@@ -825,8 +874,15 @@ class BufferEmitter {
   }
 }
 
+/**
+ * The names a lambda or kernel starts with: its input, and the net as the
+ * metrics it reads see it (see `link-metrics.ts`). A function that reads a
+ * metric never has its input under `state`: the linker gives that parameter
+ * another name. The input wins in a function that reads none.
+ */
 function initialEnv(fn: HirFunction): Map<string, Value> {
   const env = new Map<string, Value>();
+  env.set(hirMetricStateName, { kind: "metricState" });
   const tokensParam = fn.params[0];
   if (tokensParam) {
     env.set(tokensParam.name, { kind: "inputRecord" });
@@ -841,9 +897,11 @@ function slotCount(inputSlots: HirArcSlot[]): number {
 /**
  * Emits a buffer-ABI lambda:
  *
- *   (f64, u64, u8, placeBases, indices, inputCounts) => number | boolean
+ *   (f64, u64, u8, placeBases, indices, inputCounts, placeCounts, placeOffsets) => number | boolean
  *
- * Reads `__params` for model parameters (bound at instantiation). Returns
+ * Reads `__params` for model parameters (bound at instantiation). The last
+ * two arguments are the frame's dense per-place counts and byte offsets,
+ * read only by the metrics the lambda reads, through `__places`. Returns
  * `null` when the function shape cannot be scalarized.
  */
 export function emitBufferLambdaJs(
@@ -853,7 +911,7 @@ export function emitBufferLambdaJs(
   try {
     const emitter = new BufferEmitter(
       context.inputSlots,
-      null,
+      context.metricContext ?? null,
       context.inputCounts,
     );
     const result = emitter.eval(foldHir(fn.body), initialEnv(fn));
@@ -861,12 +919,16 @@ export function emitBufferLambdaJs(
       return null;
     }
     const source = [
-      `(f64, u64, u8, placeBases, indices, inputCounts) => {`,
+      `(f64, u64, u8, placeBases, indices, inputCounts, placeCounts, placeOffsets) => {`,
       ...emitter.lines.map((line) => `  ${line}`),
       `  return ${result.code};`,
       `}`,
     ].join("\n");
-    return { source, inputSlotCount: slotCount(context.inputSlots) };
+    return {
+      source,
+      inputSlotCount: slotCount(context.inputSlots),
+      placeNames: emitter.placeNames,
+    };
   } catch (error) {
     if (error instanceof BailError) {
       return null;
@@ -878,7 +940,7 @@ export function emitBufferLambdaJs(
 /**
  * Emits a buffer-ABI kernel (token format v2):
  *
- *   (f64, u64, u8, placeBases, indices, outF64, outU64, outU8, sink, inputCounts) => void
+ *   (f64, u64, u8, placeBases, indices, outF64, outU64, outU8, sink, inputCounts, placeCounts, placeOffsets) => void
  *
  * Output attributes are written into per-transition staging bytes at
  * compile-time-constant offsets (colored output arcs place-major, tokens
@@ -898,7 +960,7 @@ export function emitBufferKernelJs(
   try {
     const emitter = new BufferEmitter(
       context.inputSlots,
-      null,
+      context.metricContext ?? null,
       context.inputCounts,
     );
     const result = emitter.eval(foldHir(fn.body), initialEnv(fn));
@@ -912,7 +974,7 @@ export function emitBufferKernelJs(
     for (const slot of context.outputSlots) {
       const layout = computeTokenSlotLayout(
         slot.elements.map((element, index) => ({
-          elementId: String(index),
+          id: String(index),
           name: element.name,
           type: element.type,
         })),
@@ -1033,7 +1095,7 @@ export function emitBufferKernelJs(
     }
 
     const source = [
-      `(f64, u64, u8, placeBases, indices, outF64, outU64, outU8, __sink, inputCounts) => {`,
+      `(f64, u64, u8, placeBases, indices, outF64, outU64, outU8, __sink, inputCounts, placeCounts, placeOffsets) => {`,
       ...emitter.lines.map((line) => `  ${line}`),
       ...writes.map((line) => `  ${line}`),
       `}`,
@@ -1042,6 +1104,7 @@ export function emitBufferKernelJs(
       source,
       inputSlotCount: slotCount(context.inputSlots),
       outputByteCount: byteBase,
+      placeNames: emitter.placeNames,
     };
   } catch (error) {
     if (error instanceof BailError) {
@@ -1158,7 +1221,7 @@ export function emitBufferDynamicsJs(
   }
   const layout = computeTokenSlotLayout(
     elements.map((element, index) => ({
-      elementId: String(index),
+      id: String(index),
       name: element.name,
       type: element.type,
     })),

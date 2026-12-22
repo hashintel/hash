@@ -462,6 +462,8 @@ export const FolderOpenIcon = createIcon("folderOpen");
 export const GhostIcon = createIcon("ghost");
 export const HardDriveIcon = createIcon("hardDrive");
 export const HeartPulseIcon = createIcon("heartPulse");
+export const RodOfAsclepiusIcon = createIcon("rodOfAsclepius");
+export const StarOfLifeIcon = createIcon("starOfLife");
 export const ImagePlusIcon = createIcon("imagePlus");
 export const LocationPlusIcon = createIcon("locationPlus");
 export const RouterIcon = createIcon("router");
@@ -1304,6 +1306,8 @@ export const hashIconPack = {
   ghost: GhostIcon,
   hardDrive: HardDriveIcon,
   heartPulse: HeartPulseIcon,
+  rodOfAsclepius: RodOfAsclepiusIcon,
+  starOfLife: StarOfLifeIcon,
   imagePlus: ImagePlusIcon,
   locationPlus: LocationPlusIcon,
   router: RouterIcon,

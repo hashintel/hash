@@ -16,6 +16,10 @@ export const featureFlags = [
    */
   "notes",
   /**
+   * Whether the Favorites sidebar section and the "Add to favorites" menu item are shown
+   */
+  "favorites",
+  /**
    * Whether workers are enabled (if 'ai' is disabled, 'goals' and AI-related flow steps will not be present)
    */
   "workers",
@@ -31,6 +35,16 @@ export const featureFlags = [
    * Whether the AI-generated dashboards views are accessible
    */
   "dashboards",
+  /**
+   * Whether the user can connect Clay, under Settings > Integrations and with an API key of their own, for flow
+   * steps to look records up with
+   */
+  "clayIntegration",
+  /**
+   * Whether the user can connect Customer.io, under Settings > Integrations and with a private key of their own, for
+   * flow steps to read and update people with
+   */
+  "customerIoIntegration",
 ] as const;
 
 export type FeatureFlag = (typeof featureFlags)[number];

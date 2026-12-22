@@ -2,7 +2,7 @@ import { Result, pipe } from "effect";
 import { describe, expect, expectTypeOf, test } from "vitest";
 
 import { Program } from "@local/hashql";
-import { program, withPrelude } from "@local/hashql/draft";
+import { program, withPrelude } from "@local/hashql/Draft";
 
 import type { Type } from "@local/hashql";
 
@@ -39,7 +39,7 @@ describe("emitted_draft", () => {
       Program.Expression.Value.Inputs<Result.Result.Success<typeof built>>
     >().toEqualTypeOf<{ readonly flag: Type.PrimitiveBoolean }>();
     expect(compile(built)).toBe(
-      '["::kernel::special_form::newtype","Label",{"#struct":{"text":"::kernel::type::String"}},["::kernel::special_form::let","label",["Label",{"#struct":{"text":{"#literal":"on"}}}],["::kernel::special_form::if",["::kernel::special_form::input","flag","::kernel::type::Boolean"],"label",["Label",{"#struct":{"text":{"#literal":"off"}}}]]]]',
+      '["::kernel::special_form::newtype","`Label`",{"#struct":{"`text`":"::`kernel`::`type`::`String`"}},["::kernel::special_form::let","`label`",["`Label`",{"#struct":{"`text`":{"#literal":"on"}}}],["::kernel::special_form::if",["::kernel::special_form::input","`flag`","::`kernel`::`type`::`Boolean`"],"`label`",["`Label`",{"#struct":{"`text`":{"#literal":"off"}}}]]]]',
     );
   });
 
@@ -58,7 +58,7 @@ describe("emitted_draft", () => {
       $.prelude().add(first, second),
     );
     expect(compile(sum)).toBe(
-      '["::core::math::add",{"#literal":1},{"#literal":2}]',
+      '["::`core`::`math`::`add`",{"#literal":1},{"#literal":2}]',
     );
   });
 });

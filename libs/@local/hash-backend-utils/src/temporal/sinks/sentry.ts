@@ -31,7 +31,13 @@ const setTemporalScope = (scope: Sentry.Scope, workflowInfo: WorkflowInfo) => {
     attempt: workflowInfo.attempt,
     cronSchedule: workflowInfo.cronSchedule,
     cronScheduleToScheduleInterval: workflowInfo.cronScheduleToScheduleInterval,
-    ...workflowInfo.memo,
+    // A flow memo also contains reviewer answers and other user-provided data.
+    ...Object.fromEntries(
+      ["flowDefinitionEntityId", "webId", "userAccountId"].flatMap((key) => {
+        const value = workflowInfo.memo?.[key];
+        return typeof value === "string" ? [[key, value]] : [];
+      }),
+    ),
   });
 };
 

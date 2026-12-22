@@ -397,6 +397,7 @@ import { redoGeometry } from "./library-geometry/redo";
 import { roadGeometry } from "./library-geometry/road";
 import { robotBustGeometry } from "./library-geometry/robot-bust";
 import { rocketGeometry } from "./library-geometry/rocket";
+import { rodOfAsclepiusGeometry } from "./library-geometry/rod-of-asclepius";
 import { rotateClockwiseGeometry } from "./library-geometry/rotate-clockwise";
 import { rotateSquareClockwiseGeometry } from "./library-geometry/rotate-square-clockwise";
 import { rotateSquareCounterclockwiseGeometry } from "./library-geometry/rotate-square-counterclockwise";
@@ -468,6 +469,7 @@ import { stackHorizontalGeometry } from "./library-geometry/stack-horizontal";
 import { stackLinesHorizontalGeometry } from "./library-geometry/stack-lines-horizontal";
 import { stackLinesVerticalGeometry } from "./library-geometry/stack-lines-vertical";
 import { stackVerticalGeometry } from "./library-geometry/stack-vertical";
+import { starOfLifeGeometry } from "./library-geometry/star-of-life";
 import { starsGeometry } from "./library-geometry/stars";
 import { stretchBarsHorizontalGeometry } from "./library-geometry/stretch-bars-horizontal";
 import { stretchBarsVerticalGeometry } from "./library-geometry/stretch-bars-vertical";
@@ -576,6 +578,8 @@ export const libraryGeometry = {
   ghost: ghostGeometry,
   hardDrive: hardDriveGeometry,
   heartPulse: heartPulseGeometry,
+  rodOfAsclepius: rodOfAsclepiusGeometry,
+  starOfLife: starOfLifeGeometry,
   imagePlus: imagePlusGeometry,
   locationPlus: locationPlusGeometry,
   router: routerGeometry,

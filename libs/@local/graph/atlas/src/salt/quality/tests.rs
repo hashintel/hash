@@ -17,7 +17,7 @@ use camino::Utf8PathBuf;
 use hashql_core::id::{Id as _, IdSlice, IdVec};
 use rand::{RngExt as _, SeedableRng as _};
 use rand_xoshiro::Xoshiro256PlusPlus;
-use smallvec::{SmallVec, smallvec};
+use smallvec::SmallVec;
 use zerocopy::{LE, U64};
 
 use super::{
@@ -1549,7 +1549,7 @@ async fn probe_small_clump_grids() {
         ] {
             assert_eq!(present, rows >= 3);
         }
-        let types = vec![smallvec![OntologyRowId::new(9)]; readings.anchors.len()];
+        let types = vec![SmallVec::from([OntologyRowId::new(9)]); readings.anchors.len()];
         let report = assess(
             readings.with_anchor_types(&types),
             &QualityThresholds::default(),
@@ -1882,7 +1882,7 @@ fn runner_dataset() -> MemoryDataset {
 
             Node {
                 id: U64::<LE>::new(row as u64),
-                ontology: smallvec![OntologyRowId::from_usize(row & 1)],
+                ontology: SmallVec::from([OntologyRowId::from_usize(row & 1)]),
                 embedding: Cow::Owned(BoxedVecN::new(&VecN::new(components))),
                 confidence: None,
             }
@@ -1893,7 +1893,7 @@ fn runner_dataset() -> MemoryDataset {
         id: U64::<LE>::new(100),
         source: NodeRowId::new(0),
         target: NodeRowId::new(1),
-        ontology: smallvec![OntologyRowId::new(2)],
+        ontology: SmallVec::from([OntologyRowId::new(2)]),
         embedding: None,
         confidence: None,
         source_confidence: None,
@@ -1903,15 +1903,15 @@ fn runner_dataset() -> MemoryDataset {
     let ontology = vec![
         Ontology {
             id: U64::<LE>::new(0),
-            parents: smallvec![],
+            parents: SmallVec::new(),
         },
         Ontology {
             id: U64::<LE>::new(1),
-            parents: smallvec![],
+            parents: SmallVec::new(),
         },
         Ontology {
             id: U64::<LE>::new(2),
-            parents: smallvec![],
+            parents: SmallVec::new(),
         },
     ];
 

@@ -1,7 +1,7 @@
 //! # HashQL Eval
 //!
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![expect(clippy::indexing_slicing, unsafe_code)]
 #![feature(
     // Language Features
@@ -10,7 +10,9 @@
 
     // Library Features
     allocator_ext,
+    const_cmp,
     const_convert,
+    derive_const,
     const_trait_impl,
     get_mut_unchecked,
     impl_trait_in_assoc_type,

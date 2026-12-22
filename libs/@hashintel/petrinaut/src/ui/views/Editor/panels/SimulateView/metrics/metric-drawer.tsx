@@ -1,0 +1,297 @@
+/**
+ * @layerRoot ui.views.editor.simulate.metrics
+ * @role The drawer a metric is created and edited in, with the checks of its code
+ *
+ * Other blocks import this file for the drawer. The form that creates an
+ * experiment also takes `metric-lsp.ts`, `metric-picker-options.ts` and
+ * `use-metric-lsp-session.ts`, so a metric row there is checked the way the
+ * drawer checks it.
+ */
+import { useStore } from "@tanstack/react-form";
+import { use } from "react";
+
+import { Button, Drawer } from "@hashintel/ds-components";
+import {
+  analyzeExpression,
+  entityLabel,
+  generatePetrinautId,
+  isTypeScriptMetric,
+  metricExpressionOf,
+  metricSchema,
+  validateEntityNameAt,
+  type ExpressionTarget,
+  type Metric,
+} from "@hashintel/petrinaut-core";
+
+import { SDCPNContext } from "../../../../../../react/document/sdcpn-context";
+import { usePetrinautMutations } from "../../../../../../react/editing/use-petrinaut-mutations";
+import { LanguageClientContext } from "../../../../../../react/lsp/context";
+import { useExpressionAssistant } from "../../../../../expression-editor/use-expression-assistant";
+import { useNetExpressionModel } from "../../../../../expression-editor/use-net-expression-model";
+import { DrawerErrorDisplay } from "../shared/drawer-error-display";
+import { MetricFormBody } from "./metric-form";
+import { summarizeMetricLspErrors, validateMetricCompiles } from "./metric-lsp";
+import {
+  buildMetricFromFormState,
+  emptyMetricFormState,
+  type MetricFormInstance,
+  useMetricForm,
+} from "./use-metric-form";
+import { useMetricLspSession } from "./use-metric-lsp-session";
+
+const MetricDrawerFooter = ({
+  form,
+  metricSessionId,
+  submitLabel,
+  closeLabel,
+  unchangedTooltip,
+  expressionError,
+  isFrozen,
+  onDelete,
+  onClose,
+}: {
+  form: MetricFormInstance;
+  metricSessionId: string;
+  /** What does not check in the metric's expression, if anything. */
+  expressionError: string | undefined;
+  /** Whether the metric is one the form shows and does not edit. */
+  isFrozen: boolean;
+  submitLabel: string;
+  closeLabel: string;
+  /** What the submit button says while the form holds its default values. */
+  unchangedTooltip: string;
+  onDelete?: () => void;
+  onClose: () => void;
+}) => {
+  const canSubmit = useStore(form.store, (state) => state.canSubmit);
+  const isSubmitting = useStore(form.store, (state) => state.isSubmitting);
+  const isDefaultValue = useStore(form.store, (state) => state.isDefaultValue);
+  const formErrors = useStore(form.store, (state) => state.errors);
+
+  const { diagnosticsByUri } = use(LanguageClientContext);
+  const { count: lspErrorCount, firstMessage: firstLspMessage } =
+    summarizeMetricLspErrors(diagnosticsByUri, metricSessionId);
+  const hasLspErrors = lspErrorCount > 0;
+
+  const formError = formErrors.find((error) => typeof error === "string") as
+    | string
+    | undefined;
+  const hasErrors = !!formError || !!expressionError || hasLspErrors;
+  const totalErrorCount =
+    (formError ? 1 : 0) + (expressionError ? 1 : 0) + lspErrorCount;
+  const firstError =
+    formError ?? expressionError ?? firstLspMessage ?? undefined;
+  const canSave = canSubmit && !hasErrors && !isSubmitting && !isDefaultValue;
+
+  return (
+    <Drawer.Footer
+      secondaryActions={
+        <DrawerErrorDisplay count={totalErrorCount} firstMessage={firstError} />
+      }
+      actions={
+        <>
+          {onDelete && (
+            <Button variant="subtle" tone="error" size="md" onClick={onDelete}>
+              Delete
+            </Button>
+          )}
+          <Button variant="subtle" tone="neutral" size="md" onClick={onClose}>
+            {closeLabel}
+          </Button>
+          {isFrozen ? null : (
+            <Button
+              variant="solid"
+              tone="neutral"
+              size="md"
+              disabled={!canSave}
+              tooltip={
+                formError ??
+                (expressionError || hasLspErrors
+                  ? "Fix the errors in the metric's expression before saving."
+                  : isDefaultValue
+                    ? unchangedTooltip
+                    : undefined)
+              }
+              onClick={() => {
+                void form.handleSubmit();
+              }}
+            >
+              {submitLabel}
+            </Button>
+          )}
+        </>
+      }
+    />
+  );
+};
+
+/**
+ * What a metric stands as in the model of the form while it has no name
+ * typed: no name is written so.
+ */
+const draftMetric = "metric-draft";
+
+/**
+ * The drawer a metric is authored in. With a `metric` it edits that metric
+ * and can delete it; without one it creates a metric. A metric is written
+ * as an expression; one written in TypeScript is shown and can only be
+ * deleted. A caller that swaps the metric in place keys the drawer on the
+ * metric's id.
+ */
+export const MetricDrawer = ({
+  metric,
+  onClose,
+}: {
+  metric?: Metric;
+  onClose: () => void;
+}) => {
+  const { extensions, petriNetDefinition } = use(SDCPNContext);
+  const { requestHirArtifacts } = use(LanguageClientContext);
+  const { addMetric, updateMetric, removeMetric } = usePetrinautMutations();
+  const assistant = useExpressionAssistant(
+    metric ? `Metric "${metric.name}"` : "A new metric",
+  );
+  // A metric written in TypeScript is shown, and none of it is edited.
+  const frozenCode =
+    metric && isTypeScriptMetric(metric) ? (metric.code ?? "") : null;
+  const isFrozen = frozenCode !== null;
+
+  // The metric being edited may keep its own name.
+  const nameError = (name: string): string | undefined => {
+    const result = validateEntityNameAt(
+      petriNetDefinition,
+      { kind: "metric" },
+      name,
+      metric?.id,
+    );
+    return result.valid ? undefined : result.error;
+  };
+
+  const form = useMetricForm(
+    metric
+      ? {
+          name: metric.name,
+          title: metric.title ?? "",
+          description: metric.description ?? "",
+          expression: metricExpressionOf(metric) ?? "",
+        }
+      : emptyMetricFormState,
+    (value, reset) => {
+      const written = buildMetricFromFormState(
+        value,
+        metric?.id ?? generatePetrinautId(),
+      );
+      if (!metricSchema.safeParse(written).success) {
+        return;
+      }
+      if (metric) {
+        const { name, title, description, expression } = written;
+        // A new name goes with the rest: what reads the metric follows it in
+        // the same change.
+        updateMetric({
+          metricId: metric.id,
+          update: { name, title, description, expression },
+        });
+        onClose();
+      } else {
+        addMetric(written);
+        onClose();
+        reset();
+      }
+    },
+    {
+      nameError,
+      validateOnSubmit: async (value) =>
+        await validateMetricCompiles({
+          requestHirArtifacts,
+          sdcpn: petriNetDefinition,
+          extensions,
+          metric: buildMetricFromFormState(
+            value,
+            metric?.id ?? "metric-submit-validation",
+          ),
+        }),
+    },
+  );
+
+  const text = useStore(form.store, (state) => state.values.expression);
+  const draftName = useStore(form.store, (state) => state.values.name).trim();
+
+  // The metric as it is being written stands among the others under the
+  // name typed, so its expression is checked against the names it will have
+  // beside it. A name not typed yet is one no metric can have.
+  const writtenName = draftName === "" ? draftMetric : draftName;
+  const model = useNetExpressionModel([
+    ...(petriNetDefinition.metrics ?? []).filter(
+      (other) => other.id !== metric?.id && other.name !== writtenName,
+    ),
+    { name: writtenName, expression: text },
+  ]);
+  const target: ExpressionTarget = { kind: "metric", self: writtenName };
+  const analysis = isFrozen ? null : analyzeExpression(text, model, target);
+  const expressionError = analysis?.diagnostics[0]?.message;
+
+  // The session lives here, not in the form body, so the footer counts the
+  // diagnostics of the same session the editor shows. It checks the code a
+  // metric written in TypeScript holds, or the body the text lowers to. A
+  // text with no body is reported by the expression field alone.
+  const metricSessionId = useMetricLspSession(
+    frozenCode ??
+      (analysis?.lowered?.kind === "metric"
+        ? analysis.lowered.body
+        : "return 0;"),
+  );
+
+  return (
+    <Drawer showBackdrop={false} onClose={onClose} swapKey="metric">
+      {metric ? (
+        <Drawer.Header title={entityLabel(metric)} />
+      ) : (
+        <Drawer.Header
+          title="Create a metric"
+          description="A number computed from the simulation state, plotted on the timeline."
+        />
+      )}
+      <Drawer.Body>
+        <MetricFormBody
+          form={form}
+          metricSessionId={metricSessionId}
+          nameError={nameError}
+          source={
+            frozenCode === null
+              ? {
+                  kind: "expression",
+                  text,
+                  model,
+                  target,
+                  assistant,
+                  onTextChange: (next) =>
+                    form.setFieldValue("expression", next),
+                }
+              : { kind: "typescript", code: frozenCode }
+          }
+        />
+      </Drawer.Body>
+      <MetricDrawerFooter
+        form={form}
+        metricSessionId={metricSessionId}
+        expressionError={expressionError}
+        isFrozen={isFrozen}
+        submitLabel={metric ? "Save" : "Create"}
+        closeLabel={metric ? "Close" : "Cancel"}
+        unchangedTooltip={
+          metric ? "No changes to save." : "Make changes to enable creation."
+        }
+        onDelete={
+          metric
+            ? () => {
+                removeMetric({ metricId: metric.id });
+                onClose();
+              }
+            : undefined
+        }
+        onClose={onClose}
+      />
+    </Drawer>
+  );
+};

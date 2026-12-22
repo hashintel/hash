@@ -7,6 +7,7 @@ import * as v from "valibot";
 
 import { flueConversationId } from "../../../src/shared/conversation/identity.ts";
 import {
+  dockedQuestionsOf,
   personaConversationClient,
   type PersonaBrowserSession,
 } from "../browser-turn.ts";
@@ -18,7 +19,8 @@ import type { Page } from "@playwright/test";
 const text = v.pipe(v.string(), v.minLength(1));
 const runSchema = v.pipe(
   v.looseObject({
-    caseDirectory: text,
+    caseDirectory: v.optional(text),
+    caseSha256: v.optional(text),
     databasePath: text,
     browserProfile: text,
     /** Runs from before HASH runs name no host; they ran on the website. */
@@ -133,5 +135,12 @@ export const reconcilePersonaResume = async (
       ),
     )
     .join("\n\n");
-  return { session, snapshot, settlement: settlement.outcome, reply };
+  return {
+    session,
+    snapshot,
+    settlement: settlement.outcome,
+    reply,
+    // The questions the interrupted run's last reply docked, if it completed.
+    questions: dockedQuestionsOf(snapshot),
+  };
 };

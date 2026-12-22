@@ -1,0 +1,10 @@
+---
+source: libs/@local/hashql/syntax-jexpr/src/error/tests.rs
+expression: "\"foo\\u0024bar\""
+---
+error[jexpr::basin::expected-eof]: Unexpected trailing content
+  ╭▸ 
+1 │ "foo\u0024bar"
+  │     ━━━━━━━━━ unexpected trailing content after expression
+  │
+  ╰ help: remove the trailing tokens

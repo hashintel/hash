@@ -1,11 +1,10 @@
-import { Tabs } from "@ark-ui/react/tabs";
-
+import { Tabs } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import { ScrollFade } from "../../../../../components/scroll-fade";
-import { useScrollOverflow } from "../../../../../hooks/use-scroll-overflow";
+import { ScrollFade } from "../../../../../shared/scroll-fade";
+import { useScrollOverflow } from "../../../../../shared/use-scroll-overflow";
 
-import type { PetrinautSettingsSection } from "../../../../../../react/navigation";
+import type { PetrinautSettingsSection } from "../../../../../../react/navigation/navigation";
 import type { ReactNode, RefObject } from "react";
 
 const scrollAreaStyle = css({
@@ -21,11 +20,12 @@ const contentStyle = css({
   overflowY: "auto",
   overscrollBehavior: "contain",
   scrollbarGutter: "stable",
-  paddingX: "5",
-  paddingBottom: "5",
   outline: "none",
-  "&[hidden]": { display: "none" },
-  "@media (max-width: 600px)": { paddingX: "3", paddingBottom: "3" },
+  "&&": {
+    paddingX: "5",
+    paddingBottom: "5",
+    "@media (max-width: 600px)": { paddingX: "3", paddingBottom: "3" },
+  },
 });
 
 const SettingsScrollBody = ({
@@ -42,15 +42,17 @@ const SettingsScrollBody = ({
 
   return (
     <div className={scrollAreaStyle}>
-      <Tabs.Content
-        ref={scrollRef}
-        value={section}
-        hidden={false}
+      <Tabs.TabContent
         className={contentStyle}
-        onScroll={onScroll}
-      >
-        <div>{children}</div>
-      </Tabs.Content>
+        items={[
+          {
+            id: section,
+            ref: scrollRef,
+            onScroll,
+            children: <div>{children}</div>,
+          },
+        ]}
+      />
       <ScrollFade
         edge="top"
         visible={canScrollUp}
@@ -69,6 +71,25 @@ const SettingsScrollBody = ({
   );
 };
 
+const panelStyle = css({
+  flex: "[1]",
+  display: "flex",
+  flexDirection: "column",
+  minWidth: "0",
+  minHeight: "0",
+  cursor: "auto",
+});
+
+const headerStyle = css({
+  flexShrink: "0",
+  paddingX: "5",
+  paddingTop: "5",
+  cursor: "grab",
+  touchAction: "none",
+  _active: { cursor: "grabbing" },
+  "@media (max-width: 600px)": { paddingX: "3", paddingTop: "3" },
+});
+
 export const SettingsPanel = ({
   section,
   headingRef,
@@ -82,28 +103,8 @@ export const SettingsPanel = ({
   animated: boolean;
   children: ReactNode;
 }) => (
-  <div
-    className={css({
-      gridArea: "[1 / 2]",
-      display: "flex",
-      flexDirection: "column",
-      minWidth: "0",
-      minHeight: "0",
-      cursor: "auto",
-    })}
-  >
-    <header
-      ref={headingRef}
-      className={css({
-        flexShrink: "0",
-        paddingX: "5",
-        paddingTop: "5",
-        cursor: "grab",
-        touchAction: "none",
-        _active: { cursor: "grabbing" },
-        "@media (max-width: 600px)": { paddingX: "3", paddingTop: "3" },
-      })}
-    >
+  <div className={panelStyle}>
+    <header ref={headingRef} className={headerStyle}>
       {heading}
     </header>
     <SettingsScrollBody key={section} section={section} animated={animated}>

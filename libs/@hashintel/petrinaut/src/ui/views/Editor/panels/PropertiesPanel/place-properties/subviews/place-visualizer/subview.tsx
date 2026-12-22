@@ -1,42 +1,30 @@
-import { use, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { Button, Icon, Menu, Toggle, Tooltip } from "@hashintel/ds-components";
+import { Toggle, Tooltip } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import {
   DEFAULT_VISUALIZER_CODE,
   generateDefaultVisualizerCode,
+  getDocumentUri,
 } from "@hashintel/petrinaut-core";
 
-import { useStableCallback } from "../../../../../../../../react/hooks/use-stable-callback";
-import { EditorContext } from "../../../../../../../../react/state/editor-context";
-import { SDCPNContext } from "../../../../../../../../react/state/sdcpn-context";
-import { UI_MESSAGES } from "../../../../../../../constants/ui-messages";
+import { useSDCPNState } from "../../../../../../../../react/document/sdcpn-context";
+import { usePetrinautMutations } from "../../../../../../../../react/editing/use-petrinaut-mutations";
+import { useStableCallback } from "../../../../../../../../react/shared/use-stable-callback";
+import { useEditorActions } from "../../../../../../../../react/state/editor-context";
 import { CodeEditor } from "../../../../../../../monaco/code-editor";
-import { useCodeNavigation } from "../../../../../../../monaco/code-navigation";
-import { getDocumentUri } from "../../../../../../../monaco/editor-paths";
+import { UI_MESSAGES } from "../../../../../shared/ui-messages";
+import { useCodeAssistant } from "../../../code-assistant";
+import { CodeTemplateMenu } from "../../../code-template-menu";
+import { codeSectionStyle } from "../../../styles";
 import { usePlacePropertiesContext } from "../../context";
 
-import type { SubView } from "../../../../../../../components/sub-view/types";
-import type { editor } from "monaco-editor";
-
-const contentStyle = css({
-  display: "flex",
-  flexDirection: "column",
-  flex: "[1]",
-  minHeight: "[0]",
-});
+import type { Color, Place } from "@hashintel/petrinaut-core";
 
 const messageStyle = css({
   padding: "[12px]",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.muted",
-  lineHeight: "[1.5]",
-});
-
-const aiMenuItemStyle = css({
-  display: "flex",
-  alignItems: "center",
-  gap: "[6px]",
 });
 
 const headerActionsStyle = css({
@@ -45,16 +33,26 @@ const headerActionsStyle = css({
   gap: "1",
 });
 
-const PlaceVisualizerContent: React.FC = () => {
-  const { place, updatePlace } = usePlacePropertiesContext();
-  const { readonly } = use(SDCPNContext);
-  const { setVisualizerEditorFocus } = use(EditorContext);
-  const { focusRequest, acknowledgeFocus } = useCodeNavigation();
-  const [editorInstance, setEditorInstance] =
-    useState<editor.IStandaloneCodeEditor | null>(null);
-  const path = getDocumentUri("place-visualizer", place.id);
+/** The code the visualizer of `place` starts from: over its type where it has one among `types`. */
+const defaultVisualizerCode = (
+  place: Pick<Place, "colorId">,
+  types: readonly Color[],
+): string => {
+  const type = types.find(({ id }) => id === place.colorId);
+  return type ? generateDefaultVisualizerCode(type) : DEFAULT_VISUALIZER_CODE;
+};
+
+export const PlaceVisualizerContent: React.FC = () => {
+  const { place, types } = usePlacePropertiesContext();
+  const assistant = useCodeAssistant({
+    kind: "visualizer",
+    label: `Visualizer of the place "${place.name}"`,
+    template: () => defaultVisualizerCode(place, types),
+  });
+  const { updatePlace } = usePetrinautMutations();
+  const readonly = useSDCPNState((document) => document.readonly);
+  const { setVisualizerEditorFocus } = useEditorActions();
   const setFocus = useStableCallback(setVisualizerEditorFocus);
-  const acknowledge = useStableCallback(acknowledgeFocus);
   const onFocus = useStableCallback(() => setFocus(place.id, true));
   const onBlur = useStableCallback(() => setFocus(place.id, false));
 
@@ -63,14 +61,6 @@ const PlaceVisualizerContent: React.FC = () => {
     () => () => setFocus(place.id, false),
     [place.id, hasVisualizer, setFocus],
   );
-  useEffect(() => {
-    if (!editorInstance || focusRequest?.path !== path) return;
-    const frame = requestAnimationFrame(() => {
-      editorInstance.focus();
-      acknowledge(path);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [editorInstance, focusRequest, path, acknowledge]);
 
   if (!hasVisualizer) {
     return (
@@ -82,14 +72,14 @@ const PlaceVisualizerContent: React.FC = () => {
   }
 
   return (
-    <div className={contentStyle}>
+    <div className={codeSectionStyle}>
       <CodeEditor
-        path={path}
+        path={getDocumentUri("place-visualizer", place.id)}
         language="typescript"
+        assistant={assistant}
         height="100%"
         value={place.visualizerCode}
         options={{ readOnly: readonly }}
-        onMount={setEditorInstance}
         onEditorFocus={onFocus}
         onEditorBlur={onBlur}
         onChange={(value) =>
@@ -103,18 +93,13 @@ const PlaceVisualizerContent: React.FC = () => {
   );
 };
 
-const VisualizerHeaderAction: React.FC = () => {
-  const { place, types, updatePlace } = usePlacePropertiesContext();
-  const { readonly: isReadOnly } = use(SDCPNContext);
+export const VisualizerHeaderAction: React.FC = () => {
+  const { place, types } = usePlacePropertiesContext();
+  const { updatePlace } = usePetrinautMutations();
+  const isReadOnly = useSDCPNState((document) => document.readonly);
 
-  const [savedVisualizerCodeState, setSavedVisualizerCodeState] = useState<{
-    placeId: string;
-    code: string;
-  } | null>(null);
-  const savedVisualizerCode =
-    savedVisualizerCodeState?.placeId === place.id
-      ? savedVisualizerCodeState.code
-      : undefined;
+  // The panel's sections are mounted per place, so this is this place's code.
+  const [savedVisualizerCode, setSavedVisualizerCode] = useState<string>();
 
   const hasVisualizer = place.visualizerCode !== undefined;
 
@@ -126,7 +111,7 @@ const VisualizerHeaderAction: React.FC = () => {
       >
         <Toggle
           aria-label="Visualizer"
-          size="sm"
+          size="md"
           tone="success"
           value={hasVisualizer}
           disabled={isReadOnly}
@@ -141,10 +126,7 @@ const VisualizerHeaderAction: React.FC = () => {
               });
             } else {
               if (place.visualizerCode) {
-                setSavedVisualizerCodeState({
-                  placeId: place.id,
-                  code: place.visualizerCode,
-                });
+                setSavedVisualizerCode(place.visualizerCode);
               }
               updatePlace({
                 placeId: place.id,
@@ -155,74 +137,17 @@ const VisualizerHeaderAction: React.FC = () => {
         />
       </Tooltip>
       {hasVisualizer && (
-        <Menu
-          trigger={
-            <Button
-              disabled={isReadOnly}
-              aria-label="More options"
-              tooltip="More options"
-              variant="ghost"
-              size="xs"
-              iconName="ellipsisVertical"
-            />
+        <CodeTemplateMenu
+          path={getDocumentUri("place-visualizer", place.id)}
+          disabled={isReadOnly}
+          onLoadDefault={() =>
+            updatePlace({
+              placeId: place.id,
+              update: { visualizerCode: defaultVisualizerCode(place, types) },
+            })
           }
-          items={[
-            {
-              id: "load-default",
-              text: "Load default template",
-              onClick: () => {
-                const currentPlaceType = place.colorId
-                  ? types.find((type) => type.id === place.colorId)
-                  : null;
-
-                updatePlace({
-                  placeId: place.id,
-                  update: {
-                    visualizerCode: currentPlaceType
-                      ? generateDefaultVisualizerCode(currentPlaceType)
-                      : DEFAULT_VISUALIZER_CODE,
-                  },
-                });
-              },
-            },
-            {
-              id: "generate-ai",
-              text: (
-                <Tooltip
-                  content={UI_MESSAGES.AI_FEATURE_COMING_SOON}
-                  position="bottom"
-                >
-                  <div className={aiMenuItemStyle}>
-                    <Icon name="sparkles" size="sm" />
-                    Generate with AI
-                  </div>
-                </Tooltip>
-              ),
-              disabled: true,
-              onClick: () => {
-                // TODO: Implement AI generation
-              },
-            },
-          ]}
         />
       )}
     </div>
   );
-};
-
-export const placeVisualizerSubView: SubView = {
-  id: "place-visualizer",
-  canMaximize: true,
-  title: "Visualizer",
-  tooltip:
-    "Custom visualization of tokens in this place, defined by visualizer code.",
-  component: PlaceVisualizerContent,
-  renderHeaderAction: () => <VisualizerHeaderAction />,
-  alwaysShowHeaderAction: true,
-  defaultCollapsed: true,
-  resizable: {
-    minHeight: 200,
-    maxHeight: 1200,
-    defaultHeight: 300,
-  },
 };

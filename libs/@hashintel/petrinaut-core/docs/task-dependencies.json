@@ -53,7 +53,8 @@
     },
     "test:unit": {
       "dependsOn": [
-        "@local/petrinaut-optimizer-core#build"
+        "@local/petrinaut-optimizer-core#build",
+        "@local/petrinaut-optimizer-core#build:pyodide"
       ],
       "env": [
         "TEST_COVERAGE"

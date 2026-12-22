@@ -2,6 +2,7 @@ import { use } from "react";
 
 import { css, cva, cx } from "@hashintel/ds-helpers/css";
 import {
+  entityLabel,
   isInterface,
   sameComponent,
   type ComponentReference,
@@ -9,15 +10,16 @@ import {
   type Component,
 } from "@hashintel/petrinaut-core";
 
-import { ActiveNetContext } from "../../../../../../react/state/active-net-context";
-import { CompositionContext } from "../../../../../../react/state/composition-context";
-import { EditorContext } from "../../../../../../react/state/editor-context";
-import { useIsReadOnly } from "../../../../../../react/state/use-is-read-only";
-import { ComponentGlyph } from "../../../../../components/component-glyph";
-import { problemTextStyle } from "../../../../../constants/problem-severity";
+import { ActiveNetContext } from "../../../../../../react/document/active-net-context";
+import { CompositionContext } from "../../../../../../react/document/composition-context";
+import { useIsReadOnly } from "../../../../../../react/editing/use-is-read-only";
+import {
+  useEditorActions,
+  useEditorState,
+} from "../../../../../../react/state/editor-context";
+import { ComponentGlyph } from "../../../../../shared/component-glyph";
+import { problemTextStyle } from "../../../../../shared/problem-severity";
 import { writeDraggedComponent } from "../../../../shared/canvas-node-drag";
-
-import type { SubView } from "../../../../../components/sub-view/types";
 
 const panelStyle = css({
   display: "flex",
@@ -26,7 +28,7 @@ const panelStyle = css({
 });
 
 const libraryNameStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s85",
   overflow: "hidden",
@@ -84,7 +86,7 @@ const textStyle = css({
 });
 
 const nameStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -92,7 +94,7 @@ const nameStyle = css({
 });
 
 const descriptionStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s85",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -100,7 +102,7 @@ const descriptionStyle = css({
 });
 
 const noteStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s85",
 });
 
@@ -114,12 +116,13 @@ const ComponentRow: React.FC<{
   component: Component;
   canPlace: boolean;
 }> = ({ reference, component, canPlace }) => {
-  const { editionMode, componentToAdd, setAddComponentMode, setEditionMode } =
-    use(EditorContext);
-  const armed =
-    editionMode === "add-component" &&
-    componentToAdd !== null &&
-    sameComponent(componentToAdd, reference);
+  const { setAddComponentMode, setEditionMode } = useEditorActions();
+  const armed = useEditorState(
+    (editor) =>
+      editor.editionMode === "add-component" &&
+      editor.componentToAdd !== null &&
+      sameComponent(editor.componentToAdd, reference),
+  );
 
   return (
     <button
@@ -145,7 +148,7 @@ const ComponentRow: React.FC<{
         />
       </span>
       <span className={textStyle}>
-        <span className={nameStyle}>{component.name}</span>
+        <span className={nameStyle}>{entityLabel(component)}</span>
         {component.description ? (
           <span className={descriptionStyle}>{component.description}</span>
         ) : null}
@@ -199,7 +202,7 @@ const LibraryGroup: React.FC<{
  * The components of the libraries on offer, each under its library's name.
  * Instances go into the root net, as the toolbar's component tool has it.
  */
-const ComponentsPanel: React.FC = () => {
+export const ComponentsPanel: React.FC = () => {
   const { imports, offered } = use(CompositionContext);
   const { activeComponentId } = use(ActiveNetContext);
   const isReadOnly = useIsReadOnly();
@@ -217,12 +220,4 @@ const ComponentsPanel: React.FC = () => {
       ))}
     </div>
   );
-};
-
-export const componentsSubView: SubView = {
-  id: "components",
-  title: "Components",
-  tooltip:
-    "The components of the libraries this editor offers. Click one, then the canvas, to place an instance of it, or drag it onto the canvas.",
-  component: ComponentsPanel,
 };

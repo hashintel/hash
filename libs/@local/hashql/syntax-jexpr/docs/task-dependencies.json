@@ -1,11 +1,22 @@
 {
   "package": "hashql-syntax-jexpr",
   "dependencies": [
+    "hash-doc-mermaid",
     "hashql-ast",
     "hashql-core",
-    "hashql-diagnostics"
+    "hashql-diagnostics",
+    "hashql-syntax-basin",
+    "hashql-syntax-core"
   ],
   "tasks": {
+    "build:codspeed": {
+      "dependsOn": [],
+      "cache": false,
+      "affectedBy": [
+        "darwin-kperf-codegen",
+        "error-stack-macros"
+      ]
+    },
     "build:parse:debug": {
       "dependsOn": [],
       "affectedBy": [
@@ -32,6 +43,14 @@
       "env": [
         "GITHUB_EVENT_NAME"
       ],
+      "affectedBy": [
+        "darwin-kperf-codegen",
+        "error-stack-macros"
+      ]
+    },
+    "test:codspeed": {
+      "dependsOn": [],
+      "cache": false,
       "affectedBy": [
         "darwin-kperf-codegen",
         "error-stack-macros"

@@ -1,18 +1,16 @@
-import {
-  Suspense,
-  use,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { use, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Tooltip } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
-import { CODE_FONT_FAMILY } from "../constants/ui";
+import { CODE_FONT_FAMILY } from "../shared/ui-constants";
+import { AssistantPrompt } from "./code-editor/assistant-prompt";
+import { FocusOnRequest } from "./code-editor/focus-on-request";
 import { MonacoContext } from "./context";
+import { releaseReplacedModels } from "./release-replaced-models";
 
+import type { CodeAssistant } from "./code-assistant";
+import type { MonacoContextValue } from "./context";
 import type { EditorProps, Monaco } from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
 
@@ -27,6 +25,10 @@ const SINGLE_LINE_TOTAL_HEIGHT = SINGLE_LINE_HEIGHT + SINGLE_LINE_PADDING_Y * 2;
 const multiLineContainerStyle = cva({
   base: {
     position: "relative",
+    // A column, so that the request line of the assistant takes its height
+    // from the code and not from below the box.
+    display: "flex",
+    flexDirection: "column",
     borderWidth: "[1px]",
     borderStyle: "solid",
     borderColor: "neutral.bd.subtle",
@@ -39,9 +41,11 @@ const multiLineContainerStyle = cva({
       marginInline: "[calc(-1 * var(--subview-content-inline-padding, 0px))]",
       boxShadow: "[none]",
     },
+    // The inline margin changes at once: a transition on it would resize the
+    // editor on every frame of a section's animation.
     "[data-subview-animate] &": {
       transition:
-        "[border-color 240ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 240ms cubic-bezier(0.22, 1, 0.36, 1), margin-inline 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1)]",
+        "[border-color 240ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1)]",
       "@media (prefers-reduced-motion: reduce)": { transition: "[none]" },
     },
     _focusWithin: {
@@ -120,8 +124,7 @@ const singleLineContainerStyle = cva({
   },
 });
 
-// The wait for Monaco, shown twice: as the Suspense fallback while the
-// module loads and as Monaco's own `loading` while the editor mounts.
+// Shown while the module loads and while the native editor mounts.
 // Dimmed, so it reads as a wait and not as content; it fills its box
 // because Monaco centres whatever it is given.
 const loadingStyle = css({
@@ -133,7 +136,7 @@ const loadingStyle = css({
   width: "full",
   color: "fg.muted",
   bg: "bg.subtle",
-  fontSize: "base",
+  textStyle: "base",
   opacity: "[0.3]",
 });
 
@@ -147,9 +150,14 @@ const singleLineLoadingStyle = css({
   width: "full",
   paddingLeft: "[12px]",
   color: "neutral.s80",
-  fontSize: "sm",
+  textStyle: "sm",
   opacity: "[0.3]",
 });
+
+// The element Monaco mounts in, as the part of the column that is left.
+const multiLineWrapperProps = {
+  className: css({ flex: "1", minHeight: "[0]" }),
+};
 
 const placeholderStyle = css({
   position: "absolute",
@@ -165,7 +173,10 @@ const placeholderStyle = css({
 
 // -- Props --------------------------------------------------------------------
 
-export type CodeEditorProps = Omit<EditorProps, "theme"> & {
+export type CodeEditorProps = Omit<
+  EditorProps,
+  "theme" | "keepCurrentModel"
+> & {
   tooltip?: string;
   /** Render as a single-line expression input */
   singleLine?: boolean;
@@ -190,14 +201,23 @@ export type CodeEditorProps = Omit<EditorProps, "theme"> & {
    * Where the caret lands on mount: "end" puts it after the content (typing
    * continues), "all" selects the whole content (typing replaces). Omitted,
    * the caret is only positioned when the reused per-path model needed a
-   * value sync (the pre-existing behaviour).
+   * value sync.
    */
   mountSelection?: "all" | "end";
+  /**
+   * Who writes this code from a request in words, and what the code is.
+   * With it, a multi-line editor with a `path` shows a request line above
+   * the code when code navigation opens that path with `prompt`.
+   */
+  assistant?: CodeAssistant;
 };
 
 // -- Inner component ----------------------------------------------------------
 
-const CodeEditorInner: React.FC<CodeEditorProps> = ({
+const CodeEditorInner: React.FC<
+  CodeEditorProps & { environment: MonacoContextValue }
+> = ({
+  environment,
   options,
   onEditorFocus,
   onEditorBlur,
@@ -209,9 +229,11 @@ const CodeEditorInner: React.FC<CodeEditorProps> = ({
   value,
   onChange,
   mountSelection,
+  path,
+  assistant,
   ...props
 }) => {
-  const { Editor } = use(use(MonacoContext));
+  const { Editor } = environment;
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   // While the editor has focus its model is the source of truth: the wrapper
   // must not echo the (possibly one-keystroke-stale) controlled value back
@@ -219,9 +241,11 @@ const CodeEditorInner: React.FC<CodeEditorProps> = ({
   // Withholding `value` makes @monaco-editor/react skip its sync; the prop
   // resumes syncing external changes once focus leaves.
   const [editorFocused, setEditorFocused] = useState(false);
-  // Until Monaco mounts, its `loading` label sits where the placeholder
-  // would, so the placeholder waits for the mount rather than overlapping it.
-  const [editorMounted, setEditorMounted] = useState(false);
+  // The editor Monaco last mounted: a new one each time an `Activity` shows
+  // this again. Until the first, Monaco's `loading` label sits where the
+  // placeholder would, so the placeholder waits for it.
+  const [mountedEditor, setMountedEditor] =
+    useState<editor.IStandaloneCodeEditor | null>(null);
 
   useEffect(() => {
     if (!onEscape) {
@@ -261,8 +285,9 @@ const CodeEditorInner: React.FC<CodeEditorProps> = ({
     monacoInstance: Monaco,
   ) => {
     editorRef.current = editorInstance;
+    releaseReplacedModels(editorInstance);
     setEditorFocused(false);
-    setEditorMounted(true);
+    setMountedEditor(editorInstance);
 
     // With a `path`, @monaco-editor/react reuses the existing model and
     // ignores `value` — a reopened editor would show the model's stale text
@@ -393,12 +418,28 @@ const CodeEditorInner: React.FC<CodeEditorProps> = ({
 
   return (
     <>
-      {placeholder && !value && editorMounted && (
+      {placeholder && !value && mountedEditor && (
         <div className={placeholderStyle}>{placeholder}</div>
       )}
+      {path !== undefined && (
+        <FocusOnRequest path={path} editorInstance={mountedEditor} />
+      )}
+      {assistant &&
+        path !== undefined &&
+        !singleLine &&
+        options?.readOnly !== true && (
+          <AssistantPrompt
+            path={path}
+            editorInstance={mountedEditor}
+            assistant={assistant}
+          />
+        )}
       <Editor
         theme="petrinaut-light"
+        saveViewState={false}
+        path={path}
         height={singleLine ? SINGLE_LINE_TOTAL_HEIGHT : "100%"}
+        wrapperProps={singleLine ? undefined : multiLineWrapperProps}
         options={editorOptions}
         onMount={(editorInstance, monacoInstance) =>
           handleMountRef.current(editorInstance, monacoInstance)
@@ -422,6 +463,30 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   frameless = false,
   ...props
 }) => {
+  const promise = use(MonacoContext);
+  const [loaded, setLoaded] = useState<{
+    promise: Promise<MonacoContextValue>;
+    environment?: MonacoContextValue;
+    error?: unknown;
+  } | null>(null);
+  useEffect(() => {
+    let active = true;
+    void promise.then(
+      (environment) => {
+        if (active) setLoaded({ promise, environment });
+      },
+      (error: unknown) => {
+        if (active) setLoaded({ promise, error });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [promise]);
+  const environment =
+    loaded?.promise === promise ? loaded.environment : undefined;
+  if (loaded?.promise === promise && "error" in loaded) throw loaded.error;
+
   const isReadOnly = options?.readOnly === true;
 
   const containerClass = singleLine
@@ -436,15 +501,18 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
 
   const editorElement = (
     <div className={containerClass} style={singleLine ? undefined : { height }}>
-      <Suspense fallback={fallback}>
+      {environment ? (
         <CodeEditorInner
+          environment={environment}
           options={options}
           height={height}
           singleLine={singleLine}
           loading={fallback}
           {...props}
         />
-      </Suspense>
+      ) : (
+        fallback
+      )}
     </div>
   );
 

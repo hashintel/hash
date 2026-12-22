@@ -1,11 +1,14 @@
-use alloc::{alloc::Global, vec};
+use alloc::{
+    alloc::{AllocatorNightly, Global},
+    vec,
+};
 use core::{
     alloc::{AllocError, Allocator},
     borrow::{Borrow, BorrowMut},
     cmp::Ordering,
     fmt::{self, Debug},
     hash::{Hash, Hasher},
-    marker::PhantomData,
+    marker::{Destruct, PhantomData},
     ops::{Deref, DerefMut, RangeBounds},
     slice,
 };
@@ -17,8 +20,8 @@ use rayon::iter::{
     ParallelIterator as _,
 };
 
-use super::{Id, slice::IdSlice};
-use crate::heap::{FromIteratorIn, TryCloneIn};
+use super::{Id, check_indices, slice::IdSlice};
+use crate::heap::{CloneIn, FromIteratorIn};
 
 /// A growable vector that uses typed IDs for indexing instead of raw `usize` values.
 ///
@@ -48,7 +51,7 @@ pub struct IdVec<I, T, A: Allocator = Global> {
 impl<I, T, A: Allocator> IdVec<I, T, A> {
     /// Returns a reference to the underlying allocator.
     #[inline]
-    pub fn allocator(&self) -> &A {
+    pub const fn allocator(&self) -> &A {
         self.raw.allocator()
     }
 }
@@ -72,7 +75,7 @@ where
     /// See [`Vec::with_capacity`] for details.
     #[inline]
     #[must_use]
-    pub fn with_capacity(capacity: usize) -> Self {
+    pub const fn with_capacity(capacity: usize) -> Self {
         Self::from_raw(Vec::with_capacity(capacity))
     }
 
@@ -192,7 +195,10 @@ where
     ///
     /// See [`Vec::with_capacity_in`] for details.
     #[inline]
-    pub fn with_capacity_in(capacity: usize, alloc: A) -> Self {
+    pub const fn with_capacity_in(capacity: usize, alloc: A) -> Self
+    where
+        A: [const] Allocator + [const] Destruct,
+    {
         Self::from_raw(Vec::with_capacity_in(capacity, alloc))
     }
 
@@ -221,7 +227,7 @@ where
     where
         T: Clone,
     {
-        Self::from_raw(alloc::vec::from_elem_in(elem, size, alloc))
+        Self::from_raw(Vec::repeat_in(elem, size, alloc))
     }
 
     /// Creates an `IdVec` with the same length as `domain`, with each element initialized to
@@ -286,7 +292,7 @@ where
     where
         T: Clone,
     {
-        Self::from_raw(alloc::vec::from_elem_in(elem, domain.len(), alloc))
+        Self::from_raw(Vec::repeat_in(elem, domain.len(), alloc))
     }
 
     /// Creates an `IdVec` with the same length as `domain`, deriving each element from the
@@ -337,14 +343,18 @@ where
     /// ```
     ///
     /// [`from_fn`]: IdVec::from_fn
+    #[expect(
+        unsafe_code,
+        reason = "the indices are checked once, before the first conversion"
+    )]
     pub fn from_fn_in(size: usize, mut func: impl FnMut(I) -> T, alloc: A) -> Self {
-        // Elide bound checks from subsequent calls to `I::from_usize`
-        let _: I = I::from_usize(size.saturating_sub(1));
+        check_indices::<I>(size);
 
         let mut vec = Vec::with_capacity_in(size, alloc);
 
         for index in 0..size {
-            vec.push(func(I::from_usize(index)));
+            // SAFETY: `check_indices` returned for `size`, and `index` is below it.
+            vec.push(func(unsafe { I::from_usize_unchecked(index) }));
         }
 
         Self::from_raw(vec)
@@ -525,16 +535,20 @@ where
     /// let last = vec.into_iter_enumerated().next_back().unwrap();
     /// assert_eq!(last, (NodeId::new(1), "b"));
     /// ```
+    #[expect(
+        unsafe_code,
+        reason = "the indices are checked once, before the first conversion"
+    )]
     pub fn into_iter_enumerated(
         self,
     ) -> impl DoubleEndedIterator<Item = (I, T)> + ExactSizeIterator {
-        // Elide bound checks from subsequent calls to `I::from_usize`
-        let _: I = I::from_usize(self.len().saturating_sub(1));
+        check_indices::<I>(self.len());
 
-        self.raw
-            .into_iter()
-            .enumerate()
-            .map(|(index, value)| (I::from_usize(index), value))
+        self.raw.into_iter().enumerate().map(|(index, value)| {
+            // SAFETY: `check_indices` returned for the length of `raw`, and `enumerate` yields
+            // indices below it.
+            (unsafe { I::from_usize_unchecked(index) }, value)
+        })
     }
 
     /// Copies elements from the `src` range to a position starting at `dst` within the vector.
@@ -560,7 +574,10 @@ where
     ///
     /// An iterator over the drained elements.
     #[inline]
-    pub fn drain(&mut self, range: impl RangeBounds<I>) -> alloc::vec::Drain<'_, T, A> {
+    pub fn drain(&mut self, range: impl RangeBounds<I>) -> alloc::vec::Drain<'_, T, A>
+    where
+        A: AllocatorNightly,
+    {
         let start = range.start_bound().copied().map(Id::as_usize);
         let end = range.end_bound().copied().map(Id::as_usize);
 
@@ -894,7 +911,7 @@ where
     }
 }
 
-impl<I, T, A, B> TryCloneIn<B> for IdVec<I, T, A>
+impl<I, T, A, B> CloneIn<B> for IdVec<I, T, A>
 where
     I: Id,
     T: Clone,
@@ -904,13 +921,13 @@ where
     type Cloned = IdVec<I, T, B>;
 
     #[inline]
-    fn try_clone_in(&self, allocator: B) -> Result<Self::Cloned, AllocError> {
-        self.raw.try_clone_in(allocator).map(IdVec::from_raw)
+    fn try_clone_in(&self, alloc: B) -> Result<Self::Cloned, AllocError> {
+        self.raw.try_clone_in(alloc).map(IdVec::from_raw)
     }
 
     #[inline]
-    fn try_clone_into(&self, into: &mut Self::Cloned, allocator: B) -> Result<(), AllocError> {
-        self.raw.try_clone_into(&mut into.raw, allocator)
+    fn try_clone_into(&self, target: &mut Self::Cloned, alloc: B) -> Result<(), AllocError> {
+        self.raw.try_clone_into(&mut target.raw, alloc)
     }
 }
 

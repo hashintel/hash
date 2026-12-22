@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_PETRINAUT_EXTENSIONS } from "../extensions";
+import { DEFAULT_PETRINAUT_EXTENSIONS } from "../extensions/extensions";
 import { fingerprintHirCompilationInput } from "./artifact-fingerprint";
 
 import type { SDCPN } from "../types/sdcpn";
@@ -35,7 +35,7 @@ describe("fingerprintHirCompilationInput", () => {
   it("changes when compiled user code changes", () => {
     const changed: SDCPN = {
       ...sdcpn,
-      metrics: [{ ...sdcpn.metrics![0]!, code: "return 2;" }],
+      metrics: [{ id: "metric-changed", name: "Changed", code: "return 2;" }],
     };
 
     expect(

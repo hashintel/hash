@@ -21,13 +21,13 @@ mod r#use;
 use core::mem;
 
 use hashql_core::{
-    heap::{self, BumpAllocator},
+    heap::{self, ScopeAllocator},
     module::{
         self, Reference, Universe,
         item::{IntrinsicItem, IntrinsicTypeItem, Item, ItemKind},
         namespace::{ModuleNamespace, ResolutionMode, ResolveOptions},
     },
-    symbol::{Ident, Symbol, sym},
+    symbol::{Ident, P, Symbol, sym},
 };
 
 use self::{
@@ -162,9 +162,9 @@ impl<'env, 'heap, S> Expander<'env, 'heap, S> {
     /// Returns `None` when the expression resolved to a local binding,
     /// was not a path, or resolution failed (in which case the expression
     /// is replaced with a dummy expression).
-    fn visit(&mut self, expr: &mut node::expr::Expr<'heap>) -> Option<CurrentItem<'heap>>
+    fn visit<'alloc>(&mut self, expr: &mut node::expr::Expr<'heap>) -> Option<CurrentItem<'heap>>
     where
-        S: BumpAllocator,
+        S: ScopeAllocator<'alloc>,
     {
         let prev_current_item = self.current_item.take();
         visit::walk_expr(self, expr);
@@ -259,9 +259,9 @@ impl<'env, 'heap, S> Expander<'env, 'heap, S> {
     }
 }
 
-impl<'heap, S> Visitor<'heap> for Expander<'_, 'heap, S>
+impl<'heap, 'alloc, S> Visitor<'heap> for Expander<'_, 'heap, S>
 where
-    S: BumpAllocator,
+    S: ScopeAllocator<'alloc>,
 {
     #[expect(
         clippy::too_many_lines,
@@ -337,7 +337,7 @@ where
                 if let Some(const_name) = name.as_constant()
                     && matches!(
                         const_name,
-                        sym::path::Union::CONST | sym::path::Intersection::CONST
+                        P![::kernel::r#type::Union] | P![::kernel::r#type::Intersection]
                     )
                     && !ident.arguments.is_empty() =>
             {
@@ -377,7 +377,6 @@ where
                     name: Ident {
                         span: padding_span,
                         value: sym::dummy,
-                        kind: hashql_core::symbol::IdentKind::Lexical,
                     },
                     arguments: heap::Vec::new_in(self.heap),
                 },
@@ -413,43 +412,43 @@ where
             && let Some(constant) = value.name.as_constant()
         {
             match constant {
-                sym::path::r#if::CONST => {
+                P![::kernel::special_form::r#if] => {
                     self.trampoline = Some(lower_if(self, expr));
                     return;
                 }
-                sym::path::r#as::CONST => {
+                P![::kernel::special_form::r#as] => {
                     self.trampoline = Some(lower_as(self, expr));
                     return;
                 }
-                sym::path::r#let::CONST => {
+                P![::kernel::special_form::r#let] => {
                     self.trampoline = Some(lower_let(self, expr));
                     return;
                 }
-                sym::path::r#type::CONST => {
+                P![::kernel::special_form::r#type] => {
                     self.trampoline = Some(lower_type(self, expr));
                     return;
                 }
-                sym::path::newtype::CONST => {
+                P![::kernel::special_form::newtype] => {
                     self.trampoline = Some(lower_newtype(self, expr));
                     return;
                 }
-                sym::path::r#use::CONST => {
+                P![::kernel::special_form::r#use] => {
                     self.trampoline = Some(lower_use(self, expr));
                     return;
                 }
-                sym::path::r#fn::CONST => {
+                P![::kernel::special_form::r#fn] => {
                     self.trampoline = Some(lower_fn(self, expr));
                     return;
                 }
-                sym::path::input::CONST => {
+                P![::kernel::special_form::input] => {
                     self.trampoline = Some(lower_input(self, expr));
                     return;
                 }
-                sym::path::index::CONST => {
+                P![::kernel::special_form::index] => {
                     self.trampoline = Some(lower_index(self, expr));
                     return;
                 }
-                sym::path::access::CONST => {
+                P![::kernel::special_form::access] => {
                     self.trampoline = Some(lower_access(self, expr));
                     return;
                 }

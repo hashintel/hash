@@ -14,10 +14,8 @@ pub mod status;
 pub mod admin;
 mod auth;
 
-pub mod hashql;
 mod json;
 mod utoipa_typedef;
-use alloc::borrow::Cow;
 use core::error::Error;
 use std::{
     fs,
@@ -27,21 +25,18 @@ use std::{
 
 use axum::{
     Router,
-    extract::{FromRequestParts, Path},
-    http::{StatusCode, request::Parts},
+    extract::Path,
+    http::StatusCode,
     response::{IntoResponse as _, Response},
 };
 use error_stack::{Report, ResultExt as _};
 use futures::{SinkExt as _, channel::mpsc::Sender};
 use hash_codec::numeric::Real;
-use hash_graph_authorization::policies::store::{PolicyStore, PrincipalStore};
+use hash_graph_audit::CallerAttribution;
 use hash_graph_embeddings::{EmbeddingError, EmbeddingGenerator as _, OpenAiEmbeddingClient};
-use hash_graph_postgres_store::store::{
-    error::VersionedUrlAlreadyExists, postgres::PostgresClient,
-};
+use hash_graph_postgres_store::store::error::VersionedUrlAlreadyExists;
 use hash_graph_store::{
     account::AccountStore,
-    api_token::ApiTokenStore,
     data_type::DataTypeStore,
     entity::{DiffEntityParams, EntityStore},
     entity_type::EntityTypeStore,
@@ -109,64 +104,7 @@ use self::{
         },
     },
 };
-
-pub struct InteractiveHeader(pub bool);
-
-impl<S: Sync> FromRequestParts<S> for InteractiveHeader {
-    type Rejection = (StatusCode, Cow<'static, str>);
-
-    fn from_request_parts(
-        parts: &mut Parts,
-        _state: &S,
-    ) -> impl Future<Output = Result<Self, Self::Rejection>> + Send {
-        let Some(value) = parts.headers.get("Interactive") else {
-            return core::future::ready(Ok(Self(false)));
-        };
-
-        let bytes = value.as_ref();
-        if bytes.eq_ignore_ascii_case(b"true") || bytes.eq_ignore_ascii_case(b"1") {
-            return core::future::ready(Ok(Self(true)));
-        }
-
-        if bytes.eq_ignore_ascii_case(b"false") || bytes.eq_ignore_ascii_case(b"0") {
-            return core::future::ready(Ok(Self(false)));
-        }
-
-        core::future::ready(Err((
-            StatusCode::BAD_REQUEST,
-            Cow::Borrowed("`Interactive` header must be either `true` (`1`) or `false` (`0`)"),
-        )))
-    }
-}
-
-pub struct JsonCompatHeader(pub bool);
-
-impl<S: Sync> FromRequestParts<S> for JsonCompatHeader {
-    type Rejection = (StatusCode, Cow<'static, str>);
-
-    fn from_request_parts(
-        parts: &mut Parts,
-        _state: &S,
-    ) -> impl Future<Output = Result<Self, Self::Rejection>> + Send {
-        let Some(value) = parts.headers.get("Json-Compat") else {
-            return core::future::ready(Ok(Self(false)));
-        };
-
-        let bytes = value.as_ref();
-        if bytes.eq_ignore_ascii_case(b"true") || bytes.eq_ignore_ascii_case(b"1") {
-            return core::future::ready(Ok(Self(true)));
-        }
-
-        if bytes.eq_ignore_ascii_case(b"false") || bytes.eq_ignore_ascii_case(b"0") {
-            return core::future::ready(Ok(Self(false)));
-        }
-
-        core::future::ready(Err((
-            StatusCode::BAD_REQUEST,
-            Cow::Borrowed("`Json-Compat` header must be either `true` (`1`) or `false` (`0`)"),
-        )))
-    }
-}
+use crate::rest::{request::CallerContext, stores::StoreAccess};
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct PermissionResponse {
@@ -178,10 +116,11 @@ pub trait RestApiStore:
 {
     fn load_external_type(
         &mut self,
-        actor_id: ActorId,
         domain_validator: &DomainValidator,
         reference: OntologyTypeReference<'_>,
-    ) -> impl Future<Output = Result<OntologyTypeMetadata, BoxedResponse>> + Send;
+    ) -> impl Future<Output = Result<OntologyTypeMetadata, BoxedResponse>> + Send
+    where
+        Self::Context: CallerAttribution;
 }
 
 impl<S> RestApiStore for S
@@ -196,10 +135,12 @@ where
 {
     async fn load_external_type(
         &mut self,
-        actor_id: ActorId,
         domain_validator: &DomainValidator,
         reference: OntologyTypeReference<'_>,
-    ) -> Result<OntologyTypeMetadata, BoxedResponse> {
+    ) -> Result<OntologyTypeMetadata, BoxedResponse>
+    where
+        S::Context: CallerAttribution,
+    {
         if domain_validator.validate_url(reference.url().base_url.as_str()) {
             let error = "Ontology type is not external".to_owned();
             tracing::warn!(id = %reference.url(), error);
@@ -210,7 +151,7 @@ where
             )));
         }
 
-        self.insert_external_ontology_type(actor_id, reference)
+        self.insert_external_ontology_type(reference)
             .await
             .attach("Could not insert external type")
             .attach_with(|| reference.url().clone())
@@ -226,11 +167,10 @@ where
 
 static STATIC_SCHEMAS: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/src/rest/legacy/json_schemas");
 
-pub(crate) fn routes<S>() -> Router
+pub(crate) fn routes<S>() -> Router<StoreAccess<S>>
 where
     S: StorePool + Send + Sync + 'static,
-    for<'pool> S::Store<'pool>:
-        RestApiStore + PrincipalStore + PolicyStore + ApiTokenStore + AsRef<PostgresClient>,
+    for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
 {
     [
         data_type::DataTypeResource::routes::<S>(),
@@ -240,7 +180,6 @@ where
         permissions::PermissionResource::routes::<S>(),
         principal::PrincipalResource::routes::<S>(),
         api_token::ApiTokenResource::routes::<S>(),
-        hashql::HashQlResource::routes::<S>(),
     ]
     .into_iter()
     .fold(Router::new(), Router::merge)
@@ -255,7 +194,6 @@ fn api_documentation() -> Vec<openapi::OpenApi> {
         permissions::PermissionResource::openapi(),
         principal::PrincipalResource::openapi(),
         api_token::ApiTokenResource::openapi(),
-        hashql::HashQlResource::openapi(),
     ]
 }
 
@@ -972,7 +910,21 @@ impl Modify for FilterSchemaAddon {
             );
             components.schemas.insert(
                 "PropertyValue".to_owned(),
-                ObjectBuilder::new().schema_type(SchemaType::Value).into(),
+                schema::Schema::OneOf(
+                    OneOfBuilder::new()
+                        .item(ObjectBuilder::new().schema_type(SchemaType::Boolean))
+                        .item(ObjectBuilder::new().schema_type(SchemaType::String))
+                        .item(Ref::from_schema_name("Real"))
+                        .item(ArrayBuilder::new().items(Ref::from_schema_name("PropertyValue")))
+                        .item(
+                            ObjectBuilder::new().additional_properties(Some(
+                                Ref::from_schema_name("PropertyValue"),
+                            )),
+                        )
+                        .nullable(true)
+                        .build(),
+                )
+                .into(),
             );
         }
     }

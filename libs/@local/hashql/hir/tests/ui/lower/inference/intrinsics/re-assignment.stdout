@@ -1,14 +1,14 @@
 ════ Initial HIR ═══════════════════════════════════════════════════════════════
 
-let foo:0 = ::core::math::add,
-    bar:0 = ::core::math::add
+let foo'0 = ::core::math::add,
+    bar'0 = ::core::math::add
 in
 ::core::math::add
 
 ════ HIR after type inference ══════════════════════════════════════════════════
 
-let foo:0 = ::core::math::add,
-    bar:0 = ::core::math::add
+let foo'0 = ::core::math::add,
+    bar'0 = ::core::math::add
 in
 ::core::math::add
 

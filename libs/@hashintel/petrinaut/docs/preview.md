@@ -10,6 +10,10 @@ both surfaces. You can pan and zoom the canvas, fit the net into view, and use
 the minimap. You cannot move, connect, add, delete, or otherwise edit net
 elements.
 
+The preview's buttons and menus carry the same icons as the editor. An icon
+that moves, such as the one on **Play**, stays still when Petrinaut animations
+are turned off.
+
 Text in the preview is not selectable, so dragging across the canvas always
 pans or selects rather than highlighting a label.
 
@@ -29,6 +33,10 @@ the canvas so the canvas remains usable.
 
 Use the compact net selector to move between the root net and its components. The
 canvas, selection, and inspector update together when you change nets.
+
+Some embeds leave out the preview's header and show their own controls over
+the canvas instead. The net selector is then the embed's, and the preview's
+title, **Full view**, and **Quick Simulation** settings are not shown.
 
 ## Quick Simulation
 

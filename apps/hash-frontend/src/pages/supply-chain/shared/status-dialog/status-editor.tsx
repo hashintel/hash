@@ -80,6 +80,7 @@ const editor = css({
   px: "3",
   py: "2",
   textStyle: "sm",
+  lineHeight: "relaxed",
   color: "fg.heading",
   bg: "bgSolid.min",
   cursor: "text",

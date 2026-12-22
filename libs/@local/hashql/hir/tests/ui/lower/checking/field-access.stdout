@@ -1,14 +1,14 @@
 ════ Initial HIR ═══════════════════════════════════════════════════════════════
 
-let foo:0 = (a: 42) in foo:0.a
+let foo'0 = (a: 42) in foo'0.a
 
 ════ HIR after type checking ═══════════════════════════════════════════════════
 
-let foo:0 = (a: 42) in foo:0.a
+let foo'0 = (a: 42) in foo'0.a
 
 ════ Types ═════════════════════════════════════════════════════════════════════
 
-┌─ let foo:0 = (a: 42) in foo:0.a
+┌─ let foo'0 = (a: 42) in foo'0.a
 └→ Integer
 
 ┌─ (a: 42)
@@ -17,9 +17,9 @@ let foo:0 = (a: 42) in foo:0.a
 ┌─ 42
 └→ Integer
 
-┌─ foo:0.a
+┌─ foo'0.a
 └→ Integer
 
-┌─ foo:0
+┌─ foo'0
 └→ (a: Integer)
 

@@ -3,8 +3,10 @@
  *
  * A query is syntax like any other expression and reads no graph. It starts from an expression of type {@link Graph}: {@link entities}, or a call to another declared graph function. Each step wraps that expression in a call to the matching `::graph` function, and the vertex type travels through every step.
  *
+ * @since 0.1.0
  * @module
  */
+
 import { Function, Result, pipe } from "effect";
 
 import * as Referential from "../internal/referential.js";
@@ -16,12 +18,17 @@ import * as TAST from "./TAST/index.js";
 
 import type * as Type from "../Type.js";
 import type * as Input from "./Inputs.js";
+import type * as Stdlib from "./stdlib.gen.js";
 
-// TODO(BE-1013): take `Graph`, `QueryTemporalAxes` and `Entity` from the generated standard-library declarations and delete these, so the standard library declares each type once.
-/** HashQL's graph of vertices of type `V`, which graph functions return and query steps take. */
-export type Graph<V extends Type.Any> = Type.Opaque<
-  "::graph::Graph",
-  Type.Struct<{ readonly "'marker": V }>
+/**
+ * HashQL's graph of vertices of type `V`, which graph functions return and query steps take.
+ *
+ * @category Models
+ * @since 0.1.0
+ */
+export type Graph<V extends Type.Any> = Type.TypeLambda.Apply<
+  Stdlib.GraphGraph,
+  readonly [V]
 >;
 
 export declare namespace Graph {
@@ -39,26 +46,38 @@ export declare namespace Graph {
 }
 
 /**
- * HashQL's `QueryTemporalAxes`, the time axes a query reads the graph at, known by its name alone.
+ * HashQL's `QueryTemporalAxes`, the time axes a query reads the graph at.
  *
- * The SDK does not describe its alternatives, so an expression has this type when it comes from an input declared with it, or from `Expression.assume`.
+ * It is the parameter type of the standard library's `::graph::head::entities`. One axis is pinned to a timestamp and the other varies over an interval, so the type is a union of the two arrangements: `PinnedTransactionTimeTemporalAxes` pins transaction time and varies decision time, and `PinnedDecisionTimeTemporalAxes` does the reverse.
+ *
+ * @category Models
+ * @since 0.1.0
  */
-export type QueryTemporalAxes = Type.Opaque<
-  "::graph::temporal::QueryTemporalAxes",
-  Type.Unknown
->;
+export type QueryTemporalAxes = Expression.Value.Type<
+  typeof Stdlib.graphHead.values.entities
+>["parameters"][0];
 
 /**
- * HashQL's `Entity` with unknown properties, the vertex type of {@link entities}, known by its name alone.
+ * HashQL's `Entity` with unknown properties, the vertex type of {@link entities}.
  *
- * The SDK does not describe its fields, so a predicate can project from an entity only with `$projectUnsafe`.
+ * The type comes from the result of the standard library's `::graph::head::entities`, so a predicate projects the fields declared there, such as `metadata` and `link_data`. `properties` has the type `Unknown`, and a predicate can project from it only with `$projectUnsafe`.
+ *
+ * @category Models
+ * @since 0.1.0
  */
-export type Entity = Type.Opaque<
-  "::graph::types::knowledge::entity::Entity",
-  Type.Unknown
->;
+export type Entity =
+  Expression.Value.Type<
+    typeof Stdlib.graphHead.values.entities
+  >["returns"] extends Graph<infer V>
+    ? V
+    : never;
 
-/** The query {@link filter} returns: the graph it received, requiring the graph's inputs and the predicate's. */
+/**
+ * The query {@link filter} returns: the graph it received, requiring the graph's inputs and the predicate's.
+ *
+ * @category Utility Types
+ * @since 0.1.0
+ */
 export type Filtered<
   G extends Expression.Expression.Any,
   P extends Expression.Value<Type.PrimitiveBoolean>,
@@ -67,7 +86,12 @@ export type Filtered<
   Input.Merge<Expression.Value.Inputs<G>, Expression.Value.Inputs<P>>
 >;
 
-/** The list {@link collect} returns: the graph's vertices, requiring the graph's inputs. */
+/**
+ * The list {@link collect} returns: the graph's vertices, requiring the graph's inputs.
+ *
+ * @category Utility Types
+ * @since 0.1.0
+ */
 export type Collected<G extends Expression.Expression.Any> =
   Expression.Expression<Type.List<Graph.Vertex<G>>, Expression.Value.Inputs<G>>;
 
@@ -83,18 +107,19 @@ const inferred = new TAST.Syntax(JExpr.Type.infer());
  * ```ts
  * import assert from "node:assert/strict";
  * import { JExpr, Program } from "@local/hashql";
- * import { Option, Result, pipe } from "effect";
+ * import { Result, pipe } from "effect";
  *
- * const { Expression, Query, TypeExpression } = Program;
- * const axes = TypeExpression.fromType<Program.Query.QueryTemporalAxes>(
- *   Option.getOrThrow(JExpr.Type.reference("::graph::temporal::QueryTemporalAxes")),
- * );
- * const everything = pipe(Expression.input("axis", axes), Query.entities, Query.collect);
+ * const { Expression, Namespace, Prelude, Query } = Program;
+ * const { QueryTemporalAxes } = Namespace.modules(Prelude.builtin).graph.temporal;
+ * const everything = pipe(Expression.input("axis", QueryTemporalAxes), Query.entities, Query.collect);
  * assert.equal(
  *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(everything))),
- *   '["::graph::tail::collect",["::graph::head::entities",["::kernel::special_form::input","axis","::graph::temporal::QueryTemporalAxes"]]]',
+ *   '["::graph::tail::collect",["::graph::head::entities",["::kernel::special_form::input","`axis`","::`graph`::`temporal`::`QueryTemporalAxes`"]]]',
  * );
  * ```
+ *
+ * @category Queries
+ * @since 0.1.0
  */
 export const entities = <const A extends Expression.Value<QueryTemporalAxes>>(
   axis: A,
@@ -134,9 +159,12 @@ export const entities = <const A extends Expression.Value<QueryTemporalAxes>>(
  * );
  * assert.equal(
  *   JExpr.compile(Result.getOrThrow(Expression.toJExpr(enabled))),
- *   '["::graph::tail::collect",["::graph::body::filter",["entities"],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"vertex":"_"}},"_",["::core::cmp::eq",["::kernel::special_form::access","vertex","enabled"],{"#literal":true}]]]]',
+ *   '["::graph::tail::collect",["::graph::body::filter",["entities"],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"`vertex`":"_"}},"_",["::core::cmp::eq",["::kernel::special_form::access","`vertex`","`enabled`"],{"#literal":true}]]]]',
  * );
  * ```
+ *
+ * @category Queries
+ * @since 0.1.0
  */
 export const filter: {
   <
@@ -174,7 +202,7 @@ export const filter: {
     Result.gen(function* () {
       const source = yield* Expression.toNode(graph);
       const ident = yield* pipe(
-        JExpr.Ident.decodeResult(name),
+        JExpr.Ident.makeResult({ value: name }),
         Result.mapError((cause) =>
           ProgramError.Construction.invalidParameterName(name, cause),
         ),
@@ -210,7 +238,12 @@ export const filter: {
     ),
 );
 
-/** Ends a query, emitting `::graph::tail::collect`, as a list of the graph's vertices. See {@link filter} for an example. */
+/**
+ * Ends a query, emitting `::graph::tail::collect`, as a list of the graph's vertices. See {@link filter} for an example.
+ *
+ * @category Queries
+ * @since 0.1.0
+ */
 export const collect = <const G extends Expression.Expression.Any>(
   graph: G & Graph.Check<G>,
 ): Collected<G> =>

@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { token } from "@hashintel/ds-helpers/tokens";
+
 import { formInputSizes } from "../../util/form-shared";
 import { SortMenu } from "./sort-menu";
 import { type SortDirection } from "./sort-menu-util";
@@ -13,7 +15,7 @@ const meta = {
   title: "Components/SortMenu",
   component: SortMenu,
   args: {
-    size: "sm",
+    size: "md",
     variant: "ghost",
     align: "left",
     searchable: false,
@@ -195,7 +197,7 @@ export const Default: Story = {
               style={{
                 font: "inherit",
                 padding: "4px 10px",
-                borderRadius: 999,
+                borderRadius: token.var("radii.full"),
                 border: "1px dashed #99a",
                 background: "none",
                 cursor: "pointer",

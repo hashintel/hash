@@ -1,12 +1,5 @@
 import { useQuery } from "@apollo/client";
-import {
-  Box,
-  breadcrumbsClasses,
-  buttonClasses,
-  inputBaseClasses,
-  selectClasses,
-  Typography,
-} from "@mui/material";
+import { breadcrumbsClasses, buttonClasses, Container } from "@mui/material";
 import { NextSeo } from "next-seo";
 import { useMemo, useState } from "react";
 
@@ -25,14 +18,11 @@ import {
 import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
 
 import { queryEntitySubgraphQuery } from "../graphql/queries/knowledge/entity.queries";
-import { BarsSortRegularIcon } from "../shared/icons/bars-sort-regular-icon";
 import { getLayoutWithSidebar } from "../shared/layout";
-import { MenuItem } from "../shared/ui";
+import { Approvals } from "./actions.page/approvals";
 import { DraftEntities } from "./actions.page/draft-entities";
-import { DraftEntitiesBulkActionsDropdown } from "./actions.page/draft-entities-bulk-actions-dropdown";
 import { useDraftEntities } from "./actions.page/draft-entities-context";
 import { DraftEntitiesContextProvider } from "./actions.page/draft-entities-context-provider";
-import { InlineSelect } from "./shared/inline-select";
 import { TopContextBar } from "./shared/top-context-bar";
 
 import type {
@@ -40,23 +30,10 @@ import type {
   QueryEntitySubgraphQueryVariables,
 } from "../graphql/api-types.gen";
 import type { NextPageWithLayout } from "../shared/layout";
-import type { SortOrder } from "./actions.page/draft-entities";
 import type { EntityTypeDisplayInfoByBaseUrl } from "./actions.page/draft-entities/types";
-import type { EntityId } from "@blockprotocol/type-system";
 import type { Filter } from "@local/hash-graph-client";
 
-const sortOrderHumanReadable: Record<SortOrder, string> = {
-  "created-at-asc": "creation date/time (oldest first)",
-  "created-at-desc": "creation date/time (newest first)",
-};
-
 const ActionsPage = () => {
-  const [selectedDraftEntityIds, setSelectedDraftEntityIds] = useState<
-    EntityId[]
-  >([]);
-
-  const [sortOrder, setSortOrder] = useState<SortOrder>("created-at-desc");
-
   const { draftEntities } = useDraftEntities();
 
   const getDraftEntitiesFilter = useMemo<Filter>(
@@ -235,72 +212,15 @@ const ActionsPage = () => {
             borderColor: "transparent",
           },
         }}
-        breadcrumbsEndAdornment={
-          <Box display="flex" alignItems="center">
-            <Box
-              display="flex"
-              alignItems="center"
-              columnGap={0.5}
-              sx={{
-                "> div": {
-                  [`.${selectClasses.select}.${inputBaseClasses.input}`]: {
-                    fontSize: 14,
-                    height: 14,
-                  },
-                },
-              }}
-            >
-              <Typography
-                sx={{
-                  fontSize: 14,
-                  fontWeight: 500,
-                  color: ({ palette }) => palette.gray[70],
-                  lineHeight: 1,
-                }}
-              >
-                <BarsSortRegularIcon
-                  sx={{
-                    fontSize: 14,
-                    marginRight: 0.5,
-                    position: "relative",
-                    top: 2,
-                  }}
-                />
-                Sort by
-              </Typography>
-              <InlineSelect
-                value={sortOrder}
-                onChange={({ target }) =>
-                  setSortOrder(target.value as SortOrder)
-                }
-              >
-                {Object.entries(sortOrderHumanReadable).map(
-                  ([value, label]) => (
-                    <MenuItem key={value} value={value}>
-                      {label}
-                    </MenuItem>
-                  ),
-                )}
-              </InlineSelect>
-            </Box>
-            <DraftEntitiesBulkActionsDropdown
-              deselectAllDraftEntities={() => setSelectedDraftEntityIds([])}
-              draftEntitiesWithLinkedDataSubgraph={
-                draftEntitiesWithLinkedDataSubgraph
-              }
-              selectedDraftEntityIds={selectedDraftEntityIds}
-            />
-          </Box>
-        }
       />
+      <Container sx={{ paddingTop: 3, ":empty": { display: "none" } }}>
+        <Approvals />
+      </Container>
       <DraftEntities
         closedMultiEntityTypesRootMap={
           closedMultiEntityTypesRootMap ?? undefined
         }
         entityTypeDisplayInfoByBaseUrl={entityTypeDisplayInfoByBaseUrl}
-        sortOrder={sortOrder}
-        selectedDraftEntityIds={selectedDraftEntityIds}
-        setSelectedDraftEntityIds={setSelectedDraftEntityIds}
         draftEntitiesWithLinkedDataSubgraph={
           draftEntitiesWithLinkedDataSubgraph
         }

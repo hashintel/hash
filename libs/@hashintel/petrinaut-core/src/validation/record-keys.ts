@@ -67,6 +67,26 @@ export const getOwn = <T>(
   record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
 
 /**
+ * Own-property write on a user-keyed record. `defineProperty` rather than
+ * assignment: the record has no prototype (see `createUserKeyedRecord`), so
+ * assignment would behave identically for any key, `__proto__` included,
+ * and `defineProperty` is the form scanners recognise as safe for
+ * user-controlled keys.
+ */
+export const defineOwn = <T>(
+  record: Record<string, T>,
+  key: string,
+  value: T,
+): void => {
+  Object.defineProperty(record, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+};
+
+/**
  * Copies a record's own enumerable entries into a prototype-free record.
  * Use when a record of user-authored keys arrives from outside: spreading
  * onto `{}` keeps `Object.prototype`, and assigning into it goes through
@@ -77,7 +97,7 @@ export const cloneUserKeyedRecord = <T>(
 ): Record<string, T> => Object.assign(createUserKeyedRecord<T>(), source);
 
 export type DangerousSdcpnKey = {
-  /** Human-readable location, e.g. `transition id` or `parameter variable name`. */
+  /** Human-readable location, e.g. `transition id` or `parameter name`. */
   location: string;
   key: string;
 };
@@ -118,7 +138,7 @@ const collectNetKeys = (
   }
   for (const parameter of net.parameters) {
     check(found, `${scope}parameter id`, parameter.id);
-    check(found, `${scope}parameter variable name`, parameter.variableName);
+    check(found, `${scope}parameter name`, parameter.name);
   }
   for (const instance of net.componentInstances ?? []) {
     check(found, `${scope}component instance id`, instance.id);
@@ -126,7 +146,7 @@ const collectNetKeys = (
 };
 
 /**
- * Collects every identity string of an SDCPN (ids, parameter variable names,
+ * Collects every identity string of an SDCPN (ids, parameter names,
  * colour element names) that would collide with `Object.prototype` when used
  * as a record key. Empty result means the definition is safe to key records
  * by.
@@ -139,10 +159,13 @@ export const findDangerousSdcpnKeys = (sdcpn: SDCPN): DangerousSdcpnKey[] => {
   for (const metric of sdcpn.metrics ?? []) {
     check(found, "metric id", metric.id);
   }
+  for (const constraint of sdcpn.constraints ?? []) {
+    check(found, "constraint id", constraint.id);
+  }
   for (const scenario of sdcpn.scenarios ?? []) {
     check(found, "scenario id", scenario.id);
     for (const parameter of scenario.scenarioParameters) {
-      check(found, "scenario parameter identifier", parameter.identifier);
+      check(found, "scenario parameter name", parameter.name);
     }
   }
   for (const component of sdcpn.components ?? []) {

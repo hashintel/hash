@@ -34,13 +34,14 @@ import {
   getVisibleTabbables,
   useCollapsibleExpansion,
 } from "../../primitives/SelectableList/selectable-list-util";
+import { viewportGapPx } from "../../primitives/SelectableList/selectable-list.recipe";
+import { ClearGlyph } from "../../util/clear-glyph";
 import { resolveAutoFocusProps } from "../../util/form-shared";
 import { hasCaretModifier, hasCommandModifier } from "../../util/keyboard";
 import { parkedPopperPositioner } from "../../util/popper-positioner";
 import { usePortalContainerRef } from "../../util/portal-container-context";
 import { useFieldId } from "../Form/field-id-context";
 import { Icon } from "../Icon/icon";
-import CloseSvg from "../Icon/svgs/regular/xmark.svg";
 import { LoadingSpinner } from "../Loading/loading-spinner";
 import { InputConnector } from "../TextInput/input-connector";
 import { selectRecipe } from "./select.recipe";
@@ -270,7 +271,12 @@ function renderPrefix(
     adornment.content
   );
   return (
-    <span className={cx(classes.prefix, classes.adornment)}>{content}</span>
+    <span
+      className={cx(classes.prefix, classes.adornment)}
+      data-icon={isIconPrefix(adornment) ? "" : undefined}
+    >
+      {content}
+    </span>
   );
 }
 
@@ -493,8 +499,8 @@ export const Select = <TValue extends string>({
   const canClear = multiple
     ? !!clearable
     : required !== true || clearable === true;
-  const showClear =
-    (multiple ? clearable !== undefined : canClear) && !disabled;
+  // Rendered while disabled too, hidden, so toggling disabled never moves the layout
+  const showClear = multiple ? clearable !== undefined : canClear;
   const connectsLeft = connectToLeftInput && variant === "default";
   const connectsRight = connectToRightInput && variant === "default";
 
@@ -506,6 +512,7 @@ export const Select = <TValue extends string>({
     return single != null && single !== "" ? [single] : [];
   }, [multiple, value]);
   const hasSelection = selectedValues.length > 0;
+  const clearHidden = !canClear || !hasSelection || !!disabled;
 
   const orphans = useMemo<Array<SelectItem<TValue>>>(
     () =>
@@ -872,9 +879,15 @@ export const Select = <TValue extends string>({
           total={
             loading && items.length === 0 ? undefined : optionValues.length
           }
+          align={align}
         />
       ) : (
-        <OverflowRow items={rowItems} separator=", " overflow={mode} />
+        <OverflowRow
+          items={rowItems}
+          separator=", "
+          overflow={mode}
+          align={align}
+        />
       );
     }
     const selectedValue = selectedValues[0];
@@ -1116,6 +1129,12 @@ export const Select = <TValue extends string>({
     );
   }
 
+  const loadingSpinner = loading && (
+    <span className={classes.loading} data-part="loading">
+      <LoadingSpinner size={loadingSizeMap[size]} variant="bars" />
+    </span>
+  );
+
   return (
     <ArkSelect.Root
       collection={collection}
@@ -1176,6 +1195,7 @@ export const Select = <TValue extends string>({
       unmountOnExit
       positioning={{
         getAnchorRect: () => selectRef.current?.getBoundingClientRect() ?? null,
+        overflowPadding: viewportGapPx,
       }}
       ref={ref as Ref<HTMLDivElement>}
       className={cx(classes.wrapper, className)}
@@ -1209,10 +1229,13 @@ export const Select = <TValue extends string>({
         {prefix != null && renderPrefix(prefix, size, classes)}
         {connectToLeftInput && variant === "default" && (
           <InputConnector
+            size={size}
             className={cx(classes.connector, classes.connectLeft)}
             data-part="connector"
           />
         )}
+
+        {align === "right" && loadingSpinner}
 
         <div className={classes.triggerWrapper}>
           <ArkSelect.Trigger
@@ -1256,26 +1279,20 @@ export const Select = <TValue extends string>({
                 clearSelection();
                 internalRef.current?.focus();
               }}
-              data-hidden={!canClear || !hasSelection ? "" : undefined}
-              className={cx(
-                classes.clear,
-                (!canClear || !hasSelection) && classes.hideClear,
-              )}
+              data-hidden={clearHidden ? "" : undefined}
+              className={cx(classes.clear, clearHidden && classes.hideClear)}
               aria-label="Clear input"
             >
-              <CloseSvg aria-hidden="true" className={classes.clearIcon} />
+              <ClearGlyph className={classes.clearIcon} />
             </button>
           )}
         </div>
 
-        {loading && (
-          <span className={classes.loading} data-part="loading">
-            <LoadingSpinner size={loadingSizeMap[size]} variant="bars" />
-          </span>
-        )}
+        {align !== "right" && loadingSpinner}
 
         {connectToRightInput && variant === "default" && (
           <InputConnector
+            size={size}
             className={cx(classes.connector, classes.connectRight)}
             data-part="connector"
           />

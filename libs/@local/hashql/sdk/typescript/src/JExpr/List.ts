@@ -1,47 +1,90 @@
+/**
+ * List constructors, written `{ "#list": [a, b] }`.
+ *
+ * {@link @local/hashql#JExpr.list | `JExpr.list`} assembles one without checking it. {@link make} takes a {@link @local/hashql#JExpr.Grammar | `JExpr.Grammar`} and returns a checker for it. {@link makeEffect} fails with the {@link SchemaIssue.Issue} instead of throwing. {@link makeOption} returns `None` instead.
+ *
+ * @since 0.1.0
+ * @module
+ */
+
 import * as Overflow from "../internal/overflow.js";
 import * as Defs from "./schema.js";
 
 import type { Schema as $Schema, Effect, Option, SchemaIssue } from "effect";
 
-/** Schema for {@link List} values. */
+/**
+ * Schema constructor for {@link List} values in a {@link @local/hashql#JExpr.Grammar | `JExpr.Grammar`}.
+ *
+ * @category Schemas
+ * @since 0.1.0
+ */
 export const Schema: typeof Defs.List = Defs.List;
 
 /**
- * A list constructor whose elements are expressions.
+ * A list constructor whose elements are `T`, an expression by default.
  *
- * The schema checks each expression. HashQL determines their common element type.
+ * `#type` holds an `A`, annotation text by default. The schema checks each element. HashQL determines their common element type.
+ *
+ * @category Models
+ * @since 0.1.0
  */
-export interface List extends Defs.ListType {}
+export interface List<
+  T = Defs.ExpressionType,
+  A = Defs.IdentifierType,
+> extends Defs.ListType<T, A> {}
 
 export declare namespace List {
-  /** The schema-encoded representation of {@link List}. */
-  export interface Encoded extends Defs.ListEncoded {}
+  /** The schema-encoded representation of {@link List}, with each element encoded as `E` and `#type` as `A`. */
+  export interface Encoded<
+    E = Defs.ExpressionEncoded,
+    A = Defs.IdentifierEncoded,
+  > extends Defs.ListEncoded<E, A> {}
 }
 
-/** Input accepted by {@link make} before validation. */
-type MakeIn = (typeof Schema)["~type.make.in"];
+/** The schema {@link Schema} builds for grammar `G`. */
+type ListSchema<G extends Defs.Grammar> = ReturnType<typeof Schema<G>>;
 
 /**
- * Checks list elements and an optional type annotation.
+ * Returns a checker for lists in `grammar`.
  *
- * Each element must be an expression, and `#type` can be any text. The result is a new list. `options.disableChecks` skips the identifier, label and numeric-spelling checks inside nested values but keeps the structural requirements. Use {@link makeOption} to test validity or {@link makeEffect} to retain the validation issue.
+ * The checker returns a new list. Unknown keys fail unless `options.parseOptions` sets `onExcessProperty`. `options.disableChecks` skips the checks inside nested values but keeps the structural requirements. Use {@link makeOption} to test validity or {@link makeEffect} to retain the validation issue.
  *
- * @throws {Error} If validation fails. The error's `cause` is a {@link SchemaIssue.Issue}.
+ * @throws `Error` If validation fails. The error's `cause` is a {@link SchemaIssue.Issue}.
+ *
+ * @category Constructors
+ * @since 0.1.0
  */
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- false positive
-export const make: (input: MakeIn, options?: $Schema.MakeOptions) => List =
-  Overflow.make(Schema);
-
-/** Checks a value like {@link make}, failing the synchronous effect with the issue instead of throwing. */
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- false positive
-export const makeEffect: (
-  input: MakeIn,
+export const make = <G extends Defs.Grammar>(
+  grammar: G,
+): ((
+  input: ListSchema<G>["~type.make.in"],
   options?: $Schema.MakeOptions,
-) => Effect.Effect<List, SchemaIssue.Issue> = Overflow.makeEffect(Schema);
+) => ListSchema<G>["Type"]) => Overflow.make(Schema(grammar));
 
-/** Checks a value like {@link make}, returning `None` instead of throwing for a schema failure. */
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- false positive
-export const makeOption: (
-  input: MakeIn,
+/**
+ * Returns a checker like {@link make}, failing the synchronous effect with the issue instead of throwing.
+ *
+ * @category Constructors
+ * @since 0.1.0
+ */
+export const makeEffect = <G extends Defs.Grammar>(
+  grammar: G,
+): ((
+  input: ListSchema<G>["~type.make.in"],
   options?: $Schema.MakeOptions,
-) => Option.Option<List> = Overflow.makeOption(Schema);
+) => Effect.Effect<ListSchema<G>["Type"], SchemaIssue.Issue>) =>
+  Overflow.makeEffect(Schema(grammar));
+
+/**
+ * Returns a checker like {@link make}, returning `None` instead of throwing for a schema failure.
+ *
+ * @category Constructors
+ * @since 0.1.0
+ */
+export const makeOption = <G extends Defs.Grammar>(
+  grammar: G,
+): ((
+  input: ListSchema<G>["~type.make.in"],
+  options?: $Schema.MakeOptions,
+) => Option.Option<ListSchema<G>["Type"]>) =>
+  Overflow.makeOption(Schema(grammar));

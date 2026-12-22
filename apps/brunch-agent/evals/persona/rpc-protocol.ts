@@ -7,14 +7,39 @@ import { StringDecoder } from "node:string_decoder";
 import * as v from "valibot";
 
 const commandId = v.optional(v.string());
-const nonblank = v.pipe(
+export const nonblankTextSchema = v.pipe(
   v.string(),
   v.check((value) => value.trim().length > 0, "Expected nonblank text"),
 );
 
 export const personaCommandSchema = v.variant("type", [
   v.object({ id: commandId, type: v.literal("open") }),
-  v.object({ id: commandId, type: v.literal("prompt"), message: nonblank }),
+  // A `say`: it answers whatever is docked, so `pick` may stand in for the message.
+  v.pipe(
+    v.object({
+      id: commandId,
+      type: v.literal("prompt"),
+      message: v.optional(nonblankTextSchema),
+      /** Option labels to click on the docked questions. */
+      pick: v.optional(v.pipe(v.array(nonblankTextSchema), v.minLength(1))),
+    }),
+    v.check(
+      (command) => command.message !== undefined || command.pick !== undefined,
+      "Expected a message or a pick",
+    ),
+  ),
+  // One answer per docked question, in order; a blank one skips its question.
+  v.object({
+    id: commandId,
+    type: v.literal("answer"),
+    answers: v.pipe(
+      v.array(v.string()),
+      v.check(
+        (answers) => answers.some((answer) => answer.trim().length > 0),
+        "Expected at least one answer",
+      ),
+    ),
+  }),
   v.object({ id: commandId, type: v.literal("get_state") }),
   v.object({ id: commandId, type: v.literal("get_transcript") }),
   v.object({
@@ -40,9 +65,35 @@ const personaResponseSchema = v.union([
 ]);
 export type PersonaResponse = v.InferOutput<typeof personaResponseSchema>;
 
+/** A question Brunch docked on the composer, as the panel shows it. */
+const personaQuestionSchema = v.object({
+  kind: v.string(),
+  label: v.string(),
+  text: v.string(),
+  options: v.optional(
+    v.array(v.object({ label: v.string(), value: v.optional(v.string()) })),
+  ),
+  fields: v.optional(
+    v.array(v.object({ label: v.string(), unit: v.optional(v.string()) })),
+  ),
+});
+export type PersonaQuestion = v.InferOutput<typeof personaQuestionSchema>;
+
 const personaEventSchema = v.variant("type", [
-  v.object({ type: v.literal("turn_start"), message: v.string() }),
-  v.object({ type: v.literal("assistant_message"), text: v.string() }),
+  v.object({
+    type: v.literal("turn_start"),
+    message: v.string(),
+    /** Labels of the docked questions this turn left unanswered. */
+    unanswered: v.optional(v.array(v.string())),
+    /** `pick` labels that named no option of any docked question. */
+    unmatchedPicks: v.optional(v.array(v.string())),
+  }),
+  v.object({
+    type: v.literal("assistant_message"),
+    text: v.string(),
+    /** The questions now docked on the composer; absent when there are none. */
+    questions: v.optional(v.array(personaQuestionSchema)),
+  }),
   v.object({
     type: v.literal("turn_settled"),
     outcome: v.picklist(["replied", "failed", "aborted"]),

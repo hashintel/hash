@@ -12,6 +12,7 @@ import {
 } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import { getFlowRunEntityById } from "./flows/shared/get-flow-run-entity-by-id.js";
+import { getFlowRunEntityWithWorkflowId } from "./flows/shared/get-flow-run-entity-with-workflow-id.js";
 import { getFlowRunLinks } from "./flows/shared/get-flow-run-links.js";
 import { getFlowRunStatusFieldsFromEntity } from "./flows/shared/save-flow-run-status.js";
 
@@ -26,7 +27,7 @@ import type {
 } from "@local/hash-isomorphic-utils/graphql/api-types.gen";
 import type { FlowRun as FlowRunEntity } from "@local/hash-isomorphic-utils/system-types/shared";
 
-export { getFlowRunEntityById };
+export { getFlowRunEntityById, getFlowRunEntityWithWorkflowId };
 
 export type {
   ActionName,
@@ -51,7 +52,9 @@ const getFlowDefinitionLinks = (
 const getFlowRunSummary = ({
   entity,
   links,
+  includeFlowInputs = true,
 }: {
+  includeFlowInputs?: boolean;
   entity: HashEntity<FlowRunEntity>;
   links: FlowRunLinks & { flowDefinitionEntityId: EntityId };
 }): FlowRunSummary => {
@@ -72,9 +75,11 @@ const getFlowRunSummary = ({
     startedAt: statusFields.startedAt,
     closedAt: statusFields.closedAt ?? null,
     updatedAt: entity.metadata.temporalVersioning.decisionTime.start.limit,
-    flowInputs: mapInputsPropertyToFlowInputValues(
-      properties["https://hash.ai/@h/types/property-type/inputs/"],
-    ),
+    flowInputs: includeFlowInputs
+      ? mapInputsPropertyToFlowInputValues(
+          properties["https://hash.ai/@h/types/property-type/inputs/"],
+        )
+      : {},
     openInputRequests: (properties[
       "https://hash.ai/@h/types/property-type/open-input-request/"
     ] ?? []) as ExternalInputRequest[],
@@ -119,22 +124,31 @@ type GetFlowRunsFilters = {
   limit?: number | null;
 };
 
-type PaginatedFlowRuns = {
+export type PaginatedFlowRuns<Counted extends boolean = true> = {
   flowRuns: FlowRunSummary[];
-  totalCount: number;
+  /** How many runs match on every page, if they were counted. */
+  totalCount: Counted extends true ? number : null;
   nextCursor: string | null;
 };
 
-/** A page of runs, latest first within the page. */
-export const getFlowRuns = async ({
+/**
+ * A page of runs, latest first within the page. Counting the runs that match takes a query of its own over all of
+ * them, so a caller that doesn't show the count passes `includeCount: false`.
+ */
+export const getFlowRuns = async <Counted extends boolean = true>({
   authentication,
   filters,
   graphApiClient,
+  includeCount = true as Counted,
+  includeFlowInputs = true,
 }: {
   authentication: { actorId: ActorEntityUuid };
   filters: GetFlowRunsFilters;
   graphApiClient: GraphApi;
-}): Promise<PaginatedFlowRuns> => {
+  includeCount?: Counted;
+  /** Callers that only use run metadata can skip decoding the stored inputs. */
+  includeFlowInputs?: boolean;
+}): Promise<PaginatedFlowRuns<Counted>> => {
   const effectiveLimit = Math.min(
     Math.max(filters.limit ?? flowRunsQueryMaxLimit, 0),
     flowRunsQueryMaxLimit,
@@ -192,7 +206,7 @@ export const getFlowRuns = async ({
     ],
   };
 
-  const [queryResult, summaryResult] = await Promise.all([
+  const [queryResult, totalCount] = await Promise.all([
     queryEntities<FlowRunEntity>({ graphApi: graphApiClient }, authentication, {
       filter,
       temporalAxes: currentTimeInstantTemporalAxes,
@@ -203,12 +217,14 @@ export const getFlowRuns = async ({
         ? { cursor: JSON.parse(filters.cursor) as object[] }
         : {}),
     }),
-    summarizeEntities({ graphApi: graphApiClient }, authentication, {
-      filter,
-      temporalAxes: currentTimeInstantTemporalAxes,
-      includeDrafts: false,
-      includeCount: true,
-    }),
+    includeCount
+      ? summarizeEntities({ graphApi: graphApiClient }, authentication, {
+          filter,
+          temporalAxes: currentTimeInstantTemporalAxes,
+          includeDrafts: false,
+          includeCount: true,
+        }).then(({ count }) => count ?? 0)
+      : null,
   ]);
 
   const linksByFlowRunEntityId = await getFlowRunLinks({
@@ -220,16 +236,30 @@ export const getFlowRuns = async ({
   });
 
   const flowRuns = queryResult.entities
-    .map((entity) => {
+    .flatMap((entity) => {
       const flowRunEntityId = entity.metadata.recordId.entityId;
+      const links = linksByFlowRunEntityId.get(flowRunEntityId);
+      const { properties } = entity;
 
-      return getFlowRunSummary({
-        entity,
-        links: getFlowDefinitionLinks(
-          flowRunEntityId,
-          linksByFlowRunEntityId.get(flowRunEntityId),
-        ),
-      });
+      /*
+       * A run without a status or start time, or whose link to its definition can't be read, is left out, so that a run
+       * someone made visible in that state doesn't break the list for everyone who can see it.
+       */
+      if (
+        !links?.flowDefinitionEntityId ||
+        !properties["https://hash.ai/@h/types/property-type/status/"] ||
+        !properties["https://hash.ai/@h/types/property-type/started-at/"]
+      ) {
+        return [];
+      }
+
+      return [
+        getFlowRunSummary({
+          entity,
+          includeFlowInputs,
+          links: getFlowDefinitionLinks(flowRunEntityId, links),
+        }),
+      ];
     })
     /*
      * The query's filter matches a `Uses` link in any web, so a run is only kept if the link in its own web is to
@@ -243,7 +273,7 @@ export const getFlowRuns = async ({
 
   return {
     flowRuns: flowRuns.sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
-    totalCount: summaryResult.count ?? 0,
+    totalCount: totalCount as PaginatedFlowRuns<Counted>["totalCount"],
     nextCursor: queryResult.cursor ? JSON.stringify(queryResult.cursor) : null,
   };
 };

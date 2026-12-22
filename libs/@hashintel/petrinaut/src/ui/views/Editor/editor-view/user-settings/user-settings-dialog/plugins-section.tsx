@@ -1,15 +1,13 @@
-import { use } from "react";
-
 import { css } from "@hashintel/ds-helpers/css";
 
-import { UserSettingsContext } from "../../../../../../react/state/user-settings-context";
-import { usePluginStatuses } from "../../../../../plugins/plugins-provider";
+import { useUserSettings } from "../../../../../../react/state/user-settings-context";
+import { usePluginStatuses } from "../../../../../plugins/running-plugins";
 import { PluginRow, type PluginRowProps } from "./plugins-section/plugin-row";
 
 const tableStyle = css({
   marginTop: "3",
   border: "[1px solid {colors.neutral.s40}]",
-  borderRadius: "xl",
+  borderRadius: "2xl",
   overflow: "hidden",
   // The rows animate their colours, chevrons and disclosures; nothing moves
   // while the user turns animations off or prefers reduced motion.
@@ -24,23 +22,23 @@ const tableHeaderStyle = css({
   justifyContent: "space-between",
   alignItems: "center",
   paddingX: "3",
-  paddingY: "1.5",
+  paddingY: "2",
   background: "neutral.s10",
   borderBottom: "[1px solid {colors.neutral.s40}]",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.fg.subtle",
 });
 
 const emptyStyle = css({
   marginTop: "3",
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.fg.heading",
 });
 
 /** One row per plugin passed to the editor, with its switch and what it contributes. */
 export const PluginsTable = ({ rows }: { rows: readonly PluginRowProps[] }) => {
-  const { showAnimations } = use(UserSettingsContext);
+  const showAnimations = useUserSettings((settings) => settings.showAnimations);
   if (rows.length === 0) {
     return <p className={emptyStyle}>This editor has no plugins.</p>;
   }

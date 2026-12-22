@@ -2,10 +2,15 @@ import { use } from "react";
 
 import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
+import { entityLabel } from "@hashintel/petrinaut-core";
 
-import { ExperimentsActionsContext } from "../../../../../react/experiments/context";
-import { computeBackendOf } from "../../../../../react/experiments/provider/create-experiment";
+import { SDCPNContext } from "../../../../../react/document/sdcpn-context";
+import {
+  computeBackendOf,
+  ExperimentsActionsContext,
+} from "../../../../../react/experiments/context";
 import { NotificationsContext } from "../../../../../react/notifications/context";
+import { useStore } from "../../../../../react/shared/use-store";
 import {
   SimulationContext,
   type StochasticRun,
@@ -14,13 +19,11 @@ import {
   findSimulator,
   SimulatorsContext,
 } from "../../../../../react/simulators/context";
-import { SDCPNContext } from "../../../../../react/state/sdcpn-context";
-import { useStore } from "../../../../../react/use-store";
 import { ToolbarDivider } from "./toolbar-divider";
 
 const progressStyle = css({
   flexShrink: "0",
-  fontSize: "[11px]",
+  textStyle: "xs",
   fontVariantNumeric: "tabular-nums",
   color: "neutral.s95",
   whiteSpace: "nowrap",
@@ -41,10 +44,10 @@ export const StochasticRunStatus: React.FC<{ run: StochasticRun }> = ({
   const { registrations } = use(SimulatorsContext);
 
   const completedRuns = progress?.completedRuns ?? 0;
-  const scenarioName =
-    petriNetDefinition.scenarios?.find(
-      (scenario) => scenario.id === selectedScenarioId,
-    )?.name ?? null;
+  const selectedScenario = petriNetDefinition.scenarios?.find(
+    (scenario) => scenario.id === selectedScenarioId,
+  );
+  const scenarioName = selectedScenario ? entityLabel(selectedScenario) : null;
 
   const keep = () => {
     const handle = keepStochasticRun();

@@ -10,6 +10,7 @@ authors.workspace = true
 # Public workspace dependencies
 error-stack              = { workspace = true, public = true }
 hash-graph-authorization = { workspace = true, public = true }
+hash-graph-audit         = { workspace = true, public = true }
 hash-graph-store         = { workspace = true, public = true }
 hash-middleware          = { workspace = true, public = true }
 hash-crypto              = { workspace = true, public = true }
@@ -22,19 +23,19 @@ opentelemetry = { workspace = true, public = true, features = ["metrics"] }
 reqwest       = { workspace = true, public = true }
 
 # Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
-cookie         = { workspace = true }
-crc32fast      = { workspace = true }
-derive_more    = { workspace = true, features = ["display", "error"] }
-moka           = { workspace = true, features = ["future"] }
-serde          = { workspace = true, features = ["derive"] }
-serde_json     = { workspace = true }
-simple-mermaid = { workspace = true }
-tokio          = { workspace = true, features = ["sync"] }
-tracing        = { workspace = true }
-uuid           = { workspace = true }
-zerocopy       = { workspace = true, features = ["derive"] }
+cookie      = { workspace = true }
+crc32fast   = { workspace = true }
+derive_more = { workspace = true, features = ["display", "error"] }
+moka        = { workspace = true, features = ["future"] }
+serde       = { workspace = true, features = ["derive"] }
+serde_json  = { workspace = true }
+tokio       = { workspace = true, features = ["sync"] }
+tracing     = { workspace = true }
+uuid        = { workspace = true }
+zerocopy    = { workspace = true, features = ["derive"] }
 
 [dev-dependencies]
 axum              = { workspace = true }

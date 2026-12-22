@@ -15,14 +15,37 @@ import {
   personaRecordSchema,
   type PersonaCommand,
   type PersonaEvent,
+  type PersonaQuestion,
   type PersonaRecord,
   type PersonaResponse,
   type PersonaTranscriptEntry,
 } from "./rpc-protocol.ts";
 
+import type { PersonaIntent } from "./shared/docked-answers.ts";
+
 export type PersonaBrowserReply = {
   readonly text: string;
   readonly submissionIds: readonly string[];
+  /** The questions the reply docked on the composer. */
+  readonly questions?: readonly PersonaQuestion[];
+};
+
+/**
+ * What the persona sent: the case's opening, or an intent the launcher
+ * resolves against the questions docked when it submits.
+ */
+export type PersonaUtterance =
+  | { readonly kind: "opening"; readonly text: string }
+  | PersonaIntent;
+
+/** What the launcher tells the persona once Brunch has the utterance. */
+export type PersonaAdmission = {
+  /** The text Brunch received. */
+  readonly sent: string;
+  /** Labels of the docked questions left unanswered. */
+  readonly unanswered?: readonly string[];
+  /** `pick` labels that named no option of any docked question. */
+  readonly unmatchedPicks?: readonly string[];
 };
 
 export type PersonaBridgeHandlers = {
@@ -33,10 +56,10 @@ export type PersonaBridgeHandlers = {
   opening: string | undefined;
   /** Submit through the real composer; call `admitted` once Brunch accepts it. */
   prompt(
-    message: string,
+    utterance: PersonaUtterance,
     turn: {
       readonly signal: AbortSignal;
-      readonly admitted: () => void;
+      readonly admitted: (admission: PersonaAdmission) => void;
       readonly opening: boolean;
     },
   ): Promise<PersonaBrowserReply>;
@@ -90,22 +113,30 @@ export const openPersonaBrowserBridge = async (
 
   const prompt = async (
     socket: Socket,
-    command: Extract<PersonaCommand, { type: "open" | "prompt" }>,
+    command: Extract<PersonaCommand, { type: "open" | "prompt" | "answer" }>,
   ) => {
     if (active) {
       send(socket, fail(command, "A persona turn is already active"));
       return;
     }
     const opening = command.type === "open";
-    // `open` only before the conversation exists, `prompt` only after.
-    const message = opening
-      ? opened
+    // `open` only before the conversation exists, the others only after.
+    const utterance: PersonaUtterance | undefined = opening
+      ? opened || handlers.opening === undefined
         ? undefined
-        : handlers.opening
+        : { kind: "opening", text: handlers.opening }
       : opened
-        ? command.message
+        ? command.type === "answer"
+          ? { kind: "answer", answers: command.answers }
+          : {
+              kind: "say",
+              ...(command.message === undefined
+                ? {}
+                : { message: command.message }),
+              ...(command.pick === undefined ? {} : { pick: command.pick }),
+            }
         : undefined;
-    if (message === undefined) {
+    if (utterance === undefined) {
       send(
         socket,
         fail(
@@ -123,22 +154,34 @@ export const openPersonaBrowserBridge = async (
     socket.once("close", abortOnClose);
     const turn = { admitted: false };
     try {
-      const reply = await handlers.prompt(message, {
+      const reply = await handlers.prompt(utterance, {
         signal: controller.signal,
         opening,
-        admitted: () => {
+        admitted: (admission) => {
           if (turn.admitted) return;
           turn.admitted = true;
           opened = true;
           send(socket, succeed(command));
-          broadcast({ type: "turn_start", message });
+          const { sent, unanswered, unmatchedPicks } = admission;
+          broadcast({
+            type: "turn_start",
+            message: sent,
+            ...(unanswered?.length ? { unanswered: [...unanswered] } : {}),
+            ...(unmatchedPicks?.length
+              ? { unmatchedPicks: [...unmatchedPicks] }
+              : {}),
+          });
         },
       });
       // The sender waits for the admission response before reading events.
       if (!turn.admitted)
         throw new Error("The persona turn replied without being admitted");
       completedTurns += 1;
-      broadcast({ type: "assistant_message", text: reply.text });
+      broadcast({
+        type: "assistant_message",
+        text: reply.text,
+        ...(reply.questions?.length ? { questions: [...reply.questions] } : {}),
+      });
       broadcast({
         type: "turn_settled",
         outcome: "replied",
@@ -164,6 +207,7 @@ export const openPersonaBrowserBridge = async (
     switch (command.type) {
       case "open":
       case "prompt":
+      case "answer":
         return prompt(socket, command);
       case "get_state":
         return send(
@@ -280,7 +324,9 @@ export const sendPersonaCommand = (
         records.push(record);
         if (
           !record.success ||
-          (command.type !== "prompt" && command.type !== "open")
+          (command.type !== "prompt" &&
+            command.type !== "open" &&
+            command.type !== "answer")
         )
           finish();
         else accepted = true;

@@ -2,6 +2,7 @@
   "package": "hash-repo-chores",
   "dependencies": [
     "error-stack",
+    "hash-doc-mermaid",
     "hash-telemetry"
   ],
   "tasks": {

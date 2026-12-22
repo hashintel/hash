@@ -24,7 +24,7 @@ use core::{
 };
 
 use hashql_core::{
-    heap::{BumpAllocator, Heap, ResetAllocator as _, Scratch},
+    heap::{Heap, PhaseAllocator, ScopeAllocator},
     span::SpanId,
 };
 use hashql_diagnostics::Status;
@@ -311,8 +311,11 @@ impl<'ctx> GlobalTransformState<'ctx> {
     ///
     /// This is useful when the state only needs to live for a single pass invocation and
     /// can be discarded when the allocator is reset.
-    pub fn new_in<A: BumpAllocator>(bodies: &DefIdSlice<impl Sized>, alloc: &'ctx A) -> Self {
-        let uninit_slice = alloc.allocate_slice_uninit(bodies.len());
+    pub fn new_in<A>(bodies: &DefIdSlice<impl Sized>, alloc: A) -> Self
+    where
+        A: PhaseAllocator<'ctx>,
+    {
+        let uninit_slice = alloc.alloc_slice_uninit(bodies.len());
         let changed = uninit_slice.write_filled(Changed::No);
 
         Self {
@@ -505,27 +508,31 @@ pub struct LowerConfig {
 /// Returns `Err` if any pass emits a critical diagnostic (`Error` or `Bug`
 /// severity). This indicates a compiler invariant violation, since transform
 /// passes operate on well-typed, well-formed MIR.
-pub fn lower<'heap>(
+pub fn lower<'heap, 'alloc, S>(
     context: &mut MirContext<'_, 'heap>,
-    scratch: &mut Scratch,
+    mut scratch: S,
     bodies: &mut DefIdSlice<Body<'heap>>,
     config: &LowerConfig,
-) -> Status<(), MirDiagnosticCategory, SpanId> {
-    scratch.reset();
-
+) -> Status<(), MirDiagnosticCategory, SpanId>
+where
+    S: ScopeAllocator<'alloc>,
+{
     let mut state = GlobalTransformState::new_in(&*bodies, context.heap);
 
-    let mut pass = PreInline::new_in(&mut *scratch);
-    let _: Changed = pass.run(context, &mut state, bodies);
-    scratch.reset();
+    scratch.scoped(|scope| {
+        let mut pass = PreInline::new_in(scope);
+        let _: Changed = pass.run(context, &mut state, bodies);
+    });
 
-    let mut pass = Inline::new_in(config.inline, &mut *scratch);
-    let _: Changed = pass.run(context, &mut state, bodies);
-    scratch.reset();
+    scratch.scoped(|scope| {
+        let mut pass = Inline::new_in(config.inline, &scope);
+        let _: Changed = pass.run(context, &mut state, bodies);
+    });
 
-    let mut pass = PostInline::new_in(&mut *scratch);
-    let _: Changed = pass.run(context, &mut state, bodies);
-    scratch.reset();
+    scratch.scoped(|scope| {
+        let mut pass = PostInline::new_in(scope);
+        let _: Changed = pass.run(context, &mut state, bodies);
+    });
 
     let issues = mem::take(&mut context.diagnostics);
     issues.into_status(())
@@ -550,30 +557,35 @@ pub fn lower<'heap>(
 /// or target construction.
 ///
 /// [`GraphReadFilter`]: crate::body::Source::GraphReadFilter
-pub fn place<'heap>(
+pub fn place<'heap, 'alloc, S>(
     context: &mut MirContext<'_, 'heap>,
-    scratch: &mut Scratch,
+    mut scratch: S,
     bodies: &mut DefIdSlice<Body<'heap>>,
 ) -> Status<
     DefIdVec<Option<ExecutionAnalysisResidual<&'heap Heap>>, &'heap Heap>,
     MirDiagnosticCategory,
     SpanId,
-> {
-    scratch.reset();
-
+>
+where
+    S: ScopeAllocator<'alloc>,
+{
     let heap = context.heap;
 
-    let mut pass = SizeEstimationAnalysis::new_in(&*scratch);
-    pass.run(context, bodies);
-    let footprints = pass.finish();
-    scratch.reset();
+    let footprints = scratch.scoped(|scope| {
+        let mut pass = SizeEstimationAnalysis::new_in(&scope);
+        pass.run(context, bodies);
 
-    let pass = ExecutionAnalysis {
-        footprints: &footprints,
-        scratch: &mut *scratch,
-    };
-    let residual = pass.run_all_in(context, bodies, heap);
-    scratch.reset();
+        pass.finish()
+    });
+
+    let residual = scratch.scoped(|scope| {
+        let pass = ExecutionAnalysis {
+            footprints: &footprints,
+            scratch: &scope,
+        };
+
+        pass.run_all_in(context, bodies, heap)
+    });
 
     let issues = mem::take(&mut context.diagnostics);
     issues.into_status(residual)

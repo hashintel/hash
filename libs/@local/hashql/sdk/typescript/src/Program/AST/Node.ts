@@ -1,9 +1,8 @@
 // oxlint-disable import/max-dependencies -- `resolveReferences` reads the scope rule of every node that binds a name
-import { Array, Result, Schema, SchemaParser, pipe } from "effect";
+import { Array, Result } from "effect";
 
 import { fold } from "../../internal/fold.js";
 import * as Referential from "../../internal/referential.js";
-import * as JExpr from "../../JExpr/index.js";
 import * as ProgramError from "../ProgramError.js";
 import * as TAST from "../TAST/index.js";
 import { isClosure } from "./Closure.js";
@@ -12,6 +11,7 @@ import { isLet } from "./Let.js";
 import { isNewtype } from "./Newtype.js";
 import { isType } from "./Type.js";
 
+import type * as JExpr from "../../JExpr/index.js";
 import type { Pipeable } from "effect";
 
 /**
@@ -63,37 +63,16 @@ export declare namespace Node {
  * A node waiting for the syntax of its children waits on an array instead of the call stack, so memory rather than the stack limits how deep the tree can nest.
  */
 export const compile = (node: Node.Any): JExpr.Expression =>
-  fold(
-    node,
-    (node) => node.children,
-    (node, syntax: readonly JExpr.Expression[]) => {
+  fold(node, {
+    children: (node) => node.children,
+    combine: (node, syntax: readonly JExpr.Expression[]) => {
       const types = Array.map(node.types, TAST.compile);
 
       // SAFETY: `fold` passes one syntax per child, in the order of `children`, and `types` holds one syntax per type node, in the order of `types`. Those are the tuples `Node.Of` gives `toExpr`.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the fold fills the syntax one child at a time, so TypeScript cannot see that its lengths match `types` and `children`
       return node.toExpr(types as never, syntax as never);
     },
-  );
-
-const parser = SchemaParser.decodeResult(Schema.toType(JExpr.Schema));
-
-/**
- * Checks a node's syntax against the J-Expr schema and returns the node itself.
- *
- * A builder that assembles syntax from host values, such as a struct's field names or an input's name, validates its node here. Returning the node rather than the decoded syntax keeps the tree the builder made. A schema failure becomes a {@link ProgramError.Construction} with the `InvalidExpression` reason.
- */
-export const validate = (
-  node: Node.Any,
-): Result.Result<Node.Any, ProgramError.Construction> =>
-  pipe(
-    node,
-    compile,
-    parser,
-    Result.mapBoth({
-      onSuccess: () => node,
-      onFailure: (cause) => ProgramError.Construction.invalidExpression(cause),
-    }),
-  );
+  });
 
 type Task =
   | { readonly _tag: "Visit"; readonly node: Node.Any }
@@ -243,9 +222,7 @@ export const resolveReferences = (
           innermost.generation !== reference.generation
         ) {
           return Result.fail(
-            ProgramError.Construction.staleReference(
-              JExpr.Ident.compile(reference.ident),
-            ),
+            ProgramError.Construction.staleReference(reference.ident.value),
           );
         }
         break;

@@ -11,8 +11,8 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { ArchiveFlowDialog } from "./shared/archive-flow-dialog";
 import { RenameInput } from "./shared/rename-input";
+import { RunFlow } from "./shared/run-flow";
 import { RunActions } from "./top-bar/run-actions";
-import { RunFlow } from "./top-bar/run-flow";
 import { RunSwitcher } from "./top-bar/run-switcher";
 import { RunTime } from "./top-bar/run-time";
 
@@ -56,7 +56,8 @@ const SaveStatus = ({
   status,
   onRetry,
 }: {
-  status: FlowSaveStatus;
+  /** `refused` when the API refused the edits, so that trying again would be refused too. A banner says why. */
+  status: FlowSaveStatus | "refused";
   onRetry: () => void;
 }) => {
   switch (status) {
@@ -70,6 +71,17 @@ const SaveStatus = ({
       return (
         <Chip size="xs" variant="ghost" prefix={{ iconName: "check" }}>
           Saved
+        </Chip>
+      );
+    case "refused":
+      return (
+        <Chip
+          size="xs"
+          variant="ghost"
+          color="red"
+          prefix={{ iconName: "error" }}
+        >
+          Can't be saved
         </Chip>
       );
     case "failed":
@@ -122,11 +134,12 @@ export type FlowEditorView = "editor" | "logs";
 /**
  * The flow editor's top bar: back to the flows page, the flow's name, the switch between editing the flow and its
  * runs, whether its edits are saved, Run, and its menu. Showing a run, it has the run switcher after the flow's name,
- * and the run's time and Stop or Re-run for it in place of Run.
+ * and the run's time, Stop or Re-run for it, and its menu in place of Run.
  */
 export const TopBar = ({
   editorKey,
   webId,
+  shortname,
   editorState,
   flowDefinitionEntityId,
   view,
@@ -150,6 +163,8 @@ export const TopBar = ({
   editorKey: number;
   /** The web the flow is in. */
   webId: WebId;
+  /** The shortname of the web the flow is in, for the paths of its runs. */
+  shortname: string;
   editorState: FlowEditorState;
   flowDefinitionEntityId: EntityId;
   view: FlowEditorView;
@@ -204,7 +219,7 @@ export const TopBar = ({
       <div className={titleGroup}>
         <Button
           variant="subtle"
-          size="xs"
+          size="sm"
           iconName="arrowLeft"
           tooltip="Back to flows"
           loading={leaving}
@@ -241,7 +256,14 @@ export const TopBar = ({
         />
       </div>
       <div className={barGroup}>
-        <SaveStatus status={saveStatus} onRetry={onRetrySave} />
+        <SaveStatus
+          status={
+            saveStatus === "failed" && saveRefusedReason !== null
+              ? "refused"
+              : saveStatus
+          }
+          onRetry={onRetrySave}
+        />
         {flowRunEntityId && (
           <RunTime
             key={flowRunEntityId}
@@ -253,6 +275,7 @@ export const TopBar = ({
           <RunActions
             key={`${editorKey}:${flowRunEntityId}`}
             webId={webId}
+            shortname={shortname}
             flowRunEntityId={flowRunEntityId}
             flowDefinitionEntityId={flowDefinitionEntityId}
             editorState={editorState}
@@ -260,26 +283,28 @@ export const TopBar = ({
             onRun={onRun}
           />
         ) : (
-          <RunFlow
-            key={editorKey}
-            webId={webId}
-            editorState={editorState}
-            saveRefusedReason={saveRefusedReason}
-            onRun={onRun}
-          />
+          <>
+            <RunFlow
+              key={editorKey}
+              webId={webId}
+              editorState={editorState}
+              saveRefusedReason={saveRefusedReason}
+              onRun={onRun}
+            />
+            <EllipsisMenu
+              iconName="ellipsisVertical"
+              size="sm"
+              items={[
+                {
+                  id: "archive",
+                  text: "Archive",
+                  tone: "error",
+                  onClick: () => setArchiveDialogOpen(true),
+                },
+              ]}
+            />
+          </>
         )}
-        <EllipsisMenu
-          iconName="ellipsisVertical"
-          size="md"
-          items={[
-            {
-              id: "archive",
-              text: "Archive",
-              tone: "error",
-              onClick: () => setArchiveDialogOpen(true),
-            },
-          ]}
-        />
       </div>
       {archiveDialogOpen && (
         <ArchiveFlowDialog

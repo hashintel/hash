@@ -18,7 +18,7 @@ use alloc::rc::Rc;
 use core::{assert_matches, ops::ControlFlow};
 
 use hashql_core::{
-    heap::{self, FromIteratorIn as _, Heap},
+    heap::{self, FromIteratorIn as _, Heap, SymbolAllocator as _},
     id::{Id as _, IdVec},
     symbol::sym,
     r#type::{TypeBuilder, TypeId, environment::Environment},
@@ -996,12 +996,12 @@ fn opaque_struct_projection_by_name() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; fn@0/0 -> Int {
-        decl inner: (x: Int, y: Int), wrapped: [Opaque sym::path::Entity; ?], result: Int;
+        decl inner: (x: Int, y: Int), wrapped: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], result: Int;
         @proj y_field = wrapped.y: Int;
 
         bb0() {
             inner = struct x: 100, y: 200;
-            wrapped = opaque (sym::path::Entity), inner;
+            wrapped = opaque (sym::path::graph::types::knowledge::entity::Entity), inner;
             result = load y_field;
             return result;
         }
@@ -1020,12 +1020,12 @@ fn opaque_tuple_projection_by_index() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; fn@0/0 -> Int {
-        decl inner: (Int, Int), wrapped: [Opaque sym::path::Entity; ?], result: Int;
+        decl inner: (Int, Int), wrapped: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], result: Int;
         @proj second = wrapped.1: Int;
 
         bb0() {
             inner = tuple 10, 20;
-            wrapped = opaque (sym::path::Entity), inner;
+            wrapped = opaque (sym::path::graph::types::knowledge::entity::Entity), inner;
             result = load second;
             return result;
         }
@@ -1044,14 +1044,14 @@ fn nested_opaque_projection_by_name() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; fn@0/0 -> Int {
-        decl inner: (val: Int), mid: [Opaque sym::path::EntityId; ?],
-             outer: [Opaque sym::path::Entity; ?], result: Int;
+        decl inner: (val: Int), mid: [Opaque sym::path::graph::types::knowledge::entity::EntityId; ?],
+             outer: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], result: Int;
         @proj val_field = outer.val: Int;
 
         bb0() {
             inner = struct val: 42;
-            mid = opaque (sym::path::EntityId), inner;
-            outer = opaque (sym::path::Entity), mid;
+            mid = opaque (sym::path::graph::types::knowledge::entity::EntityId), inner;
+            outer = opaque (sym::path::graph::types::knowledge::entity::Entity), mid;
             result = load val_field;
             return result;
         }
@@ -1082,7 +1082,7 @@ fn input_load_returns_value() {
 
     let mut inputs = Inputs::default();
     inputs.insert(
-        heap.intern_symbol("my_input"),
+        heap.alloc_symbol("my_input"),
         Value::Integer(Int::from(999_i128)),
     );
 
@@ -1107,7 +1107,7 @@ fn input_exists_returns_true() {
 
     let mut inputs = Inputs::default();
     inputs.insert(
-        heap.intern_symbol("my_input"),
+        heap.alloc_symbol("my_input"),
         Value::Integer(Int::from(1_i128)),
     );
 
@@ -1634,7 +1634,7 @@ fn ice_invalid_projection_by_name_type() {
 
     let const42 = builder.const_int(42);
 
-    let field_name = heap.intern_symbol("field");
+    let field_name = heap.alloc_symbol("field");
     let x_field = builder.place(|place| place.from(x).field_by_name(field_name, TypeId::MAX));
 
     let bb0 = builder.reserve_block([]);
@@ -1663,12 +1663,12 @@ fn ice_unknown_field_by_name() {
 
     let const42 = builder.const_int(42);
 
-    let wrong_field = heap.intern_symbol("nonexistent");
+    let wrong_field = heap.alloc_symbol("nonexistent");
     let s_field = builder.place(|place| place.from(s).field_by_name(wrong_field, TypeId::MAX));
 
     let bb0 = builder.reserve_block([]);
 
-    let field_a = heap.intern_symbol("a");
+    let field_a = heap.alloc_symbol("a");
 
     builder
         .build_block(bb0)
@@ -1693,9 +1693,9 @@ fn ice_struct_field_length_mismatch() {
 
     let bb0 = builder.reserve_block([]);
 
-    let field_a = heap.intern_symbol("a");
-    let field_b = heap.intern_symbol("b");
-    let field_c = heap.intern_symbol("c");
+    let field_a = heap.alloc_symbol("a");
+    let field_b = heap.alloc_symbol("b");
+    let field_c = heap.alloc_symbol("c");
 
     let fields = interner.symbols.intern_slice(&[field_a, field_b, field_c]);
 
@@ -1743,29 +1743,29 @@ fn make_temporal_axes<'heap>(
 ) -> Value<'heap> {
     // Timestamp(Integer)
     let pinned_timestamp = Value::Opaque(Opaque::new(
-        sym::path::Timestamp,
+        sym::path::graph::temporal::Timestamp,
         Rc::new(Value::Integer(Int::from(pinned_ms))),
     ));
 
     // TransactionTime(Timestamp)
     let pinned = Value::Opaque(Opaque::new(
-        sym::path::TransactionTime,
+        sym::path::graph::temporal::TransactionTime,
         Rc::new(pinned_timestamp),
     ));
 
     // Variable interval start: InclusiveTemporalBound(Timestamp(Integer))
     let start_timestamp = Value::Opaque(Opaque::new(
-        sym::path::Timestamp,
+        sym::path::graph::temporal::Timestamp,
         Rc::new(Value::Integer(Int::from(variable_start_ms))),
     ));
     let start_bound = Value::Opaque(Opaque::new(
-        sym::path::InclusiveTemporalBound,
+        sym::path::graph::temporal::InclusiveTemporalBound,
         Rc::new(start_timestamp),
     ));
 
     // Variable interval end: UnboundedTemporalBound(Unit)
     let end_bound = Value::Opaque(Opaque::new(
-        sym::path::UnboundedTemporalBound,
+        sym::path::graph::temporal::UnboundedTemporalBound,
         Rc::new(Value::Unit),
     ));
 
@@ -1775,12 +1775,15 @@ fn make_temporal_axes<'heap>(
     let interval_struct =
         unsafe { Struct::new_unchecked(interval_fields, Rc::new([end_bound, start_bound])) };
     let interval = Value::Opaque(Opaque::new(
-        sym::path::Interval,
+        sym::path::graph::temporal::Interval,
         Rc::new(Value::Struct(interval_struct)),
     ));
 
     // DecisionTime(Interval(...))
-    let variable = Value::Opaque(Opaque::new(sym::path::DecisionTime, Rc::new(interval)));
+    let variable = Value::Opaque(Opaque::new(
+        sym::path::graph::temporal::DecisionTime,
+        Rc::new(interval),
+    ));
 
     // PinnedTransactionTimeTemporalAxes(Struct { pinned, variable })
     let axes_fields = interner.symbols.intern_slice(&[sym::pinned, sym::variable]);
@@ -1788,7 +1791,7 @@ fn make_temporal_axes<'heap>(
     let axes_struct = unsafe { Struct::new_unchecked(axes_fields, Rc::new([pinned, variable])) };
 
     Value::Opaque(Opaque::new(
-        sym::path::PinnedTransactionTimeTemporalAxes,
+        sym::path::graph::temporal::PinnedTransactionTimeTemporalAxes,
         Rc::new(Value::Struct(axes_struct)),
     ))
 }
@@ -1848,7 +1851,7 @@ fn run_graph_read_body<'heap>(
     let bodies = DefIdSlice::from_raw(&bodies);
 
     let mut inputs = Inputs::default();
-    inputs.insert(heap.intern_symbol("axis"), axis_value);
+    inputs.insert(heap.alloc_symbol("axis"), axis_value);
 
     let mut runtime = Runtime::new(RuntimeConfig::default(), bodies, &inputs);
     let callstack = CallStack::new(&runtime, DefId::new(0), []);
@@ -1876,7 +1879,7 @@ fn start_suspend_resume_return() {
     let bodies = DefIdSlice::from_raw(&bodies);
 
     let mut inputs = Inputs::default();
-    inputs.insert(heap.intern_symbol("axis"), axis_value);
+    inputs.insert(heap.alloc_symbol("axis"), axis_value);
 
     let mut runtime = Runtime::new(RuntimeConfig::default(), bodies, &inputs);
     let mut callstack = CallStack::new(&runtime, DefId::new(0), []);
@@ -1973,7 +1976,7 @@ fn multi_suspension_round_trip() {
 
     let mut inputs = Inputs::default();
     inputs.insert(
-        heap.intern_symbol("axis"),
+        heap.alloc_symbol("axis"),
         make_temporal_axes(&interner, 1000, 500),
     );
 
@@ -2128,7 +2131,7 @@ fn transition_fires_on_reentry_after_continuation_apply() {
 
     let mut inputs = Inputs::default();
     inputs.insert(
-        heap.intern_symbol("axis"),
+        heap.alloc_symbol("axis"),
         make_temporal_axes(&interner, 1000, 500),
     );
 

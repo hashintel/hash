@@ -1,6 +1,6 @@
 /**
  * @layerRoot core.composition
- * @role Place fusion: how a net's places and its component instances' ports become one place, the checks on a fusion, and how flattening merges them
+ * @role Builds a net out of components: interfaces, ports, libraries, imports and place fusion, the checks on each, and the flattening of a composed net into a plain one
  *
  * A fusion names places the way an arc endpoint does, so the endpoint helpers
  * apply to its members. This module resolves members to the places they name
@@ -9,7 +9,10 @@
  * flattened for simulation.
  */
 
-import { arcEndpointsEqual, getArcEndpointKey } from "../arc-endpoints";
+import {
+  arcEndpointsEqual,
+  getArcEndpointKey,
+} from "../document/arc-endpoints";
 import { resolveComponent } from "./interfaces";
 
 import type {
@@ -43,19 +46,6 @@ export const findFusionWithMember = (
   member: FusionMember,
 ): Fusion | undefined =>
   (net.fusions ?? []).find((fusion) => fusionHolds(fusion, member));
-
-/** `Fusion N`, with the lowest number no fusion in `fusions` goes by. */
-export const nextFusionName = (
-  fusions: readonly Pick<Fusion, "name">[],
-): string => {
-  const taken = new Set(fusions.map(({ name }) => name));
-  for (let index = 1; ; index++) {
-    const name = `Fusion ${index}`;
-    if (!taken.has(name)) {
-      return name;
-    }
-  }
-};
 
 /** The member that is a place of the fusion's own net, if any. */
 export const fusionAnchor = (
@@ -199,3 +189,20 @@ export const describeFusionMember = (
     member,
     resolveFusionMember(sdcpn, net, member, libraries),
   );
+
+/**
+ * What stands for a fusion in a message, since a fusion has no name: its
+ * hub, as `Buffer` for a place of the net and `Stage1.In` for an instance
+ * port. `null` for a fusion without members.
+ */
+export const fusionLabel = (
+  sdcpn: Pick<SDCPN, "components">,
+  net: FusionNet,
+  fusion: Pick<Fusion, "members">,
+  libraries?: ResolvedLibraries,
+): string | null => {
+  const hub = fusionHub(fusion);
+  return hub === undefined
+    ? null
+    : describeFusionMember(sdcpn, net, hub, libraries);
+};

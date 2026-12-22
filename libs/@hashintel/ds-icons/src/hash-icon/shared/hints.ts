@@ -53,6 +53,8 @@ export const hashIconHints = {
   ghost: "detail",
   hardDrive: "detail",
   heartPulse: "detail",
+  rodOfAsclepius: "lift",
+  starOfLife: "grow",
   imagePlus: "detail",
   locationPlus: "detail",
   router: "detail",

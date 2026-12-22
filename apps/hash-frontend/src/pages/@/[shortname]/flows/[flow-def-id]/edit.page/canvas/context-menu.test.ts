@@ -20,14 +20,21 @@ const insertStep = (target: ContextTarget, actionDefinitionId: string) => {
   getContextMenuItems({
     target,
     editor,
-    topLevelSteps: new Map(
-      editor.getState().flowDefinition.steps.map((step) => [step.stepId, step]),
+    steps: new Map(
+      editor
+        .getState()
+        .flowDefinition.steps.map((step) => [
+          step.stepId,
+          { step, parentStepId: null },
+        ]),
     ),
     openAddMenu: (pick) => {
       addStep = pick;
     },
     selectStep: () => {},
+    deleteStep: () => {},
   })
+    .flatMap((entry) => ("items" in entry ? entry.items : [entry]))
     .find(({ id }) => id === "insert-step")
     ?.onClick?.("insert-step");
   addStep?.(actionDefinitionId, { x: 0, y: 0 });

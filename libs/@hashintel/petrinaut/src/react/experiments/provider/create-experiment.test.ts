@@ -84,9 +84,24 @@ const scenario: Scenario = {
   id: "scenario-swept",
   name: "Swept",
   scenarioParameters: [
-    { identifier: "transmission_rate", type: "real", default: 0.3 },
-    { identifier: "population", type: "integer", default: 1000 },
-    { identifier: "vaccinated", type: "boolean", default: 1 },
+    {
+      id: "scenario-parameter-transmission_rate",
+      name: "transmission_rate",
+      type: "real",
+      default: 0.3,
+    },
+    {
+      id: "scenario-parameter-population",
+      name: "population",
+      type: "integer",
+      default: 1000,
+    },
+    {
+      id: "scenario-parameter-vaccinated",
+      name: "vaccinated",
+      type: "boolean",
+      default: 1,
+    },
   ],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },
@@ -119,6 +134,65 @@ describe("assertExperimentInput", () => {
         constraints: [parameterConstraint, { ...stateConstraint, id: "cap" }],
       }),
     ).toThrow('Constraint id "cap" is duplicated');
+  });
+});
+
+describe("buildSweepAxes", () => {
+  const realAndInteger = {
+    id: "scenario",
+    name: "Scenario",
+    scenarioParameters: [
+      {
+        id: "scenario-parameter-beta",
+        type: "real" as const,
+        name: "beta",
+        default: 0.5,
+      },
+      {
+        id: "scenario-parameter-count",
+        type: "integer" as const,
+        name: "count",
+        default: 10,
+      },
+    ],
+    parameterOverrides: {},
+    initialState: { type: "per_place" as const, content: {} },
+  };
+
+  it("splits fixed values from sweep axes", () => {
+    const { fixedValues, axes } = buildSweepAxes(realAndInteger, {
+      beta: { mode: "range", min: 0, max: 1 },
+      count: { mode: "fixed", value: "12" },
+    });
+
+    expect(fixedValues).toEqual({ count: "12" });
+    expect(axes).toEqual([
+      { identifier: "beta", min: 0, max: 1, stepCount: 50, integer: false },
+    ]);
+  });
+
+  it("gives integer parameters one step per integer on narrow intervals", () => {
+    const { axes } = buildSweepAxes(realAndInteger, {
+      count: { mode: "range", min: 0, max: 20 },
+    });
+    expect(axes).toEqual([
+      { identifier: "count", min: 0, max: 20, stepCount: 20, integer: true },
+    ]);
+  });
+
+  it("rejects an invalid range with the parameter named", () => {
+    expect(() =>
+      buildSweepAxes(realAndInteger, {
+        beta: { mode: "range", min: 1, max: 0 },
+      }),
+    ).toThrow("beta");
+  });
+
+  it("ignores inputs for parameters the scenario does not declare", () => {
+    const { axes } = buildSweepAxes(realAndInteger, {
+      ghost: { mode: "range", min: 0, max: 1 },
+    });
+    expect(axes).toEqual([]);
   });
 });
 
@@ -213,9 +287,7 @@ describe("compileExperimentScenario", () => {
       "adhoc_count_Queue",
     ]);
     expect(
-      compiled.scenario?.scenarioParameters.map(
-        (parameter) => parameter.identifier,
-      ),
+      compiled.scenario?.scenarioParameters.map((parameter) => parameter.name),
     ).toEqual(compiled.axes.map((axis) => axis.identifier));
   });
 
@@ -225,6 +297,31 @@ describe("compileExperimentScenario", () => {
     expect(compiled.scenario?.id).toBe(toPetrinautId("adhoc-scenario"));
     expect(compiled.scenario?.scenarioParameters).toEqual([]);
     expect(compiled.axes).toEqual([]);
+  });
+
+  it("sweeps each selection as a generated parameter with the value's label", async () => {
+    const compiled = await compileAdHoc(true);
+    expect(compiled.axes).toEqual([
+      {
+        identifier: "adhoc_count_Queue",
+        label: "Queue › count",
+        min: 2,
+        max: 8,
+        stepCount: 6,
+        integer: true,
+      },
+    ]);
+    expect(
+      compiled.sweptCompiler?.compileForValues({ adhoc_count_Queue: 5 }).result
+        .initialState["place-queue"],
+    ).toBe(5);
+  });
+
+  it("runs the definition at its fixed values when sweeps are off", async () => {
+    const compiled = await compileAdHoc(false);
+    expect(compiled.axes).toEqual([]);
+    expect(compiled.sweptCompiler).toBeNull();
+    expect(compiled.initialMarking["place-queue"]).toBe(4);
   });
 
   it("surfaces no values for an experiment without a scenario", async () => {
@@ -369,7 +466,7 @@ describe("createExperimentRequestBuilder", () => {
       scenario: null,
     });
     expect(record.metricSpecs).toEqual(constrainedInput.metricSpecs);
-    expect(sdcpn.metrics).toEqual([]);
+    expect(sdcpn.metrics).toEqual(sirModel.petriNetDefinition.metrics);
   });
 
   it("is declined by the GPU backend naming the indicator's time aggregation", async () => {

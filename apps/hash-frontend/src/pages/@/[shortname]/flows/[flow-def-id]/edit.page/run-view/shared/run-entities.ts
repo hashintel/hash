@@ -8,12 +8,14 @@ import {
 import {
   deserializeQueryEntitiesResponse,
   getClosedMultiEntityTypeFromMap,
+  getDisplayFieldsForClosedEntityType,
 } from "@local/hash-graph-sdk/entity";
 import { generateEntityLabel } from "@local/hash-isomorphic-utils/generate-entity-label";
 import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
 
 import { queryEntitiesQuery } from "../../../../../../../../graphql/queries/knowledge/entity.queries";
 import { getFileProperties } from "../../../../../../../shared/get-file-properties";
+import { getFileIcon, getFileMeta } from "./file-display";
 
 import type {
   QueryEntitiesQuery,
@@ -43,27 +45,36 @@ export const isFileEntity = (entity: HashEntity | undefined) =>
 export const getTypeKey = (entity: HashEntity) =>
   [...entity.metadata.entityTypeIds].sort().join(" ");
 
-/** A file by its name, with a thumbnail if it's an image, and any other entity by its label. */
+/**
+ * A file by its name, type and size, with a thumbnail if it's an image, and any other entity by its label and type.
+ * `typeIcon` is the entity type's own icon, an emoji or an image URL, which shows in place of `icon` when there is one.
+ */
 export const getEntityDisplay = (
   entity: HashEntity | undefined,
   typesMap: ClosedMultiEntityTypesRootMap | undefined,
   query: { loading: boolean; failed: boolean },
-): { title: string; meta: string; icon: IconName; imageUrl?: string } => {
+): {
+  title: string;
+  meta: string;
+  icon: IconName;
+  typeIcon?: string;
+  imageUrl?: string;
+} => {
   if (!entity || !typesMap) {
     if (query.loading) {
-      return { title: "Loading…", meta: "", icon: "cube" };
+      return { title: "Loading…", meta: "", icon: "asterisk" };
     }
 
     return query.failed
       ? {
           title: "Couldn't load this entity",
           meta: "Try again later",
-          icon: "cube",
+          icon: "asterisk",
         }
       : {
           title: "Entity not found",
           meta: "It may have been deleted, or be in a web you can't see",
-          icon: "cube",
+          icon: "asterisk",
         };
   }
 
@@ -71,7 +82,6 @@ export const getEntityDisplay = (
     typesMap,
     entity.metadata.entityTypeIds,
   );
-  const typeTitle = closedType.allOf.map(({ title }) => title).join(", ");
   const { displayName, fileName, fileUrl, isImage } = getFileProperties(
     entity.properties,
   );
@@ -79,16 +89,17 @@ export const getEntityDisplay = (
   if (fileUrl) {
     return {
       title: displayName ?? fileName ?? generateEntityLabel(closedType, entity),
-      meta: typeTitle,
-      icon: "file",
+      meta: getFileMeta(entity.properties),
+      icon: getFileIcon(entity.properties),
       imageUrl: isImage ? fileUrl : undefined,
     };
   }
 
   return {
     title: generateEntityLabel(closedType, entity),
-    meta: typeTitle,
-    icon: "cube",
+    meta: closedType.allOf.map(({ title }) => title).join(", "),
+    icon: "asterisk",
+    typeIcon: getDisplayFieldsForClosedEntityType(closedType).icon,
   };
 };
 

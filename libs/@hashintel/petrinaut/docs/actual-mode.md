@@ -30,6 +30,8 @@ In a recording, each transition firing stores its effect rather than a full befo
 }
 ```
 
+A recording exported by an earlier version of Petrinaut still opens. Its net is brought to the current format as an imported net is, [names](drawing-a-net.md#names-and-titles) included, and the values the initial state records for a token attribute follow the attribute to its new name.
+
 ## Current limits
 
 Transition firings carry token counts per place, not the values of coloured tokens.

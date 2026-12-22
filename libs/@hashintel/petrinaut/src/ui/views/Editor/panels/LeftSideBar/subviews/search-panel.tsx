@@ -1,36 +1,35 @@
 import fuzzysort from "fuzzysort";
-import { use, useEffect, useRef, useState } from "react";
+import { memo, use, useEffect, useId, useState } from "react";
 
 import { Button, Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
-import type { ComponentType, ReactNode } from "react";
-
-const SearchIcon = () => <Icon name="search" />;
-
-import { EditorContext } from "../../../../../../react/state/editor-context";
-import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
+import { useSDCPNState } from "../../../../../../react/document/sdcpn-context";
 import {
-  DifferentialEquationIcon,
-  ParameterIcon,
-  PlaceFilledIcon,
-  TokenTypeIcon,
-  TransitionFilledIcon,
-} from "../../../../../constants/entity-icons";
+  useEditorActions,
+  useEditorFields,
+  useIsSelected,
+} from "../../../../../../react/state/editor-context";
 import { focusLands } from "../../../../../worksheet/focus-flow";
 import { useFocusMember } from "../../../../../worksheet/use-focus-member";
 import { useFocusStops } from "../../../../../worksheet/use-focus-stops";
+import {
+  entityGroups,
+  entityIcons,
+  selectionItemOf,
+} from "./entities-tree/entity-groups";
+import { SearchQueryContext } from "./search-query-context";
 
-import type { SubView } from "../../../../../components/sub-view/types";
 import type { FocusStop } from "../../../../../worksheet/use-focus-stops";
-import type { SelectionItem } from "@hashintel/petrinaut-core";
+import type { EntityItem } from "./entities-tree/entity-groups";
+import type { ReactNode } from "react";
 
 // -- Styles -------------------------------------------------------------------
 
 const searchInputStyle = css({
   flex: "1",
   minWidth: "0",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.s120",
   outline: "none",
@@ -42,7 +41,7 @@ const searchInputStyle = css({
 const matchCountStyle = css({
   px: "3",
   py: "1.5",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s80",
   borderBottomWidth: "thin",
@@ -66,7 +65,7 @@ const resultRowStyle = cva({
     p: "1",
     borderRadius: "lg",
     cursor: "pointer",
-    fontSize: "sm",
+    textStyle: "sm",
     fontWeight: "medium",
     color: "neutral.s115",
     transition: "[background-color 100ms ease-out]",
@@ -89,26 +88,39 @@ const resultRowStyle = cva({
   },
 });
 
-const resultContentStyle = css({
-  display: "flex",
-  alignItems: "center",
-  gap: "1.5",
-  flex: "1",
-  minWidth: "0",
-});
-
 const resultIconStyle = css({
   flexShrink: 0,
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
+  /* Adds to the row's gap: the name sits further from the icon than the
+     category does from the name. */
+  marginRight: "0.5",
 });
 
 const resultNameStyle = css({
   flex: "1",
+  minWidth: "0",
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
+});
+
+/* A result with a title is two lines, as its row of the tree is: the title,
+   then the name in the type of code. Each line truncates on its own. */
+const resultLineStyle = css({
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+});
+
+const resultCodeNameStyle = css({
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+  textStyle: "xs",
+  color: "neutral.s85",
+  fontFamily: "mono",
 });
 
 const highlightStyle = css({
@@ -118,7 +130,7 @@ const highlightStyle = css({
 
 const resultCategoryStyle = css({
   flexShrink: 0,
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s80",
 });
 
@@ -126,7 +138,7 @@ const emptyResultsStyle = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s65",
   px: "3",
   py: "6",
@@ -135,95 +147,115 @@ const emptyResultsStyle = css({
 const ICON_SIZE = 12;
 const DEFAULT_ICON_COLOR = "#9ca3af";
 
-// -- Search item types --------------------------------------------------------
-
-interface SearchableItem {
-  id: string;
-  name: string;
-  category: string;
-  icon: ComponentType<{ size: number }>;
-  iconColor?: string;
-  selectionItem: SelectionItem;
-}
+/** What the search calls an entity of each type, at the right of its row. */
+const categories: Record<EntityItem["type"], string> = {
+  place: "Node",
+  transition: "Node",
+  type: "Type",
+  differentialEquation: "Equation",
+  parameter: "Parameter",
+  metric: "Metric",
+  constraint: "Constraint",
+};
 
 interface SearchResult {
-  item: SearchableItem;
-  highlighted: ReactNode;
+  item: EntityItem;
+  /** The item's name, with the letters the query matched marked. */
+  name: ReactNode;
+  /** Its title likewise, for an item that has one. */
+  title?: ReactNode;
 }
 
-function useSearchableItems(): SearchableItem[] {
-  const {
-    petriNetDefinition: {
-      places,
-      transitions,
-      types,
-      differentialEquations,
-      parameters,
-    },
-    extensions,
-  } = use(SDCPNContext);
-
-  return [
-    ...places.map((p) => ({
-      id: p.id,
-      name: p.name || `Place ${p.id}`,
-      category: "Node",
-      icon: PlaceFilledIcon,
-      selectionItem: { type: "place" as const, id: p.id },
-    })),
-    ...transitions.map((t) => ({
-      id: t.id,
-      name: t.name || `Transition ${t.id}`,
-      category: "Node",
-      icon: TransitionFilledIcon,
-      selectionItem: { type: "transition" as const, id: t.id },
-    })),
-    ...(extensions.colors
-      ? types.map((t) => ({
-          id: t.id,
-          name: t.name,
-          category: "Type",
-          icon: TokenTypeIcon,
-          iconColor: t.displayColor,
-          selectionItem: { type: "type" as const, id: t.id },
-        }))
-      : []),
-    ...(extensions.colors && extensions.dynamics
-      ? differentialEquations.map((eq) => ({
-          id: eq.id,
-          name: eq.name,
-          category: "Equation",
-          icon: DifferentialEquationIcon,
-          selectionItem: {
-            type: "differentialEquation" as const,
-            id: eq.id,
-          },
-        }))
-      : []),
-    ...(extensions.parameters
-      ? parameters.map((p) => ({
-          id: p.id,
-          name: p.name,
-          category: "Parameter",
-          icon: ParameterIcon,
-          selectionItem: { type: "parameter" as const, id: p.id },
-        }))
-      : []),
-  ];
-}
+/**
+ * A text of an item with the letters the query matched marked. The query can
+ * match an item by its title, by its name, or by both: the text it did not
+ * match is shown as it is.
+ */
+const marked = (match: Fuzzysort.Result | undefined, text: string): ReactNode =>
+  match === undefined || match.target === ""
+    ? text
+    : match.highlight((part, index) => (
+        <span key={index} className={highlightStyle}>
+          {part}
+        </span>
+      ));
 
 // -- Components ---------------------------------------------------------------
+
+export const SearchIcon: React.FC = () => <Icon name="search" />;
+
+/** Holds the query for the search input and the results, which the panel draws apart. */
+export const SearchQueryProvider: React.FC<{ children: ReactNode }> = ({
+  children,
+}) => {
+  const [query, setQuery] = useState("");
+
+  return (
+    <SearchQueryContext value={{ query, setQuery }}>
+      {children}
+    </SearchQueryContext>
+  );
+};
+
+const SearchResultRowBody: React.FC<{
+  elementId: string;
+  result: SearchResult;
+  tabIndex: 0 | -1;
+}> = ({ elementId, result: { item, name, title }, tabIndex }) => {
+  const isSelected = useIsSelected(item.id);
+  const TypeIcon = entityIcons[item.type];
+
+  return (
+    <div
+      id={elementId}
+      role="option"
+      tabIndex={tabIndex}
+      aria-selected={isSelected}
+      className={resultRowStyle({ isSelected })}
+    >
+      <span
+        className={resultIconStyle}
+        style={{ color: item.iconColor ?? DEFAULT_ICON_COLOR }}
+      >
+        <TypeIcon size={ICON_SIZE} />
+      </span>
+      <div className={resultNameStyle}>
+        {title === undefined ? (
+          name
+        ) : (
+          <>
+            <div className={resultLineStyle}>{title}</div>
+            <div className={resultCodeNameStyle}>{name}</div>
+          </>
+        )}
+      </div>
+      <span className={resultCategoryStyle}>{categories[item.type]}</span>
+    </div>
+  );
+};
+
+/**
+ * The row of one result. It reads its own selection, and `memo` keeps it from
+ * rendering each time the list does: the list builds its rows in a loop,
+ * where the compiler caches no element.
+ */
+const SearchResultRow = memo(SearchResultRowBody);
 
 /**
  * The result rows, one member of the search panel's vertical focus flow:
  * arrows walk the rows and select as they move, and a move off the top edge
  * flows back into the search input above.
+ *
+ * The rows take no handler: the list handles their events itself and finds
+ * the result by the row's element.
  */
 const SearchResultsList: React.FC<{ results: SearchResult[] }> = ({
   results,
 }) => {
-  const { isSelected: checkIsSelected, selectItem } = use(EditorContext);
-  const targets = useRef<Map<string, HTMLElement>>(new Map());
+  const { selectItem } = useEditorActions();
+  // Row elements are found by id, which this prefix keeps apart from the ids
+  // of any other list.
+  const listId = useId();
 
   const stops: FocusStop[] = results.map(({ item }) => ({
     id: item.id,
@@ -237,80 +269,78 @@ const SearchResultsList: React.FC<{ results: SearchResult[] }> = ({
   } = useFocusStops({
     stops,
     columnCount: 1,
-    focusTarget: (target) => focusLands(targets.current.get(target.stopId)),
+    focusTarget: ({ stopId }) =>
+      focusLands(document.getElementById(listId + stopId)),
   });
 
+  /** The result whose row an event came from. */
+  const itemAt = (target: EventTarget): EntityItem | undefined => {
+    const row =
+      target instanceof Element ? target.closest("[role=option]") : null;
+    return row
+      ? results.find(({ item }) => listId + item.id === row.id)?.item
+      : undefined;
+  };
+
   return (
-    <div ref={attach} className={resultListStyle} role="listbox">
-      {results.map(({ item, highlighted }) => {
-        const isSelected = checkIsSelected(item.id);
-        return (
-          <div
-            key={item.id}
-            ref={(element) => {
-              if (element) {
-                targets.current.set(item.id, element);
-              } else {
-                targets.current.delete(item.id);
-              }
-            }}
-            role="option"
-            tabIndex={tabIndexFor({ stopId: item.id, column: 0 })}
-            aria-selected={isSelected}
-            className={resultRowStyle({ isSelected })}
-            onClick={() => selectItem(item.selectionItem)}
-            onFocus={() => {
-              onFocusTarget({ stopId: item.id, column: 0 });
-              selectItem(item.selectionItem);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                event.stopPropagation();
-                selectItem(item.selectionItem);
-                return;
-              }
-              onStopsKeyDown({ stopId: item.id, column: 0 })(event);
-            }}
-          >
-            <div className={resultContentStyle}>
-              <span
-                className={resultIconStyle}
-                style={{
-                  color: item.iconColor ?? DEFAULT_ICON_COLOR,
-                }}
-              >
-                <item.icon size={ICON_SIZE} />
-              </span>
-              <span className={resultNameStyle}>{highlighted}</span>
-            </div>
-            <span className={resultCategoryStyle}>{item.category}</span>
-          </div>
-        );
-      })}
+    <div
+      ref={attach}
+      className={resultListStyle}
+      role="listbox"
+      tabIndex={-1}
+      onClick={(event) => {
+        const item = itemAt(event.target);
+        if (item) {
+          selectItem(selectionItemOf(item));
+        }
+      }}
+      onFocus={(event) => {
+        const item = itemAt(event.target);
+        if (item) {
+          onFocusTarget({ stopId: item.id, column: 0 });
+          selectItem(selectionItemOf(item));
+        }
+      }}
+      onKeyDown={(event) => {
+        const item = itemAt(event.target);
+        if (!item) {
+          return;
+        }
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          event.stopPropagation();
+          selectItem(selectionItemOf(item));
+          return;
+        }
+        onStopsKeyDown({ stopId: item.id, column: 0 })(event);
+      }}
+    >
+      {results.map((result) => (
+        <SearchResultRow
+          key={result.item.id}
+          elementId={listId + result.item.id}
+          result={result}
+          tabIndex={tabIndexFor({ stopId: result.item.id, column: 0 })}
+        />
+      ))}
     </div>
   );
 };
 
-const SearchContent: React.FC = () => {
-  const { searchInputRef } = use(EditorContext);
-  const allItems = useSearchableItems();
-  const [query, setQuery] = useState("");
-
-  // Sync query from the input (the input lives in SearchTitle, so we read its value)
-  useEffect(() => {
-    const input = searchInputRef.current;
-    if (!input) {
-      return;
-    }
-
-    const handleInput = () => {
-      setQuery(input.value);
-    };
-    input.addEventListener("input", handleInput);
-    setQuery(input.value);
-    return () => input.removeEventListener("input", handleInput);
-  }, [searchInputRef]);
+export const SearchContent: React.FC = () => {
+  // The root net's entities, whichever net is open, with the metrics and the
+  // constraints of the document, which read that net.
+  const petriNetDefinition = useSDCPNState(
+    (document) => document.petriNetDefinition,
+  );
+  const extensions = useSDCPNState((document) => document.extensions);
+  const { query } = use(SearchQueryContext);
+  const allItems = entityGroups(
+    petriNetDefinition,
+    extensions,
+    petriNetDefinition.metrics ?? [],
+    petriNetDefinition.constraints ?? [],
+  ).flatMap((group) => group.children);
 
   const trimmed = query.trim();
   const results: SearchResult[] =
@@ -318,17 +348,20 @@ const SearchContent: React.FC = () => {
       ? []
       : fuzzysort
           .go(trimmed, allItems, {
-            key: "name",
+            keys: ["title", "name"],
             threshold: -1000,
           })
-          .map((result) => ({
-            item: result.obj,
-            highlighted: result.highlight((match, i) => (
-              <span key={i} className={highlightStyle}>
-                {match}
-              </span>
-            )),
-          }));
+          .map((result) => {
+            const [titleMatch, nameMatch] = result;
+            const item = result.obj;
+            return {
+              item,
+              name: marked(nameMatch, item.name),
+              ...(item.title === undefined
+                ? {}
+                : { title: marked(titleMatch, item.title) }),
+            };
+          });
 
   const hasQuery = trimmed !== "";
   const matchLabel = hasQuery
@@ -351,8 +384,12 @@ const SearchContent: React.FC = () => {
  * The search input, the first member of the search panel's vertical focus
  * flow: ArrowDown hands focus to the result list below.
  */
-const SearchTitle: React.FC = () => {
-  const { isSearchOpen, searchInputRef } = use(EditorContext);
+export const SearchTitle: React.FC = () => {
+  const { isSearchOpen, searchInputRef } = useEditorFields(
+    "isSearchOpen",
+    "searchInputRef",
+  );
+  const { query, setQuery } = use(SearchQueryContext);
   const { attach, moveFrom } = useFocusMember(() =>
     focusLands(searchInputRef.current),
   );
@@ -375,6 +412,8 @@ const SearchTitle: React.FC = () => {
       type="text"
       placeholder="Find anything…"
       className={searchInputStyle}
+      value={query}
+      onChange={(event) => setQuery(event.target.value)}
       onKeyDown={(event) => {
         if (event.key === "ArrowDown") {
           event.preventDefault();
@@ -385,8 +424,8 @@ const SearchTitle: React.FC = () => {
   );
 };
 
-const SearchHeaderAction: React.FC = () => {
-  const { setSearchOpen } = use(EditorContext);
+export const SearchHeaderAction: React.FC = () => {
+  const { setSearchOpen } = useEditorActions();
 
   return (
     <Button
@@ -398,15 +437,4 @@ const SearchHeaderAction: React.FC = () => {
       onClick={() => setSearchOpen(false)}
     />
   );
-};
-
-export const searchSubView: SubView = {
-  id: "search",
-  title: "Search",
-  icon: SearchIcon,
-  component: SearchContent,
-  renderTitle: () => <SearchTitle />,
-  renderHeaderAction: () => <SearchHeaderAction />,
-  alwaysShowHeaderAction: true,
-  main: true,
 };

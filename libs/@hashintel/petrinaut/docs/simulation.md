@@ -150,7 +150,7 @@ Press **Play** in the bottom toolbar. The simulation:
 
 If you need multiple runs of the same configuration -- e.g. to compare a stochastic model under different conditions -- use a Monte Carlo [experiment](experiments.md).
 
-If there are unresolved error-severity [diagnostics](petri-net-extensions.md#diagnostics) (code errors), pressing Play opens the Diagnostics tab instead of starting the simulation. Fix all errors first -- warnings and hints don't block simulation.
+If there are unresolved error-severity [diagnostics](petri-net-extensions.md#diagnostics) (code errors, or a name listed under **Names**), pressing Play opens the Diagnostics tab instead of starting the simulation. Fix those errors first -- warnings and hints don't block simulation, and neither does an error in a visualizer, or in a metric or a constraint of the model.
 
 <img width="1018" height="354" alt="simulation-settings" src="https://github.com/user-attachments/assets/8736a52e-6455-40fd-bede-51e0439a3e5b" />
 
@@ -271,6 +271,30 @@ The **Timeline** tab appears in the bottom panel during and after simulation. It
   The timeline shows the run's events. Token counts per place or per type are drawn as steps that change at the events, and **Transition firings** shows one lane per transition with a mark at every firing. The Metric picker groups user metrics by what their code reads: a **discrete** metric reads only token counts and attributes that change at events, so it is drawn as steps read at the events; a **continuous** metric reads an attribute that follows a differential equation, so it is drawn as a curve read from the interpolated state between events. With the **Adaptive** solver the picker also offers **Solver › Accumulated error**: one series per place with dynamics, the error the solver has accumulated for that place's attributes since the start of the run, stepped at the events it was recorded on, in the attributes' own units. A place advanced exactly stays at zero. Every firing is also marked on the ruler above the chart, and pointing at one names the transitions that fired; in a continuous run, fainter ticks mark the frames recorded between firings. Click anywhere in the chart to view that exact time and drag to scrub; a drag that starts on the playhead keeps it under the pointer. Scroll sideways to pan, and pinch or scroll up and down to zoom around the pointer; **Fit to run** returns to the whole run. With the chart focused, the arrow keys step between firings, and Home and End jump to the start and to the end of what is computed. The playback bar gains **Previous event** and **Next event** buttons that move between firings and the initial state, and its scrubber moves through time rather than frames. **Stacked** adds the traces up as bands, for token counts and for a metric; the chart type control is not offered for **Transition firings** or **Accumulated error**, which have no stacked form.
 
 - **Series selector** -- the strip below the chart lists the traces currently shown. Hover a trace and click the eye icon that replaces its colour swatch to hide it; the trace stays in place, struck through, until the pointer leaves the selector, so you can hide several traces in a row or click again to undo a change. Hidden traces are managed from the dropdown: click the **N/M shown** badge (or anywhere else in the selector) to open the full list for searching, which is also where traces that don't fit in the strip live. The badge shows how many traces are currently shown, and your selection is kept while you switch tabs. Use **Select All** or **Unselect All** for bulk changes, or choose **Only** on a trace row to focus the chart on that one series. Y axis is automatically scaled to the maximum value.
+
+## Constraints on a run
+
+A Quick simulation judges every [constraint](drawing-a-net.md#properties-panel) of the net while the run is computed. Each row of the **Constraints** group in the Entities tree ends with a mark, and hovering the mark gives the verdict in words:
+
+| Mark                     | What the run says                                   |
+| ------------------------ | --------------------------------------------------- |
+| Green circle with a tick | The constraint holds on the run.                    |
+| Red circle with a cross  | It does not hold.                                   |
+| Empty circle             | The run has not settled it yet.                     |
+| Orange triangle          | The run does not judge it. The hover text says why. |
+
+Select a constraint and the row under its **Condition** says the same, such as `Does not hold on this run, first at 15.300 seconds`. The time is the first instant that settled it: where an `ALWAYS` first fails, or where an `EVENTUALLY` first holds. A constraint of another form gives no time.
+
+- **The verdict is on the run as computed**, which is a little ahead of the time the canvas shows. Scrub the [Timeline](#timeline) to the time given to see the state that decided it. A metric changed after the run started is not judged again: run the simulation again.
+- **A condition on one instant**, such as `Queue <= 10`, is judged at every instant of the run, as if it stood inside an `ALWAYS`.
+- **An `ALWAYS` over the run fails at its first failing instant and holds only once the run has ended.** A run with no end time ends only at a [deadlock](#deadlock), so set **End at fixed time** to see one hold.
+- **A constraint with a window**, such as `EVENTUALLY[0, 10](Sold >= 5)`, is settled by the first instant that decides it, here the fifth sale, and otherwise once the run is past the window. A run that stops inside the window without that instant leaves it not settled.
+- **A value that moves between two firings**, such as an attribute a differential equation drives, is read at each firing and about every 0.1 seconds of the run in between. The verdict then ends with `Approximate`, and a crossing shorter than that can be missed.
+- **At a [deadlock](#deadlock) nothing fires any more**, so a window that reaches past it is judged on the last state. A constraint that reads a moving value is judged up to the deadlock only.
+- **A comparison with no value**, such as `1 / Queue` while `Queue` is empty, ends the judging of its constraint: the mark is the orange triangle, and its hover text gives the time and the reason. A state that lasts no time does not count, and a constraint the run has already settled keeps its verdict.
+- **A Stochastic simulation judges no constraint.** It shows no marks. Select a constraint and the row under its **Condition** says why, such as `Not judged by this simulation. JS fixed step judges constraints on a single run only.`
+
+Resetting the simulation removes the marks. The [Bakery Counter](examples.md#bakery-counter) example has seven constraints to try this on.
 
 ## Viewing state during simulation
 

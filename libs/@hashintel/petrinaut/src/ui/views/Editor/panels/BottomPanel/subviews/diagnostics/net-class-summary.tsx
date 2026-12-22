@@ -3,7 +3,7 @@ import { use } from "react";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { LanguageClientContext } from "../../../../../../../react/lsp/context";
-import { useStoreSelector } from "../../../../../../../react/use-store";
+import { useStoreSelector } from "../../../../../../../react/shared/use-store";
 
 import type { NetClass } from "@hashintel/petrinaut-core";
 
@@ -20,9 +20,9 @@ const gridStyle = css({
 });
 
 const labelStyle = css({
-  fontSize: "[10px]",
+  textStyle: "xxs",
   fontWeight: "medium",
-  letterSpacing: "[0.08em]",
+  letterSpacing: "smallCaps",
   textTransform: "uppercase",
   color: "neutral.s90",
 });
@@ -30,7 +30,7 @@ const labelStyle = css({
 const valueStyle = css({
   margin: "[0]",
   marginTop: "[2px]",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.s120",
 });
@@ -38,8 +38,7 @@ const valueStyle = css({
 const noteStyle = css({
   margin: "[0]",
   marginTop: "[2px]",
-  fontSize: "[11px]",
-  lineHeight: "[1.4]",
+  textStyle: "xs",
   color: "neutral.s100",
 });
 

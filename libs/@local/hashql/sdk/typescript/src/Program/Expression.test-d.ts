@@ -3,18 +3,19 @@
  *
  * @module
  */
-import { Result } from "effect";
+import { Result, pipe } from "effect";
 import { describe, expectTypeOf, test } from "vitest";
 
 import { Relocate, relocate } from "../internal/relocation.js";
 import {
   adaptCallable,
+  as,
   fromJExpr,
   ifElse,
   input,
   literal,
 } from "./Expression.js";
-import * as Structural from "./Structural.js";
+import * as TypeExpression from "./TypeExpression.js";
 
 import type * as JExpr from "../JExpr/index.js";
 import type * as Type from "../Type.js";
@@ -553,13 +554,22 @@ describe("key_identity", () => {
   });
 });
 
-const integerType = Result.getOrThrow(Structural.type(BigInt));
-const numberType = Result.getOrThrow(Structural.type(Number));
+const integerType = Result.getOrThrow(TypeExpression.Structural.type(BigInt));
+const numberType = Result.getOrThrow(TypeExpression.Structural.type(Number));
 
 interface Identity extends Type.FunctionSignature {
   readonly type: this["Target"] extends readonly [infer T extends Type.Any]
     ? Type.Function<readonly [T], T>
     : Type.Function<readonly [Type.Never], Type.Never>;
+}
+
+interface Either extends Type.FunctionSignature {
+  readonly type: this["Target"] extends readonly [
+    infer L extends Type.Any,
+    infer R extends Type.Any,
+  ]
+    ? Type.Function<readonly [L, R], Type.Union<readonly [L, R]>>
+    : Type.Function<readonly [Type.Never, Type.Never], Type.Never>;
 }
 
 declare const hostNumber: number;
@@ -617,6 +627,37 @@ describe("primitive", () => {
     fixed(7);
     // @ts-expect-error Objects require explicit construction.
     identity({ field: true });
+  });
+
+  test("generic_union_result", () => {
+    const either = fromJExpr<Type.GenericFunction<Either>, Inputs.Empty>(
+      "either",
+    );
+    const same = either(7, 8);
+    expectTypeOf(same).toEqualTypeOf<
+      Expression<Type.PrimitiveNumber, Inputs.Empty>
+    >();
+    expectTypeOf(either(same, 9)).toEqualTypeOf<
+      Expression<Type.PrimitiveNumber, Inputs.Empty>
+    >();
+    expectTypeOf(either(7, 7n)).toEqualTypeOf<
+      Expression<
+        Type.Union<readonly [Type.PrimitiveNumber, Type.PrimitiveInteger]>,
+        Inputs.Empty
+      >
+    >();
+  });
+
+  test("generic_union_unchanged", () => {
+    type Distinct = Type.Union<[Type.PrimitiveNumber, Type.PrimitiveInteger]>;
+
+    const identity = fromJExpr<Type.GenericFunction<Identity>, Inputs.Empty>(
+      "identity",
+    );
+    const distinct = fromJExpr<Distinct, Inputs.Empty>("distinct");
+    const same = identity(distinct);
+
+    expectTypeOf(same).toEqualTypeOf<Expression<Distinct, Inputs.Empty>>();
   });
 
   test("index_key", () => {
@@ -678,5 +719,96 @@ describe("primitive", () => {
     expectTypeOf(numeric).toEqualTypeOf<
       Expression<Type.PrimitiveNumber, Inputs.Empty>
     >();
+  });
+
+  test("type_assertion", () => {
+    type Asserted = Expression<
+      Type.PrimitiveNumber,
+      { readonly count: Type.PrimitiveInteger }
+    >;
+    const count = input("count", integerType);
+    expectTypeOf(as(count, numberType)).toEqualTypeOf<Asserted>();
+    expectTypeOf(count.pipe(as(numberType))).toEqualTypeOf<Asserted>();
+    expectTypeOf(as(2n, numberType)).toEqualTypeOf<
+      Expression<Type.PrimitiveNumber, Inputs.Empty>
+    >();
+    type Widened = Expression<
+      Type.Struct<{ readonly total: Type.PrimitiveNumber }>,
+      { readonly count: Type.PrimitiveInteger }
+    >;
+    expectTypeOf(
+      as({ total: count }, { total: Number }),
+    ).toEqualTypeOf<Widened>();
+    expectTypeOf(
+      pipe({ total: count }, as({ total: Number })),
+    ).toEqualTypeOf<Widened>();
+    type Pair = Expression<
+      Type.Tuple<readonly [Type.PrimitiveInteger, Type.PrimitiveString]>,
+      Inputs.Empty
+    >;
+    expectTypeOf(as([1n, "a"], [BigInt, String])).toEqualTypeOf<Pair>();
+    expectTypeOf(
+      pipe([1n, "a"] as const, as([BigInt, String])),
+    ).toEqualTypeOf<Pair>();
+    const labels: readonly string[] = ["a"];
+    // @ts-expect-error an asserted array needs a statically known length
+    as(labels, [String]);
+    // @ts-expect-error a piped array needs a statically known length
+    pipe(labels, as([String]));
+    // @ts-expect-error a nested array needs a statically known length
+    as({ labels }, { labels: [String] });
+  });
+});
+
+type Row = Type.Struct<{ readonly count: Type.PrimitiveInteger }>;
+
+const possiblyAbsent = <V>(value: V): V | undefined => value;
+
+const either = <A, B>(first: A, _second: B): A | B => first;
+
+describe("structural_input", () => {
+  test("default_requirements", () => {
+    const count = input("count", BigInt);
+    const row = input("row", { count: BigInt }, { count });
+    expectTypeOf<Value.Type<typeof row>>().toEqualTypeOf<Row>();
+    expectTypeOf<Value.Inputs<typeof row>>().toEqualTypeOf<{
+      readonly row?: Row;
+      readonly count: Type.PrimitiveInteger;
+    }>();
+    const required = input("row", { count: BigInt });
+    expectTypeOf<Value.Inputs<typeof required>>().toEqualTypeOf<{
+      readonly row: Row;
+    }>();
+    // @ts-expect-error The default cannot widen the declared field descriptor.
+    input("row", { count: BigInt }, { count: "x" });
+    // @ts-expect-error The default must not hide additional fields.
+    input("row", { count: BigInt }, { count: 1n, extra: true });
+  });
+
+  test("uncertain_default", () => {
+    const fallback = input("fallback", BigInt);
+    const count = input("count", BigInt, possiblyAbsent(fallback));
+    expectTypeOf<Value.Inputs<typeof count>>().toEqualTypeOf<{
+      readonly count: Type.PrimitiveInteger;
+      readonly fallback: Type.PrimitiveInteger;
+    }>();
+    // oxlint-disable-next-line unicorn/no-useless-undefined -- explicitly absent defaults still require the input
+    const absent = input("count", BigInt, undefined);
+    expectTypeOf<Value.Inputs<typeof absent>>().toEqualTypeOf<{
+      readonly count: Type.PrimitiveInteger;
+    }>();
+    // @ts-expect-error Undefined does not make an incompatible defined alternative acceptable.
+    input("count", BigInt, possiblyAbsent("x"));
+  });
+
+  test("default_alternatives", () => {
+    const named = { name: "x" };
+    const row = input("row", { name: String }, either(named, named));
+    expectTypeOf<Value.Inputs<typeof row>>().toEqualTypeOf<{
+      readonly row?: Type.Struct<{ readonly name: Type.PrimitiveString }>;
+    }>();
+    const wider = either(named, { name: "x", extra: true });
+    // @ts-expect-error One alternative of the default carries a field the type lacks.
+    input("row", { name: String }, wider);
   });
 });

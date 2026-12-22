@@ -4,7 +4,7 @@ use alloc::sync::Arc;
 use core::{fmt, ops::ControlFlow, str::FromStr as _};
 
 use error_stack::Report;
-use http::HeaderMap;
+use http::{HeaderMap, request::Parts};
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 use type_system::principal::actor::ActorEntityUuid;
 use uuid::Uuid;
@@ -117,6 +117,10 @@ pub enum AuthenticationErrorKind {
     /// The principal store could not be queried.
     #[display("failed to validate actor against the principal store")]
     StoreError,
+    /// The request reached a provider that records the client of the request, but no layer before
+    /// authentication captured it.
+    #[display("the client of the request is not captured")]
+    ClientNotCaptured,
 }
 
 impl AuthenticationErrorKind {
@@ -143,6 +147,7 @@ impl AuthenticationErrorKind {
             Self::ActorNotFound { .. } => "actor_not_found",
             Self::NotAUser { .. } => "not_a_user",
             Self::StoreError => "store_error",
+            Self::ClientNotCaptured => "client_not_captured",
         }
     }
 
@@ -160,7 +165,8 @@ impl AuthenticationErrorKind {
             Self::ProviderUnreachable
             | Self::ProviderRejection
             | Self::InvalidProviderResponse
-            | Self::StoreError => FaultDomain::Service,
+            | Self::StoreError
+            | Self::ClientNotCaptured => FaultDomain::Service,
             // A verified credential pointing at a missing or non-user actor is broken
             // provisioning. Legitimate senders of the service credential are internal services, so
             // a mismatch points at deployment configuration, as does an API token the service
@@ -339,6 +345,12 @@ impl AuthenticationError {
     pub const fn store_error() -> Self {
         Self::new(AuthenticationErrorKind::StoreError)
     }
+
+    /// Creates an error for [`AuthenticationErrorKind::ClientNotCaptured`].
+    #[must_use]
+    pub const fn client_not_captured() -> Self {
+        Self::new(AuthenticationErrorKind::ClientNotCaptured)
+    }
 }
 
 impl fmt::Display for AuthenticationError {
@@ -349,7 +361,7 @@ impl fmt::Display for AuthenticationError {
 
 impl core::error::Error for AuthenticationError {}
 
-/// Resolves the caller from the request headers.
+/// Resolves the caller of `request`.
 ///
 /// The provider is the only credential path: a request without a recognized credential resolves
 /// through [`Caller::anonymous`], and so does one whose session or access token the provider
@@ -368,14 +380,14 @@ impl core::error::Error for AuthenticationError {}
 /// [`MissingCredentials`]: AuthenticationErrorKind::MissingCredentials
 pub async fn resolve_request_actor<P, C>(
     provider: &P,
-    headers: &HeaderMap,
+    request: &Parts,
     metrics: &AuthenticationMetrics,
 ) -> Result<C, Arc<Report<AuthenticationError>>>
 where
     P: AuthenticationProvider<C>,
     C: Caller,
 {
-    match provider.authenticate(headers).await {
+    match provider.authenticate(request).await {
         ControlFlow::Break(Ok(caller)) => Ok(caller),
         ControlFlow::Break(Err(report)) => {
             // A verified rejection degrades to anonymous where the chain serves anonymous
@@ -392,7 +404,7 @@ where
             }
         }
         ControlFlow::Continue(()) => {
-            if headers.contains_key(ACTOR_ID_HEADER) {
+            if request.headers.contains_key(ACTOR_ID_HEADER) {
                 // An actor-ID header without its credential says the caller believed it was
                 // delegating, so resolving it as anonymous points at a configuration fault.
                 tracing::Span::current().add_event(
@@ -438,6 +450,7 @@ pub(crate) fn every_error(
         AuthenticationErrorKind::ActorNotFound { actor_id },
         AuthenticationErrorKind::NotAUser { actor_id },
         AuthenticationErrorKind::StoreError,
+        AuthenticationErrorKind::ClientNotCaptured,
     ];
 
     for (index, error) in errors.iter().enumerate() {
@@ -482,7 +495,7 @@ mod tests {
     use core::{assert_matches, ops::ControlFlow};
 
     use error_stack::Report;
-    use http::HeaderMap;
+    use http::{HeaderMap, request::Parts};
     use tracing::{Instrument as _, instrument::WithSubscriber as _};
     use type_system::principal::actor::{ActorEntityUuid, ActorId, UserId};
     use uuid::Uuid;
@@ -511,7 +524,7 @@ mod tests {
     impl<C: Caller> AuthenticationProvider<C> for RejectingProvider {
         fn authenticate(
             &self,
-            _headers: &HeaderMap,
+            _request: &Parts,
         ) -> impl Future<Output = ControlFlow<Result<C, Arc<Report<AuthenticationError>>>>> + Send
         {
             core::future::ready(ControlFlow::Break(Err(Arc::new(
@@ -541,11 +554,16 @@ mod tests {
         let actor_id = random_user();
         let provider = StaticAuthenticationProvider::Verified(actor_id);
 
-        let outcome: Result<ActorId, _> =
-            resolve_request_actor(&provider, &HeaderMap::new(), &test_metrics()).await;
+        let outcome: Result<ActorId, _> = resolve_request_actor(
+            &provider,
+            &crate::authentication::provider::request_parts(&HeaderMap::new()),
+            &test_metrics(),
+        )
+        .await;
 
-        assert!(
-            matches!(outcome, Ok(resolved) if resolved == actor_id),
+        assert_matches!(
+            outcome,
+            Ok(resolved) if resolved == actor_id,
             "a verified credential should authenticate its actor"
         );
     }
@@ -555,8 +573,12 @@ mod tests {
         let provider = StaticAuthenticationProvider::Rejected;
         let headers = actor_id_header(ActorEntityUuid::new(Uuid::now_v7()));
 
-        let outcome: Result<ActorId, _> =
-            resolve_request_actor(&provider, &headers, &test_metrics()).await;
+        let outcome: Result<ActorId, _> = resolve_request_actor(
+            &provider,
+            &crate::authentication::provider::request_parts(&headers),
+            &test_metrics(),
+        )
+        .await;
 
         assert_matches!(
             outcome
@@ -575,8 +597,12 @@ mod tests {
         let provider = StaticAuthenticationProvider::NotRecognized;
         let headers = actor_id_header(ActorEntityUuid::new(Uuid::now_v7()));
 
-        let outcome: Result<ActorId, _> =
-            resolve_request_actor(&provider, &headers, &test_metrics()).await;
+        let outcome: Result<ActorId, _> = resolve_request_actor(
+            &provider,
+            &crate::authentication::provider::request_parts(&headers),
+            &test_metrics(),
+        )
+        .await;
 
         assert_matches!(
             outcome
@@ -594,11 +620,16 @@ mod tests {
     async fn verified_rejection_resolves_anonymously_where_no_actor_is_required() {
         let provider = StaticAuthenticationProvider::Rejected;
 
-        let outcome: Result<Option<ActorId>, _> =
-            resolve_request_actor(&provider, &HeaderMap::new(), &test_metrics()).await;
+        let outcome: Result<Option<ActorId>, _> = resolve_request_actor(
+            &provider,
+            &crate::authentication::provider::request_parts(&HeaderMap::new()),
+            &test_metrics(),
+        )
+        .await;
 
-        assert!(
-            matches!(outcome, Ok(None)),
+        assert_matches!(
+            outcome,
+            Ok(None),
             "an expired credential should read as anonymous where the chain serves anonymous \
              callers"
         );
@@ -608,17 +639,19 @@ mod tests {
     async fn failure_to_verify_rejects_even_where_anonymous_is_served() {
         let provider = StaticAuthenticationProvider::Unreachable;
 
-        let outcome: Result<Option<ActorId>, _> =
-            resolve_request_actor(&provider, &HeaderMap::new(), &test_metrics()).await;
+        let outcome: Result<Option<ActorId>, _> = resolve_request_actor(
+            &provider,
+            &crate::authentication::provider::request_parts(&HeaderMap::new()),
+            &test_metrics(),
+        )
+        .await;
 
-        assert!(
-            matches!(
-                outcome
-                    .expect_err("an unverifiable credential should fail the request")
-                    .current_context()
-                    .kind,
-                AuthenticationErrorKind::ProviderUnreachable
-            ),
+        assert_matches!(
+            outcome
+                .expect_err("an unverifiable credential should fail the request")
+                .current_context()
+                .kind,
+            AuthenticationErrorKind::ProviderUnreachable,
             "the rejection should carry the verification failure"
         );
     }
@@ -632,23 +665,30 @@ mod tests {
             StaticAuthenticationProvider::Verified(random_user()),
         );
 
-        let anonymous: Result<Option<ActorId>, _> =
-            resolve_request_actor(&chain, &HeaderMap::new(), &test_metrics()).await;
-        assert!(
-            matches!(anonymous, Ok(None)),
+        let anonymous: Result<Option<ActorId>, _> = resolve_request_actor(
+            &chain,
+            &crate::authentication::provider::request_parts(&HeaderMap::new()),
+            &test_metrics(),
+        )
+        .await;
+        assert_matches!(
+            anonymous,
+            Ok(None),
             "the expired credential should degrade to anonymous, not to the second credential"
         );
 
-        let required: Result<ActorId, _> =
-            resolve_request_actor(&chain, &HeaderMap::new(), &test_metrics()).await;
-        assert!(
-            matches!(
-                required
-                    .expect_err("the expired credential should fail where an actor is required")
-                    .current_context()
-                    .kind,
-                AuthenticationErrorKind::InvalidSession
-            ),
+        let required: Result<ActorId, _> = resolve_request_actor(
+            &chain,
+            &crate::authentication::provider::request_parts(&HeaderMap::new()),
+            &test_metrics(),
+        )
+        .await;
+        assert_matches!(
+            required
+                .expect_err("the expired credential should fail where an actor is required")
+                .current_context()
+                .kind,
+            AuthenticationErrorKind::InvalidSession,
             "the rejection should carry the expired credential's reason"
         );
     }
@@ -657,8 +697,12 @@ mod tests {
     async fn missing_credentials_fail_authentication() {
         let provider = StaticAuthenticationProvider::NotRecognized;
 
-        let outcome: Result<ActorId, _> =
-            resolve_request_actor(&provider, &HeaderMap::new(), &test_metrics()).await;
+        let outcome: Result<ActorId, _> = resolve_request_actor(
+            &provider,
+            &crate::authentication::provider::request_parts(&HeaderMap::new()),
+            &test_metrics(),
+        )
+        .await;
 
         assert_matches!(
             outcome
@@ -699,10 +743,13 @@ mod tests {
         let provider = RejectingProvider(|| AuthenticationErrorKind::InvalidSession);
 
         async {
-            let _: Result<Option<ActorId>, _> =
-                resolve_request_actor(&provider, &HeaderMap::new(), &test_metrics())
-                    .instrument(tracing::info_span!("request"))
-                    .await;
+            let _: Result<Option<ActorId>, _> = resolve_request_actor(
+                &provider,
+                &crate::authentication::provider::request_parts(&HeaderMap::new()),
+                &test_metrics(),
+            )
+            .instrument(tracing::info_span!("request"))
+            .await;
         }
         .with_subscriber(trace.dispatch())
         .await;
@@ -723,10 +770,13 @@ mod tests {
     async fn rejection_carries_the_providers_attachment() {
         let provider = RejectingProvider(|| AuthenticationErrorKind::InvalidSession);
 
-        let report =
-            resolve_request_actor::<_, ActorId>(&provider, &HeaderMap::new(), &test_metrics())
-                .await
-                .expect_err("a rejected credential should fail");
+        let report = resolve_request_actor::<_, ActorId>(
+            &provider,
+            &crate::authentication::provider::request_parts(&HeaderMap::new()),
+            &test_metrics(),
+        )
+        .await
+        .expect_err("a rejected credential should fail");
 
         assert!(
             format!("{report:?}").contains(PROVIDER_DETAIL),

@@ -25,12 +25,15 @@ import {
 } from "http-proxy-middleware";
 import httpTerminator from "http-terminator";
 import Keyv from "keyv";
-import { customAlphabet } from "nanoid";
+import { v7 as uuidv7 } from "uuid";
 
 import { JsonDecoder, JsonEncoder } from "@local/harpc-client/codec";
 import { Client as RpcClient, Transport } from "@local/harpc-client/net";
 import { RequestIdProducer } from "@local/harpc-client/wire-protocol";
-import { createGraphClient } from "@local/hash-backend-utils/create-graph-client";
+import {
+  createGraphClient,
+  forwardClientToGraph,
+} from "@local/hash-backend-utils/create-graph-client";
 import {
   getRequiredEnv,
   waitOnResource,
@@ -42,6 +45,8 @@ import { createTemporalClient } from "@local/hash-backend-utils/temporal";
 import { createVaultClient } from "@local/hash-backend-utils/vault";
 import { EchoSubsystem } from "@local/hash-graph-sdk/harpc";
 import { isUserHashInstanceAdmin } from "@local/hash-graph-sdk/principal/hash-instance-admins";
+import { clayConnectionPath } from "@local/hash-isomorphic-utils/clay-integration";
+import { customerIoConnectionPath } from "@local/hash-isomorphic-utils/customer-io-integration";
 import {
   getHashClientTypeFromRequest,
   getUserAgentFromRequest,
@@ -49,10 +54,6 @@ import {
 } from "@local/hash-isomorphic-utils/http-requests";
 import { isSelfHostedInstance } from "@local/hash-isomorphic-utils/instance";
 
-import { gptGetUserWebs } from "./ai/gpt/gpt-get-user-webs";
-import { gptQueryEntities } from "./ai/gpt/gpt-query-entities";
-import { gptQueryTypes } from "./ai/gpt/gpt-query-types";
-import { upsertGptOauthClient } from "./ai/gpt/upsert-gpt-oauth-client";
 import { openInferEntitiesWebSocket } from "./ai/infer-entities-websocket";
 import { setupAnalysisHandler } from "./analysis/setup-analysis-handler";
 import { setupAtlasProxy } from "./atlas-proxy";
@@ -76,6 +77,16 @@ import { ensureSystemGraphIsInitialized } from "./graph/ensure-system-graph-is-i
 import { ensureHashSystemAccountExists } from "./graph/system-account";
 import { createApolloServer } from "./graphql/create-apollo-server";
 import { otelSetup } from "./instrument.mjs";
+import {
+  connectClay,
+  disconnectClay,
+  getClayConnectionSettings,
+} from "./integrations/clay/connection";
+import {
+  connectCustomerIo,
+  disconnectCustomerIo,
+  getCustomerIoConnectionSettings,
+} from "./integrations/customer-io/connection";
 import { checkGoogleAccessToken } from "./integrations/google/check-access-token";
 import { getGoogleAccessToken } from "./integrations/google/get-access-token";
 import { googleOAuthCallback } from "./integrations/google/oauth-callback";
@@ -93,6 +104,7 @@ import {
   isTestEnv,
   port,
 } from "./lib/env-config";
+import { isRequestAbortedError } from "./lib/is-request-aborted-error";
 import { logger } from "./logger";
 import { seedOrgsAndUsers } from "./seed-data";
 import {
@@ -231,23 +243,6 @@ const userIdentifierRateLimiter = rateLimit({
   skip: (req) => typeof req.body?.identifier !== "string",
 });
 
-/**
- * A rate limiter for the GPT endpoints. These are OAuth-protected but
- * should still be limited to prevent abuse by a compromised or misbehaving client.
- */
-const gptRateLimiter = rateLimit({
-  windowMs: process.env.NODE_ENV === "test" ? 10 : 1000 * 60, // 1 minute
-  limit: 100,
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: (req) => {
-    if (req.user) {
-      return getActorIdFromRequest(req);
-    }
-    return ipKeyGenerator(req.ip!);
-  },
-});
-
 const hydraProxy = hydraPublicUrl
   ? createProxyMiddleware<Request, Response>({
       target: hydraPublicUrl,
@@ -358,24 +353,8 @@ const kratosProxy = guardKratosProxy({
   }),
 });
 
-/**
- * Whether `error` is the one `raw-body` raises when the client closes the
- * connection before the request body has arrived.
- */
-const isRequestAbortedError = (error: unknown): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  "type" in error &&
-  error.type === "request.aborted";
-
 const main = async () => {
   logger.info("Type System initialized");
-
-  // Request ID generator
-  const nanoid = customAlphabet(
-    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
-    14,
-  );
 
   // Configure the StatsD client for reporting metrics
   let statsd: StatsD | undefined;
@@ -427,12 +406,17 @@ const main = async () => {
     });
   }
 
+  app.use((req, res, next) => {
+    const requestId = uuidv7();
+    res.set("x-hash-request-id", requestId);
+    forwardClientToGraph(req, requestId, next);
+  });
+
   // Add logging of requests. /graphql is logged at the operation level
   // (query/mutation name) by the Apollo plugin in `create-apollo-server.ts`,
   // so logging it here would be a less informative duplicate.
   app.use((req, res, next) => {
-    const requestId = nanoid();
-    res.set("x-hash-request-id", requestId);
+    const requestId = res.get("x-hash-request-id");
 
     if (req.path !== "/graphql") {
       logger.info(`${req.method} ${req.path}`, {
@@ -626,7 +610,7 @@ const main = async () => {
    */
 
   /**
-   * Proxy to Ory Hydra's OAuth2 authorization and token endpoints, for OAuth2 clients (e.g. HashGPT)
+   * Proxy to Ory Hydra's OAuth2 authorization and token endpoints, for OAuth2 clients
    */
   if (hydraProxy) {
     app.use("/oauth2/auth", authRouteRateLimiter, hydraProxy);
@@ -695,11 +679,9 @@ const main = async () => {
    * if the middleware comes earlier.
    */
   app.use((req, _res, next) => {
-    const scope = Sentry.getCurrentScope();
-
-    // Clear the scope and breadcrumbs – requests seem to bleed into each other otherwise
-    scope.clear();
-    scope.clearBreadcrumbs();
+    // Sentry forks the isolation scope for each request. Data set on the
+    // current scope here does not reach errors raised in later middleware.
+    const scope = Sentry.getIsolationScope();
 
     if (req.ip) {
       /**
@@ -912,27 +894,25 @@ const main = async () => {
     checkGoogleAccessToken,
   );
 
-  // Endpoints used by HashGPT or in support of it
-  app.post("/gpt/entities/query", gptRateLimiter, gptQueryEntities);
-  app.post("/gpt/entities/query-types", gptRateLimiter, gptQueryTypes);
-  app.get("/gpt/user-webs", gptRateLimiter, gptGetUserWebs);
-  app.post(
-    "/gpt/upsert-gpt-oauth-client",
-    gptRateLimiter,
-    upsertGptOauthClient,
-  );
+  app.get(clayConnectionPath, authRouteRateLimiter, getClayConnectionSettings);
+  app.post(clayConnectionPath, authRouteRateLimiter, connectClay);
+  app.delete(clayConnectionPath, authRouteRateLimiter, disconnectClay);
 
-  /**
-   * This middleware MUST:
-   * 1. Come AFTER all non-error controllers
-   * 2. Come BEFORE all error controllers/middleware
-   */
-  Sentry.setupExpressErrorHandler(app, {
-    /** Sentry's default skips every error with a status below 500. */
-    shouldHandleError(error) {
-      return !isRequestAbortedError(error);
-    },
-  });
+  app.get(
+    customerIoConnectionPath,
+    authRouteRateLimiter,
+    getCustomerIoConnectionSettings,
+  );
+  app.post(
+    customerIoConnectionPath,
+    authRouteRateLimiter,
+    connectCustomerIo(redis),
+  );
+  app.delete(
+    customerIoConnectionPath,
+    authRouteRateLimiter,
+    disconnectCustomerIo(redis),
+  );
 
   // Fallback error handler for errors that haven't been caught and sent as a response already
   const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {

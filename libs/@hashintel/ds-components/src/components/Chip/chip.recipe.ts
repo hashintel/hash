@@ -13,6 +13,8 @@ export const styles = sva({
       fontWeight: "medium",
       whiteSpace: "nowrap",
       userSelect: "none",
+      // Zero-width strut: the chip's baseline stays on its label, not a prefix's bottom edge
+      _before: { content: "'\\200B'", width: "0" },
       // Own the stacking context so the centre's z-index:-1 hover tint paints
       // above the chip's (semi-transparent) bg but still behind the affixes.
       isolation: "isolate",
@@ -73,7 +75,7 @@ export const styles = sva({
         "[color-mix(in oklab, var(--chip-hover-ink) calc(5% + var(--chip-active-boost, 0%)), transparent)]",
       "--chip-ring-color":
         "[color-mix(in oklab, {colors.colorPalette.fg.link} 65%, transparent)]",
-      "--chip-ring-soft": "[3px]",
+      "--chip-ring-soft": "[calc(({radii.xs} + {radii.sm}) / 2)]",
       // A segment ring's round outer corner, capped at ~half the chip height. A
       // radii-full chip's ~9999px radius would trigger border-radius
       // overflow-scaling that shrinks even the 3px inner corners toward sharp;
@@ -196,8 +198,8 @@ export const styles = sva({
     size: {
       xxs: {
         root: {
-          fontSize: "xxs",
-          lineHeight: "[round(1em * 1.2, 1px)]",
+          textStyle: "xxs",
+          lineHeight: "[round(1em * 1.1, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[0px]",
           "--chip-padding-x": "var(--spacing-0\\.5)",
@@ -206,27 +208,27 @@ export const styles = sva({
       },
       xs: {
         root: {
-          fontSize: "xxs",
-          lineHeight: "[round(1em * 1.4, 1px)]",
+          textStyle: "xxs",
+          lineHeight: "[round(1em * 1.3, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[0px]",
           "--chip-padding-x": "var(--spacing-1)",
-          "--chip-radius": "5px",
+          "--chip-radius": "calc(({radii.sm} + {radii.md}) / 2)",
         },
       },
       sm: {
         root: {
-          fontSize: "xxs",
-          lineHeight: "[round(1em * 1.5, 1px)]",
+          textStyle: "xxs",
+          lineHeight: "[round(1em * 1.4, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[0.5px]",
           "--chip-padding-x": "var(--spacing-1)",
-          "--chip-radius": "5px",
+          "--chip-radius": "calc(({radii.sm} + {radii.md}) / 2)",
         },
       },
       md: {
         root: {
-          fontSize: "xs",
+          textStyle: "xs",
           lineHeight: "[round(1em * 1.5, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[1px]",
@@ -236,22 +238,12 @@ export const styles = sva({
       },
       lg: {
         root: {
-          fontSize: "sm",
+          textStyle: "sm",
           lineHeight: "[round(1em * 1.5, 1px)]",
           "--chip-border-width": "1px",
           "--chip-padding-y": "[1.5px]",
           "--chip-padding-x": "[5px]",
           "--chip-radius": "var(--radii-md)",
-        },
-      },
-      xl: {
-        root: {
-          fontSize: "base",
-          lineHeight: "[round(1em * 1.5, 1px)]",
-          "--chip-border-width": "1px",
-          "--chip-padding-y": "[2px]",
-          "--chip-padding-x": "[6px]",
-          "--chip-radius": "7px",
         },
       },
     },
@@ -727,7 +719,6 @@ export const dotStyles = cva({
       sm: { width: "[7px]", height: "[7px]" },
       md: { width: "[8px]", height: "[8px]" },
       lg: { width: "[9px]", height: "[9px]" },
-      xl: { width: "[10px]", height: "[10px]" },
     },
     state: {
       filled: { background: "[currentColor]" },

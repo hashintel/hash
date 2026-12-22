@@ -9,10 +9,10 @@
 
 import { z } from "zod";
 
-import { toPetrinautId } from "../petrinaut-id";
-import { remapPlaceDynamics } from "../place-dynamics";
+import { toPetrinautId } from "../document/petrinaut-id";
+import { remapPlaceDynamics } from "../document/place-dynamics";
 import { componentSchema } from "../schemas/entity-schemas";
-import { COLOR_ELEMENT_TYPES } from "../simulation/engine/type-policies";
+import { COLOR_ELEMENT_TYPES } from "../tokens/type-policies";
 import { colorsStructurallyEqual } from "./fusions";
 import { componentKey } from "./interfaces";
 import { portDirections } from "./ports";
@@ -226,7 +226,7 @@ const declaredTypes = (
         iconSlug: "circle",
         displayColor: tokenType.displayColor,
         elements: tokenType.elements.map((element, index) => ({
-          elementId: toPetrinautId(`${seed}/${index}`),
+          id: toPetrinautId(`${seed}/${index}`),
           ...element,
         })),
       },
@@ -325,7 +325,7 @@ const withOwnIds = (body: Component, libraryId: string): Component => {
       id: own(type.id),
       elements: type.elements.map((element) => ({
         ...element,
-        elementId: own(element.elementId),
+        id: own(element.id),
       })),
     })),
     differentialEquations: body.differentialEquations.map((equation) => ({

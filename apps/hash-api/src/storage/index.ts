@@ -161,7 +161,7 @@ const getFileEntity = async (
  */
 export const setupFileDownloadProxyHandler = (app: Express, cache: Keyv) => {
   app.get("/file/*splat", async (req, res) => {
-    const key = (req.params as { splat: string[] }).splat.join("/");
+    const key = req.params.splat.join("/");
     const urlOnly = req.query.urlOnly;
 
     // We purposefully return 404 for all error cases.

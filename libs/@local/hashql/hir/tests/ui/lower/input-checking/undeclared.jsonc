@@ -1,0 +1,14 @@
+//@ run: fail
+//@ description: A value for a name the query does not declare is rejected.
+{
+  "#struct": {
+    "query": ["input", "offset", "Integer"],
+    "inputs": {
+      "#struct": {
+        "offset": { "#literal": 1 },
+        "name": { "#literal": "a" }
+        //~^ ERROR value for undeclared input `name`
+      }
+    }
+  }
+}

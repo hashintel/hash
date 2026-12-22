@@ -1,6 +1,10 @@
 import { typedKeys } from "@local/advanced-types/typed-entries";
 import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 
+import { getActionPaths } from "./step-paths";
+import { textTransformOperations } from "./text-transform-operations";
+
+import type { TriggerKind } from "./flow-triggers";
 import type { IconName } from "@hashintel/ds-components";
 import type {
   ActionDefinition,
@@ -15,6 +19,24 @@ export const getActionDefinition = (actionDefinitionId: string) =>
       Record<string, ActionDefinition<FlowActionDefinitionId>>
     >
   )[actionDefinitionId];
+
+/** A decision's paths only route the run. If's paths also carry the value it tested. */
+export const getStepOutputNames = (step: StepDefinition<string>) => {
+  if (step.kind === "for-each") {
+    return step.collect ? [step.collect.as] : [];
+  }
+
+  const action = getActionDefinition(step.actionDefinitionId);
+  const names = action?.outputs.map(({ name }) => name) ?? [];
+  if (!action?.awaitsDecision) {
+    return names;
+  }
+
+  const paths = getActionPaths(step.actionDefinitionId);
+  return names.filter(
+    (name) => !paths.some(({ outputName }) => name === outputName),
+  );
+};
 
 export const stepNoun = { singular: "step", plural: "steps" } as const;
 
@@ -31,13 +53,19 @@ export type StepTone =
   | "purple"
   | "neutral";
 
-/** In the order the Add tab and the add menu list them, each in the hue its steps' tiles take. */
+/** In the order the Add tab and the add menu list them, each in the hue its steps' tiles take by default. */
 const actionGroups = {
   people: { label: "People", icon: "user", tone: "yellow" },
   messages: { label: "Messages", icon: "at", tone: "blue" },
-  ai: { label: "AI", icon: "sparkles", tone: "pink" },
   documents: { label: "Documents", icon: "download", tone: "orange" },
-  entities: { label: "Entities", icon: "cube", tone: "green" },
+  /* Shares Documents' hue until Design picks one. */
+  research: { label: "Research", icon: "microscope", tone: "orange" },
+  /* Shares People's hue until Design picks one. */
+  contacts: { label: "Contacts", icon: "user", tone: "yellow" },
+  entities: { label: "Entities", icon: "asterisk", tone: "green" },
+  /* The palette has no hue left for these, so they share Flow control's. */
+  text: { label: "Text", icon: "text", tone: "purple" },
+  lists: { label: "Lists", icon: "list", tone: "purple" },
   flowControl: { label: "Flow control", icon: "rotate", tone: "purple" },
 } as const satisfies Record<
   string,
@@ -46,26 +74,85 @@ const actionGroups = {
 
 type ActionGroupId = keyof typeof actionGroups;
 
-export type AddableAction = {
-  actionDefinitionId: FlowActionDefinitionId;
+type ActionListing = {
   /** What people call the action, which can differ from its definition's name. */
   label: string;
   description: string;
+  /** What else a search finds the action by, such as the operations it offers. */
+  searchTerms?: string[];
   groupId: ActionGroupId;
   icon: IconName;
+  /** Set when the tile's hue isn't its group's: AI steps are pink in any group. */
+  tone?: StepTone;
+  /** The service the action uses, shown beside its name and matched by a search. */
+  provider?: string;
 };
 
+export type AddableAction = ActionListing & {
+  actionDefinitionId: FlowActionDefinitionId;
+};
+
+/** A For each, which runs the steps inside it rather than an action. */
+type ForEachListing = ActionListing & { forEach: true };
+
+/** In the designs but without a definition yet, so it is listed but can't be added. */
+type UpcomingAction = ActionListing & { upcomingId: string };
+
+export type ListedAction = AddableAction | ForEachListing | UpcomingAction;
+
+/** Shown on an upcoming action's row while it is hovered. */
+export const upcomingNote = "Soon";
+
+export const isAddableAction = (
+  action: ListedAction,
+): action is AddableAction => "actionDefinitionId" in action;
+
+export const isUpcomingAction = (
+  action: ListedAction,
+): action is UpcomingAction => "upcomingId" in action;
+
+/** What picking For each to add gives, in place of an action definition id. */
+export const forEachAddId = "forEach";
+
+/** What picking a listed action to add gives: its action definition id, or `forEachAddId`. */
+export const getAddId = (action: AddableAction | ForEachListing) =>
+  "forEach" in action ? forEachAddId : action.actionDefinitionId;
+
+/** Also how a for-each step in a flow is shown. */
+const forEachListing = {
+  forEach: true,
+  label: "For each",
+  description:
+    "Run the steps inside once per item of a list, in parallel, and collect one output from every item.",
+  groupId: "flowControl",
+  icon: "rotate",
+} as const satisfies ForEachListing;
+
 /**
- * In the order each group lists them. Only actions with a definition can be offered: Ask a person (FE-1987), Send
- * email (FE-1832), For each (FE-1915) and Wait (FE-2012) join once they have one.
+ * In the order each group lists them. Wait (FE-2012) and the definitions kept from before the editor aren't listed.
  */
-const addableActions: AddableAction[] = [
+const listedActions: ListedAction[] = [
+  {
+    actionDefinitionId: "askAPerson",
+    label: "Ask a person",
+    description: "Ask someone to approve or reject",
+    groupId: "people",
+    icon: "user",
+  },
+  {
+    actionDefinitionId: "sendEmail",
+    label: "Send email",
+    description: "Send a plain-text email to one address",
+    groupId: "messages",
+    icon: "at",
+  },
   {
     actionDefinitionId: "draftMessage",
     label: "Draft email",
     description: "Write an email's subject and body",
-    groupId: "ai",
+    groupId: "messages",
     icon: "feather",
+    tone: "pink",
   },
   {
     actionDefinitionId: "getFileFromUrl",
@@ -75,11 +162,58 @@ const addableActions: AddableAction[] = [
     icon: "download",
   },
   {
+    actionDefinitionId: "enrichCompany",
+    label: "Enrich company",
+    description: "Look a company up by its domain or LinkedIn URL",
+    groupId: "research",
+    icon: "microscope",
+    provider: "Clay",
+  },
+  {
+    actionDefinitionId: "enrichPerson",
+    label: "Enrich person",
+    description: "Look a person up by their email or LinkedIn URL",
+    groupId: "research",
+    icon: "user",
+    provider: "Clay",
+  },
+  {
+    actionDefinitionId: "findPeople",
+    label: "Find people",
+    description: "Search people by their attributes and segments",
+    groupId: "contacts",
+    icon: "search",
+    provider: "Customer.io",
+  },
+  {
+    actionDefinitionId: "getPerson",
+    label: "Get person",
+    description: "Read a person's email and chosen attributes",
+    groupId: "contacts",
+    icon: "user",
+    provider: "Customer.io",
+  },
+  {
+    actionDefinitionId: "updatePerson",
+    label: "Update person",
+    description: "Save attributes and a time stamp to a person",
+    groupId: "contacts",
+    icon: "pencil",
+    provider: "Customer.io",
+  },
+  {
     actionDefinitionId: "queryEntities",
     label: "Find entities",
     description: "Search one or more entity types, with conditions",
     groupId: "entities",
     icon: "search",
+  },
+  {
+    actionDefinitionId: "readEntity",
+    label: "Read entity",
+    description: "Get the value of one property of an entity",
+    groupId: "entities",
+    icon: "fileLines",
   },
   {
     actionDefinitionId: "createEntity",
@@ -93,41 +227,44 @@ const addableActions: AddableAction[] = [
     label: "Update entity",
     description: "Change properties on an existing entity",
     groupId: "entities",
-    icon: "edit",
+    icon: "pencil",
   },
   {
-    actionDefinitionId: "if",
-    label: "If",
-    description: "Send a value to Yes or No by a condition",
-    groupId: "flowControl",
-    icon: "diagramNodes",
+    actionDefinitionId: "transformText",
+    label: "Transform text",
+    description:
+      "Split, trim or change the case of text, or get an email's domain",
+    /* Format is what other flow builders call a step like this. */
+    searchTerms: [...textTransformOperations.map(({ text }) => text), "Format"],
+    groupId: "text",
+    icon: "text",
   },
   {
     actionDefinitionId: "filterList",
     label: "Filter list",
     description: "Split a list into matching and other items",
-    groupId: "flowControl",
+    groupId: "lists",
     icon: "filter",
   },
   {
     actionDefinitionId: "find",
     label: "Find",
     description: "Pick the first item of a list that matches a condition",
-    groupId: "flowControl",
+    groupId: "lists",
     icon: "bullseye",
   },
   {
     actionDefinitionId: "orderBy",
     label: "Order by",
     description: "Sort a list by its items, one of their fields or a property",
-    groupId: "flowControl",
+    groupId: "lists",
     icon: "sortDown",
   },
   {
     actionDefinitionId: "takeFirst",
     label: "Take first",
     description: "Keep the first items of a list, up to a count",
-    groupId: "flowControl",
+    groupId: "lists",
     icon: "circleOne",
   },
   {
@@ -135,14 +272,35 @@ const addableActions: AddableAction[] = [
     label: "Aggregate",
     description:
       "Count a list's items, or take their sum, average, minimum or maximum",
-    groupId: "flowControl",
+    groupId: "lists",
     icon: "function",
   },
+  {
+    actionDefinitionId: "if",
+    label: "If",
+    description: "Send a value to Yes or No by a condition",
+    groupId: "flowControl",
+    icon: "diagramSubtask",
+  },
+  {
+    actionDefinitionId: "classify",
+    label: "Classify",
+    description: "Sort text or entities into categories you choose",
+    groupId: "flowControl",
+    icon: "sparkles",
+    tone: "pink",
+  },
+  forEachListing,
 ];
 
-/** The hue of an action's tile, which is its group's. */
-export const getActionTone = ({ groupId }: Pick<AddableAction, "groupId">) =>
-  actionGroups[groupId].tone;
+const addableActions = listedActions.filter(isAddableAction);
+
+/** The hue of an action's tile: its own if it names one, otherwise its group's. */
+export const getActionTone = ({
+  groupId,
+  tone,
+}: Pick<ActionListing, "groupId" | "tone">) =>
+  tone ?? actionGroups[groupId].tone;
 
 /** `undefined` for an action that can't be added. */
 export const findAddableAction = (actionDefinitionId: string) =>
@@ -163,26 +321,43 @@ export type ActionGroup = {
   groupId: ActionGroupId;
   label: string;
   icon: IconName;
-  actions: AddableAction[];
+  actions: ListedAction[];
 };
 
-/** The groups of actions in the Add tab and the add menu, leaving out any with nothing that can be added yet. */
-export const addableActionGroups: ActionGroup[] = typedKeys(
-  actionGroups,
-).flatMap((groupId) => {
-  const { label, icon } = actionGroups[groupId];
-  const actions = addableActions.filter((action) => action.groupId === groupId);
+/**
+ * The groups of actions in the Add tab and the add menu, upcoming actions included. Inside a for-each step, For each
+ * isn't listed, as a flow can't have one inside another.
+ */
+export const getListedActionGroups = ({
+  insideForEach = false,
+} = {}): ActionGroup[] =>
+  typedKeys(actionGroups).map((groupId) => ({
+    groupId,
+    label: actionGroups[groupId].label,
+    icon: actionGroups[groupId].icon,
+    actions: listedActions.filter(
+      (action) =>
+        action.groupId === groupId &&
+        !(insideForEach && action === forEachListing),
+    ),
+  }));
 
-  return actions.length > 0 ? [{ groupId, label, icon, actions }] : [];
-});
-
-/** The actions whose name contains `query`, ignoring case, in the order their groups list them. */
-export const searchAddableActions = (query: string): AddableAction[] => {
+/**
+ * The listed actions whose name, provider or search terms contain `query`, ignoring case, in group order.
+ */
+export const searchListedActions = (
+  query: string,
+  options: { insideForEach?: boolean } = {},
+): ListedAction[] => {
   const needle = query.trim().toLowerCase();
 
-  return addableActionGroups
+  return getListedActionGroups(options)
     .flatMap(({ actions }) => actions)
-    .filter(({ label }) => label.toLowerCase().includes(needle));
+    .filter(({ label, provider, searchTerms = [] }) =>
+      [label, provider, ...searchTerms].some((term) =>
+        term?.toLowerCase().includes(needle),
+      ),
+    );
 };
 
 export const startDisplay = {
@@ -197,7 +372,12 @@ export const startDisplay = {
   tone: StepTone;
 };
 
-/** `group` is `undefined` for an action that can't be added, which belongs to no group. */
+export const triggerDisplays = {
+  manual: { title: "Manual", icon: "user" },
+  schedule: { title: "Schedule", icon: "calendar" },
+} as const satisfies Record<TriggerKind, { title: string; icon: IconName }>;
+
+/** `group` is `undefined` for an action that isn't listed, which belongs to no group. */
 export const getStepDisplay = (
   step: StepDefinition<string>,
 ): {
@@ -209,11 +389,11 @@ export const getStepDisplay = (
 } => {
   if (step.kind === "for-each") {
     return {
-      title: "For each",
+      title: forEachListing.label,
       description: step.description,
-      icon: "refresh",
-      tone: actionGroups.flowControl.tone,
-      group: actionGroups.flowControl.label,
+      icon: forEachListing.icon,
+      tone: getActionTone(forEachListing),
+      group: actionGroups[forEachListing.groupId].label,
     };
   }
 

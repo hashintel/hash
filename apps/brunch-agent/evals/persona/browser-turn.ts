@@ -8,6 +8,7 @@ import {
 } from "@flue/sdk";
 import {
   errors,
+  expect,
   type Page,
   type Response as BrowserResponse,
 } from "@playwright/test";
@@ -16,8 +17,16 @@ import {
   agentOwnershipHeaders,
   brunchHeaders,
   brunchRoutes,
+  petrinautUserMessageText,
 } from "@hashintel/brunch-agent";
 
+import { personaTurnsOf } from "./shared/persona-turns.ts";
+
+import type { PersonaQuestion } from "./rpc-protocol.ts";
+import type {
+  DockedAnswer,
+  PersonaSubmission,
+} from "./shared/docked-answers.ts";
 import type { ConversationIdentity } from "@hashintel/brunch-agent";
 
 /** A failed persona turn that still carries the admitted conversation's history. */
@@ -117,23 +126,110 @@ export const allowDestructiveEdits = async (
     await allowNext();
 };
 
-/** Submit text, not tools. Only the ordinary panel executes and continues browser work. */
+/**
+ * The questions docked on the composer now: those the conversation's latest
+ * turn offered, once all of it completed. Read from the conversation each
+ * time, so nothing holds a copy that a resume would start without.
+ */
+export const dockedQuestionsOf = (
+  snapshot: FlueConversationSnapshot,
+): readonly PersonaQuestion[] =>
+  personaTurnsOf(snapshot).at(-1)?.questions ?? [];
+
+const dockOf = (page: Page) =>
+  page.getByRole("region", { name: "Brunch's questions", exact: true });
+
+/**
+ * Give each docked question its answer the way a person would: a click on
+ * the option a pick names, typing otherwise, and Send between questions.
+ * The answers are already resolved against the questions; nothing is matched
+ * here. The last answer is left in the composer for the caller to send.
+ */
+const fillDockedAnswers = async (
+  page: Page,
+  answers: readonly DockedAnswer[],
+) => {
+  const dock = dockOf(page);
+  const docked = (await dock.isVisible())
+    ? Number(await dock.getAttribute("data-question-count"))
+    : 0;
+  // The answers were resolved from the conversation; the panel must agree.
+  assert.equal(
+    answers.length,
+    docked,
+    `The conversation has ${answers.length} question(s) docked, but the message box shows ${docked}`,
+  );
+  const composer = page.getByRole("textbox", {
+    name: "Message AI assistant",
+    exact: true,
+  });
+  for (const [index, answer] of answers.entries()) {
+    if (answer.kind === "pick") {
+      const option = dock
+        .getByRole("group")
+        .getByRole("button")
+        .nth(answer.option);
+      // eslint-disable-next-line no-await-in-loop -- The dock shows one question at a time.
+      await expect(
+        option,
+        `Option ${answer.option + 1} of question ${index + 1} is not "${answer.label}"`,
+      ).toHaveAccessibleName(answer.label, { timeout: 5_000 });
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      await option.click();
+      // A pick that wrote nothing would send an unanswered question.
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      await expect(
+        composer,
+        `Picking "${answer.label}" wrote no answer into the composer`,
+      ).not.toHaveValue("", { timeout: 5_000 });
+    }
+    // eslint-disable-next-line no-await-in-loop -- As above.
+    else if (answer.kind === "text") await composer.fill(answer.text);
+    if (index < answers.length - 1) {
+      // Send moves on, whether or not this question was answered.
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      await page
+        .getByRole("button", { name: "Continue to next question", exact: true })
+        .click();
+      // The next pick must find the next question's options, not these.
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      await expect(dock).toContainText(
+        `Question ${index + 2}/${answers.length}`,
+        { timeout: 5_000 },
+      );
+    }
+  }
+};
+
+/**
+ * Submit text, not tools. Only the ordinary panel executes and continues
+ * browser work. `utterance` is one typed message, or one resolved answer for
+ * each question docked on the composer.
+ */
 export const submitPersonaBrowserTurn = async (
   page: Page,
-  message: string,
+  utterance: PersonaSubmission,
   options: {
     session?: PersonaBrowserSession;
     signal?: AbortSignal;
+    /** `sent` is the text Brunch received. */
     onAdmission?: (
       session: PersonaBrowserSession,
       receipt: AgentSendResult,
+      sent: string,
     ) => Promise<void>;
     onAllowedEdit?: (edit: PersonaAllowedEdit) => Promise<void>;
   } = {},
 ) => {
   const { signal } = options;
   signal?.throwIfAborted();
-  assert(message.trim(), "Persona message must not be empty");
+  const typed = typeof utterance === "string" ? utterance : undefined;
+  assert(
+    typeof utterance === "string"
+      ? utterance.trim()
+      : utterance.some((answer) => answer.kind !== "skip"),
+    "Persona message must not be empty",
+  );
   const composer = page.getByRole("textbox", {
     name: "Message AI assistant",
     exact: true,
@@ -172,7 +268,15 @@ export const submitPersonaBrowserTurn = async (
   let turnSettled = false;
   let allowing: Promise<void> | undefined;
   try {
-    await composer.fill(message);
+    if (typeof utterance !== "string") await fillDockedAnswers(page, utterance);
+    else {
+      // The message was resolved with nothing docked; the panel must agree.
+      assert(
+        !(await dockOf(page).isVisible()),
+        "The conversation has no questions docked, but the message box shows some",
+      );
+      await composer.fill(utterance);
+    }
     signal?.throwIfAborted();
     const responsePromise = page.waitForResponse(isAdmission);
     await composer.press("Enter");
@@ -220,7 +324,15 @@ export const submitPersonaBrowserTurn = async (
         );
     }
     client = personaConversationClient(session);
-    await options.onAdmission?.(session, admission);
+    const body =
+      "body" in request && typeof request.body === "string"
+        ? petrinautUserMessageText(request.body)
+        : undefined;
+    assert(
+      typed !== undefined || body,
+      "Could not read the answers Brunch received",
+    );
+    await options.onAdmission?.(session, admission, typed ?? body ?? "");
     signal?.throwIfAborted();
     // Submission revokes earlier approvals before its POST. Wait for the
     // receipt and utterance log before watching for this turn's approvals.

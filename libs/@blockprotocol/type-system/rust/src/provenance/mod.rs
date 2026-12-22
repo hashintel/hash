@@ -15,20 +15,21 @@ mod source;
 pub mod validation;
 
 pub use self::{
-    origin::{OriginProvenance, OriginType},
+    origin::{OriginProvenance, OriginType, UserAgent},
     source::{Location, SourceProvenance, SourceType},
 };
 
 #[cfg(test)]
 mod tests {
     use alloc::collections::BTreeSet;
+    use core::assert_matches;
 
     use serde::{Serialize, de::DeserializeOwned};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use url::Url;
 
-    use super::{Location, OriginProvenance, OriginType, SourceProvenance, SourceType};
+    use super::{Location, OriginProvenance, OriginType, SourceProvenance, SourceType, UserAgent};
 
     /// Sets each field of `value` to `null` in turn and expects reading it back to fail.
     ///
@@ -59,15 +60,13 @@ mod tests {
     #[test]
     fn location_null() {
         let location = location();
-        assert!(
-            matches!(
-                &location,
-                Location {
-                    name: Some(_),
-                    uri: Some(_),
-                    description: Some(_),
-                }
-            ),
+        assert_matches!(
+            &location,
+            Location {
+                name: Some(_),
+                uri: Some(_),
+                description: Some(_),
+            },
             "should set every optional field"
         );
         null_rejected(&location);
@@ -89,19 +88,17 @@ mod tests {
             last_updated: Some(OffsetDateTime::UNIX_EPOCH),
             loaded_at: Some(OffsetDateTime::UNIX_EPOCH),
         };
-        assert!(
-            matches!(
-                &source,
-                SourceProvenance {
-                    ty: _,
-                    entity_id: Some(_),
-                    authors: _,
-                    location: Some(_),
-                    first_published: Some(_),
-                    last_updated: Some(_),
-                    loaded_at: Some(_),
-                }
-            ),
+        assert_matches!(
+            &source,
+            SourceProvenance {
+                ty: _,
+                entity_id: Some(_),
+                authors: _,
+                location: Some(_),
+                first_published: Some(_),
+                last_updated: Some(_),
+                loaded_at: Some(_),
+            },
             "should set every optional field"
         );
         null_rejected(&source);
@@ -120,25 +117,61 @@ mod tests {
             device_id: Some("device".to_owned()),
             session_id: Some("session".to_owned()),
             api_key_public_id: Some("token".to_owned()),
-            user_agent: Some("agent".to_owned()),
+            user_agent: Some(UserAgent::new("agent")),
         };
-        assert!(
-            matches!(
-                &origin,
-                OriginProvenance {
-                    ty: _,
-                    id: Some(_),
-                    version: Some(_),
-                    semantic_version: Some(_),
-                    environment: Some(_),
-                    device_id: Some(_),
-                    session_id: Some(_),
-                    api_key_public_id: Some(_),
-                    user_agent: Some(_),
-                }
-            ),
+        assert_matches!(
+            &origin,
+            OriginProvenance {
+                ty: _,
+                id: Some(_),
+                version: Some(_),
+                semantic_version: Some(_),
+                environment: Some(_),
+                device_id: Some(_),
+                session_id: Some(_),
+                api_key_public_id: Some(_),
+                user_agent: Some(_),
+            },
             "should set every optional field"
         );
         null_rejected(&origin);
+    }
+
+    #[test]
+    fn user_agent_at_max_length() {
+        let user_agent = "a".repeat(UserAgent::MAX_LENGTH);
+
+        assert_eq!(
+            UserAgent::new(user_agent.as_str()).as_str(),
+            user_agent,
+            "a user agent of the maximum length should be kept whole"
+        );
+    }
+
+    /// The limit counts characters, so a user agent of multi-byte characters keeps as many of them.
+    #[test]
+    fn user_agent_over_max_length() {
+        let user_agent = "\u{e4}".repeat(UserAgent::MAX_LENGTH + 1);
+
+        assert_eq!(
+            UserAgent::new(user_agent).as_str(),
+            "\u{e4}".repeat(UserAgent::MAX_LENGTH),
+            "a longer user agent should be cut to the maximum length"
+        );
+    }
+
+    #[test]
+    fn origin_user_agent_cut() {
+        let origin: OriginProvenance = serde_json::from_value(json!({
+            "type": "api",
+            "userAgent": "a".repeat(UserAgent::MAX_LENGTH + 1),
+        }))
+        .expect("should read the origin");
+
+        assert_eq!(
+            origin.user_agent,
+            Some(UserAgent::new("a".repeat(UserAgent::MAX_LENGTH))),
+            "a longer user agent should be cut when the origin is read"
+        );
     }
 }

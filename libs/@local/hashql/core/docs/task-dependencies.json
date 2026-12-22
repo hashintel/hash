@@ -3,6 +3,7 @@
   "dependencies": [
     "darwin-kperf-criterion",
     "hash-codec",
+    "hash-doc-mermaid",
     "hashql-diagnostics",
     "hashql-macros"
   ],
@@ -10,6 +11,13 @@
     "build:codspeed": {
       "dependsOn": [],
       "cache": false,
+      "affectedBy": [
+        "darwin-kperf-codegen",
+        "error-stack-macros"
+      ]
+    },
+    "build:stdlib:debug": {
+      "dependsOn": [],
       "affectedBy": [
         "darwin-kperf-codegen",
         "error-stack-macros"

@@ -17,8 +17,8 @@ import {
   Children,
   createContext,
   isValidElement,
+  use,
   useCallback,
-  useContext,
   useEffect,
   useId,
   useMemo,
@@ -82,7 +82,7 @@ export const ReorderableListItem = ({
   className,
   children,
 }: ReorderableListItem) => {
-  const context = useContext(ReorderableListContext);
+  const context = use(ReorderableListContext);
   if (!context) {
     throw new Error(
       "ReorderableList.Item must be rendered inside ReorderableList",
@@ -270,7 +270,7 @@ export const ReorderableListRoot = ({
         strategy={verticalListSortingStrategy}
         disabled={disabled}
       >
-        <ReorderableListContext.Provider value={contextValue}>
+        <ReorderableListContext value={contextValue}>
           {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Safari VoiceOver drops the implicit list role once list-style is none */}
           <ul
             role="list"
@@ -280,7 +280,7 @@ export const ReorderableListRoot = ({
           >
             {children}
           </ul>
-        </ReorderableListContext.Provider>
+        </ReorderableListContext>
       </SortableContext>
     </DndContext>
   );

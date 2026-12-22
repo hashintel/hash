@@ -92,7 +92,8 @@ export const supplyChainProfit: {
     transitions: [
       {
         id: "trans_replenish_raw",
-        name: "Replenish raw inventory",
+        name: "ReplenishRawInventory",
+        title: "Replenish raw inventory",
         description:
           "External supplier deliveries: each firing adds a batch of 10 raw units, at a rate set by the replenishment aggressiveness, batch size, and expedited-shipping fraction.",
         inputArcs: [],
@@ -119,7 +120,8 @@ return {};`,
       },
       {
         id: "trans_produce_finished",
-        name: "Produce finished goods",
+        name: "ProduceFinishedGoods",
+        title: "Produce finished goods",
         description:
           "Converts one unit of raw material into one finished good at the configured production rate.",
         inputArcs: [
@@ -148,7 +150,8 @@ return {};`,
       },
       {
         id: "trans_create_demand",
-        name: "Customer demand arrives",
+        name: "CustomerDemandArrives",
+        title: "Customer demand arrives",
         description:
           "External demand source: arrival rate scales with the market demand multiplier and marketing spend, and falls as the selling price rises.",
         inputArcs: [],
@@ -174,7 +177,8 @@ return {};`,
       },
       {
         id: "trans_sell_order",
-        name: "Sell order",
+        name: "SellOrder",
+        title: "Sell order",
         description:
           "Fulfils one open order from finished-goods stock; its high rate means selling wins over losing the sale whenever stock is available.",
         inputArcs: [
@@ -209,7 +213,8 @@ return {};`,
       },
       {
         id: "trans_lost_sale",
-        name: "Demand lost to stockout",
+        name: "DemandLostToStockout",
+        title: "Demand lost to stockout",
         description:
           "An open order goes unmet: the inhibitor arc from FinishedGoods lets this fire only while stock is zero, turning waiting demand into lost sales.",
         inputArcs: [
@@ -247,124 +252,123 @@ return {};`,
     parameters: [
       {
         id: "param_production_rate",
-        name: "Production rate",
-        variableName: "production_rate",
+        name: "production_rate",
+        title: "Production rate",
         type: "real",
         defaultValue: "100",
       },
       {
         id: "param_replenishment_aggressiveness",
-        name: "Replenishment aggressiveness",
-        variableName: "replenishment_aggressiveness",
+        name: "replenishment_aggressiveness",
+        title: "Replenishment aggressiveness",
         type: "integer",
         defaultValue: "160",
       },
       {
         id: "param_batch_size",
-        name: "Batch size",
-        variableName: "batch_size",
+        name: "batch_size",
+        title: "Batch size",
         type: "integer",
         defaultValue: "180",
       },
       {
         id: "param_selling_price",
-        name: "Selling price",
-        variableName: "selling_price",
+        name: "selling_price",
+        title: "Selling price",
         type: "real",
         defaultValue: "34",
       },
       {
         id: "param_expedite_fraction",
-        name: "Expedited shipping fraction",
-        variableName: "expedite_fraction",
+        name: "expedite_fraction",
+        title: "Expedited shipping fraction",
         type: "real",
         defaultValue: "0.25",
       },
       {
         id: "param_marketing_spend",
-        name: "Marketing spend",
-        variableName: "marketing_spend",
+        name: "marketing_spend",
+        title: "Marketing spend",
         type: "real",
         defaultValue: "20",
       },
       {
         id: "param_demand_multiplier",
-        name: "Demand multiplier",
-        variableName: "demand_multiplier",
+        name: "demand_multiplier",
+        title: "Demand multiplier",
         type: "real",
         defaultValue: "1",
       },
     ],
+    // Each metric is written as an expression.
     metrics: [
       {
         id: "metric_service_level",
-        name: "Service level",
+        name: "ServiceLevel",
+        title: "Service level",
         description:
           "Fraction of realized customer outcomes that were sold rather than lost to stockout.",
-        code: `const sold = state.places.SoldOrders.count;
-const lost = state.places.LostSales.count;
-const total = sold + lost;
-return total === 0 ? 1 : sold / total;`,
+        expression: "RATIO(SoldOrders, SoldOrders + LostSales, 1)",
       },
       {
         id: "metric_profit",
-        name: "Adjusted profit",
+        name: "AdjustedProfit",
+        title: "Adjusted profit",
         description:
-          "Adjusted profit objective based on sold orders, lost sales, inventory/backlog holding costs, and policy costs from selling price, production rate, marketing spend, and expedited shipping fraction.",
-        code: `const soldOrders = state.places.SoldOrders.count;
-const lostSales = state.places.LostSales.count;
-const rawInventory = state.places.RawInventory.count;
-const finishedGoods = state.places.FinishedGoods.count;
-const customerDemand = state.places.CustomerDemand.count;
-
-// Metrics can read parameters directly
-const sellingPrice = parameters.selling_price;
-const productionRate = parameters.production_rate;
-const marketingSpend = parameters.marketing_spend;
-const rawExpediteFraction = parameters.expedite_fraction;
-const expediteFraction = Math.max(0, Math.min(1, rawExpediteFraction));
-
-const fulfillmentCostPerSoldOrder = 18;
-const rawInventoryHoldingCost = 0.02;
-const finishedGoodsHoldingCost = 0.05;
-const customerDemandBacklogCost = 0.10;
-const lostSalePenaltyCost = 12;
-
-// Policy costs make all major tunable levers visible in the objective.
-// They are expressed as a per-observation economic charge, so compare runs at
-// the same simulation horizon.
-const productionCapacityCost = 0.08 * productionRate;
-const marketingCost = marketingSpend;
-const expeditePremiumCost = expediteFraction * (3.5 * soldOrders + 0.02 * rawInventory + 0.05 * finishedGoods);
-
-const revenue = soldOrders * sellingPrice;
-const variableCost =
-  soldOrders * fulfillmentCostPerSoldOrder +
-  rawInventory * rawInventoryHoldingCost +
-  finishedGoods * finishedGoodsHoldingCost +
-  customerDemand * customerDemandBacklogCost +
-  lostSales * lostSalePenaltyCost;
-
-return revenue - variableCost - productionCapacityCost - marketingCost - expeditePremiumCost;`,
+          "Adjusted profit objective based on sold orders, lost sales, inventory/backlog holding costs, and policy costs from selling price, production rate, marketing spend, and expedited shipping fraction. A sold order costs 18 to fulfil and a lost sale 12. Holding costs 0.02 per raw unit, 0.05 per finished unit and 0.1 per waiting demand. Production capacity costs 0.08 per unit of rate. Expediting adds its fraction, kept between 0 and 1, of 3.5 per sold order and of the raw and finished holding costs. Policy costs are charged at each observation, so compare runs at the same horizon.",
+        expression:
+          "SoldOrders * selling_price\n  - (SoldOrders * 18 + RawInventory * 0.02 + FinishedGoods * 0.05 + CustomerDemand * 0.1 + LostSales * 12)\n  - 0.08 * production_rate\n  - marketing_spend\n  - MAX(0, MIN(1, expedite_fraction)) * (3.5 * SoldOrders + 0.02 * RawInventory + 0.05 * FinishedGoods)",
       },
     ],
     scenarios: [
       {
         id: "scenario_supply_chain_with_stock",
-        name: "Rich stock",
+        name: "RichStock",
+        title: "Rich stock",
         description: "Rich raw material and finished good stock in place.",
         scenarioParameters: [
-          { type: "real", identifier: "production_rate", default: 125 },
           {
+            id: "scenario_supply_chain_with_stock__param__production_rate",
+            type: "real",
+            name: "production_rate",
+            default: 125,
+          },
+          {
+            id: "scenario_supply_chain_with_stock__param__replenishment_aggressiveness",
             type: "integer",
-            identifier: "replenishment_aggressiveness",
+            name: "replenishment_aggressiveness",
             default: 190,
           },
-          { type: "integer", identifier: "batch_size", default: 220 },
-          { type: "real", identifier: "selling_price", default: 37 },
-          { type: "ratio", identifier: "expedite_fraction", default: 0.33 },
-          { type: "real", identifier: "marketing_spend", default: 32 },
-          { type: "real", identifier: "demand_multiplier", default: 1 },
+          {
+            id: "scenario_supply_chain_with_stock__param__batch_size",
+            type: "integer",
+            name: "batch_size",
+            default: 220,
+          },
+          {
+            id: "scenario_supply_chain_with_stock__param__selling_price",
+            type: "real",
+            name: "selling_price",
+            default: 37,
+          },
+          {
+            id: "scenario_supply_chain_with_stock__param__expedite_fraction",
+            type: "ratio",
+            name: "expedite_fraction",
+            default: 0.33,
+          },
+          {
+            id: "scenario_supply_chain_with_stock__param__marketing_spend",
+            type: "real",
+            name: "marketing_spend",
+            default: 32,
+          },
+          {
+            id: "scenario_supply_chain_with_stock__param__demand_multiplier",
+            type: "real",
+            name: "demand_multiplier",
+            default: 1,
+          },
         ],
         parameterOverrides: {
           param_production_rate: "scenario.production_rate",
@@ -509,20 +513,52 @@ return revenue - variableCost - productionCapacityCost - marketingCost - expedit
       },
       {
         id: "scenario_supply_chain_without_stock",
-        name: "Empty stock",
+        name: "EmptyStock",
+        title: "Empty stock",
         description: "No raw material and finished good stock in place.",
         scenarioParameters: [
-          { type: "real", identifier: "production_rate", default: 300 },
           {
+            id: "scenario_supply_chain_without_stock__param__production_rate",
+            type: "real",
+            name: "production_rate",
+            default: 300,
+          },
+          {
+            id: "scenario_supply_chain_without_stock__param__replenishment_aggressiveness",
             type: "integer",
-            identifier: "replenishment_aggressiveness",
+            name: "replenishment_aggressiveness",
             default: 160,
           },
-          { type: "integer", identifier: "batch_size", default: 600 },
-          { type: "real", identifier: "selling_price", default: 37 },
-          { type: "ratio", identifier: "expedite_fraction", default: 0.33 },
-          { type: "real", identifier: "marketing_spend", default: 32 },
-          { type: "real", identifier: "demand_multiplier", default: 1 },
+          {
+            id: "scenario_supply_chain_without_stock__param__batch_size",
+            type: "integer",
+            name: "batch_size",
+            default: 600,
+          },
+          {
+            id: "scenario_supply_chain_without_stock__param__selling_price",
+            type: "real",
+            name: "selling_price",
+            default: 37,
+          },
+          {
+            id: "scenario_supply_chain_without_stock__param__expedite_fraction",
+            type: "ratio",
+            name: "expedite_fraction",
+            default: 0.33,
+          },
+          {
+            id: "scenario_supply_chain_without_stock__param__marketing_spend",
+            type: "real",
+            name: "marketing_spend",
+            default: 32,
+          },
+          {
+            id: "scenario_supply_chain_without_stock__param__demand_multiplier",
+            type: "real",
+            name: "demand_multiplier",
+            default: 1,
+          },
         ],
         parameterOverrides: {
           param_production_rate: "scenario.production_rate",

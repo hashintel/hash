@@ -8,15 +8,17 @@ authors.workspace = true
 
 [dependencies]
 # Public workspace dependencies
-error-stack = { workspace = true, public = true, features = ["unstable"] }
-type-system = { workspace = true, public = true }
+error-stack      = { workspace = true, public = true, features = ["unstable"] }
+hash-graph-audit = { workspace = true, public = true }
+type-system      = { workspace = true, public = true }
 
 # Public third-party dependencies
 postgres-types = { workspace = true, public = true, features = ["derive", "with-uuid-1"], optional = true }
 specta         = { workspace = true, public = true, optional = true, features = ["derive"] }
 
 # Private workspace dependencies
-hash-codec = { workspace = true, features = ["bytes"] }
+hash-codec       = { workspace = true, features = ["bytes"] }
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 bytes             = { workspace = true, optional = true }
@@ -27,7 +29,6 @@ enum-iterator     = { workspace = true }
 serde             = { workspace = true, features = ["derive", "unstable"] }
 serde_json        = { workspace = true }
 serde_plain       = { workspace = true }
-simple-mermaid    = { workspace = true }
 smol_str          = { workspace = true }
 stacker           = { workspace = true }
 tokio             = { workspace = true }

@@ -22,9 +22,8 @@ export interface BrunchConnection extends ActorHeaderOptions {
   readonly chatEndpoint: string;
   /**
    * Carries every request Brunch makes: Flue's, the browser calls' and the
-   * live-tool stream's. The global `fetch` when omitted. Pass a stable
-   * function (module-level or memoized): a new identity recreates the
-   * conversation's client and tracker.
+   * live-tool stream's. The global `fetch` when omitted. A client keeps the
+   * `fetch` it was created with.
    */
   readonly fetch?: BrunchFetch;
 }

@@ -1,4 +1,3 @@
-use error_stack::ReportSink;
 use hashql_ast::{
     self, format::SyntaxDump as _, lower::expander::Expander, node::expr::Expr, visit::Visitor as _,
 };
@@ -9,29 +8,10 @@ use hashql_core::{
 };
 use hashql_diagnostics::Diagnostic;
 
-use super::{RunContext, Suite, SuiteDiagnostic, SuiteDirectives, common::process_issues};
-use crate::harness::trial::TrialError;
-
-fn should_continue(
-    this: &impl Suite,
-    directives: &SuiteDirectives,
-    reports: &mut ReportSink<TrialError>,
-) -> bool {
-    let Some(r#continue) = directives.get("continue") else {
-        return false;
-    };
-
-    let Some(r#continue) = r#continue.as_bool() else {
-        reports.capture(TrialError::Run(
-            this.name(),
-            "suite#continue must be a valid boolean",
-        ));
-
-        return false;
-    };
-
-    r#continue
-}
+use super::{
+    RunContext, Suite, SuiteDiagnostic,
+    common::{process_issues, should_continue},
+};
 
 pub(crate) struct AstLowerExpanderSuite;
 
@@ -62,7 +42,7 @@ impl Suite for AstLowerExpanderSuite {
         let mut namespace = ModuleNamespace::new(&registry);
         namespace.import_prelude();
 
-        let mut expander = Expander::new(namespace, &mut scratch);
+        let mut expander = Expander::new(namespace, scratch.as_mut_scope());
         expander.visit_expr(&mut expr);
 
         if should_continue(self, suite_directives, reports) {

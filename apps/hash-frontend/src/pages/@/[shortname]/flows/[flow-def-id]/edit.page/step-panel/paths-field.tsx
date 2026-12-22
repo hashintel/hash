@@ -1,7 +1,7 @@
 import { Form, Select } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import { getStepName } from "../shared/find-step";
+import { findStep, getStepName } from "../shared/find-step";
 import { RenameInput } from "../shared/rename-input";
 import { getStepDisplay } from "../shared/step-display";
 import { orderSteps } from "../shared/step-order";
@@ -12,6 +12,7 @@ import type {
   FlowDefinition,
   StepDefinition,
 } from "@local/hash-isomorphic-utils/flows/types";
+import type { ReactNode } from "react";
 
 const pathGroup = css({
   display: "flex",
@@ -31,53 +32,63 @@ const fixedName = css({
 });
 const help = css({ textStyle: "sm", color: "fg.subtle" });
 
-const getAllSteps = (
-  steps: StepDefinition<string>[],
-): StepDefinition<string>[] =>
-  steps.flatMap((step) => [
-    step,
-    ...(step.kind === "for-each" ? getAllSteps(step.steps) : []),
-  ]);
-
 /**
- * Each path's name and next step. The next step is the path's connection, as drawn on the canvas: a path with several
- * shows the first, and picking a step makes it the only one.
+ * Each path's name, its condition when it has the step's, and its next step. The next step is the path's connection,
+ * as drawn on the canvas: a path with several shows the first, and picking a step makes it the only one.
  */
 export const PathsField = ({
   editor,
   flowDefinition,
   step,
   paths,
-  readOnly,
+  condition,
 }: {
   editor: FlowEditor;
   flowDefinition: FlowDefinition<string>;
   step: StepDefinition<string>;
   paths: StepPath[];
-  /** Inside a for-each step (FE-1915). */
-  readOnly: boolean;
+  /** The step's condition field, shown on the path that has it. */
+  condition?: ReactNode;
 }) => {
+  /*
+   * A path leads to a step beside this one, in the same for-each step or at the top level. From the top level, it can
+   * also lead into a for-each step, to a step inside it, as on the canvas.
+   */
+  const parent = findStep(flowDefinition.steps, step.stepId)?.parent;
   const candidates = (
-    readOnly
-      ? getAllSteps(flowDefinition.steps)
-      : orderSteps(flowDefinition.steps)
-  ).filter(({ stepId }) => stepId !== step.stepId);
-  const items = candidates.map((candidate) => ({
+    parent
+      ? orderSteps(parent.steps).map((candidate) => ({
+          candidate,
+          forEach: null,
+        }))
+      : orderSteps(flowDefinition.steps).flatMap((candidate) => [
+          { candidate, forEach: null },
+          ...(candidate.kind === "for-each"
+            ? orderSteps(candidate.steps).map((inner) => ({
+                candidate: inner,
+                forEach: candidate,
+              }))
+            : []),
+        ])
+  ).filter(({ candidate }) => candidate.stepId !== step.stepId);
+  const items = candidates.map(({ candidate, forEach }) => ({
     value: candidate.stepId,
-    text: getStepName(candidate),
+    text: forEach
+      ? `${getStepName(forEach)} › ${getStepName(candidate)}`
+      : getStepName(candidate),
   }));
 
   return paths.map((path) => {
-    const next = candidates.find(({ runAfter }) =>
-      runAfter?.some(
+    const next = candidates.find(({ candidate }) =>
+      candidate.runAfter?.some(
         (entry) =>
           entry.stepId === step.stepId && entry.outputName === path.outputName,
       ),
-    );
+    )?.candidate;
 
     return (
       <div key={path.outputName} className={pathGroup}>
-        {path.renamable && !readOnly ? (
+        {path.renamable ? (
           <RenameInput
             value={path.name}
             ariaLabel={`${path.name} path name`}
@@ -91,12 +102,12 @@ export const PathsField = ({
         )}
         <span className={help}>{path.help}</span>
         <Form.Section>
+          {path.showsCondition && condition}
           <Form.Field layout="inline" label="Goes to">
             <Select
               size="sm"
               aria-label={`${path.name} goes to`}
               placeholder="Ends here"
-              readonly={readOnly}
               items={items}
               value={next?.stepId ?? null}
               prefix={

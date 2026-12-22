@@ -158,12 +158,11 @@ const commands = useCommands();
 - `useCommands()` re-renders the palette when the set changes. Run entries
   through `execute(id)` rather than a captured `run`, so the current
   registration runs.
-- `formatShortcutKeys("mod+shift+z")` gives `["⌘", "⇧", "Z"]` on Apple
+- `formatShortcutKeys("mod+shift+z")` gives `["⇧", "⌘", "Z"]` on Apple
   platforms and `["Ctrl", "Shift", "Z"]` elsewhere. Pass `{ apple }` to pin
   the platform.
 - The palette binds its own opener chord (⌘K in the examples), whether the
   host renders it or a plugin does.
 
-Two reference palettes exist: the `Commands / Command palette` story (`yarn
-workspace @hashintel/petrinaut storybook`) and the demo website's ⌘K palette
-in `apps/petrinaut-website/src/main/app/plugins/command-palette/plugin/command-palette.tsx`.
+The reference palette is the demo website's ⌘K palette in
+`apps/petrinaut-website/src/main/app/plugins/command-palette/plugin/command-palette.tsx`.

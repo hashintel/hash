@@ -28,6 +28,8 @@ describe("describePluginContributions", () => {
         },
         provides: pluginService<string>(),
         root: true,
+        assistant: true,
+        textEdit: true,
       }),
     ).toEqual([
       { kind: "access", subject: "document", detail: "Read and change" },
@@ -36,11 +38,13 @@ describe("describePluginContributions", () => {
       { kind: "top-bar-item", subject: "status", detail: "End of the top bar" },
       { kind: "bottom-panel-view", subject: "Log", detail: "Bottom panel" },
       { kind: "read-only-action", subject: "Make a copy" },
-      { kind: "command", subject: "Mute the assistant", detail: "F2" },
+      { kind: "command", subject: "Mute the assistant", shortcut: "f2" },
       { kind: "command", subject: "Unmute the assistant" },
       { kind: "setting", subject: "Captions", detail: "Labs" },
       { kind: "provides", subject: "test.everything" },
       { kind: "root", subject: "Inside the editor" },
+      { kind: "assistant", subject: "AI assistant panel" },
+      { kind: "text-edit", subject: "Code and expressions" },
     ]);
   });
 

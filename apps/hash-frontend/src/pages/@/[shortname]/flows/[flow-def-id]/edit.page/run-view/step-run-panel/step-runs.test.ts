@@ -4,6 +4,7 @@ import { FlowStepStatus } from "@local/hash-isomorphic-utils/graphql/api-types.g
 
 import { actionStep } from "../../shared/step-fixtures";
 import {
+  getCollectedOutput,
   getCommonInputs,
   getLastError,
   getRunsOfStep,
@@ -50,6 +51,54 @@ const forEach: ForEachStepDefinition<string> = {
   steps: [actionStep("fetch"), actionStep("save")],
   collect: { stepId: "save", outputName: "file", as: "files" },
 };
+
+describe("getCollectedOutput", () => {
+  const collect = { stepId: "read", outputName: "score", as: "scores" };
+  const scored = (stepId: string, value: number | number[]) =>
+    stepRun(stepId, {
+      outputs: [
+        { outputName: "other", payload: { kind: "Number", value: 99 } },
+        { outputName: "score", payload: { kind: "Number", value } },
+      ],
+    });
+
+  it("collects the named output in item order, ignoring skipped items and other steps", () => {
+    const runs = new Map(
+      [
+        scored("read~2", 7),
+        scored("other~0", 12),
+        stepRun("read~1", { status: FlowStepStatus.Skipped }),
+        scored("read~0", 0),
+      ].map((run) => [run.stepId, run]),
+    );
+
+    expect(getCollectedOutput(collect, 3, runs, "Number")).toEqual({
+      kind: "Number",
+      value: [0, 7],
+    });
+  });
+
+  it("concatenates list outputs without dropping duplicates", () => {
+    const runs = new Map([
+      ["read~0", scored("read~0", [3, 1])],
+      ["read~1", scored("read~1", [1])],
+    ]);
+    expect(getCollectedOutput(collect, 2, runs, "Number")?.value).toEqual([
+      3, 1, 1,
+    ]);
+  });
+
+  it("distinguishes an empty collection from missing runs or outputs", () => {
+    const runs = new Map([["read~0", scored("read~0", [])]]);
+    expect(getCollectedOutput(collect, 0, new Map(), "Number")?.value).toEqual(
+      [],
+    );
+    expect(getCollectedOutput(collect, 1, runs, "Number")?.value).toEqual([]);
+    expect(getCollectedOutput(collect, 2, runs, "Number")).toBeUndefined();
+    runs.set("read~1", stepRun("read~1"));
+    expect(getCollectedOutput(collect, 2, runs, "Number")).toBeUndefined();
+  });
+});
 
 describe("getRunsOfStep", () => {
   /* Latest first, as step runs are read from a run's events. */

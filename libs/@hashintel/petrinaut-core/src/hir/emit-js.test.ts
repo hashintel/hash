@@ -10,7 +10,7 @@ import { emitUserFunctionJs } from "./emit-js";
 import { hirDistributionRuntime } from "./instantiate";
 import { lowerTypeScriptToHir } from "./lower-typescript";
 
-import type { RuntimeDistribution } from "../simulation/authoring/user-code/distribution";
+import type { RuntimeDistribution } from "../simulation/engine/distribution";
 
 type UserFunction = (tokens: unknown, parameters?: unknown) => unknown;
 
@@ -54,6 +54,14 @@ describe("emitUserFunctionJs (lambda)", () => {
     expect(fn({ Pool: [{ active: true, x: 3 }] }, { threshold: 4 })).toBe(
       false,
     );
+  });
+
+  it("writes a negative base of a power in parentheses", () => {
+    const fn = compileUserFunction(
+      `export default Lambda((input, parameters) => (-2) ** parameters.power);`,
+      "lambda",
+    );
+    expect(fn({}, { power: 3 })).toBe(-8);
   });
 
   it("rejects out-of-subset code at lowering", () => {

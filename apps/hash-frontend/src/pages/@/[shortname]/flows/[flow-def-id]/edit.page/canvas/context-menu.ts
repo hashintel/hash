@@ -1,7 +1,8 @@
 import { stepNoun } from "../shared/step-display";
 import { connectFromNewStep } from "../shared/step-paths";
+import { addPickedStep } from "./canvas-actions";
 
-import type { MenuItem } from "@hashintel/ds-components";
+import type { ItemOrGroup, MenuItem } from "@hashintel/ds-components";
 import type {
   FlowConnection,
   FlowEditor,
@@ -22,25 +23,33 @@ export type ContextTarget =
   | { kind: "start-line"; stepId: string }
   | { kind: "selection"; stepIds: string[] };
 
-export type AddStepAt = (
-  actionDefinitionId: string,
-  position: StepPosition,
-) => void;
+/** Adds what was picked (see `addPickedStep`) at `position`, relative to the box it goes in, if any. */
+export type AddStepAt = (addId: string, position: StepPosition) => void;
 
 export const getContextMenuItems = ({
   target,
   editor,
-  topLevelSteps,
+  steps,
   openAddMenu,
   selectStep,
+  deleteStep,
 }: {
   target: ContextTarget | null;
   editor: FlowEditor;
-  topLevelSteps: Map<string, StepDefinition<string>>;
-  /** Opens the "+" list where the menu was opened, and adds the picked action with `addStep`. */
-  openAddMenu: (addStep: AddStepAt) => void;
+  /** Every step at any depth, by id, and the for-each step it's directly inside, if any. */
+  steps: Map<
+    string,
+    { step: StepDefinition<string>; parentStepId: string | null }
+  >;
+  /**
+   * Opens the "+" list where the menu was opened, and adds the picked step with `addStep`, inside `parentStepId` if
+   * it's given.
+   */
+  openAddMenu: (addStep: AddStepAt, parentStepId: string | null) => void;
   selectStep: (stepId: string) => void;
-}): MenuItem[] => {
+  /** Deletes the step as the Delete key would, with the toast that offers to undo it. */
+  deleteStep: (stepId: string) => void;
+}): ItemOrGroup<MenuItem>[] => {
   const disconnectAll = (
     stepIds: string[],
     { disabled = false } = {},
@@ -55,11 +64,14 @@ export const getContextMenuItems = ({
       }
     },
   });
-  const insertStepHere = (addStep: AddStepAt): MenuItem => ({
+  const insertStepHere = (
+    addStep: AddStepAt,
+    parentStepId: string | null = null,
+  ): MenuItem => ({
     id: "insert-step",
     text: `Insert ${stepNoun.singular} here`,
     icon: "plus",
-    onClick: () => openAddMenu(addStep),
+    onClick: () => openAddMenu(addStep, parentStepId),
   });
   const removeConnections = (connections: FlowConnection[]) => {
     for (const connection of connections) {
@@ -68,13 +80,14 @@ export const getContextMenuItems = ({
   };
 
   const getConnections = (stepId: string) => ({
-    incoming: (topLevelSteps.get(stepId)?.runAfter ?? []).map(
+    incoming: (steps.get(stepId)?.step.runAfter ?? []).map(
       ({ stepId: from, outputName }) => ({ from, to: stepId, outputName }),
     ),
-    outgoing: [...topLevelSteps.values()].flatMap(({ stepId: to, runAfter }) =>
-      (runAfter ?? [])
-        .filter(({ stepId: from }) => from === stepId)
-        .map(({ outputName }) => ({ from: stepId, to, outputName })),
+    outgoing: [...steps.values()].flatMap(
+      ({ step: { stepId: to, runAfter } }) =>
+        (runAfter ?? [])
+          .filter(({ stepId: from }) => from === stepId)
+          .map(({ outputName }) => ({ from: stepId, to, outputName })),
     ),
   });
 
@@ -93,6 +106,19 @@ export const getContextMenuItems = ({
         disconnectAll([target.stepId], {
           disabled: incoming.length + outgoing.length === 0,
         }),
+        /* An unlabelled group, for the divider above it. */
+        {
+          id: "delete",
+          label: "",
+          items: [
+            {
+              id: "delete-step",
+              text: `Delete ${stepNoun.singular}`,
+              icon: "trash",
+              onClick: () => deleteStep(target.stepId),
+            },
+          ],
+        },
       ];
     }
     case "port": {
@@ -127,8 +153,8 @@ export const getContextMenuItems = ({
           icon: "plug",
           onClick: () => editor.removeConnection(connection),
         },
-        insertStepHere((actionDefinitionId, position) => {
-          const stepId = editor.addStep(actionDefinitionId, {
+        insertStepHere((addId, position) => {
+          const stepId = addPickedStep(editor, addId, {
             into: connection,
             position,
           });
@@ -136,11 +162,11 @@ export const getContextMenuItems = ({
           /* `into` puts the step that followed on no path of the new step. */
           connectFromNewStep(
             editor,
-            { stepId, actionDefinitionId },
+            { stepId, actionDefinitionId: addId },
             connection.to,
           );
           selectStep(stepId);
-        }),
+        }, steps.get(connection.to)?.parentStepId),
       ];
     }
     case "start-line": {
@@ -148,10 +174,10 @@ export const getContextMenuItems = ({
 
       /* A Start line isn't stored, so the new step just goes before its target. */
       return [
-        insertStepHere((actionDefinitionId, position) => {
-          const stepId = editor.addStep(actionDefinitionId, { position });
+        insertStepHere((addId, position) => {
+          const stepId = addPickedStep(editor, addId, { position });
 
-          connectFromNewStep(editor, { stepId, actionDefinitionId }, to);
+          connectFromNewStep(editor, { stepId, actionDefinitionId: addId }, to);
           selectStep(stepId);
         }),
       ];

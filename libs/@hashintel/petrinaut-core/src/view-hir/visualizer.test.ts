@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_VISUALIZER_CODE,
   generateDefaultVisualizerCode,
-} from "../default-codes";
+} from "../actions/default-codes";
 import {
   bicycleAssembly,
   deploymentPipelineSDCPN,
@@ -82,7 +82,7 @@ describe("the view HIR", () => {
         name: "Grid",
         iconSlug: "circle",
         displayColor: "#000000",
-        elements: [{ elementId: "columns", name: "columns", type: "real" }],
+        elements: [{ id: "columns", name: "columns", type: "real" }],
       }),
       gridContext,
     );

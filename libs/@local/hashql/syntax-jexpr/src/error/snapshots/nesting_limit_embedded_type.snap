@@ -1,0 +1,10 @@
+---
+source: libs/@local/hashql/syntax-jexpr/src/error/tests.rs
+expression: "{\"#literal\": 1, \"#type\": \"List<List<List<Int>>>\"}"
+---
+error[jexpr::basin::nesting-limit]: Nesting limit exceeded
+  ╭▸ 
+1 │ {"#literal": 1, "#type": "List<List<List<Int>>>"}
+  │                          ━━━━━━━━━━━━━━━━━━━━━━━ nested more than 3 levels deep
+  │
+  ╰ note: Basin expressions and types nest at most 3 levels deep

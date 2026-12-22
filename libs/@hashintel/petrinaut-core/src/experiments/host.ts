@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { petrinautIdSchema } from "../petrinaut-id";
+import { petrinautIdSchema } from "../document/petrinaut-id";
 
-import type { AbortSignalLike } from "../environment";
+import type { AbortSignalLike } from "../environment/environment";
 
 const parameterValueSchema = z.union([z.number().finite(), z.boolean()]);
 const parameterInputSchema = z.discriminatedUnion("mode", [
@@ -21,7 +21,7 @@ export const petrinautExperimentRequestSchema = z
     scenarioParameterValues: z
       .record(z.string().min(1), parameterInputSchema)
       .describe(
-        "Scenario parameter identifiers mapped to typed fixed values or optimization ranges. Omitted parameters use their saved defaults.",
+        "Scenario parameter names mapped to typed fixed values or optimization ranges. Omitted parameters use their saved defaults.",
       ),
     runCount: z.number().int().min(1).max(100_000),
     seed: z.number().int().min(0).max(4294967295),

@@ -9,7 +9,7 @@ import {
   type PortDirection,
 } from "@hashintel/petrinaut-core";
 
-import { ActiveNetContext } from "../../../../../../../react/state/active-net-context";
+import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
 
 /** The picker's value for a port that declares no direction. */
 const inferredOption = "auto";
@@ -41,6 +41,8 @@ export const PortDirectionField = ({
     <Form.Field
       label="Direction"
       size="sm"
+      layout="inline"
+      inputAlign="end"
       className={className}
       labelTooltip="What the component promises about the port: input ports are only consumed by its transitions, output ports only produced into. Inferred from the arcs unless set."
     >

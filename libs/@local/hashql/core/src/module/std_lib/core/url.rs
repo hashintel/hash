@@ -14,7 +14,7 @@ pub(crate) mod types {
     };
 
     pub(crate) fn url(ty: &TypeBuilder<'_, '_>) -> TypeId {
-        ty.opaque(sym::path::Url, ty.string())
+        ty.opaque(sym::path::core::url::Url, ty.string())
     }
 }
 

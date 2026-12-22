@@ -4,19 +4,20 @@ import { Button, Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 import { generatePetrinautId, isInterface } from "@hashintel/petrinaut-core";
 
-import { usePetrinautMutations } from "../../../../../../react";
-import { ActiveNetContext } from "../../../../../../react/state/active-net-context";
-import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
-import { useIsReadOnly } from "../../../../../../react/state/use-is-read-only";
-import { ComponentGlyph } from "../../../../../components/component-glyph";
-import { UI_MESSAGES } from "../../../../../constants/ui-messages";
+import { ActiveNetContext } from "../../../../../../react/document/active-net-context";
+import { usePetrinautDefinitionSelector } from "../../../../../../react/document/use-document";
+import { useEntityNames } from "../../../../../../react/editing/use-entity-names";
+import { useIsReadOnly } from "../../../../../../react/editing/use-is-read-only";
+import { usePetrinautMutations } from "../../../../../../react/editing/use-petrinaut-mutations";
+import { NotificationsContext } from "../../../../../../react/notifications/context";
+import { usePetrinautPresentation } from "../../../../../presentation/presentation-context";
+import { ComponentGlyph } from "../../../../../shared/component-glyph";
 import { focusLands } from "../../../../../worksheet/focus-flow";
 import { useFocusStops } from "../../../../../worksheet/use-focus-stops";
-import { usePetrinautPresentation } from "../../../../shared/presentation-context";
+import { UI_MESSAGES } from "../../../shared/ui-messages";
 import { ComponentOptionsPopover } from "./component-options-popover";
 import { RowActionCell } from "./row-action-cell";
 
-import type { SubView } from "../../../../../components/sub-view/types";
 import type {
   FocusStop,
   FocusStopTarget,
@@ -37,7 +38,7 @@ const itemStyle = cva({
     minHeight: "8",
     p: "1",
     borderRadius: "lg",
-    fontSize: "sm",
+    textStyle: "sm",
     fontWeight: "medium",
     color: "neutral.s115",
     cursor: "pointer",
@@ -96,10 +97,30 @@ const nameStyle = css({
   minWidth: "0",
 });
 
+/* A component with a title is two lines: the title, then the name in the
+   type of code. Each line truncates on its own. */
+const titleLineStyle = css({
+  display: "block",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+});
+
+const codeNameStyle = css({
+  display: "block",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+  textStyle: "xs",
+  fontWeight: "normal",
+  color: "neutral.s85",
+  fontFamily: "mono",
+});
+
 const renameInputStyle = css({
   flex: "1",
   minWidth: "0",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   background: "[transparent]",
   border: "none",
@@ -109,11 +130,9 @@ const renameInputStyle = css({
   width: "full",
 });
 
-const NetsHeaderAction: React.FC = () => {
-  const {
-    petriNetDefinition: { components },
-  } = use(SDCPNContext);
+export const NetsHeaderAction: React.FC = () => {
   const { addComponent } = usePetrinautMutations();
+  const names = useEntityNames();
   const isReadOnly = useIsReadOnly();
 
   return (
@@ -125,10 +144,9 @@ const NetsHeaderAction: React.FC = () => {
       disabled={isReadOnly}
       tooltip={isReadOnly ? UI_MESSAGES.READ_ONLY_MODE : "Add component"}
       onClick={() => {
-        const count = (components ?? []).length;
         addComponent({
           id: generatePetrinautId(),
-          name: `Component ${count + 1}`,
+          name: names.next({ kind: "component" }),
           places: [],
           transitions: [],
           types: [],
@@ -151,11 +169,13 @@ export const NetNavigationList: React.FC<{
   onSelect?: () => void;
 }> = ({ onSelect }) => {
   const presentation = usePetrinautPresentation();
-  const {
-    petriNetDefinition: { components },
-  } = use(SDCPNContext);
+  const components = usePetrinautDefinitionSelector(
+    (definition) => definition.components,
+  );
   const { activeComponentId, setActiveComponentId } = use(ActiveNetContext);
   const { updateComponent, removeComponent } = usePetrinautMutations();
+  const names = useEntityNames();
+  const { addNotification } = use(NotificationsContext);
   const isReadOnly = useIsReadOnly();
   const mutationActionsVisible = presentation.showMutationActions;
 
@@ -226,11 +246,28 @@ export const NetNavigationList: React.FC<{
       return;
     }
     if (editingId === null) return;
-    const trimmed = editingName.trim();
-    if (trimmed) {
-      updateComponent({ componentId: editingId, update: { name: trimmed } });
-    }
     setEditingId(null);
+    // Leaving the field empty keeps the name the component had.
+    if (editingName.trim() === "") return;
+    const result = names.validate(
+      { kind: "component" },
+      editingName,
+      editingId,
+    );
+    if (result.valid) {
+      updateComponent({
+        componentId: editingId,
+        update: { name: result.name },
+      });
+    } else {
+      // The row has no place for an error, so the reason shows as a notice.
+      addNotification({
+        id: "component-name:refused",
+        message: result.error,
+        tone: "neutral",
+        durationMs: 6000,
+      });
+    }
   };
 
   const cancelRename = () => {
@@ -370,8 +407,13 @@ export const NetNavigationList: React.FC<{
                 }}
                 onClick={(e) => e.stopPropagation()}
               />
-            ) : (
+            ) : component.title === undefined ? (
               <span className={nameStyle}>{component.name}</span>
+            ) : (
+              <span className={nameStyle}>
+                <span className={titleLineStyle}>{component.title}</span>
+                <span className={codeNameStyle}>{component.name}</span>
+              </span>
             )}
             {mutationActionsVisible && editingId !== component.id && (
               <>
@@ -385,7 +427,7 @@ export const NetNavigationList: React.FC<{
                     size="xs"
                     variant="ghost"
                     iconName="gear"
-                    tooltip="Interface, icon and colour"
+                    tooltip="Title, interface, icon and colour"
                     onClick={(event) =>
                       setOptionsAnchor({
                         componentId: component.id,
@@ -433,15 +475,4 @@ export const NetNavigationList: React.FC<{
       )}
     </div>
   );
-};
-
-export const netsListSubView: SubView = {
-  id: "nets-list",
-  title: "Nets",
-  tooltip:
-    "View the root net and the document's components. Mark a component's places as ports, then place instances of it in the root net.",
-  component: NetNavigationList,
-  renderHeaderAction: () => <NetsHeaderAction />,
-  headerActionMutates: true,
-  defaultCollapsed: false,
 };

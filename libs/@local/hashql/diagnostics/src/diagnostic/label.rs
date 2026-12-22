@@ -11,6 +11,11 @@ use crate::source::{DiagnosticSpan, SourceSpan};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "schemars",
+    derive(schemars::JsonSchema),
+    schemars(rename = "DiagnosticLabelKind")
+)]
 pub(crate) enum LabelKind {
     Primary,
     Secondary,
@@ -35,6 +40,15 @@ pub(crate) enum LabelKind {
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "schemars",
+    derive(schemars::JsonSchema),
+    schemars(
+        rename = "DiagnosticLabel",
+        description = "A range of the source that a diagnostic points at, with the text that \
+                       explains it."
+    )
+)]
 pub struct Label<S> {
     span: S,
     kind: LabelKind,
@@ -227,6 +241,15 @@ impl<S> Label<S> {
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "schemars",
+    derive(schemars::JsonSchema),
+    schemars(
+        rename = "DiagnosticLabels",
+        description = "The labels of a diagnostic. The first one is the primary label, and every \
+                       other one is secondary."
+    )
+)]
 pub struct Labels<S> {
     labels: Vec<Label<S>>,
 }
@@ -328,6 +351,23 @@ impl<S> Labels<S> {
     /// ```
     pub fn iter(&self) -> impl Iterator<Item = &Label<S>> {
         self.labels.iter()
+    }
+
+    /// Returns the primary label, the one a diagnostic is constructed with.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use hashql_diagnostics::{Label, diagnostic::Labels};
+    ///
+    /// let mut labels = Labels::new(Label::new(10..15, "main error"));
+    /// labels.push(Label::new(20..25, "related issue"));
+    ///
+    /// assert_eq!(labels.primary().message(), "main error");
+    /// ```
+    #[must_use]
+    pub const fn primary(&self) -> &Label<S> {
+        &self.labels.as_slice()[0]
     }
 
     #[cfg(feature = "render")]

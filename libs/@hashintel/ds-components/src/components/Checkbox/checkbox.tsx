@@ -2,13 +2,11 @@ import { Checkbox as BaseCheckbox } from "@ark-ui/react/checkbox";
 
 import { cx } from "@hashintel/ds-helpers/css";
 
+import { CheckboxTick } from "../../util/checkbox-tick";
 import { resolveAutoFocusProps } from "../../util/form-shared";
-import CheckSvg from "../Icon/svgs/regular/check.svg";
-import MinusSvg from "../Icon/svgs/regular/minus.svg";
 import { styles } from "./checkbox.recipe";
 
 import type { SharedInputProps, Tone } from "../../util/form-shared";
-import type { AriaAttributes, ReactNode, Ref } from "react";
 
 export const Checkbox = ({
   className,
@@ -35,7 +33,7 @@ export const Checkbox = ({
   ...ariaProps
 }: {
   /** An optional label rendered alongside the box */
-  label?: ReactNode;
+  label?: React.ReactNode;
   /** Which side of the box the label is rendered on */
   labelPlacement?: "left" | "right";
   /** Vertical alignment of the box against the label when it wraps over multiple lines */
@@ -47,7 +45,7 @@ export const Checkbox = ({
   /** An optional value used for native form submissions */
   htmlValue?: string;
 } & SharedInputProps<HTMLInputElement, boolean> &
-  AriaAttributes) => {
+  React.AriaAttributes) => {
   const classes = styles({
     size,
     tone,
@@ -66,24 +64,25 @@ export const Checkbox = ({
       required={required}
       ids={htmlForId ? { hiddenInput: htmlForId } : undefined}
       data-testid={testId}
-      ref={ref as Ref<HTMLLabelElement>}
+      ref={ref as React.Ref<HTMLLabelElement>}
       className={cx(classes.root, className)}
       value={htmlValue}
       {...ariaProps}
     >
-      <BaseCheckbox.Control className={classes.control}>
-        <BaseCheckbox.Indicator
-          indeterminate={indeterminate}
-          className={classes.indicator}
-          asChild
-        >
-          {indeterminate ? (
-            <MinusSvg aria-hidden="true" />
-          ) : (
-            <CheckSvg aria-hidden="true" />
-          )}
-        </BaseCheckbox.Indicator>
-      </BaseCheckbox.Control>
+      <span className={classes.firstLine}>
+        <BaseCheckbox.Control className={classes.control}>
+          <BaseCheckbox.Indicator
+            indeterminate={indeterminate}
+            className={classes.indicator}
+            asChild
+          >
+            <CheckboxTick
+              indeterminate={indeterminate}
+              title={indeterminate ? "Partially checked" : "Checked"}
+            />
+          </BaseCheckbox.Indicator>
+        </BaseCheckbox.Control>
+      </span>
       {label && (
         <BaseCheckbox.Label className={classes.label}>
           {label}

@@ -23,14 +23,14 @@ use self::{
 pub use self::{resolver::Reference, universe::Universe};
 use crate::{
     collections::{FastHashMap, fast_hash_map_in},
-    heap::{BumpAllocator as _, Heap},
+    heap::{Heap, PhaseAllocator as _},
     id::{HasId, Id as _, IdSlice, IdVec, bit_vec::DenseBitSet, newtype},
     symbol::Symbol,
     r#type::environment::Environment,
 };
 
 newtype! {
-    #[id(crate = crate)]
+    #[id(crate = crate, const)]
     pub struct ModuleId(u32 is 0..=0xFFFF_FF00)
 }
 
@@ -143,7 +143,7 @@ impl<'heap, S: Allocator> PartialModuleRegistry<'heap, S> {
             "all modules must be inserted to be able to finish the registry"
         );
 
-        let modules = self.heap.allocate_slice_uninit(self.modules.len());
+        let modules = self.heap.alloc_slice_uninit(self.modules.len());
         for (dst, src) in modules.iter_mut().zip(self.modules.iter()) {
             // SAFETY: We have just verified above that all modules are Some
             unsafe {
@@ -195,6 +195,12 @@ impl<'heap> ModuleRegistry<'heap> {
         std.register();
 
         partial.finish()
+    }
+
+    /// Returns the module with the given id.
+    #[must_use]
+    pub const fn module(&self, id: ModuleId) -> Module<'heap> {
+        self.modules[id]
     }
 
     /// Looks up a root-level module by name.
@@ -369,12 +375,17 @@ impl<'heap> ModuleRegistry<'heap> {
     }
 
     #[must_use]
-    pub fn module_depth(&self, id: ModuleId) -> u32 {
+    pub const fn module_depth(&self, id: ModuleId) -> u32 {
         if id == ModuleId::ROOT {
             return 0;
         }
 
         self.modules[id].depth.get()
+    }
+
+    #[must_use]
+    pub fn roots(&self) -> impl IntoIterator<Item = ModuleId> {
+        self.root.values().copied()
     }
 }
 
