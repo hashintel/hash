@@ -1,3 +1,4 @@
+import { Stack } from "@mui/material";
 import { useRouter } from "next/router";
 import { useRef, useState } from "react";
 
@@ -17,7 +18,7 @@ import { viewId } from "./model";
 import { heading, hint, row } from "./styles";
 import { EditToolbar } from "./view-manager/edit-toolbar";
 import { useOpenViews } from "./view-manager/use-open-views";
-import { OpenViewTab, ViewsMenuTab } from "./view-manager/view-tabs";
+import { OpenViewTab, ViewsMenu, ViewTabs } from "./view-manager/view-tabs";
 import { viewTabPath } from "./view-route";
 
 import type { CustomViews } from "../custom-views";
@@ -32,16 +33,20 @@ export const ViewManager = ({
   kind,
   page,
   isInSlide,
+  tab,
   setTab,
   children,
+  endAdornment,
 }: {
   customViews: CustomViews;
   active?: View;
   kind: ViewTarget["kind"];
   page: string;
   isInSlide: boolean;
+  tab: string | false;
   setTab: (id?: string) => void;
-  children: (tabs: ReactNode) => ReactNode;
+  children: ReactNode;
+  endAdornment?: ReactNode;
 }) => {
   const router = useRouter();
   const portal = useRef<HTMLDivElement>(null);
@@ -108,7 +113,7 @@ export const ViewManager = ({
         ...group.views.map((view): MenuItem => ({
           id: view.id,
           text: view.name,
-          selected: here && tabs.some((tab) => tab.id === view.id),
+          selected: here && tabs.some((open) => open.id === view.id),
           selectedStyle: "tick",
           suffix: (
             <span
@@ -262,9 +267,10 @@ export const ViewManager = ({
   }
   return (
     <PortalContainerContext.Provider value={portal}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        {children([
-          ...tabs.map((view, index) => (
+      <Stack direction="row" alignItems="center">
+        <ViewTabs value={active?.id ?? tab}>
+          {children}
+          {tabs.map((view, index) => (
             <OpenViewTab
               key={view.id}
               value={view.id}
@@ -280,18 +286,17 @@ export const ViewManager = ({
                 }
               }}
             />
-          )),
-          menuItems.length > 0 && (
-            <ViewsMenuTab
-              key="views"
-              value="views"
-              first={tabs.length === 0}
-              count={customViews.views.length}
-              items={menuItems}
-            />
-          ),
-        ])}
-      </div>
+          ))}
+        </ViewTabs>
+        {menuItems.length > 0 && (
+          <ViewsMenu
+            first={tabs.length === 0}
+            count={customViews.views.length}
+            items={menuItems}
+          />
+        )}
+        {endAdornment}
+      </Stack>
       <div className="hash-ds-root" ref={portal}>
         {message && (
           <Toaster>

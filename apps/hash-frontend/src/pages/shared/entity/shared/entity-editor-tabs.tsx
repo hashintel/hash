@@ -2,7 +2,6 @@ import { useRouter } from "next/router";
 import { useMemo } from "react";
 
 import { TabLink } from "../../../../shared/ui/tab-link";
-import { Tabs } from "../../../../shared/ui/tabs";
 import { resolveView, useCustomViews, ViewManager } from "../../custom-views";
 import { viewTabPath } from "../../custom-views/view-route";
 import { useSlideTab } from "../../slide-stack/context";
@@ -88,33 +87,25 @@ export const EntityEditorTabs = ({
       setTab={setTab}
       page={entityPath}
       isInSlide={isInSlide}
+      tab={tab}
     >
-      {(customTabs) => (
-        <Tabs
-          value={active?.id ?? tab}
-          variant="scrollable"
-          sx={{ flex: 1, minWidth: 0 }}
-        >
-          {items.map(({ value, label }) => (
-            <TabLink
-              key={value}
-              value={value}
-              href={viewTabPath(entityPath, value)}
-              onClick={
-                isInSlide
-                  ? (event) => {
-                      event.preventDefault();
-                      setTab(value);
-                    }
-                  : undefined
-              }
-              label={label}
-              active={tab === value}
-            />
-          ))}
-          {customTabs}
-        </Tabs>
-      )}
+      {items.map(({ value, label }) => (
+        <TabLink
+          key={value}
+          value={value}
+          href={viewTabPath(entityPath, value)}
+          onClick={
+            isInSlide
+              ? (event) => {
+                  event.preventDefault();
+                  setTab(value);
+                }
+              : undefined
+          }
+          label={label}
+          active={tab === value}
+        />
+      ))}
     </ViewManager>
   );
 };

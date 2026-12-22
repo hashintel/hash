@@ -95,47 +95,15 @@ export const EntityTypeTabs = ({
       setTab={setTab}
       page={getTabUrl("custom", entityType.$id)}
       isInSlide={isInSlide}
-    >
-      {(customTabs) => (
-        <Tabs
-          value={active?.id ?? tab}
-          sx={{ flex: 1, minWidth: 0 }}
-          variant="scrollable"
-        >
-          <TabLink
-            value="definition"
-            href={
-              isDraft ? router.asPath : getTabUrl("definition", entityType.$id)
-            }
-            onClick={
-              isInSlide
-                ? (event) => {
-                    event.preventDefault();
-                    setTab("definition");
-                  }
-                : undefined
-            }
-            label="Definition"
-            active={tab === "definition"}
-          />
-          {!isDraft && (
-            <TabLink
-              value="entities"
-              href={getTabUrl("entities", entityType.$id)}
-              onClick={
-                isInSlide
-                  ? (event) => {
-                      event.preventDefault();
-                      setTab("entities");
-                    }
-                  : undefined
-              }
-              label="Entities"
-              active={tab === "entities"}
-            />
-          )}
-          {customTabs}
-          {!isDraft && !isLinkEntityType && canCreateEntity && (
+      tab={tab === "upload" ? false : tab}
+      endAdornment={
+        !isDraft &&
+        !isLinkEntityType &&
+        canCreateEntity && (
+          <Tabs
+            value={tab === "upload" ? tab : false}
+            sx={{ ml: "auto", flex: "0 0 auto" }}
+          >
             <TabLink
               value={isFile ? "upload" : "create"}
               href={
@@ -154,7 +122,6 @@ export const EntityTypeTabs = ({
                   : "Create new entity"
               }
               sx={(theme) => ({
-                ml: "auto",
                 color: "inherit",
                 fill: theme.palette.blue[70],
                 "&:hover": {
@@ -174,8 +141,39 @@ export const EntityTypeTabs = ({
                 />
               }
             />
-          )}
-        </Tabs>
+          </Tabs>
+        )
+      }
+    >
+      <TabLink
+        value="definition"
+        href={isDraft ? router.asPath : getTabUrl("definition", entityType.$id)}
+        onClick={
+          isInSlide
+            ? (event) => {
+                event.preventDefault();
+                setTab("definition");
+              }
+            : undefined
+        }
+        label="Definition"
+        active={tab === "definition"}
+      />
+      {!isDraft && (
+        <TabLink
+          value="entities"
+          href={getTabUrl("entities", entityType.$id)}
+          onClick={
+            isInSlide
+              ? (event) => {
+                  event.preventDefault();
+                  setTab("entities");
+                }
+              : undefined
+          }
+          label="Entities"
+          active={tab === "entities"}
+        />
       )}
     </ViewManager>
   );
