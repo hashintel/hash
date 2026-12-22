@@ -82,11 +82,31 @@ test("shared settings take precedence without overwriting the recipient's saved 
     sort: defaultSort,
     settings: { frozen: 1 },
   });
+  act(() => shared.result.current.restore(readListQuery("/types")));
+  expect(shared.result.current).toMatchObject({
+    groupBy: "lastEditedBy",
+    hidden: ["web"],
+  });
   shared.unmount();
   expect(render().result.current).toMatchObject({
     groupBy: "lastEditedBy",
     hidden: ["web"],
   });
+});
+
+test("a bare list visit falls back to defaults if saved settings are invalid", () => {
+  localStorage.setItem(
+    "hash.table-view.types",
+    JSON.stringify({ hidden: "web" }),
+  );
+  const { result } = renderHook(() =>
+    useTableView({ list: "types", sorters, defaultSort }),
+  );
+  expect(result.current.hidden).toEqual([]);
+  act(() => result.current.restore(readListQuery("/types?hide=kind")));
+  expect(result.current.hidden).toEqual(["kind"]);
+  act(() => result.current.restore(readListQuery("/types")));
+  expect(result.current.hidden).toEqual([]);
 });
 
 test.each([

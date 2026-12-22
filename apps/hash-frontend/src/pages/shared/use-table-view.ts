@@ -1,5 +1,5 @@
 import { arrayMove } from "@dnd-kit/sortable";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { z } from "zod";
 
 import { expandUrl, shortenUrl } from "./list-query";
@@ -23,7 +23,21 @@ export type TableGroupBy = Settings["groupBy"];
 const readSettings = (
   query: URLSearchParams,
   defaultSort: Settings["sort"],
+  storageKey?: string,
 ): Settings => {
+  // Even a filter-only link describes a complete view. Only bare list visits
+  // use local preferences, whether on first load or via the breadcrumb.
+  if (storageKey && !query.size) {
+    try {
+      const stored = localStorage.getItem(storageKey);
+      if (stored) {
+        return settingsSchema.parse(JSON.parse(stored));
+      }
+    } catch {
+      // Use the defaults if storage is unavailable or the format changed.
+    }
+  }
+
   const sort = query.get("sort");
   const group = settingsSchema.shape.groupBy.safeParse(query.get("group"));
   const frozen = query.get("freeze");
@@ -131,26 +145,14 @@ export const useTableView = <Key extends string>({
   onSortChange?: () => void;
 }) => {
   const storageKey = list && `hash.table-view.${list}`;
-  const initial = useRef(initialQuery);
   const [settings, setSettings] = useState<Settings>(() =>
-    readSettings(initialQuery ?? new URLSearchParams(), defaultSort),
+    readSettings(
+      initialQuery ?? new URLSearchParams(),
+      defaultSort,
+      storageKey,
+    ),
   );
   const [freezeLimit, setFreezeLimit] = useState(0);
-
-  useEffect(() => {
-    // Even a filter-only link describes a complete view. Local preferences
-    // apply when entering the list directly, and only user edits save them.
-    if (storageKey && !initial.current?.size) {
-      try {
-        const stored = localStorage.getItem(storageKey);
-        if (stored) {
-          setSettings(settingsSchema.parse(JSON.parse(stored)));
-        }
-      } catch {
-        // Keep the defaults if storage is unavailable or the format changed.
-      }
-    }
-  }, [storageKey]);
 
   const update = useCallback(
     (change: Partial<Settings>) => {
@@ -204,7 +206,7 @@ export const useTableView = <Key extends string>({
     settings,
     defaultSort,
     restore: (query: URLSearchParams) =>
-      setSettings(readSettings(query, defaultSort)),
+      setSettings(readSettings(query, defaultSort, storageKey)),
     groupOptions,
     groupBy:
       groupOptions.find(({ value }) => value === settings.groupBy)?.value ??
