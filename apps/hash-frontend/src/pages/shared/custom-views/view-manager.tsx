@@ -132,8 +132,21 @@ export const ViewManager = ({
     `New ${group.type.schema.title} ${group.kind === "entity" ? "entity" : "type"} view`;
   const newItem = (group: ViewGroup): MenuItem => ({
     id: `${viewId(group).entityId}-new`,
-    icon: "plus",
-    text: newLabel(group),
+    text: (
+      <span
+        className={css({
+          display: "inline-flex",
+          alignItems: "center",
+          gap: "1.5",
+          color: "neutral.s100",
+          fontWeight: "normal",
+          textStyle: "sm",
+        })}
+      >
+        <Icon name="plus" size="xs" />
+        {newLabel(group)}
+      </span>
+    ),
     onClick: () => create(group),
   });
   const menuItems: ItemOrGroup<MenuItem>[] = groups.map((group) => {
