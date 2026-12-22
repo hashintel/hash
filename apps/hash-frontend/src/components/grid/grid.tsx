@@ -26,9 +26,9 @@ import { getFreezeLimit } from "./utils/freeze-limit";
 import { InteractableManager } from "./utils/interactable-manager";
 import { overrideCustomRenderers } from "./utils/override-custom-renderers";
 import {
-  drawGroupHeader,
   groupGridRows,
   groupHeaderCell,
+  renderGroupHeader,
   type RowGroup,
 } from "./utils/row-groups";
 import { defaultSortRows } from "./utils/sorting";
@@ -178,7 +178,6 @@ export const Grid = <
   currentlyDisplayedRowsRef,
   customRenderers,
   dataLoading,
-  drawCell,
   drawHeader,
   enableCheckboxSelection = false,
   externallyManagedFiltering,
@@ -192,7 +191,6 @@ export const Grid = <
   initialSort,
   noResultsContent,
   noResultsMessage,
-  onCellClicked,
   onKeyDown,
   onConversionTargetSelected,
   onSearchClose,
@@ -400,7 +398,7 @@ export const Grid = <
     [sortedRows, getRowGroup, searching, collapsedGroups],
   );
   const sortedAndFilteredRows = grouping?.rows ?? sortedRows;
-  const toggleGroup = (key: string) => {
+  const toggleGroup = useCallback((key: string) => {
     setCollapsedGroups((previous) => {
       const next = new Set(previous);
       if (next.has(key)) {
@@ -410,7 +408,7 @@ export const Grid = <
       }
       return next;
     });
-  };
+  }, []);
   const setSearchValue = useCallback(
     (value: string) => {
       setLocalSearchValue(value);
@@ -584,10 +582,10 @@ export const Grid = <
     [grouping, hoveredRow, palette],
   );
 
-  const overriddenCustomRenderers = useMemo(
-    () => overrideCustomRenderers(customRenderers, tableIdRef),
-    [customRenderers],
-  );
+  const overriddenCustomRenderers = useMemo(() => {
+    const renderers = overrideCustomRenderers(customRenderers, tableIdRef);
+    return getRowGroup ? [renderGroupHeader, ...(renderers ?? [])] : renderers;
+  }, [customRenderers, getRowGroup]);
 
   const handleVisibleRegionChanged = useCallback<
     NonNullable<DataEditorProps["onVisibleRegionChanged"]>
@@ -649,7 +647,12 @@ export const Grid = <
     return ([col, row]: Item) => {
       const header = grouping.headers.get(row);
       if (header) {
-        return groupHeaderCell(header, columns.length, groupsPartiallyLoaded);
+        return groupHeaderCell(
+          header,
+          columns.length,
+          groupsPartiallyLoaded,
+          searching ? undefined : toggleGroup,
+        );
       }
       const index = grouping.dataIndexes[row];
       return index === undefined
@@ -663,6 +666,8 @@ export const Grid = <
     grouping,
     columns.length,
     groupsPartiallyLoaded,
+    searching,
+    toggleGroup,
   ]);
 
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -881,18 +886,6 @@ export const Grid = <
         columnSelect="none"
         columns={resizedColumns}
         customRenderers={overriddenCustomRenderers}
-        drawCell={
-          grouping
-            ? (args, draw) => {
-                const header = grouping.headers.get(args.row);
-                if (header) {
-                  drawGroupHeader(args, header, groupsPartiallyLoaded);
-                } else {
-                  draw();
-                }
-              }
-            : drawCell
-        }
         drawFocusRing={false}
         drawHeader={drawHeader ?? defaultDrawHeader}
         getCellContent={getCellContent}
@@ -909,17 +902,6 @@ export const Grid = <
             : undefined
         }
         onColumnResize={resizable ? handleColumnResize : undefined}
-        onCellClicked={
-          grouping
-            ? (cell, event) => {
-                const header = grouping.headers.get(cell[1]);
-                if (header && cell[0] >= 0 && !searching) {
-                  event.preventDefault();
-                  toggleGroup(header.key);
-                }
-              }
-            : onCellClicked
-        }
         onKeyDown={
           grouping
             ? (event) => {

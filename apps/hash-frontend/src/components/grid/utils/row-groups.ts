@@ -3,7 +3,7 @@ import { CompactSelection, GridCellKind } from "@glideapps/glide-data-grid";
 import { formatNumber } from "@local/hash-isomorphic-utils/format-number";
 
 import type { GridRow } from "../grid";
-import type { DataEditorProps, TextCell } from "@glideapps/glide-data-grid";
+import type { CustomCell, CustomRenderer } from "@glideapps/glide-data-grid";
 
 export type RowGroup = { key: string; label: string };
 
@@ -113,55 +113,73 @@ export const groupGridRows = <Row extends GridRow>(
   };
 };
 
+type GroupHeaderCell = CustomCell<{
+  kind: "row-group";
+  header: Header;
+  count: string;
+  toggle?: (key: string) => void;
+}>;
+
 export const groupHeaderCell = (
   header: Header,
   columnCount: number,
   partial: boolean,
-): TextCell => {
-  const count = formatNumber(header.count);
-  const label = `${header.label} (${count}${partial ? " loaded" : ""})`;
+  toggle?: (key: string) => void,
+): GroupHeaderCell => {
+  const count = `${formatNumber(header.count)}${partial ? " loaded" : ""}`;
   return {
-    kind: GridCellKind.Text,
+    kind: GridCellKind.Custom,
     readonly: true,
     allowOverlay: false,
     span: [0, columnCount - 1],
-    cursor: "pointer",
-    data: label,
-    displayData: label,
+    cursor: toggle ? "pointer" : "default",
+    data: { kind: "row-group", header, count, toggle },
+    copyData: `${header.label} (${count})`,
   };
 };
 
-export const drawGroupHeader = (
-  { ctx, rect, theme }: Parameters<NonNullable<DataEditorProps["drawCell"]>>[0],
-  header: Header,
-  partial: boolean,
-) => {
-  const x = Math.max(0, rect.x) + 4;
-  const y = rect.y + rect.height / 2;
-  ctx.save();
-  ctx.translate(x + 6, y);
-  if (header.collapsed) {
-    ctx.rotate(-Math.PI / 2);
-  }
-  ctx.strokeStyle = theme.textMedium;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(-4, -2);
-  ctx.lineTo(0, 2);
-  ctx.lineTo(4, -2);
-  ctx.stroke();
-  ctx.restore();
+export const renderGroupHeader: CustomRenderer<GroupHeaderCell> = {
+  kind: GridCellKind.Custom,
+  isMatch: (cell): cell is GroupHeaderCell =>
+    "kind" in cell.data && cell.data.kind === "row-group",
+  // A pointer toggle must not select the header's full-width cell range.
+  onSelect: ({ preventDefault }) => preventDefault(),
+  onClick: ({ cell, preventDefault }) => {
+    preventDefault();
+    cell.data.toggle?.(cell.data.header.key);
+    return undefined;
+  },
+  draw: ({ ctx, rect, theme }, { data: { header, count } }) => {
+    const x = Math.max(0, rect.x) + 4;
+    const y = rect.y + rect.height / 2;
+    ctx.save();
+    ctx.translate(x + 6, y);
+    if (header.collapsed) {
+      ctx.rotate(-Math.PI / 2);
+    }
+    ctx.strokeStyle = theme.textMedium;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-4, -2);
+    ctx.lineTo(0, 2);
+    ctx.lineTo(4, -2);
+    ctx.stroke();
+    ctx.restore();
 
-  ctx.save();
-  ctx.textBaseline = "middle";
-  ctx.font = theme.headerFontStyle;
-  ctx.fillStyle = theme.textHeader;
-  const count = `${formatNumber(header.count)}${partial ? " loaded" : ""}`;
-  const textWidth = ctx.measureText(header.label).width;
-  const available = Math.max(0, rect.width - ctx.measureText(count).width - 44);
-  ctx.fillText(header.label, x + 21, y, available);
-  ctx.fillStyle = theme.textMedium;
-  ctx.font = `500 12px ${theme.fontFamily}`;
-  ctx.fillText(count, x + 31 + Math.min(available, textWidth), y);
-  ctx.restore();
+    ctx.save();
+    ctx.textBaseline = "middle";
+    ctx.font = theme.headerFontStyle;
+    ctx.fillStyle = theme.textHeader;
+    const textWidth = ctx.measureText(header.label).width;
+    const available = Math.max(
+      0,
+      rect.width - ctx.measureText(count).width - 44,
+    );
+    ctx.fillText(header.label, x + 21, y, available);
+    ctx.fillStyle = theme.textMedium;
+    ctx.font = `500 12px ${theme.fontFamily}`;
+    ctx.fillText(count, x + 31 + Math.min(available, textWidth), y);
+    ctx.restore();
+    return true;
+  },
 };
