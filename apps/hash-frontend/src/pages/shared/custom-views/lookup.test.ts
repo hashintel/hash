@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { hasIncompleteFilters, lookupFilter, summarizeValues } from "./lookup";
+import {
+  hasIncompleteFilters,
+  linkedEndpoints,
+  visibleLinkFilter,
+  lookupFilter,
+  summarizeValues,
+} from "./lookup";
 import { layoutSchema, maxFilters } from "./model";
 
 import type { Lookup } from "./model";
@@ -13,24 +19,48 @@ const uuid = "34dfb200-483b-47c8-a1a0-fba908c9527a";
 const source = `${webId}~${uuid}` as EntityId;
 
 describe("dashboard queries", () => {
+  const destination = `${webId}~${webId}` as EntityId;
   it.each([
-    ["outgoing", "incomingLinks", "leftEntity"],
-    ["incoming", "outgoingLinks", "rightEntity"],
+    ["outgoing", "leftEntity"],
+    ["incoming", "rightEntity"],
   ] as const)(
-    "anchors %s lookups to both parts of the source ID",
-    (direction, edge, side) => {
+    "limits %s results to the endpoints of visible links",
+    (direction, side) => {
       const lookup = { direction, typeBaseUrl, columns: [] };
-      expect(lookupFilter(lookup, source)).toEqual({
+      expect(visibleLinkFilter(direction, source)).toEqual({
+        all: [
+          { equal: [{ path: [side, "webId"] }, { parameter: webId }] },
+          { equal: [{ path: [side, "uuid"] }, { parameter: uuid }] },
+          { equal: [{ path: ["archived"] }, { parameter: false }] },
+        ],
+      });
+      const link = {
+        linkData:
+          direction === "outgoing"
+            ? { leftEntityId: source, rightEntityId: destination }
+            : { leftEntityId: destination, rightEntityId: source },
+      };
+      const visible = linkedEndpoints(direction, source, [link, link, {}]);
+      expect(visible).toEqual([destination]);
+      expect(lookupFilter(lookup, source, undefined, visible)).toMatchObject({
         all: [
           {
             equal: [{ path: ["type", "baseUrl"] }, { parameter: typeBaseUrl }],
           },
           { equal: [{ path: ["archived"] }, { parameter: false }] },
-          { equal: [{ path: [edge, side, "webId"] }, { parameter: webId }] },
-          { equal: [{ path: [edge, side, "uuid"] }, { parameter: uuid }] },
-          { equal: [{ path: [edge, "archived"] }, { parameter: false }] },
+          {
+            any: [
+              {
+                all: [
+                  { equal: [{ path: ["uuid"] }, { parameter: webId }] },
+                  { equal: [{ path: ["webId"] }, { parameter: webId }] },
+                ],
+              },
+            ],
+          },
         ],
       });
+      expect(lookupFilter(lookup, source, undefined, [])).toEqual({ any: [] });
       expect(() => lookupFilter(lookup)).toThrow();
     },
   );
@@ -56,7 +86,7 @@ describe("dashboard queries", () => {
   } as const;
   const filtered: Lookup = {
     typeBaseUrl,
-    direction: "outgoing",
+    direction: "instances",
     columns: [],
     filters: [
       gateFilter,

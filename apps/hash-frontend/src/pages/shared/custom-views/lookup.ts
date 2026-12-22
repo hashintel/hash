@@ -1,4 +1,5 @@
 import { splitEntityId } from "@blockprotocol/type-system";
+import { generateEntityIdFilter } from "@local/hash-isomorphic-utils/graph-queries";
 
 import {
   buildPropertyFilterClause,
@@ -6,7 +7,7 @@ import {
 } from "../entities-visualizer/shared/property-filters/build-property-filter-clause";
 import { filterSchema, type Lookup } from "./model";
 
-import type { EntityId } from "@blockprotocol/type-system";
+import type { EntityId, LinkData } from "@blockprotocol/type-system";
 import type { Filter } from "@local/hash-graph-client";
 
 export const hasIncompleteFilters = (lookup: Lookup) =>
@@ -22,10 +23,45 @@ export const isMatchValue = (
   (typeof value === "number" && Number.isFinite(value)) ||
   typeof value === "boolean";
 
+export const visibleLinkFilter = (
+  direction: Lookup["direction"],
+  entityId: EntityId,
+): Filter => {
+  const [webId, uuid] = splitEntityId(entityId);
+  const endpoint = direction === "outgoing" ? "leftEntity" : "rightEntity";
+  return {
+    all: [
+      { equal: [{ path: [endpoint, "webId"] }, { parameter: webId }] },
+      { equal: [{ path: [endpoint, "uuid"] }, { parameter: uuid }] },
+      { equal: [{ path: ["archived"] }, { parameter: false }] },
+    ],
+  };
+};
+
+export const linkedEndpoints = (
+  direction: Lookup["direction"],
+  entityId: EntityId,
+  links: { linkData?: LinkData }[],
+) => {
+  const ids = new Set<EntityId>();
+  for (const { linkData } of links) {
+    if (direction === "outgoing" && linkData?.leftEntityId === entityId) {
+      ids.add(linkData.rightEntityId);
+    } else if (
+      direction === "incoming" &&
+      linkData?.rightEntityId === entityId
+    ) {
+      ids.add(linkData.leftEntityId);
+    }
+  }
+  return [...ids];
+};
+
 export const lookupFilter = (
   lookup: Lookup,
   entityId?: EntityId,
   sourceValue?: unknown,
+  endpoints?: EntityId[],
 ): Filter => {
   const all: Filter[] = [
     {
@@ -59,15 +95,14 @@ export const lookupFilter = (
         },
       );
     } else {
-      const endpoint: [string, string] =
-        lookup.direction === "outgoing"
-          ? ["incomingLinks", "leftEntity"]
-          : ["outgoingLinks", "rightEntity"];
-      all.push(
-        { equal: [{ path: [...endpoint, "webId"] }, { parameter: webId }] },
-        { equal: [{ path: [...endpoint, "uuid"] }, { parameter: uuid }] },
-        { equal: [{ path: [endpoint[0], "archived"] }, { parameter: false }] },
-      );
+      if (!endpoints?.length) {
+        return { any: [] };
+      }
+      all.push({
+        any: endpoints.map((id) =>
+          generateEntityIdFilter({ entityId: id, includeArchived: true }),
+        ),
+      });
     }
   }
   if (lookup.filters?.length) {

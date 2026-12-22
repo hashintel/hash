@@ -15,6 +15,8 @@ import { useLatestEntityTypesOptional } from "../../../../shared/entity-types-co
 import {
   hasIncompleteFilters,
   isMatchValue,
+  visibleLinkFilter,
+  linkedEndpoints,
   lookupFilter,
   summarizeValues,
 } from "../lookup";
@@ -62,10 +64,48 @@ export const LookupResults = ({
   const { comparison } = lookup;
   const missingValue =
     lookup.direction === "matching" && !isMatchValue(sourceValue);
+  // Authorize link records as results before looking up their endpoints. An
+  // endpoint predicate alone does not check whether the link is visible.
+  const linked =
+    lookup.direction === "incoming" || lookup.direction === "outgoing";
+  const links = useQuery<QueryEntitiesQuery, QueryEntitiesQueryVariables>(
+    queryEntitiesQuery,
+    {
+      skip: !linked || !entityId || incomplete,
+      fetchPolicy: "network-only",
+      variables: {
+        request: {
+          filter:
+            entityId && linked
+              ? visibleLinkFilter(lookup.direction, entityId)
+              : { any: [] },
+          temporalAxes: currentTimeInstantTemporalAxes,
+          includePermissions: false,
+          includeDrafts: false,
+        },
+      },
+    },
+  );
+  const endpoints = useMemo(
+    () =>
+      linked && entityId && links.data
+        ? linkedEndpoints(
+            lookup.direction,
+            entityId,
+            deserializeQueryEntitiesResponse(links.data.queryEntities).entities,
+          )
+        : [],
+    [linked, entityId, links.data, lookup.direction],
+  );
+  const skipResults =
+    noSample ||
+    incomplete ||
+    missingValue ||
+    (linked && (!endpoints.length || !!links.error || links.loading));
   const request: QueryEntitiesQueryVariables["request"] = {
     filter: noSample
       ? { any: [] }
-      : lookupFilter(lookup, entityId, sourceValue),
+      : lookupFilter(lookup, entityId, sourceValue, endpoints),
     temporalAxes: currentTimeInstantTemporalAxes,
     limit: 200,
     includeEntityTypes: "closed",
@@ -76,13 +116,13 @@ export const LookupResults = ({
     QueryEntitiesQuery,
     QueryEntitiesQueryVariables
   >(queryEntitiesQuery, {
-    skip: noSample || incomplete || missingValue,
+    skip: skipResults,
     fetchPolicy: "cache-and-network",
     notifyOnNetworkStatusChange: true,
     variables: { request },
   });
   const results = useMemo(() => {
-    if (!data || missingValue || noSample) {
+    if (!data || skipResults) {
       return [];
     }
     const { entities, closedMultiEntityTypes } =
@@ -103,9 +143,8 @@ export const LookupResults = ({
       .sort((left, right) =>
         left.label.localeCompare(right.label, undefined, { numeric: true }),
       );
-  }, [data, missingValue, noSample]);
-  const cursor =
-    noSample || missingValue ? undefined : data?.queryEntities.cursor;
+  }, [data, skipResults]);
+  const cursor = skipResults ? undefined : data?.queryEntities.cursor;
   const { metrics, columns } = lookupParts(lookup);
   const title = type?.titlePlural ?? type?.title ?? "Results";
   const setParts = (
@@ -257,7 +296,16 @@ export const LookupResults = ({
       </p>
     );
   }
-  if (error) {
+  const refresh = async () => {
+    setPaginationError(false);
+    if (linked) {
+      await links.refetch();
+    }
+    if (!skipResults) {
+      await refetch();
+    }
+  };
+  if ((linked && links.error) || (!skipResults && error)) {
     return (
       <Banner tone="error" role="alert">
         <Banner.Description>
@@ -269,7 +317,7 @@ export const LookupResults = ({
             tone="neutral"
             variant="subtle"
             onClick={() => {
-              void refetch().catch(() => {});
+              void refresh().catch(() => {});
             }}
           >
             Retry
@@ -278,7 +326,7 @@ export const LookupResults = ({
       </Banner>
     );
   }
-  if (loading && !data) {
+  if ((linked && links.loading) || (!skipResults && loading && !data)) {
     return (
       <span role="status" aria-label="Loading results">
         <LoadingSpinner />
@@ -419,8 +467,7 @@ export const LookupResults = ({
             />
           )}
           onEntityDbChange={() => {
-            setPaginationError(false);
-            void refetch().catch(() => {});
+            void refresh().catch(() => {});
           }}
           results={results}
           maximum={summary === "mixed" ? undefined : summary?.maximum}
