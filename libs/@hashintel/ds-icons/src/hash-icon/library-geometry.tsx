@@ -337,6 +337,7 @@ import { squareCloseGeometry } from "./library-geometry/square-close";
 import { squareMinusGeometry } from "./library-geometry/square-minus";
 import { stackHorizontalGeometry } from "./library-geometry/stack-horizontal";
 import { stackVerticalGeometry } from "./library-geometry/stack-vertical";
+import { starOfLifeGeometry } from "./library-geometry/star-of-life";
 import { strikethroughGeometry } from "./library-geometry/strikethrough";
 import { sulfurDioxideGeometry } from "./library-geometry/sulfur-dioxide";
 import { sunGeometry } from "./library-geometry/sun";
@@ -428,6 +429,7 @@ export const libraryGeometry = {
   hardDrive: hardDriveGeometry,
   heartPulse: heartPulseGeometry,
   rodOfAsclepius: rodOfAsclepiusGeometry,
+  starOfLife: starOfLifeGeometry,
   imagePlus: imagePlusGeometry,
   locationPlus: locationPlusGeometry,
   router: routerGeometry,
