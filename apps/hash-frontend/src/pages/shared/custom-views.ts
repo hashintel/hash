@@ -29,7 +29,7 @@ import type {
 
 export { resolveView } from "./custom-views/collection";
 export { EditingDashboard } from "./custom-views/editing-dashboard";
-
+export { ViewContextBar } from "./custom-views/view-context-bar";
 export { ViewDashboard } from "./custom-views/view-dashboard";
 export { ViewManager } from "./custom-views/view-manager";
 export { ViewStatus } from "./custom-views/view-status";

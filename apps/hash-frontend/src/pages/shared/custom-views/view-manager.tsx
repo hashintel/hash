@@ -133,8 +133,36 @@ export const ViewManager = ({
           text: view.name,
           selected: active?.id === view.id,
           selectedStyle: "tick",
-          icon: here ? undefined : "pencil",
-          suffix: view.isDefault ? "Default" : undefined,
+          suffix: (
+            <span
+              className={css({
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "2",
+              })}
+            >
+              {view.isDefault && "Default"}
+              {group.editable && (
+                <Button
+                  size="xs"
+                  autoFocus="never"
+                  iconName="pencil"
+                  tone="neutral"
+                  variant="ghost"
+                  tooltip={`Edit ${view.name}`}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.stopPropagation();
+                    }
+                  }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    start(group, view);
+                  }}
+                />
+              )}
+            </span>
+          ),
           onClick: () => {
             if (here) {
               select(view.id);
@@ -248,27 +276,6 @@ export const ViewManager = ({
             />
           ) : null,
         )}
-        {active &&
-          groups.some(
-            (group) => group.editable && group.views.includes(active),
-          ) && (
-            <DsComponentsScope>
-              <Button
-                size="sm"
-                variant="subtle"
-                tone="neutral"
-                iconName="pencil"
-                onClick={() =>
-                  start(
-                    groups.find((group) => group.views.includes(active))!,
-                    active,
-                  )
-                }
-              >
-                Edit view
-              </Button>
-            </DsComponentsScope>
-          )}
         {editable.length > 0 && !hasViews && (
           <DsComponentsScope>
             <Menu

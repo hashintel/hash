@@ -18,11 +18,17 @@ import { blockProtocolEntityTypes } from "@local/hash-isomorphic-utils/ontology-
 import { rewriteSchemasToNextVersion } from "@local/hash-isomorphic-utils/ontology-types";
 
 import { useIsSpecialEntityType } from "../../shared/entity-types-context/hooks";
+import { generateLinkParameters } from "../../shared/generate-link-parameters";
 import { isTypeArchived } from "../../shared/is-archived";
 import { isHrefExternal } from "../../shared/is-href-external";
 import { useUserPermissionsOnEntityType } from "../../shared/use-user-permissions-on-entity-type";
 import { ArchiveMenuItem } from "../@/[shortname]/shared/archive-menu-item";
-import { ViewDashboard, EditingDashboard, ViewStatus } from "./custom-views";
+import {
+  ViewDashboard,
+  EditingDashboard,
+  ViewStatus,
+  ViewContextBar,
+} from "./custom-views";
 import { ConvertTypeMenuItem } from "./entity-type-page/convert-type-menu-item";
 import { DefinitionTab } from "./entity-type-page/definition-tab";
 import { EditBarTypeEditor } from "./entity-type-page/edit-bar-type-editor";
@@ -48,7 +54,6 @@ import { TypeEditorSkeleton } from "./shared/type-editor-skeleton";
 import { TypeDefinitionContainer } from "./shared/type-editor-styling";
 import { typeHeaderContainerStyles } from "./shared/type-header-container-styles";
 import { useSlideStack } from "./slide-stack";
-import { TopContextBar } from "./top-context-bar";
 
 import type {
   BaseUrl,
@@ -484,7 +489,13 @@ export const EntityType = ({
               type={remoteEntityType ?? undefined}
               readonly={isReadonly || isArchived}
             >
-              <TopContextBar
+              <ViewContextBar
+                kind="type"
+                slidePath={
+                  isInSlide
+                    ? generateLinkParameters(entityType.schema.$id).href
+                    : undefined
+                }
                 actionMenuItems={
                   isInSlide
                     ? []

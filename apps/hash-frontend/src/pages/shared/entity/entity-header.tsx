@@ -16,8 +16,8 @@ import { generateEntityPath } from "@local/hash-isomorphic-utils/frontend-paths"
 import { useUserOrOrgShortnameByWebId } from "../../../components/hooks/use-user-or-org-shortname-by-owned-by-id";
 import { isItemArchived } from "../../../shared/is-archived";
 import { Link } from "../../../shared/ui";
+import { ViewContextBar } from "../custom-views";
 import { inSlideContainerStyles } from "../shared/slide-styles";
-import { TopContextBar } from "../top-context-bar";
 import { useTextSize } from "../use-text-size";
 import { DraftEntityBanner } from "./draft-entity-banner";
 import { EntityEditorTabs } from "./shared/entity-editor-tabs";
@@ -93,7 +93,10 @@ export const EntityHeader = ({
 
   return (
     <>
-      <TopContextBar
+      <ViewContextBar
+        kind="entity"
+        slidePath={isInSlide ? (entityPath ?? undefined) : undefined}
+        hideViewAction={!showTabs || !entityPath}
         defaultCrumbIcon={null}
         item={entity}
         crumbs={[
