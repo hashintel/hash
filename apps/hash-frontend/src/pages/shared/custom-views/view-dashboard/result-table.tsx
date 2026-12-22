@@ -47,6 +47,7 @@ export const ResultTable = ({
   maximum,
   onColumnsChange,
   renderColumnEditor,
+  onEntityDbChange,
   fromType,
 }: {
   title: string;
@@ -57,6 +58,7 @@ export const ResultTable = ({
   maximum?: number;
   renderColumnEditor: (field: BaseUrl) => ReactNode;
   onColumnsChange?: (fields: BaseUrl[]) => void;
+  onEntityDbChange: () => void;
   fromType?: BaseUrl;
 }) => {
   const { pushToSlideStack } = useSlideStack();
@@ -106,6 +108,7 @@ export const ResultTable = ({
                           kind: "entity",
                           itemId: item.entityId,
                           fromType,
+                          onEntityDbChange,
                         })
                 }
               >

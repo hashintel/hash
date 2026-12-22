@@ -418,6 +418,10 @@ export const LookupResults = ({
               }
             />
           )}
+          onEntityDbChange={() => {
+            setPaginationError(false);
+            void refetch().catch(() => {});
+          }}
           results={results}
           maximum={summary === "mixed" ? undefined : summary?.maximum}
           onColumnsChange={

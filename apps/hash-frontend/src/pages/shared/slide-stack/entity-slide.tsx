@@ -50,6 +50,7 @@ export const EntitySlide = memo(
             itemId: entity.entityId,
             kind: "entity",
             fromType,
+            onEntityDbChange,
           });
           onEntityDbChange?.(entity.entityId);
         }}
@@ -63,6 +64,7 @@ export const EntitySlide = memo(
             itemId: persistedDraft.entityId,
             kind: "entity",
             fromType,
+            onEntityDbChange,
           });
           onEntityDbChange?.(persistedDraft.entityId);
         }}
