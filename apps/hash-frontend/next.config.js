@@ -112,8 +112,13 @@ export default withSentryConfig(
           permanent: false,
         },
         {
+          source: "/notifications",
+          destination: "/messages",
+          permanent: false,
+        },
+        {
           source: "/inbox",
-          destination: "/notifications",
+          destination: "/messages",
           permanent: false,
         },
         {

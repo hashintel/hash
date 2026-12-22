@@ -9,7 +9,7 @@ import { Button, Link } from "../../ui";
 import { usePendingActionsCount } from "../../use-pending-actions-count";
 import { AccountDropdown } from "./account-dropdown";
 import { ActionsDropdown } from "./actions-dropdown";
-import { NotificationsDropdown } from "./notifications-dropdown";
+import { MessagesLink } from "./messages-link";
 // import { SearchBar } from "./search-bar";
 import { HeaderIconButtonWithCount } from "./shared/header-icon-button-with-count";
 
@@ -96,7 +96,7 @@ export const PageHeader: FunctionComponent = () => {
             {authenticatedUser.accountSignupComplete && (
               <>
                 <ActionsDropdown />
-                <NotificationsDropdown />
+                <MessagesLink />
                 <Tooltip title="Actions" placement="bottom">
                   <Link noLinkStyle href="/actions" draggable={false}>
                     <HeaderIconButtonWithCount

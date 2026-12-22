@@ -201,7 +201,7 @@ export const PageSidebar: FunctionComponent = () => {
         title: "Inbox",
         path:
           numberOfPendingActions === 0 && unreadNotifications > 0
-            ? "/notifications"
+            ? "/messages"
             : "/actions",
         icon: <InboxIcon sx={{ fontSize: 16 }} />,
         tooltipTitle: "",
@@ -213,8 +213,8 @@ export const PageSidebar: FunctionComponent = () => {
             count: numberOfPendingActions,
           },
           {
-            title: "Notifications",
-            path: "/notifications",
+            title: "Messages",
+            path: "/messages",
             count: numberOfUnreadNotifications,
           },
         ],

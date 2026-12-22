@@ -9,14 +9,19 @@ import { HeaderIconButtonWithCount } from "./shared/header-icon-button-with-coun
 
 import type { FunctionComponent } from "react";
 
-export const NotificationsDropdown: FunctionComponent = () => {
+export const MessagesLink: FunctionComponent = () => {
   const theme = useTheme();
 
   const { numberOfUnreadNotifications } = useNotificationCount();
 
   return (
-    <Tooltip title="Notifications" placement="bottom">
-      <Link noLinkStyle href="/notifications" draggable={false}>
+    <Tooltip title="Messages" placement="bottom">
+      <Link
+        noLinkStyle
+        href="/messages"
+        aria-label="Messages"
+        draggable={false}
+      >
         <HeaderIconButtonWithCount
           icon={
             <FontAwesomeIcon

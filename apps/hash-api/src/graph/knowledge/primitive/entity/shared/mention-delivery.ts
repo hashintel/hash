@@ -110,7 +110,7 @@ const mentionTargetUrl = async ({
     )}${blockHash}`;
   }
 
-  return `${frontendUrl}/notifications`;
+  return `${frontendUrl}/messages`;
 };
 
 const sendMentionEmail = async ({

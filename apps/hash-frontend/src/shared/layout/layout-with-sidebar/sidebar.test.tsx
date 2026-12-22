@@ -103,7 +103,7 @@ test("keeps core links in order even when entity and type lists are preferred", 
   renderSidebar();
   expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
     "Home",
-    /* 2 drafts, 4 requests waiting on the viewer, 3 notifications and 1 invite. */
+    /* 2 drafts, 4 requests waiting on the viewer, 3 messages and 1 invite. */
     "Inbox10",
     "Processes",
     "Environments",
@@ -121,23 +121,23 @@ test("keeps core links in order even when entity and type lists are preferred", 
   expect(screen.queryByText("Favorites")).toBeNull();
 });
 
-test("counts invites once under Actions and keeps unread notifications separate", () => {
+test("counts invites once under Actions and keeps unread messages separate", () => {
   state.path = "/actions";
   renderSidebar();
   expect(screen.getByText("Actions").closest("a")?.textContent).toBe(
     "Actions7",
   );
-  expect(screen.getByText("Notifications").closest("a")?.textContent).toBe(
-    "Notifications3",
+  expect(screen.getByText("Messages").closest("a")?.textContent).toBe(
+    "Messages3",
   );
   expect(screen.queryByText("Invites")).toBeNull();
 });
 
 test.each([
   [1, "/actions"],
-  [0, "/notifications"],
+  [0, "/messages"],
 ] as const)(
-  "links the Inbox to the right page with only unread notifications and %i invites",
+  "links the Inbox to the right page with only unread messages and %i invites",
   (invites, path) => {
     state.drafts = 0;
     state.approvals = 0;
@@ -206,7 +206,7 @@ test("shows no shortcuts when the user prefers links only", () => {
 });
 
 test.each([
-  ["/notifications", 1],
+  ["/messages", 1],
   ["/processes", 1],
   ["/entities", 1],
   ["/types", 1],
