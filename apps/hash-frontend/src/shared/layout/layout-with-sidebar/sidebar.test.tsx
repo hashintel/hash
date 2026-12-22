@@ -73,7 +73,8 @@ vi.mock("@hashintel/design-system", async () => {
   const mui = await import("@mui/material");
   return {
     IconButton: mui.IconButton,
-    FontAwesomeIcon: () => null,
+    HashInlineIcon: () => null,
+    HashSvgIcon: () => null,
     AsteriskRegularIcon: () => null,
     ShapesRegularIcon: () => null,
   };

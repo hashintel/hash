@@ -1,4 +1,3 @@
-import { faHome, faTruckFast } from "@fortawesome/free-solid-svg-icons";
 import {
   Box,
   Collapse,
@@ -12,7 +11,7 @@ import { type FunctionComponent, type ReactNode, useMemo } from "react";
 
 import {
   AsteriskRegularIcon,
-  FontAwesomeIcon,
+  HashInlineIcon,
   IconButton,
   ShapesRegularIcon,
 } from "@hashintel/design-system";
@@ -38,6 +37,9 @@ import { FavoritesList } from "./sidebar/favorites-list";
 import { PagesSection } from "./sidebar/pages-section";
 import { TopNavLink } from "./sidebar/top-nav-link";
 import { WorkspaceSwitcher } from "./sidebar/workspace-switcher";
+
+const faHome = { icon: "home" } as const;
+const faTruckFast = { icon: "truckFast" } as const;
 
 type NavLinkDefinition = {
   title: string;
@@ -194,7 +196,7 @@ export const PageSidebar: FunctionComponent = () => {
       {
         title: "Home",
         path: "/",
-        icon: <FontAwesomeIcon icon={faHome} />,
+        icon: <HashInlineIcon icon={faHome} />,
         tooltipTitle: "",
       },
       {
@@ -280,7 +282,7 @@ export const PageSidebar: FunctionComponent = () => {
             {
               title: "Supply Chain",
               path: "/supply-chain",
-              icon: <FontAwesomeIcon icon={faTruckFast} />,
+              icon: <HashInlineIcon icon={faTruckFast} />,
               activeIfPathMatches: /^\/supply-chain(\/|[?#]|$)/,
             },
           ]
