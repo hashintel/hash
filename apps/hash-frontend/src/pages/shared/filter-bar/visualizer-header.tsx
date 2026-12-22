@@ -1,4 +1,4 @@
-import { Box, Tooltip } from "@mui/material";
+import { Box, Collapse, Tooltip, useMediaQuery } from "@mui/material";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { IconButton } from "@hashintel/design-system";
@@ -40,7 +40,10 @@ export const VisualizerHeader: FunctionComponent<VisualizerHeaderProps> = ({
   const fullWidth = !!listHeader;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filtersId = useId();
-  const showFilters = !fullWidth || filtersOpen;
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const barOpen = !fullWidth || filtersOpen || !!bulkActions;
+  // Keep the controls in place during collapse unless only bulk actions remain.
+  const showFilters = !fullWidth || filtersOpen || !bulkActions;
   const headerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -56,6 +59,37 @@ export const VisualizerHeader: FunctionComponent<VisualizerHeaderProps> = ({
     observer.observe(document.documentElement);
     return () => observer.disconnect();
   }, [onContentTopChange]);
+
+  const filterBar = (
+    <Box
+      id={filtersId}
+      inert={!barOpen}
+      sx={{
+        display: "flow-root",
+        ...(fullWidth &&
+          !reducedMotion && {
+            opacity: barOpen ? 1 : 0,
+            transition: "opacity 100ms ease-out",
+            "@starting-style": { opacity: 0 },
+          }),
+        background: ({ palette }) => (fullWidth ? "#f8fafc" : palette.gray[20]),
+        borderWidth: fullWidth ? "1px 0" : 1,
+        borderStyle: "solid",
+        borderColor: ({ palette }) => palette.gray[fullWidth ? 20 : 30],
+        px: fullWidth ? 4 : 1.5,
+        py: 1,
+        borderTopLeftRadius: fullWidth ? 0 : "6px",
+        borderTopRightRadius: fullWidth ? 0 : "6px",
+        minHeight: 52,
+      }}
+    >
+      {showFilters && bottomRight ? (
+        <Box sx={{ float: "right", ml: 1, my: 0.5 }}>{bottomRight}</Box>
+      ) : null}
+      {bulkActions}
+      {showFilters && bottomLeft}
+    </Box>
+  );
 
   return (
     <Box
@@ -123,29 +157,20 @@ export const VisualizerHeader: FunctionComponent<VisualizerHeaderProps> = ({
           </Box>
         </Box>
       ) : null}
-      {(showFilters || !!bulkActions) && (
-        <Box
-          id={filtersId}
-          sx={{
-            display: "flow-root",
-            background: ({ palette }) =>
-              fullWidth ? "#f8fafc" : palette.gray[20],
-            borderWidth: fullWidth ? "1px 0" : 1,
-            borderStyle: "solid",
-            borderColor: ({ palette }) => palette.gray[fullWidth ? 20 : 30],
-            px: fullWidth ? 4 : 1.5,
-            py: 1,
-            borderTopLeftRadius: fullWidth ? 0 : "6px",
-            borderTopRightRadius: fullWidth ? 0 : "6px",
-            minHeight: 52,
+      {fullWidth ? (
+        <Collapse
+          in={barOpen}
+          unmountOnExit
+          timeout={reducedMotion ? 0 : { enter: 210, exit: 145 }}
+          easing={{
+            enter: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+            exit: "ease-in-out",
           }}
         >
-          {showFilters && bottomRight ? (
-            <Box sx={{ float: "right", ml: 1, my: 0.5 }}>{bottomRight}</Box>
-          ) : null}
-          {bulkActions}
-          {showFilters && bottomLeft}
-        </Box>
+          {filterBar}
+        </Collapse>
+      ) : (
+        filterBar
       )}
     </Box>
   );
