@@ -8,6 +8,7 @@ import { EditableItem, Reorder } from "./sortable";
 
 import type { BaseUrl } from "@blockprotocol/type-system";
 import type { HashEntity } from "@local/hash-graph-sdk/entity";
+import type { ReactNode } from "react";
 
 const table = css({
   width: "full",
@@ -45,6 +46,7 @@ export const ResultTable = ({
   results,
   maximum,
   onColumnsChange,
+  renderColumnEditor,
   fromType,
 }: {
   title: string;
@@ -53,6 +55,7 @@ export const ResultTable = ({
   titleFor: (field: BaseUrl) => string;
   results: { item: HashEntity; label: string }[];
   maximum?: number;
+  renderColumnEditor: (field: BaseUrl) => ReactNode;
   onColumnsChange?: (fields: BaseUrl[]) => void;
   fromType?: BaseUrl;
 }) => {
@@ -73,6 +76,7 @@ export const ResultTable = ({
                       column
                       id={field}
                       title={titleFor(field)}
+                      edit={renderColumnEditor(field)}
                       onRemove={() =>
                         onColumnsChange(
                           columns.filter((item) => item !== field),

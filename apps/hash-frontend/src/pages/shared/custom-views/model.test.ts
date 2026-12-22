@@ -8,6 +8,7 @@ import {
   lookupParts,
   layoutSchema,
   selectDefaultView,
+  updateLabels,
   viewId,
   viewTargets,
 } from "./model";
@@ -289,5 +290,35 @@ describe("shared view routes", () => {
       readViewRoute(path, [{ ...group, editable: false }])?.target,
     ).toBeUndefined();
     expect(readViewRoute(path, [])?.target).toBeUndefined();
+  });
+});
+
+describe("editing dashboard items", () => {
+  const city = "https://example.com/types/property-type/city/" as BaseUrl;
+  const gates = "https://example.com/types/property-type/gates/" as BaseUrl;
+  it("keeps labels on reorder and drops deleted or reset labels", () => {
+    const labels = { [city]: "Location", [gates]: "Total gates" };
+    expect(updateLabels([gates, city], labels)).toEqual(labels);
+    expect(updateLabels([gates], labels)).toEqual({ [gates]: "Total gates" });
+    expect(updateLabels([city], labels, { field: city })).toBeUndefined();
+    expect(
+      updateLabels([city], labels, { field: city, label: "Host city" }),
+    ).toEqual({ [city]: "Host city" });
+  });
+  it("saves independent labels for featured properties, metrics and columns", () => {
+    const layout = {
+      fields: [city],
+      fieldLabels: { [city]: "Location" },
+      lookup: {
+        direction: "outgoing",
+        typeBaseUrl: airport.metadata.recordId.baseUrl,
+        metrics: [
+          { operation: "average", property: gates, label: "Gates per airport" },
+        ],
+        columns: [city],
+        columnLabels: { [city]: "Destination" },
+      },
+    };
+    expect(layoutSchema.parse(layout)).toEqual(layout);
   });
 });

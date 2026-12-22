@@ -20,24 +20,28 @@ const baseUrl = z.custom<BaseUrl>(
   (value) => typeof value === "string" && isBaseUrl(value),
 );
 
+const label = z.string().trim().min(1).max(64);
+const labels = z.record(baseUrl, label);
+
 const metricSchema = z.union([
-  z.object({ operation: z.literal("count") }),
+  z.object({ operation: z.literal("count"), label: label.optional() }),
   z.object({
     operation: z.enum(["sum", "average"]),
     property: baseUrl,
+    label: label.optional(),
   }),
 ]);
 export type Metric = z.infer<typeof metricSchema>;
 
 export const layoutSchema = z.object({
   fields: z.array(baseUrl).max(6),
-
+  fieldLabels: labels.optional(),
   lookup: z
     .object({
       typeBaseUrl: baseUrl,
       direction: z.enum(["instances", "outgoing", "incoming"]),
       columns: z.array(baseUrl).max(7),
-
+      columnLabels: labels.optional(),
       metrics: z.array(metricSchema).max(6).optional(),
       metric: baseUrl.optional(),
     })
@@ -67,6 +71,22 @@ export const lookupParts = ({
 
 export const metricKey = (metric: Metric) =>
   metric.operation === "count" ? "count" : metric.operation + metric.property;
+
+// Keep labels attached to their properties when reordering and drop them on removal.
+export const updateLabels = (
+  fields: BaseUrl[],
+  previous: Layout["fieldLabels"],
+  edit?: { field: BaseUrl; label?: string },
+) => {
+  const next: Record<BaseUrl, string> = {};
+  for (const field of fields) {
+    const value = edit?.field === field ? edit.label : previous?.[field];
+    if (value) {
+      next[field] = value;
+    }
+  }
+  return Object.keys(next).length ? next : undefined;
+};
 
 export type ViewTarget = {
   kind: "type" | "entity";

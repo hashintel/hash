@@ -82,12 +82,14 @@ export const EditableItem = ({
   id,
   title,
   onRemove,
+  edit,
   children,
   column = false,
 }: {
   id: string;
   title: string;
   onRemove: () => void;
+  edit: ReactNode;
   children: ReactNode;
   column?: boolean;
 }) => {
@@ -138,6 +140,7 @@ export const EditableItem = ({
       >
         {children}
       </div>
+      {edit}
       <Button
         size="xs"
         variant="ghost"

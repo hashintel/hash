@@ -5,8 +5,10 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { usePropertyTypes } from "../../../shared/property-types-context";
 import { DsComponentsScope } from "../ds-components-scope";
+import { updateLabels } from "./model";
 import { AddItems } from "./view-dashboard/add-items";
 import { displayValue } from "./view-dashboard/display-value";
+import { EditItem } from "./view-dashboard/edit-item";
 import { LookupResults } from "./view-dashboard/lookup-results";
 import { EditableItem, Reorder } from "./view-dashboard/sortable";
 import { Stat, Stats } from "./view-dashboard/stats";
@@ -51,7 +53,12 @@ export const ViewDashboard = ({
   const fieldSample = (url: BaseUrl) =>
     displayValue(entity?.properties[url], url);
   const setFields = update
-    ? (next: BaseUrl[]) => update({ ...layout, fields: next })
+    ? (next: BaseUrl[], edit?: { field: BaseUrl; label?: string }) =>
+        update({
+          ...layout,
+          fields: next,
+          fieldLabels: updateLabels(next, layout.fieldLabels, edit),
+        })
     : undefined;
   const setLookup = (next?: Lookup) => update?.({ ...layout, lookup: next });
   const tableType = editing?.choices.find(
@@ -90,7 +97,8 @@ export const ViewDashboard = ({
               >
                 <Stats>
                   {fields.map((field) => {
-                    const title = titleFor(field);
+                    const label = layout.fieldLabels?.[field];
+                    const title = label ?? titleFor(field);
                     const content = (
                       <Stat
                         key={field}
@@ -104,6 +112,24 @@ export const ViewDashboard = ({
                         key={field}
                         id={field}
                         title={title}
+                        edit={
+                          <EditItem
+                            kind="property"
+                            item={field}
+                            label={label}
+                            alternatives={availableFields.map(({ url }) => url)}
+                            titleFor={titleFor}
+                            sampleFor={fieldSample}
+                            onApply={(next, name) =>
+                              setFields(
+                                fields.map((value) =>
+                                  value === field ? next : value,
+                                ),
+                                { field: next, label: name },
+                              )
+                            }
+                          />
+                        }
                         onRemove={() =>
                           setFields(fields.filter((item) => item !== field))
                         }

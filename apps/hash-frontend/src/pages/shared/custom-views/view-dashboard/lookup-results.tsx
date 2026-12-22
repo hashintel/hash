@@ -13,10 +13,11 @@ import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/gra
 import { queryEntitiesQuery } from "../../../../graphql/queries/knowledge/entity.queries";
 import { useLatestEntityTypesOptional } from "../../../../shared/entity-types-context/hooks";
 import { lookupFilter, summarizeValues } from "../lookup";
-import { lookupParts, metricKey } from "../model";
+import { lookupParts, metricKey, updateLabels } from "../model";
 import { stack, row, heading, hint } from "../styles";
 import { AddItems } from "./add-items";
 import { displayValue } from "./display-value";
+import { EditItem } from "./edit-item";
 import { ResultTable } from "./result-table";
 import { EditableItem, Reorder } from "./sortable";
 import { Stat, Stats } from "./stats";
@@ -93,7 +94,10 @@ export const LookupResults = ({
   const cursor = data?.queryEntities.cursor;
   const { metrics, columns } = lookupParts(lookup);
   const title = type?.titlePlural ?? type?.title ?? "Results";
-  const setParts = (parts: { metrics?: Metric[]; columns?: BaseUrl[] }) => {
+  const setParts = (
+    parts: { metrics?: Metric[]; columns?: BaseUrl[] },
+    columnEdit?: { field: BaseUrl; label?: string },
+  ) => {
     if (!editing) {
       return;
     }
@@ -106,6 +110,11 @@ export const LookupResults = ({
         metrics,
         columns,
         ...parts,
+        columnLabels: updateLabels(
+          parts.columns ?? columns,
+          lookup.columnLabels,
+          columnEdit,
+        ),
       },
     });
   };
@@ -243,7 +252,7 @@ export const LookupResults = ({
               const content = (
                 <Stat
                   key={key}
-                  label={stat.label}
+                  label={item.label ?? stat.label}
                   value={stat.value}
                   detail={stat.detail}
                   editing={!!editing}
@@ -254,7 +263,24 @@ export const LookupResults = ({
                 <EditableItem
                   key={key}
                   id={key}
-                  title={stat.label}
+                  title={item.label ?? stat.label}
+                  edit={
+                    <EditItem<Metric>
+                      kind="metric"
+                      item={item}
+                      label={item.label}
+                      alternatives={availableMetrics}
+                      titleFor={(value) => describe(value).label}
+                      sampleFor={(value) => describe(value).value}
+                      onApply={(next, label) =>
+                        setMetrics(
+                          metrics.map((other) =>
+                            other === item ? { ...next, label } : other,
+                          ),
+                        )
+                      }
+                    />
+                  }
                   onRemove={() =>
                     setMetrics(metrics.filter((other) => other !== item))
                   }
@@ -311,7 +337,27 @@ export const LookupResults = ({
           title={title}
           columns={columns}
           metric={metric}
-          titleFor={titleFor}
+          titleFor={(field) => lookup.columnLabels?.[field] ?? titleFor(field)}
+          renderColumnEditor={(field) => (
+            <EditItem
+              kind="column"
+              item={field}
+              label={lookup.columnLabels?.[field]}
+              alternatives={availableColumns.map(({ url }) => url)}
+              titleFor={titleFor}
+              sampleFor={columnSample}
+              onApply={(next, label) =>
+                setParts(
+                  {
+                    columns: columns.map((other) =>
+                      other === field ? next : other,
+                    ),
+                  },
+                  { field: next, label },
+                )
+              }
+            />
+          )}
           results={results}
           maximum={summary === "mixed" ? undefined : summary?.maximum}
           onColumnsChange={
