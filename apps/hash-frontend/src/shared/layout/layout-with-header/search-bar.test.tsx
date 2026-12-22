@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from "@mui/material";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { theme } from "@hashintel/design-system/theme";
@@ -36,20 +42,26 @@ vi.mock("./search-bar/use-search-results", () => ({
   useSearchResults: (term: string) => ({
     results:
       term === "air"
-        ? ["Airport A", "Airport B"].map((title) => ({
+        ? ["Airport A", "Airport B", "Airport Code"].map((title) => ({
             title,
             kind: "Entity",
             detail: "Airport",
-            target: { kind: "entity", itemId: title },
+            target: {
+              kind: title === "Airport Code" ? "propertyType" : "entity",
+              itemId: title,
+            },
           }))
         : [],
     loading: false,
   }),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+});
 
-test("Escape returns to the selected search result so the next one can be opened", async () => {
+const searchForAir = () => {
   Object.defineProperty(Element.prototype, "scrollIntoView", {
     configurable: true,
     value: vi.fn(),
@@ -66,6 +78,11 @@ test("Escape returns to the selected search result so the next one can be opened
   );
   const field = screen.getByRole("combobox");
   fireEvent.change(field, { target: { value: "air" } });
+  return field;
+};
+
+test("Escape returns to the selected search result so the next one can be opened", async () => {
+  const field = searchForAir();
   fireEvent.keyDown(field, { key: "ArrowDown" });
   fireEvent.keyDown(field, { key: "Enter" });
   expect(screen.getByText("Showing Airport B")).toBeTruthy();
@@ -84,5 +101,16 @@ test("Escape returns to the selected search result so the next one can be opened
     await screen.findByRole("button", { name: "Search entities and types" }),
   ).toBeTruthy();
   expect(screen.queryByRole("combobox")).toBeNull();
-  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+});
+
+test("closing the property dialog returns focus to the search button", async () => {
+  const field = searchForAir();
+  fireEvent.keyDown(field, { key: "End" });
+  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  const trigger = screen.getByRole("button", {
+    name: "Search entities and types",
+  });
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
+  expect(screen.queryByRole("combobox")).toBeNull();
 });

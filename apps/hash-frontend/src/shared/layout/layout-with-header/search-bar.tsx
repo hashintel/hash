@@ -64,6 +64,10 @@ export const SearchBar = () => {
       requestAnimationFrame(() => trigger.current?.focus());
     }
   };
+  const closeProperty = () => {
+    setProperty(undefined);
+    close(true);
+  };
   return (
     <>
       <Box
@@ -128,9 +132,11 @@ export const SearchBar = () => {
         <Dialog
           open
           onClose={(_, reason) => {
-            setProperty(undefined);
             if (reason === "escapeKeyDown") {
+              setProperty(undefined);
               setSearch(property.search);
+            } else {
+              closeProperty();
             }
           }}
           maxWidth="xs"
@@ -159,7 +165,7 @@ export const SearchBar = () => {
             </Stack>
           </DialogContent>
           <DialogActions>
-            <Button size="small" onClick={() => setProperty(undefined)}>
+            <Button size="small" onClick={closeProperty}>
               Close
             </Button>
           </DialogActions>
