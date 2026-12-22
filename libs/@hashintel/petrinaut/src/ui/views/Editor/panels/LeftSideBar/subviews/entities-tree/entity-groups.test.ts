@@ -108,6 +108,27 @@ describe("entityGroups", () => {
     expect(groupNames({})).not.toContain("Metrics");
   });
 
+  it("lists the visualizers of the net shown, where tokens have colours", () => {
+    const visualizers = [
+      { id: "v1", name: "Map", title: "Site map", code: "" },
+      { id: "v2", name: "Queues", code: "" },
+    ];
+    const last = (extensions: typeof DEFAULT_PETRINAUT_EXTENSIONS) =>
+      entityGroups(net, extensions, undefined, undefined, visualizers).at(-1)!;
+
+    expect(last(DEFAULT_PETRINAUT_EXTENSIONS)).toMatchObject({
+      id: "group-visualizers",
+      name: "Visualizers",
+      children: [
+        { id: "v1", type: "visualizer", name: "Map", title: "Site map" },
+        { id: "v2", type: "visualizer", name: "Queues" },
+      ],
+    });
+    expect(last({ ...DEFAULT_PETRINAUT_EXTENSIONS, colors: false }).name).toBe(
+      "Parameters",
+    );
+  });
+
   it("leaves out the groups of an extension that is off", () => {
     expect(groupNames({})).toEqual([
       "Nodes",

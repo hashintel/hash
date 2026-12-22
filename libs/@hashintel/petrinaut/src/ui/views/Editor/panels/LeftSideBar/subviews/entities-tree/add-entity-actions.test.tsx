@@ -10,6 +10,7 @@ import {
   AddDifferentialEquationAction,
   AddParameterAction,
   AddTypeAction,
+  AddVisualizerAction,
 } from "./add-entity-actions";
 
 afterEach(cleanup);
@@ -36,6 +37,7 @@ it("adds each entity under the first name nothing in the net has", () => {
       <AddTypeAction />
       <AddDifferentialEquationAction />
       <AddParameterAction />
+      <AddVisualizerAction />
     </Wrapper>,
   );
   const click = (name: string) =>
@@ -46,6 +48,7 @@ it("adds each entity under the first name nothing in the net has", () => {
   click("Add differential equation");
   click("Add parameter");
   click("Add parameter");
+  click("Add visualizer");
 
   const net = instance.definition.get();
   expect(net.types.map(({ name }) => name)).toEqual(["Type2", "Type3"]);
@@ -56,4 +59,5 @@ it("adds each entity under the first name nothing in the net has", () => {
     "parameter_1",
     "parameter_2",
   ]);
+  expect(net.visualizers?.map(({ name }) => name)).toEqual(["Visualizer1"]);
 });
