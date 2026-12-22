@@ -14,13 +14,7 @@ import { Integrations, type IntegrationsProps } from "./integrations";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-// Shorter than the list, so that the list scrolls
 const frameStyles = css({
-  height: "[640px]",
-  maxWidth: "[720px]",
-});
-
-const examplesStyles = css({
   maxWidth: "[720px]",
 });
 
@@ -171,7 +165,7 @@ export const SeveralUnmappedModels: Story = {
 
 export const Examples: Story = {
   render: () => (
-    <div className={examplesStyles}>
+    <div className={frameStyles}>
       <IntegrationTable
         title="Mapping examples"
         rows={exampleRows}

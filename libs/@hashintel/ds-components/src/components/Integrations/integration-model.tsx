@@ -1,4 +1,4 @@
-import { describeModel } from "./integration-model-util";
+import { describeModel, describeModelErrors } from "./integration-model-util";
 import { IntegrationTable } from "./integration-table";
 
 import type { ResultMapping } from "./fixtures.mapping";
@@ -18,7 +18,8 @@ export type IntegrationModelProps = {
 
 /**
  * Shows one model of a data source as a table of its fields, with the results
- * that each field is mapped to on import.
+ * that each field is mapped to on import. A model whose mappings have faults
+ * lists them beneath its title, in red.
  */
 export const IntegrationModel = ({
   model,
@@ -32,6 +33,7 @@ export const IntegrationModel = ({
     title={model.title}
     onDelete={onDelete}
     rows={describeModel(model, mappings, hashTypes)}
+    errors={describeModelErrors(model, mappings, hashTypes)}
   />
 );
 

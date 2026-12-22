@@ -16,7 +16,9 @@ export const styles = sva({
     "headerContent",
     "iconButton",
     "sortButton",
+    "heading",
     "title",
+    "errors",
     "deleteButton",
     "columnHeaders",
     "cell",
@@ -73,12 +75,11 @@ export const styles = sva({
       textAlign: "start",
       backgroundColor: "bg.subtle",
     },
-    // As tall as its buttons, whether or not it has any.
+    // The buttons stay beside the title when errors are listed beneath it.
     headerContent: {
       display: "flex",
-      alignItems: "center",
+      alignItems: "flex-start",
       gap: "0.5",
-      minHeight: "[24px]",
     },
     // A bare button around an icon: only its color changes.
     iconButton: {
@@ -114,12 +115,26 @@ export const styles = sva({
       "&:hover": { color: "blue.s100" },
       "&[aria-pressed=true]:hover": { color: "blue.fg.link" },
     },
-    title: {
+    heading: {
       flex: "1",
       minWidth: "0",
+    },
+    // As tall as the buttons, whether or not there are any.
+    title: {
+      display: "flex",
+      alignItems: "center",
+      minHeight: "[24px]",
       textStyle: "sm",
       fontWeight: "semibold",
       color: "fg.heading",
+    },
+    errors: {
+      margin: "0",
+      marginBottom: "0.5",
+      padding: "0",
+      listStyle: "none",
+      textStyle: "xs",
+      color: "red.fg.body",
     },
     // The color of the title, and red under the pointer.
     deleteButton: {
@@ -284,5 +299,19 @@ export const styles = sva({
     },
     // Says what the count is about, for screen readers.
     toggleLabel: srOnly,
+  },
+  variants: {
+    // Turns the outer border, the header and the bar at the bottom red. The
+    // lines inside the box stay grey.
+    invalid: {
+      true: {
+        root: { borderColor: "red.bd.solid" },
+        header: { backgroundColor: "red.bg.subtle" },
+        toggle: {
+          backgroundColor: "red.bg.subtle",
+          "&:hover": { backgroundColor: "red.bg.subtle.hover" },
+        },
+      },
+    },
   },
 });

@@ -1,6 +1,7 @@
 /**
  * Turns a source model and its mappings into the rows of an integration
- * table: each field beside the results it is mapped to.
+ * table: each field beside the results it is mapped to. Also finds the faults
+ * in the mappings, to report above the rows.
  */
 import type {
   LinkTarget,
@@ -9,6 +10,7 @@ import type {
   ResultMapping,
 } from "./fixtures.mapping";
 import type {
+  HashDataType,
   HashEntityType,
   HashTypes,
   SourceFieldSchema,
@@ -307,6 +309,157 @@ export const describeFieldMappings = ({
       ...lines,
     ];
   });
+
+// The types of value that a field can hold, with unions and lists opened up.
+const valueSchemas = (schema: SourceFieldSchema): SourceFieldSchema[] => {
+  if (schema.type === "union") {
+    return schema.anyOf.flatMap(valueSchemas);
+  }
+
+  return schema.type === "array" ? valueSchemas(schema.items) : [schema];
+};
+
+// The schema of a field, or of a path into an object field. A path into JSON
+// has none.
+const schemaAt = (model: SourceRecordSchema, path: string) => {
+  const [fieldName, ...keys] = path.split(".");
+  let schema = fieldName === undefined ? undefined : model.fields[fieldName];
+
+  for (const key of keys) {
+    schema = schema?.type === "object" ? schema.fields[key] : undefined;
+  }
+
+  return schema;
+};
+
+// Whether the data type can store the values. JSON has no known shape, so it
+// is taken to fit. A data type with a format takes only values of that format.
+const fits = (schema: SourceFieldSchema, dataType: HashDataType) => {
+  if (schema.type === "json") {
+    return true;
+  }
+
+  if (schema.type !== dataType.type) {
+    return false;
+  }
+
+  return (
+    dataType.format === undefined ||
+    (schema.type === "string" && schema.format === dataType.format)
+  );
+};
+
+// Reports a field whose values the property it is mapped to cannot store. A
+// rule with a lookup, a transform or several sources is not checked, as the
+// type of its value is not known.
+const describeTypeErrors = (
+  model: SourceRecordSchema,
+  rule: MappingRule,
+  hashTypes: HashTypes,
+) => {
+  const [source, ...otherSources] = rule.sources;
+  const schema = schemaAt(model, source);
+
+  if (otherSources.length > 0 || rule.lookup || rule.transform || !schema) {
+    return [];
+  }
+
+  return rule.targets.flatMap((target) => {
+    if (!("propertyTypeId" in target)) {
+      return [];
+    }
+
+    const propertyType = Object.values(hashTypes.propertyTypes).find(
+      (type) => type.$id === target.propertyTypeId,
+    );
+    const dataTypeIds =
+      typeof target.dataTypeId === "string"
+        ? [target.dataTypeId]
+        : Object.values(
+            target.dataTypeId?.byValue ?? propertyType?.dataTypeIds ?? [],
+          );
+    const dataTypes = Object.values(hashTypes.dataTypes).filter((type) =>
+      dataTypeIds.includes(type.$id),
+    );
+    const values = valueSchemas(schema).filter(
+      (value) => !target.whenType || value.type === target.whenType,
+    );
+    const unfit = values.filter(
+      (value) => !dataTypes.some((dataType) => fits(value, dataType)),
+    );
+
+    if (!propertyType || unfit.length === 0) {
+      return [];
+    }
+
+    const held = alternativesFormat.format([
+      ...new Set(unfit.flatMap(fieldTypeNames)),
+    ]);
+    const taken = alternativesFormat.format(
+      dataTypes.map((dataType) => dataType.title),
+    );
+
+    // Some of the values fit, or none of them do.
+    return unfit.length < values.length
+      ? [
+          `${source} can hold ${held} values, but ${propertyType.title} takes only ${taken} values.`,
+        ]
+      : [
+          `${source} holds ${held} values, but ${propertyType.title} takes ${taken} values.`,
+        ];
+  });
+};
+
+// Reports each required property of the result that no rule sets.
+const describeMissingProperties = (
+  mapping: ResultMapping,
+  hashTypes: HashTypes,
+) => {
+  const resultType =
+    mapping.kind === "entity"
+      ? Object.values(hashTypes.entityTypes).find(
+          (type) => type.$id === mapping.entityTypeId,
+        )
+      : Object.values(hashTypes.linkEntityTypes).find(
+          (type) => type.$id === mapping.linkEntityTypeId,
+        );
+  const mappedPropertyTypeIds = mapping.rules.flatMap((rule) =>
+    rule.targets.flatMap((target) =>
+      "propertyTypeId" in target ? [target.propertyTypeId] : [],
+    ),
+  );
+
+  return (resultType?.properties ?? [])
+    .filter(
+      (property) =>
+        property.required &&
+        !mappedPropertyTypeIds.includes(property.propertyTypeId),
+    )
+    .map(
+      (property) =>
+        `${resultType?.title} requires ${titleOf(hashTypes.propertyTypes, property.propertyTypeId)}, but no field is mapped to it.`,
+    );
+};
+
+/**
+ * Describes each fault in a model's mappings, in a sentence: a required
+ * property with no field mapped to it, and a field whose values the property
+ * it is mapped to cannot store.
+ */
+export const describeModelErrors = (
+  model: SourceRecordSchema,
+  mappings: ResultMapping[],
+  hashTypes: HashTypes,
+) => [
+  ...new Set(
+    mappings.flatMap((mapping) => [
+      ...describeMissingProperties(mapping, hashTypes),
+      ...mapping.rules.flatMap((rule) =>
+        describeTypeErrors(model, rule, hashTypes),
+      ),
+    ]),
+  ),
+];
 
 /** Whether any of a model's fields is mapped to a result. */
 export const isModelMapped = (

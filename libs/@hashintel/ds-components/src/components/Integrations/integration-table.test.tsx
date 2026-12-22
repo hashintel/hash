@@ -202,6 +202,41 @@ describe("IntegrationTable", () => {
     expect(fieldNames()).toEqual(["beta", "zeta", "alpha", "gamma"]);
   });
 
+  it("lists its errors beneath the title, and is marked invalid", () => {
+    const { container } = render(
+      <IntegrationTable
+        title="Issue"
+        rows={[row("title", true)]}
+        errors={["The first fault.", "The second fault."]}
+      />,
+    );
+    const title = container.querySelector('[data-part="title"]');
+
+    expect(
+      [...(title?.nextElementSibling?.children ?? [])].map(
+        (item) => item.textContent,
+      ),
+    ).toEqual(["The first fault.", "The second fault."]);
+    expect(
+      container
+        .querySelector('[data-scope="integration-table"]')
+        ?.hasAttribute("data-invalid"),
+    ).toBe(true);
+  });
+
+  it("has no error list, and is not marked invalid, without errors", () => {
+    const { container } = render(
+      <IntegrationTable title="Issue" rows={[row("title", true)]} />,
+    );
+
+    expect(container.querySelector('[data-part="errors"]')).toBeNull();
+    expect(
+      container
+        .querySelector('[data-scope="integration-table"]')
+        ?.hasAttribute("data-invalid"),
+    ).toBe(false);
+  });
+
   it("has no sort button when a row is labelled", () => {
     render(
       <IntegrationTable

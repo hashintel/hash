@@ -36,6 +36,8 @@ export type IntegrationTableProps = {
   rows: IntegrationTableRow[];
   /** Whether the unmapped fields are shown at first. A bar at the bottom of the box shows and hides them. */
   defaultExpanded?: boolean;
+  /** Faults in the mapping, each listed on a line beneath the title. With any, the border, the header and the bar at the bottom are red. */
+  errors?: string[];
   /** Called when the trash button in the title bar is clicked. Omit to leave the button out. */
   onDelete?: () => void;
   className?: string;
@@ -171,15 +173,20 @@ const Row = ({
  *
  * A button before the title sorts the fields by name: ascending, descending,
  * then back to the order given. Mapped fields still come first.
+ *
+ * Faults in the mapping are listed beneath the title, and turn the border, the
+ * header and the bar at the bottom red.
  */
 export const IntegrationTable = ({
   title,
   rows,
   defaultExpanded = false,
+  errors = [],
   onDelete,
   className,
 }: IntegrationTableProps) => {
-  const classes = styles();
+  const invalid = errors.length > 0;
+  const classes = styles({ invalid });
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [sortOrder, setSortOrder] = useState<SortOrder>("none");
   const tableId = useId();
@@ -203,10 +210,11 @@ export const IntegrationTable = ({
       className={cx(classes.root, className)}
       data-scope="integration-table"
       data-part="root"
+      data-invalid={invalid ? "" : undefined}
     >
       <table id={tableId} className={classes.table}>
         <caption className={classes.header}>
-          <span className={classes.headerContent}>
+          <div className={classes.headerContent}>
             {canSort && (
               <button
                 type="button"
@@ -218,9 +226,18 @@ export const IntegrationTable = ({
                 <Icon name={sortIcons[sortOrder]} size="xs" />
               </button>
             )}
-            <span className={classes.title} data-part="title">
-              {title}
-            </span>
+            <div className={classes.heading}>
+              <div className={classes.title} data-part="title">
+                {title}
+              </div>
+              {invalid && (
+                <ul className={classes.errors} data-part="errors">
+                  {errors.map((error) => (
+                    <li key={error}>{error}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
             {onDelete && (
               <button
                 type="button"
@@ -231,7 +248,7 @@ export const IntegrationTable = ({
                 <Icon name="trash" size="xs" />
               </button>
             )}
-          </span>
+          </div>
         </caption>
         <colgroup>
           <col className={classes.fieldColumn} />

@@ -11,6 +11,7 @@ import {
   describeFieldMappings,
   describeFieldType,
   describeModel,
+  describeModelErrors,
   isModelMapped,
 } from "./integration-model-util";
 
@@ -201,6 +202,58 @@ describe("describeModel", () => {
         ],
       ],
     });
+  });
+});
+
+describe("describeModelErrors", () => {
+  const errorsOf = (modelName: GitHubRecordType) =>
+    describeModelErrors(
+      githubSchema[modelName],
+      githubMapping[modelName],
+      hashTypes,
+    );
+
+  it("reports a required property that no field is mapped to", () => {
+    expect(errorsOf("project")).toEqual([
+      "Project requires Status, but no field is mapped to it.",
+    ]);
+  });
+
+  it("reports a field whose values the property cannot store", () => {
+    expect(errorsOf("milestone")).toEqual([
+      "dueOn holds date and time values, but Due Date takes Date values.",
+    ]);
+  });
+
+  it("reports a field that the property can store only some values of", () => {
+    expect(errorsOf("repository")).toEqual([
+      "stargazerCount can hold text values, but Star Count takes only Integer values.",
+    ]);
+  });
+
+  it("finds no fault in the other models", () => {
+    const faulty = ["project", "milestone", "repository"];
+
+    expect(
+      Object.keys(githubSchema)
+        .filter((modelName) => !faulty.includes(modelName))
+        .flatMap((modelName) => errorsOf(modelName as GitHubRecordType)),
+    ).toEqual([]);
+  });
+
+  it("does not check a field that goes through a transform", () => {
+    const mappings = githubMapping.milestone.map((mapping) => ({
+      ...mapping,
+      rules: mapping.rules.map((rule) =>
+        rule.sources.includes("dueOn")
+          ? { ...rule, transform: "(dueOn) => dueOn?.slice(0, 10)" }
+          : rule,
+      ),
+    }));
+
+    expect(
+      describeModelErrors(githubSchema.milestone, mappings, hashTypes),
+    ).toEqual([]);
   });
 });
 

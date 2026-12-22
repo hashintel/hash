@@ -117,6 +117,26 @@ describe("Integrations", () => {
     ).toBeNull();
   });
 
+  it("shows the faults of a model's mappings in its table", () => {
+    const { container } = renderIntegrations();
+    const errorsByTitle = Object.fromEntries(
+      [...container.querySelectorAll("[data-invalid]")].map(
+        (table): [string, string] => [
+          table.querySelector('[data-part="title"]')?.textContent ?? "",
+          table.querySelector('[data-part="errors"]')?.textContent ?? "",
+        ],
+      ),
+    );
+
+    expect(errorsByTitle).toEqual({
+      Repository:
+        "stargazerCount can hold text values, but Star Count takes only Integer values.",
+      Milestone:
+        "dueOn holds date and time values, but Due Date takes Date values.",
+      Project: "Project requires Status, but no field is mapped to it.",
+    });
+  });
+
   it("reports the name of the model whose trash button is clicked", () => {
     const onDeleteModel = vi.fn();
 
