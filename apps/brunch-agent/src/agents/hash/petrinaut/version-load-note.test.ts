@@ -24,47 +24,8 @@ import {
   versionLoadNote,
 } from "@hashintel/brunch-agent";
 
-// Only the Flue build packages skills; the note doesn't depend on their content.
-vi.mock(
-  "@hashintel/brunch-agent/agent/hash-guidance/skills/eliciting/SKILL.md",
-  () => ({
-    default: {
-      name: "eliciting",
-      description: "Eliciting.",
-      instructions: ".",
-    },
-  }),
-);
-vi.mock(
-  "@hashintel/brunch-agent/agent/hash-guidance/skills/modelling/SKILL.md",
-  () => ({
-    default: {
-      name: "modelling",
-      description: "Modelling.",
-      instructions: ".",
-    },
-  }),
-);
-vi.mock(
-  "@hashintel/brunch-agent/agent/hash-guidance/skills/petrinaut/SKILL.md",
-  () => ({
-    default: {
-      name: "petrinaut",
-      description: "Petrinaut.",
-      instructions: ".",
-    },
-  }),
-);
-vi.mock(
-  "@hashintel/brunch-agent/agent/hash-guidance/skills/hash-graph/SKILL.md",
-  () => ({
-    default: {
-      name: "hash-graph",
-      description: "HASH graph.",
-      instructions: ".",
-    },
-  }),
-);
+// Before the agent loads: only the Flue build packages its skills.
+import "../mock-hash-skills.ts";
 
 const faux = fauxProvider({ provider: "faux", models: [{ id: "faux-1" }] });
 /** The user turns of each model request, as the model read them. */

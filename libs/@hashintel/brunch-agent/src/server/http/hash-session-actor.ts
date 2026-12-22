@@ -118,8 +118,7 @@ const sessionActor = (actorKey: string): HashSessionActor => ({
 
 type Answer =
   | { readonly kind: "actor"; readonly actorKey: string }
-  | { readonly kind: "signup-incomplete" }
-  | { readonly kind: "unauthenticated" }
+  | { readonly kind: "refused" }
   | { readonly kind: "unavailable" };
 
 const askHashApi = async (
@@ -162,7 +161,7 @@ const askHashApi = async (
     return { kind: "unavailable" };
   }
   if (v.is(sessionRefusalSchema, body)) {
-    return { kind: "unauthenticated" };
+    return { kind: "refused" };
   }
   const answer = v.safeParse(sessionAccountAnswerSchema, body);
   if (!answer.success) {
@@ -170,9 +169,11 @@ const askHashApi = async (
     return { kind: "unavailable" };
   }
   const { webId, accountSignupComplete } = answer.output.data.sessionAccount;
+  // An account mid-signup is refused exactly as an anonymous caller is, as
+  // hash-api treats it outside GraphQL.
   return accountSignupComplete
     ? { kind: "actor", actorKey: `${actorKeyPrefix}${webId}` }
-    : { kind: "signup-incomplete" };
+    : { kind: "refused" };
 };
 
 /** `value` without any `/` that ends it. */
@@ -217,13 +218,8 @@ export const hashSessionActorResolver = ({
       // The answer counts from when it was asked for.
       const askedAt = Date.now();
       const answer = await askHashApi(url, cookiePair, logWarning);
-      if (answer.kind === "unavailable") {
-        return answer;
-      }
-      // An account mid-signup is refused exactly as an anonymous caller is,
-      // as hash-api treats it outside GraphQL.
       if (answer.kind !== "actor") {
-        return { kind: "refused" };
+        return answer;
       }
       // Entries may lapse while the lookup runs: judge them as of now.
       const now = Date.now();

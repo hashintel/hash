@@ -252,11 +252,9 @@ test("hash-api failing to answer is unavailable, not a refusal, and the warning 
 
 /** Holds hash-api's answers until the returned release is called. */
 const holdAnswers = () => {
-  let release = () => {};
-  held = new Promise((resolve) => {
-    release = resolve;
-  });
-  return release;
+  const { promise, resolve } = Promise.withResolvers<void>();
+  held = promise;
+  return resolve;
 };
 
 const digestOf = (cookiePair: string) =>

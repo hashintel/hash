@@ -57,11 +57,6 @@ test("activation gives a skill's instructions without frontmatter and names ever
     );
     expect(activation?.resources).toEqual(filesBeside(name));
   }
-  expect(activateHashSkill("modelling")?.resources).toEqual([
-    "references/checks.md",
-    "references/experiment-configuration.md",
-    "references/mapping.md",
-  ]);
 });
 
 test("a skill's resource reads as its packaged text", () => {
@@ -75,21 +70,14 @@ test("a skill's resource reads as its packaged text", () => {
   );
 });
 
-test("a caller changing its activation's resource list changes no later activation or read", () => {
-  const resources = activateHashSkill("modelling")?.resources as
-    | string[]
-    | undefined;
-  resources?.reverse();
-  resources?.splice(0, 1);
+test("no caller can change a later activation's resource list through its own", () => {
+  const first = activateHashSkill("modelling")?.resources;
+  const second = activateHashSkill("modelling")?.resources;
 
-  expect(activateHashSkill("modelling")?.resources).toEqual([
-    "references/checks.md",
-    "references/experiment-configuration.md",
-    "references/mapping.md",
-  ]);
-  expect(readHashSkillResource("modelling", "references/mapping.md")).toBe(
-    read("skills/modelling/references/mapping.md"),
-  );
+  // Either a list nobody can change, or each caller's own copy.
+  expect(first).toBeDefined();
+  expect(second).toEqual(first);
+  expect(Object.isFrozen(first) || first !== second).toBe(true);
 });
 
 test("no resource for an unknown skill, another skill's resource, or a name the skill doesn't list", () => {

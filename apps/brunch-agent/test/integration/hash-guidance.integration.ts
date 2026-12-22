@@ -28,9 +28,9 @@ import {
   hashSystemPrompt,
   readHashSkillResource,
 } from "@hashintel/brunch-agent/agent/hash-guidance";
+import { hashSessionCookie } from "@hashintel/brunch-agent/server/http";
 import { installFauxProvider } from "@local/pi-faux-providers/install-faux-provider";
 
-import { hashSessionCookie } from "../../src/server/http/hash-session-actor.ts";
 import { flueConversationId } from "../../src/shared/conversation/identity.ts";
 import { loadBuiltBrunchApplication } from "../load-built-application.ts";
 
