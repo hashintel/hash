@@ -91,6 +91,7 @@ export const ViewTabs = ({
       }}
     >
       <Button
+        autoFocus="never"
         aria-label={`Scroll tabs ${side}`}
         size="xs"
         variant="ghost"
@@ -123,7 +124,10 @@ export const ViewTabs = ({
           "&::-webkit-scrollbar": { display: "none" },
         }}
       >
-        <Tabs value={value} sx={{ width: "max-content" }}>
+        <Tabs
+          value={value}
+          sx={{ width: "max-content", "& .MuiTab-root:last-child": { mr: 0 } }}
+        >
           {children}
         </Tabs>
       </Box>
@@ -147,7 +151,11 @@ export const OpenViewTab = ({
     {...props}
     component="div"
     disableRipple
-    sx={first ? divider : undefined}
+    sx={(theme) => ({
+      ...(first && divider(theme)),
+      minWidth: 36,
+      overflow: "visible",
+    })}
     aria-label={name}
     aria-keyshortcuts="Delete"
     onKeyDown={(event) => {
@@ -166,7 +174,6 @@ export const OpenViewTab = ({
         variant="smallTextLabels"
         fontWeight={500}
         noWrap
-        title={name}
         sx={{ maxWidth: 220 }}
       >
         {name}
@@ -177,16 +184,36 @@ export const OpenViewTab = ({
       <Box
         component="span"
         className="hash-ds-root"
-        style={{ background: "transparent", display: "inline-flex" }}
+        style={{
+          background: "linear-gradient(to right, transparent, white 55%)",
+        }}
+        sx={{
+          position: "absolute",
+          right: 0,
+          width: 42,
+          display: "flex",
+          justifyContent: "flex-end",
+          opacity: 0,
+          pointerEvents: "none",
+          transition: "opacity 100ms",
+          ".MuiTab-root:hover &, .MuiTab-root:focus-visible &, &:focus-within":
+            {
+              opacity: 1,
+              pointerEvents: "auto",
+            },
+          "@media (hover: none)": {
+            ".Mui-selected &": { opacity: 1, pointerEvents: "auto" },
+          },
+        }}
       >
         <Button
+          autoFocus="never"
           size="xs"
           variant="ghost"
           tone="neutral"
           iconName="close"
           tabIndex={-1}
           aria-label={`Close ${name} tab`}
-          tooltip={`Close ${name} tab`}
           onClick={(event) => {
             event.stopPropagation();
             onClose();
@@ -212,7 +239,7 @@ export const ViewsMenu = ({
       <Tab
         role="button"
         tabIndex={0}
-        sx={first ? divider : undefined}
+        sx={(theme) => ({ ...(first && divider(theme)), ml: first ? 4 : 3 })}
         label={
           <Typography variant="smallTextLabels" fontWeight={500} noWrap>
             Views
