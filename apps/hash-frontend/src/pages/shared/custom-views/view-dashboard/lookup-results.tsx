@@ -1,25 +1,11 @@
-import { useQuery } from "@apollo/client";
-import { mergeDeep } from "@apollo/client/utilities";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { Banner, Button, LoadingSpinner } from "@hashintel/ds-components";
-import {
-  deserializeQueryEntitiesResponse,
-  getClosedMultiEntityTypeFromMap,
-} from "@local/hash-graph-sdk/entity";
+import { getClosedMultiEntityTypeFromMap } from "@local/hash-graph-sdk/entity";
 import { generateEntityLabel } from "@local/hash-isomorphic-utils/generate-entity-label";
-import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
 
-import { queryEntitiesQuery } from "../../../../graphql/queries/knowledge/entity.queries";
 import { useLatestEntityTypesOptional } from "../../../../shared/entity-types-context/hooks";
-import {
-  hasIncompleteFilters,
-  isMatchValue,
-  visibleLinkFilter,
-  linkedEndpoints,
-  lookupFilter,
-  summarizeValues,
-} from "../lookup";
+import { hasIncompleteFilters, isMatchValue, summarizeValues } from "../lookup";
 import { filterSchema, lookupParts, metricKey, updateLabels } from "../model";
 import { stack, row, heading, hint } from "../styles";
 import { AddItems } from "./add-items";
@@ -28,11 +14,8 @@ import { EditItem } from "./edit-item";
 import { ResultTable } from "./result-table";
 import { EditableItem, Reorder } from "./sortable";
 import { Stat, Stats } from "./stats";
+import { useLookupPage } from "./use-lookup-page";
 
-import type {
-  QueryEntitiesQuery,
-  QueryEntitiesQueryVariables,
-} from "../../../../graphql/api-types.gen";
 import type { Editing } from "../editing-dashboard";
 import type { Lookup, Metric } from "../model";
 import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
@@ -58,75 +41,22 @@ export const LookupResults = ({
   const type = latestEntityTypes?.find(
     ({ metadata }) => metadata.recordId.baseUrl === lookup.typeBaseUrl,
   )?.schema;
-  const [paginationError, setPaginationError] = useState(false);
   const noSample = lookup.direction !== "instances" && !entityId;
   const incomplete = hasIncompleteFilters(lookup);
   const { comparison } = lookup;
   const missingValue =
     lookup.direction === "matching" && !isMatchValue(sourceValue);
-  // Authorize link records as results before looking up their endpoints. An
-  // endpoint predicate alone does not check whether the link is visible.
-  const linked =
-    lookup.direction === "incoming" || lookup.direction === "outgoing";
-  const links = useQuery<QueryEntitiesQuery, QueryEntitiesQueryVariables>(
-    queryEntitiesQuery,
-    {
-      skip: !linked || !entityId || incomplete,
-      fetchPolicy: "network-only",
-      variables: {
-        request: {
-          filter:
-            entityId && linked
-              ? visibleLinkFilter(lookup.direction, entityId)
-              : { any: [] },
-          temporalAxes: currentTimeInstantTemporalAxes,
-          includePermissions: false,
-          includeDrafts: false,
-        },
-      },
-    },
+  const { data, loading, error, refresh, loadMore } = useLookupPage(
+    lookup,
+    entityId,
+    sourceValue,
+    noSample || incomplete || missingValue,
   );
-  const endpoints = useMemo(
-    () =>
-      linked && entityId && links.data
-        ? linkedEndpoints(
-            lookup.direction,
-            entityId,
-            deserializeQueryEntitiesResponse(links.data.queryEntities).entities,
-          )
-        : [],
-    [linked, entityId, links.data, lookup.direction],
-  );
-  const skipResults =
-    noSample ||
-    incomplete ||
-    missingValue ||
-    (linked && (!endpoints.length || !!links.error || links.loading));
-  const request: QueryEntitiesQueryVariables["request"] = {
-    filter: noSample
-      ? { any: [] }
-      : lookupFilter(lookup, entityId, sourceValue, endpoints),
-    temporalAxes: currentTimeInstantTemporalAxes,
-    limit: 200,
-    includeEntityTypes: "closed",
-    includePermissions: false,
-    includeDrafts: false,
-  };
-  const { data, loading, error, fetchMore, refetch } = useQuery<
-    QueryEntitiesQuery,
-    QueryEntitiesQueryVariables
-  >(queryEntitiesQuery, {
-    skip: skipResults,
-    fetchPolicy: "cache-and-network",
-    notifyOnNetworkStatusChange: true,
-    variables: { request },
-  });
   const results = useMemo(() => {
-    if (!data || skipResults) {
+    if (!data) {
       return [];
     }
-    const { entities, closedMultiEntityTypes } =
-      deserializeQueryEntitiesResponse(data.queryEntities);
+    const { entities, closedMultiEntityTypes } = data;
     return entities
       .map((item) => ({
         item,
@@ -143,8 +73,8 @@ export const LookupResults = ({
       .sort((left, right) =>
         left.label.localeCompare(right.label, undefined, { numeric: true }),
       );
-  }, [data, skipResults]);
-  const cursor = skipResults ? undefined : data?.queryEntities.cursor;
+  }, [data]);
+  const cursor = data?.cursor;
   const { metrics, columns } = lookupParts(lookup);
   const title = type?.titlePlural ?? type?.title ?? "Results";
   const setParts = (
@@ -296,37 +226,21 @@ export const LookupResults = ({
       </p>
     );
   }
-  const refresh = async () => {
-    setPaginationError(false);
-    if (linked) {
-      await links.refetch();
-    }
-    if (!skipResults) {
-      await refetch();
-    }
-  };
-  if ((linked && links.error) || (!skipResults && error)) {
+  if (error && !data) {
     return (
       <Banner tone="error" role="alert">
         <Banner.Description>
           Could not load results for this view.
         </Banner.Description>
         <Banner.Actions>
-          <Button
-            size="sm"
-            tone="neutral"
-            variant="subtle"
-            onClick={() => {
-              void refresh().catch(() => {});
-            }}
-          >
+          <Button size="sm" tone="neutral" variant="subtle" onClick={refresh}>
             Retry
           </Button>
         </Banner.Actions>
       </Banner>
     );
   }
-  if ((linked && links.loading) || (!skipResults && loading && !data)) {
+  if (loading && !data) {
     return (
       <span role="status" aria-label="Loading results">
         <LoadingSpinner />
@@ -466,9 +380,7 @@ export const LookupResults = ({
               }
             />
           )}
-          onEntityDbChange={() => {
-            void refresh().catch(() => {});
-          }}
+          onEntityDbChange={refresh}
           results={results}
           maximum={summary === "mixed" ? undefined : summary?.maximum}
           onColumnsChange={
@@ -476,7 +388,7 @@ export const LookupResults = ({
           }
           fromType={fromType}
         />
-        {paginationError && (
+        {error && (
           <Banner tone="error">
             <Banner.Description>
               Could not load more results. Try again.
@@ -489,26 +401,7 @@ export const LookupResults = ({
             variant="subtle"
             tone="neutral"
             disabled={loading}
-            onClick={() => {
-              setPaginationError(false);
-              void fetchMore({
-                variables: { request: { ...request, cursor } },
-                updateQuery: (previous, { fetchMoreResult }) => ({
-                  queryEntities: {
-                    ...fetchMoreResult.queryEntities,
-                    entities: [
-                      ...previous.queryEntities.entities,
-                      ...fetchMoreResult.queryEntities.entities,
-                    ],
-                    closedMultiEntityTypes: mergeDeep(
-                      previous.queryEntities.closedMultiEntityTypes ?? {},
-                      fetchMoreResult.queryEntities.closedMultiEntityTypes ??
-                        {},
-                    ),
-                  },
-                }),
-              }).catch(() => setPaginationError(true));
-            }}
+            onClick={loadMore}
           >
             Load more
             {metrics.some((item) => item.operation !== "count")
