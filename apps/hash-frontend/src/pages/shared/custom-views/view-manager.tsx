@@ -44,6 +44,21 @@ const ViewTab = ({
     trigger={
       <Tab
         {...props}
+        sx={(theme) => ({
+          ml: 1,
+          overflow: "visible",
+          "&::before": {
+            content: '""',
+            position: "absolute",
+            left: theme.spacing(-2),
+            top: "50%",
+            transform: "translateY(-50%)",
+            width: "1px",
+            height: 18,
+            backgroundColor: theme.palette.gray[30],
+            pointerEvents: "none",
+          },
+        })}
         label={
           <Typography
             variant="smallTextLabels"
@@ -51,7 +66,7 @@ const ViewTab = ({
             noWrap
             sx={{ maxWidth: 220 }}
           >
-            {name ?? "Custom views"}
+            {name ?? "Views"}
           </Typography>
         }
         iconPosition="end"

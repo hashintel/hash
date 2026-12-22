@@ -90,7 +90,6 @@ export const EntityEditorTabs = ({
     >
       {(customTab) => (
         <Tabs value={tab} variant="scrollable" sx={{ flex: 1, minWidth: 0 }}>
-          {customTab}
           {items.map(({ value, label }) => (
             <TabLink
               key={value}
@@ -108,6 +107,7 @@ export const EntityEditorTabs = ({
               active={tab === value}
             />
           ))}
+          {customTab}
         </Tabs>
       )}
     </ViewManager>
