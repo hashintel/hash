@@ -1,11 +1,12 @@
-import { useTheme } from "@mui/material";
-import { useCallback, useMemo } from "react";
+import { Box, useTheme } from "@mui/material";
+import { useCallback, useMemo, useState } from "react";
 
 import { extractBaseUrl } from "@blockprotocol/type-system";
 import { typedEntries, typedValues } from "@local/advanced-types/typed-entries";
 
 import { useEntityTypesContextRequired } from "../../shared/entity-types-context/hooks/use-entity-types-context-required";
 import { GraphVisualizer } from "./graph-visualizer";
+import { ListLoadingSpinner } from "./list-loading";
 
 import type {
   GraphVisualizerProps,
@@ -97,10 +98,12 @@ const defaultConfig = {
 } as const satisfies GraphVizConfig<StaticNodeSizing>;
 
 export const TypeGraphVisualizer = ({
+  loading,
   onTypeClick,
   searchPanel,
   types,
 }: {
+  loading: boolean;
   onTypeClick: (typeId: VersionedUrl) => void;
   /** Externally controlled search panel — hides the in-graph toggle button. */
   searchPanel?: { open: boolean; onClose: () => void };
@@ -111,6 +114,8 @@ export const TypeGraphVisualizer = ({
   )[];
 }) => {
   const { palette } = useTheme();
+  const [rendered, setRendered] = useState(false);
+  const onRender = useCallback(() => setRendered(true), []);
 
   const { entityTypes, isSpecialEntityTypeLookup } =
     useEntityTypesContextRequired();
@@ -339,12 +344,20 @@ export const TypeGraphVisualizer = ({
   );
 
   return (
-    <GraphVisualizer
-      defaultConfig={defaultConfig}
-      onNodeSecondClick={onNodeClick}
-      edges={edges}
-      nodes={nodes}
-      searchPanel={searchPanel}
-    />
+    <Box sx={{ height: "100%", position: "relative" }}>
+      <GraphVisualizer
+        onRender={rendered ? undefined : onRender}
+        defaultConfig={defaultConfig}
+        onNodeSecondClick={onNodeClick}
+        edges={edges}
+        nodes={nodes}
+        searchPanel={searchPanel}
+      />
+      {(loading || !rendered) && (
+        <Box sx={{ position: "absolute", inset: 0, bgcolor: "common.white" }}>
+          <ListLoadingSpinner label="Loading types" />
+        </Box>
+      )}
+    </Box>
   );
 };

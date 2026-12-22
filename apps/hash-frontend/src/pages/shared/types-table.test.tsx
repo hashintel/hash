@@ -213,6 +213,36 @@ describe("hierarchical type table", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shows a skeleton only while the standalone table is waiting for rows", () => {
+    const list = (rows?: DataTypeWithMetadata[], loading = false) => (
+      <ThemeProvider theme={theme}>
+        <TypesTable
+          kind="data-type"
+          onlyOneWeb
+          types={rows}
+          loading={loading}
+          listHeader={{
+            crumbs: [{ title: "Types", id: "types" }],
+            actions: null,
+          }}
+        />
+      </ThemeProvider>
+    );
+    const { rerender } = render(list());
+    const skeleton = () =>
+      screen.queryByRole("status", { name: "Loading types" });
+    expect(skeleton()).toBeTruthy();
+    expect(state.grid).toBeUndefined();
+
+    rerender(list([]));
+    expect(skeleton()).toBeNull();
+    expect(state.grid?.dataLoading).toBe(false);
+
+    rerender(list(types, true));
+    expect(skeleton()).toBeNull();
+    expect(visibleRows().length).toBeGreaterThan(0);
+  });
+
   it("shows the result count once beside the breadcrumbs for standalone lists", () => {
     render(
       <ThemeProvider theme={theme}>

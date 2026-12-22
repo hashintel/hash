@@ -54,6 +54,7 @@ import {
   WebFilterPill,
   type WebFilterState,
 } from "./filter-bar";
+import { ListTableSkeleton } from "./list-loading";
 import {
   encodeTypeFilters,
   readTypeFilters,
@@ -936,6 +937,11 @@ export const TypesTable: FunctionComponent<
         }px + ${theme.spacing(2)} + ${theme.spacing(5)})`
   })`;
 
+  const dataLoading =
+    !types ||
+    loading ||
+    (!onlyOneWeb && allTypes === undefined && filteredTypes.length === 0);
+
   const emptyStateRowCount = emptyState
     ? emptyState.hasNoOwnTypes
       ? 5
@@ -1245,7 +1251,13 @@ export const TypesTable: FunctionComponent<
           branches to expand.
         </Typography>
       ) : null}
-      {view === "Table" ? (
+      {fullWidth && view === "Table" && dataLoading && !visibleRows?.length ? (
+        <ListTableSkeleton
+          label="Loading types"
+          height={maxTableHeight}
+          columns={typesTableColumns}
+        />
+      ) : view === "Table" ? (
         <Box
           sx={[
             !fullWidth && tableContentSx,
@@ -1281,13 +1293,7 @@ export const TypesTable: FunctionComponent<
               createRenderChipCell({ firstColumnLeftPadding }),
               renderDataTypeTreeCell,
             ]}
-            dataLoading={
-              !types ||
-              loading ||
-              (!onlyOneWeb &&
-                allTypes === undefined &&
-                filteredTypes.length === 0)
-            }
+            dataLoading={dataLoading}
             enableCheckboxSelection
             rowMarkerWidth={rowMarkerWidth}
             drawFocusRing={hierarchical}
@@ -1352,6 +1358,7 @@ export const TypesTable: FunctionComponent<
           sx={fullWidth ? undefined : tableContentSx}
         >
           <TypeGraphVisualizer
+            loading={dataLoading && !filteredTypes.length}
             onTypeClick={onTypeClick}
             searchPanel={graphSearchPanel}
             types={filteredTypes}

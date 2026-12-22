@@ -3,7 +3,6 @@ import { useRouter } from "next/router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { atLeastOne } from "@blockprotocol/type-system";
-import { LoadingSpinner } from "@hashintel/design-system";
 import { SortMenu } from "@hashintel/ds-components";
 import { typedEntries } from "@local/advanced-types/typed-entries";
 import { getClosedMultiEntityTypeFromMap } from "@local/hash-graph-sdk/entity";
@@ -39,6 +38,7 @@ import {
   VisualizerHeader,
   visualizerHeaderHeight,
 } from "./filter-bar";
+import { ListLoadingSpinner, ListTableSkeleton } from "./list-loading";
 import {
   encodeEntityFilters,
   readEntityFilters,
@@ -887,15 +887,19 @@ export const EntitiesVisualizer: FunctionComponent<{
   // retry would be a dead button.
   const errorIsRetryable = !(usesTableEndpoint && tableQuery.unresolvablePins);
 
-  const showLoading = usesTableEndpoint
-    ? !tableQuery.tableData
-    : !subgraph || !closedMultiEntityTypesRootMap;
-
   // The table incorporates the response in an effect, one render after Apollo
   // finishes loading. Keep the dots in place until the new rows and count agree.
   const resultsLoading = usesTableEndpoint
     ? tableQuery.loading || (tableQuery.dataIsStale && !tableQuery.error)
     : dataLoading;
+
+  const showLoading = usesTableEndpoint
+    ? !tableQuery.tableData ||
+      (fullWidth &&
+        resultsLoading &&
+        !activeError &&
+        tableQuery.tableData.rows.length === 0)
+    : !subgraph || !closedMultiEntityTypesRootMap;
 
   const totalResultCount = usesTableEndpoint
     ? tableQuery.totalResultCount
@@ -1080,22 +1084,12 @@ export const EntitiesVisualizer: FunctionComponent<{
             </Button>
           ) : null}
         </Stack>
+      ) : showLoading && fullWidth && usesTableEndpoint ? (
+        <ListTableSkeleton label="Loading entities" height={tableHeight} />
       ) : showLoading ? (
-        <Stack
-          sx={[
-            {
-              alignItems: "center",
-              justifyContent: "center",
-              height: tableHeight,
-              width: "100%",
-            },
-            !fullWidth && tableContentSx,
-          ]}
-        >
-          <Box>
-            <LoadingSpinner size={42} color={theme.palette.blue[60]} />
-          </Box>
-        </Stack>
+        <Box height={tableHeight} sx={fullWidth ? undefined : tableContentSx}>
+          <ListLoadingSpinner label="Loading entities" />
+        </Box>
       ) : view === "Grid" ? (
         <GridView
           entities={entities}
