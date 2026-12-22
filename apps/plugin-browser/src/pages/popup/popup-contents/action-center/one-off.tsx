@@ -1,7 +1,6 @@
 import { Box } from "@mui/material";
 
 import { InferEntitiesAction } from "./one-off/infer-entities-action";
-import { QuickNoteAction } from "./one-off/quick-note-action";
 import {
   generateTabPanelA11yProps,
   type TabPanelProps,
@@ -20,10 +19,7 @@ export const OneOff = ({
 } & TabPanelProps) => {
   return (
     <Box {...generateTabPanelA11yProps("One-off")} {...panelProps}>
-      {user.enabledFeatureFlags.includes("notes") ? <QuickNoteAction /> : null}
-      {user.enabledFeatureFlags.includes("ai") ? (
-        <InferEntitiesAction activeTab={activeTab} user={user} />
-      ) : null}
+      <InferEntitiesAction activeTab={activeTab} user={user} />
     </Box>
   );
 };

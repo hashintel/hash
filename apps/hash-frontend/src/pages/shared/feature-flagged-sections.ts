@@ -3,7 +3,6 @@ import type { FeatureFlag } from "@local/hash-isomorphic-utils/feature-flags";
 export type FeatureFlaggedSection =
   | "processes"
   | "environments"
-  | "notes"
   | "dashboards"
   | "favorites"
   | "supplyChain"
@@ -44,10 +43,6 @@ export const featureFlaggedSections: Record<
   environments: {
     requiredFlags: ["workers"],
     pathnames: ["/environments", "/environments/[uuid]"],
-  },
-  notes: {
-    requiredFlags: ["notes"],
-    pathnames: ["/notes"],
   },
   dashboards: {
     requiredFlags: ["dashboards"],
