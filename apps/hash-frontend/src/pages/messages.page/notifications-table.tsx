@@ -1,5 +1,4 @@
 import {
-  Skeleton,
   styled,
   Table as MuiTable,
   TableBody,
@@ -20,10 +19,12 @@ import {
 import { useCallback, useMemo } from "react";
 
 import { extractDraftIdFromEntityId } from "@blockprotocol/type-system";
+import { Banner } from "@hashintel/ds-components";
 import { simplifyProperties } from "@local/hash-isomorphic-utils/simplify-properties";
 
 import { useNotificationCount } from "../../shared/notification-count-context";
 import { Button, Link } from "../../shared/ui";
+import { InboxEmptyState } from "../shared/inbox-empty-state";
 import { useNotificationsWithLinks } from "./notifications-with-links-context";
 import { useNotificationTarget } from "./use-notification-target";
 
@@ -344,54 +345,59 @@ const NotificationRow: FunctionComponent<{ notification: Notification }> = ({
 };
 
 export const NotificationsTable = () => {
-  const { notifications } = useNotificationsWithLinks();
+  const { notifications, error, refetch } = useNotificationsWithLinks();
 
-  if (notifications?.length === 0) {
-    return <Typography>You don't have any messages.</Typography>;
+  if (!notifications?.length) {
+    if (error) {
+      return (
+        <Banner tone="error" role="alert">
+          <Banner.Title as="h3">Couldn’t load messages</Banner.Title>
+          <Banner.Actions>
+            <Banner.ActionButton onClick={() => refetch()}>
+              Try again
+            </Banner.ActionButton>
+          </Banner.Actions>
+        </Banner>
+      );
+    }
+    return notifications ? <InboxEmptyState page="messages" /> : null;
   }
 
   return (
-    <Table>
-      <TableHead>
-        <TableRow>
-          <TableCell variant="head" sx={{ width: "auto" }}>
-            When
-          </TableCell>
-          <TableCell variant="head" sx={{ width: "100%" }}>
-            Title
-          </TableCell>
-          <TableCell variant="head" sx={{ width: "auto" }}>
-            Actions
-          </TableCell>
-        </TableRow>
-      </TableHead>
-      <TableBody
-        sx={{
-          [`> .${tableRowClasses.root}:last-of-type > .${tableCellClasses.root}`]:
-            {
-              borderBottomWidth: 0,
-            },
-        }}
-      >
-        {notifications ? (
-          notifications.map((notification) => (
+    <>
+      <Typography variant="h5" sx={{ mt: 3, mb: 4 }}>
+        Messages
+      </Typography>
+      <Table>
+        <TableHead>
+          <TableRow>
+            <TableCell variant="head" sx={{ width: "auto" }}>
+              When
+            </TableCell>
+            <TableCell variant="head" sx={{ width: "100%" }}>
+              Title
+            </TableCell>
+            <TableCell variant="head" sx={{ width: "auto" }}>
+              Actions
+            </TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody
+          sx={{
+            [`> .${tableRowClasses.root}:last-of-type > .${tableCellClasses.root}`]:
+              {
+                borderBottomWidth: 0,
+              },
+          }}
+        >
+          {notifications.map((notification) => (
             <NotificationRow
               key={notification.entity.metadata.recordId.entityId}
               notification={notification}
             />
-          ))
-        ) : (
-          <TableRow>
-            <TableCell>
-              <Skeleton sx={{ maxWidth: 150 }} />
-            </TableCell>
-            <TableCell sx={{ display: "flex", columnGap: 1 }}>
-              <Skeleton sx={{ width: 50 }} />
-              <Skeleton sx={{ width: 50 }} />
-            </TableCell>
-          </TableRow>
-        )}
-      </TableBody>
-    </Table>
+          ))}
+        </TableBody>
+      </Table>
+    </>
   );
 };
