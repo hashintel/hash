@@ -146,6 +146,7 @@ const generateGraphSort = (
 };
 
 export const EntitiesVisualizer: FunctionComponent<{
+  fullWidth?: boolean;
   /**
    * Limit the entities displayed to only those matching any version of this type
    */
@@ -172,6 +173,7 @@ export const EntitiesVisualizer: FunctionComponent<{
   entityTypeBaseUrl,
   entityTypeId,
   entityTypeIds: providedEntityTypeIds,
+  fullWidth = false,
   isViewingPages = false,
   hideColumns,
 }) => {
@@ -782,13 +784,15 @@ export const EntitiesVisualizer: FunctionComponent<{
 
   const availableHeight = `calc(100vh - ${
     contentTop != null
-      ? `${contentTop}px - ${theme.spacing(5)}`
+      ? `${contentTop}px - ${theme.spacing(fullWidth ? 0 : 5)}`
       : `(${
           HEADER_HEIGHT + TOP_CONTEXT_BAR_HEIGHT + 230 + visualizerHeaderHeight
         }px + ${theme.spacing(5)} + ${theme.spacing(5)})`
   })`;
 
-  const tableHeight = `min(${availableHeight}, 1000px)`;
+  const tableHeight = fullWidth
+    ? availableHeight
+    : `min(${availableHeight}, 1000px)`;
 
   const [selectedTableRows, setSelectedTableRows] = useState<
     EntitiesTableRow[]
@@ -891,6 +895,7 @@ export const EntitiesVisualizer: FunctionComponent<{
   return (
     <Box>
       <VisualizerHeader
+        fullWidth={fullWidth}
         topLeft={
           <QueryCount
             count={totalResultCount}
@@ -1001,7 +1006,10 @@ export const EntitiesVisualizer: FunctionComponent<{
       />
       <Box ref={contentTopRef} />
       {view === "NetworkGraph" ? (
-        <Box height={availableHeight} sx={tableContentSx}>
+        <Box
+          height={availableHeight}
+          sx={fullWidth ? undefined : tableContentSx}
+        >
           <NetworkGraphView
             availableEntityTypes={graphEntityTypes}
             typeColorOverrides={typeColorOverrides}
@@ -1021,7 +1029,7 @@ export const EntitiesVisualizer: FunctionComponent<{
               height: tableHeight,
               width: "100%",
             },
-            tableContentSx,
+            !fullWidth && tableContentSx,
           ]}
         >
           <Typography>Something went wrong loading entities.</Typography>
@@ -1063,7 +1071,7 @@ export const EntitiesVisualizer: FunctionComponent<{
               height: tableHeight,
               width: "100%",
             },
-            tableContentSx,
+            !fullWidth && tableContentSx,
           ]}
         >
           <Box>
@@ -1105,6 +1113,7 @@ export const EntitiesVisualizer: FunctionComponent<{
             </Stack>
           ) : null}
           <EntitiesTable
+            fullWidth={fullWidth}
             activeConversions={activeConversions}
             csvFileTitle="Entities"
             currentlyDisplayedColumnsRef={currentlyDisplayedColumnsRef}

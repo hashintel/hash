@@ -9,6 +9,7 @@ import type { FunctionComponent, ReactNode } from "react";
 export const visualizerHeaderHeight = 94;
 
 type VisualizerHeaderProps = {
+  fullWidth?: boolean;
   topLeft?: ReactNode;
   topRight?: ReactNode;
   bottomLeft: ReactNode;
@@ -16,6 +17,7 @@ type VisualizerHeaderProps = {
 };
 
 export const VisualizerHeader: FunctionComponent<VisualizerHeaderProps> = ({
+  fullWidth = false,
   topLeft,
   topRight,
   bottomLeft,
@@ -30,9 +32,17 @@ export const VisualizerHeader: FunctionComponent<VisualizerHeaderProps> = ({
             alignItems: "center",
             justifyContent: "space-between",
             columnGap: 1.5,
+            ...(fullWidth && {
+              px: 4,
+              pt: 1,
+              borderTop: 1,
+              borderColor: "gray.20",
+            }),
           }}
         >
-          <Box sx={{ alignSelf: "flex-end" }}>{topLeft}</Box>
+          <Box sx={{ alignSelf: fullWidth ? "center" : "flex-end" }}>
+            {topLeft}
+          </Box>
           <Box sx={{ display: "flex", alignItems: "center", columnGap: 1.5 }}>
             {topRight}
           </Box>
@@ -41,14 +51,15 @@ export const VisualizerHeader: FunctionComponent<VisualizerHeaderProps> = ({
       <Box
         sx={{
           display: "flow-root",
-          background: ({ palette }) => palette.gray[20],
-          borderWidth: 1,
+          background: ({ palette }) =>
+            fullWidth ? palette.common.white : palette.gray[20],
+          borderWidth: fullWidth ? "1px 0" : 1,
           borderStyle: "solid",
-          borderColor: ({ palette }) => palette.gray[30],
-          px: 1.5,
+          borderColor: ({ palette }) => palette.gray[fullWidth ? 20 : 30],
+          px: fullWidth ? 4 : 1.5,
           py: 1,
-          borderTopLeftRadius: "6px",
-          borderTopRightRadius: "6px",
+          borderTopLeftRadius: fullWidth ? 0 : "6px",
+          borderTopRightRadius: fullWidth ? 0 : "6px",
           minHeight: 52,
         }}
       >

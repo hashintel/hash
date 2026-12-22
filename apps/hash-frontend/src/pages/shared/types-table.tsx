@@ -217,6 +217,7 @@ const sortTypesTableRows = (
 
 export const TypesTable: FunctionComponent<
   {
+    fullWidth?: boolean;
     loading?: boolean;
     types?: TypesTableType[];
     kind: TypesTableKind;
@@ -238,6 +239,7 @@ export const TypesTable: FunctionComponent<
   allTypes,
   kind,
   onlyOneWeb,
+  fullWidth = false,
   loading = false,
   initialKindFilter,
 }) => {
@@ -910,7 +912,7 @@ export const TypesTable: FunctionComponent<
   // padding; until measured, an estimate from the page chrome above the table.
   const maxTableHeight = `calc(100vh - ${
     contentTop != null
-      ? `${contentTop}px - ${theme.spacing(5)}`
+      ? `${contentTop}px - ${theme.spacing(fullWidth ? 0 : 5)}`
       : `(${
           HEADER_HEIGHT + TOP_CONTEXT_BAR_HEIGHT + 170 + visualizerHeaderHeight
         }px + ${theme.spacing(2)} + ${theme.spacing(5)})`
@@ -1055,6 +1057,7 @@ export const TypesTable: FunctionComponent<
   return (
     <Box>
       <VisualizerHeader
+        fullWidth={fullWidth}
         topLeft={
           <QueryCount
             count={matchingIds?.size ?? filteredRows?.length}
@@ -1204,7 +1207,7 @@ export const TypesTable: FunctionComponent<
       {view === "Table" ? (
         <Box
           sx={[
-            tableContentSx,
+            !fullWidth && tableContentSx,
             {
               "@keyframes types-table-search-in": {
                 from: { transform: "translateX(-400px)" },
@@ -1226,6 +1229,7 @@ export const TypesTable: FunctionComponent<
           ]}
         >
           <Grid
+            flat={fullWidth}
             gridRef={gridRef}
             columns={typesTableColumns}
             createGetCellContent={createGetCellContent}
@@ -1301,7 +1305,10 @@ export const TypesTable: FunctionComponent<
           {tooltipElement}
         </Box>
       ) : (
-        <Box height={maxTableHeight} sx={tableContentSx}>
+        <Box
+          height={maxTableHeight}
+          sx={fullWidth ? undefined : tableContentSx}
+        >
           <TypeGraphVisualizer
             onTypeClick={onTypeClick}
             searchPanel={graphSearchPanel}

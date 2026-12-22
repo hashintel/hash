@@ -107,6 +107,7 @@ export const EntitiesTable: FunctionComponent<{
   isFiltered: boolean;
   loading: boolean;
   isViewingOnlyPages: boolean;
+  fullWidth?: boolean;
   maxHeight: string | number;
   hasMoreRowsAvailable: boolean;
   loadMoreRows?: () => void;
@@ -135,6 +136,7 @@ export const EntitiesTable: FunctionComponent<{
   isFiltered,
   loading: entityDataLoading,
   isViewingOnlyPages,
+  fullWidth = false,
   maxHeight,
   hasMoreRowsAvailable,
   loadMoreRows,
@@ -765,6 +767,9 @@ export const EntitiesTable: FunctionComponent<{
   generateCsvFileRef.current = generateCsvFile;
 
   const loadMoreRowHeight = 60;
+  const gridHeight = hasMoreRowsAvailable
+    ? `calc(${maxHeight} - ${loadMoreRowHeight}px)`
+    : maxHeight;
 
   return (
     <Stack
@@ -788,6 +793,7 @@ export const EntitiesTable: FunctionComponent<{
       }}
     >
       <Grid
+        flat={fullWidth}
         activeConversions={activeConversions}
         columns={columns}
         conversionTargetsByColumnKey={conversionTargetsByColumnKey}
@@ -805,9 +811,7 @@ export const EntitiesTable: FunctionComponent<{
            * The bar must not be overlaid on top of the grid, because it would cover
            * the grid's horizontal scrollbar.
            */
-          hasMoreRowsAvailable
-            ? `min(calc(${maxHeight} - ${loadMoreRowHeight}px), 600px)`
-            : `min(${maxHeight}, 600px)`
+          fullWidth ? gridHeight : `min(${gridHeight}, 600px)`
         }
         noResultsMessage={
           isFiltered

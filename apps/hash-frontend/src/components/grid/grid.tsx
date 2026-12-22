@@ -93,6 +93,7 @@ export type GridProps<
   enableCheckboxSelection?: boolean;
   externallyManagedFiltering?: boolean;
   firstColumnLeftPadding?: number;
+  flat?: boolean;
   gridRef?: Ref<DataEditorRef>;
   /**
    * Provide to set an initial sort if sorting state is NOT managed by the parent component.
@@ -171,6 +172,7 @@ export const Grid = <
   enableCheckboxSelection = false,
   externallyManagedFiltering,
   firstColumnLeftPadding,
+  flat = false,
   gridRef,
   highlightRegions,
   initialSort,
@@ -729,10 +731,12 @@ export const Grid = <
       ref={wrapperRef}
       sx={{
         position: "relative",
-        borderBottomLeftRadius: "6px",
-        borderBottomRightRadius: "6px",
         overflow: "hidden",
-        boxShadow: "0px 1px 5px 0px rgba(27, 33, 40, 0.07)",
+        ...(!flat && {
+          borderBottomLeftRadius: "6px",
+          borderBottomRightRadius: "6px",
+          boxShadow: "0px 1px 5px 0px rgba(27, 33, 40, 0.07)",
+        }),
       }}
     >
       <ColumnFilterMenu
