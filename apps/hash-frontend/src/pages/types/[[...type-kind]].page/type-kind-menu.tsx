@@ -4,6 +4,7 @@ import { Menu } from "@hashintel/ds-components";
 
 import { Button } from "../../../shared/ui/button";
 import { DsComponentsScope } from "../../shared/ds-components-scope";
+import { listHref, readListQuery } from "../../shared/list-query";
 import { typeKindTitles } from "./type-kind-titles";
 
 import type { TypesTableKind } from "../../shared/types-table/shared/type-filters";
@@ -41,7 +42,8 @@ export const TypeKindMenu = ({
           selectedStyle: "tick",
           onClick: () => {
             if (kind !== currentKind) {
-              void router.push(kind === "all" ? "/types" : `/types/${kind}`);
+              const path = kind === "all" ? "/types" : `/types/${kind}`;
+              void router.push(listHref(path, readListQuery(router.asPath)));
             }
           },
         }))}

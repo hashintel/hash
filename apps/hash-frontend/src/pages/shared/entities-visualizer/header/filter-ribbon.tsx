@@ -294,7 +294,12 @@ export const FilterRibbon: FunctionComponent<FilterRibbonProps> = ({
       <PropertyFilterChip
         key={propertyFilter.id}
         className={filterChipPillChrome}
-        filter={propertyFilter}
+        filter={{
+          ...propertyFilter,
+          ...switchablePropertyOptions.find(
+            (option) => option.baseUrl === propertyFilter.baseUrl,
+          ),
+        }}
         propertyOptions={switchablePropertyOptions}
         onSwitchProperty={(property) =>
           handleSwitchPropertyFilter(propertyFilter.id, property)

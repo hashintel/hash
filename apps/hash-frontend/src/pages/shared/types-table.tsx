@@ -54,6 +54,12 @@ import {
   WebFilterPill,
   type WebFilterState,
 } from "./filter-bar";
+import {
+  encodeTypeFilters,
+  readTypeFilters,
+  readWebFilter,
+  readListQuery,
+} from "./list-query";
 import { QueryCount } from "./query-count";
 import { useSlideStack } from "./slide-stack";
 import { TableHeaderToggle } from "./table-header-toggle";
@@ -81,6 +87,7 @@ import {
 } from "./types-table/shared/type-filters";
 import { TypesEmptyState } from "./types-table/types-empty-state";
 import { useListCellTransition } from "./use-list-cell-transition";
+import { useListQuery } from "./use-list-query";
 import { visualizerViewIcons } from "./visualizer-views";
 
 import type { CustomIcon } from "../../components/grid/utils/custom-grid-icons";
@@ -285,9 +292,20 @@ export const TypesTable: FunctionComponent<
   const [selectedRows, setSelectedRows] = useState<TypesTableRow[]>([]);
 
   const internalWebs = useInternalWebs();
+  const incoming = useMemo(
+    () => readListQuery(fullWidth ? router.asPath : "/"),
+    [fullWidth, router.asPath],
+  );
+  const internalWebIds = useMemo(
+    () => internalWebs.map(({ webId }) => webId),
+    [internalWebs],
+  );
+  const { entityTypes, isSpecialEntityTypeLookup } =
+    useEntityTypesContextRequired();
+  const { dataTypes } = useDataTypesContext();
 
   const [webFilter, setWebFilter] = useState<WebFilterState>(() =>
-    getDefaultWebFilter(internalWebs.map(({ webId }) => webId)),
+    readWebFilter(incoming, internalWebIds),
   );
 
   const [typeFilters, setTypeFilters] = useState<TypeFilter[]>(() =>
@@ -300,12 +318,11 @@ export const TypesTable: FunctionComponent<
             values: [initialKindFilter],
           },
         ]
-      : [],
+      : pruneTypeFiltersForKind(readTypeFilters(incoming), kind, {
+          entityTypes,
+          dataTypes,
+        }),
   );
-
-  const { entityTypes, isSpecialEntityTypeLookup } =
-    useEntityTypesContextRequired();
-  const { dataTypes } = useDataTypesContext();
 
   // Filters survive tab switches, but a filter the new tab's types can never
   // match would silently hide every row — drop unavailable fields, and prune
@@ -417,10 +434,22 @@ export const TypesTable: FunctionComponent<
     [users, orgs],
   );
 
-  const internalWebIds = useMemo(
-    () => internalWebs.map(({ webId }) => webId),
-    [internalWebs],
-  );
+  useListQuery({
+    router,
+    incoming,
+    desired: fullWidth
+      ? encodeTypeFilters(webFilter, internalWebIds, typeFilters)
+      : undefined,
+    onNavigate: (query) => {
+      setWebFilter(readWebFilter(query, internalWebIds));
+      setTypeFilters(
+        pruneTypeFiltersForKind(readTypeFilters(query), kind, {
+          entityTypes,
+          dataTypes,
+        }),
+      );
+    },
+  });
 
   const filteredTypes = useMemo(() => {
     const filtered: (TypesTableType & {
