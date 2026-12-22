@@ -2,6 +2,8 @@ import { Tooltip } from "@mui/material";
 import { unparse } from "papaparse";
 import { useCallback } from "react";
 
+import { CreateButton as ListActionButton } from "../../pages/shared/create-button";
+import { FileExportRegularIcon } from "../icons/file-export-regular-icon";
 import { TableHeaderButton } from "./table-header-button";
 
 import type { CsvFile } from "./generate-csv-file";
@@ -12,8 +14,9 @@ export type GenerateCsvFileFunction = () => CsvFile | null;
 
 export const ExportToCsvButton: FunctionComponent<{
   generateCsvFile: GenerateCsvFileFunction;
+  listAction?: boolean;
   sx?: SxProps<Theme>;
-}> = ({ generateCsvFile, sx }) => {
+}> = ({ generateCsvFile, listAction = false, sx }) => {
   const handleExportToCsv = useCallback(() => {
     const generatedCsvFile = generateCsvFile();
 
@@ -45,9 +48,19 @@ export const ExportToCsvButton: FunctionComponent<{
 
   return (
     <Tooltip title="Export the visible rows to CSV" placement="top">
-      <TableHeaderButton onClick={handleExportToCsv} sx={sx}>
-        Export
-      </TableHeaderButton>
+      {listAction ? (
+        <ListActionButton
+          variant="tertiary_quiet"
+          endIcon={<FileExportRegularIcon />}
+          onClick={handleExportToCsv}
+        >
+          Export
+        </ListActionButton>
+      ) : (
+        <TableHeaderButton onClick={handleExportToCsv} sx={sx}>
+          Export
+        </TableHeaderButton>
+      )}
     </Tooltip>
   );
 };

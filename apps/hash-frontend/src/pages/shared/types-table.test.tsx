@@ -117,9 +117,10 @@ vi.mock("../../shared/table-header/bulk-actions-dropdown", () => ({
 vi.mock("../../shared/table-header/export-to-csv-button", () => ({
   ExportToCsvButton: ({
     generateCsvFile,
+    listAction,
   }: ComponentProps<typeof ExportToCsvButton>) => {
     state.exportCsv = generateCsvFile;
-    return null;
+    return listAction ? <Box component="button">Export</Box> : null;
   },
 }));
 vi.mock("../../shared/layout/layout-with-header/page-header", () => ({
@@ -220,7 +221,7 @@ describe("hierarchical type table", () => {
           types={types}
           listHeader={{
             crumbs: [{ title: "Types", id: "types" }],
-            actions: null,
+            actions: "Create type",
           }}
         />
       </ThemeProvider>,
@@ -229,6 +230,14 @@ describe("hierarchical type table", () => {
     expect(screen.getByTestId("breadcrumbs").contains(count)).toBe(true);
     expect(count.textContent).toBe("5");
     expect(screen.queryByText("5 types")).toBeNull();
+    const actions = screen.getByRole("group", { name: "List actions" });
+    expect(actions.contains(screen.getByText("Create type"))).toBe(true);
+    expect(
+      actions.contains(screen.getByRole("button", { name: "Export" })),
+    ).toBe(true);
+    expect(actions.contains(screen.getByRole("group", { name: "view" }))).toBe(
+      true,
+    );
   });
 
   it.each(["Nested List", "Flat List"])(

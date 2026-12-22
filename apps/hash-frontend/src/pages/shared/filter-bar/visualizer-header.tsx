@@ -28,26 +28,21 @@ export const VisualizerHeader: FunctionComponent<VisualizerHeaderProps> = ({
 }) => {
   const fullWidth = !!listHeader;
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-      {listHeader && <ListHeader {...listHeader} count={topLeft} />}
-      {topLeft !== undefined || topRight !== undefined ? (
+    <Box
+      sx={{ display: "flex", flexDirection: "column", gap: fullWidth ? 0 : 1 }}
+    >
+      {listHeader ? (
+        <ListHeader {...listHeader} count={topLeft} tableActions={topRight} />
+      ) : topLeft !== undefined || topRight !== undefined ? (
         <Box
           sx={{
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
             columnGap: 1.5,
-            ...(fullWidth && {
-              px: 4,
-              pt: 1,
-              borderTop: 1,
-              borderColor: "gray.20",
-            }),
           }}
         >
-          <Box sx={{ alignSelf: fullWidth ? "center" : "flex-end" }}>
-            {!listHeader && topLeft}
-          </Box>
+          <Box sx={{ alignSelf: "flex-end" }}>{topLeft}</Box>
           <Box sx={{ display: "flex", alignItems: "center", columnGap: 1.5 }}>
             {topRight}
           </Box>

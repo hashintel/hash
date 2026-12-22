@@ -910,6 +910,7 @@ export const EntitiesVisualizer: FunctionComponent<{
           <>
             {view === "Table" ? (
               <ExportToCsvButton
+                listAction={fullWidth}
                 generateCsvFile={() => generateCsvFileRef.current?.() ?? null}
                 sx={{ px: 1.5, borderRadius: "4px" }}
               />

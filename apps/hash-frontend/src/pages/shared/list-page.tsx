@@ -2,7 +2,7 @@ import { Box, Stack, Typography } from "@mui/material";
 import { NextSeo } from "next-seo";
 
 import { HEADER_HEIGHT } from "../../shared/layout/layout-with-header/page-header";
-import { TopContextBar } from "./top-context-bar";
+import { TOP_CONTEXT_BAR_HEIGHT, TopContextBar } from "./top-context-bar";
 
 import type { Breadcrumb } from "./breadcrumbs";
 import type { ReactNode } from "react";
@@ -48,20 +48,44 @@ export const ListHeader = ({
   actions,
   tabs,
   count,
-}: ListHeaderProps & { count?: ReactNode }) => (
+  tableActions,
+}: ListHeaderProps & { count?: ReactNode; tableActions?: ReactNode }) => (
   <Box sx={{ bgcolor: "common.white" }}>
     <Stack
       direction="row"
       justifyContent="space-between"
       alignItems="center"
-      sx={{ pr: 4, flexWrap: "wrap", rowGap: 1 }}
+      sx={{ flexWrap: "wrap" }}
     >
       <TopContextBar
         defaultCrumbIcon={null}
         crumbs={crumbs}
         breadcrumbsEndAdornment={count}
+        sx={{
+          maxWidth: "100%",
+          height: "auto",
+          minHeight: TOP_CONTEXT_BAR_HEIGHT,
+          pr: 2,
+        }}
       />
-      {actions}
+      <Stack
+        role="group"
+        aria-label="List actions"
+        direction="row"
+        alignItems="center"
+        justifyContent="flex-end"
+        sx={{
+          ml: "auto",
+          px: { xs: 2, sm: 4 },
+          py: 0.5,
+          flexWrap: "wrap",
+          columnGap: { xs: 2, sm: 3 },
+          rowGap: 1,
+        }}
+      >
+        {actions}
+        {tableActions}
+      </Stack>
     </Stack>
     {tabs ? (
       <Box sx={{ px: 3.5, overflowX: "auto", pb: "1px" }}>{tabs}</Box>

@@ -54,6 +54,7 @@ vi.mock("../../shared/property-types-context", () => ({
 }));
 vi.mock("../shared/create-button", () => ({ CreateButton: () => null }));
 vi.mock("../shared/top-context-bar", () => ({
+  TOP_CONTEXT_BAR_HEIGHT: 50,
   TopContextBar: vi.fn(() => null),
 }));
 vi.mock("./[[...type-kind]].page/types-page-tabs", () => ({

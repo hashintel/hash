@@ -1072,6 +1072,7 @@ export const TypesTable: FunctionComponent<
           <>
             {view === "Table" ? (
               <ExportToCsvButton
+                listAction={fullWidth}
                 generateCsvFile={generateCsvFile}
                 sx={{ px: 1.5, borderRadius: "4px" }}
               />
