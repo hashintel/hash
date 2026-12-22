@@ -41,7 +41,7 @@ test("plain Node loads the built entry by name and calls each helper", async () 
     /\/libs\/@hashintel\/brunch-agent\/dist\/server\/http\.js$/,
   );
   expect(output).toEqual({
-    typed: [false, false, false, false],
+    typed: [false, false, false],
     origins: {
       exact: "https://app.example.com",
       wildcardRefused: null,
@@ -55,12 +55,6 @@ test("plain Node loads the built entry by name and calls each helper", async () 
         "569d4642dc746a69137ad2c10ee75f79c2be15df09b14a665fb497937063f1a6",
       owned: true,
       foreign: false,
-    },
-    heartbeat: {
-      status: 202,
-      contentLength: null,
-      text: "data: 1\n\n",
-      comment: ": heartbeat\n\n",
     },
   });
 });

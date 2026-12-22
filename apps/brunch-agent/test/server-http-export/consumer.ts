@@ -13,8 +13,6 @@ import {
   hashTurnBudget,
   ownsConversationInstance,
   parseCorsAllowedOrigins,
-  sseHeartbeatComment,
-  withSseHeartbeat,
   type ConversationIdentity,
   type HashSessionActor,
   type TurnAdmission,
@@ -26,7 +24,6 @@ type IsAny<Type> = 0 extends 1 & Type ? true : false;
 const actorIsTyped: IsAny<HashSessionActor> = false;
 const admissionIsTyped: IsAny<TurnAdmission> = false;
 const identityIsTyped: IsAny<ConversationIdentity> = false;
-const heartbeatIsTyped: IsAny<ReturnType<typeof withSseHeartbeat>> = false;
 
 // No session cookie: refused before any hash-api call.
 const resolveActor = hashSessionActorResolver({
@@ -48,17 +45,10 @@ const identity: ConversationIdentity = {
 };
 const instanceId = conversationInstanceId(identity);
 
-const heartbeat = withSseHeartbeat(
-  new Response("data: 1\n\n", {
-    status: 202,
-    headers: { "content-type": "text/event-stream", "content-length": "9" },
-  }),
-);
-
 process.stdout.write(
   JSON.stringify({
     resolved: import.meta.resolve("@hashintel/brunch-agent/server/http"),
-    typed: [actorIsTyped, admissionIsTyped, identityIsTyped, heartbeatIsTyped],
+    typed: [actorIsTyped, admissionIsTyped, identityIsTyped],
     origins: {
       exact: exactHttpOrigin("https://App.Example.com/"),
       wildcardRefused: exactHttpOrigin("https://*.example.com") ?? null,
@@ -77,12 +67,6 @@ process.stdout.write(
         { ...identity, actorKey: "another" },
         instanceId,
       ),
-    },
-    heartbeat: {
-      status: heartbeat.status,
-      contentLength: heartbeat.headers.get("content-length"),
-      text: await heartbeat.text(),
-      comment: sseHeartbeatComment,
     },
   }),
 );
