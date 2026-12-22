@@ -11,10 +11,11 @@ import {
   Toast,
   Toaster,
 } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
 
 import { DsComponentsScope } from "../ds-components-scope";
 import { viewId } from "./model";
-import { row } from "./styles";
+import { heading, hint, row } from "./styles";
 import { EditToolbar } from "./view-manager/edit-toolbar";
 import { viewTabPath } from "./view-route";
 
@@ -87,6 +88,7 @@ export const ViewManager = ({
 }) => {
   const router = useRouter();
   const portal = useRef<HTMLDivElement>(null);
+  const [templates, setTemplates] = useState<ViewGroup>();
   const [message, setMessage] = useState<string>();
   const { groups, editor, close } = customViews;
   const hasViews = groups.some((group) => group.views.length);
@@ -103,13 +105,20 @@ export const ViewManager = ({
       scroll: false,
     });
   };
+  const create = (group: ViewGroup) => {
+    if (group.views.length) {
+      setTemplates(group);
+    } else {
+      start(group);
+    }
+  };
   const newLabel = (group: ViewGroup) =>
     `New ${group.type.schema.title} ${group.kind === "entity" ? "entity" : "type"} view`;
   const newItem = (group: ViewGroup): MenuItem => ({
     id: `${viewId(group).entityId}-new`,
     icon: "plus",
     text: newLabel(group),
-    onClick: () => start(group),
+    onClick: () => create(group),
   });
   const menuItems: ItemOrGroup<MenuItem>[] = groups.map((group) => {
     const here = group.kind === kind;
@@ -138,7 +147,7 @@ export const ViewManager = ({
       ],
     };
   });
-  if (customViews.editing) {
+  if (customViews.editing || templates) {
     return (
       <DsComponentsScope>
         {editor ? (
@@ -170,6 +179,57 @@ export const ViewManager = ({
             >
               Go back
             </Button>
+          </div>
+        ) : templates ? (
+          <div
+            className={css({
+              display: "flex",
+              flexDirection: "column",
+              gap: "2",
+              pb: "3",
+            })}
+          >
+            <div className={row}>
+              <h3 className={heading}>{newLabel(templates)}</h3>
+              <Button
+                size="sm"
+                variant="ghost"
+                tone="neutral"
+                onClick={() => setTemplates(undefined)}
+              >
+                Cancel
+              </Button>
+            </div>
+            <div className={row}>
+              <Button
+                size="sm"
+                iconName="plus"
+                variant="subtle"
+                tone="brand"
+                onClick={() => {
+                  start(templates);
+                  setTemplates(undefined);
+                }}
+              >
+                Start blank
+              </Button>
+              <span className={hint}>or use a template</span>
+              {templates.views.map((view) => (
+                <Button
+                  key={view.id}
+                  size="sm"
+                  tone="neutral"
+                  variant="subtle"
+                  iconName="copy"
+                  onClick={() => {
+                    start(templates, view, true);
+                    setTemplates(undefined);
+                  }}
+                >
+                  {view.name}
+                </Button>
+              ))}
+            </div>
           </div>
         ) : null}
       </DsComponentsScope>
