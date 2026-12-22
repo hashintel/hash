@@ -158,7 +158,7 @@ export const PageSidebar: FunctionComponent = () => {
         ? [
             {
               title: "Processes",
-              path: "/processes",
+              path: "/flows",
               icon: <BoltLightIcon sx={{ fontSize: 16 }} />,
               tooltipTitle: "",
               activeIfPathMatches: /^\/@([^/]+)\/(flows|agents|workers)\//,

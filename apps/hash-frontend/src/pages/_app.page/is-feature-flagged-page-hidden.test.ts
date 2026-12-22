@@ -3,7 +3,6 @@ import { expect, test } from "vitest";
 import { isFeatureFlaggedPageHidden } from "./is-feature-flagged-page-hidden";
 
 test.each([
-  "/processes",
   "/environments",
   "/environments/[uuid]",
   "/flows",

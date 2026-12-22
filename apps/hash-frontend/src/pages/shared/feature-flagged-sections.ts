@@ -34,7 +34,6 @@ export const featureFlaggedSections: Record<
   processes: {
     requiredFlags: ["workers"],
     pathnames: [
-      "/processes",
       "/flows",
       "/flows/triggers",
       "/workers",

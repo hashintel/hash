@@ -106,7 +106,7 @@ test("keeps core links in order even when entity and type lists are preferred", 
   ]);
   expect(
     screen.getByRole("link", { name: "Processes" }).getAttribute("href"),
-  ).toBe("/processes");
+  ).toBe("/flows");
   expect(
     screen.getByRole("link", { name: "Environments" }).getAttribute("href"),
   ).toBe("/environments");
@@ -139,7 +139,7 @@ test.each([
   ["/types?tab=data", "Types"],
   ["/@alice/types/entity-type/example/v/1", "Types"],
   ["/environments/draft?example=example", "Environments"],
-  ["/processes", "Processes"],
+  ["/flows", "Processes"],
   ["/flows?filter=example", "Processes"],
 ])("highlights the owning section for %s", (path, label) => {
   state.path = path;
@@ -173,7 +173,7 @@ test("shows no shortcuts when the user prefers links only", () => {
 
 test.each([
   ["/notifications", 1],
-  ["/processes", 1],
+  ["/flows", 1],
   ["/entities", 1],
   ["/types", 1],
   ["/", 0],
@@ -215,7 +215,7 @@ test.each([
 });
 
 test("shows Goals only with both the workers and AI flags", () => {
-  state.path = "/processes";
+  state.path = "/flows";
   renderSidebar();
   expect(screen.queryByRole("link", { name: "Goals" })).toBeNull();
   cleanup();
