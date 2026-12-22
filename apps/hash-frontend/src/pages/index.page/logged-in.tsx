@@ -6,7 +6,7 @@ import { CalendarDayRegularIcon } from "../../shared/icons/calendar-day-regular-
 import { useAuthenticatedUser } from "../shared/auth-info-context";
 import { useEnabledSections } from "../shared/use-enabled-sections";
 import { Inbox } from "./inbox";
-import { Environments, Processes } from "./recent-work";
+import { Environments, Flows } from "./recent-work";
 import { WebSummary } from "./web-summary";
 
 export const LoggedIn = () => {
@@ -67,7 +67,7 @@ export const LoggedIn = () => {
       >
         <Stack minWidth={0} gap={3.5}>
           <Inbox />
-          {enabled.processes && <Processes />}
+          {enabled.processes && <Flows />}
         </Stack>
         <Stack minWidth={0} gap={3.5}>
           <WebSummary />

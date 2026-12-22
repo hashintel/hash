@@ -150,11 +150,12 @@ export const PageSidebar: FunctionComponent = () => {
       enabledSections.processes
         ? [
             {
-              title: "Processes",
-              path: "/processes",
+              title: "Flows",
+              path: "/flows",
               icon: <BoltLightIcon sx={{ fontSize: 16 }} />,
               tooltipTitle: "",
-              activeIfPathMatches: /^\/@([^/]+)\/(flows|agents|workers)\//,
+              activeIfPathMatches:
+                /^\/processes(?:\?|$)|^\/@([^/]+)\/(flows|agents|workers)\//,
               children: [
                 ...(enabledSections.goals
                   ? [
@@ -165,7 +166,7 @@ export const PageSidebar: FunctionComponent = () => {
                     ]
                   : []),
                 {
-                  title: "Flows",
+                  title: "All flows",
                   path: "/flows",
                   activeIfPathMatches: /^\/@([^/]+)\/flows\//,
                 },

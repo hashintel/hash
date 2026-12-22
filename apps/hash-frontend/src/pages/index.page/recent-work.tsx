@@ -24,7 +24,7 @@ import {
 
 const previewSize = 4;
 
-export const Processes = () => {
+export const Flows = () => {
   const getOwner = useGetOwnerForEntity();
   const { flowDefinitions, loading, error } = useFlowDefinitions(
     previewSize + 1,
@@ -36,7 +36,7 @@ export const Processes = () => {
     )
     .slice(0, previewSize);
   return (
-    <DashboardSection title="Processes" href="/flows">
+    <DashboardSection title="Flows" href="/flows">
       {flows.map(
         ({ flowDefinitionEntityId, name, userCanUpdate, lastEditedAt }) => {
           const { shortname } = getOwner({ entityId: flowDefinitionEntityId });
@@ -60,7 +60,7 @@ export const Processes = () => {
       )}
       {!flows.length && (
         <SectionStatus loading={loading}>
-          {error ? "Processes couldn’t load." : "No flows yet."}{" "}
+          {error ? "Flows couldn’t load." : "No flows yet."}{" "}
           <Link href="/flows">{error ? "Open Flows" : "Create a flow"}</Link>
         </SectionStatus>
       )}

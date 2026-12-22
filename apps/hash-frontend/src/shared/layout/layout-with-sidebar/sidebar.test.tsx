@@ -105,14 +105,14 @@ test("keeps core links in order even when entity and type lists are preferred", 
     "Home",
     /* 2 drafts, 4 requests waiting on the viewer, 3 messages and 1 invite. */
     "Inbox10",
-    "Processes",
+    "Flows",
     "Environments",
     "Entities",
     "Types",
   ]);
-  expect(
-    screen.getByRole("link", { name: "Processes" }).getAttribute("href"),
-  ).toBe("/processes");
+  expect(screen.getByRole("link", { name: "Flows" }).getAttribute("href")).toBe(
+    "/flows",
+  );
   expect(
     screen.getByRole("link", { name: "Environments" }).getAttribute("href"),
   ).toBe("/environments");
@@ -173,8 +173,9 @@ test.each([
   ["/types?tab=data", "Types"],
   ["/@alice/types/entity-type/example/v/1", "Types"],
   ["/environments/draft?example=example", "Environments"],
-  ["/processes", "Processes"],
-  ["/flows?filter=example", "Processes"],
+  ["/processes", "Flows"],
+  ["/flows?filter=example", "Flows"],
+  ["/flows", "All flows"],
 ])("highlights the owning section for %s", (path, label) => {
   state.path = path;
   renderSidebar();
@@ -259,9 +260,9 @@ test("shows Goals only with both the workers and AI flags", () => {
   expect(screen.getByRole("link", { name: "Goals" })).toBeTruthy();
 });
 
-test("keeps Processes and Environments behind the workers flag", () => {
+test("keeps Flows and Environments behind the workers flag", () => {
   state.flags.workers = false;
   renderSidebar();
-  expect(screen.queryByRole("link", { name: "Processes" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Flows" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Environments" })).toBeNull();
 });
