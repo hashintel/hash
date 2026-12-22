@@ -71,17 +71,17 @@ export const SidebarResizeHandle = () => {
           content: '""',
           position: "absolute",
           inset: "0 3px",
-          backgroundColor: palette.grey[resizing ? 600 : 500],
+          backgroundColor: palette.grey[resizing ? 700 : 600],
           boxShadow: `0 0 6px 1px ${alpha(palette.grey[600], 0.24)}`,
           opacity: resizing ? 1 : 0,
-          transform: resizing ? "scaleX(1)" : "scaleX(0.5)",
+          transform: resizing ? "scaleX(0.75)" : "scaleX(0.5)",
           "@media (prefers-reduced-motion: no-preference)": {
             transition: "opacity 150ms ease-out, transform 150ms ease-out",
           },
         },
         "&:hover::after, &:focus-visible::after": {
           opacity: 1,
-          transform: "scaleX(1)",
+          transform: "scaleX(0.75)",
         },
       })}
       onPointerDown={(event) => {
