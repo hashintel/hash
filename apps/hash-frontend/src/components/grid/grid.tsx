@@ -22,6 +22,7 @@ import {
   type ConversionTargetsByColumnKey,
 } from "./utils/conversion-menu";
 import { customGridIcons } from "./utils/custom-grid-icons";
+import { getFreezeLimit } from "./utils/freeze-limit";
 import { InteractableManager } from "./utils/interactable-manager";
 import { overrideCustomRenderers } from "./utils/override-custom-renderers";
 import { defaultSortRows } from "./utils/sorting";
@@ -94,6 +95,7 @@ export type GridProps<
   externallyManagedFiltering?: boolean;
   firstColumnLeftPadding?: number;
   flat?: boolean;
+  onFreezeLimitChange?: (limit: number) => void;
   gridRef?: Ref<DataEditorRef>;
   /**
    * Provide to set an initial sort if sorting state is NOT managed by the parent component.
@@ -173,6 +175,7 @@ export const Grid = <
   externallyManagedFiltering,
   firstColumnLeftPadding,
   flat = false,
+  onFreezeLimitChange,
   gridRef,
   highlightRegions,
   initialSort,
@@ -581,6 +584,21 @@ export const Grid = <
   );
 
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const markerWidth = enableCheckboxSelection ? (rest.rowMarkerWidth ?? 0) : 0;
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper || !onFreezeLimitChange) {
+      return;
+    }
+
+    const observer = new ResizeObserver(() => {
+      onFreezeLimitChange(
+        getFreezeLimit(resizedColumns, wrapper.clientWidth - markerWidth),
+      );
+    });
+    observer.observe(wrapper);
+    return () => observer.disconnect();
+  }, [markerWidth, onFreezeLimitChange, resizedColumns]);
   const scrollWrapperRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
