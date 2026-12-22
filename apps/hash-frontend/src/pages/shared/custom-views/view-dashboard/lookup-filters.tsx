@@ -6,6 +6,7 @@ import {
   getDefaultOperatorForKind,
   getOperatorsForKind,
 } from "../../entities-visualizer/shared/property-filters/get-operators-for-kind";
+import { maxFilters } from "../model";
 import { hint } from "../styles";
 import { AddItems } from "./add-items";
 
@@ -68,6 +69,7 @@ export const LookupFilters = ({
     <AddItems
       title="Filters"
       action="Add filter"
+      limit={filters.length >= maxFilters}
       options={options.map((property) => ({
         id: property.baseUrl,
         label: property.title,
@@ -92,7 +94,16 @@ export const LookupFilters = ({
         return (
           <PropertyFilterChip
             key={filter.id}
-            filter={filter}
+            filter={
+              filter.kind === "enum"
+                ? {
+                    ...filter,
+                    enumOptions: options.find(
+                      (item) => item.baseUrl === filter.baseUrl,
+                    )?.enumOptions,
+                  }
+                : filter
+            }
             propertyOptions={options}
             onSwitchProperty={(property) =>
               replace(makeFilter(property, filter.id))

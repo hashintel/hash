@@ -18,7 +18,7 @@ import {
   lookupFilter,
   summarizeValues,
 } from "../lookup";
-import { lookupParts, metricKey, updateLabels } from "../model";
+import { filterSchema, lookupParts, metricKey, updateLabels } from "../model";
 import { stack, row, heading, hint } from "../styles";
 import { AddItems } from "./add-items";
 import { displayValue } from "./display-value";
@@ -251,7 +251,9 @@ export const LookupResults = ({
   if (incomplete) {
     return (
       <p role="status" className={hint}>
-        Complete or remove each filter to preview and save this view.
+        {lookup.filters && !filterSchema.safeParse(lookup.filters).success
+          ? "This query is too large. Shorten the filter values or select fewer options."
+          : "Complete or remove each filter to preview and save this view."}
       </p>
     );
   }

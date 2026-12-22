@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { hasIncompleteFilters, lookupFilter, summarizeValues } from "./lookup";
-import { layoutSchema } from "./model";
+import { layoutSchema, maxFilters } from "./model";
 
 import type { Lookup } from "./model";
 import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
@@ -100,6 +100,39 @@ describe("dashboard queries", () => {
       fields: [],
       lookup: filtered,
     });
+  });
+  it("bounds query expansion and deduplicates repeated enum options", () => {
+    const exclusion = {
+      ...gateFilter,
+      kind: "enum",
+      operator: "isNoneOf",
+      values: ["A", "A", "B"],
+    } as const;
+    const lookup: Lookup = {
+      ...filtered,
+      filters: [{ ...exclusion, values: [...exclusion.values] }],
+    };
+    const parsed = layoutSchema.parse({ fields: [], lookup });
+    expect(parsed.lookup?.filters?.[0]?.values).toEqual(["A", "B"]);
+    for (const filters of [
+      Array.from({ length: maxFilters + 1 }, () => gateFilter),
+      [{ ...gateFilter, value: "1".repeat(1025) }],
+      [{ ...exclusion, values: Array.from({ length: 33 }, () => "A") }],
+      [
+        {
+          ...exclusion,
+          baseUrl: `${gates}${"a".repeat(1500)}/` as BaseUrl,
+          values: Array.from({ length: 32 }, (_, i) => String(i)),
+        },
+      ],
+    ]) {
+      const over = { ...filtered, filters };
+      expect(layoutSchema.safeParse({ fields: [], lookup: over }).success).toBe(
+        false,
+      );
+      expect(hasIncompleteFilters(over)).toBe(true);
+      expect(lookupFilter(over, source)).toEqual({ any: [] });
+    }
   });
   const byProperty: Lookup = {
     ...filtered,

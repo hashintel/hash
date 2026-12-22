@@ -4,19 +4,21 @@ import {
   buildPropertyFilterClause,
   isPropertyFilterActive,
 } from "../entities-visualizer/shared/property-filters/build-property-filter-clause";
+import { filterSchema, type Lookup } from "./model";
 
-import type { Lookup } from "./model";
 import type { EntityId } from "@blockprotocol/type-system";
 import type { Filter } from "@local/hash-graph-client";
 
 export const hasIncompleteFilters = (lookup: Lookup) =>
   (lookup.direction === "matching" && !lookup.comparison?.source) ||
-  !!lookup.filters?.some((filter) => !isPropertyFilterActive(filter));
+  (!!lookup.filters &&
+    (!filterSchema.safeParse(lookup.filters).success ||
+      lookup.filters.some((filter) => !isPropertyFilterActive(filter))));
 
 export const isMatchValue = (
   value: unknown,
 ): value is string | number | boolean =>
-  (typeof value === "string" && value.trim() !== "") ||
+  (typeof value === "string" && value.length <= 2048 && value.trim() !== "") ||
   (typeof value === "number" && Number.isFinite(value)) ||
   typeof value === "boolean";
 
@@ -69,8 +71,12 @@ export const lookupFilter = (
     }
   }
   if (lookup.filters?.length) {
+    const parsed = filterSchema.safeParse(lookup.filters);
+    if (!parsed.success) {
+      return { any: [] };
+    }
     const clauses: Filter[] = [];
-    for (const filter of lookup.filters) {
+    for (const filter of parsed.data) {
       const clause = buildPropertyFilterClause(filter);
       if (!clause) {
         return { any: [] };

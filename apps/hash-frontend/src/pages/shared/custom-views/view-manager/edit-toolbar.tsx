@@ -17,7 +17,7 @@ import {
 } from "../../../../graphql/queries/knowledge/entity.queries";
 import { writeViews } from "../collection";
 import { hasIncompleteFilters } from "../lookup";
-import { viewId } from "../model";
+import { layoutSchema, viewId } from "../model";
 import { row, hint } from "../styles";
 
 import type {
@@ -75,9 +75,16 @@ export const EditToolbar = ({
     if (saving || (!remove && !valid)) {
       return;
     }
+    const layout = layoutSchema.safeParse(current.layout);
+    if (!remove && !layout.success) {
+      setFailure(
+        "Check the properties and filters in this view before saving.",
+      );
+      return;
+    }
     const configuration = writeViews(
       target.views,
-      current,
+      layout.success ? { ...current, layout: layout.data } : current,
       remove ? "remove" : current.isDefault ? "default" : "save",
     );
     const { entityId, entityUuid } = viewId(target);

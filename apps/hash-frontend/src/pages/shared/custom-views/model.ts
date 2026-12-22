@@ -19,7 +19,8 @@ import type {
 } from "@blockprotocol/type-system";
 
 const baseUrl = z.custom<BaseUrl>(
-  (value) => typeof value === "string" && isBaseUrl(value),
+  (value) =>
+    typeof value === "string" && value.length <= 2048 && isBaseUrl(value),
 );
 
 const label = z.string().trim().min(1).max(64);
@@ -35,11 +36,19 @@ const metricSchema = z.union([
 ]);
 export type Metric = z.infer<typeof metricSchema>;
 
+export const maxFilters = 12;
+const filterText = z.string().max(1024);
+const boundedList = <T extends z.ZodType>(item: T, limit: number) =>
+  z.preprocess(
+    (raw) => (Array.isArray(raw) && raw.length <= limit ? raw : null),
+    z.array(item),
+  );
+
 const propertyFilter = z
   .object({
     id: z.string().uuid(),
     baseUrl,
-    title: z.string(),
+    title: z.string().max(256),
     kind: z.enum(["number", "string", "boolean", "enum", "textList", "opaque"]),
     operator: z.enum([
       "equals",
@@ -59,17 +68,41 @@ const propertyFilter = z
       "hasAnyValue",
       "included",
     ]),
-    value: z.string().optional(),
-    secondValue: z.string().optional(),
-    values: z.array(z.string()).optional(),
-    enumOptions: z.array(z.string()).optional(),
+    value: filterText.optional(),
+    secondValue: filterText.optional(),
+    values: boundedList(filterText, 32)
+      .transform((values) => [...new Set(values)])
+      .optional(),
   })
   .refine(({ kind, operator }) =>
     getOperatorsForKind(kind).some((option) => option.operator === operator),
   );
 
+// Budget for repeated JSON property paths before expanding ranges or enum exclusions.
+export const filterSchema = boundedList(propertyFilter, maxFilters).refine(
+  (filters) => {
+    const encoder = new TextEncoder();
+    let remaining = 32 * 1024;
+    for (const filter of filters) {
+      const parameters =
+        filter.operator === "isNoneOf"
+          ? (filter.values ?? [])
+          : [filter.value, filter.secondValue];
+      for (const parameter of parameters) {
+        remaining -=
+          128 +
+          encoder.encode(JSON.stringify([filter.baseUrl, parameter])).length;
+        if (remaining < 0) {
+          return false;
+        }
+      }
+    }
+    return true;
+  },
+);
+
 export const layoutSchema = z.object({
-  fields: z.array(baseUrl).max(6),
+  fields: boundedList(baseUrl, 6),
   fieldLabels: labels.optional(),
   lookup: z
     .object({
@@ -78,11 +111,11 @@ export const layoutSchema = z.object({
       comparison: z
         .object({ source: baseUrl.optional(), target: baseUrl })
         .optional(),
-      filters: z.array(propertyFilter).optional(),
+      filters: filterSchema.optional(),
       match: z.enum(["all", "any"]).optional(),
-      columns: z.array(baseUrl).max(7),
+      columns: boundedList(baseUrl, 7),
       columnLabels: labels.optional(),
-      metrics: z.array(metricSchema).max(6).optional(),
+      metrics: boundedList(metricSchema, 6).optional(),
       metric: baseUrl.optional(),
     })
     .optional(),
