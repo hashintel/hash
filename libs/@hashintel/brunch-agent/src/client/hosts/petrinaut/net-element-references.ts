@@ -243,6 +243,9 @@ export const netElementReferences = (net: SDCPN): TriggerAdapter => {
     ...(net.metrics ?? []).map((metric) =>
       elementOf("metric", metric, rootHolder),
     ),
+    ...(net.constraints ?? []).map((constraint) =>
+      elementOf("constraint", constraint, rootHolder),
+    ),
     ...(net.components ?? []).map((component) =>
       elementOf("component", component, rootHolder),
     ),

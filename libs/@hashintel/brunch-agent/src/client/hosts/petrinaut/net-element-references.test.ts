@@ -89,6 +89,16 @@ const stationNet = (): Net => {
   if (!rawMaterials) throw new Error("The example has no RawMaterials place.");
   return {
     ...net,
+    // One titled constraint, and one without a name, which is not offered.
+    constraints: [
+      {
+        id: id("capacity-limit"),
+        name: "capacity_limit",
+        title: "Capacity limit",
+        expression: "RawMaterials >= 0",
+      },
+      { id: id("unnamed-constraint"), name: "", expression: "true" },
+    ],
     components: [
       {
         ...emptyNet,
@@ -198,6 +208,7 @@ describe("netElementReferences", () => {
       ...rows("parameter", net.parameters),
       ...rows("scenario", net.scenarios ?? []),
       ...rows("metric", net.metrics ?? []),
+      ["constraint", id("capacity-limit"), "Capacity limit"],
       ["componentInstance", id("station-one"), "StationOne"],
       ["component", id("station"), "Station"],
       ["place", id("station-intake"), "RawMaterials"],
@@ -224,6 +235,7 @@ describe("netElementReferences", () => {
         "parameter",
         "scenario",
         "metric",
+        "constraint",
         "component",
       ]),
     );
@@ -250,6 +262,9 @@ describe("netElementReferences", () => {
     expect(items.some(({ type: kind }) => kind === "fusion")).toBe(false);
     expect(items.map(({ id: itemId }) => itemId)).not.toContain(
       id("station-unnamed"),
+    );
+    expect(items.map(({ id: itemId }) => itemId)).not.toContain(
+      id("unnamed-constraint"),
     );
     expect(items.every(({ label }) => label.length > 0)).toBe(true);
   });
