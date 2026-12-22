@@ -4,6 +4,8 @@ import { githubMapping } from "./fixtures.mapping";
 import {
   type GitHubRecordType,
   githubSchema,
+  hashEntityTypes,
+  hashPropertyTypes,
   hashTypes,
   type SourceFieldSchema,
 } from "./fixtures.types";
@@ -12,6 +14,8 @@ import {
   describeFieldType,
   describeModel,
   describeModelErrors,
+  describeResults,
+  describeSizingFields,
   isModelMapped,
 } from "./integration-model-util";
 
@@ -213,21 +217,34 @@ describe("describeModelErrors", () => {
       hashTypes,
     );
 
-  it("reports a required property that no field is mapped to", () => {
+  it("reports a required property that no field is mapped to, against the result alone", () => {
     expect(errorsOf("project")).toEqual([
-      "Project requires Status, but no field is mapped to it.",
+      {
+        message: "Project requires Status, but no field is mapped to it.",
+        resultId: hashEntityTypes.project.$id,
+      },
     ]);
   });
 
-  it("reports a field whose values the property cannot store", () => {
+  it("reports a field whose values the property cannot store, against the field", () => {
     expect(errorsOf("milestone")).toEqual([
-      "dueOn holds date and time values, but Due Date takes Date values.",
+      {
+        message:
+          "dueOn holds date and time values, but Due Date takes Date values.",
+        fieldName: "dueOn",
+        resultId: hashEntityTypes.milestone.$id,
+      },
     ]);
   });
 
   it("reports a field that the property can store only some values of", () => {
     expect(errorsOf("repository")).toEqual([
-      "stargazerCount can hold text values, but Star Count takes only Integer values.",
+      {
+        message:
+          "stargazerCount can hold text values, but Star Count takes only Integer values.",
+        fieldName: "stargazerCount",
+        resultId: hashEntityTypes.repository.$id,
+      },
     ]);
   });
 
@@ -254,6 +271,170 @@ describe("describeModelErrors", () => {
     expect(
       describeModelErrors(githubSchema.milestone, mappings, hashTypes),
     ).toEqual([]);
+  });
+});
+
+describe("describeResults", () => {
+  it("lists each HASH type once, in the order the models first use them", () => {
+    const { results } = describeResults(githubSchema, githubMapping, hashTypes);
+
+    expect(results.map((result) => `${result.title} (${result.kind})`)).toEqual(
+      [
+        "GitHub Account (entity)",
+        "Person (entity)",
+        "Repository (entity)",
+        "Label (entity)",
+        "Milestone (entity)",
+        "Issue (entity)",
+        "Pull Request (entity)",
+        "Project (entity)",
+        "Tracks (link)",
+      ],
+    );
+  });
+
+  it("counts the properties and links of each type that the mappings set", () => {
+    const { results } = describeResults(githubSchema, githubMapping, hashTypes);
+
+    expect(
+      Object.fromEntries(
+        results.map((result) => [
+          result.title,
+          `${result.mappedFieldCount}/${result.fieldCount}`,
+        ]),
+      ),
+    ).toEqual({
+      "GitHub Account": "10/10",
+      Person: "2/4",
+      Repository: "16/16",
+      Label: "3/3",
+      Milestone: "6/7",
+      Issue: "16/16",
+      "Pull Request": "19/19",
+      Project: "8/9",
+      Tracks: "2/2",
+    });
+  });
+
+  it("counts a link as set by the model whose records are those links", () => {
+    const { projectItem: _projectItem, ...otherModels } = githubSchema;
+    const { results } = describeResults(otherModels, githubMapping, hashTypes);
+    const project = results.find((result) => result.title === "Project");
+
+    // Without the project items, nothing makes the links from a project.
+    expect(project?.mappedFieldCount).toBe(7);
+    expect(project?.fieldCount).toBe(9);
+  });
+
+  it("gives each result the faults of the mappings that make it", () => {
+    const { results } = describeResults(githubSchema, githubMapping, hashTypes);
+
+    expect(
+      Object.fromEntries(
+        results
+          .filter((result) => result.errors.length > 0)
+          .map((result) => [result.title, result.errors]),
+      ),
+    ).toEqual({
+      Repository: [
+        "stargazerCount can hold text values, but Star Count takes only Integer values.",
+      ],
+      Milestone: [
+        "dueOn holds date and time values, but Due Date takes Date values.",
+      ],
+      Project: ["Project requires Status, but no field is mapped to it."],
+    });
+  });
+
+  it("names the model of a faulty field when several models make the result", () => {
+    // Puts the text of a bot's ID into a property that takes whole numbers.
+    const { results } = describeResults(
+      githubSchema,
+      {
+        ...githubMapping,
+        bot: githubMapping.bot.map((mapping) => ({
+          ...mapping,
+          rules: [
+            ...mapping.rules,
+            {
+              sources: ["id"],
+              targets: [{ propertyTypeId: hashPropertyTypes.starCount.$id }],
+            },
+          ],
+        })),
+      },
+      hashTypes,
+    );
+
+    expect(
+      results.find((result) => result.title === "GitHub Account")?.errors,
+    ).toEqual([
+      "Bot: id holds text values, but Star Count takes Integer values.",
+    ]);
+  });
+
+  it("joins each model to every result it feeds", () => {
+    const { results, connections } = describeResults(
+      githubSchema,
+      githubMapping,
+      hashTypes,
+    );
+    const titles = new Map(results.map((result) => [result.id, result.title]));
+
+    expect(
+      connections.map(
+        ({ modelName, resultId }) => `${modelName} > ${titles.get(resultId)}`,
+      ),
+    ).toEqual([
+      "user > GitHub Account",
+      "user > Person",
+      "bot > GitHub Account",
+      "organization > GitHub Account",
+      "repository > Repository",
+      "label > Label",
+      "milestone > Milestone",
+      "issue > Issue",
+      "pullRequest > Pull Request",
+      "project > Project",
+      "projectItem > Tracks",
+    ]);
+  });
+
+  it("leaves out a result that only a mapping with no rules would make", () => {
+    const { results, connections } = describeResults(
+      { label: githubSchema.label },
+      {
+        label: githubMapping.label.map((mapping) => ({
+          ...mapping,
+          rules: [],
+        })),
+      },
+      hashTypes,
+    );
+
+    expect(results).toEqual([]);
+    expect(connections).toEqual([]);
+  });
+});
+
+describe("describeSizingFields", () => {
+  it("gives the longest field name of any model, and each type a field has", () => {
+    const fields = describeSizingFields({
+      label: githubSchema.label,
+      milestone: githubSchema.milestone,
+    });
+
+    expect(fields).toEqual([
+      { name: "repositoryId", type: "" },
+      { name: "", type: "Text" },
+      { name: "", type: "ID" },
+      { name: "", type: "Number" },
+      { name: "", type: "Date and time" },
+    ]);
+  });
+
+  it("gives a single empty field for no models", () => {
+    expect(describeSizingFields({})).toEqual([{ name: "", type: "" }]);
   });
 });
 

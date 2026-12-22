@@ -2,6 +2,7 @@ import { Fragment, useId, useState } from "react";
 
 import { cx } from "@hashintel/ds-helpers/css";
 
+import { isInteractiveTarget } from "../../util/interactive-target";
 import { Chip, type ChipProps } from "../Chip/chip";
 import { Icon, type IconName } from "../Icon/icon";
 import { styles } from "./integration-table.recipe";
@@ -27,6 +28,8 @@ export type IntegrationTableRow = {
   field: { name: string; type: string };
   /** The parts of each result that the field is mapped to. An empty list marks the field as unmapped. */
   results: IntegrationTablePart[][];
+  /** Whether the field has a fault, which marks its row in red. */
+  invalid?: boolean;
 };
 
 export type IntegrationTableProps = {
@@ -36,8 +39,14 @@ export type IntegrationTableProps = {
   rows: IntegrationTableRow[];
   /** Whether the unmapped fields are shown at first. A bar at the bottom of the box shows and hides them. */
   defaultExpanded?: boolean;
-  /** Faults in the mapping, each listed on a line beneath the title. With any, the border, the header and the bar at the bottom are red. */
+  /** Faults in the mapping, each listed on a line beneath the title. With any, the border and the header are red. */
   errors?: string[];
+  /** Fields of other tables that the field column is also made wide enough for, so that the columns of several tables line up. */
+  sizingFields?: IntegrationTableRow["field"][];
+  /** Whether the border is a little darker, to pick the box out from those around it. */
+  highlighted?: boolean;
+  /** Called when the title bar is clicked anywhere but on its buttons. The title is then a button that does the same, for the keyboard. */
+  onTitleBarClick?: () => void;
   /** Called when the trash button in the title bar is clicked. Omit to leave the button out. */
   onDelete?: () => void;
   className?: string;
@@ -113,7 +122,7 @@ const Row = ({
         </th>
       </tr>
     )}
-    <tr data-part="row">
+    <tr data-part="row" data-invalid={row.invalid ? "" : undefined}>
       <th scope="row" className={cx(classes.cell, classes.field)}>
         <span className={classes.fieldName}>{row.field.name}</span>
         <span className={classes.fieldType}>{row.field.type}</span>
@@ -174,19 +183,22 @@ const Row = ({
  * A button before the title sorts the fields by name: ascending, descending,
  * then back to the order given. Mapped fields still come first.
  *
- * Faults in the mapping are listed beneath the title, and turn the border, the
- * header and the bar at the bottom red.
+ * Faults in the mapping are listed beneath the title, and turn the border and
+ * the header red.
  */
 export const IntegrationTable = ({
   title,
   rows,
   defaultExpanded = false,
   errors = [],
+  sizingFields = [],
+  highlighted,
+  onTitleBarClick,
   onDelete,
   className,
 }: IntegrationTableProps) => {
   const invalid = errors.length > 0;
-  const classes = styles({ invalid });
+  const classes = styles({ invalid, highlighted });
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [sortOrder, setSortOrder] = useState<SortOrder>("none");
   const tableId = useId();
@@ -204,6 +216,12 @@ export const IntegrationTable = ({
     sortOrder,
   );
   const canSort = rows.every((row) => !row.label);
+  // The field column is as wide as it will be once the hidden fields are
+  // shown, and as wide as the fields of the other tables it lines up with.
+  const sizerFields = [
+    ...(canCollapse && !expanded ? unmappedRows.map((row) => row.field) : []),
+    ...sizingFields,
+  ];
 
   return (
     <div
@@ -211,9 +229,26 @@ export const IntegrationTable = ({
       data-scope="integration-table"
       data-part="root"
       data-invalid={invalid ? "" : undefined}
+      data-highlighted={highlighted ? "" : undefined}
     >
       <table id={tableId} className={classes.table}>
-        <caption className={classes.header}>
+        {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the title is a button that does the same */}
+        <caption
+          className={classes.header}
+          onClick={
+            onTitleBarClick &&
+            ((event) => {
+              // The buttons act for themselves, and a drag that selects text
+              // is not a click.
+              if (
+                !isInteractiveTarget(event.target, event.currentTarget) &&
+                !window.getSelection()?.toString()
+              ) {
+                onTitleBarClick();
+              }
+            })
+          }
+        >
           <div className={classes.headerContent}>
             {canSort && (
               <button
@@ -227,9 +262,20 @@ export const IntegrationTable = ({
               </button>
             )}
             <div className={classes.heading}>
-              <div className={classes.title} data-part="title">
-                {title}
-              </div>
+              {onTitleBarClick ? (
+                <button
+                  type="button"
+                  className={cx(classes.title, classes.titleButton)}
+                  data-part="title"
+                  onClick={onTitleBarClick}
+                >
+                  {title}
+                </button>
+              ) : (
+                <div className={classes.title} data-part="title">
+                  {title}
+                </div>
+              )}
               {invalid && (
                 <ul className={classes.errors} data-part="errors">
                   {errors.map((error) => (
@@ -252,8 +298,8 @@ export const IntegrationTable = ({
         </caption>
         <colgroup>
           <col className={classes.fieldColumn} />
+          <col className={classes.gapColumn} />
           <col />
-          <col className={classes.resultColumn} />
         </colgroup>
         <thead className={classes.columnHeaders}>
           <tr>
@@ -271,21 +317,17 @@ export const IntegrationTable = ({
             </tbody>
           ),
         )}
-        {canCollapse && !expanded && (
-          // Holds the hidden fields' names at no height, so that the field
-          // column is already as wide as it will be once they are shown.
+        {sizerFields.length > 0 && (
+          // Holds fields at no height, to set the width of the field column.
           <tbody aria-hidden="true">
             <tr>
               <td className={classes.sizerCell}>
                 <div className={classes.sizer}>
-                  {unmappedRows.map((row) => (
-                    <Fragment key={row.id}>
-                      <span className={classes.fieldName}>
-                        {row.field.name}
-                      </span>
-                      <span className={classes.fieldType}>
-                        {row.field.type}
-                      </span>
+                  {sizerFields.map((field, index) => (
+                    // eslint-disable-next-line react/no-array-index-key -- fields can repeat and are never shown
+                    <Fragment key={index}>
+                      <span className={classes.fieldName}>{field.name}</span>
+                      <span className={classes.fieldType}>{field.type}</span>
                     </Fragment>
                   ))}
                 </div>

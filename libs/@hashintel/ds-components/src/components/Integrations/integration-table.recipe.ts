@@ -3,21 +3,24 @@ import { sva } from "@hashintel/ds-helpers/css";
 import { srOnly } from "../../util/css-mixins";
 
 /**
- * The table has three columns: the fields, as wide as the widest of them; the
- * results, at a fixed share of the width; and a gap that takes what is left.
+ * The table has three columns: the fields, as wide as the widest of them; a
+ * narrow gap for the arrow; and the results, which take what is left. The box
+ * is therefore no wider than its content needs when its container lets it
+ * choose.
  */
 export const styles = sva({
   slots: [
     "root",
     "table",
     "fieldColumn",
-    "resultColumn",
+    "gapColumn",
     "header",
     "headerContent",
     "iconButton",
     "sortButton",
     "heading",
     "title",
+    "titleButton",
     "errors",
     "deleteButton",
     "columnHeaders",
@@ -54,6 +57,7 @@ export const styles = sva({
       borderStyle: "solid",
       borderColor: "bd.subtle",
       borderRadius: "xl",
+      transition: "[border-color 0.15s ease]",
       backgroundColor: "bg.surface",
       fontFamily: "body",
       color: "fg.body",
@@ -66,8 +70,8 @@ export const styles = sva({
     fieldColumn: {
       width: "[1px]",
     },
-    resultColumn: {
-      width: "[62%]",
+    gapColumn: {
+      width: "[48px]",
     },
     header: {
       paddingX: "3",
@@ -128,6 +132,23 @@ export const styles = sva({
       fontWeight: "semibold",
       color: "fg.heading",
     },
+    // The title as a button, with nothing of a button's look. As wide as its
+    // text, so that its focus ring is.
+    titleButton: {
+      width: "[fit-content]",
+      padding: "0",
+      appearance: "none",
+      borderWidth: "[0px]",
+      borderRadius: "sm",
+      backgroundColor: "[transparent]",
+      fontFamily: "body",
+      "&:focus-visible": {
+        outlineWidth: "2px",
+        outlineStyle: "solid",
+        outlineColor: "black.a60",
+        outlineOffset: "[2px]",
+      },
+    },
     errors: {
       margin: "0",
       marginBottom: "0.5",
@@ -144,7 +165,8 @@ export const styles = sva({
     },
     // Kept for screen readers, which announce them with each cell.
     columnHeaders: srOnly,
-    // Draws the line above each row.
+    // Draws the line above each row. The row of a field with a fault is
+    // faintly red.
     cell: {
       paddingX: "3",
       paddingY: "2",
@@ -152,6 +174,7 @@ export const styles = sva({
       borderTopStyle: "solid",
       borderTopColor: "bd.subtle",
       textAlign: "start",
+      "tr[data-invalid] > &": { backgroundColor: "red.a20" },
     },
     // Centres its arrow between the fields and the results, and in the height
     // of the row.
@@ -162,6 +185,7 @@ export const styles = sva({
       borderTopStyle: "solid",
       borderTopColor: "bd.subtle",
       verticalAlign: "middle",
+      "tr[data-invalid] > &": { backgroundColor: "red.a20" },
     },
     // As faint as a border.
     arrow: {
@@ -190,11 +214,13 @@ export const styles = sva({
       verticalAlign: "top",
     },
     // Neither line wraps, so that the column is as wide as the widest field.
+    // Red when the field has a fault.
     fieldName: {
       display: "block",
       fontFamily: "mono",
       textStyle: "xs",
       whiteSpace: "nowrap",
+      "tr[data-invalid] &": { color: "red.fg.body" },
     },
     fieldType: {
       display: "block",
@@ -301,17 +327,26 @@ export const styles = sva({
     toggleLabel: srOnly,
   },
   variants: {
-    // Turns the outer border, the header and the bar at the bottom red. The
-    // lines inside the box stay grey.
+    // Turns the outer border and the header red. The lines inside the box
+    // and the bar at the bottom stay grey.
     invalid: {
       true: {
         root: { borderColor: "red.bd.solid" },
         header: { backgroundColor: "red.bg.subtle" },
-        toggle: {
-          backgroundColor: "red.bg.subtle",
-          "&:hover": { backgroundColor: "red.bg.subtle.hover" },
-        },
+      },
+    },
+    // Darkens the outer border a little.
+    highlighted: {
+      true: {
+        root: { borderColor: "bd.solid" },
       },
     },
   },
+  compoundVariants: [
+    {
+      invalid: true,
+      highlighted: true,
+      css: { root: { borderColor: "red.bd.strong" } },
+    },
+  ],
 });

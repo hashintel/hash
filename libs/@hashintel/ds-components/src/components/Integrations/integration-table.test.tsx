@@ -237,6 +237,105 @@ describe("IntegrationTable", () => {
     ).toBe(false);
   });
 
+  it("marks the row of a field that has a fault", () => {
+    const { container } = render(
+      <IntegrationTable
+        title="Issue"
+        rows={[row("title", true), { ...row("body", true), invalid: true }]}
+      />,
+    );
+
+    expect(
+      [...container.querySelectorAll("tr[data-invalid]")].map(
+        (faultyRow) => faultyRow.querySelector("th")?.firstChild?.textContent,
+      ),
+    ).toEqual(["body"]);
+  });
+
+  it("holds the fields it is sized by out of sight, apart from its rows", () => {
+    const { container } = render(
+      <IntegrationTable
+        title="Issue"
+        rows={[row("title", true)]}
+        sizingFields={[{ name: "aMuchLongerFieldName", type: "Date and time" }]}
+      />,
+    );
+
+    expect(fieldNames()).toEqual(["title"]);
+    expect(
+      container.querySelector('tbody[aria-hidden="true"]')?.textContent,
+    ).toBe("aMuchLongerFieldNameDate and time");
+  });
+
+  it("is marked as highlighted when it is", () => {
+    const { container, rerender } = render(
+      <IntegrationTable title="Issue" rows={[row("title", true)]} />,
+    );
+    const isMarked = () =>
+      container
+        .querySelector('[data-scope="integration-table"]')
+        ?.hasAttribute("data-highlighted");
+
+    expect(isMarked()).toBe(false);
+
+    rerender(
+      <IntegrationTable
+        title="Issue"
+        rows={[row("title", true)]}
+        highlighted
+      />,
+    );
+
+    expect(isMarked()).toBe(true);
+  });
+
+  describe("with a title bar that can be clicked", () => {
+    const renderClickable = () => {
+      const onTitleBarClick = vi.fn();
+      const { container } = render(
+        <IntegrationTable
+          title="Issue"
+          rows={[row("title", true)]}
+          onTitleBarClick={onTitleBarClick}
+          onDelete={vi.fn()}
+        />,
+      );
+
+      return { onTitleBarClick, titleBar: container.querySelector("caption")! };
+    };
+
+    it("calls back once when its title, which is a button, is clicked", () => {
+      const { onTitleBarClick } = renderClickable();
+
+      fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+
+      expect(onTitleBarClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("calls back when the bar around the title is clicked", () => {
+      const { onTitleBarClick, titleBar } = renderClickable();
+
+      fireEvent.click(titleBar);
+
+      expect(onTitleBarClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves a click on one of its other buttons to that button", () => {
+      const { onTitleBarClick } = renderClickable();
+
+      fireEvent.click(sortButton());
+      fireEvent.click(screen.getByRole("button", { name: "Delete Issue" }));
+
+      expect(onTitleBarClick).not.toHaveBeenCalled();
+    });
+  });
+
+  it("has a title that is not a button when its bar cannot be clicked", () => {
+    render(<IntegrationTable title="Issue" rows={[row("title", true)]} />);
+
+    expect(screen.queryByRole("button", { name: "Issue" })).toBeNull();
+  });
+
   it("has no sort button when a row is labelled", () => {
     render(
       <IntegrationTable

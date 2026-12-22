@@ -14,7 +14,13 @@ import { Integrations, type IntegrationsProps } from "./integrations";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
+// As tall as the page, less the padding around a story, so that the two
+// columns scroll in it
 const frameStyles = css({
+  height: "[calc(100vh - 3em)]",
+});
+
+const examplesStyles = css({
   maxWidth: "[720px]",
 });
 
@@ -165,7 +171,7 @@ export const SeveralUnmappedModels: Story = {
 
 export const Examples: Story = {
   render: () => (
-    <div className={frameStyles}>
+    <div className={examplesStyles}>
       <IntegrationTable
         title="Mapping examples"
         rows={exampleRows}
