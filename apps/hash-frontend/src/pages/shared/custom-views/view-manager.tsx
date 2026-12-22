@@ -66,19 +66,21 @@ const ViewTab = ({
               gap: 6,
             }}
           >
-            <Chip
-              size="xs"
-              variant="soft"
-              shape="round"
-              color={name ? "blue" : "grey"}
-              aria-label={
-                name
-                  ? `${count - 1} other ${count === 2 ? "view" : "views"}`
-                  : `${count} ${count === 1 ? "view" : "views"}`
-              }
-            >
-              {name ? `+${count - 1}` : count}
-            </Chip>
+            {(!name || count > 1) && (
+              <Chip
+                size="xs"
+                variant="soft"
+                shape="round"
+                color={name ? "blue" : "grey"}
+                aria-label={
+                  name
+                    ? `${count - 1} other ${count === 2 ? "view" : "views"}`
+                    : `${count} ${count === 1 ? "view" : "views"}`
+                }
+              >
+                {name ? `+${count - 1}` : count}
+              </Chip>
+            )}
             <Icon name="chevronDown" size="xs" />
           </span>
         }
