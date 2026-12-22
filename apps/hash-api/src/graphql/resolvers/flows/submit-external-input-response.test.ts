@@ -84,22 +84,29 @@ describe("submitExternalInputResponse", () => {
   const submit = (
     actorId: string,
     response: ExternalInputResponseWithoutUser,
+    expectedExecutionId?: string,
   ) =>
     submitExternalInputResponse(
       {},
-      { flowRunEntityId: "web~run" as EntityId, response },
+      { flowRunEntityId: "web~run" as EntityId, response, expectedExecutionId },
       {
         authentication: { actorId },
         dataSources: { graphApi: {}, uploadProvider: {} },
         temporal: {
           workflow: {
-            getHandle: () => ({
+            getHandle: (_workflowId: string, runId?: string) => ({
               /* What `startFlow` recorded of the workflow: the run's web, and the user who started it. */
               describe: () =>
                 Promise.resolve({
+                  runId: "current",
                   memo: { webId: "web", userAccountId: "user" },
                 }),
-              signal: mocks.signal,
+              signal:
+                runId === "current"
+                  ? mocks.signal
+                  : () => {
+                      throw new Error("Unpinned signal");
+                    },
             }),
           },
         },
@@ -135,7 +142,7 @@ describe("submitExternalInputResponse", () => {
 
   it("signals an assignee's decision as theirs", async () => {
     const forgedTime = { ...decision("send"), submittedAt: 0 };
-    await submit("reviewer", forgedTime);
+    await submit("reviewer", forgedTime, "current");
 
     expect(mocks.signal).toHaveBeenCalledWith(expect.anything(), {
       ...decision("send"),
@@ -180,6 +187,14 @@ describe("submitExternalInputResponse", () => {
     expect(mocks.signal).not.toHaveBeenCalled();
   });
 
+  it("refuses a decision from before a reset even when the request id is reused", async () => {
+    await expect(
+      submit("reviewer", decision("send"), "previous"),
+    ).rejects.toThrow("run was reset");
+
+    expect(mocks.signal).not.toHaveBeenCalled();
+  });
+
   it("refuses a response to a run that has ended", async () => {
     mocks.getFlowRunEntityById.mockResolvedValue(
       flowRunEntity({ status: FlowRunStatus.Completed }),
@@ -202,6 +217,30 @@ describe("submitExternalInputResponse", () => {
     );
 
     expect(mocks.signal).not.toHaveBeenCalled();
+  });
+
+  it("refuses an answer once the request has expired, and takes one until then", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-14T12:00:00.000Z") });
+    const expiringAt = (expiresAt: string) =>
+      mocks.getFlowRunEntityById.mockResolvedValue(
+        flowRunEntity({
+          openInputRequests: [{ ...decisionRequest, expiresAt }],
+        }),
+      );
+
+    try {
+      expiringAt("2026-12-14T12:00:00.000Z");
+      await expect(submit("reviewer", decision("send"))).rejects.toThrow(
+        "has expired",
+      );
+      expect(mocks.signal).not.toHaveBeenCalled();
+
+      expiringAt("2026-12-14T12:00:01.000Z");
+      await submit("reviewer", decision("send"));
+      expect(mocks.signal).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("signals an answer to a request without assignees as its sender's", async () => {

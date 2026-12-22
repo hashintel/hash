@@ -16,11 +16,14 @@ import {
 } from "@local/hash-graph-sdk/entity";
 import { generateEntityLabel } from "@local/hash-isomorphic-utils/generate-entity-label";
 
+import { useOpenInputRequestsCount } from "../../shared/open-input-requests-count-context";
 import { Button } from "../../shared/ui";
 import { useActors } from "../../shared/use-actors";
+import { DraftEntitiesBulkActionsDropdown } from "./draft-entities-bulk-actions-dropdown";
 import { useDraftEntities } from "./draft-entities-context";
 import { DraftEntitiesContextBar } from "./draft-entities/draft-entities-context-bar";
 import { DraftEntitiesFilters } from "./draft-entities/draft-entities-filters";
+import { DraftEntitiesSort } from "./draft-entities/draft-entities-sort";
 import {
   filterDraftEntities,
   generateDefaultFilterState,
@@ -30,6 +33,7 @@ import {
 import { DraftEntity } from "./draft-entity";
 
 import type { MinimalActor } from "../../shared/use-actors";
+import type { SortOrder } from "./draft-entities/draft-entities-sort";
 import type { DraftEntityFilterState } from "./draft-entities/filter-state";
 import type { EntityTypeDisplayInfoByBaseUrl } from "./draft-entities/types";
 import type { EntityRootType, Subgraph } from "@blockprotocol/graph";
@@ -39,26 +43,23 @@ import type { Dispatch, FunctionComponent, SetStateAction } from "react";
 
 const incrementNumberOfEntitiesToDisplay = 20;
 
-export type SortOrder = "created-at-asc" | "created-at-desc";
-
 export const DraftEntities: FunctionComponent<{
   closedMultiEntityTypesRootMap?: ClosedMultiEntityTypesRootMap;
   entityTypeDisplayInfoByBaseUrl?: EntityTypeDisplayInfoByBaseUrl;
-  sortOrder: SortOrder;
-  selectedDraftEntityIds: EntityId[];
-  setSelectedDraftEntityIds: Dispatch<SetStateAction<EntityId[]>>;
   draftEntitiesWithLinkedDataSubgraph?: Subgraph<EntityRootType<HashEntity>>;
 }> = ({
   closedMultiEntityTypesRootMap,
   entityTypeDisplayInfoByBaseUrl,
-  sortOrder,
-  selectedDraftEntityIds,
-  setSelectedDraftEntityIds,
   draftEntitiesWithLinkedDataSubgraph,
 }) => {
   const [filterState, setFilterState] = useState<DraftEntityFilterState>();
+  const [sortOrder, setSortOrder] = useState<SortOrder>("created-at-desc");
+  const [selectedDraftEntityIds, setSelectedDraftEntityIds] = useState<
+    EntityId[]
+  >([]);
 
   const { draftEntities } = useDraftEntities();
+  const { count: openInputRequestsCount } = useOpenInputRequestsCount();
 
   const creatorAccountIds = useMemo(
     () =>
@@ -306,11 +307,43 @@ export const DraftEntities: FunctionComponent<{
           flexGrow: 1,
         }}
       >
+        {draftEntities && draftEntities.length > 0 ? (
+          <Box
+            display="flex"
+            justifyContent="space-between"
+            alignItems="center"
+            marginBottom={1.5}
+          >
+            <Typography
+              component="h2"
+              sx={{
+                fontSize: 12,
+                color: ({ palette }) => palette.common.black,
+                fontWeight: 600,
+                textTransform: "uppercase",
+              }}
+            >
+              Drafts{" "}
+              <Box
+                component="span"
+                sx={{ color: ({ palette }) => palette.gray[70] }}
+              >
+                {draftEntities.length}
+              </Box>
+            </Typography>
+            <DraftEntitiesSort
+              sortOrder={sortOrder}
+              setSortOrder={setSortOrder}
+            />
+          </Box>
+        ) : null}
         {filteredAndSortedDraftEntitiesWithCreatedAt &&
         filteredAndSortedDraftEntitiesWithCreatedAt.length === 0 ? (
           <Typography textAlign="center">
             {draftEntitiesWithCreators?.length === 0
-              ? "You have no actions currently awaiting review."
+              ? /* The approvals above are actions awaiting review too. */
+                openInputRequestsCount === 0 &&
+                "You have no actions currently awaiting review."
               : "No items entities match the selected filters."}
           </Typography>
         ) : (
@@ -326,6 +359,15 @@ export const DraftEntities: FunctionComponent<{
               matchingDraftEntities={filteredAndSortedDraftEntitiesWithCreatedAt?.map(
                 ({ entity }) => entity,
               )}
+              bulkActions={
+                <DraftEntitiesBulkActionsDropdown
+                  deselectAllDraftEntities={() => setSelectedDraftEntityIds([])}
+                  draftEntitiesWithLinkedDataSubgraph={
+                    draftEntitiesWithLinkedDataSubgraph
+                  }
+                  selectedDraftEntityIds={selectedDraftEntityIds}
+                />
+              }
             />
             <Box
               sx={{
