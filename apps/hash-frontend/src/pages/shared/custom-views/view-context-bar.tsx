@@ -10,13 +10,13 @@ import { EntityEditorTabContext } from "../entity/shared/entity-editor-tab-conte
 import { TopContextBar, useContextBarActionsContext } from "../top-context-bar";
 import { viewTabPath } from "./view-route";
 
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 const EditMenuItem = ({
   label,
   onEdit,
 }: {
-  label: string;
+  label: ReactNode;
   onEdit: () => void;
 }) => {
   const { closeContextMenu } = useContextBarActionsContext();
@@ -91,7 +91,11 @@ export const ViewContextBar = ({
     actions.unshift(
       <EditMenuItem
         key="edit-view"
-        label={`Edit '${active.name}' view`}
+        label={
+          <>
+            Edit <span style={{ fontWeight: 600 }}>{active.name}</span> view
+          </>
+        }
         onEdit={() => views.start(group, active, false, slidePath)}
       />,
     );
