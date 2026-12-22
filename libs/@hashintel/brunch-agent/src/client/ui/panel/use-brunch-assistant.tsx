@@ -56,7 +56,10 @@ import { BrunchExperimentFollowUp } from "../cards/draft-experiment/experiment-f
 import { WithBrunchEditorApi } from "../editor-api";
 import { showLedgerComments } from "../ledger/comment-messages";
 import { BrunchLedgerCommentsBar } from "../ledger/comments-bar";
-import { foldBrunchLedgerHistory } from "../ledger/history";
+import {
+  emptyBrunchLedgerHistory,
+  foldBrunchLedgerHistory,
+} from "../ledger/history";
 import { BrunchLedgerTab } from "../ledger/tab";
 import { useLatest } from "../shared/use-latest";
 import { getBrunchVoiceMode } from "../voice/brunch-voice-mode";
@@ -898,6 +901,15 @@ export const useBrunchAssistant = ({
         : undefined,
     [editor, flueClientPromise, inBandBrowserTools, constructionBrowser],
   );
+  const hasConstructionBrowser = constructionBrowser !== undefined;
+  const ledgerMessages = flueHistory.snapshot?.messages;
+  const ledgerHistory = useMemo(
+    () =>
+      hasConstructionBrowser && ledgerMessages !== undefined
+        ? foldBrunchLedgerHistory(ledgerMessages)
+        : undefined,
+    [hasConstructionBrowser, ledgerMessages],
+  );
   const assistant = useMemo((): PetrinautAiAssistant | null => {
     if (flueClientPromise === null || brunchChatTransport === null) {
       return null;
@@ -906,10 +918,7 @@ export const useBrunchAssistant = ({
       constructionBrowser && flueHistory.ready
         ? flueHistory.phase === "absent"
           ? []
-          : flueHistory.snapshot === undefined
-            ? undefined
-            : foldBrunchLedgerHistory(flueHistory.snapshot.messages)
-                .activityIdentities
+          : ledgerHistory?.activityIdentities
         : undefined;
     return {
       actionsInputMode: "voice",
@@ -929,7 +938,7 @@ export const useBrunchAssistant = ({
             content: (
               <BrunchLedgerTab
                 conversationId={constructionBrowser.binding.conversationId}
-                messages={flueHistory.snapshot?.messages ?? []}
+                history={ledgerHistory ?? emptyBrunchLedgerHistory}
                 highlightChanges={highlightChanges}
                 versionLoaded={versionLoad !== undefined}
               />
@@ -1080,6 +1089,7 @@ export const useBrunchAssistant = ({
     flueHistory.phase,
     flueHistory.ready,
     flueHistory.snapshot,
+    ledgerHistory,
     highlightChanges,
     highlightCode,
     hostTools,

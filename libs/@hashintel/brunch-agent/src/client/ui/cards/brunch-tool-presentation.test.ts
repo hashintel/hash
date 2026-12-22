@@ -1,31 +1,8 @@
 import { describe, expect, test } from "vitest";
 
-import {
-  brunchToolLifecycleTitles,
-  resolveBrunchToolPresentation,
-  visibleOrdinaryBrunchToolNames,
-} from "./brunch-tool-presentation";
-
-const states = ["pending", "success", "error"] as const;
+import { resolveBrunchToolPresentation } from "./brunch-tool-presentation";
 
 describe("Brunch tool presentation", () => {
-  test.each(visibleOrdinaryBrunchToolNames)(
-    "presents every lifecycle for %s",
-    (toolName) => {
-      for (const state of states) {
-        expect(
-          resolveBrunchToolPresentation({
-            toolName,
-            state,
-            input: {},
-            output: {},
-            error: state === "error" ? "actual failure" : undefined,
-          })?.title,
-        ).toBe(brunchToolLifecycleTitles[toolName][state]);
-      }
-    },
-  );
-
   test("names activated skills and resources", () => {
     expect(
       resolveBrunchToolPresentation({

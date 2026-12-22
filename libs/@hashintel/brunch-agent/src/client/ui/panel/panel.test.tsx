@@ -60,10 +60,10 @@ import { createTestEditorApi } from "../testing/create-test-editor-api";
 import { TestAssistantPanel } from "../testing/test-assistant-panel";
 import {
   addMappedToolOutput,
-  AiAssistantPanel,
   getVoiceToolCallIds,
   safelyAddToolOutput,
-} from "./panel";
+} from "./legacy-bridge/use-panel-conversation";
+import { BrunchPanel } from "./panel";
 import { REVIEW_CHIPS } from "./select-prompt-chips";
 
 import type { BrunchHostSave } from "../../hosts/hash/hash-petrinaut-save";
@@ -118,8 +118,8 @@ type ErrorTracker = {
  * named it: open, and the setter its Close called.
  */
 type EditorContextValue = {
-  isAiAssistantOpen: boolean;
-  setAiAssistantOpen: (open: boolean) => void;
+  isPanelOpen: boolean;
+  setPanelOpen: (open: boolean) => void;
 };
 
 beforeAll(() => {
@@ -159,8 +159,8 @@ const nonEmptySDCPN: SDCPN = {
 };
 
 const editorContextValue: EditorContextValue = {
-  isAiAssistantOpen: true,
-  setAiAssistantOpen: () => {},
+  isPanelOpen: true,
+  setPanelOpen: () => {},
 };
 
 const streamChunks = (
@@ -312,10 +312,10 @@ const renderTestPanel = ({
     <NotificationsProvider>
       <ToasterBridge />
       <TestAssistantPanel
-        isOpen={nextEditorContext.isAiAssistantOpen}
-        close={() => nextEditorContext.setAiAssistantOpen(false)}
+        isOpen={nextEditorContext.isPanelOpen}
+        close={() => nextEditorContext.setPanelOpen(false)}
       >
-        <AiAssistantPanel
+        <BrunchPanel
           aiAssistant={{ documentHandle: handle, ...nextAiAssistant }}
           api={api}
           initialMessage={nextInitialMessage}
@@ -350,7 +350,7 @@ afterEach(() => {
   }
 });
 
-describe("AiAssistantPanel composer submissions", () => {
+describe("BrunchPanel composer submissions", () => {
   test("uses the latest host transport without replacing the conversation", async () => {
     const firstSend = vi.fn<PetrinautAiTransport["sendMessages"]>(() =>
       Promise.resolve(streamChunks([...textChunks("first", "First reply")])),
@@ -754,13 +754,13 @@ describe("AiAssistantPanel composer submissions", () => {
 
     mounted.rerenderPanel(config(["baseline", "revision-0"]), {
       ...editorContextValue,
-      isAiAssistantOpen: false,
+      isPanelOpen: false,
     });
     mounted.rerenderPanel(
       config(["baseline", "revision-0", "closed-revision"]),
       {
         ...editorContextValue,
-        isAiAssistantOpen: false,
+        isPanelOpen: false,
       },
     );
     expect(await screen.findByText("1")).not.toBeNull();
@@ -6835,7 +6835,7 @@ describe("AiAssistantPanel composer submissions", () => {
   });
 });
 
-describe("AiAssistantPanel host interactive tools", () => {
+describe("BrunchPanel host interactive tools", () => {
   test("adds one dynamic output and sends one automatic follow-up", async () => {
     const requestMessages: PetrinautAiMessage[][] = [];
     const transport: PetrinautAiTransport = {
@@ -6901,7 +6901,7 @@ describe("AiAssistantPanel host interactive tools", () => {
     try {
       render(
         <TestAssistantPanel>
-          <AiAssistantPanel
+          <BrunchPanel
             aiAssistant={{ interactiveTools: [hostTool], transport }}
             api={api}
             initialMessage="Start the review"
@@ -7002,7 +7002,7 @@ describe("AiAssistantPanel host interactive tools", () => {
     try {
       render(
         <TestAssistantPanel>
-          <AiAssistantPanel
+          <BrunchPanel
             api={api}
             aiAssistant={{
               documentHandle: handle,
@@ -7177,7 +7177,7 @@ describe("AiAssistantPanel host interactive tools", () => {
     try {
       const mounted = render(
         <TestAssistantPanel>
-          <AiAssistantPanel
+          <BrunchPanel
             api={api}
             aiAssistant={{
               documentHandle: handle,
@@ -7861,7 +7861,7 @@ describe("the composer's draft", () => {
   });
 });
 
-describe("AiAssistantPanel Markdown renderer", () => {
+describe("BrunchPanel Markdown renderer", () => {
   test("starts loading the Markdown renderer when the panel first opens, not while it is closed", () => {
     vi.mocked(preloadMarkdown).mockClear();
     const aiAssistant: PetrinautAiAssistant = {
@@ -7870,7 +7870,7 @@ describe("AiAssistantPanel Markdown renderer", () => {
         sendMessages: vi.fn(),
       },
     };
-    const closed = { ...editorContextValue, isAiAssistantOpen: false };
+    const closed = { ...editorContextValue, isPanelOpen: false };
     const rendered = renderTestPanel({ aiAssistant, editorContext: closed });
     expect(preloadMarkdown).not.toHaveBeenCalled();
 

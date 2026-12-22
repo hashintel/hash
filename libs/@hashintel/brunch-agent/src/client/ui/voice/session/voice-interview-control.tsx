@@ -453,7 +453,7 @@ const AvailableVoiceInterviewControl = ({
   const handledVoiceSelectionRef = useRef(false);
   const {
     inputMode,
-    isAiAssistantOpen,
+    isPanelOpen,
     registerVoiceModeControls,
     reportVoiceSessionState,
     setVoiceActive,
@@ -558,13 +558,13 @@ const AvailableVoiceInterviewControl = ({
 
   useLayoutEffect(() => {
     if (
-      !isAiAssistantOpen &&
+      !isPanelOpen &&
       (snapshot.connection === "connecting" ||
         (snapshot.connection === "connected" && snapshot.input !== "paused"))
     ) {
       store.controller.pause();
     }
-  }, [isAiAssistantOpen, snapshot.connection, snapshot.input, store]);
+  }, [isPanelOpen, snapshot.connection, snapshot.input, store]);
 
   useEffect(() => {
     if (inputMode === "text") {
@@ -717,7 +717,7 @@ const PinnedVoiceInterviewControl = ({
   // but only pauses Realtime, which keeps its words until it ends.
   const sessionEnded =
     context.inputMode === "text" ||
-    (sessionConfig.provider === "live" && !context.isAiAssistantOpen);
+    (sessionConfig.provider === "live" && !context.isPanelOpen);
   useLayoutEffect(() => {
     wordsReader.current = readWords;
     if (sessionEnded) pinnedWords.current = undefined;

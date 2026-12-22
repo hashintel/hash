@@ -510,12 +510,3 @@ export const createBrunchPanelTransport = (
       })(),
     ),
 });
-
-export const createUnavailableBrunchPanelTransport = (
-  reason: string,
-): PetrinautAiTransport => ({
-  reconnectToStream: async () => null,
-  sendMessages: async () => {
-    throw new Error(reason);
-  },
-});

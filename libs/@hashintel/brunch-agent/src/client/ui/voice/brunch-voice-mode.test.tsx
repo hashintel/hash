@@ -31,7 +31,7 @@ describe("getBrunchVoiceMode", () => {
         canAcceptVoiceInput: true,
         conversationId: "petrinaut-preview:net-1",
         inputMode: "text",
-        isAiAssistantOpen: true,
+        isPanelOpen: true,
         readSelection: () => ({ items: [], labels: [] }),
         messages: [],
         registerVoiceModeControls: vi.fn(() => () => undefined),

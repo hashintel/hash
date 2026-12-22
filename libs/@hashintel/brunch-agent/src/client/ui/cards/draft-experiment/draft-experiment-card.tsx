@@ -36,11 +36,7 @@ import {
   preparationDiffers,
   summarizeForAgent,
 } from "./describe-draft";
-import {
-  editorDraftsFor,
-  type PreparedExperiment,
-  resetEditorDrafts,
-} from "./drafts";
+import { editorDraftsFor, type PreparedExperiment } from "./drafts";
 
 import type { BrunchEditorApi } from "../../../hosts/petrinaut/editor-api";
 import type { createInBandBrowserCalls } from "../../../tools/in-band-browser-call";
@@ -146,9 +142,6 @@ const actionsStyle = css({
   justifyContent: "flex-end",
   marginTop: "1",
 });
-
-/** Forget every draft, as a reload would. For tests that share the module. */
-export const resetBrunchEditorDrafts = resetEditorDrafts;
 
 /** Resolve only the history before the exact issued call, never a model-supplied citation. */
 export const resolveDraftAuthorityFromHistory = async (

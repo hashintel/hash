@@ -19,7 +19,7 @@ import type {
 import type { ChatTransport, UIDataTypes, UIMessage } from "ai";
 
 /** The tools of Brunch's chat, with their inputs and outputs. */
-export type PetrinautAiUiTools = {
+type PetrinautAiUiTools = {
   [Name in PetrinautAiMutationToolName]: {
     input: PetrinautAiMutationToolInput<Name>;
     output: AiToolOutput;

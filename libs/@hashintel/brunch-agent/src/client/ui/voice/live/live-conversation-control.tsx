@@ -100,7 +100,7 @@ export const LiveConversationControl = ({
   readWords,
   acknowledgeDisclosure,
   inputMode,
-  isAiAssistantOpen,
+  isPanelOpen,
   isDisclosureAcknowledged,
   readSelection,
   registerVoiceModeSessionControls,
@@ -429,7 +429,7 @@ export const LiveConversationControl = ({
     session.current?.setInterviewBudgetLevel(interviewBudgetLevel);
   }, [interviewBudgetLevel, state.phase]);
   useLayoutEffect(() => {
-    if (inputMode !== "voice" || !isAiAssistantOpen) {
+    if (inputMode !== "voice" || !isPanelOpen) {
       handledVoiceSelection.current = false;
       setStartAwaitingStop(false);
       return;
@@ -444,7 +444,7 @@ export const LiveConversationControl = ({
   }, [
     disclosureAcknowledged,
     inputMode,
-    isAiAssistantOpen,
+    isPanelOpen,
     tryStartLiveConversation,
   ]);
   // Reopening Voice while the previous session is still closing starts the
@@ -476,11 +476,11 @@ export const LiveConversationControl = ({
   );
 
   useEffect(() => {
-    if (inputMode !== "voice" || !isAiAssistantOpen) {
+    if (inputMode !== "voice" || !isPanelOpen) {
       bridge.current?.stop();
       void session.current?.stop();
     }
-  }, [inputMode, isAiAssistantOpen]);
+  }, [inputMode, isPanelOpen]);
 
   useEffect(
     () =>
@@ -512,7 +512,7 @@ export const LiveConversationControl = ({
   useEffect(() => {
     reportVoiceSessionState(
       inputMode === "voice" &&
-        isAiAssistantOpen &&
+        isPanelOpen &&
         (sessionPhase === "connecting" ||
           sessionPhase === "connected" ||
           sessionPhase === "error")
@@ -548,7 +548,7 @@ export const LiveConversationControl = ({
   }, [
     audioSettings,
     inputMode,
-    isAiAssistantOpen,
+    isPanelOpen,
     phase,
     sessionPhase,
     message,

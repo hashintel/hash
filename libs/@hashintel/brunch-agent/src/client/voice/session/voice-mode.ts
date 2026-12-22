@@ -70,7 +70,7 @@ export type PetrinautAiVoiceModeContext = PetrinautAiComposerControlContext & {
   /** True when Petrinaut can retain one next voice turn while chat settles. */
   canAcceptVoiceInput: boolean;
   inputMode: PetrinautAiInputMode;
-  isAiAssistantOpen: boolean;
+  isPanelOpen: boolean;
   /** Reads the editor's selection now; call it when the person finishes speaking. */
   readSelection: () => EditorSelection;
   /**

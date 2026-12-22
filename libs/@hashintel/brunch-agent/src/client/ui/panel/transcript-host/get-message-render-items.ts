@@ -1,11 +1,11 @@
 import type { PetrinautAiMessage } from "../../../hosts/petrinaut/chat-message";
 
-export type MessagePart = PetrinautAiMessage["parts"][number];
-export type TextPart = Extract<MessagePart, { type: "text" }>;
+type MessagePart = PetrinautAiMessage["parts"][number];
+type TextPart = Extract<MessagePart, { type: "text" }>;
 type TextItem = { key: string; part: TextPart };
 
 /** Optional AI SDK data parts. The mediation producer owns their emission. */
-export type VoiceAgentLine = { text: string; state: "streaming" | "done" };
+type VoiceAgentLine = { text: string; state: "streaming" | "done" };
 export type VoiceBrief = {
   fields: Record<string, string>;
   state: "streaming" | "done";

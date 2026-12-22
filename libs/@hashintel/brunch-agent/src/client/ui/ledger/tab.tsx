@@ -5,19 +5,19 @@ import { pendingCommentsFor } from "./comments";
 import { BrunchLedgerPane } from "./pane";
 
 import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
-import type { LedgerHistoryMessage } from "@hashintel/brunch-agent";
+import type { BrunchLedgerHistory } from "./history";
 
 /** The Ledger beside the canvas, following the open net and its selection. */
 const LedgerBesideCanvas = ({
   api,
-  messages,
+  history,
   conversationId,
   highlightChanges,
   versionLoaded,
 }: {
   api: BrunchEditorApi;
   conversationId: string;
-  messages: readonly LedgerHistoryMessage[];
+  history: BrunchLedgerHistory;
   highlightChanges: boolean;
   versionLoaded: boolean;
 }) => {
@@ -25,7 +25,7 @@ const LedgerBesideCanvas = ({
   const net = useStore(api.document.net);
   return (
     <BrunchLedgerPane
-      messages={messages}
+      history={history}
       highlightChanges={highlightChanges}
       canvas={{
         net,
@@ -48,12 +48,12 @@ const LedgerBesideCanvas = ({
  * it marks the reflections on elements the open net lacks.
  */
 export const BrunchLedgerTab = ({
-  messages,
+  history,
   conversationId,
   highlightChanges = true,
   versionLoaded = false,
 }: {
-  messages: readonly LedgerHistoryMessage[];
+  history: BrunchLedgerHistory;
   conversationId: string;
   /** Mark what the latest turn changed; off once the user has moved past it. */
   highlightChanges?: boolean;
@@ -65,7 +65,7 @@ export const BrunchLedgerTab = ({
       <LedgerBesideCanvas
         key={conversationId}
         api={api}
-        messages={messages}
+        history={history}
         conversationId={conversationId}
         highlightChanges={highlightChanges}
         versionLoaded={versionLoaded}

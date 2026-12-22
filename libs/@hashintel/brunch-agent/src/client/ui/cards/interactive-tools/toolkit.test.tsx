@@ -19,7 +19,7 @@ import {
 
 import { definePetrinautAiInteractiveTool } from "../../../tools/ai-interactive-tool";
 import { approvalOptionsFor } from "../../../tools/approval-policy";
-import { AiAssistantContentsUnderRuntime as AiAssistantContents } from "../../testing/contents-under-runtime";
+import { PanelContentsUnderRuntime as PanelContents } from "../../testing/contents-under-runtime";
 import {
   createTestEditorApi,
   TestEditorApi,
@@ -136,7 +136,7 @@ describe("an interactive call whose input is still streaming", () => {
       },
     ];
     const turn = (parts: PetrinautAiMessage["parts"]) => (
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="streaming"
@@ -173,7 +173,7 @@ describe("an interactive call whose input is still streaming", () => {
   test("draws a card tool's ordinary row while another call's pending approval holds the reply", async () => {
     const consoleError = vi.spyOn(console, "error");
     render(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="streaming"
@@ -218,7 +218,7 @@ const pickTool = definePetrinautAiInteractiveTool({
 
 describe("an interactive call whose input or output does not parse", () => {
   const turn = (part: PetrinautAiMessage["parts"][number]) => (
-    <AiAssistantContents
+    <PanelContents
       onStop={noop}
       onSubmit={noop}
       status="streaming"

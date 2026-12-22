@@ -8,7 +8,7 @@ import {
 } from "@hashintel/petrinaut-core";
 
 import { MarkdownErrorTrackerContext } from "../chat/markdown/load-once";
-import { AiAssistantEditorApiContext } from "../editor-api";
+import { EditorApiContext } from "../editor-api";
 
 import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
 import type { ExperimentRecord } from "@hashintel/petrinaut/react";
@@ -164,7 +164,7 @@ export const createTestEditorApi = (
   };
 };
 
-/** Provides `api` to chat components rendered outside `AiAssistantPanel`. */
+/** Provides `api` to chat components rendered outside `BrunchPanel`. */
 export const TestEditorApi = ({
   api = createTestEditorApi(),
   children,
@@ -172,10 +172,10 @@ export const TestEditorApi = ({
   api?: BrunchEditorApi;
   children: ReactNode;
 }) => (
-  <AiAssistantEditorApiContext value={api}>
+  <EditorApiContext value={api}>
     {/* As the panel does: Markdown reports to the host's tracker. */}
     <MarkdownErrorTrackerContext value={api.errors}>
       {children}
     </MarkdownErrorTrackerContext>
-  </AiAssistantEditorApiContext>
+  </EditorApiContext>
 );

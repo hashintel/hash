@@ -9,15 +9,14 @@ import {
   type BrunchEditorApi,
 } from "../hosts/petrinaut/editor-api";
 
-/** The plugin `api` for the chat's components, set by `AiAssistantPanel`. */
-export const AiAssistantEditorApiContext =
-  createContext<BrunchEditorApi | null>(null);
+/** The plugin `api` for the chat's components, set by `BrunchPanel`. */
+export const EditorApiContext = createContext<BrunchEditorApi | null>(null);
 
 /** The plugin `api` of the chat around the calling component. */
-export const useAiAssistantEditorApi = (): BrunchEditorApi => {
-  const api = use(AiAssistantEditorApiContext);
+export const useEditorApi = (): BrunchEditorApi => {
+  const api = use(EditorApiContext);
   if (api === null) {
-    throw new Error("Chat components must render inside AiAssistantPanel.");
+    throw new Error("Chat components must render inside BrunchPanel.");
   }
 
   return api;

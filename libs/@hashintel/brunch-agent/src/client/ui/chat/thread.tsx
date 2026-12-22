@@ -13,7 +13,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Button, Icon } from "@hashintel/ds-components";
 import { cx } from "@hashintel/ds-helpers/css";
 
-import { AiAssistantIcon } from "./thread/brunch-icon";
+import { BrunchIcon } from "./thread/brunch-icon";
 import { OutOfDateStatus } from "./thread/out-of-date-status";
 import {
   emptyStyle,
@@ -39,7 +39,7 @@ export type {
 
 const EmptyThread = () => (
   <div className={emptyStyle}>
-    <AiAssistantIcon size={28} />
+    <BrunchIcon size={28} />
     <div>Describe your process, or ask about the current model.</div>
   </div>
 );

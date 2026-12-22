@@ -17,8 +17,8 @@ import {
   type BridgeViewInputs,
 } from "../panel/legacy-bridge/use-chat-source";
 import {
-  AiAssistantContents,
-  type AiAssistantContentsProps,
+  PanelContents,
+  type PanelContentsProps,
   type OnInteractiveToolSubmit,
 } from "../panel/panel-contents";
 import {
@@ -26,7 +26,7 @@ import {
   type ThreadRuntimeProps,
 } from "../thread-runtime";
 
-export type ContentsUnderRuntimeProps = AiAssistantContentsProps &
+export type ContentsUnderRuntimeProps = PanelContentsProps &
   Pick<ThreadRuntimeProps, "resendPrompt"> & {
     /** The host's chips, which reach the runtime as its suggestions. */
     promptChips?: readonly PromptChip[];
@@ -60,9 +60,8 @@ const SeedDraft = ({ text }: { text: string | undefined }) => {
   return null;
 };
 
-const noInteractiveTools: NonNullable<
-  AiAssistantContentsProps["interactiveTools"]
-> = [];
+const noInteractiveTools: NonNullable<PanelContentsProps["interactiveTools"]> =
+  [];
 
 const noBrowserCalls: BridgeViewInputs["calls"] = {
   isBrowserTool: () => false,
@@ -95,7 +94,7 @@ const inputsOf = (props: ContentsUnderRuntimeProps): BridgeViewInputs => {
   };
 };
 
-export const AiAssistantContentsUnderRuntime = ({
+export const PanelContentsUnderRuntime = ({
   resendPrompt,
   promptChips,
   noReply,
@@ -164,10 +163,7 @@ export const AiAssistantContentsUnderRuntime = ({
       {...threadRuntime}
     >
       <SeedDraft text={input} />
-      <AiAssistantContents
-        {...props}
-        sendCount={props.sendCount ?? typedSendCount}
-      />
+      <PanelContents {...props} sendCount={props.sendCount ?? typedSendCount} />
     </ThreadRuntimeProvider>
   );
 };

@@ -2,6 +2,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { foldBrunchLedgerHistory } from "./history";
 import { BrunchLedgerPane, type LedgerCanvas } from "./pane";
 
 import type { LedgerHistoryMessage } from "@hashintel/brunch-agent";
@@ -69,7 +70,10 @@ const settledChange = {
 test("a reply streaming text into history derives the recorded changes once, and again when a result settles", () => {
   const reply = "I added a queue where cases wait.".split(" ");
   const { rerender } = render(
-    <BrunchLedgerPane canvas={canvas} messages={history([settledChange])} />,
+    <BrunchLedgerPane
+      canvas={canvas}
+      history={foldBrunchLedgerHistory(history([settledChange]))}
+    />,
   );
   const afterFirst = derivations.count;
   // Each streamed delta gives a new history array, as the conversation's observation does.
@@ -77,14 +81,16 @@ test("a reply streaming text into history derives the recorded changes once, and
     rerender(
       <BrunchLedgerPane
         canvas={canvas}
-        messages={history([
-          settledChange,
-          {
-            type: "text",
-            text: reply.slice(0, index + 1).join(" "),
-            state: "streaming",
-          },
-        ])}
+        history={foldBrunchLedgerHistory(
+          history([
+            settledChange,
+            {
+              type: "text",
+              text: reply.slice(0, index + 1).join(" "),
+              state: "streaming",
+            },
+          ]),
+        )}
       />,
     );
   expect(afterFirst).toBe(1);
@@ -92,11 +98,13 @@ test("a reply streaming text into history derives the recorded changes once, and
   rerender(
     <BrunchLedgerPane
       canvas={canvas}
-      messages={history([
-        settledChange,
-        { type: "text", text: reply.join(" "), state: "done" },
-        { ...settledChange, toolCallId: "add-desk" },
-      ])}
+      history={foldBrunchLedgerHistory(
+        history([
+          settledChange,
+          { type: "text", text: reply.join(" "), state: "done" },
+          { ...settledChange, toolCallId: "add-desk" },
+        ]),
+      )}
     />,
   );
   expect(derivations.count).toBe(2);
@@ -123,23 +131,25 @@ test("a history whose recorded changes cannot be derived logs the failure once, 
     const { rerender } = render(
       <BrunchLedgerPane
         canvas={canvas}
-        messages={history([unreadNet, settledChange])}
+        history={foldBrunchLedgerHistory(history([unreadNet, settledChange]))}
       />,
     );
     rerender(
       <BrunchLedgerPane
         canvas={canvas}
-        messages={history([unreadNet, settledChange])}
+        history={foldBrunchLedgerHistory(history([unreadNet, settledChange]))}
       />,
     );
     rerender(
       <BrunchLedgerPane
         canvas={canvas}
-        messages={history([
-          unreadNet,
-          settledChange,
-          { type: "text", text: "I added", state: "streaming" },
-        ])}
+        history={foldBrunchLedgerHistory(
+          history([
+            unreadNet,
+            settledChange,
+            { type: "text", text: "I added", state: "streaming" },
+          ]),
+        )}
       />,
     );
     expect(derivations.count - before).toBe(1);
@@ -147,12 +157,14 @@ test("a history whose recorded changes cannot be derived logs the failure once, 
     rerender(
       <BrunchLedgerPane
         canvas={canvas}
-        messages={history([
-          unreadNet,
-          settledChange,
-          { type: "text", text: "I added a queue.", state: "done" },
-          { ...settledChange, toolCallId: "add-desk" },
-        ])}
+        history={foldBrunchLedgerHistory(
+          history([
+            unreadNet,
+            settledChange,
+            { type: "text", text: "I added a queue.", state: "done" },
+            { ...settledChange, toolCallId: "add-desk" },
+          ]),
+        )}
       />,
     );
     expect(derivations.count - before).toBe(2);

@@ -670,7 +670,7 @@ export const usePanelConversation = ({
   api,
   initialMessage,
   onInitialMessageConsumed,
-  isOpen: isAiAssistantOpen,
+  isOpen: isPanelOpen,
 }: UsePanelConversationParams) => {
   // The wrapped AI transport and language client read their latest host values
   // through refs when `sendMessages` eventually runs. React Compiler can't
@@ -770,13 +770,13 @@ export const usePanelConversation = ({
   // The panel's content stays mounted while it is closed, so closing it, by
   // its Close or the editor's toggle, pauses Voice rather than leaving it
   // listening out of sight.
-  const wasOpenRef = useRef(isAiAssistantOpen);
+  const wasOpenRef = useRef(isPanelOpen);
   useEffect(() => {
-    if (wasOpenRef.current && !isAiAssistantOpen) {
+    if (wasOpenRef.current && !isPanelOpen) {
       voiceModeControlsRef.current?.pause();
     }
-    wasOpenRef.current = isAiAssistantOpen;
-  }, [isAiAssistantOpen]);
+    wasOpenRef.current = isPanelOpen;
+  }, [isPanelOpen]);
   const queuedVoiceInputRef = useRef<QueuedVoiceInput | null>(null);
   const submittedInitialMessageRef = useRef<string | null>(null);
 
@@ -1497,7 +1497,7 @@ export const usePanelConversation = ({
       return false;
     },
     // Without throttling, every reasoning-delta / text-delta chunk triggers a
-    // full re-render of `AiAssistantContents`, and the SDK `structuredClone`s
+    // full re-render of `PanelContents`, and the SDK `structuredClone`s
     // the active message on each one. For a long markdown reply that locks
     // the main thread. 80ms still feels live (≈12 updates/sec) but lets the
     // browser breathe between chunks.
@@ -2505,7 +2505,7 @@ export const usePanelConversation = ({
       return;
     }
 
-    if (!isAiAssistantOpen) {
+    if (!isPanelOpen) {
       return;
     }
 
@@ -2526,7 +2526,7 @@ export const usePanelConversation = ({
     submitUserText(trimmedInitialMessage);
   }, [
     initialMessage,
-    isAiAssistantOpen,
+    isPanelOpen,
     onInitialMessageConsumed,
     selectInteractionMode,
     setInput,
@@ -2557,7 +2557,7 @@ export const usePanelConversation = ({
     ...composerControlContext,
     canAcceptVoiceInput: !voiceInputQueued,
     inputMode: interactionMode,
-    isAiAssistantOpen,
+    isPanelOpen,
     readSelection,
     registerVoiceModeControls,
     registerVoiceModeSessionControls,

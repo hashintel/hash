@@ -1401,7 +1401,7 @@ test.each(["standard", "thorough", "off"] as const)(
       const voice = assistant.renderVoiceMode?.({
         ...context,
         inputMode: "voice",
-        isAiAssistantOpen: true,
+        isPanelOpen: true,
         readSelection: () => ({ items: [], labels: [] }),
         canAcceptVoiceInput: true,
         registerVoiceModeControls: vi.fn(() => () => {}),
@@ -1557,9 +1557,10 @@ const renderLedgerHighlights = (
   const ledgerTab = () => {
     const content = rendered.assistant().additionalTab?.content;
     if (
-      !isValidElement<{ highlightChanges?: boolean; messages: unknown[] }>(
-        content,
-      )
+      !isValidElement<{
+        highlightChanges?: boolean;
+        history: { messages: readonly unknown[] };
+      }>(content)
     )
       throw new Error("Missing Ledger tab");
     return content.props;
@@ -1624,7 +1625,7 @@ test("a submission clears the Ledger's highlights before admission, until a new 
     await delivery.refuse();
     expect(highlighted()).toBe(false);
   };
-  await waitFor(() => expect(ledgerTab().messages).toHaveLength(2));
+  await waitFor(() => expect(ledgerTab().history.messages).toHaveLength(2));
   expect(highlighted()).toBe(true);
 
   await submitRefused("draft-2", "A pump fills it.");
@@ -1652,7 +1653,7 @@ test("a submission clears the Ledger's highlights before admission, until a new 
 test("delivering the same message again keeps the marks of the turn it opened, while a fresh message clears them", async () => {
   const { ledgerTab, highlighted, publish, submit, send } =
     renderLedgerHighlights(observedHistory(highlightFirstTurn));
-  await waitFor(() => expect(ledgerTab().messages).toHaveLength(2));
+  await waitFor(() => expect(ledgerTab().history.messages).toHaveLength(2));
 
   const delivery = await submit("comments-2", highlightComments.body);
   expect(highlighted()).toBe(false);
@@ -1685,7 +1686,7 @@ test("delivering the same message again keeps the marks of the turn it opened, w
 test("a turn observed in the same render as a submission is newer than the turn it moves past", async () => {
   const { rendered, ledgerTab, highlighted, observe, send } =
     renderLedgerHighlights(observedHistory(highlightFirstTurn));
-  await waitFor(() => expect(ledgerTab().messages).toHaveLength(2));
+  await waitFor(() => expect(ledgerTab().history.messages).toHaveLength(2));
   const external = [
     ...highlightFirstTurn,
     highlightUser("entry_direct_other", "And a valve.", "sub-other"),
@@ -1711,7 +1712,7 @@ test("a turn observed in the same render as a submission is newer than the turn 
     // Another tab's turn arrives before React renders the submission.
     observe(observedHistory(external));
   });
-  expect(ledgerTab().messages).toHaveLength(3);
+  expect(ledgerTab().history.messages).toHaveLength(3);
   expect(highlighted()).toBe(true);
 });
 
@@ -1722,7 +1723,7 @@ test("a message refused before the history is read leaves the turn the history s
   await delivery.refuse();
 
   publish(observedHistory(highlightFirstTurn));
-  expect(ledgerTab().messages).toHaveLength(2);
+  expect(ledgerTab().history.messages).toHaveLength(2);
   expect(highlighted()).toBe(false);
   publish(observedHistory([...highlightFirstTurn]));
   expect(highlighted()).toBe(false);
@@ -1839,7 +1840,7 @@ test("a message Flue admits before the history is read marks the turn it opens",
   const second = await after.submit("draft-2", "A pump fills it.");
   await second.admit("sub-2");
   after.publish(observedHistory(ownTurn));
-  expect(after.ledgerTab().messages).toHaveLength(3);
+  expect(after.ledgerTab().history.messages).toHaveLength(3);
   expect(after.highlighted()).toBe(true);
   cleanup();
 

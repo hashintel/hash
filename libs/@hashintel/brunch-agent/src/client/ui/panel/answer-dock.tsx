@@ -80,7 +80,7 @@ const typedHint = (question: OfferedQuestion) =>
  * thing said: nothing has answered it, and it was neither stopped nor
  * failed, even if its offer went through before the turn ended.
  */
-export const currentOffer = (messages: readonly PetrinautAiMessage[]) => {
+const currentOffer = (messages: readonly PetrinautAiMessage[]) => {
   const message = messages[responseIndexOf(messages)];
   if (
     message?.role !== "assistant" ||

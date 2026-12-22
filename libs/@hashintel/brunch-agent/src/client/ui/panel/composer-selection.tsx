@@ -7,7 +7,7 @@ import { css } from "@hashintel/ds-helpers/css";
 import { useStore } from "@hashintel/petrinaut/ui/plugin";
 
 import { itemLabel } from "../../hosts/petrinaut/tool-summaries";
-import { useAiAssistantEditorApi } from "../editor-api";
+import { useEditorApi } from "../editor-api";
 
 const selectionStyle = css({
   display: "flex",
@@ -31,7 +31,7 @@ const labelStyle = css({
  * the user writes names it. Clearing it clears the editor's selection.
  */
 export const ComposerSelection = () => {
-  const { document, editor } = useAiAssistantEditorApi();
+  const { document, editor } = useEditorApi();
   const { selection } = useStore(editor.navigation);
   const net = useStore(document.net);
   if (selection.length === 0) return null;

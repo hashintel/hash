@@ -9,7 +9,7 @@ import {
 import { css } from "@hashintel/ds-helpers/css";
 
 import { brunchEditorPlugin } from "../../hosts/petrinaut/editor-api";
-import { AiAssistantPanel } from "./panel";
+import { BrunchPanel } from "./panel";
 
 import type { PetrinautAiAssistant } from "./petrinaut";
 import type { PluginHook } from "@hashintel/petrinaut/ui/plugin";
@@ -86,7 +86,7 @@ const useBrunchPlugin: PluginHook<typeof brunchEditorPlugin> = (api) => {
       content: (
         <BrunchAssistantContent documentId={api.document.id}>
           {(assistant) => (
-            <AiAssistantPanel
+            <BrunchPanel
               aiAssistant={assistant}
               api={api}
               initialMessage={promptText}

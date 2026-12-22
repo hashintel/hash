@@ -32,7 +32,7 @@ import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 import type { PetrinautAiAssistant } from "./petrinaut";
 
 /** What the host hands the pieces on each render. */
-export type TranscriptHostInputs = {
+type TranscriptHostInputs = {
   /** The display messages the thread's messages came from, by the same ids. */
   readonly messages: readonly PetrinautAiMessage[];
   readonly renderSystemMessage?: PetrinautAiAssistant["renderSystemMessage"];

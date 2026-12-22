@@ -8,7 +8,6 @@
  */
 
 export * from "./client/ui/panel/brunch-provider";
-export * from "./client/ui/panel/panel";
 export type {
   PetrinautAiMessage,
   PetrinautAiMessageMetadata,
@@ -26,8 +25,7 @@ export {
 export { WithBrunchEditorApi } from "./client/ui/editor-api";
 export type { BrunchEditorApi } from "./client/hosts/petrinaut/editor-api";
 export * from "./client/ui/panel/interview-budget-control";
-export * from "./client/hosts/petrinaut/brunch-petrinaut-tools";
-export * from "./client/ui/cards/brunch-tool-presentation";
+export { resolveBrunchToolPresentation } from "./client/ui/cards/brunch-tool-presentation";
 export { hashPetrinautHostTools } from "./client/hosts/hash/hash-petrinaut-host-tools";
 export {
   createHashPetrinautSaveTool,

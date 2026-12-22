@@ -11,7 +11,7 @@ import {
 } from "@hashintel/petrinaut-core";
 import { useStoreSelector } from "@hashintel/petrinaut/ui/plugin";
 
-import { useAiAssistantEditorApi } from "../editor-api";
+import { useEditorApi } from "../editor-api";
 import { ExperimentExecutionCard } from "./experiment-execution-card";
 
 import type { AiToolTarget } from "../../hosts/petrinaut/tool-summaries";
@@ -70,7 +70,7 @@ export const ExperimentCard = ({
   onCancel?: (toolCallId: string) => void;
   onSelectToolTarget?: (target: AiToolTarget) => void;
 }) => {
-  const api = useAiAssistantEditorApi();
+  const api = useEditorApi();
   const errored = part.isError === true;
   const result =
     (typeof part.result === "object" && !errored ? part.result : undefined) ??

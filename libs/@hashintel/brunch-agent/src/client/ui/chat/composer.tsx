@@ -81,7 +81,7 @@ const hintStyle = css({
 });
 
 /** Marks the controls whose submit the form acts on; any other submitter is a host control's. */
-const submitMarker = "data-ai-assistant-submit";
+const submitMarker = "data-composer-submit";
 
 /** What Send does instead of sending the text, while a host takes it over. */
 export type ComposerTakeover = {
@@ -194,7 +194,7 @@ export const Composer = ({
         <Button
           {...sendButtonProps}
           aria-label="Send message"
-          data-ai-assistant-submit={canSend || undefined}
+          data-composer-submit={canSend || undefined}
           disabled={!canSend}
           onClick={focusTextField}
           tooltip="Send message"
@@ -209,7 +209,7 @@ export const Composer = ({
             ? (takeover.submitLabel ?? "Send message")
             : "Send message"
         }
-        data-ai-assistant-submit={takeoverActs || undefined}
+        data-composer-submit={takeoverActs || undefined}
         disabled={!takeoverActs}
         onClick={focusTextField}
         tooltip={

@@ -129,7 +129,7 @@ const liveRegionStyle = css({
   border: "0",
 });
 
-export type HorizontalTabView = {
+type HorizontalTabView = {
   id: string;
   title: string;
   /** Shown in a help tooltip after the title. */

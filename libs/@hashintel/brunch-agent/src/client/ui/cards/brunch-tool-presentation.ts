@@ -38,7 +38,7 @@ export type PetrinautAiToolPresentationResolver = (
 ) => PetrinautAiToolPresentation | undefined;
 
 /** Visible Brunch tools whose cards this host titles. */
-export const visibleOrdinaryBrunchToolNames = [
+const visibleOrdinaryBrunchToolNames = [
   brunchTools.task,
   brunchTools.activateSkill,
   brunchTools.readSkillResource,
@@ -256,6 +256,3 @@ export const resolveBrunchToolPresentation: PetrinautAiToolPresentationResolver 
       context.state,
     );
   };
-
-/** Compile-time witness that every visible ordinary name has lifecycle copy. */
-export const brunchToolLifecycleTitles = lifecycleTitles;

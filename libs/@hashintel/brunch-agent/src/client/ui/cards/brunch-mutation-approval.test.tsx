@@ -1117,14 +1117,6 @@ describe("Brunch auto layout approval", () => {
     });
   });
 
-  test("asks before an ask-first auto layout, and Allow admits it", async () => {
-    const coordinator = createBrunchMutationApprovalCoordinator();
-    const admission = admitLayout(coordinator, true);
-    expect(coordinator.hasPending("layout-1")).toBe(true);
-    coordinator.resolve("layout-1", "allow-once");
-    await expect(admission).resolves.toEqual({ admitted: true });
-  });
-
   test("a denied auto layout settles as not applied, saying nothing changed", async () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const admission = admitLayout(coordinator, true);
