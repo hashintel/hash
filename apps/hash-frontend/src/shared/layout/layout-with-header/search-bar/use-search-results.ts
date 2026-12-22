@@ -59,18 +59,24 @@ export const useSearchResults = (term: string) => {
 
   const waiting = term !== query;
   const request = useMemo(() => entityRequest(query), [query]);
-  const { data, error, loading } = useQuery<
-    QueryEntitiesQuery,
-    QueryEntitiesQueryVariables
-  >(queryEntitiesQuery, {
-    variables: { request },
-    skip: !query || waiting,
-    fetchPolicy: "no-cache",
-  });
+  const {
+    data,
+    error,
+    loading: entitiesLoading,
+  } = useQuery<QueryEntitiesQuery, QueryEntitiesQueryVariables>(
+    queryEntitiesQuery,
+    {
+      variables: { request },
+      skip: !query || waiting,
+      fetchPolicy: "no-cache",
+    },
+  );
+  const loading =
+    waiting || entitiesLoading || typesLoading || dataTypesLoading;
   const results = useMemo(() => {
     // Combine the graph and catalogue matches before highlighting the first
     // result so Enter opens the highest-ranked match.
-    if (!term || waiting || loading) {
+    if (!term || loading) {
       return [];
     }
     const entities =
@@ -78,11 +84,11 @@ export const useSearchResults = (term: string) => {
         ? entityResults(data, (entityId) => owner({ entityId }).shortname)
         : [];
     return rankResults(query, entities, types);
-  }, [term, waiting, data, loading, error, query, types, owner]);
+  }, [term, data, loading, error, query, types, owner]);
 
   return {
     results,
-    loading: waiting || loading || typesLoading || dataTypesLoading,
+    loading,
     error: waiting
       ? undefined
       : error
