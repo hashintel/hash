@@ -257,6 +257,9 @@ export const EntitiesVisualizer: FunctionComponent<{
     () =>
       filterState.web.includeOtherWebs ||
       filterState.web.selectedInternalWebIds.size !== internalWebs.length ||
+      internalWebs.some(
+        ({ webId }) => !filterState.web.selectedInternalWebIds.has(webId),
+      ) ||
       filterState.type.selectedTypeIds !== null ||
       filterState.includeArchived ||
       filterState.propertyFilters.length > 0,

@@ -1,3 +1,4 @@
+import { validate as isUuid } from "uuid";
 import { z } from "zod";
 
 import {
@@ -66,7 +67,11 @@ export const encodeWebFilter = (
   internalWebIds: WebId[],
 ) => {
   const query = new URLSearchParams();
-  if (internalWebIds.some((id) => !web.selectedInternalWebIds.has(id))) {
+  if (
+    web.explicitSelection ||
+    web.selectedInternalWebIds.size !== internalWebIds.length ||
+    internalWebIds.some((id) => !web.selectedInternalWebIds.has(id))
+  ) {
     appendSelection(query, "web", web.selectedInternalWebIds);
   }
   if (web.includeOtherWebs) {
@@ -79,11 +84,13 @@ export const readWebFilter = (
   query: URLSearchParams,
   internalWebIds: WebId[],
 ): WebFilterState => {
-  const selected = new Set(query.getAll("web"));
+  const ids = query.getAll("web");
+  // Shared links can target a readable web the recipient is not a member of.
   return {
     selectedInternalWebIds: new Set(
-      internalWebIds.filter((id) => !selected.size || selected.has(id)),
+      ids.length ? ids.filter((id): id is WebId => isUuid(id)) : internalWebIds,
     ),
+    ...(ids.length ? { explicitSelection: true } : {}),
     includeOtherWebs: query.get("others") === "1",
   };
 };

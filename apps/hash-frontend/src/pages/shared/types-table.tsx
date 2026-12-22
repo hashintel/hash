@@ -189,11 +189,14 @@ const isInWebFilter = (
   webFilter: WebFilterState,
   internalWebIds: WebId[],
 ) => {
-  const internalWebId = getInternalWebId(type, internalWebIds);
-
-  return internalWebId
-    ? webFilter.selectedInternalWebIds.has(internalWebId)
-    : webFilter.includeOtherWebs;
+  if (isExternalOntologyElementMetadata(type.metadata)) {
+    return webFilter.includeOtherWebs;
+  }
+  const { webId } = type.metadata;
+  return (
+    webFilter.selectedInternalWebIds.has(webId) ||
+    (webFilter.includeOtherWebs && !internalWebIds.includes(webId))
+  );
 };
 
 const getDefaultWebFilter = (internalWebIds: WebId[]): WebFilterState => ({
@@ -1176,7 +1179,8 @@ export const TypesTable: FunctionComponent<
         isFiltered={
           typeFilters.length > 0 ||
           webFilter.includeOtherWebs ||
-          webFilter.selectedInternalWebIds.size !== internalWebIds.length
+          webFilter.selectedInternalWebIds.size !== internalWebIds.length ||
+          internalWebIds.some((id) => !webFilter.selectedInternalWebIds.has(id))
         }
         bulkActions={
           selectedTypes && selectedTypes.length > 0 ? (

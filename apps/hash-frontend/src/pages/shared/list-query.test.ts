@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { frontendUrl } from "@local/hash-isomorphic-utils/environment";
 
+import { buildEntitiesFilter } from "./entities-visualizer/shared/build-filter";
 import {
   createDefaultFilterState,
   updateEntityFilters,
@@ -9,6 +10,7 @@ import {
 import {
   encodeEntityFilters,
   encodeTypeFilters,
+  encodeWebFilter,
   listHref,
   readEntityFilters,
   readListQuery,
@@ -34,7 +36,7 @@ describe("list links", () => {
     state.web.selectedInternalWebIds.clear();
     state.type.selectedTypeIds = new Set();
     const href = listHref("/entities", encodeEntityFilters(state, webs));
-    expect(readEntityFilters(readListQuery(href), webs)).toEqual(state);
+    expect(readEntityFilters(readListQuery(href), webs)).toMatchObject(state);
   });
   it("round trips repeated types, ranges, enums, archived and web scope without display metadata", () => {
     const state = createDefaultFilterState(webs);
@@ -76,7 +78,7 @@ describe("list links", () => {
     expect(href).not.toMatch(/enumOptions|local%22|Gates/);
     const restored = readEntityFilters(readListQuery(href), webs);
     expect(restored.type).toEqual(state.type);
-    expect(restored.web).toEqual(state.web);
+    expect(restored.web).toMatchObject(state.web);
     expect(restored.propertyFilters[2]?.operator).toBe("included");
     expect(encodeEntityFilters(restored, webs).toString()).toEqual(
       query.toString(),
@@ -113,6 +115,30 @@ describe("list links", () => {
       ).toString(),
     ).toBe(valid);
   });
+  it.each([org, personal])(
+    "keeps explicit webs when shared with %s",
+    (recipient) => {
+      const query = new URLSearchParams({ web: personal });
+      const selection = readWebFilter(query, [recipient]);
+      expect(selection.selectedInternalWebIds).toEqual(new Set([personal]));
+      expect(encodeWebFilter(selection, [recipient]).toString()).toBe(
+        query.toString(),
+      );
+    },
+  );
+
+  it("keeps foreign webs alongside the recipient's own webs", () => {
+    const query = new URLSearchParams([
+      ["web", personal],
+      ["web", org],
+    ]);
+    const state = readEntityFilters(query, [org]);
+    expect(encodeEntityFilters(state, [org]).getAll("web")).toEqual([
+      personal,
+      org,
+    ]);
+  });
+
   it("keeps restored constraints until the user changes scope", () => {
     const state = createDefaultFilterState(webs);
     state.type.selectedTypeIds = new Set([airport]);
@@ -157,10 +183,21 @@ describe("list links", () => {
     ).toBe(true);
   });
 
-  it("does not expand an inaccessible web selection to every web", () => {
-    expect(
-      readWebFilter(new URLSearchParams({ web: personal }), [org])
-        .selectedInternalWebIds.size,
-    ).toBe(0);
+  it("queries an explicitly selected nonmember web without broadening the scope", () => {
+    const filterState = readEntityFilters(
+      new URLSearchParams({ web: personal }),
+      [org],
+    );
+    const filter = buildEntitiesFilter({ filterState, internalWebIds: [org] });
+    expect(JSON.stringify(filter)).toContain(personal);
+    expect(JSON.stringify(filter)).not.toContain(org);
+  });
+
+  it("does not widen an invalid or empty web selection", () => {
+    for (const web of ["invalid", ""]) {
+      const selection = readWebFilter(new URLSearchParams({ web }), webs);
+      expect(selection.selectedInternalWebIds.size).toBe(0);
+      expect(encodeWebFilter(selection, webs).toString()).toBe("web=");
+    }
   });
 });
