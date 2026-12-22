@@ -1,17 +1,21 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { Banner, Button, LoadingSpinner } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
-import { getClosedMultiEntityTypeFromMap } from "@local/hash-graph-sdk/entity";
-import { generateEntityLabel } from "@local/hash-isomorphic-utils/generate-entity-label";
 
 import { useLatestEntityTypesOptional } from "../../../../shared/entity-types-context/hooks";
-import { hasIncompleteFilters, isMatchValue, summarizeValues } from "../lookup";
-import { filterSchema, lookupParts, metricKey, updateLabels } from "../model";
+import {
+  checkedFilters,
+  hasIncompleteFilters,
+  isMatchValue,
+  summarizeValues,
+} from "../lookup";
+import { lookupParts, metricKey, updateLabels } from "../model";
 import { stack, row, heading, hint, surface } from "../styles";
 import { AddItems } from "./add-items";
 import { displayValue } from "./display-value";
 import { EditItem } from "./edit-item";
+import { LookupFilters } from "./lookup-filters";
 import { MetricBuilder } from "./metric-builder";
 import { MetricValue } from "./metric-value";
 import { metricTitle, scores, modeFor } from "./metrics";
@@ -26,6 +30,28 @@ import type { Lookup, Metric } from "../model";
 import type { MetricMode, MetricContext } from "./metrics";
 import type { Panel } from "./panel-grid";
 import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
+
+const LoadMore = ({
+  page,
+  label,
+}: {
+  page: ReturnType<typeof useLookupPage>;
+  label: string;
+}) => (
+  <Button
+    size="sm"
+    variant="subtle"
+    tone="neutral"
+    disabled={page.loading}
+    onClick={page.loadMore}
+  >
+    {page.loading
+      ? "Loading…"
+      : page.results.length
+        ? label
+        : "Continue search"}
+  </Button>
+);
 
 export const LookupResults = ({
   lookup,
@@ -50,40 +76,37 @@ export const LookupResults = ({
     ({ metadata }) => metadata.recordId.baseUrl === lookup.typeBaseUrl,
   )?.schema;
   const noSample = lookup.direction !== "instances" && !entityId;
-  const incomplete = hasIncompleteFilters(lookup);
+  const { metrics, columns } = lookupParts(lookup);
+  const showTable = lookup.showTable !== false;
+  const separateTable = showTable && !!lookup.table?.filters?.length;
+  const shared = { ...lookup, table: undefined };
+  const incomplete = hasIncompleteFilters(shared);
+  const incompleteTable = separateTable && hasIncompleteFilters(lookup);
   const { comparison } = lookup;
   const missingValue =
     lookup.direction === "matching" && !isMatchValue(sourceValue);
-  const { data, loading, error, refresh, loadMore } = useLookupPage(
+  const skip = noSample || incomplete || missingValue;
+  // Reuse the view's page unless table filters require an independent cursor.
+  const viewPage = useLookupPage(
+    shared,
+    entityId,
+    sourceValue,
+    skip || (separateTable && !metrics.length && !builder),
+  );
+  const filteredPage = useLookupPage(
     lookup,
     entityId,
     sourceValue,
-    noSample || incomplete || missingValue,
+    skip || !separateTable || incompleteTable,
   );
-  const results = useMemo(() => {
-    if (!data) {
-      return [];
+  const tablePage = separateTable ? filteredPage : viewPage;
+  const { data, results, hasMore, loading, error } = viewPage;
+  const refresh = () => {
+    viewPage.refresh();
+    if (separateTable) {
+      filteredPage.refresh();
     }
-    const { entities, closedMultiEntityTypes } = data;
-    return entities
-      .map((item) => ({
-        item,
-        label: generateEntityLabel(
-          closedMultiEntityTypes
-            ? getClosedMultiEntityTypeFromMap(
-                closedMultiEntityTypes,
-                item.metadata.entityTypeIds,
-              )
-            : null,
-          item,
-        ),
-      }))
-      .sort((left, right) =>
-        left.label.localeCompare(right.label, undefined, { numeric: true }),
-      );
-  }, [data]);
-  const hasMore = !!(data?.cursor ?? data?.pendingEndpoints);
-  const { metrics, columns } = lookupParts(lookup);
+  };
   const title = type?.titlePlural ?? type?.title ?? "Results";
   const setParts = (
     parts: Partial<Lookup>,
@@ -112,14 +135,16 @@ export const LookupResults = ({
   const availableColumns =
     editing?.columns.filter((field) => !columns.includes(field.url)) ?? [];
   const columnSample = (field: BaseUrl) =>
-    displayValue(results[0]?.item.properties[field], field);
+    displayValue(tablePage.results[0]?.item.properties[field], field);
   const highlighted = metrics.find(
     (item) => "property" in item && columns.includes(item.property),
   );
   const metric =
     highlighted && "property" in highlighted ? highlighted.property : undefined;
   const summary =
-    metric && !hasMore ? summarizeValues(scores(results, metric)) : null;
+    metric && !tablePage.hasMore
+      ? summarizeValues(scores(tablePage.results, metric))
+      : null;
   const context: MetricContext = {
     results,
     title,
@@ -175,7 +200,7 @@ export const LookupResults = ({
   if (incomplete) {
     return (
       <p role="status" className={hint}>
-        {lookup.filters && !filterSchema.safeParse(lookup.filters).success
+        {!checkedFilters(shared).success
           ? "This query is too large. Shorten the filter values or select fewer options."
           : "Complete or remove each filter to preview and save this view."}
       </p>
@@ -224,55 +249,97 @@ export const LookupResults = ({
           <p className={hint}>{describeScope()}</p>
         </div>
       )}
-      <TableControls
-        settings={lookup.table}
-        editing={editing}
-        titleFor={columnTitle}
-        onChange={(settings) => setParts({ table: settings })}
-      />
-      {hasMore && (lookup.table?.sort || lookup.table?.groupBy) && (
+      <LookupFilters
+        table
+        lookup={lookup}
+        options={editing?.filterable}
+        onChange={(next) => setParts({ table: next.table })}
+      >
+        <TableControls
+          settings={lookup.table}
+          editing={editing}
+          titleFor={columnTitle}
+          onChange={(settings) => setParts({ table: settings })}
+        />
+      </LookupFilters>
+      {tablePage.hasMore && (lookup.table?.sort || lookup.table?.groupBy) && (
         <p className={hint}>
           Sorting and grouping apply to the rows loaded so far.
         </p>
       )}
-      <ResultTable
-        settings={lookup.table}
-        title={title}
-        hasMore={hasMore}
-        columns={columns}
-        metric={metric}
-        titleFor={columnTitle}
-        renderColumnEditor={(field) => (
-          <EditItem
-            kind="column"
-            item={field}
-            label={lookup.columnLabels?.[field]}
-            alternatives={availableColumns.map(({ url }) => url)}
-            titleFor={titleFor}
-            sampleFor={columnSample}
-            onApply={(next, label) =>
-              setParts(
-                {
-                  columns: columns.map((other) =>
-                    other === field ? next : other,
-                  ),
-                },
-                { field: next, label },
-              )
-            }
-          />
-        )}
-        onEntityDbChange={refresh}
-        results={results}
-        maximum={summary === "mixed" ? undefined : summary?.maximum}
-        onColumnsChange={
-          editing ? (items) => setParts({ columns: items }) : undefined
-        }
-        fromType={fromType}
-      />
+      {incompleteTable ? (
+        <p role="status" className={hint}>
+          {checkedFilters(lookup).success
+            ? "Complete or remove each table filter to preview and save this view."
+            : "Shorten filter values or remove some filters from the table or view."}
+        </p>
+      ) : tablePage.loading && !tablePage.data ? (
+        <span role="status" aria-label="Loading table">
+          <LoadingSpinner />
+        </span>
+      ) : tablePage.error && !tablePage.data ? (
+        <Banner tone="error" role="alert">
+          <Banner.Description>Could not load this table.</Banner.Description>
+          <Banner.Actions>
+            <Button
+              size="sm"
+              tone="neutral"
+              variant="subtle"
+              onClick={tablePage.refresh}
+            >
+              Retry
+            </Button>
+          </Banner.Actions>
+        </Banner>
+      ) : (
+        <ResultTable
+          settings={lookup.table}
+          title={title}
+          hasMore={tablePage.hasMore}
+          columns={columns}
+          metric={metric}
+          titleFor={columnTitle}
+          renderColumnEditor={(field) => (
+            <EditItem
+              kind="column"
+              item={field}
+              label={lookup.columnLabels?.[field]}
+              alternatives={availableColumns.map(({ url }) => url)}
+              titleFor={titleFor}
+              sampleFor={columnSample}
+              onApply={(next, label) =>
+                setParts(
+                  {
+                    columns: columns.map((other) =>
+                      other === field ? next : other,
+                    ),
+                  },
+                  { field: next, label },
+                )
+              }
+            />
+          )}
+          onEntityDbChange={refresh}
+          results={tablePage.results}
+          maximum={summary === "mixed" ? undefined : summary?.maximum}
+          onColumnsChange={
+            editing ? (items) => setParts({ columns: items }) : undefined
+          }
+          fromType={fromType}
+        />
+      )}
+      {separateTable && tablePage.hasMore && (
+        <>
+          {tablePage.error && (
+            <p className={hint} role="alert">
+              Could not load more rows. Try again.
+            </p>
+          )}
+          <LoadMore page={tablePage} label="Load more rows" />
+        </>
+      )}
     </div>
   );
-  const showTable = lookup.showTable !== false;
   const withoutPanel = (key: string) =>
     lookup.grid?.filter(({ i }) => i !== key);
   const panels: Panel[] = metrics.map((item) => {
@@ -459,6 +526,7 @@ export const LookupResults = ({
                       remove: () =>
                         setParts({
                           showTable: false,
+                          table: undefined,
                           grid: withoutPanel("table"),
                         }),
                     },
@@ -466,7 +534,7 @@ export const LookupResults = ({
                 : panels
             }
             grid={lookup.grid}
-            rows={results.length}
+            rows={tablePage.results.length}
             onChange={editing ? (grid) => setParts({ grid }) : undefined}
           />
         )
@@ -492,19 +560,10 @@ export const LookupResults = ({
         </Banner>
       )}
       {hasMore && (
-        <Button
-          size="sm"
-          variant="subtle"
-          tone="neutral"
-          disabled={loading}
-          onClick={loadMore}
-        >
-          {loading
-            ? "Loading…"
-            : results.length
-              ? "Load more"
-              : "Continue search"}
-        </Button>
+        <LoadMore
+          page={viewPage}
+          label={separateTable ? "Load more for metrics" : "Load more"}
+        />
       )}
     </div>
   );

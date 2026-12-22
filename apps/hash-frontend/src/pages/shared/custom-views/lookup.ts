@@ -10,11 +10,21 @@ import { filterSchema, type Lookup } from "./model";
 import type { EntityId, LinkData } from "@blockprotocol/type-system";
 import type { Filter } from "@local/hash-graph-client";
 
-export const hasIncompleteFilters = (lookup: Lookup) =>
-  (lookup.direction === "matching" && !lookup.comparison?.source) ||
-  (!!lookup.filters &&
-    (!filterSchema.safeParse(lookup.filters).success ||
-      lookup.filters.some((filter) => !isPropertyFilterActive(filter))));
+// Both filter groups share the query budget, even when either uses "Match any".
+export const checkedFilters = (lookup: Lookup) =>
+  filterSchema.safeParse([
+    ...(lookup.filters ?? []),
+    ...(lookup.table?.filters ?? []),
+  ]);
+
+export const hasIncompleteFilters = (lookup: Lookup) => {
+  const parsed = checkedFilters(lookup);
+  return (
+    (lookup.direction === "matching" && !lookup.comparison?.source) ||
+    !parsed.success ||
+    parsed.data.some((filter) => !isPropertyFilterActive(filter))
+  );
+};
 
 export const isMatchValue = (
   value: unknown,
@@ -105,21 +115,28 @@ export const lookupFilter = (
       });
     }
   }
-  if (lookup.filters?.length) {
-    const parsed = filterSchema.safeParse(lookup.filters);
-    if (!parsed.success) {
-      return { any: [] };
+  const parsed = checkedFilters(lookup);
+  if (!parsed.success) {
+    return { any: [] };
+  }
+  const sharedCount = lookup.filters?.length ?? 0;
+  for (const { filters, match } of [
+    { filters: parsed.data.slice(0, sharedCount), match: lookup.match },
+    { filters: parsed.data.slice(sharedCount), match: lookup.table?.match },
+  ]) {
+    if (!filters.length) {
+      continue;
     }
     const clauses: Filter[] = [];
-    for (const filter of parsed.data) {
+    for (const filter of filters) {
       const clause = buildPropertyFilterClause(filter);
       if (!clause) {
         return { any: [] };
       }
       clauses.push(clause);
     }
-    // "Any" applies only to user conditions. Type, archive and link constraints always apply.
-    all.push(lookup.match === "any" ? { any: clauses } : { all: clauses });
+    // A table can narrow a view, never expand it beyond its scope.
+    all.push(match === "any" ? { any: clauses } : { all: clauses });
   }
   return { all };
 };

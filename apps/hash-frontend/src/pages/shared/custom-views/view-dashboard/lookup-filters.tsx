@@ -13,6 +13,7 @@ import { AddItems } from "./add-items";
 import type { SwitchablePropertyOption } from "../../entities-visualizer/header/filter-ribbon/property-filter-chip";
 import type { PropertyFilter } from "../../entities-visualizer/shared/property-filters/property-filter";
 import type { Lookup } from "../model";
+import type { ReactNode } from "react";
 
 const makeFilter = (
   { baseUrl, title, kind, enumOptions }: SwitchablePropertyOption,
@@ -43,49 +44,67 @@ export const LookupFilters = ({
   lookup,
   options,
   onChange,
+  table = false,
+  children,
 }: {
   lookup: Lookup;
+  table?: boolean;
+  children?: ReactNode;
   options?: SwitchablePropertyOption[];
   onChange: (next: Lookup) => void;
 }) => {
-  const { filters = [], match = "all" } = lookup;
+  const { filters = [], match = "all" } = table ? (lookup.table ?? {}) : lookup;
+  const count =
+    (lookup.filters?.length ?? 0) + (lookup.table?.filters?.length ?? 0);
+  const update = (next: Pick<Lookup, "filters" | "match">) =>
+    onChange(
+      table
+        ? { ...lookup, table: { ...lookup.table, ...next } }
+        : { ...lookup, ...next },
+    );
   if (!options) {
-    return filters.length ? (
-      <p className={hint}>
-        {filters.map(describe).join(match === "all" ? " and " : " or ")}
-      </p>
-    ) : null;
+    return (
+      <>
+        {children}
+        {filters.length ? (
+          <p className={hint}>
+            {table && "Table filters · "}
+            {filters.map(describe).join(match === "all" ? " and " : " or ")}
+          </p>
+        ) : null}
+      </>
+    );
   }
   if (!filters.length && !options.length) {
-    return null;
+    return children;
   }
   const change = (next: PropertyFilter[]) =>
-    onChange({
-      ...lookup,
+    update({
       filters: next,
       match: next.length > 1 ? match : undefined,
     });
   return (
     <AddItems
-      title="Filters"
-      action="Add filter"
-      limit={filters.length >= maxFilters}
+      title={table ? null : "View filters"}
+      action={table ? "Add table filter" : "Add filter"}
+      limit={count >= maxFilters}
       options={options.map((property) => ({
         id: property.baseUrl,
         label: property.title,
         onAdd: () => change([...filters, makeFilter(property)]),
       }))}
     >
+      {children}
       {filters.length > 1 && (
         <SegmentedControl
           size="sm"
-          aria-label="Match filters"
+          aria-label={table ? "Match table filters" : "Match view filters"}
           items={[
             { value: "all", label: "Match all" },
             { value: "any", label: "Match any" },
           ]}
           value={match}
-          onChange={(value) => onChange({ ...lookup, match: value })}
+          onChange={(value) => update({ match: value })}
         />
       )}
       {filters.map((filter) => {

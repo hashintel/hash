@@ -110,6 +110,67 @@ describe("dashboard queries", () => {
       });
     },
   );
+  it("applies table filters inside the view scope without changing the metric query", () => {
+    const shared = { ...filtered, match: "any" as const };
+    const table = {
+      filters: [{ ...gateFilter, operator: "lessThan" as const, value: "25" }],
+      match: "all" as const,
+    };
+    const { lookup } = layoutSchema.parse({
+      fields: [],
+      lookup: { ...shared, table },
+    });
+    expect(lookup?.table).toEqual(table);
+    const metricQuery = lookupFilter(shared);
+    expect(lookupFilter(lookup!)).toEqual({
+      all: [
+        ...("all" in metricQuery ? metricQuery.all : []),
+        {
+          all: [{ less: [{ path: ["properties", gates] }, { parameter: 25 }] }],
+        },
+      ],
+    });
+    expect(lookupFilter({ ...lookup!, table: undefined })).toEqual(metricQuery);
+  });
+
+  it("keeps any table matches inside the linked endpoint constraints", () => {
+    const linked = {
+      ...filtered,
+      direction: "outgoing" as const,
+      filters: undefined,
+    };
+    const scope = lookupFilter(linked, source, undefined, [destination]);
+    expect(
+      lookupFilter(
+        { ...linked, table: { match: "any", filters: filtered.filters } },
+        source,
+        undefined,
+        [destination],
+      ),
+    ).toEqual({
+      all: [
+        ...("all" in scope ? scope.all : []),
+        {
+          any: [
+            { greater: [{ path: ["properties", gates] }, { parameter: 10 }] },
+            { not: { exists: { path: ["properties", gates] } } },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("rejects incomplete table filters and enforces the combined filter budget", () => {
+    for (const filters of [
+      [{ ...gateFilter, value: undefined }],
+      Array.from({ length: maxFilters - 1 }, () => gateFilter),
+    ]) {
+      const lookup = { ...filtered, table: { filters } };
+      expect(hasIncompleteFilters(lookup)).toBe(true);
+      expect(lookupFilter(lookup)).toEqual({ any: [] });
+    }
+  });
+
   it("blocks a partial range and rejects operators for a different property kind", () => {
     const incomplete: Lookup = {
       ...filtered,

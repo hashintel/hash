@@ -16,7 +16,7 @@ import {
 } from "./model";
 import { editViewPath, readViewRoute, viewTabPath } from "./view-route";
 
-import type { View } from "./model";
+import type { TableSettings, View } from "./model";
 import type {
   BaseUrl,
   ClosedMultiEntityType,
@@ -192,6 +192,43 @@ describe("multiple layouts per type", () => {
     const path = editViewPath("/airport", group);
     expect(readViewRoute(path, [group])?.target).toBeUndefined();
   });
+  it("round-trips a shared table's sort, grouping and filters without adding view filters", () => {
+    const table: TableSettings = {
+      sort: { field: "entity", direction: "descending" },
+      groupBy: name,
+      filters: [
+        {
+          id: generateUuid(),
+          baseUrl: name,
+          title: "Name",
+          kind: "string",
+          operator: "contains",
+          value: "North",
+        },
+      ],
+    };
+    const saved = writeViews(
+      [first],
+      {
+        ...second,
+        layout: {
+          fields: [],
+          lookup: {
+            typeBaseUrl: terminal.metadata.recordId.baseUrl,
+            direction: "outgoing",
+            columns: [name],
+            table,
+          },
+        },
+      },
+      "save",
+    );
+    const views = readViews(target, "", JSON.parse(JSON.stringify(saved)));
+    expect(views[1]?.layout.lookup?.table).toEqual(table);
+    expect(views[1]?.layout.lookup?.filters).toBeUndefined();
+    expect(views[0]?.layout).toEqual(original);
+  });
+
   it("keeps old links and layouts after adding a view, renaming it and changing the default", () => {
     const collection = writeViews([first], second, "save");
     const views = readViews(target, "", collection);

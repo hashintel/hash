@@ -43,7 +43,7 @@ export const AddItems = ({
       }}
     >
       <div className={row}>
-        <h3 className={heading}>{title}</h3>
+        {title != null && <h3 className={heading}>{title}</h3>}
         {children}
         {!limit && (
           <Button

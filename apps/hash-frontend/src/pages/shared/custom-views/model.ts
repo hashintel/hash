@@ -109,6 +109,11 @@ export const filterSchema = boundedList(propertyFilter, maxFilters).refine(
   },
 );
 
+const conditions = {
+  filters: filterSchema.optional(),
+  match: z.enum(["all", "any"]).optional(),
+};
+
 export const layoutSchema = z.object({
   fields: boundedList(baseUrl, 6),
   fieldLabels: labels.optional(),
@@ -119,8 +124,7 @@ export const layoutSchema = z.object({
       comparison: z
         .object({ source: baseUrl.optional(), target: baseUrl })
         .optional(),
-      filters: filterSchema.optional(),
-      match: z.enum(["all", "any"]).optional(),
+      ...conditions,
       columns: boundedList(baseUrl, 7),
       columnLabels: labels.optional(),
       metrics: boundedList(metricSchema, 6).optional(),
@@ -135,6 +139,7 @@ export const layoutSchema = z.object({
             })
             .optional(),
           groupBy: baseUrl.optional(),
+          ...conditions,
         })
         .optional(),
       grid: boundedList(
