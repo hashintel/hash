@@ -1,16 +1,22 @@
+import { ListItemIcon, ListItemText } from "@mui/material";
 import { useContext } from "react";
 
 import { Icon } from "@hashintel/ds-components";
 
 import { MenuItem } from "../../../shared/ui/menu-item";
-import { DsComponentsScope } from "../ds-components-scope";
 import { EntityTypeTabContext } from "../entity-type-page/entity-type-tab-context";
 import { EntityEditorTabContext } from "../entity/shared/entity-editor-tab-context";
 import { TopContextBar, useContextBarActionsContext } from "../top-context-bar";
 
 import type { ComponentProps } from "react";
 
-const EditViewMenuItem = ({ onEdit }: { onEdit: () => void }) => {
+const EditMenuItem = ({
+  label,
+  onEdit,
+}: {
+  label: string;
+  onEdit: () => void;
+}) => {
   const { closeContextMenu } = useContextBarActionsContext();
   return (
     <MenuItem
@@ -19,10 +25,21 @@ const EditViewMenuItem = ({ onEdit }: { onEdit: () => void }) => {
         onEdit();
       }}
     >
-      <DsComponentsScope sx={{ display: "flex", mr: 1.5 }}>
-        <Icon name="pencil" size="sm" />
-      </DsComponentsScope>
-      Edit view
+      <ListItemIcon>
+        <span
+          className="hash-ds-root"
+          style={{
+            display: "flex",
+            background: "transparent",
+            color: "inherit",
+          }}
+        >
+          <Icon name="pencil" size="sm" />
+        </span>
+      </ListItemIcon>
+      <ListItemText sx={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>
+        {label}
+      </ListItemText>
     </MenuItem>
   );
 };
@@ -51,8 +68,9 @@ export const ViewContextBar = ({
   const actions =
     !hideViewAction && group && views && !views.editing
       ? [
-          <EditViewMenuItem
+          <EditMenuItem
             key="edit-view"
+            label={`Edit '${active.name}' view`}
             onEdit={() => views.start(group, active, false, slidePath)}
           />,
           ...actionMenuItems,
