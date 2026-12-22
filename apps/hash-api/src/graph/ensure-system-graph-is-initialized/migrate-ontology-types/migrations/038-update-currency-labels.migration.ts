@@ -5,6 +5,7 @@ import {
   incrementOntologyTypeVersion,
   versionedUrlFromComponents,
 } from "@blockprotocol/type-system";
+import { actorHeaders } from "@local/hash-graph-client";
 import { queryDataTypes } from "@local/hash-graph-sdk/data-type";
 import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
 import { isSelfHostedInstance } from "@local/hash-isomorphic-utils/instance";
@@ -58,16 +59,19 @@ const migrate: MigrationFunction = async ({
 
     if (isSelfHostedInstance) {
       const nextVersion = incrementOntologyTypeVersion(version);
-      await context.graphApi.loadExternalDataType(systemActorMachineId, {
-        schema: {
-          ...schema,
-          $id: versionedUrlFromComponents(baseUrl, nextVersion),
-          $schema,
-          kind,
+      await context.graphApi.loadExternalDataType(
+        {
+          schema: {
+            ...schema,
+            $id: versionedUrlFromComponents(baseUrl, nextVersion),
+            $schema,
+            kind,
+          },
+          conversions,
+          provenance: context.provenance,
         },
-        conversions,
-        provenance: context.provenance,
-      });
+        actorHeaders(systemActorMachineId),
+      );
       migrationState.dataTypeVersions[baseUrl] = nextVersion;
     } else {
       const updated = await updateDataType(

@@ -178,7 +178,6 @@ describe("currency label migration", () => {
     expect(updateDataType).not.toHaveBeenCalled();
     expect(loadExternalDataType).toHaveBeenCalledTimes(2);
     expect(loadExternalDataType).toHaveBeenCalledWith(
-      "currency-owner",
       expect.objectContaining({
         schema: expect.objectContaining({
           $id: "https://hash.ai/@h/types/data-type/usd/v/2",
@@ -187,6 +186,7 @@ describe("currency label migration", () => {
         conversions: {},
         provenance: context.provenance,
       }),
+      { "X-Authenticated-User-Actor-Id": "currency-owner" },
     );
   });
 
