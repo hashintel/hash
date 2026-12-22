@@ -24,7 +24,10 @@ import { FilterRibbon } from "./entities-visualizer/header";
 import { NetworkGraphView } from "./entities-visualizer/network-graph-view";
 import { buildEntitiesFilter } from "./entities-visualizer/shared/build-filter";
 import { displaysFilesOnly } from "./entities-visualizer/shared/displays-files-only";
-import { createDefaultFilterState } from "./entities-visualizer/shared/filter-state";
+import {
+  createDefaultFilterState,
+  updateEntityFilters,
+} from "./entities-visualizer/shared/filter-state";
 import {
   type SummarySource,
   useAvailableTypes,
@@ -202,10 +205,13 @@ export const EntitiesVisualizer: FunctionComponent<{
   );
   const webIds = internalWebs.map(({ webId }) => webId);
 
-  const [filterState, _setFilterState] = useState<EntitiesFilterState>(() =>
-    fullWidth
-      ? readEntityFilters(incoming, webIds)
-      : createDefaultFilterState(webIds),
+  const [{ filterState, pruneAfterScopeChange }, _setFilterState] = useState(
+    () => ({
+      filterState: fullWidth
+        ? readEntityFilters(incoming, webIds)
+        : createDefaultFilterState(webIds),
+      pruneAfterScopeChange: false,
+    }),
   );
 
   // The table query owns its own cursor: it drops it when the request changes,
@@ -240,9 +246,7 @@ export const EntitiesVisualizer: FunctionComponent<{
         | ((prev: EntitiesFilterState) => EntitiesFilterState),
     ) => {
       _setFilterState((prev) =>
-        typeof newFilterStateOrUpdater === "function"
-          ? newFilterStateOrUpdater(prev)
-          : newFilterStateOrUpdater,
+        updateEntityFilters(prev, newFilterStateOrUpdater),
       );
       resetCursors();
     },
@@ -644,10 +648,7 @@ export const EntitiesVisualizer: FunctionComponent<{
   );
 
   useEffect(() => {
-    // An errored summary yields EMPTY available types — that is ignorance, not
-    // knowledge that the selected types are gone. Pruning against it would wipe
-    // the selection whose explicit type clause keeps the page working.
-    if (availableTypesLoading || typeUniverseError) {
+    if (!pruneAfterScopeChange || availableTypesLoading || typeUniverseError) {
       return;
     }
 
@@ -694,27 +695,37 @@ export const EntitiesVisualizer: FunctionComponent<{
     const propertyFiltersChanged =
       nextPropertyFilters.length !== filterState.propertyFilters.length;
 
-    if (!typeFilterChanged && !propertyFiltersChanged) {
-      return;
+    _setFilterState((current) => {
+      if (current.filterState !== filterState) {
+        return current;
+      }
+      return {
+        pruneAfterScopeChange: false,
+        filterState:
+          !typeFilterChanged && !propertyFiltersChanged
+            ? filterState
+            : {
+                ...filterState,
+                type: typeFilterChanged
+                  ? { selectedTypeIds: nextSelectedTypeIds }
+                  : filterState.type,
+                propertyFilters: propertyFiltersChanged
+                  ? nextPropertyFilters
+                  : filterState.propertyFilters,
+              },
+      };
+    });
+    if (typeFilterChanged || propertyFiltersChanged) {
+      resetCursors();
     }
-
-    setFilterState((prev) => ({
-      ...prev,
-      type: typeFilterChanged
-        ? { selectedTypeIds: nextSelectedTypeIds }
-        : prev.type,
-      propertyFilters: propertyFiltersChanged
-        ? nextPropertyFilters
-        : prev.propertyFilters,
-    }));
   }, [
     availableEntityTypes,
     availableTypesLoading,
-    filterState.propertyFilters,
-    filterState.type.selectedTypeIds,
+    filterState,
     isTypePinned,
     propertyFilterData,
-    setFilterState,
+    pruneAfterScopeChange,
+    resetCursors,
     typeUniverseError,
   ]);
 

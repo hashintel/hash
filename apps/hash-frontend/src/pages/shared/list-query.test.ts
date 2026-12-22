@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { frontendUrl } from "@local/hash-isomorphic-utils/environment";
 
-import { createDefaultFilterState } from "./entities-visualizer/shared/filter-state";
+import {
+  createDefaultFilterState,
+  updateEntityFilters,
+} from "./entities-visualizer/shared/filter-state";
 import {
   encodeEntityFilters,
   encodeTypeFilters,
@@ -110,6 +113,50 @@ describe("list links", () => {
       ).toString(),
     ).toBe(valid);
   });
+  it("keeps restored constraints until the user changes scope", () => {
+    const state = createDefaultFilterState(webs);
+    state.type.selectedTypeIds = new Set([airport]);
+    state.propertyFilters = [
+      {
+        id: "field",
+        title: "Gates",
+        baseUrl,
+        kind: "number",
+        operator: "between",
+        value: "2",
+        secondValue: "4",
+      },
+    ];
+    const incoming = readEntityFilters(encodeEntityFilters(state, webs), webs);
+    const restored = updateEntityFilters(
+      { filterState: state, pruneAfterScopeChange: true },
+      incoming,
+    );
+    expect(restored.pruneAfterScopeChange).toBe(false);
+    expect(restored.filterState.type.selectedTypeIds).toEqual(
+      new Set([airport]),
+    );
+    expect(restored.filterState.propertyFilters).toHaveLength(1);
+    expect(
+      updateEntityFilters(restored, (prev) => ({
+        ...prev,
+        propertyFilters: [],
+      })).pruneAfterScopeChange,
+    ).toBe(false);
+    expect(
+      updateEntityFilters(restored, (prev) => ({
+        ...prev,
+        web: { ...prev.web, includeOtherWebs: true },
+      })).pruneAfterScopeChange,
+    ).toBe(true);
+    expect(
+      updateEntityFilters(restored, (prev) => ({
+        ...prev,
+        includeArchived: true,
+      })).pruneAfterScopeChange,
+    ).toBe(true);
+  });
+
   it("does not expand an inaccessible web selection to every web", () => {
     expect(
       readWebFilter(new URLSearchParams({ web: personal }), [org])
