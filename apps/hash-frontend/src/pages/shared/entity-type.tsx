@@ -491,6 +491,7 @@ export const EntityType = ({
             >
               <ViewContextBar
                 kind="type"
+                canEditItem={!isReadonly && !isDraft && !isArchived}
                 slidePath={
                   isInSlide
                     ? generateLinkParameters(entityType.schema.$id).href

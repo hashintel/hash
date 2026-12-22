@@ -1,4 +1,5 @@
 import { ListItemIcon, ListItemText } from "@mui/material";
+import { useRouter } from "next/router";
 import { useContext } from "react";
 
 import { Icon } from "@hashintel/ds-components";
@@ -7,6 +8,7 @@ import { MenuItem } from "../../../shared/ui/menu-item";
 import { EntityTypeTabContext } from "../entity-type-page/entity-type-tab-context";
 import { EntityEditorTabContext } from "../entity/shared/entity-editor-tab-context";
 import { TopContextBar, useContextBarActionsContext } from "../top-context-bar";
+import { viewTabPath } from "./view-route";
 
 import type { ComponentProps } from "react";
 
@@ -49,12 +51,15 @@ export const ViewContextBar = ({
   slidePath,
   actionMenuItems = [],
   hideViewAction,
+  canEditItem,
   ...props
 }: Omit<ComponentProps<typeof TopContextBar>, "sx"> & {
   kind: "entity" | "type";
   slidePath?: string;
   hideViewAction?: boolean;
+  canEditItem?: boolean;
 }) => {
+  const router = useRouter();
   const type = useContext(EntityTypeTabContext);
   const entity = useContext(EntityEditorTabContext);
   const context = kind === "type" ? type : entity;
@@ -65,17 +70,31 @@ export const ViewContextBar = ({
     views?.groups.find(
       (candidate) => candidate.editable && candidate.views.includes(active),
     );
-  const actions =
-    !hideViewAction && group && views && !views.editing
-      ? [
-          <EditMenuItem
-            key="edit-view"
-            label={`Edit '${active.name}' view`}
-            onEdit={() => views.start(group, active, false, slidePath)}
-          />,
-          ...actionMenuItems,
-        ]
-      : actionMenuItems;
+  const actions = [...actionMenuItems];
+  if (canEditItem && type && type.tab !== "definition" && !views?.editing) {
+    actions.unshift(
+      <EditMenuItem
+        key="edit-type"
+        label="Edit type"
+        onEdit={() => {
+          if (slidePath) {
+            type.setTab("definition");
+          } else {
+            void router.push(viewTabPath(router.asPath, "definition"));
+          }
+        }}
+      />,
+    );
+  }
+  if (!hideViewAction && group && views && !views.editing) {
+    actions.unshift(
+      <EditMenuItem
+        key="edit-view"
+        label={`Edit '${active.name}' view`}
+        onEdit={() => views.start(group, active, false, slidePath)}
+      />,
+    );
+  }
   return (
     <TopContextBar
       {...props}
