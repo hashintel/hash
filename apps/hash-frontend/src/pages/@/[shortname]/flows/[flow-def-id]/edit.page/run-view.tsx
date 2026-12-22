@@ -3,13 +3,11 @@ import { useCallback, useMemo, useState } from "react";
 
 import { Banner, Button, LoadingSpinner } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
-import { generateWorkerRunPath } from "@local/hash-isomorphic-utils/flows/frontend-paths";
 import {
   getValidFlowDefinition,
   validateFlowDefinition,
 } from "@local/hash-isomorphic-utils/flows/validate-flow-definition";
 
-import { useGetOwnerForEntity } from "../../../../../../components/hooks/use-get-owner-for-entity";
 import { FlowNetView } from "../../../shared/flow-visualizer/flow-net-view";
 import { RunCanvas } from "./canvas";
 import { RunLeftPanel } from "./left-panel";
@@ -89,6 +87,7 @@ export const RunView = ({
   shape,
   onShapeChange,
   notices,
+  linkedStepId,
   onBackToLogs,
 }: {
   flowRunEntityId: EntityId;
@@ -102,6 +101,8 @@ export const RunView = ({
   onShapeChange: (shape: FlowShape) => void;
   /** Banners shown over the canvas before the run's own, e.g. why the latest edits weren't saved. */
   notices: ReactNode;
+  /** The step the run's link selects, if it names one. */
+  linkedStepId: string | null;
   onBackToLogs: () => void;
 }) => {
   const run = useRun({
@@ -130,22 +131,28 @@ export const RunView = ({
     [shape, currentDefinition],
   );
 
-  const [selectedStepIds, setSelectedStepIds] = useState<string[]>([]);
+  const [selectedStepIds, setSelectedStepIds] = useState<string[]>(() =>
+    linkedStepId ? [linkedStepId] : [],
+  );
   /* Only visits to a single step open a panel. RunView is keyed by run. */
   const [{ visits, index }, setHistory] = useState<{
     visits: string[];
     index: number;
-  }>({ visits: [], index: -1 });
+  }>(() => ({
+    visits: linkedStepId ? [linkedStepId] : [],
+    index: linkedStepId ? 0 : -1,
+  }));
   const [focusRequest, setFocusRequest] = useState<{
     stepId: string;
     navigation: "back" | "forward" | null;
-  } | null>(null);
+  } | null>(() =>
+    linkedStepId ? { stepId: linkedStepId, navigation: null } : null,
+  );
   /* The step a "Used in" entry in the selected step's panel highlights on the canvas. */
   const [highlightedStepId, setHighlightedStepId] = useState<string | null>(
     null,
   );
   const outputViewer = useOutputViewer();
-  const getOwnerForEntity = useGetOwnerForEntity();
   const [collapsedStepIds, setCollapsedStepIds] = useState(
     () => new Set<string>(),
   );
@@ -207,14 +214,8 @@ export const RunView = ({
       );
   }
 
-  const {
-    ranDefinition,
-    marks,
-    stepRuns,
-    waitingOnPerson,
-    events,
-    checkFailure,
-  } = run;
+  const { ranDefinition, marks, stepRuns, requests, events, checkFailure } =
+    run;
   const flowDefinition = ranDefinition ?? currentDefinition;
 
   const noticeBanners = (
@@ -348,9 +349,6 @@ export const RunView = ({
       ? outputSheetWidth
       : sidePanelWidth
     : 0;
-  const ownerShortname = getOwnerForEntity({
-    entityId: flowRunEntityId,
-  }).shortname;
 
   return (
     <div className={body}>
@@ -358,6 +356,7 @@ export const RunView = ({
         flowDefinition={flowDefinition}
         runMarks={marks}
         live={live}
+        requests={requests}
         selectedStepIds={selectedStepIds}
         onStepClick={(stepId) => inspectStep(stepId, false)}
         collapsedGroupIds={collapsedStepIds}
@@ -386,24 +385,19 @@ export const RunView = ({
         {selected && (
           <>
             <StepRunPanel
-              /* Each step's panel starts afresh, e.g. with its outputs open. */
-              key={selected.step.stepId}
+              /*
+               * Each step's panel starts afresh, e.g. with its outputs open, and again after a reset, so that a request
+               * answered before it can be answered in the new execution.
+               */
+              key={`${events.runId}:${selected.step.stepId}`}
               step={selected.step}
               inner={selected.parent !== null}
               flowDefinition={flowDefinition}
               mark={marks.get(selected.step.stepId) ?? notReachedMark}
               stepRuns={stepRuns}
-              waitingOnPerson={waitingOnPerson}
+              requests={requests}
+              flowRunEntityId={flowRunEntityId}
               live={live}
-              /* Its owner's shortname is empty until users and orgs have loaded. */
-              runPageHref={
-                ownerShortname
-                  ? generateWorkerRunPath({
-                      shortname: ownerShortname,
-                      flowRunEntityId,
-                    })
-                  : null
-              }
               focusNavigation={focusRequest?.navigation ?? null}
               onBack={
                 back === undefined

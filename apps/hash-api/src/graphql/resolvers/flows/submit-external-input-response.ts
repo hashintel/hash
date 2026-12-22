@@ -1,4 +1,5 @@
 import { getFlowRunEntityWithWorkflowId } from "@local/hash-backend-utils/flows";
+import { canAnswerInputRequest } from "@local/hash-isomorphic-utils/flows/can-answer-input-request";
 import { getAcceptedDecision } from "@local/hash-isomorphic-utils/flows/decision-request";
 import { hasValidResponseData } from "@local/hash-isomorphic-utils/flows/input-response-data";
 import { externalInputResponseSignal } from "@local/hash-isomorphic-utils/flows/signals";
@@ -21,7 +22,7 @@ import type {
  * here rather than ignored by the workflow without a word, as is one the step that asked couldn't read.
  *
  * The open requests saved on the run's entity are a copy of the workflow's, which still decides what it takes: e.g.
- * only the first answer to a decision. A request without assignees can be answered by anyone who can view the run.
+ * only the first answer to a decision. Who can answer is `canAnswerInputRequest`'s to decide.
  */
 export const submitExternalInputResponse: ResolverFn<
   Promise<boolean>,
@@ -80,7 +81,7 @@ export const submitExternalInputResponse: ResolverFn<
     );
   }
 
-  if (request.assignees && !request.assignees.includes(response.resolvedBy)) {
+  if (!canAnswerInputRequest(request, response.resolvedBy)) {
     throw Error.forbidden(
       `Only the people asked can respond to request ${request.requestId}`,
     );
