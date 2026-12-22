@@ -18,6 +18,8 @@ A transition of the net can connect to a port with an arc, as to any place. The 
 
 A component can hold instances of other components. A net whose instances expand to more than 250,000 places, transitions and other entries in all does not run.
 
+A component can have [visualizers](net-visualizers.md) of its own. Open the component and add one in the **Visualizers** group of the left sidebar: it draws every place inside the component.
+
 ## Ports and their direction
 
 A port can declare a **direction** in the place properties, under Component port:

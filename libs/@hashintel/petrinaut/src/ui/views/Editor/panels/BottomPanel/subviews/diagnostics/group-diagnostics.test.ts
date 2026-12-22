@@ -46,6 +46,7 @@ describe("groupDiagnosticsByEntity", () => {
       {
         entityType: "transition",
         entityId: "t1",
+        componentId: null,
         label: "Transition: Ship",
         counts: { error: 3, warning: 0, info: 0 },
         documents: [
@@ -135,6 +136,33 @@ describe("groupDiagnosticsByEntity", () => {
       net,
     );
     expect(unnamed?.label).toBe("Metric: m1");
+  });
+
+  it("lists a visualizer under its name, with the net that holds it", () => {
+    const groups = groupDiagnosticsByEntity(
+      new Map([
+        [getDocumentUri("net-visualizer", "v1"), [diagnostic("first")]],
+        [getDocumentUri("net-visualizer", "v2"), [diagnostic("second")]],
+      ]),
+      {
+        ...net,
+        visualizers: [{ id: "v1", name: "Map" }],
+        components: [
+          { id: "station", visualizers: [{ id: "v2", name: "Bays" }] },
+        ],
+      },
+    );
+
+    expect(
+      groups.map(({ entityType, label, componentId }) => [
+        entityType,
+        label,
+        componentId,
+      ]),
+    ).toEqual([
+      ["visualizer", "Visualizer: Map", null],
+      ["visualizer", "Visualizer: Bays", "station"],
+    ]);
   });
 
   it("falls back to the id of an entity the net does not hold", () => {
