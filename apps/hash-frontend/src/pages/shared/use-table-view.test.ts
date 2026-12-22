@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "vitest";
 
 import { getFreezeLimit } from "../../components/grid/utils/freeze-limit";
 import { generateCsvFile } from "../../shared/table-header/generate-csv-file";
-import { useTableView, useVisibleColumns } from "./use-table-view";
+import { moveColumn, useTableColumns, useTableView } from "./use-table-view";
 
 const columns = [
   { id: "title", title: "Title", width: 252 },
@@ -24,18 +24,27 @@ test("restores the list's settings without changing another list or embedded tab
     renderHook(() => useTableView({ list, sorters, defaultSort }));
   const first = render("types");
   const sort = { columnKey: "web", direction: "desc" } as const;
-  act(() => first.result.current.update({ hidden: ["kind"], frozen: 0, sort }));
+  act(() =>
+    first.result.current.update({
+      hidden: ["kind"],
+      frozen: 0,
+      sort,
+      order: ["web", "kind"],
+    }),
+  );
   first.unmount();
 
   const types = render("types");
   act(() => types.result.current.onFreezeLimitChange?.(2));
   expect(types.result.current).toMatchObject({
     hidden: ["kind"],
+    order: ["web", "kind"],
     freezeColumns: 0,
     sort,
   });
   expect(render("entities").result.current).toMatchObject({
     hidden: [],
+    order: [],
     sort: defaultSort,
   });
   expect(render().result.current).toMatchObject({
@@ -46,6 +55,7 @@ test("restores the list's settings without changing another list or embedded tab
   act(() => types.result.current.reset());
   expect(types.result.current).toMatchObject({
     hidden: [],
+    order: [],
     freezeColumns: 1,
     sort: defaultSort,
   });
@@ -74,16 +84,72 @@ test("only freezes leading columns that fit and restores the preference when spa
 
 test("keeps the title and exports the same visible columns as the grid", () => {
   const { result } = renderHook(() =>
-    useVisibleColumns(columns, ["title", "kind"]),
+    useTableColumns(columns, { hidden: ["title", "kind"], order: [] }),
   );
   const csv = generateCsvFile({
-    columns: result.current,
+    columns: result.current.visible,
     rows: [{ rowId: "1", title: "Airport", kind: "Entity Type", web: "Alice" }],
     title: "Types",
   });
   expect(csv.content).toEqual([
     ["Title", "Web"],
     ["Airport", "Alice"],
+  ]);
+});
+
+test("reorders the grid, frozen columns and CSV together while keeping Title first", () => {
+  const order = moveColumn([], columns, "web", "kind");
+  expect(moveColumn(order, columns, "title", "kind")).toEqual(order);
+  expect(moveColumn(order, columns, "kind", "title")).toEqual(order);
+  const { result } = renderHook(() =>
+    useTableColumns(columns, { hidden: [], order }),
+  );
+  const { visible, ordered } = result.current;
+  expect(visible).toEqual(ordered);
+  expect(visible.slice(0, 2).map(({ id }) => id)).toEqual(["title", "web"]);
+  expect(
+    generateCsvFile({
+      columns: visible,
+      rows: [
+        { rowId: "1", title: "Airport", kind: "Entity Type", web: "Alice" },
+      ],
+      title: "Types",
+    }).content,
+  ).toEqual([
+    ["Title", "Web", "Type"],
+    ["Airport", "Alice", "Entity Type"],
+  ]);
+});
+
+test("remembers hidden and temporarily missing columns and appends new properties", () => {
+  const changed = [
+    ...columns,
+    { id: "edited", title: "Last Edited", width: 200 },
+  ];
+  const order = moveColumn(
+    ["kind", "web", "edited"],
+    changed.filter(({ id }) => id !== "kind"),
+    "edited",
+    "web",
+  );
+  const { result } = renderHook(() =>
+    useTableColumns(
+      [...changed, { id: "created", title: "Created", width: 200 }],
+      { hidden: ["kind"], order },
+    ),
+  );
+  expect(result.current.ordered.map(({ id }) => id)).toEqual([
+    "title",
+    "kind",
+    "edited",
+    "web",
+    "created",
+  ]);
+  expect(result.current.visible.map(({ id }) => id)).toEqual([
+    "title",
+    "edited",
+    "web",
+    "created",
   ]);
 });
 

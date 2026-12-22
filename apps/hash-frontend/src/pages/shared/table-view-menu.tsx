@@ -3,7 +3,6 @@ import { useId, useRef, useState } from "react";
 
 import {
   Button,
-  Chip,
   Popover,
   Select,
   SortMenu,
@@ -11,16 +10,18 @@ import {
 } from "@hashintel/ds-components";
 
 import { DsComponentsScope } from "./ds-components-scope";
-
-import type { useTableView } from "./use-table-view";
-
-type Column = { id: string; title: string };
+import { TableColumnChips } from "./table-column-chips";
+import {
+  moveColumn,
+  type useTableColumns,
+  type useTableView,
+} from "./use-table-view";
 
 export const TableViewMenu = <Key extends string>({
   columns,
   view,
 }: {
-  columns?: Column[];
+  columns?: ReturnType<typeof useTableColumns<{ id: string; title: string }>>;
   view: ReturnType<typeof useTableView<Key>>;
 }) => {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -55,8 +56,8 @@ export const TableViewMenu = <Key extends string>({
     setOpen(false);
     setSearch("");
   };
-  const available = new Set(columns.map(({ id }) => id));
-  const hiddenCount = hidden.filter((id) => available.has(id)).length;
+  const { ordered, visible } = columns;
+  const available = new Set(ordered.map(({ id }) => id));
   const toggleColumn = (id: string) => {
     update({
       hidden: hidden.includes(id)
@@ -64,13 +65,13 @@ export const TableViewMenu = <Key extends string>({
         : [...hidden, id],
     });
   };
-  const searchable = columns.length > 12;
+  const searchable = ordered.length > 12;
   const matches =
     searchable && search.trim()
-      ? columns.filter(({ title }) =>
+      ? ordered.filter(({ title }) =>
           title.toLowerCase().includes(search.trim().toLowerCase()),
         )
-      : columns;
+      : ordered;
 
   return (
     <DsComponentsScope>
@@ -169,13 +170,13 @@ export const TableViewMenu = <Key extends string>({
                         component="span"
                         sx={{ color: "gray.60", fontSize: 12, ml: 0.5 }}
                       >
-                        {columns.length - hiddenCount} of {columns.length}
+                        {visible.length} of {ordered.length}
                       </Box>
                     </Box>
                     <Button
                       size="xs"
                       variant="link"
-                      disabled={!hiddenCount}
+                      disabled={visible.length === ordered.length}
                       onClick={() =>
                         update({
                           hidden: hidden.filter((id) => !available.has(id)),
@@ -196,45 +197,28 @@ export const TableViewMenu = <Key extends string>({
                       onChange={setSearch}
                     />
                   )}
-                  <Stack
-                    direction="row"
-                    role="group"
-                    aria-label="Visible columns"
-                    sx={{
-                      flexWrap: "wrap",
-                      gap: 0.75,
-                      maxHeight: "clamp(108px, calc(75vh - 260px), 300px)",
-                      overflowY: "auto",
-                      p: 0.5,
-                      m: -0.5,
-                      "& > *": { maxWidth: "100%" },
-                    }}
-                  >
-                    {matches.map(({ id, title }) => {
-                      const selected = !hidden.includes(id);
-                      const locked = id === columns[0]?.id;
-                      return (
-                        <Chip
-                          key={id}
-                          size="md"
-                          shape="round"
-                          variant={selected ? "soft" : "outline"}
-                          color={selected ? "blue" : "grey"}
-                          prefix={
-                            locked ? { iconName: "lockClosed" } : undefined
-                          }
-                          aria-pressed={locked ? undefined : selected}
-                          onClick={locked ? undefined : () => toggleColumn(id)}
-                        >
-                          {title}
-                        </Chip>
-                      );
-                    })}
-                    {matches.length === 0 &&
-                      (columns.length
-                        ? "No matching columns"
-                        : "No columns available")}
-                  </Stack>
+                  {matches.length ? (
+                    <TableColumnChips
+                      columns={matches}
+                      requiredId={ordered[0]?.id}
+                      frozen={
+                        new Set(
+                          visible.slice(0, freezeColumns).map(({ id }) => id),
+                        )
+                      }
+                      hidden={hidden}
+                      onToggle={toggleColumn}
+                      onMove={(from, to) =>
+                        update({
+                          order: moveColumn(view.order, ordered, from, to),
+                        })
+                      }
+                    />
+                  ) : ordered.length ? (
+                    "No matching columns"
+                  ) : (
+                    "No columns available"
+                  )}
                 </Stack>
                 <Stack
                   direction="row"

@@ -41,7 +41,7 @@ import { useSlideStack } from "./slide-stack";
 import { TableHeaderToggle } from "./table-header-toggle";
 import { TableViewMenu } from "./table-view-menu";
 import { TOP_CONTEXT_BAR_HEIGHT } from "./top-context-bar";
-import { useTableView, useVisibleColumns } from "./use-table-view";
+import { useTableColumns, useTableView } from "./use-table-view";
 import { visualizerViewIcons, visualizerViewLabels } from "./visualizer-views";
 
 import type { ColumnSort } from "../../components/grid/utils/sorting";
@@ -799,8 +799,10 @@ export const EntitiesVisualizer: FunctionComponent<{
   >([]);
 
   const tableRows = tableQuery.tableData?.rows;
-  const availableColumns = tableQuery.tableData?.columns ?? [];
-  const visibleColumns = useVisibleColumns(availableColumns, tableView.hidden);
+  const tableColumns = useTableColumns(
+    tableQuery.tableData?.columns ?? [],
+    tableView,
+  );
 
   /**
    * A query change that drops rows from the table drops them from the
@@ -994,7 +996,7 @@ export const EntitiesVisualizer: FunctionComponent<{
           view === "Table" ? (
             <TableViewMenu
               view={tableView}
-              columns={fullWidth ? availableColumns : undefined}
+              columns={fullWidth ? tableColumns : undefined}
             />
           ) : undefined
         }
@@ -1129,7 +1131,7 @@ export const EntitiesVisualizer: FunctionComponent<{
             setShowSearch={setShowTableSearch}
             sort={sort}
             setSort={setSort}
-            columns={visibleColumns}
+            columns={tableColumns.visible}
             freezeColumns={tableView.freezeColumns}
             onFreezeLimitChange={tableView.onFreezeLimitChange}
             tableData={tableQuery.tableData}

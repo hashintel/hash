@@ -1,3 +1,4 @@
+import { arrayMove } from "@dnd-kit/sortable";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 
@@ -6,6 +7,7 @@ import type { Sorter } from "@hashintel/ds-components";
 
 const settingsSchema = z.object({
   hidden: z.array(z.string()),
+  order: z.array(z.string()).default([]),
   frozen: z.number().int().nonnegative(),
   sort: z.object({ columnKey: z.string(), direction: z.enum(["asc", "desc"]) }),
 });
@@ -28,6 +30,7 @@ export const useTableView = <Key extends string>({
     sort: defaultSort,
     frozen: 1,
     hidden: [],
+    order: [],
   });
   const [freezeLimit, setFreezeLimit] = useState(0);
 
@@ -82,25 +85,50 @@ export const useTableView = <Key extends string>({
     setSort,
     sorters,
     hidden: settings.hidden,
+    order: settings.order,
     freezeLimit,
     freezeColumns: list ? Math.min(settings.frozen, freezeLimit) : 1,
     onFreezeLimitChange: list ? setFreezeLimit : undefined,
     update,
-    reset: () => update({ sort: defaultSort, frozen: 1, hidden: [] }),
+    reset: () =>
+      update({ sort: defaultSort, frozen: 1, hidden: [], order: [] }),
   };
 };
 
-/** The first column opens the row and carries the data type tree controls. */
-export const useVisibleColumns = <Column extends { id: string }>(
+/** Retain positions for properties temporarily absent from the current query. */
+export const moveColumn = (
+  order: string[],
+  columns: { id: string }[],
+  from: string,
+  to: string,
+) => {
+  const ids = [...new Set([...order, ...columns.slice(1).map(({ id }) => id)])];
+  const start = ids.indexOf(from);
+  const end = ids.indexOf(to);
+  return start < 0 || end < 0 ? order : arrayMove(ids, start, end);
+};
+
+export const useTableColumns = <Column extends { id: string }>(
   columns: Column[],
-  hidden: string[],
+  { hidden, order }: Pick<Settings, "hidden" | "order">,
 ) =>
   useMemo(() => {
-    if (hidden.length === 0) {
-      return columns;
+    // Keep Entity/Title first for row links and data type tree controls.
+    const requiredId = columns[0]?.id;
+    const positions = new Map(order.map((id, index) => [id, index]));
+    if (requiredId) {
+      positions.set(requiredId, -1);
     }
+    const ordered = order.length
+      ? [...columns].sort(
+          (a, b) =>
+            (positions.get(a.id) ?? order.length) -
+            (positions.get(b.id) ?? order.length),
+        )
+      : columns;
     const omitted = new Set(hidden);
-    return columns.filter(
-      (column, index) => index === 0 || !omitted.has(column.id),
-    );
-  }, [columns, hidden]);
+    const visible = hidden.length
+      ? ordered.filter(({ id }) => id === requiredId || !omitted.has(id))
+      : ordered;
+    return { ordered, visible };
+  }, [columns, hidden, order]);
