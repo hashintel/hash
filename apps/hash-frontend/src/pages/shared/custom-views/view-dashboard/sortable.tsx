@@ -8,6 +8,7 @@ import {
 } from "@dnd-kit/core";
 import {
   arrayMove,
+  horizontalListSortingStrategy,
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
@@ -23,11 +24,13 @@ export const Reorder = <T,>({
   items,
   id,
   onChange,
+  horizontal,
   children,
 }: {
   items: T[];
   id: (item: T) => string;
   onChange?: (items: T[]) => void;
+  horizontal?: boolean;
   children: ReactNode;
 }) => {
   const sensors = useSensors(
@@ -73,7 +76,12 @@ export const Reorder = <T,>({
         }
       }}
     >
-      <SortableContext items={ids}>{children}</SortableContext>
+      <SortableContext
+        items={ids}
+        strategy={horizontal ? horizontalListSortingStrategy : undefined}
+      >
+        {children}
+      </SortableContext>
     </DndContext>
   );
 };

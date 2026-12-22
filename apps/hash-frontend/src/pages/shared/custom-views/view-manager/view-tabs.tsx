@@ -1,3 +1,4 @@
+import { useSortable } from "@dnd-kit/sortable";
 import { Box, Tab, Typography } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
 
@@ -10,19 +11,14 @@ import type { TabProps, Theme } from "@mui/material";
 import type { ReactNode } from "react";
 
 const divider = (theme: Theme) => ({
-  ml: 1,
-  overflow: "visible",
-  "&::before": {
-    content: '""',
-    position: "absolute",
-    left: theme.spacing(-2),
-    top: "50%",
-    transform: "translateY(-50%)",
-    width: "1px",
-    height: 18,
-    backgroundColor: theme.palette.gray[30],
-    pointerEvents: "none",
-  },
+  content: '""',
+  position: "absolute",
+  top: "50%",
+  transform: "translateY(-50%)",
+  width: "1px",
+  height: 18,
+  backgroundColor: theme.palette.gray[30],
+  pointerEvents: "none",
 });
 
 const fadeWidth = 40;
@@ -126,7 +122,15 @@ export const ViewTabs = ({
       >
         <Tabs
           value={value}
-          sx={{ width: "max-content", "& .MuiTab-root:last-child": { mr: 0 } }}
+          sx={(theme) => ({
+            width: "max-content",
+            "& .MuiTab-root:last-child": { mr: 0 },
+            "& .MuiTab-root:not([data-view]):has(+ [data-view])": {
+              overflow: "visible",
+              mr: 4,
+              "&::before": { ...divider(theme), right: theme.spacing(-2) },
+            },
+          })}
         >
           {children}
         </Tabs>
@@ -139,90 +143,126 @@ export const ViewTabs = ({
 
 export const OpenViewTab = ({
   name,
-  first,
   onClose,
+  onMove,
+  value,
   ...props
 }: TabProps<"div"> & {
   name: string;
-  first: boolean;
   onClose: () => void;
-}) => (
-  <Tab
-    {...props}
-    component="div"
-    disableRipple
-    sx={(theme) => ({
-      ...(first && divider(theme)),
-      minWidth: 36,
-      overflow: "visible",
-    })}
-    aria-label={name}
-    aria-keyshortcuts="Delete"
-    onKeyDown={(event) => {
-      if (event.key === "Delete") {
-        event.preventDefault();
-        const tab = event.currentTarget;
-        const neighbor = tab.nextElementSibling ?? tab.previousElementSibling;
-        onClose();
-        if (neighbor instanceof HTMLElement) {
-          neighbor.focus();
+  onMove: (offset: number) => void;
+  value: string;
+}) => {
+  const { setNodeRef, listeners, transform, transition, isDragging, items } =
+    useSortable({ id: value });
+  const movable = items.length > 1;
+  return (
+    <Tab
+      ref={setNodeRef}
+      value={value}
+      {...(movable && listeners)}
+      style={{
+        transform: transform ? `translateX(${transform.x}px)` : undefined,
+        transition,
+      }}
+      {...props}
+      component="div"
+      disableRipple
+      sx={(theme) => ({
+        cursor: isDragging ? "grabbing" : movable ? "grab" : "pointer",
+        ...(isDragging && {
+          zIndex: 1,
+          backgroundColor: theme.palette.common.white,
+          boxShadow: theme.shadows[2],
+        }),
+        minWidth: 36,
+        overflow: "visible",
+      })}
+      data-view=""
+      aria-label={name}
+      aria-keyshortcuts="Delete Alt+ArrowLeft Alt+ArrowRight"
+      onKeyDown={(event) => {
+        if (
+          event.altKey &&
+          (event.key === "ArrowLeft" || event.key === "ArrowRight")
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          onMove(event.key === "ArrowLeft" ? -1 : 1);
         }
+        if (event.key === "Delete") {
+          event.preventDefault();
+          const tab = event.currentTarget;
+          const neighbor = tab.nextElementSibling ?? tab.previousElementSibling;
+          onClose();
+          if (neighbor instanceof HTMLElement) {
+            neighbor.focus();
+          }
+        }
+      }}
+      label={
+        <Typography
+          variant="smallTextLabels"
+          fontWeight={500}
+          noWrap
+          sx={{ maxWidth: 220 }}
+        >
+          {name}
+        </Typography>
       }
-    }}
-    label={
-      <Typography
-        variant="smallTextLabels"
-        fontWeight={500}
-        noWrap
-        sx={{ maxWidth: 220 }}
-      >
-        {name}
-      </Typography>
-    }
-    iconPosition="end"
-    icon={
-      <Box
-        component="span"
-        className="hash-ds-root"
-        style={{
-          background: "linear-gradient(to right, transparent, white 55%)",
-        }}
-        sx={{
-          position: "absolute",
-          right: 0,
-          width: 42,
-          display: "flex",
-          justifyContent: "flex-end",
-          opacity: 0,
-          pointerEvents: "none",
-          transition: "opacity 100ms",
-          ".MuiTab-root:hover &, .MuiTab-root:focus-visible &, &:focus-within":
-            {
-              opacity: 1,
-              pointerEvents: "auto",
-            },
-          "@media (hover: none)": {
-            ".Mui-selected &": { opacity: 1, pointerEvents: "auto" },
-          },
-        }}
-      >
-        <Button
-          autoFocus="never"
-          size="xs"
-          variant="ghost"
-          tone="neutral"
-          iconName="close"
-          tabIndex={-1}
-          aria-label={`Close ${name} tab`}
-          onClick={(event) => {
-            event.stopPropagation();
-            onClose();
+      iconPosition="end"
+      icon={
+        <Box
+          component="span"
+          onPointerDown={(event) => {
+            if (
+              event.target instanceof Element &&
+              event.target.closest("button")
+            ) {
+              event.stopPropagation();
+            }
           }}
-        />
-      </Box>
-    }
-  />
-);
+          className="hash-ds-root"
+          style={{
+            background: "linear-gradient(to right, transparent, white 55%)",
+          }}
+          sx={{
+            position: "absolute",
+            right: 0,
+            width: 42,
+            display: "flex",
+            justifyContent: "flex-end",
+            opacity: 0,
+            pointerEvents: "none",
+            transition: "opacity 100ms",
+            ".MuiTab-root:hover &, .MuiTab-root:focus-visible &, &:focus-within":
+              {
+                opacity: 1,
+                pointerEvents: "auto",
+              },
+            "@media (hover: none)": {
+              ".Mui-selected &": { opacity: 1, pointerEvents: "auto" },
+            },
+          }}
+        >
+          <Button
+            autoFocus="never"
+            size="xs"
+            variant="ghost"
+            tone="neutral"
+            iconName="close"
+            tabIndex={-1}
+            aria-label={`Close ${name} tab`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onClose();
+            }}
+          />
+        </Box>
+      }
+    />
+  );
+};
 
 export const ViewsMenu = ({
   items,
@@ -239,7 +279,13 @@ export const ViewsMenu = ({
       <Tab
         role="button"
         tabIndex={0}
-        sx={(theme) => ({ ...(first && divider(theme)), ml: first ? 4 : 3 })}
+        sx={(theme) => ({
+          ml: first ? 4 : 3,
+          ...(first && {
+            overflow: "visible",
+            "&::before": { ...divider(theme), left: theme.spacing(-2) },
+          }),
+        })}
         label={
           <Typography variant="smallTextLabels" fontWeight={500} noWrap>
             Views

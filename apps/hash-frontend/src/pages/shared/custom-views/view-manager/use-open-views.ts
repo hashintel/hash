@@ -41,22 +41,31 @@ export const useOpenViews = ({
   }, [activeId, defaultId, setOpened]);
 
   const byId = new Map(views.map((view) => [view.id, view]));
+  const order = Array.isArray(opened?.ids) ? opened.ids : [];
+  const showDefault =
+    defaultId &&
+    !order.includes(defaultId) &&
+    opened?.closedDefault !== defaultId;
   const ids = new Set([
-    ...(opened?.closedDefault === defaultId ? [] : [defaultId]),
-    ...(Array.isArray(opened?.ids) ? opened.ids : []),
+    ...(showDefault ? [defaultId] : []),
+    ...order,
     activeId,
   ]);
   const tabs = Array.from(ids).flatMap((id) => (id && byId.get(id)) || []);
 
+  const reorderTabs = (next: View[]) => {
+    setOpened({
+      ids: next.map((tab) => tab.id),
+      closedDefault: opened?.closedDefault,
+    });
+  };
   const closeTab = (id: string) => {
     const index = tabs.findIndex((tab) => tab.id === id);
     setOpened({
       closedDefault: id === defaultId ? id : opened?.closedDefault,
-      ids: tabs
-        .filter((tab) => tab.id !== id && tab.id !== defaultId)
-        .map((tab) => tab.id),
+      ids: tabs.filter((tab) => tab.id !== id).map((tab) => tab.id),
     });
     return tabs[index + 1] ?? tabs[index - 1];
   };
-  return { tabs, closeTab };
+  return { tabs, closeTab, reorderTabs };
 };

@@ -32,6 +32,25 @@ describe("open view tabs", () => {
     expect(result.current.tabs).toEqual([traffic, gates]);
   });
 
+  it("remembers drag order without changing the shared default or duplicating it", () => {
+    const { result, rerender, unmount } = renderHook((active?: View) =>
+      useOpenViews({ ...options, active }),
+    );
+    rerender(gates);
+    rerender(regional);
+    act(() => result.current.reorderTabs([regional, traffic, gates]));
+    rerender(traffic);
+    expect(result.current.tabs).toEqual([regional, traffic, gates]);
+    act(() => {
+      expect(result.current.closeTab(traffic.id)).toBe(gates);
+    });
+    rerender(gates);
+    unmount();
+    const restored = renderHook(() => useOpenViews(options));
+    expect(restored.result.current.tabs).toEqual([regional, gates]);
+    expect(views).toEqual([traffic, gates, regional]);
+  });
+
   it("restores tabs after editing using only the current page's available views", () => {
     const original = renderHook(() =>
       useOpenViews({ ...options, active: gates }),

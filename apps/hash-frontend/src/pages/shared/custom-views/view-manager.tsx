@@ -1,3 +1,4 @@
+import { arrayMove } from "@dnd-kit/sortable";
 import { Stack } from "@mui/material";
 import { useRouter } from "next/router";
 import { useRef, useState } from "react";
@@ -16,6 +17,7 @@ import { DsComponentsScope } from "../ds-components-scope";
 import { maxViews } from "./collection";
 import { viewId } from "./model";
 import { heading, hint, row } from "./styles";
+import { Reorder } from "./view-dashboard/sortable";
 import { EditToolbar } from "./view-manager/edit-toolbar";
 import { useOpenViews } from "./view-manager/use-open-views";
 import { OpenViewTab, ViewsMenu, ViewTabs } from "./view-manager/view-tabs";
@@ -54,7 +56,7 @@ export const ViewManager = ({
   const [explainView, setExplainView] = useState<string>();
   const [message, setMessage] = useState<string>();
   const { groups, editor, close, cancel } = customViews;
-  const { tabs, closeTab } = useOpenViews({
+  const { tabs, closeTab, reorderTabs } = useOpenViews({
     page,
     views: customViews.views,
     defaultView: customViews.defaultView,
@@ -268,26 +270,38 @@ export const ViewManager = ({
   return (
     <PortalContainerContext.Provider value={portal}>
       <Stack direction="row" alignItems="center">
-        <ViewTabs value={active?.id ?? tab}>
-          {children}
-          {tabs.map((view, index) => (
-            <OpenViewTab
-              key={view.id}
-              value={view.id}
-              name={view.name}
-              first={index === 0}
-              onClick={() => select(view.id)}
-              onClose={() => {
-                const next = closeTab(view.id);
-                if (active?.id === view.id) {
-                  select(
-                    next?.id ?? (kind === "type" ? "definition" : "overview"),
-                  );
-                }
-              }}
-            />
-          ))}
-        </ViewTabs>
+        <Reorder
+          items={tabs}
+          id={(view) => view.id}
+          horizontal
+          onChange={reorderTabs}
+        >
+          <ViewTabs value={active?.id ?? tab}>
+            {children}
+            {tabs.map((view, index) => (
+              <OpenViewTab
+                key={view.id}
+                value={view.id}
+                name={view.name}
+                onMove={(offset) => {
+                  const dest = index + offset;
+                  if (tabs[dest]) {
+                    reorderTabs(arrayMove(tabs, index, dest));
+                  }
+                }}
+                onClick={() => select(view.id)}
+                onClose={() => {
+                  const next = closeTab(view.id);
+                  if (active?.id === view.id) {
+                    select(
+                      next?.id ?? (kind === "type" ? "definition" : "overview"),
+                    );
+                  }
+                }}
+              />
+            ))}
+          </ViewTabs>
+        </Reorder>
         {menuItems.length > 0 && (
           <ViewsMenu
             first={tabs.length === 0}
