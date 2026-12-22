@@ -43,7 +43,7 @@ it("commits a pending property edit when the summary supplies a new display labe
   const filterState = createDefaultFilterState([]);
   filterState.propertyFilters.push({
     id: "code",
-    title: "Code",
+    title: baseUrl,
     baseUrl,
     kind: "string",
     operator: "equals",
