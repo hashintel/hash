@@ -158,6 +158,9 @@ const TableSettings = <Key extends string>({
           px: 2,
           py: 1.5,
           gap: 1.25,
+          // Let the chip list shrink, unless the window is so short that the whole menu needs to scroll.
+          minHeight: 0,
+          "@media (max-height: 560px)": { flexShrink: 0 },
           borderTop: 1,
           borderColor: "gray.20",
         }}
@@ -274,7 +277,8 @@ export const TableViewMenu = <Key extends string>({
               <Stack
                 sx={{
                   width: "min(344px, calc(100vw - 32px))",
-                  maxHeight: "min(560px, 75vh)",
+                  maxHeight:
+                    "min(75vh, calc(var(--available-height, 100vh) - 8px))",
                   overflowY: "auto",
                   fontSize: 14,
                   color: "gray.80",
