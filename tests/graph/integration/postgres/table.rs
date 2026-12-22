@@ -1232,6 +1232,91 @@ async fn create_person_and_page(api: &mut DatabaseApi<'_>) {
 }
 
 #[tokio::test]
+async fn type_counts_match_inherited_filters_even_with_a_shared_ancestor() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = database
+        .seed([], [], [
+            r#"{
+                "$schema": "https://blockprotocol.org/types/modules/graph/0.3/schema/entity-type",
+                "kind": "entityType", "type": "object", "properties": {},
+                "$id": "https://blockprotocol.org/@alice/types/entity-type/building/v/1",
+                "title": "Building", "description": "A building."
+            }"#,
+            r#"{
+                "$schema": "https://blockprotocol.org/types/modules/graph/0.3/schema/entity-type",
+                "kind": "entityType", "type": "object", "properties": {},
+                "$id": "https://blockprotocol.org/@alice/types/entity-type/airport/v/1",
+                "title": "Airport", "description": "An airport.",
+                "allOf": [{"$ref": "https://blockprotocol.org/@alice/types/entity-type/building/v/1"}]
+            }"#,
+            r#"{
+                "$schema": "https://blockprotocol.org/types/modules/graph/0.3/schema/entity-type",
+                "kind": "entityType", "type": "object", "properties": {},
+                "$id": "https://blockprotocol.org/@alice/types/entity-type/landmark/v/1",
+                "title": "Landmark", "description": "A landmark.",
+                "allOf": [{"$ref": "https://blockprotocol.org/@alice/types/entity-type/building/v/1"}]
+            }"#,
+        ])
+        .await
+        .expect("the type hierarchy should seed");
+
+    let type_id = |slug| {
+        format!("https://blockprotocol.org/@alice/types/entity-type/{slug}/v/1")
+            .parse::<VersionedUrl>()
+            .expect("the type URL should parse")
+    };
+    let building = type_id("building");
+    let airport = type_id("airport");
+    let landmark = type_id("landmark");
+    for entity_type_ids in [
+        HashSet::from([building.clone()]),
+        HashSet::from([airport.clone()]),
+        HashSet::from([airport.clone(), landmark.clone()]),
+    ] {
+        api.create_entity(
+            api.account_id,
+            CreateEntityParams {
+                web_id: WebId::new(api.account_id),
+                entity_uuid: None,
+                decision_time: None,
+                entity_type_ids,
+                properties: PropertyObjectWithMetadata::from_parts(PropertyObject::empty(), None)
+                    .expect("the property object should build"),
+                confidence: None,
+                link_data: None,
+                draft: false,
+                policies: Vec::new(),
+                provenance: ProvidedEntityEditionProvenance {
+                    actor_type: ActorType::User,
+                    origin: OriginProvenance::from_empty_type(OriginType::Api),
+                    sources: Vec::new(),
+                },
+                read_only: false,
+            },
+        )
+        .await
+        .expect("the entity should be created");
+    }
+
+    // Exercise both the folded total and the separately filtered count.
+    for selection in [None, Some(vec![building.clone()])] {
+        let mut params = page_params(1);
+        params.include_summary = true;
+        params.filter.entity_type_ids = selection;
+        let response = api
+            .query_entities_table(api.account_id, params)
+            .await
+            .expect("the table query should succeed");
+        assert_eq!(response.rows.len(), 1);
+        let summary = response.summary.expect("the summary was requested");
+        assert_eq!(summary.count, 3);
+        assert_eq!(summary.entity_type_ids[&building], summary.count);
+        assert_eq!(summary.entity_type_ids[&airport], 2);
+        assert_eq!(summary.entity_type_ids[&landmark], 1);
+    }
+}
+
+#[tokio::test]
 async fn multi_type_entities_count_once_and_pill_under_each_type() {
     let mut database = DatabaseTestWrapper::new().await;
     let mut api = insert(&mut database).await;
