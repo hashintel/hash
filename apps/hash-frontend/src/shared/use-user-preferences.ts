@@ -21,7 +21,17 @@ type PageFavorite = {
 
 export type Favorite = EntityFavorite | EntityTypeFavorite | PageFavorite;
 
+export const defaultHomeSections = {
+  inbox: true,
+  flows: true,
+  environments: true,
+  webs: false,
+};
+
+export type HomeSections = typeof defaultHomeSections;
+
 export type UserPreferences = {
+  homeSections?: HomeSections;
   favorites: Favorite[];
   sidebarSections: {
     entityTypes: {
@@ -44,6 +54,7 @@ export type UserPreferences = {
  * concurrent favorite changes compose rather than overwrite each other.
  */
 export type UserPreferencesUpdate = {
+  homeSections?: Partial<HomeSections>;
   favorites?: Favorite[] | ((currentFavorites: Favorite[]) => Favorite[]);
   sidebarSections?: {
     [Section in keyof UserPreferences["sidebarSections"]]?: Partial<
@@ -77,6 +88,9 @@ export const mergeUserPreferences = (
   const { favorites, sidebarSections } = update;
 
   return {
+    homeSections: update.homeSections
+      ? { ...defaultHomeSections, ...base.homeSections, ...update.homeSections }
+      : base.homeSections,
     favorites:
       typeof favorites === "function"
         ? favorites(base.favorites)
