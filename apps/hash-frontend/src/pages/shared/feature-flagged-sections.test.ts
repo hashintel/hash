@@ -37,16 +37,15 @@ test("each gated page belongs to one section", () => {
   expect(new Set(pathnames).size).toBe(pathnames.length);
 });
 
-test("a section needs every one of its flags", () => {
+test("Processes and Environments each require the workers flag", () => {
   const withFlags =
     (...enabled: FeatureFlag[]) =>
     (featureFlag: FeatureFlag) =>
       enabled.includes(featureFlag);
 
-  expect(isSectionEnabled("goals", withFlags())).toBe(false);
-  expect(isSectionEnabled("goals", withFlags("workers"))).toBe(false);
-  expect(isSectionEnabled("goals", withFlags("ai"))).toBe(false);
-  expect(isSectionEnabled("goals", withFlags("workers", "ai"))).toBe(true);
+  expect(isSectionEnabled("processes", withFlags())).toBe(false);
+  expect(isSectionEnabled("processes", withFlags("ai"))).toBe(false);
+  expect(isSectionEnabled("processes", withFlags("workers"))).toBe(true);
   expect(isSectionEnabled("environments", withFlags("workers"))).toBe(true);
-  expect(isSectionEnabled("environments", withFlags("notes"))).toBe(false);
+  expect(isSectionEnabled("environments", withFlags("ai"))).toBe(false);
 });

@@ -25,7 +25,6 @@ import { ArrowRightToLineIcon } from "../../icons";
 import { BoltLightIcon } from "../../icons/bolt-light-icon";
 import { ChartNetworkRegularIcon } from "../../icons/chart-network-regular-icon";
 import { InboxIcon } from "../../icons/inbox-icon";
-import { NoteIcon } from "../../icons/note-icon";
 import { useInvites } from "../../invites-context";
 import { useNotificationCount } from "../../notification-count-context";
 import { useOpenInputRequestsCount } from "../../open-input-requests-count-context";
@@ -41,8 +40,6 @@ import { WorkspaceSwitcher } from "./sidebar/workspace-switcher";
 
 const faHome = { icon: "home" } as const;
 const faTruckFast = { icon: "truckFast" } as const;
-
-export const SIDEBAR_WIDTH = 260;
 
 type NavLinkDefinition = {
   title: string;
@@ -139,7 +136,8 @@ const SidebarNavLink: FunctionComponent<{
 
 export const PageSidebar: FunctionComponent = () => {
   const router = useRouter();
-  const { sidebarOpen, closeSidebar } = useSidebarContext();
+  const { sidebarOpen, sidebarWidth, resizing, closeSidebar } =
+    useSidebarContext();
   const { activeWorkspaceWebId } = useActiveWorkspace();
 
   const enabledSections = useEnabledSections();
@@ -160,19 +158,11 @@ export const PageSidebar: FunctionComponent = () => {
         ? [
             {
               title: "Processes",
-              path: "/processes",
+              path: "/flows",
               icon: <BoltLightIcon sx={{ fontSize: 16 }} />,
               tooltipTitle: "",
               activeIfPathMatches: /^\/@([^/]+)\/(flows|agents|workers)\//,
               children: [
-                ...(enabledSections.goals
-                  ? [
-                      {
-                        title: "Goals",
-                        path: "/goals",
-                      },
-                    ]
-                  : []),
                 {
                   title: "Flows",
                   path: "/flows",
@@ -186,14 +176,14 @@ export const PageSidebar: FunctionComponent = () => {
                 },
                 {
                   title: "Activity Log",
-                  path: "/workers",
+                  path: "/flows/log",
                   activeIfPathMatches: /^\/@([^/]+)\/workers\//,
                 },
               ],
             },
           ]
         : [],
-    [enabledSections.goals, enabledSections.processes],
+    [enabledSections.processes],
   );
 
   const navLinks = useMemo<NavLinkDefinition[]>(() => {
@@ -272,16 +262,6 @@ export const PageSidebar: FunctionComponent = () => {
             <AccountEntityTypeList webId={activeWorkspaceWebId} />
           ) : undefined,
       },
-      ...(enabledSections.notes
-        ? [
-            {
-              title: "Notes",
-              path: "/notes",
-              icon: <NoteIcon sx={{ fontSize: 16 }} />,
-              tooltipTitle: "",
-            },
-          ]
-        : []),
     ];
   }, [
     draftEntitiesCount,
@@ -290,7 +270,6 @@ export const PageSidebar: FunctionComponent = () => {
     numberOfUnreadNotifications,
     pendingInvites.length,
     enabledSections.environments,
-    enabledSections.notes,
     activeWorkspaceWebId,
     preferences.sidebarSections.entities.variant,
     preferences.sidebarSections.entityTypes.variant,
@@ -316,14 +295,15 @@ export const PageSidebar: FunctionComponent = () => {
       variant="persistent"
       anchor="left"
       open={sidebarOpen}
+      transitionDuration={resizing ? 0 : undefined}
+      style={{ width: sidebarWidth }}
       sx={{
         zIndex: 0,
-        width: SIDEBAR_WIDTH,
         maxHeight: `calc(100vh - ${HEADER_HEIGHT}px)`,
       }}
       PaperProps={{
+        style: { width: sidebarWidth },
         sx: (theme) => ({
-          width: SIDEBAR_WIDTH,
           maxHeight: `calc(100vh - ${HEADER_HEIGHT}px)`,
           position: "relative",
           flex: 1,
@@ -343,7 +323,7 @@ export const PageSidebar: FunctionComponent = () => {
           flexShrink: 0,
         }}
       >
-        <Box sx={{ flex: 1 }}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
           <WorkspaceSwitcher />
         </Box>
         <IconButton
