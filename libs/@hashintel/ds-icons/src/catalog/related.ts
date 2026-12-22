@@ -37,6 +37,7 @@ export const relatedGroups = [
   ["ghost", "user", "eyeSlash"],
   ["hardDrive", "database", "server"],
   ["heartPulse", "heart", "wavePulse"],
+  ["rodOfAsclepius", "starOfLife", "hospitalUser", "heartPulse"],
   ["imagePlus", "image", "plus", "upload"],
   ["locationPlus", "location", "locationCheck", "mapPin"],
   ["router", "monitoringInstrument", "antenna", "signalStrength"],

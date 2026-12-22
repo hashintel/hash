@@ -289,6 +289,7 @@ import { rectangleGeometry } from "./library-geometry/rectangle";
 import { rectanglesMixedGeometry } from "./library-geometry/rectangles-mixed";
 import { redoGeometry } from "./library-geometry/redo";
 import { rocketGeometry } from "./library-geometry/rocket";
+import { rodOfAsclepiusGeometry } from "./library-geometry/rod-of-asclepius";
 import { roundedCornerGeometry } from "./library-geometry/rounded-corner";
 import { routeGeometry } from "./library-geometry/route";
 import { routerGeometry } from "./library-geometry/router";
@@ -336,6 +337,7 @@ import { squareCloseGeometry } from "./library-geometry/square-close";
 import { squareMinusGeometry } from "./library-geometry/square-minus";
 import { stackHorizontalGeometry } from "./library-geometry/stack-horizontal";
 import { stackVerticalGeometry } from "./library-geometry/stack-vertical";
+import { starOfLifeGeometry } from "./library-geometry/star-of-life";
 import { strikethroughGeometry } from "./library-geometry/strikethrough";
 import { sulfurDioxideGeometry } from "./library-geometry/sulfur-dioxide";
 import { sunGeometry } from "./library-geometry/sun";
@@ -426,6 +428,8 @@ export const libraryGeometry = {
   ghost: ghostGeometry,
   hardDrive: hardDriveGeometry,
   heartPulse: heartPulseGeometry,
+  rodOfAsclepius: rodOfAsclepiusGeometry,
+  starOfLife: starOfLifeGeometry,
   imagePlus: imagePlusGeometry,
   locationPlus: locationPlusGeometry,
   router: routerGeometry,
