@@ -7,6 +7,7 @@ import {
 import type {
   ActionStep,
   ActionStepDefinition,
+  BuiltSource,
   FallbackSource,
   FallbackValueSource,
   Payload,
@@ -23,7 +24,10 @@ export const getFallbackParts = (
   { key: "fallback", from: source.fallback },
 ];
 
-/** The parts of a step's inputs that have no value yet, for each input that's built from several values. */
+/**
+ * The parts of a step's inputs that have no value yet, for each input that's built from several values and not built
+ * yet.
+ */
 export const getMissingInputParts = ({
   step,
   stepDefinition,
@@ -55,6 +59,65 @@ export const getHeldInputPart = (
   step.inputParts?.find(
     (held) => held.inputName === inputName && held.partKey === partKey,
   )?.payload;
+
+/**
+ * Builds a step's input from the parts it holds, leaving out any it doesn't, and drops those parts, leaving
+ * `inputParts` empty rather than unset.
+ */
+const buildInput = (
+  step: ActionStep,
+  inputName: string,
+  source: BuiltSource,
+) => {
+  const held = (step.inputParts ?? []).filter(
+    (part) => part.inputName === inputName,
+  );
+
+  /* eslint-disable no-param-reassign -- a run's steps hold its state as it runs */
+  step.inputs = [
+    ...(step.inputs ?? []),
+    {
+      inputName,
+      payload: buildSourcePayload(
+        source,
+        (partKey) =>
+          held.find((part) => part.partKey === partKey)?.payload.value,
+      ),
+    },
+  ];
+
+  step.inputParts = (step.inputParts ?? []).filter(
+    (part) => part.inputName !== inputName,
+  );
+  /* eslint-enable no-param-reassign */
+};
+
+/**
+ * Builds every input of a step that's built from several values and isn't built yet, without the parts it has no value
+ * for. Called when the step starts, once `getStepReadiness` found that every part it still lacks is optional and its
+ * value won't come, such as an attribute from a lookup that didn't find it.
+ */
+export const buildInputsWithoutMissingParts = ({
+  step,
+  stepDefinition,
+}: {
+  step: ActionStep;
+  stepDefinition: ActionStepDefinition;
+}) => {
+  for (const [inputName, source] of Object.entries(stepDefinition.inputs)) {
+    if (
+      isBuiltSource(source) &&
+      !step.inputs?.some((input) => input.inputName === inputName)
+    ) {
+      buildInput(step, inputName, source);
+    }
+  }
+
+  if (step.inputParts?.length === 0) {
+    // eslint-disable-next-line no-param-reassign -- a run's steps hold its state as it runs
+    delete step.inputParts;
+  }
+};
 
 /**
  * Gives a step the value `getPayload` has for each source of its inputs: an input's own, or one part of an input
@@ -116,23 +179,7 @@ export const addInputValues = ({
       continue;
     }
 
-    const held = step.inputParts.filter((part) => part.inputName === inputName);
-
-    step.inputs = [
-      ...(step.inputs ?? []),
-      {
-        inputName,
-        payload: buildSourcePayload(
-          source,
-          (partKey) =>
-            held.find((part) => part.partKey === partKey)?.payload.value,
-        ),
-      },
-    ];
-
-    step.inputParts = step.inputParts.filter(
-      (part) => part.inputName !== inputName,
-    );
+    buildInput(step, inputName, source);
   }
 
   if (step.inputParts.length === 0) {

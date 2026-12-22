@@ -1,19 +1,32 @@
 /**
- * Reads people from Customer.io's App API, with the private key a user connected under Settings > Integrations.
+ * Reads people from Customer.io's App API, and updates them with its Track API, with the private key a user connected
+ * under Settings > Integrations.
  */
 import { randomInt } from "node:crypto";
 
 import { customerIoAppApiHosts } from "../customer-io-integration.js";
 
 import type { CustomerIoConnection } from "../customer-io-integration.js";
+import type { CustomerIoRegion } from "@local/hash-isomorphic-utils/customer-io-integration";
+import type { PersonAttributes } from "@local/hash-isomorphic-utils/flows/person-attributes";
 import type {
   PersonCondition,
   PersonFilter,
 } from "@local/hash-isomorphic-utils/flows/person-filter";
 
 /**
- * Attempts per request, counting the first. Every request is a read, so a rate limited, failed or unanswered one is
- * sent again. A For each step can read many people at once, beyond the App API's 10 requests a second.
+ * The host of the Track API, which updates people, in each region. Only Update person writes, so the connection, which
+ * only reads, doesn't list it.
+ */
+const customerIoTrackApiHosts = {
+  eu: "https://track-eu.customer.io",
+  us: "https://track.customer.io",
+} as const satisfies Record<CustomerIoRegion, string>;
+
+/**
+ * Attempts per request, counting the first. A rate limited, failed or unanswered request is sent again: a read, or an
+ * update, which carries the time it was made, so Customer.io keeps one saved value however often it's sent. A For each
+ * step can read many people at once, beyond the App API's 10 requests a second.
  */
 const maxAttempts = 5;
 
@@ -84,6 +97,21 @@ export type CustomerIoClient = {
    * @throws {CustomerIoRequestError} also for an ID Customer.io rejects
    */
   getPerson(cioId: string): Promise<CustomerIoPerson | null>;
+  /**
+   * Saves attributes to an existing person, by their Customer.io ID, leaving their others as they are. Never creates a
+   * person: Customer.io accepts an update to one who doesn't exist, and saves nothing.
+   *
+   * @throws {CustomerIoRequestError} also for an ID Customer.io rejects
+   */
+  updatePerson(params: {
+    cioId: string;
+    attributes: PersonAttributes;
+    /**
+     * When the update was made, in Unix seconds, which Customer.io orders updates to the same attribute by. Give the
+     * same time when sending the same update again.
+     */
+    timestamp: number;
+  }): Promise<void>;
 };
 
 /**
@@ -145,9 +173,23 @@ const parseRetryAfterMs = (header: string | null): number | undefined => {
   return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
 };
 
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
+const waitForRetry = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    signal?.throwIfAborted();
+    let timer: ReturnType<typeof setTimeout>;
+    const cancel = () => {
+      clearTimeout(timer);
+      reject(
+        signal?.reason instanceof Error
+          ? signal.reason
+          : new Error("Customer.io request cancelled"),
+      );
+    };
+    timer = setTimeout(() => {
+      signal?.removeEventListener("abort", cancel);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", cancel, { once: true });
   });
 
 type Reply = { status: number; body: unknown };
@@ -168,15 +210,18 @@ export const createCustomerIoClient = ({
   privateKey,
   workspace,
   fetch: fetchImpl = fetch,
+  signal,
 }: CustomerIoConnection & {
   /** Replaces the global `fetch`, e.g. in tests. */
   fetch?: typeof fetch;
+  signal?: AbortSignal;
 }): CustomerIoClient => {
-  const host = customerIoAppApiHosts[workspace.region];
+  const appHost = customerIoAppApiHosts[workspace.region];
+  const trackHost = customerIoTrackApiHosts[workspace.region];
 
   const attemptRequest = async (
-    method: "GET" | "POST",
-    path: string,
+    method: "GET" | "POST" | "PUT",
+    url: string,
     body: unknown,
     attempt: number,
   ): Promise<AttemptResult> => {
@@ -185,7 +230,7 @@ export const createCustomerIoClient = ({
     let response: Response;
     let text: string;
     try {
-      response = await fetchImpl(`${host}${path}`, {
+      response = await fetchImpl(url, {
         method,
         /* Rejects redirects, so the private key is never sent to another origin. */
         redirect: "error",
@@ -195,7 +240,9 @@ export const createCustomerIoClient = ({
           ...(body === undefined ? {} : { "content-type": "application/json" }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(requestTimeoutMs),
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMs)])
+          : AbortSignal.timeout(requestTimeoutMs),
       });
       text = await response.text().catch((error: unknown) => {
         if (response.ok) {
@@ -204,6 +251,7 @@ export const createCustomerIoClient = ({
         return "";
       });
     } catch (error) {
+      signal?.throwIfAborted();
       return {
         error: new CustomerIoRequestError(
           "unavailable",
@@ -266,19 +314,23 @@ export const createCustomerIoClient = ({
   };
 
   const send = async (
-    method: "GET" | "POST",
-    path: string,
+    method: "GET" | "POST" | "PUT",
+    url: string,
     body?: unknown,
   ): Promise<Reply> => {
     for (let attempt = 1; ; attempt++) {
-      const result = await attemptRequest(method, path, body, attempt);
+      signal?.throwIfAborted();
+      const result = await attemptRequest(method, url, body, attempt);
       if ("reply" in result) {
         return result.reply;
       }
       if (result.retryDelayMs === undefined || attempt >= maxAttempts) {
         throw result.error;
       }
-      await sleep(result.retryDelayMs + randomInt(retryJitterMs));
+      await waitForRetry(
+        result.retryDelayMs + randomInt(retryJitterMs),
+        signal,
+      );
     }
   };
 
@@ -286,7 +338,7 @@ export const createCustomerIoClient = ({
     searchPeople: async ({ filter, limit }) => {
       const { status, body } = await send(
         "POST",
-        `/v1/customers?${new URLSearchParams({ limit: String(limit) }).toString()}`,
+        `${appHost}/v1/customers?${new URLSearchParams({ limit: String(limit) }).toString()}`,
         { filter: toCustomerIoFilter(filter) },
       );
 
@@ -329,7 +381,7 @@ export const createCustomerIoClient = ({
       try {
         reply = await send(
           "GET",
-          `/v1/customers/${cioId}/attributes?id_type=cio_id`,
+          `${appHost}/v1/customers/${cioId}/attributes?id_type=cio_id`,
         );
       } catch (error) {
         if (error instanceof CustomerIoRequestError && error.status === 404) {
@@ -356,6 +408,25 @@ export const createCustomerIoClient = ({
           typeof unsubscribed === "boolean" ? unsubscribed : undefined,
         attributes,
       };
+    },
+
+    updatePerson: async ({ cioId, attributes, timestamp }) => {
+      if (!isCustomerIoId(cioId)) {
+        throw new CustomerIoRequestError(
+          "rejected",
+          "Not a Customer.io ID: a cio_id is letters and digits",
+        );
+      }
+
+      /*
+       * `cio_` marks the identifier as a Customer.io ID, and `_update` stops Customer.io creating a person who doesn't
+       * exist. Attributes come first, so that a reserved name the step should have refused can't replace either.
+       */
+      await send("PUT", `${trackHost}/api/v1/customers/cio_${cioId}`, {
+        ...attributes,
+        _update: true,
+        _timestamp: timestamp,
+      });
     },
   };
 };

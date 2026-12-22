@@ -42,7 +42,7 @@ import {
 } from "./input-sources";
 
 import type { SourceOption } from "./input-sources";
-import type { MenuItem, ItemOrGroup } from "@hashintel/ds-components";
+import type { IconName, MenuItem, ItemOrGroup } from "@hashintel/ds-components";
 import type { FlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor";
 import type {
   ActionDefinition,
@@ -115,6 +115,7 @@ export const SourceMenu = ({
   invalid,
   newFlowInputLabel,
   typeLabel,
+  typeChoices,
   onPick,
   onAddFlowInput,
   onType,
@@ -132,6 +133,13 @@ export const SourceMenu = ({
   /** Offered only when no value fits. */
   newFlowInputLabel: string | null;
   typeLabel: string | null;
+  /** Several kinds of value that can be typed, each offered on its own, in place of `typeLabel` and `onType`. */
+  typeChoices?: {
+    id: string;
+    label: string;
+    icon: IconName;
+    onType: () => void;
+  }[];
   onPick: (option: SourceOption) => void;
   onAddFlowInput: () => void;
   onType: () => void;
@@ -173,7 +181,8 @@ export const SourceMenu = ({
         ]
       : []),
     ...(matching.length === 0 &&
-    (options.length > 0 || (newFlowInputLabel === null && typeLabel === null))
+    (options.length > 0 ||
+      (newFlowInputLabel === null && typeLabel === null && !typeChoices))
       ? [
           {
             id: "no-matches",
@@ -206,16 +215,17 @@ export const SourceMenu = ({
           },
         ]
       : []),
-    ...(typeLabel !== null
-      ? [
-          {
-            id: "type-a-value",
-            text: typeLabel,
-            icon: "text",
-            onClick: onType,
-          } satisfies MenuItem,
-        ]
-      : []),
+    ...(
+      typeChoices ??
+      (typeLabel !== null
+        ? [{ id: "type-a-value", label: typeLabel, icon: "text", onType }]
+        : [])
+    ).map((choice): MenuItem => ({
+      id: choice.id,
+      text: choice.label,
+      icon: choice.icon,
+      onClick: choice.onType,
+    })),
     ...(pickedKey !== undefined
       ? [
           {

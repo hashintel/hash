@@ -137,6 +137,7 @@ describe("createFlowEditor", () => {
     expect(loaded).toStrictEqual({
       flowDefinition,
       problemsByStepId: new Map(),
+      attributeErrorsByStep: new Map(),
       flowProblems: [],
     });
   });

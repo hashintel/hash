@@ -109,7 +109,10 @@ export const compileActionStep = ({
 
         if (arc) {
           addValueArc(arc);
-          parts[part.key] = connectedValue(arc, part.from);
+          parts[part.key] = {
+            ...connectedValue(arc, part.from),
+            ...(part.optional ? { optional: true } : {}),
+          };
         }
       }
 

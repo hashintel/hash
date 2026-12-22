@@ -73,6 +73,7 @@ const kindDisplays: {
   },
   Number: { text: String },
   PersistedEntityMetadata: { entityId: ({ entityId }) => entityId },
+  PersonAttributes: null,
   PersonFilter: null,
   PropertyObjectWithMetadata: null,
   PropertyPatch: null,

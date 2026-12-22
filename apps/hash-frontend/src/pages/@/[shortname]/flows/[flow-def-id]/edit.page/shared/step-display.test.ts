@@ -24,7 +24,7 @@ describe("getListedActionGroups", () => {
       ["Messages", ["Send email", "Draft email"]],
       ["Documents", ["Fetch file"]],
       ["Research", ["Enrich company", "Enrich person"]],
-      ["Contacts", ["Find people", "Get person"]],
+      ["Contacts", ["Find people", "Get person", "Update person"]],
       [
         "Entities",
         ["Find entities", "Read entity", "Create entity", "Update entity"],
@@ -76,6 +76,7 @@ describe("searchListedActions", () => {
     expect(labelsOf(searchListedActions("customer.IO"))).toEqual([
       "Find people",
       "Get person",
+      "Update person",
     ]);
     expect(labelsOf(searchListedActions("clay"))).toEqual([
       "Enrich company",

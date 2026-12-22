@@ -1,4 +1,9 @@
 import {
+  getOversizedPersonAttributes,
+  maxPersonAttributeValueBytes,
+  validatePersonAttributeName,
+} from "./person-attributes.js";
+import {
   validatePropertiesWithMetadata,
   validatePropertyPatches,
 } from "./property-values.js";
@@ -10,6 +15,7 @@ import {
 } from "./types.js";
 
 import type { ConnectionSource, ConnectionTarget } from "./can-connect.js";
+import type { PersonAttributes } from "./person-attributes.js";
 import type {
   BuiltSource,
   FallbackValueSource,
@@ -26,10 +32,10 @@ import type {
 } from "@blockprotocol/type-system";
 
 /*
- * Sources that build one value from several: an entity's properties, or the changes to them, where each property's
- * value has a source of its own. Every value a built source takes is one of its parts. Anything that follows a step's
- * connections reads them with `getValueSources`, and an executor builds the input's payload with `buildSourcePayload`
- * once it has a value for every part.
+ * Sources that build one value from several: an entity's properties, the changes to them, or a person's attributes,
+ * where each value has a source of its own. Every value a built source takes is one of its parts. Anything that follows
+ * a step's connections reads them with `getValueSources`, and an executor builds the input's payload with
+ * `buildSourcePayload` once it has a value for every part, or knows that an optional part's value won't come.
  */
 
 const storedKinds: readonly PayloadKind[] = [
@@ -54,8 +60,20 @@ export const propertyValueTarget: ConnectionTarget = {
   required: true,
 };
 
+/**
+ * What can feed a person's attribute: one text, number or boolean, which may be missing. A missing one is left out of
+ * what Update person saves.
+ */
+export const personAttributeValueTarget: ConnectionTarget = {
+  oneOfPayloadKinds: ["Text", "Number", "Boolean"],
+  array: false,
+  required: false,
+};
+
 export const isBuiltSource = (source: StepInputSource): source is BuiltSource =>
-  source.kind === "properties" || source.kind === "property-patches";
+  source.kind === "properties" ||
+  source.kind === "property-patches" ||
+  source.kind === "person-attributes";
 
 /** One of the values a built source takes. */
 type SourcePart = {
@@ -64,6 +82,11 @@ type SourcePart = {
   /** Where the part's own source is within the built source, e.g. `["values", 0, "from"]`. */
   path: (string | number)[];
   from: ValueSource;
+  /**
+   * Whether the source is built without the part when its value is missing, once it's known that the value won't come.
+   * A part that isn't optional is needed: without it, its step waits, or is skipped if the part's connection says so.
+   */
+  optional: boolean;
 };
 
 /*
@@ -73,14 +96,17 @@ type SourcePart = {
 const getPartKey = (index: number) => String(index);
 
 /** The values a built source takes, in the order it lists them. A removal takes none. */
-export const getSourceParts = (source: BuiltSource): SourcePart[] =>
-  source.kind === "properties"
-    ? source.values.map(({ from }, valueIndex) => ({
+export const getSourceParts = (source: BuiltSource): SourcePart[] => {
+  switch (source.kind) {
+    case "properties":
+      return source.values.map(({ from }, valueIndex) => ({
         key: getPartKey(valueIndex),
         path: ["values", valueIndex, "from"],
         from,
-      }))
-    : source.patches.flatMap((patch, patchIndex) =>
+        optional: false,
+      }));
+    case "property-patches":
+      return source.patches.flatMap((patch, patchIndex) =>
         patch.op === "remove"
           ? []
           : [
@@ -88,9 +114,20 @@ export const getSourceParts = (source: BuiltSource): SourcePart[] =>
                 key: getPartKey(patchIndex),
                 path: ["patches", patchIndex, "from"],
                 from: patch.from,
+                optional: false,
               },
             ],
       );
+    /* An attribute is left out when its value is missing, unless its connection skips the step instead. */
+    case "person-attributes":
+      return source.values.map(({ from }, valueIndex) => ({
+        key: getPartKey(valueIndex),
+        path: ["values", valueIndex, "from"],
+        from,
+        optional: from.kind === "constant" || from.whenMissing !== "skip",
+      }));
+  }
+};
 
 /** Every value a step input takes: its source, each part of a built one, or a value and its fallback. */
 export const getValueSources = (source: StepInputSource): ValueSource[] =>
@@ -136,6 +173,14 @@ export const mapValueSources = (
       : { ...source, values };
   }
 
+  if (source.kind === "person-attributes") {
+    const values = source.values.map(mapPart);
+
+    return values.every((value, index) => value === source.values[index])
+      ? source
+      : { ...source, values };
+  }
+
   const patches = source.patches.map((patch) =>
     patch.op === "remove" ? patch : mapPart(patch),
   );
@@ -146,23 +191,44 @@ export const mapValueSources = (
 };
 
 /** The shape of the value a built source builds, which is always present. */
-export const getBuiltSourceShape = (source: BuiltSource): ConnectionSource =>
-  source.kind === "properties"
-    ? {
+export const getBuiltSourceShape = (source: BuiltSource): ConnectionSource => {
+  switch (source.kind) {
+    case "properties":
+      return {
         payloadKind: "PropertyObjectWithMetadata",
         array: false,
         required: true,
-      }
-    : { payloadKind: "PropertyPatch", array: true, required: true };
+      };
+    case "property-patches":
+      return { payloadKind: "PropertyPatch", array: true, required: true };
+    case "person-attributes":
+      return { payloadKind: "PersonAttributes", array: false, required: true };
+  }
+};
 
 /**
  * Builds the payload a built source gives its input, from the value of each of its parts: the same payload a constant
- * with those values would give.
+ * with those values would give. `getPartValue` gives `undefined` for an optional part whose value is missing, which is
+ * left out.
  */
 export const buildSourcePayload = (
   source: BuiltSource,
   getPartValue: (partKey: string) => unknown,
 ): Payload => {
+  if (source.kind === "person-attributes") {
+    return {
+      kind: "PersonAttributes",
+      /* Parts are checked as text, numbers or booleans when the definition is validated. */
+      value: Object.fromEntries(
+        source.values.flatMap(({ attribute }, valueIndex) => {
+          const value = getPartValue(getPartKey(valueIndex));
+
+          return value === undefined ? [] : [[attribute, value]];
+        }),
+      ) as PersonAttributes,
+    };
+  }
+
   /* A definition's strings are checked as base URLs and data type IDs when it's validated (`validateBuiltSource`). */
   const toProperty = (partKey: string, { dataTypeId }: PropertyValueSource) =>
     ({
@@ -206,6 +272,37 @@ export const buildSourcePayload = (
 export const validateBuiltSource = (
   source: BuiltSource,
 ): string | undefined => {
+  if (source.kind === "person-attributes") {
+    const givenNames = new Set<string>();
+
+    for (const { attribute } of source.values) {
+      const problem = validatePersonAttributeName(attribute);
+
+      if (problem) {
+        return problem;
+      }
+
+      if (givenNames.has(attribute)) {
+        return `Attribute "${attribute}" is given a value more than once: give one value per attribute.`;
+      }
+
+      givenNames.add(attribute);
+    }
+
+    /* A fixed value is known now, so one Customer.io would refuse fails here rather than when the step runs. */
+    const oversized = getOversizedPersonAttributes(
+      buildSourcePayload(source, (partKey) => {
+        const { from } = source.values[Number(partKey)]!;
+
+        return from.kind === "constant" ? from.payload.value : undefined;
+      }).value as PersonAttributes,
+    );
+
+    return oversized.length === 0
+      ? undefined
+      : `${oversized.map((name) => `"${name}"`).join(", ")} ${oversized.length === 1 ? "is" : "are"} longer than Customer.io's ${maxPersonAttributeValueBytes.toLocaleString("en")} bytes.`;
+  }
+
   const { value } = buildSourcePayload(source, () => null);
 
   if (source.kind === "property-patches") {

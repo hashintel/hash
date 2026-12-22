@@ -1,7 +1,7 @@
 import { actionDefinitions as defaultActionDefinitions } from "./action-definitions.js";
 import {
   getBuiltSourceShape,
-  getValueSources,
+  getSourceParts,
   isBuiltSource,
 } from "./built-sources.js";
 import { getTypeArgument } from "./types.js";
@@ -9,6 +9,7 @@ import { getTypeArgument } from "./types.js";
 import type { ConnectionSource } from "./can-connect.js";
 import type {
   ActionDefinition,
+  BuiltSource,
   FlowActionDefinitionId,
   FlowDefinition,
   PayloadKind,
@@ -20,6 +21,12 @@ export type ActionDefinitions = Record<
   string,
   ActionDefinition<FlowActionDefinitionId>
 >;
+
+/** A missing optional attribute is left out of the update, so it cannot make the step skip. */
+const getRequiredSources = (source: BuiltSource) =>
+  getSourceParts(source).flatMap(({ from, optional }) =>
+    optional ? [] : [from],
+  );
 
 /**
  * Works out the shape of any value in a flow definition: its kind, whether it's an array, and whether it's always
@@ -114,6 +121,7 @@ export const createStepShapeResolver = (
 
       case "properties":
       case "property-patches":
+      case "person-attributes":
         return getBuiltSourceShape(source);
 
       /* Its value's: the fallback replaces a missing one, so the input's kind is that of its value. */
@@ -283,7 +291,7 @@ export const createStepShapeResolver = (
       const action = getActionDefinition(step.actionDefinitionId);
       for (const [inputName, source] of Object.entries(step.inputs)) {
         if (isBuiltSource(source)) {
-          for (const part of getValueSources(source)) {
+          for (const part of getRequiredSources(source)) {
             addNeededValue(part, stepId, inputName);
           }
         } else if (
@@ -386,7 +394,8 @@ export const createStepShapeResolver = (
         return false;
       case "properties":
       case "property-patches":
-        return getValueSources(source).some((part) =>
+      case "person-attributes":
+        return getRequiredSources(source).some((part) =>
           mayBeMissing(part, consumerStepId, inputName),
         );
     }
@@ -414,14 +423,14 @@ export const createStepShapeResolver = (
     const { step } = entry;
     const { runAfter = [] } = step;
 
-    /* A value built from several needs every one of them, and a fallback skips the step once both values are missing. */
+    /* A fallback skips the step once both values are missing. */
     const skipsWithout = (
       source: StepInputSource,
       required: boolean,
       inputName?: string,
     ) =>
       isBuiltSource(source)
-        ? getValueSources(source).some(
+        ? getRequiredSources(source).some(
             (part) =>
               (part.kind === "step-output" && mayBeSkipped(part.stepId)) ||
               mayBeMissing(part, stepId, inputName),

@@ -789,7 +789,7 @@ export const startFlowNetRun = (
           ? { kind: "value", present: true, ref: token.ref, itemPath }
           : { kind: "value", present: false, itemPath };
       }
-      /* Built from every value it takes, so missing if one of them is. */
+      /* Built from every value it takes, so missing if one of them is, unless that one is left out when missing. */
       case "built": {
         const parts: Record<string, FlowNetValueRef> = {};
 
@@ -797,6 +797,10 @@ export const startFlowNetRun = (
           const token = takenToken(part);
 
           if (!token.present) {
+            if (part.optional) {
+              continue;
+            }
+
             return { kind: "value", present: false, itemPath };
           }
 
@@ -839,11 +843,13 @@ export const startFlowNetRun = (
   ) => {
     const { actionDefinition } = scopeOfStep(metadata.stepId);
 
-    /* A value an input is built from is always needed, whether or not the input is required. */
+    /* A value an input is built from is needed unless it's left out when missing, whether or not the input is required. */
     const neededValues = Object.entries(metadata.inputSources).flatMap(
       ([inputName, source]): ConnectedValue[] => {
         if (source.kind === "built") {
-          return Object.values(source.parts);
+          return Object.values(source.parts).filter(
+            ({ optional }) => !optional,
+          );
         }
 
         return source.kind === "value" &&

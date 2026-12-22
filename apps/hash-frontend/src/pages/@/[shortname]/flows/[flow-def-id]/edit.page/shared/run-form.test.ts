@@ -63,6 +63,19 @@ const blockerOf = (flowDefinition: FlowDefinition<string>, canUseAi = true) =>
   getRunBlocker(createFlowEditor(flowDefinition).getState(), { canUseAi });
 
 describe("getRunBlocker", () => {
+  it("blocks a run until an incomplete attribute edit is corrected or removed", () => {
+    const editor = createFlowEditor(flightsFlow);
+    const blocker = () => getRunBlocker(editor.getState(), { canUseAi: true });
+    editor.setAttributeError("flights", "title", "Enter a value");
+    editor.setName("New name");
+    expect(blocker()).toContain('Fix "title" in step "flights"');
+    editor.setAttributeError("flights", "title", undefined);
+    expect(blocker()).toBeNull();
+    editor.setAttributeError("flights", "title", "Enter a value");
+    editor.removeStep("flights");
+    expect(editor.getState().attributeErrorsByStep.size).toBe(0);
+  });
+
   it("lets a valid flow run, even with warnings", () => {
     expect(
       blockerOf(

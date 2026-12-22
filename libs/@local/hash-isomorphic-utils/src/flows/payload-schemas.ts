@@ -8,6 +8,11 @@ import {
 
 import { isIsoDate, parseDateTime } from "./datetime.js";
 import {
+  getOversizedPersonAttributes,
+  maxPersonAttributeValueBytes,
+  validatePersonAttributeName,
+} from "./person-attributes.js";
+import {
   allPayloadKinds,
   isStoredPayloadRef,
   storedArrayPayloadKinds,
@@ -273,6 +278,26 @@ export const payloadKindSchemas = {
     entityId: entityIdSchema,
     operation: entityOperationSchema,
   }),
+  PersonAttributes: z
+    .record(
+      z.string().superRefine((name, context) => {
+        const problem = validatePersonAttributeName(name);
+
+        if (problem) {
+          context.addIssue({ code: "custom", message: problem });
+        }
+      }),
+      z.union([z.string(), z.number(), z.boolean(), z.null()]),
+    )
+    .superRefine((attributes, context) => {
+      for (const name of getOversizedPersonAttributes(attributes)) {
+        context.addIssue({
+          code: "custom",
+          path: [name],
+          message: `Longer than Customer.io's ${maxPersonAttributeValueBytes.toLocaleString("en")} bytes`,
+        });
+      }
+    }),
   PersonFilter: z.object({
     match: z.enum(["all", "any"]),
     conditions: z

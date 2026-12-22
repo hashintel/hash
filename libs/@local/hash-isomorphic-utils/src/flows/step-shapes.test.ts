@@ -403,6 +403,40 @@ describe("values that may be missing", () => {
     expect(missing("rejoin", "matches")).toBe(false);
   });
 
+  it("only skips an update for a missing attribute when the connection says to", () => {
+    for (const skip of [false, true]) {
+      const attributes: StepInputSource = {
+        kind: "person-attributes",
+        values: [
+          {
+            attribute: "company",
+            from: {
+              kind: "flow-input",
+              inputName: "company",
+              ...(skip ? { whenMissing: "skip" as const } : {}),
+            },
+          },
+        ],
+      };
+      const resolver = createStepShapeResolver({
+        ...flowWith([step("update", "updatePerson", { attributes })]),
+        inputs: [
+          {
+            name: "company",
+            payloadKind: "Text",
+            array: false,
+            required: false,
+          },
+        ],
+      });
+
+      expect(resolver.mayBeMissing(attributes, "update")).toBe(skip);
+      expect(resolver.mayBeMissing(outputOf("update", "person"), "end")).toBe(
+        skip,
+      );
+    }
+  });
+
   it("keeps dependencies from other required inputs before and after a fallback is saved", () => {
     const pick = testActionDefinitions.pick!;
     const actions = {

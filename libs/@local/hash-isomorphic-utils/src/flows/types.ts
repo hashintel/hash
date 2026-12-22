@@ -8,6 +8,7 @@ import type {
 import type { Aggregation } from "./aggregation.js";
 import type { Category } from "./category.js";
 import type { FilterCondition } from "./filter-condition.js";
+import type { PersonAttributes } from "./person-attributes.js";
 import type { PersonFilter } from "./person-filter.js";
 import type { EntityProperty } from "./read-entity.js";
 import type { SortKey } from "./sort-key.js";
@@ -139,6 +140,8 @@ export type PayloadKindValues = {
   GoogleSheet: GoogleSheet;
   Number: number;
   PersistedEntityMetadata: PersistedEntityMetadata;
+  /** The attributes Update person saves to a Customer.io profile, by name */
+  PersonAttributes: Record<string, PersonAttributes[string] | null>;
   PersonFilter: PersonFilter;
   /** An entity's properties with their metadata, as the graph takes them to create an entity */
   PropertyObjectWithMetadata: PropertyObjectWithMetadata;
@@ -200,6 +203,7 @@ export const payloadKindTraits = {
   GoogleSheet: { primitive: null, fields: true },
   Number: { primitive: "number" },
   PersistedEntityMetadata: { primitive: null, fields: true },
+  PersonAttributes: { primitive: null },
   PersonFilter: { primitive: null },
   PropertyObjectWithMetadata: { primitive: null },
   PropertyPatch: { primitive: null },
@@ -740,8 +744,22 @@ type PropertyPatchesSource = {
   patches: PropertyPatchSource[];
 };
 
+/**
+ * The attributes Update person saves, each with a source of its own. When the step starts they're built into the
+ * `PersonAttributes` a constant would give. Unlike an entity's properties, a value that's missing then is left out, and
+ * the other attributes are still saved: a lookup that found only some of what it looks for saves what it found.
+ */
+type PersonAttributesSource = {
+  kind: "person-attributes";
+  /** Each attribute's value, in the order they were given: one per attribute name. */
+  values: { attribute: string; from: ValueSource }[];
+};
+
 /** A source that builds one value from several, each with a source of its own (see `built-sources.ts`). */
-export type BuiltSource = PropertiesSource | PropertyPatchesSource;
+export type BuiltSource =
+  | PropertiesSource
+  | PropertyPatchesSource
+  | PersonAttributesSource;
 
 /**
  * One of the values of a `FallbackSource`: connected, as a constant is never missing. It's read, never consumed, so a

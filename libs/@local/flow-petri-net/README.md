@@ -129,7 +129,7 @@ flowchart LR
 - **Steps.** Each action step is a component instance of its action's subnet, keyed `i.<step>`. Its `t.startStep.<step>` fires once per run (or per item), because it consumes the step's `Pending` token. It reads or consumes each connected value according to the connection's `access`, which defaults to read, matching today's semantics. It feeds every input port of the action:
   - a connected value;
   - a constant, recorded in the instance's `metadata.constants`;
-  - a value built from several, as an entity's properties are when each has a source of its own (`BuiltSource`): the step reads or consumes each connected value it's built from, and it's built when the step starts;
+  - a value built from several, as an entity's properties are when each has a source of its own (`BuiltSource`): the step reads or consumes each connected value it's built from, and it's built when the step starts. A missing value makes the whole input missing, unless its part is `optional`, as a person's attributes are: then it's left out, and the input is built from the rest;
   - or, for an optional input with nothing connected and no default, a token marked absent (`present: false`).
   - A required input with a fallback (`FallbackSource`) takes its value from a place of its own, `p.chosen.<step>.<input>`. Two internal transitions fill it once per step run, each reading the step's `Pending` token: `useValue` once the value is present, and `useFallback` once the value is marked absent and the fallback has settled. `t.startStep` consumes the chosen value and skips when both are absent.
 - **`runAfter`.** Each step a step runs after adds a read arc to its `t.startStep` or `t.startForEach`, unless the step already reads it. `position` doesn't change the net.
