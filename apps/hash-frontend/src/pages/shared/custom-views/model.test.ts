@@ -295,6 +295,16 @@ describe("shared view routes", () => {
     },
   );
 
+  it("recognizes only a complete, trailing edit path", () => {
+    const page = "/@alice/types/entity-type/airport/v/1";
+    const path = editViewPath(page, group, view);
+    expect(readViewRoute(`${path}/?tab=definition`, [group])?.page).toBe(
+      `${page}?tab=definition`,
+    );
+    expect(readViewRoute(`${path}/extra`, [group])).toBeUndefined();
+    expect(readViewRoute(`${page}/views//edit`, [group])).toBeUndefined();
+  });
+
   it("identifies new views separately from their templates", () => {
     const page = "/@alice/entities/123?fromType=airport";
     expect(readViewRoute(editViewPath(page, group), [group])?.target).toEqual({
