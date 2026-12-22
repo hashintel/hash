@@ -1,4 +1,5 @@
 import { Box, Stack, Typography, useTheme } from "@mui/material";
+import { useRouter } from "next/router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { atLeastOne } from "@blockprotocol/type-system";
@@ -36,11 +37,17 @@ import {
   VisualizerHeader,
   visualizerHeaderHeight,
 } from "./filter-bar";
+import {
+  encodeEntityFilters,
+  readEntityFilters,
+  readListQuery,
+} from "./list-query";
 import { QueryCount } from "./query-count";
 import { useSlideStack } from "./slide-stack";
 import { TableHeaderToggle } from "./table-header-toggle";
 import { TableSortMenu, TableViewMenu } from "./table-view-menu";
 import { TOP_CONTEXT_BAR_HEIGHT } from "./top-context-bar";
+import { useListQuery } from "./use-list-query";
 import { useTableColumns, useTableView } from "./use-table-view";
 
 import type { ColumnSort } from "../../components/grid/utils/sorting";
@@ -192,9 +199,17 @@ export const EntitiesVisualizer: FunctionComponent<{
   const { isSpecialEntityTypeLookup } = useEntityTypesContextRequired();
 
   const internalWebs = useInternalWebs();
+  const router = useRouter();
+  const incoming = useMemo(
+    () => readListQuery(fullWidth ? router.asPath : "/"),
+    [fullWidth, router.asPath],
+  );
+  const webIds = internalWebs.map(({ webId }) => webId);
 
   const [filterState, _setFilterState] = useState<EntitiesFilterState>(() =>
-    createDefaultFilterState(internalWebs.map(({ webId }) => webId)),
+    fullWidth
+      ? readEntityFilters(incoming, webIds)
+      : createDefaultFilterState(webIds),
   );
 
   // The table query owns its own cursor: it drops it when the request changes,
@@ -304,6 +319,12 @@ export const EntitiesVisualizer: FunctionComponent<{
   );
 
   const isTypePinned = !!entityTypeBaseUrl || !!requestedEntityTypeIds?.length;
+  useListQuery({
+    router,
+    incoming,
+    desired: fullWidth ? encodeEntityFilters(filterState, webIds) : undefined,
+    onNavigate: (query) => setFilterState(readEntityFilters(query, webIds)),
+  });
 
   const usesTableEndpoint = view === "Table";
 
