@@ -11,6 +11,10 @@ import {
 } from "./functions";
 import { type MetricChains } from "./metric-chains";
 import {
+  metricNamed,
+  parameterNamed,
+  perModel,
+  placeNamed,
   resolveName,
   type ExpressionModel,
   type ExpressionTarget,
@@ -152,31 +156,77 @@ const isWhole = (tree: ExpressionNode): boolean => {
 };
 
 /**
- * The fix that writes the name nearest to a word nobody has, if one is near.
- * `write` gives the name as the text writes it.
+ * The names looked at and the letters compared, for the suggestions of one
+ * model object. A model of many texts that each write many words nobody has
+ * would otherwise look at every name for every such word.
+ */
+const maxSuggestionWork = 5_000_000;
+
+/** What is left of the work that suggesting names for one model object may take. */
+const suggestionBudgetOf = perModel(() => ({ left: maxSuggestionWork }));
+
+/**
+ * The fix that writes the name nearest to a word nobody has, if one is near
+ * and the budget is not spent. `names` lists the names to look at, and
+ * `write` gives a name as the text writes it.
  */
 const suggestion = (
+  budget: { left: number },
   word: string,
-  names: readonly string[],
+  names: () => readonly string[],
   write: (name: string) => string = (name) => name,
 ): ExpressionDiagnostic["fix"] => {
+  if (budget.left <= 0) {
+    return undefined;
+  }
+  const candidates = names();
+  let work = candidates.length;
   const lowered = word.toLowerCase();
   let best: string | null = null;
   let bestDistance = maxEdits + 1;
-  for (const name of names) {
+  for (const name of candidates) {
     // A name of another length is never near enough: skip its lower-casing.
     if (Math.abs(name.length - word.length) > maxEdits) {
       continue;
     }
+    work += word.length;
     const distance = editDistance(lowered, name.toLowerCase());
     if (distance < bestDistance) {
       best = name;
       bestDistance = distance;
     }
   }
+  // oxlint-disable-next-line no-param-reassign -- the budget is shared, and spent here
+  budget.left -= work;
   return best === null
     ? undefined
     : { label: `Use ${write(best)}`, replacement: write(best) };
+};
+
+/** What an attribute of a token is. */
+type AttributeType = "number" | "boolean" | "text";
+
+type AttributeTypes = ReadonlyMap<string, AttributeType>;
+
+const noAttributes: AttributeTypes = new Map();
+
+const attributeTypesCache = new WeakMap<object, AttributeTypes>();
+
+/**
+ * The attributes of a list, each with its type. Kept for the list, which the
+ * places of one token type share.
+ */
+const attributeTypesOf = (
+  attributes: NonNullable<ExpressionModel["places"][number]["attributes"]>,
+): AttributeTypes => {
+  let types = attributeTypesCache.get(attributes);
+  if (!types) {
+    types = new Map(
+      attributes.map((attribute) => [attribute.name, attribute.type]),
+    );
+    attributeTypesCache.set(attributes, types);
+  }
+  return types;
 };
 
 const articles: Record<ValueType, string> = {
@@ -185,9 +235,6 @@ const articles: Record<ValueType, string> = {
   text: "a text",
   tokens: "a list of tokens",
 };
-
-/** What an attribute of a token is. */
-type AttributeType = "number" | "boolean" | "text";
 
 const unknown: ExpressionType = { type: "unknown", temporal: false };
 const number: ExpressionType = { type: "number", temporal: false };
@@ -242,12 +289,11 @@ export const checkExpression = (
   ];
 
   /** The attributes the tokens of a place carry, each with its type. */
-  const attributesOf = (place: string): ReadonlyMap<string, AttributeType> =>
-    new Map(
-      model.places
-        .find((candidate) => candidate.name === place)
-        ?.attributes?.map((attribute) => [attribute.name, attribute.type]),
-    );
+  const attributesOf = (place: string): AttributeTypes => {
+    const attributes = placeNamed(model, place)?.attributes;
+    return attributes ? attributeTypesOf(attributes) : noAttributes;
+  };
+  const suggestions = suggestionBudgetOf(model);
 
   /** Reports an error on a part of the text, with the edit that resolves it where there is one. */
   const error = (
@@ -310,7 +356,7 @@ export const checkExpression = (
         attributes.size === 0
           ? `The tokens of "${place}" carry no attributes.`
           : `The tokens of "${place}" have no attribute "${attribute}".`,
-        suggestion(attribute, [...attributes.keys()]),
+        suggestion(suggestions, attribute, () => [...attributes.keys()]),
       );
       return unknown;
     }
@@ -344,7 +390,7 @@ export const checkExpression = (
         functionNamed(name)
           ? `${asFunction} is a function: write ${asFunction}(…).`
           : `No place, parameter or metric named "${name}".`,
-        suggestion(name, allNames(), writeName),
+        suggestion(suggestions, name, allNames, writeName),
       );
       return unknown;
     }
@@ -352,10 +398,10 @@ export const checkExpression = (
       return { type: "tokens", temporal: false, place: name };
     }
     if (resolved === "parameter") {
-      const { type } = model.parameters.find((entry) => entry.name === name)!;
+      const { type } = parameterNamed(model, name)!;
       return { type, temporal: false };
     }
-    const metric = model.metrics.find((entry) => entry.name === name)!;
+    const metric = metricNamed(model, name)!;
     if (name === self) {
       error(node, "A metric cannot read itself.");
     } else if (metric.expression !== null && chainFrom) {
@@ -424,9 +470,11 @@ export const checkExpression = (
       error(
         node.attributeSpan,
         "A list of tokens has .count and nothing else.",
-        suggestion(node.attribute === "length" ? "count" : node.attribute, [
-          "count",
-        ]),
+        suggestion(
+          suggestions,
+          node.attribute === "length" ? "count" : node.attribute,
+          () => ["count"],
+        ),
       );
     }
     return unknown;
@@ -523,8 +571,7 @@ export const checkExpression = (
       error(
         node.calleeSpan,
         `No function named ${node.callee}.`,
-        suggestion(
-          node.callee,
+        suggestion(suggestions, node.callee, () =>
           expressionFunctions.map((candidate) => candidate.name),
         ),
       );

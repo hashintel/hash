@@ -109,6 +109,28 @@ describe("names", () => {
     expect(Date.now() - started).toBeLessThan(1000);
   });
 
+  it("stops suggesting names for one model once it has looked at enough of them", () => {
+    const crowd: ExpressionModel = {
+      places: [],
+      parameters: [],
+      metrics: Array.from({ length: 30_000 }, (_, index) => ({
+        name: `M${index}`,
+        expression: "1",
+      })),
+    };
+    const { tree } = parseExpression(tokenizeExpression("Mx"), 2);
+    const checked = Array.from(
+      { length: 400 },
+      () => checkExpression(tree!, crowd, { kind: "metric" }).diagnostics[0],
+    );
+    expect(checked[0]).toMatchObject({
+      message: 'No place, parameter or metric named "Mx".',
+      fix: { replacement: "M0" },
+    });
+    expect(checked.at(-1)?.message).toBe(checked[0]?.message);
+    expect(checked.at(-1)?.fix).toBeUndefined();
+  });
+
   it("refuses a metric that reads itself, and a chain of reads that never ends where it is told who reads whom", () => {
     expect(messages(metric("Population + 1", "Population"))).toEqual([
       "A metric cannot read itself.",

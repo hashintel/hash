@@ -50,18 +50,64 @@ export type ExpressionTarget =
 
 export type ReferenceTarget = "place" | "parameter" | "metric" | "unknown";
 
+/** `create` of a model object, made once and kept for it. */
+export const perModel = <Value extends object>(
+  create: (model: ExpressionModel) => Value,
+): ((model: ExpressionModel) => Value) => {
+  const made = new WeakMap<ExpressionModel, Value>();
+  return (model) => {
+    let value = made.get(model);
+    if (!value) {
+      value = create(model);
+      made.set(model, value);
+    }
+    return value;
+  };
+};
+
+/** The entries of a list by name: the first of a name, where two share one. */
+const byName = <Entry extends { readonly name: string }>(
+  entries: readonly Entry[],
+): ReadonlyMap<string, Entry> => {
+  const found = new Map<string, Entry>();
+  for (const entry of entries) {
+    if (!found.has(entry.name)) {
+      found.set(entry.name, entry);
+    }
+  }
+  return found;
+};
+
+/**
+ * What a model holds, by name. Built once per model object, so finding a name
+ * takes no longer in a large model than in a small one.
+ */
+const indexOf = perModel((model) => ({
+  places: byName(model.places),
+  parameters: byName(model.parameters),
+  metrics: byName(model.metrics),
+}));
+
+export const placeNamed = (model: ExpressionModel, name: string) =>
+  indexOf(model).places.get(name);
+
+export const parameterNamed = (model: ExpressionModel, name: string) =>
+  indexOf(model).parameters.get(name);
+
+export const metricNamed = (model: ExpressionModel, name: string) =>
+  indexOf(model).metrics.get(name);
+
 /** What a name of the model stands for. */
 export const resolveName = (
   model: ExpressionModel,
   name: string,
 ): ReferenceTarget => {
-  if (model.places.some((place) => place.name === name)) {
+  const { places, parameters, metrics } = indexOf(model);
+  if (places.has(name)) {
     return "place";
   }
-  if (model.parameters.some((parameter) => parameter.name === name)) {
+  if (parameters.has(name)) {
     return "parameter";
   }
-  return model.metrics.some((metric) => metric.name === name)
-    ? "metric"
-    : "unknown";
+  return metrics.has(name) ? "metric" : "unknown";
 };

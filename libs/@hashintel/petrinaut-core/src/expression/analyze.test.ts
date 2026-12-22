@@ -285,6 +285,41 @@ describe("names", () => {
     expect(valuesOfModel(chain).metric(last)).toBe(length);
   });
 
+  it("finds each name a long chain of metrics reads without looking through the model", () => {
+    const length = 500;
+    const metrics = Array.from({ length }, (_, index) => ({
+      name: `M${index}`,
+      expression:
+        index === 0
+          ? "1"
+          : Array(20)
+              .fill(`M${index - 1}`)
+              .join(" + "),
+    }));
+    // Counts each time a metric is taken from the list, by whatever goes
+    // through it.
+    let taken = 0;
+    const chain: ExpressionModel = {
+      places: [],
+      parameters: [],
+      metrics: new Proxy(metrics, {
+        get: (list, key, receiver) => {
+          if (typeof key === "string" && /^\d+$/u.test(key)) {
+            taken += 1;
+          }
+          return Reflect.get(list, key, receiver) as unknown;
+        },
+      }),
+    };
+    const analysis = analyzeExpression(`M${length - 1}`, chain, {
+      kind: "metric",
+    });
+    expect(analysis.diagnostics).toEqual([]);
+    // 10,000 reads of a name: a look through the list for each would take a
+    // metric from it millions of times.
+    expect(taken).toBeLessThan(10 * length);
+  });
+
   it("checks a text that reads one metric without checking the metrics it does not read", () => {
     const crowd: ExpressionModel = {
       places: [],

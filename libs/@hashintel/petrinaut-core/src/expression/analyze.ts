@@ -9,6 +9,14 @@ import {
 import { formatExpression } from "./format";
 import { lowerToTypeScript } from "./lower";
 import { metricChains } from "./metric-chains";
+import {
+  metricNamed,
+  parameterNamed,
+  perModel,
+  placeNamed,
+  type ExpressionModel,
+  type ExpressionTarget,
+} from "./model";
 import { parseExpression } from "./parse";
 import { tokenizeExpression } from "./tokenize";
 
@@ -18,7 +26,6 @@ import type {
   ResolvedReference,
   RowScope,
 } from "./check";
-import type { ExpressionModel, ExpressionTarget } from "./model";
 import type {
   ExpressionDiagnostic,
   ExpressionNode,
@@ -76,42 +83,12 @@ const cached = <Value>(
   return byName.get(name)!;
 };
 
-/** `create` of a model object, made once and kept for it. */
-const perModel = <Value extends object>(
-  create: (model: ExpressionModel) => Value,
-): ((model: ExpressionModel) => Value) => {
-  const made = new WeakMap<ExpressionModel, Value>();
-  return (model) => {
-    let value = made.get(model);
-    if (!value) {
-      value = create(model);
-      made.set(model, value);
-    }
-    return value;
-  };
-};
-
-/** The metrics of a model by name: the first of a name, where two share one. */
-const metricsByName = perModel((model) => {
-  const byName = new Map<string, ExpressionModel["metrics"][number]>();
-  for (const metric of model.metrics) {
-    if (!byName.has(metric.name)) {
-      byName.set(metric.name, metric);
-    }
-  }
-  return byName;
-});
-
-/** The metric of a model by its name. */
-const metricOf = (model: ExpressionModel, name: string) =>
-  metricsByName(model).get(name);
-
 const readsCache: MetricCache<string[]> = new WeakMap();
 
 /** The metrics a metric's expression reads, as the check resolves its names. */
 const metricsReadBy = (model: ExpressionModel, name: string): string[] =>
   cached(readsCache, model, name, () => {
-    const metric = metricOf(model, name);
+    const metric = metricNamed(model, name);
     if (typeof metric?.expression !== "string") {
       return [];
     }
@@ -265,7 +242,7 @@ const analyzeMetric = (
   name: string,
 ): ExpressionAnalysis | null =>
   cachedAfterReads(analysisCache, model, name, (one) => {
-    const metric = metricOf(model, one);
+    const metric = metricNamed(model, one);
     return typeof metric?.expression === "string"
       ? analyze(
           metric.expression.trim() === "" ? "0" : metric.expression,
@@ -299,7 +276,7 @@ const valueCache: MetricCache<number | null> = new WeakMap();
 export const valuesOfModel = (model: ExpressionModel): ExpressionValues => {
   const values: ExpressionValues = {
     place: (name) => {
-      const place = model.places.find((candidate) => candidate.name === name);
+      const place = placeNamed(model, name);
       return place
         ? {
             tokens: place.tokens ?? null,
@@ -307,8 +284,7 @@ export const valuesOfModel = (model: ExpressionModel): ExpressionValues => {
           }
         : null;
     },
-    parameter: (name) =>
-      model.parameters.find((parameter) => parameter.name === name)?.value,
+    parameter: (name) => parameterNamed(model, name)?.value,
     metric: (name) =>
       cachedAfterReads(valueCache, model, name, (one) => {
         const analysis = analyzeMetric(model, one);
