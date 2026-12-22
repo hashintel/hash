@@ -9,13 +9,13 @@ import {
 
 import { useGetOwnerForEntity } from "../components/hooks/use-get-owner-for-entity";
 import { useActors } from "../shared/use-actors";
-import { FlowsEmptyState } from "./flows.page/flows-empty-state";
 import { FlowsTable } from "./flows.page/flows-table";
 import { NewFlowButton } from "./flows.page/new-flow-button";
 import { useCreateFlow } from "./flows.page/use-create-flow";
 import { DsComponentsScope } from "./shared/ds-components-scope";
 import { useFlowDefinitionsContext } from "./shared/flow-definitions-context";
 import { FlowDefinitionsContextProvider } from "./shared/flow-definitions-context-provider";
+import { ListEmptyState } from "./shared/list-empty-state";
 import { ListPageHeader } from "./shared/list-page-header";
 import { content, loading } from "./shared/list-table";
 import { getProcessesLayout } from "./shared/processes-layout";
@@ -106,15 +106,15 @@ const FlowsPageContent = () => {
               <LoadingSpinner size="lg" />
             </div>
           ) : (
-            <FlowsEmptyState
+            <ListEmptyState
               title="No flows yet"
               description="A flow runs the same steps each time: by hand, on a schedule, or when data changes."
             >
               <NewFlowButton {...createFlow} />
-            </FlowsEmptyState>
+            </ListEmptyState>
           )
         ) : matchingFlows.length === 0 ? (
-          <FlowsEmptyState
+          <ListEmptyState
             title="No flow matches"
             description={`Nothing is called “${search}”.`}
           />

@@ -41,7 +41,7 @@ const heading = css({
 const detail = css({ textStyle: "sm", color: "fg.subtle" });
 
 /** Shown in place of a list when there are no entries or none match the search. */
-export const FlowsEmptyState = ({
+export const ListEmptyState = ({
   icon,
   title,
   description,

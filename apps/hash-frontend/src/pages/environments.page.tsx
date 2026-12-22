@@ -10,8 +10,8 @@ import { ChartNetworkRegularIcon } from "../shared/icons/chart-network-regular-i
 import { getLayoutWithSidebar } from "../shared/layout";
 import { Link } from "../shared/ui/link";
 import { usePersistedNets } from "./environments.page/use-persisted-nets";
-import { FlowsEmptyState } from "./flows.page/flows-empty-state";
 import { DsComponentsScope } from "./shared/ds-components-scope";
+import { ListEmptyState } from "./shared/list-empty-state";
 import { ListPageHeader } from "./shared/list-page-header";
 import {
   content,
@@ -75,7 +75,7 @@ const EnvironmentsPage: NextPageWithLayout = () => {
             <LoadingSpinner size="lg" />
           </div>
         ) : !persistedNets.length && error ? (
-          <FlowsEmptyState
+          <ListEmptyState
             icon={<ChartNetworkRegularIcon />}
             title="Couldn’t load environments"
             description="Try loading your environments again."
@@ -89,17 +89,17 @@ const EnvironmentsPage: NextPageWithLayout = () => {
             >
               Try again
             </Button>
-          </FlowsEmptyState>
+          </ListEmptyState>
         ) : !persistedNets.length ? (
-          <FlowsEmptyState
+          <ListEmptyState
             icon={<ChartNetworkRegularIcon />}
             title="No environments yet"
             description="Create an environment to model and simulate how a system behaves."
           >
             {createButton}
-          </FlowsEmptyState>
+          </ListEmptyState>
         ) : !matches.length ? (
-          <FlowsEmptyState
+          <ListEmptyState
             icon={<ChartNetworkRegularIcon />}
             title="No matching environments"
             description={`Nothing is called “${search}”.`}
