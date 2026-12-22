@@ -888,7 +888,11 @@ export const EntitiesVisualizer: FunctionComponent<{
     ? !tableQuery.tableData
     : !subgraph || !closedMultiEntityTypesRootMap;
 
-  const resultsLoading = usesTableEndpoint ? tableQuery.loading : dataLoading;
+  // The table incorporates the response in an effect, one render after Apollo
+  // finishes loading. Keep the dots in place until the new rows and count agree.
+  const resultsLoading = usesTableEndpoint
+    ? tableQuery.loading || (tableQuery.dataIsStale && !tableQuery.error)
+    : dataLoading;
 
   const totalResultCount = usesTableEndpoint
     ? tableQuery.totalResultCount
