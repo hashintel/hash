@@ -7,7 +7,7 @@ test.each([
   "/environments/[uuid]",
   "/flows",
   "/flows/triggers",
-  "/workers",
+  "/flows/log",
   "/@/[shortname]/workers/[run-id]",
   "/@/[shortname]/flows/[flow-def-id]",
   "/@/[shortname]/flows/[flow-def-id]/edit",

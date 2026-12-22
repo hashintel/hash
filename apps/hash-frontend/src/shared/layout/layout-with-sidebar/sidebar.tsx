@@ -176,7 +176,7 @@ export const PageSidebar: FunctionComponent = () => {
                 },
                 {
                   title: "Activity Log",
-                  path: "/workers",
+                  path: "/flows/log",
                   activeIfPathMatches: /^\/@([^/]+)\/workers\//,
                 },
               ],

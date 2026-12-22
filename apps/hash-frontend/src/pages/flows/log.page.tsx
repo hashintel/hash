@@ -5,17 +5,17 @@ import { useCallback, useMemo, useState } from "react";
 import { TerminalLightIcon } from "@hashintel/design-system";
 import { workerFlowFilterParam } from "@local/hash-isomorphic-utils/flows/frontend-paths";
 
-import { getLayoutWithSidebar } from "../shared/layout";
-import { WorkersHeader } from "../shared/workers-header";
-import { FlowRunsContextProvider } from "./shared/flow-runs-context-provider";
-import { FlowRunTable } from "./workers.page/flow-run-table";
-import { FlowSchedulesTable } from "./workers.page/flow-schedules-table";
+import { getLayoutWithSidebar } from "../../shared/layout";
+import { WorkersHeader } from "../../shared/workers-header";
+import { FlowRunsContextProvider } from "../shared/flow-runs-context-provider";
+import { FlowRunTable } from "./log.page/flow-run-table";
+import { FlowSchedulesTable } from "./log.page/flow-schedules-table";
 
-import type { NextPageWithLayout } from "../shared/layout";
+import type { NextPageWithLayout } from "../../shared/layout";
 
 const defaultRowsPerPage = 20;
 
-const WorkersPageContent = () => {
+const ActivityLogPageContent = () => {
   const {
     query: { [workerFlowFilterParam]: definitionFilterQueryParam },
   } = useRouter();
@@ -65,7 +65,7 @@ const WorkersPageContent = () => {
   );
 };
 
-const WorkersPage: NextPageWithLayout = () => {
+const ActivityLogPage: NextPageWithLayout = () => {
   const [currentCursor, setCurrentCursor] = useState<string | null>(null);
   const [previousCursors, setPreviousCursors] = useState<string[]>([]);
 
@@ -102,14 +102,14 @@ const WorkersPage: NextPageWithLayout = () => {
       pagination={pagination}
       selectedFlowRunEntityId={null}
     >
-      <WorkersPageContent />
+      <ActivityLogPageContent />
     </FlowRunsContextProvider>
   );
 };
 
-WorkersPage.getLayout = (page) =>
+ActivityLogPage.getLayout = (page) =>
   getLayoutWithSidebar(page, {
     fullWidth: true,
   });
 
-export default WorkersPage;
+export default ActivityLogPage;

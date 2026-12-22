@@ -619,7 +619,7 @@ export const FlowVisualizer = () => {
             open={showRunModal}
             onClose={() => setShowRunModal(false)}
             onScheduleCreated={() => {
-              void push("/workers");
+              void push("/flows/log");
             }}
             runFlow={async (flowInputs, webId) => {
               await runFlow({ flowInputs, webId });

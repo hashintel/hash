@@ -141,6 +141,8 @@ test.each([
   ["/environments/draft?example=example", "Environments"],
   ["/flows", "Processes"],
   ["/flows?filter=example", "Processes"],
+  ["/flows/log?flow=example", "Activity Log"],
+  ["/@alice/workers/example", "Activity Log"],
 ])("highlights the owning section for %s", (path, label) => {
   state.path = path;
   renderSidebar();
@@ -232,7 +234,7 @@ test.each([true, false])(
     ).toBe("/flows/triggers");
     expect(
       screen.getByRole("link", { name: "Activity Log" }).getAttribute("href"),
-    ).toBe("/workers");
+    ).toBe("/flows/log");
   },
 );
 

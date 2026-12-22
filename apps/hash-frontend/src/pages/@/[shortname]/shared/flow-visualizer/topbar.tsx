@@ -253,7 +253,7 @@ export const Topbar = ({
         <Divider topOffset={0.1} />
 
         <Link
-          href={selectedFlowRun ? "/workers" : "/flows"}
+          href={selectedFlowRun ? "/flows/log" : "/flows"}
           noLinkStyle
           sx={{ mr: 0.5 }}
         >

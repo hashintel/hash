@@ -36,7 +36,7 @@ export const WorkersHeader = ({
       <TopContextBar
         crumbs={[
           {
-            href: "/workers",
+            href: "/flows/log",
             id: "workers",
             icon: <BoltLightIcon />,
             title: "Workers",
