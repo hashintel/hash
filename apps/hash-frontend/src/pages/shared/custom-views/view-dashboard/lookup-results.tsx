@@ -12,7 +12,12 @@ import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/gra
 
 import { queryEntitiesQuery } from "../../../../graphql/queries/knowledge/entity.queries";
 import { useLatestEntityTypesOptional } from "../../../../shared/entity-types-context/hooks";
-import { hasIncompleteFilters, lookupFilter, summarizeValues } from "../lookup";
+import {
+  hasIncompleteFilters,
+  isMatchValue,
+  lookupFilter,
+  summarizeValues,
+} from "../lookup";
 import { lookupParts, metricKey, updateLabels } from "../model";
 import { stack, row, heading, hint } from "../styles";
 import { AddItems } from "./add-items";
@@ -34,12 +39,14 @@ export const LookupResults = ({
   lookup,
   editing,
   entityId,
+  sourceValue,
   fromType,
   titleFor,
 }: {
   lookup: Lookup;
   editing?: Editing;
   entityId?: EntityId;
+  sourceValue?: unknown;
   fromType?: BaseUrl;
   titleFor: (field: BaseUrl) => string;
 }) => {
@@ -52,8 +59,13 @@ export const LookupResults = ({
   const [paginationError, setPaginationError] = useState(false);
   const noSample = lookup.direction !== "instances" && !entityId;
   const incomplete = hasIncompleteFilters(lookup);
+  const { comparison } = lookup;
+  const missingValue =
+    lookup.direction === "matching" && !isMatchValue(sourceValue);
   const request: QueryEntitiesQueryVariables["request"] = {
-    filter: noSample ? { any: [] } : lookupFilter(lookup, entityId),
+    filter: noSample
+      ? { any: [] }
+      : lookupFilter(lookup, entityId, sourceValue),
     temporalAxes: currentTimeInstantTemporalAxes,
     limit: 200,
     includeEntityTypes: "closed",
@@ -64,13 +76,13 @@ export const LookupResults = ({
     QueryEntitiesQuery,
     QueryEntitiesQueryVariables
   >(queryEntitiesQuery, {
-    skip: noSample || incomplete,
+    skip: noSample || incomplete || missingValue,
     fetchPolicy: "cache-and-network",
     notifyOnNetworkStatusChange: true,
     variables: { request },
   });
   const results = useMemo(() => {
-    if (!data) {
+    if (!data || missingValue || noSample) {
       return [];
     }
     const { entities, closedMultiEntityTypes } =
@@ -91,8 +103,9 @@ export const LookupResults = ({
       .sort((left, right) =>
         left.label.localeCompare(right.label, undefined, { numeric: true }),
       );
-  }, [data]);
-  const cursor = data?.queryEntities.cursor;
+  }, [data, missingValue, noSample]);
+  const cursor =
+    noSample || missingValue ? undefined : data?.queryEntities.cursor;
   const { metrics, columns } = lookupParts(lookup);
   const title = type?.titlePlural ?? type?.title ?? "Results";
   const setParts = (
@@ -167,7 +180,7 @@ export const LookupResults = ({
     if (item.operation === "count") {
       return {
         label: cursor ? "Rows loaded" : title,
-        value: noSample ? "—" : displayValue(results.length),
+        value: noSample || missingValue ? "—" : displayValue(results.length),
         icon: "list" as const,
       };
     }
@@ -198,6 +211,43 @@ export const LookupResults = ({
       ? highlighted.property
       : undefined;
   const summary = metric ? summarize(metric) : null;
+  const describeScope = () => {
+    switch (lookup.direction) {
+      case "instances":
+        return lookup.filters?.length
+          ? "Matching entities"
+          : "All visible entities";
+      case "outgoing":
+        return "Linked from this entity";
+      case "incoming":
+        return "Linking to this entity";
+      case "matching": {
+        if (!comparison?.source) {
+          return;
+        }
+        const label =
+          comparison.source === comparison.target
+            ? `Same ${titleFor(comparison.target)}`
+            : `${titleFor(comparison.target)} matches this entity’s ${titleFor(comparison.source)}`;
+        return `${label} · ${displayValue(sourceValue, comparison.source)}`;
+      }
+    }
+  };
+  if (lookup.direction === "matching" && !comparison?.source) {
+    return (
+      <p className={hint} role="status">
+        Choose the properties to match to preview and save this view.
+      </p>
+    );
+  }
+  if (missingValue && comparison?.source && !editing) {
+    return (
+      <p className={hint} role="status">
+        Cannot look up {title} because this entity has no comparable value for{" "}
+        {titleFor(comparison.source)}.
+      </p>
+    );
+  }
   if (incomplete) {
     return (
       <p role="status" className={hint}>
@@ -235,6 +285,12 @@ export const LookupResults = ({
   }
   return (
     <div className={stack}>
+      {missingValue && comparison?.source && (
+        <p className={hint} role="status">
+          Choose an example with a value for {titleFor(comparison.source)} to
+          preview this lookup.
+        </p>
+      )}
       {editing && (
         <AddItems
           title="Summary"
@@ -332,15 +388,7 @@ export const LookupResults = ({
         ) : (
           <div className={row}>
             <h3 className={heading}>{title}</h3>
-            <p className={hint}>
-              {lookup.direction === "instances"
-                ? lookup.filters?.length
-                  ? "Matching entities"
-                  : "All visible entities"
-                : lookup.direction === "outgoing"
-                  ? "Linked from this entity"
-                  : "Linking to this entity"}
-            </p>
+            <p className={hint}>{describeScope()}</p>
           </div>
         )}
         <ResultTable

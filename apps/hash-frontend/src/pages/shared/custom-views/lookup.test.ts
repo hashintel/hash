@@ -101,6 +101,46 @@ describe("dashboard queries", () => {
       lookup: filtered,
     });
   });
+  const byProperty: Lookup = {
+    ...filtered,
+    direction: "matching",
+    filters: undefined,
+    comparison: { source: gates, target: gates },
+  };
+  it.each([0, false, "Bristol"])(
+    "matches the current value %j and excludes just the source entity",
+    (value) => {
+      expect(lookupFilter(byProperty, source, value)).toEqual({
+        all: [
+          {
+            equal: [{ path: ["type", "baseUrl"] }, { parameter: typeBaseUrl }],
+          },
+          { equal: [{ path: ["archived"] }, { parameter: false }] },
+          { equal: [{ path: ["properties", gates] }, { parameter: value }] },
+          {
+            not: {
+              all: [
+                { equal: [{ path: ["webId"] }, { parameter: webId }] },
+                { equal: [{ path: ["uuid"] }, { parameter: uuid }] },
+              ],
+            },
+          },
+        ],
+      });
+    },
+  );
+  it.each([undefined, null, " ", [], {}, Number.NaN])(
+    "never widens the search for an unusable source value %j",
+    (value) => {
+      expect(lookupFilter(byProperty, source, value)).toEqual({ any: [] });
+    },
+  );
+  it("needs both properties before saving a lookup", () => {
+    expect(
+      hasIncompleteFilters({ ...byProperty, comparison: { target: gates } }),
+    ).toBe(true);
+    expect(hasIncompleteFilters(byProperty)).toBe(false);
+  });
   it("counts zeroes but excludes missing and non-numeric values from averages", () => {
     expect(
       summarizeValues(

@@ -39,6 +39,7 @@ export type Editing = {
   fields: Field[];
   columns: Field[];
   filterable: FilterableProperty[];
+  sourceProperties: FilterableProperty[];
   choices: EntityTypeWithMetadata[];
 };
 
@@ -129,18 +130,20 @@ export const EditingDashboard = ({
       : choices.find(
           (item) => item.metadata.recordId.baseUrl === lookup?.typeBaseUrl,
         );
-  const filterable =
-    related && dataTypes && propertyTypes && entityTypes
+  const filterableFor = (source?: EntityTypeWithMetadata) =>
+    source && dataTypes && propertyTypes && entityTypes
       ? deriveFilterableProperties({
           dataTypes,
-          entityTypeIds: [related.schema.$id],
+          entityTypeIds: [source.schema.$id],
           entityTypeParentIds: entityTypeParentIds ?? {},
           entityTypes,
           propertyTypes,
         }).filter((property) => property.filterable)
       : [];
   const editing = {
-    filterable,
+    filterable: filterableFor(related),
+    sourceProperties:
+      lookup?.direction === "matching" ? filterableFor(type) : [],
     editor,
     fields: fieldsFor(type),
     columns: related ? fieldsFor(related) : [],

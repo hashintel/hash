@@ -74,7 +74,10 @@ export const layoutSchema = z.object({
   lookup: z
     .object({
       typeBaseUrl: baseUrl,
-      direction: z.enum(["instances", "outgoing", "incoming"]),
+      direction: z.enum(["instances", "outgoing", "incoming", "matching"]),
+      comparison: z
+        .object({ source: baseUrl.optional(), target: baseUrl })
+        .optional(),
       filters: z.array(propertyFilter).optional(),
       match: z.enum(["all", "any"]).optional(),
       columns: z.array(baseUrl).max(7),

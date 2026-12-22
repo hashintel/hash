@@ -10,9 +10,21 @@ import type { EntityId } from "@blockprotocol/type-system";
 import type { Filter } from "@local/hash-graph-client";
 
 export const hasIncompleteFilters = (lookup: Lookup) =>
-  lookup.filters?.some((filter) => !isPropertyFilterActive(filter)) ?? false;
+  (lookup.direction === "matching" && !lookup.comparison?.source) ||
+  !!lookup.filters?.some((filter) => !isPropertyFilterActive(filter));
 
-export const lookupFilter = (lookup: Lookup, entityId?: EntityId): Filter => {
+export const isMatchValue = (
+  value: unknown,
+): value is string | number | boolean =>
+  (typeof value === "string" && value.trim() !== "") ||
+  (typeof value === "number" && Number.isFinite(value)) ||
+  typeof value === "boolean";
+
+export const lookupFilter = (
+  lookup: Lookup,
+  entityId?: EntityId,
+  sourceValue?: unknown,
+): Filter => {
   const all: Filter[] = [
     {
       equal: [{ path: ["type", "baseUrl"] }, { parameter: lookup.typeBaseUrl }],
@@ -24,15 +36,37 @@ export const lookupFilter = (lookup: Lookup, entityId?: EntityId): Filter => {
       throw new Error("A linked entity lookup needs a source entity.");
     }
     const [webId, uuid] = splitEntityId(entityId);
-    const endpoint: [string, string] =
-      lookup.direction === "outgoing"
-        ? ["incomingLinks", "leftEntity"]
-        : ["outgoingLinks", "rightEntity"];
-    all.push(
-      { equal: [{ path: [...endpoint, "webId"] }, { parameter: webId }] },
-      { equal: [{ path: [...endpoint, "uuid"] }, { parameter: uuid }] },
-      { equal: [{ path: [endpoint[0], "archived"] }, { parameter: false }] },
-    );
+    if (lookup.direction === "matching") {
+      if (!lookup.comparison?.source || !isMatchValue(sourceValue)) {
+        return { any: [] };
+      }
+      all.push(
+        {
+          equal: [
+            { path: ["properties", lookup.comparison.target] },
+            { parameter: sourceValue },
+          ],
+        },
+        {
+          not: {
+            all: [
+              { equal: [{ path: ["webId"] }, { parameter: webId }] },
+              { equal: [{ path: ["uuid"] }, { parameter: uuid }] },
+            ],
+          },
+        },
+      );
+    } else {
+      const endpoint: [string, string] =
+        lookup.direction === "outgoing"
+          ? ["incomingLinks", "leftEntity"]
+          : ["outgoingLinks", "rightEntity"];
+      all.push(
+        { equal: [{ path: [...endpoint, "webId"] }, { parameter: webId }] },
+        { equal: [{ path: [...endpoint, "uuid"] }, { parameter: uuid }] },
+        { equal: [{ path: [endpoint[0], "archived"] }, { parameter: false }] },
+      );
+    }
   }
   if (lookup.filters?.length) {
     const clauses: Filter[] = [];

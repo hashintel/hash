@@ -11,6 +11,7 @@ import { displayValue } from "./view-dashboard/display-value";
 import { EditItem } from "./view-dashboard/edit-item";
 import { LookupFilters } from "./view-dashboard/lookup-filters";
 import { LookupResults } from "./view-dashboard/lookup-results";
+import { PropertyMatch } from "./view-dashboard/property-match";
 import { EditableItem, Reorder } from "./view-dashboard/sortable";
 import { Stat, Stats } from "./view-dashboard/stats";
 
@@ -148,12 +149,12 @@ export const ViewDashboard = ({
               <AddItems
                 title={
                   tableType
-                    ? `Linked ${
+                    ? `Look up ${
                         tableType.schema.titlePlural ?? tableType.schema.title
                       }`
-                    : "Linked entities"
+                    : "Related entities"
                 }
-                action={lookup ? "Change type" : "Add linked table"}
+                action={lookup ? "Change type" : "Add lookup"}
                 options={editing.choices
                   .filter(
                     (item) =>
@@ -174,18 +175,23 @@ export const ViewDashboard = ({
                   <>
                     <SegmentedControl
                       size="sm"
-                      aria-label="Link direction"
+                      aria-label="Lookup method"
                       items={[
                         { value: "outgoing", label: "From this entity" },
                         { value: "incoming", label: "To this entity" },
+                        { value: "matching", label: "By property" },
                       ]}
                       value={
-                        lookup.direction === "incoming"
-                          ? "incoming"
-                          : "outgoing"
+                        lookup.direction === "instances"
+                          ? "outgoing"
+                          : lookup.direction
                       }
                       onChange={(direction) =>
-                        setLookup({ ...lookup, direction })
+                        setLookup({
+                          ...lookup,
+                          direction,
+                          comparison: undefined,
+                        })
                       }
                     />
                     <Button
@@ -202,6 +208,14 @@ export const ViewDashboard = ({
             )}
           </>
         )}
+        {editing && lookup?.direction === "matching" && (
+          <PropertyMatch
+            lookup={lookup}
+            editing={editing}
+            onChange={setLookup}
+            sample={fieldSample}
+          />
+        )}
         {lookup && (
           <LookupFilters
             lookup={lookup}
@@ -217,6 +231,10 @@ export const ViewDashboard = ({
             lookup={lookup}
             editing={editing}
             entityId={entity?.entityId}
+            sourceValue={
+              lookup.comparison?.source &&
+              entity?.properties[lookup.comparison.source]
+            }
             fromType={
               view.kind === "type"
                 ? view.type.metadata.recordId.baseUrl
