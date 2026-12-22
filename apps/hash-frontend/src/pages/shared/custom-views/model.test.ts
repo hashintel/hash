@@ -4,7 +4,7 @@ import { mustHaveAtLeastOne } from "@blockprotocol/type-system";
 import { generateUuid } from "@local/hash-isomorphic-utils/generate-uuid";
 import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
-import { readViews, writeViews, resolveView } from "./collection";
+import { maxViews, readViews, writeViews, resolveView } from "./collection";
 import {
   lookupParts,
   layoutSchema,
@@ -164,6 +164,24 @@ describe("multiple layouts per type", () => {
   const original = { fields: [name] };
   const first = readViews(target, "Original", original)[0]!;
   const second = { id: generateUuid(), name: "Second", layout: original };
+  it("bounds shared collections before reading any layouts and allows editing at the limit", () => {
+    const views = Array.from({ length: maxViews }, () => ({
+      ...second,
+      id: generateUuid(),
+    }));
+    expect(readViews(target, "", { views })).toHaveLength(maxViews);
+    expect(readViews(target, "", { views: [...views, first] })).toEqual([]);
+    expect(readViews(target, "", { views: [second, second] })).toHaveLength(1);
+    expect(() => writeViews(views, first, "save")).toThrow();
+    expect(writeViews(views, views[0]!, "save").views).toHaveLength(maxViews);
+    const group = {
+      ...target,
+      views: readViews(target, "", { views }),
+      editable: true,
+    };
+    const path = editViewPath("/airport", group);
+    expect(readViewRoute(path, [group])?.target).toBeUndefined();
+  });
   it("keeps old links and layouts after adding a view, renaming it and changing the default", () => {
     const collection = writeViews([first], second, "save");
     const views = readViews(target, "", collection);

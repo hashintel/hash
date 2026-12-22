@@ -1,5 +1,6 @@
 import { frontendUrl } from "@local/hash-isomorphic-utils/environment";
 
+import { maxViews } from "./collection";
 import { viewId } from "./model";
 
 import type { ViewGroup } from "./collection";
@@ -49,7 +50,9 @@ export const readViewRoute = (path: string, groups: ViewGroup[]) => {
   return {
     page: url.pathname + url.search,
     target:
-      group?.editable && (sourceId === null || source)
+      group?.editable &&
+      (!creating || group.views.length < maxViews) &&
+      (sourceId === null || source)
         ? { group, source, creating }
         : undefined,
   };

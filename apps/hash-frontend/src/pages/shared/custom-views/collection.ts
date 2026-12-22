@@ -5,9 +5,11 @@ import { layoutSchema, viewId } from "./model";
 
 import type { View, ViewTarget } from "./model";
 
+export const maxViews = 32;
+
 const itemSchema = z.object({
   id: z.string().uuid(),
-  name: z.string().trim().min(1),
+  name: z.string().trim().min(1).max(64),
   layout: layoutSchema,
 });
 
@@ -27,25 +29,35 @@ export const readViews = (
   if (configuration === undefined && name === undefined) {
     return builtInViews(target);
   }
-  const collection = z
-    .object({ views: z.array(itemSchema) })
-    .safeParse(configuration);
-  const original = itemSchema.safeParse({
-    id: viewId(target).entityUuid,
-    name,
-    layout: configuration,
-  });
-  const items = collection.success
-    ? collection.data.views
-    : original.success
-      ? [original.data]
-      : [];
+  let items: ViewItem[];
+  if (
+    configuration &&
+    typeof configuration === "object" &&
+    "views" in configuration
+  ) {
+    const { views } = configuration;
+    // Check the size before Zod walks every nested layout.
+    if (!Array.isArray(views) || views.length > maxViews) {
+      return [];
+    }
+    const result = z.array(itemSchema).safeParse(views);
+    items = result.success ? result.data : [];
+  } else {
+    const original = itemSchema.safeParse({
+      id: viewId(target).entityUuid,
+      name,
+      layout: configuration,
+    });
+    items = original.success ? [original.data] : [];
+  }
+  const seen = new Set<string>();
   return items
-    .filter(({ id, layout }, index) => {
+    .filter(({ id, layout }) => {
       const { lookup } = layout;
-      if (items.findIndex((item) => item.id === id) !== index) {
+      if (seen.has(id)) {
         return false;
       }
+      seen.add(id);
       return target.kind === "type"
         ? lookup?.direction === "instances" &&
             lookup.typeBaseUrl === target.type.metadata.recordId.baseUrl
@@ -60,6 +72,13 @@ export const writeViews = (
   item: ViewItem,
   action: "save" | "default" | "remove",
 ) => {
+  if (
+    views.length >= maxViews &&
+    action !== "remove" &&
+    !views.some(({ id }) => id === item.id)
+  ) {
+    throw new Error(`A collection can have up to ${maxViews} views.`);
+  }
   const next = views.map(({ id, name, layout }) => ({ id, name, layout }));
   const existing = next.findIndex(({ id }) => id === item.id);
   if (existing !== -1) {

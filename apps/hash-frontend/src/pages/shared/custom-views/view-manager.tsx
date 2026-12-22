@@ -15,6 +15,7 @@ import {
 import { css } from "@hashintel/ds-helpers/css";
 
 import { DsComponentsScope } from "../ds-components-scope";
+import { maxViews } from "./collection";
 import { viewId } from "./model";
 import { heading, hint, row } from "./styles";
 import { EditToolbar } from "./view-manager/edit-toolbar";
@@ -203,7 +204,9 @@ export const ViewManager = ({
             }
           },
         })),
-        ...(group.editable ? [newItem(group)] : []),
+        ...(group.editable && group.views.length < maxViews
+          ? [newItem(group)]
+          : []),
       ],
     };
   });
