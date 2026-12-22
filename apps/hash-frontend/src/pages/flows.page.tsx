@@ -181,6 +181,6 @@ const FlowsPage: NextPageWithLayout = () => {
   );
 };
 
-FlowsPage.getLayout = (page) => getProcessesLayout(page, "Flows");
+FlowsPage.getLayout = (page) => getProcessesLayout(page, "All flows");
 
 export default FlowsPage;
