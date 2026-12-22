@@ -1,5 +1,9 @@
 import { expect, test } from "vitest";
 
+import { brunchTools } from "@hashintel/brunch-agent";
+
+import { approvalOptionsFor } from "../tools/approval-policy";
+import { createBrunchMutationApprovalCoordinator } from "../ui/cards/brunch-mutation-approval";
 import { viewFromSessionState } from "./page-view";
 import { initialSessionState } from "./transition";
 
@@ -317,5 +321,44 @@ test("a send keeps its message object while the send is unchanged", () => {
   expect(unconfirmed.messages.at(-1)).not.toBe(first.messages.at(-1));
   expect(unconfirmed.messages.at(-1)).toMatchObject({
     sendState: "unconfirmed",
+  });
+});
+
+test("a save awaiting consent never offers always allow under Brunch's approval gate, and both settle ended once stopped", () => {
+  const coordinator = createBrunchMutationApprovalCoordinator();
+  const approvals: ApprovalGateReader = {
+    ...coordinator,
+    optionsFor: approvalOptionsFor,
+  };
+  const controller = new AbortController();
+  const state = withCalls(
+    ["save-1", brunchTools.appSaveNet, "running"],
+    ["remove-1", "removePlace", "running"],
+  );
+  for (const [toolCallId, toolName] of [
+    ["save-1", brunchTools.appSaveNet],
+    ["remove-1", "removePlace"],
+  ] as const) {
+    void coordinator.request({
+      toolCallId,
+      toolName,
+      signal: controller.signal,
+    });
+  }
+  expect(viewFromSessionState(state, approvals).calls).toEqual({
+    "save-1": {
+      status: "awaiting-consent",
+      approval: { options: ["allow-once", "reject-once"] },
+    },
+    "remove-1": {
+      status: "awaiting-consent",
+      approval: { options: ["allow-once", "allow-always", "reject-once"] },
+    },
+  });
+
+  controller.abort();
+  expect(viewFromSessionState(state, approvals).calls).toEqual({
+    "save-1": { status: "ended" },
+    "remove-1": { status: "ended" },
   });
 });

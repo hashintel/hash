@@ -11,6 +11,8 @@ import { createInBandBrowserCalls } from "./in-band-browser-call";
 
 import type { FlueClient } from "@flue/sdk";
 
+type CallsOptions = Parameters<typeof createInBandBrowserCalls>[0];
+
 const binding = {
   conversationId: "conversation",
   documentId: "document",
@@ -23,141 +25,44 @@ const input = {
   x: 0,
   y: 0,
 };
+const callUrl =
+  "http://brunch.local/agents/petrinaut/instance/browser-calls/call";
 
 afterEach(() => vi.unstubAllGlobals());
 
-test("an unknown mutation record is submitted without failing the call", async () => {
-  const posted: unknown[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(async (_url, init) => {
-      if (init?.method === "POST") {
-        posted.push(
-          typeof init.body === "string" ? JSON.parse(init.body) : init.body,
-        );
-        return new Response(null, { status: 200 });
-      }
-      return Response.json({
-        capability: "capability",
-        binding: canonicalContent(binding),
-        toolName: "addPlace",
-        input,
-      });
-    }),
-  );
-  const calls = createInBandBrowserCalls({
-    client: Promise.resolve({
-      url: "http://brunch.local/agents/petrinaut/instance",
-    } as FlueClient),
-    actorKey: "owner",
-    binding,
-    // Classification doubt is diagnostic evidence, not a reason to refuse the result.
-    metadataFor: () =>
-      ({
-        canonicalMutationRecord: { outcome: "unknown" },
-      }) as unknown as ReturnType<
-        Parameters<typeof createInBandBrowserCalls>[0]["metadataFor"]
-      >,
-    prepareInput: () => {},
-    admit: async () => ({ admitted: true }),
-    acceptsRevision: () => true,
+/** A claim answer issuing `addPlace` for `input`, with any `fields` overridden. */
+const issued = (fields: Record<string, unknown> = {}) =>
+  Response.json({
+    capability: "capability",
+    binding: canonicalContent(binding),
+    toolName: "addPlace",
+    input,
+    ...fields,
   });
 
-  await expect(
-    calls.run(
-      {
-        toolCallId: "call",
-        toolName: "addPlace",
-        input,
-        signal: new AbortController().signal,
-      },
-      async () => ({ applied: true }),
-    ),
-  ).resolves.toBeUndefined();
-  expect(posted).toEqual([
-    expect.objectContaining({ output: { applied: true } }),
-  ]);
-});
-
-test("the binding matches the issued call whatever its key order", async () => {
+/** Answers every claim with `claim()` and accepts every POST, recording both. */
+const stubFetch = (claim: () => Response = () => issued()) => {
   const claimUrls: string[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(async (url) => {
-      if (typeof url === "string") claimUrls.push(url);
-      return Response.json({
-        capability: "capability",
-        binding: canonicalContent(binding),
-        toolName: "addPlace",
-        input,
-      });
-    }),
-  );
-  const reordered = {
-    documentId: binding.documentId,
-    conversationId: binding.conversationId,
-  };
-  const calls = createInBandBrowserCalls({
-    client: Promise.resolve({
-      url: "http://brunch.local/agents/petrinaut/instance",
-    } as FlueClient),
-    actorKey: "owner",
-    binding: reordered,
-    metadataFor: () => undefined,
-    prepareInput: () => {},
-    admit: async () => ({ admitted: true }),
-    acceptsRevision: () => true,
-  });
-
-  await calls.run(
-    {
-      toolCallId: "call",
-      toolName: "addPlace",
-      input,
-      signal: new AbortController().signal,
-    },
-    async () => ({ applied: true }),
-  );
-
-  expect(new URL(claimUrls[0] ?? "").searchParams.get("binding")).toBe(
-    canonicalContent(binding),
-  );
-});
-
-const stubIssuingFetch = () => {
-  const posted: { url: string; disposition: unknown }[] = [];
+  const posted: { url: string; body: unknown }[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (url, init) => {
-      if (init?.method === "POST") {
-        const body: unknown =
-          typeof init.body === "string" ? JSON.parse(init.body) : null;
-        posted.push({
-          url: typeof url === "string" ? url : "",
-          disposition:
-            typeof body === "object" && body !== null && "disposition" in body
-              ? body.disposition
-              : undefined,
-        });
-        return new Response(null, { status: 200 });
+      const href = typeof url === "string" ? url : "";
+      if (init?.method !== "POST") {
+        claimUrls.push(href);
+        return claim();
       }
-      return Response.json({
-        capability: "capability",
-        binding: canonicalContent(binding),
-        toolName: "addPlace",
-        input,
+      posted.push({
+        url: href,
+        body: typeof init.body === "string" ? JSON.parse(init.body) : null,
       });
+      return new Response(null, { status: 200 });
     }),
   );
-  return posted;
+  return { claimUrls, posted };
 };
 
-const createCalls = (
-  prepareInput: Parameters<
-    typeof createInBandBrowserCalls
-  >[0]["prepareInput"] = () => {},
-  forgetCall?: (toolCallId: string) => void,
-) =>
+const createCalls = (options: Partial<CallsOptions> = {}) =>
   createInBandBrowserCalls({
     client: Promise.resolve({
       url: "http://brunch.local/agents/petrinaut/instance",
@@ -165,11 +70,76 @@ const createCalls = (
     actorKey: "owner",
     binding,
     metadataFor: () => undefined,
-    prepareInput,
+    prepareInput: () => {},
     admit: async () => ({ admitted: true }),
     acceptsRevision: () => true,
-    forgetCall,
+    ...options,
   });
+
+const runAddPlace = (
+  calls: ReturnType<typeof createCalls>,
+  execute: (input: unknown) => Promise<unknown>,
+  signal = new AbortController().signal,
+) =>
+  calls.run(
+    { toolCallId: "call", toolName: "addPlace", input, signal },
+    execute,
+  );
+
+const failure = (disposition: string) => ({
+  url: `${callUrl}/fail`,
+  body: expect.objectContaining({ disposition }) as unknown,
+});
+
+test("the posted result keeps unfamiliar JSON-shaped metadata beside the output", async () => {
+  const { posted } = stubFetch();
+  // Classification doubt is diagnostic evidence, not a reason to refuse the result.
+  const metadata = {
+    canonicalMutationRecord: { outcome: "unknown" },
+    hostNote: { tags: ["draft", 2, null], nested: { flag: true } },
+  };
+
+  await expect(
+    runAddPlace(
+      createCalls({
+        metadataFor: () =>
+          metadata as unknown as ReturnType<CallsOptions["metadataFor"]>,
+      }),
+      async () => ({ applied: true }),
+    ),
+  ).resolves.toBeUndefined();
+  expect(posted).toEqual([
+    {
+      url: callUrl,
+      body: {
+        capability: "capability",
+        binding: canonicalContent(binding),
+        toolName: "addPlace",
+        canonicalInput: input,
+        output: { applied: true },
+        metadata,
+      },
+    },
+  ]);
+});
+
+test("the binding matches the issued call whatever its key order", async () => {
+  const { claimUrls } = stubFetch();
+
+  await runAddPlace(
+    createCalls({
+      binding: {
+        documentId: binding.documentId,
+        conversationId: binding.conversationId,
+      },
+    }),
+    async () => ({ applied: true }),
+  );
+
+  expect(new URL(claimUrls[0] ?? "").searchParams.get("binding")).toBe(
+    canonicalContent(binding),
+  );
+});
 
 test.each([
   [
@@ -197,37 +167,12 @@ test.each([
 ])(
   "an edit output with undefined properties is submitted without them: %s",
   async (_name, output) => {
-    const posted: unknown[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>(async (_url, init) => {
-        if (init?.method === "POST") {
-          posted.push(
-            typeof init.body === "string" ? JSON.parse(init.body) : init.body,
-          );
-          return new Response(null, { status: 200 });
-        }
-        return Response.json({
-          capability: "capability",
-          binding: canonicalContent(binding),
-          toolName: "addPlace",
-          input,
-        });
-      }),
-    );
+    const { posted } = stubFetch();
     expect(Object.values(output)).toContain(undefined);
 
-    await createCalls().run(
-      {
-        toolCallId: "call",
-        toolName: "addPlace",
-        input,
-        signal: new AbortController().signal,
-      },
-      async () => output,
-    );
+    await runAddPlace(createCalls(), async () => output);
 
-    expect(posted).toStrictEqual([
+    expect(posted.map(({ body }) => body)).toStrictEqual([
       expect.objectContaining({
         output: JSON.parse(JSON.stringify(output)) as unknown,
       }),
@@ -238,76 +183,42 @@ test.each([
 test.each([undefined, [undefined], [NaN], new Date()])(
   "a non-JSON result fails before HTTP serialization: %s",
   async (output) => {
-    const posted = stubIssuingFetch();
+    const { posted } = stubFetch();
     await expect(
-      createCalls().run(
-        {
-          toolCallId: "call",
-          toolName: "addPlace",
-          input,
-          signal: new AbortController().signal,
-        },
-        async () => output,
-      ),
+      runAddPlace(createCalls(), async () => output),
     ).rejects.toThrow("Expected a JSON value");
-    expect(posted).toEqual([
-      {
-        url: "http://brunch.local/agents/petrinaut/instance/browser-calls/call/fail",
-        disposition: "failed",
-      },
-    ]);
+    expect(posted).toEqual([failure("failed")]);
   },
 );
 
 test("a call that throws once executed is reported failed", async () => {
-  const posted = stubIssuingFetch();
-  const failure = new Error("executor failed");
+  const { posted } = stubFetch();
+  const thrown = new Error("executor failed");
 
   await expect(
-    createCalls().run(
-      {
-        toolCallId: "call",
-        toolName: "addPlace",
-        input,
-        signal: new AbortController().signal,
-      },
-      async () => {
-        throw failure;
-      },
-    ),
-  ).rejects.toBe(failure);
-  expect(posted).toEqual([
-    {
-      url: "http://brunch.local/agents/petrinaut/instance/browser-calls/call/fail",
-      disposition: "failed",
-    },
-  ]);
+    runAddPlace(createCalls(), async () => {
+      throw thrown;
+    }),
+  ).rejects.toBe(thrown);
+  expect(posted).toEqual([failure("failed")]);
 });
 
 test("a call that cannot be prepared is reported unstarted without executing", async () => {
-  const posted = stubIssuingFetch();
+  const { posted } = stubFetch();
   const execute = vi.fn(async () => ({ applied: true }));
 
   await expect(
-    createCalls(() => {
-      throw new Error("input mapping failed");
-    }).run(
-      {
-        toolCallId: "call",
-        toolName: "addPlace",
-        input,
-        signal: new AbortController().signal,
-      },
+    runAddPlace(
+      createCalls({
+        prepareInput: () => {
+          throw new Error("input mapping failed");
+        },
+      }),
       execute,
     ),
   ).rejects.toThrow("input mapping failed");
   expect(execute).not.toHaveBeenCalled();
-  expect(posted).toEqual([
-    {
-      url: "http://brunch.local/agents/petrinaut/instance/browser-calls/call/fail",
-      disposition: "unstarted",
-    },
-  ]);
+  expect(posted).toEqual([failure("unstarted")]);
 });
 
 test.each<{
@@ -335,33 +246,22 @@ test.each<{
 ])(
   "the host forgets a call once it settles: one that $outcome",
   async ({ prepareInput, execute }) => {
-    stubIssuingFetch();
+    stubFetch();
     const forgetCall = vi.fn();
 
-    await createCalls(prepareInput, forgetCall)
-      .run(
-        {
-          toolCallId: "call",
-          toolName: "addPlace",
-          input,
-          signal: new AbortController().signal,
-        },
-        execute,
-      )
-      .catch(() => {});
+    await runAddPlace(
+      createCalls({ forgetCall, ...(prepareInput ? { prepareInput } : {}) }),
+      execute,
+    ).catch(() => {});
     expect(forgetCall).toHaveBeenCalledExactlyOnceWith("call");
   },
 );
 
 test("a call stopped during its claim neither executes nor reports", async () => {
-  const posted = stubIssuingFetch();
+  const { posted } = stubFetch();
   const stop = new AbortController();
   const execute = vi.fn(async () => ({ applied: true }));
-  const calls = createCalls(() => {});
-  const running = calls.run(
-    { toolCallId: "call", toolName: "addPlace", input, signal: stop.signal },
-    execute,
-  );
+  const running = runAddPlace(createCalls(), execute, stop.signal);
   stop.abort();
 
   await running.catch(() => {});
@@ -369,32 +269,18 @@ test("a call stopped during its claim neither executes nor reports", async () =>
   expect(posted).toEqual([]);
 });
 
-const createCallsWithMetadata = (
-  metadataFor: Parameters<typeof createInBandBrowserCalls>[0]["metadataFor"],
-) =>
-  createInBandBrowserCalls({
-    client: Promise.resolve({
-      url: "http://brunch.local/agents/petrinaut/instance",
-    } as FlueClient),
-    actorKey: "owner",
-    binding,
-    metadataFor,
-    prepareInput: () => {},
-    admit: async () => ({ admitted: true }),
-    acceptsRevision: () => true,
-  });
-
 test("a call stopped after its execution resolves submits nothing and builds no metadata", async () => {
-  const posted = stubIssuingFetch();
+  const { posted } = stubFetch();
   const stop = new AbortController();
   const metadataFor = vi.fn(() => undefined);
 
-  await createCallsWithMetadata(metadataFor).run(
-    { toolCallId: "call", toolName: "addPlace", input, signal: stop.signal },
+  await runAddPlace(
+    createCalls({ metadataFor }),
     async () => {
       stop.abort();
       return { applied: true };
     },
+    stop.signal,
   );
 
   expect(metadataFor).not.toHaveBeenCalled();
@@ -402,123 +288,51 @@ test("a call stopped after its execution resolves submits nothing and builds no 
 });
 
 test("a call the server issues after a few refused claims is still claimed and run", async () => {
-  let claims = 0;
-  const posted: string[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(async (url, init) => {
-      if (init?.method === "POST") {
-        posted.push(typeof url === "string" ? url : "");
-        return new Response(null, { status: 200 });
-      }
-      claims += 1;
-      return claims < 3
-        ? new Response(null, { status: 404 })
-        : Response.json({
-            capability: "capability",
-            binding: canonicalContent(binding),
-            toolName: "addPlace",
-            input,
-          });
-    }),
+  const { claimUrls, posted } = stubFetch(() =>
+    claimUrls.length < 3 ? new Response(null, { status: 404 }) : issued(),
   );
   const execute = vi.fn(async () => ({ applied: true }));
 
-  await createCalls().run(
-    {
-      toolCallId: "call",
-      toolName: "addPlace",
-      input,
-      signal: new AbortController().signal,
-    },
-    execute,
-  );
+  await runAddPlace(createCalls(), execute);
 
-  expect(claims).toBe(3);
+  expect(claimUrls).toHaveLength(3);
   expect(execute).toHaveBeenCalledOnce();
-  expect(posted).toEqual([
-    "http://brunch.local/agents/petrinaut/instance/browser-calls/call",
-  ]);
+  expect(posted.map(({ url }) => url)).toEqual([callUrl]);
 });
 
 test("a change whose expected revision the document has left is reported stale and never prepared", async () => {
-  const posted: unknown[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(async (_url, init) => {
-      if (init?.method === "POST") {
-        posted.push(
-          typeof init.body === "string" ? JSON.parse(init.body) : init.body,
-        );
-        return new Response(null, { status: 200 });
-      }
-      return Response.json({
-        capability: "capability",
-        binding: canonicalContent(binding),
-        toolName: "addPlace",
-        input,
-        expectedRevision: "r1",
-      });
-    }),
-  );
+  const { posted } = stubFetch(() => issued({ expectedRevision: "r1" }));
   const prepareInput = vi.fn<() => void>();
   const accepted: string[] = [];
-  const calls = createInBandBrowserCalls({
-    client: Promise.resolve({
-      url: "http://brunch.local/agents/petrinaut/instance",
-    } as FlueClient),
-    actorKey: "owner",
-    binding,
-    metadataFor: () => undefined,
+
+  const claimed = await createCalls({
     prepareInput,
-    admit: async () => ({ admitted: true }),
     acceptsRevision: (expected) => {
       accepted.push(expected);
       return false;
     },
-  });
-
-  const issued = await calls.claim({
+  }).claim({
     toolCallId: "call",
     toolName: "addPlace",
     input,
     signal: new AbortController().signal,
   });
-  expect(() => issued.prepare()).toThrow(/changed by other means/u);
+  expect(() => claimed.prepare()).toThrow(/changed by other means/u);
   expect(accepted).toEqual(["r1"]);
   expect(prepareInput).not.toHaveBeenCalled();
-  await issued.fail("unstarted");
-  expect(posted).toEqual([expect.objectContaining({ disposition: "stale" })]);
+  await claimed.fail("unstarted");
+  expect(posted).toEqual([failure("stale")]);
 });
 
 const hashRead = {
   toolName: brunchTools.hashQueryEntities,
   input: { entityTypes: ["Supplier"], traversalDepth: 1 },
 };
-const stubHashReadFetch = () => {
-  const posted: { url: string; body: unknown }[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(async (url, init) => {
-      if (init?.method === "POST") {
-        posted.push({
-          url: typeof url === "string" ? url : "",
-          body: typeof init.body === "string" ? JSON.parse(init.body) : null,
-        });
-        return new Response(null, { status: 200 });
-      }
-      return Response.json({
-        capability: "capability",
-        binding: canonicalContent(binding),
-        ...hashRead,
-      });
-    }),
-  );
-  return posted;
-};
+const readUrl =
+  "http://brunch.local/agents/petrinaut/instance/browser-calls/read";
 
 test("HASH's entity read is claimed for the input the server issued and settles with the page's result", async () => {
-  const posted = stubHashReadFetch();
+  const { posted } = stubFetch(() => issued(hashRead));
   const output = { entities: [] };
 
   await createCalls().run(
@@ -533,30 +347,34 @@ test("HASH's entity read is claimed for the input the server issued and settles 
     },
   );
 
-  expect(posted.map(({ url }) => url)).toEqual([
-    "http://brunch.local/agents/petrinaut/instance/browser-calls/read",
+  expect(posted).toEqual([
+    {
+      url: readUrl,
+      body: expect.objectContaining({
+        toolName: brunchTools.hashQueryEntities,
+        canonicalInput: hashRead.input,
+        output,
+      }) as unknown,
+    },
   ]);
-  expect(posted[0]?.body).toMatchObject({
-    toolName: brunchTools.hashQueryEntities,
-    canonicalInput: hashRead.input,
-    output,
-  });
 });
 
 test("a HASH entity read whose host tool throws is reported failed", async () => {
-  const posted = stubHashReadFetch();
-  const failure = new Error("GraphQL error");
+  const { posted } = stubFetch(() => issued(hashRead));
+  const thrown = new Error("GraphQL error");
 
   await expect(
     createCalls().run(
       { toolCallId: "read", ...hashRead, signal: new AbortController().signal },
       async () => {
-        throw failure;
+        throw thrown;
       },
     ),
-  ).rejects.toBe(failure);
-  expect(posted.map(({ url }) => url)).toEqual([
-    "http://brunch.local/agents/petrinaut/instance/browser-calls/read/fail",
+  ).rejects.toBe(thrown);
+  expect(posted).toEqual([
+    {
+      url: `${readUrl}/fail`,
+      body: expect.objectContaining({ disposition: "failed" }) as unknown,
+    },
   ]);
-  expect(posted[0]?.body).toMatchObject({ disposition: "failed" });
 });

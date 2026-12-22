@@ -1,11 +1,9 @@
 import { expect, test } from "vitest";
 
+import { browserExecutedToolNames } from "@hashintel/brunch-agent";
 import { petrinautAiTools } from "@hashintel/petrinaut-core";
 
-import {
-  canonicalPetrinautClientToolNames,
-  brunchPetrinautClientToolNames,
-} from "./brunch-client-tools";
+import { canonicalPetrinautClientToolNames } from "./brunch-client-tools";
 
 test("keeps literal parity with the stock Petrinaut tool catalogue", () => {
   expect([...canonicalPetrinautClientToolNames].toSorted()).toEqual(
@@ -20,10 +18,8 @@ test("keeps canonical execution beside the distinct draft for Brunch", () => {
   expect(
     canonicalPetrinautClientToolNames.has("draft_petrinaut_experiment"),
   ).toBe(false);
-  expect(brunchPetrinautClientToolNames.has("createExperiment")).toBe(true);
-  expect(brunchPetrinautClientToolNames.has("draft_petrinaut_experiment")).toBe(
-    true,
-  );
+  expect(browserExecutedToolNames.has("createExperiment")).toBe(true);
+  expect(browserExecutedToolNames.has("draft_petrinaut_experiment")).toBe(true);
 });
 
 test("includes the full stock capability surface required by the tracer", () => {

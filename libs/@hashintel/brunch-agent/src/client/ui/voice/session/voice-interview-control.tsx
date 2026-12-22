@@ -35,7 +35,7 @@ import type {
 } from "../../../../contracts/voice/voice-settings";
 import type { VoiceWord } from "../../../../contracts/voice/voice-words";
 import type { BrunchPanelAdmissionTarget } from "../../../legacy-use-chat/chat-transport";
-import type { ToolApprovalState } from "../../../tools/tool-approval-state";
+import type { ToolApprovalState } from "../../../tools/approval-policy";
 import type { VoiceMediationHistory } from "../../../voice/history/voice-mediation-history";
 import type { CanonicalSpeechSegment } from "../../../voice/live/canonical-speech";
 import type { PetrinautAiVoiceModeContext } from "../../../voice/session/voice-mode";

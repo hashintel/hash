@@ -8,7 +8,10 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { latestLedgerTurnId } from "@hashintel/brunch-agent";
+import {
+  browserExecutedToolNames,
+  latestLedgerTurnId,
+} from "@hashintel/brunch-agent";
 import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 
 import {
@@ -37,10 +40,7 @@ import {
 } from "../../legacy-use-chat/chat-transport";
 import { createBrunchFlueAdapter } from "../../legacy-use-chat/replay-adapter";
 import { requestFlueStop } from "../../legacy-use-chat/request-stop";
-import {
-  brunchPetrinautClientToolNames,
-  canonicalPetrinautClientToolNames,
-} from "../../tools/brunch-client-tools";
+import { canonicalPetrinautClientToolNames } from "../../tools/brunch-client-tools";
 import { createInBandBrowserCalls } from "../../tools/in-band-browser-call";
 import {
   createBrunchMutationAdmission,
@@ -574,11 +574,9 @@ export const useBrunchAssistant = ({
     [selected, processAgentBinding],
   );
   const dynamicClientToolNames =
-    constructionBrowser === undefined
-      ? undefined
-      : brunchPetrinautClientToolNames;
+    constructionBrowser === undefined ? undefined : browserExecutedToolNames;
   const constructionClientTools = selected
-    ? brunchPetrinautClientToolNames
+    ? browserExecutedToolNames
     : undefined;
   const flueAdapter = useMemo(
     () =>

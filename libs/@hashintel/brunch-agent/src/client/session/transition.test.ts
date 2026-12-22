@@ -257,23 +257,52 @@ const startedCall = reduceSession(
   tools,
 ).state;
 
-test("a started call is aborted when its part leaves the record", () => {
-  const step = reduceSession(
-    startedCall,
-    observed([
+const answeredRecord = observed([
+  userMessage("recorded-1", "submission-1"),
+  assistantMessage("submission-1", [toolPart("call-1", "output-available")]),
+]);
+
+const failedRecord = observed([
+  userMessage("recorded-1", "submission-1"),
+  assistantMessage("submission-1", [toolPart("call-1", "output-error")]),
+]);
+
+const runningCall = reduceSession(
+  startedCall,
+  { type: "callStatusChanged", toolCallId: "call-1", status: "running" },
+  tools,
+).state;
+
+const reported = (status: "done" | "failed") =>
+  reduceSession(
+    runningCall,
+    { type: "callStatusChanged", toolCallId: "call-1", status },
+    tools,
+  ).state;
+
+const abort = { type: "abortCall", toolCallId: "call-1" } as const;
+
+test.each<{
+  name: string;
+  from: SessionState;
+  event: SessionEvent;
+  commands: readonly SessionCommand[];
+  status: string;
+}>([
+  {
+    name: "a started call is aborted when its part leaves the record",
+    from: startedCall,
+    event: observed([
       userMessage("recorded-1", "submission-1"),
       assistantMessage("submission-1", []),
     ]),
-    tools,
-  );
-  expect(step.commands).toEqual([{ type: "abortCall", toolCallId: "call-1" }]);
-  expect(step.state.calls.get("call-1")?.status).toBe("ended");
-});
-
-test("a started call is aborted when its submission settles", () => {
-  const step = reduceSession(
-    startedCall,
-    observed(
+    commands: [abort],
+    status: "ended",
+  },
+  {
+    name: "a started call is aborted when its submission settles",
+    from: startedCall,
+    event: observed(
       [
         userMessage("recorded-1", "submission-1"),
         assistantMessage("submission-1", [
@@ -282,112 +311,75 @@ test("a started call is aborted when its submission settles", () => {
       ],
       [{ submissionId: "submission-1", outcome: "aborted" }],
     ),
-    tools,
-  );
-  expect(step.commands).toEqual([{ type: "abortCall", toolCallId: "call-1" }]);
+    commands: [abort],
+    status: "ended",
+  },
+  {
+    name: "a waiting call answered by the record ends done and is aborted",
+    from: startedCall,
+    event: answeredRecord,
+    commands: [abort],
+    status: "done",
+  },
+  {
+    name: "a running call whose own output reaches the record ends done and is aborted",
+    from: runningCall,
+    event: answeredRecord,
+    commands: [abort],
+    status: "done",
+  },
+  {
+    // The call's own error, if `run` throws one, is still reported.
+    name: "a running call the server ends with an error ends failed and is aborted",
+    from: runningCall,
+    event: failedRecord,
+    commands: [{ ...abort, reportsError: true }],
+    status: "failed",
+  },
+  // The runner has finished in the rows below: there is nothing to abort.
+  {
+    name: "a call its runner already reported done is not aborted by its output",
+    from: reported("done"),
+    event: answeredRecord,
+    commands: [],
+    status: "done",
+  },
+  {
+    name: "a call its runner reported failed ends done once the record shows its output, as when the result's answer was lost",
+    from: reported("failed"),
+    event: answeredRecord,
+    commands: [],
+    status: "done",
+  },
+  {
+    name: "a call its runner reported done ends failed once the record shows the server failed it",
+    from: reported("done"),
+    event: failedRecord,
+    commands: [],
+    status: "failed",
+  },
+])("$name", ({ from, event, commands, status }) => {
+  const step = reduceSession(from, event, tools);
+  expect(step.commands).toEqual(commands);
+  expect(step.state.calls.get("call-1")?.status).toBe(status);
 });
 
-const answeredRecord = observed([
-  userMessage("recorded-1", "submission-1"),
-  assistantMessage("submission-1", [toolPart("call-1", "output-available")]),
-]);
-
-test("a waiting call answered by the record ends done and is aborted", () => {
-  const step = reduceSession(startedCall, answeredRecord, tools);
-  expect(step.commands).toEqual([{ type: "abortCall", toolCallId: "call-1" }]);
-  expect(step.state.calls.get("call-1")?.status).toBe("done");
-});
-
-const runningCall = reduceSession(
-  startedCall,
-  { type: "callStatusChanged", toolCallId: "call-1", status: "running" },
-  tools,
-).state;
-
-test("a running call whose own output reaches the record ends done, is aborted, and a later done report is ignored", () => {
-  const answered = reduceSession(runningCall, answeredRecord, tools);
-  expect(answered.commands).toEqual([
-    { type: "abortCall", toolCallId: "call-1" },
-  ]);
-  expect(answered.state.calls.get("call-1")?.status).toBe("done");
-
-  const reported = reduceSession(
-    answered.state,
-    { type: "callStatusChanged", toolCallId: "call-1", status: "done" },
-    tools,
-  );
-  expect(reported.state).toBe(answered.state);
-  expect(reported.commands).toEqual([]);
-  const later = reduceSession(reported.state, answeredRecord, tools);
-  expect(later.commands).toEqual([]);
-  expect(later.state.calls.get("call-1")?.status).toBe("done");
-});
-
-test("a running call the server ends with an error ends failed and is aborted", () => {
-  const step = reduceSession(
-    runningCall,
-    observed([
-      userMessage("recorded-1", "submission-1"),
-      assistantMessage("submission-1", [toolPart("call-1", "output-error")]),
-    ]),
-    tools,
-  );
-  // The call's own error, if `run` throws one, is still reported.
-  expect(step.commands).toEqual([
-    { type: "abortCall", toolCallId: "call-1", reportsError: true },
-  ]);
-  expect(step.state.calls.get("call-1")?.status).toBe("failed");
-});
-
-test("a call its runner already reported done is not aborted by its output", () => {
-  const done = reduceSession(
-    runningCall,
-    { type: "callStatusChanged", toolCallId: "call-1", status: "done" },
-    tools,
-  ).state;
-  const step = reduceSession(done, answeredRecord, tools);
-  expect(step.commands).toEqual([]);
-  expect(step.state.calls.get("call-1")?.status).toBe("done");
-});
-
-const failedRecord = observed([
-  userMessage("recorded-1", "submission-1"),
-  assistantMessage("submission-1", [toolPart("call-1", "output-error")]),
-]);
-
-test("a call its runner reported failed ends done once the record shows its output, as when the result's answer was lost", () => {
-  const failed = reduceSession(
-    runningCall,
-    { type: "callStatusChanged", toolCallId: "call-1", status: "failed" },
-    tools,
-  ).state;
-  const step = reduceSession(failed, answeredRecord, tools);
-  // The runner has finished: there is nothing to abort.
-  expect(step.commands).toEqual([]);
-  expect(step.state.calls.get("call-1")?.status).toBe("done");
-});
-
-test("a call its runner reported done ends failed once the record shows the server failed it", () => {
-  const done = reduceSession(
-    runningCall,
-    { type: "callStatusChanged", toolCallId: "call-1", status: "done" },
-    tools,
-  ).state;
-  const step = reduceSession(done, failedRecord, tools);
-  expect(step.commands).toEqual([]);
-  expect(step.state.calls.get("call-1")?.status).toBe("failed");
-});
-
-test("a runner status that contradicts the record's output after it is ignored", () => {
-  const answered = reduceSession(runningCall, answeredRecord, tools).state;
-  const reported = reduceSession(
-    answered,
-    { type: "callStatusChanged", toolCallId: "call-1", status: "failed" },
-    tools,
-  );
-  expect(reported.state).toBe(answered);
-  expect(reported.state.calls.get("call-1")?.status).toBe("done");
-});
+test.each(["done", "failed"] as const)(
+  "a runner report of %s after the record answered a call is ignored, as is the same record again",
+  (status) => {
+    const answered = reduceSession(runningCall, answeredRecord, tools).state;
+    const report = reduceSession(
+      answered,
+      { type: "callStatusChanged", toolCallId: "call-1", status },
+      tools,
+    );
+    expect(report.state).toBe(answered);
+    expect(report.commands).toEqual([]);
+    const later = reduceSession(report.state, answeredRecord, tools);
+    expect(later.commands).toEqual([]);
+    expect(later.state.calls.get("call-1")?.status).toBe("done");
+  },
+);
 
 test.each([
   ["output-available", "done", { type: "abortCall", toolCallId: "call-1" }],
@@ -543,90 +535,82 @@ const unconfirmed = run(
   sending,
 ).state;
 
-test("a retried send is sent again with the same id and context", () => {
-  const step = reduceSession(
-    unconfirmed,
-    { type: "sendRetried", messageId: "page-1" },
-    tools,
-  );
-  const retried = {
-    messageId: "page-1",
-    text: "Read the net.",
-    context,
-    state: "sending",
-    retried: true,
-  };
-  expect(step.state.sends).toEqual([retried]);
-  expect(step.commands).toEqual([{ type: "submit", send: retried }]);
-});
-
 const refusedAgain = new Error("Rejected before admission.");
+const confirmingSend = reduceSession(
+  sending,
+  { type: "sendRefused", messageId: "page-1", reason: "unconfirmed" },
+  tools,
+).state;
+const retriedSend = reduceSession(
+  unconfirmed,
+  { type: "sendRetried", messageId: "page-1" },
+  tools,
+).state;
+const pageSend = {
+  messageId: "page-1",
+  text: "Read the net.",
+  context,
+};
+const notAdmittedAgain: SessionEvent = {
+  type: "sendRefused",
+  messageId: "page-1",
+  reason: "not-admitted",
+  error: refusedAgain,
+};
 
-test("a repeat refused as not admitted after a lost answer leaves the send unconfirmed, never not sent", () => {
-  const confirming = reduceSession(
-    sending,
-    { type: "sendRefused", messageId: "page-1", reason: "unconfirmed" },
-    tools,
-  ).state;
-  const step = reduceSession(
-    confirming,
-    {
-      type: "sendRefused",
-      messageId: "page-1",
-      reason: "not-admitted",
-      error: refusedAgain,
-    },
-    tools,
-  );
-  expect(step.state.sends).toEqual([
-    {
-      messageId: "page-1",
-      text: "Read the net.",
-      context,
-      state: "unconfirmed",
-    },
-  ]);
-  expect(step.state.notice).toEqual(sendNotices.mayNotBeSent);
-  expect(step.commands).toEqual([{ type: "report", error: refusedAgain }]);
+test.each<{
+  name: string;
+  from: SessionState;
+  event: SessionEvent;
+  send: Record<string, unknown>;
+  notice: unknown;
+  commands: readonly SessionCommand[];
+}>([
+  {
+    name: "a retried send is sent again with the same id and context",
+    from: unconfirmed,
+    event: { type: "sendRetried", messageId: "page-1" },
+    send: { ...pageSend, state: "sending", retried: true },
+    notice: undefined,
+    commands: [
+      {
+        type: "submit",
+        send: { ...pageSend, state: "sending", retried: true },
+      },
+    ],
+  },
+  {
+    name: "a repeat refused as not admitted after a lost answer leaves the send unconfirmed, never not sent",
+    from: confirmingSend,
+    event: notAdmittedAgain,
+    send: { ...pageSend, state: "unconfirmed" },
+    notice: sendNotices.mayNotBeSent,
+    commands: [{ type: "report", error: refusedAgain }],
+  },
+  {
+    name: "a retried send refused as not admitted stays unconfirmed, never not sent",
+    from: retriedSend,
+    event: notAdmittedAgain,
+    send: { ...pageSend, state: "unconfirmed", retried: true },
+    notice: sendNotices.mayNotBeSent,
+    commands: [{ type: "report", error: refusedAgain }],
+  },
+])("$name", ({ from, event, send, notice, commands }) => {
+  const step = reduceSession(from, event, tools);
+  expect(step.state.sends).toEqual([send]);
+  expect(step.state.notice).toEqual(notice);
+  expect(step.commands).toEqual(commands);
+  const unconfirmedSend = send.state === "unconfirmed";
   const view = viewFromSessionState(step.state);
-  expect(view.isRunning).toBe(false);
+  expect(view.isRunning).toBe(!unconfirmedSend);
   expect(view.messages).toEqual([
     {
       id: "page-1",
       role: "user",
       parts: [{ type: "text", text: "Read the net." }],
-      sendState: "unconfirmed",
+      sendState: unconfirmedSend ? "unconfirmed" : "sending",
     },
   ]);
-});
-
-test("a retried send refused as not admitted stays unconfirmed, never not sent", () => {
-  const retried = reduceSession(
-    unconfirmed,
-    { type: "sendRetried", messageId: "page-1" },
-    tools,
-  ).state;
-  const step = reduceSession(
-    retried,
-    {
-      type: "sendRefused",
-      messageId: "page-1",
-      reason: "not-admitted",
-      error: refusedAgain,
-    },
-    tools,
-  );
-  expect(step.state.sends).toEqual([
-    {
-      messageId: "page-1",
-      text: "Read the net.",
-      context,
-      state: "unconfirmed",
-      retried: true,
-    },
-  ]);
-  expect(step.state.notice).toEqual(sendNotices.mayNotBeSent);
-  expect(step.commands).toEqual([{ type: "report", error: refusedAgain }]);
 });
 
 test("a retried send whose answer is lost is sent once more, then shown unconfirmed", () => {
@@ -652,33 +636,25 @@ test("a retried send whose answer is lost is sent once more, then shown unconfir
   expect(state.notice).toBeUndefined();
 });
 
-test("a refusal for a send already unconfirmed is ignored", () => {
-  const step = reduceSession(
+test.each<[string, SessionState, SessionEvent]>([
+  [
+    "a refusal for a send already unconfirmed",
     unconfirmed,
     { type: "sendRefused", messageId: "page-1", reason: "not-admitted" },
-    tools,
-  );
-  expect(step.state).toBe(unconfirmed);
-  expect(step.commands).toEqual([]);
-});
-
-test("a retry of a send that is not unconfirmed does nothing", () => {
-  const step = reduceSession(
+  ],
+  [
+    "a retry of a send that is not unconfirmed",
     sending,
     { type: "sendRetried", messageId: "page-1" },
-    tools,
-  );
-  expect(step.state).toBe(sending);
-  expect(step.commands).toEqual([]);
-});
-
-test("a refusal for a send already admitted is ignored", () => {
-  const step = reduceSession(
+  ],
+  [
+    "a refusal for a send already admitted",
     sent,
     { type: "sendRefused", messageId: "page-1", reason: "not-admitted" },
-    tools,
-  );
-  expect(step.state).toBe(sent);
+  ],
+])("%s does nothing", (_name, from, event) => {
+  const step = reduceSession(from, event, tools);
+  expect(step.state).toBe(from);
   expect(step.commands).toEqual([]);
 });
 
@@ -803,9 +779,7 @@ test("a page may stop another page's running reply, and Stop shows pending until
     reason: "user",
     state: "requested",
   });
-  expect(step.commands).toEqual([
-    { type: "stop", stopId: 1, submissionId: "submission-9", reason: "user" },
-  ]);
+  expect(step.commands).toEqual([{ type: "stop", stopId: 1, reason: "user" }]);
   const pending = viewFromSessionState(step.state);
   expect(pending).toMatchObject({ mayStop: false, stopPending: true });
   // Not stopped until the record says so.
@@ -874,7 +848,7 @@ test("a Stop of this page's reply ends its calls that are not done, and no more 
   const step = reduceSession(runningCall, { type: "stopRequested" }, tools);
   expect(step.commands).toEqual([
     { type: "abortCall", toolCallId: "call-1" },
-    { type: "stop", stopId: 1, submissionId: "submission-1", reason: "user" },
+    { type: "stop", stopId: 1, reason: "user" },
   ]);
   expect(step.state.calls.get("call-1")?.status).toBe("ended");
 
@@ -925,9 +899,7 @@ test("a Stop while this page's send is being admitted waits for the admission, t
     ],
     step.state,
   );
-  expect(commands).toEqual([
-    { type: "stop", stopId: 1, submissionId: "submission-1", reason: "user" },
-  ]);
+  expect(commands).toEqual([{ type: "stop", stopId: 1, reason: "user" }]);
   expect(state.stop).toMatchObject({
     submissionIds: ["submission-1"],
     state: "requested",
@@ -1059,7 +1031,7 @@ test("a Stop that fails is marked failed, sets a notice and is reported, and the
 
   const retried = reduceSession(step.state, { type: "stopRequested" }, tools);
   expect(retried.commands).toEqual([
-    { type: "stop", stopId: 2, submissionId: "submission-1", reason: "user" },
+    { type: "stop", stopId: 2, reason: "user" },
   ]);
 });
 
@@ -1067,7 +1039,7 @@ test("leaving ends this page's calls and stops the running reply this page start
   const step = reduceSession(runningCall, { type: "pageLeft" }, tools);
   expect(step.commands).toEqual([
     { type: "abortCall", toolCallId: "call-1" },
-    { type: "stop", stopId: 1, submissionId: "submission-1", reason: "leave" },
+    { type: "stop", stopId: 1, reason: "leave" },
   ]);
   expect(step.state.calls.get("call-1")?.status).toBe("ended");
   expect(step.state.stop).toEqual({
@@ -1112,9 +1084,7 @@ test("leaving while this page's send is being admitted stops its submission once
     ],
     sending,
   );
-  expect(commands).toEqual([
-    { type: "stop", stopId: 1, submissionId: "submission-1", reason: "leave" },
-  ]);
+  expect(commands).toEqual([{ type: "stop", stopId: 1, reason: "leave" }]);
   expect(state.stop).toMatchObject({
     submissionIds: ["submission-1"],
     reason: "leave",
@@ -1150,7 +1120,7 @@ test("a send from this page after leaving withdraws the leave's Stop", () => {
   );
   expect(sentStop.commands).toEqual([
     { type: "abortCall", toolCallId: "call-1" },
-    { type: "stop", stopId: 1, submissionId: "submission-1", reason: "leave" },
+    { type: "stop", stopId: 1, reason: "leave" },
   ]);
   const withdrawn = reduceSession(
     sentStop.state,
@@ -1199,7 +1169,7 @@ test("a pressed Stop whose send ends unconfirmed moves to the first running subm
     state: "requested",
   });
   expect(commands.slice(1)).toEqual([
-    { type: "stop", stopId: 1, submissionId: "submission-1", reason: "user" },
+    { type: "stop", stopId: 1, reason: "user" },
     { type: "report", error: lost },
   ]);
   expect(commands[0]?.type).toBe("submit");
@@ -1264,8 +1234,8 @@ test("leaving after a retry made after a pressed Stop asks for a Stop of the ret
     left.state,
   );
   expect(retryFirst.commands).toEqual([
-    { type: "stop", stopId: 2, submissionId: "submission-a", reason: "leave" },
-    { type: "stop", stopId: 1, submissionId: "submission-2", reason: "user" },
+    { type: "stop", stopId: 2, reason: "leave" },
+    { type: "stop", stopId: 1, reason: "user" },
   ]);
 
   // The pressed Stop's answer changes only it; once the leave's ends, the pressed one is `stop` again.
@@ -1325,9 +1295,7 @@ test("a send after leaving withdraws the leave's Stop and gives the pressed Stop
   );
   expect(pressed.state.stop).toMatchObject({ submissionIds: ["submission-2"] });
   const left = reduceSession(pressed.state, { type: "pageLeft" }, tools);
-  expect(left.commands).toEqual([
-    { type: "stop", stopId: 2, submissionId: "submission-1", reason: "leave" },
-  ]);
+  expect(left.commands).toEqual([{ type: "stop", stopId: 2, reason: "leave" }]);
   expect(left.state.overtakenStop).toBe(pressed.state.stop);
   const withdrawn = reduceSession(
     left.state,
@@ -1455,7 +1423,6 @@ test.each([
         {
           type: "stop",
           stopId: 2,
-          submissionId: lastAdmittedAs,
           reason: "leave",
         },
       ]);

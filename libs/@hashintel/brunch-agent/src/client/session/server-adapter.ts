@@ -39,11 +39,11 @@ export type ServerAdapter<Context = unknown> = {
     send: LocalSend<Context>,
   ) => Promise<{ readonly submissionId: string }>;
   /**
-   * Asks the server to stop `submissionId`, unless `stillWanted`, checked just
+   * Asks the server to stop the conversation's work, unless `stillWanted`, checked just
    * before the request, says the Stop's reason is gone. The store calls it at
    * most once per Stop, only once every send of this page pending when the
    * Stop was asked for (or the page left) is answered, its automatic repeat
-   * included, and keyed to a submission of that cohort not yet settled: one
+   * included, and while a submission of that cohort is not yet settled: one
    * known unsettled then (on leaving, only this page's own), or one those
    * sends were admitted as. A send of the cohort that is not admitted, or a
    * submission of it that settles, leaves it without ending the Stop, which
@@ -56,10 +56,9 @@ export type ServerAdapter<Context = unknown> = {
    * as a retry made after the press, so `stop` may then be called once more,
    * for the leave.
    */
-  readonly stop: (
-    submissionId: string,
-    options: { readonly stillWanted: () => boolean },
-  ) => Promise<SessionStopResult>;
+  readonly stop: (options: {
+    readonly stillWanted: () => boolean;
+  }) => Promise<SessionStopResult>;
   readonly browserCalls: {
     /** Claims one issued call, runs it through `execute`, and posts what happened. */
     readonly run: (

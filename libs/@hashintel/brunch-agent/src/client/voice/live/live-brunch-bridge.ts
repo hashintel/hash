@@ -26,7 +26,7 @@ import type {
 } from "../../../contracts/voice/live-utterance-judgment";
 import type { VoiceBriefFields } from "../../../contracts/voice/voice-mediation";
 import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
-import type { ToolApprovalState } from "../../tools/tool-approval-state";
+import type { ToolApprovalState } from "../../tools/approval-policy";
 import type { VoiceMediationHistory } from "../history/voice-mediation-history";
 import type {
   RealtimeBrunchBridge,

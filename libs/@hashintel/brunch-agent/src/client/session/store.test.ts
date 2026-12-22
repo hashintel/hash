@@ -120,8 +120,7 @@ test("a Stop waits for the send's admission, then asks the server adapter, still
   admission.resolve({ submissionId: "submission-1" });
   await settle();
   expect(stop).toHaveBeenCalledOnce();
-  const [submissionId, { stillWanted }] = stopCallOf(stop);
-  expect(submissionId).toBe("submission-1");
+  const [{ stillWanted }] = stopCallOf(stop);
   expect(stillWanted()).toBe(true);
   expect(store.getState().stop).toMatchObject({ state: "requested" });
 
@@ -159,8 +158,7 @@ test("a leave Stop is no longer wanted once this page sends again", async () => 
   await settle();
   store.dispatch({ type: "pageLeft" });
   expect(stop).toHaveBeenCalledOnce();
-  const [submissionId, { stillWanted }] = stopCallOf(stop);
-  expect(submissionId).toBe("submission-1");
+  const [{ stillWanted }] = stopCallOf(stop);
   expect(stillWanted()).toBe(true);
 
   // The lost send, retried after the leave: the new message wins.
@@ -218,8 +216,7 @@ test("a leave Stop waiting for an admission still goes out after the store close
   admission.resolve({ submissionId: "submission-1" });
   await settle();
   expect(stop).toHaveBeenCalledOnce();
-  const [submissionId, { stillWanted }] = stopCallOf(stop);
-  expect(submissionId).toBe("submission-1");
+  const [{ stillWanted }] = stopCallOf(stop);
   expect(stillWanted()).toBe(true);
   expect(listener).not.toHaveBeenCalled();
 
@@ -239,7 +236,6 @@ test("a Stop the person pressed while a send is admitted still goes out after th
   admission.resolve({ submissionId: "submission-1" });
   await settle();
   expect(stop).toHaveBeenCalledOnce();
-  expect(stopCallOf(stop)[0]).toBe("submission-1");
 });
 
 test("closing with no Stop pending sends nothing once an admission lands", async () => {

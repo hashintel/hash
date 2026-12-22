@@ -63,9 +63,8 @@ export type SessionNotice = {
  * send from this page withdraws that one, and it never ends a submission a
  * Stop's answer said was not running (`answeredNotRunning`) or that the
  * person's pending Stop holds, even one a retry is admitted as. It goes out
- * once, keyed to the first of `submissionIds` left that it may end, when
- * none of its sends is pending and it knows one; with neither left, it
- * ends. Leaving while the person's Stop is pending asks for a Stop of its
+ * once, while one of `submissionIds` it may end is left, when none of its
+ * sends is pending; with neither left, it ends. Leaving while the person's Stop is pending asks for a Stop of its
  * own only for this page's work that one does not hold, a retry made after
  * it included (`overtakenStop`).
  */
@@ -191,13 +190,12 @@ export type SessionCommand<Context = unknown> =
       readonly reportsError?: true;
     }
   /**
-   * Asks the server to stop `submissionId` for the Stop `stopId`, unless that
-   * Stop is withdrawn or ended before it goes out.
+   * Asks the server to stop the conversation's work for the Stop `stopId`,
+   * unless that Stop is withdrawn or ended before it goes out.
    */
   | {
       readonly type: "stop";
       readonly stopId: number;
-      readonly submissionId: string;
       readonly reason: StopAttempt["reason"];
     }
   /** Puts a refused send's text back where the person writes. */
@@ -535,8 +533,8 @@ const stoppableFor = (
 
 /**
  * Drops each send a pending Stop awaits that has been answered since. Once
- * none is left, the Stop goes out keyed to its first submission it may end
- * (`stoppableFor`), or ends when it has none: no send of its cohort was
+ * none is left, the Stop goes out while its cohort holds a submission it may
+ * end (`stoppableFor`), or ends when it has none: no send of its cohort was
  * admitted, or leaving was told that each it learned was not running. Each
  * Stop held goes out on its own cohort alone.
  */
@@ -555,12 +553,10 @@ const releaseAwaitedStop = <Context>(
       released.reason,
       released.submissionIds,
     );
-    const [submissionId] = submissionIds;
-    if (submissionId === undefined) return undefined;
+    if (submissionIds.length === 0) return undefined;
     commands.push({
       type: "stop",
       stopId: released.id,
-      submissionId,
       reason: released.reason,
     });
     return { ...released, submissionIds };
@@ -571,9 +567,9 @@ const releaseAwaitedStop = <Context>(
 /**
  * The submissions a pressed Stop ends: each the record shows running,
  * whichever page started it, then each of this page's admitted ones the
- * record does not show yet. Its one request is keyed to the first left; that
- * relies on Flue's abort, which ends the whole conversation's work, so the
- * rest end too; a backend that stops one submission at a time needs this
+ * record does not show yet. Its one request names none of them; that
+ * relies on Flue's abort, which ends the whole conversation's work, so they
+ * all end; a backend that stops one submission at a time needs this
  * revisited.
  */
 const stopTargetsOf = (state: SessionState<unknown>) => {
@@ -641,8 +637,9 @@ const endCalls = <Context>(
 /**
  * Records a new Stop of `submissionIds` and of the sends in `awaited`, or
  * nothing when both are empty. The submissions' started calls end at once;
- * the server is asked to stop the first unless the Stop awaits a send
- * (`releaseAwaitedStop` asks once none is).
+ * the server is asked to stop the conversation's work unless the Stop awaits
+ * a send or knows no submission (`releaseAwaitedStop` asks once none is
+ * awaited).
  */
 const requestStop = <Context>(
   state: SessionState<Context>,
@@ -650,8 +647,7 @@ const requestStop = <Context>(
   reason: StopAttempt["reason"],
   awaited: readonly string[],
 ): SessionStep<Context> => {
-  const [submissionId] = submissionIds;
-  if (submissionId === undefined && awaited.length === 0) {
+  if (submissionIds.length === 0 && awaited.length === 0) {
     return { state, commands: [] };
   }
   const id = state.lastStopId + 1;
@@ -664,11 +660,8 @@ const requestStop = <Context>(
   return {
     state: { ...ended.state, stop, overtakenStop: undefined, lastStopId: id },
     commands:
-      submissionId !== undefined && stop.awaiting === undefined
-        ? [
-            ...ended.commands,
-            { type: "stop", stopId: id, submissionId, reason },
-          ]
+      submissionIds.length > 0 && stop.awaiting === undefined
+        ? [...ended.commands, { type: "stop", stopId: id, reason }]
         : ended.commands,
   };
 };

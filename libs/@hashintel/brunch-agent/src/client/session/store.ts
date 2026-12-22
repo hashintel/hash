@@ -169,10 +169,10 @@ export const createSessionStore = <Context>({
         // wanted while this same Stop, by its id, is pending, whichever of
         // its submissions has settled since: a send of this page after a
         // leave withdraws it, and the settlement of its last clears it.
-        const { stopId, submissionId } = command;
+        const { stopId } = command;
         const stillWanted = () =>
           pendingStopsOf(state).some(({ id }) => id === stopId);
-        serverAdapter.stop(submissionId, { stillWanted }).then(
+        serverAdapter.stop({ stillWanted }).then(
           (result) => dispatch({ type: "stopAnswered", stopId, result }),
           (error: unknown) => {
             // A closed store takes in a failure only while it finishes a

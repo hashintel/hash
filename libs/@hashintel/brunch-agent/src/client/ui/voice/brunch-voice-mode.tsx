@@ -8,7 +8,7 @@ import type {
   BrunchPanelAdmissionTarget,
   BrunchPanelConversationTracker,
 } from "../../legacy-use-chat/chat-transport";
-import type { ToolApprovalState } from "../../tools/tool-approval-state";
+import type { ToolApprovalState } from "../../tools/approval-policy";
 import type { VoiceMediationHistory } from "../../voice/history/voice-mediation-history";
 import type { PetrinautAiVoiceModeContext } from "../../voice/session/voice-mode";
 import type {

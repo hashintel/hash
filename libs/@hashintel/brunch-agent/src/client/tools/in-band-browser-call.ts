@@ -43,7 +43,7 @@ export type InBandBrowserCallAdmission = (
   | { readonly admitted: false; readonly output: unknown }
 >;
 
-export const BROWSER_CALL_STALE_MESSAGE =
+const browserCallStaleMessage =
   "The document changed by other means after the agent's last view of the net; the call was not started.";
 
 /**
@@ -161,7 +161,7 @@ export const createInBandBrowserCalls = (
           !input.acceptsRevision(claimed.expectedRevision)
         ) {
           stale = true;
-          throw new Error(BROWSER_CALL_STALE_MESSAGE);
+          throw new Error(browserCallStaleMessage);
         }
         input.prepareInput({
           toolCallId: call.toolCallId,

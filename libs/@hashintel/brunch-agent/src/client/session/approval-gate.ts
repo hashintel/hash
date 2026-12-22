@@ -1,5 +1,5 @@
 import type { ApprovalOptionKind } from "../thread/view";
-import type { ToolApprovalState } from "../tools/tool-approval-state";
+import type { ToolApprovalState } from "../tools/approval-policy";
 
 /**
  * The approval gate a session store shows and answers: the calls it

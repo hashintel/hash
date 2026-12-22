@@ -9,6 +9,9 @@ import { brunchTools } from "@hashintel/brunch-agent";
 import type { ApprovalOptionKind } from "../thread/view";
 import type { AiCommandActionName } from "@hashintel/petrinaut-core";
 
+/** Where a call stands at the approval gate; `null` from `approvalState` means it is past it. */
+export type ToolApprovalState = "awaiting" | "refused";
+
 /** The answers that give no standing consent, which is all a save may offer. */
 type OneTimeApprovalOptionKind = Exclude<ApprovalOptionKind, "allow-always">;
 

@@ -49,8 +49,8 @@ import type {
 } from "../../hosts/hash/hash-petrinaut-save";
 import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
 import type { ApprovalOptionKind } from "../../thread/view";
+import type { ToolApprovalState } from "../../tools/approval-policy";
 import type { InBandBrowserCallAdmission } from "../../tools/in-band-browser-call";
-import type { ToolApprovalState } from "../../tools/tool-approval-state";
 
 type BrunchMutationApprovalDecision =
   | { readonly decision: "allow" }

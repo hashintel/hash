@@ -144,7 +144,7 @@ export const createFlueServerAdapter = (
       }
       return { submissionId };
     },
-    stop: async (_submissionId, { stillWanted }) => {
+    stop: async ({ stillWanted }) => {
       if (!stillWanted()) return "withdrawn";
       const { aborted } = await client.abort();
       return aborted ? "stop-requested" : "already-settled";

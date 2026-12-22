@@ -5,6 +5,7 @@ import { Children, isValidElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
+  browserExecutedToolNames,
   brunchTools,
   hashPetrinautTools,
   ledgerCommentsMessage,
@@ -24,10 +25,7 @@ import {
   ordinaryConstructionConversationIdFrom,
 } from "../../hosts/petrinaut/document-conversation";
 import { documentRevisionOf } from "../../hosts/petrinaut/document-revision";
-import {
-  brunchPetrinautClientToolNames,
-  canonicalPetrinautClientToolNames,
-} from "../../tools/brunch-client-tools";
+import { canonicalPetrinautClientToolNames } from "../../tools/brunch-client-tools";
 import { OpenAIRealtimeSession } from "../../voice/realtime/openai-realtime-session";
 import { createTestEditorApi } from "../testing/create-test-editor-api";
 import { InterviewBudgetControl } from "./interview-budget-control";
@@ -866,7 +864,7 @@ test("mounts document-bound Brunch with canonical overrides and the complete sta
     incarnationId: netOneId,
   });
   expect([...(adapterTools.clientToolNames ?? [])].toSorted()).toEqual(
-    [...brunchPetrinautClientToolNames].toSorted(),
+    [...browserExecutedToolNames].toSorted(),
   );
   expect(aiAssistant.interactiveTools?.map(({ toolName }) => toolName)).toEqual(
     expect.arrayContaining([

@@ -22,7 +22,7 @@ import {
   VoiceInterviewControl,
 } from "../session/voice-interview-control";
 
-import type { ToolApprovalState } from "../../../tools/tool-approval-state";
+import type { ToolApprovalState } from "../../../tools/approval-policy";
 import type { PetrinautAiVoiceModeContext } from "../../../voice/session/voice-mode";
 import type { FlueClient, FlueConversationState } from "@flue/sdk";
 

@@ -347,9 +347,7 @@ test("send dispatches a new message with the page's id and the host's context, a
   observe(waitingOnRemoval());
   source.actions.stop();
   await settle();
-  expect(vi.mocked(serverAdapter.stop).mock.calls.map(([id]) => id)).toEqual([
-    "submission-1",
-  ]);
+  expect(serverAdapter.stop).toHaveBeenCalledOnce();
 });
 
 test("respondToApproval passes the answer to the gate", () => {
