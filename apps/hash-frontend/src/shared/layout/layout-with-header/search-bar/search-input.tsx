@@ -1,194 +1,188 @@
-import { faXmark } from "@fortawesome/free-solid-svg-icons";
 import {
+  Autocomplete,
   Box,
+  CircularProgress,
   InputAdornment,
-  OutlinedInput,
-  outlinedInputClasses,
-  Tooltip,
+  Stack,
   Typography,
 } from "@mui/material";
-import { useCallback, useEffect, useRef } from "react";
+import { useState } from "react";
 
-import { FontAwesomeIcon, IconButton } from "@hashintel/design-system";
+import { TextField } from "@hashintel/design-system";
 
-import { SearchIcon } from "../../../icons";
-import {
-  useSetKeyboardShortcuts,
-  useUnsetKeyboardShortcuts,
-} from "../../../keyboard-shortcuts-context";
+import { AsteriskLightIcon } from "../../../icons/asterisk-light-icon";
+import { FileRegularIcon } from "../../../icons/file-regular-icon";
+import { FilesRegularIcon } from "../../../icons/files-regular-icon";
+import { SearchIcon } from "../../../icons/search-icon";
+import { useSearchResults } from "./use-search-results";
 
-import type { FunctionComponent } from "react";
+import type { Result } from "./results";
 
-const ClearSearchIcon: FunctionComponent<{
-  clearSearch: () => void;
-}> = ({ clearSearch }) => {
+export const placeholder = "Search entities and types";
+
+export const SearchInput = ({
+  select,
+  close,
+}: {
+  select: (result: Result) => void;
+  close: (restoreFocus: boolean) => void;
+}) => {
+  const [input, setInput] = useState("");
+  const term = input.trim();
+  const { results, loading, error } = useSearchResults(term);
   return (
-    <Box
-      sx={{
-        display: "flex",
-        height: "100%",
-        alignItems: "center",
-        cursor: "pointer",
-        fontWeight: "bold",
-        width: "26px",
-        justifyContent: "flex-end",
-        marginRight: 1,
-      }}
-    >
-      <Tooltip title="Clear search" placement="right">
-        <IconButton size="small" unpadded onClick={clearSearch}>
-          <FontAwesomeIcon icon={faXmark} />
-        </IconButton>
-      </Tooltip>
-    </Box>
-  );
-};
-
-const ShortcutIcon = () => {
-  const isMac = navigator.userAgent.toUpperCase().includes("MAC");
-
-  return (
-    <Box
-      sx={{
-        height: "100%",
-        pointerEvents: "none",
-        display: "flex",
-        alignItems: "center",
-        fontWeight: "bold",
-        marginRight: 0.5,
-      }}
-    >
-      <Box
-        sx={({ palette }) => ({
-          height: "30px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: palette.gray[20],
-          borderRadius: "2px",
-          px: 1,
-          py: 0.75,
-        })}
-      >
-        <Typography
-          variant="microText"
-          sx={({ palette }) => ({
-            color: palette.gray[60],
-            fontWeight: 500,
-          })}
-        >
-          {isMac ? "Cmd" : "Ctrl"} + /
-        </Typography>
-      </Box>
-    </Box>
-  );
-};
-
-export const SearchInput: FunctionComponent<{
-  displayedQuery: string;
-  isMobile: boolean;
-  setResultListVisible: (visible: boolean) => void;
-  setQueryText: (queryText: string) => void;
-}> = ({ displayedQuery, isMobile, setResultListVisible, setQueryText }) => {
-  const isMac = navigator.userAgent.toUpperCase().includes("MAC");
-
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const setKeyboardShortcuts = useSetKeyboardShortcuts();
-  const unsetKeyboardShortcuts = useUnsetKeyboardShortcuts();
-
-  useEffect(() => {
-    const shortcut = {
-      keys: ["Meta", "/"],
-      callback: (event: KeyboardEvent) => {
-        event.preventDefault();
-        if (!isMac) {
-          inputRef.current?.focus();
+    <Autocomplete<Result, false, false, false>
+      open={!!term}
+      autoHighlight
+      forcePopupIcon={false}
+      options={results}
+      filterOptions={(items) => items}
+      getOptionLabel={(item) => item.title}
+      getOptionKey={(item) => item.target.itemId}
+      inputValue={input}
+      onInputChange={(_, text, reason) => {
+        if (reason !== "reset") {
+          setInput(text);
         }
-      },
-    };
-
-    setKeyboardShortcuts([shortcut]);
-
-    return () => {
-      unsetKeyboardShortcuts([shortcut]);
-    };
-  }, [isMac, setKeyboardShortcuts, unsetKeyboardShortcuts]);
-
-  useEffect(() => {
-    function checkSearchKey(event: KeyboardEvent) {
-      if (isMac && event.key === "/" && event.metaKey) {
-        event.preventDefault();
-        inputRef.current?.focus();
-      }
-    }
-
-    document.addEventListener("keydown", checkSearchKey);
-
-    return () => {
-      document.removeEventListener("keydown", checkSearchKey);
-    };
-  }, [isMac]);
-
-  const clearSearch = useCallback(() => {
-    setQueryText("");
-  }, [setQueryText]);
-
-  return (
-    <OutlinedInput
-      placeholder="Search for anything"
-      inputRef={inputRef}
-      type="text"
-      value={displayedQuery}
-      onFocus={() => setResultListVisible(true)}
-      onChange={(event) => {
-        setResultListVisible(true);
-        setQueryText(event.target.value);
       }}
-      sx={{
-        boxShadow: "none",
-        width: isMobile ? "100%" : "385px",
-        "& .MuiInputBase-input": {
-          paddingLeft: "unset",
-          paddingRight: isMobile ? 1 : "unset",
-        },
-        [`& .${outlinedInputClasses.notchedOutline}`]: {
-          border: ({ palette }) => `1px solid ${palette.gray[30]}`,
+      onChange={(_, value) => {
+        if (value) {
+          select(value);
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          close(true);
+        }
+      }}
+      onBlur={() => close(false)}
+      loading={loading}
+      noOptionsText={error ?? "No results found"}
+      loadingText="Searching…"
+      size="small"
+      fullWidth
+      componentsProps={{
+        popper: { sx: { maxWidth: { md: "min(46vw, 500px)" } } },
+        paper: {
+          sx: ({ palette, boxShadows }) => ({
+            mt: 0.75,
+            borderRadius: 2,
+            border: "1px solid",
+            borderColor: palette.gray[20],
+            boxShadow: boxShadows.md,
+            "& .MuiAutocomplete-listbox": {
+              py: 0.5,
+              maxHeight: "min(480px, 65vh)",
+            },
+            "& .MuiAutocomplete-option": { minHeight: 46, px: 1.5, gap: 1.25 },
+            "& .MuiAutocomplete-option.Mui-focused": {
+              backgroundColor: palette.blue[10],
+            },
+            "& .MuiAutocomplete-loading, & .MuiAutocomplete-noOptions": {
+              fontSize: 14,
+              color: palette.gray[70],
+              p: 1.5,
+            },
+          }),
         },
       }}
-      inputProps={{
-        "aria-label": "search",
-        sx: {
-          fontSize: 15,
-          py: 1.2,
-        },
-      }}
-      startAdornment={
-        <InputAdornment position="start">
-          <Box
-            sx={{
-              height: "100%",
-              pointerEvents: "none",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <SearchIcon sx={{ height: "16px", width: "auto" }} />
+      renderOption={({ key, ...props }, result) => {
+        const Icon =
+          result.kind === "Entity"
+            ? AsteriskLightIcon
+            : result.kind === "Page" || result.kind === "Dashboard"
+              ? FileRegularIcon
+              : FilesRegularIcon;
+        return (
+          <Box component="li" key={key} {...props}>
+            <Icon
+              sx={{ fontSize: 16, color: ({ palette }) => palette.gray[50] }}
+            />
+            <Stack sx={{ flex: 1, minWidth: 0 }}>
+              <Typography
+                noWrap
+                sx={{ fontSize: 14, fontWeight: 500, lineHeight: 1.45 }}
+              >
+                {result.title}
+              </Typography>
+              {!!result.detail && (
+                <Typography
+                  noWrap
+                  sx={{
+                    fontSize: 12,
+                    lineHeight: 1.5,
+                    color: ({ palette }) => palette.gray[60],
+                  }}
+                >
+                  {result.detail}
+                </Typography>
+              )}
+            </Stack>
+            <Typography
+              sx={{
+                fontSize: 12,
+                color: ({ palette }) => palette.gray[60],
+                whiteSpace: "nowrap",
+              }}
+            >
+              {result.kind}
+            </Typography>
           </Box>
-        </InputAdornment>
-      }
-      endAdornment={
-        !isMobile ? (
-          <InputAdornment position="end">
-            {displayedQuery ? (
-              <ClearSearchIcon clearSearch={clearSearch} />
-            ) : (
-              <ShortcutIcon />
-            )}
-          </InputAdornment>
-        ) : null
-      }
+        );
+      }}
+      renderInput={({ inputProps, InputProps, ...params }) => (
+        <TextField
+          {...params}
+          autoFocus
+          placeholder={placeholder}
+          InputProps={{
+            ...InputProps,
+            inputProps: {
+              ...inputProps,
+              "aria-label": placeholder,
+              maxLength: 128,
+            },
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon sx={{ fontSize: 16 }} />
+              </InputAdornment>
+            ),
+            endAdornment: (
+              <>
+                {!!term && loading && (
+                  <CircularProgress size={14} aria-label="Searching" />
+                )}
+                {error && !!results.length && (
+                  <Typography role="status" sx={{ fontSize: 11 }}>
+                    {error}
+                  </Typography>
+                )}
+                {InputProps.endAdornment}
+              </>
+            ),
+          }}
+          sx={({ palette }) => ({
+            "& .MuiOutlinedInput-root.MuiInputBase-sizeSmall": {
+              height: 34,
+              pl: 1.5,
+              borderRadius: 2,
+              backgroundColor: palette.common.white,
+              fontSize: 14,
+            },
+            "& .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline":
+              {
+                borderWidth: 1,
+                borderColor: palette.blue[50],
+                boxShadow: `0 0 0 3px ${palette.blue[10]}`,
+              },
+            "& .MuiInputBase-input.MuiAutocomplete-input": {
+              padding: "0 !important",
+              minWidth: 0,
+            },
+          })}
+        />
+      )}
     />
   );
 };

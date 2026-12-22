@@ -1,362 +1,177 @@
-import { useQuery } from "@apollo/client";
-import { useClickOutside, useDebouncedState, useHotkeys } from "@mantine/hooks";
-import { Box, Stack, useMediaQuery, useTheme } from "@mui/material";
-import { useCallback, useEffect, useState } from "react";
-
+import { useHotkeys, useOs } from "@mantine/hooks";
 import {
-  extractEntityUuidFromEntityId,
-  extractWebIdFromEntityId,
-} from "@blockprotocol/type-system";
-import { Chip, IconButton } from "@hashintel/design-system";
-import {
-  deserializeSearchEntitiesResponse,
-  getClosedMultiEntityTypeFromMap,
-  type HashEntity,
-} from "@local/hash-graph-sdk/entity";
-import { generateEntityLabel } from "@local/hash-isomorphic-utils/generate-entity-label";
-import { searchEntitiesQuery } from "@local/hash-isomorphic-utils/graphql/queries/entity.queries";
+  Box,
+  ButtonBase,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Stack,
+  Typography,
+  useMediaQuery,
+  useTheme,
+} from "@mui/material";
+import { useRouter } from "next/router";
+import { useRef, useState } from "react";
 
-import { useUserOrOrgShortnameByWebId } from "../../../components/hooks/use-user-or-org-shortname-by-owned-by-id";
-import { searchEntityTypesQuery } from "../../../graphql/queries/ontology/entity-type.queries";
-import { generateLinkParameters } from "../../generate-link-parameters";
-import { SearchIcon } from "../../icons";
-import { Button, Link } from "../../ui";
-import { SearchInput } from "./search-bar/search-input";
+import { useSlideStack } from "../../../pages/shared/slide-stack";
+import { SearchIcon } from "../../icons/search-icon";
+import { Button } from "../../ui";
+import { placeholder, SearchInput } from "./search-bar/search-input";
 
-import type {
-  SearchEntityTypesQuery,
-  SearchEntityTypesQueryVariables,
-  SearchEntitiesQuery,
-  SearchEntitiesQueryVariables,
-} from "../../../graphql/api-types.gen";
-import type {
-  ClosedMultiEntityType,
-  EntityType,
-} from "@blockprotocol/type-system";
-import type { SxProps, Theme } from "@mui/material";
-import type { FunctionComponent, ReactNode } from "react";
+import type { Result } from "./search-bar/results";
 
-/**
- * finds the query's words in the result and chops it into parts at the words' boundaries
- * @todo reintroduce this for entities with textual-content – H-2258
- *    bear in mind that text may not contain the search term, given that it's semantic search
- */
-// const splitByMatches = (result: string, query: string) => {
-//   const separator = query
-//     .split(/\s+/g)
-//     .sort((a, b) => b.length - a.length) // match longer words first
-//     .map(escapeRegExp)
-//     .join("|");
-//
-//   /** @see https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/split#splitting_with_a_regexp_to_include_parts_of_the_separator_in_the_result */
-//   return result.split(new RegExp(`(${separator})`, "gi"));
-// };
-
-const ResultList: FunctionComponent<{
-  isMobile: boolean;
-  children?: ReactNode;
-}> = ({ isMobile, ...props }) => (
-  <Box
-    component="ul"
-    sx={(theme) => ({
-      position: !isMobile ? "absolute" : "unset",
-      top: !isMobile ? "calc(100% + 1px)" : "unset",
-      zIndex: 10_000,
-      width: "100%",
-      maxHeight: "15rem",
-      overflow: "auto",
-      border: `1px solid ${theme.palette.gray[20]}`,
-      borderRadius: "0.5rem",
-      boxShadow: theme.shadows[1],
-    })}
-  >
-    {props.children}
-  </Box>
-);
-
-const ResultItem: FunctionComponent<{
-  sx?: SxProps<Theme>;
-  children?: ReactNode;
-}> = ({ sx = [], ...props }) => {
+export const SearchBar = () => {
+  const { pushToSlideStack } = useSlideStack();
+  const router = useRouter();
   const theme = useTheme();
-
-  return (
-    <Box
-      component="li"
-      sx={[
-        {
-          display: "flex",
-          backgroundColor: theme.palette.gray[10],
-          border: "none",
-          padding: 1,
-          cursor: "pointer",
-          textOverflow: "ellipsis",
-          overflow: "hidden",
-          "&:hover": {
-            backgroundColor: theme.palette.gray[20],
-          },
-        },
-        ...(Array.isArray(sx) ? sx : [sx]),
-      ]}
-      {...props}
-    />
-  );
-};
-
-const chipStyles = { cursor: "pointer !important", ml: 1 };
-
-const EntityResult: FunctionComponent<{
-  entity: HashEntity;
-  entityType: ClosedMultiEntityType;
-  onClick: () => void;
-}> = ({ entity, entityType, onClick }) => {
-  const entityId = entity.metadata.recordId.entityId;
-
-  const webId = extractWebIdFromEntityId(entityId);
-  const { shortname: entityOwningShortname } = useUserOrOrgShortnameByWebId({
-    webId,
-  });
-
-  return (
-    <Link
-      onClick={onClick}
-      noLinkStyle
-      href={`/@${entityOwningShortname}/entities/${extractEntityUuidFromEntityId(
-        entityId,
-      )}`}
-    >
-      <ResultItem>
-        {generateEntityLabel(entityType, entity)}
-        <Stack direction="row" gap={1}>
-          {entityType.allOf.map((entityTypeMetadata) => (
-            <Chip
-              key={entityTypeMetadata.$id}
-              color="teal"
-              label={entityTypeMetadata.title}
-              sx={chipStyles}
-            />
-          ))}
-        </Stack>
-      </ResultItem>
-    </Link>
-  );
-};
-
-const EntityTypeResult: FunctionComponent<{
-  entityType: EntityType;
-  onClick: () => void;
-}> = ({ entityType, onClick }) => {
-  return (
-    <Link
-      onClick={onClick}
-      noLinkStyle
-      href={generateLinkParameters(entityType.$id)}
-    >
-      <ResultItem>
-        {entityType.title}
-        <Chip color="aqua" label="Entity Type" sx={chipStyles} />
-      </ResultItem>
-    </Link>
-  );
-};
-
-/** extends react's useState by returning an additional value updated after a short delay (debounce) */
-const useQueryText = (): [string, string, (queryText: string) => void] => {
-  const [displayedQuery, setDisplayedQuery] = useState("");
-  const [submittedQuery, setSubmittedQuery] = useDebouncedState("", 300);
-
-  const setQuery = useCallback(
-    (query: string) => {
-      setDisplayedQuery(query);
-      setSubmittedQuery(query);
-    },
-    [setDisplayedQuery, setSubmittedQuery],
-  );
-
-  return [displayedQuery, submittedQuery, setQuery];
-};
-
-const getSearchBarResponsiveStyles = (
-  isMobile: boolean,
-  displaySearchInput: boolean,
-): SxProps<Theme> => {
-  if (isMobile) {
-    if (displaySearchInput) {
-      return {
-        position: "absolute",
-        width: "100%",
-        zIndex: ({ zIndex }) => zIndex.drawer + 5,
-        left: 0,
-        top: "12px",
-        px: 2,
-      };
+  const os = useOs();
+  const mobile = useMediaQuery(theme.breakpoints.down("md"));
+  const [active, setActive] = useState(false);
+  const [property, setProperty] = useState<Result>();
+  const trigger = useRef<HTMLButtonElement>(null);
+  useHotkeys([
+    [
+      "mod+/",
+      () => {
+        if (!property) {
+          setActive(true);
+        }
+      },
+    ],
+  ]);
+  const select = (result: Result) => {
+    setActive(false);
+    const { target } = result;
+    if (target.kind === "propertyType") {
+      setProperty(result);
+    } else if (target.kind === "page") {
+      void router.push(target.href);
     } else {
-      return {
-        mr: 1,
-      };
+      pushToSlideStack(target);
     }
-  }
-
-  return {};
-};
-
-/**
- * The maximum distance between the search query and an entity's embedding for it to appear in results
- */
-const maximumSemanticDistance = 0.7;
-const maximumResults = 100;
-
-export const SearchBar: FunctionComponent = () => {
-  const theme = useTheme();
-
-  const isMobile = useMediaQuery(theme.breakpoints.down("md"));
-
-  const [isResultListVisible, setResultListVisible] = useState(false);
-  const [displayedQuery, submittedQuery, setQueryText] = useQueryText();
-
-  const [displaySearchInput, setDisplaySearchInput] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (displayedQuery.trim() && !displaySearchInput) {
-      setDisplaySearchInput(true);
+  };
+  const close = (restoreFocus: boolean) => {
+    setActive(false);
+    if (restoreFocus) {
+      requestAnimationFrame(() => trigger.current?.focus());
     }
-  }, [displayedQuery, displaySearchInput]);
-
-  const { data: entityResultData, loading: entitiesLoading } = useQuery<
-    SearchEntitiesQuery,
-    SearchEntitiesQueryVariables
-  >(searchEntitiesQuery, {
-    variables: {
-      request: {
-        semanticString: submittedQuery,
-        includeEntityTypes: true,
-        maximumSemanticDistance,
-        limit: maximumResults,
-      },
-    },
-    skip: !submittedQuery,
-  });
-
-  const { data: entityTypeResultData, loading: entityTypesLoading } = useQuery<
-    SearchEntityTypesQuery,
-    SearchEntityTypesQueryVariables
-  >(searchEntityTypesQuery, {
-    variables: {
-      request: {
-        semanticString: submittedQuery,
-        maximumSemanticDistance,
-        limit: maximumResults,
-      },
-    },
-    skip: !submittedQuery,
-  });
-
-  const entitiesResultSet = entityResultData
-    ? deserializeSearchEntitiesResponse(entityResultData.searchEntities)
-    : undefined;
-
-  const entityTypeResults =
-    (entityTypeResultData &&
-      entityTypeResultData.searchEntityTypes.entityTypes) ??
-    [];
-
-  useHotkeys([["Escape", () => setResultListVisible(false)]]);
-
-  const boxRef = useClickOutside<HTMLDivElement>(() =>
-    setResultListVisible(false),
-  );
-
-  const isLoading = entityTypesLoading || entitiesLoading;
-
+  };
   return (
-    <Box
-      sx={{
-        marginLeft: 0,
-        [theme.breakpoints.up("md")]: {
-          marginLeft: theme.spacing(3),
-        },
-        position: "relative",
-        height: "100%",
-        ...getSearchBarResponsiveStyles(isMobile, displaySearchInput),
-      }}
-      ref={boxRef}
-    >
-      {/* If the user is in mobile view and the search icon isn't clicked, display the icon */}
-      {isMobile && !displaySearchInput ? (
-        <IconButton size="medium" onClick={() => setDisplaySearchInput(true)}>
-          <SearchIcon />
-        </IconButton>
-      ) : (
-        <Box
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            width: "100%",
-            background: "white",
-          }}
+    <>
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          ...(mobile && !active
+            ? { ml: "auto", mr: 1 }
+            : {
+                position: "absolute",
+                top: "50%",
+                transform: "translate(-50%, -50%)",
+                left: "50%",
+                width: mobile ? "100%" : "min(46%, 500px)",
+                zIndex: 1,
+                bgcolor: "white",
+                ...(mobile && { px: 1.5, py: 1 }),
+              }),
+        }}
+      >
+        {active ? (
+          <>
+            <SearchInput select={select} close={close} />
+            {mobile && (
+              <ButtonBase
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => close(true)}
+                sx={{ pl: 1.5, height: 34, fontSize: 14 }}
+              >
+                Cancel
+              </ButtonBase>
+            )}
+          </>
+        ) : (
+          <ButtonBase
+            ref={trigger}
+            onClick={() => setActive(true)}
+            aria-label={placeholder}
+            aria-keyshortcuts="Meta+/ Control+/"
+            sx={({ palette }) => ({
+              width: mobile ? 32 : "100%",
+              height: mobile ? 32 : 34,
+              borderRadius: mobile ? "50%" : 2,
+              border: "1px solid",
+              borderColor: palette.gray[20],
+              backgroundColor: palette.gray[10],
+              color: palette.gray[60],
+              px: mobile ? 0 : 1.5,
+              gap: 1,
+              justifyContent: mobile ? "center" : "flex-start",
+              fontSize: 14,
+              "&:hover": { borderColor: palette.gray[30] },
+              "&:focus-visible": { outline: `2px solid ${palette.blue[50]}` },
+            })}
+          >
+            <SearchIcon sx={{ fontSize: 16 }} />
+            {!mobile && (
+              <>
+                {placeholder}
+                <Box
+                  component="kbd"
+                  sx={({ palette }) => ({
+                    ml: "auto",
+                    px: 0.75,
+                    borderRadius: 1,
+                    border: "1px solid",
+                    borderColor: palette.gray[30],
+                    backgroundColor: palette.white,
+                    fontFamily: "inherit",
+                    fontSize: 12,
+                    color: palette.gray[60],
+                  })}
+                >
+                  {os === "macos" || os === "ios" ? "⌘" : "Ctrl"} /
+                </Box>
+              </>
+            )}
+          </ButtonBase>
+        )}
+      </Box>
+      {/* Property types have no dedicated page or slide. Show their definition in place. */}
+      {property?.target.kind === "propertyType" && (
+        <Dialog
+          open
+          onClose={() => setProperty(undefined)}
+          maxWidth="xs"
+          fullWidth
+          aria-labelledby="property-search-title"
         >
-          <SearchInput
-            displayedQuery={displayedQuery}
-            isMobile={isMobile}
-            setQueryText={setQueryText}
-            setResultListVisible={setResultListVisible}
-          />
-
-          {isMobile && (
-            <Button
-              onClick={() => {
-                setQueryText("");
-                setDisplaySearchInput(false);
-              }}
-              variant="tertiary_quiet"
-              size="xs"
-              sx={{ ml: 1 }}
-            >
-              Cancel
+          <DialogTitle id="property-search-title">{property.title}</DialogTitle>
+          <DialogContent>
+            <Stack spacing={1}>
+              <Typography variant="smallTextLabels" color="text.secondary">
+                Property type · {property.detail}
+              </Typography>
+              <Typography>{property.target.description}</Typography>
+              <Typography
+                sx={{
+                  overflowWrap: "anywhere",
+                  fontSize: 12,
+                  color: "text.secondary",
+                  userSelect: "all",
+                }}
+              >
+                {property.target.itemId}
+              </Typography>
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button size="small" onClick={() => setProperty(undefined)}>
+              Close
             </Button>
-          )}
-        </Box>
+          </DialogActions>
+        </Dialog>
       )}
-
-      {isResultListVisible && displayedQuery && (
-        <ResultList isMobile={isMobile}>
-          {submittedQuery !== displayedQuery ? null : isLoading ? (
-            <ResultItem sx={{ display: "block" }}>
-              Loading results for&nbsp;<b>{submittedQuery}</b>.
-            </ResultItem>
-          ) : !entitiesResultSet?.entities.length &&
-            !entityTypeResults.length ? (
-            <ResultItem sx={{ display: "block" }}>
-              No results found for&nbsp;<b>{submittedQuery}</b>.
-            </ResultItem>
-          ) : (
-            <>
-              {entityTypeResults.map((entityType) => {
-                return (
-                  <EntityTypeResult
-                    onClick={() => setResultListVisible(false)}
-                    entityType={entityType.schema}
-                    key={entityType.schema.$id}
-                  />
-                );
-              })}
-              {entitiesResultSet?.entities.map((entity) => {
-                return (
-                  <EntityResult
-                    onClick={() => setResultListVisible(false)}
-                    key={entity.metadata.recordId.entityId}
-                    entity={entity}
-                    entityType={getClosedMultiEntityTypeFromMap(
-                      entitiesResultSet.closedMultiEntityTypes,
-                      entity.metadata.entityTypeIds,
-                    )}
-                  />
-                );
-              })}
-            </>
-          )}
-        </ResultList>
-      )}
-    </Box>
+    </>
   );
 };
