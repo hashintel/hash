@@ -17,9 +17,9 @@ import {
 import { isGoalFlowDefinitionEntityId } from "@local/hash-isomorphic-utils/flows/flow-definition-ids";
 import { generateWorkerRunPath } from "@local/hash-isomorphic-utils/flows/frontend-paths";
 
-import { Link } from "../../shared/ui/link";
-import { useAuthenticatedUser } from "../shared/auth-info-context";
-import { useFlowRunsContext } from "../shared/flow-runs-context";
+import { Link } from "../../../shared/ui/link";
+import { useAuthenticatedUser } from "../../shared/auth-info-context";
+import { useFlowRunsContext } from "../../shared/flow-runs-context";
 import {
   flowRunStatusToStatusText,
   FlowStatusChip,
@@ -27,22 +27,22 @@ import {
   FlowTableChip,
   flowTableRowHeight,
   FlowTableWebChip,
-} from "../shared/flow-tables";
-import { useFlowRunsUsage } from "../shared/use-flow-runs-usage";
-import { VirtualizedTable } from "../shared/virtualized-table";
-import { virtualizedTableHeaderHeight } from "../shared/virtualized-table/header";
+} from "../../shared/flow-tables";
+import { useFlowRunsUsage } from "../../shared/use-flow-runs-usage";
+import { VirtualizedTable } from "../../shared/virtualized-table";
+import { virtualizedTableHeaderHeight } from "../../shared/virtualized-table/header";
 import {
   PlaceholderContainer,
   placeholderHeight,
 } from "./shared/table-placeholder";
 
-import type { SimpleFlowRunStatus } from "../shared/flow-tables";
+import type { SimpleFlowRunStatus } from "../../shared/flow-tables";
 import type {
   CreateVirtualizedRowContentFn,
   VirtualizedTableColumn,
   VirtualizedTableRow,
-} from "../shared/virtualized-table";
-import type { VirtualizedTableSort } from "../shared/virtualized-table/header/sort";
+} from "../../shared/virtualized-table";
+import type { VirtualizedTableSort } from "../../shared/virtualized-table/header/sort";
 import type { EntityId, EntityUuid } from "@blockprotocol/type-system";
 import type { Subtype } from "@local/advanced-types/subtype";
 

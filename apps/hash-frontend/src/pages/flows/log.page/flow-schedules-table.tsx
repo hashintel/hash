@@ -20,15 +20,15 @@ import {
   archiveFlowScheduleMutation,
   pauseFlowScheduleMutation,
   resumeFlowScheduleMutation,
-} from "../../graphql/queries/knowledge/flow.queries";
-import { TrashRegularIcon } from "../../shared/icons/trash-regular-icon";
-import { flowTableCellSx, flowTableRowHeight } from "../shared/flow-tables";
+} from "../../../graphql/queries/knowledge/flow.queries";
+import { TrashRegularIcon } from "../../../shared/icons/trash-regular-icon";
+import { flowTableCellSx, flowTableRowHeight } from "../../shared/flow-tables";
 import {
   formatScheduleSpec,
   useFlowSchedules,
-} from "../shared/use-flow-schedules";
-import { VirtualizedTable } from "../shared/virtualized-table";
-import { virtualizedTableHeaderHeight } from "../shared/virtualized-table/header";
+} from "../../shared/use-flow-schedules";
+import { VirtualizedTable } from "../../shared/virtualized-table";
+import { virtualizedTableHeaderHeight } from "../../shared/virtualized-table/header";
 import {
   PlaceholderContainer,
   placeholderHeight,
@@ -41,13 +41,13 @@ import type {
   PauseFlowScheduleMutationVariables,
   ResumeFlowScheduleMutation,
   ResumeFlowScheduleMutationVariables,
-} from "../../graphql/api-types.gen";
+} from "../../../graphql/api-types.gen";
 import type {
   CreateVirtualizedRowContentFn,
   VirtualizedTableColumn,
   VirtualizedTableRow,
-} from "../shared/virtualized-table";
-import type { VirtualizedTableSort } from "../shared/virtualized-table/header/sort";
+} from "../../shared/virtualized-table";
+import type { VirtualizedTableSort } from "../../shared/virtualized-table/header/sort";
 import type { EntityId } from "@blockprotocol/type-system";
 import type { HashEntity } from "@local/hash-graph-sdk/entity";
 import type { ScheduleSpec } from "@local/hash-isomorphic-utils/flows/schedule-types";
