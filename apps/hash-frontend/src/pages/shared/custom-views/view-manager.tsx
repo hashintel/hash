@@ -104,6 +104,7 @@ export const ViewManager = ({
   const router = useRouter();
   const portal = useRef<HTMLDivElement>(null);
   const [templates, setTemplates] = useState<ViewGroup>();
+  const [explainView, setExplainView] = useState<string>();
   const [message, setMessage] = useState<string>();
   const { groups, editor, close } = customViews;
   const hasViews = groups.some((group) => group.views.length);
@@ -184,6 +185,7 @@ export const ViewManager = ({
             if (here) {
               select(view.id);
             } else {
+              setExplainView(view.id);
               start(group, view);
             }
           },
@@ -200,10 +202,12 @@ export const ViewManager = ({
             key={editor.current.id}
             editor={editor}
             onCancel={() => {
+              setExplainView(undefined);
               close();
             }}
             isCurrent={customViews.isCurrent}
             onSaved={(id) => {
+              setExplainView(undefined);
               setMessage(id ? "Shared view saved" : "Shared view removed");
               close(editor.group.kind === kind ? (id ?? null) : undefined);
             }}
@@ -277,6 +281,26 @@ export const ViewManager = ({
             </div>
           </div>
         ) : null}
+        {editor && editor.current.id === explainView && (
+          <Toaster>
+            <Toast
+              position="bottom"
+              duration={6500}
+              onStatusChange={({ status }) => {
+                if (status === "exit") {
+                  setExplainView(undefined);
+                }
+              }}
+            >
+              <Toast.Title title="Editing a shared entity view" />
+              <Toast.Body>
+                This view appears on individual {editor.group.type.schema.title}{" "}
+                entities. From the type page, you can preview and edit it for
+                everyone.
+              </Toast.Body>
+            </Toast>
+          </Toaster>
+        )}
       </DsComponentsScope>
     );
   }
