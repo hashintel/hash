@@ -1,6 +1,8 @@
 import { arrayMove } from "@dnd-kit/sortable";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
+
+import { expandUrl, shortenUrl } from "./list-query";
 
 import type { ColumnSort } from "../../components/grid/utils/sorting";
 import type { Sorter } from "@hashintel/ds-components";
@@ -18,31 +20,119 @@ const settingsSchema = z.object({
 type Settings = z.infer<typeof settingsSchema>;
 export type TableGroupBy = Settings["groupBy"];
 
+const readSettings = (
+  query: URLSearchParams,
+  defaultSort: Settings["sort"],
+): Settings => {
+  const sort = query.get("sort");
+  const group = settingsSchema.shape.groupBy.safeParse(query.get("group"));
+  const frozen = query.get("freeze");
+  const columns = (key: string) => [
+    ...new Set(query.getAll(key).filter(Boolean).map(expandUrl)),
+  ];
+  return {
+    sort:
+      sort && sort !== "-"
+        ? {
+            columnKey: sort.replace(/^-/u, ""),
+            direction: sort.startsWith("-") ? "desc" : "asc",
+          }
+        : defaultSort,
+    groupBy: group.success ? group.data : "none",
+    frozen: frozen && /^\d{1,6}$/u.test(frozen) ? Number(frozen) : 1,
+    hidden: columns("hide"),
+    order: columns("order"),
+  };
+};
+
+// The grid appends every unspecified column in its natural order. Only send
+// the prefix needed to reproduce the current order on the receiving table.
+export const columnOrderForLink = (
+  order: string[],
+  columns?: { id: string }[],
+) => {
+  if (!order.length || !columns?.length) {
+    return order;
+  }
+  const natural = columns.slice(1).map(({ id }) => id);
+  const positions = new Map(natural.map((id, index) => [id, index]));
+  const prefix = order.filter((id) => positions.has(id));
+  const placed = new Set(prefix);
+  const firstMissing = natural.findIndex((id) => !placed.has(id));
+  let boundary = firstMissing < 0 ? natural.length : firstMissing;
+  while (prefix.length) {
+    const last = prefix.at(-1);
+    const position = last === undefined ? undefined : positions.get(last);
+    if (position === undefined || position >= boundary) {
+      break;
+    }
+    boundary = position;
+    prefix.pop();
+  }
+  return prefix;
+};
+
+export const withTableView = (
+  filters: URLSearchParams,
+  {
+    settings,
+    defaultSort,
+  }: { settings: Settings; defaultSort: Settings["sort"] },
+  layout?: "table" | "graph" | "grid" | "flat",
+  columns?: { id: string }[],
+) => {
+  const query = new URLSearchParams(filters);
+  const { sort, groupBy, frozen, hidden, order } = settings;
+  if (layout) {
+    query.set("view", layout);
+  }
+  if (
+    sort.columnKey !== defaultSort.columnKey ||
+    sort.direction !== defaultSort.direction
+  ) {
+    query.set("sort", (sort.direction === "desc" ? "-" : "") + sort.columnKey);
+  }
+  if (groupBy !== "none") {
+    query.set("group", groupBy);
+  }
+  if (frozen !== 1) {
+    query.set("freeze", String(frozen));
+  }
+  for (const id of hidden) {
+    query.append("hide", shortenUrl(id));
+  }
+  for (const id of columnOrderForLink(order, columns)) {
+    query.append("order", shortenUrl(id));
+  }
+  return query;
+};
+
 export const useTableView = <Key extends string>({
   list,
+  initialQuery,
   singleTypeKind,
   sorters,
   defaultSort,
   onSortChange,
 }: {
   list?: "entities" | "types";
+  initialQuery?: URLSearchParams;
   singleTypeKind?: boolean;
   sorters: readonly Sorter<Key>[];
   defaultSort: ColumnSort<Key>;
   onSortChange?: () => void;
 }) => {
   const storageKey = list && `hash.table-view.${list}`;
-  const [settings, setSettings] = useState<Settings>({
-    groupBy: "none",
-    sort: defaultSort,
-    frozen: 1,
-    hidden: [],
-    order: [],
-  });
+  const initial = useRef(initialQuery);
+  const [settings, setSettings] = useState<Settings>(() =>
+    readSettings(initialQuery ?? new URLSearchParams(), defaultSort),
+  );
   const [freezeLimit, setFreezeLimit] = useState(0);
 
   useEffect(() => {
-    if (storageKey) {
+    // Even a filter-only link describes a complete view. Local preferences
+    // apply when entering the list directly, and only user edits save them.
+    if (storageKey && !initial.current?.size) {
       try {
         const stored = localStorage.getItem(storageKey);
         if (stored) {
@@ -103,6 +193,10 @@ export const useTableView = <Key extends string>({
   groupOptions.push({ value: "lastEditedBy", text: "Last edited by" });
 
   return {
+    settings,
+    defaultSort,
+    restore: (query: URLSearchParams) =>
+      setSettings(readSettings(query, defaultSort)),
     groupOptions,
     groupBy:
       groupOptions.find(({ value }) => value === settings.groupBy)?.value ??
