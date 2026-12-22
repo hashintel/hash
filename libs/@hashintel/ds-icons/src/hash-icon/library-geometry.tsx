@@ -289,6 +289,7 @@ import { rectangleGeometry } from "./library-geometry/rectangle";
 import { rectanglesMixedGeometry } from "./library-geometry/rectangles-mixed";
 import { redoGeometry } from "./library-geometry/redo";
 import { rocketGeometry } from "./library-geometry/rocket";
+import { rodOfAsclepiusGeometry } from "./library-geometry/rod-of-asclepius";
 import { roundedCornerGeometry } from "./library-geometry/rounded-corner";
 import { routeGeometry } from "./library-geometry/route";
 import { routerGeometry } from "./library-geometry/router";
@@ -426,6 +427,7 @@ export const libraryGeometry = {
   ghost: ghostGeometry,
   hardDrive: hardDriveGeometry,
   heartPulse: heartPulseGeometry,
+  rodOfAsclepius: rodOfAsclepiusGeometry,
   imagePlus: imagePlusGeometry,
   locationPlus: locationPlusGeometry,
   router: routerGeometry,

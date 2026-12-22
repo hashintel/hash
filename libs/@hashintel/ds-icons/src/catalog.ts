@@ -331,6 +331,7 @@ const categories = {
     "fluidFlow",
     "dewPoint",
     "heartPulse",
+    "rodOfAsclepius",
 
     "rocket",
     "telescope",
@@ -854,6 +855,7 @@ for (const group of [
 
 const labels: Partial<Record<HashIconName, string>> = {
   mcpServer: "MCP Server",
+  rodOfAsclepius: "Rod of Asclepius",
   particulateMatter1: "Particulate matter PM1",
   particulateMatter2Point5: "Particulate matter PM2.5",
   particulateMatter10: "Particulate matter PM10",
