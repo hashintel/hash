@@ -6,18 +6,21 @@ import type {
   SDCPN,
 } from "@hashintel/petrinaut-core";
 
+/** An edit to the code of a visualizer: a place's, or a net's own. */
 const isVisualizerEdit = ({ op, path, value }: PetrinautPatch) => {
-  const placePath =
+  const netPath =
     path[0] === "components" && typeof path[1] === "number"
       ? path.slice(2)
       : path;
+  if (op !== "replace" || typeof value !== "string") {
+    return false;
+  }
+  const [collection, index, field] = netPath;
   return (
-    op === "replace" &&
-    typeof value === "string" &&
-    placePath.length === 3 &&
-    placePath[0] === "places" &&
-    typeof placePath[1] === "number" &&
-    placePath[2] === "visualizerCode"
+    netPath.length === 3 &&
+    typeof index === "number" &&
+    ((collection === "visualizers" && field === "code") ||
+      (collection === "places" && field === "visualizerCode"))
   );
 };
 

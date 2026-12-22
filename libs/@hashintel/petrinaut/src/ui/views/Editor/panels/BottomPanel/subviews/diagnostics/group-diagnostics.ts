@@ -20,6 +20,14 @@ interface CodeOwners {
   constraints?: readonly NamedEntity[];
 }
 
+/** The document's root net, with the components, whose visualizers are checked too. */
+interface CheckedDocument extends CodeOwners {
+  components?: readonly {
+    id: string;
+    visualizers?: readonly NamedEntity[];
+  }[];
+}
+
 type CodeItemType = NonNullable<
   ReturnType<typeof parseDocumentUri>
 >["itemType"];
@@ -81,6 +89,8 @@ const ownerOf = {
 export interface EntityDiagnostics {
   entityType: SelectionItemType;
   entityId: string;
+  /** The component whose net holds the entity, null for the root net. */
+  componentId: string | null;
   /** The kind of the entity and its name, or its id when the net does not hold it. */
   label: string;
   /** How many diagnostics of each severity the entity's documents hold. */
@@ -100,7 +110,7 @@ export interface EntityDiagnostics {
  */
 export const groupDiagnosticsByEntity = (
   diagnosticsByUri: ReadonlyMap<string, Diagnostic[]>,
-  definition: CodeOwners,
+  definition: CheckedDocument,
 ): EntityDiagnostics[] => {
   const groups = new Map<string, EntityDiagnostics>();
 
@@ -114,12 +124,17 @@ export const groupDiagnosticsByEntity = (
 
     let group = groups.get(key);
     if (!group) {
-      const entity = definition[owner.collection]?.find(
-        (item) => item.id === parsed.itemId,
+      const isOwner = ({ id }: NamedEntity) => id === parsed.itemId;
+      const component = definition.components?.find(({ visualizers }) =>
+        visualizers?.some(isOwner),
       );
+      const entity = (
+        component?.visualizers ?? definition[owner.collection]
+      )?.find(isOwner);
       group = {
         entityType: owner.entityType,
         entityId: parsed.itemId,
+        componentId: component?.id ?? null,
         label: `${owner.entityLabel}: ${entity?.name ?? parsed.itemId}`,
         counts: { error: 0, warning: 0, info: 0 },
         documents: [],

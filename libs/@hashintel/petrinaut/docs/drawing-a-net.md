@@ -6,9 +6,9 @@ The editor is organized around a central canvas where you build your net:
 
 - **Top bar** -- net management menu, optional title field, **Edit / Simulate / Actual** mode switcher, active-experiments indicator, recent-changes history. See [Top bar](#top-bar).
 - **Canvas / Definitions** -- a compact selector floating over Canvas, or beside search in the Definitions toolbar.
-- **Canvas** (center) -- the main workspace where places and transitions are displayed and connected.
+- **Canvas** (center) -- the main workspace where places and transitions are displayed and connected. An open [visualizer of the net](net-visualizers.md) takes its place.
 - **Viewport controls** (bottom right of the canvas) -- zoom, fit and viewport settings buttons. Plugins may add buttons below them; see [Plugins](visual-settings.md#plugins).
-- **Left sidebar** -- the Entities tree: every node, token type, differential equation and parameter in the net, in one hierarchy. See [Left sidebar](#left-sidebar).
+- **Left sidebar** -- the Entities tree: every node, token type, differential equation, parameter and visualizer in the net, in one hierarchy. See [Left sidebar](#left-sidebar).
 - **Properties panel** (right) -- opens when you select an entity, showing its configurable properties.
 - **Bottom panel** -- tabs for Diagnostics (code errors), Simulation Settings, and Timeline (during simulation).
 - **Bottom toolbar** -- editing mode buttons, simulation controls, the AI assistant toggle, and a show/hide button for the bottom panel.
@@ -269,10 +269,11 @@ The left sidebar holds **Entities**, one tree of everything in the net, in these
 | **Parameters**             | Global parameters available in all user code. Click **+** to create. |
 | **Metrics**                | The model's metrics, saved with the net. Click **+** to create.      |
 | **Constraints**            | The conditions the model is meant to keep. Click **+** to create.    |
+| **Visualizers**            | Pictures of the whole net. Click **+** to create.                    |
 
 A token type's **⋯** menu offers **Duplicate**, which adds an editable copy of the type; see [token types](petri-net-extensions.md#typed-vs-untyped-places).
 
-A group appears only when the net's [extensions](petri-net-extensions.md) allow it: Token Types needs colours, Differential Equations needs colours and dynamics, Parameters needs parameters. Metrics and constraints are always listed for the root net; they belong to the whole model, so the two groups are not shown while you edit a component. A metric or a constraint that is selected stays selected when you open a component or go back to the root net, and its panel stays open. A net with components gets a **Components** panel below the tree, once **Net Components** is switched on in [visual settings](visual-settings.md); that setting is off by default.
+A group appears only when the net's [extensions](petri-net-extensions.md) allow it: Token Types needs colours, Differential Equations needs colours and dynamics, Parameters needs parameters, Visualizers needs colours. Metrics and constraints are always listed for the root net; they belong to the whole model, so the two groups are not shown while you edit a component. A metric or a constraint that is selected stays selected when you open a component or go back to the root net, and its panel stays open. [Visualizers](net-visualizers.md) belong to the net that is open: the root net and each component have their own. A net with components gets a **Components** panel below the tree, once **Net Components** is switched on in [visual settings](visual-settings.md); that setting is off by default.
 
 A row shows the object's name. An object with a [title](#names-and-titles) shows the title, with its name below it.
 

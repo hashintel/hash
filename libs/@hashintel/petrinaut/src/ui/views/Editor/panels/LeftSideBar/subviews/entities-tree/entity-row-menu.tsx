@@ -32,6 +32,7 @@ export const EntityRowMenu: React.FC<Pick<EntityItem, "id" | "type">> = ({
     removeParameter,
     removeMetric,
     removeConstraint,
+    removeNetVisualizer,
   } = usePetrinautMutations();
   const { selectItem } = useEditorActions();
   const globalMode = useEditorState((editor) => editor.globalMode);
@@ -58,6 +59,7 @@ export const EntityRowMenu: React.FC<Pick<EntityItem, "id" | "type">> = ({
     parameter: () => removeParameter({ parameterId: id }),
     metric: () => removeMetric({ metricId: id }),
     constraint: () => removeConstraint({ constraintId: id }),
+    visualizer: () => removeNetVisualizer({ visualizerId: id }),
   };
   const deleteAction = deleteActions[type];
 

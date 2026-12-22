@@ -19,9 +19,11 @@ const definition = {
   fusions: [{ id: "fusion" }],
   metrics: [{ id: "metric" }],
   constraints: [{ id: "constraint" }],
+  visualizers: [{ id: "visualizer" }],
   components: [
     {
       places: [{ id: "component-place" }],
+      visualizers: [{ id: "component-visualizer" }],
       transitions: [],
       types: [{ id: "shared" }],
       parameters: [],
@@ -47,7 +49,9 @@ describe("createItemTypeLookup", () => {
         "fusion",
         "metric",
         "constraint",
+        "visualizer",
         "component-place",
+        "component-visualizer",
         `${ARC_ID_PREFIX}anything`,
         "missing",
       ].map(getItemType),
@@ -61,7 +65,9 @@ describe("createItemTypeLookup", () => {
       "fusion",
       "metric",
       "constraint",
+      "visualizer",
       "place",
+      "visualizer",
       "arc",
       null,
     ]);
@@ -82,9 +88,15 @@ describe("createItemTypeLookup", () => {
       components: false,
     });
     expect(
-      ["type", "parameter", "equation", "fusion", "instance", "shared"].map(
-        getItemType,
-      ),
-    ).toEqual([null, null, null, null, "componentInstance", "place"]);
+      [
+        "type",
+        "parameter",
+        "equation",
+        "fusion",
+        "visualizer",
+        "instance",
+        "shared",
+      ].map(getItemType),
+    ).toEqual([null, null, null, null, null, "componentInstance", "place"]);
   });
 });

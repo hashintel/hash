@@ -61,6 +61,7 @@ Kernel, firing rate/predicate, differential equation, visualizer and scenario co
 | [Firing rate / predicate](#firing-rate--predicate)        | `input`, `parameters`                     | `true`/`false` (predicate) or a rate (stochastic)       |
 | [Differential equation](#differential-equations-dynamics) | `token` or `tokens`, `parameters`         | one derivative object per coupled token                 |
 | [Visualizer](#visualizer)                                 | `tokens`, `parameters`, `width`, `height` | one `<Visualizer.Svg>` element                          |
+| [Net visualizer](net-visualizers.md)                      | `places`, `parameters`, `width`, `height` | one `<Visualizer.Svg>` element                          |
 | Metric written in TypeScript                              | `state`, `parameters`                     | a finite number                                         |
 | Scenario initial state (see [Scenarios](scenarios.md))    | `parameters`, `scenario`, `range`         | tokens or counts, keyed by place name                   |
 
@@ -210,7 +211,13 @@ Attribute and style values support CSS colors, gradients, shapes, math, transfor
 
 Older `Visualization(...)` wrappers and native `<svg>` remain supported with deprecation hints. See [Migrating older code](#migrating-older-code).
 
+A picture takes a limited number of steps to draw. Code whose loops multiply, such as one `map` inside another over thousands of tokens, shows **This code takes too many steps.** in place of the picture.
+
 See [Satellites](examples.md#probabilistic-satellite-launcher) for a centered scene and [Supply Chain](examples.md#supply-chain-with-disruption) for responsive charts.
+
+### Net visualizers
+
+A net can also have visualizers of its own, each a picture of every place at once. See [Net Visualizers](net-visualizers.md).
 
 ## Transition kernel
 

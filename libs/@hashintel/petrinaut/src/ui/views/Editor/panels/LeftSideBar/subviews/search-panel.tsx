@@ -156,6 +156,7 @@ const categories: Record<EntityItem["type"], string> = {
   parameter: "Parameter",
   metric: "Metric",
   constraint: "Constraint",
+  visualizer: "Visualizer",
 };
 
 interface SearchResult {
@@ -340,6 +341,7 @@ export const SearchContent: React.FC = () => {
     extensions,
     petriNetDefinition.metrics ?? [],
     petriNetDefinition.constraints ?? [],
+    petriNetDefinition.visualizers ?? [],
   ).flatMap((group) => group.children);
 
   const trimmed = query.trim();

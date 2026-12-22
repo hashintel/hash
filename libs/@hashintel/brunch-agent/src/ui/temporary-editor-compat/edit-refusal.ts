@@ -16,6 +16,9 @@ const editsAllowedOutsideEditMode: ReadonlySet<keyof PluginEdits> = new Set([
   "addMetric",
   "updateMetric",
   "removeMetric",
+  "addNetVisualizer",
+  "updateNetVisualizer",
+  "removeNetVisualizer",
 ]);
 
 /**
