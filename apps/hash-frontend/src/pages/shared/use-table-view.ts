@@ -105,9 +105,8 @@ export const withTableView = (
 ) => {
   const query = new URLSearchParams(filters);
   const { sort, groupBy, frozen, hidden, order } = settings;
-  if (layout) {
-    query.set("view", layout);
-  }
+  // Even the default view needs a marker to override the recipient's preferences.
+  query.set("view", layout ?? "table");
   if (
     sort.columnKey !== defaultSort.columnKey ||
     sort.direction !== defaultSort.direction
