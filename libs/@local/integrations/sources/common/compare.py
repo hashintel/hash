@@ -216,6 +216,9 @@ class Subject:
             f'count(*) filter (where part."{name}" is distinct from whole."{name}")'
             for name in in_both
         )
+        # The statement is built from the table and column names of our own source files, and
+        # it queries the local DuckDB file of the comparison.
+        # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query, python.lang.security.audit.formatted-sql-query.formatted-sql-query
         found = self.execute(
             f"select {counts} from {dataset}.{table} part join {WHOLE}.{table} whole on {same_key}"
         )[0]
@@ -227,6 +230,9 @@ class Subject:
             return 0
         if without is not None:
             rows = f"({rows}) except ({without})"
+        # The statement is built from the table and column names of our own source files, and
+        # it queries the local DuckDB file of the comparison.
+        # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query, python.lang.security.audit.formatted-sql-query.formatted-sql-query
         return self.execute(f"select count(*) from ({rows})")[0][0]
 
     def execute(self, statement: str) -> list[Any]:
