@@ -273,7 +273,6 @@ export const TypesTable: FunctionComponent<
   const [dataTypeLayout, setDataTypeLayout] = useState<"Nested" | "Flat">(
     "Nested",
   );
-  const hierarchical = kind === "data-type" && dataTypeLayout === "Nested";
   const [searchValue, setSearchValue] = useState("");
   const [expandedRows, setExpandedRows] = useState<Set<string>>(
     () => new Set(),
@@ -434,10 +433,38 @@ export const TypesTable: FunctionComponent<
 
   const tableView = useTableView({
     list: fullWidth ? "types" : undefined,
+    singleTypeKind: kind !== "all",
     defaultSort: defaultTypesTableSort,
     sorters,
   });
   const { sort: activeSort, setSort } = tableView;
+  const hierarchical =
+    kind === "data-type" &&
+    dataTypeLayout === "Nested" &&
+    tableView.groupBy === "none";
+  const getRowGroup = useMemo(() => {
+    switch (tableView.groupBy) {
+      case "type":
+        return (row: TypesTableRow) => ({
+          key: row.kind,
+          label: typeKindLabels[row.kind],
+        });
+      case "web":
+        return (row: TypesTableRow) => {
+          const label = row.webShortname
+            ? `@${row.webShortname}`
+            : typeNamespaceFromTypeId(row.typeId);
+          return { key: label, label };
+        };
+      case "lastEditedBy":
+        return (row: TypesTableRow) => ({
+          key: row.lastEditedBy?.accountId ?? "unknown",
+          label: row.lastEditedBy?.displayName ?? "Unknown user",
+        });
+      default:
+        return undefined;
+    }
+  }, [tableView.groupBy]);
   const tableColumns = useTableColumns(availableColumns, tableView);
   const typesTableColumns = tableColumns.visible;
 
@@ -1005,12 +1032,9 @@ export const TypesTable: FunctionComponent<
   );
 
   const generateCsvFile = useCallback<GenerateCsvFileFunction>(() => {
-    const rowsToExport =
-      kind === "data-type"
-        ? sortedRows?.filter(
-            (row) => !matchingIds || matchingIds.has(row.typeId),
-          )
-        : currentlyDisplayedRowsRef.current;
+    const rowsToExport = hierarchical
+      ? sortedRows?.filter((row) => !matchingIds || matchingIds.has(row.typeId))
+      : currentlyDisplayedRowsRef.current;
     const currentlyDisplayedColumns = currentlyDisplayedColumnsRef.current;
     if (!rowsToExport || !currentlyDisplayedColumns) {
       return null;
@@ -1022,7 +1046,7 @@ export const TypesTable: FunctionComponent<
       resolveCell: (key, row) =>
         key === "kind" ? typeKindLabels[row.kind] : undefined,
     });
-  }, [sortedRows, matchingIds, kind]);
+  }, [sortedRows, matchingIds, kind, hierarchical]);
 
   const selectedTypes = types?.filter((type) =>
     selectedRows.some(({ typeId }) => type.schema.$id === typeId),
@@ -1128,11 +1152,16 @@ export const TypesTable: FunctionComponent<
             ) : null}
             {kind === "data-type" ? (
               <TableHeaderToggle
-                value={view === "Graph" ? "Graph" : dataTypeLayout}
+                value={
+                  view === "Graph" ? "Graph" : hierarchical ? "Nested" : "Flat"
+                }
                 setValue={(mode: "Nested" | "Flat" | "Graph") => {
                   if (mode === "Graph") {
                     setView("Graph");
                   } else {
+                    if (mode === "Nested" && getRowGroup) {
+                      tableView.update({ groupBy: "none" });
+                    }
                     setDataTypeLayout(mode);
                     if (view !== "Table") {
                       setView("Table");
@@ -1275,6 +1304,7 @@ export const TypesTable: FunctionComponent<
           <Grid
             flat={fullWidth}
             drawCell={drawCell}
+            getRowGroup={getRowGroup}
             gridRef={gridRef}
             columns={typesTableColumns}
             createGetCellContent={createGetCellContent}
@@ -1293,14 +1323,18 @@ export const TypesTable: FunctionComponent<
             freezeColumns={tableView.freezeColumns}
             onFreezeLimitChange={tableView.onFreezeLimitChange}
             noResultsContent={emptyStateContent}
-            height={`min(
+            height={
+              getRowGroup
+                ? maxTableHeight
+                : `min(
                 ${maxTableHeight},
                 calc(
                   ${gridHeaderHeightWithBorder}px +
                   (${displayedRowCount} * ${gridRowHeight}px) +
                   ${gridHorizontalScrollbarHeight}px
                 )
-              )`}
+              )`
+            }
             onSearchClose={() => setShowSearch(false)}
             onSelectedRowsChange={onSelectedRowsChange}
             rows={visibleRows}

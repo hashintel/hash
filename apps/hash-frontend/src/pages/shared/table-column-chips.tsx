@@ -149,7 +149,7 @@ export const TableColumnChips = (props: Props) => {
         aria-label="Visible columns"
         sx={{
           flexWrap: "wrap",
-          maxHeight: "clamp(108px, calc(75vh - 284px), 300px)",
+          maxHeight: "clamp(108px, calc(75vh - 320px), 260px)",
           overflowY: "auto",
           m: "-3px",
         }}

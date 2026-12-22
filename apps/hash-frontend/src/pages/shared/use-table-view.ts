@@ -6,6 +6,9 @@ import type { ColumnSort } from "../../components/grid/utils/sorting";
 import type { Sorter } from "@hashintel/ds-components";
 
 const settingsSchema = z.object({
+  groupBy: z
+    .enum(["none", "type", "web", "createdBy", "lastEditedBy"])
+    .default("none"),
   hidden: z.array(z.string()),
   order: z.array(z.string()).default([]),
   frozen: z.number().int().nonnegative(),
@@ -13,20 +16,24 @@ const settingsSchema = z.object({
 });
 
 type Settings = z.infer<typeof settingsSchema>;
+export type TableGroupBy = Settings["groupBy"];
 
 export const useTableView = <Key extends string>({
   list,
+  singleTypeKind,
   sorters,
   defaultSort,
   onSortChange,
 }: {
   list?: "entities" | "types";
+  singleTypeKind?: boolean;
   sorters: readonly Sorter<Key>[];
   defaultSort: ColumnSort<Key>;
   onSortChange?: () => void;
 }) => {
   const storageKey = list && `hash.table-view.${list}`;
   const [settings, setSettings] = useState<Settings>({
+    groupBy: "none",
     sort: defaultSort,
     frozen: 1,
     hidden: [],
@@ -80,7 +87,26 @@ export const useTableView = <Key extends string>({
     [update],
   );
 
+  const groupOptions: { value: TableGroupBy; text: string }[] = [
+    { value: "none", text: "None" },
+  ];
+  if (!singleTypeKind) {
+    groupOptions.push({
+      value: "type",
+      text: list === "entities" ? "Entity type" : "Type kind",
+    });
+  }
+  groupOptions.push({ value: "web", text: "Web" });
+  if (list === "entities") {
+    groupOptions.push({ value: "createdBy", text: "Created by" });
+  }
+  groupOptions.push({ value: "lastEditedBy", text: "Last edited by" });
+
   return {
+    groupOptions,
+    groupBy:
+      groupOptions.find(({ value }) => value === settings.groupBy)?.value ??
+      "none",
     sort,
     setSort,
     sorters,
@@ -91,7 +117,13 @@ export const useTableView = <Key extends string>({
     onFreezeLimitChange: list ? setFreezeLimit : undefined,
     update,
     reset: () =>
-      update({ sort: defaultSort, frozen: 1, hidden: [], order: [] }),
+      update({
+        sort: defaultSort,
+        groupBy: "none",
+        frozen: 1,
+        hidden: [],
+        order: [],
+      }),
   };
 };
 
