@@ -23,10 +23,10 @@ import {
   pauseFlowScheduleMutation,
   resumeFlowScheduleMutation,
 } from "../../graphql/queries/knowledge/flow.queries";
-import { getLayoutWithSidebar } from "../../shared/layout";
 import { FlowsEmptyState } from "../flows.page/flows-empty-state";
 import { useAuthenticatedUser } from "../shared/auth-info-context";
 import { DsComponentsScope } from "../shared/ds-components-scope";
+import { getProcessesLayout } from "../shared/processes-layout";
 import { useFlowSchedules } from "../shared/use-flow-schedules";
 import { DeleteTriggerDialog } from "./triggers.page/delete-trigger-dialog";
 import {
@@ -571,9 +571,6 @@ const TriggersPage: NextPageWithLayout = () => {
   );
 };
 
-TriggersPage.getLayout = (page) =>
-  getLayoutWithSidebar(page, {
-    fullWidth: true,
-  });
+TriggersPage.getLayout = (page) => getProcessesLayout(page, "Triggers");
 
 export default TriggersPage;
