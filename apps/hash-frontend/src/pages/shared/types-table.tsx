@@ -698,18 +698,13 @@ export const TypesTable: FunctionComponent<
                 },
               };
             }
-            const isClickable =
-              row.kind === "entity-type" ||
-              row.kind === "link-type" ||
-              row.kind === "data-type";
-
             return {
               kind: GridCellKind.Custom,
               themeOverride,
               readonly: true,
               allowOverlay: false,
               copyData,
-              cursor: isClickable ? "pointer" : "default",
+              cursor: "pointer",
               data: {
                 kind: "chip-cell",
                 chips: [
@@ -721,17 +716,16 @@ export const TypesTable: FunctionComponent<
                             row.kind === "link-type" ? "bpLink" : "bpAsterisk",
                         },
                     text: row.title,
-                    onClick: isClickable
-                      ? () => {
-                          pushToSlideStack({
-                            kind:
-                              row.kind === "data-type"
-                                ? "dataType"
-                                : "entityType",
-                            itemId: row.typeId,
-                          });
-                        }
-                      : undefined,
+                    onClick: () =>
+                      pushToSlideStack({
+                        kind:
+                          row.kind === "property-type"
+                            ? "propertyType"
+                            : row.kind === "data-type"
+                              ? "dataType"
+                              : "entityType",
+                        itemId: row.typeId,
+                      }),
                     iconFill: theme.palette.blue[70],
                   },
                 ],

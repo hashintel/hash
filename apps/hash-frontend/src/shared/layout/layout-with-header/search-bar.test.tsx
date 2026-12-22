@@ -9,7 +9,11 @@ import { SlideStackProvider } from "../../../pages/shared/slide-stack";
 import { SearchBar } from "./search-bar";
 
 vi.mock("next/router", () => ({ useRouter: () => ({}) }));
-vi.mock("../../ui", () => ({ Button: "button" }));
+vi.mock("../../../pages/shared/slide-stack/property-type-slide", () => ({
+  PropertyTypeSlide: ({ propertyTypeId }: { propertyTypeId: string }) => (
+    <div>Property definition for {propertyTypeId}</div>
+  ),
+}));
 vi.mock("../../../pages/shared/slide-stack/entity-slide", () => ({
   EntitySlide: ({ entityId }: { entityId: string }) => (
     <div>Showing {entityId}</div>
@@ -36,11 +40,14 @@ vi.mock("./search-bar/use-search-results", () => ({
   useSearchResults: (term: string) => ({
     results:
       term === "air"
-        ? ["Airport A", "Airport B"].map((title) => ({
+        ? ["Airport A", "Airport B", "Airport Code"].map((title) => ({
             title,
             kind: "Entity",
             detail: "Airport",
-            target: { kind: "entity", itemId: title },
+            target: {
+              kind: title === "Airport Code" ? "propertyType" : "entity",
+              itemId: title,
+            },
           }))
         : [],
     loading: false,
@@ -76,8 +83,17 @@ test("Escape returns to the selected search result so the next one can be opened
   expect(screen.getByRole("option", { selected: true }).textContent).toContain(
     "Airport B",
   );
-  fireEvent.keyDown(restored, { key: "Tab", shiftKey: true });
+  fireEvent.keyDown(restored, { key: "Tab" });
   fireEvent.keyDown(restored, { key: "Enter" });
+  expect(screen.getByText("Property definition for Airport Code")).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  const again = await screen.findByRole("combobox");
+  expect(screen.getByRole("option", { selected: true }).textContent).toContain(
+    "Airport Code",
+  );
+  fireEvent.keyDown(again, { key: "Home" });
+  fireEvent.keyDown(again, { key: "Enter" });
   expect(screen.getByText("Showing Airport A")).toBeTruthy();
   fireEvent.click(screen.getByText("Close slide"));
   expect(

@@ -14,6 +14,7 @@ import { SlideStackContext } from "./context";
 import { DataTypeSlide } from "./data-type-slide";
 import { EntitySlide } from "./entity-slide";
 import { EntityTypeSlide } from "./entity-type-slide";
+import { PropertyTypeSlide } from "./property-type-slide";
 import { SlideBackForwardCloseBar } from "./slide-back-forward-close-bar";
 
 import type { SlideItem } from "./types";
@@ -85,6 +86,9 @@ const StackSlide = ({
         />
 
         <Box sx={{ pt: 1, background: ({ palette }) => palette.common.white }}>
+          {item.kind === "propertyType" && (
+            <PropertyTypeSlide propertyTypeId={item.itemId} />
+          )}
           {item.kind === "dataType" && (
             <DataTypeSlide dataTypeId={item.itemId} replaceItem={replaceItem} />
           )}
