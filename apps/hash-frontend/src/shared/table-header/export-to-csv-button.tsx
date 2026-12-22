@@ -2,8 +2,9 @@ import { Tooltip } from "@mui/material";
 import { unparse } from "papaparse";
 import { useCallback } from "react";
 
+import { FileExportIcon } from "@hashintel/ds-icons";
+
 import { CreateButton as ListActionButton } from "../../pages/shared/create-button";
-import { FileExportRegularIcon } from "../icons/file-export-regular-icon";
 import { TableHeaderButton } from "./table-header-button";
 
 import type { CsvFile } from "./generate-csv-file";
@@ -52,7 +53,7 @@ export const ExportToCsvButton: FunctionComponent<{
         <ListActionButton
           variant="tertiary_quiet"
           sx={{ minWidth: "unset" }}
-          endIcon={<FileExportRegularIcon />}
+          endIcon={<FileExportIcon size={18} />}
           onClick={handleExportToCsv}
         >
           Export
