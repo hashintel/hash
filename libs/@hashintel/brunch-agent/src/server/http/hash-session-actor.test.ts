@@ -30,14 +30,14 @@ const account = (webId: string, accountSignupComplete = true) =>
     data: { sessionAccount: { webId, accountSignupComplete } },
   });
 
-/** Whether the request's query selects both account fields the resolver reads, however it is laid out. */
+/** The resolver sends a flat selection; GraphQL ignores comments and commas. */
 const selectsAccount = (body: string): boolean => {
   const { query } = JSON.parse(body) as { query?: unknown };
-  const fields =
-    typeof query === "string"
-      ? (/\bsessionAccount\s*\{([^}]*)\}/u.exec(query)?.[1]?.split(/[\s,]+/u) ??
-        [])
-      : [];
+  if (typeof query !== "string") return false;
+  const selection = /\bsessionAccount\s*\{([\w\s]*)\}/u.exec(
+    query.replace(/#[^\r\n]*|,/gu, " "),
+  );
+  const fields = selection?.[1]?.trim().split(/\s+/u) ?? [];
   return fields.includes("webId") && fields.includes("accountSignupComplete");
 };
 
