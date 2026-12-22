@@ -1,7 +1,13 @@
 import { useMutation } from "@apollo/client";
 import { useState } from "react";
 
-import { Banner, Button, Icon, TextInput } from "@hashintel/ds-components";
+import {
+  Banner,
+  Button,
+  Checkbox,
+  Icon,
+  TextInput,
+} from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import {
   blockProtocolDataTypes,
@@ -42,6 +48,7 @@ export const EditToolbar = ({
   const { group: target, current, existing, change, undo, redo } = editor;
   const [removing, setRemoving] = useState(false);
   const [failure, setFailure] = useState<string>();
+  const [publish, setPublish] = useState(false);
   const [saving, setSaving] = useState(false);
   const duplicate = target.views.some(
     (view) =>
@@ -127,7 +134,7 @@ export const EditToolbar = ({
         await create({
           variables: {
             webId: target.webId,
-            makePublic: true,
+            makePublic: publish,
             entityTypeIds: [systemEntityTypes.customView.entityTypeId],
             properties: {
               value: { [title]: nameProperty, [config]: configProperty },
@@ -299,6 +306,25 @@ export const EditToolbar = ({
               </span>
             )}
           </div>
+          {target.entityId ? (
+            <span className={hint}>
+              Anyone with access to these views can read the saved filters.
+            </span>
+          ) : (
+            <div className={row}>
+              <Checkbox
+                value={publish}
+                label={`Make all views for ${scope} public`}
+                onChange={setPublish}
+                disabled={saving}
+              />
+              <span className={hint}>
+                {publish
+                  ? "Anyone can read current and future layouts and filter values. Entity permissions stay the same."
+                  : "Views and filters use this web’s sharing permissions."}
+              </span>
+            </div>
+          )}
         </>
       )}
     </div>
