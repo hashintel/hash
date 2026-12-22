@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import {
   Banner,
   Button,
+  Chip,
   Icon,
   Menu,
   PortalContainerContext,
@@ -30,11 +31,12 @@ import type { ReactNode } from "react";
 const ViewTab = ({
   items,
   name,
-
+  count,
   ...props
 }: TabProps & {
   items: ItemOrGroup<MenuItem>[];
   name?: string;
+  count: number;
 }) => (
   <Menu
     items={items}
@@ -63,6 +65,19 @@ const ViewTab = ({
               gap: 6,
             }}
           >
+            <Chip
+              size="xs"
+              variant="soft"
+              shape="round"
+              color={name ? "blue" : "grey"}
+              aria-label={
+                name
+                  ? `${count - 1} other ${count === 2 ? "view" : "views"}`
+                  : `${count} ${count === 1 ? "view" : "views"}`
+              }
+            >
+              {name ? `+${count - 1}` : count}
+            </Chip>
             <Icon name="chevronDown" size="xs" />
           </span>
         }
@@ -273,7 +288,7 @@ export const ViewManager = ({
             <ViewTab
               value="custom"
               name={active?.name}
-
+              count={customViews.views.length}
               items={menuItems}
             />
           ) : null,
