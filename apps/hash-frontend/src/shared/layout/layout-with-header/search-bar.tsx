@@ -1,4 +1,4 @@
-import { useHotkeys, useOs } from "@mantine/hooks";
+import { useHotkeys } from "@mantine/hooks";
 import {
   Box,
   ButtonBase,
@@ -17,7 +17,11 @@ import { useRef, useState } from "react";
 import { useSlideStack } from "../../../pages/shared/slide-stack";
 import { SearchIcon } from "../../icons/search-icon";
 import { Button } from "../../ui";
-import { placeholder, SearchInput } from "./search-bar/search-input";
+import {
+  placeholder,
+  SearchField,
+  SearchInput,
+} from "./search-bar/search-input";
 
 import type { Result } from "./search-bar/results";
 
@@ -25,7 +29,6 @@ export const SearchBar = () => {
   const { pushToSlideStack } = useSlideStack();
   const router = useRouter();
   const theme = useTheme();
-  const os = useOs();
   const mobile = useMediaQuery(theme.breakpoints.down("md"));
   const [active, setActive] = useState(false);
   const [property, setProperty] = useState<Result>();
@@ -63,18 +66,22 @@ export const SearchBar = () => {
         sx={{
           display: "flex",
           alignItems: "center",
-          ...(mobile && !active
-            ? { ml: "auto", mr: 1 }
-            : {
-                position: "absolute",
-                top: "50%",
-                transform: "translate(-50%, -50%)",
-                left: "50%",
-                width: mobile ? "100%" : "min(46%, 500px)",
-                zIndex: 1,
-                bgcolor: "white",
-                ...(mobile && { px: 1.5, py: 1 }),
-              }),
+          ml: { xs: 1.5, md: 2.5 },
+          mr: "auto",
+          width: { xs: 32, md: "min(46vw, 500px)" },
+          ...(mobile &&
+            active && {
+              position: "absolute",
+              insetInline: 0,
+              top: "50%",
+              transform: "translateY(-50%)",
+              ml: 0,
+              width: "100%",
+              zIndex: 1,
+              bgcolor: "white",
+              px: 1.5,
+              py: 1,
+            }),
         }}
       >
         {active ? (
@@ -97,43 +104,18 @@ export const SearchBar = () => {
             aria-label={placeholder}
             aria-keyshortcuts="Meta+/ Control+/"
             sx={({ palette }) => ({
-              width: mobile ? 32 : "100%",
-              height: mobile ? 32 : 34,
+              width: "100%",
               borderRadius: mobile ? "50%" : 2,
-              border: "1px solid",
-              borderColor: palette.gray[20],
-              backgroundColor: palette.gray[10],
-              color: palette.gray[60],
-              px: mobile ? 0 : 1.5,
-              gap: 1,
-              justifyContent: mobile ? "center" : "flex-start",
-              fontSize: 14,
-              "&:hover": { borderColor: palette.gray[30] },
               "&:focus-visible": { outline: `2px solid ${palette.blue[50]}` },
+              ...(mobile && {
+                height: 32,
+                border: "1px solid",
+                borderColor: palette.gray[20],
+                backgroundColor: palette.gray[10],
+              }),
             })}
           >
-            <SearchIcon sx={{ fontSize: 16 }} />
-            {!mobile && (
-              <>
-                {placeholder}
-                <Box
-                  component="kbd"
-                  sx={({ palette }) => ({
-                    ml: "auto",
-                    px: 0.75,
-                    borderRadius: 1,
-                    border: "1px solid",
-                    borderColor: palette.gray[30],
-                    backgroundColor: palette.white,
-                    fontFamily: "inherit",
-                    fontSize: 12,
-                    color: palette.gray[60],
-                  })}
-                >
-                  {os === "macos" || os === "ios" ? "⌘" : "Ctrl"} /
-                </Box>
-              </>
-            )}
+            {mobile ? <SearchIcon sx={{ fontSize: 16 }} /> : <SearchField />}
           </ButtonBase>
         )}
       </Box>

@@ -1,14 +1,12 @@
+import { useOs } from "@mantine/hooks";
 import {
   Autocomplete,
   Box,
   CircularProgress,
-  InputAdornment,
   Stack,
   Typography,
 } from "@mui/material";
 import { useState } from "react";
-
-import { TextField } from "@hashintel/design-system";
 
 import { AsteriskLightIcon } from "../../../icons/asterisk-light-icon";
 import { FileRegularIcon } from "../../../icons/file-regular-icon";
@@ -17,8 +15,103 @@ import { SearchIcon } from "../../../icons/search-icon";
 import { useSearchResults } from "./use-search-results";
 
 import type { Result } from "./results";
+import type { AutocompleteRenderInputParams } from "@mui/material";
 
 export const placeholder = "Search entities and types";
+
+// Keep the same geometry while mounting the search queries only on demand.
+export const SearchField = ({
+  params,
+  loading,
+  error,
+}: {
+  params?: AutocompleteRenderInputParams;
+  loading?: boolean;
+  error?: string;
+}) => {
+  const os = useOs();
+  return (
+    <Box
+      component="span"
+      ref={params?.InputProps.ref}
+      sx={({ palette, typography }) => ({
+        display: "flex",
+        alignItems: "center",
+        width: "100%",
+        height: 34,
+        gap: 1,
+        px: 1.5,
+        borderRadius: 2,
+        border: "1px solid",
+        borderColor: palette.gray[20],
+        backgroundColor: palette.gray[10],
+        color: palette.gray[60],
+        fontFamily: typography.fontFamily,
+        fontSize: 14,
+        fontWeight: 400,
+        lineHeight: "20px",
+        cursor: "text",
+        "&:hover": { borderColor: palette.gray[30] },
+        "&:focus-within": {
+          borderColor: palette.blue[50],
+          boxShadow: `0 0 0 3px ${palette.blue[10]}`,
+        },
+      })}
+    >
+      <SearchIcon sx={{ fontSize: 16 }} />
+      {params ? (
+        <Box
+          component="input"
+          {...params.inputProps}
+          autoFocus
+          placeholder={placeholder}
+          aria-label={placeholder}
+          aria-keyshortcuts="Meta+/ Control+/"
+          maxLength={128}
+          sx={({ palette }) => ({
+            flex: 1,
+            minWidth: 0,
+            border: 0,
+            padding: 0,
+            outline: "none",
+            background: "transparent",
+            color: palette.gray[90],
+            font: "inherit",
+            "&::placeholder": { color: palette.gray[60], opacity: 1 },
+          })}
+        />
+      ) : (
+        placeholder
+      )}
+      {loading && <CircularProgress size={14} aria-label="Searching" />}
+      {error && (
+        <Typography role="status" sx={{ fontSize: 11 }}>
+          {error}
+        </Typography>
+      )}
+      {!params?.inputProps.value && (
+        <Box
+          component="kbd"
+          sx={({ palette }) => ({
+            display: { xs: "none", md: "block" },
+            ml: "auto",
+            px: 0.75,
+            borderRadius: 1,
+            border: "1px solid",
+            borderColor: palette.gray[30],
+            backgroundColor: palette.white,
+            fontFamily: "inherit",
+            fontSize: 12,
+            lineHeight: "16px",
+          })}
+        >
+          {os === "macos" || os === "ios" ? "⌘" : "Ctrl"} /
+        </Box>
+      )}
+      {params?.InputProps.endAdornment}
+    </Box>
+  );
+};
 
 export const SearchInput = ({
   select,
@@ -131,56 +224,11 @@ export const SearchInput = ({
           </Box>
         );
       }}
-      renderInput={({ inputProps, InputProps, ...params }) => (
-        <TextField
-          {...params}
-          autoFocus
-          placeholder={placeholder}
-          InputProps={{
-            ...InputProps,
-            inputProps: {
-              ...inputProps,
-              "aria-label": placeholder,
-              maxLength: 128,
-            },
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchIcon sx={{ fontSize: 16 }} />
-              </InputAdornment>
-            ),
-            endAdornment: (
-              <>
-                {!!term && loading && (
-                  <CircularProgress size={14} aria-label="Searching" />
-                )}
-                {error && !!results.length && (
-                  <Typography role="status" sx={{ fontSize: 11 }}>
-                    {error}
-                  </Typography>
-                )}
-                {InputProps.endAdornment}
-              </>
-            ),
-          }}
-          sx={({ palette }) => ({
-            "& .MuiOutlinedInput-root.MuiInputBase-sizeSmall": {
-              height: 34,
-              pl: 1.5,
-              borderRadius: 2,
-              backgroundColor: palette.common.white,
-              fontSize: 14,
-            },
-            "& .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline":
-              {
-                borderWidth: 1,
-                borderColor: palette.blue[50],
-                boxShadow: `0 0 0 3px ${palette.blue[10]}`,
-              },
-            "& .MuiInputBase-input.MuiAutocomplete-input": {
-              padding: "0 !important",
-              minWidth: 0,
-            },
-          })}
+      renderInput={(params) => (
+        <SearchField
+          params={params}
+          loading={!!term && loading}
+          error={results.length ? error : undefined}
         />
       )}
     />
