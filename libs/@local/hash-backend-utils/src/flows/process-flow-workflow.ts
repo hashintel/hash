@@ -12,6 +12,7 @@ import {
 
 import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { isBuiltSource } from "@local/hash-isomorphic-utils/flows/built-sources";
+import { getDecisionExpiredMessage } from "@local/hash-isomorphic-utils/flows/decision-request";
 import { getFlowType } from "@local/hash-isomorphic-utils/flows/get-flow-type";
 import { toStepErrors } from "@local/hash-isomorphic-utils/flows/run-events";
 import {
@@ -53,8 +54,8 @@ import { toRunFailure } from "./process-flow-workflow/to-run-failure.js";
 
 import type { ActionName, FlowActionActivity } from "./action-types.js";
 import type { createCommonFlowActivities } from "./process-flow-workflow/common-activities.js";
+import type { InputRequests } from "./process-flow-workflow/input-requests.js";
 import type { EntityId, Timestamp } from "@blockprotocol/type-system";
-import type { FlowActionStepOutput } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import type {
   BaseRunFlowWorkflowParams,
   FlowRunEnding,
@@ -551,6 +552,7 @@ const processFlow = async (
       flowInputs: FlowInputValues;
     }) => Promise<string>;
   },
+  inputRequests: InputRequests,
 ): Promise<RunFlowWorkflowResponse> => {
   const {
     flowDefinitionEntityId,
@@ -738,15 +740,28 @@ const processFlow = async (
         }" action with ${(currentStep.inputs ?? []).length} inputs`,
       );
 
-      let actionResponse: Status<{
-        outputs: FlowActionStepOutput<FlowActionDefinitionId>[];
-      }>;
+      let actionResponse: Status<{ outputs: StepOutput[] }>;
 
       try {
-        actionResponse = await actionActivity({
+        const activityResponse = await actionActivity({
           inputs: currentStep.inputs ?? [],
           typeArguments: actionStepDefinition.typeArguments,
         });
+
+        /*
+         * An output that takes its kind from an input is typed as any kind that input accepts, here, outside the
+         * action, where TypeScript can no longer check that its kind and value match. It checked that in the action,
+         * which is generic over the kind it is given (see `FlowActionActivity`).
+         */
+        actionResponse = {
+          ...activityResponse,
+          contents: activityResponse.contents.map(({ outputs }) => ({
+            outputs: outputs.map(({ outputName, payload }) => ({
+              outputName,
+              payload: asPayload(payload),
+            })),
+          })),
+        };
       } catch (error) {
         log(
           `Step ${currentStepId}: encountered runtime error executing "${
@@ -765,6 +780,28 @@ const processFlow = async (
         processStepErrors[currentStepId] = actionResponse;
       }
 
+      /*
+       * A step that waits for a decision gets its outputs from the answer, and finishes only once it has one: before it
+       * is marked processed, as the steps after it would otherwise go ahead without its outputs. A cancelled run
+       * rejects here, which ends it.
+       */
+      const { awaitsDecision } =
+        actionDefinitions[currentStep.actionDefinitionId];
+
+      if (awaitsDecision && actionResponse.code === StatusCode.Ok) {
+        log(`Step ${currentStepId}: waiting for a decision`);
+
+        actionResponse = await inputRequests.waitForDecision({
+          stepRunId: currentStepId,
+          expiredMessage: getDecisionExpiredMessage(
+            awaitsDecision.expiresAfterSeconds,
+          ),
+        });
+      } else if (awaitsDecision) {
+        /* An attempt may have raised the request before the step failed, and no one can answer it now. */
+        inputRequests.closeRequest(currentStepId, "stepFailed");
+      }
+
       /**
        * Consider the step processed, even if the action failed to prevent
        * an infinite loop of retries.
@@ -777,24 +814,19 @@ const processFlow = async (
         );
 
         processStepErrors[currentStepId] = {
-          code: StatusCode.Internal,
+          /* A decision that expired keeps its code, as the step's events report it and the run fails with it. */
+          code:
+            awaitsDecision &&
+            actionResponse.code === StatusCode.DeadlineExceeded
+              ? StatusCode.DeadlineExceeded
+              : StatusCode.Internal,
           message: `Action ${currentStep.actionDefinitionId} failed with status code ${actionResponse.code}: ${actionResponse.message}`,
         };
 
         return;
       }
 
-      /*
-       * An output that takes its kind from an input is typed as any kind that input accepts, here, outside the action,
-       * where TypeScript can no longer check that its kind and value match. It checked that in the action, which is
-       * generic over the kind it is given (see `FlowActionActivity`).
-       */
-      const outputs: StepOutput[] = actionResponse.contents[0]!.outputs.map(
-        ({ outputName, payload }) => ({
-          outputName,
-          payload: asPayload(payload),
-        }),
-      );
+      const { outputs } = actionResponse.contents[0]!;
 
       log(
         `Step ${currentStepId}: obtained ${outputs.length} outputs from "${currentStep.actionDefinitionId}" action`,
@@ -1161,6 +1193,27 @@ const processFlow = async (
     ([stepId, status]) => ({ ...status, contents: [{ stepId }] }),
   );
 
+  /*
+   * A decision no one made in time fails the run once its other steps finish, even if no output needs the step and the
+   * steps after it never ran, as the run didn't do what was asked of it.
+   */
+  const expiredDecision = stepErrors.find(
+    ({ code }) => code === StatusCode.DeadlineExceeded,
+  );
+
+  if (expiredDecision) {
+    throw ApplicationFailure.create({
+      message: expiredDecision.message,
+      details: [
+        {
+          code: StatusCode.DeadlineExceeded,
+          message: expiredDecision.message,
+          contents: [{ flow, stepErrors }],
+        },
+      ],
+    });
+  }
+
   /** @todo this is not necessarily an error once there are branches */
   if (processedStepIds.size !== stepsById.size) {
     const errorMessage = "Not all steps in the flows were processed.";
@@ -1245,18 +1298,22 @@ const processFlow = async (
   };
 };
 
-export const processFlowWorkflow: typeof processFlow = async (params) => {
+export const processFlowWorkflow = async (
+  params: Parameters<typeof processFlow>[0],
+): Promise<RunFlowWorkflowResponse> => {
   /*
    * Set before the run's first `await`, so a request, an answer or a query finds its handler from the run's first
    * workflow task on. Setting them later would handle a signal that arrived before then in a later workflow task, which
    * changes the order of the run's commands, so runs in flight would no longer replay.
    */
-  setInputRequestHandlers({ userAuthentication: params.userAuthentication });
+  const inputRequests = setInputRequestHandlers({
+    userAuthentication: params.userAuthentication,
+  });
 
   let result: RunFlowWorkflowResponse;
 
   try {
-    result = await processFlow(params);
+    result = await processFlow(params, inputRequests);
   } catch (error) {
     const runFailure = toRunFailure(error);
     const ending = getFailedRunEnding(runFailure);
