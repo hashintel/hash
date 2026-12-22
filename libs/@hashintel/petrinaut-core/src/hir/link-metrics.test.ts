@@ -405,12 +405,11 @@ describe("metrics read by a transition", () => {
 });
 
 describe("metric bodies bound within a budget", () => {
-  const context = buildMetricContext(
-    net({
-      places: [place("A")],
-      metrics: [metric("Total", "return state.places.A.count + 1;")],
-    }),
-  );
+  const contextOf = (totalCode: string) =>
+    buildMetricContext(
+      net({ places: [place("A")], metrics: [metric("Total", totalCode)] }),
+    );
+  const context = contextOf("return state.places.A.count + 1;");
   const reader = () => {
     const lowered = lowerTypeScriptToHir("return metrics.Total * 2;", "metric");
     if (!lowered.ok) {
@@ -419,27 +418,41 @@ describe("metric bodies bound within a budget", () => {
     return lowered.fn;
   };
 
-  /** The nodes linking the reader binds: the smallest budget that links it. */
-  const boundNodes = (): number => {
-    for (let nodes = 1; nodes < 100; nodes++) {
-      if (
-        linkMetricReads(reader(), context, createMetricLinkBudget(nodes)).ok
-      ) {
-        return nodes;
+  /** What linking the reader binds: the smallest budget that links it. */
+  const boundSize = (within = context): number => {
+    for (let size = 1; size < 100; size++) {
+      if (linkMetricReads(reader(), within, createMetricLinkBudget(size)).ok) {
+        return size;
       }
     }
-    throw new Error("The reader does not link within 100 nodes");
+    throw new Error("The reader does not link within a budget of 100");
   };
 
-  it("takes the nodes a function binds out of the budget", () => {
-    // Enough for one reader and one node short of a second.
-    const budget = createMetricLinkBudget(2 * boundNodes() - 1);
+  it("takes what a function binds out of the budget", () => {
+    // Enough for one reader and one short of a second.
+    const budget = createMetricLinkBudget(2 * boundSize() - 1);
     expect(linkMetricReads(reader(), context, budget).ok).toBe(true);
     expect(linkMetricReads(reader(), context, budget).ok).toBe(false);
   });
 
+  it("sizes a text by its length", () => {
+    const sizeWith = (text: string) =>
+      boundSize(contextOf(`return "${text}" === "b" ? 1 : 0;`));
+    expect(sizeWith("a".repeat(40)) - sizeWith("a")).toBe(39);
+  });
+
+  it("binds nothing more once a function was refused", () => {
+    const budget = createMetricLinkBudget(boundSize() - 1);
+    expect(linkMetricReads(reader(), context, budget).ok).toBe(false);
+    // A budget that is spent refuses a reader it had room for.
+    const small = lowerTypeScriptToHir("return metrics.Total;", "metric");
+    expect(small.ok && linkMetricReads(small.fn, context, budget).ok).toBe(
+      false,
+    );
+  });
+
   it("reports a function that would bind more than the budget has left, at its first read", () => {
-    const budget = createMetricLinkBudget(boundNodes() - 1);
+    const budget = createMetricLinkBudget(boundSize() - 1);
     expect(linkMetricReads(reader(), context, budget)).toEqual({
       ok: false,
       diagnostics: [
