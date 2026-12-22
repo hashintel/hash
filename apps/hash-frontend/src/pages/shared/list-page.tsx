@@ -61,12 +61,7 @@ export const ListHeader = ({
         defaultCrumbIcon={null}
         crumbs={crumbs}
         breadcrumbsEndAdornment={
-          <Stack
-            direction="row"
-            alignItems="center"
-            gap={1}
-            sx={{ ml: -0.75 }}
-          >
+          <Stack direction="row" alignItems="center" gap={1} sx={{ ml: -0.75 }}>
             {count}
           </Stack>
         }
