@@ -256,7 +256,7 @@ describe("hierarchical type table", () => {
     expect(screen.getByRole("button", { name: "Export" })).toBeTruthy();
   });
 
-  it("toggles filters from the list header and keeps embedded filters visible", () => {
+  it("toggles filters from the list header and keeps embedded filters visible", async () => {
     const { unmount } = render(
       <ThemeProvider theme={theme}>
         <TypesTable
@@ -278,7 +278,10 @@ describe("hierarchical type table", () => {
     expect(filterButton.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByTestId("type-filters")).toBeTruthy();
     fireEvent.click(filterButton);
-    expect(screen.queryByTestId("type-filters")).toBeNull();
+    expect(filterButton.getAttribute("aria-expanded")).toBe("false");
+    await waitFor(() =>
+      expect(screen.queryByTestId("type-filters")).toBeNull(),
+    );
     unmount();
 
     renderTable();
