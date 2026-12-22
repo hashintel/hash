@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { css } from "@hashintel/ds-helpers/css";
 
@@ -11,6 +11,10 @@ import {
   githubSchema,
   hashTypes,
 } from "./fixtures.types";
+import {
+  IntegrationChat,
+  type IntegrationChatMessage,
+} from "./integration-chat";
 import { describeModel } from "./integration-model-util";
 import { IntegrationTable } from "./integration-table";
 import {
@@ -181,8 +185,68 @@ const DeletableDemo = (args: IntegrationsProps) => {
   );
 };
 
-// Switches between the views, in a bar with a heading for each side, and
-// buttons and a menu that do nothing
+const chatSuggestions = [
+  "Fix the mapping errors",
+  "Map the License model",
+  "Stop importing bots",
+];
+
+// The edit button and the chat window it opens. Nothing reads the messages:
+// each gets the same reply after a moment, to show how a reply looks
+const EditChatDemo = () => {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [messages, setMessages] = useState<IntegrationChatMessage[]>([]);
+  const [pending, setPending] = useState(false);
+
+  const send = (text: string) => {
+    setMessages((sent) => [
+      ...sent,
+      { id: String(sent.length), role: "user", text },
+    ]);
+    setPending(true);
+    window.setTimeout(() => {
+      setMessages((sent) => [
+        ...sent,
+        {
+          id: String(sent.length),
+          role: "assistant",
+          text: "This prototype can’t change the integration yet.",
+        },
+      ]);
+      setPending(false);
+    }, 1200);
+  };
+
+  return (
+    <>
+      <Button
+        ref={buttonRef}
+        variant="ghost"
+        size="sm"
+        iconName="edit"
+        tooltip="Edit"
+        aria-label="Edit"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      />
+      {open && (
+        <IntegrationChat
+          triggerRef={buttonRef}
+          messages={messages}
+          pending={pending}
+          suggestions={chatSuggestions}
+          onSend={send}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
+  );
+};
+
+// Switches between the views, in a bar with a heading for each side, a search
+// button and a menu that do nothing, and the edit button
 const SwitchableDemo = (args: IntegrationsProps) => {
   const [view, setView] = useState<IntegrationsView>(args.view ?? "source");
 
@@ -204,13 +268,7 @@ const SwitchableDemo = (args: IntegrationsProps) => {
       }
       barEnd={
         <>
-          <Button
-            variant="ghost"
-            size="sm"
-            iconName="edit"
-            tooltip="Edit"
-            aria-label="Edit"
-          />
+          <EditChatDemo />
           <EllipsisMenu
             variant="ghost"
             size="sm"
