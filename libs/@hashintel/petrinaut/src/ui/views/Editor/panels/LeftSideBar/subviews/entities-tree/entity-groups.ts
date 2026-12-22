@@ -6,12 +6,14 @@ import {
   PlaceIcon,
   TokenTypeIcon,
   TransitionIcon,
+  VisualizerIcon,
 } from "../../../../../../shared/entity-icons";
 
 import type { ActiveNetDefinition } from "../../../../../../../react/document/active-net-context";
 import type {
   Metric,
   ModelConstraint,
+  NetVisualizer,
   PetrinautExtensionSettings,
   SelectionItem,
 } from "@hashintel/petrinaut-core";
@@ -27,7 +29,8 @@ export interface EntityItem {
     | "differentialEquation"
     | "parameter"
     | "metric"
-    | "constraint";
+    | "constraint"
+    | "visualizer";
   /** The name code reads the entity by. */
   name: string;
   /** The wording a row shows above the name, for an entity that has one. */
@@ -41,7 +44,8 @@ export type EntityGroupId =
   | "group-equations"
   | "group-parameters"
   | "group-metrics"
-  | "group-constraints";
+  | "group-constraints"
+  | "group-visualizers";
 
 /** A collapsible header row of the tree with the entities below it. */
 export interface EntityGroup {
@@ -65,6 +69,7 @@ export const entityIcons: Record<
   parameter: ParameterIcon,
   metric: MetricIcon,
   constraint: ConstraintIcon,
+  visualizer: VisualizerIcon,
 };
 
 export const selectionItemOf = ({ type, id }: EntityItem): SelectionItem => ({
@@ -100,7 +105,8 @@ const titleOf = ({ title }: { title?: string }): { title?: string } =>
  * The entities of a net in the order the sidebar lists them, under the groups
  * the document's extensions allow. Metrics and constraints belong to the
  * document and not to a net: the caller passes them where the net shown is
- * the root net, and leaves them out inside a component.
+ * the root net, and leaves them out inside a component. Visualizers belong to
+ * the net shown, whichever it is.
  */
 export const entityGroups = (
   {
@@ -116,6 +122,7 @@ export const entityGroups = (
   extensions: PetrinautExtensionSettings,
   metrics?: readonly Metric[],
   constraints?: readonly ModelConstraint[],
+  visualizers?: readonly NetVisualizer[],
 ): EntityGroup[] => [
   {
     id: "group-nodes",
@@ -208,6 +215,21 @@ export const entityGroups = (
             type: "constraint" as const,
             name: constraint.name,
             ...titleOf(constraint),
+          })),
+        },
+      ]
+    : []),
+  ...(extensions.colors && visualizers
+    ? [
+        {
+          id: "group-visualizers" as const,
+          name: "Visualizers",
+          emptyGroupMessage: "No visualizers",
+          children: visualizers.map((visualizer) => ({
+            id: visualizer.id,
+            type: "visualizer" as const,
+            name: visualizer.name,
+            ...titleOf(visualizer),
           })),
         },
       ]

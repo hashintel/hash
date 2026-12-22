@@ -15,4 +15,7 @@ export const simulateModeAllowedMutationNames = new Set<
   "addMetric",
   "updateMetric",
   "removeMetric",
+  "addNetVisualizer",
+  "updateNetVisualizer",
+  "removeNetVisualizer",
 ]);

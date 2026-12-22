@@ -129,6 +129,62 @@ it("coalesces component visualizers and flushes changes to other component field
   instance.dispose();
 });
 
+it("coalesces edits to the code of a net's visualizers, the root net's and a component's", () => {
+  const { instance, view, listener, unsubscribe } = setup({
+    ...initial,
+    visualizers: [
+      { id: "overview", name: "Overview", code: "root code" },
+      { id: "queues", name: "Queues", code: "second code" },
+    ],
+    components: [
+      {
+        ...initial,
+        id: "component",
+        name: "Component",
+        visualizers: [{ id: "detail", name: "Detail", code: "component code" }],
+      },
+    ],
+  });
+  const before = view.get();
+  const definition = instance.definition.get();
+  const componentId = definition.components![0]!.id;
+  const [, queues] = definition.visualizers!;
+
+  instance.mutations.updateNetVisualizer({
+    visualizerId: queues!.id,
+    update: { code: "second draft" },
+  });
+  instance.mutations.updateNetVisualizer({
+    visualizerId: definition.components![0]!.visualizers![0]!.id,
+    update: { code: "component draft" },
+    targetComponentId: componentId,
+  });
+  expect(instance.definition.get().visualizers?.[1]?.code).toBe("second draft");
+  expect(view.get()).toBe(before);
+  expect(listener).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(120);
+  expect(view.get()).toBe(instance.definition.get());
+  expect(listener).toHaveBeenCalledTimes(1);
+
+  // A rename, a removal and a new visualizer are no edits to code: each
+  // shows at once.
+  instance.mutations.updateNetVisualizer({
+    visualizerId: queues!.id,
+    update: { name: "Lines" },
+  });
+  expect(view.get()).toBe(instance.definition.get());
+  instance.mutations.removeNetVisualizer({ visualizerId: queues!.id });
+  expect(view.get()).toBe(instance.definition.get());
+  instance.mutations.addNetVisualizer({
+    id: "map",
+    name: "Map",
+    code: "new code",
+  });
+  expect(view.get()).toBe(instance.definition.get());
+  unsubscribe();
+  instance.dispose();
+});
+
 it.each([undefined, "remote"] as const)(
   "immediately publishes snapshots without local patches (%s)",
   (source) => {
