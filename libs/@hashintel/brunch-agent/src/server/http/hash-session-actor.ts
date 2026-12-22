@@ -11,6 +11,7 @@
  */
 import { createHash } from "node:crypto";
 
+import pMemoize from "p-memoize";
 import * as v from "valibot";
 
 /**
@@ -27,6 +28,12 @@ export const hashSessionCookie = "ory_kratos_session";
  * lookup.
  */
 const cacheTtlMs = 30_000;
+
+/**
+ * How many resolved sessions the cache holds at most. It bounds what is
+ * kept, not who is let in: a session evicted early is checked again.
+ */
+const cacheMaxEntries = 1_024;
 
 /** An answer that never comes bounds the request rather than hanging it. */
 const sessionCheckTimeoutMs = 5_000;
@@ -140,6 +147,10 @@ const askHashApi = async (
     });
     return { kind: "unavailable" };
   }
+  if (response.status !== 200) {
+    // Unread, the answer would hold its connection until the server ends it.
+    response.body?.cancel().catch(() => {});
+  }
   const body: unknown =
     response.status === 200
       ? await response.json().catch(() => undefined)
@@ -176,9 +187,11 @@ const withoutTrailingSlashes = (value: string) => {
 /**
  * A resolver of a request's HASH session, from its headers alone. Only a
  * complete account's answer is cached, for 30 seconds, so finishing signup
- * takes effect on the next request and a refusal is always asked again.
- * Pass one `cache` to resolvers that should share answers; by default each
- * resolver keeps its own.
+ * takes effect on the next request and a refusal is always asked again;
+ * the cache holds at most 1,024 sessions. Concurrent lookups of one session
+ * through one resolver share a single hash-api call. Pass one `cache` to
+ * resolvers that should share answers; by default each resolver keeps its
+ * own.
  */
 export const hashSessionActorResolver = ({
   apiOrigin,
@@ -193,32 +206,55 @@ export const hashSessionActorResolver = ({
   const graphqlUrl = apiOrigin
     ? new URL("graphql", `${withoutTrailingSlashes(apiOrigin)}/`)
     : undefined;
+  // Keyed by the session's digest; `cache: false` shares only a lookup in
+  // flight, so no answer, and no refusal or failure, outlives its call.
+  const lookUp = pMemoize(
+    async (
+      key: string,
+      url: URL,
+      cookiePair: string,
+    ): Promise<HashSessionActor> => {
+      const now = Date.now();
+      const answer = await askHashApi(url, cookiePair, logWarning);
+      if (answer.kind === "unavailable") {
+        return answer;
+      }
+      // An account mid-signup is refused exactly as an anonymous caller is,
+      // as hash-api treats it outside GraphQL.
+      if (answer.kind !== "actor") {
+        return { kind: "refused" };
+      }
+      for (const [entryKey, entry] of cache) {
+        if (entry.expiresAt <= now) {
+          cache.delete(entryKey);
+        }
+      }
+      // Re-inserted, the session counts as the newest; the oldest go first.
+      cache.delete(key);
+      for (const oldestKey of cache.keys()) {
+        if (cache.size < cacheMaxEntries) {
+          break;
+        }
+        cache.delete(oldestKey);
+      }
+      cache.set(key, {
+        actorKey: answer.actorKey,
+        expiresAt: now + cacheTtlMs,
+      });
+      return sessionActor(answer.actorKey);
+    },
+    { cache: false },
+  );
   return async ({ headers }) => {
     const cookiePair = sessionCookiePair(headers);
     if (!graphqlUrl || !cookiePair) {
       return { kind: "refused" };
     }
     const key = cacheKey(cookiePair);
-    const now = Date.now();
     const cached = cache.get(key);
-    if (cached !== undefined && cached.expiresAt > now) {
+    if (cached !== undefined && cached.expiresAt > Date.now()) {
       return sessionActor(cached.actorKey);
     }
-    const answer = await askHashApi(graphqlUrl, cookiePair, logWarning);
-    if (answer.kind === "unavailable") {
-      return answer;
-    }
-    // An account mid-signup is refused exactly as an anonymous caller is,
-    // as hash-api treats it outside GraphQL.
-    if (answer.kind !== "actor") {
-      return { kind: "refused" };
-    }
-    for (const [entryKey, entry] of cache) {
-      if (entry.expiresAt <= now) {
-        cache.delete(entryKey);
-      }
-    }
-    cache.set(key, { actorKey: answer.actorKey, expiresAt: now + cacheTtlMs });
-    return sessionActor(answer.actorKey);
+    return lookUp(key, graphqlUrl, cookiePair);
   };
 };

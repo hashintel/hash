@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 
@@ -14,9 +15,13 @@ import type { AddressInfo } from "node:net";
 /** What hash-api answers each session cookie pair; unknown sessions are refused as hash-api refuses them. */
 const answers = new Map<
   string,
-  { status: number; body?: string; location?: string }
+  { status: number; body?: string; location?: string; endless?: boolean }
 >();
 const calls: { cookie: string | undefined; path: string | undefined }[] = [];
+/** While set, hash-api holds every answer until it settles. */
+let held: Promise<void> | undefined;
+/** Sessions whose endless answer the caller stopped reading. */
+const released: string[] = [];
 let hashApi: Server;
 let apiOrigin: string;
 
@@ -28,18 +33,27 @@ const account = (webId: string, accountSignupComplete = true) =>
 beforeAll(async () => {
   hashApi = createServer((request, response) => {
     calls.push({ cookie: request.headers.cookie, path: request.url });
-    const answer = answers.get(request.headers.cookie ?? "") ?? {
+    const cookie = request.headers.cookie ?? "";
+    const answer = answers.get(cookie) ?? {
       status: 200,
       body: JSON.stringify({
         data: null,
         errors: [{ message: "no", extensions: { code: "FORBIDDEN" } }],
       }),
     };
-    response.writeHead(answer.status, {
-      "content-type": "application/json",
-      ...(answer.location ? { location: answer.location } : {}),
+    void Promise.resolve(held).then(() => {
+      response.writeHead(answer.status, {
+        "content-type": "application/json",
+        ...(answer.location ? { location: answer.location } : {}),
+      });
+      if (answer.endless) {
+        // A body that never ends: only the caller letting it go closes it.
+        response.on("close", () => released.push(cookie));
+        response.write("<html>");
+        return;
+      }
+      response.end(answer.body);
     });
-    response.end(answer.body);
   });
   hashApi.listen(0, "127.0.0.1");
   await once(hashApi, "listening");
@@ -47,6 +61,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  hashApi.closeAllConnections();
   hashApi.close();
   await once(hashApi, "close");
 });
@@ -54,7 +69,10 @@ afterAll(async () => {
 afterEach(() => {
   answers.clear();
   calls.length = 0;
+  released.length = 0;
+  held = undefined;
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const session = (value: string) => `${hashSessionCookie}=${value}`;
@@ -211,4 +229,184 @@ test("hash-api failing to answer is unavailable, not a refusal, and the warning 
     ["HASH session check failed", { error: "TypeError" }],
   ]);
   expect(JSON.stringify(warnings)).not.toContain(hashSessionCookie);
+});
+
+/** Holds hash-api's answers until the returned release is called. */
+const holdAnswers = () => {
+  let release = () => {};
+  held = new Promise((resolve) => {
+    release = resolve;
+  });
+  return release;
+};
+
+const digestOf = (cookiePair: string) =>
+  createHash("sha256").update(cookiePair).digest("hex");
+
+test("concurrent cold lookups of one session share one hash-api call; other sessions and other resolvers ask on their own", async () => {
+  answers.set(session("owner"), { status: 200, body: account("web-1") });
+  answers.set(session("other"), { status: 200, body: account("web-2") });
+  const cache: SessionActorCache = new Map();
+  const resolve = hashSessionActorResolver({
+    apiOrigin,
+    cache,
+    logWarning: () => {},
+  });
+  // A second resolver, even one sharing the cache, is never joined in flight.
+  const resolveElsewhere = hashSessionActorResolver({
+    apiOrigin,
+    cache,
+    logWarning: () => {},
+  });
+  const release = holdAnswers();
+
+  const pending = Promise.all([
+    resolve(requestWith(session("owner"))),
+    resolve(requestWith(`a=1; ${session("owner")}`)),
+    resolve(requestWith(session("owner"))),
+    resolve(requestWith(session("other"))),
+    resolveElsewhere(requestWith(session("owner"))),
+  ]);
+  await vi.waitFor(() => expect(calls).toHaveLength(3));
+  release();
+  const owner = { kind: "actor", actorKey: "hash:web-1", webId: "web-1" };
+  expect(await pending).toEqual([
+    owner,
+    owner,
+    owner,
+    { kind: "actor", actorKey: "hash:web-2", webId: "web-2" },
+    owner,
+  ]);
+  const askedFor = (value: string) =>
+    calls.filter(({ cookie }) => cookie === session(value)).length;
+  expect([askedFor("owner"), askedFor("other")]).toEqual([2, 1]);
+
+  // Answered, the session is cached rather than asked again.
+  expect(await resolve(requestWith(session("owner")))).toEqual(owner);
+  expect(calls).toHaveLength(3);
+});
+
+test("a refusal or an unavailable answer is shared only while in flight, and asked again afterwards", async () => {
+  answers.set(session("fault"), { status: 502 });
+  const cache: SessionActorCache = new Map();
+  const resolve = hashSessionActorResolver({
+    apiOrigin,
+    cache,
+    logWarning: () => {},
+  });
+
+  const sharedOnlyInFlight = async (
+    value: string,
+    kind: "refused" | "unavailable",
+  ) => {
+    calls.length = 0;
+    const release = holdAnswers();
+    const pending = Promise.all([
+      resolve(requestWith(session(value))),
+      resolve(requestWith(session(value))),
+    ]);
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    release();
+    expect(await pending, value).toEqual([{ kind }, { kind }]);
+    expect(calls, value).toHaveLength(1);
+
+    expect(await resolve(requestWith(session(value))), value).toEqual({
+      kind,
+    });
+    expect(calls, value).toHaveLength(2);
+  };
+  await sharedOnlyInFlight("signed-out", "refused");
+  await sharedOnlyInFlight("fault", "unavailable");
+  expect(cache.size).toBe(0);
+});
+
+test("the cache keeps at most 1,024 sessions: expired ones go first, then the oldest, which is asked again when it returns", async () => {
+  answers.set(session("owner"), { status: 200, body: account("web-1") });
+  answers.set(session("oldest"), { status: 200, body: account("web-0") });
+  const fresh = Date.now() + 60_000;
+  const cache: SessionActorCache = new Map([
+    [digestOf(session("oldest")), { actorKey: "hash:web-0", expiresAt: fresh }],
+  ]);
+  for (let i = 1; i < 1_024; i++)
+    cache.set(`filler-${i}`, {
+      actorKey: `hash:filler-${i}`,
+      expiresAt: fresh,
+    });
+  const resolve = hashSessionActorResolver({
+    apiOrigin,
+    cache,
+    logWarning: () => {},
+  });
+
+  await resolve(requestWith(session("owner")));
+  expect(cache.size).toBe(1_024);
+  expect(cache.has(digestOf(session("oldest")))).toBe(false);
+  expect([...cache.keys()].at(0)).toBe("filler-1");
+  expect([...cache.keys()].at(-1)).toBe(digestOf(session("owner")));
+  expect(calls).toHaveLength(1);
+
+  // Evicted, the session is checked with hash-api again, not refused.
+  expect(await resolve(requestWith(session("oldest")))).toEqual({
+    kind: "actor",
+    actorKey: "hash:web-0",
+    webId: "web-0",
+  });
+  expect(calls).toHaveLength(2);
+  expect(cache.size).toBe(1_024);
+  expect(cache.has("filler-1")).toBe(false);
+
+  // An expired entry makes room before any fresh one is evicted.
+  cache.set("filler-5", { actorKey: "hash:filler-5", expiresAt: 0 });
+  cache.delete(digestOf(session("owner")));
+  await resolve(requestWith(session("owner")));
+  expect(cache.size).toBe(1_023);
+  expect(cache.has("filler-2")).toBe(true);
+  expect(cache.has("filler-5")).toBe(false);
+});
+
+test("an answer other than 200 is let go unread, even when cancelling it fails", async () => {
+  answers.set(session("endless"), { status: 502, endless: true });
+  const warnings: unknown[][] = [];
+  const resolve = hashSessionActorResolver({
+    apiOrigin,
+    logWarning: (...warning) => warnings.push(warning),
+  });
+
+  expect(await resolve(requestWith(session("endless")))).toEqual({
+    kind: "unavailable",
+  });
+  await vi.waitFor(() => expect(released).toEqual([session("endless")]));
+
+  const cancelled: unknown[] = [];
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => unhandled.push(reason);
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        new ReadableStream({
+          pull: (controller) => controller.enqueue(new Uint8Array([60])),
+          cancel: (reason) => {
+            cancelled.push(reason);
+            throw new Error("cancel failed");
+          },
+        }),
+        { status: 503 },
+      ),
+    );
+    expect(await resolve(requestWith(session("controlled")))).toEqual({
+      kind: "unavailable",
+    });
+    await new Promise((resolveTick) => {
+      setImmediate(resolveTick);
+    });
+    expect(cancelled).toHaveLength(1);
+    expect(unhandled).toEqual([]);
+  } finally {
+    process.off("unhandledRejection", onUnhandled);
+  }
+  expect(warnings).toEqual([
+    ["HASH session check answered unexpectedly", { status: 502 }],
+    ["HASH session check answered unexpectedly", { status: 503 }],
+  ]);
 });
