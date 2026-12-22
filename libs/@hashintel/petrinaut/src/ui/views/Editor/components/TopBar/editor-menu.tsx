@@ -133,7 +133,7 @@ export const EditorMenu = ({
           {
             id: "open",
             text: "Open",
-            subMenuClassName: openSubmenuStyle,
+            subMenu: { className: openSubmenuStyle },
             subItems: existingNets.map((net) => ({
               id: `open-${net.netId}`,
               text: <span className={netTitleStyle}>{net.title}</span>,

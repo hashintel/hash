@@ -64,13 +64,18 @@ type StandardItem = ItemBase &
     | {
         /** Opens a nested submenu of these entries */
         subItems: Array<ItemOrGroup<Item>>;
-        /**
-         * Applied to this item's submenu. `--dropdown-max-height` and
-         * `--dropdown-max-width` set here size it.
-         */
-        subMenuClassName?: string;
-        /** Pinned below the submenu's scrollable items. */
-        subMenuFooter?: React.ReactNode;
+        /** Options for the submenu that opens with `subItems` */
+        subMenu?: {
+          /**
+           * Applied to the submenu. `--dropdown-max-height` and
+           * `--dropdown-max-width` set here size it.
+           */
+          className?: string;
+          /** Pinned above the submenu's scrollable items. */
+          header?: React.ReactNode;
+          /** Pinned below the submenu's scrollable items. */
+          footer?: React.ReactNode;
+        };
       }
     | {
         /** Whether the item is an expandable row that reveals `subItems` inline, indented beneath it like a folder tree. Its chevron button (and ArrowRight/ArrowLeft while highlighted) toggles it; activating the row fires `onClick`, or toggles when there is no `onClick`. */

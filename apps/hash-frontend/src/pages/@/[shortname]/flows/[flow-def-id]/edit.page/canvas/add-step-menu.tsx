@@ -172,8 +172,7 @@ const getMenuItems = ({
           id: groupId,
           text: label,
           icon,
-          subMenuClassName: categoryMenu,
-          subMenuFooter: <ActionFooter />,
+          subMenu: { className: categoryMenu, footer: <ActionFooter /> },
           subItems: [
             {
               id: groupId,
