@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { Banner, Button, Icon } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
@@ -12,7 +12,7 @@ import {
   getShortRunId,
   shortRunIdFont,
 } from "../@/[shortname]/flows/[flow-def-id]/edit.page/shared/run-id";
-import { DsComponentsScope } from "../shared/ds-components-scope";
+import { ActionList, ActionRow, ActionSection } from "./action-section";
 import {
   getApprovalPreview,
   getExpiry,
@@ -27,45 +27,6 @@ import type {
   ExternalInputResponseWithoutUser,
 } from "@local/hash-isomorphic-utils/flows/types";
 
-const section = css({ display: "flex", flexDirection: "column", gap: "3" });
-const heading = css({
-  display: "flex",
-  alignItems: "baseline",
-  gap: "2",
-  m: "0",
-});
-const headingTitle = css({
-  textStyle: "xs",
-  fontWeight: "semibold",
-  textTransform: "uppercase",
-  color: "fg.heading",
-});
-const headingCount = css({
-  textStyle: "xs",
-  fontWeight: "semibold",
-  color: "fg.subtle",
-});
-const list = css({
-  /* White, as the drafts' list below it and the Processes table are. */
-  bg: "bgSolid.min",
-  borderWidth: "1px",
-  borderStyle: "solid",
-  borderColor: "bd.subtle",
-  borderRadius: "lg",
-  overflow: "hidden",
-});
-const row = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: "2",
-  px: "6",
-  py: "5",
-  "& + &": {
-    borderTopWidth: "1px",
-    borderTopStyle: "solid",
-    borderTopColor: "bd.subtle",
-  },
-});
 const reviewing = css({
   boxShadow: "[inset 3px 0 0 var(--colors-blue-bd-strong)]",
 });
@@ -227,7 +188,7 @@ const ApprovalRow = ({
   const formOpen = open && isReviewing;
 
   return (
-    <div className={cx(row, formOpen && reviewing)}>
+    <ActionRow className={formOpen ? reviewing : undefined}>
       <div className={meta}>
         <RunLink runHref={runHref}>{flowRunName}</RunLink>
         {expiry && !sent && (
@@ -311,7 +272,7 @@ const ApprovalRow = ({
           )}
         </>
       )}
-    </div>
+    </ActionRow>
   );
 };
 
@@ -319,10 +280,11 @@ const ApprovalRow = ({
  * The requests waiting on the viewer, above the drafts on the Actions page: the soonest to expire first, each answered
  * in place. Hidden when nothing waits on them.
  */
-export const Approvals = () => {
+export const Approvals = ({ emptyState }: { emptyState?: ReactNode }) => {
   const {
     approvals,
     totalCount,
+    loaded,
     hasMore,
     loadMore,
     loadingMore,
@@ -360,88 +322,80 @@ export const Approvals = () => {
   }, [approvals, now]);
 
   if (approvals.length === 0 && !refreshError) {
-    return null;
+    return loaded && totalCount === 0 ? emptyState : null;
   }
 
   return (
-    <DsComponentsScope>
-      <section className={section} aria-labelledby="approvals-heading">
-        <h2 id="approvals-heading" className={heading}>
-          <span className={headingTitle}>Approvals</span>
-          <span className={headingCount}>{totalCount}</span>
-        </h2>
-        {refreshError && (
-          <Banner
-            tone={refreshError === "initial" ? "error" : "warning"}
-            role="status"
-          >
-            <Banner.Title as="h3">
-              {refreshError === "initial"
-                ? "Couldn't load approvals"
-                : "Approvals may be out of date"}
-            </Banner.Title>
-            <Banner.Actions>
-              <Banner.ActionButton
-                loading={retrying}
-                onClick={() => {
-                  void retry();
-                }}
-              >
-                Try again
-              </Banner.ActionButton>
-            </Banner.Actions>
-          </Banner>
-        )}
-        {approvals.length > 0 && (
-          <div className={list}>
-            {approvals.map((approval) => {
-              /* Empty while the webs the viewer can see are loading. */
-              const { shortname } = getOwner({
-                entityId: approval.flowDefinitionEntityId,
-              });
-
-              return (
-                <ApprovalRow
-                  key={approval.requestKey}
-                  approval={approval}
-                  now={now}
-                  runHref={
-                    shortname
-                      ? generateRunViewPath({
-                          shortname,
-                          flowDefinitionEntityId:
-                            approval.flowDefinitionEntityId,
-                          flowRunEntityId: approval.flowRunEntityId,
-                          stepId: parseStepRunId(approval.request.stepId)
-                            .stepId,
-                        })
-                      : undefined
-                  }
-                  onReviewing={(isOpen) => onReviewing(approval, isOpen)}
-                  onAnswered={() => onAnswered(approval)}
-                />
-              );
-            })}
-          </div>
-        )}
-        {hasMore && (
-          <div className={paging}>
-            {moreFailed && (
-              <span role="alert">Couldn't load more approvals.</span>
-            )}
-            <Button
-              size="sm"
-              variant="subtle"
-              loading={loadingMore}
+    <ActionSection title="Approvals" count={totalCount}>
+      {refreshError && (
+        <Banner
+          tone={refreshError === "initial" ? "error" : "warning"}
+          role="status"
+        >
+          <Banner.Title as="h3">
+            {refreshError === "initial"
+              ? "Couldn't load approvals"
+              : "Approvals may be out of date"}
+          </Banner.Title>
+          <Banner.Actions>
+            <Banner.ActionButton
+              loading={retrying}
               onClick={() => {
-                void loadMore();
+                void retry();
               }}
             >
-              {moreFailed ? "Try again" : "Show more"}
-            </Button>
-          </div>
-        )}
-      </section>
-    </DsComponentsScope>
+              Try again
+            </Banner.ActionButton>
+          </Banner.Actions>
+        </Banner>
+      )}
+      {approvals.length > 0 && (
+        <ActionList>
+          {approvals.map((approval) => {
+            /* Empty while the webs the viewer can see are loading. */
+            const { shortname } = getOwner({
+              entityId: approval.flowDefinitionEntityId,
+            });
+
+            return (
+              <ApprovalRow
+                key={approval.requestKey}
+                approval={approval}
+                now={now}
+                runHref={
+                  shortname
+                    ? generateRunViewPath({
+                        shortname,
+                        flowDefinitionEntityId: approval.flowDefinitionEntityId,
+                        flowRunEntityId: approval.flowRunEntityId,
+                        stepId: parseStepRunId(approval.request.stepId).stepId,
+                      })
+                    : undefined
+                }
+                onReviewing={(isOpen) => onReviewing(approval, isOpen)}
+                onAnswered={() => onAnswered(approval)}
+              />
+            );
+          })}
+        </ActionList>
+      )}
+      {hasMore && (
+        <div className={paging}>
+          {moreFailed && (
+            <span role="alert">Couldn't load more approvals.</span>
+          )}
+          <Button
+            size="sm"
+            variant="subtle"
+            loading={loadingMore}
+            onClick={() => {
+              void loadMore();
+            }}
+          >
+            {moreFailed ? "Try again" : "Show more"}
+          </Button>
+        </div>
+      )}
+    </ActionSection>
   );
 };

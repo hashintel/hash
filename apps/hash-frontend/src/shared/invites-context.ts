@@ -5,7 +5,8 @@ import type { PendingOrgInvitation } from "../graphql/api-types.gen";
 export type InvitesContextValues = {
   pendingInvites: PendingOrgInvitation[];
   loading: boolean;
-  refetch: () => void;
+  error: boolean;
+  refetch: () => Promise<unknown>;
 };
 
 export const InvitesContext = createContext<null | InvitesContextValues>(null);

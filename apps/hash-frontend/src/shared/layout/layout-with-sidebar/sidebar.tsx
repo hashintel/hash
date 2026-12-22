@@ -20,15 +20,12 @@ import {
 import { getPathFromAsPath } from "../../../lib/routes";
 import { useEnabledSections } from "../../../pages/shared/use-enabled-sections";
 import { useActiveWorkspace } from "../../../pages/shared/workspace-context";
-import { useDraftEntitiesCount } from "../../draft-entities-count-context";
-import { getInboxHref } from "../../get-inbox-href";
 import { ArrowRightToLineIcon } from "../../icons";
 import { BoltLightIcon } from "../../icons/bolt-light-icon";
 import { ChartNetworkRegularIcon } from "../../icons/chart-network-regular-icon";
 import { InboxIcon } from "../../icons/inbox-icon";
-import { useInvites } from "../../invites-context";
 import { useNotificationCount } from "../../notification-count-context";
-import { useOpenInputRequestsCount } from "../../open-input-requests-count-context";
+import { usePendingActionsCount } from "../../use-pending-actions-count";
 import { useUserPreferences } from "../../use-user-preferences";
 import { HEADER_HEIGHT } from "../layout-with-header/page-header";
 import { useSidebarContext } from "./sidebar-context";
@@ -144,11 +141,7 @@ export const PageSidebar: FunctionComponent = () => {
 
   const { numberOfUnreadNotifications } = useNotificationCount();
 
-  const { count: draftEntitiesCount } = useDraftEntitiesCount();
-
-  const { count: openInputRequestsCount } = useOpenInputRequestsCount();
-
-  const { pendingInvites } = useInvites();
+  const numberOfPendingActions = usePendingActionsCount();
 
   const processesSection = useMemo<NavLinkDefinition[]>(
     () =>
@@ -185,9 +178,6 @@ export const PageSidebar: FunctionComponent = () => {
   );
 
   const navLinks = useMemo<NavLinkDefinition[]>(() => {
-    /* The Actions page lists the requests waiting on the viewer above the drafts. */
-    const numberOfPendingActions =
-      (draftEntitiesCount ?? 0) + (openInputRequestsCount ?? 0);
     const unreadNotifications = numberOfUnreadNotifications ?? 0;
 
     return [
@@ -199,16 +189,13 @@ export const PageSidebar: FunctionComponent = () => {
       },
       {
         title: "Inbox",
-        path: getInboxHref({
-          fallbackHref: "/actions",
-          numberOfDraftEntityActions: numberOfPendingActions,
-          numberOfPendingInvites: pendingInvites.length,
-          numberOfUnreadNotifications: unreadNotifications,
-        }),
+        path:
+          numberOfPendingActions === 0 && unreadNotifications > 0
+            ? "/messages"
+            : "/actions",
         icon: <InboxIcon sx={{ fontSize: 16 }} />,
         tooltipTitle: "",
-        count:
-          unreadNotifications + numberOfPendingActions + pendingInvites.length,
+        count: unreadNotifications + numberOfPendingActions,
         children: [
           {
             title: "Actions",
@@ -216,14 +203,9 @@ export const PageSidebar: FunctionComponent = () => {
             count: numberOfPendingActions,
           },
           {
-            title: "Notifications",
-            path: "/notifications",
+            title: "Messages",
+            path: "/messages",
             count: numberOfUnreadNotifications,
-          },
-          {
-            title: "Invites",
-            path: "/invites",
-            count: pendingInvites.length,
           },
         ],
       },
@@ -262,11 +244,9 @@ export const PageSidebar: FunctionComponent = () => {
       },
     ];
   }, [
-    draftEntitiesCount,
-    openInputRequestsCount,
+    numberOfPendingActions,
     processesSection,
     numberOfUnreadNotifications,
-    pendingInvites.length,
     enabledSections.environments,
     activeWorkspaceWebId,
     preferences.sidebarSections.entities.variant,

@@ -1,95 +1,111 @@
-import {
-  Box,
-  svgIconClasses,
-  Typography,
-  typographyClasses,
-} from "@mui/material";
+import { Box, svgIconClasses, useMediaQuery } from "@mui/material";
+import { motion } from "framer-motion";
 
+import { AnimatedDigits } from "../../../animated-digits";
 import { HeaderIconButton } from "./header-icon-button";
 
 import type { FunctionComponent, ReactNode } from "react";
 
+const expand = "260ms cubic-bezier(0.22, 1, 0.36, 1)";
+const collapse = "220ms cubic-bezier(0.4, 0, 0.2, 1) 60ms";
+
 export const HeaderIconButtonWithCount: FunctionComponent<{
   count?: number;
   icon: ReactNode;
-}> = ({ count, icon }) => {
-  const isDisplayingCount = !!count;
+}> = ({ count = 0, icon }) => {
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const visible = count > 0;
+  const digits = visible ? String(count) : "";
+  const resize = visible ? expand : collapse;
 
   return (
     <HeaderIconButton
-      sx={(theme) => ({
-        width: isDisplayingCount ? "auto" : "32px",
-        px: isDisplayingCount ? 1.5 : "unset",
-        height: "32px",
-        borderRadius: isDisplayingCount ? 4 : "100%",
-        backgroundColor: theme.palette.blue[70],
-        [`.${svgIconClasses.root}`]: {
-          color: isDisplayingCount
-            ? `${theme.palette.blue[70]} !important`
-            : undefined,
-        },
-        [`.${typographyClasses.root}`]: {
-          color: `${theme.palette.blue[100]} !important`,
-        },
-        ".circle": {
-          backgroundColor: `${theme.palette.blue[70]} !important`,
-        },
-        /**
-         * @todo: figure out why `!important` is required for styles
-         * to be added to the stylesheet
-         */
-        "&:hover": {
-          [`.${svgIconClasses.root}`]: {
-            color: `${theme.palette.blue[60]} !important`,
+      sx={({ palette, transitions }) => ({
+        "&&": {
+          width: "auto",
+          height: 32,
+          px: visible ? "12px" : "7px",
+          borderRadius: "16px",
+          transition: [
+            transitions.create(["background", "border-color", "box-shadow"]),
+            ...(!reducedMotion
+              ? [`padding-left ${resize}`, `padding-right ${resize}`]
+              : []),
+          ].join(", "),
+          [`> .${svgIconClasses.root}`]: {
+            color: visible ? palette.blue[70] : palette.blue[100],
           },
-          [`.${typographyClasses.root}`]: {
-            color: `${theme.palette.blue[90]} !important`,
+          "&:hover": {
+            [`> .${svgIconClasses.root}`]: { color: palette.blue[60] },
+            ".count": { color: palette.blue[90] },
+            ".dot": { backgroundColor: palette.blue[60] },
           },
-          ".circle": {
-            backgroundColor: `${theme.palette.blue[60]} !important`,
+          "&:active": {
+            [`> .${svgIconClasses.root}, .count`]: {
+              color: palette.common.white,
+            },
           },
-        },
-        "&:active": {
-          [`.${svgIconClasses.root}`]: {
-            color: `${theme.palette.common.white} !important`,
-          },
-          [`.${typographyClasses.root}`]: {
-            color: `${theme.palette.common.white} !important`,
-          },
-        },
-        "&:focus-visible:after": {
-          borderRadius: isDisplayingCount ? 10 : "100%",
+          "&:focus-visible:after": { borderRadius: "16px" },
         },
       })}
     >
       {icon}
-      {isDisplayingCount && (
-        <>
-          <Typography
-            sx={(theme) => ({
-              fontSize: 14,
-              fontWeight: 600,
-              lineHeight: theme.spacing(2),
-              color: "purple",
-            })}
-            ml={0.75}
-          >
-            {count}
-          </Typography>
-          <Box
-            className="circle"
-            sx={(theme) => ({
-              position: "absolute",
-              backgroundColor: theme.palette.blue[70],
-              width: 8,
-              height: 8,
-              borderRadius: "50%",
-              top: 0,
-              right: 0,
-            })}
-          />
-        </>
-      )}
+      <Box
+        component="span"
+        className="count"
+        aria-hidden
+        sx={({ palette, typography }) => ({
+          position: "relative",
+          fontFamily: typography.fontFamily,
+          height: 16,
+          width: `${digits.length}ch`,
+          ml: visible ? 0.75 : 0,
+          fontSize: 14,
+          fontWeight: 600,
+          fontVariantNumeric: "tabular-nums",
+          lineHeight: "16px",
+          color: palette.blue[100],
+          transition: reducedMotion
+            ? "none"
+            : `width ${resize}, margin-left ${resize}`,
+        })}
+      >
+        <AnimatedDigits digits={digits} reducedMotion={reducedMotion} />
+      </Box>
+      <Box
+        component={motion.span}
+        className="dot"
+        aria-hidden
+        initial={false}
+        animate={
+          visible
+            ? { x: 0, y: 0, scale: 1, opacity: 1, filter: "blur(0px)" }
+            : { x: -4, y: 6, scale: 0, opacity: 0, filter: "blur(2px)" }
+        }
+        transition={
+          reducedMotion
+            ? { duration: 0 }
+            : visible
+              ? {
+                  duration: 0.5,
+                  ease: [0.34, 1.36, 0.64, 1],
+                  x: { duration: 0.26, ease: [0.22, 1, 0.36, 1] },
+                  y: { duration: 0.26, ease: [0.22, 1, 0.36, 1] },
+                  opacity: { duration: 0.4 },
+                }
+              : { duration: 0.18, ease: [0.4, 0, 0.2, 1] }
+        }
+        sx={({ palette }) => ({
+          position: "absolute",
+          backgroundColor: palette.blue[70],
+          width: 8,
+          height: 8,
+          borderRadius: "50%",
+          top: 0,
+          right: 0,
+          pointerEvents: "none",
+        })}
+      />
     </HeaderIconButton>
   );
 };
