@@ -23,6 +23,7 @@ export const TypeKindMenu = ({
             variant="tertiary_quiet"
             size="xs"
             sx={{
+              minWidth: 0,
               px: 1,
               color: "inherit",
               background: "transparent",

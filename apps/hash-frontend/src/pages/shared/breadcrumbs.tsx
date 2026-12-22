@@ -2,6 +2,7 @@ import { faAngleRight } from "@fortawesome/free-solid-svg-icons";
 import {
   Box,
   Breadcrumbs as MuiBreadcrumbs,
+  breadcrumbsClasses,
   ListItemIcon,
   ListItemText,
   Menu,
@@ -88,13 +89,13 @@ export const Breadcrumbs = ({
 
   return (
     <MuiBreadcrumbs
+      sx={{ [`& .${breadcrumbsClasses.separator}`]: { mx: 0.25 } }}
       separator={
         <FontAwesomeIcon
           icon={faAngleRight}
           sx={({ palette }) => ({
             fontSize: 14,
             color: palette.gray[50],
-            mx: 0,
           })}
         />
       }
