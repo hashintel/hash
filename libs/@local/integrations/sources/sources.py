@@ -7,6 +7,7 @@
     uv run sources.py check
     uv run sources.py tables
     uv run sources.py types linear
+    uv run sources.py dbt linear --to /path/to/an/empty/folder
     uv run sources.py tree github
     uv run sources.py run github --secret-from GITHUB_TOKEN --set owner=hashintel --set repo=hash
     uv run sources.py compare
@@ -25,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from common import cases, check, compare, entity_types, run, selection, source_file, tables
+from common import cases, check, compare, dbt, entity_types, run, selection, source_file, tables
 from common.vendor import Vendor, folder_of
 
 SECRET: dict[str, Any] = {
@@ -72,6 +73,12 @@ def arguments_of() -> argparse.Namespace:
         "types", help="print the entity types of a vendor's `types` block, as the Graph takes them"
     )
     types.add_argument("vendor")
+
+    project = steps.add_parser(
+        "dbt", help="write the dbt project that makes a vendor's entities from its tables"
+    )
+    project.add_argument("vendor")
+    project.add_argument("--to", type=Path, required=True, help="an empty folder to write into")
 
     tree = steps.add_parser("tree", help="print what can be selected of a source file")
     tree.add_argument("vendor")
@@ -195,6 +202,9 @@ def main() -> None:
         return
     if arguments.step == "types":
         entity_types.main(arguments)
+        return
+    if arguments.step == "dbt":
+        dbt.main(arguments)
         return
     vendor = Vendor.load(arguments.vendor)
     importlib.import_module(f"kinds.{vendor.kind}.{arguments.step}").main(vendor, arguments)

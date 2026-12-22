@@ -236,6 +236,21 @@ This prints the property types, the link types and the entity types in the form 
 
 `common/types.schema.yaml` has every setting of the block. The check on the definitions runs the same checks. Nothing registers the types with the Graph, and nothing makes entities from rows.
 
+### A dbt project from the block
+
+```sh
+uv run sources.py dbt linear --to /path/to/an/empty/folder
+```
+
+This writes the block as a dbt project in the form the `hash_projection` package reads. Building the project is what makes entities and links from the tables. The project is stored nowhere in this folder, so it cannot fall behind the block.
+
+- **A staging model per table** that the block reads, with the columns the block names. Only a staging model reads a table of the source file.
+- **A model per entity type,** with its key and the property type and data type of each column.
+- **A model per link,** which joins the models of both entity types by the reference's columns. A row has the key of each end, so a link whose other end is not collected has no row.
+- **The two lists and the three outputs** that the package asks for.
+
+The step refuses a block that does not fit the newest source file, a property type whose data type is not known, a column that holds two properties, and two models of one name. Nothing here runs dbt.
+
 ## Tests
 
 There are five checks. Three of them need no key, and one command runs those:
