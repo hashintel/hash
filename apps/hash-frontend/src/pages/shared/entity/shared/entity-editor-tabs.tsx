@@ -86,10 +86,15 @@ export const EntityEditorTabs = ({
       active={active}
       kind="entity"
       setTab={setTab}
-      slidePath={isInSlide ? entityPath : undefined}
+      page={entityPath}
+      isInSlide={isInSlide}
     >
-      {(customTab) => (
-        <Tabs value={tab} variant="scrollable" sx={{ flex: 1, minWidth: 0 }}>
+      {(customTabs) => (
+        <Tabs
+          value={active?.id ?? tab}
+          variant="scrollable"
+          sx={{ flex: 1, minWidth: 0 }}
+        >
           {items.map(({ value, label }) => (
             <TabLink
               key={value}
@@ -107,7 +112,7 @@ export const EntityEditorTabs = ({
               active={tab === value}
             />
           ))}
-          {customTab}
+          {customTabs}
         </Tabs>
       )}
     </ViewManager>

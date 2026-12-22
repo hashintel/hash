@@ -93,10 +93,15 @@ export const EntityTypeTabs = ({
       active={active}
       kind="type"
       setTab={setTab}
-      slidePath={isInSlide ? getTabUrl("custom", entityType.$id) : undefined}
+      page={getTabUrl("custom", entityType.$id)}
+      isInSlide={isInSlide}
     >
-      {(customTab) => (
-        <Tabs value={tab} sx={{ flex: 1, minWidth: 0 }} variant="scrollable">
+      {(customTabs) => (
+        <Tabs
+          value={active?.id ?? tab}
+          sx={{ flex: 1, minWidth: 0 }}
+          variant="scrollable"
+        >
           <TabLink
             value="definition"
             href={
@@ -129,7 +134,7 @@ export const EntityTypeTabs = ({
               active={tab === "entities"}
             />
           )}
-          {customTab}
+          {customTabs}
           {!isDraft && !isLinkEntityType && canCreateEntity && (
             <TabLink
               value={isFile ? "upload" : "create"}
