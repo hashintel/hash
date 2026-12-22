@@ -21,7 +21,7 @@ export const TypesPageTabs: FunctionComponent<TypesPageTabsProps> = ({
   currentTab,
 }) => {
   return (
-    <Tabs value={currentTab}>
+    <Tabs value={currentTab} sx={{ minWidth: "max-content" }}>
       {tabIds.map((tabId) => (
         <TabLink
           key={tabId}

@@ -1,5 +1,3 @@
-import { Box, Container, Stack, Typography } from "@mui/material";
-import { NextSeo } from "next-seo";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { getEntityTypes, getRoots } from "@blockprotocol/graph/stdlib";
@@ -14,8 +12,7 @@ import { usePropertyTypes } from "../../shared/property-types-context";
 import { CreateButton } from "../shared/create-button";
 import { useDataTypesContext } from "../shared/data-types-context";
 import { DataTypesLoadError } from "../shared/data-types-load-error";
-import { largePageMaxWidthCss } from "../shared/page-width";
-import { TopContextBar } from "../shared/top-context-bar";
+import { ListPage } from "../shared/list-page";
 import { TypesTable } from "../shared/types-table";
 import { tabTitles } from "./[[...type-kind]].page/tab-titles";
 import { TypesPageTabs } from "./[[...type-kind]].page/types-page-tabs";
@@ -209,92 +206,50 @@ const TypesPage: NextPageWithLayout<TypesPageProps> = ({ currentTab }) => {
   const createButton = createButtonByTab[currentTab];
 
   return (
-    <>
-      <NextSeo title="Types" />
-      <TopContextBar
-        defaultCrumbIcon={null}
-        crumbs={
-          currentTab !== "all"
-            ? [
-                {
-                  title: "Types",
-                  href: "/types",
-                  id: "types",
-                },
-                {
-                  title: tabTitles[currentTab],
-                  href: `/types/${currentTab}`,
-                  id: currentTab,
-                },
-              ]
-            : []
-        }
-        scrollToTop={() => {}}
-      />
-      <Box
-        sx={{
-          borderBottom: 1,
-          borderColor: ({ palette }) => palette.gray[20],
-          backgroundColor: ({ palette }) => palette.common.white,
-        }}
-      >
-        <Container sx={largePageMaxWidthCss}>
-          <Typography variant="h1" fontWeight="bold" py={3}>
-            <Box display="inline-flex">
-              <FilesLightIcon
-                sx={({ palette }) => ({
-                  fontSize: 40,
-                  mr: 2,
-                  stroke: palette.gray[50],
-                  verticalAlign: "middle",
-                })}
-              />
-            </Box>
-            Types
-          </Typography>
-          <Stack direction="row" justifyContent="space-between">
-            <TypesPageTabs currentTab={currentTab} />
-            {createButton ? (
-              <CreateButton
-                href={createButton.href}
-                variant="tertiary_quiet"
-                endIcon={<PlusRegularIcon />}
-              >
-                {createButton.label}
-              </CreateButton>
-            ) : (
-              // keeps the tab row as tall as on tabs with a create button
-              <CreateButton
-                disabled
-                variant="tertiary_quiet"
-                endIcon={<PlusRegularIcon />}
-                sx={{ visibility: "hidden" }}
-              >
-                Create type
-              </CreateButton>
-            )}
-          </Stack>
-        </Container>
-      </Box>
-      <Container sx={{ ...largePageMaxWidthCss, pt: 2, pb: 5 }}>
-        {dataTypesError &&
-        latestDataTypesObject === null &&
-        (currentTab === "all" || currentTab === "data-type") ? (
-          <DataTypesLoadError />
-        ) : (
-          <TypesTable
-            allTypes={
-              latestEntityTypesByKind === null ||
-              (dataTypesError && latestDataTypesObject === null)
-                ? null
-                : allTypes
-            }
-            kind={currentTab}
-            types={currentTypes}
-          />
-        )}
-      </Container>
-    </>
+    <ListPage
+      title="Types"
+      crumbs={[
+        {
+          title: "Types",
+          href: currentTab === "all" ? undefined : "/types",
+          id: "types",
+          icon: <FilesLightIcon />,
+        },
+        ...(currentTab === "all"
+          ? []
+          : [{ title: tabTitles[currentTab], id: currentTab }]),
+      ]}
+      actions={
+        createButton && (
+          <CreateButton
+            href={createButton.href}
+            variant="tertiary_quiet"
+            endIcon={<PlusRegularIcon />}
+          >
+            {createButton.label}
+          </CreateButton>
+        )
+      }
+      tabs={<TypesPageTabs currentTab={currentTab} />}
+    >
+      {dataTypesError &&
+      latestDataTypesObject === null &&
+      (currentTab === "all" || currentTab === "data-type") ? (
+        <DataTypesLoadError />
+      ) : (
+        <TypesTable
+          fullWidth
+          allTypes={
+            latestEntityTypesByKind === null ||
+            (dataTypesError && latestDataTypesObject === null)
+              ? null
+              : allTypes
+          }
+          kind={currentTab}
+          types={currentTypes}
+        />
+      )}
+    </ListPage>
   );
 };
 

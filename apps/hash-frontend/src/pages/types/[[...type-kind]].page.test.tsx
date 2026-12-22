@@ -6,6 +6,7 @@ import { makeOntologyTypeVersion } from "@blockprotocol/type-system";
 
 import { DataTypesContext } from "../shared/data-types-context";
 import { DataTypesLoadError } from "../shared/data-types-load-error";
+import { TopContextBar } from "../shared/top-context-bar";
 import { TypesTable } from "../shared/types-table";
 import TypesPage from "./[[...type-kind]].page";
 
@@ -45,11 +46,16 @@ vi.mock("../../shared/icons/plus-regular", () => ({
   PlusRegularIcon: () => null,
 }));
 vi.mock("../../shared/layout", () => ({ getLayoutWithSidebar: () => null }));
+vi.mock("../../shared/layout/layout-with-header/page-header", () => ({
+  HEADER_HEIGHT: 60,
+}));
 vi.mock("../../shared/property-types-context", () => ({
   usePropertyTypes: () => ({ propertyTypes: {} }),
 }));
 vi.mock("../shared/create-button", () => ({ CreateButton: () => null }));
-vi.mock("../shared/top-context-bar", () => ({ TopContextBar: () => null }));
+vi.mock("../shared/top-context-bar", () => ({
+  TopContextBar: vi.fn(() => null),
+}));
 vi.mock("./[[...type-kind]].page/types-page-tabs", () => ({
   TypesPageTabs: () => null,
 }));
@@ -104,6 +110,12 @@ describe("data types in the Types listing", () => {
           <TypesPage currentTab={currentTab} />
         </DataTypesContext.Provider>,
       );
+      expect(vi.mocked(TopContextBar).mock.lastCall?.[0].crumbs).toMatchObject(
+        currentTab === "all"
+          ? [{ title: "Types" }]
+          : [{ title: "Types", href: "/types" }, { title: "Data Types" }],
+      );
+      expect(vi.mocked(TypesTable).mock.lastCall?.[0].fullWidth).toBe(true);
       expect(vi.mocked(TypesTable).mock.lastCall?.[0].types).toBeUndefined();
 
       vi.mocked(TypesTable).mockClear();
