@@ -624,7 +624,7 @@ export const Entity = ({
       isInSlide={isInSlide}
       fromType={fromType}
       closedType={
-        draftLocalEntity || proposedEntitySubgraph
+        draftId || draftLocalEntity || proposedEntitySubgraph
           ? undefined
           : dataFromDb?.closedMultiEntityType
       }
