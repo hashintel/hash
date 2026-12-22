@@ -2,7 +2,6 @@ import { useRouter } from "next/router";
 
 import { Menu } from "@hashintel/ds-components";
 
-import { ChevronDownRegularIcon } from "../../../shared/icons/chevron-down-regular-icon";
 import { Button } from "../../../shared/ui/button";
 import { DsComponentsScope } from "../../shared/ds-components-scope";
 import { typeKindTitles } from "./type-kind-titles";
@@ -22,7 +21,6 @@ export const TypeKindMenu = ({
           <Button
             variant="tertiary_quiet"
             size="xs"
-            endIcon={<ChevronDownRegularIcon sx={{ fontSize: 10 }} />}
             sx={{
               px: 1,
               color: "inherit",
