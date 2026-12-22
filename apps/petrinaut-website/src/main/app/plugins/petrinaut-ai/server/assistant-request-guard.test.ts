@@ -1,6 +1,9 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { createAssistantRequestGuard } from "./assistant-request-guard";
+import {
+  createAssistantRequestGuard,
+  logAssistantFailure,
+} from "./assistant-request-guard";
 
 const environment = { OPENAI_API_KEY: "test-key" };
 
@@ -61,4 +64,17 @@ test("a client gets twenty requests a minute from each guard", async () => {
       ),
     ),
   ).toBeNull();
+});
+
+test("a failure is logged as one line, whatever came with the request", () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  logAssistantFailure("Rejected unsupported method", {
+    method: "GET\nforged line",
+    error: new SyntaxError("Unexpected token\nforged line"),
+  });
+  expect(logged).toHaveBeenCalledExactlyOnceWith(
+    "[Petrinaut AI] %s %s",
+    "Rejected unsupported method",
+    '{"method":"GET\\nforged line","error":{"name":"SyntaxError","message":"Unexpected token\\nforged line"}}',
+  );
 });
