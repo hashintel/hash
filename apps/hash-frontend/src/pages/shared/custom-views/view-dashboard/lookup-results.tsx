@@ -1,23 +1,29 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { Banner, Button, LoadingSpinner } from "@hashintel/ds-components";
+import { css, cx } from "@hashintel/ds-helpers/css";
 import { getClosedMultiEntityTypeFromMap } from "@local/hash-graph-sdk/entity";
 import { generateEntityLabel } from "@local/hash-isomorphic-utils/generate-entity-label";
 
 import { useLatestEntityTypesOptional } from "../../../../shared/entity-types-context/hooks";
 import { hasIncompleteFilters, isMatchValue, summarizeValues } from "../lookup";
 import { filterSchema, lookupParts, metricKey, updateLabels } from "../model";
-import { stack, row, heading, hint } from "../styles";
+import { stack, row, heading, hint, surface } from "../styles";
 import { AddItems } from "./add-items";
 import { displayValue } from "./display-value";
 import { EditItem } from "./edit-item";
+import { MetricBuilder } from "./metric-builder";
+import { MetricValue } from "./metric-value";
+import { metricTitle, scores, modeFor } from "./metrics";
+import { PanelGrid } from "./panel-grid";
 import { ResultTable } from "./result-table";
-import { EditableItem, Reorder } from "./sortable";
-import { Stat, Stats } from "./stats";
+import { Stats } from "./stats";
 import { useLookupPage } from "./use-lookup-page";
 
 import type { Editing } from "../editing-dashboard";
 import type { Lookup, Metric } from "../model";
+import type { MetricMode, MetricContext } from "./metrics";
+import type { Panel } from "./panel-grid";
 import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
 
 export const LookupResults = ({
@@ -35,6 +41,7 @@ export const LookupResults = ({
   fromType?: BaseUrl;
   titleFor: (field: BaseUrl) => string;
 }) => {
+  const [builder, setBuilder] = useState<{ mode: MetricMode; key?: string }>();
   const { latestEntityTypes } = useLatestEntityTypesOptional({
     includeArchived: true,
   });
@@ -78,7 +85,7 @@ export const LookupResults = ({
   const { metrics, columns } = lookupParts(lookup);
   const title = type?.titlePlural ?? type?.title ?? "Results";
   const setParts = (
-    parts: { metrics?: Metric[]; columns?: BaseUrl[] },
+    parts: Partial<Lookup>,
     columnEdit?: { field: BaseUrl; label?: string },
   ) => {
     if (!editing) {
@@ -101,89 +108,32 @@ export const LookupResults = ({
       },
     });
   };
-  const setMetrics = editing
-    ? (items: Metric[]) => setParts({ metrics: items })
-    : undefined;
-  const candidates: Metric[] = [{ operation: "count" }];
-  for (const field of editing?.columns ?? []) {
-    if (field.numeric) {
-      candidates.push(
-        { operation: "sum", property: field.url },
-        { operation: "average", property: field.url },
-      );
-    }
-  }
-  const availableMetrics = candidates.filter(
-    (candidate) =>
-      !metrics.some((shown) => metricKey(shown) === metricKey(candidate)),
-  );
   const availableColumns =
     editing?.columns.filter((field) => !columns.includes(field.url)) ?? [];
   const columnSample = (field: BaseUrl) =>
     displayValue(results[0]?.item.properties[field], field);
-  const totals = new Map<BaseUrl, ReturnType<typeof summarizeValues>>();
-  const summarize = (property: BaseUrl) => {
-    if (hasMore) {
-      return null;
-    }
-    if (!totals.has(property)) {
-      totals.set(
-        property,
-        summarizeValues(
-          results.map(({ item }) => {
-            const metadata = item.propertyMetadata([property])?.metadata;
-            return {
-              value: item.properties[property],
-              dataTypeId:
-                metadata && "dataTypeId" in metadata
-                  ? metadata.dataTypeId
-                  : undefined,
-            };
-          }),
-        ),
-      );
-    }
-    return totals.get(property);
-  };
-  const describe = (item: Metric) => {
-    if (item.operation === "count") {
-      return {
-        label: hasMore ? "Rows loaded" : title,
-        value:
-          noSample || missingValue || (hasMore && !results.length)
-            ? "—"
-            : displayValue(results.length),
-        detail: hasMore && item.label ? "Rows loaded so far" : undefined,
-        icon: "list" as const,
-      };
-    }
-    const total = summarize(item.property);
-    return {
-      label: `${item.operation === "sum" ? "Total" : "Average"} · ${titleFor(
-        item.property,
-      )}`,
-      value:
-        total === "mixed"
-          ? "Mixed units"
-          : displayValue(total?.[item.operation]),
-      icon:
-        item.operation === "sum"
-          ? ("chartBar" as const)
-          : ("function" as const),
-      detail:
-        total && total !== "mixed" && total.count < results.length
-          ? `${total.count} numeric values`
-          : undefined,
-    };
-  };
   const highlighted = metrics.find(
-    (item) => item.operation !== "count" && columns.includes(item.property),
+    (item) => "property" in item && columns.includes(item.property),
   );
   const metric =
-    highlighted && highlighted.operation !== "count"
-      ? highlighted.property
-      : undefined;
-  const summary = metric ? summarize(metric) : null;
+    highlighted && "property" in highlighted ? highlighted.property : undefined;
+  const summary =
+    metric && !hasMore ? summarizeValues(scores(results, metric)) : null;
+  const context: MetricContext = {
+    results,
+    title,
+    singular: type?.title ?? "entity",
+    titleFor,
+    linkTitle: (url) =>
+      latestEntityTypes?.find(
+        (candidate) => candidate.metadata.recordId.baseUrl === url,
+      )?.schema.title ?? titleFor(url),
+    hasMore,
+    unavailable: noSample || missingValue,
+    editing: !!editing,
+    fromType,
+    refresh,
+  };
   const describeScope = () => {
     switch (lookup.direction) {
       case "instances":
@@ -251,6 +201,143 @@ export const LookupResults = ({
       </span>
     );
   }
+  const table = (
+    <div className={stack}>
+      {editing ? (
+        <AddItems
+          title={title}
+          action="Add column"
+          limit={columns.length >= 7}
+          options={availableColumns.map((field) => ({
+            id: field.url,
+            label: field.title,
+            sample: columnSample(field.url),
+            onAdd: () => setParts({ columns: [...columns, field.url] }),
+          }))}
+        />
+      ) : (
+        <div className={row}>
+          <h3 className={heading}>{title}</h3>
+          <p className={hint}>{describeScope()}</p>
+        </div>
+      )}
+      <ResultTable
+        title={title}
+        hasMore={hasMore}
+        columns={columns}
+        metric={metric}
+        titleFor={(field) => lookup.columnLabels?.[field] ?? titleFor(field)}
+        renderColumnEditor={(field) => (
+          <EditItem
+            kind="column"
+            item={field}
+            label={lookup.columnLabels?.[field]}
+            alternatives={availableColumns.map(({ url }) => url)}
+            titleFor={titleFor}
+            sampleFor={columnSample}
+            onApply={(next, label) =>
+              setParts(
+                {
+                  columns: columns.map((other) =>
+                    other === field ? next : other,
+                  ),
+                },
+                { field: next, label },
+              )
+            }
+          />
+        )}
+        onEntityDbChange={refresh}
+        results={results}
+        maximum={summary === "mixed" ? undefined : summary?.maximum}
+        onColumnsChange={
+          editing ? (items) => setParts({ columns: items }) : undefined
+        }
+        fromType={fromType}
+      />
+    </div>
+  );
+  const showTable = lookup.showTable !== false;
+  const withoutPanel = (key: string) =>
+    lookup.grid?.filter(({ i }) => i !== key);
+  const panels: Panel[] = metrics.map((item) => {
+    const id = metricKey(item);
+    return {
+      id,
+      title: item.label ?? metricTitle(item, context),
+      content: <MetricValue metric={item} context={context} />,
+      edit: () => setBuilder({ key: id, mode: modeFor(item) }),
+      remove: () =>
+        setParts({
+          metrics: metrics.filter((other) => other !== item),
+          grid: withoutPanel(id),
+        }),
+    };
+  });
+  const initial = metrics.find((item) => metricKey(item) === builder?.key);
+  const apply = (item: Metric) => {
+    setParts({
+      metrics: initial
+        ? metrics.map((other) => (other === initial ? item : other))
+        : [...metrics, item],
+      grid: lookup.grid?.map((position) =>
+        position.i === builder?.key
+          ? { ...position, i: metricKey(item) }
+          : position,
+      ),
+    });
+    setBuilder(undefined);
+  };
+  const blank = !metrics.length && !showTable;
+  const numeric = editing?.columns.find((field) => field.numeric);
+  const full = metrics.length >= 6;
+  const choices = [
+    {
+      label: "Summary",
+      icon: "chartBar",
+      detail: numeric
+        ? `Count ${title.toLowerCase()} or show a total or average for ${numeric.title}.`
+        : "Count the entities that match your filters.",
+      show: true,
+      disabled: full,
+      add: () => setBuilder({ mode: "summary" }),
+    },
+    {
+      label: "Highest or lowest",
+      icon: "arrowUp",
+      detail: `Find the ${context.singular} with the highest or lowest ${numeric?.title}.`,
+      show: !!numeric,
+      disabled: full,
+      add: () => setBuilder({ mode: "rank" }),
+    },
+    {
+      label: "By link count",
+      icon: "arrowRight",
+      detail:
+        "Find the entity with the most or fewest connections of a particular kind.",
+      show: true,
+      disabled: full,
+      add: () => setBuilder({ mode: "connections" }),
+    },
+    {
+      label: "Table",
+      icon: "plus",
+      detail:
+        "Compare results side by side. Choose and rename the columns you need.",
+      show: !showTable,
+      disabled: false,
+      add: () =>
+        setParts({
+          showTable: true,
+          columns: columns.length
+            ? columns
+            : (editing?.columns ?? [])
+                .filter(({ title: label }) => label !== "Name")
+                .slice(0, 3)
+                .map(({ url }) => url),
+        }),
+    },
+  ] as const;
   return (
     <div className={stack}>
       {missingValue && comparison?.source && (
@@ -259,163 +346,151 @@ export const LookupResults = ({
           preview this lookup.
         </p>
       )}
-      {editing && (
-        <AddItems
-          title="Summary"
-          action="Add metric"
-          limit={metrics.length >= 6}
-          options={availableMetrics.map((item) => {
-            const stat = describe(item);
-            return {
-              id: metricKey(item),
-              label: item.operation === "count" ? "Count" : stat.label,
-              sample: stat.value,
-              onAdd: () => setMetrics?.([...metrics, item]),
-            };
-          })}
-        />
-      )}
-      {metrics.length > 0 && (
-        <Reorder items={metrics} id={metricKey} onChange={setMetrics}>
-          <Stats>
-            {metrics.map((item) => {
-              const stat = describe(item);
-              const key = metricKey(item);
-              const content = (
-                <Stat
-                  key={key}
-                  label={item.label ?? stat.label}
-                  value={stat.value}
-                  detail={stat.detail}
-                  editing={!!editing}
-                  icon={stat.icon}
-                />
-              );
-              return setMetrics ? (
-                <EditableItem
-                  key={key}
-                  id={key}
-                  title={item.label ?? stat.label}
-                  edit={
-                    <EditItem<Metric>
-                      kind="metric"
-                      item={item}
-                      label={item.label}
-                      alternatives={availableMetrics}
-                      titleFor={(value) => describe(value).label}
-                      sampleFor={(value) => describe(value).value}
-                      onApply={(next, label) =>
-                        setMetrics(
-                          metrics.map((other) =>
-                            other === item ? { ...next, label } : other,
-                          ),
-                        )
-                      }
-                    />
-                  }
-                  onRemove={() =>
-                    setMetrics(metrics.filter((other) => other !== item))
-                  }
+
+      {editing &&
+        (builder && (!builder.key || initial) ? (
+          <MetricBuilder
+            key={builder.key ?? builder.mode}
+            initial={initial}
+            mode={builder.mode}
+            editing={editing}
+            metrics={metrics}
+            context={context}
+            onApply={apply}
+            onCancel={() => setBuilder(undefined)}
+          />
+        ) : (
+          <div className={stack}>
+            <div className={row}>
+              <h3 className={heading}>
+                {blank ? "Start from scratch" : "Layout"}
+              </h3>
+              {lookup.grid?.length ? (
+                <Button
+                  size="sm"
+                  tone="neutral"
+                  variant="ghost"
+                  onClick={() => setParts({ grid: undefined })}
                 >
-                  {content}
-                </EditableItem>
-              ) : (
-                content
-              );
-            })}
-          </Stats>
-        </Reorder>
+                  Reset layout
+                </Button>
+              ) : null}
+              {!blank && (
+                <span className={hint}>
+                  Drag the handle to move a panel or its bottom-right corner to
+                  resize.
+                </span>
+              )}
+            </div>
+            <div
+              className={
+                blank
+                  ? css({
+                      display: "grid",
+                      gap: "3",
+                      gridTemplateColumns:
+                        "[repeat(auto-fit,minmax(min(100%,210px),1fr))]",
+                    })
+                  : row
+              }
+            >
+              {choices
+                .filter((choice) => choice.show)
+                .map((choice) => (
+                  <div
+                    key={choice.label}
+                    className={
+                      blank
+                        ? cx(
+                            surface,
+                            stack,
+                            css({ p: "4", alignItems: "flex-start", gap: "2" }),
+                          )
+                        : undefined
+                    }
+                  >
+                    <Button
+                      size="sm"
+                      variant="subtle"
+                      tone="brand"
+                      iconName={choice.icon}
+                      disabled={choice.disabled}
+                      onClick={choice.add}
+                    >
+                      {choice.label}
+                    </Button>
+                    {blank && <p className={hint}>{choice.detail}</p>}
+                  </div>
+                ))}
+            </div>
+          </div>
+        ))}
+      {hasMore && metrics.some((item) => item.operation !== "count") && (
+        <p className={hint}>
+          Load all rows to calculate totals, averages and rankings.
+        </p>
       )}
-      {metrics.some(
-        (item) =>
-          item.operation !== "count" && summarize(item.property) === "mixed",
-      ) && (
-        <Banner tone="neutral">
+      {editing || lookup.grid?.length ? (
+        !blank && (
+          <PanelGrid
+            panels={
+              showTable
+                ? [
+                    ...panels,
+                    {
+                      id: "table",
+                      title: "table",
+                      content: table,
+                      remove: () =>
+                        setParts({
+                          showTable: false,
+                          grid: withoutPanel("table"),
+                        }),
+                    },
+                  ]
+                : panels
+            }
+            grid={lookup.grid}
+            rows={results.length}
+            onChange={editing ? (grid) => setParts({ grid }) : undefined}
+          />
+        )
+      ) : (
+        <>
+          {!!metrics.length && (
+            <Stats>
+              {panels.map((panel) => (
+                <div key={panel.id} className={css({ bg: "bgSolid.min" })}>
+                  {panel.content}
+                </div>
+              ))}
+            </Stats>
+          )}
+          {showTable && table}
+        </>
+      )}
+      {error && (
+        <Banner tone="error">
           <Banner.Description>
-            Totals and averages are unavailable for properties with different
-            data types.
+            Could not load more results. Try again.
           </Banner.Description>
         </Banner>
       )}
-      {hasMore && metrics.some((item) => item.operation !== "count") && (
-        <p className={hint}>Load all rows to calculate totals and averages.</p>
+      {hasMore && (
+        <Button
+          size="sm"
+          variant="subtle"
+          tone="neutral"
+          disabled={loading}
+          onClick={loadMore}
+        >
+          {loading
+            ? "Loading…"
+            : results.length
+              ? "Load more"
+              : "Continue search"}
+        </Button>
       )}
-      <div className={stack}>
-        {editing ? (
-          <AddItems
-            title={title}
-            action="Add column"
-            limit={columns.length >= 7}
-            options={availableColumns.map((field) => ({
-              id: field.url,
-              label: field.title,
-              sample: columnSample(field.url),
-              onAdd: () => setParts({ columns: [...columns, field.url] }),
-            }))}
-          />
-        ) : (
-          <div className={row}>
-            <h3 className={heading}>{title}</h3>
-            <p className={hint}>{describeScope()}</p>
-          </div>
-        )}
-        <ResultTable
-          title={title}
-          hasMore={hasMore}
-          columns={columns}
-          metric={metric}
-          titleFor={(field) => lookup.columnLabels?.[field] ?? titleFor(field)}
-          renderColumnEditor={(field) => (
-            <EditItem
-              kind="column"
-              item={field}
-              label={lookup.columnLabels?.[field]}
-              alternatives={availableColumns.map(({ url }) => url)}
-              titleFor={titleFor}
-              sampleFor={columnSample}
-              onApply={(next, label) =>
-                setParts(
-                  {
-                    columns: columns.map((other) =>
-                      other === field ? next : other,
-                    ),
-                  },
-                  { field: next, label },
-                )
-              }
-            />
-          )}
-          onEntityDbChange={refresh}
-          results={results}
-          maximum={summary === "mixed" ? undefined : summary?.maximum}
-          onColumnsChange={
-            editing ? (items) => setParts({ columns: items }) : undefined
-          }
-          fromType={fromType}
-        />
-        {error && (
-          <Banner tone="error">
-            <Banner.Description>
-              Could not load more results. Try again.
-            </Banner.Description>
-          </Banner>
-        )}
-        {hasMore && (
-          <Button
-            size="sm"
-            variant="subtle"
-            tone="neutral"
-            disabled={loading}
-            onClick={loadMore}
-          >
-            {loading
-              ? "Loading…"
-              : results.length
-                ? "Load more"
-                : "Continue search"}
-          </Button>
-        )}
-      </div>
     </div>
   );
 };

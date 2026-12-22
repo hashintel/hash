@@ -18,7 +18,9 @@ import { useDataTypesContext } from "../data-types-context";
 import { DsComponentsScope } from "../ds-components-scope";
 import { deriveFilterableProperties } from "../entities-visualizer/shared/property-filters/derive-filterable-properties";
 import { lookupFilter } from "./lookup";
-import { stack, row, hint } from "./styles";
+import { hasLookupContent } from "./model";
+import { heading, stack, row, hint } from "./styles";
+import { copyName } from "./use-view-editor";
 import { ViewDashboard } from "./view-dashboard";
 
 import type {
@@ -37,6 +39,7 @@ type Field = { url: BaseUrl; title: string; numeric: boolean };
 export type Editing = {
   editor: Editor;
   fields: Field[];
+  linkTypes: { url: BaseUrl; title: string }[];
   columns: Field[];
   filterable: FilterableProperty[];
   sourceProperties: FilterableProperty[];
@@ -53,7 +56,8 @@ export const EditingDashboard = ({
   const { group, current } = editor;
   const { type, kind } = group;
   const { lookup } = current.layout;
-  const { entityTypes, entityTypeParentIds } = useEntityTypesContextRequired();
+  const { entityTypes, entityTypeParentIds, isSpecialEntityTypeLookup } =
+    useEntityTypesContextRequired();
   const { latestEntityTypes } = useLatestEntityTypesOptional();
   const { propertyTypes } = usePropertyTypes({ includeArchived: true });
   const { dataTypes } = useDataTypesContext();
@@ -148,6 +152,12 @@ export const EditingDashboard = ({
     fields: fieldsFor(type),
     columns: related ? fieldsFor(related) : [],
     choices,
+    linkTypes: choices
+      .filter(({ schema }) => isSpecialEntityTypeLookup?.[schema.$id]?.isLink)
+      .map(({ schema, metadata }) => ({
+        url: metadata.recordId.baseUrl,
+        title: schema.title,
+      })),
   };
   return (
     <DsComponentsScope>
@@ -196,6 +206,41 @@ export const EditingDashboard = ({
             )}
           </div>
         )}
+        {!editor.existing &&
+          !current.layout.fields.length &&
+          !hasLookupContent(lookup) && (
+            <section className={stack}>
+              <h2 className={heading}>What would you like to show?</h2>
+              {group.views.length > 0 && (
+                <div className={row}>
+                  <span className={hint}>Use a saved view as a template</span>
+                  {group.views.map((view) => (
+                    <Button
+                      key={view.id}
+                      size="sm"
+                      variant="subtle"
+                      tone="neutral"
+                      iconName="copy"
+                      onClick={() =>
+                        editor.change({
+                          name: current.name.trim() || copyName(group, view),
+                          layout: view.layout,
+                        })
+                      }
+                    >
+                      {view.name}
+                    </Button>
+                  ))}
+                </div>
+              )}
+              {kind === "entity" && (
+                <p className={hint}>
+                  Start from scratch with properties of this entity or look up
+                  related entities.
+                </p>
+              )}
+            </section>
+          )}
         <ViewDashboard
           view={{ ...group, ...current }}
           entity={entity ?? sample}

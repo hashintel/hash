@@ -1,4 +1,4 @@
-import { Icon } from "@hashintel/ds-components";
+import { Button, Icon } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { hint, surface } from "../styles";
@@ -12,12 +12,14 @@ export const Stat = ({
   icon,
   detail,
   editing,
+  onOpen,
 }: {
   label: string;
   value: string;
   icon?: IconName;
   detail?: string;
   editing?: boolean;
+  onOpen?: () => void;
 }) => (
   <div
     className={cx(
@@ -57,7 +59,13 @@ export const Stat = ({
           : css({ textStyle: "2xl" }),
       )}
     >
-      {value}
+      {onOpen ? (
+        <Button size="sm" variant="link" tone="brand" onClick={onOpen}>
+          {value}
+        </Button>
+      ) : (
+        value
+      )}
     </div>
     {detail && <span className={hint}>{detail}</span>}
   </div>

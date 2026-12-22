@@ -1,30 +1,13 @@
 import { useRef, useState } from "react";
 
-import {
-  Button,
-  Form,
-  Popover,
-  SegmentedControl,
-  TextInput,
-} from "@hashintel/ds-components";
+import { Button, Form, Popover, TextInput } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
-import { metricKey } from "../model";
 import { hint, stack } from "../styles";
 
-import type { Metric } from "../model";
 import type { BaseUrl } from "@blockprotocol/type-system";
 
-const keyFor = (value: BaseUrl | Metric) =>
-  typeof value === "string" ? value : metricKey(value);
-
-const calculations = [
-  { value: "count", label: "Count" },
-  { value: "sum", label: "Total" },
-  { value: "average", label: "Average" },
-] as const;
-
-export const EditItem = <T extends BaseUrl | Metric>({
+export const EditItem = ({
   kind,
   item,
   alternatives,
@@ -33,24 +16,19 @@ export const EditItem = <T extends BaseUrl | Metric>({
   sampleFor,
   onApply,
 }: {
-  kind: "metric" | "column" | "property";
-  item: T;
-  alternatives: T[];
+  kind: "column" | "property";
+  item: BaseUrl;
+  alternatives: BaseUrl[];
   label?: string;
-  titleFor: (value: T) => string;
-  sampleFor: (value: T) => string;
-  onApply: (value: T, label?: string) => void;
+  titleFor: (value: BaseUrl) => string;
+  sampleFor: (value: BaseUrl) => string;
+  onApply: (value: BaseUrl, label?: string) => void;
 }) => {
   const trigger = useRef<HTMLButtonElement>(null);
-  const [draft, setDraft] = useState<{ value: T; name: string }>();
+  const [draft, setDraft] = useState<{ value: BaseUrl; name: string }>();
   const [search, setSearch] = useState("");
   const selected = draft?.value ?? item;
-  const choices = [item, ...alternatives];
-  const operation =
-    typeof selected === "string" ? undefined : selected.operation;
-  const options = choices.filter(
-    (value) => typeof value === "string" || value.operation === operation,
-  );
+  const options = [item, ...alternatives];
   const filtered = options.filter((value) =>
     titleFor(value).toLowerCase().includes(search.trim().toLowerCase()),
   );
@@ -59,7 +37,7 @@ export const EditItem = <T extends BaseUrl | Metric>({
     setSearch("");
   };
   const name = draft?.name.trim() ? draft.name.trim() : undefined;
-  const changed = keyFor(selected) !== keyFor(item) || name !== label;
+  const changed = selected !== item || name !== label;
   const apply = () => {
     if (changed) {
       onApply(selected, name);
@@ -108,40 +86,6 @@ export const EditItem = <T extends BaseUrl | Metric>({
                     }}
                   />
                 </Form.Field>
-                {operation && (
-                  <SegmentedControl
-                    size="sm"
-                    aria-label="Calculation"
-                    items={calculations.map((option) => ({
-                      ...option,
-                      disabled: !choices.some(
-                        (value) =>
-                          typeof value !== "string" &&
-                          value.operation === option.value,
-                      ),
-                    }))}
-                    value={operation}
-                    onChange={(next) => {
-                      const available = choices.filter(
-                        (value) =>
-                          typeof value !== "string" && value.operation === next,
-                      );
-                      const match = available.find(
-                        (value) =>
-                          typeof value !== "string" &&
-                          "property" in value &&
-                          typeof selected !== "string" &&
-                          "property" in selected &&
-                          value.property === selected.property,
-                      );
-                      const value = match ?? available[0];
-                      if (value) {
-                        setSearch("");
-                        setDraft({ ...draft, value });
-                      }
-                    }}
-                  />
-                )}
                 {options.length > 8 && (
                   <TextInput
                     size="sm"
@@ -167,10 +111,10 @@ export const EditItem = <T extends BaseUrl | Metric>({
                   })}
                 >
                   {filtered.map((value) => {
-                    const active = keyFor(selected) === keyFor(value);
+                    const active = selected === value;
                     return (
                       <Button
-                        key={keyFor(value)}
+                        key={value}
                         size="sm"
                         variant={active ? "subtle" : "ghost"}
                         tone={active ? "brand" : "neutral"}

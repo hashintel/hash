@@ -5,7 +5,7 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { usePropertyTypes } from "../../../shared/property-types-context";
 import { DsComponentsScope } from "../ds-components-scope";
-import { updateLabels } from "./model";
+import { updateLabels, hasLookupContent } from "./model";
 import { AddItems } from "./view-dashboard/add-items";
 import { displayValue } from "./view-dashboard/display-value";
 import { EditItem } from "./view-dashboard/edit-item";
@@ -216,7 +216,7 @@ export const ViewDashboard = ({
             sample={fieldSample}
           />
         )}
-        {lookup && (
+        {lookup && (hasLookupContent(lookup) || !!lookup.filters?.length) && (
           <LookupFilters
             lookup={lookup}
             options={editing?.filterable}

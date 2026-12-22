@@ -163,6 +163,10 @@ export const lookupParts = ({
       : [{ operation: "count" }]),
 });
 
+export const hasLookupContent = (lookup?: Lookup) =>
+  !!lookup &&
+  (lookup.showTable !== false || lookupParts(lookup).metrics.length > 0);
+
 export const metricKey = (metric: Metric) =>
   metric.operation === "count"
     ? "count"
