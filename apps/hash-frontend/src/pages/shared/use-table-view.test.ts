@@ -82,6 +82,26 @@ test("only freezes leading columns that fit and restores the preference when spa
   expect(getFreezeLimit([columns[0]!], 900)).toBe(0);
 });
 
+test("keeps grouping per list and restores type grouping when leaving a single-kind tab", () => {
+  const render = (list: "entities" | "types") =>
+    renderHook(
+      (singleTypeKind: boolean) =>
+        useTableView({ list, singleTypeKind, sorters, defaultSort }),
+      { initialProps: false },
+    );
+  const types = render("types");
+  act(() => types.result.current.update({ groupBy: "type" }));
+  types.rerender(true);
+  expect(types.result.current.groupBy).toBe("none");
+  types.rerender(false);
+  expect(types.result.current.groupBy).toBe("type");
+  expect(render("entities").result.current.groupBy).toBe("none");
+  const restored = render("types");
+  expect(restored.result.current.groupBy).toBe("type");
+  act(() => restored.result.current.reset());
+  expect(restored.result.current.groupBy).toBe("none");
+});
+
 test("keeps the title and exports the same visible columns as the grid", () => {
   const { result } = renderHook(() =>
     useTableColumns(columns, { hidden: ["title", "kind"], order: [] }),

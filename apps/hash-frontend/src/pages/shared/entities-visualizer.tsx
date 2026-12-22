@@ -1111,6 +1111,7 @@ export const EntitiesVisualizer: FunctionComponent<{
           ) : null}
           <EntitiesTable
             fullWidth={fullWidth}
+            groupBy={tableView.groupBy}
             activeConversions={activeConversions}
             csvFileTitle="Entities"
             currentlyDisplayedColumnsRef={currentlyDisplayedColumnsRef}

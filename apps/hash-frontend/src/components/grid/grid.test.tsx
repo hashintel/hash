@@ -47,7 +47,14 @@ const grid = (
   searchProps: Pick<
     DataGridModule.DataEditorProps,
     "searchValue" | "onSearchValueChange" | "onSearchClose"
-  > & { rows?: typeof rows; preserveCurrentCell?: boolean } = {},
+  > & {
+    rows?: typeof rows;
+    preserveCurrentCell?: boolean;
+    getRowGroup?: (row: (typeof rows)[number]) => {
+      key: string;
+      label: string;
+    };
+  } = {},
 ) => (
   <ThemeProvider theme={theme}>
     <Grid
@@ -69,6 +76,20 @@ const grid = (
 
 describe("grid search ownership", () => {
   afterEach(cleanup);
+
+  it("maps search matches past group headings and back to the actual data row", () => {
+    render(
+      grid({
+        searchValue: "meters",
+        getRowGroup: (row) => ({ key: row.rowId, label: row.title }),
+      }),
+    );
+    expect(editor.props?.rows).toBe(4);
+    expect(editor.props?.searchResults).toEqual([[0, 1]]);
+    expect(editor.props?.getCellContent([0, 1])).toMatchObject({
+      data: "Meters",
+    });
+  });
 
   it("updates result highlights when the parent supplies a search query", () => {
     const { rerender } = render(grid({ searchValue: "meters" }));

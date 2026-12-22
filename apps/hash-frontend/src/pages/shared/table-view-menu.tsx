@@ -26,6 +26,7 @@ export const TableViewMenu = <Key extends string>({
 }) => {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const freezeId = useId();
+  const groupId = useId();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const { sort, setSort, sorters, hidden, update, freezeColumns, freezeLimit } =
@@ -101,6 +102,26 @@ export const TableViewMenu = <Key extends string>({
                 }}
               >
                 <Stack sx={{ p: 2, gap: 1.25 }}>
+                  <Stack
+                    direction="row"
+                    alignItems="center"
+                    justifyContent="space-between"
+                  >
+                    <Box component="label" htmlFor={groupId}>
+                      Group by
+                    </Box>
+                    <Box sx={{ width: 152 }}>
+                      <Select
+                        required
+                        size="sm"
+                        width="fullWidth"
+                        htmlForId={groupId}
+                        value={view.groupBy}
+                        onChange={(groupBy) => update({ groupBy })}
+                        items={view.groupOptions}
+                      />
+                    </Box>
+                  </Stack>
                   <Stack
                     direction="row"
                     alignItems="center"
