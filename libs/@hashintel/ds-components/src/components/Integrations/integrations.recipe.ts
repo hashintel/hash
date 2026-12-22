@@ -2,8 +2,9 @@ import { sva } from "@hashintel/ds-helpers/css";
 
 /**
  * Two columns that scroll separately, each as wide as its content: the source
- * models on the left, and on the right a short box for each result they feed. Lines drawn over the gap
- * between the columns join each model to its results.
+ * models on the left and the results they feed on the right. One side is laid
+ * out in full, as a table for each box, and the other as a short box for each.
+ * Lines drawn over the gap between the columns join each model to its results.
  *
  * While the unmapped models are hidden, the first of them shows through as a
  * faded preview at the end of the models, with the button that shows them over
@@ -19,14 +20,7 @@ export const styles = sva({
     "preview",
     "action",
     "results",
-    "resultList",
-    "result",
-    "resultRow",
-    "resultHeading",
-    "resultKind",
-    "resultTitle",
-    "resultCount",
-    "resultError",
+    "summaryList",
   ],
   base: {
     // As tall as a container that sets a height, so that each column scrolls
@@ -35,8 +29,8 @@ export const styles = sva({
     //
     // Each column is as wide as the widest thing in it, up to a limit, so
     // that its boxes are all one width and wrap as little as they can. When
-    // the two do not fit, the models take 70% of the width and the results
-    // 30%, and either takes what the other does not need.
+    // the two do not fit, they share the width as the view says, and either
+    // takes what the other does not need.
     root: {
       position: "relative",
       display: "flex",
@@ -46,7 +40,6 @@ export const styles = sva({
     sources: {
       flexGrow: "1",
       flexShrink: "1",
-      flexBasis: "[70%]",
       maxWidth: "[max-content]",
       minWidth: "0",
       display: "flex",
@@ -56,7 +49,7 @@ export const styles = sva({
       overflowY: "auto",
       scrollbarWidth: "[thin]",
     },
-    // A model is at most 550px wide, which caps the width of its column.
+    // A table is at most 550px wide, which caps the width of its column.
     list: {
       display: "flex",
       flexDirection: "column",
@@ -97,18 +90,18 @@ export const styles = sva({
     results: {
       flexGrow: "1",
       flexShrink: "1",
-      flexBasis: "[30%]",
       maxWidth: "[max-content]",
       minWidth: "0",
       display: "flex",
       flexDirection: "column",
+      gap: "4",
       minHeight: "0",
       overflowY: "auto",
       scrollbarWidth: "[thin]",
     },
-    // In the middle of its column while it fits, and from the top once the
-    // column has to scroll.
-    resultList: {
+    // The short boxes: in the middle of their column while they fit, and from
+    // the top once the column has to scroll.
+    summaryList: {
       display: "flex",
       flexDirection: "column",
       gap: "4",
@@ -117,83 +110,20 @@ export const styles = sva({
       padding: "0",
       listStyle: "none",
     },
-    // The title bar of a model, on its own. It is a button. With a fault it
-    // is red, as the title bar of a model is, and lists its errors beneath.
-    result: {
-      appearance: "none",
-      width: "[100%]",
-      maxWidth: "[350px]",
-      "&:focus-visible": {
-        outlineWidth: "2px",
-        outlineStyle: "solid",
-        outlineColor: "black.a60",
-        outlineOffset: "[-2px]",
-      },
-      display: "flex",
-      flexDirection: "column",
-      paddingX: "3",
-      paddingY: "2",
-      borderWidth: "[1px]",
-      borderStyle: "solid",
-      borderColor: "bd.subtle",
-      borderRadius: "xl",
-      backgroundColor: "bg.subtle",
-      fontFamily: "body",
-      transition: "[border-color 0.15s ease, background-color 0.15s ease]",
-      // A little darker when one of its lines is picked out.
-      "&[data-highlighted]": {
-        borderColor: "bd.solid",
-        backgroundColor: "bg.subtle.hover",
-      },
-      "&[data-invalid]": {
-        borderColor: "red.bd.solid",
-        backgroundColor: "red.bg.subtle",
-      },
-      "&[data-invalid][data-highlighted]": {
-        borderColor: "red.bd.strong",
-        backgroundColor: "red.bg.subtle.hover",
-      },
-    },
-    // As tall as the title of a model, so that a line meets both alike.
-    resultRow: {
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: "2",
-      minHeight: "[24px]",
-    },
-    // The name of the type. A link type says so after it, in small text.
-    resultHeading: {
-      display: "flex",
-      alignItems: "baseline",
-      gap: "1.5",
-      minWidth: "0",
-      textAlign: "start",
-    },
-    resultKind: {
-      textStyle: "xs",
-      color: "fg.muted",
-    },
-    resultTitle: {
-      textStyle: "sm",
-      fontWeight: "semibold",
-      color: "fg.heading",
-    },
-    resultError: {
-      marginBottom: "0.5",
-      textAlign: "start",
-      textStyle: "xs",
-      color: "red.fg.body",
-    },
-    // As the count in the bar at the bottom of a model.
-    resultCount: {
-      flexShrink: "0",
-      textStyle: "xs",
-      color: "neutral.s90",
-      whiteSpace: "nowrap",
-    },
   },
   variants: {
+    // The side laid out in full has 70% of the width to shrink into, and the
+    // short boxes 30%.
+    view: {
+      source: {
+        sources: { flexBasis: "[70%]" },
+        results: { flexBasis: "[30%]" },
+      },
+      result: {
+        sources: { flexBasis: "[30%]" },
+        results: { flexBasis: "[70%]" },
+      },
+    },
     collapsed: {
       true: {
         // Centres the button over the preview.

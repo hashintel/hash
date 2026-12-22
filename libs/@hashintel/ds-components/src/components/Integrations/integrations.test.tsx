@@ -423,6 +423,96 @@ describe("Integrations", () => {
     });
   });
 
+  describe("in the result view", () => {
+    it("shows each model that feeds a result as a short box, with how much of it is mapped", () => {
+      renderIntegrations({ view: "result" });
+
+      expect(
+        [...screen.getByRole("list", { name: "Models" }).children].map(
+          (model) => model.querySelector("button > span")?.textContent,
+        ),
+      ).toEqual([
+        "User9/11 mapped",
+        "Bot3/5 mapped",
+        "Organization9/12 mapped",
+        "Repository14/20 mapped",
+        "Label4/5 mapped",
+        "Milestone7/9 mapped",
+        "Issue15/18 mapped",
+        "Pull request21/26 mapped",
+        "Project7/11 mapped",
+        "Project item5/9 mapped",
+      ]);
+    });
+
+    it("leaves out a model that feeds nothing", () => {
+      renderIntegrations({ view: "result" });
+
+      expect(screen.queryByRole("button", { name: /^License/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /unmapped/ })).toBeNull();
+    });
+
+    it("shows each result as a table of its fields, in order", () => {
+      renderIntegrations({ view: "result" });
+
+      expect(listedTitles()).toEqual([
+        "GitHub Account",
+        "Person",
+        "Repository",
+        "Label",
+        "Milestone",
+        "Issue",
+        "Pull Request",
+        "Project",
+        "Tracks",
+      ]);
+      // The name of each field, then its type.
+      expect(
+        screen
+          .getAllByRole("rowheader")
+          .slice(0, 3)
+          .map((field) =>
+            [...field.children].map((part) => part.firstChild?.textContent),
+          ),
+      ).toEqual([
+        ["Profile URL", "URI"],
+        ["Username", "Text"],
+        ["Name", "Text"],
+      ]);
+    });
+
+    it("carries the errors to both the model boxes and the result tables", () => {
+      const { container } = renderIntegrations({ view: "result" });
+      const invalid = (selector: string) =>
+        [...container.querySelectorAll(selector)].map(
+          (box) => box.querySelector('[data-part="title"]')?.textContent,
+        );
+
+      expect(invalid("[data-connector-source][data-invalid]")).toEqual([
+        "Repository",
+        "Milestone",
+        "Project",
+      ]);
+      expect(invalid('[data-scope="integration-table"][data-invalid]')).toEqual(
+        ["Repository", "Milestone", "Project"],
+      );
+    });
+
+    it("draws the same lines as the source view", () => {
+      const { container } = renderIntegrations({ view: "result" });
+
+      expect(
+        container.querySelectorAll('[data-scope="integrations"] > svg path'),
+      ).toHaveLength(11);
+    });
+
+    it("has no trash buttons", () => {
+      renderIntegrations({ view: "result", onDeleteModel: vi.fn() });
+
+      expect(screen.queryByRole("button", { name: /^Delete/ })).toBeNull();
+    });
+  });
+
   it("has neither results nor lines when no model is mapped", () => {
     const { container } = renderIntegrations({ mapping: {} });
 

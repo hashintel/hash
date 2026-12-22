@@ -210,12 +210,14 @@ describe("IntegrationTable", () => {
         errors={["The first fault.", "The second fault."]}
       />,
     );
-    const title = container.querySelector('[data-part="title"]');
+    const errors = container.querySelector('[data-part="errors"]');
 
+    // The list comes after the title, in the same column of the title bar.
     expect(
-      [...(title?.nextElementSibling?.children ?? [])].map(
-        (item) => item.textContent,
-      ),
+      errors?.parentElement?.querySelector('[data-part="title"]')?.textContent,
+    ).toBe("Issue");
+    expect(
+      [...(errors?.children ?? [])].map((item) => item.textContent),
     ).toEqual(["The first fault.", "The second fault."]);
     expect(
       container
@@ -265,6 +267,131 @@ describe("IntegrationTable", () => {
     expect(
       container.querySelector('tbody[aria-hidden="true"]')?.textContent,
     ).toBe("aMuchLongerFieldNameDate and time");
+  });
+
+  it("keeps an unmapped field with a fault in view, while hiding the others", () => {
+    render(
+      <IntegrationTable
+        title="Issue"
+        rows={[
+          row("title", true),
+          { ...row("status", false), invalid: true },
+          row("body", false),
+        ]}
+      />,
+    );
+
+    expect(fieldNames()).toEqual(["title", "status"]);
+    expect(findBar()?.textContent).toBe("Unmapped fields: 1/3 fields mapped");
+  });
+
+  it("marks a required field after its name, and says so to screen readers", () => {
+    const { container } = render(
+      <IntegrationTable
+        title="Project"
+        rows={[
+          {
+            ...row("Status", true),
+            field: { name: "Status", type: "Text", required: true },
+          },
+          row("Title", true),
+        ]}
+      />,
+    );
+    const names = [
+      ...container.querySelectorAll("th[scope=row] > span:first-child"),
+    ];
+
+    expect(names.map((name) => name.firstChild?.textContent)).toEqual([
+      "Status",
+      "Title",
+    ]);
+    expect(
+      names.map((name) => name.querySelector("span")?.textContent.trim()),
+    ).toEqual(["\u200Brequired", undefined]);
+  });
+
+  it("shows a label after its title", () => {
+    const { container } = render(
+      <IntegrationTable
+        title="Tracks"
+        titleLabel="Link"
+        rows={[row("status", true)]}
+      />,
+    );
+
+    expect(
+      container.querySelector('[data-part="title"]')?.parentElement
+        ?.textContent,
+    ).toBe("TracksLink");
+  });
+
+  describe("as the table of a result", () => {
+    it("puts each field after what is mapped to it", () => {
+      const { container } = render(
+        <IntegrationTable
+          variant="result"
+          title="Issue"
+          rows={[row("Title", true)]}
+        />,
+      );
+      const cells = [
+        ...(container.querySelector('tr[data-part="row"]')?.children ?? []),
+      ];
+
+      expect(cells.map((cell) => cell.tagName)).toEqual(["TD", "TD", "TH"]);
+      expect(cells.at(-1)?.textContent).toBe("TitleText");
+      expect(
+        screen.getAllByRole("columnheader").map((header) => header.textContent),
+      ).toEqual(["Source", "Field"]);
+    });
+
+    it("sets the name of a source field in a chip, as it does a model", () => {
+      const parts = (variant: "source" | "result") => {
+        const { container } = render(
+          <IntegrationTable
+            variant={variant}
+            title="Issue"
+            rows={[
+              {
+                ...row("Title", true),
+                results: [
+                  [
+                    { kind: "model", label: "Issue" },
+                    { kind: "field", text: "title" },
+                  ],
+                ],
+              },
+            ]}
+          />,
+        );
+        const line = container.querySelector('tr[data-part="row"] td div');
+        const tags = [...(line?.children ?? [])].map((part) => part.tagName);
+
+        cleanup();
+
+        // A chip holds a zero-width space, which is left out here.
+        return { tags, text: line?.textContent.replaceAll("\u200B", "") };
+      };
+
+      // A chip is a block, and the bare name of a field is code.
+      expect(parts("result")).toEqual({
+        tags: ["DIV", "DIV"],
+        text: "Issuetitle",
+      });
+      expect(parts("source")).toEqual({
+        tags: ["DIV", "CODE"],
+        text: "Issuetitle",
+      });
+    });
+
+    it("heads its columns the other way round as the table of a source", () => {
+      render(<IntegrationTable title="Issue" rows={[row("title", true)]} />);
+
+      expect(
+        screen.getAllByRole("columnheader").map((header) => header.textContent),
+      ).toEqual(["Field", "Result"]);
+    });
   });
 
   it("is marked as highlighted when it is", () => {

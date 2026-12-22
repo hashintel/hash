@@ -5,13 +5,14 @@ import { cx } from "@hashintel/ds-helpers/css";
 import { isInteractiveTarget } from "../../util/interactive-target";
 import { Chip, type ChipProps } from "../Chip/chip";
 import { Icon, type IconName } from "../Icon/icon";
+import { TextMark } from "../TextMark/text-mark";
 import { styles } from "./integration-table.recipe";
 
 /** One piece of a result: a chip that names a type, or the words around it. */
 export type IntegrationTablePart =
   | {
       /** The sort of type that the chip names, which sets its color. */
-      kind: "entity" | "link" | "property" | "dataType";
+      kind: "entity" | "link" | "property" | "dataType" | "model";
       label: string;
     }
   /** A word or two between chips. */
@@ -24,8 +25,8 @@ export type IntegrationTableRow = {
   id: string;
   /** Text shown across the table above the row, to introduce it. A table with a labelled row keeps the order of its rows, and has no sort button. */
   label?: string;
-  /** The source field. */
-  field: { name: string; type: string };
+  /** The field: its name, the type of its values, and whether it must have one, which puts a mark after its name. */
+  field: { name: string; type: string; required?: boolean };
   /** The parts of each result that the field is mapped to. An empty list marks the field as unmapped. */
   results: IntegrationTablePart[][];
   /** Whether the field has a fault, which marks its row in red. */
@@ -33,8 +34,12 @@ export type IntegrationTableRow = {
 };
 
 export type IntegrationTableProps = {
-  /** The name of the source model, shown at the top of the box. */
+  /** The name of the model or type, shown at the top of the box. */
   title: string;
+  /** A word shown after the title, in small text, to say what kind of thing it is. */
+  titleLabel?: string;
+  /** Which side of a mapping the fields are on. `source` puts them on the left, in a code font, with their results on the right. `result` puts them on the right, as titles, with their sources on the left. */
+  variant?: "source" | "result";
   /** The rows of the table, one per field. */
   rows: IntegrationTableRow[];
   /** Whether the unmapped fields are shown at first. A bar at the bottom of the box shows and hides them. */
@@ -57,6 +62,7 @@ const chipStyles = {
   link: { color: "purple", variant: "soft" },
   property: { color: "grey", variant: "soft" },
   dataType: { color: "grey", variant: "outline" },
+  model: { color: "grey", variant: "soft" },
 } satisfies Record<string, Pick<ChipProps, "color" | "variant">>;
 
 type SortOrder = "none" | "ascending" | "descending";
@@ -109,67 +115,91 @@ const groupRows = (rows: IntegrationTableRow[]) => {
 
 const Row = ({
   row,
+  mirrored,
   classes,
 }: {
   row: IntegrationTableRow;
+  mirrored: boolean;
   classes: ReturnType<typeof styles>;
-}) => (
-  <>
-    {row.label && (
-      <tr className={classes.labelRow}>
-        <th scope="rowgroup" colSpan={3} className={classes.label}>
-          {row.label}
-        </th>
-      </tr>
-    )}
-    <tr data-part="row" data-invalid={row.invalid ? "" : undefined}>
-      <th scope="row" className={cx(classes.cell, classes.field)}>
-        <span className={classes.fieldName}>{row.field.name}</span>
-        <span className={classes.fieldType}>{row.field.type}</span>
-      </th>
-      <td aria-hidden="true" className={classes.gap}>
-        {row.results.length > 0 && (
-          <span className={classes.arrow}>
-            <Icon name="arrowRight" size="xs" />
-          </span>
+}) => {
+  const fieldCell = (
+    <th scope="row" className={cx(classes.cell, classes.field)}>
+      <span className={classes.fieldName}>
+        {row.field.name}
+        {row.field.required && (
+          <TextMark className={classes.required}>
+            <span className={classes.requiredLabel}>required</span>
+          </TextMark>
         )}
-      </td>
-      <td className={cx(classes.cell, classes.result)}>
-        {row.results.map((line, lineIndex) => (
-          // eslint-disable-next-line react/no-array-index-key -- lines can repeat and never reorder
-          <div key={lineIndex} className={classes.line}>
-            {line.map((part, partIndex) => {
-              // Parts can repeat and never reorder
-              const key = `${partIndex}-${part.kind}`;
+      </span>
+      <span className={classes.fieldType}>{row.field.type}</span>
+    </th>
+  );
+  const resultsCell = (
+    <td className={cx(classes.cell, classes.result)}>
+      {row.results.map((line, lineIndex) => (
+        // eslint-disable-next-line react/no-array-index-key -- lines can repeat and never reorder
+        <div key={lineIndex} className={classes.line}>
+          {line.map((part, partIndex) => {
+            // Parts can repeat and never reorder
+            const key = `${partIndex}-${part.kind}`;
 
-              if (part.kind === "text") {
-                return (
-                  <span key={key} className={classes.text}>
-                    {part.text}
-                  </span>
-                );
-              }
-
-              if (part.kind === "field") {
-                return (
-                  <code key={key} className={classes.fieldRef}>
-                    {part.text}
-                  </code>
-                );
-              }
-
+            if (part.kind === "text") {
               return (
-                <Chip key={key} size="xs" {...chipStyles[part.kind]}>
-                  {part.label}
-                </Chip>
+                <span key={key} className={classes.text}>
+                  {part.text}
+                </span>
               );
-            })}
-          </div>
-        ))}
-      </td>
-    </tr>
-  </>
-);
+            }
+
+            if (part.kind === "field") {
+              // The fields named beside a result are the point of its rows,
+              // so they are chips there. Beside a source field they are asides.
+              return mirrored ? (
+                <Chip key={key} size="xs" color="grey" variant="outline">
+                  <code className={classes.fieldChip}>{part.text}</code>
+                </Chip>
+              ) : (
+                <code key={key} className={classes.fieldRef}>
+                  {part.text}
+                </code>
+              );
+            }
+
+            return (
+              <Chip key={key} size="xs" {...chipStyles[part.kind]}>
+                {part.label}
+              </Chip>
+            );
+          })}
+        </div>
+      ))}
+    </td>
+  );
+
+  return (
+    <>
+      {row.label && (
+        <tr className={classes.labelRow}>
+          <th scope="rowgroup" colSpan={3} className={classes.label}>
+            {row.label}
+          </th>
+        </tr>
+      )}
+      <tr data-part="row" data-invalid={row.invalid ? "" : undefined}>
+        {mirrored ? resultsCell : fieldCell}
+        <td aria-hidden="true" className={classes.gap}>
+          {row.results.length > 0 && (
+            <span className={classes.arrow}>
+              <Icon name="arrowRight" size="xs" />
+            </span>
+          )}
+        </td>
+        {mirrored ? fieldCell : resultsCell}
+      </tr>
+    </>
+  );
+};
 
 /**
  * A labelled box that lists the fields of a source model beside the results
@@ -188,6 +218,8 @@ const Row = ({
  */
 export const IntegrationTable = ({
   title,
+  titleLabel,
+  variant = "source",
   rows,
   defaultExpanded = false,
   errors = [],
@@ -198,28 +230,33 @@ export const IntegrationTable = ({
   className,
 }: IntegrationTableProps) => {
   const invalid = errors.length > 0;
-  const classes = styles({ invalid, highlighted });
+  const mirrored = variant === "result";
+  const classes = styles({ invalid, highlighted, variant });
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [sortOrder, setSortOrder] = useState<SortOrder>("none");
   const tableId = useId();
 
-  const mappedRows = rows.filter((row) => row.results.length > 0);
-  const unmappedRows = rows.filter((row) => row.results.length === 0);
-  const canCollapse = mappedRows.length > 0 && unmappedRows.length > 0;
-  // Unmapped fields go last, so that showing them moves nothing above them.
+  const mappedCount = rows.filter((row) => row.results.length > 0).length;
+  // An unmapped field is hidden, unless it has a fault to show.
+  const isHidden = (row: IntegrationTableRow) =>
+    row.results.length === 0 && !row.invalid;
+  const shownRows = rows.filter((row) => !isHidden(row));
+  const hiddenRows = rows.filter(isHidden);
+  const canCollapse = mappedCount > 0 && hiddenRows.length > 0;
+  // Hidden fields go last, so that showing them moves nothing above them.
   const leadingRows = sortByFieldName(
-    canCollapse ? mappedRows : rows,
+    canCollapse ? shownRows : rows,
     sortOrder,
   );
   const trailingRows = sortByFieldName(
-    canCollapse && expanded ? unmappedRows : [],
+    canCollapse && expanded ? hiddenRows : [],
     sortOrder,
   );
   const canSort = rows.every((row) => !row.label);
   // The field column is as wide as it will be once the hidden fields are
   // shown, and as wide as the fields of the other tables it lines up with.
   const sizerFields = [
-    ...(canCollapse && !expanded ? unmappedRows.map((row) => row.field) : []),
+    ...(canCollapse && !expanded ? hiddenRows.map((row) => row.field) : []),
     ...sizingFields,
   ];
 
@@ -262,20 +299,25 @@ export const IntegrationTable = ({
               </button>
             )}
             <div className={classes.heading}>
-              {onTitleBarClick ? (
-                <button
-                  type="button"
-                  className={cx(classes.title, classes.titleButton)}
-                  data-part="title"
-                  onClick={onTitleBarClick}
-                >
-                  {title}
-                </button>
-              ) : (
-                <div className={classes.title} data-part="title">
-                  {title}
-                </div>
-              )}
+              <div className={classes.titleRow}>
+                {onTitleBarClick ? (
+                  <button
+                    type="button"
+                    className={cx(classes.title, classes.titleButton)}
+                    data-part="title"
+                    onClick={onTitleBarClick}
+                  >
+                    {title}
+                  </button>
+                ) : (
+                  <div className={classes.title} data-part="title">
+                    {title}
+                  </div>
+                )}
+                {titleLabel && (
+                  <span className={classes.titleLabel}>{titleLabel}</span>
+                )}
+              </div>
               {invalid && (
                 <ul className={classes.errors} data-part="errors">
                   {errors.map((error) => (
@@ -297,22 +339,27 @@ export const IntegrationTable = ({
           </div>
         </caption>
         <colgroup>
-          <col className={classes.fieldColumn} />
+          <col className={mirrored ? undefined : classes.fieldColumn} />
           <col className={classes.gapColumn} />
-          <col />
+          <col className={mirrored ? classes.fieldColumn : undefined} />
         </colgroup>
         <thead className={classes.columnHeaders}>
           <tr>
-            <th scope="col">Field</th>
+            <th scope="col">{mirrored ? "Source" : "Field"}</th>
             <td aria-hidden="true" />
-            <th scope="col">Result</th>
+            <th scope="col">{mirrored ? "Field" : "Result"}</th>
           </tr>
         </thead>
         {[...groupRows(leadingRows), ...groupRows(trailingRows)].map(
           (group) => (
             <tbody key={group[0]?.id}>
               {group.map((row) => (
-                <Row key={row.id} row={row} classes={classes} />
+                <Row
+                  key={row.id}
+                  row={row}
+                  mirrored={mirrored}
+                  classes={classes}
+                />
               ))}
             </tbody>
           ),
@@ -321,19 +368,34 @@ export const IntegrationTable = ({
           // Holds fields at no height, to set the width of the field column.
           <tbody aria-hidden="true">
             <tr>
+              {mirrored && (
+                <>
+                  <td aria-hidden="true" className={classes.sizerSpacer} />
+                  <td aria-hidden="true" className={classes.sizerSpacer} />
+                </>
+              )}
               <td className={classes.sizerCell}>
                 <div className={classes.sizer}>
                   {sizerFields.map((field, index) => (
                     // eslint-disable-next-line react/no-array-index-key -- fields can repeat and are never shown
                     <Fragment key={index}>
-                      <span className={classes.fieldName}>{field.name}</span>
+                      <span className={classes.fieldName}>
+                        {field.name}
+                        {field.required && (
+                          <TextMark className={classes.required} />
+                        )}
+                      </span>
                       <span className={classes.fieldType}>{field.type}</span>
                     </Fragment>
                   ))}
                 </div>
               </td>
-              <td aria-hidden="true" className={classes.sizerSpacer} />
-              <td aria-hidden="true" className={classes.sizerSpacer} />
+              {!mirrored && (
+                <>
+                  <td aria-hidden="true" className={classes.sizerSpacer} />
+                  <td aria-hidden="true" className={classes.sizerSpacer} />
+                </>
+              )}
             </tr>
           </tbody>
         )}
@@ -352,7 +414,7 @@ export const IntegrationTable = ({
             </span>
             <span className={classes.toggleCount}>
               <span className={classes.toggleLabel}>Unmapped fields: </span>
-              {mappedRows.length}/{rows.length} fields mapped
+              {mappedCount}/{rows.length} fields mapped
             </span>
           </button>
         </div>

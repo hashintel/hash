@@ -4,7 +4,8 @@ import { srOnly } from "../../util/css-mixins";
 
 /**
  * The table has three columns: the fields, as wide as the widest of them; a
- * narrow gap for the arrow; and the results, which take what is left. The box
+ * narrow gap for the arrow; and what they are mapped to, which takes what is
+ * left. The fields are on the left for a source, and on the right for a result. The box
  * is therefore no wider than its content needs when its container lets it
  * choose.
  */
@@ -19,7 +20,9 @@ export const styles = sva({
     "iconButton",
     "sortButton",
     "heading",
+    "titleRow",
     "title",
+    "titleLabel",
     "titleButton",
     "errors",
     "deleteButton",
@@ -31,11 +34,14 @@ export const styles = sva({
     "label",
     "field",
     "fieldName",
+    "required",
+    "requiredLabel",
     "fieldType",
     "result",
     "line",
     "text",
     "fieldRef",
+    "fieldChip",
     "sizerCell",
     "sizerSpacer",
     "sizer",
@@ -123,6 +129,16 @@ export const styles = sva({
       flex: "1",
       minWidth: "0",
     },
+    // The title, with its label after it in small text.
+    titleRow: {
+      display: "flex",
+      alignItems: "baseline",
+      gap: "1.5",
+    },
+    titleLabel: {
+      textStyle: "xs",
+      color: "fg.muted",
+    },
     // As tall as the buttons, whether or not there are any.
     title: {
       display: "flex",
@@ -209,19 +225,52 @@ export const styles = sva({
       fontWeight: "medium",
       color: "fg.heading",
     },
+    // In the middle of its row, as the arrow and what is mapped are.
     field: {
       fontWeight: "normal",
-      verticalAlign: "top",
+      verticalAlign: "middle",
     },
     // Neither line wraps, so that the column is as wide as the widest field.
-    // Red when the field has a fault.
+    // Red when the field has a fault. A row, so that the mark of a required
+    // field sits level with its name.
     fieldName: {
-      display: "block",
+      display: "flex",
+      alignItems: "center",
       fontFamily: "mono",
       textStyle: "xs",
       whiteSpace: "nowrap",
       "tr[data-invalid] &": { color: "red.fg.body" },
     },
+    // The mark of a required field, drawn as the label of a form field draws
+    // its own: an asterisk on a small blue square, sized by the text.
+    required: {
+      position: "relative",
+      top: "[round(-0.05em, 0.5px)]",
+      marginLeft: "[round(0.38em, 1px)]",
+      whiteSpace: "nowrap",
+      flexShrink: "0",
+      width: "[round(0.93em, 1px)]",
+      height: "[round(0.93em, 1px)]",
+      overflow: "clip",
+      _before: {
+        content: '"*"',
+        position: "absolute",
+        inset: "0",
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        // HASH Sans draws its asterisk 0.22em above the middle of the line.
+        paddingTop: "[0.44em]",
+        fontFamily: "body",
+        fontSize: "[0.85em]",
+        fontWeight: "semibold",
+        backgroundColor: "blue.bg.subtle",
+        color: "blue.fg.muted",
+        borderRadius: "sm",
+      },
+    },
+    // Says what the mark means, for screen readers.
+    requiredLabel: srOnly,
     fieldType: {
       display: "block",
       marginTop: "0.5",
@@ -248,6 +297,10 @@ export const styles = sva({
     fieldRef: {
       fontFamily: "mono",
       textStyle: "xs",
+    },
+    // The name of a source field inside a chip, at the size of the chip.
+    fieldChip: {
+      fontFamily: "mono",
     },
     // Pads the sizer as a field cell is padded, but adds no height.
     sizerCell: {
@@ -333,6 +386,21 @@ export const styles = sva({
       true: {
         root: { borderColor: "red.bd.solid" },
         header: { backgroundColor: "red.bg.subtle" },
+      },
+    },
+    // The fields of a result are the titles of its properties and links, so
+    // they are set as text. The fields of a source keep their code font. The
+    // type of a link names every type it can lead to, so it may wrap beneath
+    // its field and leave the width to what is mapped.
+    //
+    // What is mapped to the fields of a result is set to the right, against
+    // the arrow. The fields themselves start after the arrow.
+    variant: {
+      source: {},
+      result: {
+        line: { justifyContent: "flex-end" },
+        fieldName: { fontFamily: "body" },
+        fieldType: { whiteSpace: "normal" },
       },
     },
     // Darkens the outer border a little.

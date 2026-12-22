@@ -17,6 +17,7 @@ import {
   describeResults,
   describeSizingFields,
   isModelMapped,
+  pickSizingFields,
 } from "./integration-model-util";
 
 import type { IntegrationTablePart } from "./integration-table";
@@ -221,6 +222,7 @@ describe("describeModelErrors", () => {
     expect(errorsOf("project")).toEqual([
       {
         message: "Project requires Status, but no field is mapped to it.",
+        propertyTypeId: hashPropertyTypes.status.$id,
         resultId: hashEntityTypes.project.$id,
       },
     ]);
@@ -232,6 +234,7 @@ describe("describeModelErrors", () => {
         message:
           "dueOn holds date and time values, but Due Date takes Date values.",
         fieldName: "dueOn",
+        propertyTypeId: hashPropertyTypes.dueDate.$id,
         resultId: hashEntityTypes.milestone.$id,
       },
     ]);
@@ -243,6 +246,7 @@ describe("describeModelErrors", () => {
         message:
           "stargazerCount can hold text values, but Star Count takes only Integer values.",
         fieldName: "stargazerCount",
+        propertyTypeId: hashPropertyTypes.starCount.$id,
         resultId: hashEntityTypes.repository.$id,
       },
     ]);
@@ -324,6 +328,90 @@ describe("describeResults", () => {
     // Without the project items, nothing makes the links from a project.
     expect(project?.mappedFieldCount).toBe(7);
     expect(project?.fieldCount).toBe(9);
+  });
+
+  describe("the rows of a result", () => {
+    const { results } = describeResults(githubSchema, githubMapping, hashTypes);
+    // Each row as its field, then each line beside it.
+    const rowsOfResult = (title: string) =>
+      Object.fromEntries(
+        (results.find((result) => result.title === title)?.rows ?? []).map(
+          (row) => [`${row.field.name} (${row.field.type})`, show(row.results)],
+        ),
+      );
+
+    it("lists its properties and then its links, each beside the source fields mapped to it", () => {
+      expect(rowsOfResult("Person")).toEqual({
+        "Name (Text)": ["[User] `name` `login` combined"],
+        "Description (Text)": [],
+        "Email (Email list)": ["[User] `email` transformed"],
+        "Affiliated With (Link to Institution)": [],
+      });
+    });
+
+    it("has a line for each model that sets a field", () => {
+      expect(rowsOfResult("GitHub Account")["Username (Text)"]).toEqual([
+        "[User] `login`",
+        "[Bot] `login`",
+        "[Organization] `login`",
+      ]);
+    });
+
+    it("says how a value is routed and which data type it takes", () => {
+      expect(rowsOfResult("Issue")["Story Points (Integer)"]).toEqual([
+        "[Issue] `size` if number",
+      ]);
+      expect(rowsOfResult("Issue")["Priority Label (Text)"]).toEqual([
+        "[Issue] `priority` transformed if text",
+      ]);
+      expect(rowsOfResult("Tracks")["Estimate (Hours or Days)"]).toEqual([
+        "[Project item] `estimate` as [Hours] or [Days] by `estimateUnit`",
+      ]);
+    });
+
+    it("counts a link as made from either end, or by a model whose records are the links", () => {
+      const project = rowsOfResult("Project");
+      const repository = rowsOfResult("Repository");
+
+      expect(project["Owned By (Link to GitHub Account)"]).toEqual([
+        "[Project] `ownerId`",
+      ]);
+      expect(project["Tracks (Link to Issue or Pull Request)"]).toEqual([
+        "[Project item] `projectId` `contentId`",
+      ]);
+      expect(
+        repository["Has (Link to Issue, Pull Request, Label, or Milestone)"],
+      ).toEqual([
+        "[Label] `repositoryId`",
+        "[Milestone] `repositoryId`",
+        "[Issue] `repositoryId`",
+        "[Pull request] `repositoryId`",
+      ]);
+    });
+
+    it("says which properties are required", () => {
+      const requiredFields = (title: string) =>
+        results
+          .find((result) => result.title === title)
+          ?.rows.filter((row) => row.field.required)
+          .map((row) => row.field.name);
+
+      expect(requiredFields("Project")).toEqual(["Title", "Status"]);
+      expect(requiredFields("Tracks")).toEqual([]);
+    });
+
+    it("marks the row of each property that a fault concerns", () => {
+      const faultyRows = (title: string) =>
+        results
+          .find((result) => result.title === title)
+          ?.rows.filter((row) => row.invalid)
+          .map((row) => row.field.name);
+
+      expect(faultyRows("Milestone")).toEqual(["Due Date"]);
+      expect(faultyRows("Repository")).toEqual(["Star Count"]);
+      expect(faultyRows("Project")).toEqual(["Status"]);
+      expect(faultyRows("Issue")).toEqual([]);
+    });
   });
 
   it("gives each result the faults of the mappings that make it", () => {
@@ -418,7 +506,7 @@ describe("describeResults", () => {
 });
 
 describe("describeSizingFields", () => {
-  it("gives the longest field name of any model, and each type a field has", () => {
+  it("gives the longest field names of any model, and each type a field has", () => {
     const fields = describeSizingFields({
       label: githubSchema.label,
       milestone: githubSchema.milestone,
@@ -426,6 +514,10 @@ describe("describeSizingFields", () => {
 
     expect(fields).toEqual([
       { name: "repositoryId", type: "" },
+      { name: "description", type: "" },
+      { name: "createdAt", type: "" },
+      { name: "closedAt", type: "" },
+      { name: "number", type: "" },
       { name: "", type: "Text" },
       { name: "", type: "ID" },
       { name: "", type: "Number" },
@@ -433,8 +525,21 @@ describe("describeSizingFields", () => {
     ]);
   });
 
-  it("gives a single empty field for no models", () => {
-    expect(describeSizingFields({})).toEqual([{ name: "", type: "" }]);
+  it("gives nothing for no models", () => {
+    expect(describeSizingFields({})).toEqual([]);
+  });
+
+  it("keeps the mark of a required field on the name it picks", () => {
+    expect(
+      pickSizingFields([
+        { name: "Title", type: "Text", required: true },
+        { name: "Description", type: "Text" },
+      ]),
+    ).toEqual([
+      { name: "Description", type: "" },
+      { name: "Title", type: "", required: true },
+      { name: "", type: "Text" },
+    ]);
   });
 });
 

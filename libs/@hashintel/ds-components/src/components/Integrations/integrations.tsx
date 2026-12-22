@@ -7,10 +7,15 @@ import { IntegrationConnectors } from "./integration-connectors";
 import { nextScrollTop } from "./integration-connectors-util";
 import { IntegrationModel } from "./integration-model";
 import {
+  describeModel,
+  describeModelErrors,
   describeResults,
   describeSizingFields,
   isModelMapped,
+  pickSizingFields,
 } from "./integration-model-util";
+import { IntegrationSummary } from "./integration-summary";
+import { IntegrationTable } from "./integration-table";
 import { styles } from "./integrations.recipe";
 
 import type { ResultMapping } from "./fixtures.mapping";
@@ -23,7 +28,9 @@ export type IntegrationsProps = {
   mapping: Record<string, ResultMapping[]>;
   /** The HASH types that the mappings refer to, used to name them. */
   hashTypes: HashTypes;
-  /** Called with a model's name when the trash button in its title bar is clicked. Only mapped models have the button. Omit to leave the buttons out. */
+  /** Which side lists its fields. `source` shows each model as a table of its fields, beside a short box for each type that the import makes. `result` shows each of those types as a table of its fields, beside a short box for each model that feeds one. */
+  view?: "source" | "result";
+  /** Called with a model's name when the trash button in its title bar is clicked. Only mapped models have the button, and only in the `source` view. Omit to leave the buttons out. */
   onDeleteModel?: (name: string) => void;
   className?: string;
 };
@@ -41,6 +48,10 @@ export type IntegrationsProps = {
  * at the end of the list that says how many there are. The first of them shows
  * through as a faded preview. A source with no mapped models shows them all,
  * in the order given, and has no button.
+ *
+ * The `result` view turns this round: each type is a table of its properties
+ * and links beside the source fields mapped to them, and each model that feeds
+ * a type is a short box. Unmapped models are left out of it.
  */
 // As much of the top of a model as must show for it to count as in view.
 const titleBarHeight = 42;
@@ -49,6 +60,7 @@ export const Integrations = ({
   models,
   mapping,
   hashTypes,
+  view = "source",
   onDeleteModel,
   className,
 }: IntegrationsProps) => {
@@ -86,8 +98,15 @@ export const Integrations = ({
   }`;
 
   const { results, connections } = describeResults(models, mapping, hashTypes);
-  const sizingFields = describeSizingFields(models);
   const hasResults = results.length > 0;
+  // The tables of a column share the width of their field column, so that
+  // their arrows and what follows them line up.
+  const sizingFields =
+    view === "source"
+      ? describeSizingFields(models)
+      : pickSizingFields(
+          results.flatMap((result) => result.rows.map((row) => row.field)),
+        );
 
   // The lines that meet the box under the pointer. They are drawn a little
   // darker, as are the boxes at their ends.
@@ -120,22 +139,24 @@ export const Integrations = ({
       return;
     }
 
+    // Whether the column to scroll is the one laid out as tables.
+    const scrollsTables = (kind === "result") === (view === "source");
     const boxes = [...column.querySelectorAll(`[${attribute}]`)]
       .filter((box) => connectedIds.includes(box.getAttribute(attribute) ?? ""))
       .map((box) => {
         const { top, bottom } = box.getBoundingClientRect();
 
-        // A model can be taller than its column, so its title bar stands for
-        // it. A result is short, and is shown whole.
-        return kind === "model"
-          ? { top, bottom }
-          : { top, bottom: Math.min(bottom, top + titleBarHeight) };
+        // A table can be taller than its column, so its title bar stands for
+        // it. A short box is shown whole.
+        return scrollsTables
+          ? { top, bottom: Math.min(bottom, top + titleBarHeight) }
+          : { top, bottom };
       });
     const top = nextScrollTop({
       boxes,
       view: column.getBoundingClientRect(),
       scrollTop: column.scrollTop,
-      align: kind === "model" ? "nearest" : "start",
+      align: scrollsTables ? "start" : "nearest",
     });
 
     if (top !== undefined) {
@@ -148,7 +169,13 @@ export const Integrations = ({
     }
   };
 
-  const classes = styles({ collapsed });
+  const isHighlighted = (kind: "model" | "result", id: string) =>
+    highlighted.some(
+      ({ modelName, resultId }) =>
+        (kind === "model" ? modelName : resultId) === id,
+    );
+
+  const classes = styles({ collapsed, view });
 
   // An unmapped model has nothing to remove, so it has no trash button.
   const renderModel = ({
@@ -162,7 +189,7 @@ export const Integrations = ({
       mappings={mappings}
       hashTypes={hashTypes}
       sizingFields={sizingFields}
-      highlighted={highlighted.some(({ modelName }) => modelName === name)}
+      highlighted={isHighlighted("model", name)}
       onTitleBarClick={
         connections.some(({ modelName }) => modelName === name)
           ? () => showNextConnected("model", name)
@@ -179,92 +206,126 @@ export const Integrations = ({
       data-part="root"
     >
       <div ref={sourcesRef} className={classes.sources} data-part="sources">
-        <ul id={listId} className={classes.list}>
-          {listedEntries.map((entry) => (
-            <li
-              key={entry.name}
-              data-connector-source={entry.name}
-              {...hoverProps("model", entry.name)}
-            >
-              {renderModel(entry)}
-            </li>
-          ))}
-        </ul>
-        {canCollapse && (
-          <div className={classes.footer}>
-            {previewEntry && (
-              // Shown only as a hint of what the button reveals.
-              <div
-                className={classes.preview}
-                data-part="preview"
-                aria-hidden="true"
-                inert
-              >
-                {renderModel(previewEntry)}
+        {view === "source" ? (
+          <>
+            <ul id={listId} className={classes.list}>
+              {listedEntries.map((entry) => (
+                <li
+                  key={entry.name}
+                  data-connector-source={entry.name}
+                  {...hoverProps("model", entry.name)}
+                >
+                  {renderModel(entry)}
+                </li>
+              ))}
+            </ul>
+            {canCollapse && (
+              <div className={classes.footer}>
+                {previewEntry && (
+                  // Shown only as a hint of what the button reveals.
+                  <div
+                    className={classes.preview}
+                    data-part="preview"
+                    aria-hidden="true"
+                    inert
+                  >
+                    {renderModel(previewEntry)}
+                  </div>
+                )}
+                <div className={classes.action}>
+                  <Button
+                    variant="solid"
+                    tone="brand"
+                    size="sm"
+                    iconName={expanded ? "chevronUp" : "chevronDown"}
+                    iconPosition="right"
+                    aria-expanded={expanded}
+                    aria-controls={listId}
+                    onClick={() => setExpanded(!expanded)}
+                  >
+                    {expanded ? "Hide unmapped models" : showMoreLabel}
+                  </Button>
+                </div>
               </div>
             )}
-            <div className={classes.action}>
-              <Button
-                variant="solid"
-                tone="brand"
-                size="sm"
-                iconName={expanded ? "chevronUp" : "chevronDown"}
-                iconPosition="right"
-                aria-expanded={expanded}
-                aria-controls={listId}
-                onClick={() => setExpanded(!expanded)}
-              >
-                {expanded ? "Hide unmapped models" : showMoreLabel}
-              </Button>
-            </div>
-          </div>
+          </>
+        ) : (
+          <ul className={classes.summaryList} aria-label="Models">
+            {entries
+              .filter(({ name }) =>
+                connections.some(({ modelName }) => modelName === name),
+              )
+              .map(({ name, model, mappings }) => {
+                const rows = describeModel(model, mappings, hashTypes);
+                const faults = describeModelErrors(model, mappings, hashTypes);
+
+                return (
+                  <li key={name}>
+                    <IntegrationSummary
+                      title={model.title}
+                      mappedFieldCount={
+                        rows.filter((row) => row.results.length > 0).length
+                      }
+                      fieldCount={rows.length}
+                      errors={[
+                        ...new Set(faults.map((fault) => fault.message)),
+                      ]}
+                      highlighted={isHighlighted("model", name)}
+                      data-connector-source={name}
+                      onClick={() => showNextConnected("model", name)}
+                      {...hoverProps("model", name)}
+                    />
+                  </li>
+                );
+              })}
+          </ul>
         )}
       </div>
       {hasResults && (
         <>
           <div ref={resultsRef} className={classes.results} data-part="results">
-            <ul className={classes.resultList} aria-label="Results">
-              {results.map((result) => (
-                <li key={result.id}>
-                  <button
-                    type="button"
-                    className={classes.result}
+            {view === "source" ? (
+              <ul className={classes.summaryList} aria-label="Results">
+                {results.map((result) => (
+                  <li key={result.id}>
+                    <IntegrationSummary
+                      title={result.title}
+                      label={result.kind === "link" ? "Link" : undefined}
+                      mappedFieldCount={result.mappedFieldCount}
+                      fieldCount={result.fieldCount}
+                      errors={result.errors}
+                      highlighted={isHighlighted("result", result.id)}
+                      data-connector-result={result.id}
+                      onClick={() => showNextConnected("result", result.id)}
+                      {...hoverProps("result", result.id)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <ul className={classes.list} aria-label="Results">
+                {results.map((result) => (
+                  <li
+                    key={result.id}
                     data-connector-result={result.id}
-                    data-invalid={result.errors.length > 0 ? "" : undefined}
-                    data-highlighted={
-                      highlighted.some(({ resultId }) => resultId === result.id)
-                        ? ""
-                        : undefined
-                    }
-                    onClick={() => showNextConnected("result", result.id)}
                     {...hoverProps("result", result.id)}
                   >
-                    <span className={classes.resultRow}>
-                      <span className={classes.resultHeading}>
-                        <span className={classes.resultTitle} data-part="title">
-                          {result.title}
-                        </span>
-                        {result.kind === "link" && (
-                          <span className={classes.resultKind}>Link</span>
-                        )}
-                      </span>
-                      <span className={classes.resultCount}>
-                        {result.mappedFieldCount}/{result.fieldCount} mapped
-                      </span>
-                    </span>
-                    {result.errors.map((error) => (
-                      <span
-                        key={error}
-                        className={classes.resultError}
-                        data-part="error"
-                      >
-                        {error}
-                      </span>
-                    ))}
-                  </button>
-                </li>
-              ))}
-            </ul>
+                    <IntegrationTable
+                      variant="result"
+                      title={result.title}
+                      titleLabel={result.kind === "link" ? "Link" : undefined}
+                      rows={result.rows}
+                      errors={result.errors}
+                      sizingFields={sizingFields}
+                      highlighted={isHighlighted("result", result.id)}
+                      onTitleBarClick={() =>
+                        showNextConnected("result", result.id)
+                      }
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           <IntegrationConnectors
             sourcesRef={sourcesRef}

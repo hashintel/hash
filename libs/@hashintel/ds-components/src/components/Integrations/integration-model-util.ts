@@ -12,7 +12,6 @@ import type {
 import type {
   HashDataType,
   HashEntityType,
-  HashEntityTypeProperty,
   HashTypes,
   SourceFieldSchema,
   SourceRecordSchema,
@@ -108,9 +107,9 @@ const valueTypeNames = {
   string: "text",
 };
 
-const describePropertyTarget = (
+// Says which data type a value takes, when its target chooses one.
+const describeDataTypeChoice = (
   target: PropertyTarget,
-  result: Part,
   hashTypes: HashTypes,
 ) => {
   const dataTypes =
@@ -119,9 +118,6 @@ const describePropertyTarget = (
       : Object.values(target.dataTypeId?.byValue ?? {});
 
   return [
-    ...(target.whenType ? [text(`if ${valueTypeNames[target.whenType]}`)] : []),
-    result,
-    chip("property", titleOf(hashTypes.propertyTypes, target.propertyTypeId)),
     ...(dataTypes.length > 0
       ? [
           text("as"),
@@ -137,6 +133,17 @@ const describePropertyTarget = (
       : []),
   ];
 };
+
+const describePropertyTarget = (
+  target: PropertyTarget,
+  result: Part,
+  hashTypes: HashTypes,
+) => [
+  ...(target.whenType ? [text(`if ${valueTypeNames[target.whenType]}`)] : []),
+  result,
+  chip("property", titleOf(hashTypes.propertyTypes, target.propertyTypeId)),
+  ...describeDataTypeChoice(target, hashTypes),
+];
 
 // The entity types that a link of this type can reach from the entity type.
 const linkedEntityTypes = (
@@ -407,6 +414,7 @@ const describeTypeErrors = (
     return [
       {
         fieldName,
+        propertyTypeId: target.propertyTypeId,
         message:
           unfit.length < values.length
             ? `${source} can hold ${held} values, but ${propertyType.title} takes only ${taken} values.`
@@ -442,6 +450,7 @@ const describeMissingProperties = (
         !mappedPropertyTypeIds.includes(property.propertyTypeId),
     )
     .map((property) => ({
+      propertyTypeId: property.propertyTypeId,
       message: `${resultType?.title} requires ${titleOf(hashTypes.propertyTypes, property.propertyTypeId)}, but no field is mapped to it.`,
     }));
 };
@@ -454,6 +463,8 @@ export type IntegrationFault = {
   resultId: string;
   /** The field of the model that is at fault. A fault of the result alone has none. */
   fieldName?: string;
+  /** The ID of the property of the result that the fault concerns. */
+  propertyTypeId?: string;
 };
 
 /**
@@ -502,32 +513,44 @@ export const isModelMapped = (
   );
 
 /**
- * Picks the fields that decide how wide the field column of every model must
- * be for them all to be alike: the longest name, as names are set in a font of
- * one width, and each type that a field has.
+ * Picks the fields that decide how wide the field column of several tables
+ * must be for them all to be alike: the few longest names, one of which is
+ * the widest, and each type that a field has.
  */
-export const describeSizingFields = (
-  models: Record<string, SourceRecordSchema>,
-) => {
-  const fields = Object.values(models).flatMap((model) =>
-    Object.entries(model.fields).map(([name, schema]) => ({
-      name,
-      type: describeFieldType(schema),
-    })),
-  );
-  const longestName = fields.reduce(
-    (longest, { name }) => (name.length > longest.length ? name : longest),
-    "",
-  );
+export const pickSizingFields = (fields: IntegrationTableRow["field"][]) => {
+  const names = [...new Set(fields.map(({ name }) => name))];
+  const types = [...new Set(fields.map(({ type }) => type))];
 
   return [
-    { name: longestName, type: "" },
-    ...[...new Set(fields.map(({ type }) => type))].map((type) => ({
-      name: "",
-      type,
-    })),
+    ...names
+      .sort((a, b) => b.length - a.length)
+      .slice(0, 5)
+      .map((name) => ({
+        name,
+        type: "",
+        // The mark of a required field adds to the width of its name.
+        ...(fields.some(
+          (candidate) => candidate.name === name && candidate.required,
+        )
+          ? { required: true }
+          : {}),
+      })),
+    ...types.map((type) => ({ name: "", type })),
   ];
 };
+
+/** Picks the fields that set the width of the field column of every model. */
+export const describeSizingFields = (
+  models: Record<string, SourceRecordSchema>,
+) =>
+  pickSizingFields(
+    Object.values(models).flatMap((model) =>
+      Object.entries(model.fields).map(([name, schema]) => ({
+        name,
+        type: describeFieldType(schema),
+      })),
+    ),
+  );
 
 /** A HASH type that the records of a model become. */
 export type IntegrationResult = {
@@ -536,7 +559,9 @@ export type IntegrationResult = {
   /** A model becomes entities, or links when its records join two others. */
   kind: "entity" | "link";
   title: string;
-  /** How many properties and links the type has. A link type has properties only. */
+  /** Its properties and then its links, each beside the source fields that are mapped to it. A link type has properties only. */
+  rows: IntegrationTableRow[];
+  /** How many properties and links the type has. */
   fieldCount: number;
   /** How many of them the mappings set. */
   mappedFieldCount: number;
@@ -544,75 +569,155 @@ export type IntegrationResult = {
   errors: string[];
 };
 
-// Counts the properties and links of a result type, and those among them that
-// the mappings of any model set.
-const countResultFields = (
-  { id, kind }: Pick<IntegrationResult, "id" | "kind">,
-  mappings: ResultMapping[],
-  hashTypes: HashTypes,
-) => {
-  const targetsOf = (mapping: ResultMapping) =>
-    mapping.rules.flatMap((rule) => rule.targets);
-  const mappedPropertyTypeIds = mappings
-    .filter(
-      (mapping) =>
-        (mapping.kind === "entity"
-          ? mapping.entityTypeId
-          : mapping.linkEntityTypeId) === id,
-    )
-    .flatMap(targetsOf)
-    .flatMap((target) =>
-      "propertyTypeId" in target ? [target.propertyTypeId] : [],
-    );
-  const countProperties = (properties: HashEntityTypeProperty[]) =>
-    properties.filter(({ propertyTypeId }) =>
-      mappedPropertyTypeIds.includes(propertyTypeId),
-    ).length;
+// One line beside a field of a result: the model and the fields of it that a
+// rule takes the value from, and what the rule does to it on the way.
+const describeSource = ({
+  model,
+  rule,
+  target,
+  hashTypes,
+}: {
+  model: SourceRecordSchema;
+  rule: MappingRule;
+  target: PropertyTarget | LinkTarget;
+  hashTypes: HashTypes;
+}) => [
+  chip("model", model.title),
+  ...rule.sources.map(field),
+  ...(rule.lookup
+    ? [
+        text("looked up in"),
+        field(`${rule.lookup.recordType}.${rule.lookup.valueField}`),
+      ]
+    : []),
+  ...(rule.transform
+    ? [text(rule.sources.length > 1 ? "combined" : "transformed")]
+    : []),
+  ...("propertyTypeId" in target
+    ? [
+        ...(target.whenType
+          ? [text(`if ${valueTypeNames[target.whenType]}`)]
+          : []),
+        ...describeDataTypeChoice(target, hashTypes),
+      ]
+    : []),
+];
 
-  if (kind === "link") {
-    const properties =
-      Object.values(hashTypes.linkEntityTypes).find((type) => type.$id === id)
-        ?.properties ?? [];
+// Lists the fields of a result type, its properties and then its links, each
+// beside the source fields that are mapped to it.
+const describeResultRows = ({
+  id,
+  kind,
+  sources,
+  faults,
+  hashTypes,
+}: Pick<IntegrationResult, "id" | "kind"> & {
+  /** Every mapping of every model, with its model. */
+  sources: { model: SourceRecordSchema; mapping: ResultMapping }[];
+  faults: IntegrationFault[];
+  hashTypes: HashTypes;
+}): IntegrationTableRow[] => {
+  const entityType =
+    kind === "entity"
+      ? Object.values(hashTypes.entityTypes).find((type) => type.$id === id)
+      : undefined;
+  const properties =
+    entityType?.properties ??
+    Object.values(hashTypes.linkEntityTypes).find((type) => type.$id === id)
+      ?.properties ??
+    [];
+  const ownSources = sources.filter(
+    ({ mapping }) =>
+      (mapping.kind === "entity"
+        ? mapping.entityTypeId
+        : mapping.linkEntityTypeId) === id,
+  );
+
+  const propertyRows = properties.map((property): IntegrationTableRow => {
+    const propertyType = Object.values(hashTypes.propertyTypes).find(
+      (type) => type.$id === property.propertyTypeId,
+    );
+    const dataTypes = alternativesFormat.format(
+      (propertyType?.dataTypeIds ?? []).map((dataTypeId) =>
+        titleOf(hashTypes.dataTypes, dataTypeId),
+      ),
+    );
 
     return {
-      fieldCount: properties.length,
-      mappedFieldCount: countProperties(properties),
-    };
-  }
-
-  const entityType = Object.values(hashTypes.entityTypes).find(
-    (type) => type.$id === id,
-  );
-  const properties = entityType?.properties ?? [];
-  const links = entityType?.links ?? [];
-  // A link is made by a rule of this type that points out along it, by a rule
-  // of a type at its other end that points back, or by a model whose records
-  // are the links themselves.
-  const mappedLinks = links.filter((link) =>
-    mappings.some((mapping) =>
-      mapping.kind === "link"
-        ? mapping.linkEntityTypeId === link.linkEntityTypeId
-        : targetsOf(mapping).some(
-            (target) =>
-              "linkEntityTypeId" in target &&
-              target.linkEntityTypeId === link.linkEntityTypeId &&
-              (target.direction === "outgoing"
-                ? mapping.entityTypeId === id
-                : link.destinationEntityTypeIds.includes(mapping.entityTypeId)),
+      id: property.propertyTypeId,
+      field: {
+        name: propertyType?.title ?? property.propertyTypeId,
+        type: property.array ? `${dataTypes} list` : dataTypes,
+        required: property.required,
+      },
+      results: ownSources.flatMap(({ model, mapping }) =>
+        mapping.rules.flatMap((rule) =>
+          rule.targets.flatMap((target) =>
+            "propertyTypeId" in target &&
+            target.propertyTypeId === property.propertyTypeId
+              ? [describeSource({ model, rule, target, hashTypes })]
+              : [],
           ),
-    ),
+        ),
+      ),
+      invalid: faults.some(
+        (fault) =>
+          fault.resultId === id &&
+          fault.propertyTypeId === property.propertyTypeId,
+      ),
+    };
+  });
+
+  const linkRows = (entityType?.links ?? []).map(
+    (link): IntegrationTableRow => ({
+      id: link.linkEntityTypeId,
+      field: {
+        name: titleOf(hashTypes.linkEntityTypes, link.linkEntityTypeId),
+        type: `Link to ${alternativesFormat.format(
+          link.destinationEntityTypeIds.map((entityTypeId) =>
+            titleOf(hashTypes.entityTypes, entityTypeId),
+          ),
+        )}`,
+      },
+      // A link is made by a rule of this type that points out along it, by a
+      // rule of a type at its other end that points back, or by a model whose
+      // records are the links themselves.
+      results: sources.flatMap(({ model, mapping }) =>
+        mapping.kind === "link"
+          ? mapping.linkEntityTypeId === link.linkEntityTypeId
+            ? [
+                [
+                  chip("model", model.title),
+                  field(mapping.fromField),
+                  field(mapping.toField),
+                ],
+              ]
+            : []
+          : mapping.rules.flatMap((rule) =>
+              rule.targets.flatMap((target) =>
+                "linkEntityTypeId" in target &&
+                target.linkEntityTypeId === link.linkEntityTypeId &&
+                (target.direction === "outgoing"
+                  ? mapping.entityTypeId === id
+                  : link.destinationEntityTypeIds.includes(
+                      mapping.entityTypeId,
+                    ))
+                  ? [describeSource({ model, rule, target, hashTypes })]
+                  : [],
+              ),
+            ),
+      ),
+    }),
   );
 
-  return {
-    fieldCount: properties.length + links.length,
-    mappedFieldCount: countProperties(properties) + mappedLinks.length,
-  };
+  return [...propertyRows, ...linkRows];
 };
 
 /**
  * Lists the HASH types that the models' records become, in the order they are
- * first used, and the models that feed each. A mapping that uses none of its
- * model's fields feeds nothing.
+ * first used, each with its own fields and what is mapped to them, and the
+ * models that feed each. A mapping that uses none of its model's fields feeds
+ * nothing.
  */
 export const describeResults = (
   models: Record<string, SourceRecordSchema>,
@@ -621,8 +726,11 @@ export const describeResults = (
 ) => {
   const results: IntegrationResult[] = [];
   const connections: { modelName: string; resultId: string }[] = [];
-  const mappings = Object.keys(models).flatMap(
-    (modelName) => mapping[modelName] ?? [],
+  const sources = Object.entries(models).flatMap(([modelName, model]) =>
+    (mapping[modelName] ?? []).map((modelMapping) => ({
+      model,
+      mapping: modelMapping,
+    })),
   );
   const faults = Object.entries(models).flatMap(([modelName, model]) =>
     describeModelErrors(model, mapping[modelName] ?? [], hashTypes).map(
@@ -647,9 +755,17 @@ export const describeResults = (
                 modelMapping.linkEntityTypeId,
               ),
             };
+      const rows = describeResultRows({
+        ...described,
+        sources,
+        faults,
+        hashTypes,
+      });
       const result: IntegrationResult = {
         ...described,
-        ...countResultFields(described, mappings, hashTypes),
+        rows,
+        fieldCount: rows.length,
+        mappedFieldCount: rows.filter((row) => row.results.length > 0).length,
         errors: [],
       };
       const connected = connections.some(

@@ -158,7 +158,14 @@ const DeletableDemo = (args: IntegrationsProps) => {
   );
 };
 
-export const GitHub: Story = {
+export const GithubSource: Story = {
+  name: "Github source",
+  render: (args: IntegrationsProps) => <DeletableDemo {...args} />,
+};
+
+export const GithubResult: Story = {
+  name: "Github result",
+  args: { view: "result" },
   render: (args: IntegrationsProps) => <DeletableDemo {...args} />,
 };
 
