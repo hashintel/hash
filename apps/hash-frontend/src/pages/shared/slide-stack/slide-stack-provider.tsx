@@ -1,5 +1,12 @@
 import { Backdrop, Box, Portal, Slide } from "@mui/material";
-import { createRef, useCallback, useMemo, useRef, useState } from "react";
+import {
+  createRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { useScrollLock } from "@hashintel/ds-components";
 
@@ -140,14 +147,45 @@ export const SlideStack: FunctionComponent<{
     }));
   }, [items.length, setItems]);
 
-  const handleClose = useCallback(() => {
-    setAnimateOut(true);
+  const handleClose = useCallback(
+    (afterClose?: () => void) => {
+      setAnimateOut(true);
 
-    setTimeout(() => {
-      setAnimateOut(false);
-      closeSlideStack();
-    }, 200);
-  }, [closeSlideStack, setAnimateOut]);
+      setTimeout(() => {
+        setAnimateOut(false);
+        closeSlideStack();
+        afterClose?.();
+      }, 200);
+    },
+    [closeSlideStack],
+  );
+
+  const onEscape = items[currentIndex]?.item.onEscape;
+  useEffect(() => {
+    if (!onEscape || animateOut) {
+      return;
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.repeat ||
+        event.isComposing ||
+        event.defaultPrevented ||
+        (event.target instanceof Element &&
+          event.target.closest(
+            'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]',
+          ))
+      ) {
+        return;
+      }
+      event.preventDefault();
+      handleClose(onEscape);
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [animateOut, handleClose, onEscape]);
 
   return (
     <Portal container={slideContainerRef?.current ?? undefined}>
@@ -169,7 +207,7 @@ export const SlideStack: FunctionComponent<{
             open={!animateOut}
             onBack={index > 0 ? handleBack : undefined}
             onForward={index < items.length - 1 ? handleForward : undefined}
-            onClose={handleClose}
+            onClose={() => handleClose()}
             removeItem={removeItem}
             replaceItem={replaceItem}
             slideRef={ref}
