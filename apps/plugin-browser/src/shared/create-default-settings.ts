@@ -29,7 +29,6 @@ export const createDefaultSettings = ({
 
   return {
     automaticInferenceConfig,
-    draftQuickNote: "",
     manualInferenceConfig,
     popupTab: "one-off",
   };
