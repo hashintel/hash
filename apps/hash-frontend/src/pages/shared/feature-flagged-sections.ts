@@ -4,7 +4,6 @@ export type FeatureFlaggedSection =
   | "processes"
   | "goals"
   | "environments"
-  | "notes"
   | "dashboards"
   | "favorites"
   | "supplyChain"
@@ -50,10 +49,6 @@ export const featureFlaggedSections: Record<
   environments: {
     requiredFlags: ["workers"],
     pathnames: ["/environments", "/environments/[uuid]"],
-  },
-  notes: {
-    requiredFlags: ["notes"],
-    pathnames: ["/notes"],
   },
   dashboards: {
     requiredFlags: ["dashboards"],

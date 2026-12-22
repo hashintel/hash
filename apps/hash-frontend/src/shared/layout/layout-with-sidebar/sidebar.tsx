@@ -26,7 +26,6 @@ import { ArrowRightToLineIcon } from "../../icons";
 import { BoltLightIcon } from "../../icons/bolt-light-icon";
 import { ChartNetworkRegularIcon } from "../../icons/chart-network-regular-icon";
 import { InboxIcon } from "../../icons/inbox-icon";
-import { NoteIcon } from "../../icons/note-icon";
 import { useInvites } from "../../invites-context";
 import { useNotificationCount } from "../../notification-count-context";
 import { useOpenInputRequestsCount } from "../../open-input-requests-count-context";
@@ -270,16 +269,6 @@ export const PageSidebar: FunctionComponent = () => {
             <AccountEntityTypeList webId={activeWorkspaceWebId} />
           ) : undefined,
       },
-      ...(enabledSections.notes
-        ? [
-            {
-              title: "Notes",
-              path: "/notes",
-              icon: <NoteIcon sx={{ fontSize: 16 }} />,
-              tooltipTitle: "",
-            },
-          ]
-        : []),
     ];
   }, [
     draftEntitiesCount,
@@ -288,7 +277,6 @@ export const PageSidebar: FunctionComponent = () => {
     numberOfUnreadNotifications,
     pendingInvites.length,
     enabledSections.environments,
-    enabledSections.notes,
     activeWorkspaceWebId,
     preferences.sidebarSections.entities.variant,
     preferences.sidebarSections.entityTypes.variant,
