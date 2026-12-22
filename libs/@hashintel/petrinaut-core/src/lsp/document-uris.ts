@@ -1,4 +1,7 @@
-import { getItemFilePath } from "./language-service/file-paths";
+import {
+  getItemFilePath,
+  parseNetVisualizerCodeFilePath,
+} from "./language-service/file-paths";
 
 import type { SDCPN } from "../types/sdcpn";
 /**
@@ -17,6 +20,7 @@ import type { ItemType } from "./language-service/checker";
  */
 export const observingItemTypes: ReadonlySet<ItemType> = new Set<ItemType>([
   "place-visualizer",
+  "net-visualizer",
   "metric",
   "constraint",
 ]);
@@ -49,6 +53,8 @@ export function getDocumentUri(itemType: ItemType, itemId: string): string {
       return `inmemory://sdcpn/metrics/${itemId}/expression`;
     case "constraint":
       return `inmemory://sdcpn/constraints/${itemId}/expression`;
+    case "net-visualizer":
+      return `inmemory://sdcpn/net-visualizers/${itemId}.jsx`;
   }
 }
 
@@ -100,6 +106,8 @@ const TRANSITION_KERNEL_URI_RE =
 const DE_URI_RE = /^inmemory:\/\/sdcpn\/differential-equations\/([^/]+)\.ts$/;
 const PLACE_VISUALIZER_URI_RE =
   /^inmemory:\/\/sdcpn\/places\/([^/]+)\/visualizer\.jsx$/;
+const NET_VISUALIZER_URI_RE =
+  /^inmemory:\/\/sdcpn\/net-visualizers\/([^/]+)\.jsx$/;
 
 const METRIC_ITEM_URI_RE = /^inmemory:\/\/sdcpn\/metrics\/([^/]+)\/expression$/;
 const CONSTRAINT_ITEM_URI_RE =
@@ -184,11 +192,19 @@ export function parseDocumentUri(
     return { itemType: "constraint", itemId: match[1]! };
   }
 
+  match = NET_VISUALIZER_URI_RE.exec(uri);
+  if (match) {
+    return { itemType: "net-visualizer", itemId: match[1]! };
+  }
+
   return null;
 }
 
 /** The nets of a document that hold code: the root net, then each component. */
-type CodeNet = Pick<SDCPN, "places" | "transitions" | "differentialEquations">;
+type CodeNet = Pick<
+  SDCPN,
+  "places" | "transitions" | "differentialEquations" | "visualizers"
+>;
 
 /** `net` with `text` as the code `itemType` names of the item `itemId`, or `net` itself where it has no such item. */
 const withItemCode = <Net extends CodeNet>(
@@ -234,6 +250,17 @@ const withItemCode = <Net extends CodeNet>(
             ),
           }
         : net;
+    case "net-visualizer":
+      return net.visualizers?.some(({ id }) => id === itemId)
+        ? {
+            ...net,
+            visualizers: net.visualizers.map((visualizer) =>
+              visualizer.id === itemId
+                ? { ...visualizer, code: text }
+                : visualizer,
+            ),
+          }
+        : net;
     case "metric":
     case "constraint":
       return net;
@@ -242,13 +269,14 @@ const withItemCode = <Net extends CodeNet>(
 
 /**
  * The document with `text` as the code `uri` names: the firing code or the
- * kernel of a transition, a differential equation, or a place's visualizer.
+ * kernel of a transition, a differential equation, or the visualizer of a
+ * place or of a net.
  * Nothing else of the document changes, so the result can be checked in
  * place of the document to learn what the check would say of `text`.
  *
- * Null where the net of the document holds no such code. The code of a
- * component is not looked for: the check reads the code of the net alone,
- * and would say nothing of it.
+ * Null where the net of the document holds no such code. Of a component's
+ * code only its visualizers are looked for: the check reads nothing else of
+ * a component, and would say nothing of it.
  */
 export function withDocumentText(
   sdcpn: SDCPN,
@@ -260,7 +288,25 @@ export function withDocumentText(
     return null;
   }
   const written = withItemCode(sdcpn, item.itemType, item.itemId, text);
-  return written === sdcpn ? null : written;
+  if (written !== sdcpn) {
+    return written;
+  }
+  const holder =
+    item.itemType === "net-visualizer"
+      ? sdcpn.components?.find((component) =>
+          component.visualizers?.some(({ id }) => id === item.itemId),
+        )
+      : undefined;
+  return holder
+    ? {
+        ...sdcpn,
+        components: sdcpn.components?.map((component) =>
+          component === holder
+            ? withItemCode(component, item.itemType, item.itemId, text)
+            : component,
+        ),
+      }
+    : null;
 }
 
 /** Extract scenario item info from a document URI string. */
@@ -371,6 +417,10 @@ export function uriToFilePath(uri: string): string | null {
         return getItemFilePath("place-visualizer-code", {
           placeId: parsed.itemId,
         });
+      case "net-visualizer":
+        return getItemFilePath("net-visualizer-code", {
+          visualizerId: parsed.itemId,
+        });
     }
   }
 
@@ -432,6 +482,11 @@ export function filePathToUri(filePath: string): string | null {
   match = CONSTRAINT_ITEM_PATH_RE.exec(filePath);
   if (match) {
     return getDocumentUri("constraint", match[1]!);
+  }
+
+  const netVisualizer = parseNetVisualizerCodeFilePath(filePath);
+  if (netVisualizer) {
+    return getDocumentUri("net-visualizer", netVisualizer.visualizerId);
   }
 
   // Scenario file paths

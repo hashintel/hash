@@ -158,16 +158,38 @@ const checkRecordKeys = (sdcpn: SDCPN): ImportResult | null => {
       };
 };
 
+/**
+ * Refuses a file in which two visualizers have one id, in one net or in two.
+ * An edit finds a visualizer by its id, and so does the check of its code:
+ * one removed would take the other with it.
+ */
+const checkVisualizerIds = (sdcpn: SDCPN): ImportResult | null => {
+  const seen = new Set<string>();
+  for (const net of [sdcpn, ...(sdcpn.components ?? [])]) {
+    for (const { id, name } of net.visualizers ?? []) {
+      if (seen.has(id)) {
+        return {
+          ok: false,
+          error: `Invalid SDCPN file: the ID of the visualizer \`${name}\` is the ID of another visualizer. Every visualizer has its own ID.`,
+        };
+      }
+      seen.add(id);
+    }
+  }
+  return null;
+};
+
 /** Successful parse of either format: migrate legacy fields, fill visual
- * info, convert entity ids to Petrinaut ids, then apply the record-key
- * boundary check. */
+ * info, convert entity ids to Petrinaut ids, then apply the boundary checks
+ * of record keys and of visualizer ids. */
 const toImportResult = (
   parsedData: Parameters<typeof fillMissingVisualInfo>[0],
 ): ImportResult => {
   const sdcpnData = migrateLegacyDynamics(parsedData);
   const sdcpn = canonicalizePetrinautIds(fillMissingVisualInfo(sdcpnData));
   return (
-    checkRecordKeys(sdcpn) ?? {
+    checkRecordKeys(sdcpn) ??
+    checkVisualizerIds(sdcpn) ?? {
       ok: true,
       sdcpn,
       hadMissingPositions: hasMissingPositions(sdcpnData),

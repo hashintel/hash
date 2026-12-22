@@ -534,6 +534,20 @@ describe("readNamedReferences", () => {
     expect(document.constraints?.[0]?.id).toBe(idOf("", "constraint", "Queue"));
   });
 
+  it("finds the place an arc names, where a visualizer without an id has the name of a place with one", () => {
+    const { document, unresolved } = read({
+      places: [{ id: "p", name: "Queue" }],
+      transitions: [
+        { name: "Serve", inputArcs: [{ place: "Queue" }], outputArcs: [] },
+      ],
+      visualizers: [{ name: "Queue", code: "" }],
+    });
+
+    expect(unresolved).toEqual([]);
+    expect(document.transitions[0]?.inputArcs[0]).toEqual({ placeId: "p" });
+    expect(document.visualizers?.[0]?.id).toBe(idOf("", "visualizer", "Queue"));
+  });
+
   it("lists a name that is the name of nothing, as the file writes the reference", () => {
     const { unresolved } = read({
       places: [{ name: "Waiting", type: "Colur" }],

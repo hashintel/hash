@@ -228,6 +228,36 @@ describe("withDocumentText", () => {
     ).toBe("v");
   });
 
+  it("writes a visualizer of the net, or of a component, which the check reads too", () => {
+    const visualizer = (id: string) => ({ id, name: id, code: "" });
+    const withVisualizers = {
+      ...sdcpn,
+      visualizers: [visualizer("map")],
+      components: [
+        {
+          ...createSDCPN({}),
+          id: "c1",
+          name: "Stage",
+          visualizers: [visualizer("bays")],
+        },
+      ],
+    };
+    expect(
+      withDocumentText(
+        withVisualizers,
+        getDocumentUri("net-visualizer", "map"),
+        "m",
+      )?.visualizers?.[0]?.code,
+    ).toBe("m");
+    expect(
+      withDocumentText(
+        withVisualizers,
+        getDocumentUri("net-visualizer", "bays"),
+        "b",
+      )?.components?.[0]?.visualizers?.[0]?.code,
+    ).toBe("b");
+  });
+
   it("gives nothing for the code of a component, which the check does not read", () => {
     const withComponent = {
       ...sdcpn,
