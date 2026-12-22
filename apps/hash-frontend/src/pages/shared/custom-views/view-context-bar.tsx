@@ -8,6 +8,7 @@ import { MenuItem } from "../../../shared/ui/menu-item";
 import { EntityTypeTabContext } from "../entity-type-page/entity-type-tab-context";
 import { EntityEditorTabContext } from "../entity/shared/entity-editor-tab-context";
 import { TopContextBar, useContextBarActionsContext } from "../top-context-bar";
+import { OpenInNewTabMenuItem } from "../top-context-bar/open-in-new-tab-menu-item";
 import { viewTabPath } from "./view-route";
 
 import type { ComponentProps, ReactNode } from "react";
@@ -51,6 +52,7 @@ export const ViewContextBar = ({
   slidePath,
   actionMenuItems = [],
   hideViewAction,
+  hideOpenInNew,
   canEditItem,
   onEditType,
   ...props
@@ -58,6 +60,7 @@ export const ViewContextBar = ({
   kind: "entity" | "type";
   slidePath?: string;
   hideViewAction?: boolean;
+  hideOpenInNew?: boolean;
   canEditItem?: boolean;
   onEditType?: () => void;
 }) => {
@@ -110,6 +113,14 @@ export const ViewContextBar = ({
           </>
         }
         onEdit={() => views.start(group, active, false, slidePath)}
+      />,
+    );
+  }
+  if (slidePath && !hideOpenInNew) {
+    actions.push(
+      <OpenInNewTabMenuItem
+        key="open-in-new-tab"
+        href={viewTabPath(slidePath, active?.id ?? context?.tab)}
       />,
     );
   }

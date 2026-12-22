@@ -44,6 +44,7 @@ import { TypeDefinitionContainer } from "./shared/type-editor-styling";
 import { typeHeaderContainerStyles } from "./shared/type-header-container-styles";
 import { useSlideStack } from "./slide-stack";
 import { TopContextBar } from "./top-context-bar";
+import { OpenInNewTabMenuItem } from "./top-context-bar/open-in-new-tab-menu-item";
 
 import type {
   CreateDataTypeMutation,
@@ -354,6 +355,16 @@ export const DataType = ({
       <FormProvider {...formMethods}>
         <Box display="contents" component="form" onSubmit={handleSubmit}>
           <TopContextBar
+            actionMenuItems={
+              inSlide && !isDraft
+                ? [
+                    <OpenInNewTabMenuItem
+                      key="open-in-new-tab"
+                      href={generateLinkParameters(dataType.schema.$id).href}
+                    />,
+                  ]
+                : undefined
+            }
             defaultCrumbIcon={null}
             item={remoteDataType ?? undefined}
             crumbs={[
@@ -377,7 +388,14 @@ export const DataType = ({
               void refetchAllDataTypes();
             }}
             scrollToTop={() => {}}
-            sx={{ bgcolor: "white" }}
+            sx={{
+              bgcolor: "white",
+              ...(inSlide && {
+                pl: 4,
+                pr: "var(--slide-actions-inset)",
+                mt: -0.6,
+              }),
+            }}
           />
 
           {!isReadOnly && (

@@ -100,6 +100,7 @@ export const EntityHeader = ({
         canEditItem={canEditEntity && showTabs}
         slidePath={isInSlide ? (entityPath ?? undefined) : undefined}
         hideViewAction={!showTabs || !entityPath}
+        hideOpenInNew={hideOpenInNew}
         defaultCrumbIcon={null}
         item={entity}
         crumbs={[
