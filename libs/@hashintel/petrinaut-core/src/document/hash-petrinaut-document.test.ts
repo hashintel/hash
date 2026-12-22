@@ -103,6 +103,10 @@ describe("hashPetrinautDocument", () => {
       ...input,
       types: input.types.map((type) => ({ ...type, displayColor: "#00FF00" })),
     }),
+    visualizers: (input) => ({
+      ...input,
+      visualizers: [{ id: "overview", name: "Overview", code: "" }],
+    }),
     metadata: (input) => ({ ...input, metadata: {} }),
   };
 
@@ -112,6 +116,28 @@ describe("hashPetrinautDocument", () => {
     expect(hashPetrinautDocument(changed)).not.toBe(hashPetrinautDocument(net));
     expect(hashPetrinautDocument(changed, { exclude: [part] })).toBe(
       hashPetrinautDocument(net, { exclude: [part] }),
+    );
+  });
+
+  it("leaves out the description of a visualizer, of the net or of a component", () => {
+    const visualized = (description: string): SDCPN => {
+      const visualizers = [
+        { id: "overview", name: "Overview", description, code: "" },
+      ];
+      return {
+        ...net,
+        visualizers,
+        components: net.components?.map((component) => ({
+          ...component,
+          visualizers,
+        })),
+      };
+    };
+
+    expect(
+      hashPetrinautDocument(visualized("One"), { exclude: ["descriptions"] }),
+    ).toBe(
+      hashPetrinautDocument(visualized("Two"), { exclude: ["descriptions"] }),
     );
   });
 

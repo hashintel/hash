@@ -27,6 +27,7 @@ import {
   canReadCode,
   renameMaps,
   rewriteCodeReferences,
+  type CodeForm,
   type CodeRenames,
 } from "./rewrite-code-references";
 
@@ -57,6 +58,7 @@ type Net = Pick<
   | "differentialEquations"
   | "parameters"
   | "componentInstances"
+  | "visualizers"
 >;
 
 type NamesById = ReadonlyMap<ID, string>;
@@ -346,13 +348,10 @@ const readsName = (
   code: string,
   kind: keyof CodeRenames,
   name: string,
-  jsx: boolean,
+  form: CodeForm,
 ): boolean =>
-  rewriteCodeReferences(
-    code,
-    { [kind]: new Map([[name, `${name}_`]]) },
-    { jsx },
-  ).count > 0;
+  rewriteCodeReferences(code, { [kind]: new Map([[name, `${name}_`]]) }, form)
+    .count > 0;
 
 const hasRenames = (
   before: NamesById | undefined,
@@ -561,7 +560,7 @@ export const followNameChanges = (
   /**
    * `code` with `renames` carried into it. `unsure` and `shared` are the
    * names the code can read that no rename is carried for: code that reads
-   * one is listed as left.
+   * one is listed as left. `readsPlaces` is set for the visualizer of a net.
    */
   const rewrite = (
     code: string,
@@ -571,9 +570,14 @@ export const followNameChanges = (
     {
       unsure,
       shared = {},
-    }: { unsure?: ReadonlyMap<string, string>; shared?: SharedNames } = {},
+      readsPlaces = false,
+    }: {
+      unsure?: ReadonlyMap<string, string>;
+      shared?: SharedNames;
+      readsPlaces?: boolean;
+    } = {},
   ): string => {
-    const jsx = part === "visualizer";
+    const form: CodeForm = { jsx: part === "visualizer", readsPlaces };
     for (const [name, now] of unsure ?? []) {
       if (readsAttribute(code, name)) {
         effects.unrewritten.push({
@@ -586,13 +590,13 @@ export const followNameChanges = (
         });
       }
     }
-    const rewritten = rewriteCodeReferences(code, renames, { jsx });
+    const rewritten = rewriteCodeReferences(code, renames, form);
     const mayReadShared = codeNameKinds.some(
       (kind) => (shared[kind]?.size ?? 0) > 0,
     );
     // With no rename to carry the code was not read, and a shared name is
     // looked for in it all the same.
-    if (!rewritten.read || (mayReadShared && !canReadCode(code, { jsx }))) {
+    if (!rewritten.read || (mayReadShared && !canReadCode(code, form))) {
       const names = [
         ...namesIn(code, renames),
         ...sharedNamesFound(shared, (_kind, name) => code.includes(name)).names,
@@ -611,7 +615,7 @@ export const followNameChanges = (
       return code;
     }
     const sharedRead = sharedNamesFound(shared, (kind, name) =>
-      readsName(code, kind, name, jsx),
+      readsName(code, kind, name, form),
     );
     if (sharedRead.names.length > 0) {
       effects.unrewritten.push({
@@ -801,6 +805,28 @@ export const followNameChanges = (
       );
       if (visualizerCode !== place.visualizerCode) {
         place.visualizerCode = visualizerCode;
+      }
+    }
+
+    if (net.visualizers !== undefined && net.visualizers.length > 0) {
+      const attributes = attributeRenames(
+        net.places.map(typeOfPlace).filter((type) => type !== undefined),
+      );
+      for (const visualizer of net.visualizers) {
+        const code = rewrite(
+          visualizer.code,
+          { places, parameters, attributes: attributes.renames },
+          visualizer.id,
+          "visualizer",
+          {
+            unsure: attributes.unsure,
+            shared: { ...shared, attributes: attributes.shared },
+            readsPlaces: true,
+          },
+        );
+        if (code !== visualizer.code) {
+          visualizer.code = code;
+        }
       }
     }
 

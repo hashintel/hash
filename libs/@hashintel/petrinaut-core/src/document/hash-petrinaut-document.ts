@@ -8,6 +8,7 @@ export const petrinautNonSemanticParts = [
   "layout",
   "descriptions",
   "appearance",
+  "visualizers",
   "metadata",
 ] as const;
 
@@ -24,6 +25,7 @@ const fieldsByPart: Record<PetrinautNonSemanticPart, readonly string[]> = {
     "visualizerCode",
     "showAsInitialState",
   ],
+  visualizers: ["visualizers"],
   metadata: ["metadata"],
 };
 
@@ -38,6 +40,7 @@ const itemCollections = new Set([
   "constraints",
   "componentInstances",
   "fusions",
+  "visualizers",
   "components",
 ]);
 

@@ -351,7 +351,8 @@ export const isSelectionTypeAvailableForExtensions = (
   type: string,
   extensions: PetrinautExtensionSettings,
 ): boolean => {
-  if (type === "type") {
+  // A net's visualizers belong to the colours extension, as its types do.
+  if (type === "type" || type === "visualizer") {
     return extensions.colors;
   }
   if (type === "differentialEquation") {
@@ -427,6 +428,7 @@ type SanitizableNet = Pick<
 > & {
   componentInstances?: SDCPN["componentInstances"];
   fusions?: SDCPN["fusions"];
+  visualizers?: SDCPN["visualizers"];
 };
 
 const stripDisabledExtensionDataFromNet = (
@@ -436,6 +438,11 @@ const stripDisabledExtensionDataFromNet = (
 ): void => {
   if (!extensions.colors) {
     net.types.splice(0);
+    // Visualizers belong to the colours extension, a net's as a place's.
+    if (net.visualizers !== undefined) {
+      const targetNet = net;
+      delete targetNet.visualizers;
+    }
   }
 
   if (!canUseDynamics(extensions)) {
@@ -608,6 +615,12 @@ const cloneComponent = (
     next.fusions = cloneFusions(component.fusions);
   }
 
+  if (component.visualizers) {
+    next.visualizers = component.visualizers.map((visualizer) => ({
+      ...visualizer,
+    }));
+  }
+
   return next;
 };
 
@@ -709,6 +722,12 @@ export const sanitizeSDCPNForExtensions = (
     next.implementations = sdcpn.implementations.map((entry) => ({
       interface: { ...entry.interface },
       component: { ...entry.component },
+    }));
+  }
+
+  if (sdcpn.visualizers) {
+    next.visualizers = sdcpn.visualizers.map((visualizer) => ({
+      ...visualizer,
     }));
   }
 

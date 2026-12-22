@@ -1087,6 +1087,31 @@ describe("compileScenario", () => {
       }
     });
 
+    it("reports a count that is not a number, beside counts that are", () => {
+      const result = compile(
+        scenario({
+          initialState: {
+            type: "code",
+            content: "return { Space: [], Queue: 0 / 0 };",
+          },
+        }),
+        [],
+        netPlaces,
+        netTypes,
+      );
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.errors).toEqual([
+          expect.objectContaining({
+            itemId: "__code__",
+            message:
+              'Initial state code gave place "Queue" the count NaN, expected a number.',
+          }),
+        ]);
+      }
+    });
+
     it("reports code errors with the __code__ item id", () => {
       const result = compile(
         scenario({

@@ -1,7 +1,7 @@
 /**
  * Renames what a piece of user code reads of the net: the places it reads
- * through `input` and `state.places` or returns as the keys of a record, the
- * parameters it reads through `parameters` and `scenario`, the metrics it
+ * through `input` and `state.places` or returns as the keys of a record, or
+ * through `places` in the visualizer of a net, the parameters it reads through `parameters` and `scenario`, the metrics it
  * reads through `metrics`, and the token attributes it reads or writes.
  *
  * It works on the tokens of the code, with no parser: user code is checked
@@ -27,7 +27,8 @@
 export type CodeRenames = {
   /**
    * Places by the name code reads them by: a key of `input`, of
-   * `state.places`, and of the record a kernel or a scenario's code returns.
+   * `state.places`, of the `places` of a net's visualizer, and of the record
+   * a kernel or a scenario's code returns.
    * A port of an instance is named `<instance>::<port>`.
    */
   places?: ReadonlyMap<string, string>;
@@ -447,6 +448,21 @@ const firstFrom = (sorted: readonly number[], value: number): number => {
   return low;
 };
 
+/** What the code may hold that other code of a net does not. */
+export type CodeForm = {
+  /**
+   * JSX, as a visualizer does. Everywhere else a `<` after an operator is a
+   * comparison or a type argument.
+   */
+  jsx?: boolean;
+  /**
+   * The places of the net under the word `places`, as the visualizer of a
+   * net reads them. Everywhere else they are under `state.places`, and a
+   * `places` alone is a name the code gave.
+   */
+  readsPlaces?: boolean;
+};
+
 export type RewrittenCode = {
   code: string;
   /** How many names were rewritten. */
@@ -461,22 +477,18 @@ export type RewrittenCode = {
  */
 export const canReadCode = (
   code: string,
-  { jsx = false }: { jsx?: boolean } = {},
+  { jsx = false }: CodeForm = {},
 ): boolean => code.trim() === "" || tokenize(code, jsx) !== null;
 
 /**
  * `code` with the names of `renames` written as their new names, wherever
  * the code reads the net by one of them. Code no rename concerns comes back
  * as it is, the same string.
- *
- * `jsx` says the code may hold JSX, as a visualizer does. It is off for
- * every other code: there a `<` after an operator is a comparison or a type
- * argument.
  */
 export const rewriteCodeReferences = (
   code: string,
   renames: CodeRenames,
-  { jsx = false }: { jsx?: boolean } = {},
+  { jsx = false, readsPlaces = false }: CodeForm = {},
 ): RewrittenCode => {
   const hasRenames = renameMaps(renames).some((map) => map.size > 0);
   if (!hasRenames || code.trim() === "") {
@@ -529,9 +541,12 @@ export const rewriteCodeReferences = (
     );
   };
 
-  /** Whether the token is the last word of what code reads places off: `input`, or the `places` of `state.places`. */
+  /** Whether the token is the last word of what code reads places off: `input`, the `places` of `state.places`, or a net visualizer's `places`. */
   const ownsPlaces = (index: number): boolean => {
     const owner = tokens[index];
+    if (readsPlaces) {
+      return isWord(owner, "places");
+    }
     if (isWord(owner, "input")) {
       return !isPunctuation(tokens[index - 1], ".");
     }

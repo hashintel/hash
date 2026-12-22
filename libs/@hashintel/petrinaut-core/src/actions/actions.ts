@@ -48,6 +48,7 @@ import {
   fusionSchema,
   metricSchema,
   modelConstraintSchema,
+  netVisualizerSchema,
   parameterSchema,
   mutationActionInputSchemas,
   placeSchema,
@@ -71,6 +72,7 @@ import type {
   FusionMember,
   ID,
   InputArc,
+  NetVisualizer,
   OutputArc,
   SDCPN,
 } from "../types/sdcpn";
@@ -108,6 +110,7 @@ type MutableNet = Pick<
 > & {
   componentInstances?: ComponentInstance[];
   fusions?: Fusion[];
+  visualizers?: NetVisualizer[];
 };
 
 type TransitionTemplateArc = {
@@ -1778,6 +1781,46 @@ export function createPetrinautActions(
         }
       });
     },
+    addNetVisualizer(input) {
+      const parsed = mutationActionInputSchemas.addNetVisualizer.parse(input);
+      const [targetComponentId, visualizer] = splitTargetComponentId(parsed);
+      const parsedVisualizer = netVisualizerSchema.parse(visualizer);
+      mutateNames((sdcpn) => {
+        const net = resolveTargetNet(sdcpn, targetComponentId);
+        net.visualizers ??= [];
+        net.visualizers.push(parsedVisualizer);
+      });
+    },
+    updateNetVisualizer(input) {
+      const parsed =
+        mutationActionInputSchemas.updateNetVisualizer.parse(input);
+      mutateUpdate(parsed.update, (sdcpn) => {
+        const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
+        const visualizer = net.visualizers?.find(
+          ({ id }) => id === parsed.visualizerId,
+        );
+        if (visualizer) {
+          assignUpdate(visualizer, parsed.update);
+          netVisualizerSchema.parse(visualizer);
+        }
+      });
+    },
+    removeNetVisualizer(input) {
+      const parsed =
+        mutationActionInputSchemas.removeNetVisualizer.parse(input);
+      mutateWithExtensionGuards((sdcpn) => {
+        const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
+        const remaining = (net.visualizers ?? []).filter(
+          ({ id }) => id !== parsed.visualizerId,
+        );
+        // A net without a visualizer has no list: absent is its unset state.
+        if (remaining.length === 0) {
+          delete net.visualizers;
+        } else {
+          net.visualizers = remaining;
+        }
+      });
+    },
     addComponentInstance(input) {
       const parsed =
         mutationActionInputSchemas.addComponentInstance.parse(input);
@@ -1967,6 +2010,7 @@ export function createPetrinautActions(
         const parameterIds = new Set<string>();
         const metricIds = new Set<string>();
         const constraintIds = new Set<string>();
+        const visualizerIds = new Set<string>();
 
         for (const item of parsed.items) {
           const { id } = item;
@@ -2000,6 +2044,9 @@ export function createPetrinautActions(
               break;
             case "constraint":
               constraintIds.add(id);
+              break;
+            case "visualizer":
+              visualizerIds.add(id);
               break;
           }
         }
@@ -2093,6 +2140,13 @@ export function createPetrinautActions(
           removeWhere(sdcpn.constraints ?? [], ({ id }) =>
             constraintIds.has(id),
           );
+        }
+        if (visualizerIds.size > 0 && net.visualizers) {
+          removeWhere(net.visualizers, ({ id }) => visualizerIds.has(id));
+          // A net without a visualizer has no list: absent is its unset state.
+          if (net.visualizers.length === 0) {
+            delete net.visualizers;
+          }
         }
 
         if (hasCanvasDeletes || typeIds.size > 0) {
