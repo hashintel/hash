@@ -110,9 +110,9 @@ test("keeps core links in order even when entity and type lists are preferred", 
     "Entities",
     "Types",
   ]);
-  expect(screen.getByRole("link", { name: "Flows" }).getAttribute("href")).toBe(
-    "/flows",
-  );
+  expect(
+    screen.getByRole("link", { name: "Flows" }).getAttribute("href"),
+  ).toBe("/flows");
   expect(
     screen.getByRole("link", { name: "Environments" }).getAttribute("href"),
   ).toBe("/environments");
@@ -173,9 +173,10 @@ test.each([
   ["/types?tab=data", "Types"],
   ["/@alice/types/entity-type/example/v/1", "Types"],
   ["/environments/draft?example=example", "Environments"],
-  ["/processes", "Flows"],
+  ["/flows", "Flows"],
   ["/flows?filter=example", "Flows"],
-  ["/flows", "All flows"],
+  ["/flows/log?flow=example", "Activity Log"],
+  ["/@alice/workers/example", "Activity Log"],
 ])("highlights the owning section for %s", (path, label) => {
   state.path = path;
   renderSidebar();
@@ -208,7 +209,7 @@ test("shows no shortcuts when the user prefers links only", () => {
 
 test.each([
   ["/messages", 1],
-  ["/processes", 1],
+  ["/flows", 1],
   ["/entities", 1],
   ["/types", 1],
   ["/", 0],
@@ -249,16 +250,27 @@ test.each([
   ).toBe(current);
 });
 
-test("shows Goals only with both the workers and AI flags", () => {
-  state.path = "/processes";
-  renderSidebar();
-  expect(screen.queryByRole("link", { name: "Goals" })).toBeNull();
-  cleanup();
-
-  state.flags.ai = true;
-  renderSidebar();
-  expect(screen.getByRole("link", { name: "Goals" })).toBeTruthy();
-});
+test.each([true, false])(
+  "opens Flows and shows the remaining Flows links with AI set to %s",
+  (ai) => {
+    state.path = "/flows";
+    state.flags.ai = ai;
+    renderSidebar();
+    expect(
+      screen.getByRole("link", { name: "Flows" }).getAttribute("href"),
+    ).toBe("/flows");
+    expect(screen.queryByRole("link", { name: "Goals" })).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "All flows" }).getAttribute("aria-current"),
+    ).toBe("page");
+    expect(
+      screen.getByRole("link", { name: "Triggers" }).getAttribute("href"),
+    ).toBe("/flows/triggers");
+    expect(
+      screen.getByRole("link", { name: "Activity Log" }).getAttribute("href"),
+    ).toBe("/flows/log");
+  },
+);
 
 test("keeps Flows and Environments behind the workers flag", () => {
   state.flags.workers = false;

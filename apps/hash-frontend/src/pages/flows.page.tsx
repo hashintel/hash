@@ -8,7 +8,6 @@ import {
 } from "@local/hash-isomorphic-utils/flows/frontend-paths";
 
 import { useGetOwnerForEntity } from "../components/hooks/use-get-owner-for-entity";
-import { getLayoutWithSidebar } from "../shared/layout";
 import { useActors } from "../shared/use-actors";
 import { FlowsEmptyState } from "./flows.page/flows-empty-state";
 import { FlowsTable } from "./flows.page/flows-table";
@@ -19,6 +18,7 @@ import { useFlowDefinitionsContext } from "./shared/flow-definitions-context";
 import { FlowDefinitionsContextProvider } from "./shared/flow-definitions-context-provider";
 import { ListPageHeader } from "./shared/list-page-header";
 import { content, loading } from "./shared/list-table";
+import { getProcessesLayout } from "./shared/processes-layout";
 
 import type { NextPageWithLayout } from "../shared/layout";
 import type { FlowRow } from "./flows.page/flows-table";
@@ -134,9 +134,6 @@ const FlowsPage: NextPageWithLayout = () => {
   );
 };
 
-FlowsPage.getLayout = (page) =>
-  getLayoutWithSidebar(page, {
-    fullWidth: true,
-  });
+FlowsPage.getLayout = (page) => getProcessesLayout(page, "Flows");
 
 export default FlowsPage;

@@ -154,17 +154,8 @@ export const PageSidebar: FunctionComponent = () => {
               path: "/flows",
               icon: <BoltLightIcon sx={{ fontSize: 16 }} />,
               tooltipTitle: "",
-              activeIfPathMatches:
-                /^\/processes(?:\?|$)|^\/@([^/]+)\/(flows|agents|workers)\//,
+              activeIfPathMatches: /^\/@([^/]+)\/(flows|agents|workers)\//,
               children: [
-                ...(enabledSections.goals
-                  ? [
-                      {
-                        title: "Goals",
-                        path: "/goals",
-                      },
-                    ]
-                  : []),
                 {
                   title: "All flows",
                   path: "/flows",
@@ -178,14 +169,14 @@ export const PageSidebar: FunctionComponent = () => {
                 },
                 {
                   title: "Activity Log",
-                  path: "/workers",
+                  path: "/flows/log",
                   activeIfPathMatches: /^\/@([^/]+)\/workers\//,
                 },
               ],
             },
           ]
         : [],
-    [enabledSections.goals, enabledSections.processes],
+    [enabledSections.processes],
   );
 
   const navLinks = useMemo<NavLinkDefinition[]>(() => {

@@ -3,12 +3,11 @@ import { expect, test } from "vitest";
 import { isFeatureFlaggedPageHidden } from "./is-feature-flagged-page-hidden";
 
 test.each([
-  "/processes",
   "/environments",
   "/environments/[uuid]",
   "/flows",
   "/flows/triggers",
-  "/workers",
+  "/flows/log",
   "/@/[shortname]/workers/[run-id]",
   "/@/[shortname]/flows/[flow-def-id]",
   "/@/[shortname]/flows/[flow-def-id]/edit",
@@ -26,27 +25,6 @@ test.each([
     }),
   ).toBe(false);
 });
-
-test.each(["/goals", "/goals/new"])(
-  "%s requires both workers and AI",
-  (pathname) => {
-    expect(
-      isFeatureFlaggedPageHidden({
-        pathname,
-        enabledFeatureFlags: ["workers"],
-      }),
-    ).toBe(true);
-    expect(
-      isFeatureFlaggedPageHidden({ pathname, enabledFeatureFlags: ["ai"] }),
-    ).toBe(true);
-    expect(
-      isFeatureFlaggedPageHidden({
-        pathname,
-        enabledFeatureFlags: ["workers", "ai"],
-      }),
-    ).toBe(false);
-  },
-);
 
 test.each([
   "/supply-chain",

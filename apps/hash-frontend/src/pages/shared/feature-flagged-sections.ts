@@ -2,7 +2,6 @@ import type { FeatureFlag } from "@local/hash-isomorphic-utils/feature-flags";
 
 export type FeatureFlaggedSection =
   | "processes"
-  | "goals"
   | "environments"
   | "notes"
   | "dashboards"
@@ -34,18 +33,13 @@ export const featureFlaggedSections: Record<
   processes: {
     requiredFlags: ["workers"],
     pathnames: [
-      "/processes",
       "/flows",
       "/flows/triggers",
-      "/workers",
+      "/flows/log",
       "/@/[shortname]/workers/[run-id]",
       "/@/[shortname]/flows/[flow-def-id]",
       "/@/[shortname]/flows/[flow-def-id]/edit",
     ],
-  },
-  goals: {
-    requiredFlags: ["workers", "ai"],
-    pathnames: ["/goals", "/goals/new"],
   },
   environments: {
     requiredFlags: ["workers"],
