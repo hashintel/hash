@@ -492,6 +492,7 @@ export const EntityType = ({
               <ViewContextBar
                 kind="type"
                 canEditItem={!isReadonly && !isDraft && !isArchived}
+                onEditType={() => formMethods.setFocus("description")}
                 slidePath={
                   isInSlide
                     ? generateLinkParameters(entityType.schema.$id).href

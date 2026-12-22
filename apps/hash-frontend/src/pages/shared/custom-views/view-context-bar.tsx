@@ -52,12 +52,14 @@ export const ViewContextBar = ({
   actionMenuItems = [],
   hideViewAction,
   canEditItem,
+  onEditType,
   ...props
 }: Omit<ComponentProps<typeof TopContextBar>, "sx"> & {
   kind: "entity" | "type";
   slidePath?: string;
   hideViewAction?: boolean;
   canEditItem?: boolean;
+  onEditType?: () => void;
 }) => {
   const router = useRouter();
   const type = useContext(EntityTypeTabContext);
@@ -72,16 +74,27 @@ export const ViewContextBar = ({
     );
   const actions = [...actionMenuItems];
   const editorTab = kind === "type" ? "definition" : "overview";
-  if (canEditItem && context && context.tab !== editorTab && !views?.editing) {
+  if (
+    canEditItem &&
+    context &&
+    (onEditType || context.tab !== editorTab) &&
+    !views?.editing
+  ) {
     actions.unshift(
       <EditMenuItem
         key="edit-item"
         label={kind === "type" ? "Edit type" : "Edit entity"}
         onEdit={() => {
-          if (slidePath) {
-            context.setTab(editorTab);
-          } else {
-            void router.push(viewTabPath(router.asPath, editorTab));
+          if (context.tab !== editorTab) {
+            if (slidePath) {
+              context.setTab(editorTab);
+            } else {
+              void router.push(viewTabPath(router.asPath, editorTab));
+            }
+          }
+          if (onEditType) {
+            // Let the menu restore focus before activating the inline editor.
+            requestAnimationFrame(onEditType);
           }
         }}
       />,
