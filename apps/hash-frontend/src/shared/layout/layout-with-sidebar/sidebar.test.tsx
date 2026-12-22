@@ -214,16 +214,27 @@ test.each([
   ).toBe(current);
 });
 
-test("shows Goals only with both the workers and AI flags", () => {
-  state.path = "/flows";
-  renderSidebar();
-  expect(screen.queryByRole("link", { name: "Goals" })).toBeNull();
-  cleanup();
-
-  state.flags.ai = true;
-  renderSidebar();
-  expect(screen.getByRole("link", { name: "Goals" })).toBeTruthy();
-});
+test.each([true, false])(
+  "opens Flows and shows the remaining Processes links with AI set to %s",
+  (ai) => {
+    state.path = "/flows";
+    state.flags.ai = ai;
+    renderSidebar();
+    expect(
+      screen.getByRole("link", { name: "Processes" }).getAttribute("href"),
+    ).toBe("/flows");
+    expect(screen.queryByRole("link", { name: "Goals" })).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Flows" }).getAttribute("aria-current"),
+    ).toBe("page");
+    expect(
+      screen.getByRole("link", { name: "Triggers" }).getAttribute("href"),
+    ).toBe("/flows/triggers");
+    expect(
+      screen.getByRole("link", { name: "Activity Log" }).getAttribute("href"),
+    ).toBe("/workers");
+  },
+);
 
 test("keeps Processes and Environments behind the workers flag", () => {
   state.flags.workers = false;

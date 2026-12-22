@@ -26,27 +26,6 @@ test.each([
   ).toBe(false);
 });
 
-test.each(["/goals", "/goals/new"])(
-  "%s requires both workers and AI",
-  (pathname) => {
-    expect(
-      isFeatureFlaggedPageHidden({
-        pathname,
-        enabledFeatureFlags: ["workers"],
-      }),
-    ).toBe(true);
-    expect(
-      isFeatureFlaggedPageHidden({ pathname, enabledFeatureFlags: ["ai"] }),
-    ).toBe(true);
-    expect(
-      isFeatureFlaggedPageHidden({
-        pathname,
-        enabledFeatureFlags: ["workers", "ai"],
-      }),
-    ).toBe(false);
-  },
-);
-
 test.each([
   "/supply-chain",
   "/supply-chain/site/[site-id]",

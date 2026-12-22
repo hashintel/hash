@@ -163,14 +163,6 @@ export const PageSidebar: FunctionComponent = () => {
               tooltipTitle: "",
               activeIfPathMatches: /^\/@([^/]+)\/(flows|agents|workers)\//,
               children: [
-                ...(enabledSections.goals
-                  ? [
-                      {
-                        title: "Goals",
-                        path: "/goals",
-                      },
-                    ]
-                  : []),
                 {
                   title: "Flows",
                   path: "/flows",
@@ -191,7 +183,7 @@ export const PageSidebar: FunctionComponent = () => {
             },
           ]
         : [],
-    [enabledSections.goals, enabledSections.processes],
+    [enabledSections.processes],
   );
 
   const navLinks = useMemo<NavLinkDefinition[]>(() => {

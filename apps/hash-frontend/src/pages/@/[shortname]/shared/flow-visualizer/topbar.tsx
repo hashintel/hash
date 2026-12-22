@@ -156,13 +156,11 @@ export const Topbar = ({
   readonly,
   showRunButton,
   startFlowPending,
-  workerType,
 }: {
   handleRunFlowClicked: () => void;
   readonly?: boolean;
   showRunButton: boolean;
   startFlowPending: boolean;
-  workerType: "goal" | "flow";
 }) => {
   const { push } = useRouter();
 
@@ -247,19 +245,20 @@ export const Topbar = ({
             mr: 0.8,
           }}
         />
-        <Link href="/workers" noLinkStyle>
+        <Link href="/flows" noLinkStyle>
           <Typography sx={typographySx} variant="smallTextParagraphs">
-            Agents
+            Processes
           </Typography>
         </Link>
         <Divider topOffset={0.1} />
 
-        <Link href={`/${workerType}s`} noLinkStyle sx={{ mr: 0.5 }}>
-          <Typography
-            sx={{ ...typographySx, textTransform: "capitalize" }}
-            variant="smallTextParagraphs"
-          >
-            {`${workerType}s`}
+        <Link
+          href={selectedFlowRun ? "/workers" : "/flows"}
+          noLinkStyle
+          sx={{ mr: 0.5 }}
+        >
+          <Typography sx={typographySx} variant="smallTextParagraphs">
+            {selectedFlowRun ? "Activity Log" : "Flows"}
           </Typography>
         </Link>
         <Divider topOffset={0.1} />

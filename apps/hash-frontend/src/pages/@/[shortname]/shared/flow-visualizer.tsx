@@ -9,7 +9,6 @@ import { IconButton, Skeleton } from "@hashintel/design-system";
 import { deserializeSubgraph } from "@local/hash-graph-sdk/subgraph";
 import {
   flowDefinitionIds,
-  isGoalFlowDefinitionEntityId,
   isHashFlowDefinitionEntityId,
 } from "@local/hash-isomorphic-utils/flows/flow-definition-ids";
 import { generateWorkerRunPath } from "@local/hash-isomorphic-utils/flows/frontend-paths";
@@ -29,13 +28,13 @@ import { queryEntitySubgraphQuery } from "../../../../graphql/queries/knowledge/
 import { startFlowMutation } from "../../../../graphql/queries/knowledge/flow.queries";
 import { ArrowRightToLineIcon } from "../../../../shared/icons/arrow-right-to-line-icon";
 import { HEADER_HEIGHT } from "../../../../shared/layout/layout-with-header/page-header";
-import { defaultBrowserPluginDomains } from "../../../goals/new.page/default-browser-plugin-domains";
 import { useFlowDefinitionsContext } from "../../../shared/flow-definitions-context";
 import { useFlowRunsContext } from "../../../shared/flow-runs-context";
 import { NotFound } from "../../../shared/not-found";
 import { useFlowDefinitionAtTime } from "../../../shared/use-flow-definitions";
 import { useFlowSchedules } from "../../../shared/use-flow-schedules";
 import { ActivityLog } from "./flow-visualizer/activity-log";
+import { defaultBrowserPluginDomains } from "./flow-visualizer/default-browser-plugin-domains";
 import { FlowDefinitionProblems } from "./flow-visualizer/flow-definition-problems";
 import { FlowNetSlide } from "./flow-visualizer/flow-net-slide";
 import { FlowNetView } from "./flow-visualizer/flow-net-view";
@@ -596,10 +595,6 @@ export const FlowVisualizer = () => {
       ),
     );
 
-  const isGoal = isGoalFlowDefinitionEntityId(
-    selectedFlow.flowDefinitionEntityId,
-  );
-
   return (
     <>
       {selectedFlowRun && selectedFlowDefinition && (
@@ -636,7 +631,6 @@ export const FlowVisualizer = () => {
             handleRunFlowClicked={handleRunFlowClicked}
             startFlowPending={startFlowPending}
             showRunButton={isRunnableFromHere}
-            workerType={isGoal ? "goal" : "flow"}
           />
         </Box>
         <Stack
