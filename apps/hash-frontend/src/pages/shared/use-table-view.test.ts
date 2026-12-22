@@ -75,6 +75,31 @@ test("shared settings take precedence without overwriting the recipient's saved 
   });
 });
 
+test.each([
+  ["0", 0],
+  ["000003", 3],
+  ["999999", 999999],
+  ["1000000", 1],
+  ["1e2", 1],
+  ["3.0", 1],
+  [" 2", 1],
+  ["", 1],
+  ["9".repeat(10000), 1],
+] as const)(
+  "parses a bounded decimal freeze count (case %#)",
+  (freeze, expected) => {
+    const { result } = renderHook(() =>
+      useTableView({
+        list: "types",
+        initialQuery: new URLSearchParams({ freeze }),
+        sorters,
+        defaultSort,
+      }),
+    );
+    expect(result.current.settings.frozen).toBe(expected);
+  },
+);
+
 test("ignores invalid grouping, freeze values, unavailable sorters and duplicate columns", () => {
   const initialQuery = readListQuery(
     "/types?sort=oops&group=oops&freeze=-1&order=web&order=web&hide=&hide=kind",

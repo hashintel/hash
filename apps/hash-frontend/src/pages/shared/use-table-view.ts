@@ -27,6 +27,10 @@ const readSettings = (
   const sort = query.get("sort");
   const group = settingsSchema.shape.groupBy.safeParse(query.get("group"));
   const frozen = query.get("freeze");
+  const validFreeze =
+    frozen &&
+    frozen.length <= 6 &&
+    [...frozen].every((digit) => digit >= "0" && digit <= "9");
   const columns = (key: string) => [
     ...new Set(query.getAll(key).filter(Boolean).map(expandUrl)),
   ];
@@ -34,12 +38,12 @@ const readSettings = (
     sort:
       sort && sort !== "-"
         ? {
-            columnKey: sort.replace(/^-/u, ""),
+            columnKey: sort.startsWith("-") ? sort.slice(1) : sort,
             direction: sort.startsWith("-") ? "desc" : "asc",
           }
         : defaultSort,
     groupBy: group.success ? group.data : "none",
-    frozen: frozen && /^\d{1,6}$/u.test(frozen) ? Number(frozen) : 1,
+    frozen: validFreeze ? Number(frozen) : 1,
     hidden: columns("hide"),
     order: columns("order"),
   };
