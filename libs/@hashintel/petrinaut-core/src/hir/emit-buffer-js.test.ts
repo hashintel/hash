@@ -1069,4 +1069,21 @@ return all.reduce((outerSum, outerToken) => outerSum + all.reduce((middleSum, mi
     // all.
     expect(elapsedMs).toBeLessThan(500);
   });
+
+  it("bails to null on maps inside one another over a list of many items", () => {
+    const items = `[${Array.from({ length: 16 }, (_, index) => index).join(", ")}]`;
+    const letters = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    const fn = lower(
+      `const items = ${items};
+return ${letters.map((letter) => `items.map((${letter}) => `).join("")}a + h${")".repeat(letters.length)};`,
+      "lambda",
+    );
+
+    const started = Date.now();
+    const program = emitBufferLambdaJs(fn, lambdaContext);
+
+    expect(program).toBeNull();
+    // Each map writes its body once for each item: 16^8 bodies in all.
+    expect(Date.now() - started).toBeLessThan(500);
+  });
 });

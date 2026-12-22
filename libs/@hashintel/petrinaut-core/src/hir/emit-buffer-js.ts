@@ -103,11 +103,11 @@ class BailError extends Error {}
 const maxConcatParts = 128;
 
 /**
- * The most loops the reduces of one program may emit. A reduce emits one loop
- * for each part of its list, and its body once more for each of them, so
- * reduces written inside one another multiply.
+ * The most times one program may repeat a body. A map emits its body once for
+ * each item and a reduce once for each part of its list, so ones written
+ * inside one another multiply.
  */
-const maxReduceLoops = 512;
+const maxRepeats = 1024;
 
 /** One place referenced by a metric program (registered ordinal + color). */
 type MetricPlaceRef = {
@@ -208,8 +208,8 @@ class BufferEmitter {
     { name: string; elements: HirTokenElementInfo[] }
   > | null;
   private readonly metricOrdinalByName = new Map<string, number>();
-  /** The loops emitted so far for the reduces of this program. */
-  private reduceLoopCount = 0;
+  /** The bodies the maps and reduces of this program have repeated so far. */
+  private repeats = 0;
 
   constructor(
     readonly inputSlots: HirArcSlot[],
@@ -383,6 +383,14 @@ class BufferEmitter {
       throw new BailError();
     }
     return value.code;
+  }
+
+  /** Counts `times` more bodies, and bails past the most a program may repeat. */
+  private repeat(times: number): void {
+    this.repeats += times;
+    if (this.repeats > maxRepeats) {
+      throw new BailError();
+    }
   }
 
   eval(expr: HirExpr, env: Map<string, Value>): Value {
@@ -694,6 +702,7 @@ class BufferEmitter {
         } else {
           throw new BailError();
         }
+        this.repeat(items.length);
         return {
           kind: "array",
           items: items.map((item, index) => {
@@ -771,10 +780,7 @@ class BufferEmitter {
   ): Value {
     const target = this.eval(expr.target, env);
     const parts = this.concatParts(target);
-    this.reduceLoopCount += parts.length;
-    if (this.reduceLoopCount > maxReduceLoops) {
-      throw new BailError();
-    }
+    this.repeat(parts.length);
     const initial = this.scalar(this.eval(expr.initial, env));
 
     const accName = this.names.allocate(expr.accParam.name);
