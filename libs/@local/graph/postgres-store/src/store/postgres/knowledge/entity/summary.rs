@@ -254,22 +254,26 @@ impl EntitySummaryQuery {
             ));
         }
         if self.type_columns.is_some() {
-            // The edition cache lists each type once, even when several direct
-            // types share an ancestor. Count the full list to match type filters,
-            // but keep the available options limited to types used directly.
-            // Every hit's first type is direct, so its group survives HAVING.
-            let first_type_count = if fold_count_into_types {
-                ", count(*) FILTER (WHERE t.ord = 1)"
+            if fold_count_into_types {
+                // Every hit has exactly one first type, so summing this column
+                // over all type groups recovers the exact hit count.
+                branches.push(format!(
+                    "SELECT {}::int4, NULL::uuid, t.type_id, count(*), min(t.title), count(*) \
+                     FILTER (WHERE t.ord = 1) FROM (SELECT unnest(versioned_urls[1:direct_types]) \
+                     AS type_id, unnest(type_titles[1:direct_types]) AS title, \
+                     generate_subscripts(versioned_urls[1:direct_types], 1) AS ord FROM hits) AS \
+                     t GROUP BY t.type_id",
+                    Dimension::TypeIds as i32
+                ));
             } else {
-                ""
-            };
-            branches.push(format!(
-                "SELECT {}::int4, NULL::uuid, t.type_id, count(*), min(t.title){first_type_count} \
-                 FROM (SELECT unnest(versioned_urls) AS type_id, unnest(type_titles) AS title, \
-                 generate_subscripts(versioned_urls, 1) AS ord, direct_types FROM hits) AS t \
-                 GROUP BY t.type_id HAVING bool_or(t.ord <= t.direct_types)",
-                Dimension::TypeIds as i32
-            ));
+                branches.push(format!(
+                    "SELECT {}::int4, NULL::uuid, t.type_id, count(*), min(t.title) FROM (SELECT \
+                     unnest(versioned_urls[1:direct_types]) AS type_id, \
+                     unnest(type_titles[1:direct_types]) AS title FROM hits) AS t GROUP BY \
+                     t.type_id",
+                    Dimension::TypeIds as i32
+                ));
+            }
         }
 
         format!(
@@ -453,9 +457,10 @@ mod tests {
                  UNION ALL
                  SELECT 4::int4, NULL::uuid, t.type_id, count(*), min(t.title),
                         count(*) FILTER (WHERE t.ord = 1) FROM (SELECT
-                  unnest(versioned_urls) AS type_id, unnest(type_titles) AS title,
-                  generate_subscripts(versioned_urls, 1) AS ord, direct_types FROM hits) AS t
-                  GROUP BY t.type_id HAVING bool_or(t.ord <= t.direct_types)"
+                  unnest(versioned_urls[1:direct_types]) AS type_id,
+                  unnest(type_titles[1:direct_types]) AS title,
+                  generate_subscripts(versioned_urls[1:direct_types], 1) AS ord FROM hits) AS t
+                  GROUP BY t.type_id"
             ),
         );
     }
@@ -539,9 +544,9 @@ mod tests {
                     c4 AS type_titles
                  FROM ( SELECT 1 ) AS raw (c0, c1, c2, c3, c4))
                  SELECT 4::int4, NULL::uuid, t.type_id, count(*), min(t.title) FROM (SELECT
-                  unnest(versioned_urls) AS type_id, unnest(type_titles) AS title,
-                  generate_subscripts(versioned_urls, 1) AS ord, direct_types FROM hits) AS t
-                  GROUP BY t.type_id HAVING bool_or(t.ord <= t.direct_types)"
+                  unnest(versioned_urls[1:direct_types]) AS type_id,
+                  unnest(type_titles[1:direct_types]) AS title FROM hits) AS t
+                  GROUP BY t.type_id"
             ),
         );
     }

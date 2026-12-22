@@ -5731,7 +5731,7 @@
           },
           "entityTypeIds": {
             "type": "object",
-            "description": "For each directly used type, how many entities in scope match it, including subtypes.",
+            "description": "How many entities in the scope carry each (direct) type.",
             "additionalProperties": {
               "type": "integer",
               "minimum": 0
@@ -10358,7 +10358,6 @@
           },
           "typeIds": {
             "type": "object",
-            "description": "For each directly used type, how many matching editions have that type or a subtype.",
             "additionalProperties": {
               "type": "integer",
               "minimum": 0
