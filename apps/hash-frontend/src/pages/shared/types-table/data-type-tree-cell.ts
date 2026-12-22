@@ -18,7 +18,7 @@ export type DataTypeTreeCell = CustomCell<{
   title: string;
   labelPreview?: DataTypeLabelPart[];
   showLabelExample: (
-    tooltip: Omit<GridTooltip, "content" | "colIndex" | "rowIndex">,
+    tooltip: Omit<GridTooltip, "content" | "colIndex">,
   ) => void;
   icon?: string;
   depth: number;
@@ -201,6 +201,7 @@ export const renderDataTypeTreeCell: CustomRenderer<DataTypeTreeCell> = {
           },
           onMouseEnter: () =>
             showLabelExample({
+              rowIndex: args.row,
               horizontalAlign: "left",
               interactablePosRelativeToCell: {
                 right: 12,

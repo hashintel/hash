@@ -755,7 +755,6 @@ export const TypesTable: FunctionComponent<
                       showTooltip({
                         ...tooltip,
                         colIndex,
-                        rowIndex,
                         content: (
                           <DataTypeLabelTooltip
                             schema={schema}
