@@ -9,8 +9,8 @@ import { SlideStackProvider } from "../../../pages/shared/slide-stack";
 import { SearchBar } from "./search-bar";
 
 vi.mock("next/router", () => ({ useRouter: () => ({}) }));
-vi.mock("../../../pages/shared/slide-stack/property-type-slide", () => ({
-  PropertyTypeSlide: ({ propertyTypeId }: { propertyTypeId: string }) => (
+vi.mock("../../../pages/shared/property-type", () => ({
+  PropertyTypeDefinition: ({ propertyTypeId }: { propertyTypeId: string }) => (
     <div>Property definition for {propertyTypeId}</div>
   ),
 }));

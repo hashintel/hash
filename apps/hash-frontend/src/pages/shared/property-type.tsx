@@ -7,6 +7,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
+import { NextSeo } from "next-seo";
 
 import { extractVersion } from "@blockprotocol/type-system";
 import {
@@ -15,21 +16,26 @@ import {
   PropertyTypeIcon,
 } from "@hashintel/design-system";
 
-import { useLatestEntityTypesOptional } from "../../../shared/entity-types-context/hooks";
-import { useEntityTypesContextRequired } from "../../../shared/entity-types-context/hooks/use-entity-types-context-required";
-import { ChevronRightRegularIcon } from "../../../shared/icons/chevron-right-regular-icon";
-import { isTypeArchived } from "../../../shared/is-archived";
-import { usePropertyTypes } from "../../../shared/property-types-context";
-import { CopyableOntologyChip } from "../copyable-ontology-chip";
-import { useDataTypesContext } from "../data-types-context";
-import { inSlideContainerStyles } from "../shared/slide-styles";
-import { TypeDefinitionContainer } from "../shared/type-editor-styling";
-import { typeHeaderContainerStyles } from "../shared/type-header-container-styles";
-import { TopContextBar } from "../top-context-bar";
-import { useSlideStack } from "./context";
-import { propertyTypeUses } from "./property-type-uses";
+import { useLatestEntityTypesOptional } from "../../shared/entity-types-context/hooks";
+import { useEntityTypesContextRequired } from "../../shared/entity-types-context/hooks/use-entity-types-context-required";
+import { ChevronRightRegularIcon } from "../../shared/icons/chevron-right-regular-icon";
+import { isTypeArchived } from "../../shared/is-archived";
+import { usePropertyTypes } from "../../shared/property-types-context";
+import { CopyableOntologyChip } from "./copyable-ontology-chip";
+import { useDataTypesContext } from "./data-types-context";
+import { NotFound } from "./not-found";
+import { inSlideContainerStyles } from "./shared/slide-styles";
+import { TypeDefinitionContainer } from "./shared/type-editor-styling";
+import { typeHeaderContainerStyles } from "./shared/type-header-container-styles";
+import { useSlideStack } from "./slide-stack/context";
+import { propertyTypeUses } from "./slide-stack/property-type-uses";
+import { TopContextBar } from "./top-context-bar";
 
-import type { PropertyType, VersionedUrl } from "@blockprotocol/type-system";
+import type {
+  BaseUrl,
+  PropertyType,
+  VersionedUrl,
+} from "@blockprotocol/type-system";
 import type { ReactNode } from "react";
 
 const rowStyles = {
@@ -167,11 +173,13 @@ const Panel = ({ children }: { children: ReactNode }) => (
   </Stack>
 );
 
-export const PropertyTypeSlide = ({
+export const PropertyTypeDefinition = ({
   propertyTypeId,
-}: {
-  propertyTypeId: VersionedUrl;
-}) => {
+  baseUrl,
+  inSlide = false,
+}:
+  | { inSlide: true; propertyTypeId: VersionedUrl; baseUrl?: never }
+  | { inSlide?: false; baseUrl: BaseUrl; propertyTypeId?: VersionedUrl }) => {
   const { slideContainerRef } = useSlideStack();
   const { propertyTypes } = usePropertyTypes({ includeArchived: true });
   const { propertyTypes: latestProperties } = usePropertyTypes({
@@ -181,11 +189,31 @@ export const PropertyTypeSlide = ({
   const { entityTypes, entityTypeParentIds } = useEntityTypesContextRequired();
   const { latestEntityTypes, isSpecialEntityTypeLookup } =
     useLatestEntityTypesOptional();
-  const property = propertyTypes?.[propertyTypeId];
+  const property = propertyTypeId
+    ? propertyTypes?.[propertyTypeId]
+    : Object.values(latestProperties ?? {}).find(
+        ({ metadata }) => metadata.recordId.baseUrl === baseUrl,
+      );
+
+  if (!inSlide && propertyTypes && !property) {
+    return (
+      <NotFound
+        resourceLabel={{
+          label: "property type",
+          withArticle: "a property type",
+        }}
+      />
+    );
+  }
+
   const uses =
-    entityTypes && latestEntityTypes && entityTypeParentIds && latestProperties
+    property &&
+    entityTypes &&
+    latestEntityTypes &&
+    entityTypeParentIds &&
+    latestProperties
       ? propertyTypeUses(
-          propertyTypeId,
+          property.schema.$id,
           entityTypes,
           latestEntityTypes,
           entityTypeParentIds,
@@ -245,6 +273,9 @@ export const PropertyTypeSlide = ({
 
   return (
     <>
+      {!inSlide && property && (
+        <NextSeo title={`${property.schema.title} | Property Type`} />
+      )}
       <TopContextBar
         defaultCrumbIcon={null}
         crumbs={[
@@ -256,14 +287,14 @@ export const PropertyTypeSlide = ({
           },
           {
             title: property?.schema.title ?? "Property type",
-            id: propertyTypeId,
+            id: propertyTypeId ?? baseUrl,
           },
         ]}
-        sx={{
-          bgcolor: "white",
-          pl: 4,
-          pr: "var(--slide-actions-inset, 144px)",
-        }}
+        sx={
+          inSlide
+            ? { pl: 4, pr: "var(--slide-actions-inset, 144px)" }
+            : undefined
+        }
       />
       {!property && propertyTypes ? (
         <Box sx={{ p: 4 }}>
@@ -272,7 +303,7 @@ export const PropertyTypeSlide = ({
       ) : (
         <>
           <Box sx={typeHeaderContainerStyles}>
-            <Container sx={inSlideContainerStyles}>
+            <Container sx={inSlide ? inSlideContainerStyles : undefined}>
               <Stack spacing={2} alignItems="flex-start" sx={{ pb: 4 }}>
                 {!property ? (
                   <>
@@ -301,7 +332,7 @@ export const PropertyTypeSlide = ({
                         }}
                         title={
                           <CopyableOntologyChip
-                            versionedUrl={propertyTypeId}
+                            versionedUrl={property.schema.$id}
                             hideOpenInNew
                           />
                         }
@@ -315,7 +346,7 @@ export const PropertyTypeSlide = ({
                         </Typography>
                       </Tooltip>
                       <Typography variant="smallTextLabels" color="gray.60">
-                        v{extractVersion(propertyTypeId).toString()}
+                        v{extractVersion(property.schema.$id).toString()}
                       </Typography>
                       {isTypeArchived(property) && (
                         <Typography variant="smallTextLabels">
@@ -331,7 +362,7 @@ export const PropertyTypeSlide = ({
               </Stack>
             </Container>
           </Box>
-          <TypeDefinitionContainer inSlide>
+          <TypeDefinitionContainer inSlide={inSlide}>
             <Stack spacing={4}>
               <Stack spacing={1.5}>
                 <Typography variant="h5">Expected values</Typography>
