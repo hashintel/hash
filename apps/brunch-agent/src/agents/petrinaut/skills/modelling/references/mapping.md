@@ -25,7 +25,7 @@ When Petrinaut construction tools are mounted, their accepted schemas and the in
 
 An entity's kind suggests a representation; its claims decide it. The map lists each current claim under every entity it concerns, so read all of an entity's claims together before choosing structure for it. One entity can become several net elements, and one element can carry several entities: a `resource` whose count the USER wants to vary is also behind a `lever`, and a `rule` the USER wants to compare becomes a parameter that selects between paths.
 
-The stage each kind opens with tells you which layer of the net it usually reaches:
+A kind's stage, listed under Kind hints, tells you which layer of the net it usually reaches:
 
 - **framing** reaches no element: it decides what the net is for;
 - **scope** sets where the net stops, in time and in what it includes;

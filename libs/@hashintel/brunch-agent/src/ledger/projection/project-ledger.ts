@@ -1,9 +1,10 @@
 import {
-  entityKindStages,
+  entityKindNames,
+  entityKinds,
   entityStages,
   type EntityKind,
   type EntityStage,
-} from "../elicitation/entities";
+} from "../elicitation/entity-kinds";
 import { questionStatuses } from "../shared/epistemics";
 
 import type {
@@ -125,8 +126,6 @@ const kindLabels: Record<EntityKind, string> = {
   case: "Occurrences to reproduce",
 };
 
-const kindsInOrder = Object.keys(entityKindStages) as EntityKind[];
-
 const addressNumber = (address: string) => Number(address.slice(1));
 
 /**
@@ -197,8 +196,8 @@ export const projectLedger = (ledger: LedgerState): LedgerProjection => {
   const sections = entityStages
     .map((stage) => ({
       title: stageTitles[stage],
-      kinds: kindsInOrder
-        .filter((kind) => entityKindStages[kind] === stage)
+      kinds: entityKindNames
+        .filter((kind) => entityKinds[kind].stage === stage)
         .map((kind) => ({
           kind,
           label: kindLabels[kind],
