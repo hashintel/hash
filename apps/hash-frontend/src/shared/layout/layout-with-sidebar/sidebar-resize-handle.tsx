@@ -1,4 +1,4 @@
-import { Box } from "@mui/material";
+import { alpha, Box } from "@mui/material";
 import { useRef } from "react";
 
 import {
@@ -50,14 +50,23 @@ export const SidebarResizeHandle = () => {
         touchAction: "none",
         userSelect: "none",
         outline: "none",
+        maskImage:
+          "linear-gradient(transparent, black min(12%, 72px), black max(88%, 100% - 72px), transparent)",
         "&::after": {
           content: '""',
           position: "absolute",
           inset: "0 3px",
-          backgroundColor: resizing ? palette.blue[50] : "transparent",
+          backgroundColor: palette.grey[resizing ? 600 : 500],
+          boxShadow: `0 0 6px 1px ${alpha(palette.grey[600], 0.24)}`,
+          opacity: resizing ? 1 : 0,
+          transform: resizing ? "scaleX(1)" : "scaleX(0.5)",
+          "@media (prefers-reduced-motion: no-preference)": {
+            transition: "opacity 150ms ease-out, transform 150ms ease-out",
+          },
         },
         "&:hover::after, &:focus-visible::after": {
-          backgroundColor: palette.blue[50],
+          opacity: 1,
+          transform: "scaleX(1)",
         },
       })}
       onPointerDown={(event) => {
