@@ -94,6 +94,24 @@ test("shared settings take precedence without overwriting the recipient's saved 
   });
 });
 
+test.each(["types", "entities"] as const)(
+  "a link to the default %s view overrides the recipient's preferences",
+  (list) => {
+    const render = (initialQuery?: URLSearchParams) =>
+      renderHook(() =>
+        useTableView({ list, initialQuery, sorters, defaultSort }),
+      );
+    const sender = render();
+    const query = withTableView(new URLSearchParams(), sender.result.current);
+    expect(query.toString()).toBe("view=table");
+    const recipient = render();
+    act(() => recipient.result.current.update({ hidden: ["web"] }));
+    const shared = render(readListQuery(listHref(`/${list}`, query)));
+    expect(shared.result.current.hidden).toEqual([]);
+    expect(render().result.current.hidden).toEqual(["web"]);
+  },
+);
+
 test("a bare list visit falls back to defaults if saved settings are invalid", () => {
   localStorage.setItem(
     "hash.table-view.types",
