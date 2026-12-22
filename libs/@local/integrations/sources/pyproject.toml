@@ -20,4 +20,6 @@ dev = ["pytest>=9.1.1,<10"]
 
 # The folder holds scripts and no package to build or install.
 [tool.uv]
-package = false
+package       = false
+# The same cooldown as the workspace root: a package version is used a week after its release.
+exclude-newer = "7 days"
