@@ -1,171 +1,169 @@
-import { Box, Container, Stack, Typography } from "@mui/material";
+import { Box } from "@mui/material";
 import { NextSeo } from "next-seo";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { extractEntityUuidFromEntityId } from "@blockprotocol/type-system";
+import { Button, LoadingSpinner } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
 
 import { ChartNetworkRegularIcon } from "../shared/icons/chart-network-regular-icon";
-import { PlusRegularIcon } from "../shared/icons/plus-regular";
 import { getLayoutWithSidebar } from "../shared/layout";
-import { Link } from "../shared/ui";
-import { exampleTiles } from "./environments.page/example-tiles-data";
-import { ProcessTile } from "./environments.page/process-tile";
+import { Link } from "../shared/ui/link";
 import { usePersistedNets } from "./environments.page/use-persisted-nets";
-import { CreateButton } from "./shared/create-button";
+import { FlowsEmptyState } from "./flows.page/flows-empty-state";
+import { DsComponentsScope } from "./shared/ds-components-scope";
+import { ListPageHeader } from "./shared/list-page-header";
+import {
+  content,
+  loading as loadingStyle,
+  box,
+  formatEditTime,
+  nameText,
+  openableRow,
+  table,
+} from "./shared/list-table";
+import { TopContextBar } from "./shared/top-context-bar";
 
 import type { NextPageWithLayout } from "../shared/layout";
 
-const maxWidthCss = {
-  "@media (min-width: 1200px)": {
-    maxWidth: 1400,
-  },
-};
-
-const SectionHeading = ({ children }: { children: React.ReactNode }) => (
-  <Typography
-    variant="h3"
-    sx={({ palette }) => ({
-      color: palette.gray[80],
-      mb: 2,
-    })}
-  >
-    {children}
-  </Typography>
+const createButton = (
+  <Button href="/environments/draft" size="sm" variant="solid" iconName="plus">
+    Create environment
+  </Button>
 );
+const row = css({
+  position: "relative",
+  "& a::after": { content: '""', position: "absolute", inset: "0" },
+  "& td:first-child": { overflowWrap: "anywhere" },
+});
+const accessColumn = css({ width: "[25%]" });
+const editedColumn = css({ width: "[32%]", maxWidth: "[200px]" });
 
-/**
- * Lists Petri net "processes" — both those in the db visible to the user,
- * and examples imported from `@hashintel/petrinaut-core/examples`.
- */
 const EnvironmentsPage: NextPageWithLayout = () => {
-  const { persistedNets, loading } = usePersistedNets();
-
-  const sortedNets = useMemo(
+  const { persistedNets, loading, error, refetch } = usePersistedNets();
+  const [searchText, setSearchText] = useState("");
+  const search = searchText.trim();
+  const matches = useMemo(
     () =>
-      [...persistedNets].sort((a, b) =>
-        a.lastUpdated < b.lastUpdated ? 1 : -1,
-      ),
-    [persistedNets],
+      persistedNets
+        .map(({ title, entityId, lastUpdated, userEditable }) => ({
+          name: title || "Untitled environment",
+          entityId,
+          lastUpdated,
+          userEditable,
+        }))
+        .filter(({ name }) => name.toLowerCase().includes(search.toLowerCase()))
+        .sort((a, b) => Date.parse(b.lastUpdated) - Date.parse(a.lastUpdated)),
+    [persistedNets, search],
   );
+  const now = new Date();
 
   return (
-    <>
+    <DsComponentsScope>
       <NextSeo title="Environments" />
-      <Box
-        sx={({ palette }) => ({
-          backgroundColor: palette.common.white,
-          borderBottom: 1,
-          borderColor: palette.gray[20],
-          pt: 9,
-          pb: 0,
-        })}
-      >
-        <Container sx={maxWidthCss}>
-          <Typography
-            variant="h1"
-            fontWeight="bold"
-            sx={{ display: "flex", alignItems: "center", mt: 3, mb: 1 }}
+      <main className={content}>
+        <ListPageHeader
+          name="Environments"
+          description="Models you can open and simulate"
+          hasItems={persistedNets.length > 0}
+          searchText={searchText}
+          setSearchText={setSearchText}
+          createButton={createButton}
+        />
+        {!persistedNets.length && loading ? (
+          <div className={loadingStyle}>
+            <LoadingSpinner size="lg" />
+          </div>
+        ) : !persistedNets.length && error ? (
+          <FlowsEmptyState
+            icon={<ChartNetworkRegularIcon />}
+            title="Couldn’t load environments"
+            description="Try loading your environments again."
           >
-            <Box display="inline-flex">
-              <ChartNetworkRegularIcon
-                sx={({ palette }) => ({
-                  fontSize: 50,
-                  mr: 2,
-                  color: palette.gray[80],
-                })}
-              />
-            </Box>
-            Environments
-          </Typography>
-          <Stack direction="row" justifyContent="flex-end">
-            <CreateButton
-              href="/environments/draft"
-              variant="tertiary_quiet"
-              endIcon={<PlusRegularIcon />}
-            >
-              Create environment
-            </CreateButton>
-          </Stack>
-        </Container>
-      </Box>
-      <Container
-        sx={{
-          paddingTop: 5,
-          paddingBottom: 8,
-          ...maxWidthCss,
-        }}
-      >
-        <Box mb={5}>
-          {sortedNets.length === 0 ? (
-            !loading && (
-              <Typography
-                sx={({ palette }) => ({
-                  color: palette.gray[70],
-                  fontSize: 14,
-                })}
-              >
-                You haven&apos;t created any environments yet —{" "}
-                <Link href="/environments/draft">start from scratch</Link> or
-                open an example below.
-              </Typography>
-            )
-          ) : (
-            <Box
-              sx={{
-                display: "grid",
-                gap: 2,
-                gridTemplateColumns: {
-                  xs: "1fr",
-                  sm: "repeat(2, 1fr)",
-                  md: "repeat(3, 1fr)",
-                  lg: "repeat(4, 1fr)",
-                },
+            <Button
+              size="sm"
+              variant="subtle"
+              onClick={() => {
+                void refetch();
               }}
             >
-              {sortedNets.map((net) => (
-                <ProcessTile
-                  key={net.entityId}
-                  href={`/environments/${extractEntityUuidFromEntityId(net.entityId)}`}
-                  sdcpn={net.definition}
-                  title={net.title}
-                />
-              ))}
-            </Box>
-          )}
-        </Box>
-
-        <Box>
-          <SectionHeading>Examples</SectionHeading>
-          <Box
-            sx={{
-              display: "grid",
-              gap: 2,
-              gridTemplateColumns: {
-                xs: "1fr",
-                sm: "repeat(2, 1fr)",
-                md: "repeat(3, 1fr)",
-                lg: "repeat(4, 1fr)",
-              },
-            }}
+              Try again
+            </Button>
+          </FlowsEmptyState>
+        ) : !persistedNets.length ? (
+          <FlowsEmptyState
+            icon={<ChartNetworkRegularIcon />}
+            title="No environments yet"
+            description="Create an environment to model and simulate how a system behaves."
           >
-            {exampleTiles.map((example) => (
-              <ProcessTile
-                key={example.slug}
-                href={`/environments/draft?example=${example.slug}`}
-                sdcpn={example.petriNetDefinition}
-                title={example.title}
-              />
-            ))}
-          </Box>
-        </Box>
-      </Container>
-    </>
+            {createButton}
+          </FlowsEmptyState>
+        ) : !matches.length ? (
+          <FlowsEmptyState
+            icon={<ChartNetworkRegularIcon />}
+            title="No matching environments"
+            description={`Nothing is called “${search}”.`}
+          />
+        ) : (
+          <div className={box}>
+            <table className={table}>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th className={accessColumn}>Access</th>
+                  <th className={editedColumn}>Last edited</th>
+                </tr>
+              </thead>
+              <tbody>
+                {matches.map(
+                  ({ name, entityId, lastUpdated, userEditable }) => (
+                    <tr key={entityId} className={`${openableRow} ${row}`}>
+                      <td>
+                        <Link
+                          href={`/environments/${extractEntityUuidFromEntityId(entityId)}`}
+                          noLinkStyle
+                        >
+                          <span className={nameText}>{name}</span>
+                        </Link>
+                      </td>
+                      <td>{userEditable ? "Can edit" : "View only"}</td>
+                      <td>
+                        <time dateTime={lastUpdated}>
+                          {formatEditTime(new Date(lastUpdated), now)}
+                        </time>
+                      </td>
+                    </tr>
+                  ),
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </main>
+    </DsComponentsScope>
   );
 };
 
 EnvironmentsPage.getLayout = (page) =>
-  getLayoutWithSidebar(page, {
-    fullWidth: true,
-  });
+  getLayoutWithSidebar(
+    <Box sx={{ minHeight: "100%", backgroundColor: "#f8fafc" }}>
+      <TopContextBar
+        crumbs={[
+          {
+            id: "environments",
+            href: "/environments",
+            icon: <ChartNetworkRegularIcon />,
+            title: "Environments",
+          },
+        ]}
+        sx={({ palette }) => ({
+          background: palette.gray[5],
+          borderBottom: `1px solid ${palette.gray[20]}`,
+        })}
+      />
+      {page}
+    </Box>,
+    { fullWidth: true },
+  );
 
 export default EnvironmentsPage;

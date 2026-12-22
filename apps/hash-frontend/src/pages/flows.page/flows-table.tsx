@@ -1,5 +1,4 @@
 import { useMutation, useQuery } from "@apollo/client";
-import { format, isSameDay, isSameYear, subDays } from "date-fns";
 import { useRouter } from "next/router";
 import { useState } from "react";
 
@@ -23,6 +22,13 @@ import {
   runStateMarks,
 } from "../@/[shortname]/flows/[flow-def-id]/edit.page/shared/run-state";
 import { formatRunTime } from "../@/[shortname]/flows/[flow-def-id]/edit.page/shared/run-times";
+import {
+  box,
+  table,
+  openableRow,
+  nameText,
+  formatEditTime,
+} from "../shared/list-table";
 import { flowDefinitionsQuery } from "../shared/use-flow-definitions";
 
 import type {
@@ -55,51 +61,6 @@ const runsPageSize = 10;
 /** As the Logs tab polls a flow's runs. */
 const refreshInterval = 10_000;
 
-const box = css({
-  borderWidth: "1px",
-  borderStyle: "solid",
-  borderColor: "bd.subtle",
-  borderRadius: "2xl",
-  overflow: "hidden",
-  bg: "bgSolid.min",
-});
-const table = css({
-  width: "full",
-  /* So that the columns keep their widths while a search narrows the rows. */
-  tableLayout: "fixed",
-  borderCollapse: "collapse",
-  textStyle: "sm",
-  "& th": {
-    height: "8",
-    px: "3",
-    textAlign: "left",
-    textStyle: "xs",
-    fontWeight: "medium",
-    color: "fg.muted",
-    bg: "bgSolid.surface",
-    borderBottomWidth: "1px",
-    borderBottomStyle: "solid",
-    borderBottomColor: "bd.subtle",
-  },
-  "& td": {
-    height: "12",
-    px: "3",
-    fontWeight: "medium",
-    color: "fg.muted",
-    whiteSpace: "nowrap",
-    fontVariantNumeric: "tabular-nums",
-    borderBottomWidth: "1px",
-    borderBottomStyle: "solid",
-    borderBottomColor: "bd.subtle",
-  },
-  "& tr:last-child td": { borderBottomWidth: "[0]" },
-  "& th:first-child, & td:first-child": { pl: "6" },
-});
-const openableRow = css({
-  cursor: "pointer",
-  _hover: { bg: "bg.surface.hover" },
-});
-const nameText = css({ color: "fg.heading", whiteSpace: "normal" });
 const lastRun = css({ display: "inline-flex", alignItems: "center", gap: "2" });
 const runMark = css({ display: "inline-flex" });
 const subtle = css({ color: "fg.subtle" });
@@ -116,19 +77,6 @@ const lastRunColumn = css({ width: "[272px]" });
 const runsColumn = css({ width: "[96px]" });
 const lastEditedColumn = css({ width: "[200px]" });
 const menuColumn = css({ width: "[58px]" });
-
-/** When a flow was last edited: the time if that was today, and otherwise only the day. */
-const formatEditTime = (date: Date, now: Date) => {
-  if (isSameDay(date, now)) {
-    return `Today, ${format(date, "HH:mm")}`;
-  }
-
-  if (isSameDay(date, subDays(now, 1))) {
-    return "Yesterday";
-  }
-
-  return format(date, isSameYear(date, now) ? "d MMM" : "d MMM yyyy");
-};
 
 /** The row's menu, which has Archive, as the editor's does: flows are archived, never deleted. */
 const FlowMenu = ({ flow }: { flow: FlowRow }) => {

@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 
-import { LoadingSpinner, TextInput } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
+import { LoadingSpinner } from "@hashintel/ds-components";
 import { isGoalFlowDefinitionEntityId } from "@local/hash-isomorphic-utils/flows/flow-definition-ids";
 import {
   generateFlowDefinitionPath,
@@ -18,41 +17,11 @@ import { useCreateFlow } from "./flows.page/use-create-flow";
 import { DsComponentsScope } from "./shared/ds-components-scope";
 import { useFlowDefinitionsContext } from "./shared/flow-definitions-context";
 import { FlowDefinitionsContextProvider } from "./shared/flow-definitions-context-provider";
+import { ListPageHeader } from "./shared/list-page-header";
+import { content, loading } from "./shared/list-table";
 
 import type { NextPageWithLayout } from "../shared/layout";
 import type { FlowRow } from "./flows.page/flows-table";
-
-const content = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: "8",
-  p: "12",
-});
-const header = css({
-  display: "flex",
-  alignItems: "flex-start",
-  gap: "4",
-});
-const titles = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.5",
-  flex: "1",
-});
-const title = css({
-  textStyle: "2xl",
-  fontWeight: "semibold",
-  color: "fg.heading",
-});
-const subtitle = css({ textStyle: "sm", color: "fg.muted" });
-const actions = css({
-  display: "flex",
-  alignItems: "center",
-  gap: "2",
-  mt: "[3px]",
-});
-const searchInput = css({ width: "[240px]" });
-const loading = css({ display: "flex", justifyContent: "center", py: "24" });
 
 const FlowsPageContent = () => {
   const [searchText, setSearchText] = useState("");
@@ -123,30 +92,14 @@ const FlowsPageContent = () => {
   return (
     <DsComponentsScope>
       <main className={content}>
-        <div className={header}>
-          <div className={titles}>
-            <h1 className={title}>Flows</h1>
-            <p className={subtitle}>
-              Processes that workers can monitor and manage
-            </p>
-          </div>
-          {flows.length > 0 && (
-            <div className={actions}>
-              <div className={searchInput}>
-                <TextInput
-                  size="sm"
-                  value={searchText}
-                  onChange={setSearchText}
-                  placeholder="Search flows"
-                  aria-label="Search flows"
-                  prefix={{ iconName: "search", variant: "subtle" }}
-                  clearable
-                />
-              </div>
-              <NewFlowButton {...createFlow} />
-            </div>
-          )}
-        </div>
+        <ListPageHeader
+          name="Flows"
+          description="Processes that workers can monitor and manage"
+          hasItems={flows.length > 0}
+          searchText={searchText}
+          setSearchText={setSearchText}
+          createButton={<NewFlowButton {...createFlow} />}
+        />
         {flows.length === 0 ? (
           flowsLoading ? (
             <div className={loading}>
