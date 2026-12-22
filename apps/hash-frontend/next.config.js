@@ -122,6 +122,16 @@ export default withSentryConfig(
           permanent: false,
         },
         {
+          source: "/workers",
+          destination: "/flows/log",
+          permanent: false,
+        },
+        {
+          source: "/processes",
+          destination: "/flows",
+          permanent: false,
+        },
+        {
           source: "/dashboards",
           destination: "/",
           permanent: false,

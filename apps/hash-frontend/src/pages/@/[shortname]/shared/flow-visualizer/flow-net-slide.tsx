@@ -1,7 +1,6 @@
 import { Backdrop, Box, Slide, Stack } from "@mui/material";
 
 import { IconButton, XMarkRegularIcon } from "@hashintel/design-system";
-import { isGoalFlowDefinitionEntityId } from "@local/hash-isomorphic-utils/flows/flow-definition-ids";
 
 import { FlowNetView } from "./flow-net-view";
 import { Topbar } from "./topbar";
@@ -28,8 +27,6 @@ export const FlowNetSlide = ({
   flowDefinitionEntityId,
   flowRun,
 }: FlowNetSlideProps) => {
-  const isGoal = isGoalFlowDefinitionEntityId(flowDefinitionEntityId);
-
   return (
     <Backdrop
       open={open}
@@ -64,7 +61,6 @@ export const FlowNetSlide = ({
               showRunButton={false}
               startFlowPending={false}
               readonly
-              workerType={isGoal ? "goal" : "flow"}
             />
             <IconButton
               onClick={onClose}

@@ -5,17 +5,16 @@ import { useCallback, useMemo, useState } from "react";
 import { TerminalLightIcon } from "@hashintel/design-system";
 import { workerFlowFilterParam } from "@local/hash-isomorphic-utils/flows/frontend-paths";
 
-import { getLayoutWithSidebar } from "../shared/layout";
-import { WorkersHeader } from "../shared/workers-header";
-import { FlowRunsContextProvider } from "./shared/flow-runs-context-provider";
-import { FlowRunTable } from "./workers.page/flow-run-table";
-import { FlowSchedulesTable } from "./workers.page/flow-schedules-table";
+import { FlowRunsContextProvider } from "../shared/flow-runs-context-provider";
+import { getProcessesLayout } from "../shared/processes-layout";
+import { FlowRunTable } from "./log.page/flow-run-table";
+import { FlowSchedulesTable } from "./log.page/flow-schedules-table";
 
-import type { NextPageWithLayout } from "../shared/layout";
+import type { NextPageWithLayout } from "../../shared/layout";
 
 const defaultRowsPerPage = 20;
 
-const WorkersPageContent = () => {
+const ActivityLogPageContent = () => {
   const {
     query: { [workerFlowFilterParam]: definitionFilterQueryParam },
   } = useRouter();
@@ -31,17 +30,33 @@ const WorkersPageContent = () => {
 
   return (
     <Box>
-      <WorkersHeader
-        crumbs={[
-          {
-            icon: null,
-            id: "activity",
-            title: "Activity Log",
-          },
-        ]}
-        title={{ text: "Activity Log", Icon: TerminalLightIcon }}
-        subtitle="A complete record of all worker activity in your webs"
-      />
+      <Box
+        sx={({ palette }) => ({
+          my: 4.5,
+          pb: 4.5,
+          borderBottom: `1px solid ${palette.gray[20]}`,
+        })}
+      >
+        <Container>
+          <Box ml={4}>
+            <Stack alignItems="center" direction="row" gap={1.5}>
+              <TerminalLightIcon
+                sx={{ fill: ({ palette }) => palette.blue[70], fontSize: 39 }}
+              />
+              <Typography variant="h3" sx={{ fontSize: 26, fontWeight: 400 }}>
+                Activity Log
+              </Typography>
+            </Stack>
+            <Typography
+              component="p"
+              variant="largeTextLabels"
+              sx={{ mt: 2.5, color: ({ palette }) => palette.gray[80] }}
+            >
+              A complete record of all worker activity in your webs
+            </Typography>
+          </Box>
+        </Container>
+      </Box>
       <Container sx={{ my: 4, px: 4 }}>
         <Stack spacing={4}>
           <Box>
@@ -65,7 +80,7 @@ const WorkersPageContent = () => {
   );
 };
 
-const WorkersPage: NextPageWithLayout = () => {
+const ActivityLogPage: NextPageWithLayout = () => {
   const [currentCursor, setCurrentCursor] = useState<string | null>(null);
   const [previousCursors, setPreviousCursors] = useState<string[]>([]);
 
@@ -102,14 +117,11 @@ const WorkersPage: NextPageWithLayout = () => {
       pagination={pagination}
       selectedFlowRunEntityId={null}
     >
-      <WorkersPageContent />
+      <ActivityLogPageContent />
     </FlowRunsContextProvider>
   );
 };
 
-WorkersPage.getLayout = (page) =>
-  getLayoutWithSidebar(page, {
-    fullWidth: true,
-  });
+ActivityLogPage.getLayout = (page) => getProcessesLayout(page, "Activity Log");
 
-export default WorkersPage;
+export default ActivityLogPage;
