@@ -3,6 +3,7 @@ import { format, isThisYear, isToday, isYesterday } from "date-fns";
 
 import { ChevronRightRegularIcon } from "../../shared/icons/chevron-right-regular-icon";
 import { Link } from "../../shared/ui/link";
+import { HomeTileHandle } from "./home-grid";
 
 import type { ReactNode } from "react";
 
@@ -17,12 +18,15 @@ export const DashboardSection = ({
 }) => (
   <Stack component="section" gap={1.5} minWidth={0}>
     <Stack direction="row" alignItems="center" justifyContent="space-between">
-      <Typography
-        component="h2"
-        sx={{ fontSize: 18, fontWeight: 600, color: "gray.90" }}
-      >
-        {title}
-      </Typography>
+      <Stack direction="row" alignItems="center">
+        <HomeTileHandle title={title} />
+        <Typography
+          component="h2"
+          sx={{ fontSize: 18, fontWeight: 600, color: "gray.90" }}
+        >
+          {title}
+        </Typography>
+      </Stack>
       {href && (
         <Link
           href={href}

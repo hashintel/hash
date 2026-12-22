@@ -30,7 +30,14 @@ export const defaultHomeSections = {
 
 export type HomeSections = typeof defaultHomeSections;
 
+export type HomeSectionId = keyof HomeSections;
+export type HomeLayout = {
+  left: HomeSectionId[];
+  right: HomeSectionId[];
+};
+
 export type UserPreferences = {
+  homeLayout?: HomeLayout;
   homeSections?: HomeSections;
   favorites: Favorite[];
   sidebarSections: {
@@ -54,6 +61,7 @@ export type UserPreferences = {
  * concurrent favorite changes compose rather than overwrite each other.
  */
 export type UserPreferencesUpdate = {
+  homeLayout?: HomeLayout | null;
   homeSections?: Partial<HomeSections>;
   favorites?: Favorite[] | ((currentFavorites: Favorite[]) => Favorite[]);
   sidebarSections?: {
@@ -88,6 +96,10 @@ export const mergeUserPreferences = (
   const { favorites, sidebarSections } = update;
 
   return {
+    homeLayout:
+      update.homeLayout === null
+        ? undefined
+        : (update.homeLayout ?? base.homeLayout),
     homeSections: update.homeSections
       ? { ...defaultHomeSections, ...base.homeSections, ...update.homeSections }
       : base.homeSections,
