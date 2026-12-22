@@ -1,4 +1,4 @@
-import dynamic from "next/dynamic";
+import { Stack } from "@mui/material";
 
 import { extractEntityUuidFromEntityId } from "@blockprotocol/type-system";
 import { isGoalFlowDefinitionEntityId } from "@local/hash-isomorphic-utils/flows/flow-definition-ids";
@@ -10,6 +10,8 @@ import {
 import { useGetOwnerForEntity } from "../../components/hooks/use-get-owner-for-entity";
 import { BoltLightIcon } from "../../shared/icons/bolt-light-icon";
 import { ChartNetworkRegularIcon } from "../../shared/icons/chart-network-regular-icon";
+import { PlusRegularIcon } from "../../shared/icons/plus-regular";
+import { Button } from "../../shared/ui/button";
 import { Link } from "../../shared/ui/link";
 import { usePersistedNets } from "../environments.page/use-persisted-nets";
 import { useFlowDefinitions } from "../shared/use-flow-definitions";
@@ -19,12 +21,6 @@ import {
   SectionStatus,
   ShortDate,
 } from "./dashboard-section";
-
-const EnvironmentExamples = dynamic(() =>
-  import("./environment-examples").then(
-    ({ EnvironmentExamples: Examples }) => Examples,
-  ),
-);
 
 const previewSize = 4;
 
@@ -85,22 +81,24 @@ export const Environments = () => {
           href={`/environments/${extractEntityUuidFromEntityId(entityId)}`}
         />
       ))}
-      {!persistedNets.length && (
-        <SectionStatus loading={loading}>
-          {error ? (
-            <>
-              Environments couldn’t load.{" "}
-              <Link href="/environments">Open Environments</Link>
-            </>
-          ) : (
-            <>
-              No saved environments yet.{" "}
-              <Link href="/environments/draft">Create one</Link>
-            </>
-          )}
-        </SectionStatus>
-      )}
-      {!loading && !error && !persistedNets.length && <EnvironmentExamples />}
+      {!persistedNets.length &&
+        (loading || error ? (
+          <SectionStatus loading={loading}>
+            Environments couldn’t load.{" "}
+            <Link href="/environments">Open Environments</Link>
+          </SectionStatus>
+        ) : (
+          <Stack alignItems="center" justifyContent="center" minHeight={144}>
+            <Button
+              href="/environments/draft"
+              size="small"
+              variant="secondary"
+              startIcon={<PlusRegularIcon />}
+            >
+              Create environment
+            </Button>
+          </Stack>
+        ))}
     </DashboardSection>
   );
 };
