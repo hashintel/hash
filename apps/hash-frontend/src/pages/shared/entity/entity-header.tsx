@@ -23,7 +23,10 @@ import { DraftEntityBanner } from "./draft-entity-banner";
 import { EntityEditorTabs } from "./shared/entity-editor-tabs";
 
 import type { EntityRootType, Subgraph } from "@blockprotocol/graph";
-import type { ClosedMultiEntityType } from "@blockprotocol/type-system";
+import type {
+  BaseUrl,
+  ClosedMultiEntityType,
+} from "@blockprotocol/type-system";
 import type { HashEntity } from "@local/hash-graph-sdk/entity";
 
 export const EntityHeader = ({
@@ -32,6 +35,7 @@ export const EntityHeader = ({
   entity,
   entityLabel,
   entitySubgraph,
+  fromType,
   hideOpenInNew,
   isInSlide,
   isLocalDraft,
@@ -47,6 +51,7 @@ export const EntityHeader = ({
   entity?: HashEntity;
   entityLabel: string;
   entitySubgraph?: Subgraph<EntityRootType<HashEntity>>;
+  fromType?: BaseUrl;
   hideOpenInNew?: boolean;
   isInSlide: boolean;
   isLocalDraft: boolean;
@@ -72,7 +77,7 @@ export const EntityHeader = ({
 
   const entityNameTextSize = useTextSize(entityNameTextRef);
 
-  const entityPath =
+  const path =
     entity && shortname
       ? generateEntityPath({
           shortname,
@@ -80,6 +85,11 @@ export const EntityHeader = ({
           includeDraftId: true,
         })
       : null;
+
+  const entityPath =
+    path && fromType
+      ? `${path}${path.includes("?") ? "&" : "?"}fromType=${encodeURIComponent(fromType)}`
+      : path;
 
   return (
     <>

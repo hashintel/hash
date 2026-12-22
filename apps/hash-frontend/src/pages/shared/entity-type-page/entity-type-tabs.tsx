@@ -1,13 +1,14 @@
 import { faPlus } from "@fortawesome/free-solid-svg-icons";
-import { Box } from "@mui/material";
+import { Stack } from "@mui/material";
 import { useRouter } from "next/router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { FontAwesomeIcon } from "@hashintel/design-system";
 
 import { useEntityTypesContextRequired } from "../../../shared/entity-types-context/hooks/use-entity-types-context-required";
 import { TabLink } from "../../../shared/ui/tab-link";
 import { Tabs } from "../../../shared/ui/tabs";
+import { useCustomViews, ViewManager } from "../custom-views";
 import { useSlideStack } from "../slide-stack";
 import {
   defaultTab,
@@ -18,31 +19,35 @@ import {
 import { useEntityType } from "./shared/entity-type-context";
 
 import type { EntityTypeTab } from "./entity-type-tab-context";
+import type { EntityTypeWithMetadata } from "@blockprotocol/type-system";
 import type { PropsWithChildren } from "react";
 
 export const EntityTypeTabProvider = ({
   children,
   isInSlide,
-}: PropsWithChildren<{ isInSlide: boolean }>) => {
+  type,
+  readonly,
+}: PropsWithChildren<{
+  isInSlide: boolean;
+  type?: EntityTypeWithMetadata;
+  readonly: boolean;
+}>) => {
   const router = useRouter();
-  const routerTab =
-    (router.query.tab as EntityTypeTab | undefined) ?? defaultTab;
-
-  const [tab, setTab] = useState<EntityTypeTab>(
-    isInSlide ? defaultTab : routerTab,
+  const [slideTab, setTab] = useState<EntityTypeTab>();
+  const customViews = useCustomViews({ type, readonly });
+  const requested = isInSlide ? slideTab : router.query.tab;
+  const tab: EntityTypeTab =
+    requested === "definition" ||
+    requested === "entities" ||
+    requested === "upload"
+      ? requested
+      : customViews.defaultView
+        ? "custom"
+        : defaultTab;
+  const contextValue = useMemo(
+    () => ({ tab, setTab, customViews }),
+    [tab, customViews],
   );
-
-  useEffect(() => {
-    if (isInSlide) {
-      return;
-    }
-
-    if (tab !== routerTab) {
-      setTab(routerTab);
-    }
-  }, [tab, isInSlide, routerTab]);
-
-  const contextValue = useMemo(() => ({ tab, setTab }), [tab, setTab]);
 
   return (
     <EntityTypeTabContext.Provider value={contextValue}>
@@ -65,7 +70,7 @@ export const EntityTypeTabs = ({
   isInSlide: boolean;
 }) => {
   const router = useRouter();
-  const { tab, setTab } = useEntityTypeTab();
+  const { tab, setTab, customViews } = useEntityTypeTab();
   const entityType = useEntityType();
   const { isSpecialEntityTypeLookup } = useEntityTypesContextRequired();
   const isLinkEntityType = isSpecialEntityTypeLookup?.[entityType.$id]?.isLink;
@@ -73,8 +78,24 @@ export const EntityTypeTabs = ({
   const { closeSlideStack } = useSlideStack();
 
   return (
-    <Box display="flex">
-      <Tabs value={tab}>
+    <Stack direction="row" alignItems="center" gap={2}>
+      <Tabs value={tab} sx={{ flex: 1, minWidth: 0 }} variant="scrollable">
+        {customViews.defaultView && (
+          <TabLink
+            value="custom"
+            href={getTabUrl("custom", entityType.$id)}
+            onClick={
+              isInSlide
+                ? (event) => {
+                    event.preventDefault();
+                    setTab("custom");
+                  }
+                : undefined
+            }
+            label={customViews.defaultView.name}
+            active={tab === "custom"}
+          />
+        )}
         <TabLink
           value="definition"
           href={
@@ -160,6 +181,7 @@ export const EntityTypeTabs = ({
               ) : null,
             ].flat()}
       </Tabs>
-    </Box>
+      <ViewManager customViews={customViews} selected="type" />
+    </Stack>
   );
 };

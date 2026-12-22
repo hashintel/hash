@@ -54,11 +54,16 @@ import type {
 } from "../../graphql/api-types.gen";
 import type { EntityEditorProps } from "./entity/entity-editor";
 import type { EntityRootType, Subgraph } from "@blockprotocol/graph";
-import type { EntityId, PropertyObject } from "@blockprotocol/type-system";
+import type {
+  BaseUrl,
+  EntityId,
+  PropertyObject,
+} from "@blockprotocol/type-system";
 import type { VersionedUrl } from "@blockprotocol/type-system/slim";
 import type { EntityTraversalPath } from "@local/hash-graph-store/types";
 
 interface EntityProps {
+  fromType?: BaseUrl;
   entityId: EntityId;
   /**
    * The default outgoing link filters to apply to the links tables in the entity editor
@@ -143,6 +148,7 @@ export const Entity = ({
   defaultOutgoingLinkFilters,
   draftLocalEntity,
   entityId,
+  fromType,
   isInSlide,
   onEntityUpdatedInDb,
   onRemoteDraftArchived,
@@ -613,7 +619,16 @@ export const Entity = ({
   );
 
   return (
-    <EntityEditorTabProvider isInSlide={isInSlide}>
+    <EntityEditorTabProvider
+      key={entityId}
+      isInSlide={isInSlide}
+      fromType={fromType}
+      closedType={
+        draftLocalEntity || proposedEntitySubgraph
+          ? undefined
+          : dataFromDb?.closedMultiEntityType
+      }
+    >
       {isQueryEntity && (
         <QueryEditorToggle
           shouldShowQueryEditor={shouldShowQueryEditor}
@@ -737,6 +752,7 @@ export const Entity = ({
             }
             entity={draftEntity}
             entityLabel={entityLabel}
+            fromType={fromType}
             entitySubgraph={draftEntitySubgraph}
             hideOpenInNew={!!proposedEntitySubgraph || !!draftLocalEntity}
             isInSlide={isInSlide}

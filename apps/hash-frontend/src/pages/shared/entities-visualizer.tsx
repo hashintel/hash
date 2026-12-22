@@ -1,7 +1,7 @@
 import { Box, Stack, Typography, useTheme } from "@mui/material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { atLeastOne } from "@blockprotocol/type-system";
+import { atLeastOne, extractBaseUrl } from "@blockprotocol/type-system";
 import { LoadingSpinner } from "@hashintel/design-system";
 import { SortMenu } from "@hashintel/ds-components";
 import { typedEntries } from "@local/advanced-types/typed-entries";
@@ -742,10 +742,13 @@ export const EntitiesVisualizer: FunctionComponent<{
       pushToSlideStack({
         kind: "entity",
         itemId: entityId,
+        fromType:
+          entityTypeBaseUrl ??
+          (entityTypeId ? extractBaseUrl(entityTypeId) : undefined),
         defaultOutgoingLinkFilters: options?.defaultOutgoingLinkFilters,
       });
     },
-    [pushToSlideStack],
+    [pushToSlideStack, entityTypeBaseUrl, entityTypeId],
   );
 
   const handleEntityTypeClick = useCallback(

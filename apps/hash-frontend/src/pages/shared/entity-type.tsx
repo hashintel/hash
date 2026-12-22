@@ -1,4 +1,10 @@
-import { Box, Container, Typography } from "@mui/material";
+import {
+  Alert,
+  CircularProgress,
+  Box,
+  Container,
+  Typography,
+} from "@mui/material";
 import { NextSeo } from "next-seo";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -22,6 +28,7 @@ import { isTypeArchived } from "../../shared/is-archived";
 import { isHrefExternal } from "../../shared/is-href-external";
 import { useUserPermissionsOnEntityType } from "../../shared/use-user-permissions-on-entity-type";
 import { ArchiveMenuItem } from "../@/[shortname]/shared/archive-menu-item";
+import { ViewDashboard } from "./custom-views";
 import { ConvertTypeMenuItem } from "./entity-type-page/convert-type-menu-item";
 import { DefinitionTab } from "./entity-type-page/definition-tab";
 import { EditBarTypeEditor } from "./entity-type-page/edit-bar-type-editor";
@@ -98,11 +105,19 @@ const TypeDefinition = ({
   ) => void;
   readonly: boolean;
 }) => {
-  const { tab } = useEntityTypeTab();
+  const { tab, customViews } = useEntityTypeTab();
 
   return (
     <>
-      {tab === "definition" ? (
+      {customViews.failed && (
+        <Alert severity="warning">Shared views could not be loaded.</Alert>
+      )}
+      {tab === "custom" && customViews.defaultView && (
+        <ViewDashboard view={customViews.defaultView} />
+      )}
+      {tab === "definition" && customViews.loading ? (
+        <CircularProgress size={24} aria-label="Loading views" />
+      ) : tab === "definition" ? (
         entityTypeAndPropertyTypes ? (
           <DefinitionTab
             entityTypeAndPropertyTypes={entityTypeAndPropertyTypes}
@@ -563,7 +578,11 @@ export const EntityType = ({
               />
             )}
 
-            <EntityTypeTabProvider isInSlide={isInSlide}>
+            <EntityTypeTabProvider
+              isInSlide={isInSlide}
+              type={remoteEntityType ?? undefined}
+              readonly={isReadonly || isArchived}
+            >
               <Box ref={titleWrapperRef} sx={typeHeaderContainerStyles}>
                 <EntityTypeTabHeaderContainer isInSlide={isInSlide}>
                   <EntityTypeHeader

@@ -269,6 +269,7 @@ export const noisySystemBaseUrls = [
   ...usageRecordTypesToIgnore,
   ...pageTypesToIgnore,
   systemEntityTypes.user.entityTypeBaseUrl,
+  systemEntityTypes.customView.entityTypeBaseUrl,
   systemEntityTypes.dashboard.entityTypeBaseUrl,
   systemEntityTypes.dashboardItem.entityTypeBaseUrl,
   systemEntityTypes.machine.entityTypeBaseUrl,

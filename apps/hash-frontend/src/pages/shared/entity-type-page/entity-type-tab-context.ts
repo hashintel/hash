@@ -2,13 +2,20 @@ import { createContext, useContext } from "react";
 
 import { generateLinkParameters } from "../../../shared/generate-link-parameters";
 
+import type { CustomViews } from "../custom-views";
 import type { VersionedUrl } from "@blockprotocol/type-system";
 
 export const defaultTab = "definition";
 
-export type EntityTypeTab = "definition" | "entities" | "upload" | "create";
+export type EntityTypeTab =
+  | "custom"
+  | "definition"
+  | "entities"
+  | "upload"
+  | "create";
 
 interface EntityTypeTabContextValue {
+  customViews: CustomViews;
   tab: EntityTypeTab;
   setTab: (tab: EntityTypeTab) => void;
 }
@@ -29,7 +36,7 @@ export const useEntityTypeTab = () => {
 export const getTabUrl = (tab: string, entityTypeId: VersionedUrl) => {
   const pathWithoutParams = generateLinkParameters(entityTypeId).href;
 
-  return tab === defaultTab
+  return tab === "custom"
     ? pathWithoutParams
     : `${pathWithoutParams}?tab=${encodeURIComponent(tab)}`;
 };

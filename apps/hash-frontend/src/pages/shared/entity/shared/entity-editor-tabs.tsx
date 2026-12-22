@@ -1,9 +1,10 @@
-import { Box } from "@mui/material";
+import { Stack } from "@mui/material";
 import { useRouter } from "next/router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { TabLink } from "../../../../shared/ui/tab-link";
 import { Tabs } from "../../../../shared/ui/tabs";
+import { useCustomViews, ViewManager } from "../../custom-views";
 import {
   defaultTab,
   EntityEditorTabContext,
@@ -11,30 +12,47 @@ import {
 } from "./entity-editor-tab-context";
 
 import type { EntityEditorTab } from "./entity-editor-tab-context";
+import type {
+  BaseUrl,
+  ClosedMultiEntityType,
+} from "@blockprotocol/type-system";
 import type { PropsWithChildren } from "react";
 
 export const EntityEditorTabProvider = ({
   children,
   isInSlide,
-}: PropsWithChildren<{ isInSlide: boolean }>) => {
+  fromType,
+  closedType,
+}: PropsWithChildren<{
+  isInSlide: boolean;
+  fromType?: BaseUrl;
+  closedType?: ClosedMultiEntityType;
+}>) => {
   const router = useRouter();
-  const routerTab = router.query.tab as EntityEditorTab | undefined;
+  const [slideTab, setTab] = useState<EntityEditorTab>();
+  const customViews = useCustomViews({
+    closedType,
+    fromType: isInSlide
+      ? fromType
+      : typeof router.query.fromType === "string"
+        ? router.query.fromType
+        : undefined,
+  });
+  const requested = isInSlide ? slideTab : router.query.tab;
+  const tab: EntityEditorTab =
+    requested === "history" || requested === "overview"
+      ? requested
+      : ((requested
+          ? customViews.views.find(
+              (view) => view.type.metadata.recordId.baseUrl === requested,
+            )
+          : customViews.defaultView
+        )?.type.metadata.recordId.baseUrl ?? defaultTab);
 
-  const [tab, setTab] = useState<EntityEditorTab>(
-    isInSlide ? defaultTab : (routerTab ?? defaultTab),
+  const contextValue = useMemo(
+    () => ({ tab, setTab, customViews }),
+    [tab, customViews],
   );
-
-  useEffect(() => {
-    if (isInSlide) {
-      return;
-    }
-
-    if (tab !== routerTab) {
-      setTab(routerTab ?? defaultTab);
-    }
-  }, [tab, isInSlide, routerTab]);
-
-  const contextValue = useMemo(() => ({ tab, setTab }), [tab, setTab]);
 
   return (
     <EntityEditorTabContext.Provider value={contextValue}>
@@ -44,29 +62,9 @@ export const EntityEditorTabProvider = ({
 };
 
 const getTabUrl = (tab: string, entityPath: string) => {
-  let searchParams = new URLSearchParams();
-
-  /**
-   * Preserve search params except any existing tab param
-   */
   const url = new URL(entityPath, window.location.href);
-  searchParams = new URLSearchParams(url.search);
-  searchParams.delete("tab");
-
-  const entityPathWithoutParams = new URL(entityPath, window.location.href)
-    .pathname;
-
-  if (tab === defaultTab) {
-    return `${entityPathWithoutParams}${
-      searchParams.size ? `?${searchParams.toString()}` : ""
-    }`;
-  }
-
-  searchParams.set("tab", tab);
-
-  return `${entityPathWithoutParams}${
-    searchParams.size ? `?${searchParams.toString()}` : ""
-  }`;
+  url.searchParams.set("tab", tab);
+  return `${url.pathname}${url.search}`;
 };
 
 export const EntityEditorTabs = ({
@@ -76,40 +74,43 @@ export const EntityEditorTabs = ({
   entityPath: string;
   isInSlide: boolean;
 }) => {
-  const { tab, setTab } = useEntityEditorTab();
-
+  const { tab, setTab, customViews } = useEntityEditorTab();
+  const items: { value: EntityEditorTab; label: string }[] = [
+    ...customViews.views.map((view) => ({
+      value: view.type.metadata.recordId.baseUrl,
+      label:
+        ["Overview", "History"].includes(view.name) ||
+        customViews.views.some(
+          (other) => other !== view && other.name === view.name,
+        )
+          ? `${view.name} · ${view.type.schema.title}`
+          : view.name,
+    })),
+    { value: "overview", label: "Overview" },
+    { value: "history", label: "History" },
+  ];
   return (
-    <Box display="flex">
-      <Tabs value={tab}>
-        <TabLink
-          value="overview"
-          href={getTabUrl("overview", entityPath)}
-          onClick={
-            isInSlide
-              ? (event) => {
-                  event.preventDefault();
-                  setTab("overview");
-                }
-              : undefined
-          }
-          label="Overview"
-          active={tab === "overview"}
-        />
-        <TabLink
-          value="history"
-          href={getTabUrl("history", entityPath)}
-          onClick={
-            isInSlide
-              ? (event) => {
-                  event.preventDefault();
-                  setTab("history");
-                }
-              : undefined
-          }
-          label="History"
-          active={tab === "history"}
-        />
+    <Stack direction="row" alignItems="center" gap={1}>
+      <Tabs value={tab} variant="scrollable" sx={{ flex: 1, minWidth: 0 }}>
+        {items.map(({ value, label }) => (
+          <TabLink
+            key={value}
+            value={value}
+            href={getTabUrl(value, entityPath)}
+            onClick={
+              isInSlide
+                ? (event) => {
+                    event.preventDefault();
+                    setTab(value);
+                  }
+                : undefined
+            }
+            label={label}
+            active={tab === value}
+          />
+        ))}
       </Tabs>
-    </Box>
+      <ViewManager customViews={customViews} selected={tab} />
+    </Stack>
   );
 };

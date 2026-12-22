@@ -7,7 +7,7 @@ export type SlideEntityItem = {
   onEntityDbChange?: (entityId: EntityId) => void;
 } & Pick<
   EntitySlideProps,
-  "defaultOutgoingLinkFilters" | "proposedEntitySubgraph"
+  "defaultOutgoingLinkFilters" | "proposedEntitySubgraph" | "fromType"
 >;
 
 export type SlideEntityTypeItem = {

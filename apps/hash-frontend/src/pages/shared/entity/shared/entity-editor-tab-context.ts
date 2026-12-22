@@ -1,10 +1,14 @@
 import { createContext, useContext } from "react";
 
-export type EntityEditorTab = "overview" | "history";
+import type { CustomViews } from "../../custom-views";
+import type { BaseUrl } from "@blockprotocol/type-system";
+
+export type EntityEditorTab = "overview" | "history" | BaseUrl;
 
 export const defaultTab: EntityEditorTab = "overview";
 
 interface EntityEditorTabContextValue {
+  customViews: CustomViews;
   tab: EntityEditorTab;
   setTab: (tab: EntityEditorTab) => void;
 }
