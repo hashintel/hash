@@ -301,24 +301,27 @@ describe("hierarchical type table", () => {
       const cell = state.grid!.createGetCellContent(visibleRows())([
         0, 0,
       ]) as DataTypeTreeCell;
+      const rowIndex = mode === "Flat List" ? 1 : 0;
+      const y = 440 + rowIndex * 42;
       act(() =>
         cell.data.showLabelExample({
+          rowIndex,
           horizontalAlign: "left",
           interactablePosRelativeToCell: { right: 12, top: 0 },
           interactableSize: { width: 80, height: 42 },
         }),
       );
-      expect(state.getBounds).toHaveBeenLastCalledWith(0, 0);
+      expect(state.getBounds).toHaveBeenLastCalledWith(0, rowIndex);
       expect(screen.getByRole("tooltip").textContent).toBe("Example value42 m");
-      fireEvent.mouseMove(document, { clientX: 760, clientY: 440 });
-      fireEvent.mouseMove(document, { clientX: 765, clientY: 435 });
+      fireEvent.mouseMove(document, { clientX: 760, clientY: y });
+      fireEvent.mouseMove(document, { clientX: 765, clientY: y - 5 });
       expect(screen.getByRole("tooltip")).toBeTruthy();
       fireEvent.mouseMove(screen.getByText("Example value"), {
         clientX: 740,
-        clientY: 410,
+        clientY: y - 30,
       });
       expect(screen.getByRole("tooltip")).toBeTruthy();
-      fireEvent.mouseMove(document, { clientX: 600, clientY: 440 });
+      fireEvent.mouseMove(document, { clientX: 600, clientY: y });
       expect(screen.queryByRole("tooltip")).toBeNull();
     },
   );
