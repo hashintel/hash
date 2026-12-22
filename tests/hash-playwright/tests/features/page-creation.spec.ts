@@ -45,7 +45,9 @@ const isBlockCollectionSaveWithBlockCount = async (
 test.skip("user can create page", async ({ page }) => {
   await openHomeReadyToCreatePage(page);
   await page.waitForURL("/");
-  await expect(page.locator("text=Get support")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^Welcome back/ }),
+  ).toBeVisible();
 
   const listOfPages = page.locator(listOfPagesSelector);
 

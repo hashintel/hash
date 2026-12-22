@@ -76,7 +76,9 @@ test("user with TOTP is prompted for code at login", async ({ page }) => {
   );
   await page.click('[data-testid="signin-aal2-submit-button"]');
 
-  await expect(page.locator("text=Get support")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^Welcome back/ }),
+  ).toBeVisible();
 });
 
 test("user can use backup code instead of TOTP", async ({ page }) => {
@@ -99,7 +101,9 @@ test("user can use backup code instead of TOTP", async ({ page }) => {
   await page.fill('[data-testid="signin-aal2-code-input"]', backupCodes[0]!);
   await page.click('[data-testid="signin-aal2-submit-button"]');
 
-  await expect(page.locator("text=Get support")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^Welcome back/ }),
+  ).toBeVisible();
 });
 
 test("user can disable TOTP", async ({ page }) => {
@@ -132,7 +136,9 @@ test("user can disable TOTP", async ({ page }) => {
 
   await signInWithPassword(page, credentials);
 
-  await expect(page.locator("text=Get support")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^Welcome back/ }),
+  ).toBeVisible();
   await expect(
     page.locator("text=Enter your authentication code"),
   ).not.toBeVisible();

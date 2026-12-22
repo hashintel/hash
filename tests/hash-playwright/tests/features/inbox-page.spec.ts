@@ -102,7 +102,9 @@ const createNotification = async ({
 test("new notifications appear in Messages", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page.locator("text=Get support")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^Welcome back/ }),
+  ).toBeVisible();
 
   await page.goto("/messages");
 

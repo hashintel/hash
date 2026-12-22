@@ -27,7 +27,9 @@ export const clearSessionCookies = async (page: Page) => {
 };
 
 export const expectSignedIn = async (page: Page) => {
-  await expect(page.locator("text=Get support")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^Welcome back/ }),
+  ).toBeVisible();
 };
 
 export const expectSignedOut = async (page: Page) => {
