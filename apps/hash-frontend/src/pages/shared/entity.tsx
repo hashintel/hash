@@ -717,6 +717,7 @@ export const Entity = ({
       ) : (
         <>
           <EntityHeader
+            canEditEntity={!isReadOnly}
             closedMultiEntityType={
               draftEntityTypesDetails.closedMultiEntityType
             }

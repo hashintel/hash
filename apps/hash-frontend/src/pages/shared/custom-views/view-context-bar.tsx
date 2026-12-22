@@ -71,16 +71,17 @@ export const ViewContextBar = ({
       (candidate) => candidate.editable && candidate.views.includes(active),
     );
   const actions = [...actionMenuItems];
-  if (canEditItem && type && type.tab !== "definition" && !views?.editing) {
+  const editorTab = kind === "type" ? "definition" : "overview";
+  if (canEditItem && context && context.tab !== editorTab && !views?.editing) {
     actions.unshift(
       <EditMenuItem
-        key="edit-type"
-        label="Edit type"
+        key="edit-item"
+        label={kind === "type" ? "Edit type" : "Edit entity"}
         onEdit={() => {
           if (slidePath) {
-            type.setTab("definition");
+            context.setTab(editorTab);
           } else {
-            void router.push(viewTabPath(router.asPath, "definition"));
+            void router.push(viewTabPath(router.asPath, editorTab));
           }
         }}
       />,

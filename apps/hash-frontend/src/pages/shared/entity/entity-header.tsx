@@ -30,6 +30,7 @@ import type {
 import type { HashEntity } from "@local/hash-graph-sdk/entity";
 
 export const EntityHeader = ({
+  canEditEntity,
   closedMultiEntityType,
   editBar,
   entity,
@@ -46,6 +47,7 @@ export const EntityHeader = ({
   onUnarchived,
   showTabs,
 }: {
+  canEditEntity?: boolean;
   closedMultiEntityType?: ClosedMultiEntityType;
   editBar?: ReactNode;
   entity?: HashEntity;
@@ -95,6 +97,7 @@ export const EntityHeader = ({
     <>
       <ViewContextBar
         kind="entity"
+        canEditItem={canEditEntity && showTabs}
         slidePath={isInSlide ? (entityPath ?? undefined) : undefined}
         hideViewAction={!showTabs || !entityPath}
         defaultCrumbIcon={null}
