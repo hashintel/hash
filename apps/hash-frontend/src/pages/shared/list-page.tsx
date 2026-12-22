@@ -60,7 +60,16 @@ export const ListHeader = ({
       <TopContextBar
         defaultCrumbIcon={null}
         crumbs={crumbs}
-        breadcrumbsEndAdornment={count}
+        breadcrumbsEndAdornment={
+          <Stack
+            direction="row"
+            alignItems="center"
+            gap={0.5}
+            sx={{ ml: -0.75 }}
+          >
+            {count}
+          </Stack>
+        }
         sx={{
           background: "transparent",
           maxWidth: "100%",

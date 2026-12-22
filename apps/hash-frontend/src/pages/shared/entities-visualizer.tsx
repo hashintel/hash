@@ -898,17 +898,42 @@ export const EntitiesVisualizer: FunctionComponent<{
     ? tableQuery.totalResultCount
     : visualizerData.totalResultCount;
 
+  const searchControl = (
+    <SearchPill
+      inHeader={fullWidth}
+      title={
+        view === "Table"
+          ? "Search for text in visible rows"
+          : view === "Grid"
+            ? "Search for text in visible files"
+            : "Search for an entity in the graph"
+      }
+      onClick={() => {
+        if (view === "Table") {
+          setShowTableSearch(!showTableSearch);
+        } else if (view === "Grid") {
+          setShowGridSearch(!showGridSearch);
+        } else {
+          setShowGraphSearch(!showGraphSearch);
+        }
+      }}
+    />
+  );
+
   return (
     <Box>
       <VisualizerHeader
         listHeader={listHeader}
         topLeft={
-          <QueryCount
-            compact={fullWidth}
-            count={totalResultCount}
-            loading={resultsLoading}
-            noun={{ singular: "entity", plural: "entities" }}
-          />
+          <>
+            <QueryCount
+              compact={fullWidth}
+              count={totalResultCount}
+              loading={resultsLoading}
+              noun={{ singular: "entity", plural: "entities" }}
+            />
+            {fullWidth && searchControl}
+          </>
         }
         topRight={
           <>
@@ -961,26 +986,7 @@ export const EntitiesVisualizer: FunctionComponent<{
               filterState={filterState}
               internalWebs={internalWebs}
               isTypePinned={isTypePinned}
-              searchControl={
-                <SearchPill
-                  title={
-                    view === "Table"
-                      ? "Search for text in visible rows"
-                      : view === "Grid"
-                        ? "Search for text in visible files"
-                        : "Search for an entity in the graph"
-                  }
-                  onClick={() => {
-                    if (view === "Table") {
-                      setShowTableSearch(!showTableSearch);
-                    } else if (view === "Grid") {
-                      setShowGridSearch(!showGridSearch);
-                    } else {
-                      setShowGraphSearch(!showGraphSearch);
-                    }
-                  }}
-                />
-              }
+              searchControl={fullWidth ? undefined : searchControl}
               setFilterState={(updater) => setFilterState(updater)}
               showTypeColors={view === "NetworkGraph"}
               typeColorOverrides={typeColorOverrides}
