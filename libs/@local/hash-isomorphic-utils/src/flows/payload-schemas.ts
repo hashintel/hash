@@ -54,6 +54,11 @@ const versionedUrlSchema = typed<VersionedUrl>(
   }),
 );
 
+/** Text with more than space in it. */
+const nonBlankSchema = z.string().refine((value) => value.trim() !== "", {
+  message: "Expected text that isn't empty",
+});
+
 /** A JSON object whose contents aren't checked here. */
 const objectSchema = z.record(z.string(), z.unknown());
 
@@ -267,6 +272,31 @@ export const payloadKindSchemas = {
   PersistedEntityMetadata: z.object({
     entityId: entityIdSchema,
     operation: entityOperationSchema,
+  }),
+  PersonFilter: z.object({
+    match: z.enum(["all", "any"]),
+    conditions: z
+      .array(
+        z.union([
+          z.object({
+            kind: z.literal("attribute"),
+            attribute: nonBlankSchema,
+            operator: z.enum(["equals", "notEquals"]),
+            value: z.string(),
+          }),
+          z.object({
+            kind: z.literal("attribute"),
+            attribute: nonBlankSchema,
+            operator: z.enum(["exists", "notExists"]),
+          }),
+          z.object({
+            kind: z.literal("segment"),
+            segmentId: z.int().positive(),
+            operator: z.enum(["inSegment", "notInSegment"]),
+          }),
+        ]),
+      )
+      .min(1),
   }),
   PropertyObjectWithMetadata: z.object({
     value: z.record(baseUrlSchema, graphObject<PropertyWithMetadata>()),

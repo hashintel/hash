@@ -24,6 +24,7 @@ describe("getListedActionGroups", () => {
       ["Messages", ["Send email", "Draft email"]],
       ["Documents", ["Fetch file"]],
       ["Research", ["Enrich company", "Enrich person"]],
+      ["Contacts", ["Find people", "Get person"]],
       [
         "Entities",
         ["Find entities", "Read entity", "Create entity", "Update entity"],
@@ -71,6 +72,17 @@ describe("searchListedActions", () => {
     expect(searchListedActions("get file")).toEqual([]);
   });
 
+  it("matches the service an action uses, as well as its name", () => {
+    expect(labelsOf(searchListedActions("customer.IO"))).toEqual([
+      "Find people",
+      "Get person",
+    ]);
+    expect(labelsOf(searchListedActions("clay"))).toEqual([
+      "Enrich company",
+      "Enrich person",
+    ]);
+  });
+
   it("matches anywhere in a name", () => {
     expect(labelsOf(searchListedActions("entity"))).toEqual([
       "Read entity",
@@ -97,6 +109,7 @@ describe("searchListedActions", () => {
     expect(labelsOf(searchListedActions("f"))).toEqual([
       "Draft email",
       "Fetch file",
+      "Find people",
       "Find entities",
       "Transform text",
       "Filter list",

@@ -18,6 +18,12 @@ import {
   maxDraftMessageEntities,
   maxEntitiesPerStep,
 } from "./limits.js";
+import {
+  checkFindPeopleStep,
+  defaultPeopleLimit,
+  maxPeopleLimit,
+  minPeopleLimit,
+} from "./person-filter.js";
 import { readEntityKinds } from "./read-entity.js";
 import { checkSortKeyInput } from "./sort-key.js";
 import { checkTakeCountInput } from "./take-count.js";
@@ -81,8 +87,10 @@ export type IntegrationFlowActionDefinitionId =
   | "askAPerson"
   | "enrichCompany"
   | "enrichPerson"
+  | "findPeople"
   | "getHistoricalFlightArrivals"
   | "getLiveFlightPositions"
+  | "getPerson"
   | "getScheduledFlights"
   | "persistIntegrationEntities";
 
@@ -1781,6 +1789,111 @@ const integrationFlowActionDefinitionsAsConst = {
       },
     ],
     check: checkEnrichPersonStep,
+  },
+  findPeople: {
+    actionDefinitionId: "findPeople",
+    activitySettings: defaultActivitySettings,
+    name: "Find People",
+    description:
+      "Search the Customer.io workspace of the user the flow runs as for the people who match all or any of the conditions given, and return their Customer.io IDs.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["PersonFilter"],
+        name: "filter",
+        description:
+          "The conditions, in one group a person matches all or any of: on an attribute, which equals or doesn't equal a text, or exists or doesn't, or on being in a saved segment or not. Use a segment for event or page visit rules.",
+        constantOnly: true,
+        required: true,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["Number"],
+        name: "limit",
+        description: `How many people to return at most: a whole number from ${minPeopleLimit} to ${maxPeopleLimit.toLocaleString("en")}.`,
+        required: true,
+        array: false,
+        default: { kind: "Number", value: defaultPeopleLimit },
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Text",
+        name: "people",
+        description:
+          "The Customer.io ID (cio_id) of each matching person, up to the limit. Empty if no one matches.",
+        array: true,
+        required: true,
+      },
+      {
+        payloadKind: "Boolean",
+        name: "hasMore",
+        description: "Whether more people match than were returned.",
+        array: false,
+        required: true,
+      },
+    ],
+    check: checkFindPeopleStep,
+  },
+  getPerson: {
+    actionDefinitionId: "getPerson",
+    activitySettings: defaultActivitySettings,
+    name: "Get Person",
+    description:
+      "Read a person from the Customer.io workspace of the user the flow runs as, by their Customer.io ID. A person who doesn't exist succeeds with found false.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "person",
+        description:
+          "The person's Customer.io ID (cio_id), e.g. from Find people.",
+        required: true,
+        array: false,
+        size: "short",
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "attributes",
+        description:
+          "The names of the attributes to return, e.g. 'title' or 'demo_offered_at'.",
+        constantOnly: true,
+        required: false,
+        array: true,
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Boolean",
+        name: "found",
+        description:
+          "Whether the person exists. If not, the step still succeeds and no other output is set.",
+        array: false,
+        required: true,
+      },
+      {
+        payloadKind: "Text",
+        name: "email",
+        description: "The person's email address, if they have one.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Boolean",
+        name: "unsubscribed",
+        description: "Whether the person unsubscribed, if Customer.io says.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "attributes",
+        description:
+          "Each attribute asked for that the person has, as 'name: value', one per line. Empty if they have none of them.",
+        array: false,
+        required: false,
+      },
+    ],
   },
   getHistoricalFlightArrivals: {
     actionDefinitionId: "getHistoricalFlightArrivals",

@@ -86,6 +86,7 @@ const getActionItem = (
     ),
     description: action.description,
     icon: action.icon,
+    suffix: action.provider,
     onClick: () => onPick(action.actionDefinitionId),
   };
 };

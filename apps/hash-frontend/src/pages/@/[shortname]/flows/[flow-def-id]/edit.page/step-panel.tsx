@@ -38,9 +38,11 @@ import { FlowInputCard } from "./step-panel/flow-input-card";
 import { CollectField, ListField } from "./step-panel/for-each-fields";
 import { InputField } from "./step-panel/input-field";
 import { getNewFlowInput } from "./step-panel/input-sources";
+import { NamesField } from "./step-panel/names-field";
 import { OutputField } from "./step-panel/output-field";
 import { PathsField } from "./step-panel/paths-field";
 import { PeopleField } from "./step-panel/people-field";
+import { PersonFilterField } from "./step-panel/person-filter-field";
 import { PropertyRowsField } from "./step-panel/property-rows-field";
 import { QueryField } from "./step-panel/query-field";
 import { SortKeyField } from "./step-panel/sort-key-field";
@@ -79,8 +81,8 @@ const takesOnly = (input: InputDefinition, kind: PayloadKind) =>
 
 /**
  * The field for an input: a builder for a query, a condition, a sort, an aggregation, an entity's properties or
- * changes to them, categories, or a text transform, a picker for entity types or for one entity property, otherwise a
- * menu of values.
+ * changes to them, a person filter or a text transform, a list of categories or other names, a picker for entity
+ * types or for one entity property, otherwise a menu of values.
  */
 const getFieldFor = (input: InputDefinition) =>
   takesKind(input, "EntityQuery")
@@ -102,7 +104,13 @@ const getFieldFor = (input: InputDefinition) =>
                   ? CategoriesField
                   : takesKind(input, "TextTransform")
                     ? TextTransformField
-                    : InputField;
+                    : takesKind(input, "PersonFilter")
+                      ? PersonFilterField
+                      : takesOnly(input, "Text") &&
+                          input.array &&
+                          input.constantOnly
+                        ? NamesField
+                        : InputField;
 
 /** What the panel shows: the flow's triggers, the start step, or one step at any depth. */
 export type StepPanelSubject =
@@ -414,6 +422,12 @@ const SelectedStepPanel = ({
         input={input}
         actionDefinition={actionDefinition}
         source={source}
+        description={
+          /* An input the step gives a value of its own, such as Find people's limit, says what it is. */
+          input.default?.kind === "Number"
+            ? `${input.default.value} if left empty`
+            : undefined
+        }
         problems={
           /* The subject field separates these by the active input. */
           classify && input.name === "text"

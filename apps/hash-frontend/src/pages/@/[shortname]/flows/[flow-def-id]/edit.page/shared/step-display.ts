@@ -60,6 +60,8 @@ const actionGroups = {
   documents: { label: "Documents", icon: "download", tone: "orange" },
   /* Shares Documents' hue until Design picks one. */
   research: { label: "Research", icon: "microscope", tone: "orange" },
+  /* Shares People's hue until Design picks one. */
+  contacts: { label: "Contacts", icon: "user", tone: "yellow" },
   entities: { label: "Entities", icon: "asterisk", tone: "green" },
   /* The palette has no hue left for these, so they share Flow control's. */
   text: { label: "Text", icon: "text", tone: "purple" },
@@ -82,6 +84,8 @@ type ActionListing = {
   icon: IconName;
   /** Set when the tile's hue isn't its group's: AI steps are pink in any group. */
   tone?: StepTone;
+  /** The service the action uses, shown beside its name and matched by a search. */
+  provider?: string;
 };
 
 export type AddableAction = ActionListing & {
@@ -163,6 +167,7 @@ const listedActions: ListedAction[] = [
     description: "Look a company up by its domain or LinkedIn URL",
     groupId: "research",
     icon: "microscope",
+    provider: "Clay",
   },
   {
     actionDefinitionId: "enrichPerson",
@@ -170,6 +175,23 @@ const listedActions: ListedAction[] = [
     description: "Look a person up by their email or LinkedIn URL",
     groupId: "research",
     icon: "user",
+    provider: "Clay",
+  },
+  {
+    actionDefinitionId: "findPeople",
+    label: "Find people",
+    description: "Search people by their attributes and segments",
+    groupId: "contacts",
+    icon: "search",
+    provider: "Customer.io",
+  },
+  {
+    actionDefinitionId: "getPerson",
+    label: "Get person",
+    description: "Read a person's email and chosen attributes",
+    groupId: "contacts",
+    icon: "user",
+    provider: "Customer.io",
   },
   {
     actionDefinitionId: "queryEntities",
@@ -313,8 +335,7 @@ export const getListedActionGroups = ({
   }));
 
 /**
- * The listed actions whose name or one of whose search terms contains `query`, ignoring case, in the order their
- * groups list them.
+ * The listed actions whose name, provider or search terms contain `query`, ignoring case, in group order.
  */
 export const searchListedActions = (
   query: string,
@@ -324,9 +345,9 @@ export const searchListedActions = (
 
   return getListedActionGroups(options)
     .flatMap(({ actions }) => actions)
-    .filter(({ label, searchTerms = [] }) =>
-      [label, ...searchTerms].some((term) =>
-        term.toLowerCase().includes(needle),
+    .filter(({ label, provider, searchTerms = [] }) =>
+      [label, provider, ...searchTerms].some((term) =>
+        term?.toLowerCase().includes(needle),
       ),
     );
 };
