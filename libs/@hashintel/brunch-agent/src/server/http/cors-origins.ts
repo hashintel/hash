@@ -7,49 +7,22 @@
  * the host's CORS policy, not this module's.
  */
 
-/**
- * Whether every UTF-16 unit of `text` passes. Every unit a test rejects is
- * ASCII or other BMP whitespace, so units judge as code points would.
- */
-const everyUnit = (text: string, test: (unit: string) => boolean) => {
-  for (let i = 0; i < text.length; i++) {
-    if (!test(text.charAt(i))) {
-      return false;
-    }
-  }
-  return true;
-};
+// The scheme as written, before WHATWG URL parsing forgives a missing or backward slash.
+const httpSchemePrefix = /^https?:\/\//iu;
 
-const isDigit = (char: string) => char >= "0" && char <= "9";
+// Whitespace or a separator that URL parsing would read as more than an authority.
+const authorityBreak = /[\s/?#@\\]/u;
 
-const isBracketedHostCharacter = (char: string) =>
-  isDigit(char) ||
-  (char >= "a" && char <= "f") ||
-  (char >= "A" && char <= "F") ||
-  char === ":" ||
-  char === ".";
-
-// No whitespace (what `trim` strips) and no separator URL parsing reads past a host.
-const isHostCharacter = (char: string) =>
-  char.trim() !== "" && !":/?#@\\".includes(char);
-
-/** Nothing, or a colon and a port's digits. */
-const isPortSuffix = (text: string) =>
-  text === "" ||
-  (text.length > 1 &&
-    text.startsWith(":") &&
-    everyUnit(text.slice(1), isDigit));
+const portDigits = /^[0-9]+$/u;
 
 /**
  * Whether `value` is written as an exact origin: `http://` or `https://` in
- * any case, a bracketed IP literal or a host with no separator or whitespace,
- * an optional port, and at most a lone trailing slash. Checked before WHATWG
- * URL parsing, which would normalize forgiving separator forms.
+ * any case, a host (a bracketed literal ends at its `]`), an optional port of
+ * digits, and at most one trailing slash. Whether the host and port are valid
+ * is left to URL parsing.
  */
-const isExactHttpOriginText = (value: string): boolean => {
-  const scheme = ["https://", "http://"].find(
-    (prefix) => value.slice(0, prefix.length).toLowerCase() === prefix,
-  );
+const hasExactOriginShape = (value: string): boolean => {
+  const scheme = httpSchemePrefix.exec(value)?.[0];
   if (scheme === undefined) {
     return false;
   }
@@ -57,22 +30,16 @@ const isExactHttpOriginText = (value: string): boolean => {
     scheme.length,
     value.endsWith("/") ? -1 : undefined,
   );
-
-  const bracketEnd = authority.startsWith("[") ? authority.indexOf("]") : -1;
-  if (
-    bracketEnd > 1 &&
-    everyUnit(authority.slice(1, bracketEnd), isBracketedHostCharacter) &&
-    isPortSuffix(authority.slice(bracketEnd + 1))
-  ) {
-    return true;
-  }
-
-  const portStart = authority.indexOf(":");
-  const host = portStart === -1 ? authority : authority.slice(0, portStart);
+  const hostEnd = authority.startsWith("[")
+    ? authority.indexOf("]") + 1
+    : authority.includes(":")
+      ? authority.indexOf(":")
+      : authority.length;
+  const port = authority.slice(hostEnd);
   return (
-    host !== "" &&
-    everyUnit(host, isHostCharacter) &&
-    isPortSuffix(authority.slice(host.length))
+    hostEnd > 0 &&
+    !authorityBreak.test(authority) &&
+    (port === "" || (port.startsWith(":") && portDigits.test(port.slice(1))))
   );
 };
 
@@ -95,7 +62,7 @@ export const exactHttpOrigin = (
   value: string,
   { wildcards = false }: { readonly wildcards?: boolean } = {},
 ): string | undefined => {
-  if (!isExactHttpOriginText(value)) {
+  if (!hasExactOriginShape(value)) {
     return undefined;
   }
 
