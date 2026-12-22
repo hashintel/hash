@@ -9,7 +9,6 @@ import { describe, expect, test, vi } from "vitest";
 import {
   brunchTools,
   commitToolDescription,
-  entityKinds,
   foldCommits,
   type LedgerAppend,
   type LedgerHistory,
@@ -1252,11 +1251,11 @@ const literalsOf = (schema: DescribedEnums) =>
     description: v.getDescription(option),
   }));
 
-test("each entity kind's description opens with what the kind is", () => {
-  for (const option of entityKindSchema.options)
-    expect(v.getDescription(option)).toMatch(
-      new RegExp(`^${entityKinds[option.literal].means}, e\\.g\\. '`),
-    );
+test("each entity kind's description gives an example and does not open with a stage name", () => {
+  for (const { literal, description } of literalsOf(entityKindSchema)) {
+    expect(description, literal).toMatch(/, e\.g\. '/);
+    expect(description, literal).not.toMatch(/^\w+ — /);
+  }
 });
 
 test("a restriction's kind asks when it must hold, and leaves unstated timing open", () => {

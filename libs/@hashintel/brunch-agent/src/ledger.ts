@@ -52,7 +52,6 @@ export {
 } from "./ledger/latest-turn-changes";
 export { claimSchema } from "./ledger/elicitation/claims";
 export { entitySchema, entityKindSchema } from "./ledger/elicitation/entities";
-export { entityKinds } from "./ledger/elicitation/entity-kinds";
 export {
   reflectionSchema,
   type NetElementAddress,

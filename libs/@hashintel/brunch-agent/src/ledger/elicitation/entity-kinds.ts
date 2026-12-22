@@ -162,9 +162,8 @@ export const entityKinds = {
     stage: "scope",
     means: "a simulated time span the model runs over",
     examples: ["the staffing horizon", "the investment horizon"],
-    recording: "Claims describe its duration.",
-    distinctions:
-      'A restriction the USER says holds "always" or "never", with no shorter period, holds throughout it.',
+    recording:
+      'Claims describe its duration. A restriction the USER says holds "always" or "never", with no shorter period, holds throughout it.',
   },
   boundary: {
     stage: "scope",
@@ -185,7 +184,8 @@ export const entityKinds = {
       "one particular occurrence a run of the model should be able to reproduce, such as an incident behind the purpose or a typical day",
     examples: ["the 2 July overflow", "last Monday's backlog"],
     recording:
-      "Claims describe when it happened, the conditions it started from, what was observed in order and when, how it ended, and the source (a log, a trend, memory). A kind of happening that recurs is an event.",
+      "Claims describe when it happened, the conditions it started from, what was observed in order and when, how it ended, and the source (a log, a trend, memory).",
+    distinctions: "A kind of happening that recurs is an event.",
   },
 } as const satisfies Record<string, EntityKindRecord>;
 
