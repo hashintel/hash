@@ -574,7 +574,6 @@ const TriggersPage: NextPageWithLayout = () => {
 TriggersPage.getLayout = (page) =>
   getLayoutWithSidebar(page, {
     fullWidth: true,
-    grayBackground: false,
   });
 
 export default TriggersPage;
