@@ -111,7 +111,10 @@ import type {
 import type { Sorter } from "@hashintel/ds-components";
 import type { FunctionComponent } from "react";
 
-export type { TypesTableTypeKind } from "./types-table/shared/type-filters";
+export type {
+  TypesTableKind,
+  TypesTableTypeKind,
+} from "./types-table/shared/type-filters";
 
 export type TypesTableColumnId =
   | "title"
