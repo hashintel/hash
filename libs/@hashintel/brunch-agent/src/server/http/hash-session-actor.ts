@@ -214,7 +214,8 @@ export const hashSessionActorResolver = ({
       url: URL,
       cookiePair: string,
     ): Promise<HashSessionActor> => {
-      const now = Date.now();
+      // The answer counts from when it was asked for.
+      const askedAt = Date.now();
       const answer = await askHashApi(url, cookiePair, logWarning);
       if (answer.kind === "unavailable") {
         return answer;
@@ -224,6 +225,8 @@ export const hashSessionActorResolver = ({
       if (answer.kind !== "actor") {
         return { kind: "refused" };
       }
+      // Entries may lapse while the lookup runs: judge them as of now.
+      const now = Date.now();
       for (const [entryKey, entry] of cache) {
         if (entry.expiresAt <= now) {
           cache.delete(entryKey);
@@ -239,7 +242,7 @@ export const hashSessionActorResolver = ({
       }
       cache.set(key, {
         actorKey: answer.actorKey,
-        expiresAt: now + cacheTtlMs,
+        expiresAt: askedAt + cacheTtlMs,
       });
       return sessionActor(answer.actorKey);
     },

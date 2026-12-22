@@ -362,6 +362,41 @@ test("the cache keeps at most 1,024 sessions: expired ones go first, then the ol
   expect(cache.size).toBe(1_023);
   expect(cache.has("filler-2")).toBe(true);
   expect(cache.has("filler-5")).toBe(false);
+
+  // Expiry is judged when the answer lands, while the new answer's 30 seconds
+  // run from when its lookup began.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  answers.set(session("late"), { status: 200, body: account("web-3") });
+  const startedAt = Date.now();
+  cache.clear();
+  cache.set("oldest-fresh", {
+    actorKey: "hash:oldest-fresh",
+    expiresAt: startedAt + 60_000,
+  });
+  cache.set("lapses-in-flight", {
+    actorKey: "hash:lapses-in-flight",
+    expiresAt: startedAt + 1_000,
+  });
+  for (let i = 2; i < 1_024; i++)
+    cache.set(`filler-${i}`, {
+      actorKey: `hash:filler-${i}`,
+      expiresAt: startedAt + 60_000,
+    });
+  calls.length = 0;
+  const release = holdAnswers();
+  const asked = once(hashApi, "request");
+  const pending = resolve(requestWith(session("late")));
+  await asked;
+  vi.setSystemTime(startedAt + 2_000);
+  release();
+  await pending;
+  expect(calls).toHaveLength(1);
+  expect(cache.size).toBe(1_024);
+  expect(cache.has("lapses-in-flight")).toBe(false);
+  expect(cache.has("oldest-fresh")).toBe(true);
+  expect(cache.get(digestOf(session("late")))?.expiresAt).toBe(
+    startedAt + 30_000,
+  );
 });
 
 test("an answer other than 200 is let go unread, even when cancelling it fails", async () => {
