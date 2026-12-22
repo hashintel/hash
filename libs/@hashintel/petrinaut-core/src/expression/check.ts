@@ -164,7 +164,7 @@ const suggestion = (
   let best: string | null = null;
   let bestDistance = maxEdits + 1;
   for (const name of names) {
-    // A name of another length is not put in lower case to be told apart.
+    // A name of another length is never near enough: skip its lower-casing.
     if (Math.abs(name.length - word.length) > maxEdits) {
       continue;
     }
@@ -232,7 +232,8 @@ export const checkExpression = (
   /** The functions computing per token around the part, outermost first. */
   const rows: Row[] = [];
   const self = target.kind === "metric" ? target.self : undefined;
-  const allNames = [
+  /** Every name the text can read. Listed only where a name is unknown. */
+  const allNames = () => [
     ...model.places.map((place) => place.name),
     ...model.parameters.map((parameter) => parameter.name),
     ...model.metrics
@@ -343,7 +344,7 @@ export const checkExpression = (
         functionNamed(name)
           ? `${asFunction} is a function: write ${asFunction}(…).`
           : `No place, parameter or metric named "${name}".`,
-        suggestion(name, allNames, writeName),
+        suggestion(name, allNames(), writeName),
       );
       return unknown;
     }
@@ -362,7 +363,7 @@ export const checkExpression = (
       if (chain) {
         error(
           node,
-          `This never ends: ${chain.map((entry) => `"${entry}"`).join(" reads ")}.`,
+          `This never ends: ${chain.names.map((entry) => `"${entry}"`).join(" reads ")}${chain.cut ? ", and so on" : ""}.`,
         );
       }
     }

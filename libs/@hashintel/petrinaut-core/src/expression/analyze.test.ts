@@ -285,6 +285,21 @@ describe("names", () => {
     expect(valuesOfModel(chain).metric(last)).toBe(length);
   });
 
+  it("checks a text that reads one metric without checking the metrics it does not read", () => {
+    const crowd: ExpressionModel = {
+      places: [],
+      parameters: [],
+      metrics: Array.from({ length: 30_000 }, (_, index) => ({
+        name: `M${index}`,
+        expression: "1",
+      })),
+    };
+    const started = Date.now();
+    const analysis = analyzeExpression("M7 + 1", crowd, { kind: "metric" });
+    expect(analysis.diagnostics).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
   it("gives no value to a text whose functions on lists, one inside another, take more work than the budget", () => {
     const crowded: ExpressionModel = {
       places: [

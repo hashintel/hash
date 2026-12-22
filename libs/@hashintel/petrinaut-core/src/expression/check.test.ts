@@ -122,8 +122,7 @@ describe("names", () => {
         check(
           '"Infected share" * 2',
           { kind: "metric", self: "Population" },
-          metricChains(Object.keys(reads), (name) => reads[name] ?? [])
-            .chainFrom,
+          metricChains((name) => reads[name] ?? []).chainFrom,
         ),
       ),
     ).toEqual([
