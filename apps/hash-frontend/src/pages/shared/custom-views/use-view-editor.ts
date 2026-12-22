@@ -37,7 +37,7 @@ export const useViewEditor = (
   slideTab?: string,
 ) => {
   const router = useRouter();
-  const { closeSlideStack } = useSlideStack();
+  const { closeSlideStack, cameFromSlide } = useSlideStack();
   const [session, setSession] = useState<Session>();
   const path = router.asPath;
   const route = useMemo(
@@ -64,7 +64,7 @@ export const useViewEditor = (
         tab === undefined
           ? route.page
           : viewTabPath(route.page, tab ?? undefined);
-      void router.replace(page, undefined, { scroll: false });
+      void router.replace(page, undefined, { shallow: true, scroll: false });
     }
   };
 
@@ -104,7 +104,15 @@ export const useViewEditor = (
       after: [],
     });
   }, [path, route, target, loading, session?.path]);
+  const cancel = () => {
+    if (cameFromSlide) {
+      router.back();
+    } else {
+      close();
+    }
+  };
   const navigation = {
+    cancel,
     start,
     close,
     editing: !!route,

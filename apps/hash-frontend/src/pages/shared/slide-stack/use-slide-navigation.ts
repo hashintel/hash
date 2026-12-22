@@ -53,10 +53,18 @@ export const useSlideNavigation = (
       ? router.asPath
       : undefined;
   const [location, setLocation] = useState(path);
+  const [fromSlide, setFromSlide] = useState<string>();
   const [stack, setStack] = useState(() => restore(path, empty));
   if (location !== path) {
+    // Only an in-app transition from a routed slide has a known Back
+    // destination. A fresh editor link must stay within HASH on Cancel.
+    setFromSlide(
+      location && readSlide(location) && !path ? router.asPath : undefined,
+    );
     setLocation(path);
     setStack(restore(path, stack));
+  } else if (fromSlide && fromSlide !== router.asPath) {
+    setFromSlide(undefined);
   }
   const { items, currentIndex } = stack;
   const navigate = useCallback(
@@ -135,6 +143,7 @@ export const useSlideNavigation = (
     removeItem,
     closeSlideStack,
     dismiss,
+    cameFromSlide: fromSlide === router.asPath && !!fromSlide,
     selectIndex,
     selectTab,
   };

@@ -107,7 +107,7 @@ export const ViewManager = ({
   const [templates, setTemplates] = useState<ViewGroup>();
   const [explainView, setExplainView] = useState<string>();
   const [message, setMessage] = useState<string>();
-  const { groups, editor, close } = customViews;
+  const { groups, editor, close, cancel } = customViews;
   const hasViews = groups.some((group) => group.views.length);
   const editable = groups.filter((group) => group.editable);
   const start = (group: ViewGroup, source?: View, copy = false) =>
@@ -219,7 +219,7 @@ export const ViewManager = ({
             editor={editor}
             onCancel={() => {
               setExplainView(undefined);
-              close();
+              cancel();
             }}
             isCurrent={customViews.isCurrent}
             onSaved={(id) => {
@@ -236,12 +236,7 @@ export const ViewManager = ({
                 it.
               </Banner.Description>
             </Banner>
-            <Button
-              size="sm"
-              variant="ghost"
-              tone="neutral"
-              onClick={() => close()}
-            >
+            <Button size="sm" variant="ghost" tone="neutral" onClick={cancel}>
               Go back
             </Button>
           </div>

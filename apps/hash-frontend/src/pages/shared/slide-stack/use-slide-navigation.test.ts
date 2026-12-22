@@ -53,11 +53,22 @@ describe("Types list navigation", () => {
   });
   it("leaves navigation alone when opening the editor from a deep link", () => {
     router.asPath = slide;
-    const { result } = renderHook(() => useSlideNavigation());
+    const { result, rerender } = renderHook(() => useSlideNavigation());
     expect(result.current.items[0]?.item).toEqual(item);
     act(() => result.current.closeSlideStack());
     expect(router.replace).not.toHaveBeenCalled();
     expect(router.push).not.toHaveBeenCalled();
+    const editor = `${airport}/views/operations/edit`;
+    router.asPath = editor;
+    rerender();
+    expect(result.current.cameFromSlide).toBe(true);
+    const fresh = renderHook(() => useSlideNavigation());
+    expect(fresh.result.current.cameFromSlide).toBe(false);
+    router.asPath = airport;
+    rerender();
+    router.asPath = editor;
+    rerender();
+    expect(result.current.cameFromSlide).toBe(false);
   });
   it("does not change other pages or flow proposal URLs", () => {
     router.asPath = "/entities";

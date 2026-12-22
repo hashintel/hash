@@ -1,5 +1,6 @@
 import { useMutation } from "@apollo/client";
-import { useState } from "react";
+import { useRouter } from "next/router";
+import { useEffect, useState } from "react";
 
 import {
   Banner,
@@ -50,6 +51,16 @@ export const EditToolbar = ({
   const [failure, setFailure] = useState<string>();
   const [publish, setPublish] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const { events } = useRouter();
+  useEffect(() => {
+    if (!closing) {
+      return;
+    }
+    const reset = () => setClosing(false);
+    events.on("routeChangeError", reset);
+    return () => events.off("routeChangeError", reset);
+  }, [closing, events]);
   const duplicate = target.views.some(
     (view) =>
       view.id !== current.id &&
@@ -255,7 +266,11 @@ export const EditToolbar = ({
                 tone="neutral"
                 variant="ghost"
                 disabled={saving}
-                onClick={onCancel}
+                loading={closing}
+                onClick={() => {
+                  setClosing(true);
+                  onCancel();
+                }}
               >
                 Cancel
               </Button>
@@ -263,7 +278,7 @@ export const EditToolbar = ({
                 size="sm"
                 tone="brand"
                 loading={saving}
-                disabled={!valid || (!editor.dirty && !!existing)}
+                disabled={closing || !valid || (!editor.dirty && !!existing)}
                 onClick={() => {
                   void save();
                 }}
