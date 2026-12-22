@@ -1,4 +1,4 @@
-import type { TypesTableKind } from "../../shared/types-table/shared/type-filters";
+import type { TypesTableKind } from "../../shared/types-table";
 
 export const typeKindTitles: Record<TypesTableKind, string> = {
   all: "All",
