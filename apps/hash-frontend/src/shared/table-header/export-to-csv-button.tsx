@@ -51,6 +51,7 @@ export const ExportToCsvButton: FunctionComponent<{
       {listAction ? (
         <ListActionButton
           variant="tertiary_quiet"
+          sx={{ minWidth: "unset" }}
           endIcon={<FileExportRegularIcon />}
           onClick={handleExportToCsv}
         >

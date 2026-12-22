@@ -76,10 +76,10 @@ export const ListHeader = ({
         justifyContent="flex-end"
         sx={{
           ml: "auto",
-          px: { xs: 2, sm: 4 },
-          py: 0.5,
+          pr: { xs: 2, md: 4 },
+          minHeight: TOP_CONTEXT_BAR_HEIGHT,
           flexWrap: "wrap",
-          columnGap: { xs: 2, sm: 3 },
+          columnGap: { xs: 1.5, md: 3 },
           rowGap: 1,
         }}
       >
