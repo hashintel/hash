@@ -52,7 +52,7 @@ export const VisualizerHeader: FunctionComponent<VisualizerHeaderProps> = ({
         sx={{
           display: "flow-root",
           background: ({ palette }) =>
-            fullWidth ? "transparent" : palette.gray[20],
+            fullWidth ? "#f8fafc" : palette.gray[20],
           borderWidth: fullWidth ? "1px 0" : 1,
           borderStyle: "solid",
           borderColor: ({ palette }) => palette.gray[fullWidth ? 20 : 30],

@@ -16,7 +16,7 @@ export const ListPage = ({
 }) => (
   <Box
     sx={{
-      bgcolor: "#f8fafc",
+      bgcolor: "common.white",
       minHeight: `calc(100vh - ${HEADER_HEIGHT}px)`,
     }}
   >
@@ -50,7 +50,7 @@ export const ListHeader = ({
   count,
   tableActions,
 }: ListHeaderProps & { count?: ReactNode; tableActions?: ReactNode }) => (
-  <Box sx={{ bgcolor: "common.white" }}>
+  <Box sx={{ bgcolor: ({ palette }) => palette.gray[5] }}>
     <Stack
       direction="row"
       justifyContent="space-between"
@@ -62,6 +62,7 @@ export const ListHeader = ({
         crumbs={crumbs}
         breadcrumbsEndAdornment={count}
         sx={{
+          background: "transparent",
           maxWidth: "100%",
           height: "auto",
           minHeight: TOP_CONTEXT_BAR_HEIGHT,
