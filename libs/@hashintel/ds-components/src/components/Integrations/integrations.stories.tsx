@@ -2,6 +2,9 @@ import { useState } from "react";
 
 import { css } from "@hashintel/ds-helpers/css";
 
+import { noop } from "../../util/noop";
+import { Button } from "../Button/button";
+import { EllipsisMenu } from "../Menu/ellipsis-menu";
 import { githubMapping } from "./fixtures.mapping";
 import {
   type GitHubRecordType,
@@ -10,7 +13,11 @@ import {
 } from "./fixtures.types";
 import { describeModel } from "./integration-model-util";
 import { IntegrationTable } from "./integration-table";
-import { Integrations, type IntegrationsProps } from "./integrations";
+import {
+  Integrations,
+  type IntegrationsProps,
+  type IntegrationsView,
+} from "./integrations";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
@@ -139,9 +146,10 @@ export default meta;
 
 type Story = StoryObj<IntegrationsProps>;
 
-// Removes a model from the list when its trash button is clicked
+// Removes a model or a result when its trash button is clicked
 const DeletableDemo = (args: IntegrationsProps) => {
   const [deletedNames, setDeletedNames] = useState<string[]>([]);
+  const [deletedResultIds, setDeletedResultIds] = useState<string[]>([]);
 
   return (
     <div className={frameStyles}>
@@ -152,10 +160,74 @@ const DeletableDemo = (args: IntegrationsProps) => {
             ([name]) => !deletedNames.includes(name),
           ),
         )}
+        // A deleted result takes with it every mapping that makes it
+        mapping={Object.fromEntries(
+          Object.entries(args.mapping).map(([name, mappings]) => [
+            name,
+            mappings.filter(
+              (mapping) =>
+                !deletedResultIds.includes(
+                  mapping.kind === "entity"
+                    ? mapping.entityTypeId
+                    : mapping.linkEntityTypeId,
+                ),
+            ),
+          ]),
+        )}
         onDeleteModel={(name) => setDeletedNames([...deletedNames, name])}
+        onDeleteResult={(id) => setDeletedResultIds([...deletedResultIds, id])}
       />
     </div>
   );
+};
+
+// Switches between the views, in a bar with a heading for each side, and
+// buttons and a menu that do nothing
+const SwitchableDemo = (args: IntegrationsProps) => {
+  const [view, setView] = useState<IntegrationsView>(args.view ?? "source");
+
+  return (
+    <DeletableDemo
+      {...args}
+      view={view}
+      onViewChange={setView}
+      sourceTitle="GitHub"
+      resultTitle="HASH"
+      barStart={
+        <Button
+          variant="ghost"
+          size="sm"
+          iconName="search"
+          tooltip="Search"
+          aria-label="Search"
+        />
+      }
+      barEnd={
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
+            iconName="edit"
+            tooltip="Edit"
+            aria-label="Edit"
+          />
+          <EllipsisMenu
+            variant="ghost"
+            size="sm"
+            items={[
+              { text: "View DBT schema", onClick: noop },
+              { text: "View model graph", onClick: noop },
+            ]}
+          />
+        </>
+      }
+    />
+  );
+};
+
+export const GithubIntegration: Story = {
+  name: "Github integration",
+  render: (args: IntegrationsProps) => <SwitchableDemo {...args} />,
 };
 
 export const GithubSource: Story = {

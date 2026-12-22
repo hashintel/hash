@@ -1,11 +1,17 @@
 /**
  * @vitest-environment jsdom
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { githubMapping } from "./fixtures.mapping";
-import { githubSchema, hashTypes } from "./fixtures.types";
+import { githubSchema, hashEntityTypes, hashTypes } from "./fixtures.types";
 import { Integrations, type IntegrationsProps } from "./integrations";
 
 afterEach(cleanup);
@@ -506,10 +512,97 @@ describe("Integrations", () => {
       ).toHaveLength(11);
     });
 
-    it("has no trash buttons", () => {
+    it("has no trash buttons for the models", () => {
       renderIntegrations({ view: "result", onDeleteModel: vi.fn() });
 
       expect(screen.queryByRole("button", { name: /^Delete/ })).toBeNull();
+    });
+
+    it("gives each result a trash button, which reports its ID", () => {
+      const onDeleteResult = vi.fn();
+
+      renderIntegrations({ view: "result", onDeleteResult });
+
+      expect(screen.getAllByRole("button", { name: /^Delete/ })).toHaveLength(
+        9,
+      );
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Delete Pull Request" }),
+      );
+
+      expect(onDeleteResult.mock.calls).toEqual([
+        [hashEntityTypes.pullRequest.$id],
+      ]);
+    });
+  });
+
+  describe("with a header", () => {
+    it("has none unless a title or a switch is asked for", () => {
+      renderIntegrations();
+
+      expect(screen.queryByRole("heading")).toBeNull();
+      expect(screen.queryByRole("radiogroup")).toBeNull();
+    });
+
+    it("heads each column with its title", () => {
+      renderIntegrations({ sourceTitle: "GitHub", resultTitle: "HASH" });
+
+      expect(
+        screen.getAllByRole("heading").map((heading) => heading.textContent),
+      ).toEqual(["GitHub", "HASH"]);
+    });
+
+    it("puts what it is given at the two ends of the bar, around the titles", () => {
+      const { container } = renderIntegrations({
+        sourceTitle: "GitHub",
+        resultTitle: "HASH",
+        barStart: <button type="button">Search</button>,
+        barEnd: <button type="button">Actions</button>,
+      });
+      const bar = container.querySelector('[data-part="title-bar"]');
+
+      expect(
+        [...(bar?.querySelectorAll("button, h2") ?? [])].map(
+          (element) => element.textContent,
+        ),
+      ).toEqual(["Search", "GitHub", "HASH", "Actions"]);
+    });
+
+    it("has a bar for an end alone", () => {
+      const { container } = renderIntegrations({
+        barEnd: <button type="button">Actions</button>,
+      });
+
+      expect(container.querySelector('[data-part="title-bar"]')).not.toBeNull();
+    });
+
+    it("offers the two views in a switch, with the current one chosen", () => {
+      renderIntegrations({ view: "result", onViewChange: vi.fn() });
+
+      expect(
+        screen
+          .getAllByRole("radio")
+          .map((radio) => [
+            radio.getAttribute("value"),
+            (radio as HTMLInputElement).checked,
+          ]),
+      ).toEqual([
+        ["source", false],
+        ["result", true],
+      ]);
+    });
+
+    it("reports the view picked in the switch", async () => {
+      const onViewChange = vi.fn();
+
+      renderIntegrations({ onViewChange });
+      fireEvent.click(screen.getByRole("radio", { name: "Result" }));
+
+      // The switch reports a change a moment after the click.
+      await waitFor(() =>
+        expect(onViewChange.mock.calls).toEqual([["result"]]),
+      );
     });
   });
 
@@ -520,6 +613,12 @@ describe("Integrations", () => {
     expect(
       container.querySelector('[data-scope="integrations"] > svg'),
     ).toBeNull();
+  });
+
+  it("gives the boxes of the results no trash button", () => {
+    renderIntegrations({ onDeleteResult: vi.fn() });
+
+    expect(screen.queryByRole("button", { name: /^Delete/ })).toBeNull();
   });
 
   it("reports the name of the model whose trash button is clicked", () => {

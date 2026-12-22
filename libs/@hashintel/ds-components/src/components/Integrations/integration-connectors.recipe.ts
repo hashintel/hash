@@ -10,12 +10,15 @@ import { sva } from "@hashintel/ds-helpers/css";
 export const styles = sva({
   slots: ["root", "line", "port", "head"],
   base: {
-    // Covers the two columns, and cuts off a line that leads out of view.
+    // Covers the two columns, and cuts off a line that leads out of view. The
+    // element it covers can keep it clear of a header above the columns by
+    // setting `--integration-connectors-top` to the height of that header.
     root: {
       position: "absolute",
-      inset: "0",
+      top: "[var(--integration-connectors-top, 0px)]",
+      left: "0",
       width: "[100%]",
-      height: "[100%]",
+      height: "[calc(100% - var(--integration-connectors-top, 0px))]",
       overflow: "hidden",
       pointerEvents: "none",
     },
