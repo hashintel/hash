@@ -1,6 +1,11 @@
-import { Box } from "@mui/material";
+import { Box, Tooltip } from "@mui/material";
+import { useEffect, useId, useRef, useState } from "react";
 
+import { IconButton } from "@hashintel/design-system";
+
+import { FilterLightIcon } from "../../../shared/icons/filter-light-icon";
 import { ListHeader } from "../list-page";
+import { headerIconSx } from "./pill-styles";
 
 import type { ListHeaderProps } from "../list-page";
 import type { FunctionComponent, ReactNode } from "react";
@@ -16,6 +21,9 @@ type VisualizerHeaderProps = {
   topLeft?: ReactNode;
   topRight?: ReactNode;
   bottomLeft: ReactNode;
+  isFiltered: boolean;
+  bulkActions?: ReactNode;
+  onContentTopChange: (top: number) => void;
   bottomRight?: ReactNode;
 };
 
@@ -24,15 +32,82 @@ export const VisualizerHeader: FunctionComponent<VisualizerHeaderProps> = ({
   topLeft,
   topRight,
   bottomLeft,
+  isFiltered,
+  bulkActions,
+  onContentTopChange,
   bottomRight,
 }) => {
   const fullWidth = !!listHeader;
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
+  const showFilters = !fullWidth || filtersOpen;
+  const headerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) {
+      return;
+    }
+    const measure = () =>
+      onContentTopChange(header.getBoundingClientRect().bottom);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    observer.observe(document.documentElement);
+    return () => observer.disconnect();
+  }, [onContentTopChange]);
+
   return (
     <Box
+      ref={headerRef}
       sx={{ display: "flex", flexDirection: "column", gap: fullWidth ? 0 : 1 }}
     >
       {listHeader ? (
-        <ListHeader {...listHeader} count={topLeft} tableActions={topRight} />
+        <ListHeader
+          {...listHeader}
+          count={
+            <>
+              {topLeft}
+              <Tooltip
+                title={
+                  filtersOpen
+                    ? "Hide filters"
+                    : isFiltered
+                      ? "Show active filters"
+                      : "Show filters"
+                }
+                placement="top"
+              >
+                <IconButton
+                  aria-label="Filter"
+                  aria-expanded={filtersOpen}
+                  aria-controls={filtersOpen ? filtersId : undefined}
+                  onClick={() => setFiltersOpen((open) => !open)}
+                  sx={[
+                    headerIconSx,
+                    { ml: -0.75 },
+                    (isFiltered || filtersOpen) && { color: "blue.70" },
+                    isFiltered && {
+                      "&::after": {
+                        content: '""',
+                        position: "absolute",
+                        top: 3,
+                        right: 3,
+                        width: 5,
+                        height: 5,
+                        borderRadius: "50%",
+                        bgcolor: "blue.70",
+                      },
+                    },
+                  ]}
+                >
+                  <FilterLightIcon />
+                </IconButton>
+              </Tooltip>
+            </>
+          }
+          tableActions={topRight}
+        />
       ) : topLeft !== undefined || topRight !== undefined ? (
         <Box
           sx={{
@@ -48,26 +123,30 @@ export const VisualizerHeader: FunctionComponent<VisualizerHeaderProps> = ({
           </Box>
         </Box>
       ) : null}
-      <Box
-        sx={{
-          display: "flow-root",
-          background: ({ palette }) =>
-            fullWidth ? "#f8fafc" : palette.gray[20],
-          borderWidth: fullWidth ? "1px 0" : 1,
-          borderStyle: "solid",
-          borderColor: ({ palette }) => palette.gray[fullWidth ? 20 : 30],
-          px: fullWidth ? 4 : 1.5,
-          py: 1,
-          borderTopLeftRadius: fullWidth ? 0 : "6px",
-          borderTopRightRadius: fullWidth ? 0 : "6px",
-          minHeight: 52,
-        }}
-      >
-        {bottomRight ? (
-          <Box sx={{ float: "right", ml: 1, my: 0.5 }}>{bottomRight}</Box>
-        ) : null}
-        {bottomLeft}
-      </Box>
+      {(showFilters || !!bulkActions) && (
+        <Box
+          id={filtersId}
+          sx={{
+            display: "flow-root",
+            background: ({ palette }) =>
+              fullWidth ? "#f8fafc" : palette.gray[20],
+            borderWidth: fullWidth ? "1px 0" : 1,
+            borderStyle: "solid",
+            borderColor: ({ palette }) => palette.gray[fullWidth ? 20 : 30],
+            px: fullWidth ? 4 : 1.5,
+            py: 1,
+            borderTopLeftRadius: fullWidth ? 0 : "6px",
+            borderTopRightRadius: fullWidth ? 0 : "6px",
+            minHeight: 52,
+          }}
+        >
+          {showFilters && bottomRight ? (
+            <Box sx={{ float: "right", ml: 1, my: 0.5 }}>{bottomRight}</Box>
+          ) : null}
+          {bulkActions}
+          {showFilters && bottomLeft}
+        </Box>
+      )}
     </Box>
   );
 };

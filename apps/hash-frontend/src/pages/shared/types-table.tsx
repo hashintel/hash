@@ -2,7 +2,7 @@ import { GridCellKind } from "@glideapps/glide-data-grid";
 import { Box, Stack, Typography, useTheme } from "@mui/material";
 import { format } from "date-fns";
 import { useRouter } from "next/router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import {
   type DataTypeWithMetadata,
@@ -893,25 +893,7 @@ export const TypesTable: FunctionComponent<
     [tree, sortedRows, matchingIds],
   );
 
-  const contentTopRef = useRef<HTMLDivElement>(null);
   const [contentTop, setContentTop] = useState<number | null>(null);
-
-  useEffect(() => {
-    const el = contentTopRef.current;
-    if (!el) {
-      return;
-    }
-
-    const measure = () => {
-      setContentTop(el.getBoundingClientRect().top);
-    };
-
-    measure();
-
-    const observer = new ResizeObserver(measure);
-    observer.observe(document.documentElement);
-    return () => observer.disconnect();
-  }, []);
 
   // 100vh minus the measured content top and the page container's bottom
   // padding; until measured, an estimate from the page chrome above the table.
@@ -1150,9 +1132,20 @@ export const TypesTable: FunctionComponent<
             )}
           </>
         }
-        bottomLeft={
+        onContentTopChange={setContentTop}
+        isFiltered={
+          typeFilters.length > 0 ||
+          webFilter.includeOtherWebs ||
+          webFilter.selectedInternalWebIds.size !== internalWebIds.length
+        }
+        bulkActions={
           selectedTypes && selectedTypes.length > 0 ? (
-            <Stack direction="row" alignItems="center" gap={1}>
+            <Stack
+              direction="row"
+              alignItems="center"
+              gap={1}
+              sx={{ display: "inline-flex", verticalAlign: "middle", mr: 1 }}
+            >
               <BulkActionsDropdown
                 selectedItems={selectedTypes}
                 onBulkActionCompleted={() => setSelectedRows([])}
@@ -1167,7 +1160,10 @@ export const TypesTable: FunctionComponent<
                 </Button>
               ) : null}
             </Stack>
-          ) : (
+          ) : null
+        }
+        bottomLeft={
+          !fullWidth && selectedTypes?.length ? null : (
             <TypesFilterRibbon
               leadingControls={
                 <>
@@ -1212,7 +1208,6 @@ export const TypesTable: FunctionComponent<
           ) : undefined
         }
       />
-      <Box ref={contentTopRef} />
       {view === "Table" && tree?.isFlat ? (
         <Typography variant="smallTextParagraphs" sx={{ px: 2, py: 1 }}>
           Showing each matching type once because this hierarchy has too many
