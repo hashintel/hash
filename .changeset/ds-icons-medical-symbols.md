@@ -2,4 +2,4 @@
 "@hashintel/ds-icons": patch
 ---
 
-Adds *Rod of Asclepius* and *Star of Life* medical icons.
+Adds _Rod of Asclepius_ and _Star of Life_ medical icons.
