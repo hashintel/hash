@@ -41,8 +41,12 @@ export const ViewTabs = ({
       return;
     }
     const updateEdges = () => {
-      setLeft(strip.scrollLeft > 1);
-      setRight(strip.scrollWidth - strip.clientWidth - strip.scrollLeft > 1);
+      // The animated underline can temporarily inflate scrollWidth after a
+      // tab closes, without triggering another resize when it settles.
+      const bounds = strip.getBoundingClientRect();
+      const tabs = list.getBoundingClientRect();
+      setLeft(tabs.left < bounds.left - 1);
+      setRight(tabs.right > bounds.right + 1);
     };
     const revealSelected = () => {
       const selected = list.querySelector('[aria-selected="true"]');
@@ -124,6 +128,7 @@ export const ViewTabs = ({
           value={value}
           sx={(theme) => ({
             width: "max-content",
+            overflowX: "clip",
             "& .MuiTab-root:last-child": { mr: 0 },
             "& .MuiTab-root:not([data-view]):has(+ [data-view])": {
               overflow: "visible",
