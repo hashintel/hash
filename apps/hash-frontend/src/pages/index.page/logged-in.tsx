@@ -1,104 +1,79 @@
-import { Box } from "@mui/material";
+import { Box, Stack, Typography } from "@mui/material";
+import { format } from "date-fns";
+import { NextSeo } from "next-seo";
 
-import { ArrowRightRegularIcon, BugIcon } from "@hashintel/design-system";
-
-import { EnvelopeRegularIcon } from "../../shared/icons/envelope-regular-icon";
-import { Button } from "../../shared/ui/button";
-import { GuideCard } from "./shared/guide-card";
-import { HomepageCard } from "./shared/homepage-card";
-import { HomepageGrid } from "./shared/homepage-grid";
-import { HomepageBigText, HomepageMediumText } from "./shared/typography";
-import { UsesCard } from "./shared/uses-card";
+import { CalendarDayRegularIcon } from "../../shared/icons/calendar-day-regular-icon";
+import { useAuthenticatedUser } from "../shared/auth-info-context";
+import { useEnabledSections } from "../shared/use-enabled-sections";
+import { Inbox } from "./inbox";
+import { Environments, Processes } from "./recent-work";
+import { WebSummary } from "./web-summary";
 
 export const LoggedIn = () => {
+  const { authenticatedUser } = useAuthenticatedUser();
+  const enabled = useEnabledSections();
   return (
-    <HomepageGrid>
-      <HomepageCard>
-        <HomepageBigText>
-          Get{" "}
-          <Box
-            component="span"
-            sx={{ color: ({ palette }) => palette.purple[70] }}
-          >
-            support
-          </Box>
-        </HomepageBigText>
-        <HomepageMediumText>1:1 help with HASH</HomepageMediumText>
-        <Button
-          href="https://hash.ai/contact?topic=support"
-          variant="white_cta"
-          size="small"
+    <Stack
+      sx={{
+        width: "100%",
+        maxWidth: 1220,
+        px: { xs: 2, sm: 4, lg: 6 },
+        py: { xs: 3, lg: 4 },
+        gap: 3.5,
+      }}
+    >
+      <NextSeo title="Home" />
+      <Stack
+        direction="row"
+        alignItems="center"
+        flexWrap="wrap"
+        justifyContent="space-between"
+        gap={1}
+      >
+        <Typography
+          component="h1"
+          sx={{
+            fontWeight: 600,
+            fontSize: { xs: 24, md: 30 },
+            color: "gray.90",
+            overflowWrap: "anywhere",
+          }}
         >
-          Send a message
-          <EnvelopeRegularIcon
-            sx={{
-              fontSize: 14,
-              ml: 1.3,
-              fill: ({ palette }) => palette.purple[70],
-            }}
-          />
-        </Button>
-      </HomepageCard>
-      <HomepageCard>
-        <HomepageBigText>
-          Request{" "}
-          <Box
-            component="span"
-            sx={{ color: ({ palette }) => palette.teal[70] }}
-          >
-            a feature
-          </Box>
-        </HomepageBigText>
-        <HomepageMediumText>or suggest a change</HomepageMediumText>
-        <Button
-          href="https://hash.ai/contact?topic=support&category=suggest_improvement"
-          variant="white_cta"
-          size="small"
+          Welcome back
+          {authenticatedUser.displayName
+            ? `, ${authenticatedUser.displayName}`
+            : ""}
+        </Typography>
+        <Stack
+          direction="row"
+          gap={1}
+          alignItems="center"
+          sx={{ color: "gray.60", fontSize: 14 }}
         >
-          Make
-          <Box
-            component="span"
-            sx={{ color: ({ palette }) => palette.teal[70], ml: 0.6 }}
-          >
-            a suggestion
-          </Box>
-          <ArrowRightRegularIcon
-            sx={{
-              fontSize: 14,
-              ml: 1.2,
-              fill: ({ palette }) => palette.teal[70],
-            }}
-          />
-        </Button>
-      </HomepageCard>
-      <HomepageCard>
-        <HomepageBigText>
-          Report{" "}
-          <Box
-            component="span"
-            sx={{ color: ({ palette }) => palette.pink[80] }}
-          >
-            a bug
-          </Box>
-        </HomepageBigText>
-        <HomepageMediumText>or unexpected behavior</HomepageMediumText>
-        <Button
-          href="https://hash.ai/contact?topic=support&category=report_an_issue"
-          variant="white_cta"
-          size="small"
-        >
-          Let us know
-          <BugIcon
-            sx={{
-              fontSize: 14,
-              ml: 1.2,
-              fill: ({ palette }) => palette.pink[80],
-            }}
-          />
-        </Button>
-      </HomepageCard>
-      <UsesCard />
-      <GuideCard />
-    </HomepageGrid>
+          <CalendarDayRegularIcon sx={{ fontSize: 15, fill: "currentColor" }} />
+          {format(new Date(), "EEEE, MMMM d")}
+        </Stack>
+      </Stack>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: {
+            xs: "minmax(0, 1fr)",
+            lg: "minmax(0, 1.2fr) minmax(0, 1fr)",
+          },
+          gap: 3.5,
+          alignItems: "start",
+        }}
+      >
+        <Stack minWidth={0} gap={3.5}>
+          <Inbox />
+          {enabled.processes && <Processes />}
+        </Stack>
+        <Stack minWidth={0} gap={3.5}>
+          <WebSummary />
+          {enabled.environments && <Environments />}
+        </Stack>
+      </Box>
+    </Stack>
   );
 };
