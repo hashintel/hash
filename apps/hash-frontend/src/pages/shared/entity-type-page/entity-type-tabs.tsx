@@ -1,6 +1,6 @@
 import { faPlus } from "@fortawesome/free-solid-svg-icons";
 import { useRouter } from "next/router";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { FontAwesomeIcon } from "@hashintel/design-system";
 
@@ -9,6 +9,7 @@ import { TabLink } from "../../../shared/ui/tab-link";
 import { Tabs } from "../../../shared/ui/tabs";
 import { resolveView, useCustomViews, ViewManager } from "../custom-views";
 import { useSlideStack } from "../slide-stack";
+import { useSlideTab } from "../slide-stack/context";
 import {
   defaultTab,
   EntityTypeTabContext,
@@ -32,7 +33,7 @@ export const EntityTypeTabProvider = ({
   readonly: boolean;
 }>) => {
   const router = useRouter();
-  const [slideTab, setTab] = useState<string>();
+  const [slideTab, setTab] = useSlideTab();
   const customViews = useCustomViews({ type, readonly, isInSlide, slideTab });
   const requested = isInSlide ? slideTab : router.query.tab;
   const active = resolveView(
@@ -55,7 +56,7 @@ export const EntityTypeTabProvider = ({
       active,
       pendingView: !builtIn && customViews.loading,
     }),
-    [tab, customViews, active, builtIn],
+    [tab, customViews, active, builtIn, setTab],
   );
 
   return (
