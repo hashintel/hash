@@ -8,17 +8,14 @@ import {
   versionedUrlFromComponents,
 } from "@blockprotocol/type-system";
 import {
-  ArrowUpRightFromSquareRegularIcon,
   ArrowUpRightIcon,
   EntityOrTypeIcon,
   EntityTypeIcon,
   LinkTypeIcon,
 } from "@hashintel/design-system";
-import { TextMark } from "@hashintel/ds-components";
 import { useEntityTypeFormContext } from "@hashintel/type-editor";
 
 import { EditEmojiIconButton } from "../../../../shared/edit-emoji-icon-button";
-import { generateLinkParameters } from "../../../../shared/generate-link-parameters";
 import { Button, Link, Modal } from "../../../../shared/ui";
 import { CopyableOntologyChip } from "../../copyable-ontology-chip";
 import { CreateEntityTypeForm } from "../../create-entity-type-form";
@@ -207,32 +204,6 @@ export const EntityTypeHeader = ({
                     sx={{ overflow: "hidden", textOverflow: "ellipsis" }}
                   >
                     {entityTypeSchema.title}
-                    {isInSlide && (
-                      <TextMark>
-                        <Link
-                          href={
-                            generateLinkParameters(entityTypeSchema.$id).href
-                          }
-                          sx={{ ml: 2.5 }}
-                          target="_blank"
-                        >
-                          <ArrowUpRightFromSquareRegularIcon
-                            sx={{
-                              fill: ({ palette }) => palette.blue[50],
-                              fontSize: 24,
-                              verticalAlign: "middle",
-                              // Nudge the icon up slightly relative to the
-                              // text, without affecting line-box layout
-                              position: "relative",
-                              top: -8,
-                              "&:hover": {
-                                fill: ({ palette }) => palette.blue[60],
-                              },
-                            }}
-                          />
-                        </Link>
-                      </TextMark>
-                    )}
                   </Typography>
                 </Tooltip>
               </Box>
