@@ -27,6 +27,7 @@ import { createRenderChipCell } from "../chip-cell";
 import { getReferencedDataTypeIds } from "../format-value";
 import { createRenderTextIconCell } from "../text-icon-cell";
 import { createRenderUrlCell } from "../url-cell";
+import { useListCellTransition } from "../use-list-cell-transition";
 import {
   createRenderEntitiesTableValueCell,
   type EntitiesTableValueCellProps,
@@ -386,6 +387,7 @@ export const EntitiesTable: FunctionComponent<{
   currentlyDisplayedColumnsRef.current = columns;
 
   const theme = useTheme();
+  const drawCell = useListCellTransition(fullWidth ? "entities" : undefined);
 
   const createGetCellContent = useCallback(
     (entityRows: EntitiesTableRow[]) =>
@@ -854,6 +856,7 @@ export const EntitiesTable: FunctionComponent<{
         flat={fullWidth}
         getRowGroup={getRowGroup}
         groupsPartiallyLoaded={hasMoreRowsAvailable}
+        drawCell={drawCell}
         activeConversions={activeConversions}
         columns={columns}
         conversionTargetsByColumnKey={conversionTargetsByColumnKey}

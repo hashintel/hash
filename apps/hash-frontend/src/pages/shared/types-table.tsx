@@ -78,6 +78,7 @@ import {
   pruneTypeFiltersForKind,
 } from "./types-table/shared/type-filters";
 import { TypesEmptyState } from "./types-table/types-empty-state";
+import { useListCellTransition } from "./use-list-cell-transition";
 import { useTableColumns, useTableView } from "./use-table-view";
 
 import type { CustomIcon } from "../../components/grid/utils/custom-grid-icons";
@@ -246,6 +247,7 @@ export const TypesTable: FunctionComponent<
   initialKindFilter,
 }) => {
   const fullWidth = !!listHeader;
+  const drawCell = useListCellTransition(fullWidth ? kind : undefined);
   const router = useRouter();
   const gridRef = useRef<DataEditorRef>(null);
   const { tooltipElement, showTooltip } = useGridTooltip(gridRef);
@@ -1239,6 +1241,7 @@ export const TypesTable: FunctionComponent<
           <Grid
             flat={fullWidth}
             getRowGroup={getRowGroup}
+            drawCell={drawCell}
             gridRef={gridRef}
             columns={typesTableColumns}
             createGetCellContent={createGetCellContent}
