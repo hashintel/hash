@@ -40,7 +40,9 @@ type Listed = {
  */
 export const useMyOpenInputRequests = () => {
   const client = useApolloClient();
-  const { count, answered, setListCount } = useOpenInputRequestsCount();
+  const { count, answered, setListCount, registerList } =
+    useOpenInputRequestsCount();
+  useEffect(registerList, [registerList]);
   const pollInterval =
     usePollInterval() * openInputRequestsPollIntervalMultiplier;
   const [listed, setListed] = useState<Listed>();

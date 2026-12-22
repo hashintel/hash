@@ -15,6 +15,7 @@ export type OpenInputRequestsCountContextValue = {
    * entity lists an answered request as open until its workflow saves it, a moment later.
    */
   answered: MutableRefObject<string[]>;
+  registerList: () => () => void;
   setListCount: (count: number) => void;
 };
 
