@@ -19,15 +19,26 @@ import type {
 const baseUrl = z.custom<BaseUrl>(
   (value) => typeof value === "string" && isBaseUrl(value),
 );
-const fields = z.array(baseUrl).max(6);
+
+const metricSchema = z.union([
+  z.object({ operation: z.literal("count") }),
+  z.object({
+    operation: z.enum(["sum", "average"]),
+    property: baseUrl,
+  }),
+]);
+export type Metric = z.infer<typeof metricSchema>;
 
 export const layoutSchema = z.object({
-  fields,
+  fields: z.array(baseUrl).max(6),
+
   lookup: z
     .object({
       typeBaseUrl: baseUrl,
       direction: z.enum(["instances", "outgoing", "incoming"]),
-      columns: fields,
+      columns: z.array(baseUrl).max(7),
+
+      metrics: z.array(metricSchema).max(6).optional(),
       metric: baseUrl.optional(),
     })
     .optional(),
@@ -35,6 +46,27 @@ export const layoutSchema = z.object({
 
 export type Layout = z.infer<typeof layoutSchema>;
 export type Lookup = NonNullable<Layout["lookup"]>;
+
+// Older dashboards stored one property for both aggregates and its table column.
+export const lookupParts = ({
+  metric,
+  metrics,
+  columns,
+}: Lookup): { columns: BaseUrl[]; metrics: Metric[] } => ({
+  columns: metric && !columns.includes(metric) ? [...columns, metric] : columns,
+  metrics:
+    metrics ??
+    (metric
+      ? [
+          { operation: "count" },
+          { operation: "sum", property: metric },
+          { operation: "average", property: metric },
+        ]
+      : [{ operation: "count" }]),
+});
+
+export const metricKey = (metric: Metric) =>
+  metric.operation === "count" ? "count" : metric.operation + metric.property;
 
 export type ViewTarget = {
   kind: "type" | "entity";
@@ -45,6 +77,8 @@ export type ViewTarget = {
 };
 
 export type View = ViewTarget & {
+  id: string;
+  isDefault: boolean;
   name: string;
   layout: Layout;
 };
@@ -120,7 +154,8 @@ export const selectDefaultView = (views: View[], fromType?: string) => {
   // An entity can explicitly list both a type and its ancestor at depth zero.
   const ancestors = new Set(views.flatMap((view) => view.ancestors));
   const specific = views.filter(
-    (view) => !ancestors.has(view.type.metadata.recordId.baseUrl),
+    (view) =>
+      view.isDefault && !ancestors.has(view.type.metadata.recordId.baseUrl),
   );
   const depth = Math.min(...specific.map((view) => view.depth));
   const nearest = specific.filter((view) => view.depth === depth);

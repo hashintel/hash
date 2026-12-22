@@ -139,7 +139,13 @@ export const useCustomViews = ({
           : layout.data.lookup?.direction !== "instances" &&
             (layout.data.fields.length > 0 || layout.data.lookup))
       ) {
-        view = { ...target, name, layout: layout.data };
+        view = {
+          ...target,
+          id: viewId(target).entityUuid,
+          isDefault: true,
+          name,
+          layout: layout.data,
+        };
         if (target.kind === (type ? "type" : "entity")) {
           views.push(view);
         }
