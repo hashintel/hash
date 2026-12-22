@@ -4,7 +4,14 @@ import { afterEach, expect, test } from "vitest";
 
 import { getFreezeLimit } from "../../components/grid/utils/freeze-limit";
 import { generateCsvFile } from "../../shared/table-header/generate-csv-file";
-import { moveColumn, useTableColumns, useTableView } from "./use-table-view";
+import { listHref, readListQuery } from "./list-query";
+import {
+  columnOrderForLink,
+  moveColumn,
+  useTableColumns,
+  useTableView,
+  withTableView,
+} from "./use-table-view";
 
 const columns = [
   { id: "title", title: "Title", width: 252 },
@@ -17,6 +24,71 @@ const defaultSort = { columnKey: "title", direction: "asc" } as const;
 afterEach(() => {
   cleanup();
   localStorage.clear();
+});
+
+test("only includes the reordered prefix and waits for columns before shortening", () => {
+  expect(columnOrderForLink(["kind", "web"], columns)).toEqual([]);
+  expect(columnOrderForLink(["web", "kind"], columns)).toEqual(["web"]);
+  expect(columnOrderForLink(["web"], columns)).toEqual(["web"]);
+  expect(columnOrderForLink(["web", "kind"], [])).toEqual(["web", "kind"]);
+  expect(columnOrderForLink(["missing", "kind", "web"], columns)).toEqual([]);
+});
+
+test("shared settings take precedence without overwriting the recipient's saved view", () => {
+  const render = (initialQuery?: URLSearchParams) =>
+    renderHook(() =>
+      useTableView({ list: "types", initialQuery, sorters, defaultSort }),
+    );
+  const local = render();
+  act(() =>
+    local.result.current.update({ groupBy: "lastEditedBy", hidden: ["web"] }),
+  );
+  local.unmount();
+  const incoming = readListQuery(
+    "/types?others=1&view=graph&sort=-web&group=type&freeze=0&hide=kind&order=web&order=kind",
+  );
+  const shared = render(incoming);
+  expect(shared.result.current).toMatchObject({
+    groupBy: "type",
+    sort: { columnKey: "web", direction: "desc" },
+    hidden: ["kind"],
+    order: ["web", "kind"],
+    settings: { frozen: 0 },
+  });
+  const query = withTableView(
+    new URLSearchParams({ others: "1" }),
+    shared.result.current,
+    "graph",
+  );
+  expect(listHref("/types", query)).toBe(`/types?${incoming.toString()}`);
+  act(() => shared.result.current.restore(readListQuery("/types?archived=1")));
+  expect(shared.result.current).toMatchObject({
+    groupBy: "none",
+    hidden: [],
+    sort: defaultSort,
+    settings: { frozen: 1 },
+  });
+  shared.unmount();
+  expect(render().result.current).toMatchObject({
+    groupBy: "lastEditedBy",
+    hidden: ["web"],
+  });
+});
+
+test("ignores invalid grouping, freeze values, unavailable sorters and duplicate columns", () => {
+  const initialQuery = readListQuery(
+    "/types?sort=oops&group=oops&freeze=-1&order=web&order=web&hide=&hide=kind",
+  );
+  const { result } = renderHook(() =>
+    useTableView({ list: "types", initialQuery, sorters, defaultSort }),
+  );
+  expect(result.current).toMatchObject({
+    groupBy: "none",
+    sort: defaultSort,
+    settings: { frozen: 1 },
+    order: ["web"],
+    hidden: ["kind"],
+  });
 });
 
 test("restores the list's settings without changing another list or embedded tables", () => {

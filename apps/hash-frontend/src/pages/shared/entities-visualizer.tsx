@@ -48,7 +48,7 @@ import { TableHeaderToggle } from "./table-header-toggle";
 import { TableSortMenu, TableViewMenu } from "./table-view-menu";
 import { TOP_CONTEXT_BAR_HEIGHT } from "./top-context-bar";
 import { useListQuery } from "./use-list-query";
-import { useTableColumns, useTableView } from "./use-table-view";
+import { useTableColumns, useTableView, withTableView } from "./use-table-view";
 
 import type { ColumnSort } from "../../components/grid/utils/sorting";
 import type { ArchivableEntity } from "../../shared/is-archived";
@@ -100,6 +100,17 @@ const entitySorters: ReadonlyArray<Sorter<SortableEntitiesTableColumnKey>> = [
   { name: "Entity Type", sortKey: "entityTypes" },
   { name: "Archived", sortKey: "archived", sortIcon: "generic" },
 ];
+
+const entityViewFromQuery = (query: URLSearchParams): VisualizerView => {
+  switch (query.get("view")) {
+    case "graph":
+      return "NetworkGraph";
+    case "grid":
+      return "Grid";
+    default:
+      return "Table";
+  }
+};
 
 const defaultEntitySort: ColumnSort<SortableEntitiesTableColumnKey> = {
   columnKey: "entityLabel",
@@ -274,7 +285,12 @@ export const EntitiesVisualizer: FunctionComponent<{
     });
   }, []);
 
-  const [view, _setView] = useState<VisualizerView>("Table");
+  const [view, _setView] = useState<VisualizerView>(() =>
+    entityViewFromQuery(incoming),
+  );
+  const [explicitTable, setExplicitTable] = useState(
+    () => incoming.get("view") === "table",
+  );
 
   const [showTableSearch, setShowTableSearch] = useState(false);
   const [showGridSearch, setShowGridSearch] = useState(false);
@@ -299,6 +315,7 @@ export const EntitiesVisualizer: FunctionComponent<{
 
   const tableView = useTableView({
     list: fullWidth ? "entities" : undefined,
+    initialQuery: incoming,
     sorters: entitySorters,
     defaultSort: defaultEntitySort,
     onSortChange: resetCursors,
@@ -319,13 +336,6 @@ export const EntitiesVisualizer: FunctionComponent<{
   );
 
   const isTypePinned = !!entityTypeBaseUrl || !!requestedEntityTypeIds?.length;
-  useListQuery({
-    router,
-    incoming,
-    desired: fullWidth ? encodeEntityFilters(filterState, webIds) : undefined,
-    onNavigate: (query) => setFilterState(readEntityFilters(query, webIds)),
-  });
-
   const usesTableEndpoint = view === "Table";
 
   /**
@@ -424,6 +434,31 @@ export const EntitiesVisualizer: FunctionComponent<{
     resolvedPinnedEntityTypeIds: pinnedEntityTypeIds,
     sort: tableSort,
     summaryScopeKey,
+  });
+
+  useListQuery({
+    router,
+    incoming,
+    desired: fullWidth
+      ? withTableView(
+          encodeEntityFilters(filterState, webIds),
+          tableView,
+          view === "NetworkGraph"
+            ? "graph"
+            : view === "Grid"
+              ? "grid"
+              : explicitTable
+                ? "table"
+                : undefined,
+          tableQuery.canLoadMore ? undefined : tableQuery.tableData?.columns,
+        )
+      : undefined,
+    onNavigate: (query) => {
+      setFilterState(readEntityFilters(query, webIds));
+      tableView.restore(query);
+      setExplicitTable(query.get("view") === "table");
+      setView(entityViewFromQuery(query));
+    },
   });
 
   const entitiesData = useEntitiesVisualizerData({
@@ -732,6 +767,8 @@ export const EntitiesVisualizer: FunctionComponent<{
   );
 
   const supportGridView = isDisplayingFilesOnly;
+  const gridEligibilityKnown =
+    closedMultiEntityTypes.length > 0 || (!dataLoading && !!subgraph);
 
   // Prefer the gallery Grid view for files-only content, and leave it again once
   // the content is no longer files-only (Grid is offered only then). An explicit
@@ -739,15 +776,19 @@ export const EntitiesVisualizer: FunctionComponent<{
   // content, so a filter that narrows the result set — or empties it — must not
   // eject the user from it (it shows its own "no results" state instead).
   useEffect(() => {
-    if (viewRef.current === "NetworkGraph") {
+    if (viewRef.current === "NetworkGraph" || explicitTable) {
       return;
     }
-    if (isDisplayingFilesOnly) {
+    if (isDisplayingFilesOnly && viewRef.current !== "Grid") {
       setView("Grid");
-    } else if (viewRef.current === "Grid") {
+    } else if (
+      !isDisplayingFilesOnly &&
+      viewRef.current === "Grid" &&
+      gridEligibilityKnown
+    ) {
       setView("Table");
     }
-  }, [isDisplayingFilesOnly, setView]);
+  }, [isDisplayingFilesOnly, setView, explicitTable, gridEligibilityKnown]);
 
   const isViewingOnlyPages =
     isViewingPages ||
@@ -906,7 +947,10 @@ export const EntitiesVisualizer: FunctionComponent<{
     <TableHeaderToggle
       inPanel={fullWidth}
       value={view}
-      setValue={setView}
+      setValue={(mode: VisualizerView) => {
+        setExplicitTable(fullWidth && mode === "Table");
+        setView(mode);
+      }}
       options={
         supportGridView
           ? ["Grid", "Table", "NetworkGraph"]

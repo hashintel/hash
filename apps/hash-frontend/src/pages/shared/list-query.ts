@@ -16,7 +16,19 @@ import type { WebFilterState } from "./filter-bar";
 import type { TypeFilter } from "./types-table/shared/type-filters";
 import type { WebId } from "@blockprotocol/type-system";
 
-const listKeys = ["web", "others", "type", "archived", "filter"];
+const listKeys = [
+  "web",
+  "others",
+  "type",
+  "archived",
+  "filter",
+  "view",
+  "sort",
+  "group",
+  "freeze",
+  "hide",
+  "order",
+];
 
 export const readListQuery = (asPath: string) => {
   const { searchParams } = new URL(asPath || "/", frontendUrl);

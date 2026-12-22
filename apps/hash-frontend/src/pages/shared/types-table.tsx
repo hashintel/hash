@@ -86,7 +86,7 @@ import {
 import { TypesEmptyState } from "./types-table/types-empty-state";
 import { useListCellTransition } from "./use-list-cell-transition";
 import { useListQuery } from "./use-list-query";
-import { useTableColumns, useTableView } from "./use-table-view";
+import { useTableColumns, useTableView, withTableView } from "./use-table-view";
 
 import type { CustomIcon } from "../../components/grid/utils/custom-grid-icons";
 import type { GenerateCsvFileFunction } from "../../shared/table-header/export-to-csv-button";
@@ -259,10 +259,16 @@ export const TypesTable: FunctionComponent<
   const gridRef = useRef<DataEditorRef>(null);
   const { tooltipElement, showTooltip } = useGridTooltip(gridRef);
 
-  const [view, _setView] = useState<VisualizerView>("Table");
+  const incoming = useMemo(
+    () => readListQuery(fullWidth ? router.asPath : "/"),
+    [fullWidth, router.asPath],
+  );
+  const [view, _setView] = useState<VisualizerView>(() =>
+    incoming.get("view") === "graph" ? "Graph" : "Table",
+  );
 
-  const [dataTypeLayout, setDataTypeLayout] = useState<"Nested" | "Flat">(
-    "Nested",
+  const [dataTypeLayout, setDataTypeLayout] = useState<"Nested" | "Flat">(() =>
+    incoming.get("view") === "flat" ? "Flat" : "Nested",
   );
   const [searchValue, setSearchValue] = useState("");
   const [expandedRows, setExpandedRows] = useState<Set<string>>(
@@ -289,10 +295,6 @@ export const TypesTable: FunctionComponent<
   const [selectedRows, setSelectedRows] = useState<TypesTableRow[]>([]);
 
   const internalWebs = useInternalWebs();
-  const incoming = useMemo(
-    () => readListQuery(fullWidth ? router.asPath : "/"),
-    [fullWidth, router.asPath],
-  );
   const internalWebIds = useMemo(
     () => internalWebs.map(({ webId }) => webId),
     [internalWebs],
@@ -424,6 +426,7 @@ export const TypesTable: FunctionComponent<
 
   const tableView = useTableView({
     list: fullWidth ? "types" : undefined,
+    initialQuery: incoming,
     singleTypeKind: kind !== "all",
     defaultSort: defaultTypesTableSort,
     sorters,
@@ -484,9 +487,21 @@ export const TypesTable: FunctionComponent<
     router,
     incoming,
     desired: fullWidth
-      ? encodeTypeFilters(webFilter, internalWebIds, typeFilters)
+      ? withTableView(
+          encodeTypeFilters(webFilter, internalWebIds, typeFilters),
+          tableView,
+          view === "Graph"
+            ? "graph"
+            : kind === "data-type" && dataTypeLayout === "Flat"
+              ? "flat"
+              : undefined,
+          availableColumns,
+        )
       : undefined,
     onNavigate: (query) => {
+      tableView.restore(query);
+      setView(query.get("view") === "graph" ? "Graph" : "Table");
+      setDataTypeLayout(query.get("view") === "flat" ? "Flat" : "Nested");
       setWebFilter(readWebFilter(query, internalWebIds));
       setTypeFilters(
         pruneTypeFiltersForKind(readTypeFilters(query), kind, {
