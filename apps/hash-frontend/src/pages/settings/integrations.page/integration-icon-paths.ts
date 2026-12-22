@@ -57,7 +57,7 @@ export const integrationIconPaths: Readonly<
     "/integration-icons/azure-data-lake-storage-app-light-6710f071414c.svg",
   Postgres: "/integration-icons/postgres-app-light-f48d7b1825ee.svg",
   Clay: "/integration-icons/clay-app-light-ff77a6163c45.svg",
-  "Customer.io": "/integration-icons/customer-io-app-light-034407d293f7.svg",
+  "Customer.io": "/integration-icons/customer-io-app-light-1060b1ea7c9a.svg",
 };
 export const genericIntegrationIconPath =
   "/integration-icons/generic-app-app-light-6c2beb59d0ab.svg";

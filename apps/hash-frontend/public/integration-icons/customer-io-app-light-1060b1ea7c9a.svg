@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" color="#374151"><!--Customer.io artwork is a trademark of its owner.--><g xmlns="http://www.w3.org/2000/svg">
   <defs>
     <linearGradient id="customer-io-app-light-background-surface" x1="6" y1="0" x2="58" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#0B363B" stop-opacity="0.98" />
-      <stop offset=".48" stop-color="#0B363B" stop-opacity="0.96" />
-      <stop offset="1" stop-color="#0B363B" stop-opacity="0.97" />
+      <stop offset="0" stop-color="#F9FAFB" stop-opacity="0.98" />
+      <stop offset=".48" stop-color="#F9FAFB" stop-opacity="0.96" />
+      <stop offset="1" stop-color="#F9FAFB" stop-opacity="0.97" />
     </linearGradient>
     <radialGradient id="customer-io-app-light-background-sheen" cx="3" cy="2" r="62" gradientUnits="userSpaceOnUse">
       <stop stop-color="#FFFFFF" stop-opacity=".05" />
@@ -21,7 +21,7 @@
   <rect x=".5" y=".5" width="63" height="63" rx="10" fill="url(#customer-io-app-light-background-sheen)" />
   <rect x="1.25" y="1.25" width="61.5" height="61.5" rx="9.25" stroke="url(#customer-io-app-light-background-reflection)" stroke-width="1.5" />
 </g><defs><clipPath id="customer-io-app-light-tile"><rect x=".5" y=".5" width="63" height="63" rx="10"/></clipPath></defs><g clip-path="url(#customer-io-app-light-tile)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="5.888 5.888 52.288 52.352" fill="none" x="12.0" y="12.0" width="40.0" height="40.0">
-<path d="M45.0124 6H31.9751V19.0077L45.0124 32.0151L31.9751 45.0727V58.0804H45.0124L58 45.0727V19.0077L45.0124 6Z" fill="#ABFFAE" />
-<path d="M25.5062 12.4789L18.9876 6H6V19.0077L12.4689 25.5362L18.9876 32.0151L31.9751 19.0077L25.5062 12.4789Z" fill="#ABFFAE" />
-<path d="M12.4689 38.544L6 45.0727V58.0804H18.9876L25.5062 51.5516L31.9751 45.0727L18.9876 32.0152L12.4689 38.544Z" fill="#ABFFAE" />
+<path d="M45.0124 6H31.9751V19.0077L45.0124 32.0151L31.9751 45.0727V58.0804H45.0124L58 45.0727V19.0077L45.0124 6Z" fill="#0B363B" />
+<path d="M25.5062 12.4789L18.9876 6H6V19.0077L12.4689 25.5362L18.9876 32.0151L31.9751 19.0077L25.5062 12.4789Z" fill="#0B363B" />
+<path d="M12.4689 38.544L6 45.0727V58.0804H18.9876L25.5062 51.5516L31.9751 45.0727L18.9876 32.0152L12.4689 38.544Z" fill="#0B363B" />
 </svg></g></svg>

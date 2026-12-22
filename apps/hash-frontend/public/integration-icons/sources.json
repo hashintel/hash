@@ -414,13 +414,13 @@
       "artworkAttribution": null,
       "collectionLicenseFiles": []
     },
-    "customer-io-app-light-034407d293f7.svg": {
+    "customer-io-app-light-1060b1ea7c9a.svg": {
       "brand": "customerIo",
       "slug": "customer-io",
       "variant": "app-light",
-      "sha256": "034407d293f7a62bcc1c3ea4dddf0355f43fad1b150e1d534c4d3b41c7ddbefe",
+      "sha256": "1060b1ea7c9a69fc6e1ecc0f40ae0fe3eced7e7c067717466ae4f047a998fffb",
       "source": "https://brand.customer.io/docs/assets",
-      "sourceCommit": "4fd038fe86b31888151d0fdef56a8e085505d8e7",
+      "sourceCommit": "5769059c1b4d03ef16cb4860a97c4722e9d9270d",
       "artworkLicense": null,
       "artworkAttribution": "Customer.io artwork is a trademark of its owner.",
       "collectionLicenseFiles": []
