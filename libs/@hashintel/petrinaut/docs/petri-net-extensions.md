@@ -249,7 +249,7 @@ Tokens from **read arcs** are delivered like standard input arcs, but are not co
 
 `input.Place.length` still works but is deprecated: it is the arc weight, a constant. The editor strikes it through; write the number instead, or read `.count` for the place's token count.
 
-Use the menu in the code editor header to **Load default template** for a starting point. The default kernel writes one token for each token an output arc carries, up to 20 for a place, then a comment that says how many are left to write.
+Use the menu in the code editor header to **Load default template** for a starting point. The default kernel writes one token for each token an output arc carries. Past 1,000 tokens in all it writes a comment that says how many are missing, and the kernel does not check until they are written.
 
 Where the [AI assistant](ai-assistant.md) of the host can write code, the same menu has **Write with the assistant**, for the firing code and the kernel of a transition, a differential equation and a visualizer. A right-click on the code offers the same. A request line opens above the code, which stays in view. Type what the code should do and press Enter. Select a part of the code first to have that part changed and the rest left as it is. While there is no code yet, the line says that the assistant writes it from your request. The assistant is given the editor's type check of this code, so it can check what it writes before it answers and write again where the check fails. What it answers replaces your code as one edit that undo takes back, and code that still has an error is marked as code you typed would be. Esc stops a request, and closes the line. The code of a component has no such menu entry: the editor does not check that code.
 

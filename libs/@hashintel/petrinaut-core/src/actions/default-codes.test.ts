@@ -91,11 +91,23 @@ describe("generateDefaultTransitionKernelCode", () => {
     );
   });
 
-  it("writes a bounded number of tokens for an arc of any weight, and says how many are left", () => {
-    const code = kernelFor(1_000_000_000);
-    expect(code.split("{ x: 0, alive: false }")).toHaveLength(21);
+  it("writes every token of an arc of an ordinary weight", () => {
+    const code = kernelFor(25);
+    expect(code.split("{ x: 0, alive: false }")).toHaveLength(26);
+    expect(code).not.toContain("more of the");
+  });
+
+  it("writes a bounded number of tokens for arcs of any weight, and says how many are missing", () => {
+    const code = generateDefaultTransitionKernelCode(
+      [],
+      [
+        { placeName: "Near", type: body, weight: 600 },
+        { placeName: "Far", type: body, weight: 1_000_000_000 },
+      ],
+    );
+    expect(code.split("{ x: 0, alive: false }")).toHaveLength(1001);
     expect(code).toContain(
-      "// and 999999980 more of the 1000000000 tokens this arc carries",
+      "// and 999999600 more of the 1000000000 tokens this arc carries",
     );
   });
 });
