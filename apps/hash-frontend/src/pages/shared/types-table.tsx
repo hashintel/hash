@@ -1080,17 +1080,41 @@ export const TypesTable: FunctionComponent<
     [showGraphSearch],
   );
 
+  const searchControl = (
+    <SearchPill
+      inHeader={fullWidth}
+      title={
+        view === "Table"
+          ? hierarchical
+            ? "Search all data types, including collapsed groups"
+            : "Search for text in visible rows"
+          : "Search for a type in the graph"
+      }
+      onClick={() => {
+        if (view === "Table") {
+          setShowSearch(!showSearch);
+          onSearchValueChange("");
+        } else {
+          setShowGraphSearch(!showGraphSearch);
+        }
+      }}
+    />
+  );
+
   return (
     <Box>
       <VisualizerHeader
         listHeader={listHeader}
         topLeft={
-          <QueryCount
-            compact={fullWidth}
-            count={matchingIds?.size ?? filteredRows?.length}
-            loading={!types || loading}
-            noun={{ singular: "type", plural: "types" }}
-          />
+          <>
+            <QueryCount
+              compact={fullWidth}
+              count={matchingIds?.size ?? filteredRows?.length}
+              loading={!types || loading}
+              noun={{ singular: "type", plural: "types" }}
+            />
+            {fullWidth && searchControl}
+          </>
         }
         topRight={
           <>
@@ -1173,23 +1197,7 @@ export const TypesTable: FunctionComponent<
             <TypesFilterRibbon
               leadingControls={
                 <>
-                  <SearchPill
-                    title={
-                      view === "Table"
-                        ? hierarchical
-                          ? "Search all data types, including collapsed groups"
-                          : "Search for text in visible rows"
-                        : "Search for a type in the graph"
-                    }
-                    onClick={() => {
-                      if (view === "Table") {
-                        setShowSearch(!showSearch);
-                        onSearchValueChange("");
-                      } else {
-                        setShowGraphSearch(!showGraphSearch);
-                      }
-                    }}
-                  />
+                  {!fullWidth && searchControl}
                   {onlyOneWeb ? null : (
                     <WebFilterPill
                       internalWebs={internalWebs}

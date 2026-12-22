@@ -1,4 +1,4 @@
-import { Box, Stack, Typography } from "@mui/material";
+import { Box, buttonClasses, Stack, Typography } from "@mui/material";
 import { NextSeo } from "next-seo";
 
 import { HEADER_HEIGHT } from "../../shared/layout/layout-with-header/page-header";
@@ -60,7 +60,11 @@ export const ListHeader = ({
       <TopContextBar
         defaultCrumbIcon={null}
         crumbs={crumbs}
-        breadcrumbsEndAdornment={count}
+        breadcrumbsEndAdornment={
+          <Stack direction="row" alignItems="center" gap={1} sx={{ ml: -0.75 }}>
+            {count}
+          </Stack>
+        }
         sx={{
           background: "transparent",
           maxWidth: "100%",
@@ -82,6 +86,7 @@ export const ListHeader = ({
           flexWrap: "wrap",
           columnGap: { xs: 1.5, md: 3 },
           rowGap: 1,
+          [`& .${buttonClasses.root}`]: { backgroundColor: "transparent" },
         }}
       >
         {actions}
