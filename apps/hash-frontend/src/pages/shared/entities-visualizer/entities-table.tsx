@@ -123,6 +123,9 @@ export const EntitiesTable: FunctionComponent<{
   showSearch: boolean;
   sort: GridSort<SortableEntitiesTableColumnKey>;
   setSort: (sort: GridSort<SortableEntitiesTableColumnKey>) => void;
+  columns: EntitiesTableData["columns"];
+  freezeColumns: number;
+  onFreezeLimitChange?: (limit: number) => void;
   tableData: EntitiesTableData | null;
   totalResultCount: number | null;
 }> = ({
@@ -149,6 +152,9 @@ export const EntitiesTable: FunctionComponent<{
   setSort,
   sort,
   tableData,
+  columns,
+  freezeColumns,
+  onFreezeLimitChange,
   totalResultCount,
 }) => {
   const router = useRouter();
@@ -156,7 +162,6 @@ export const EntitiesTable: FunctionComponent<{
   const getOwnerForEntity = useGetOwnerForEntity();
 
   const {
-    columns,
     dataTypeDefinitions,
     entityTypesWithMultipleVersionsPresent,
     rows,
@@ -809,7 +814,8 @@ export const EntitiesTable: FunctionComponent<{
         enableCheckboxSelection
         rowMarkerWidth={fullWidth ? listGridSpacing.rowMarkerWidth : undefined}
         firstColumnLeftPadding={firstColumnLeftPadding}
-        freezeColumns={1}
+        freezeColumns={freezeColumns}
+        onFreezeLimitChange={onFreezeLimitChange}
         height={
           /**
            * When the 'Show more entities' bar is visible it takes up part of the
