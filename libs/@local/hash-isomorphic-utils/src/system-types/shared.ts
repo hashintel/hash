@@ -37,7 +37,7 @@ export type AFNDataTypeWithMetadata = {
 export type AFNDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/afn/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/afn/v/2";
 };
 
 /**
@@ -67,7 +67,7 @@ export type AMDDataTypeWithMetadata = {
 export type AMDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/amd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/amd/v/2";
 };
 
 /**
@@ -97,7 +97,7 @@ export type AOADataTypeWithMetadata = {
 export type AOADataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/aoa/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/aoa/v/2";
 };
 
 /**
@@ -112,7 +112,7 @@ export type ARSDataTypeWithMetadata = {
 export type ARSDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/ars/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/ars/v/2";
 };
 
 /**
@@ -127,7 +127,7 @@ export type AUDDataTypeWithMetadata = {
 export type AUDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/aud/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/aud/v/2";
 };
 
 /**
@@ -157,7 +157,7 @@ export type AZNDataTypeWithMetadata = {
 export type AZNDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/azn/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/azn/v/2";
 };
 
 /**
@@ -454,7 +454,7 @@ export type BAMDataTypeWithMetadata = {
 export type BAMDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/bam/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/bam/v/2";
 };
 
 /**
@@ -469,7 +469,7 @@ export type BBDDataTypeWithMetadata = {
 export type BBDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/bbd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/bbd/v/2";
 };
 
 /**
@@ -484,7 +484,7 @@ export type BDTDataTypeWithMetadata = {
 export type BDTDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/bdt/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/bdt/v/2";
 };
 
 /**
@@ -544,7 +544,7 @@ export type BMDDataTypeWithMetadata = {
 export type BMDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/bmd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/bmd/v/2";
 };
 
 /**
@@ -559,7 +559,7 @@ export type BNDDataTypeWithMetadata = {
 export type BNDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/bnd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/bnd/v/2";
 };
 
 /**
@@ -574,7 +574,7 @@ export type BOBDataTypeWithMetadata = {
 export type BOBDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/bob/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/bob/v/2";
 };
 
 /**
@@ -589,7 +589,7 @@ export type BRLDataTypeWithMetadata = {
 export type BRLDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/brl/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/brl/v/2";
 };
 
 /**
@@ -604,7 +604,7 @@ export type BSDDataTypeWithMetadata = {
 export type BSDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/bsd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/bsd/v/2";
 };
 
 /**
@@ -634,7 +634,7 @@ export type BWPDataTypeWithMetadata = {
 export type BWPDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/bwp/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/bwp/v/2";
 };
 
 /**
@@ -664,7 +664,7 @@ export type BZDDataTypeWithMetadata = {
 export type BZDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/bzd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/bzd/v/2";
 };
 
 /**
@@ -932,7 +932,7 @@ export type CADDataTypeWithMetadata = {
 export type CADDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/cad/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/cad/v/2";
 };
 
 /**
@@ -962,7 +962,7 @@ export type CHFDataTypeWithMetadata = {
 export type CHFDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/chf/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/chf/v/2";
 };
 
 /**
@@ -977,7 +977,7 @@ export type CLPDataTypeWithMetadata = {
 export type CLPDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/clp/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/clp/v/2";
 };
 
 /**
@@ -992,7 +992,7 @@ export type CNYDataTypeWithMetadata = {
 export type CNYDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/cny/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/cny/v/2";
 };
 
 /**
@@ -1007,7 +1007,7 @@ export type COPDataTypeWithMetadata = {
 export type COPDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/cop/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/cop/v/2";
 };
 
 /**
@@ -1022,7 +1022,7 @@ export type CRCDataTypeWithMetadata = {
 export type CRCDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/crc/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/crc/v/2";
 };
 
 /**
@@ -1037,7 +1037,7 @@ export type CUPDataTypeWithMetadata = {
 export type CUPDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/cup/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/cup/v/2";
 };
 
 /**
@@ -1067,7 +1067,7 @@ export type CZKDataTypeWithMetadata = {
 export type CZKDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/czk/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/czk/v/2";
 };
 
 /**
@@ -1413,7 +1413,7 @@ export type DKKDataTypeWithMetadata = {
 export type DKKDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/dkk/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/dkk/v/2";
 };
 
 /**
@@ -1457,7 +1457,7 @@ export type DOPDataTypeWithMetadata = {
 export type DOPDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/dop/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/dop/v/2";
 };
 
 /**
@@ -1634,7 +1634,7 @@ export type DeliversPropertiesWithMetadata = LinkPropertiesWithMetadata & {
  * A logistics execution document for delivering goods against a sales order or transfer requirement.
  */
 export type Delivery = {
-  entityTypeIds: ["https://hash.ai/@h/types/entity-type/delivery/v/2"];
+  entityTypeIds: ["https://hash.ai/@h/types/entity-type/delivery/v/3"];
   properties: DeliveryProperties;
   propertiesWithMetadata: DeliveryPropertiesWithMetadata;
 };
@@ -1658,7 +1658,7 @@ export type DeliveryHasLineItemLink = {
  * A line item within a delivery.
  */
 export type DeliveryItem = {
-  entityTypeIds: ["https://hash.ai/@h/types/entity-type/delivery-item/v/2"];
+  entityTypeIds: ["https://hash.ai/@h/types/entity-type/delivery-item/v/3"];
   properties: DeliveryItemProperties;
   propertiesWithMetadata: DeliveryItemPropertiesWithMetadata;
 };
@@ -1930,7 +1930,7 @@ export type EGPDataTypeWithMetadata = {
 export type EGPDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/egp/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/egp/v/2";
 };
 
 /**
@@ -1975,7 +1975,7 @@ export type EURDataTypeWithMetadata = {
 export type EURDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/eur/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/eur/v/2";
 };
 
 /**
@@ -2043,7 +2043,7 @@ export type FJDDataTypeWithMetadata = {
 export type FJDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/fjd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/fjd/v/2";
 };
 
 /**
@@ -2058,7 +2058,7 @@ export type FKPDataTypeWithMetadata = {
 export type FKPDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/fkp/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/fkp/v/2";
 };
 
 /**
@@ -2454,7 +2454,7 @@ export type GBPDataTypeWithMetadata = {
 export type GBPDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/gbp/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/gbp/v/2";
 };
 
 /**
@@ -2469,7 +2469,7 @@ export type GELDataTypeWithMetadata = {
 export type GELDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/gel/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/gel/v/2";
 };
 
 /**
@@ -2484,7 +2484,7 @@ export type GHSDataTypeWithMetadata = {
 export type GHSDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/ghs/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/ghs/v/2";
 };
 
 /**
@@ -2499,7 +2499,7 @@ export type GIPDataTypeWithMetadata = {
 export type GIPDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/gip/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/gip/v/2";
 };
 
 /**
@@ -2529,7 +2529,7 @@ export type GNFDataTypeWithMetadata = {
 export type GNFDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/gnf/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/gnf/v/2";
 };
 
 /**
@@ -2544,7 +2544,7 @@ export type GTQDataTypeWithMetadata = {
 export type GTQDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/gtq/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/gtq/v/2";
 };
 
 /**
@@ -2559,7 +2559,7 @@ export type GYDDataTypeWithMetadata = {
 export type GYDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/gyd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/gyd/v/2";
 };
 
 /**
@@ -2643,7 +2643,7 @@ export type HKDDataTypeWithMetadata = {
 export type HKDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/hkd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/hkd/v/2";
 };
 
 /**
@@ -2658,7 +2658,7 @@ export type HNLDataTypeWithMetadata = {
 export type HNLDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/hnl/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/hnl/v/2";
 };
 
 /**
@@ -2688,7 +2688,7 @@ export type HUFDataTypeWithMetadata = {
 export type HUFDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/huf/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/huf/v/2";
 };
 
 /**
@@ -3044,7 +3044,7 @@ export type IDRDataTypeWithMetadata = {
 export type IDRDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/idr/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/idr/v/2";
 };
 
 /**
@@ -3059,7 +3059,7 @@ export type ILSDataTypeWithMetadata = {
 export type ILSDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/ils/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/ils/v/2";
 };
 
 /**
@@ -3074,7 +3074,7 @@ export type INRDataTypeWithMetadata = {
 export type INRDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/inr/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/inr/v/2";
 };
 
 /**
@@ -3119,7 +3119,7 @@ export type ISKDataTypeWithMetadata = {
 export type ISKDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/isk/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/isk/v/2";
 };
 
 /**
@@ -3432,7 +3432,7 @@ export type JMDDataTypeWithMetadata = {
 export type JMDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/jmd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/jmd/v/2";
 };
 
 /**
@@ -3462,7 +3462,7 @@ export type JPYDataTypeWithMetadata = {
 export type JPYDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/jpy/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/jpy/v/2";
 };
 
 /**
@@ -3492,7 +3492,7 @@ export type KGSDataTypeWithMetadata = {
 export type KGSDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/kgs/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/kgs/v/2";
 };
 
 /**
@@ -3507,7 +3507,7 @@ export type KHRDataTypeWithMetadata = {
 export type KHRDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/khr/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/khr/v/2";
 };
 
 /**
@@ -3522,7 +3522,7 @@ export type KMFDataTypeWithMetadata = {
 export type KMFDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/kmf/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/kmf/v/2";
 };
 
 /**
@@ -3537,7 +3537,7 @@ export type KPWDataTypeWithMetadata = {
 export type KPWDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/kpw/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/kpw/v/2";
 };
 
 /**
@@ -3552,7 +3552,7 @@ export type KRWDataTypeWithMetadata = {
 export type KRWDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/krw/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/krw/v/2";
 };
 
 /**
@@ -3582,7 +3582,7 @@ export type KYDDataTypeWithMetadata = {
 export type KYDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/kyd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/kyd/v/2";
 };
 
 /**
@@ -3597,7 +3597,7 @@ export type KZTDataTypeWithMetadata = {
 export type KZTDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/kzt/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/kzt/v/2";
 };
 
 /**
@@ -3650,7 +3650,7 @@ export type LAKDataTypeWithMetadata = {
 export type LAKDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/lak/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/lak/v/2";
 };
 
 /**
@@ -3665,7 +3665,7 @@ export type LBPDataTypeWithMetadata = {
 export type LBPDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/lbp/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/lbp/v/2";
 };
 
 /**
@@ -3680,7 +3680,7 @@ export type LKRDataTypeWithMetadata = {
 export type LKRDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/lkr/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/lkr/v/2";
 };
 
 /**
@@ -3695,7 +3695,7 @@ export type LRDDataTypeWithMetadata = {
 export type LRDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/lrd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/lrd/v/2";
 };
 
 /**
@@ -3900,7 +3900,7 @@ export type MGADataTypeWithMetadata = {
 export type MGADataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/mga/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/mga/v/2";
 };
 
 /**
@@ -3939,7 +3939,7 @@ export type MMKDataTypeWithMetadata = {
 export type MMKDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/mmk/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/mmk/v/2";
 };
 
 /**
@@ -3954,7 +3954,7 @@ export type MNTDataTypeWithMetadata = {
 export type MNTDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/mnt/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/mnt/v/2";
 };
 
 /**
@@ -4006,7 +4006,7 @@ export type MURDataTypeWithMetadata = {
 export type MURDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/mur/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/mur/v/2";
 };
 
 /**
@@ -4051,7 +4051,7 @@ export type MXNDataTypeWithMetadata = {
 export type MXNDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/mxn/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/mxn/v/2";
 };
 
 /**
@@ -4066,7 +4066,7 @@ export type MYRDataTypeWithMetadata = {
 export type MYRDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/myr/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/myr/v/2";
 };
 
 /**
@@ -4320,7 +4320,7 @@ export type NADDataTypeWithMetadata = {
 export type NADDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/nad/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/nad/v/2";
 };
 
 /**
@@ -4335,7 +4335,7 @@ export type NGNDataTypeWithMetadata = {
 export type NGNDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/ngn/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/ngn/v/2";
 };
 
 /**
@@ -4350,7 +4350,7 @@ export type NIODataTypeWithMetadata = {
 export type NIODataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/nio/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/nio/v/2";
 };
 
 /**
@@ -4365,7 +4365,7 @@ export type NOKDataTypeWithMetadata = {
 export type NOKDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/nok/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/nok/v/2";
 };
 
 /**
@@ -4380,7 +4380,7 @@ export type NPRDataTypeWithMetadata = {
 export type NPRDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/npr/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/npr/v/2";
 };
 
 /**
@@ -4395,7 +4395,7 @@ export type NZDDataTypeWithMetadata = {
 export type NZDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/nzd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/nzd/v/2";
 };
 
 /**
@@ -4994,7 +4994,7 @@ export type PHPDataTypeWithMetadata = {
 export type PHPDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/php/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/php/v/2";
 };
 
 /**
@@ -5009,7 +5009,7 @@ export type PKRDataTypeWithMetadata = {
 export type PKRDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/pkr/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/pkr/v/2";
 };
 
 /**
@@ -5024,7 +5024,7 @@ export type PLNDataTypeWithMetadata = {
 export type PLNDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/pln/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/pln/v/2";
 };
 
 /**
@@ -5039,7 +5039,7 @@ export type PYGDataTypeWithMetadata = {
 export type PYGDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/pyg/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/pyg/v/2";
 };
 
 /**
@@ -5472,7 +5472,7 @@ export type PublicationYearPropertyValueWithMetadata =
  */
 export type PurchaseOrderItem = {
   entityTypeIds: [
-    "https://hash.ai/@h/types/entity-type/purchase-order-item/v/2",
+    "https://hash.ai/@h/types/entity-type/purchase-order-item/v/3",
   ];
   properties: PurchaseOrderItemProperties;
   propertiesWithMetadata: PurchaseOrderItemPropertiesWithMetadata;
@@ -5650,7 +5650,7 @@ export type RONDataTypeWithMetadata = {
 export type RONDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/ron/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/ron/v/2";
 };
 
 /**
@@ -5680,7 +5680,7 @@ export type RUBDataTypeWithMetadata = {
 export type RUBDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/rub/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/rub/v/2";
 };
 
 /**
@@ -5695,7 +5695,7 @@ export type RWFDataTypeWithMetadata = {
 export type RWFDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/rwf/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/rwf/v/2";
 };
 
 /**
@@ -5812,7 +5812,7 @@ export type SBDDataTypeWithMetadata = {
 export type SBDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/sbd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/sbd/v/2";
 };
 
 /**
@@ -5857,7 +5857,7 @@ export type SEKDataTypeWithMetadata = {
 export type SEKDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/sek/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/sek/v/2";
 };
 
 /**
@@ -5872,7 +5872,7 @@ export type SGDDataTypeWithMetadata = {
 export type SGDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/sgd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/sgd/v/2";
 };
 
 /**
@@ -5887,7 +5887,7 @@ export type SHPDataTypeWithMetadata = {
 export type SHPDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/shp/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/shp/v/2";
 };
 
 /**
@@ -5932,7 +5932,7 @@ export type SRDDataTypeWithMetadata = {
 export type SRDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/srd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/srd/v/2";
 };
 
 /**
@@ -5947,7 +5947,7 @@ export type SSPDataTypeWithMetadata = {
 export type SSPDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/ssp/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/ssp/v/2";
 };
 
 /**
@@ -5962,7 +5962,7 @@ export type STNDataTypeWithMetadata = {
 export type STNDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/stn/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/stn/v/2";
 };
 
 /**
@@ -5992,7 +5992,7 @@ export type SYPDataTypeWithMetadata = {
 export type SYPDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/syp/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/syp/v/2";
 };
 
 /**
@@ -6022,7 +6022,7 @@ export type SalesDocumentTypePropertyValueWithMetadata =
  * A commitment by a customer to purchase goods or services on agreed terms.
  */
 export type SalesOrder = {
-  entityTypeIds: ["https://hash.ai/@h/types/entity-type/sales-order/v/2"];
+  entityTypeIds: ["https://hash.ai/@h/types/entity-type/sales-order/v/3"];
   properties: SalesOrderProperties;
   propertiesWithMetadata: SalesOrderPropertiesWithMetadata;
 };
@@ -6041,7 +6041,7 @@ export type SalesOrderHasLineItemLink = {
  * A line item within a sales order.
  */
 export type SalesOrderItem = {
-  entityTypeIds: ["https://hash.ai/@h/types/entity-type/sales-order-item/v/2"];
+  entityTypeIds: ["https://hash.ai/@h/types/entity-type/sales-order-item/v/3"];
   properties: SalesOrderItemProperties;
   propertiesWithMetadata: SalesOrderItemPropertiesWithMetadata;
 };
@@ -6305,7 +6305,7 @@ export type ServiceUnitCostPropertyValueWithMetadata = {
  * A line within a shipment, linking it to a delivery being transported.
  */
 export type ShipmentItem = {
-  entityTypeIds: ["https://hash.ai/@h/types/entity-type/shipment-item/v/2"];
+  entityTypeIds: ["https://hash.ai/@h/types/entity-type/shipment-item/v/3"];
   properties: ShipmentItemProperties;
   propertiesWithMetadata: ShipmentItemPropertiesWithMetadata;
 };
@@ -6632,7 +6632,7 @@ export type THBDataTypeWithMetadata = {
 export type THBDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/thb/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/thb/v/2";
 };
 
 /**
@@ -6692,7 +6692,7 @@ export type TOPDataTypeWithMetadata = {
 export type TOPDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/top/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/top/v/2";
 };
 
 /**
@@ -6707,7 +6707,7 @@ export type TRYDataTypeWithMetadata = {
 export type TRYDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/try/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/try/v/2";
 };
 
 /**
@@ -6722,7 +6722,7 @@ export type TTDDataTypeWithMetadata = {
 export type TTDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/ttd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/ttd/v/2";
 };
 
 /**
@@ -6737,7 +6737,7 @@ export type TWDDataTypeWithMetadata = {
 export type TWDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/twd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/twd/v/2";
 };
 
 /**
@@ -6905,7 +6905,7 @@ export type UAHDataTypeWithMetadata = {
 export type UAHDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/uah/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/uah/v/2";
 };
 
 /**
@@ -6950,7 +6950,7 @@ export type USDDataTypeWithMetadata = {
 export type USDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/usd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/usd/v/2";
 };
 
 /**
@@ -6965,7 +6965,7 @@ export type UYUDataTypeWithMetadata = {
 export type UYUDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/uyu/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/uyu/v/2";
 };
 
 /**
@@ -7240,7 +7240,7 @@ export type VNDDataTypeWithMetadata = {
 export type VNDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/vnd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/vnd/v/2";
 };
 
 /**
@@ -7422,7 +7422,7 @@ export type XAFDataTypeWithMetadata = {
 export type XAFDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/xaf/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/xaf/v/2";
 };
 
 /**
@@ -7437,7 +7437,7 @@ export type XCDDataTypeWithMetadata = {
 export type XCDDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/xcd/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/xcd/v/2";
 };
 
 /**
@@ -7452,7 +7452,7 @@ export type XCGDataTypeWithMetadata = {
 export type XCGDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/xcg/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/xcg/v/2";
 };
 
 /**
@@ -7467,7 +7467,7 @@ export type XOFDataTypeWithMetadata = {
 export type XOFDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/xof/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/xof/v/2";
 };
 
 /**
@@ -7482,7 +7482,7 @@ export type XPFDataTypeWithMetadata = {
 export type XPFDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/xpf/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/xpf/v/2";
 };
 
 /**
@@ -7550,7 +7550,7 @@ export type ZARDataTypeWithMetadata = {
 export type ZARDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/zar/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/zar/v/2";
 };
 
 /**
@@ -7565,7 +7565,7 @@ export type ZMWDataTypeWithMetadata = {
 export type ZMWDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/zmw/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/zmw/v/2";
 };
 
 /**

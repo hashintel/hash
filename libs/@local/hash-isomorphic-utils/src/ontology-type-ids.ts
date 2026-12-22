@@ -116,12 +116,12 @@ export const systemEntityTypes = {
       "https://hash.ai/@h/types/entity-type/dashboard-item/" as BaseUrl,
   },
   delivery: {
-    entityTypeId: "https://hash.ai/@h/types/entity-type/delivery/v/2",
+    entityTypeId: "https://hash.ai/@h/types/entity-type/delivery/v/3",
     entityTypeBaseUrl:
       "https://hash.ai/@h/types/entity-type/delivery/" as BaseUrl,
   },
   deliveryItem: {
-    entityTypeId: "https://hash.ai/@h/types/entity-type/delivery-item/v/2",
+    entityTypeId: "https://hash.ai/@h/types/entity-type/delivery-item/v/3",
     entityTypeBaseUrl:
       "https://hash.ai/@h/types/entity-type/delivery-item/" as BaseUrl,
   },
@@ -252,7 +252,7 @@ export const systemEntityTypes = {
       "https://hash.ai/@h/types/entity-type/material/" as BaseUrl,
   },
   materialDocument: {
-    entityTypeId: "https://hash.ai/@h/types/entity-type/material-document/v/2",
+    entityTypeId: "https://hash.ai/@h/types/entity-type/material-document/v/3",
     entityTypeBaseUrl:
       "https://hash.ai/@h/types/entity-type/material-document/" as BaseUrl,
   },
@@ -263,7 +263,7 @@ export const systemEntityTypes = {
       "https://hash.ai/@h/types/entity-type/material-reservation/" as BaseUrl,
   },
   materialValuation: {
-    entityTypeId: "https://hash.ai/@h/types/entity-type/material-valuation/v/2",
+    entityTypeId: "https://hash.ai/@h/types/entity-type/material-valuation/v/3",
     entityTypeBaseUrl:
       "https://hash.ai/@h/types/entity-type/material-valuation/" as BaseUrl,
   },
@@ -344,13 +344,13 @@ export const systemEntityTypes = {
       "https://hash.ai/@h/types/entity-type/prospective-user/" as BaseUrl,
   },
   purchaseOrder: {
-    entityTypeId: "https://hash.ai/@h/types/entity-type/purchase-order/v/2",
+    entityTypeId: "https://hash.ai/@h/types/entity-type/purchase-order/v/3",
     entityTypeBaseUrl:
       "https://hash.ai/@h/types/entity-type/purchase-order/" as BaseUrl,
   },
   purchaseOrderItem: {
     entityTypeId:
-      "https://hash.ai/@h/types/entity-type/purchase-order-item/v/2",
+      "https://hash.ai/@h/types/entity-type/purchase-order-item/v/3",
     entityTypeBaseUrl:
       "https://hash.ai/@h/types/entity-type/purchase-order-item/" as BaseUrl,
   },
@@ -361,12 +361,12 @@ export const systemEntityTypes = {
       "https://hash.ai/@h/types/entity-type/purchase-order-schedule-line/" as BaseUrl,
   },
   salesOrder: {
-    entityTypeId: "https://hash.ai/@h/types/entity-type/sales-order/v/2",
+    entityTypeId: "https://hash.ai/@h/types/entity-type/sales-order/v/3",
     entityTypeBaseUrl:
       "https://hash.ai/@h/types/entity-type/sales-order/" as BaseUrl,
   },
   salesOrderItem: {
-    entityTypeId: "https://hash.ai/@h/types/entity-type/sales-order-item/v/2",
+    entityTypeId: "https://hash.ai/@h/types/entity-type/sales-order-item/v/3",
     entityTypeBaseUrl:
       "https://hash.ai/@h/types/entity-type/sales-order-item/" as BaseUrl,
   },
@@ -381,12 +381,12 @@ export const systemEntityTypes = {
       "https://hash.ai/@h/types/entity-type/service-feature/" as BaseUrl,
   },
   shipment: {
-    entityTypeId: "https://hash.ai/@h/types/entity-type/shipment/v/2",
+    entityTypeId: "https://hash.ai/@h/types/entity-type/shipment/v/3",
     entityTypeBaseUrl:
       "https://hash.ai/@h/types/entity-type/shipment/" as BaseUrl,
   },
   shipmentItem: {
-    entityTypeId: "https://hash.ai/@h/types/entity-type/shipment-item/v/2",
+    entityTypeId: "https://hash.ai/@h/types/entity-type/shipment-item/v/3",
     entityTypeBaseUrl:
       "https://hash.ai/@h/types/entity-type/shipment-item/" as BaseUrl,
   },
@@ -1334,7 +1334,7 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/fractional-index/" as BaseUrl,
   },
   futurePrice: {
-    propertyTypeId: "https://hash.ai/@h/types/property-type/future-price/v/1",
+    propertyTypeId: "https://hash.ai/@h/types/property-type/future-price/v/2",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/future-price/" as BaseUrl,
   },
@@ -1663,7 +1663,7 @@ export const systemPropertyTypes = {
   },
   movingAveragePrice: {
     propertyTypeId:
-      "https://hash.ai/@h/types/property-type/moving-average-price/v/1",
+      "https://hash.ai/@h/types/property-type/moving-average-price/v/2",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/moving-average-price/" as BaseUrl,
   },
@@ -1683,7 +1683,7 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/nct-id/" as BaseUrl,
   },
   netValue: {
-    propertyTypeId: "https://hash.ai/@h/types/property-type/net-value/v/1",
+    propertyTypeId: "https://hash.ai/@h/types/property-type/net-value/v/2",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/net-value/" as BaseUrl,
   },
@@ -2205,7 +2205,7 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/standard-cost/" as BaseUrl,
   },
   standardPrice: {
-    propertyTypeId: "https://hash.ai/@h/types/property-type/standard-price/v/1",
+    propertyTypeId: "https://hash.ai/@h/types/property-type/standard-price/v/2",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/standard-price/" as BaseUrl,
   },
@@ -2265,7 +2265,7 @@ export const systemPropertyTypes = {
       "https://hash.ai/@h/types/property-type/stock-type/" as BaseUrl,
   },
   stockValue: {
-    propertyTypeId: "https://hash.ai/@h/types/property-type/stock-value/v/1",
+    propertyTypeId: "https://hash.ai/@h/types/property-type/stock-value/v/2",
     propertyTypeBaseUrl:
       "https://hash.ai/@h/types/property-type/stock-value/" as BaseUrl,
   },

@@ -1311,7 +1311,7 @@ export type {
  * A record of activity related to a material, for example movement, production or consumption.
  */
 export type MaterialDocument = {
-  entityTypeIds: ["https://hash.ai/@h/types/entity-type/material-document/v/2"];
+  entityTypeIds: ["https://hash.ai/@h/types/entity-type/material-document/v/3"];
   properties: MaterialDocumentProperties;
   propertiesWithMetadata: MaterialDocumentPropertiesWithMetadata;
 };

@@ -1372,7 +1372,7 @@ export type PlannedShipmentEndDatePropertyValueWithMetadata =
  * The transport of goods, potentially grouping several deliveries.
  */
 export type Shipment = {
-  entityTypeIds: ["https://hash.ai/@h/types/entity-type/shipment/v/2"];
+  entityTypeIds: ["https://hash.ai/@h/types/entity-type/shipment/v/3"];
   properties: ShipmentProperties;
   propertiesWithMetadata: ShipmentPropertiesWithMetadata;
 };
