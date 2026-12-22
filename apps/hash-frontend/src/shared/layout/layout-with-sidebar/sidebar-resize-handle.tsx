@@ -8,7 +8,16 @@ import {
   useSidebarContext,
 } from "./sidebar-context";
 
+import type { PointerEvent } from "react";
+
 const step = 10;
+
+const trackPointerHeight = (event: PointerEvent<HTMLDivElement>) => {
+  event.currentTarget.style.setProperty(
+    "--pointer-y",
+    `${event.nativeEvent.offsetY}px`,
+  );
+};
 
 export const SidebarResizeHandle = () => {
   const {
@@ -50,8 +59,14 @@ export const SidebarResizeHandle = () => {
         touchAction: "none",
         userSelect: "none",
         outline: "none",
+        // Keep the end under the pointer solid. The opposite end stays feathered.
+        "--fade": "min(12%, 72px)",
+        "--top-fade":
+          "clamp(0px, var(--pointer-y, 50%) - var(--fade), var(--fade))",
+        "--bottom-fade":
+          "clamp(0px, 100% - var(--pointer-y, 50%) - var(--fade), var(--fade))",
         maskImage:
-          "linear-gradient(transparent, black min(12%, 72px), black max(88%, 100% - 72px), transparent)",
+          "linear-gradient(transparent, black var(--top-fade), black calc(100% - var(--bottom-fade)), transparent)",
         "&::after": {
           content: '""',
           position: "absolute",
@@ -79,7 +94,12 @@ export const SidebarResizeHandle = () => {
           offset: event.clientX - width,
         };
       }}
+      onPointerEnter={trackPointerHeight}
+      onPointerLeave={(event) => {
+        event.currentTarget.style.removeProperty("--pointer-y");
+      }}
       onPointerMove={(event) => {
+        trackPointerHeight(event);
         if (drag.current?.pointerId === event.pointerId) {
           previewWidth(Math.round(event.clientX - drag.current.offset));
         }
