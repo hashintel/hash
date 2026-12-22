@@ -1,6 +1,9 @@
 import { Box } from "@mui/material";
 
 import { Form } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
+
+const cardDescription = css({ marginTop: "1" });
 
 /** The white framed card every drawer section sits in */
 export const SectionCard = ({ children }: { children: React.ReactNode }) => (
@@ -54,7 +57,9 @@ export const DataTypeCard = ({
           {label}
         </Form.Field.Label>
         {description ? (
-          <Form.Field.Description>{description}</Form.Field.Description>
+          <Form.Field.Description className={cardDescription}>
+            {description}
+          </Form.Field.Description>
         ) : null}
       </Box>
       {actions ? <Box sx={{ flexShrink: 0 }}>{actions}</Box> : null}

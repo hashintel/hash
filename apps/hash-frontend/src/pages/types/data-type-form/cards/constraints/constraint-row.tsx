@@ -1,4 +1,4 @@
-import { Box, Typography } from "@mui/material";
+import { Box } from "@mui/material";
 import { useState } from "react";
 
 import {
@@ -8,6 +8,7 @@ import {
   TextInput,
   Tooltip,
 } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
 import { ArrowTurnDownRightIcon } from "@hashintel/type-editor/src/entity-type-editor/shared/arrow-turn-down-right-icon";
 import { formatNumber } from "@local/hash-isomorphic-utils/format-number";
 
@@ -32,6 +33,12 @@ import type {
 import type { ListItemType } from "../../list-util";
 import type { StringFormat } from "@blockprotocol/type-system";
 import type { SelectItem } from "@hashintel/ds-components";
+
+const rowLabel = css({ textStyle: "sm", fontWeight: "medium" });
+const rowText = css({ textStyle: "sm" });
+const comparatorSymbol = css({ fontWeight: "medium" });
+const comparatorHint = css({ textStyle: "xs" });
+const patternField = css({ "& input": { fontFamily: "mono" } });
 
 const formatItems: SelectItem<StringFormat>[] = (
   Object.entries(stringFormatLabels) as [StringFormat, string][]
@@ -80,12 +87,13 @@ const BoundControl = ({
 
   return (
     <>
-      <Typography
+      <Box
         component="span"
-        sx={{ fontSize: 14, color: ({ palette }) => palette.gray[60] }}
+        className={rowText}
+        sx={{ color: ({ palette }) => palette.gray[60] }}
       >
         value
-      </Typography>
+      </Box>
       <Select<BoundComparator>
         items={[
           { value: "inclusive", text: symbols.inclusive },
@@ -109,12 +117,17 @@ const BoundControl = ({
               whiteSpace: "nowrap",
             }}
           >
-            <Box component="span" sx={{ minWidth: 14, fontWeight: 500 }}>
+            <Box
+              component="span"
+              className={comparatorSymbol}
+              sx={{ minWidth: 14 }}
+            >
               {symbols[comparator]}
             </Box>
             <Box
               component="span"
-              sx={{ fontSize: 13, color: ({ palette }) => palette.gray[60] }}
+              className={comparatorHint}
+              sx={{ color: ({ palette }) => palette.gray[60] }}
             >
               {comparator === "inclusive"
                 ? `inclusive — the ${kind} itself is allowed`
@@ -313,16 +326,7 @@ const ConstraintControl = ({
       );
     case "pattern":
       return (
-        <Box
-          sx={{
-            flex: 1,
-            maxWidth: 420,
-            "& input": {
-              fontFamily: "monospace",
-              fontSize: 13,
-            },
-          }}
-        >
+        <Box className={patternField} sx={{ flex: 1, maxWidth: 420 }}>
           <TextInput
             value={values.pattern ?? ""}
             onChange={(pattern) =>
@@ -506,16 +510,13 @@ export const ConstraintRow = ({
             />
           </Tooltip>
         ) : null}
-        <Typography
+        <Box
           component="span"
-          sx={{
-            fontSize: 14,
-            fontWeight: 500,
-            color: ({ palette }) => palette.gray[80],
-          }}
+          className={rowLabel}
+          sx={{ color: ({ palette }) => palette.gray[80] }}
         >
           {constraintKindLabels[kind]}
-        </Typography>
+        </Box>
       </Box>
       <Box
         sx={{
@@ -527,12 +528,13 @@ export const ConstraintRow = ({
       >
         {showAsText ? (
           // Plain text rather than disabled inputs: nothing here is editable
-          <Typography
+          <Box
             component="span"
-            sx={{ fontSize: 14, color: ({ palette }) => palette.gray[80] }}
+            className={rowText}
+            sx={{ color: ({ palette }) => palette.gray[80] }}
           >
             {formatConstraintValue(kind, values) || "—"}
-          </Typography>
+          </Box>
         ) : (
           <ConstraintControl
             kind={kind}

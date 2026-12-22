@@ -1,4 +1,4 @@
-import { Box, Typography } from "@mui/material";
+import { Box } from "@mui/material";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { extractBaseUrl } from "@blockprotocol/type-system";
@@ -12,6 +12,7 @@ import {
   Select,
   TextInput,
 } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
 
 import { useDataTypesContext } from "../../../shared/data-types-context";
 import {
@@ -110,11 +111,12 @@ const itemVisibleKinds = (type: ListItemType, state: ConstraintsState) =>
     inheritedValues: emptyInheritedConstraints.values,
   });
 
-const constraintsSectionLabelSx = {
-  fontSize: 14,
-  fontWeight: 600,
-  color: "#404040",
-} as const;
+const constraintsSectionLabel = css({
+  textStyle: "sm",
+  fontWeight: "semibold",
+});
+const constraintsSectionLabelSx = { color: "#404040" } as const;
+const noteText = css({ textStyle: "xs" });
 
 /** The compact variant used by both list editors' constraint sections */
 const addConstraintTriggerXs = (
@@ -240,7 +242,13 @@ const FlexibleItemsEditor = ({
             gap: 1,
           }}
         >
-          <Typography sx={constraintsSectionLabelSx}>Constraints</Typography>
+          <Box
+            component="p"
+            className={constraintsSectionLabel}
+            sx={constraintsSectionLabelSx}
+          >
+            Constraints
+          </Box>
           {readonly ? null : (
             <AddConstraintMenu
               primitive={config.itemType}
@@ -445,9 +453,13 @@ const FixedElementsEditor = ({
                         gap: 1,
                       }}
                     >
-                      <Typography sx={constraintsSectionLabelSx}>
+                      <Box
+                        component="p"
+                        className={constraintsSectionLabel}
+                        sx={constraintsSectionLabelSx}
+                      >
                         Constraints
-                      </Typography>
+                      </Box>
                       {readonly ? null : (
                         <AddConstraintMenu
                           primitive={element.type}
@@ -478,11 +490,11 @@ const FixedElementsEditor = ({
         })}
       </ReorderableList>
       {hiddenElementCount > 0 ? (
-        <Typography sx={{ fontSize: 13, color: "#737373" }}>
+        <Box component="p" className={noteText} sx={{ color: "#737373" }}>
           …and {hiddenElementCount.toLocaleString()} more
           {hiddenElementCount === 1 ? " item" : " items"} this editor can’t
           display
-        </Typography>
+        </Box>
       ) : null}
     </>
   );
@@ -633,9 +645,13 @@ export const ExtendsListItem = ({
         data-copy-from-type-picker
         sx={{ display: "flex", alignItems: "center", gap: 1 }}
       >
-        <Typography sx={{ fontSize: 13, color: "#525252", flexShrink: 0 }}>
+        <Box
+          component="p"
+          className={noteText}
+          sx={{ color: "#525252", flexShrink: 0 }}
+        >
           Copy from
-        </Typography>
+        </Box>
         <Box sx={{ flex: 1, maxWidth: 320 }}>
           <Combobox<VersionedUrl>
             items={copyCandidates}
@@ -773,8 +789,8 @@ export const ExtendsListItem = ({
           ) : null
         ) : (
           <Button
-            variant="subtle"
-            size="sm"
+            variant="ghost"
+            size="xs"
             iconName="plus"
             onClick={() =>
               onChange({

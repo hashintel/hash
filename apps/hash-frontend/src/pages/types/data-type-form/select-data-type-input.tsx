@@ -1,4 +1,4 @@
-import { Box, Typography } from "@mui/material";
+import { Box } from "@mui/material";
 import {
   Fragment,
   useEffect,
@@ -19,6 +19,7 @@ import {
   Icon,
   Tooltip,
 } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
 import { blockProtocolDataTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import { generateLinkParameters } from "../../../shared/generate-link-parameters";
@@ -53,6 +54,15 @@ import type {
 import type { BaseUrl, VersionedUrl } from "@blockprotocol/type-system";
 import type { ComboboxItem } from "@hashintel/ds-components";
 import type { Ref } from "react";
+
+const entryTitle = css({ textStyle: "sm", fontWeight: "medium" });
+const entryText = css({ textStyle: "sm" });
+const entryMeta = css({ textStyle: "xs" });
+
+/** The height of a ds md input, which a selected entry stands in for */
+export const dataTypeEntryHeight = 30;
+/** Rows nested under an entry follow the ds sm input instead */
+const nestedEntryHeight = 26;
 
 export type AllowedTypeRelation = "parent" | "child";
 
@@ -168,8 +178,9 @@ const DataTypeOptionContent = ({
       />
     </Box>
     {onOpen ? (
-      <Typography
+      <Box
         component="a"
+        className={entryTitle}
         href={generateLinkParameters(linkedDataTypeId ?? node.$id).href}
         onClick={(event) => {
           if (
@@ -187,8 +198,6 @@ const DataTypeOptionContent = ({
           display: "inline-flex",
           alignItems: "center",
           minWidth: 0,
-          fontSize: 14,
-          fontWeight: 500,
           whiteSpace: "nowrap",
           color: ({ palette }) => palette.gray[90],
           textDecoration: "none",
@@ -221,13 +230,12 @@ const DataTypeOptionContent = ({
         >
           <Icon name="arrowUpRight" size="xs" />
         </Box>
-      </Typography>
+      </Box>
     ) : (
-      <Typography
+      <Box
         component="span"
+        className={entryTitle}
         sx={{
-          fontSize: 14,
-          fontWeight: 500,
           whiteSpace: "nowrap",
           minWidth: 0,
           overflow: "hidden",
@@ -236,12 +244,12 @@ const DataTypeOptionContent = ({
         }}
       >
         {node.title}
-      </Typography>
+      </Box>
     )}
-    <Typography
+    <Box
       component="span"
+      className={entryText}
       sx={{
-        fontSize: 14,
         color: ({ palette }) => palette.gray[60],
         overflow: "hidden",
         textOverflow: "ellipsis",
@@ -250,14 +258,14 @@ const DataTypeOptionContent = ({
       }}
     >
       {node.description}
-    </Typography>
+    </Box>
     {reason ? (
       // Shrink-proof against the title, but capped: the hint can embed a
       // type's name, which must not push the row wide
-      <Typography
+      <Box
         component="span"
+        className={entryMeta}
         sx={{
-          fontSize: 12,
           color: ({ palette }) => palette.gray[50],
           whiteSpace: "nowrap",
           flexShrink: 0,
@@ -267,19 +275,19 @@ const DataTypeOptionContent = ({
         }}
       >
         {reason}
-      </Typography>
+      </Box>
     ) : null}
     {version ? (
-      <Typography
+      <Box
         component="span"
+        className={entryMeta}
         sx={{
-          fontSize: 12,
           color: ({ palette }) => palette.gray[50],
           flexShrink: 0,
         }}
       >
         v{version}
-      </Typography>
+      </Box>
     ) : null}
   </Box>
 );
@@ -1021,7 +1029,8 @@ export const SelectDataTypeInput = ({
         display: "flex",
         alignItems: "center",
         gap: 1,
-        padding: "6px 12px",
+        minHeight: dataTypeEntryHeight,
+        padding: "4px 12px",
         marginBottom: 1,
       }}
     >
@@ -1035,11 +1044,10 @@ export const SelectDataTypeInput = ({
       >
         <Icon name="layer" size="sm" />
       </Box>
-      <Typography
+      <Box
         component="span"
+        className={entryTitle}
         sx={{
-          fontSize: 14,
-          fontWeight: 500,
           color: ({ palette }) => palette.gray[90],
           minWidth: 0,
           overflow: "hidden",
@@ -1048,7 +1056,7 @@ export const SelectDataTypeInput = ({
         }}
       >
         {pinnedGroupTitle}
-      </Typography>
+      </Box>
     </Box>
   ) : null;
 
@@ -1155,7 +1163,8 @@ export const SelectDataTypeInput = ({
               display: "flex",
               alignItems: "center",
               gap: 1,
-              padding: "4px 8px",
+              minHeight: nestedEntryHeight,
+              padding: "1px 8px",
               paddingLeft: `${12 + depth * 24}px`,
               borderTop: `1px solid ${rowBorderColor}`,
             }}
@@ -1272,7 +1281,8 @@ export const SelectDataTypeInput = ({
                     display: "flex",
                     alignItems: "center",
                     gap: 1,
-                    padding: "6px 8px 6px 12px",
+                    minHeight: dataTypeEntryHeight - 2,
+                    padding: "2px 8px 2px 12px",
                     borderTop:
                       ordinal > 0 ? `1px solid ${rowBorderColor}` : "none",
                   }}
@@ -1324,9 +1334,13 @@ export const SelectDataTypeInput = ({
                       }
                     />
                   ) : (
-                    <Typography component="span" sx={{ fontSize: 14, flex: 1 }}>
+                    <Box
+                      component="span"
+                      className={entryText}
+                      sx={{ flex: 1 }}
+                    >
                       {isList ? "List" : isGroup ? "Group" : entry.dataTypeId}
-                    </Typography>
+                    </Box>
                   )}
                   {groupBaseNode ? (
                     <Box
@@ -1339,17 +1353,17 @@ export const SelectDataTypeInput = ({
                         minWidth: 0,
                       }}
                     >
-                      <Typography
+                      <Box
                         component="span"
+                        className={entryMeta}
                         sx={{
-                          fontSize: 13,
                           marginTop: "-0.5px",
                           color: ({ palette }) => palette.gray[70],
                           flexShrink: 0,
                         }}
                       >
                         extends
-                      </Typography>
+                      </Box>
                       {/* The width cap must pass through the tooltip's
                           trigger span to reach the chip */}
                       <Box

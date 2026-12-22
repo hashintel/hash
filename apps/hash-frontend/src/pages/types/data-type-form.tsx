@@ -1,4 +1,4 @@
-import { Box, Container, Stack, Typography } from "@mui/material";
+import { Box, Container, Stack } from "@mui/material";
 
 import { makeOntologyTypeVersion } from "@blockprotocol/type-system";
 import { ArrowUpRightFromSquareRegularIcon } from "@hashintel/design-system";
@@ -15,6 +15,7 @@ import {
   TextArea,
   TextInput,
 } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
 
 import { generateLinkParameters } from "../../shared/generate-link-parameters";
 import { DataTypesContext } from "../shared/data-types-context";
@@ -58,6 +59,13 @@ import type {
 import type { RefObject, ComponentType } from "react";
 
 export type { StagedDataTypeDraft };
+
+const bodyText = css({ textStyle: "sm" });
+const bodyTextStrong = css({ textStyle: "sm", fontWeight: "semibold" });
+const secondaryText = css({ textStyle: "xs" });
+const versionTrigger = css({ textStyle: "sm", fontWeight: "medium" });
+/** One step lighter than the ds crumb weight */
+const crumbTrail = css({ "& li": { fontWeight: "normal" } });
 
 /** The create and stage prop shapes a nested (stacked) drawer accepts */
 export type StackedDrawerProps = { onClose: () => void; swapKey?: string } & (
@@ -609,12 +617,14 @@ export const DataTypeForm = ({
               <Banner tone="warning">
                 <Banner.Description as="div">
                   {stagedChangeWarnings.map((warning) => (
-                    <Typography
+                    <Box
+                      component="p"
                       key={warning}
-                      sx={{ fontSize: 14, "& + &": { marginTop: 1 } }}
+                      className={bodyText}
+                      sx={{ "& + &": { marginTop: 1 } }}
                     >
                       {warning}
-                    </Typography>
+                    </Box>
                   ))}
                 </Banner.Description>
               </Banner>
@@ -773,16 +783,16 @@ export const DataTypeForm = ({
           }
         />
       ) : (
-        <Typography
+        <Box
           component="span"
+          className={secondaryText}
           sx={{
-            fontSize: 13,
             color: ({ palette }) => palette.gray[60],
             marginLeft: 0.5,
           }}
         >
           v{displayedVersion}
-        </Typography>
+        </Box>
       )}
       {latestVersionChip}
     </>
@@ -869,6 +879,7 @@ export const DataTypeForm = ({
             ) : null}
             {/* The fixed height matches the close button, centring the trail against it */}
             <Box
+              className={crumbTrail}
               sx={{
                 display: "flex",
                 alignItems: "center",
@@ -881,9 +892,6 @@ export const DataTypeForm = ({
                   alignItems: "center",
                   height: "100%",
                 },
-                // One step lighter than the ds crumb weight (450); !important beats
-                // the layer-polyfill's specificity boost on the recipe rule
-                "& li": { fontWeight: "400 !important" },
               }}
             >
               <BreadCrumbs
@@ -939,15 +947,11 @@ export const DataTypeForm = ({
                           <Box
                             component="button"
                             type="button"
+                            className={versionTrigger}
                             sx={{
                               display: "inline-flex",
                               alignItems: "center",
                               gap: 0.5,
-                              fontSize: "var(--font-sizes-sm)",
-                              // !important: the crumb recipe's layer-polyfill
-                              // specificity boost outweighs the sx class
-                              fontWeight: "500 !important",
-                              fontFamily: "inherit",
                               color: "var(--colors-neutral-s120) !important",
                               background: "none",
                               border: "none",
@@ -1067,21 +1071,17 @@ export const DataTypeForm = ({
         >
           <Dialog.Header title="Remove conversions?" />
           <Dialog.Body>
-            <Typography sx={{ fontSize: 14 }}>
+            <p className={bodyText}>
               “{resolveConversionTitle(composedRemovalRow.targetBaseUrl)}” will
               be removed from this conversion group, removing all of these
               conversions:
-            </Typography>
+            </p>
             <Box component="ul" sx={{ margin: "8px 0 0", paddingLeft: 2.5 }}>
               {composedRemovalPairings.map(([first, second]) => (
-                <Typography
-                  component="li"
-                  key={`${first}:${second}`}
-                  sx={{ fontSize: 14, fontWeight: 600 }}
-                >
+                <li key={`${first}:${second}`} className={bodyTextStrong}>
                   {resolveConversionTitle(first)} ↔{" "}
                   {resolveConversionTitle(second)}
-                </Typography>
+                </li>
               ))}
             </Box>
           </Dialog.Body>
@@ -1128,7 +1128,7 @@ export const DataTypeForm = ({
             }
           />
           <Dialog.Body>
-            <Typography sx={{ fontSize: 14 }}>
+            <p className={bodyText}>
               {summarizeTypeTitles(
                 draftsAtStake.map((draft) => draft.dataType.title),
               )}
@@ -1142,17 +1142,18 @@ export const DataTypeForm = ({
               {draftsAtStake.length === 1
                 ? " Keep it as a standalone data type, or discard it."
                 : " Keep them as standalone data types, or discard them."}
-            </Typography>
+            </p>
             {keepDraftsError ? (
-              <Typography
+              <Box
+                component="p"
+                className={secondaryText}
                 sx={{
-                  fontSize: 13,
                   marginTop: 1,
                   color: ({ palette }) => palette.red[70],
                 }}
               >
                 {keepDraftsError}
-              </Typography>
+              </Box>
             ) : null}
           </Dialog.Body>
           <Dialog.Footer
@@ -1211,11 +1212,11 @@ export const DataTypeForm = ({
             }
           />
           <Dialog.Body>
-            <Typography sx={{ fontSize: 14 }}>
+            <p className={bodyText}>
               {editedDataType
                 ? `Your changes to “${title}” haven’t been saved and will be lost.`
                 : "The new data type hasn’t been saved and will be lost."}
-            </Typography>
+            </p>
           </Dialog.Body>
           <Dialog.Footer
             secondaryActions={

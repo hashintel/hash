@@ -666,15 +666,6 @@ export const selectRecipe = sva({
       },
     },
     {
-      variant: "default",
-      hideArrow: true,
-      css: {
-        trigger: {
-          paddingRight: "var(--base-input-padding-x)",
-        },
-      },
-    },
-    {
       hideArrow: true,
       loading: true,
       css: {
@@ -688,7 +679,7 @@ export const selectRecipe = sva({
       hideArrow: true,
       css: {
         select: {
-          "--select-end-inset": "var(--base-input-padding-right)",
+          "--select-end-inset": "var(--base-input-padding-x)",
         },
         trigger: {
           paddingRight: "var(--select-end-inset)",

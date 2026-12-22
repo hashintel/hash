@@ -1,9 +1,14 @@
-import { Box, Typography } from "@mui/material";
+import { Box } from "@mui/material";
 
 import { Form, TextInput, Tooltip } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
 import { ArrowTurnDownRightIcon } from "@hashintel/type-editor/src/entity-type-editor/shared/arrow-turn-down-right-icon";
 
 import { DataTypeCard, SectionCard } from "./data-type-card";
+
+const readonlyLabel = css({ textStyle: "sm", fontWeight: "semibold" });
+const readonlyValue = css({ textStyle: "sm" });
+const readonlyTextSx = { color: "#404040" } as const;
 
 /** The label the nearest ancestor supplies while this type sets none */
 export type InheritedLabel = {
@@ -123,26 +128,38 @@ export const AppearanceCard = ({
               >
                 {showLabelLeft ? (
                   <>
-                    <Typography
-                      sx={{ fontSize: 14, fontWeight: 600, color: "#404040" }}
+                    <Box
+                      component="p"
+                      className={readonlyLabel}
+                      sx={readonlyTextSx}
                     >
                       Before the value:
-                    </Typography>
-                    <Typography sx={{ fontSize: 14, color: "#404040" }}>
+                    </Box>
+                    <Box
+                      component="p"
+                      className={readonlyValue}
+                      sx={readonlyTextSx}
+                    >
                       {shownLeft}
-                    </Typography>
+                    </Box>
                   </>
                 ) : null}
                 {showLabelRight ? (
                   <>
-                    <Typography
-                      sx={{ fontSize: 14, fontWeight: 600, color: "#404040" }}
+                    <Box
+                      component="p"
+                      className={readonlyLabel}
+                      sx={readonlyTextSx}
                     >
                       After the value:
-                    </Typography>
-                    <Typography sx={{ fontSize: 14, color: "#404040" }}>
+                    </Box>
+                    <Box
+                      component="p"
+                      className={readonlyValue}
+                      sx={readonlyTextSx}
+                    >
                       {shownRight}
-                    </Typography>
+                    </Box>
                   </>
                 ) : null}
               </Box>

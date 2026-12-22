@@ -1,7 +1,8 @@
-import { Box, Typography } from "@mui/material";
+import { Box } from "@mui/material";
 import { Fragment } from "react";
 
 import { Button, Chip, NumberInput, Select } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
 import { formatNumber } from "@local/hash-isomorphic-utils/format-number";
 
 import { conversionExpressionParts } from "../conversion-util";
@@ -29,16 +30,14 @@ const operatorSymbols: Record<ConversionOperator, string> = {
   "-": "−",
 };
 
-/** Sized against the md type chips (22px tall, 12px label) in the same rows */
-const conversionTextSx = { fontSize: 14, lineHeight: "22px" } as const;
+const conversionText = css({ textStyle: "sm" });
+const conversionTitle = css({ textStyle: "sm", fontWeight: "medium" });
 
 /**
  * A capped-width type name in an equation: the operator and value follow, so
  * a long title truncates rather than pushing them away
  */
 const conversionTitleSx = {
-  ...conversionTextSx,
-  fontWeight: 500,
   maxWidth: 200,
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -46,12 +45,13 @@ const conversionTitleSx = {
 } as const;
 
 const equalsSign = (
-  <Typography
+  <Box
     component="span"
-    sx={{ ...conversionTextSx, color: ({ palette }) => palette.gray[60] }}
+    className={conversionText}
+    sx={{ color: ({ palette }) => palette.gray[60] }}
   >
     =
-  </Typography>
+  </Box>
 );
 
 /** An unresolved reference shows its slug as a name, never the raw URL */
@@ -123,20 +123,21 @@ const FormulaExpression = ({
               <TypeChip key={index} title={targetTitle} maxWidth={160} />
             ) : (
               // eslint-disable-next-line react/no-array-index-key
-              <Typography key={index} component="span" sx={conversionTextSx}>
+              <span key={index} className={conversionText}>
                 {part.text.trim()}
-              </Typography>
+              </span>
             ),
         )}
       </Box>
     </>
   ) : (
-    <Typography
+    <Box
       component="span"
-      sx={{ ...conversionTextSx, color: ({ palette }) => palette.gray[60] }}
+      className={conversionText}
+      sx={{ color: ({ palette }) => palette.gray[60] }}
     >
       Converted by a formula, which this editor can’t change.
-    </Typography>
+    </Box>
   );
 
 /** The "target op value" tail of a conversion equation, shared by both cards */
@@ -165,12 +166,13 @@ const ConversionExpression = ({
         hideArrow
       />
     ) : (
-      <Typography
+      <Box
         component="span"
-        sx={{ ...conversionTextSx, color: ({ palette }) => palette.gray[60] }}
+        className={conversionText}
+        sx={{ color: ({ palette }) => palette.gray[60] }}
       >
         {operatorSymbols[operator]}
-      </Typography>
+      </Box>
     )}
     {editable ? (
       <NumberInput
@@ -185,9 +187,9 @@ const ConversionExpression = ({
       />
     ) : (
       // Printed in the user's locale, as the input renders while editing
-      <Typography component="span" sx={conversionTextSx}>
+      <span className={conversionText}>
         {value === null ? "" : formatNumber(value)}
-      </Typography>
+      </span>
     )}
   </>
 );
@@ -352,9 +354,13 @@ const GroupConversionRows = ({
                         />
                       </Box>
                     ) : (
-                      <Typography component="span" sx={conversionTitleSx}>
+                      <Box
+                        component="span"
+                        className={conversionTitle}
+                        sx={conversionTitleSx}
+                      >
                         {childTitle ?? "member"}
-                      </Typography>
+                      </Box>
                     )}
                   </Box>
 
@@ -384,9 +390,13 @@ const GroupConversionRows = ({
                             />
                           </Box>
                         ) : rowEditable ? (
-                          <Typography component="span" sx={conversionTitleSx}>
+                          <Box
+                            component="span"
+                            className={conversionTitle}
+                            sx={conversionTitleSx}
+                          >
                             {targetTitle ?? "target"}
-                          </Typography>
+                          </Box>
                         ) : (
                           <TypeChip title={targetTitle ?? "target"} />
                         )}
@@ -510,9 +520,13 @@ const ConversionRows = ({
 
         return (
           <Fragment key={row.key}>
-            <Typography component="span" sx={conversionTitleSx}>
+            <Box
+              component="span"
+              className={conversionTitle}
+              sx={conversionTitleSx}
+            >
               {viewedTitle || "This type"}
-            </Typography>
+            </Box>
 
             <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
               {row.formula ? (
@@ -538,9 +552,13 @@ const ConversionRows = ({
                       />
                     </Box>
                   ) : rowEditable ? (
-                    <Typography component="span" sx={conversionTitleSx}>
+                    <Box
+                      component="span"
+                      className={conversionTitle}
+                      sx={conversionTitleSx}
+                    >
                       {targetTitle}
-                    </Typography>
+                    </Box>
                   ) : (
                     <TypeChip title={targetTitle} />
                   )}

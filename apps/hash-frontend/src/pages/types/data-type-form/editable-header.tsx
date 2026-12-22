@@ -1,45 +1,29 @@
-import { Box, Typography } from "@mui/material";
+import { Box } from "@mui/material";
 
 import { Icon } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
 
 /**
  * The edit-mode drawer header: the type's name and description shown as a
  * full-width heading. There is no display/edit swap — each field is an
  * always-mounted bare textarea overlaid on a hidden mirror that sizes it to
- * its content, so focusing or typing cannot shift the layout. The ds scoped
- * preflight restyles inputs with boosted specificity, hence the !important.
+ * its content, so focusing or typing cannot shift the layout. Each field's
+ * text style sits on its cell, which the mirror and textarea both inherit.
  */
-const titleMetrics = {
-  fontFamily: "inherit",
-  fontSize: "27px",
-  fontWeight: 600,
-  lineHeight: "34px",
-  letterSpacing: "inherit",
-  color: "#262626",
-} as const;
+const titleText = css({ textStyle: "2xl", fontWeight: "semibold" });
+const pluralText = css({ textStyle: "xs", fontWeight: "medium" });
+const descriptionText = css({ textStyle: "sm", fontWeight: "normal" });
+const pluralLabel = css({
+  textStyle: "xxs",
+  fontWeight: "semibold",
+  letterSpacing: "smallCaps",
+  textTransform: "uppercase",
+});
+const fieldError = css({ textStyle: "xs" });
 
-const descriptionMetrics = {
-  fontFamily: "inherit",
-  fontSize: "14px",
-  fontWeight: 400,
-  lineHeight: "21px",
-  letterSpacing: "inherit",
-  color: "#525252",
-} as const;
-
-const pluralMetrics = {
-  fontFamily: "inherit",
-  fontSize: "13px",
-  fontWeight: 500,
-  lineHeight: "20px",
-  letterSpacing: "inherit",
-  color: "#525252",
-} as const;
-
-const important = (styles: Record<string, string | number>) =>
-  Object.fromEntries(
-    Object.entries(styles).map(([key, value]) => [key, `${value} !important`]),
-  );
+const titleColor = "#262626";
+const pluralColor = "#525252";
+const descriptionColor = "#525252";
 
 const rowSx = {
   display: "flex",
@@ -73,6 +57,7 @@ const mirrorSx = {
   paddingRight: "2px",
 } as const;
 
+// The ds scoped preflight restyles inputs with boosted specificity, hence the !important
 const fieldResetSx = {
   gridArea: "1 / 1",
   width: "100%",
@@ -93,7 +78,6 @@ const fieldResetSx = {
 } as const;
 
 const fieldErrorSx = {
-  fontSize: 13,
   marginTop: 0.5,
   color: "#d32f2f",
 } as const;
@@ -132,12 +116,14 @@ export const EditableHeader = ({
   // border, mirroring the 16px between the breadcrumb row and the title
   <Box sx={{ padding: "2px 0 1px" }}>
     {readonly ? (
-      // Plain text: a read-only textarea still takes a caret on click. The
-      // !important beats the ds scoped preflight's boosted heading rules.
+      // Plain text: a read-only textarea still takes a caret on click
       <Box
         component="h2"
+        className={titleText}
         sx={{
-          ...important({ ...titleMetrics, margin: 0, marginTop: "14px" }),
+          margin: "0 !important",
+          marginTop: "14px !important",
+          color: titleColor,
           overflowWrap: "break-word",
         }}
       >
@@ -145,12 +131,8 @@ export const EditableHeader = ({
       </Box>
     ) : (
       <Box component="label" sx={{ ...rowSx, marginTop: "14px" }}>
-        <Box sx={cellSx}>
-          <Box
-            component="span"
-            aria-hidden
-            sx={{ ...important(titleMetrics), ...mirrorSx }}
-          >
+        <Box className={titleText} sx={{ ...cellSx, color: titleColor }}>
+          <Box component="span" aria-hidden sx={mirrorSx}>
             {/* The trailing space keeps the mirror one step ahead of the caret */}
             {`${title || "Data type name"} `}
           </Box>
@@ -166,7 +148,7 @@ export const EditableHeader = ({
             rows={1}
             cols={1}
             data-no-autofocus=""
-            sx={{ ...fieldResetSx, ...important(titleMetrics) }}
+            sx={fieldResetSx}
           />
         </Box>
         <Box className="edit-icon">
@@ -175,7 +157,9 @@ export const EditableHeader = ({
       </Box>
     )}
     {titleError ? (
-      <Typography sx={fieldErrorSx}>{titleError}</Typography>
+      <Box component="p" className={fieldError} sx={fieldErrorSx}>
+        {titleError}
+      </Box>
     ) : null}
 
     {/* Always shown: an unset plural displays the singular as its stand-in */}
@@ -191,39 +175,29 @@ export const EditableHeader = ({
         ...(readonly ? { cursor: "default" } : {}),
       }}
     >
-      <Typography
+      <Box
         component="span"
-        sx={{
-          fontSize: 10.5,
-          fontWeight: 600,
-          letterSpacing: "0.05em",
-          textTransform: "uppercase",
-          color: "#8d8d8d",
-          flexShrink: 0,
-        }}
+        className={pluralLabel}
+        sx={{ color: "#8d8d8d", flexShrink: 0 }}
       >
         Plural
-      </Typography>
+      </Box>
       {readonly ? (
         <Box
           component="span"
-          sx={important({
-            ...pluralMetrics,
+          className={pluralText}
+          sx={{
             // The singular stand-in keeps placeholder styling, so a set
             // plural stays tellable from the fallback
-            ...(titlePlural.trim() ? {} : { color: "#a3a3a3" }),
-          })}
+            color: titlePlural.trim() ? pluralColor : "#a3a3a3",
+          }}
         >
           {titlePlural.trim() || title}
         </Box>
       ) : (
         <>
-          <Box sx={cellSx}>
-            <Box
-              component="span"
-              aria-hidden
-              sx={{ ...important(pluralMetrics), ...mirrorSx }}
-            >
+          <Box className={pluralText} sx={{ ...cellSx, color: pluralColor }}>
+            <Box component="span" aria-hidden sx={mirrorSx}>
               {/* Unset falls back to the singular name, shown as the placeholder */}
               {`${titlePlural || title || "The plural form"} `}
             </Box>
@@ -239,7 +213,7 @@ export const EditableHeader = ({
               rows={1}
               cols={1}
               data-no-autofocus=""
-              sx={{ ...fieldResetSx, ...important(pluralMetrics) }}
+              sx={fieldResetSx}
             />
           </Box>
           <Box className="edit-icon">
@@ -257,7 +231,7 @@ export const EditableHeader = ({
           gap: 2,
           // A step up from the title + plural cluster's 2px, so the
           // description reads as its own block
-          marginTop: "10px",
+          marginTop: "14px",
         }}
       >
         <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -265,8 +239,10 @@ export const EditableHeader = ({
             description ? (
               <Box
                 component="p"
+                className={descriptionText}
                 sx={{
-                  ...important({ ...descriptionMetrics, margin: 0 }),
+                  margin: "0 !important",
+                  color: descriptionColor,
                   overflowWrap: "break-word",
                 }}
               >
@@ -275,12 +251,11 @@ export const EditableHeader = ({
             ) : null
           ) : (
             <Box component="label" sx={rowSx}>
-              <Box sx={cellSx}>
-                <Box
-                  component="span"
-                  aria-hidden
-                  sx={{ ...important(descriptionMetrics), ...mirrorSx }}
-                >
+              <Box
+                className={descriptionText}
+                sx={{ ...cellSx, color: descriptionColor }}
+              >
+                <Box component="span" aria-hidden sx={mirrorSx}>
                   {`${description || "Add a description…"} `}
                 </Box>
                 <Box
@@ -294,7 +269,7 @@ export const EditableHeader = ({
                   rows={1}
                   cols={1}
                   data-no-autofocus=""
-                  sx={{ ...fieldResetSx, ...important(descriptionMetrics) }}
+                  sx={fieldResetSx}
                 />
               </Box>
               <Box className="edit-icon">
@@ -306,14 +281,14 @@ export const EditableHeader = ({
         {actions ? (
           // Bottom-aligned, centred on the last description line; the
           // negative margins keep the ghost button's 28px box from
-          // stretching the row past a 21px text line, so edit and readonly
+          // stretching the row past an 18px text line, so edit and readonly
           // headers match heights
           <Box
             sx={{
               flexShrink: 0,
               alignSelf: "flex-end",
-              marginTop: "-4px",
-              marginBottom: "-3px",
+              marginTop: "-5px",
+              marginBottom: "-5px",
             }}
           >
             {actions}
@@ -322,7 +297,9 @@ export const EditableHeader = ({
       </Box>
     ) : null}
     {descriptionError ? (
-      <Typography sx={fieldErrorSx}>{descriptionError}</Typography>
+      <Box component="p" className={fieldError} sx={fieldErrorSx}>
+        {descriptionError}
+      </Box>
     ) : null}
   </Box>
 );

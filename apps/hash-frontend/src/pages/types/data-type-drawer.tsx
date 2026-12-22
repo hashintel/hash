@@ -1,5 +1,5 @@
 import { useQuery } from "@apollo/client";
-import { Portal, Typography } from "@mui/material";
+import { Portal } from "@mui/material";
 import { useMemo, useState } from "react";
 
 import { getRoots } from "@blockprotocol/graph/stdlib";
@@ -9,6 +9,7 @@ import {
   extractBaseUrl,
 } from "@blockprotocol/type-system";
 import { Button, Drawer } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
 import { deserializeQueryDataTypeSubgraphResponse } from "@local/hash-graph-sdk/data-type";
 import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
 
@@ -29,6 +30,8 @@ import type {
   DataTypeWithMetadata,
   VersionedUrl,
 } from "@blockprotocol/type-system";
+
+const messageText = css({ textStyle: "sm" });
 
 /**
  * The create and stage modes come from the form (`StackedDrawerProps`) — the
@@ -197,10 +200,10 @@ export const DataTypeDrawer = ({
             onClose={onClose}
           >
             <Drawer.Body className="data-type-editor-body">
-              <Typography sx={{ fontSize: 14 }}>
+              <p className={messageText}>
                 This data type could not be loaded — check your connection and
                 try again.
-              </Typography>
+              </p>
             </Drawer.Body>
             <Drawer.Footer
               className="data-type-editor-footer"
@@ -227,10 +230,10 @@ export const DataTypeDrawer = ({
             onClose={onClose}
           >
             <Drawer.Body className="data-type-editor-body">
-              <Typography sx={{ fontSize: 14 }}>
+              <p className={messageText}>
                 {modeProps.notFoundMessage ??
                   "This data type could not be loaded — it may have been archived or deleted."}
-              </Typography>
+              </p>
             </Drawer.Body>
             <Drawer.Footer
               className="data-type-editor-footer"
@@ -250,9 +253,9 @@ export const DataTypeDrawer = ({
             onClose={onClose}
           >
             <Drawer.Body className="data-type-editor-body">
-              <Typography sx={{ fontSize: 14 }}>
+              <p className={messageText}>
                 Could not load data types — the editor needs them to open.
-              </Typography>
+              </p>
             </Drawer.Body>
             <Drawer.Footer
               className="data-type-editor-footer"

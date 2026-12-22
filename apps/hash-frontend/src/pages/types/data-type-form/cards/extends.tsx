@@ -1,10 +1,14 @@
-import { Box, Typography } from "@mui/material";
+import { Box } from "@mui/material";
 
 import { extractBaseUrl } from "@blockprotocol/type-system";
 import { Icon } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
 import { blockProtocolDataTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
-import { SelectDataTypeInput } from "../select-data-type-input";
+import {
+  SelectDataTypeInput,
+  dataTypeEntryHeight,
+} from "../select-data-type-input";
 import { getDataTypeIconName } from "../select-data-type-input/data-type-tree";
 import { DataTypeCard, SectionCard } from "./data-type-card";
 
@@ -15,6 +19,9 @@ import type {
 } from "../select-data-type-input";
 import type { BaseUrl, VersionedUrl } from "@blockprotocol/type-system";
 import type { ReactNode, RefObject } from "react";
+
+const derivedRootTitle = css({ textStyle: "sm", fontWeight: "medium" });
+const derivedRootSource = css({ textStyle: "xs" });
 
 /** A membership-only type's value definition, inherited through its groups */
 export type DerivedValueRoot = {
@@ -138,7 +145,8 @@ export const ExtendsCard = ({
                     display: "flex",
                     alignItems: "center",
                     gap: 1,
-                    padding: "6px 12px",
+                    minHeight: dataTypeEntryHeight,
+                    padding: "4px 12px",
                   }}
                 >
                   <Box
@@ -159,21 +167,20 @@ export const ExtendsCard = ({
                       size="sm"
                     />
                   </Box>
-                  <Typography
+                  <Box
                     component="span"
+                    className={derivedRootTitle}
                     sx={{
-                      fontSize: 14,
-                      fontWeight: 500,
                       color: ({ palette }) => palette.gray[90],
                       flexShrink: 0,
                     }}
                   >
                     {derivedValueRoot.title}
-                  </Typography>
-                  <Typography
+                  </Box>
+                  <Box
                     component="span"
+                    className={derivedRootSource}
                     sx={{
-                      fontSize: 12,
                       color: ({ palette }) => palette.gray[50],
                       overflow: "hidden",
                       textOverflow: "ellipsis",
@@ -181,7 +188,7 @@ export const ExtendsCard = ({
                     }}
                   >
                     Inherited through “{derivedValueRoot.viaTitle}”
-                  </Typography>
+                  </Box>
                 </Box>
               ) : (
                 <SelectDataTypeInput
