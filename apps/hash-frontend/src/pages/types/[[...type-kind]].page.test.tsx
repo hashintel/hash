@@ -110,12 +110,13 @@ describe("data types in the Types listing", () => {
           <TypesPage currentTab={currentTab} />
         </DataTypesContext.Provider>,
       );
-      expect(vi.mocked(TopContextBar).mock.lastCall?.[0].crumbs).toMatchObject(
+      expect(
+        vi.mocked(TypesTable).mock.lastCall?.[0].listHeader?.crumbs,
+      ).toMatchObject(
         currentTab === "all"
           ? [{ title: "Types" }]
           : [{ title: "Types", href: "/types" }, { title: "Data Types" }],
       );
-      expect(vi.mocked(TypesTable).mock.lastCall?.[0].fullWidth).toBe(true);
       expect(vi.mocked(TypesTable).mock.lastCall?.[0].types).toBeUndefined();
 
       vi.mocked(TypesTable).mockClear();
@@ -131,6 +132,9 @@ describe("data types in the Types listing", () => {
         </DataTypesContext.Provider>,
       );
       expect(DataTypesLoadError).toHaveBeenCalled();
+      expect(vi.mocked(TopContextBar).mock.lastCall?.[0].crumbs[0]?.title).toBe(
+        "Types",
+      );
       expect(TypesTable).not.toHaveBeenCalled();
 
       rerender(

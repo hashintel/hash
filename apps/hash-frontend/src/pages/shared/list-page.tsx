@@ -9,15 +9,9 @@ import type { ReactNode } from "react";
 
 export const ListPage = ({
   title,
-  crumbs,
-  actions,
-  tabs,
   children,
 }: {
   title: string;
-  crumbs: Breadcrumb[];
-  actions: ReactNode;
-  tabs?: ReactNode;
   children: ReactNode;
 }) => (
   <Box
@@ -39,18 +33,38 @@ export const ListPage = ({
     >
       {title}
     </Typography>
+    {children}
+  </Box>
+);
+
+export type ListHeaderProps = {
+  crumbs: Breadcrumb[];
+  actions: ReactNode;
+  tabs?: ReactNode;
+};
+
+export const ListHeader = ({
+  crumbs,
+  actions,
+  tabs,
+  count,
+}: ListHeaderProps & { count?: ReactNode }) => (
+  <Box sx={{ bgcolor: "common.white" }}>
     <Stack
       direction="row"
       justifyContent="space-between"
       alignItems="center"
-      sx={{ pr: 4, flexWrap: "wrap", rowGap: 1, bgcolor: "common.white" }}
+      sx={{ pr: 4, flexWrap: "wrap", rowGap: 1 }}
     >
-      <TopContextBar defaultCrumbIcon={null} crumbs={crumbs} />
+      <TopContextBar
+        defaultCrumbIcon={null}
+        crumbs={crumbs}
+        breadcrumbsEndAdornment={count}
+      />
       {actions}
     </Stack>
     {tabs ? (
-      <Box sx={{ px: 3.5, overflowX: "auto", pb: "1px", bgcolor: "common.white" }}>{tabs}</Box>
+      <Box sx={{ px: 3.5, overflowX: "auto", pb: "1px" }}>{tabs}</Box>
     ) : null}
-    {children}
   </Box>
 );

@@ -1,5 +1,8 @@
 import { Box } from "@mui/material";
 
+import { ListHeader } from "../list-page";
+
+import type { ListHeaderProps } from "../list-page";
 import type { FunctionComponent, ReactNode } from "react";
 
 /**
@@ -9,7 +12,7 @@ import type { FunctionComponent, ReactNode } from "react";
 export const visualizerHeaderHeight = 94;
 
 type VisualizerHeaderProps = {
-  fullWidth?: boolean;
+  listHeader?: ListHeaderProps;
   topLeft?: ReactNode;
   topRight?: ReactNode;
   bottomLeft: ReactNode;
@@ -17,14 +20,16 @@ type VisualizerHeaderProps = {
 };
 
 export const VisualizerHeader: FunctionComponent<VisualizerHeaderProps> = ({
-  fullWidth = false,
+  listHeader,
   topLeft,
   topRight,
   bottomLeft,
   bottomRight,
 }) => {
+  const fullWidth = !!listHeader;
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+      {listHeader && <ListHeader {...listHeader} count={topLeft} />}
       {topLeft !== undefined || topRight !== undefined ? (
         <Box
           sx={{
@@ -41,7 +46,7 @@ export const VisualizerHeader: FunctionComponent<VisualizerHeaderProps> = ({
           }}
         >
           <Box sx={{ alignSelf: fullWidth ? "center" : "flex-end" }}>
-            {topLeft}
+            {!listHeader && topLeft}
           </Box>
           <Box sx={{ display: "flex", alignItems: "center", columnGap: 1.5 }}>
             {topRight}

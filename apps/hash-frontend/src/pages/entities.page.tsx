@@ -318,7 +318,11 @@ const EntitiesPage: NextPageWithLayout = () => {
 
   const visualizer = (
     <EntitiesVisualizer
-      fullWidth={!isPagesRoute}
+      listHeader={
+        isPagesRoute
+          ? undefined
+          : { crumbs: breadcrumbs, actions: createButtons }
+      }
       entityTypeBaseUrl={isPagesRoute ? undefined : entityTypeBaseUrl}
       entityTypeId={isPagesRoute ? undefined : entityTypeId}
       entityTypeIds={isPagesRoute ? pageEntityTypeIds : undefined}
@@ -328,11 +332,7 @@ const EntitiesPage: NextPageWithLayout = () => {
   );
 
   if (!isPagesRoute) {
-    return (
-      <ListPage title={pageTitle} crumbs={breadcrumbs} actions={createButtons}>
-        {visualizer}
-      </ListPage>
-    );
+    return <ListPage title={pageTitle}>{visualizer}</ListPage>;
   }
 
   return (

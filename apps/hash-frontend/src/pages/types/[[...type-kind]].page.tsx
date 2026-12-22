@@ -12,7 +12,7 @@ import { usePropertyTypes } from "../../shared/property-types-context";
 import { CreateButton } from "../shared/create-button";
 import { useDataTypesContext } from "../shared/data-types-context";
 import { DataTypesLoadError } from "../shared/data-types-load-error";
-import { ListPage } from "../shared/list-page";
+import { ListHeader, ListPage } from "../shared/list-page";
 import { TypesTable } from "../shared/types-table";
 import { tabTitles } from "./[[...type-kind]].page/tab-titles";
 import { TypesPageTabs } from "./[[...type-kind]].page/types-page-tabs";
@@ -205,40 +205,42 @@ const TypesPage: NextPageWithLayout<TypesPageProps> = ({ currentTab }) => {
 
   const createButton = createButtonByTab[currentTab];
 
+  const listHeader = {
+    crumbs: [
+      {
+        title: "Types",
+        href: currentTab === "all" ? undefined : "/types",
+        id: "types",
+        icon: <FilesLightIcon />,
+      },
+      ...(currentTab === "all"
+        ? []
+        : [{ title: tabTitles[currentTab], id: currentTab }]),
+    ],
+    actions: createButton && (
+      <CreateButton
+        href={createButton.href}
+        variant="tertiary_quiet"
+        endIcon={<PlusRegularIcon />}
+      >
+        {createButton.label}
+      </CreateButton>
+    ),
+    tabs: <TypesPageTabs currentTab={currentTab} />,
+  };
+
   return (
-    <ListPage
-      title="Types"
-      crumbs={[
-        {
-          title: "Types",
-          href: currentTab === "all" ? undefined : "/types",
-          id: "types",
-          icon: <FilesLightIcon />,
-        },
-        ...(currentTab === "all"
-          ? []
-          : [{ title: tabTitles[currentTab], id: currentTab }]),
-      ]}
-      actions={
-        createButton && (
-          <CreateButton
-            href={createButton.href}
-            variant="tertiary_quiet"
-            endIcon={<PlusRegularIcon />}
-          >
-            {createButton.label}
-          </CreateButton>
-        )
-      }
-      tabs={<TypesPageTabs currentTab={currentTab} />}
-    >
+    <ListPage title="Types">
       {dataTypesError &&
       latestDataTypesObject === null &&
       (currentTab === "all" || currentTab === "data-type") ? (
-        <DataTypesLoadError />
+        <>
+          <ListHeader {...listHeader} />
+          <DataTypesLoadError />
+        </>
       ) : (
         <TypesTable
-          fullWidth
+          listHeader={listHeader}
           allTypes={
             latestEntityTypesByKind === null ||
             (dataTypesError && latestDataTypesObject === null)

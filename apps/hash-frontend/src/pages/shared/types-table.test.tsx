@@ -94,27 +94,15 @@ vi.mock("./data-types-context", () => ({
 vi.mock("./slide-stack", () => ({
   useSlideStack: () => ({ pushToSlideStack: vi.fn() }),
 }));
-vi.mock("./filter-bar", () => ({
+vi.mock("./filter-bar", async () => ({
   useInternalWebs: () => [],
-  VisualizerHeader: ({
-    topRight,
-    bottomLeft,
-  }: {
-    topRight: ReactNode;
-    bottomLeft: ReactNode;
-  }) => (
-    <Box>
-      {topRight}
-      {bottomLeft}
-    </Box>
-  ),
+  ...(await import("./filter-bar/visualizer-header")),
   SearchPill: ({ onClick }: { onClick: () => void }) => (
     <Box component="button" onClick={onClick}>
       Search
     </Box>
   ),
   WebFilterPill: () => null,
-  visualizerHeaderHeight: 80,
 }));
 vi.mock("../../shared/table-header/bulk-actions-dropdown", () => ({
   BulkActionsDropdown: ({
@@ -137,7 +125,14 @@ vi.mock("../../shared/table-header/export-to-csv-button", () => ({
 vi.mock("../../shared/layout/layout-with-header/page-header", () => ({
   HEADER_HEIGHT: 60,
 }));
-vi.mock("./top-context-bar", () => ({ TOP_CONTEXT_BAR_HEIGHT: 40 }));
+vi.mock("./top-context-bar", () => ({
+  TOP_CONTEXT_BAR_HEIGHT: 40,
+  TopContextBar: ({
+    breadcrumbsEndAdornment,
+  }: {
+    breadcrumbsEndAdornment: ReactNode;
+  }) => <Box data-testid="breadcrumbs">{breadcrumbsEndAdornment}</Box>,
+}));
 vi.mock("./type-graph-visualizer", () => ({ TypeGraphVisualizer: () => null }));
 
 const id = (title: string): VersionedUrl =>
@@ -214,6 +209,26 @@ describe("hierarchical type table", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it("shows the result count once beside the breadcrumbs for standalone lists", () => {
+    render(
+      <ThemeProvider theme={theme}>
+        <TypesTable
+          kind="data-type"
+          onlyOneWeb
+          types={types}
+          listHeader={{
+            crumbs: [{ title: "Types", id: "types" }],
+            actions: null,
+          }}
+        />
+      </ThemeProvider>,
+    );
+    const count = screen.getByRole("status", { name: "5 types" });
+    expect(screen.getByTestId("breadcrumbs").contains(count)).toBe(true);
+    expect(count.textContent).toBe("5");
+    expect(screen.queryByText("5 types")).toBeNull();
   });
 
   it.each(["Nested List", "Flat List"])(

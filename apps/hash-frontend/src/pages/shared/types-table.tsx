@@ -82,6 +82,7 @@ import { visualizerViewIcons } from "./visualizer-views";
 import type { CustomIcon } from "../../components/grid/utils/custom-grid-icons";
 import type { GenerateCsvFileFunction } from "../../shared/table-header/export-to-csv-button";
 import type { ChipCell } from "./chip-cell";
+import type { ListHeaderProps } from "./list-page";
 import type { TextIconCell } from "./text-icon-cell";
 import type {
   TypeFilter,
@@ -217,7 +218,7 @@ const sortTypesTableRows = (
 
 export const TypesTable: FunctionComponent<
   {
-    fullWidth?: boolean;
+    listHeader?: ListHeaderProps;
     loading?: boolean;
     types?: TypesTableType[];
     kind: TypesTableKind;
@@ -239,10 +240,11 @@ export const TypesTable: FunctionComponent<
   allTypes,
   kind,
   onlyOneWeb,
-  fullWidth = false,
+  listHeader,
   loading = false,
   initialKindFilter,
 }) => {
+  const fullWidth = !!listHeader;
   const router = useRouter();
   const gridRef = useRef<DataEditorRef>(null);
   const { tooltipElement, showTooltip } = useGridTooltip(gridRef);
@@ -1057,9 +1059,10 @@ export const TypesTable: FunctionComponent<
   return (
     <Box>
       <VisualizerHeader
-        fullWidth={fullWidth}
+        listHeader={listHeader}
         topLeft={
           <QueryCount
+            compact={fullWidth}
             count={matchingIds?.size ?? filteredRows?.length}
             loading={!types || loading}
             noun={{ singular: "type", plural: "types" }}

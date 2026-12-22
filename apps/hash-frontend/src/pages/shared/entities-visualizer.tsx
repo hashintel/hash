@@ -55,6 +55,7 @@ import type { EntitiesFilterState } from "./entities-visualizer/shared/filter-st
 import type { TypeColorOverrides } from "./entities-visualizer/shared/type-colors";
 import type { ScopedEntityTableSummary } from "./entities-visualizer/use-entities-table-query";
 import type { EntityEditorProps } from "./entity/entity-editor";
+import type { ListHeaderProps } from "./list-page";
 import type { VisualizerView } from "./visualizer-views";
 import type {
   BaseUrl,
@@ -146,7 +147,7 @@ const generateGraphSort = (
 };
 
 export const EntitiesVisualizer: FunctionComponent<{
-  fullWidth?: boolean;
+  listHeader?: ListHeaderProps;
   /**
    * Limit the entities displayed to only those matching any version of this type
    */
@@ -173,10 +174,11 @@ export const EntitiesVisualizer: FunctionComponent<{
   entityTypeBaseUrl,
   entityTypeId,
   entityTypeIds: providedEntityTypeIds,
-  fullWidth = false,
+  listHeader,
   isViewingPages = false,
   hideColumns,
 }) => {
+  const fullWidth = !!listHeader;
   const theme = useTheme();
   const requestedEntityTypeIds = useMemo(
     () => providedEntityTypeIds ?? (entityTypeId ? [entityTypeId] : undefined),
@@ -895,9 +897,10 @@ export const EntitiesVisualizer: FunctionComponent<{
   return (
     <Box>
       <VisualizerHeader
-        fullWidth={fullWidth}
+        listHeader={listHeader}
         topLeft={
           <QueryCount
+            compact={fullWidth}
             count={totalResultCount}
             loading={resultsLoading}
             noun={{ singular: "entity", plural: "entities" }}
