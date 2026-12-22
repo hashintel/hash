@@ -24,12 +24,14 @@ import { usePropertyTypes } from "../../shared/property-types-context";
 import { CopyableOntologyChip } from "./copyable-ontology-chip";
 import { useDataTypesContext } from "./data-types-context";
 import { NotFound } from "./not-found";
+import { propertyTypePath } from "./property-type-route";
 import { inSlideContainerStyles } from "./shared/slide-styles";
 import { TypeDefinitionContainer } from "./shared/type-editor-styling";
 import { typeHeaderContainerStyles } from "./shared/type-header-container-styles";
 import { useSlideStack } from "./slide-stack/context";
 import { propertyTypeUses } from "./slide-stack/property-type-uses";
 import { TopContextBar } from "./top-context-bar";
+import { OpenInNewTabMenuItem } from "./top-context-bar/open-in-new-tab-menu-item";
 
 import type {
   BaseUrl,
@@ -277,6 +279,16 @@ export const PropertyTypeDefinition = ({
         <NextSeo title={`${property.schema.title} | Property Type`} />
       )}
       <TopContextBar
+        actionMenuItems={
+          inSlide && property
+            ? [
+                <OpenInNewTabMenuItem
+                  key="open-in-new-tab"
+                  href={propertyTypePath(property.schema.$id)}
+                />,
+              ]
+            : undefined
+        }
         defaultCrumbIcon={null}
         crumbs={[
           { href: "/types", title: "Types", id: "types" },

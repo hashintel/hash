@@ -28,7 +28,7 @@ export const ContextBarActionsDropdown: FunctionComponent<{
 
   return (
     <ContextBarActionsContext.Provider value={contextBarActionsContextValue}>
-      <IconButton {...bindTrigger(popupState)}>
+      <IconButton aria-label="More actions" {...bindTrigger(popupState)}>
         <FontAwesomeIcon icon={faEllipsisVertical} />
       </IconButton>
       <Menu
