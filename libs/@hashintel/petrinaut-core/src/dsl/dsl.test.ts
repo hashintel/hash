@@ -1087,6 +1087,27 @@ describe("diagnostics", () => {
     ]);
   });
 
+  it("reads many small token lists of one wide type without reading its dimensions for each", () => {
+    const dimensions = Array.from(
+      { length: 20_000 },
+      (_, index) => `d${index}`,
+    );
+    const scenarios = 5000;
+    const text = [
+      `type Wide { ${dimensions.map((name) => `${name}: Real`).join(", ")} }`,
+      "place Store: Wide",
+      ...Array.from(
+        { length: scenarios },
+        (_, index) => `scenario S${index} {\n  Store = [{ other: 1 }]\n}`,
+      ),
+      "",
+    ].join("\n");
+    const started = Date.now();
+    const found = problems(text);
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(found).toHaveLength(2 * scenarios);
+  });
+
   it("reads a type whose many dimensions share one long line in time that grows with the line", () => {
     const count = 60_000;
     const text = `type Wide { ${Array.from({ length: count }, (_, index) => `d${index}: Real`).join(", ")} }\n`;

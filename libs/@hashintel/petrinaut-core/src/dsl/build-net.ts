@@ -154,8 +154,34 @@ const storedExpression = (written: string): string => {
   return [first.trimEnd(), ...outdent(rest)].join("\n");
 };
 
-/** The most dimensions a token row names of the ones it leaves out, before it counts the rest. */
-const maxMissingNamed = 3;
+/** The most dimensions a message about a token names, before it counts or leaves out the rest. */
+const maxDimensionsNamed = 3;
+
+/** `compute` of a key, kept for the next call with the same key. */
+const kept = <Key extends object, Value>(
+  compute: (key: Key) => Value,
+): ((key: Key) => Value) => {
+  const cache = new WeakMap<Key, Value>();
+  return (key) => {
+    if (!cache.has(key)) {
+      cache.set(key, compute(key));
+    }
+    return cache.get(key)!;
+  };
+};
+
+// A type's dimensions are one list for all its places, so what is asked of
+// the list is computed once, however many token lists are written for it.
+const dimensionsByName = kept(
+  (dimensions: WrittenType["elements"]) =>
+    new Map(dimensions.map((dimension) => [dimension.name, dimension])),
+);
+const dimensionsListed = kept((dimensions: WrittenType["elements"]) =>
+  listSomeWords(
+    dimensions.map((dimension) => dimension.name),
+    "dimensions",
+  ),
+);
 
 /** The net of `document`, and every diagnostic that is not one of syntax. */
 export const buildNet = (document: DslDocument): DslBuild => {
@@ -624,10 +650,7 @@ export const buildNet = (document: DslDocument): DslBuild => {
     dimensions: WrittenType["elements"],
   ): TokenRow[] | null => {
     const problemsBefore = structure.length;
-    const dimensionByName = new Map(
-      dimensions.map((dimension) => [dimension.name, dimension]),
-    );
-    let carried: string | undefined;
+    const dimensionByName = dimensionsByName(dimensions);
     // A row is read in a number of steps that grows with what it writes, and
     // says once what it leaves out: many rows that leave out many dimensions
     // are then no more work, and no more diagnostics, than their text is long.
@@ -644,13 +667,9 @@ export const buildNet = (document: DslDocument): DslBuild => {
         if (dimensionByName.has(key.text)) {
           set += 1;
         } else {
-          carried ??= listSomeWords(
-            dimensions.map((dimension) => dimension.name),
-            "dimensions",
-          );
           error(
             key,
-            `\`${key.text}\` is not a dimension of the tokens of \`${placeName}\`. They carry ${carried}.`,
+            `\`${key.text}\` is not a dimension of the tokens of \`${placeName}\`. They carry ${dimensionsListed(dimensions)}.`,
           );
         }
       }
@@ -659,7 +678,7 @@ export const buildNet = (document: DslDocument): DslBuild => {
         for (const dimension of dimensions) {
           if (!fields.has(dimension.name)) {
             missing.push(dimension.name);
-            if (missing.length === maxMissingNamed) {
+            if (missing.length === maxDimensionsNamed) {
               break;
             }
           }
@@ -718,7 +737,15 @@ export const buildNet = (document: DslDocument): DslBuild => {
           if (value.kind !== "rows") {
             error(
               value,
-              `A token of \`${name}\` carries values, so each one is written: \`${name} = [{ ${dimensions.map((dimension) => `${dimension.name}: ${exampleValues[dimension.type]}`).join(", ")} }]\`.`,
+              `A token of \`${name}\` carries values, so each one is written: \`${name} = [{ ${dimensions
+                .slice(0, maxDimensionsNamed)
+                .map(
+                  (dimension) =>
+                    `${dimension.name}: ${exampleValues[dimension.type]}`,
+                )
+                .join(
+                  ", ",
+                )}${dimensions.length > maxDimensionsNamed ? ", …" : ""} }]\`.`,
             );
             return;
           }
