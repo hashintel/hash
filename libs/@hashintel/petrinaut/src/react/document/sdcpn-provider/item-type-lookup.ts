@@ -18,6 +18,7 @@ const itemLists = [
   ["transition", (net) => net.transitions],
   ["componentInstance", (net) => net.componentInstances ?? []],
   ["fusion", (net) => net.fusions ?? []],
+  ["visualizer", (net) => net.visualizers ?? []],
 ] satisfies [
   SelectionItemType,
   (net: SDCPN | NonNullable<SDCPN["components"]>[number]) => { id: string }[],
