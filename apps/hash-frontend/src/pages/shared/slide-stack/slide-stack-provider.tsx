@@ -63,6 +63,7 @@ const StackSlide = ({
         sx={{
           height: "100%",
           width: SLIDE_WIDTH,
+          "--slide-actions-inset": onBack || onForward ? "144px" : "64px",
           position: "fixed",
           top: 0,
           right: 0,
