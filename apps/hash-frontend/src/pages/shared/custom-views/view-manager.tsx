@@ -125,8 +125,10 @@ export const ViewManager = ({
     return {
       id: viewId(group).entityId,
       label:
-        group.type.schema.title +
-        (group.kind === "entity" ? " entities" : " type page"),
+        kind === "entity"
+          ? group.type.schema.title
+          : group.type.schema.title +
+            (group.kind === "entity" ? " entities" : " type page"),
       items: [
         ...group.views.map((view): MenuItem => ({
           id: view.id,
