@@ -16,7 +16,7 @@ import { css } from "@hashintel/ds-helpers/css";
 import { DsComponentsScope } from "../ds-components-scope";
 import { maxViews } from "./collection";
 import { viewId } from "./model";
-import { heading, hint, row } from "./styles";
+import { row } from "./styles";
 import { Reorder } from "./view-dashboard/sortable";
 import { EditToolbar } from "./view-manager/edit-toolbar";
 import { useOpenViews } from "./view-manager/use-open-views";
@@ -52,7 +52,6 @@ export const ViewManager = ({
 }) => {
   const router = useRouter();
   const portal = useRef<HTMLDivElement>(null);
-  const [templates, setTemplates] = useState<ViewGroup>();
   const [explainView, setExplainView] = useState<string>();
   const [message, setMessage] = useState<string>();
   const { groups, editor, close, cancel } = customViews;
@@ -74,13 +73,6 @@ export const ViewManager = ({
       scroll: false,
     });
   };
-  const create = (group: ViewGroup) => {
-    if (group.views.length) {
-      setTemplates(group);
-    } else {
-      start(group);
-    }
-  };
   const newLabel = (group: ViewGroup) =>
     `New ${group.type.schema.title} ${group.kind === "entity" ? "entity" : "type"} view`;
   const newItem = (group: ViewGroup): MenuItem => ({
@@ -100,7 +92,7 @@ export const ViewManager = ({
         {newLabel(group)}
       </span>
     ),
-    onClick: () => create(group),
+    onClick: () => start(group),
   });
   const menuItems: ItemOrGroup<MenuItem>[] = groups.map((group) => {
     const here = group.kind === kind;
@@ -162,7 +154,7 @@ export const ViewManager = ({
       ],
     };
   });
-  if (customViews.editing || templates) {
+  if (customViews.editing) {
     return (
       <DsComponentsScope>
         {editor ? (
@@ -191,57 +183,6 @@ export const ViewManager = ({
             <Button size="sm" variant="ghost" tone="neutral" onClick={cancel}>
               Go back
             </Button>
-          </div>
-        ) : templates ? (
-          <div
-            className={css({
-              display: "flex",
-              flexDirection: "column",
-              gap: "2",
-              pb: "3",
-            })}
-          >
-            <div className={row}>
-              <h3 className={heading}>{newLabel(templates)}</h3>
-              <Button
-                size="sm"
-                variant="ghost"
-                tone="neutral"
-                onClick={() => setTemplates(undefined)}
-              >
-                Cancel
-              </Button>
-            </div>
-            <div className={row}>
-              <Button
-                size="sm"
-                iconName="plus"
-                variant="subtle"
-                tone="brand"
-                onClick={() => {
-                  start(templates);
-                  setTemplates(undefined);
-                }}
-              >
-                Start blank
-              </Button>
-              <span className={hint}>or use a template</span>
-              {templates.views.map((view) => (
-                <Button
-                  key={view.id}
-                  size="sm"
-                  tone="neutral"
-                  variant="subtle"
-                  iconName="copy"
-                  onClick={() => {
-                    start(templates, view, true);
-                    setTemplates(undefined);
-                  }}
-                >
-                  {view.name}
-                </Button>
-              ))}
-            </div>
           </div>
         ) : null}
         {editor && editor.current.id === explainView && (

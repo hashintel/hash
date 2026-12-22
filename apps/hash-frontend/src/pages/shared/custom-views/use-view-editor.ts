@@ -19,7 +19,7 @@ type Session = {
   after: Draft[];
 };
 
-const copyName = (group: ViewGroup, source: View) => {
+export const copyName = (group: ViewGroup, source: View) => {
   const names = new Set(group.views.map(({ name }) => name.toLowerCase()));
   for (let index = 1; ; index++) {
     const suffix = index === 1 ? " copy" : ` copy ${index}`;
@@ -91,6 +91,8 @@ export const useViewEditor = (
                 typeBaseUrl: group.type.metadata.recordId.baseUrl,
                 direction: "instances",
                 columns: [],
+                metrics: [],
+                showTable: false,
               }
             : undefined,
       },
