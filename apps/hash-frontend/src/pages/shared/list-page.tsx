@@ -40,13 +40,11 @@ export const ListPage = ({
 export type ListHeaderProps = {
   crumbs: Breadcrumb[];
   actions: ReactNode;
-  tabs?: ReactNode;
 };
 
 export const ListHeader = ({
   crumbs,
   actions,
-  tabs,
   count,
   tableActions,
 }: ListHeaderProps & { count?: ReactNode; tableActions?: ReactNode }) => (
@@ -93,8 +91,5 @@ export const ListHeader = ({
         {tableActions}
       </Stack>
     </Stack>
-    {tabs ? (
-      <Box sx={{ px: 3.5, overflowX: "auto", pb: "1px" }}>{tabs}</Box>
-    ) : null}
   </Box>
 );

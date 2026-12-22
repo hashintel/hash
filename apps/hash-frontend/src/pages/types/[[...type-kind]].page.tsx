@@ -1,56 +1,34 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { getEntityTypes, getRoots } from "@blockprotocol/graph/stdlib";
-import { blockProtocolEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import { useBlockProtocolQueryEntityTypes } from "../../components/hooks/block-protocol-functions/ontology/use-block-protocol-query-entity-types";
 import { isSpecialEntityType } from "../../shared/entity-types-context/shared/is-special-entity-type";
 import { FilesLightIcon } from "../../shared/icons/files-light-icon";
-import { PlusRegularIcon } from "../../shared/icons/plus-regular";
 import { getLayoutWithSidebar } from "../../shared/layout";
 import { usePropertyTypes } from "../../shared/property-types-context";
-import { CreateButton } from "../shared/create-button";
 import { useDataTypesContext } from "../shared/data-types-context";
 import { DataTypesLoadError } from "../shared/data-types-load-error";
 import { ListHeader, ListPage } from "../shared/list-page";
 import { TypesTable } from "../shared/types-table";
-import { tabTitles } from "./[[...type-kind]].page/tab-titles";
-import { TypesPageTabs } from "./[[...type-kind]].page/types-page-tabs";
+import { CreateTypeButton } from "./[[...type-kind]].page/create-type-button";
+import { TypeKindMenu } from "./[[...type-kind]].page/type-kind-menu";
+import { typeKindTitles } from "./[[...type-kind]].page/type-kind-titles";
 
 import type { NextPageWithLayout } from "../../shared/layout";
+import type {
+  TypesTableKind,
+  TypesTableTypeKind,
+} from "../shared/types-table/shared/type-filters";
 import type { EntityTypeWithMetadata } from "@blockprotocol/type-system";
 import type { GetServerSideProps } from "next";
 
-type ParsedQueryKindParam =
-  | "entity-type"
-  | "link-type"
-  | "property-type"
-  | "data-type";
-
 type ParsedQueryParams = {
-  ["type-kind"]?: ParsedQueryKindParam[];
+  ["type-kind"]?: TypesTableTypeKind[];
 };
 
-export type TabId = "all" | ParsedQueryKindParam;
-
-const createButtonByTab: Record<TabId, { label: string; href: string } | null> =
-  {
-    all: { label: "Create type", href: "/new/types/entity-type" },
-    "entity-type": {
-      label: "Create entity type",
-      href: "/new/types/entity-type",
-    },
-    "link-type": {
-      label: "Create link type",
-      href: `/new/types/entity-type?extends=${blockProtocolEntityTypes.link.entityTypeId}`,
-    },
-    // TODO(H-773): add the property type creation button
-    "property-type": null,
-    "data-type": { label: "Create data type", href: "/new/types/data-type" },
-  };
-
 type TypesPageProps = {
-  currentTab: TabId;
+  currentTab: TypesTableKind;
 };
 
 export const getServerSideProps: GetServerSideProps<
@@ -203,8 +181,6 @@ const TypesPage: NextPageWithLayout<TypesPageProps> = ({ currentTab }) => {
     ],
   );
 
-  const createButton = createButtonByTab[currentTab];
-
   const listHeader = {
     crumbs: [
       {
@@ -213,20 +189,13 @@ const TypesPage: NextPageWithLayout<TypesPageProps> = ({ currentTab }) => {
         id: "types",
         icon: <FilesLightIcon />,
       },
-      ...(currentTab === "all"
-        ? []
-        : [{ title: tabTitles[currentTab], id: currentTab }]),
+      {
+        title: typeKindTitles[currentTab],
+        id: currentTab,
+        control: <TypeKindMenu currentKind={currentTab} />,
+      },
     ],
-    actions: createButton && (
-      <CreateButton
-        href={createButton.href}
-        variant="tertiary_quiet"
-        endIcon={<PlusRegularIcon />}
-      >
-        {createButton.label}
-      </CreateButton>
-    ),
-    tabs: <TypesPageTabs currentTab={currentTab} />,
+    actions: <CreateTypeButton currentKind={currentTab} />,
   };
 
   return (

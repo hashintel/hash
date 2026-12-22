@@ -67,7 +67,7 @@ vi.mock("../../components/grid/grid", () => ({
 }));
 vi.mock("./types-table/filter-ribbon", () => ({
   TypesFilterRibbon: ({ leadingControls }: { leadingControls: ReactNode }) => (
-    <Box>{leadingControls}</Box>
+    <Box data-testid="type-filters">{leadingControls}</Box>
   ),
 }));
 vi.mock("../../components/hooks/use-users", () => ({
@@ -254,6 +254,36 @@ describe("hierarchical type table", () => {
     fireEvent.click(screen.getByText("Flat"));
     expect(await screen.findByText("Freeze columns")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Export" })).toBeTruthy();
+  });
+
+  it("toggles filters from the list header and keeps embedded filters visible", () => {
+    const { unmount } = render(
+      <ThemeProvider theme={theme}>
+        <TypesTable
+          kind="all"
+          onlyOneWeb
+          types={types}
+          listHeader={{
+            crumbs: [{ title: "Types", id: "types" }],
+            actions: null,
+          }}
+        />
+      </ThemeProvider>,
+    );
+    const filterButton = screen.getByRole("button", { name: "Filter" });
+    expect(screen.getByTestId("breadcrumbs").contains(filterButton)).toBe(true);
+    expect(filterButton.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("type-filters")).toBeNull();
+    fireEvent.click(filterButton);
+    expect(filterButton.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId("type-filters")).toBeTruthy();
+    fireEvent.click(filterButton);
+    expect(screen.queryByTestId("type-filters")).toBeNull();
+    unmount();
+
+    renderTable();
+    expect(screen.queryByRole("button", { name: "Filter" })).toBeNull();
+    expect(screen.getByTestId("type-filters")).toBeTruthy();
   });
 
   it.each(["Nested List", "Flat List"])(

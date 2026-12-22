@@ -18,12 +18,15 @@ import type { FunctionComponent, ReactNode } from "react";
  */
 export const DsComponentsScope: FunctionComponent<{
   children: ReactNode;
+  /** Scope only portalled content when a menu uses a HASH app button as its trigger. */
+  portalOnly?: boolean;
   sx?: SxProps<Theme>;
-}> = ({ children, sx }) => {
+}> = ({ children, portalOnly, sx }) => {
   const rootRef = useRef<HTMLDivElement>(null);
 
   return (
     <PortalContainerContext.Provider value={rootRef}>
+      {portalOnly && children}
       <Box
         ref={rootRef}
         className="hash-ds-root"
@@ -31,10 +34,13 @@ export const DsComponentsScope: FunctionComponent<{
         // on every `.hash-ds-root`, via a selector the @layer polyfill boosts
         // to ID-level specificity — inline style is what reliably outranks it.
         // An island sits transparently on whatever hosts it.
-        style={{ background: "transparent" }}
+        style={{
+          background: "transparent",
+          display: portalOnly ? "contents" : undefined,
+        }}
         sx={sx}
       >
-        {children}
+        {!portalOnly && children}
       </Box>
     </PortalContainerContext.Provider>
   );

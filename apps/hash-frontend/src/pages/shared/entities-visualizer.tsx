@@ -761,25 +761,7 @@ export const EntitiesVisualizer: FunctionComponent<{
 
   const generateCsvFileRef = useRef<GenerateCsvFileFunction | null>(null);
 
-  const contentTopRef = useRef<HTMLDivElement>(null);
   const [contentTop, setContentTop] = useState<number | null>(null);
-
-  useEffect(() => {
-    const el = contentTopRef.current;
-    if (!el) {
-      return;
-    }
-
-    const measure = () => {
-      setContentTop(el.getBoundingClientRect().top);
-    };
-
-    measure();
-
-    const observer = new ResizeObserver(measure);
-    observer.observe(document.documentElement);
-    return () => observer.disconnect();
-  }, []);
 
   const availableHeight = `calc(100vh - ${
     contentTop != null
@@ -970,40 +952,42 @@ export const EntitiesVisualizer: FunctionComponent<{
             )}
           </>
         }
+        onContentTopChange={setContentTop}
+        isFiltered={isFiltered}
+        bulkActions={
+          selectedEntities.length > 0 && (
+            <Box
+              sx={{
+                display: "inline-block",
+                verticalAlign: "middle",
+                mr: 1,
+                my: 0.5,
+              }}
+            >
+              <BulkActionsDropdown
+                selectedItems={selectedEntities}
+                onBulkActionCompleted={handleBulkActionCompleted}
+                sx={defaultPillSx}
+              />
+            </Box>
+          )
+        }
         bottomLeft={
-          <>
-            {selectedEntities.length > 0 && (
-              <Box
-                sx={{
-                  display: "inline-block",
-                  verticalAlign: "middle",
-                  mr: 1,
-                  my: 0.5,
-                }}
-              >
-                <BulkActionsDropdown
-                  selectedItems={selectedEntities}
-                  onBulkActionCompleted={handleBulkActionCompleted}
-                  sx={defaultPillSx}
-                />
-              </Box>
-            )}
-            <FilterRibbon
-              availableEntityTypes={availableEntityTypes}
-              availableTypesLoading={availableTypesLoading}
-              propertyFilterMetadata={propertyFilterData}
-              filterState={filterState}
-              internalWebs={internalWebs}
-              isTypePinned={isTypePinned}
-              searchControl={fullWidth ? undefined : searchControl}
-              setFilterState={(updater) => setFilterState(updater)}
-              showTypeColors={view === "NetworkGraph"}
-              typeColorOverrides={typeColorOverrides}
-              setTypeColor={setTypeColor}
-              hiddenTypeIds={hiddenTypeIds}
-              hiddenPropertyBaseUrls={hiddenPropertyBaseUrls}
-            />
-          </>
+          <FilterRibbon
+            availableEntityTypes={availableEntityTypes}
+            availableTypesLoading={availableTypesLoading}
+            propertyFilterMetadata={propertyFilterData}
+            filterState={filterState}
+            internalWebs={internalWebs}
+            isTypePinned={isTypePinned}
+            searchControl={fullWidth ? undefined : searchControl}
+            setFilterState={(updater) => setFilterState(updater)}
+            showTypeColors={view === "NetworkGraph"}
+            typeColorOverrides={typeColorOverrides}
+            setTypeColor={setTypeColor}
+            hiddenTypeIds={hiddenTypeIds}
+            hiddenPropertyBaseUrls={hiddenPropertyBaseUrls}
+          />
         }
         bottomRight={
           !fullWidth && view === "Table" ? (
@@ -1011,7 +995,6 @@ export const EntitiesVisualizer: FunctionComponent<{
           ) : undefined
         }
       />
-      <Box ref={contentTopRef} />
       {view === "NetworkGraph" ? (
         <Box
           height={availableHeight}
