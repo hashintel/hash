@@ -98,7 +98,16 @@ export const PageHeader: FunctionComponent = () => {
                 <ActionsDropdown />
                 <MessagesLink />
                 <Tooltip title="Actions" placement="bottom">
-                  <Link noLinkStyle href="/actions" draggable={false}>
+                  <Link
+                    noLinkStyle
+                    href="/actions"
+                    aria-label={
+                      numberOfPendingActions
+                        ? `Actions, ${numberOfPendingActions} pending`
+                        : "Actions"
+                    }
+                    draggable={false}
+                  >
                     <HeaderIconButtonWithCount
                       icon={
                         <CheckRegularIcon

@@ -19,7 +19,11 @@ export const MessagesLink: FunctionComponent = () => {
       <Link
         noLinkStyle
         href="/messages"
-        aria-label="Messages"
+        aria-label={
+          numberOfUnreadNotifications
+            ? `Messages, ${numberOfUnreadNotifications} unread`
+            : "Messages"
+        }
         draggable={false}
       >
         <HeaderIconButtonWithCount
