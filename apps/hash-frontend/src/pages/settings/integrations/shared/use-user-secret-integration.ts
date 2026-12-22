@@ -19,15 +19,23 @@ import type {
 import type { EntityId } from "@blockprotocol/type-system";
 
 /**
- * The user's connection to Clay, which they have once their Clay integration uses a secret: the API key they gave.
- * The key itself can't be read.
+ * An integration the user connects by giving HASH a key of theirs, named by both its feature flag and its system
+ * entity type.
  */
-export const useClayIntegration = (): {
-  /** The user's Clay integration, or `null` if they haven't connected Clay. */
+type UserSecretIntegration = "clayIntegration" | "customerIoIntegration";
+
+/**
+ * The user's connection to an integration they connect with a key, which they have once their integration entity uses
+ * a secret: the key they gave. The key itself can't be read.
+ */
+export const useUserSecretIntegration = (
+  integration: UserSecretIntegration,
+): {
+  /** The user's integration entity, or `null` if they haven't connected it. */
   integrationEntityId: EntityId | null;
 } => {
   const { authenticatedUser } = useAuthenticatedUser();
-  const { clayIntegration: enabled } = useEnabledFeatureFlags();
+  const { [integration]: enabled } = useEnabledFeatureFlags();
 
   const { data } = useQuery<QueryEntitiesQuery, QueryEntitiesQueryVariables>(
     queryEntitiesQuery,
@@ -50,8 +58,7 @@ export const useClayIntegration = (): {
                 equal: [
                   { path: ["leftEntity", "type", "baseUrl"] },
                   {
-                    parameter:
-                      systemEntityTypes.clayIntegration.entityTypeBaseUrl,
+                    parameter: systemEntityTypes[integration].entityTypeBaseUrl,
                   },
                 ],
               },

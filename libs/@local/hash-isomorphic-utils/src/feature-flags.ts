@@ -40,6 +40,11 @@ export const featureFlags = [
    * steps to look records up with
    */
   "clayIntegration",
+  /**
+   * Whether the user can connect Customer.io, under Settings > Integrations and with a private key of their own, for
+   * flow steps to read and update people with
+   */
+  "customerIoIntegration",
 ] as const;
 
 export type FeatureFlag = (typeof featureFlags)[number];

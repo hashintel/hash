@@ -8,7 +8,8 @@ export type FeatureFlaggedSection =
   | "dashboards"
   | "favorites"
   | "supplyChain"
-  | "clayIntegration";
+  | "clayIntegration"
+  | "customerIoIntegration";
 
 type FeatureFlaggedSectionDefinition = {
   /** The user must have every one of these flags enabled. */
@@ -74,6 +75,10 @@ export const featureFlaggedSections: Record<
   clayIntegration: {
     requiredFlags: ["clayIntegration"],
     pathnames: ["/settings/integrations/clay"],
+  },
+  customerIoIntegration: {
+    requiredFlags: ["customerIoIntegration"],
+    pathnames: ["/settings/integrations/customer-io"],
   },
 };
 
