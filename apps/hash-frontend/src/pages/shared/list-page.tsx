@@ -22,7 +22,7 @@ export const ListPage = ({
 }) => (
   <Box
     sx={{
-      bgcolor: "common.white",
+      bgcolor: "#f8fafc",
       minHeight: `calc(100vh - ${HEADER_HEIGHT}px)`,
     }}
   >
@@ -43,13 +43,13 @@ export const ListPage = ({
       direction="row"
       justifyContent="space-between"
       alignItems="center"
-      sx={{ pr: 4, flexWrap: "wrap", rowGap: 1 }}
+      sx={{ pr: 4, flexWrap: "wrap", rowGap: 1, bgcolor: "common.white" }}
     >
       <TopContextBar defaultCrumbIcon={null} crumbs={crumbs} />
       {actions}
     </Stack>
     {tabs ? (
-      <Box sx={{ px: 3.5, overflowX: "auto", pb: "1px" }}>{tabs}</Box>
+      <Box sx={{ px: 3.5, overflowX: "auto", pb: "1px", bgcolor: "common.white" }}>{tabs}</Box>
     ) : null}
     {children}
   </Box>
