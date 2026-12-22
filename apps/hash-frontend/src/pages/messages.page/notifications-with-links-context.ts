@@ -27,6 +27,7 @@ import { queryEntitySubgraphQuery } from "../../graphql/queries/knowledge/entity
 import { constructMinimalUser } from "../../lib/user-and-org";
 import { usePollInterval } from "../../shared/use-poll-interval";
 import { useAuthInfo } from "../shared/auth-info-context";
+import { recentEntities } from "../shared/recent-entities";
 
 import type {
   QueryEntitySubgraphQuery,
@@ -117,6 +118,7 @@ export type Notification =
 
 type NotificationsWithLinksContextValue = {
   notifications?: Notification[];
+  error?: Error;
   refetch: () => void;
 };
 
@@ -205,67 +207,77 @@ export const getOpportunityStatusNotificationContext = (
   };
 };
 
-export const useNotificationsWithLinksContextValue =
-  (): NotificationsWithLinksContextValue => {
+type UseNotificationsWithLinks = (
+  limit?: number,
+) => NotificationsWithLinksContextValue;
+
+export const useNotificationsWithLinksContextValue: UseNotificationsWithLinks =
+  (limit) => {
     const { authenticatedUser } = useAuthInfo();
     const pollInterval = usePollInterval();
 
-    const { data: notificationsWithOutgoingLinksData, refetch } = useQuery<
-      QueryEntitySubgraphQuery,
-      QueryEntitySubgraphQueryVariables
-    >(queryEntitySubgraphQuery, {
-      variables: {
-        request: {
-          filter: {
-            all: [
-              {
-                equal: [
-                  { path: ["webId"] },
-                  { parameter: authenticatedUser?.accountId },
-                ],
-              },
-              {
-                equal: [
-                  { path: ["type", "baseUrl"] },
-                  {
-                    parameter: systemEntityTypes.notification.entityTypeBaseUrl,
-                  },
-                ],
-              },
-              pageOrNotificationNotArchivedFilter,
-            ],
-          },
-          graphResolveDepths: {
-            inheritsFrom: 255,
-            isOfType: true,
-          },
-          traversalPaths: [
-            // Retrieve the outgoing linked entities of the notification entity at depth 1
-            {
-              edges: [
-                { kind: "has-left-entity", direction: "incoming" },
-                { kind: "has-right-entity", direction: "outgoing" },
+    const {
+      data: notificationsData,
+      refetch,
+      error,
+    } = useQuery<QueryEntitySubgraphQuery, QueryEntitySubgraphQueryVariables>(
+      queryEntitySubgraphQuery,
+      {
+        variables: {
+          request: {
+            ...recentEntities(limit, "createdAtDecisionTime"),
+            filter: {
+              all: [
+                {
+                  equal: [
+                    { path: ["webId"] },
+                    { parameter: authenticatedUser?.accountId },
+                  ],
+                },
+                {
+                  equal: [
+                    { path: ["type", "baseUrl"] },
+                    {
+                      parameter:
+                        systemEntityTypes.notification.entityTypeBaseUrl,
+                    },
+                  ],
+                },
+                pageOrNotificationNotArchivedFilter,
               ],
             },
-          ],
-          temporalAxes: currentTimeInstantTemporalAxes,
-          includeDrafts: true,
-          includePermissions: false,
+            graphResolveDepths: {
+              inheritsFrom: 255,
+              isOfType: true,
+            },
+            traversalPaths: [
+              // Retrieve the outgoing linked entities of the notification entity at depth 1
+              {
+                edges: [
+                  { kind: "has-left-entity", direction: "incoming" },
+                  { kind: "has-right-entity", direction: "outgoing" },
+                ],
+              },
+            ],
+            temporalAxes: currentTimeInstantTemporalAxes,
+            includeDrafts: true,
+            includePermissions: false,
+          },
         },
+        skip: !authenticatedUser,
+        fetchPolicy: "network-only",
+        pollInterval,
       },
-      skip: !authenticatedUser,
-      fetchPolicy: "network-only",
-      pollInterval,
-    });
+    );
 
     const notificationsSubgraph = useMemo(
       () =>
-        notificationsWithOutgoingLinksData
+        notificationsData
           ? deserializeQueryEntitySubgraphResponse<NotificationProperties>(
-              notificationsWithOutgoingLinksData.queryEntitySubgraph,
+              notificationsData.queryEntitySubgraph,
             ).subgraph
           : undefined,
-      [notificationsWithOutgoingLinksData],
+      [notificationsData],
     );
 
     const previouslyFetchedNotificationsRef = useRef<Notification[] | null>(
@@ -667,5 +679,5 @@ export const useNotificationsWithLinksContextValue =
       notificationsSubgraph,
     ]);
 
-    return { notifications, refetch };
+    return { notifications, refetch, error };
   };
