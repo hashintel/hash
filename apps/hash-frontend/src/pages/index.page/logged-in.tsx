@@ -1,9 +1,9 @@
 import { Box, Stack, Typography } from "@mui/material";
 import { format } from "date-fns";
 import { NextSeo } from "next-seo";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import { Button, Checkbox } from "@hashintel/ds-components";
+import { Button, Popover, Toggle } from "@hashintel/ds-components";
 
 import { useUpdateAuthenticatedUser } from "../../components/hooks/use-update-authenticated-user";
 import { CalendarDayRegularIcon } from "../../shared/icons/calendar-day-regular-icon";
@@ -24,10 +24,10 @@ export const LoggedIn = () => {
   const { authenticatedUser } = useAuthenticatedUser();
   const enabled = useEnabledSections();
   const { homeSections = defaultHomeSections } = useUserPreferences();
-  const [draft, setDraft] = useState<HomeSections>();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [updateUser, { loading }] = useUpdateAuthenticatedUser();
-  const selected = draft ?? homeSections;
+  const [updateUser] = useUpdateAuthenticatedUser();
   const sections = [
     { id: "inbox", label: "Inbox", available: true, content: <Inbox /> },
     {
@@ -50,18 +50,15 @@ export const LoggedIn = () => {
     },
   ] as const;
   const available = sections.filter((section) => section.available);
-  const visible = available.filter(({ id }) => selected[id]);
-  const save = async () => {
-    if (!draft || loading) {
-      return;
-    }
+  const visible = available.filter(({ id }) => homeSections[id]);
+  const save = async (changes: Partial<HomeSections>) => {
     setFailed(false);
     try {
-      const result = await updateUser({ preferences: { homeSections: draft } });
+      const result = await updateUser({
+        preferences: { homeSections: changes },
+      });
       if (result.errors?.length) {
         setFailed(true);
-      } else {
-        setDraft(undefined);
       }
     } catch {
       setFailed(true);
@@ -111,98 +108,98 @@ export const LoggedIn = () => {
             />
             {format(new Date(), "EEEE, MMMM d")}
           </Stack>
-          {!draft && (
-            <DsComponentsScope>
-              <Button
-                size="sm"
-                tone="neutral"
-                variant="subtle"
-                iconName="sliders"
-                onClick={() => {
-                  setDraft(homeSections);
-                  setFailed(false);
-                }}
+          <DsComponentsScope>
+            <Button
+              ref={triggerRef}
+              size="sm"
+              variant="ghost"
+              iconName="sliders"
+              aria-expanded={open}
+              aria-haspopup="dialog"
+              pressed={open}
+              onClick={() => setOpen(!open)}
+            >
+              Customize
+            </Button>
+            {open && (
+              <Popover
+                triggerRef={triggerRef}
+                position="bottom-end"
+                onClose={() => setOpen(false)}
               >
-                Customize
-              </Button>
-            </DsComponentsScope>
-          )}
+                <Popover.Container>
+                  <Popover.Body withPadding={false}>
+                    <Stack
+                      sx={{
+                        width: "min(288px, calc(100vw - 32px))",
+                        maxHeight: "75vh",
+                        overflowY: "auto",
+                        fontSize: 14,
+                        color: "gray.80",
+                      }}
+                    >
+                      <Stack
+                        gap={1.75}
+                        p={2}
+                        sx={{
+                          "& > label": {
+                            minWidth: "100%",
+                            justifyContent: "space-between",
+                          },
+                        }}
+                      >
+                        <Typography
+                          sx={{
+                            fontSize: 13,
+                            fontWeight: 500,
+                            color: "gray.60",
+                          }}
+                        >
+                          Show on Home
+                        </Typography>
+                        {available.map(({ id, label }) => (
+                          <Toggle
+                            key={id}
+                            labelOffText={label}
+                            size="sm"
+                            tone="brand"
+                            value={homeSections[id]}
+                            onChange={(checked) => {
+                              void save({ [id]: checked });
+                            }}
+                          />
+                        ))}
+                      </Stack>
+                      <Box
+                        sx={{
+                          borderTop: "1px solid",
+                          borderColor: "gray.20",
+                          p: 1,
+                        }}
+                      >
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          tone="neutral"
+                          onClick={() => {
+                            void save(defaultHomeSections);
+                          }}
+                        >
+                          Reset to defaults
+                        </Button>
+                      </Box>
+                    </Stack>
+                  </Popover.Body>
+                </Popover.Container>
+              </Popover>
+            )}
+          </DsComponentsScope>
         </Stack>
       </Stack>
-      {draft && (
-        <DsComponentsScope>
-          <Stack
-            gap={2}
-            sx={{
-              bgcolor: "gray.10",
-              border: "1px solid",
-              borderColor: "gray.20",
-              borderRadius: 2,
-              p: 2,
-            }}
-          >
-            <Stack direction="row" flexWrap="wrap" gap={2} alignItems="center">
-              <Typography
-                component="h2"
-                sx={{ fontSize: 14, fontWeight: 600, mr: "auto" }}
-              >
-                Show on your homepage
-              </Typography>
-              <Button
-                size="sm"
-                variant="ghost"
-                tone="neutral"
-                disabled={loading}
-                onClick={() => setDraft(defaultHomeSections)}
-              >
-                Reset to defaults
-              </Button>
-            </Stack>
-            <Stack
-              direction="row"
-              alignItems="center"
-              flexWrap="wrap"
-              gap={2.5}
-            >
-              {available.map(({ id, label }) => (
-                <Checkbox
-                  key={id}
-                  label={label}
-                  value={draft[id]}
-                  disabled={loading}
-                  onChange={(checked) => setDraft({ ...draft, [id]: checked })}
-                />
-              ))}
-              <Stack direction="row" gap={1} ml="auto">
-                <Button
-                  size="sm"
-                  tone="neutral"
-                  variant="ghost"
-                  disabled={loading}
-                  onClick={() => setDraft(undefined)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  tone="brand"
-                  disabled={!visible.length}
-                  loading={loading}
-                  onClick={() => {
-                    void save();
-                  }}
-                >
-                  Save
-                </Button>
-              </Stack>
-            </Stack>
-            {failed && (
-              <Typography role="alert" sx={{ fontSize: 14 }}>
-                Couldn’t save your homepage. Try again.
-              </Typography>
-            )}
-          </Stack>
-        </DsComponentsScope>
+      {failed && (
+        <Typography role="alert" sx={{ fontSize: 14 }}>
+          Couldn’t save your homepage. Try again.
+        </Typography>
       )}
       {!visible.length && (
         <Typography role="status">
