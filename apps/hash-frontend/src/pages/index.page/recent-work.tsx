@@ -1,6 +1,7 @@
 import { Stack } from "@mui/material";
 
 import { extractEntityUuidFromEntityId } from "@blockprotocol/type-system";
+import { Button } from "@hashintel/ds-components";
 import { isGoalFlowDefinitionEntityId } from "@local/hash-isomorphic-utils/flows/flow-definition-ids";
 import {
   generateFlowDefinitionPath,
@@ -10,10 +11,9 @@ import {
 import { useGetOwnerForEntity } from "../../components/hooks/use-get-owner-for-entity";
 import { BoltLightIcon } from "../../shared/icons/bolt-light-icon";
 import { ChartNetworkRegularIcon } from "../../shared/icons/chart-network-regular-icon";
-import { PlusRegularIcon } from "../../shared/icons/plus-regular";
-import { Button } from "../../shared/ui/button";
 import { Link } from "../../shared/ui/link";
 import { usePersistedNets } from "../environments.page/use-persisted-nets";
+import { DsComponentsScope } from "../shared/ds-components-scope";
 import { useFlowDefinitions } from "../shared/use-flow-definitions";
 import {
   DashboardRow,
@@ -88,15 +88,23 @@ export const Environments = () => {
             <Link href="/environments">Open Environments</Link>
           </SectionStatus>
         ) : (
-          <Stack alignItems="center" justifyContent="center" minHeight={144}>
-            <Button
-              href="/environments/draft"
-              size="small"
-              variant="secondary"
-              startIcon={<PlusRegularIcon />}
-            >
-              Create environment
-            </Button>
+          <Stack
+            alignItems="center"
+            justifyContent="center"
+            minHeight={144}
+            sx={{ bgcolor: "gray.10" }}
+          >
+            <DsComponentsScope>
+              <Button
+                href="/environments/draft"
+                size="sm"
+                variant="solid"
+                tone="brand"
+                iconName="plus"
+              >
+                Create environment
+              </Button>
+            </DsComponentsScope>
           </Stack>
         ))}
     </DashboardSection>

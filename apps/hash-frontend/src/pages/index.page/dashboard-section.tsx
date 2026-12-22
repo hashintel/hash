@@ -57,7 +57,10 @@ export const SectionStatus = ({
   loading?: boolean;
   children?: ReactNode;
 }) => (
-  <Box role="status" sx={{ px: 2.25, py: 2, fontSize: 14, color: "gray.60" }}>
+  <Box
+    role="status"
+    sx={{ bgcolor: "gray.10", px: 2.25, py: 2, fontSize: 14, color: "gray.60" }}
+  >
     {loading ? <Skeleton aria-label="Loading" width="65%" /> : children}
   </Box>
 );

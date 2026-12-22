@@ -40,7 +40,7 @@ const InboxHeading = ({
     href={href}
     sx={{
       display: "block",
-      bgcolor: "gray.10",
+      bgcolor: "white",
       color: "gray.80",
       "&:hover, &:focus-visible": { color: "blue.70", bgcolor: "blue.10" },
       "&:focus-visible": { outlineOffset: -2 },
