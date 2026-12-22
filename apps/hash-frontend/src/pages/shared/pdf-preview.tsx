@@ -2,7 +2,14 @@ import "react-pdf/dist/Page/TextLayer.css";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import { Box, Stack, Typography } from "@mui/material";
 import { debounce } from "lodash";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { FullScreen, useFullScreenHandle } from "react-full-screen";
 import { Document, Page, pdfjs } from "react-pdf";
 
@@ -56,6 +63,8 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
 ).toString();
 
 type PdfViewerProps = {
+  directUrl?: boolean;
+  onUnavailable?: () => void;
   showSearch: boolean;
   setShowSearch: (showSearch: boolean) => void;
   showThumbnails: boolean;
@@ -67,12 +76,33 @@ export const PdfPreview = ({
   setShowSearch,
   showThumbnails,
   url: initialUrl,
+  directUrl = false,
+  onUnavailable,
 }: PdfViewerProps) => {
   const [url, setUrl] = useState("");
 
+  const onDownloadError = useEffectEvent(() => onUnavailable?.());
   useEffect(() => {
-    void fetchPresignedFileUrl(initialUrl).then(setUrl);
-  }, [initialUrl]);
+    if (directUrl) {
+      return;
+    }
+    let active = true;
+    void fetchPresignedFileUrl(initialUrl).then(
+      (resolved) => {
+        if (active) {
+          setUrl(resolved);
+        }
+      },
+      () => {
+        if (active) {
+          onDownloadError();
+        }
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [initialUrl, directUrl]);
 
   const [documentProxy, setDocumentProxy] = useState<DocumentCallback | null>(
     null,
@@ -265,11 +295,12 @@ export const PdfPreview = ({
             total={searchHits.total}
           />
         </Box>
-        {url ? (
+        {directUrl || url ? (
           <Document
             className="react-pdf-document"
             externalLinkTarget="_blank"
-            file={url}
+            file={directUrl ? initialUrl : url}
+            onLoadError={onUnavailable}
             imageResourcesPath="/pdf-annotations/"
             loading={
               <PdfPreviewSkeleton

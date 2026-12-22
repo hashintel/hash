@@ -114,7 +114,22 @@ const conditions = {
   match: z.enum(["all", "any"]).optional(),
 };
 
+export const maxFilePreviews = 4;
+
+// Each viewer resolves the linked files afresh. Never persist a sample file or its URL.
+const filePreview = z.object({
+  id: z.string().uuid(),
+  label: z.string().trim().max(64).optional(),
+  format: z.enum(["image", "pdf", "docx"]).optional(),
+  direction: z.enum(["outgoing", "incoming"]),
+  linkType: baseUrl.optional(),
+});
+export type FilePreview = z.infer<typeof filePreview>;
+
 export const layoutSchema = z.object({
+  filePreviews: boundedList(filePreview, maxFilePreviews)
+    .refine((items) => new Set(items.map(({ id }) => id)).size === items.length)
+    .optional(),
   fields: boundedList(baseUrl, 6),
   fieldLabels: labels.optional(),
   lookup: z
@@ -183,6 +198,11 @@ export const lookupParts = ({
 export const hasLookupContent = (lookup?: Lookup) =>
   !!lookup &&
   (lookup.showTable !== false || lookupParts(lookup).metrics.length > 0);
+
+export const hasViewContent = (layout: Layout) =>
+  layout.fields.length > 0 ||
+  !!layout.filePreviews?.length ||
+  hasLookupContent(layout.lookup);
 
 export const metricKey = (metric: Metric) =>
   metric.operation === "count"

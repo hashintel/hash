@@ -6,6 +6,7 @@ import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-id
 
 import { maxViews, readViews, writeViews, resolveView } from "./collection";
 import {
+  hasViewContent,
   lookupParts,
   layoutSchema,
   selectDefaultView,
@@ -191,6 +192,29 @@ describe("multiple layouts per type", () => {
     };
     const path = editViewPath("/airport", group);
     expect(readViewRoute(path, [group])?.target).toBeUndefined();
+  });
+  it("saves a standalone file panel without copying a sample file into the shared view", () => {
+    const panel = {
+      id: generateUuid(),
+      direction: "outgoing",
+      label: "Terminal map",
+      format: "image",
+    } as const;
+    const layout = { fields: [], filePreviews: [panel] };
+    expect(hasViewContent(layout)).toBe(true);
+    const views = writeViews([], { ...second, layout }, "save");
+    expect(readViews(target, "", views)[0]?.layout).toEqual(layout);
+    expect(readViews({ ...target, kind: "type" }, "", views)).toEqual([]);
+    expect(
+      layoutSchema.safeParse({ ...layout, filePreviews: [panel, panel] })
+        .success,
+    ).toBe(false);
+    expect(
+      layoutSchema.parse({
+        fields: [],
+        filePreviews: [{ ...panel, url: "https://example.com/temporary" }],
+      }),
+    ).toEqual(layout);
   });
   it("round-trips a shared table's sort, grouping and filters without adding view filters", () => {
     const table: TableSettings = {

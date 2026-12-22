@@ -18,7 +18,7 @@ import { useDataTypesContext } from "../data-types-context";
 import { DsComponentsScope } from "../ds-components-scope";
 import { deriveFilterableProperties } from "../entities-visualizer/shared/property-filters/derive-filterable-properties";
 import { lookupFilter } from "./lookup";
-import { hasLookupContent } from "./model";
+import { hasViewContent } from "./model";
 import { heading, stack, row, hint } from "./styles";
 import { copyName } from "./use-view-editor";
 import { ViewDashboard } from "./view-dashboard";
@@ -206,41 +206,39 @@ export const EditingDashboard = ({
             )}
           </div>
         )}
-        {!editor.existing &&
-          !current.layout.fields.length &&
-          !hasLookupContent(lookup) && (
-            <section className={stack}>
-              <h2 className={heading}>What would you like to show?</h2>
-              {group.views.length > 0 && (
-                <div className={row}>
-                  <span className={hint}>Use a saved view as a template</span>
-                  {group.views.map((view) => (
-                    <Button
-                      key={view.id}
-                      size="sm"
-                      variant="subtle"
-                      tone="neutral"
-                      iconName="copy"
-                      onClick={() =>
-                        editor.change({
-                          name: current.name.trim() || copyName(group, view),
-                          layout: view.layout,
-                        })
-                      }
-                    >
-                      {view.name}
-                    </Button>
-                  ))}
-                </div>
-              )}
-              {kind === "entity" && (
-                <p className={hint}>
-                  Start from scratch with properties of this entity or look up
-                  related entities.
-                </p>
-              )}
-            </section>
-          )}
+        {!editor.existing && !hasViewContent(current.layout) && (
+          <section className={stack}>
+            <h2 className={heading}>What would you like to show?</h2>
+            {group.views.length > 0 && (
+              <div className={row}>
+                <span className={hint}>Use a saved view as a template</span>
+                {group.views.map((view) => (
+                  <Button
+                    key={view.id}
+                    size="sm"
+                    variant="subtle"
+                    tone="neutral"
+                    iconName="copy"
+                    onClick={() =>
+                      editor.change({
+                        name: current.name.trim() || copyName(group, view),
+                        layout: view.layout,
+                      })
+                    }
+                  >
+                    {view.name}
+                  </Button>
+                ))}
+              </div>
+            )}
+            {kind === "entity" && (
+              <p className={hint}>
+                Feature properties, preview linked files or look up related
+                entities.
+              </p>
+            )}
+          </section>
+        )}
         <ViewDashboard
           view={{ ...group, ...current }}
           entity={entity ?? sample}

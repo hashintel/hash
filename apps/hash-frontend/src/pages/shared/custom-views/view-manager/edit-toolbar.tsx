@@ -24,7 +24,7 @@ import {
 } from "../../../../graphql/queries/knowledge/entity.queries";
 import { writeViews } from "../collection";
 import { hasIncompleteFilters } from "../lookup";
-import { hasLookupContent, layoutSchema, viewScope } from "../model";
+import { hasViewContent, layoutSchema, viewScope } from "../model";
 import { row, hint } from "../styles";
 
 import type {
@@ -70,8 +70,7 @@ export const EditToolbar = ({
     !!current.name.trim() &&
     !duplicate &&
     !(current.layout.lookup && hasIncompleteFilters(current.layout.lookup)) &&
-    (hasLookupContent(current.layout.lookup) ||
-      current.layout.fields.length > 0);
+    hasViewContent(current.layout);
   const scope =
     target.type.schema.title +
     (target.kind === "type" ? " type page" : " entities");

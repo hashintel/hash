@@ -7,7 +7,7 @@ import {
 } from "../entities-visualizer/shared/property-filters/build-property-filter-clause";
 import { filterSchema, type Lookup } from "./model";
 
-import type { EntityId, LinkData } from "@blockprotocol/type-system";
+import type { BaseUrl, EntityId, LinkData } from "@blockprotocol/type-system";
 import type { Filter } from "@local/hash-graph-client";
 
 // Both filter groups share the query budget, even when either uses "Match any".
@@ -36,16 +36,21 @@ export const isMatchValue = (
 export const visibleLinkFilter = (
   direction: Lookup["direction"],
   entityId: EntityId,
+  linkType?: BaseUrl,
 ): Filter => {
   const [webId, uuid] = splitEntityId(entityId);
   const endpoint = direction === "outgoing" ? "leftEntity" : "rightEntity";
-  return {
-    all: [
-      { equal: [{ path: [endpoint, "webId"] }, { parameter: webId }] },
-      { equal: [{ path: [endpoint, "uuid"] }, { parameter: uuid }] },
-      { equal: [{ path: ["archived"] }, { parameter: false }] },
-    ],
-  };
+  const all: Filter[] = [
+    { equal: [{ path: [endpoint, "webId"] }, { parameter: webId }] },
+    { equal: [{ path: [endpoint, "uuid"] }, { parameter: uuid }] },
+    { equal: [{ path: ["archived"] }, { parameter: false }] },
+  ];
+  if (linkType) {
+    all.push({
+      equal: [{ path: ["type", "baseUrl"] }, { parameter: linkType }],
+    });
+  }
+  return { all };
 };
 
 export const linkedEndpoints = (

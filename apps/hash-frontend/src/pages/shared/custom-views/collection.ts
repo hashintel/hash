@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { builtInViews } from "./built-in-views";
-import { layoutSchema, viewId } from "./model";
+import { hasViewContent, layoutSchema, viewId } from "./model";
 
 import type { View, ViewTarget } from "./model";
 import type { EntityId } from "@blockprotocol/type-system";
@@ -63,8 +63,7 @@ export const readViews = (
       return target.kind === "type"
         ? lookup?.direction === "instances" &&
             lookup.typeBaseUrl === target.type.metadata.recordId.baseUrl
-        : lookup?.direction !== "instances" &&
-            (layout.fields.length > 0 || !!lookup);
+        : lookup?.direction !== "instances" && hasViewContent(layout);
     })
     .map((item, index) => ({ ...target, ...item, isDefault: index === 0 }));
 };

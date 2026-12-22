@@ -8,29 +8,33 @@ import {
 import { generateEntityLabel } from "@local/hash-isomorphic-utils/generate-entity-label";
 
 import { queryEntitiesQuery } from "../../../../graphql/queries/knowledge/entity.queries";
-import { loadLookupPage, type LookupPage } from "../lookup-page";
+import {
+  loadLookupPage,
+  type LookupPage,
+  type LookupRequest,
+} from "../lookup-page";
 
 import type {
   QueryEntitiesQuery,
   QueryEntitiesQueryVariables,
 } from "../../../../graphql/api-types.gen";
-import type { Lookup } from "../model";
 import type { EntityId } from "@blockprotocol/type-system";
 
 type Request = {
-  lookup: Lookup;
+  lookup: LookupRequest;
   entityId?: EntityId;
   sourceValue?: unknown;
 };
 
 export const useLookupPage = (
-  lookup: Lookup,
+  lookup: LookupRequest,
   entityId: EntityId | undefined,
   sourceValue: unknown,
   skip: boolean,
 ) => {
   const client = useApolloClient();
-  const { direction, typeBaseUrl, filters, match, comparison } = lookup;
+  const { direction, linkType, typeBaseUrl, filters, match, comparison } =
+    lookup;
   const tableFilters = lookup.table?.filters;
   const tableMatch = lookup.table?.match;
   // Editing labels or moving a column leaves the query and loaded pages intact.
@@ -38,6 +42,7 @@ export const useLookupPage = (
     () => ({
       lookup: {
         direction,
+        linkType,
         typeBaseUrl,
         filters,
         match,
@@ -52,6 +57,7 @@ export const useLookupPage = (
     }),
     [
       direction,
+      linkType,
       typeBaseUrl,
       filters,
       match,

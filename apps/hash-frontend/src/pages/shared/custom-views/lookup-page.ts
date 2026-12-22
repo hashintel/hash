@@ -5,7 +5,7 @@ import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/gra
 import { linkedEndpoints, lookupFilter, visibleLinkFilter } from "./lookup";
 
 import type { Lookup } from "./model";
-import type { EntityId } from "@blockprotocol/type-system";
+import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
 import type {
   QueryEntitiesRequest,
   QueryEntitiesResponse,
@@ -19,6 +19,8 @@ const page = {
 };
 
 const maxLinkedRequestsPerLoad = 6;
+
+export type LookupRequest = Lookup & { linkType?: BaseUrl };
 
 export type LookupPage = QueryEntitiesResponse & {
   // A link page and its endpoints have independent cursors. Keep the exact
@@ -43,7 +45,7 @@ const append = (
 
 export const loadLookupPage = async (
   read: (request: QueryEntitiesRequest) => Promise<QueryEntitiesResponse>,
-  lookup: Lookup,
+  lookup: LookupRequest,
   entityId?: EntityId,
   sourceValue?: unknown,
   previous?: LookupPage,
@@ -82,7 +84,7 @@ export const loadLookupPage = async (
       const links = await read({
         ...page,
         cursor,
-        filter: visibleLinkFilter(direction, entityId),
+        filter: visibleLinkFilter(direction, entityId, lookup.linkType),
       });
       cursor = links.cursor;
       const ids = linkedEndpoints(direction, entityId, links.entities).filter(

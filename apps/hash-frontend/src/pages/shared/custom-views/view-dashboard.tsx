@@ -9,6 +9,7 @@ import { updateLabels, hasLookupContent } from "./model";
 import { AddItems } from "./view-dashboard/add-items";
 import { displayValue } from "./view-dashboard/display-value";
 import { EditItem } from "./view-dashboard/edit-item";
+import { FilePreviews } from "./view-dashboard/file-previews";
 import { LookupFilters } from "./view-dashboard/lookup-filters";
 import { LookupResults } from "./view-dashboard/lookup-results";
 import { PropertyMatch } from "./view-dashboard/property-match";
@@ -145,6 +146,11 @@ export const ViewDashboard = ({
                 </Stats>
               </Reorder>
             )}
+            <FilePreviews
+              items={layout.filePreviews ?? []}
+              entityId={entity?.entityId}
+              editing={editing}
+            />
             {editing && (
               <AddItems
                 title={
