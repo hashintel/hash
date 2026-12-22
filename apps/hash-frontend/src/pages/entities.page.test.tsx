@@ -9,6 +9,7 @@ import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-id
 
 import EntitiesPage from "./entities.page";
 import { EntitiesVisualizer } from "./shared/entities-visualizer";
+import { TopContextBar } from "./shared/top-context-bar";
 
 import type { VersionedUrl } from "@blockprotocol/type-system";
 
@@ -24,9 +25,7 @@ const state = vi.hoisted(() => ({
     asPath: "/pages",
     pathname: "/entities",
     isReady: true,
-    query: {
-      entityTypeIdOrBaseUrl: "https://hash.ai/@h/types/entity-type/page/",
-    },
+    query: {},
     push: vi.fn(),
   },
 }));
@@ -77,13 +76,18 @@ vi.mock("../shared/use-user-permissions-on-entity-type", () => ({
   }),
 }));
 vi.mock("../shared/layout", () => ({ getLayoutWithSidebar: () => null }));
+vi.mock("../shared/layout/layout-with-header/page-header", () => ({
+  HEADER_HEIGHT: 60,
+}));
 vi.mock("./entities.page/create-dashboard", () => ({
   CreateDashboard: () => "Create dashboard",
 }));
 vi.mock("./shared/entities-visualizer", () => ({
   EntitiesVisualizer: vi.fn(() => null),
 }));
-vi.mock("./shared/top-context-bar", () => ({ TopContextBar: () => null }));
+vi.mock("./shared/top-context-bar", () => ({
+  TopContextBar: vi.fn(() => null),
+}));
 vi.mock("./shared/use-enabled-feature-flags", () => ({
   useEnabledFeatureFlags: () => state.flags,
 }));
@@ -118,6 +122,9 @@ beforeEach(() => {
     systemEntityTypes.document.entityTypeId,
   ];
   state.router.asPath = "/pages";
+  state.router.query = {
+    entityTypeIdOrBaseUrl: systemEntityTypes.page.entityTypeBaseUrl,
+  };
 });
 
 test.each([
@@ -156,6 +163,7 @@ test.each([
         return [`${baseUrl}v/1`, `${baseUrl}v/2`];
       }),
       isViewingPages: true,
+      fullWidth: false,
     });
   },
 );
@@ -241,13 +249,28 @@ test.each([false, true])(
   },
 );
 
+test("shows the Entities breadcrumb above the full-width list", () => {
+  state.router.asPath = "/entities";
+  state.router.query = {};
+  renderPage();
+  expect(vi.mocked(TopContextBar).mock.lastCall?.[0].crumbs).toMatchObject([
+    { title: "Entities" },
+  ]);
+  expect(vi.mocked(EntitiesVisualizer).mock.lastCall?.[0].fullWidth).toBe(true);
+});
+
 test("keeps ordinary Page entity lists pinned to their requested type", () => {
   state.router.asPath =
     "/entities?entityTypeIdOrBaseUrl=https://hash.ai/@h/types/entity-type/page/";
   renderPage();
+  expect(vi.mocked(TopContextBar).mock.lastCall?.[0].crumbs).toMatchObject([
+    { title: "Entities", href: "/entities" },
+    { title: "Pages" },
+  ]);
   expect(vi.mocked(EntitiesVisualizer).mock.lastCall?.[0]).toMatchObject({
     entityTypeBaseUrl: systemEntityTypes.page.entityTypeBaseUrl,
     entityTypeIds: undefined,
     isViewingPages: false,
+    fullWidth: true,
   });
 });

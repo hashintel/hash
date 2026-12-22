@@ -44,6 +44,7 @@ import { CreateDashboard } from "./entities.page/create-dashboard";
 import { usePageEntityTypeIds } from "./entities.page/use-page-entity-type-ids";
 import { CreateButton } from "./shared/create-button";
 import { EntitiesVisualizer } from "./shared/entities-visualizer";
+import { ListPage } from "./shared/list-page";
 import { largePageMaxWidthCss } from "./shared/page-width";
 import { TopContextBar } from "./shared/top-context-bar";
 import { useEnabledFeatureFlags } from "./shared/use-enabled-feature-flags";
@@ -307,6 +308,33 @@ const EntitiesPage: NextPageWithLayout = () => {
     return crumbs;
   }, [entityType, isViewAllPagesPage, pageTitle]);
 
+  const createButtons = (
+    <Fade in={displayCreateEntityButton}>
+      <Box>
+        <CreateButtons entityType={entityType} />
+      </Box>
+    </Fade>
+  );
+
+  const visualizer = (
+    <EntitiesVisualizer
+      fullWidth={!isPagesRoute}
+      entityTypeBaseUrl={isPagesRoute ? undefined : entityTypeBaseUrl}
+      entityTypeId={isPagesRoute ? undefined : entityTypeId}
+      entityTypeIds={isPagesRoute ? pageEntityTypeIds : undefined}
+      isViewingPages={isPagesRoute}
+      hideColumns={hideColumns}
+    />
+  );
+
+  if (!isPagesRoute) {
+    return (
+      <ListPage title={pageTitle} crumbs={breadcrumbs} actions={createButtons}>
+        {visualizer}
+      </ListPage>
+    );
+  }
+
   return (
     <>
       <NextSeo title={pageTitle} />
@@ -356,25 +384,19 @@ const EntitiesPage: NextPageWithLayout = () => {
               </Typography>
             </Stack>
             <Stack direction="row" gap={3} alignItems="center">
-              <Fade in={displayCreateEntityButton}>
-                <Box>
-                  <CreateButtons entityType={entityType} />
-                </Box>
-              </Fade>
-              {isPagesRoute &&
-                enabledSections.dashboards &&
-                activeWorkspaceWebId && (
-                  <CreateDashboard
-                    key={activeWorkspaceWebId}
-                    webId={activeWorkspaceWebId}
-                  />
-                )}
+              {createButtons}
+              {enabledSections.dashboards && activeWorkspaceWebId && (
+                <CreateDashboard
+                  key={activeWorkspaceWebId}
+                  webId={activeWorkspaceWebId}
+                />
+              )}
             </Stack>
           </Stack>
         </Container>
       </Box>
       <Container sx={{ ...largePageMaxWidthCss, pt: 2, pb: 5 }}>
-        {isPagesRoute && !pageEntityTypeIds ? (
+        {!pageEntityTypeIds ? (
           pageEntityTypesLoading ? (
             <Typography>Loading pages…</Typography>
           ) : pageEntityTypesError ? (
@@ -394,13 +416,7 @@ const EntitiesPage: NextPageWithLayout = () => {
             <Typography>No pages to display.</Typography>
           )
         ) : (
-          <EntitiesVisualizer
-            entityTypeBaseUrl={isPagesRoute ? undefined : entityTypeBaseUrl}
-            entityTypeId={isPagesRoute ? undefined : entityTypeId}
-            entityTypeIds={isPagesRoute ? pageEntityTypeIds : undefined}
-            isViewingPages={isPagesRoute}
-            hideColumns={hideColumns}
-          />
+          visualizer
         )}
       </Container>
     </>
