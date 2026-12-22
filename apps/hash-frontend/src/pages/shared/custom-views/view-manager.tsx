@@ -161,9 +161,7 @@ export const ViewManager = ({
       items: [
         ...group.views.map((view): MenuItem => ({
           id: view.id,
-          text: (
-            <span className={css({ fontWeight: "semibold" })}>{view.name}</span>
-          ),
+          text: view.name,
           selected: active?.id === view.id,
           selectedStyle: "tick",
           suffix: (
@@ -290,9 +288,7 @@ export const ViewManager = ({
                     setTemplates(undefined);
                   }}
                 >
-                  <span className={css({ fontWeight: "semibold" })}>
-                    {view.name}
-                  </span>
+                  {view.name}
                 </Button>
               ))}
             </div>
