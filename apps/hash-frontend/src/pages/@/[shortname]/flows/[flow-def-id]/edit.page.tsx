@@ -88,25 +88,13 @@ const editorHeight = `calc(100vh - ${HEADER_HEIGHT}px)`;
 const editorBody = css({ display: "flex", flex: "1", minHeight: "0" });
 const canvasArea = css({ position: "relative", flex: "1" });
 
-/**
- * Collapses the app sidebar while the editor is open, and opens it again on leaving if it was open before. The
- * sidebar's state outlives the page, and its open and close functions change whenever it does.
- */
+/** Leave the viewer's saved sidebar preference intact when the editor closes. */
 const useCollapsedSidebar = () => {
-  const sidebar = useSidebarContext();
-  const sidebarRef = useRef(sidebar);
-  sidebarRef.current = sidebar;
-
+  const { setTemporaryOpen } = useSidebarContext();
   useEffect(() => {
-    const wasOpen = sidebarRef.current.sidebarOpen;
-    sidebarRef.current.closeSidebar();
-
-    return () => {
-      if (wasOpen) {
-        sidebarRef.current.openSidebar();
-      }
-    };
-  }, []);
+    setTemporaryOpen(false);
+    return () => setTemporaryOpen(undefined);
+  }, [setTemporaryOpen]);
 };
 
 const isConflictError = (error: unknown) =>
