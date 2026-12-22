@@ -24,38 +24,42 @@ import {
 } from "./search-bar/search-input";
 
 import type { Result } from "./search-bar/results";
+import type { SearchState } from "./search-bar/search-input";
 
 export const SearchBar = () => {
-  const { pushToSlideStack } = useSlideStack();
+  const { pushToSlideStack, currentSlideRef } = useSlideStack();
   const router = useRouter();
   const theme = useTheme();
   const mobile = useMediaQuery(theme.breakpoints.down("md"));
-  const [active, setActive] = useState(false);
-  const [property, setProperty] = useState<Result>();
+  const [search, setSearch] = useState<SearchState>();
+  const [property, setProperty] = useState<{
+    result: Result;
+    search: SearchState;
+  }>();
   const trigger = useRef<HTMLButtonElement>(null);
   useHotkeys([
     [
       "mod+/",
       () => {
-        if (!property) {
-          setActive(true);
+        if (!property && !currentSlideRef) {
+          setSearch({});
         }
       },
     ],
   ]);
-  const select = (result: Result) => {
-    setActive(false);
+  const select = (result: Result, previous: SearchState) => {
+    setSearch(undefined);
     const { target } = result;
     if (target.kind === "propertyType") {
-      setProperty(result);
+      setProperty({ result, search: previous });
     } else if (target.kind === "page") {
       void router.push(target.href);
     } else {
-      pushToSlideStack(target);
+      pushToSlideStack({ ...target, onEscape: () => setSearch(previous) });
     }
   };
   const close = (restoreFocus: boolean) => {
-    setActive(false);
+    setSearch(undefined);
     if (restoreFocus) {
       requestAnimationFrame(() => trigger.current?.focus());
     }
@@ -70,7 +74,7 @@ export const SearchBar = () => {
           mr: "auto",
           width: { xs: 32, md: "min(46vw, 500px)" },
           ...(mobile &&
-            active && {
+            search && {
               position: "absolute",
               insetInline: 0,
               top: "50%",
@@ -84,9 +88,9 @@ export const SearchBar = () => {
             }),
         }}
       >
-        {active ? (
+        {search ? (
           <>
-            <SearchInput select={select} close={close} />
+            <SearchInput initial={search} select={select} close={close} />
             {mobile && (
               <ButtonBase
                 onMouseDown={(event) => event.preventDefault()}
@@ -100,7 +104,7 @@ export const SearchBar = () => {
         ) : (
           <ButtonBase
             ref={trigger}
-            onClick={() => setActive(true)}
+            onClick={() => setSearch({})}
             aria-label={placeholder}
             aria-keyshortcuts="Meta+/ Control+/"
             sx={({ palette }) => ({
@@ -120,21 +124,28 @@ export const SearchBar = () => {
         )}
       </Box>
       {/* Property types have no dedicated page or slide. Show their definition in place. */}
-      {property?.target.kind === "propertyType" && (
+      {property?.result.target.kind === "propertyType" && (
         <Dialog
           open
-          onClose={() => setProperty(undefined)}
+          onClose={(_, reason) => {
+            setProperty(undefined);
+            if (reason === "escapeKeyDown") {
+              setSearch(property.search);
+            }
+          }}
           maxWidth="xs"
           fullWidth
           aria-labelledby="property-search-title"
         >
-          <DialogTitle id="property-search-title">{property.title}</DialogTitle>
+          <DialogTitle id="property-search-title">
+            {property.result.title}
+          </DialogTitle>
           <DialogContent>
             <Stack spacing={1}>
               <Typography variant="smallTextLabels" color="text.secondary">
-                Property type · {property.detail}
+                Property type · {property.result.detail}
               </Typography>
-              <Typography>{property.target.description}</Typography>
+              <Typography>{property.result.target.description}</Typography>
               <Typography
                 sx={{
                   overflowWrap: "anywhere",
@@ -143,7 +154,7 @@ export const SearchBar = () => {
                   userSelect: "all",
                 }}
               >
-                {property.target.itemId}
+                {property.result.target.itemId}
               </Typography>
             </Stack>
           </DialogContent>

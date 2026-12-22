@@ -1,12 +1,13 @@
 import { useOs } from "@mantine/hooks";
 import {
-  Autocomplete,
+  Paper,
+  Popper,
   Box,
   CircularProgress,
   Stack,
   Typography,
 } from "@mui/material";
-import { useState } from "react";
+import { useCallback, useId, useState } from "react";
 
 import { AsteriskLightIcon } from "../../../icons/asterisk-light-icon";
 import { FileRegularIcon } from "../../../icons/file-regular-icon";
@@ -15,17 +16,17 @@ import { SearchIcon } from "../../../icons/search-icon";
 import { useSearchResults } from "./use-search-results";
 
 import type { Result } from "./results";
-import type { AutocompleteRenderInputParams } from "@mui/material";
+import type { InputHTMLAttributes } from "react";
 
 export const placeholder = "Search entities and types";
 
 // Keep the same geometry while mounting the search queries only on demand.
 export const SearchField = ({
-  params,
+  inputProps,
   loading,
   error,
 }: {
-  params?: AutocompleteRenderInputParams;
+  inputProps?: InputHTMLAttributes<HTMLInputElement>;
   loading?: boolean;
   error?: string;
 }) => {
@@ -33,7 +34,6 @@ export const SearchField = ({
   return (
     <Box
       component="span"
-      ref={params?.InputProps.ref}
       sx={({ palette, typography }) => ({
         display: "flex",
         alignItems: "center",
@@ -59,10 +59,10 @@ export const SearchField = ({
       })}
     >
       <SearchIcon sx={{ fontSize: 16 }} />
-      {params ? (
+      {inputProps ? (
         <Box
           component="input"
-          {...params.inputProps}
+          {...inputProps}
           autoFocus
           placeholder={placeholder}
           aria-label={placeholder}
@@ -89,7 +89,7 @@ export const SearchField = ({
           {error}
         </Typography>
       )}
-      {!params?.inputProps.value && (
+      {!inputProps?.value && (
         <Box
           component="kbd"
           sx={({ palette }) => ({
@@ -108,129 +108,229 @@ export const SearchField = ({
           {os === "macos" || os === "ios" ? "⌘" : "Ctrl"} /
         </Box>
       )}
-      {params?.InputProps.endAdornment}
     </Box>
   );
 };
 
+export type SearchState = {
+  input?: string;
+  results?: Result[];
+  index?: number;
+};
+
 export const SearchInput = ({
+  initial,
   select,
   close,
 }: {
-  select: (result: Result) => void;
+  initial: SearchState;
+  select: (result: Result, previous: SearchState) => void;
   close: (restoreFocus: boolean) => void;
 }) => {
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(initial.input ?? "");
+  const [index, setIndex] = useState(initial.index ?? 0);
+  // Escape restores the exact list, even if the underlying data has changed.
+  // Editing the query resumes live search.
+  const [snapshot, setSnapshot] = useState(initial.results);
   const term = input.trim();
-  const { results, loading, error } = useSearchResults(term);
+  const live = useSearchResults(snapshot ? "" : term);
+  const results = snapshot ?? live.results;
+  const loading = !snapshot && live.loading;
+  const error = snapshot ? undefined : live.error;
+  const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
+  const listId = useId();
+  const optionId = (i: number) => `${listId}-${i}`;
+  const revealOption = useCallback((element: HTMLLIElement | null) => {
+    element?.scrollIntoView({ block: "nearest" });
+  }, []);
+  const choose = (i: number) => {
+    const result = results[i];
+    if (result) {
+      select(result, { input, results, index: i });
+    }
+  };
+
   return (
-    <Autocomplete<Result, false, false, false>
-      open={!!term}
-      autoHighlight
-      forcePopupIcon={false}
-      options={results}
-      filterOptions={(items) => items}
-      getOptionLabel={(item) => item.title}
-      getOptionKey={(item) => item.target.itemId}
-      inputValue={input}
-      onInputChange={(_, text, reason) => {
-        if (reason !== "reset") {
-          setInput(text);
-        }
-      }}
-      onChange={(_, value) => {
-        if (value) {
-          select(value);
-        }
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation();
-          close(true);
-        }
-      }}
-      onBlur={() => close(false)}
-      loading={loading}
-      noOptionsText={error ?? "No results found"}
-      loadingText="Searching…"
-      size="small"
-      fullWidth
-      componentsProps={{
-        popper: { sx: { maxWidth: { md: "min(46vw, 500px)" } } },
-        paper: {
-          sx: ({ palette, boxShadows }) => ({
+    <Box ref={setAnchor} sx={{ width: "100%", minWidth: 0 }}>
+      <SearchField
+        loading={!!term && loading}
+        error={results.length ? error : undefined}
+        inputProps={{
+          value: input,
+          role: "combobox",
+          autoComplete: "off",
+          autoCapitalize: "none",
+          spellCheck: false,
+          "aria-autocomplete": "list",
+          "aria-expanded": !!term,
+          "aria-controls": term ? listId : undefined,
+          "aria-activedescendant": results[index] ? optionId(index) : undefined,
+          onBlur: () => close(false),
+          onChange: (event) => {
+            setSnapshot(undefined);
+            setInput(event.currentTarget.value);
+            setIndex(0);
+          },
+          onKeyDown: (event) => {
+            if (event.nativeEvent.isComposing) {
+              return;
+            }
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              event.preventDefault();
+              if (!event.repeat) {
+                close(true);
+              }
+              return;
+            }
+            if (!results.length) {
+              return;
+            }
+            switch (event.key) {
+              case "Enter":
+                choose(index);
+                break;
+              case "ArrowDown":
+                setIndex((index + 1) % results.length);
+                break;
+              case "ArrowUp":
+                setIndex((index + results.length - 1) % results.length);
+                break;
+              case "Home":
+                setIndex(0);
+                break;
+              case "End":
+                setIndex(results.length - 1);
+                break;
+              case "Tab": {
+                const next = index + (event.shiftKey ? -1 : 1);
+                if (!results[next]) {
+                  return;
+                }
+                setIndex(next);
+                break;
+              }
+              default:
+                return;
+            }
+            event.preventDefault();
+          },
+        }}
+      />
+      <Popper
+        open={!!term && !!anchor}
+        anchorEl={anchor}
+        placement="bottom-start"
+        sx={({ zIndex }) => ({
+          width: anchor?.clientWidth,
+          zIndex: zIndex.modal,
+        })}
+      >
+        <Paper
+          sx={({ palette, boxShadows }) => ({
             mt: 0.75,
             borderRadius: 2,
             border: "1px solid",
             borderColor: palette.gray[20],
             boxShadow: boxShadows.md,
-            "& .MuiAutocomplete-listbox": {
-              py: 0.5,
-              maxHeight: "min(480px, 65vh)",
-            },
-            "& .MuiAutocomplete-option": { minHeight: 46, px: 1.5, gap: 1.25 },
-            "& .MuiAutocomplete-option.Mui-focused": {
-              backgroundColor: palette.blue[10],
-            },
-            "& .MuiAutocomplete-loading, & .MuiAutocomplete-noOptions": {
-              fontSize: 14,
-              color: palette.gray[70],
-              p: 1.5,
-            },
-          }),
-        },
-      }}
-      renderOption={({ key, ...props }, result) => {
-        const Icon =
-          result.kind === "Entity"
-            ? AsteriskLightIcon
-            : result.kind === "Page" || result.kind === "Dashboard"
-              ? FileRegularIcon
-              : FilesRegularIcon;
-        return (
-          <Box component="li" key={key} {...props}>
-            <Icon
-              sx={{ fontSize: 16, color: ({ palette }) => palette.gray[50] }}
-            />
-            <Stack sx={{ flex: 1, minWidth: 0 }}>
-              <Typography
-                noWrap
-                sx={{ fontSize: 14, fontWeight: 500, lineHeight: 1.45 }}
-              >
-                {result.title}
-              </Typography>
-              {!!result.detail && (
-                <Typography
-                  noWrap
-                  sx={{
-                    fontSize: 12,
-                    lineHeight: 1.5,
-                    color: ({ palette }) => palette.gray[60],
-                  }}
-                >
-                  {result.detail}
-                </Typography>
-              )}
-            </Stack>
+            overflow: "hidden",
+          })}
+        >
+          {!results.length && (
             <Typography
-              sx={{
-                fontSize: 12,
-                color: ({ palette }) => palette.gray[60],
-                whiteSpace: "nowrap",
-              }}
+              role="status"
+              sx={({ palette }) => ({
+                fontSize: 14,
+                color: palette.gray[70],
+                p: 1.5,
+              })}
             >
-              {result.kind}
+              {loading ? "Searching…" : (error ?? "No results found")}
             </Typography>
+          )}
+          <Box
+            component="ul"
+            id={listId}
+            role="listbox"
+            aria-label="Search results"
+            onMouseDown={(event) => event.preventDefault()}
+            sx={{
+              m: 0,
+              p: 0,
+              py: results.length ? 0.5 : 0,
+              maxHeight: "min(480px, 65vh)",
+              overflowY: "auto",
+            }}
+          >
+            {results.map((result, i) => {
+              const Icon =
+                result.kind === "Entity"
+                  ? AsteriskLightIcon
+                  : result.kind === "Page" || result.kind === "Dashboard"
+                    ? FileRegularIcon
+                    : FilesRegularIcon;
+              return (
+                <Box
+                  component="li"
+                  id={optionId(i)}
+                  key={result.target.itemId}
+                  role="option"
+                  aria-selected={i === index}
+                  ref={i === index ? revealOption : undefined}
+                  onMouseMove={() => setIndex(i)}
+                  onClick={() => choose(i)}
+                  sx={({ palette }) => ({
+                    display: "flex",
+                    alignItems: "center",
+                    minHeight: 46,
+                    px: 1.5,
+                    py: 0.75,
+                    gap: 1.25,
+                    cursor: "pointer",
+                    backgroundColor: i === index ? palette.blue[10] : undefined,
+                  })}
+                >
+                  <Icon
+                    sx={{
+                      fontSize: 16,
+                      color: ({ palette }) => palette.gray[50],
+                    }}
+                  />
+                  <Stack sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography
+                      noWrap
+                      sx={{ fontSize: 14, fontWeight: 500, lineHeight: 1.45 }}
+                    >
+                      {result.title}
+                    </Typography>
+                    {!!result.detail && (
+                      <Typography
+                        noWrap
+                        sx={{
+                          fontSize: 12,
+                          lineHeight: 1.5,
+                          color: ({ palette }) => palette.gray[60],
+                        }}
+                      >
+                        {result.detail}
+                      </Typography>
+                    )}
+                  </Stack>
+                  <Typography
+                    sx={{
+                      fontSize: 12,
+                      color: ({ palette }) => palette.gray[60],
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {result.kind}
+                  </Typography>
+                </Box>
+              );
+            })}
           </Box>
-        );
-      }}
-      renderInput={(params) => (
-        <SearchField
-          params={params}
-          loading={!!term && loading}
-          error={results.length ? error : undefined}
-        />
-      )}
-    />
+        </Paper>
+      </Popper>
+    </Box>
   );
 };

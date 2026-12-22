@@ -68,8 +68,8 @@ export const useSearchResults = (term: string) => {
     fetchPolicy: "no-cache",
   });
   const results = useMemo(() => {
-    // Autocomplete preserves the highlighted option when a list grows. Combine
-    // the matches before highlighting so Enter opens the highest-ranked one.
+    // Combine the graph and catalogue matches before highlighting the first
+    // result so Enter opens the highest-ranked match.
     if (!term || waiting || loading) {
       return [];
     }
