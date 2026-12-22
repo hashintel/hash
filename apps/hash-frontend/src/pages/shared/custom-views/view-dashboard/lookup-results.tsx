@@ -18,6 +18,7 @@ import { metricTitle, scores, modeFor } from "./metrics";
 import { PanelGrid } from "./panel-grid";
 import { ResultTable } from "./result-table";
 import { Stats } from "./stats";
+import { TableControls } from "./table-controls";
 import { useLookupPage } from "./use-lookup-page";
 
 import type { Editing } from "../editing-dashboard";
@@ -201,6 +202,8 @@ export const LookupResults = ({
       </span>
     );
   }
+  const columnTitle = (field: BaseUrl) =>
+    lookup.columnLabels?.[field] ?? titleFor(field);
   const table = (
     <div className={stack}>
       {editing ? (
@@ -221,12 +224,24 @@ export const LookupResults = ({
           <p className={hint}>{describeScope()}</p>
         </div>
       )}
+      <TableControls
+        settings={lookup.table}
+        editing={editing}
+        titleFor={columnTitle}
+        onChange={(settings) => setParts({ table: settings })}
+      />
+      {hasMore && (lookup.table?.sort || lookup.table?.groupBy) && (
+        <p className={hint}>
+          Sorting and grouping apply to the rows loaded so far.
+        </p>
+      )}
       <ResultTable
+        settings={lookup.table}
         title={title}
         hasMore={hasMore}
         columns={columns}
         metric={metric}
-        titleFor={(field) => lookup.columnLabels?.[field] ?? titleFor(field)}
+        titleFor={columnTitle}
         renderColumnEditor={(field) => (
           <EditItem
             kind="column"

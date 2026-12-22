@@ -126,6 +126,17 @@ export const layoutSchema = z.object({
       metrics: boundedList(metricSchema, 6).optional(),
       metric: baseUrl.optional(),
       showTable: z.boolean().optional(),
+      table: z
+        .object({
+          sort: z
+            .object({
+              field: z.union([z.literal("entity"), baseUrl]),
+              direction: z.enum(["ascending", "descending"]),
+            })
+            .optional(),
+          groupBy: baseUrl.optional(),
+        })
+        .optional(),
       grid: boundedList(
         z
           .object({
@@ -144,6 +155,7 @@ export const layoutSchema = z.object({
 
 export type Layout = z.infer<typeof layoutSchema>;
 export type Lookup = NonNullable<Layout["lookup"]>;
+export type TableSettings = NonNullable<Lookup["table"]>;
 
 // Older dashboards stored one property for both aggregates and its table column.
 export const lookupParts = ({
