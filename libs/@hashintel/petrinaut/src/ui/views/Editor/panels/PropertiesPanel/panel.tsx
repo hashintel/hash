@@ -13,6 +13,7 @@ import {
 } from "../../../../../react/state/use-selection";
 import { PANEL_MARGIN } from "../../../../shared/ui-constants";
 import { DockedPanel } from "../../shared/docked-panel";
+import { propertiesKey } from "./properties-key";
 import { SelectedItemProperties } from "./selected-item-properties";
 
 const glassPanelStyle = css({
@@ -62,7 +63,7 @@ export const PropertiesPanel: React.FC = () => {
       pushedBy={() => assistantCover(presence, aiAssistantWidth.get())}
     >
       <SelectedItemProperties
-        key={JSON.stringify([petriNetId, activeComponentId])}
+        key={propertiesKey(petriNetId, activeComponentId, shownTarget)}
         panelTarget={shownTarget}
         inert={panelTarget.kind === "none"}
       />

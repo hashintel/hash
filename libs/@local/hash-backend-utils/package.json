@@ -31,6 +31,7 @@
     "@blockprotocol/core": "0.1.5",
     "@blockprotocol/graph": "workspace:*",
     "@blockprotocol/type-system": "workspace:*",
+    "@grpc/grpc-js": "1.14.5",
     "@local/advanced-types": "workspace:*",
     "@local/hash-graph-client": "workspace:*",
     "@local/hash-graph-sdk": "workspace:*",

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
-import { compileScenario } from "@hashintel/petrinaut-core";
+import { compileScenario, metricBodiesOf } from "@hashintel/petrinaut-core";
 
 import {
   exampleCatalog,
@@ -9,6 +10,17 @@ import {
   loadExampleRuntime,
   type ExampleCatalogEntry,
 } from "./catalog";
+
+/** The model files as they are stored, before the editor reads them. */
+const modelFiles = import.meta.glob<unknown>("./models/*.json", {
+  eager: true,
+  import: "default",
+});
+
+/** The metrics of a stored model file, with whatever keys each holds. */
+const modelFileSchema = z.object({
+  metrics: z.array(z.looseObject({ name: z.string() })).default([]),
+});
 
 const isCoreExample = (
   entry: ExampleCatalogEntry,
@@ -66,6 +78,45 @@ describe("example catalog", () => {
       const examples = await import("@hashintel/petrinaut-core/examples");
 
       expect(examples[entry.source.exportName].title).toBe(entry.title);
+    },
+  );
+
+  it.each(Object.entries(modelFiles))(
+    "holds each metric of %s as an expression, with no code beside it",
+    (_path, file) => {
+      const stored = modelFileSchema.parse(file).metrics;
+
+      expect(
+        stored
+          .filter(
+            (metric) =>
+              typeof metric.expression !== "string" ||
+              metric.expression.trim() === "" ||
+              "code" in metric,
+          )
+          .map((metric) => metric.name),
+      ).toEqual([]);
+    },
+  );
+
+  it.each(exampleCatalog)(
+    "writes the metrics of $slug as expressions that check",
+    async (entry) => {
+      const { definition } = await loadExample(entry.slug);
+      const metrics = definition.metrics ?? [];
+
+      expect(
+        metrics
+          .filter((metric) => metric.expression === undefined)
+          .map((metric) => metric.name),
+      ).toEqual([]);
+      // An expression that does not check has no body to compile.
+      const bodies = metricBodiesOf(definition);
+      expect(
+        metrics
+          .filter((_, index) => bodies[index] === "")
+          .map((metric) => metric.name),
+      ).toEqual([]);
     },
   );
 

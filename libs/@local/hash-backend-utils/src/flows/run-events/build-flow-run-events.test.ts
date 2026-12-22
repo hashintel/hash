@@ -3,10 +3,18 @@ import { readFileSync } from "node:fs";
 import proto from "@temporalio/proto";
 import { describe, expect, it } from "vitest";
 
-import { getInputRequests } from "@local/hash-isomorphic-utils/flows/run-events";
-import { FlowRunStatus } from "@local/hash-isomorphic-utils/graphql/api-types.gen";
+import {
+  getInputRequests,
+  getOpenInputRequests,
+} from "@local/hash-isomorphic-utils/flows/run-events";
+import { getStepRunsFromEvents } from "@local/hash-isomorphic-utils/flows/step-runs";
+import {
+  FlowRunStatus,
+  FlowStepStatus,
+} from "@local/hash-isomorphic-utils/graphql/api-types.gen";
 import { StatusCode } from "@local/status";
 
+import { parseHistoryItemPayload } from "../../temporal/parse-history-item-payload.js";
 import { buildFlowRunEvents } from "./build-flow-run-events.js";
 
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
@@ -956,6 +964,276 @@ describe("buildFlowRunEvents", () => {
     expect(
       events.find((event) => event.kind === "attemptSucceeded"),
     ).toMatchObject({ message: "The company" });
+  });
+
+  describe("for a step that waits for a decision", () => {
+    it("finishes each item once both its activity has completed and an assignee has answered", () => {
+      const events = buildFlowRunEvents(
+        loadFixture("decision-for-each").history,
+      );
+
+      expect(
+        events.flatMap((event) => {
+          if (event.kind === "inputResolved") {
+            return [[event.position, event.kind, event.requestStepRun]];
+          }
+          return (event.kind === "attemptSucceeded" ||
+            event.kind === "attemptFailed") &&
+            event.stepRun.stepId === "ask"
+            ? [[event.position, event.kind, event.stepRun]]
+            : [];
+        }),
+      ).toStrictEqual([
+        /* Each answer counts where the workflow records taking it. The third item's came first. */
+        ["61.0", "inputResolved", stepRun("ask", 2)],
+        ["61.1", "attemptSucceeded", stepRun("ask", 2)],
+        ["90.0", "inputResolved", stepRun("ask", 0)],
+        ["90.1", "attemptSucceeded", stepRun("ask", 0)],
+        ["109.0", "inputResolved", stepRun("ask", 1)],
+        ["109.1", "attemptSucceeded", stepRun("ask", 1)],
+      ]);
+    });
+
+    it("shows a step whose activity has completed as waiting for information until it is answered", () => {
+      const events = buildFlowRunEvents(
+        loadFixture("decision-for-each").history,
+      );
+      /* After every activity has completed and the third item is answered, before anyone answers the others. */
+      const beforeSecondAnswer = events.filter(
+        ({ position }) => Number(position.split(".")[0]) < 85,
+      );
+
+      const statuses = Object.fromEntries(
+        getStepRunsFromEvents(beforeSecondAnswer, {
+          status: FlowRunStatus.Running,
+        }).map(({ stepId, status }) => [stepId, status]),
+      );
+
+      expect(statuses).toMatchObject({
+        "ask~0": FlowStepStatus.InformationRequired,
+        "ask~1": FlowStepStatus.InformationRequired,
+        "ask~2": FlowStepStatus.Completed,
+      });
+      expect(
+        getOpenInputRequests(beforeSecondAnswer).map(
+          ({ requestId }) => requestId,
+        ),
+      ).toStrictEqual(["ask~1", "ask~0"]);
+    });
+
+    it("closes the request of a step that failed after raising it, once, without timing the step out", () => {
+      /* Each of the step's three attempts raised the request, then threw. */
+      const events = buildFlowRunEvents(
+        loadFixture("decision-step-failed").history,
+      );
+
+      expect(
+        events.flatMap((event): string[][] =>
+          event.kind === "inputRequested"
+            ? [[event.kind]]
+            : event.kind === "stepGaveUp" || event.kind === "inputClosed"
+              ? [[event.kind, event.reason]]
+              : [],
+        ),
+      ).toStrictEqual([
+        ["inputRequested"],
+        ["stepGaveUp", "attemptsExhausted"],
+        ["inputClosed", "stepFailed"],
+      ]);
+      expect(
+        getOpenInputRequests(
+          events.filter(({ kind }) => kind !== "runFinished"),
+        ),
+      ).toStrictEqual([]);
+    });
+
+    it("keeps a failed decision step closed when its first request arrives after the final timeout", () => {
+      const history = withLastAttemptTimedOut(
+        loadFixture("decision-step-failed").history,
+        RetryState.RETRY_STATE_MAXIMUM_ATTEMPTS_REACHED,
+      );
+      const isRequest = (event: IHistoryEvent) =>
+        event.workflowExecutionSignaledEventAttributes?.signalName ===
+        "externalInputRequest";
+      const request = history.find(isRequest);
+      const timeout = history.findIndex(
+        (event) => event.activityTaskTimedOutEventAttributes,
+      );
+      const next = history[timeout + 1];
+      if (!request || timeout < 0 || !next) {
+        throw new Error("Missing request or timeout in the fixture");
+      }
+      const events = buildFlowRunEvents([
+        ...history.slice(0, timeout + 1).filter((event) => !isRequest(event)),
+        { ...request, eventId: next.eventId, eventTime: next.eventTime },
+      ]);
+      expect(
+        getStepRunsFromEvents(events, { status: FlowRunStatus.Running }),
+      ).toContainEqual(
+        expect.objectContaining({
+          stepId: "ask",
+          status: FlowStepStatus.Failed,
+        }),
+      );
+      expect(events.some(({ kind }) => kind === "inputRequested")).toBe(false);
+      expect(getOpenInputRequests(events)).toEqual([]);
+    });
+
+    it("fails the step as timed out when its request expires, and takes no answer after", () => {
+      const { history } = loadFixture("decision-expired");
+      const closed = history.findIndex(
+        (event) =>
+          event.workflowPropertiesModifiedEventAttributes?.upsertedMemo?.fields
+            ?.closedInputRequest,
+      );
+      expect(closed).toBeGreaterThanOrEqual(0);
+      const lateAnswers = history
+        .slice(closed + 1)
+        .flatMap((event): unknown[] => {
+          const signal = event.workflowExecutionSignaledEventAttributes;
+          return signal?.signalName === "externalInputResponse"
+            ? (parseHistoryItemPayload(signal.input) ?? [])
+            : [];
+        });
+      expect(lateAnswers).toContainEqual(
+        expect.objectContaining({ requestId: "ask", type: "decision" }),
+      );
+      const events = buildFlowRunEvents(history);
+      const ask = stepRun("ask");
+
+      expect(
+        events.filter(
+          ({ kind }) =>
+            kind === "inputClosed" ||
+            kind === "inputResolved" ||
+            kind === "attemptFailed" ||
+            kind === "attemptSucceeded" ||
+            kind === "stepGaveUp",
+        ),
+      ).toMatchObject([
+        {
+          kind: "inputClosed",
+          requestStepRun: ask,
+          requestId: "ask",
+          reason: "expired",
+        },
+        {
+          kind: "attemptFailed",
+          stepRun: ask,
+          error: { code: StatusCode.DeadlineExceeded },
+          retrying: false,
+        },
+        { kind: "stepGaveUp", stepRun: ask, reason: "timedOut" },
+      ]);
+    });
+
+    /** The history as runs from before recorded it: each update to the memo held every closure so far. */
+    const withCumulativeClosures = (history: IHistoryEvent[]) => {
+      const closures: unknown[] = [];
+
+      return history.map((event) => {
+        const payload =
+          event.workflowPropertiesModifiedEventAttributes?.upsertedMemo?.fields
+            ?.closedInputRequest;
+
+        if (!payload?.data) {
+          return event;
+        }
+
+        closures.push(JSON.parse(new TextDecoder().decode(payload.data)));
+
+        return {
+          ...event,
+          workflowPropertiesModifiedEventAttributes: {
+            upsertedMemo: {
+              fields: {
+                closedInputRequests: {
+                  metadata: payload.metadata,
+                  data: Buffer.from(JSON.stringify(closures)),
+                },
+              },
+            },
+          },
+        };
+      });
+    };
+
+    it.each([
+      ["recorded one at a time", (history: IHistoryEvent[]) => history],
+      ["recorded with every closure so far", withCumulativeClosures],
+    ])(
+      "closes and times out each item whose request expired, when they expire together, %s",
+      (_, recordedAs) => {
+        const events = buildFlowRunEvents(
+          recordedAs(loadFixture("decision-for-each-expired").history),
+        );
+
+        expect(
+          events.flatMap((event): unknown[][] =>
+            event.kind === "inputClosed"
+              ? [[event.kind, event.requestStepRun, event.reason]]
+              : event.kind === "stepGaveUp"
+                ? [[event.kind, event.stepRun, event.reason]]
+                : [],
+          ),
+        ).toStrictEqual(
+          [2, 1, 0].flatMap((itemIndex) => [
+            ["inputClosed", stepRun("ask", itemIndex), "expired"],
+            ["stepGaveUp", stepRun("ask", itemIndex), "timedOut"],
+          ]),
+        );
+        expect(
+          getOpenInputRequests(
+            events.filter(({ kind }) => kind !== "runFinished"),
+          ),
+        ).toStrictEqual([]);
+      },
+    );
+
+    it("takes no answer that arrives after the request expires, before the step's activity completes", () => {
+      const events = buildFlowRunEvents(
+        loadFixture("decision-answered-late").history,
+      );
+
+      expect(
+        events.flatMap((event): string[][] =>
+          event.kind === "inputResolved" ||
+          event.kind === "attemptSucceeded" ||
+          event.kind === "stepGaveUp" ||
+          event.kind === "inputClosed"
+            ? [
+                [
+                  "reason" in event
+                    ? `${event.kind} ${event.reason}`
+                    : event.kind,
+                ],
+              ]
+            : [],
+        ),
+      ).toStrictEqual([["inputClosed expired"], ["stepGaveUp timedOut"]]);
+    });
+
+    it("reports an answer only once the workflow has taken it, as a run that ends first never does", () => {
+      const { history } = loadFixture("decision-for-each");
+      const firstTaken = history.findIndex(
+        (event) =>
+          event.workflowPropertiesModifiedEventAttributes?.upsertedMemo?.fields
+            ?.answeredInputRequest,
+      );
+      const signalled = history.findIndex(
+        (event) =>
+          event.workflowExecutionSignaledEventAttributes?.signalName ===
+          "externalInputResponse",
+      );
+
+      expect(signalled).toBeGreaterThan(-1);
+      expect(signalled).toBeLessThan(firstTaken);
+      expect(
+        buildFlowRunEvents(history.slice(0, firstTaken)).filter(
+          ({ kind }) => kind === "inputResolved" || kind === "attemptSucceeded",
+        ),
+      ).toStrictEqual([]);
+    });
   });
 
   it("reports each progress log, with the attempt that logged it", () => {

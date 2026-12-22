@@ -483,7 +483,7 @@ __metadata:
     officeparser: "npm:6.0.7"
     openai: "npm:6.6.0"
     openai-chat-tokens: "npm:0.2.8"
-    papaparse: "npm:5.5.3"
+    papaparse: "npm:5.7.1"
     pdf2json: "npm:3.2.0"
     puppeteer-core: "npm:25.14.0"
     rimraf: "npm:6.1.4"
@@ -720,7 +720,7 @@ __metadata:
     next-seo: "npm:6.8.0"
     nextjs-progressbar: "npm:0.0.16"
     notistack: "npm:2.0.8"
-    papaparse: "npm:5.5.3"
+    papaparse: "npm:5.7.1"
     pdfjs-dist: "npm:4.8.69"
     prismjs: "npm:1.30.0"
     prosemirror-collab: "npm:1.3.0"
@@ -4250,7 +4250,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@codemirror/autocomplete@npm:^6.0.0, @codemirror/autocomplete@npm:^6.3.2":
+"@codemirror/autocomplete@npm:6.20.3, @codemirror/autocomplete@npm:^6.0.0, @codemirror/autocomplete@npm:^6.3.2":
   version: 6.20.3
   resolution: "@codemirror/autocomplete@npm:6.20.3"
   dependencies:
@@ -4262,7 +4262,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@codemirror/commands@npm:^6.0.0, @codemirror/commands@npm:^6.1.0":
+"@codemirror/commands@npm:6.10.4, @codemirror/commands@npm:^6.0.0, @codemirror/commands@npm:^6.1.0":
   version: 6.10.4
   resolution: "@codemirror/commands@npm:6.10.4"
   dependencies:
@@ -4333,7 +4333,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@codemirror/state@npm:^6.0.0, @codemirror/state@npm:^6.1.1, @codemirror/state@npm:^6.7.0":
+"@codemirror/state@npm:6.7.0, @codemirror/state@npm:^6.0.0, @codemirror/state@npm:^6.1.1, @codemirror/state@npm:^6.7.0":
   version: 6.7.0
   resolution: "@codemirror/state@npm:6.7.0"
   dependencies:
@@ -4354,7 +4354,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@codemirror/view@npm:^6.0.0, @codemirror/view@npm:^6.17.0, @codemirror/view@npm:^6.23.0, @codemirror/view@npm:^6.27.0, @codemirror/view@npm:^6.37.0, @codemirror/view@npm:^6.42.0":
+"@codemirror/view@npm:6.43.4, @codemirror/view@npm:^6.0.0, @codemirror/view@npm:^6.17.0, @codemirror/view@npm:^6.23.0, @codemirror/view@npm:^6.27.0, @codemirror/view@npm:^6.37.0, @codemirror/view@npm:^6.42.0":
   version: 6.43.4
   resolution: "@codemirror/view@npm:6.43.4"
   dependencies:
@@ -6841,7 +6841,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@grpc/grpc-js@npm:^1.12.2, @grpc/grpc-js@npm:^1.12.4, @grpc/grpc-js@npm:^1.14.3":
+"@grpc/grpc-js@npm:1.14.5, @grpc/grpc-js@npm:^1.12.2, @grpc/grpc-js@npm:^1.12.4, @grpc/grpc-js@npm:^1.14.3":
   version: 1.14.5
   resolution: "@grpc/grpc-js@npm:1.14.5"
   dependencies:
@@ -7090,6 +7090,7 @@ __metadata:
     "@typescript/typescript6": "catalog:"
     "@vitejs/plugin-react": "npm:6.1.1"
     "@zag-js/dom-query": "npm:1.47.0"
+    "@zag-js/rect-utils": "npm:1.47.0"
     case-anything: "npm:3.1.0"
     colorjs.io: "npm:0.6.1"
     eslint: "npm:9.39.4"
@@ -7217,6 +7218,10 @@ __metadata:
   resolution: "@hashintel/petrinaut@workspace:libs/@hashintel/petrinaut"
   dependencies:
     "@ark-ui/react": "npm:5.40.0"
+    "@codemirror/autocomplete": "npm:6.20.3"
+    "@codemirror/commands": "npm:6.10.4"
+    "@codemirror/state": "npm:6.7.0"
+    "@codemirror/view": "npm:6.43.4"
     "@dnd-kit/core": "npm:6.3.1"
     "@dnd-kit/sortable": "npm:7.0.2"
     "@dnd-kit/utilities": "npm:3.2.2"
@@ -9283,6 +9288,7 @@ __metadata:
     "@blockprotocol/core": "npm:0.1.5"
     "@blockprotocol/graph": "workspace:*"
     "@blockprotocol/type-system": "workspace:*"
+    "@grpc/grpc-js": "npm:1.14.5"
     "@local/advanced-types": "workspace:*"
     "@local/eslint": "workspace:*"
     "@local/flow-petri-net": "workspace:*"
@@ -35009,10 +35015,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"papaparse@npm:5.5.3":
-  version: 5.5.3
-  resolution: "papaparse@npm:5.5.3"
-  checksum: 10c0/623aae6a35703308fd5a39d616fb3837231ebc70697346355ea508154d3f24df75b6554b736afc1924192205518a5db14e75f5e1cf35d154326050a37cdd9447
+"papaparse@npm:5.7.1":
+  version: 5.7.1
+  resolution: "papaparse@npm:5.7.1"
+  checksum: 10c0/623319ba95fb35b3d1b105810649545e2e615b842c4ed2fb76217640a0e3343f51ef09163b32bff8df9f47efaa7e528457773da5b434fbf95beee742f3854a1b
   languageName: node
   linkType: hard
 

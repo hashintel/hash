@@ -114,3 +114,23 @@ test("an allowed save is recorded as a save", async () => {
     items: ["Save ‘Bakery’ as a new version?"],
   });
 });
+
+test("an admitted utterance records the picks that matched no docked option", async () => {
+  const run = await mkdtemp(join(tmpdir(), "TEST-persona-bridge-log-"));
+  runs.push(run);
+  await appendAdmittedUtterance(run, {
+    source: "persona",
+    message: "1. Depth: Quick",
+    submissionId: "sub_TEST",
+    personaDriver: { kind: "agent", agent: "pi" },
+    unmatchedPicks: ["Deep"],
+  });
+  await expect(lastAdmittedUtterance(run)).resolves.toBe("1. Depth: Quick");
+  const [line] = (await readFile(bridgeLogPath(run), "utf8"))
+    .trim()
+    .split("\n");
+  expect(JSON.parse(line ?? "{}")).toMatchObject({
+    event: "admitted",
+    unmatchedPicks: ["Deep"],
+  });
+});

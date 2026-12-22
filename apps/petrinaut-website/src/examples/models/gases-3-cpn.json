@@ -1129,64 +1129,64 @@
       "name": "LoadsDeliveredTotal",
       "title": "Loads delivered",
       "description": "Tanker drops made.",
-      "code": "return state.places.LoadsDelivered.count;"
+      "expression": "LoadsDelivered"
     },
     {
       "name": "Stockouts",
       "description": "Times a customer line stopped for want of product.",
-      "code": "return state.places.SteadyNitrogenStockouts.count + state.places.SlowNitrogenStockouts.count + state.places.CriticalOxygenStockouts.count;"
+      "expression": "SteadyNitrogenStockouts + SlowNitrogenStockouts + CriticalOxygenStockouts"
     },
     {
       "name": "CriticalityWeightedStockouts",
       "title": "Criticality-weighted stockouts",
       "description": "Stockouts weighted by how much the customer matters: the metals plant counts 3, the freezing plant 2, the laser shop 1. A total count cannot say whether the outages landed on the customer you could least afford to lose.",
-      "code": "return 2 * state.places.SteadyNitrogenStockouts.count + 1 * state.places.SlowNitrogenStockouts.count + 3 * state.places.CriticalOxygenStockouts.count;"
+      "expression": "2 * SteadyNitrogenStockouts + 1 * SlowNitrogenStockouts + 3 * CriticalOxygenStockouts"
     },
     {
       "name": "VentedThroughRelief",
       "title": "Vented through relief",
       "description": "Units lost through a relief valve, in units at every level. Below the continuous levels the Vented place holds one token per unit, because the tank is a pile of one-unit tokens. From the continuous levels it holds one token per valve opening, each worth vent_loss units, so the count is scaled to keep this metric comparable down the sequence. Structurally reachable everywhere, and unreachable in practice below the continuous levels: under a level trigger the tank never fills completely, and with no pressure nothing else opens the valve.",
-      "code": "return state.places.SteadyNitrogenVented.count + state.places.SlowNitrogenVented.count + state.places.CriticalOxygenVented.count;"
+      "expression": "SteadyNitrogenVented + SlowNitrogenVented + CriticalOxygenVented"
     },
     {
       "name": "Evaporated",
       "description": "Units lost to boil-off.",
-      "code": "return state.places.SteadyNitrogenEvaporated.count + state.places.SlowNitrogenEvaporated.count + state.places.CriticalOxygenEvaporated.count;"
+      "expression": "SteadyNitrogenEvaporated + SlowNitrogenEvaporated + CriticalOxygenEvaporated"
     },
     {
       "name": "Consumed",
       "description": "Units the customers actually used.",
-      "code": "return state.places.SteadyNitrogenConsumed.count + state.places.SlowNitrogenConsumed.count + state.places.CriticalOxygenConsumed.count;"
+      "expression": "SteadyNitrogenConsumed + SlowNitrogenConsumed + CriticalOxygenConsumed"
     },
     {
       "name": "SteadyNitrogenStockoutCount",
       "title": "SteadyNitrogen stockouts",
       "description": "Times the food freezing plant stopped.",
-      "code": "return state.places.SteadyNitrogenStockouts.count;"
+      "expression": "SteadyNitrogenStockouts"
     },
     {
       "name": "SlowNitrogenStockoutCount",
       "title": "SlowNitrogen stockouts",
       "description": "Times the laser cutting shop stopped.",
-      "code": "return state.places.SlowNitrogenStockouts.count;"
+      "expression": "SlowNitrogenStockouts"
     },
     {
       "name": "CriticalOxygenStockoutCount",
       "title": "CriticalOxygen stockouts",
       "description": "Times the metals plant stopped.",
-      "code": "return state.places.CriticalOxygenStockouts.count;"
+      "expression": "CriticalOxygenStockouts"
     },
     {
       "name": "ContentsPlusUllage",
       "title": "Contents plus ullage",
       "description": "The place invariant, summed over the three sites. Every transition that moves product moves it between Contents and Ullage, so this is total capacity in every reachable marking and can be checked without simulating anything.",
-      "code": "return state.places.SteadyNitrogenContents.count + state.places.SteadyNitrogenUllage.count + state.places.SlowNitrogenContents.count + state.places.SlowNitrogenUllage.count + state.places.CriticalOxygenContents.count + state.places.CriticalOxygenUllage.count;"
+      "expression": "SteadyNitrogenContents + SteadyNitrogenUllage\n  + SlowNitrogenContents + SlowNitrogenUllage\n  + CriticalOxygenContents + CriticalOxygenUllage"
     },
     {
       "name": "StrandedCustomers",
       "title": "Stranded customers",
       "description": "Customers that ended stopped with no order outstanding: the line is down and nothing is on its way to fix it.",
-      "code": "return (state.places.SteadyNitrogenLineStopped.count > 0 && state.places.SteadyNitrogenOrderPlaced.count === 0 ? 1 : 0) + (state.places.SlowNitrogenLineStopped.count > 0 && state.places.SlowNitrogenOrderPlaced.count === 0 ? 1 : 0) + (state.places.CriticalOxygenLineStopped.count > 0 && state.places.CriticalOxygenOrderPlaced.count === 0 ? 1 : 0);"
+      "expression": "IF(SteadyNitrogenLineStopped > 0 AND SteadyNitrogenOrderPlaced = 0, 1, 0)\n  + IF(SlowNitrogenLineStopped > 0 AND SlowNitrogenOrderPlaced = 0, 1, 0)\n  + IF(CriticalOxygenLineStopped > 0 AND CriticalOxygenOrderPlaced = 0, 1, 0)"
     }
   ],
   "scenarios": [

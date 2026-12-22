@@ -5,7 +5,9 @@ import { getDocumentUri } from "@hashintel/petrinaut-core";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { CodeEditor } from "../../../../../../monaco/code-editor";
+import { useCodeAssistant } from "../../code-assistant";
 import { useDiffEqPropertiesContext } from "../context";
+import { defaultEquationCode } from "../default-equation-code";
 
 // Sits under the section of fields, at the distance that separates two fields.
 const codeFieldStyle = css({
@@ -24,9 +26,14 @@ const codeEditorBoxStyle = css({
 });
 
 export const DifferentialEquationCodeField: React.FC = () => {
-  const { differentialEquation } = useDiffEqPropertiesContext();
+  const { differentialEquation, types } = useDiffEqPropertiesContext();
   const { updateDifferentialEquation } = usePetrinautMutations();
   const isReadOnly = useIsReadOnly();
+  const assistant = useCodeAssistant({
+    kind: "dynamics",
+    label: `Differential equation "${differentialEquation.name}"`,
+    template: () => defaultEquationCode(differentialEquation, types),
+  });
 
   return (
     <Form.Field as="legend" label="Code" size="md" className={codeFieldStyle}>
@@ -37,6 +44,7 @@ export const DifferentialEquationCodeField: React.FC = () => {
             differentialEquation.id,
           )}
           language="typescript"
+          assistant={assistant}
           value={differentialEquation.code}
           height="100%"
           onChange={(newCode) => {

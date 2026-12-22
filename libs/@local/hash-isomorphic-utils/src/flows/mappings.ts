@@ -20,7 +20,7 @@ import type {
 } from "./types.js";
 import type { HashEntity } from "@local/hash-graph-sdk/entity";
 
-const toObjectArrayProperty = (values: object[]) => ({
+const toObjectArrayProperty = <T extends object>(values: T[]) => ({
   value: values.map((value) => ({
     value,
     metadata: {
@@ -128,9 +128,10 @@ export const validateFlowDefinitionEntity = (
  */
 export const mapOpenInputRequestsToEntityProperty = (
   openInputRequests: ExternalInputRequest[],
-): NonNullable<
-  FlowRun["propertiesWithMetadata"]["value"]["https://hash.ai/@h/types/property-type/open-input-request/"]
-> => toObjectArrayProperty(openInputRequests);
+) =>
+  toObjectArrayProperty(openInputRequests) satisfies NonNullable<
+    FlowRun["propertiesWithMetadata"]["value"]["https://hash.ai/@h/types/property-type/open-input-request/"]
+  >;
 
 /**
  * The `Inputs` property of a flow run or trigger: one `{ inputName, payload }` object per input given a value,
@@ -153,9 +154,18 @@ export const mapInputsPropertyToFlowInputValues = (
   inputs: FlowRun["properties"]["https://hash.ai/@h/types/property-type/inputs/"],
 ): FlowInputValues =>
   Object.fromEntries(
-    (inputs as { inputName: string; payload: Payload }[]).map(
-      ({ inputName, payload }) => [inputName, payload],
-    ),
+    inputs.flatMap((entry: unknown) => {
+      if (
+        typeof entry !== "object" ||
+        entry === null ||
+        !("inputName" in entry) ||
+        typeof entry.inputName !== "string" ||
+        !("payload" in entry)
+      ) {
+        return [];
+      }
+      return [[entry.inputName, entry.payload as Payload] as const];
+    }),
   );
 
 export const mapFlowRunToEntityProperties = (

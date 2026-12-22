@@ -5,6 +5,7 @@ import { css } from "@hashintel/ds-helpers/css";
 import { getAllStepDefinitionsInFlowDefinition } from "@local/hash-isomorphic-utils/flows/util";
 
 import { AddTab } from "./left-panel/add-tab";
+import { RequestsList } from "./left-panel/requests-list";
 import { RunStatus } from "./left-panel/run-status";
 import { TreeRow } from "./left-panel/shared/tree-row";
 import { getGroupIds, getStepsTree } from "./left-panel/steps-tree";
@@ -18,6 +19,7 @@ import {
 import { notReachedMark, startMark } from "./shared/step-states";
 
 import type { StepsTreeItem } from "./left-panel/steps-tree";
+import type { RunRequest } from "./run-view/run-requests";
 import type { StepRunMark } from "./shared/step-states";
 import type { FlowDefinition } from "@local/hash-isomorphic-utils/flows/types";
 import type { ReactNode } from "react";
@@ -236,17 +238,25 @@ export const LeftPanel = ({
   );
 };
 
-/** A run's left panel: the steps of the flow it ran, each with its state in the run. */
+/** A run's left panel: its requests to people, then the steps of the flow it ran, each with its state in the run. */
 export const RunLeftPanel = ({
   runMarks,
   live,
+  requests,
   ...stepsSectionProps
 }: StepsSectionProps & {
   /** Each step's mark in the run, by step id. A step with none is not reached. */
   runMarks: Map<string, StepRunMark>;
   live: boolean;
+  requests: RunRequest[];
 }) => (
   <div className={panel}>
+    <RequestsList
+      requests={requests}
+      flowDefinition={stepsSectionProps.flowDefinition}
+      selectedStepIds={stepsSectionProps.selectedStepIds}
+      onRequestClick={stepsSectionProps.onStepClick}
+    />
     <StepsSection
       {...stepsSectionProps}
       run={{ marks: runMarks, live }}

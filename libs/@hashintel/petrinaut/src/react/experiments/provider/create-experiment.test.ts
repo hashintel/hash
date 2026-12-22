@@ -466,7 +466,7 @@ describe("createExperimentRequestBuilder", () => {
       scenario: null,
     });
     expect(record.metricSpecs).toEqual(constrainedInput.metricSpecs);
-    expect(sdcpn.metrics).toEqual([]);
+    expect(sdcpn.metrics).toEqual(sirModel.petriNetDefinition.metrics);
   });
 
   it("is declined by the GPU backend naming the indicator's time aggregation", async () => {

@@ -505,15 +505,33 @@ describe("readNamedReferences", () => {
         { name: "Serve", inputArcs: [{ place: "Queue" }], outputArcs: [] },
       ],
       metrics: [{ name: "Queue", code: "return 1;" }],
+      constraints: [{ name: "ShortQueue", expression: "Queue <= 10" }],
     });
 
     const [first, second] = document.places;
     expect(first?.id).toBe(idOf("", "place", "Queue"));
     expect(second?.id).toBe(toPetrinautId("entity:/place/Queue#2"));
     expect(document.metrics?.[0]?.id).toBe(idOf("", "metric", "Queue"));
+    expect(document.constraints?.[0]?.id).toBe(
+      idOf("", "constraint", "ShortQueue"),
+    );
     expect(document.transitions[0]?.inputArcs[0]).toEqual({
       placeId: first?.id,
     });
+  });
+
+  it("finds the place an arc names, where a constraint without an id has the name of a place with one", () => {
+    const { document, unresolved } = read({
+      places: [{ id: "p", name: "Queue" }],
+      transitions: [
+        { name: "Serve", inputArcs: [{ place: "Queue" }], outputArcs: [] },
+      ],
+      constraints: [{ name: "Queue", expression: "Queue <= 10" }],
+    });
+
+    expect(unresolved).toEqual([]);
+    expect(document.transitions[0]?.inputArcs[0]).toEqual({ placeId: "p" });
+    expect(document.constraints?.[0]?.id).toBe(idOf("", "constraint", "Queue"));
   });
 
   it("lists a name that is the name of nothing, as the file writes the reference", () => {

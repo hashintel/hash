@@ -68,6 +68,9 @@
     "api/chat.ts": {
       "maxDuration": 300
     },
+    "api/edit.ts": {
+      "maxDuration": 120
+    },
     "api/oembed.ts": {
       "maxDuration": 10
     },

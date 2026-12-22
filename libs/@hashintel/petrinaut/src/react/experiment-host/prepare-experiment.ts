@@ -1,6 +1,7 @@
 import { entityLabel } from "@hashintel/petrinaut-core";
 import { petrinautExperimentRequestSchema } from "@hashintel/petrinaut-core/experiments";
 
+import { modelMetricCode } from "../experiments/model-metric-code";
 import {
   buildParameterAxis,
   type ExperimentParameterAxis,
@@ -53,7 +54,7 @@ export const prepareExperiment = (
         id: metric.id,
         label: entityLabel(metric),
         kind: "expression",
-        code: metric.code,
+        code: modelMetricCode(definition, metric.id),
         sampleRuns: "all",
         runOutput: { type: "distribution" },
       };

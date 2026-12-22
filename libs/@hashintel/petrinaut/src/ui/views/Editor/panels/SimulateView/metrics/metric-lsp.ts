@@ -41,6 +41,24 @@ export function summarizeMetricLspErrors(
   return { count, firstMessage };
 }
 
+/**
+ * The net `metric` compiles in: the model's, with `metric` in the place of
+ * the metric of its id, or after the last one when the model holds no metric
+ * of that id. Every other metric stays under its own name, so code that reads
+ * `metrics.<name>` finds it.
+ */
+export const sdcpnWithMetric = (sdcpn: SDCPN, metric: Metric): SDCPN => {
+  const metrics = sdcpn.metrics ?? [];
+  return {
+    ...sdcpn,
+    metrics: metrics.some(({ id }) => id === metric.id)
+      ? metrics.map((existing) =>
+          existing.id === metric.id ? metric : existing,
+        )
+      : [...metrics, metric],
+  };
+};
+
 /** Compiles the exact metric being submitted instead of relying on an
  * asynchronous LSP snapshot that may still describe the previous keystroke. */
 export async function validateMetricCompiles(args: {
@@ -52,7 +70,7 @@ export async function validateMetricCompiles(args: {
   const { requestHirArtifacts, sdcpn, extensions, metric } = args;
   try {
     const { artifacts, failures } = await requestHirArtifacts(
-      { ...sdcpn, metrics: [metric] },
+      sdcpnWithMetric(sdcpn, metric),
       extensions,
     );
     if (artifacts.metrics[metric.id]) {

@@ -1,5 +1,4 @@
 import { advanceRun } from "../monte-carlo/advance-run";
-import { getFrameTime } from "../monte-carlo/time";
 import {
   createStepperRunState,
   firedTransitionIds,
@@ -41,6 +40,23 @@ export const readFixedStepStepperParameters = (
 });
 
 /**
+ * The time of each step of a run whose steps last `dt`: the step count times
+ * `dt`, counted in whole units of the last decimal place of `dt`. The
+ * product in floating point misses the decimal it stands for, as `3 * 0.1`
+ * misses `0.3`, and a time compared with the bound of a window has to fall
+ * on it. A `dt` of more than nine decimal places keeps the plain product.
+ */
+const stepTimeOf = (dt: number): ((step: number) => number) => {
+  for (let scale = 1; scale <= 1e9; scale *= 10) {
+    const units = Math.round(dt * scale);
+    if (units / scale === dt) {
+      return (step) => (step * units) / scale;
+    }
+  }
+  return (step) => step * dt;
+};
+
+/**
  * Steps one run of the fixed-step engine, the loop experiments run, and
  * stops where something is worth keeping: a step with at least one firing,
  * a step that ends a stretch of `REFERENCE_INTERVAL` without one, and the
@@ -59,7 +75,8 @@ export function createFixedStepStepper(
   /** The step whose state was last handed back as worth keeping. */
   let lastKeptStep = 0;
 
-  const time = () => getFrameTime(run.frameNumber, dt);
+  const timeOfStep = stepTimeOf(dt);
+  const time = () => timeOfStep(run.frameNumber);
   const advanceOf = (
     kind: RunAdvance["kind"],
     fired: readonly string[],
@@ -91,7 +108,7 @@ export function createFixedStepStepper(
       // whatever the rounding of the product.
       while (
         run.frameNumber < lastStep &&
-        getFrameTime(run.frameNumber + 1, dt) <= stopTime + dt * 1e-6
+        timeOfStep(run.frameNumber + 1) <= stopTime + dt * 1e-6
       ) {
         if (!advanceRun(run)) {
           // The run was already over, or the step failed: there is no new

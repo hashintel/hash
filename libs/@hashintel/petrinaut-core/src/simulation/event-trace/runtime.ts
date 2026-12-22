@@ -14,6 +14,7 @@ import {
   type RunContinuity,
 } from "../../extensions/net-class";
 import { createReadableStore } from "../../store";
+import { createUserKeyedRecord } from "../../validation/record-keys";
 import { createEventStream } from "../monte-carlo/runtime/experiment-stores";
 import { createWorkerTransport } from "../worker-transport";
 import { createInMemoryEventTraceStore } from "./trace-store";
@@ -30,6 +31,7 @@ import type {
   SimulationTransport,
   WorkerFactory,
 } from "../api";
+import type { ConstraintRunResults } from "../constraint-results";
 import type { StepperSelection } from "../steppers/steppers";
 import type {
   EventSimulationErrorEvent,
@@ -79,6 +81,14 @@ export interface EventSimulation {
   readonly continuity: RunContinuity;
   readonly status: ReadableStore<SimulationState>;
   readonly trace: ReadableStore<EventTraceSummary>;
+  /**
+   * What the run says of each constraint of its net, by constraint id, as
+   * far as the worker has computed, which can be ahead of what a viewer
+   * shows. A constraint the run has not settled has bounds on its margin and
+   * no verdict. A constraint with no text has no entry, and neither has any
+   * constraint when the run was started without compiled constraints.
+   */
+  readonly constraints: ReadableStore<ConstraintRunResults>;
   readonly events: EventStream<EventSimulationEvent>;
   /** Frame place index by place id: the order of an event's per-place arrays. */
   readonly placeIndexById: ReadonlyMap<string, number>;
@@ -132,6 +142,9 @@ export function createEventSimulation(
 
   const status = createReadableStore<SimulationState>("Initializing");
   const trace = createReadableStore<EventTraceSummary>(EMPTY_SUMMARY);
+  const constraints = createReadableStore<ConstraintRunResults>(
+    createUserKeyedRecord(),
+  );
   const events = createEventStream<EventSimulationEvent>();
   const extensions = config.extensions ?? DEFAULT_PETRINAUT_EXTENSIONS;
   const sanitizedSdcpn = sanitizeSDCPNForExtensions(config.sdcpn, extensions);
@@ -179,6 +192,9 @@ export function createEventSimulation(
           });
           break;
         }
+        case "constraints":
+          constraints.set(message.results);
+          break;
         case "paused":
           status.set("Paused");
           break;
@@ -231,6 +247,7 @@ export function createEventSimulation(
       continuity: runContinuityOf(config.sdcpn, extensions),
       status,
       trace,
+      constraints,
       events,
       placeIndexById: store.placeIndexById,
 

@@ -370,6 +370,7 @@ return {
         defaultValue: "67.0",
       },
     ],
+    // Each metric is written as an expression.
     metrics: [
       {
         id: "metric__satellites_in_orbit",
@@ -377,7 +378,7 @@ return {
         title: "Satellites in orbit",
         description:
           "Number of satellites currently in orbit (the Space place).",
-        code: `return state.places.Space.count;`,
+        expression: "Space",
       },
       {
         id: "metric__debris",
@@ -385,7 +386,7 @@ return {
         title: "Debris objects",
         description:
           "Number of defunct objects produced by collisions and crashes.",
-        code: `return state.places.Debris.count;`,
+        expression: "Debris",
       },
       {
         id: "metric__average_orbital_radius",
@@ -393,18 +394,14 @@ return {
         title: "Average orbital radius",
         description:
           "Mean distance of orbiting satellites from the planet centre (the origin).",
-        code: `const sats = state.places.Space.tokens;
-if (sats.length === 0) return 0;
-return sats.reduce((sum, s) => sum + Math.hypot(s.x, s.y), 0) / sats.length;`,
+        expression: "AVERAGE(Space, SQRT(.x * .x + .y * .y))",
       },
       {
         id: "metric__average_orbital_speed",
         name: "AverageOrbitalSpeed",
         title: "Average orbital speed",
         description: "Mean speed of the satellites currently in orbit.",
-        code: `const sats = state.places.Space.tokens;
-if (sats.length === 0) return 0;
-return sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;`,
+        expression: "AVERAGE(Space, .velocity)",
       },
     ],
     scenarios: [
