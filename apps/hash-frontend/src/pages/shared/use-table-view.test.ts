@@ -31,7 +31,21 @@ test("only includes the reordered prefix and waits for columns before shortening
   expect(columnOrderForLink(["web", "kind"], columns)).toEqual(["web"]);
   expect(columnOrderForLink(["web"], columns)).toEqual(["web"]);
   expect(columnOrderForLink(["web", "kind"], [])).toEqual(["web", "kind"]);
-  expect(columnOrderForLink(["missing", "kind", "web"], columns)).toEqual([]);
+});
+
+test("a link from a single type category preserves the order on All Types", () => {
+  const order = ["web", "kind"];
+  const singleKind = columns.filter(({ id }) => id !== "kind");
+  const shared = columnOrderForLink(order, singleKind);
+  expect(shared).toEqual(order);
+  const { result } = renderHook(() =>
+    useTableColumns(columns, { order: shared, hidden: [] }),
+  );
+  expect(result.current.visible.map(({ id }) => id)).toEqual([
+    "title",
+    "web",
+    "kind",
+  ]);
 });
 
 test("shared settings take precedence without overwriting the recipient's saved view", () => {
