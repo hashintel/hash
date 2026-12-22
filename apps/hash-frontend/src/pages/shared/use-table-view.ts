@@ -60,7 +60,11 @@ export const columnOrderForLink = (
   }
   const natural = columns.slice(1).map(({ id }) => id);
   const positions = new Map(natural.map((id, index) => [id, index]));
-  const prefix = order.filter((id) => positions.has(id));
+  // A different type category or filter may bring back a missing column.
+  if (order.some((id) => !positions.has(id))) {
+    return order;
+  }
+  const prefix = [...order];
   const placed = new Set(prefix);
   const firstMissing = natural.findIndex((id) => !placed.has(id));
   let boundary = firstMissing < 0 ? natural.length : firstMissing;
