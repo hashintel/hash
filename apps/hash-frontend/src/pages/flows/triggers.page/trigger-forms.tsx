@@ -20,7 +20,6 @@ import {
 import { InputField } from "../../@/[shortname]/flows/[flow-def-id]/edit.page/shared/run-flow";
 import {
   editorRunDataSources,
-  getAiFlagBlocker,
   getFlowInputValues,
   getInitialFormValues,
   withGivenValues,
@@ -198,17 +197,12 @@ export const NewTriggerForm = ({
     values.inputValues,
   );
   const nextRuns = getPreviewedRuns(values);
-  /* Nothing filled in would get round it, so the form says so as soon as the flow is chosen. */
-  const aiFlagBlocker = flow
-    ? getAiFlagBlocker(flow.flowDefinition, { canUseAi: ai })
-    : null;
-  const blocker =
-    aiFlagBlocker ??
-    getNewTriggerBlocker(
-      { ...values, inputValues },
-      flow?.flowDefinition ?? null,
-      nextRuns,
-    );
+  const blocker = getNewTriggerBlocker(
+    { ...values, inputValues },
+    flow?.flowDefinition ?? null,
+    nextRuns,
+    { canUseAi: ai },
+  );
 
   const add = async () => {
     if (!flow || !inputs) {
@@ -244,10 +238,10 @@ export const NewTriggerForm = ({
       {error !== null && (
         <ErrorBanner title="The trigger wasn't added" message={error} />
       )}
-      {aiFlagBlocker !== null && (
+      {blocker?.kind === "ai" && (
         <div className={banner}>
           <Banner tone="warning" role="status">
-            <Banner.Description>{aiFlagBlocker}</Banner.Description>
+            <Banner.Description>{blocker.message}</Banner.Description>
           </Banner>
         </div>
       )}
@@ -333,7 +327,7 @@ export const NewTriggerForm = ({
           size="sm"
           loading={adding}
           disabled={blocker !== null}
-          tooltip={blocker ?? undefined}
+          tooltip={blocker?.message}
           onClick={() => {
             void add();
           }}
