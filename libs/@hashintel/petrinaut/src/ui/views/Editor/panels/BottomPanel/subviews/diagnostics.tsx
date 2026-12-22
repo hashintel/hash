@@ -3,6 +3,7 @@ import { use } from "react";
 import { Banner } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
+import { ActiveNetContext } from "../../../../../../react/document/active-net-context";
 import { useSDCPNState } from "../../../../../../react/document/sdcpn-context";
 import { LanguageClientContext } from "../../../../../../react/lsp/context";
 import { SimulationContext } from "../../../../../../react/simulation/context";
@@ -76,6 +77,7 @@ const DiagnosticsContent: React.FC = () => {
   );
   const getItemType = useSDCPNState((document) => document.getItemType);
   const { navigateTo, selectItem } = useEditorActions();
+  const { setActiveComponentId } = use(ActiveNetContext);
   const codeNavigation = useCodeNavigation();
   const {
     state: simulationState,
@@ -99,12 +101,17 @@ const DiagnosticsContent: React.FC = () => {
 
   // Clicking a diagnostic opens its code over the properties panel, with the
   // caret where the diagnostic starts. Where the code cannot be opened, as in
-  // a profile that hides source code, it selects the entity.
+  // a profile that hides source code, it selects the entity. A visualizer
+  // shows in its own net, so that net opens first. The code of a net is
+  // listed once it is open: a click from another net selects the visualizer.
   const revealDiagnostic = (
     entity: EntityDiagnostics,
     uri: string,
     position: CodePosition,
   ) => {
+    if (entity.entityType === "visualizer") {
+      setActiveComponentId(entity.componentId);
+    }
     if (!codeNavigation.open(uri, { maximize: true, position })) {
       selectItem({ type: entity.entityType, id: entity.entityId });
     }
