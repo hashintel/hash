@@ -1,4 +1,4 @@
-import { Box, Stack, Typography } from "@mui/material";
+import { Box, buttonClasses, Stack, Typography } from "@mui/material";
 import { NextSeo } from "next-seo";
 
 import { HEADER_HEIGHT } from "../../shared/layout/layout-with-header/page-header";
@@ -91,6 +91,7 @@ export const ListHeader = ({
           flexWrap: "wrap",
           columnGap: { xs: 1.5, md: 3 },
           rowGap: 1,
+          [`& .${buttonClasses.root}`]: { backgroundColor: "transparent" },
         }}
       >
         {actions}

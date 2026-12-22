@@ -17,6 +17,7 @@ import type { PropsWithChildren } from "react";
 vi.mock("@mui/material", () => {
   const Wrapper = ({ children }: PropsWithChildren) => children;
   return {
+    buttonClasses: { root: "MuiButton-root" },
     Box: Wrapper,
     Container: Wrapper,
     Stack: Wrapper,
