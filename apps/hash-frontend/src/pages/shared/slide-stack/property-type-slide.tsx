@@ -8,10 +8,15 @@ import {
 } from "@mui/material";
 
 import { extractVersion } from "@blockprotocol/type-system";
-import { ArrowRightRegularIcon } from "@hashintel/design-system";
+import {
+  DataTypeIcon,
+  EntityOrTypeIcon,
+  PropertyTypeIcon,
+} from "@hashintel/design-system";
 
 import { useLatestEntityTypesOptional } from "../../../shared/entity-types-context/hooks";
 import { useEntityTypesContextRequired } from "../../../shared/entity-types-context/hooks/use-entity-types-context-required";
+import { ChevronRightRegularIcon } from "../../../shared/icons/chevron-right-regular-icon";
 import { isTypeArchived } from "../../../shared/is-archived";
 import { usePropertyTypes } from "../../../shared/property-types-context";
 import { CopyableOntologyChip } from "../copyable-ontology-chip";
@@ -26,16 +31,62 @@ import { propertyTypeUses } from "./property-type-uses";
 import type { PropertyType, VersionedUrl } from "@blockprotocol/type-system";
 import type { ReactNode } from "react";
 
+const rowStyles = {
+  width: "100%",
+  minHeight: 44,
+  px: 2.5,
+  py: 1.5,
+  gap: 1.5,
+  alignItems: "center",
+} as const;
+
+const Placeholder = ({
+  width,
+  height = 12,
+}: {
+  width: string | number;
+  height?: number;
+}) => (
+  <Skeleton
+    variant="rounded"
+    animation="wave"
+    width={width}
+    height={height}
+    sx={{
+      bgcolor: "gray.20",
+      maxWidth: "100%",
+      "@media (prefers-reduced-motion: reduce)": {
+        "&::after": { animation: "none" },
+      },
+    }}
+  />
+);
+
+const LoadingRow = () => (
+  <Stack direction="row" sx={rowStyles} role="status" aria-label="Loading type">
+    <Placeholder width={16} height={16} />
+    <Placeholder width="14%" />
+    <Box sx={{ ml: "auto" }}>
+      <Placeholder width={72} height={10} />
+    </Box>
+    <Placeholder width={12} />
+  </Stack>
+);
+
 const TypeRow = ({
   id,
   kind,
   title,
   detail,
+  icon,
+  isLink = false,
 }: {
   id: VersionedUrl;
   kind: "dataType" | "propertyType" | "entityType";
   title?: string;
   detail: string;
+  icon?: string;
+  isLink?: boolean;
 }) => {
   const { pushToSlideStack } = useSlideStack();
   return (
@@ -48,30 +99,55 @@ const TypeRow = ({
       disabled={!title}
       onClick={() => pushToSlideStack({ kind, itemId: id })}
       sx={({ palette }) => ({
-        width: "100%",
-        gap: 2,
+        ...rowStyles,
         justifyContent: "flex-start",
         textAlign: "left",
-        px: 2.5,
-        py: 1.5,
-        color: title ? palette.blue[70] : palette.gray[70],
-        "&:hover, &.Mui-focusVisible": { bgcolor: palette.blue[10] },
+        color: title ? palette.gray[80] : palette.gray[70],
+        "&:hover": { bgcolor: palette.gray[10] },
+        "&.Mui-focusVisible": {
+          bgcolor: palette.gray[20],
+          outline: `2px solid ${palette.gray[50]}`,
+          outlineOffset: -2,
+        },
       })}
     >
+      {kind === "entityType" ? (
+        <EntityOrTypeIcon
+          entity={null}
+          icon={icon}
+          isLink={isLink}
+          fontSize={16}
+          fill={({ palette }) => palette.gray[50]}
+        />
+      ) : kind === "propertyType" ? (
+        <PropertyTypeIcon sx={{ fontSize: 16, color: "gray.50" }} />
+      ) : (
+        <DataTypeIcon
+          sx={{ fontSize: 16, fill: ({ palette }) => palette.gray[50] }}
+        />
+      )}
       <Typography
         variant="smallTextLabels"
         color="inherit"
-        sx={{ overflowWrap: "anywhere" }}
+        sx={{ overflowWrap: "anywhere", fontWeight: 500 }}
       >
         {title ?? id}
       </Typography>
       <Typography
         variant="microText"
-        sx={{ ml: "auto", color: ({ palette }) => palette.gray[70] }}
+        sx={{
+          ml: "auto",
+          whiteSpace: "nowrap",
+          color: ({ palette }) => palette.gray[70],
+        }}
       >
         {detail} · v{extractVersion(id).toString()}
       </Typography>
-      {title && <ArrowRightRegularIcon sx={{ fontSize: 13 }} />}
+      {title && (
+        <ChevronRightRegularIcon
+          sx={{ fontSize: 12, fill: ({ palette }) => palette.gray[50] }}
+        />
+      )}
     </ButtonBase>
   );
 };
@@ -121,7 +197,7 @@ export const PropertyTypeSlide = ({
   ): ReactNode => {
     if ("$ref" in value) {
       return !dataTypes && !error ? (
-        <Skeleton key={key} height={48} />
+        <LoadingRow key={key} />
       ) : (
         <TypeRow
           key={key}
@@ -181,45 +257,54 @@ export const PropertyTypeSlide = ({
             id: propertyTypeId,
           },
         ]}
-        sx={{ bgcolor: "white" }}
+        sx={{
+          bgcolor: "white",
+          pl: 4,
+          pr: "var(--slide-actions-inset, 144px)",
+        }}
       />
-      {!property ? (
+      {!property && propertyTypes ? (
         <Box sx={{ p: 4 }}>
-          {propertyTypes ? (
-            <Typography>This property type is unavailable.</Typography>
-          ) : (
-            <Skeleton height={72} />
-          )}
+          <Typography>This property type is unavailable.</Typography>
         </Box>
       ) : (
         <>
           <Box sx={typeHeaderContainerStyles}>
             <Container sx={inSlideContainerStyles}>
               <Stack spacing={2} alignItems="flex-start" sx={{ pb: 4 }}>
-                <Typography
-                  variant="h1"
-                  fontWeight="bold"
-                  sx={{ overflowWrap: "anywhere", maxWidth: "100%" }}
-                >
-                  {property.schema.title}
-                </Typography>
-                {property.schema.description && (
-                  <Typography>{property.schema.description}</Typography>
+                {!property ? (
+                  <>
+                    <Placeholder width={284} height={48} />
+                    <Placeholder width={360} height={16} />
+                  </>
+                ) : (
+                  <>
+                    <Typography
+                      variant="h1"
+                      fontWeight="bold"
+                      sx={{ overflowWrap: "anywhere", maxWidth: "100%" }}
+                    >
+                      {property.schema.title}
+                    </Typography>
+                    {property.schema.description && (
+                      <Typography>{property.schema.description}</Typography>
+                    )}
+                    <Stack
+                      direction="row"
+                      alignItems="center"
+                      gap={1}
+                      sx={{ maxWidth: "100%", overflowX: "auto" }}
+                    >
+                      <CopyableOntologyChip
+                        versionedUrl={propertyTypeId}
+                        hideOpenInNew
+                      />
+                      {isTypeArchived(property) && (
+                        <Typography variant="smallTextLabels">Archived</Typography>
+                      )}
+                    </Stack>
+                  </>
                 )}
-                <Stack
-                  direction="row"
-                  alignItems="center"
-                  gap={1}
-                  sx={{ maxWidth: "100%", overflowX: "auto" }}
-                >
-                  <CopyableOntologyChip
-                    versionedUrl={propertyTypeId}
-                    hideOpenInNew
-                  />
-                  {isTypeArchived(property) && (
-                    <Typography variant="smallTextLabels">Archived</Typography>
-                  )}
-                </Stack>
               </Stack>
             </Container>
           </Box>
@@ -227,15 +312,35 @@ export const PropertyTypeSlide = ({
             <Stack spacing={4}>
               <Stack spacing={1.5}>
                 <Typography variant="h5">Expected values</Typography>
-                <Panel>{property.schema.oneOf.map(renderValue)}</Panel>
+                <Panel>
+                  {property ? (
+                    property.schema.oneOf.map(renderValue)
+                  ) : (
+                    <LoadingRow />
+                  )}
+                </Panel>
               </Stack>
               <Stack spacing={1.5}>
-                <Typography variant="h5">
-                  Used by{uses ? ` (${uses.length})` : ""}
-                </Typography>
+                <Stack direction="row" alignItems="center" gap={1}>
+                  <Typography variant="h5">Used by</Typography>
+                  {uses && (
+                    <Typography
+                      variant="microText"
+                      sx={{
+                        px: 1,
+                        borderRadius: 3,
+                        bgcolor: "gray.20",
+                        color: "gray.80",
+                        fontWeight: 500,
+                      }}
+                    >
+                      {uses.length}
+                    </Typography>
+                  )}
+                </Stack>
                 <Panel>
                   {!uses ? (
-                    <Skeleton height={48} />
+                    <LoadingRow />
                   ) : uses.length ? (
                     uses.map(({ schema, inherited }) => {
                       const label =
@@ -250,6 +355,14 @@ export const PropertyTypeSlide = ({
                           id={schema.$id}
                           kind={schema.kind}
                           title={schema.title}
+                          icon={
+                            schema.kind === "entityType"
+                              ? schema.icon
+                              : undefined
+                          }
+                          isLink={
+                            isSpecialEntityTypeLookup?.[schema.$id]?.isLink
+                          }
                           detail={inherited ? `${label} · Inherited` : label}
                         />
                       );
