@@ -77,7 +77,7 @@ export const EntityEditorTabs = ({
 }) => {
   const { tab, setTab, customViews, active } = useEntityEditorTab();
   const items: { value: EntityEditorTab; label: string }[] = [
-    { value: "overview", label: "Overview" },
+    { value: "overview", label: "Definition" },
     { value: "history", label: "History" },
   ];
   return (
