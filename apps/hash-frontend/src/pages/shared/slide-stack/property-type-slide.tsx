@@ -4,6 +4,7 @@ import {
   Container,
   Skeleton,
   Stack,
+  Tooltip,
   Typography,
 } from "@mui/material";
 
@@ -171,6 +172,7 @@ export const PropertyTypeSlide = ({
 }: {
   propertyTypeId: VersionedUrl;
 }) => {
+  const { slideContainerRef } = useSlideStack();
   const { propertyTypes } = usePropertyTypes({ includeArchived: true });
   const { propertyTypes: latestProperties } = usePropertyTypes({
     latestOnly: true,
@@ -279,30 +281,51 @@ export const PropertyTypeSlide = ({
                   </>
                 ) : (
                   <>
-                    <Typography
-                      variant="h1"
-                      fontWeight="bold"
-                      sx={{ overflowWrap: "anywhere", maxWidth: "100%" }}
-                    >
-                      {property.schema.title}
-                    </Typography>
-                    {property.schema.description && (
-                      <Typography>{property.schema.description}</Typography>
-                    )}
                     <Stack
                       direction="row"
                       alignItems="center"
-                      gap={1}
-                      sx={{ maxWidth: "100%", overflowX: "auto" }}
+                      gap={1.5}
+                      sx={{ maxWidth: "100%" }}
                     >
-                      <CopyableOntologyChip
-                        versionedUrl={propertyTypeId}
-                        hideOpenInNew
-                      />
+                      <Tooltip
+                        placement="top-start"
+                        slotProps={{
+                          popper: { container: slideContainerRef?.current },
+                          tooltip: {
+                            sx: {
+                              p: 0,
+                              maxWidth: "unset",
+                              background: "transparent",
+                            },
+                          },
+                        }}
+                        title={
+                          <CopyableOntologyChip
+                            versionedUrl={propertyTypeId}
+                            hideOpenInNew
+                          />
+                        }
+                      >
+                        <Typography
+                          variant="h1"
+                          fontWeight="bold"
+                          sx={{ overflowWrap: "anywhere", minWidth: 0 }}
+                        >
+                          {property.schema.title}
+                        </Typography>
+                      </Tooltip>
+                      <Typography variant="smallTextLabels" color="gray.60">
+                        v{extractVersion(propertyTypeId).toString()}
+                      </Typography>
                       {isTypeArchived(property) && (
-                        <Typography variant="smallTextLabels">Archived</Typography>
+                        <Typography variant="smallTextLabels">
+                          Archived
+                        </Typography>
                       )}
                     </Stack>
+                    {property.schema.description && (
+                      <Typography>{property.schema.description}</Typography>
+                    )}
                   </>
                 )}
               </Stack>
