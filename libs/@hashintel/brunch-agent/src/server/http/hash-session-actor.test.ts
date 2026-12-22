@@ -30,10 +30,23 @@ const account = (webId: string, accountSignupComplete = true) =>
     data: { sessionAccount: { webId, accountSignupComplete } },
   });
 
+/** Whether the request's query selects both account fields the resolver reads, however it is laid out. */
+const selectsAccount = (body: string): boolean => {
+  const { query } = JSON.parse(body) as { query?: unknown };
+  const fields =
+    typeof query === "string"
+      ? (/\bsessionAccount\s*\{([^}]*)\}/u.exec(query)?.[1]?.split(/[\s,]+/u) ??
+        [])
+      : [];
+  return fields.includes("webId") && fields.includes("accountSignupComplete");
+};
+
 beforeAll(async () => {
   hashApi = createServer((request, response) => {
     calls.push({ cookie: request.headers.cookie, path: request.url });
     const cookie = request.headers.cookie ?? "";
+    const requested: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => requested.push(chunk));
     const answer = answers.get(cookie) ?? {
       status: 200,
       body: JSON.stringify({
@@ -41,7 +54,13 @@ beforeAll(async () => {
         errors: [{ message: "no", extensions: { code: "FORBIDDEN" } }],
       }),
     };
-    void Promise.resolve(held).then(() => {
+    void Promise.all([once(request, "end"), held]).then(() => {
+      if (!selectsAccount(Buffer.concat(requested).toString())) {
+        response
+          .writeHead(400, { "content-type": "application/json" })
+          .end(JSON.stringify({ errors: [{ message: "unselected field" }] }));
+        return;
+      }
       response.writeHead(answer.status, {
         "content-type": "application/json",
         ...(answer.location ? { location: answer.location } : {}),

@@ -105,11 +105,20 @@ faux.setResponses([
       );
     }
     return fauxAssistantMessage(
-      [fauxToolCall("activate_skill", { name: skillName }, { id: "activate" })],
+      [
+        fauxToolCall("activate_skill", { name: "eliciting" }, { id: "elicit" }),
+        fauxToolCall("activate_skill", { name: skillName }, { id: "activate" }),
+      ],
       { stopReason: "toolUse" },
     );
   },
   (context) => {
+    // Both agents advertise identical eliciting frontmatter, but only HASH gives this instruction.
+    const elicited = toolResult(context, "elicit");
+    assert(
+      elicited.includes("For the USER's HASH records, load `hash-graph`."),
+      `Activation must give HASH's eliciting instructions: ${elicited}`,
+    );
     const activated = toolResult(context, "activate");
     assert(
       activated.includes(activation.instructions),

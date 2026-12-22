@@ -139,10 +139,14 @@ describe("latestNetDefinition", () => {
 
     expect(latest).toEqual({ definition, call: only, revision: "revision-1" });
     expect(latest?.call).toBe(only);
-    expect(
-      latestNetDefinition([read("read-1", undefined, { definition })])
-        ?.revision,
-    ).toBeUndefined();
+    const unrevised = read("read-1", undefined, { definition });
+    const unrevisedLatest = latestNetDefinition([unrevised]);
+    expect(unrevisedLatest).toEqual({
+      definition,
+      call: unrevised,
+      revision: undefined,
+    });
+    expect(unrevisedLatest?.call).toBe(unrevised);
     expect(latestNetDefinition([])).toBeUndefined();
   });
 
