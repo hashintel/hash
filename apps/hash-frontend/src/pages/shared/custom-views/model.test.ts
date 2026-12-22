@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { mustHaveAtLeastOne } from "@blockprotocol/type-system";
 import { generateUuid } from "@local/hash-isomorphic-utils/generate-uuid";
+import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import { readViews, writeViews, resolveView } from "./collection";
 import {
@@ -320,5 +321,43 @@ describe("editing dashboard items", () => {
       },
     };
     expect(layoutSchema.parse(layout)).toEqual(layout);
+  });
+});
+
+describe("views supplied by HASH", () => {
+  it.each([
+    "company",
+    "airport",
+    "airline",
+    "flight",
+    "academicPaper",
+    "studyRecord",
+    "purchaseOrder",
+  ] as const)("provides overridable layouts for %s", (key) => {
+    const system = systemEntityTypes[key];
+    const type = makeType(key);
+    type.metadata.recordId.baseUrl = system.entityTypeBaseUrl;
+    const targets = viewTargets({ type, entityTypes: [], parentIds: {} });
+    expect(targets).toHaveLength(2);
+    for (const target of targets) {
+      const [original] = readViews(target, undefined, undefined);
+      expect(original?.isDefault).toBe(true);
+      expect(
+        readViews(target, "Saved", writeViews([], original!, "save")),
+      ).toEqual([original]);
+      expect(
+        readViews(
+          target,
+          "Saved",
+          writeViews([original!], { ...original!, name: "New label" }, "save"),
+        )[0]?.name,
+      ).toBe("New label");
+      expect(readViews(target, "Removed", { views: [] })).toEqual([]);
+    }
+  });
+  it("does not match a user type with the same name", () => {
+    expect(readViews(targetsFor(airport)[0]!, undefined, undefined)).toEqual(
+      [],
+    );
   });
 });

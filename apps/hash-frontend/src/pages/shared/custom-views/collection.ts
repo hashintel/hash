@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { builtInViews } from "./built-in-views";
 import { layoutSchema, viewId } from "./model";
 
 import type { View, ViewTarget } from "./model";
@@ -23,6 +24,9 @@ export const readViews = (
   name: unknown,
   configuration: unknown,
 ): View[] => {
+  if (configuration === undefined && name === undefined) {
+    return builtInViews(target);
+  }
   const collection = z
     .object({ views: z.array(itemSchema) })
     .safeParse(configuration);
