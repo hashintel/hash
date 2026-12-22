@@ -304,7 +304,7 @@ export const PropertyTypeDefinition = ({
         ]}
         sx={
           inSlide
-            ? { pl: 4, pr: "var(--slide-actions-inset, 144px)" }
+            ? { pl: 4, pr: "var(--slide-actions-inset, 144px)", mt: -0.6 }
             : undefined
         }
       />
