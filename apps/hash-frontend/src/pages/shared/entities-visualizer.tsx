@@ -48,11 +48,10 @@ import {
 import { QueryCount } from "./query-count";
 import { useSlideStack } from "./slide-stack";
 import { TableHeaderToggle } from "./table-header-toggle";
-import { TableViewMenu } from "./table-view-menu";
+import { TableSortMenu, TableViewMenu } from "./table-view-menu";
 import { TOP_CONTEXT_BAR_HEIGHT } from "./top-context-bar";
 import { useListQuery } from "./use-list-query";
 import { useTableColumns, useTableView } from "./use-table-view";
-import { visualizerViewIcons, visualizerViewLabels } from "./visualizer-views";
 
 import type { ColumnSort } from "../../components/grid/utils/sorting";
 import type { ArchivableEntity } from "../../shared/is-archived";
@@ -921,6 +920,19 @@ export const EntitiesVisualizer: FunctionComponent<{
     ? tableQuery.totalResultCount
     : visualizerData.totalResultCount;
 
+  const layoutSwitcher = (
+    <TableHeaderToggle
+      inPanel={fullWidth}
+      value={view}
+      setValue={setView}
+      options={
+        supportGridView
+          ? ["Grid", "Table", "NetworkGraph"]
+          : ["Table", "NetworkGraph"]
+      }
+    />
+  );
+
   const searchControl = (
     <SearchPill
       inHeader={fullWidth}
@@ -967,21 +979,16 @@ export const EntitiesVisualizer: FunctionComponent<{
                 sx={{ px: 1.5, borderRadius: "4px" }}
               />
             ) : null}
-            <TableHeaderToggle
-              value={view}
-              setValue={setView}
-              options={(
-                [
-                  ...(supportGridView ? (["Grid"] as const) : []),
-                  "Table",
-                  "NetworkGraph",
-                ] as const satisfies VisualizerView[]
-              ).map((optionValue) => ({
-                icon: visualizerViewIcons[optionValue],
-                label: visualizerViewLabels[optionValue],
-                value: optionValue,
-              }))}
-            />
+            {fullWidth ? (
+              <TableViewMenu
+                view={tableView}
+                columns={view === "Table" ? tableColumns : undefined}
+              >
+                {layoutSwitcher}
+              </TableViewMenu>
+            ) : (
+              layoutSwitcher
+            )}
           </>
         }
         onContentTopChange={setContentTop}
@@ -1022,11 +1029,8 @@ export const EntitiesVisualizer: FunctionComponent<{
           />
         }
         bottomRight={
-          view === "Table" ? (
-            <TableViewMenu
-              view={tableView}
-              columns={fullWidth ? tableColumns : undefined}
-            />
+          !fullWidth && view === "Table" ? (
+            <TableSortMenu embedded view={tableView} />
           ) : undefined
         }
       />

@@ -199,6 +199,7 @@ describe("hierarchical type table", () => {
       "ResizeObserver",
       class {
         observe = vi.fn();
+        unobserve = vi.fn();
         disconnect = vi.fn();
       },
     );
@@ -243,7 +244,7 @@ describe("hierarchical type table", () => {
     expect(visibleRows().length).toBeGreaterThan(0);
   });
 
-  it("shows the result count once beside the breadcrumbs for standalone lists", () => {
+  it("keeps the count and View menu in the header when switching layouts", async () => {
     render(
       <ThemeProvider theme={theme}>
         <TypesTable
@@ -266,9 +267,23 @@ describe("hierarchical type table", () => {
     expect(
       actions.contains(screen.getByRole("button", { name: "Export" })),
     ).toBe(true);
-    expect(actions.contains(screen.getByRole("group", { name: "view" }))).toBe(
-      true,
+    const view = screen.getByRole("button", { name: /View$/u });
+    expect(actions.contains(view)).toBe(true);
+    expect(screen.queryByRole("radiogroup", { name: "Layout" })).toBeNull();
+    fireEvent.click(view);
+    expect(
+      await screen.findByRole("radiogroup", { name: "Layout" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Freeze columns")).toBeTruthy();
+    fireEvent.click(screen.getByText("Graph"));
+    await waitFor(() =>
+      expect(screen.queryByText("Freeze columns")).toBeNull(),
     );
+    expect(screen.queryByRole("button", { name: "Export" })).toBeNull();
+    expect(actions.contains(view)).toBe(true);
+    fireEvent.click(screen.getByText("Flat"));
+    expect(await screen.findByText("Freeze columns")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Export" })).toBeTruthy();
   });
 
   it("toggles filters from the list header and keeps embedded filters visible", async () => {
