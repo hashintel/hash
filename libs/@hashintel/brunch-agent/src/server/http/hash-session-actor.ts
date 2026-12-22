@@ -164,6 +164,15 @@ const askHashApi = async (
     : { kind: "signup-incomplete" };
 };
 
+/** `value` without any `/` that ends it. */
+const withoutTrailingSlashes = (value: string) => {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "/") {
+    end -= 1;
+  }
+  return value.slice(0, end);
+};
+
 /**
  * A resolver of a request's HASH session, from its headers alone. Only a
  * complete account's answer is cached, for 30 seconds, so finishing signup
@@ -182,7 +191,7 @@ export const hashSessionActorResolver = ({
   readonly logWarning: SessionCheckWarning;
 }): ((request: { readonly headers: Headers }) => Promise<HashSessionActor>) => {
   const graphqlUrl = apiOrigin
-    ? new URL("graphql", `${apiOrigin.replace(/\/+$/u, "")}/`)
+    ? new URL("graphql", `${withoutTrailingSlashes(apiOrigin)}/`)
     : undefined;
   return async ({ headers }) => {
     const cookiePair = sessionCookiePair(headers);

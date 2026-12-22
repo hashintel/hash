@@ -7,9 +7,74 @@
  * the host's CORS policy, not this module's.
  */
 
-// Enforce exact lexical origins before WHATWG URL parsing normalizes forgiving separator forms.
-const exactHttpOriginPattern =
-  /^https?:\/\/(?:\[[0-9a-f:.]+\]|[^\s:/?#@\\]+)(?::[0-9]+)?\/?$/iu;
+/**
+ * Whether every UTF-16 unit of `text` passes. Every unit a test rejects is
+ * ASCII or other BMP whitespace, so units judge as code points would.
+ */
+const everyUnit = (text: string, test: (unit: string) => boolean) => {
+  for (let i = 0; i < text.length; i++) {
+    if (!test(text.charAt(i))) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const isDigit = (char: string) => char >= "0" && char <= "9";
+
+const isBracketedHostCharacter = (char: string) =>
+  isDigit(char) ||
+  (char >= "a" && char <= "f") ||
+  (char >= "A" && char <= "F") ||
+  char === ":" ||
+  char === ".";
+
+// No whitespace (what `trim` strips) and no separator URL parsing reads past a host.
+const isHostCharacter = (char: string) =>
+  char.trim() !== "" && !":/?#@\\".includes(char);
+
+/** Nothing, or a colon and a port's digits. */
+const isPortSuffix = (text: string) =>
+  text === "" ||
+  (text.length > 1 &&
+    text.startsWith(":") &&
+    everyUnit(text.slice(1), isDigit));
+
+/**
+ * Whether `value` is written as an exact origin: `http://` or `https://` in
+ * any case, a bracketed IP literal or a host with no separator or whitespace,
+ * an optional port, and at most a lone trailing slash. Checked before WHATWG
+ * URL parsing, which would normalize forgiving separator forms.
+ */
+const isExactHttpOriginText = (value: string): boolean => {
+  const scheme = ["https://", "http://"].find(
+    (prefix) => value.slice(0, prefix.length).toLowerCase() === prefix,
+  );
+  if (scheme === undefined) {
+    return false;
+  }
+  const authority = value.slice(
+    scheme.length,
+    value.endsWith("/") ? -1 : undefined,
+  );
+
+  const bracketEnd = authority.startsWith("[") ? authority.indexOf("]") : -1;
+  if (
+    bracketEnd > 1 &&
+    everyUnit(authority.slice(1, bracketEnd), isBracketedHostCharacter) &&
+    isPortSuffix(authority.slice(bracketEnd + 1))
+  ) {
+    return true;
+  }
+
+  const portStart = authority.indexOf(":");
+  const host = portStart === -1 ? authority : authority.slice(0, portStart);
+  return (
+    host !== "" &&
+    everyUnit(host, isHostCharacter) &&
+    isPortSuffix(authority.slice(host.length))
+  );
+};
 
 // One wildcard label in front of a domain with at least two labels: `*.stage.hash.ai`, never `*.ai`.
 const wildcardHostPattern = /^\*\.[^.*]+(?:\.[^.*]+)+$/u;
@@ -30,7 +95,7 @@ export const exactHttpOrigin = (
   value: string,
   { wildcards = false }: { readonly wildcards?: boolean } = {},
 ): string | undefined => {
-  if (!exactHttpOriginPattern.test(value)) {
+  if (!isExactHttpOriginText(value)) {
     return undefined;
   }
 

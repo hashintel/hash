@@ -114,6 +114,32 @@ test("no cookie, no hash-api, a signed-out session or one mid-signup is refused,
   expect(cache.size).toBe(0);
 });
 
+test("hash-api's GraphQL endpoint sits under its configured path, however many slashes end it", async () => {
+  answers.set(session("owner"), { status: 200, body: account("web-1") });
+  const bareOrigin = apiOrigin.slice(0, -1);
+  for (const configured of [
+    bareOrigin,
+    `${bareOrigin}/`,
+    `${bareOrigin}///`,
+    `${bareOrigin}/api`,
+    `${bareOrigin}/api//`,
+  ])
+    expect(
+      await hashSessionActorResolver({
+        apiOrigin: configured,
+        logWarning: () => {},
+      })(requestWith(session("owner"))),
+      configured,
+    ).toEqual({ kind: "actor", actorKey: "hash:web-1", webId: "web-1" });
+  expect(calls.map(({ path }) => path)).toEqual([
+    "/graphql",
+    "/graphql",
+    "/graphql",
+    "/api/graphql",
+    "/api/graphql",
+  ]);
+});
+
 test("an answer is reused for 30 seconds under a digest of the session, then asked again", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   answers.set(session("owner"), { status: 200, body: account("web-1") });

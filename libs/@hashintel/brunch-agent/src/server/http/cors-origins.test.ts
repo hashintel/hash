@@ -13,6 +13,13 @@ test("an exact origin is canonicalized as the URL standard writes it", () => {
     "https://example.com",
   );
   expect(exactHttpOrigin("http://[::1]:4321")).toBe("http://[::1]:4321");
+  expect(exactHttpOrigin("HTTP://LOCALHOST:3000/")).toBe(
+    "http://localhost:3000",
+  );
+  expect(exactHttpOrigin("http://[::FFFF:7F00:1]")).toBe(
+    "http://[::ffff:7f00:1]",
+  );
+  expect(exactHttpOrigin("http://127.0.0.1:80/")).toBe("http://127.0.0.1");
 });
 
 test("anything more or less than an origin, or a form URL parsing forgives, is not one", () => {
@@ -29,6 +36,14 @@ test("anything more or less than an origin, or a form URL parsing forgives, is n
     "https://example.com\\",
     " https://example.com",
     "https://exa mple.com",
+    "https://example.com:",
+    "https://example.com:44a",
+    "https://example.com//",
+    "https://example.com/:443",
+    "http://[::1",
+    "http://[::1]x",
+    "http://[]",
+    "http://",
   ])
     expect(exactHttpOrigin(value), value).toBeUndefined();
 });

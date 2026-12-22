@@ -63,9 +63,17 @@ const readText = (url: URL) => readFileSync(url, "utf8");
 const skillMarkdownPattern =
   /^---\s*\r?\n(?<frontmatter>[\s\S]*?)\r?\n---\s*(?:\r?\n|$)(?<body>[\s\S]*)$/;
 
+/**
+ * The value of the frontmatter's first `field:` line, to the end of that
+ * line. Any line terminator ends a line, as `$` ends one in a multiline
+ * pattern.
+ */
 const frontmatterField = (frontmatter: string, field: string) => {
-  const value = new RegExp(`^${field}:(?<value>.*)$`, "m").exec(frontmatter)
-    ?.groups?.value;
+  const prefix = `${field}:`;
+  const value = frontmatter
+    .split(/[\n\r\u2028\u2029]/u)
+    .find((line) => line.startsWith(prefix))
+    ?.slice(prefix.length);
   if (value === undefined || value.trim() === "")
     throw new Error(`HASH skill frontmatter has no ${field}.`);
   return value.trim();
