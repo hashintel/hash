@@ -165,7 +165,8 @@ export const SlideStack: FunctionComponent<{
     [closeSlideStack],
   );
 
-  const onEscape = items[currentIndex]?.item.onEscape;
+  const onEscape =
+    items[currentIndex]?.item.onEscape ?? items[0]?.item.onEscape;
   useEffect(() => {
     if (!onEscape || animateOut) {
       return;
