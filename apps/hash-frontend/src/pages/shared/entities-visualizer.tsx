@@ -104,17 +104,6 @@ const entitySorters: ReadonlyArray<Sorter<SortableEntitiesTableColumnKey>> = [
   { name: "Archived", sortKey: "archived", sortIcon: "generic" },
 ];
 
-const entityViewFromQuery = (query: URLSearchParams): VisualizerView => {
-  switch (query.get("view")) {
-    case "graph":
-      return "NetworkGraph";
-    case "grid":
-      return "Grid";
-    default:
-      return "Table";
-  }
-};
-
 const defaultEntitySort: ColumnSort<SortableEntitiesTableColumnKey> = {
   columnKey: "entityLabel",
   direction: "asc",
@@ -292,33 +281,9 @@ export const EntitiesVisualizer: FunctionComponent<{
     });
   }, []);
 
-  const [view, _setView] = useState<VisualizerView>(() =>
-    entityViewFromQuery(incoming),
-  );
-  const [explicitTable, setExplicitTable] = useState(
-    () => incoming.get("view") === "table",
-  );
-
   const [showTableSearch, setShowTableSearch] = useState(false);
   const [showGridSearch, setShowGridSearch] = useState(false);
   const [showGraphSearch, setShowGraphSearch] = useState(false);
-
-  // The search popups are per-view, so leaving a view closes them.
-  const setView = useCallback(
-    (newView: VisualizerView) => {
-      _setView(newView);
-      resetCursors();
-      setShowTableSearch(false);
-      setShowGridSearch(false);
-      setShowGraphSearch(false);
-    },
-    [resetCursors],
-  );
-
-  // The latest view, for the files-only auto-view effect to read without taking
-  // `view` as a dependency (which would fight a manual view selection).
-  const viewRef = useRef(view);
-  viewRef.current = view;
 
   const tableView = useTableView({
     list: fullWidth ? "entities" : undefined,
@@ -328,6 +293,22 @@ export const EntitiesVisualizer: FunctionComponent<{
     onSortChange: resetCursors,
   });
   const { sort, setSort } = tableView;
+  const { layout } = tableView.settings;
+  const [filesOnly, setFilesOnly] = useState<boolean>();
+  const view: VisualizerView =
+    layout === "graph"
+      ? "NetworkGraph"
+      : layout !== "table" && (filesOnly ?? layout === "grid")
+        ? "Grid"
+        : "Table";
+
+  const resetView = useCallback(() => {
+    resetCursors();
+    setShowTableSearch(false);
+    setShowGridSearch(false);
+    setShowGraphSearch(false);
+  }, [resetCursors]);
+  useEffect(resetView, [resetView, view]);
 
   const graphSort = useMemo(
     () => generateGraphSort(sort.columnKey, sort.direction),
@@ -450,21 +431,18 @@ export const EntitiesVisualizer: FunctionComponent<{
       ? withTableView(
           encodeEntityFilters(filterState, webIds),
           tableView,
+          tableQuery.canLoadMore ? undefined : tableQuery.tableData?.columns,
           view === "NetworkGraph"
             ? "graph"
             : view === "Grid"
               ? "grid"
-              : explicitTable
-                ? "table"
-                : undefined,
-          tableQuery.canLoadMore ? undefined : tableQuery.tableData?.columns,
+              : "table",
         )
       : undefined,
     onNavigate: (query) => {
       setFilterState(readEntityFilters(query, webIds));
       tableView.restore(query);
-      setExplicitTable(query.get("view") === "table");
-      setView(entityViewFromQuery(query));
+      resetView();
     },
   });
 
@@ -784,25 +762,13 @@ export const EntitiesVisualizer: FunctionComponent<{
   const gridEligibilityKnown =
     closedMultiEntityTypes.length > 0 || (!dataLoading && !!subgraph);
 
-  // Prefer the gallery Grid view for files-only content, and leave it again once
-  // the content is no longer files-only (Grid is offered only then). An explicit
-  // NetworkGraph selection is never overridden: the graph is a valid view for any
-  // content, so a filter that narrows the result set — or empties it — must not
-  // eject the user from it (it shows its own "no results" state instead).
+  // Hold the previous eligibility while results load. The automatic file
+  // gallery must never overwrite a user's saved layout.
   useEffect(() => {
-    if (viewRef.current === "NetworkGraph" || explicitTable) {
-      return;
+    if (isDisplayingFilesOnly || gridEligibilityKnown) {
+      setFilesOnly(isDisplayingFilesOnly);
     }
-    if (isDisplayingFilesOnly && viewRef.current !== "Grid") {
-      setView("Grid");
-    } else if (
-      !isDisplayingFilesOnly &&
-      viewRef.current === "Grid" &&
-      gridEligibilityKnown
-    ) {
-      setView("Table");
-    }
-  }, [isDisplayingFilesOnly, setView, explicitTable, gridEligibilityKnown]);
+  }, [isDisplayingFilesOnly, gridEligibilityKnown]);
 
   const isViewingOnlyPages =
     isViewingPages ||
@@ -966,8 +932,14 @@ export const EntitiesVisualizer: FunctionComponent<{
       inPanel={fullWidth}
       value={view}
       setValue={(mode: VisualizerView) => {
-        setExplicitTable(fullWidth && mode === "Table");
-        setView(mode);
+        tableView.update({
+          layout:
+            mode === "NetworkGraph"
+              ? "graph"
+              : mode === "Grid"
+                ? "grid"
+                : "table",
+        });
       }}
       options={
         supportGridView

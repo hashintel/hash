@@ -56,6 +56,17 @@ export const TableSortMenu = <Key extends string>({
   );
 };
 
+const ResetViewButton = ({ onClick }: { onClick: () => void }) => (
+  <Stack
+    direction="row"
+    sx={{ px: 1, py: 0.75, borderTop: 1, borderColor: "gray.20" }}
+  >
+    <Button size="xs" variant="ghost" onClick={onClick}>
+      Reset to defaults
+    </Button>
+  </Stack>
+);
+
 const TableSettings = <Key extends string>({
   view,
   columns,
@@ -224,21 +235,12 @@ const TableSettings = <Key extends string>({
           "No columns available"
         )}
       </Stack>
-      <Stack
-        direction="row"
-        sx={{ px: 1, py: 0.75, borderTop: 1, borderColor: "gray.20" }}
-      >
-        <Button
-          size="xs"
-          variant="ghost"
-          onClick={() => {
-            view.reset();
-            setSearch("");
-          }}
-        >
-          Reset to defaults
-        </Button>
-      </Stack>
+      <ResetViewButton
+        onClick={() => {
+          view.reset();
+          setSearch("");
+        }}
+      />
     </>
   );
 };
@@ -294,7 +296,11 @@ export const TableViewMenu = <Key extends string>({
                 >
                   {children}
                 </Box>
-                {columns && <TableSettings view={view} columns={columns} />}
+                {columns ? (
+                  <TableSettings view={view} columns={columns} />
+                ) : (
+                  <ResetViewButton onClick={view.reset} />
+                )}
               </Stack>
             </Popover.Body>
           </Popover.Container>
