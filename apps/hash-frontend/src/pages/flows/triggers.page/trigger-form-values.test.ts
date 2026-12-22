@@ -159,17 +159,31 @@ describe("getNewTriggerBlocker", () => {
   it("warns about AI before a blank name, an expired schedule or missing inputs", () => {
     const flow = {
       ...flowWith([
-        actionStep("draft", { actionDefinitionId: "draftMessage" }),
+        actionStep("draft", {
+          actionDefinitionId: "draftMessage",
+          inputs: {
+            instructions: { kind: "flow-input", inputName: "instructions" },
+          },
+        }),
       ]),
       inputs: [input({ name: "instructions", label: "Instructions" })],
     };
     const unnamed = newTrigger({ name: "" });
-
-    expect(getNewTriggerBlocker(unnamed, flow, [], withoutAi)).toEqual({
+    const complete = newTrigger({
+      inputValues: { instructions: { kind: "Text", value: "Draft a reply" } },
+    });
+    const aiWarning = {
       kind: "ai",
       message:
         "Running flows needs AI turned on for your account. Ask an admin to turn it on.",
-    });
+    };
+
+    expect(getNewTriggerBlocker(unnamed, flow, [], withoutAi)).toEqual(
+      aiWarning,
+    );
+    expect(getNewTriggerBlocker(complete, flow, aRun, withoutAi)).toEqual(
+      aiWarning,
+    );
     expect(getNewTriggerBlocker(unnamed, flow, [], withAi)).toEqual({
       kind: "form",
       message: "Name the trigger",
@@ -182,6 +196,7 @@ describe("getNewTriggerBlocker", () => {
       kind: "form",
       message: "Fill in Instructions",
     });
+    expect(getNewTriggerBlocker(complete, flow, aRun, withAi)).toBeNull();
   });
 
   it("allows a flow without AI steps when AI is off", () => {
