@@ -40,6 +40,7 @@ const table = css({
 });
 export const ResultTable = ({
   title,
+  hasMore,
   columns,
   metric,
   titleFor,
@@ -51,6 +52,7 @@ export const ResultTable = ({
   fromType,
 }: {
   title: string;
+  hasMore: boolean;
   columns: BaseUrl[];
   metric?: BaseUrl;
   titleFor: (field: BaseUrl) => string;
@@ -167,8 +169,10 @@ export const ResultTable = ({
           </tbody>
         </table>
         {!results.length && (
-          <p className={cx(hint, css({ p: "4" }))}>
-            No matching entities are visible to you.
+          <p className={cx(hint, css({ p: "4" }))} role="status">
+            {hasMore
+              ? "No matches yet. There are more results to check."
+              : "No matching entities are visible to you."}
           </p>
         )}
       </div>

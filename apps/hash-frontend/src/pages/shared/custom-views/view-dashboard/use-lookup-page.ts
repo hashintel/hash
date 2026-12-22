@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { deserializeQueryEntitiesResponse } from "@local/hash-graph-sdk/entity";
 
 import { queryEntitiesQuery } from "../../../../graphql/queries/knowledge/entity.queries";
-import { loadLookupPage } from "../lookup-page";
+import { loadLookupPage, type LookupPage } from "../lookup-page";
 
 import type {
   QueryEntitiesQuery,
@@ -12,7 +12,6 @@ import type {
 } from "../../../../graphql/api-types.gen";
 import type { Lookup } from "../model";
 import type { EntityId } from "@blockprotocol/type-system";
-import type { QueryEntitiesResponse } from "@local/hash-graph-sdk/entity";
 
 type Request = {
   lookup: Lookup;
@@ -46,11 +45,11 @@ export const useLookupPage = (
   );
   const [attempt, setAttempt] = useState<{
     request: Request;
-    previous?: QueryEntitiesResponse;
+    previous?: LookupPage;
   }>();
   const [response, setResponse] = useState<{
     request: Request;
-    data?: QueryEntitiesResponse;
+    data?: LookupPage;
     error?: boolean;
     loading?: boolean;
   }>();

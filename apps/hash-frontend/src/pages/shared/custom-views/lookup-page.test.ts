@@ -27,7 +27,7 @@ const mockQuery = () =>
   vi.fn<(request: QueryEntitiesRequest) => Promise<QueryEntitiesResponse>>();
 
 describe("linked dashboard pagination", () => {
-  it("continues past 1,200 unrelated incoming links to the first matching endpoint", async () => {
+  it("pauses and resumes across 1,200 unrelated incoming links without losing matches", async () => {
     const read = mockQuery();
     for (let page = 0; page < 6; page++) {
       read.mockResolvedValueOnce({
@@ -41,7 +41,19 @@ describe("linked dashboard pagination", () => {
     read
       .mockResolvedValueOnce({ entities: [link(1201)] })
       .mockResolvedValueOnce({ entities: [row(1201)] });
-    const result = await loadLookupPage(read, lookup, source);
+    const first = await loadLookupPage(read, lookup, source);
+    expect(read).toHaveBeenCalledTimes(6);
+    expect(first).toMatchObject({ entities: [], cursor: [3] });
+    const second = await loadLookupPage(read, lookup, source, undefined, first);
+    expect(read).toHaveBeenCalledTimes(12);
+    expect(second).toMatchObject({ entities: [], cursor: [6] });
+    const result = await loadLookupPage(
+      read,
+      lookup,
+      source,
+      undefined,
+      second,
+    );
     expect(result.entities).toEqual([row(1201)]);
     expect(result.cursor).toBeUndefined();
     expect(read).toHaveBeenCalledTimes(14);
@@ -58,6 +70,51 @@ describe("linked dashboard pagination", () => {
         index === 6 ? 1 : 200,
       );
     }
+  });
+  it("can pause between the last link page and its authorized endpoints", async () => {
+    const read = mockQuery().mockResolvedValue({
+      entities: [],
+      cursor: ["more"],
+    });
+    for (let index = 0; index < 5; index++) {
+      read.mockResolvedValueOnce({ entities: [], cursor: [index] });
+    }
+    read
+      .mockResolvedValueOnce({ entities: [link(1)] })
+      .mockResolvedValueOnce({ entities: [row(1)] });
+    const first = await loadLookupPage(read, lookup, source);
+    expect(read).toHaveBeenCalledTimes(6);
+    expect(first.cursor).toBeUndefined();
+    expect(first.pendingEndpoints?.ids).toEqual([id(1)]);
+    const last = await loadLookupPage(read, lookup, source, undefined, first);
+    expect(last.entities).toEqual([row(1)]);
+    expect(last.pendingEndpoints).toBeUndefined();
+    expect(last.cursor).toBeUndefined();
+  });
+  it("limits endpoint reads and resumes with the same filter and separate link cursor", async () => {
+    const read = mockQuery().mockResolvedValueOnce({
+      entities: [link(1), link(2)],
+      cursor: ["links"],
+    });
+    for (let index = 1; index <= 5; index++) {
+      read.mockResolvedValueOnce({
+        entities: index === 1 ? [row(1)] : [],
+        cursor: [index],
+      });
+    }
+    read.mockResolvedValueOnce({ entities: [row(2)] });
+    const first = await loadLookupPage(read, lookup, source);
+    expect(read).toHaveBeenCalledTimes(6);
+    expect(first.cursor).toEqual(["links"]);
+    expect(first.pendingEndpoints?.cursor).toEqual([5]);
+    const next = await loadLookupPage(read, lookup, source, undefined, first);
+    expect(read.mock.calls[6]![0]).toMatchObject({
+      filter: read.mock.calls[1]![0].filter,
+      cursor: [5],
+    });
+    expect(next.entities).toEqual([row(1), row(2)]);
+    expect(next.cursor).toEqual(["links"]);
+    expect(next.pendingEndpoints).toBeUndefined();
   });
   it("keeps the link cursor separate from endpoint pages and counts repeat destinations only once", async () => {
     const read = mockQuery()

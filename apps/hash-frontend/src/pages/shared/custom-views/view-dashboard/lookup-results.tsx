@@ -74,7 +74,7 @@ export const LookupResults = ({
         left.label.localeCompare(right.label, undefined, { numeric: true }),
       );
   }, [data]);
-  const cursor = data?.cursor;
+  const hasMore = !!(data?.cursor ?? data?.pendingEndpoints);
   const { metrics, columns } = lookupParts(lookup);
   const title = type?.titlePlural ?? type?.title ?? "Results";
   const setParts = (
@@ -123,7 +123,7 @@ export const LookupResults = ({
     displayValue(results[0]?.item.properties[field], field);
   const totals = new Map<BaseUrl, ReturnType<typeof summarizeValues>>();
   const summarize = (property: BaseUrl) => {
-    if (cursor) {
+    if (hasMore) {
       return null;
     }
     if (!totals.has(property)) {
@@ -148,8 +148,12 @@ export const LookupResults = ({
   const describe = (item: Metric) => {
     if (item.operation === "count") {
       return {
-        label: cursor ? "Rows loaded" : title,
-        value: noSample || missingValue ? "—" : displayValue(results.length),
+        label: hasMore ? "Rows loaded" : title,
+        value:
+          noSample || missingValue || (hasMore && !results.length)
+            ? "—"
+            : displayValue(results.length),
+        detail: hasMore && item.label ? "Rows loaded so far" : undefined,
         icon: "list" as const,
       };
     }
@@ -333,7 +337,7 @@ export const LookupResults = ({
           </Banner.Description>
         </Banner>
       )}
-      {cursor && metrics.some((item) => item.operation !== "count") && (
+      {hasMore && metrics.some((item) => item.operation !== "count") && (
         <p className={hint}>Load all rows to calculate totals and averages.</p>
       )}
       <div className={stack}>
@@ -357,6 +361,7 @@ export const LookupResults = ({
         )}
         <ResultTable
           title={title}
+          hasMore={hasMore}
           columns={columns}
           metric={metric}
           titleFor={(field) => lookup.columnLabels?.[field] ?? titleFor(field)}
@@ -395,7 +400,7 @@ export const LookupResults = ({
             </Banner.Description>
           </Banner>
         )}
-        {cursor && (
+        {hasMore && (
           <Button
             size="sm"
             variant="subtle"
@@ -403,10 +408,11 @@ export const LookupResults = ({
             disabled={loading}
             onClick={loadMore}
           >
-            Load more
-            {metrics.some((item) => item.operation !== "count")
-              ? " to calculate totals"
-              : ""}
+            {loading
+              ? "Loading…"
+              : results.length
+                ? "Load more"
+                : "Continue search"}
           </Button>
         )}
       </div>

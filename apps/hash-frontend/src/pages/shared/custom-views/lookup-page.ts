@@ -18,6 +18,17 @@ const page = {
   includeDrafts: false,
 };
 
+const maxLinkedRequestsPerLoad = 6;
+
+export type LookupPage = QueryEntitiesResponse & {
+  // A link page and its endpoints have independent cursors. Keep the exact
+  // authorized IDs when resuming partway through an endpoint query.
+  pendingEndpoints?: {
+    ids: EntityId[];
+    cursor?: QueryEntitiesResponse["cursor"];
+  };
+};
+
 const append = (
   previous: QueryEntitiesResponse | undefined,
   next: QueryEntitiesResponse,
@@ -35,8 +46,8 @@ export const loadLookupPage = async (
   lookup: Lookup,
   entityId?: EntityId,
   sourceValue?: unknown,
-  previous?: QueryEntitiesResponse,
-): Promise<QueryEntitiesResponse> => {
+  previous?: LookupPage,
+): Promise<LookupPage> => {
   const { direction } = lookup;
   let cursor = previous?.cursor;
   if (!entityId || (direction !== "outgoing" && direction !== "incoming")) {
@@ -51,37 +62,38 @@ export const loadLookupPage = async (
     );
   }
 
-  // A link page can yield no visible rows. Continue past those pages, keeping
-  // the endpoint filter bounded to one page of authorized links at a time.
+  // Even pages with no matches consume the request budget for this action.
   const seen = new Set(previous?.entities.map((item) => item.entityId));
-  do {
-    const links = await read({
-      ...page,
-      cursor,
-      filter: visibleLinkFilter(direction, entityId),
-    });
-    cursor = links.cursor;
-    const ids = linkedEndpoints(direction, entityId, links.entities).filter(
-      (id) => !seen.has(id),
-    );
-    if (!ids.length) {
-      continue;
-    }
-    const filter = lookupFilter(lookup, entityId, undefined, ids);
-    let rows: QueryEntitiesResponse | undefined;
-    do {
-      const next: QueryEntitiesResponse = await read({
+  let pendingEndpoints = previous?.pendingEndpoints;
+  let rows: QueryEntitiesResponse | undefined;
+  for (let requests = 0; requests < maxLinkedRequestsPerLoad; requests++) {
+    if (pendingEndpoints) {
+      const next = await read({
         ...page,
-        filter,
+        filter: lookupFilter(lookup, entityId, undefined, pendingEndpoints.ids),
         includeEntityTypes: "closed",
-        cursor: rows?.cursor,
+        cursor: pendingEndpoints.cursor,
       });
       rows = append(rows, next);
-    } while (rows.cursor);
-    if (rows.entities.length) {
-      // Only the outer cursor tells the dashboard whether totals are final.
-      return append(previous, { ...rows, cursor });
+      pendingEndpoints = next.cursor
+        ? { ids: pendingEndpoints.ids, cursor: next.cursor }
+        : undefined;
+    } else {
+      const links = await read({
+        ...page,
+        cursor,
+        filter: visibleLinkFilter(direction, entityId),
+      });
+      cursor = links.cursor;
+      const ids = linkedEndpoints(direction, entityId, links.entities).filter(
+        (id) => !seen.has(id),
+      );
+      pendingEndpoints = ids.length ? { ids } : undefined;
     }
-  } while (cursor);
-  return { ...previous, entities: previous?.entities ?? [], cursor: undefined };
+    if (!pendingEndpoints && (!cursor || rows?.entities.length)) {
+      break;
+    }
+  }
+  const result = rows ? append(previous, rows) : (previous ?? { entities: [] });
+  return { ...result, cursor, pendingEndpoints };
 };
