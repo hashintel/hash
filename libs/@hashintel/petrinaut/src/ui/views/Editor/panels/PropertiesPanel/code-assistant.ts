@@ -62,9 +62,11 @@ export const useCodeAssistant = ({
   kind: CodeKind;
   /** What the code is, as the request names it: `Firing rate of "Infect"`. */
   label: string;
-  /** Gives the text the section loads as the default of this code. Called only where an assistant can write. */
+  /** Gives the text the section loads as the default of this code. Called only when a request is sent. */
   template: () => string;
 }): CodeAssistant | undefined => {
   const edit = useCodeAssistantEdit();
-  return edit && { edit, label, guidance: codeGuidance(kind, template()) };
+  return (
+    edit && { edit, label, guidance: () => codeGuidance(kind, template()) }
+  );
 };

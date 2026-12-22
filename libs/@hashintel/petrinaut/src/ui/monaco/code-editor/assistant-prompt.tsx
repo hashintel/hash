@@ -161,7 +161,7 @@ const CodeRequest: React.FC<{
               language: model.getLanguageId(),
               label: assistant.label,
             },
-            guidance: assistant.guidance,
+            guidance: assistant.guidance(),
             // The assistant writes the selection alone: the check is of the
             // whole code with that part in place.
             check: async (written) => {

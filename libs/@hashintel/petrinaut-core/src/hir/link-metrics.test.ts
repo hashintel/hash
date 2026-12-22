@@ -9,8 +9,14 @@ import {
 import { createMonteCarloSimulator } from "../simulation/monte-carlo/monte-carlo-simulator";
 import { createAdaptiveStepper } from "../simulation/steppers/adaptive-stepper";
 import { compileHirArtifacts } from "./compile";
+import { createMetricLinkBudget, linkMetricReads } from "./link-metrics";
 import { lintHirUserCode } from "./lint";
-import { buildDynamicsContext, buildLambdaContext } from "./surface-context";
+import { lowerTypeScriptToHir } from "./lower-typescript";
+import {
+  buildDynamicsContext,
+  buildLambdaContext,
+  buildMetricContext,
+} from "./surface-context";
 
 import type { Metric, Place, SDCPN, Transition } from "../types/sdcpn";
 
@@ -395,5 +401,69 @@ describe("metrics read by a transition", () => {
       lintHirUserCode("return { size: metrics.Remaining };", context!)
         .diagnostics[0]?.message,
     ).toMatch(/^Metrics are not available in a differential equation/u);
+  });
+});
+
+describe("metric bodies bound within a budget", () => {
+  const contextOf = (totalCode: string) =>
+    buildMetricContext(
+      net({ places: [place("A")], metrics: [metric("Total", totalCode)] }),
+    );
+  const context = contextOf("return state.places.A.count + 1;");
+  const reader = () => {
+    const lowered = lowerTypeScriptToHir("return metrics.Total * 2;", "metric");
+    if (!lowered.ok) {
+      throw new Error(lowered.diagnostics[0]?.message);
+    }
+    return lowered.fn;
+  };
+
+  /** What linking the reader binds: the smallest budget that links it. */
+  const boundSize = (within = context): number => {
+    for (let size = 1; size < 100; size++) {
+      if (linkMetricReads(reader(), within, createMetricLinkBudget(size)).ok) {
+        return size;
+      }
+    }
+    throw new Error("The reader does not link within a budget of 100");
+  };
+
+  it("takes what a function binds out of the budget", () => {
+    // Enough for one reader and one short of a second.
+    const budget = createMetricLinkBudget(2 * boundSize() - 1);
+    expect(linkMetricReads(reader(), context, budget).ok).toBe(true);
+    expect(linkMetricReads(reader(), context, budget).ok).toBe(false);
+  });
+
+  it("sizes a text by its length", () => {
+    const sizeWith = (text: string) =>
+      boundSize(contextOf(`return "${text}" === "b" ? 1 : 0;`));
+    expect(sizeWith("a".repeat(40)) - sizeWith("a")).toBe(39);
+  });
+
+  it("binds nothing more once a function was refused", () => {
+    const budget = createMetricLinkBudget(boundSize() - 1);
+    expect(linkMetricReads(reader(), context, budget).ok).toBe(false);
+    // A budget that is spent refuses a reader it had room for.
+    const small = lowerTypeScriptToHir("return metrics.Total;", "metric");
+    expect(small.ok && linkMetricReads(small.fn, context, budget).ok).toBe(
+      false,
+    );
+  });
+
+  it("reports a function that would bind more than the budget has left, at its first read", () => {
+    const budget = createMetricLinkBudget(boundSize() - 1);
+    expect(linkMetricReads(reader(), context, budget)).toEqual({
+      ok: false,
+      diagnostics: [
+        {
+          code: "hir:metric-read",
+          message:
+            "Each reader of a metric compiles its own copy of it, and this net has more of those copies than one net may compile.",
+          severity: "error",
+          span: { start: "return ".length, length: "metrics.Total".length },
+        },
+      ],
+    });
   });
 });

@@ -38,7 +38,12 @@ import {
   emitBufferLambdaJs,
   emitBufferMetricJs,
 } from "./emit-buffer-js";
-import { linkMetricReads, metricContextOf } from "./link-metrics";
+import {
+  createMetricLinkBudget,
+  linkMetricReads,
+  metricContextOf,
+  type MetricLinkBudget,
+} from "./link-metrics";
 import { lowerTypeScriptToHir } from "./lower-typescript";
 import { inferMetricShape } from "./metric-shape";
 import {
@@ -100,6 +105,7 @@ export function lowerAndCheck(
   code: string,
   surface: HirFunctionSurfaceKind,
   context: HirFunctionContext | null,
+  linkBudget?: MetricLinkBudget,
 ): ItemResult {
   const lowered = lowerTypeScriptToHir(
     code,
@@ -118,7 +124,11 @@ export function lowerAndCheck(
       return { ok: false, diagnostics: errors };
     }
   }
-  const linked = linkMetricReads(lowered.fn, metricContextOf(context));
+  const linked = linkMetricReads(
+    lowered.fn,
+    metricContextOf(context),
+    linkBudget,
+  );
   return linked.ok ? { ok: true, fn: linked.fn, authored: lowered.fn } : linked;
 }
 
@@ -197,6 +207,9 @@ export function compileHirArtifacts(
     constraints,
   };
   const failures: HirCompileFailure[] = [];
+  // Every metric body bound into a reader of this compilation is counted
+  // here: lambdas, kernels, metrics and the comparisons of constraints.
+  const linkBudget = createMetricLinkBudget();
 
   const colorById = new Map(
     [
@@ -270,7 +283,12 @@ export function compileHirArtifacts(
           extensions,
           net,
         );
-        const item = lowerAndCheck(transition.lambdaCode, "lambda", context);
+        const item = lowerAndCheck(
+          transition.lambdaCode,
+          "lambda",
+          context,
+          linkBudget,
+        );
         if (!item.ok) {
           failures.push({
             itemId: transition.id,
@@ -317,6 +335,7 @@ export function compileHirArtifacts(
           transition.transitionKernelCode,
           "kernel",
           context,
+          linkBudget,
         );
         if (!item.ok) {
           failures.push({
@@ -360,7 +379,7 @@ export function compileHirArtifacts(
   ):
     | { ok: true; fn: HirFunction; artifact: HirMetricArtifact }
     | { ok: false; diagnostics: HirDiagnostic[] } => {
-    const item = lowerAndCheck(code, "metric", metricContext);
+    const item = lowerAndCheck(code, "metric", metricContext, linkBudget);
     if (!item.ok) {
       return item;
     }

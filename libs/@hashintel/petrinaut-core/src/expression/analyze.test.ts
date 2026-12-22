@@ -269,6 +269,111 @@ describe("names", () => {
     expect(Date.now() - started).toBeLessThan(1000);
   });
 
+  it("reads a chain of thousands of metrics in a call no deeper than for a short one", () => {
+    const length = 5000;
+    const chain: ExpressionModel = {
+      places: [],
+      parameters: [],
+      metrics: Array.from({ length }, (_, index) => ({
+        name: `M${index}`,
+        expression: index === 0 ? "1" : `M${index - 1} + 1`,
+      })),
+    };
+    const last = `M${length - 1}`;
+    const analysis = analyzeExpression(last, chain, { kind: "metric" });
+    expect(analysis.diagnostics).toEqual([]);
+    expect(valuesOfModel(chain).metric(last)).toBe(length);
+  });
+
+  it("finds each name a long chain of metrics reads without looking through the model", () => {
+    const length = 500;
+    const metrics = Array.from({ length }, (_, index) => ({
+      name: `M${index}`,
+      expression:
+        index === 0
+          ? "1"
+          : Array(20)
+              .fill(`M${index - 1}`)
+              .join(" + "),
+    }));
+    // Counts each time a metric is taken from the list, by whatever goes
+    // through it.
+    let taken = 0;
+    const chain: ExpressionModel = {
+      places: [],
+      parameters: [],
+      metrics: new Proxy(metrics, {
+        get: (list, key, receiver) => {
+          if (typeof key === "string" && /^\d+$/u.test(key)) {
+            taken += 1;
+          }
+          return Reflect.get(list, key, receiver) as unknown;
+        },
+      }),
+    };
+    const analysis = analyzeExpression(`M${length - 1}`, chain, {
+      kind: "metric",
+    });
+    expect(analysis.diagnostics).toEqual([]);
+    // 10,000 reads of a name: a look through the list for each would take a
+    // metric from it millions of times.
+    expect(taken).toBeLessThan(10 * length);
+  });
+
+  it("checks a text that reads one metric without checking the metrics it does not read", () => {
+    const crowd: ExpressionModel = {
+      places: [],
+      parameters: [],
+      metrics: Array.from({ length: 30_000 }, (_, index) => ({
+        name: `M${index}`,
+        expression: "1",
+      })),
+    };
+    const started = Date.now();
+    const analysis = analyzeExpression("M7 + 1", crowd, { kind: "metric" });
+    expect(analysis.diagnostics).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it("gives no value to a text whose functions on lists, one inside another, take more work than the budget", () => {
+    const crowded: ExpressionModel = {
+      places: [
+        {
+          name: "Queue",
+          attributes: [{ name: "wait", type: "number" }],
+          tokens: Array.from({ length: 30 }, (_, wait) => ({ wait })),
+        },
+      ],
+      parameters: [],
+      metrics: [
+        { name: "Light", expression: "SUM(Queue, .wait)" },
+        {
+          name: "Heavy",
+          expression: Array.from({ length: 6 }).reduce<string>(
+            (inner) => `SUM(Queue, .wait + ${inner})`,
+            "1",
+          ),
+        },
+        { name: "After", expression: "SUM(Queue, .wait)" },
+      ],
+    };
+    const values = valuesOfModel(crowded);
+    const started = Date.now();
+    expect(values.metric("Light")).toBe(435);
+    expect(
+      analyzeExpression("Heavy", crowded, { kind: "metric" }).diagnostics,
+    ).toEqual([]);
+    expect(values.metric("Heavy")).toBeNull();
+    // The metrics of one model share the budget, and it is spent.
+    expect(values.metric("After")).toBeNull();
+    expect(Date.now() - started).toBeLessThan(2000);
+    // A text of its own has a budget of its own.
+    const alone = analyzeExpression("SUM(Queue, .wait)", crowded, {
+      kind: "metric",
+    });
+    expect(evaluateExpression(alone.tree!, alone, values)).toBe(435);
+  });
+
   it("reads a metric written in TypeScript the same way, and none that does not check", () => {
     const { diagnostics, lowered } = metric("Handwritten + 1");
     expect(diagnostics).toEqual([]);

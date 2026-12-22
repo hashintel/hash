@@ -95,6 +95,20 @@ const RESERVED_NAMES = [
 /** Internal bail signal: shape outside the buffer-ABI subset. */
 class BailError extends Error {}
 
+/**
+ * The most parts one concatenation of token lists may hold. A list
+ * concatenated with itself doubles its parts, so a few lines of code reach any
+ * number of them.
+ */
+const maxConcatParts = 128;
+
+/**
+ * The most times one program may repeat a body. A map emits its body once for
+ * each item and a reduce once for each part of its list, so ones written
+ * inside one another multiply.
+ */
+const maxRepeats = 1024;
+
 /** One place referenced by a metric program (registered ordinal + color). */
 type MetricPlaceRef = {
   ordinal: number;
@@ -194,6 +208,8 @@ class BufferEmitter {
     { name: string; elements: HirTokenElementInfo[] }
   > | null;
   private readonly metricOrdinalByName = new Map<string, number>();
+  /** The bodies the maps and reduces of this program have repeated so far. */
+  private repeats = 0;
 
   constructor(
     readonly inputSlots: HirArcSlot[],
@@ -367,6 +383,14 @@ class BufferEmitter {
       throw new BailError();
     }
     return value.code;
+  }
+
+  /** Counts `times` more bodies, and bails past the most a program may repeat. */
+  private repeat(times: number): void {
+    this.repeats += times;
+    if (this.repeats > maxRepeats) {
+      throw new BailError();
+    }
   }
 
   eval(expr: HirExpr, env: Map<string, Value>): Value {
@@ -678,6 +702,7 @@ class BufferEmitter {
         } else {
           throw new BailError();
         }
+        this.repeat(items.length);
         return {
           kind: "array",
           items: items.map((item, index) => {
@@ -698,9 +723,14 @@ class BufferEmitter {
       case "arrayConcat": {
         const left = this.eval(expr.left, env);
         const right = this.eval(expr.right, env);
+        const leftParts = this.concatParts(left);
+        const rightParts = this.concatParts(right);
+        if (leftParts.length + rightParts.length > maxConcatParts) {
+          throw new BailError();
+        }
         return {
           kind: "placeTokensConcat",
-          parts: [...this.concatParts(left), ...this.concatParts(right)],
+          parts: [...leftParts, ...rightParts],
         };
       }
       case "distribution": {
@@ -750,6 +780,7 @@ class BufferEmitter {
   ): Value {
     const target = this.eval(expr.target, env);
     const parts = this.concatParts(target);
+    this.repeat(parts.length);
     const initial = this.scalar(this.eval(expr.initial, env));
 
     const accName = this.names.allocate(expr.accParam.name);

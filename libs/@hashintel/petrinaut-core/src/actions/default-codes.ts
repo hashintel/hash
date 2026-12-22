@@ -122,10 +122,37 @@ ${
     : "return 1.0; // Average firing rate of once per second"
 }`;
 
+/**
+ * The most tokens the default kernel writes out in all. A kernel returns as
+ * many tokens as each output arc carries, so one whose arcs carry more than
+ * this is left for its author to complete: a comment under the tokens of a
+ * place says how many are missing.
+ */
+const maxTokensWritten = 1000;
+
 export function generateDefaultTransitionKernelCode(
   _inputs: { placeName: string; type: Color; weight: number }[],
   outputs: { placeName: string; type: Color; weight: number }[],
 ): string {
+  let unwritten = maxTokensWritten;
+  const places = outputs.map((arc) => {
+    const token = `{ ${arc.type.elements
+      .map((el) => `${el.name}: ${defaultTokenAttributeSource(el)}`)
+      .join(", ")} }`;
+    const written = Math.min(arc.weight, unwritten);
+    unwritten -= written;
+    const missing = arc.weight - written;
+    return `${arc.placeName}: [
+    ${[
+      ...Array.from({ length: written }, () => token),
+      ...(missing > 0
+        ? [
+            `// and ${missing} more of the ${arc.weight} tokens this arc carries`,
+          ]
+        : []),
+    ].join(",\n    ")}
+  ],`;
+  });
   return `/**
 * This code defines the kernel for the transition.
 * \`input\` holds each input place keyed by place name, and
@@ -141,20 +168,7 @@ export function generateDefaultTransitionKernelCode(
 
 // Return an object with output place names as keys
 return {
-  ${outputs
-    .map(
-      (arc) => `${arc.placeName}: [
-    ${Array.from({ length: arc.weight })
-      .map(
-        () =>
-          `{ ${arc.type.elements
-            .map((el) => `${el.name}: ${defaultTokenAttributeSource(el)}`)
-            .join(", ")} }`,
-      )
-      .join(",\n    ")}
-  ],`,
-    )
-    .join("\n  ")}
+  ${places.join("\n  ")}
 };`;
 }
 

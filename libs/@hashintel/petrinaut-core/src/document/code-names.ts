@@ -896,17 +896,37 @@ export const followNameChanges = (
     formerRoot?.places.get(place.id) ?? place.name;
   const formerMetricName = (metric: Named): string =>
     before.metrics.get(metric.id) ?? metric.name;
-  // A rename reads what each name stands for and never its type.
+  // Worked out once per type and shared by its places, so the work grows
+  // with the places and the attributes and never with their product.
+  const formerOfType = new Map<
+    Color,
+    {
+      attributes: { name: string; type: "number" }[];
+      renames: Map<string, string>;
+    }
+  >();
+  const formerOf = (type: Color) => {
+    let former = formerOfType.get(type);
+    if (!former) {
+      const formerNames = before.attributes.get(type.id);
+      former = {
+        // A rename reads what each name stands for and never its type.
+        attributes: type.elements.map((element) => ({
+          name: formerNames?.get(element.id) ?? element.name,
+          type: "number" as const,
+        })),
+        renames: renamesOf(formerNames, type.elements),
+      };
+      formerOfType.set(type, former);
+    }
+    return former;
+  };
   const formerModel: ExpressionModel = {
     places: sdcpn.places.map((place) => {
       const type = typeOfPlace(place);
-      const formerAttributes = type && before.attributes.get(type.id);
       return {
         name: formerPlaceName(place),
-        attributes: (type?.elements ?? []).map((element) => ({
-          name: formerAttributes?.get(element.id) ?? element.name,
-          type: "number" as const,
-        })),
+        attributes: type ? formerOf(type).attributes : [],
       };
     }),
     parameters: sdcpn.parameters.map((parameter) => ({
@@ -925,8 +945,7 @@ export const followNameChanges = (
     attributes: new Map(
       sdcpn.places.flatMap((place) => {
         const type = typeOfPlace(place);
-        const renamedAttributes =
-          type && renamesOf(before.attributes.get(type.id), type.elements);
+        const renamedAttributes = type && formerOf(type).renames;
         return renamedAttributes === undefined || renamedAttributes.size === 0
           ? []
           : [[formerPlaceName(place), renamedAttributes] as const];
@@ -936,6 +955,15 @@ export const followNameChanges = (
   /** A rename that finds every read of `name`. */
   const readsOf = (name: string): ReadonlyMap<string, string> =>
     new Map([[name, `${name}_`]]);
+  /** The former names of the places of each token type. */
+  const formerPlacesOfType = new Map<ID, string[]>();
+  for (const place of sdcpn.places) {
+    if (place.colorId) {
+      const placesOfType = formerPlacesOfType.get(place.colorId) ?? [];
+      placesOfType.push(formerPlaceName(place));
+      formerPlacesOfType.set(place.colorId, placesOfType);
+    }
+  }
   /**
    * The former names an expression can read that more than one entity had,
    * each with the rename that finds a read of it. A text reads an attribute
@@ -965,9 +993,7 @@ export const followNameChanges = (
       }),
     ),
     ...sdcpn.types.flatMap((type) => {
-      const placesOfType = sdcpn.places
-        .filter((place) => place.colorId === type.id)
-        .map(formerPlaceName);
+      const placesOfType = formerPlacesOfType.get(type.id) ?? [];
       return [
         ...sharedNamesOf(before.attributes.get(type.id), type.elements),
       ].map(([name, shared]) => ({

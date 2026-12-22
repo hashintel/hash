@@ -118,18 +118,28 @@ export const expressionModelOfNet = (
   net: ExpressionNet,
   marking?: InitialMarking,
 ): ExpressionModel => {
+  // What an expression reads of a token type is listed once, and every place
+  // of the type has that one list: a net of many places of one type of many
+  // attributes is then no larger as a model than as a net.
   const tokenTypes = new Map(
-    (net.types ?? []).map((type) => [type.id, type.elements]),
+    (net.types ?? []).map((type) => {
+      const elements = type.elements.filter(isReadable);
+      const attributes = elements.map((element): TokenAttribute => ({
+        name: element.name,
+        type: attributeTypes[element.type],
+      }));
+      return [type.id, { elements, attributes }];
+    }),
   );
+  const untyped: {
+    elements: ReadableElement[];
+    attributes: TokenAttribute[];
+  } = { elements: [], attributes: [] };
   return {
     places: net.places.map((place) => {
-      const elements = (
-        place.colorId == null ? [] : (tokenTypes.get(place.colorId) ?? [])
-      ).filter(isReadable);
-      const attributes = elements.map(({ name, type }): TokenAttribute => ({
-        name,
-        type: attributeTypes[type],
-      }));
+      const { elements, attributes } =
+        (place.colorId == null ? undefined : tokenTypes.get(place.colorId)) ??
+        untyped;
       const shape =
         attributes.length === 0
           ? { name: place.name }

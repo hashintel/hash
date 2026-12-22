@@ -12,6 +12,9 @@ export type CodeAssistant = {
   edit: PluginTextEdit["edit"];
   /** What the code is, as the request names it: `Firing rate of "Infect"`. */
   label: string;
-  /** What the assistant is told of the code: what it is given, and what it returns. */
-  guidance: string;
+  /**
+   * Gives what the assistant is told of the code: what it is given, and what
+   * it returns. Called when a request is sent, and at no other time.
+   */
+  guidance: () => string;
 };

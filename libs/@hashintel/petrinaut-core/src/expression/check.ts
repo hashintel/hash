@@ -9,7 +9,12 @@ import {
   type ExpressionFunction,
   type ValueType,
 } from "./functions";
+import { type MetricChains } from "./metric-chains";
 import {
+  metricNamed,
+  parameterNamed,
+  perModel,
+  placeNamed,
   resolveName,
   type ExpressionModel,
   type ExpressionTarget,
@@ -92,30 +97,53 @@ export type RowScope = Span & { place: string };
 /** The most edits between a word and the name suggested in its place. */
 const maxEdits = 2;
 
-/** The edits that turn one word into another, or `maxEdits + 1` for words whose lengths differ by more. */
+/**
+ * The edits that turn one word into another, or `maxEdits + 1` for words
+ * further apart than `maxEdits`.
+ *
+ * Two words within `maxEdits` of each other line up within `maxEdits`
+ * letters, so only that band of each row is computed, and a row with nothing
+ * near enough ends the count: the work grows with the length of the words,
+ * and never with the product of the two lengths.
+ */
 const editDistance = (left: string, right: string): number => {
+  const beyond = maxEdits + 1;
   if (Math.abs(left.length - right.length) > maxEdits) {
-    return maxEdits + 1;
+    return beyond;
   }
-  let previous = Array.from(
-    { length: right.length + 1 },
-    (_, column) => column,
-  );
+  const width = 2 * maxEdits + 1;
+  /** The letter of `right` a place in the band of a row stands at. */
+  const columnAt = (row: number, place: number) => row + place - maxEdits;
+  let previous = Array.from({ length: width }, (_, place) => {
+    const column = columnAt(0, place);
+    return column >= 0 && column <= right.length ? column : beyond;
+  });
   for (let row = 1; row <= left.length; row += 1) {
-    const current = [row];
-    for (let column = 1; column <= right.length; column += 1) {
-      current.push(
-        Math.min(
-          previous[column]! + 1,
-          current[column - 1]! + 1,
-          previous[column - 1]! +
+    const current: number[] = [];
+    let nearest = beyond;
+    for (let place = 0; place < width; place += 1) {
+      const column = columnAt(row, place);
+      let edits = beyond;
+      if (column === 0) {
+        edits = row;
+      } else if (column > 0 && column <= right.length) {
+        edits = Math.min(
+          beyond,
+          (previous[place + 1] ?? beyond) + 1,
+          (current[place - 1] ?? beyond) + 1,
+          (previous[place] ?? beyond) +
             (left.charAt(row - 1) === right.charAt(column - 1) ? 0 : 1),
-        ),
-      );
+        );
+      }
+      current.push(edits);
+      nearest = Math.min(nearest, edits);
+    }
+    if (nearest > maxEdits) {
+      return beyond;
     }
     previous = current;
   }
-  return previous[right.length]!;
+  return previous[right.length - left.length + maxEdits] ?? beyond;
 };
 
 /** Whether a tree lacks no operand. One that lacks any has no format. */
@@ -128,58 +156,77 @@ const isWhole = (tree: ExpressionNode): boolean => {
 };
 
 /**
- * The fix that writes the name nearest to a word nobody has, if one is near.
- * `write` gives the name as the text writes it.
+ * The names looked at and the letters compared, for the suggestions of one
+ * model object. A model of many texts that each write many words nobody has
+ * would otherwise look at every name for every such word.
+ */
+const maxSuggestionWork = 5_000_000;
+
+/** What is left of the work that suggesting names for one model object may take. */
+const suggestionBudgetOf = perModel(() => ({ left: maxSuggestionWork }));
+
+/**
+ * The fix that writes the name nearest to a word nobody has, if one is near
+ * and the budget is not spent. `names` lists the names to look at, and
+ * `write` gives a name as the text writes it.
  */
 const suggestion = (
+  budget: { left: number },
   word: string,
-  names: readonly string[],
+  names: () => readonly string[],
   write: (name: string) => string = (name) => name,
 ): ExpressionDiagnostic["fix"] => {
+  if (budget.left <= 0) {
+    return undefined;
+  }
+  const candidates = names();
+  let work = candidates.length;
   const lowered = word.toLowerCase();
   let best: string | null = null;
   let bestDistance = maxEdits + 1;
-  for (const name of names) {
+  for (const name of candidates) {
+    // A name of another length is never near enough: skip its lower-casing.
+    if (Math.abs(name.length - word.length) > maxEdits) {
+      continue;
+    }
+    work += word.length;
     const distance = editDistance(lowered, name.toLowerCase());
     if (distance < bestDistance) {
       best = name;
       bestDistance = distance;
     }
   }
+  // oxlint-disable-next-line no-param-reassign -- the budget is shared, and spent here
+  budget.left -= work;
   return best === null
     ? undefined
     : { label: `Use ${write(best)}`, replacement: write(best) };
 };
 
+/** What an attribute of a token is. */
+type AttributeType = "number" | "boolean" | "text";
+
+type AttributeTypes = ReadonlyMap<string, AttributeType>;
+
+const noAttributes: AttributeTypes = new Map();
+
+const attributeTypesCache = new WeakMap<object, AttributeTypes>();
+
 /**
- * The chain of metrics from `start` back to one already on the chain, or to
- * `self`: the proof that reading `start` never ends. Null where it does end.
- * `readsOf` gives the metrics a metric's expression reads.
+ * The attributes of a list, each with its type. Kept for the list, which the
+ * places of one token type share.
  */
-const circularChain = (
-  start: string,
-  self: string | undefined,
-  readsOf: (name: string) => readonly string[],
-): string[] | null => {
-  /** The metrics whose reading is known to end. */
-  const ends = new Set<string>();
-  const visit = (name: string, chain: string[]): string[] | null => {
-    if (chain.includes(name)) {
-      return [...chain, name];
-    }
-    if (ends.has(name)) {
-      return null;
-    }
-    for (const read of readsOf(name)) {
-      const found = visit(read, [...chain, name]);
-      if (found) {
-        return found;
-      }
-    }
-    ends.add(name);
-    return null;
-  };
-  return visit(start, self === undefined ? [] : [self]);
+const attributeTypesOf = (
+  attributes: NonNullable<ExpressionModel["places"][number]["attributes"]>,
+): AttributeTypes => {
+  let types = attributeTypesCache.get(attributes);
+  if (!types) {
+    types = new Map(
+      attributes.map((attribute) => [attribute.name, attribute.type]),
+    );
+    attributeTypesCache.set(attributes, types);
+  }
+  return types;
 };
 
 const articles: Record<ValueType, string> = {
@@ -188,9 +235,6 @@ const articles: Record<ValueType, string> = {
   text: "a text",
   tokens: "a list of tokens",
 };
-
-/** What an attribute of a token is. */
-type AttributeType = "number" | "boolean" | "text";
 
 const unknown: ExpressionType = { type: "unknown", temporal: false };
 const number: ExpressionType = { type: "number", temporal: false };
@@ -209,14 +253,14 @@ type Row = {
  * and reports what does not fit: a name nobody has, a metric that reads
  * itself, a function given the wrong arguments, a text that is not compared
  * with a text, and a result that is not what the target is. A list of tokens where a number is needed is how many
- * tokens it holds. A chain of metrics that never ends is looked for where
- * `metricsReadBy` is given.
+ * tokens it holds. A chain of metrics that never ends is reported where
+ * `chainFrom` is given: `metricChains` gives one for the metrics of a model.
  */
 export const checkExpression = (
   tree: ExpressionNode,
   model: ExpressionModel,
   target: ExpressionTarget,
-  metricsReadBy?: (name: string) => readonly string[],
+  chainFrom?: MetricChains["chainFrom"],
 ): {
   references: ResolvedReference[];
   diagnostics: ExpressionDiagnostic[];
@@ -235,7 +279,8 @@ export const checkExpression = (
   /** The functions computing per token around the part, outermost first. */
   const rows: Row[] = [];
   const self = target.kind === "metric" ? target.self : undefined;
-  const allNames = [
+  /** Every name the text can read. Listed only where a name is unknown. */
+  const allNames = () => [
     ...model.places.map((place) => place.name),
     ...model.parameters.map((parameter) => parameter.name),
     ...model.metrics
@@ -244,12 +289,11 @@ export const checkExpression = (
   ];
 
   /** The attributes the tokens of a place carry, each with its type. */
-  const attributesOf = (place: string): ReadonlyMap<string, AttributeType> =>
-    new Map(
-      model.places
-        .find((candidate) => candidate.name === place)
-        ?.attributes?.map((attribute) => [attribute.name, attribute.type]),
-    );
+  const attributesOf = (place: string): AttributeTypes => {
+    const attributes = placeNamed(model, place)?.attributes;
+    return attributes ? attributeTypesOf(attributes) : noAttributes;
+  };
+  const suggestions = suggestionBudgetOf(model);
 
   /** Reports an error on a part of the text, with the edit that resolves it where there is one. */
   const error = (
@@ -312,7 +356,7 @@ export const checkExpression = (
         attributes.size === 0
           ? `The tokens of "${place}" carry no attributes.`
           : `The tokens of "${place}" have no attribute "${attribute}".`,
-        suggestion(attribute, [...attributes.keys()]),
+        suggestion(suggestions, attribute, () => [...attributes.keys()]),
       );
       return unknown;
     }
@@ -346,7 +390,7 @@ export const checkExpression = (
         functionNamed(name)
           ? `${asFunction} is a function: write ${asFunction}(…).`
           : `No place, parameter or metric named "${name}".`,
-        suggestion(name, allNames, writeName),
+        suggestion(suggestions, name, allNames, writeName),
       );
       return unknown;
     }
@@ -354,18 +398,18 @@ export const checkExpression = (
       return { type: "tokens", temporal: false, place: name };
     }
     if (resolved === "parameter") {
-      const { type } = model.parameters.find((entry) => entry.name === name)!;
+      const { type } = parameterNamed(model, name)!;
       return { type, temporal: false };
     }
-    const metric = model.metrics.find((entry) => entry.name === name)!;
+    const metric = metricNamed(model, name)!;
     if (name === self) {
       error(node, "A metric cannot read itself.");
-    } else if (metric.expression !== null && metricsReadBy) {
-      const chain = circularChain(name, self, metricsReadBy);
+    } else if (metric.expression !== null && chainFrom) {
+      const chain = chainFrom(name, self);
       if (chain) {
         error(
           node,
-          `This never ends: ${chain.map((entry) => `"${entry}"`).join(" reads ")}.`,
+          `This never ends: ${chain.names.map((entry) => `"${entry}"`).join(" reads ")}${chain.cut ? ", and so on" : ""}.`,
         );
       }
     }
@@ -426,9 +470,11 @@ export const checkExpression = (
       error(
         node.attributeSpan,
         "A list of tokens has .count and nothing else.",
-        suggestion(node.attribute === "length" ? "count" : node.attribute, [
-          "count",
-        ]),
+        suggestion(
+          suggestions,
+          node.attribute === "length" ? "count" : node.attribute,
+          () => ["count"],
+        ),
       );
     }
     return unknown;
@@ -525,8 +571,7 @@ export const checkExpression = (
       error(
         node.calleeSpan,
         `No function named ${node.callee}.`,
-        suggestion(
-          node.callee,
+        suggestion(suggestions, node.callee, () =>
           expressionFunctions.map((candidate) => candidate.name),
         ),
       );

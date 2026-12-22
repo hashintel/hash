@@ -25,25 +25,71 @@ import { typecheckHir } from "./typecheck";
 import type { HirDiagnostic, HirExpr, HirFunction, Span } from "./hir";
 import type { HirFunctionContext, HirMetricContext } from "./surface-context";
 
-/** A metric's body with the places it reads, or why it has none to read. */
+/**
+ * A metric's body with the metrics it reads and its size, or why it has none
+ * to read.
+ */
 type ResolvedMetric =
-  | { ok: true; body: HirExpr; reads: string[] }
+  | { ok: true; body: HirExpr; reads: string[]; size: number }
   | { ok: false; message: string };
+
+/**
+ * The most that one compilation binds of metric bodies into the code that
+ * reads them, as the sum of their sizes. Each function that reads a metric
+ * takes a copy of its body, so a net with one large metric and many readers
+ * of it grows with their product.
+ */
+const maxLinkedMetricSize = 200_000;
+
+/** What one compilation may still bind of metric bodies. */
+export type MetricLinkBudget = {
+  /**
+   * Takes `size` out of the budget. Where it has less left it takes none,
+   * answers `false`, and is spent.
+   */
+  take: (size: number) => boolean;
+  /** Whether a `take` was refused: nothing more is bound from then on. */
+  spent: () => boolean;
+};
+
+/** A budget of `size`: by default, what one compilation starts with. */
+export const createMetricLinkBudget = (
+  size = maxLinkedMetricSize,
+): MetricLinkBudget => {
+  let remaining = size;
+  let spent = false;
+  return {
+    take: (taken) => {
+      spent ||= taken > remaining;
+      if (!spent) {
+        remaining -= taken;
+      }
+      return !spent;
+    },
+    spent: () => spent,
+  };
+};
 
 const resolvedMetrics = new WeakMap<
   HirMetricContext,
   Map<string, ResolvedMetric>
 >();
 
-/** The names of the metrics `expr` reads, each once, in the order of the code. */
-const metricReadsOf = (expr: HirExpr): string[] => {
+/**
+ * The names of the metrics `expr` reads, each once, in the order of the code,
+ * and the size of `expr`: one for each node, and for a text its length as
+ * well, since every copy holds the whole text.
+ */
+const metricReadsOf = (expr: HirExpr): { reads: string[]; size: number } => {
   const names = new Set<string>();
+  let size = 0;
   walkHir(expr, (node) => {
+    size += node.kind === "stringLit" ? 1 + node.value.length : 1;
     if (node.kind === "metricRef") {
       names.add(node.name);
     }
   });
-  return [...names];
+  return { reads: [...names], size };
 };
 
 /** A metric's own body, lowered and checked as a metric, once per context. */
@@ -90,7 +136,7 @@ const resolveMetric = (
     return {
       ok: true,
       body: lowered.fn.body,
-      reads: metricReadsOf(lowered.fn.body),
+      ...metricReadsOf(lowered.fn.body),
     };
   };
   const resolved = compute();
@@ -260,10 +306,14 @@ export const metricContextOf = (
  * Binds every metric `fn` reads at the top of its body. A function that
  * reads none comes back as it is. A metric that does not compile, or that
  * reads itself through the metrics it reads, is reported at each read of it.
+ * With a `budget`, the bodies to bind are sized before any is copied. A
+ * function that would bind more than the budget has left is reported at its
+ * first read, and so is every function after it, without another walk.
  */
 export const linkMetricReads = (
   fn: HirFunction,
   context: HirMetricContext | null,
+  budget?: MetricLinkBudget,
 ): LinkMetricsResult => {
   const references: { name: string; span: Span }[] = [];
   walkHir(fn.body, (node) => {
@@ -273,6 +323,21 @@ export const linkMetricReads = (
   });
   if (references.length === 0 || !context?.metrics) {
     return { ok: true, fn };
+  }
+  const overBudget: LinkMetricsResult = {
+    ok: false,
+    diagnostics: [
+      {
+        code: "hir:metric-read",
+        message:
+          "Each reader of a metric compiles its own copy of it, and this net has more of those copies than one net may compile.",
+        severity: "error",
+        span: references[0]!.span,
+      },
+    ],
+  };
+  if (budget?.spent()) {
+    return overBudget;
   }
 
   // Each metric after the ones it reads.
@@ -319,13 +384,18 @@ export const linkMetricReads = (
     return { ok: false, diagnostics };
   }
 
+  let size = 0;
   const bodies = order.map((name) => {
     const resolved = resolveMetric(context, name);
     if (!resolved.ok) {
       throw new Error(`Metric ${name} was visited and does not resolve`);
     }
+    size += resolved.size;
     return resolved.body;
   });
+  if (budget && !budget.take(size)) {
+    return overBudget;
+  }
 
   const taken = new Set(fn.params.map((param) => param.name));
   taken.add(hirMetricStateName);

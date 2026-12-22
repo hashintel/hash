@@ -14,12 +14,21 @@ export const jsonResponse = (body: unknown, init: ResponseInit = {}) => {
   return new Response(JSON.stringify(body), { ...init, headers });
 };
 
+/**
+ * Logs a failure as one line. The context is written as JSON, so a line break
+ * in a value that came with the request cannot start a log line of its own.
+ */
 export const logAssistantFailure = (
   reason: string,
   context: Record<string, unknown> = {},
 ) => {
+  const written = JSON.stringify(context, (_key, value: unknown) =>
+    value instanceof Error
+      ? { name: value.name, message: value.message }
+      : value,
+  );
   // oxlint-disable-next-line no-console
-  console.error(`[Petrinaut AI] ${reason}`, context);
+  console.error("[Petrinaut AI] %s %s", reason, written);
 };
 
 /**

@@ -11,12 +11,12 @@ An expression is a formula over the names of a model, written the way a spreadsh
 
 A text goes through four stages, each in the file of its name. `analyzeExpression` runs them all and answers what each found.
 
-| Stage    | File                                | Gives                                                                                     |
-| -------- | ----------------------------------- | ----------------------------------------------------------------------------------------- |
-| Tokenize | `tokenize.ts`                       | The tokens of the text, each with where it is.                                            |
-| Parse    | `parse.ts`                          | The tree of `syntax.ts`, and what does not parse. `format.ts` writes a tree back as text. |
-| Check    | `check.ts`                          | What each name stands for in a model, the type of each part, and what does not fit.       |
-| Lower    | `lower.ts`, `constraint-program.ts` | The body of a metric function, or the program of a constraint.                            |
+| Stage    | File                                | Gives                                                                                                                            |
+| -------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Tokenize | `tokenize.ts`                       | The tokens of the text, each with where it is.                                                                                   |
+| Parse    | `parse.ts`                          | The tree of `syntax.ts`, and what does not parse. `format.ts` writes a tree back as text.                                        |
+| Check    | `check.ts`, `metric-chains.ts`      | What each name stands for in a model, the type of each part, and what does not fit: a chain of metrics that never ends among it. |
+| Lower    | `lower.ts`, `constraint-program.ts` | The body of a metric function, or the program of a constraint.                                                                   |
 
 ## Where it is used
 
@@ -113,7 +113,7 @@ Other blocks import `index.ts`, which lists what the layer gives in the order a 
 - **The grammar.** `walkExpression(tree, visit)` visits every node of a tree, and `writeName(name)` writes a name as a text reads it.
 - **The check.** An `ExpressionModel` holds the names a text is checked against. `isOverTokens(checked, call)` says whether the check read a call as the form on a list of tokens. `expressionFunctions`, `functionNamed`, `parametersOf` and `signatureOf` describe the functions.
 - **Every stage in one call.** `analyzeExpression(text, model, target)` tokenizes, parses, checks and lowers a text. It answers the tokens, the tree, each name with what it stands for, the diagnostics, the type, the formatted text and the lowered form.
-- **Values.** `evaluateExpression(tree, checked, values)` computes a tree on the values of one instant. A part that reads a whole run has no value there. `valuesOfModel(model)` gives the values of a model, a metric's computed from its expression.
+- **Values.** `evaluateExpression(tree, checked, values)` computes a tree on the values of one instant. A part that reads a whole run has no value there. `valuesOfModel(model)` gives the values of a model, a metric's computed from its expression. Null where the budget of work runs out first.
 - **What a metric is written in.** `metricExpressionOf(metric)` reads the expression of a metric, and `isTypeScriptMetric(metric)` says whether it holds TypeScript from before metrics were expressions. `metricBodiesOf(net)` answers the body each metric of a net is compiled from.
 - **The names of a net.** `expressionModelOfNet(net, marking)` gives the model an expression of a net is written against: its places, parameters and metrics, with their values where a marking is given. `renameInExpression(text, model, renames)` writes a text again with the names that changed. A change of name calls it for each metric and constraint, in [the document](layer:core.document).
 - **A request in words.** Core asks no model. It gives what whoever asks one needs: `assistInstructions(model, target)` is the language, the functions and the names of the net as a model is told of them, and `expressionProblems(expression, model, target)` is what the check says of an expression, one problem each, in words a model can act on. `canAssist(request, current, model, target)` says whether there is something to ask: words, or an expression with something to fix.
@@ -124,9 +124,11 @@ Other blocks import `index.ts`, which lists what the layer gives in the order a 
 
 **A body is derived, never stored.** `metricBodiesOf(net)` lowers each expression against the net it is given, once per net object, so a body cannot outlive a name it reads. The compile of a net, in [the HIR](layer:core.hir), and the net-wide check compile those bodies. A blank expression has the body that returns 0. An expression that does not check has no body: its metric computes nothing until it checks, the compile reports it among its failures, and the rest of the net compiles.
 
-**A model is a snapshot.** Nothing in an `ExpressionModel` changes once it is built: a change of a name, of an expression or of a value is a new model, as `expressionModelOfNet` builds one from a net. The analysis and the value of each metric are computed once for a model object and kept with it, so no metric is analysed twice and nothing kept goes stale. The check that reading ends walks the chain from each name that is read, so its cost grows with the square of the length of a chain.
+**A model is a snapshot.** Nothing in an `ExpressionModel` changes once it is built: a change of a name, of an expression or of a value is a new model, as `expressionModelOfNet` builds one from a net. The analysis and the value of each metric are computed once for a model object and kept with it, so no metric is analysed twice and nothing kept goes stale. The check that reading ends, in `metric-chains.ts`, walks what a metric reads when a chain through it is first asked for, and each metric once per model object: its cost grows with the metrics reached and the reads between them, however many names are checked after. A chain it reports names ten metrics at most. The places, parameters and metrics of a model are found by name in an index built once per model object. A metric is analysed and computed after the metrics it reads, without a call inside a call, so a long chain of metrics is no deeper a call than a short one.
 
 **Parsing does not stop at an error.** A missing operand becomes a `missing` node and a diagnostic, and the rest of the text is still read. A diagnostic is `incomplete` where more typing can still make the text valid: at the end of the text, before a comma or a closing parenthesis, and in a call that lacks arguments.
+
+**The work a net can ask for is bounded.** The values of one model object share a budget of two million parts read, and one text computed apart has a budget of its own: a function on a list reads its argument once per token, so functions on lists one inside another can ask for more than any text is worth, and such a text has no value. A name nobody has is compared only with names within two letters of its length, in a count that grows with the length of the name. The suggestions of one model object share a budget of five million names looked at and letters compared: past it, a name nobody has is reported without a suggestion. `expressionModelOfNet` lists the attributes of a token type once, for every place of the type.
 
 **A text of more than 250 tokens, or one nested more than 32 levels, is not read.** It has one diagnostic and no tree. The analysis and the compile of a body walk a text by recursion, one level per operator of a chain and a deeper one per level of nesting. A text at both limits compiles in under a third of the call stack at its default size.
 

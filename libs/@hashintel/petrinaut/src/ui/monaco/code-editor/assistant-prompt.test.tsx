@@ -246,7 +246,7 @@ const mount = ({
             assistant={{
               edit,
               label: 'Firing rate of the transition "Infect"',
-              guidance,
+              guidance: () => guidance,
             }}
           />
         </CodeNavigationContext>

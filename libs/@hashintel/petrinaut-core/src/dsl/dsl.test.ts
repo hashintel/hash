@@ -31,7 +31,7 @@ const dimensionIdOf = (type: string, name: string) =>
 /** The labels offered where `|` stands in `marked`. */
 const offered = (marked: string): string[] => {
   const offset = marked.indexOf("|");
-  const text = marked.replace("|", "");
+  const text = marked.replaceAll("|", "");
   return completeDsl(text, offset).items.map(({ label }) => label);
 };
 
@@ -1049,6 +1049,72 @@ describe("diagnostics", () => {
       scenario?.kind === "scenario" &&
         scenario.assignments.map(({ target }) => target.text),
     ).toEqual(["Inbox", "Agents"]);
+  });
+
+  it("says once what a token row leaves out, however many dimensions that is", () => {
+    const dimensions = Array.from({ length: 400 }, (_, index) => `d${index}`);
+    const rows = 4000;
+    const text = [
+      `type Wide { ${dimensions.map((name) => `${name}: Real`).join(", ")} }`,
+      "place Store: Wide",
+      "scenario Empty {",
+      `  Store = [${Array<string>(rows).fill("{}").join(", ")}]`,
+      "}",
+      "",
+    ].join("\n");
+    const started = Date.now();
+    const found = problems(text);
+    expect(Date.now() - started).toBeLessThan(3000);
+    expect(found).toHaveLength(rows);
+    expect(found[0]).toEqual({
+      at: "{}",
+      message:
+        "This token has no `d0`, `d1` and `d2`, and 397 more of its dimensions.",
+    });
+    expect(
+      problems(
+        text.replace(
+          /\[.*\]/u,
+          `[{ ${dimensions
+            .slice(2)
+            .map((name) => `${name}: 1`)
+            .join(", ")}, other: 1 }]`,
+        ),
+      ).map(({ message }) => message),
+    ).toEqual([
+      "This token has no `d0` and `d1`.",
+      "`other` is not a dimension of the tokens of `Store`. They carry `d0`, `d1`, `d2`, `d3`, `d4` and 395 more dimensions.",
+    ]);
+  });
+
+  it("reads many small token lists of one wide type without reading its dimensions for each", () => {
+    const dimensions = Array.from(
+      { length: 20_000 },
+      (_, index) => `d${index}`,
+    );
+    const scenarios = 5000;
+    const text = [
+      `type Wide { ${dimensions.map((name) => `${name}: Real`).join(", ")} }`,
+      "place Store: Wide",
+      ...Array.from(
+        { length: scenarios },
+        (_, index) => `scenario S${index} {\n  Store = [{ other: 1 }]\n}`,
+      ),
+      "",
+    ].join("\n");
+    const started = Date.now();
+    const found = problems(text);
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(found).toHaveLength(2 * scenarios);
+  });
+
+  it("reads a type whose many dimensions share one long line in time that grows with the line", () => {
+    const count = 60_000;
+    const text = `type Wide { ${Array.from({ length: count }, (_, index) => `d${index}: Real`).join(", ")} }\n`;
+    const started = Date.now();
+    const [wide] = parseDsl(text).document.declarations;
+    expect(Date.now() - started).toBeLessThan(3000);
+    expect(wide?.kind).toBe("type");
   });
 
   it("does not let an open parenthesis take the next declaration", () => {
