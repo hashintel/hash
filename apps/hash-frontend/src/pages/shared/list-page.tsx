@@ -64,7 +64,7 @@ export const ListHeader = ({
           <Stack
             direction="row"
             alignItems="center"
-            gap={0.5}
+            gap={1}
             sx={{ ml: -0.75 }}
           >
             {count}
