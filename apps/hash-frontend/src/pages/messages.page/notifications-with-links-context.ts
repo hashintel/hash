@@ -1,5 +1,13 @@
 import { useQuery } from "@apollo/client";
-import { createContext, useContext, useMemo, useRef } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import {
   getOutgoingLinkAndTargetEntities,
@@ -28,6 +36,7 @@ import { constructMinimalUser } from "../../lib/user-and-org";
 import { usePollInterval } from "../../shared/use-poll-interval";
 import { useAuthInfo } from "../shared/auth-info-context";
 import { recentEntities } from "../shared/recent-entities";
+import { fillNotificationPreview } from "./notification-preview";
 
 import type {
   QueryEntitySubgraphQuery,
@@ -207,91 +216,21 @@ export const getOpportunityStatusNotificationContext = (
   };
 };
 
-type UseNotificationsWithLinks = (
-  limit?: number,
-) => NotificationsWithLinksContextValue;
+type ResolvePage = (
+  response: QueryEntitySubgraphQuery["queryEntitySubgraph"],
+) => Notification[];
 
-export const useNotificationsWithLinksContextValue: UseNotificationsWithLinks =
-  (limit) => {
-    const { authenticatedUser } = useAuthInfo();
-    const pollInterval = usePollInterval();
-
-    const {
-      data: notificationsData,
-      refetch,
-      error,
-    } = useQuery<QueryEntitySubgraphQuery, QueryEntitySubgraphQueryVariables>(
-      queryEntitySubgraphQuery,
-      {
-        variables: {
-          request: {
-            ...recentEntities(limit, "createdAtDecisionTime"),
-            filter: {
-              all: [
-                {
-                  equal: [
-                    { path: ["webId"] },
-                    { parameter: authenticatedUser?.accountId },
-                  ],
-                },
-                {
-                  equal: [
-                    { path: ["type", "baseUrl"] },
-                    {
-                      parameter:
-                        systemEntityTypes.notification.entityTypeBaseUrl,
-                    },
-                  ],
-                },
-                pageOrNotificationNotArchivedFilter,
-              ],
-            },
-            graphResolveDepths: {
-              inheritsFrom: 255,
-              isOfType: true,
-            },
-            traversalPaths: [
-              // Retrieve the outgoing linked entities of the notification entity at depth 1
-              {
-                edges: [
-                  { kind: "has-left-entity", direction: "incoming" },
-                  { kind: "has-right-entity", direction: "outgoing" },
-                ],
-              },
-            ],
-            temporalAxes: currentTimeInstantTemporalAxes,
-            includeDrafts: true,
-            includePermissions: false,
-          },
-        },
-        skip: !authenticatedUser,
-        fetchPolicy: "network-only",
-        pollInterval,
-      },
-    );
-
-    const notificationsSubgraph = useMemo(
-      () =>
-        notificationsData
-          ? deserializeQueryEntitySubgraphResponse<NotificationProperties>(
-              notificationsData.queryEntitySubgraph,
-            ).subgraph
-          : undefined,
-      [notificationsData],
-    );
-
-    const previouslyFetchedNotificationsRef = useRef<Notification[] | null>(
-      null,
-    );
-
-    const notifications = useMemo<Notification[] | undefined>(() => {
-      if (!notificationsSubgraph) {
-        return previouslyFetchedNotificationsRef.current ?? undefined;
-      }
-
+const useResolvePage = () => {
+  const { authenticatedUser } = useAuthInfo();
+  return useCallback<ResolvePage>(
+    (response) => {
+      const notificationsSubgraph =
+        deserializeQueryEntitySubgraphResponse<NotificationProperties>(
+          response,
+        ).subgraph;
       const notificationEntities = getRoots(notificationsSubgraph);
 
-      const derivedNotifications = notificationEntities
+      return notificationEntities
         .map((entity) => {
           const {
             metadata: {
@@ -645,9 +584,160 @@ export const useNotificationsWithLinksContextValue: UseNotificationsWithLinks =
         .filter(
           (notification): notification is NonNullable<typeof notification> =>
             !!notification,
-        )
+        );
+    },
+    [authenticatedUser?.entity.metadata.recordId.entityId],
+  );
+};
+type UseNotificationsWithLinks = (
+  limit?: number,
+) => NotificationsWithLinksContextValue;
 
-        .sort((a, b) => {
+export const useNotificationsWithLinksContextValue: UseNotificationsWithLinks =
+  (limit) => {
+    const { authenticatedUser } = useAuthInfo();
+    const resolvePage = useResolvePage();
+    const pollInterval = usePollInterval();
+    const fetchingPreview = useRef(false);
+
+    const {
+      data: notificationsData,
+      loading,
+      client,
+      variables,
+      refetch,
+      error,
+    } = useQuery<QueryEntitySubgraphQuery, QueryEntitySubgraphQueryVariables>(
+      queryEntitySubgraphQuery,
+      {
+        variables: {
+          request: {
+            ...recentEntities(limit, "createdAtDecisionTime"),
+            filter: {
+              all: [
+                {
+                  equal: [
+                    { path: ["webId"] },
+                    { parameter: authenticatedUser?.accountId },
+                  ],
+                },
+                {
+                  equal: [
+                    { path: ["type", "baseUrl"] },
+                    {
+                      parameter:
+                        systemEntityTypes.notification.entityTypeBaseUrl,
+                    },
+                  ],
+                },
+                pageOrNotificationNotArchivedFilter,
+              ],
+            },
+            graphResolveDepths: {
+              inheritsFrom: 255,
+              isOfType: true,
+            },
+            traversalPaths: [
+              // Retrieve the outgoing linked entities of the notification entity at depth 1
+              {
+                edges: [
+                  { kind: "has-left-entity", direction: "incoming" },
+                  { kind: "has-right-entity", direction: "outgoing" },
+                ],
+              },
+            ],
+            temporalAxes: currentTimeInstantTemporalAxes,
+            includeDrafts: true,
+            includePermissions: false,
+          },
+        },
+        skip: !authenticatedUser,
+        fetchPolicy: "network-only",
+        pollInterval,
+        skipPollAttempt: () => fetchingPreview.current,
+        notifyOnNetworkStatusChange: limit !== undefined,
+      },
+    );
+
+    const first = useMemo(
+      () =>
+        notificationsData && {
+          notifications: resolvePage(notificationsData.queryEntitySubgraph),
+          cursor: notificationsData.queryEntitySubgraph.cursor,
+        },
+      [notificationsData, resolvePage],
+    );
+    const [preview, setPreview] = useState<{
+      first: typeof first;
+      notifications?: Notification[];
+      error?: Error;
+    }>();
+    const needsMore =
+      limit !== undefined &&
+      first &&
+      first.notifications.length < limit &&
+      !!first.cursor;
+    useEffect(() => {
+      if (!needsMore || !variables || loading || error) {
+        return;
+      }
+      const controller = new AbortController();
+      const { signal } = controller;
+      fetchingPreview.current = true;
+      void fillNotificationPreview(first, limit, async (cursor) => {
+        const { data } = await client.query<
+          QueryEntitySubgraphQuery,
+          QueryEntitySubgraphQueryVariables
+        >({
+          query: queryEntitySubgraphQuery,
+          variables: { request: { ...variables.request, cursor } },
+          fetchPolicy: "no-cache",
+          context: { fetchOptions: { signal }, queryDeduplication: false },
+        });
+        signal.throwIfAborted();
+        return {
+          notifications: resolvePage(data.queryEntitySubgraph),
+          cursor: data.queryEntitySubgraph.cursor,
+        };
+      })
+        .then((notifications) => {
+          if (!signal.aborted) {
+            setPreview({ first, notifications });
+          }
+        })
+        .catch((cause: unknown) => {
+          if (!signal.aborted) {
+            setPreview({
+              first,
+              error: cause instanceof Error ? cause : new Error(String(cause)),
+            });
+          }
+        })
+        .finally(() => {
+          if (!signal.aborted) {
+            fetchingPreview.current = false;
+          }
+        });
+      return () => {
+        controller.abort();
+        fetchingPreview.current = false;
+      };
+    }, [
+      client,
+      error,
+      first,
+      limit,
+      loading,
+      needsMore,
+      resolvePage,
+      variables,
+    ]);
+
+    const current = needsMore && preview?.first === first ? preview : undefined;
+    const visible = needsMore ? current?.notifications : first?.notifications;
+    const notifications = useMemo(
+      () =>
+        visible?.slice().sort((a, b) => {
           if (a.readAt && !b.readAt) {
             return 1;
           } else if (b.readAt && !a.readAt) {
@@ -669,15 +759,8 @@ export const useNotificationsWithLinksContextValue: UseNotificationsWithLinks =
             b.entity.metadata.recordId.entityId
             ? 1
             : -1;
-        });
-
-      previouslyFetchedNotificationsRef.current = derivedNotifications;
-
-      return derivedNotifications;
-    }, [
-      authenticatedUser?.entity.metadata.recordId.entityId,
-      notificationsSubgraph,
-    ]);
-
-    return { notifications, refetch, error };
+        }),
+      [visible],
+    );
+    return { notifications, refetch, error: error ?? current?.error };
   };
