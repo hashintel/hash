@@ -51,6 +51,27 @@ describe("open view tabs", () => {
     expect(result.current.tabs).toEqual([traffic]);
   });
 
+  it("can close the default and all other views, then reopen either from the picker", () => {
+    const { result, rerender } = renderHook((active?: View) =>
+      useOpenViews({ ...options, active }),
+    );
+    rerender(gates);
+    act(() => {
+      expect(result.current.closeTab(traffic.id)).toBe(gates);
+    });
+    expect(result.current.tabs).toEqual([gates]);
+    act(() => {
+      expect(result.current.closeTab(gates.id)).toBeUndefined();
+    });
+    rerender(undefined);
+    expect(result.current.tabs).toEqual([]);
+    rerender(regional);
+    expect(result.current.tabs).toEqual([regional]);
+    rerender(traffic);
+    rerender(undefined);
+    expect(result.current.tabs).toEqual([traffic, regional]);
+  });
+
   it("does not automatically open a view when there is no unambiguous default", () => {
     const { result, rerender } = renderHook((active?: View) =>
       useOpenViews({ page, views, active }),

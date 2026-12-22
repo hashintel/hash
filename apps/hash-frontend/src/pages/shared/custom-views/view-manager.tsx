@@ -271,19 +271,14 @@ export const ViewManager = ({
               name={view.name}
               first={index === 0}
               onClick={() => select(view.id)}
-              onClose={
-                view.id === customViews.defaultView?.id
-                  ? undefined
-                  : () => {
-                      const next = closeTab(view.id);
-                      if (active?.id === view.id) {
-                        select(
-                          next?.id ??
-                            (kind === "type" ? "definition" : "overview"),
-                        );
-                      }
-                    }
-              }
+              onClose={() => {
+                const next = closeTab(view.id);
+                if (active?.id === view.id) {
+                  select(
+                    next?.id ?? (kind === "type" ? "definition" : "overview"),
+                  );
+                }
+              }}
             />
           )),
           menuItems.length > 0 && (

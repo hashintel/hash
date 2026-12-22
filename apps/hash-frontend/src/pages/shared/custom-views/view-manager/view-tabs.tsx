@@ -30,7 +30,7 @@ export const OpenViewTab = ({
 }: TabProps<"div"> & {
   name: string;
   first: boolean;
-  onClose?: () => void;
+  onClose: () => void;
 }) => (
   <Tab
     {...props}
@@ -38,9 +38,9 @@ export const OpenViewTab = ({
     disableRipple
     sx={first ? divider : undefined}
     aria-label={name}
-    aria-keyshortcuts={onClose ? "Delete" : undefined}
+    aria-keyshortcuts="Delete"
     onKeyDown={(event) => {
-      if (onClose && event.key === "Delete") {
+      if (event.key === "Delete") {
         event.preventDefault();
         const tab = event.currentTarget;
         const neighbor = tab.nextElementSibling ?? tab.previousElementSibling;
@@ -63,27 +63,25 @@ export const OpenViewTab = ({
     }
     iconPosition="end"
     icon={
-      onClose ? (
-        <Box
-          component="span"
-          className="hash-ds-root"
-          style={{ background: "transparent", display: "inline-flex" }}
-        >
-          <Button
-            size="xs"
-            variant="ghost"
-            tone="neutral"
-            iconName="close"
-            tabIndex={-1}
-            aria-label={`Close ${name} tab`}
-            tooltip={`Close ${name} tab`}
-            onClick={(event) => {
-              event.stopPropagation();
-              onClose();
-            }}
-          />
-        </Box>
-      ) : undefined
+      <Box
+        component="span"
+        className="hash-ds-root"
+        style={{ background: "transparent", display: "inline-flex" }}
+      >
+        <Button
+          size="xs"
+          variant="ghost"
+          tone="neutral"
+          iconName="close"
+          tabIndex={-1}
+          aria-label={`Close ${name} tab`}
+          tooltip={`Close ${name} tab`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onClose();
+          }}
+        />
+      </Box>
     }
   />
 );
