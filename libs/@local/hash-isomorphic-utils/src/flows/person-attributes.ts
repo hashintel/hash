@@ -13,14 +13,17 @@ export const maxPersonAttributeValueBytes = 1_000;
 const blockedAttributeNames = new Set([
   "id",
   "email",
+  "phone",
+  "anonymous_id",
   "created_at",
   "unsubscribed",
 ]);
 
 /**
  * Checks the name of an attribute Update person saves, returning why it can't be saved. Identity, subscription and
- * reserved attributes are refused: `id`, `email`, `created_at`, `unsubscribed`, and any name that starts with `cio_` or
- * `_`, which Customer.io keeps for itself or reads as an instruction, such as `_update`.
+ * reserved attributes are refused: `id`, `email`, `phone`, `anonymous_id` (which merges a visitor's anonymous events
+ * into the person), `created_at`, `unsubscribed`, and any name that starts with `cio_` or `_`, which Customer.io keeps
+ * for itself or reads as an instruction, such as `_update`.
  */
 export const validatePersonAttributeName = (
   name: string,

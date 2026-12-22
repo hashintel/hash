@@ -3000,24 +3000,30 @@ describe("validateFlowDefinition", () => {
       ]);
     });
 
-    it.each(["email", "ID", "created_at", "unsubscribed", "cio_id", "_update"])(
-      "rejects the reserved attribute %s",
-      (name) => {
-        expect(
-          diagnosticsOf(
-            updatePersonDefinition(
-              attributes([{ attribute: name, from: fromEnrich("title") }]),
-            ),
+    it.each([
+      "email",
+      "ID",
+      "Phone",
+      "anonymous_id",
+      "created_at",
+      "unsubscribed",
+      "cio_id",
+      "_update",
+    ])("rejects the reserved attribute %s", (name) => {
+      expect(
+        diagnosticsOf(
+          updatePersonDefinition(
+            attributes([{ attribute: name, from: fromEnrich("title") }]),
           ),
-        ).toEqual([
-          {
-            severity: "error",
-            code: "invalidBuiltSource",
-            path: ["steps", 1, "inputs", "attributes"],
-          },
-        ]);
-      },
-    );
+        ),
+      ).toEqual([
+        {
+          severity: "error",
+          code: "invalidBuiltSource",
+          path: ["steps", 1, "inputs", "attributes"],
+        },
+      ]);
+    });
 
     it("names all oversized fixed attributes", () => {
       expect(
