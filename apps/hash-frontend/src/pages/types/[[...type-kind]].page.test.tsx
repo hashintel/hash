@@ -11,12 +11,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeOntologyTypeVersion } from "@blockprotocol/type-system";
 import { theme } from "@hashintel/design-system/theme";
+import { blockProtocolEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import { DataTypesContext } from "../shared/data-types-context";
 import { DataTypesLoadError } from "../shared/data-types-load-error";
 import { TopContextBar } from "../shared/top-context-bar";
 import { TypesTable } from "../shared/types-table";
 import TypesPage from "./[[...type-kind]].page";
+import { CreateTypeButton } from "./[[...type-kind]].page/create-type-button";
 import { TypeKindMenu } from "./[[...type-kind]].page/type-kind-menu";
 
 import type { DataTypesContextValue } from "../shared/data-types-context";
@@ -58,7 +60,6 @@ vi.mock("../../shared/layout/layout-with-header/page-header", () => ({
 vi.mock("../../shared/property-types-context", () => ({
   usePropertyTypes: () => ({ propertyTypes: {} }),
 }));
-vi.mock("../shared/create-button", () => ({ CreateButton: () => null }));
 vi.mock("../shared/top-context-bar", () => ({
   TOP_CONTEXT_BAR_HEIGHT: 50,
   TopContextBar: vi.fn(() => null),
@@ -116,6 +117,41 @@ describe("Types listing", () => {
     fireEvent.click(screen.getByText("All"));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/types"));
   });
+
+  it.each([
+    ["entity-type", "Entity type", "/new/types/entity-type"],
+    [
+      "link-type",
+      "Link type",
+      `/new/types/entity-type?extends=${blockProtocolEntityTypes.link.entityTypeId}`,
+    ],
+    ["data-type", "Data type", "/new/types/data-type"],
+  ] as const)(
+    "offers %s on All and links directly from its category",
+    async (kind, text, href) => {
+      const { rerender } = render(<CreateTypeButton currentKind="all" />, {
+        wrapper: TestTheme,
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Create type" }));
+      expect(
+        (await screen.findAllByRole("menuitem")).map(
+          (item) => item.textContent,
+        ),
+      ).toEqual(["Entity type", "Link type", "Data type"]);
+      expect(push).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByText(text));
+      await waitFor(() => expect(push).toHaveBeenCalledWith(href));
+      rerender(<CreateTypeButton currentKind={kind} />);
+      const link = screen.getByRole("link", {
+        name: `Create ${text.toLowerCase()}`,
+      });
+      const target = new URL(
+        link.getAttribute("href")!,
+        window.location.origin,
+      );
+      expect(target.pathname + target.search).toBe(href);
+    },
+  );
 
   it.each(["data-type", "all"] as const)(
     "passes every latest data type to the table in the %s category",
