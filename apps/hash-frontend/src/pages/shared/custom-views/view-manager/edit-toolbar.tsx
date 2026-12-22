@@ -17,7 +17,7 @@ import {
 } from "../../../../graphql/queries/knowledge/entity.queries";
 import { writeViews } from "../collection";
 import { hasIncompleteFilters } from "../lookup";
-import { layoutSchema, viewId } from "../model";
+import { layoutSchema, viewScope } from "../model";
 import { row, hint } from "../styles";
 
 import type {
@@ -87,7 +87,7 @@ export const EditToolbar = ({
       layout.success ? { ...current, layout: layout.data } : current,
       remove ? "remove" : current.isDefault ? "default" : "save",
     );
-    const { entityId, entityUuid } = viewId(target);
+    const { entityId } = target;
     const title = blockProtocolPropertyTypes.name.propertyTypeBaseUrl;
     const config = systemPropertyTypes.viewConfiguration.propertyTypeBaseUrl;
     const nameProperty = {
@@ -96,7 +96,10 @@ export const EditToolbar = ({
       metadata: { dataTypeId: blockProtocolDataTypes.text.dataTypeId },
     };
     const configProperty = {
-      value: configuration,
+      value: {
+        ...configuration,
+        [systemPropertyTypes.scopeKey.propertyTypeBaseUrl]: viewScope(target),
+      },
       metadata: { dataTypeId: blockProtocolDataTypes.object.dataTypeId },
     };
     setFailure(undefined);
@@ -108,7 +111,7 @@ export const EditToolbar = ({
         );
         return;
       }
-      if (target.editionId) {
+      if (entityId) {
         await update({
           variables: {
             entityUpdate: {
@@ -124,7 +127,6 @@ export const EditToolbar = ({
         await create({
           variables: {
             webId: target.webId,
-            entityUuid,
             makePublic: true,
             entityTypeIds: [systemEntityTypes.customView.entityTypeId],
             properties: {

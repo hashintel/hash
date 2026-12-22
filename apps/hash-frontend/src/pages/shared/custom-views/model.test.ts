@@ -11,6 +11,7 @@ import {
   selectDefaultView,
   updateLabels,
   viewId,
+  viewScope,
   viewTargets,
 } from "./model";
 import { editViewPath, readViewRoute, viewTabPath } from "./view-route";
@@ -164,6 +165,15 @@ describe("multiple layouts per type", () => {
   const original = { fields: [name] };
   const first = readViews(target, "Original", original)[0]!;
   const second = { id: generateUuid(), name: "Second", layout: original };
+  it("associates a collection with the kind and unversioned type within its web", () => {
+    expect(viewScope(target)).toBe(
+      `entity:${airport.metadata.recordId.baseUrl}`,
+    );
+    expect(viewScope({ ...target, type: makeType("Airport", 2) })).toBe(
+      viewScope(target),
+    );
+    expect(viewScope({ ...target, kind: "type" })).not.toBe(viewScope(target));
+  });
   it("bounds shared collections before reading any layouts and allows editing at the limit", () => {
     const views = Array.from({ length: maxViews }, () => ({
       ...second,

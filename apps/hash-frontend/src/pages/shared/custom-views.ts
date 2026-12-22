@@ -1,6 +1,7 @@
 import { useQuery } from "@apollo/client";
 import { useMemo } from "react";
 
+import { extractWebIdFromEntityId } from "@blockprotocol/type-system";
 import { deserializeQueryEntitiesResponse } from "@local/hash-graph-sdk/entity";
 import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
 import {
@@ -13,7 +14,11 @@ import { queryCustomViewsQuery } from "../../graphql/queries/knowledge/entity.qu
 import { useEntityTypesContextRequired } from "../../shared/entity-types-context/hooks/use-entity-types-context-required";
 import { isTypeArchived } from "../../shared/is-archived";
 import { readViews } from "./custom-views/collection";
-import { selectDefaultView, viewId, viewTargets } from "./custom-views/model";
+import {
+  selectDefaultView,
+  viewScope,
+  viewTargets,
+} from "./custom-views/model";
 import { useViewEditor } from "./custom-views/use-view-editor";
 
 import type {
@@ -41,6 +46,41 @@ export type CustomViews = ReturnType<typeof useViewEditor> & {
   isCurrent: (group: ViewGroup) => Promise<boolean>;
   loading: boolean;
   failed: boolean;
+};
+
+const configurationUrl =
+  systemPropertyTypes.viewConfiguration.propertyTypeBaseUrl;
+const scopeUrl = systemPropertyTypes.scopeKey.propertyTypeBaseUrl;
+
+const recordsByScope = (data?: QueryCustomViewsQuery) => {
+  const response = data
+    ? deserializeQueryEntitiesResponse(data.queryEntities)
+    : undefined;
+  const records = new Map<
+    string,
+    NonNullable<typeof response>["entities"][number]
+  >();
+  for (const entity of response?.entities ?? []) {
+    const ids = entity.metadata.entityTypeIds;
+    if (
+      ids.length !== 1 ||
+      ids[0] !== systemEntityTypes.customView.entityTypeId ||
+      entity.metadata.archived
+    ) {
+      continue;
+    }
+    const config = entity.properties[configurationUrl];
+    if (config && typeof config === "object" && scopeUrl in config) {
+      const scope = (config as Record<string, unknown>)[scopeUrl];
+      if (typeof scope === "string") {
+        records.set(
+          `${extractWebIdFromEntityId(entity.entityId)}/${scope}`,
+          entity,
+        );
+      }
+    }
+  }
+  return { records, permissions: response?.permissions };
 };
 
 export const useCustomViews = ({
@@ -91,6 +131,7 @@ export const useCustomViews = ({
                   { parameter: systemEntityTypes.customView.entityTypeId },
                 ],
               },
+              { equal: [{ path: ["archived"] }, { parameter: false }] },
               {
                 any: targets.map((target) => ({
                   all: [
@@ -99,8 +140,8 @@ export const useCustomViews = ({
                     },
                     {
                       equal: [
-                        { path: ["uuid"] },
-                        { parameter: viewId(target).entityUuid },
+                        { path: ["properties", configurationUrl, scopeUrl] },
+                        { parameter: viewScope(target) },
                       ],
                     },
                   ],
@@ -117,17 +158,11 @@ export const useCustomViews = ({
   );
 
   const stored = useMemo(() => {
-    const response = data
-      ? deserializeQueryEntitiesResponse(data.queryEntities)
-      : undefined;
-    const records = new Map(
-      response?.entities.map((entity) => [entity.entityId, entity]),
-    );
+    const { records, permissions } = recordsByScope(data);
     const views: View[] = [];
     const groups: ViewGroup[] = [];
     for (const target of targets) {
-      const { entityId } = viewId(target);
-      const record = records.get(entityId);
+      const record = records.get(`${target.webId}/${viewScope(target)}`);
       const name =
         record?.properties[blockProtocolPropertyTypes.name.propertyTypeBaseUrl];
       const items = readViews(
@@ -140,10 +175,10 @@ export const useCustomViews = ({
       const editable = !!(
         !readonly &&
         !error &&
-        response &&
+        data &&
         !isTypeArchived(target.type) &&
         entityTypePermissions?.[target.type.schema.$id]?.edit &&
-        (!record || response.permissions?.[entityId]?.update)
+        (!record || permissions?.[record.entityId]?.update)
       );
       const visible = target.kind === (type ? "type" : "entity");
       if (visible) {
@@ -152,6 +187,7 @@ export const useCustomViews = ({
       if (editable || (visible && items.length)) {
         groups.push({
           ...target,
+          entityId: record?.entityId,
           editionId: record?.metadata.recordId.editionId,
           views: items,
           editable,
@@ -181,13 +217,12 @@ export const useCustomViews = ({
   // Views in the same group share a graph record. Check for intervening edits before replacing it.
   const isCurrent = async (group: ViewGroup) => {
     const latest = await refetch();
-    const { entities } = deserializeQueryEntitiesResponse(
-      latest.data.queryEntities,
+    const record = recordsByScope(latest.data).records.get(
+      `${group.webId}/${viewScope(group)}`,
     );
-    const { entityId } = viewId(group);
     return (
-      entities.find((entity) => entity.entityId === entityId)?.metadata.recordId
-        .editionId === group.editionId
+      record?.entityId === group.entityId &&
+      record?.metadata.recordId.editionId === group.editionId
     );
   };
   const editing = useViewEditor(

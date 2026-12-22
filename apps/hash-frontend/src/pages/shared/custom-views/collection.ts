@@ -4,6 +4,7 @@ import { builtInViews } from "./built-in-views";
 import { layoutSchema, viewId } from "./model";
 
 import type { View, ViewTarget } from "./model";
+import type { EntityId } from "@blockprotocol/type-system";
 
 export const maxViews = 32;
 
@@ -15,6 +16,7 @@ const itemSchema = z.object({
 
 export type ViewItem = z.infer<typeof itemSchema>;
 export type ViewGroup = ViewTarget & {
+  entityId?: EntityId;
   editionId?: string;
   views: View[];
   editable: boolean;

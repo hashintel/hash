@@ -176,6 +176,11 @@ export type View = ViewTarget & {
   layout: Layout;
 };
 
+export const viewScope = ({ kind, type }: ViewTarget) =>
+  `${kind}:${type.metadata.recordId.baseUrl}`;
+
+// Stable route identifiers for the built-in layout and menu group. The graph
+// assigns its own ID to the record that holds this group's saved layouts.
 export const viewId = ({ webId, kind, type }: ViewTarget) => {
   const entityUuid = generateUuidFromName(
     `custom-view/${kind}/${type.metadata.recordId.baseUrl}`,
