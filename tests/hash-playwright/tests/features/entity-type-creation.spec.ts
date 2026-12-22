@@ -23,7 +23,9 @@ test("user can create entity type", async ({ page }) => {
   test.slow();
 
   await page.goto("/");
-  await expect(page.locator("text=Get support")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^Welcome back/ }),
+  ).toBeVisible();
 
   await changeSidebarListDisplay({
     displayAs: "list",

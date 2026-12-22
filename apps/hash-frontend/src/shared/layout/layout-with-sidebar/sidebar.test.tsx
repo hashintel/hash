@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   drafts: 2,
   approvals: 4,
   invites: 1,
+  messages: 3,
   flags: {} as Record<FeatureFlag, boolean>,
   variant: "list",
 }));
@@ -43,7 +44,7 @@ vi.mock("../../open-input-requests-count-context", () => ({
   useOpenInputRequestsCount: () => ({ count: state.approvals }),
 }));
 vi.mock("../../notification-count-context", () => ({
-  useNotificationCount: () => ({ numberOfUnreadNotifications: 3 }),
+  useNotificationCount: () => ({ numberOfUnreadNotifications: state.messages }),
 }));
 vi.mock("../../invites-context", () => ({
   useInvites: () => ({ pendingInvites: Array.from({ length: state.invites }) }),
@@ -95,6 +96,7 @@ beforeEach(() => {
   state.drafts = 2;
   state.approvals = 4;
   state.invites = 1;
+  state.messages = 3;
   state.flags = { workers: true } as Record<FeatureFlag, boolean>;
   state.variant = "list";
 });
@@ -105,14 +107,14 @@ test("keeps core links in order even when entity and type lists are preferred", 
     "Home",
     /* 2 drafts, 4 requests waiting on the viewer, 3 messages and 1 invite. */
     "Inbox10",
-    "Processes",
+    "Flows",
     "Environments",
     "Entities",
     "Types",
   ]);
-  expect(
-    screen.getByRole("link", { name: "Processes" }).getAttribute("href"),
-  ).toBe("/flows");
+  expect(screen.getByRole("link", { name: "Flows" }).getAttribute("href")).toBe(
+    "/flows",
+  );
   expect(
     screen.getByRole("link", { name: "Environments" }).getAttribute("href"),
   ).toBe("/environments");
@@ -132,6 +134,32 @@ test("counts invites once under Actions and keeps unread messages separate", () 
   );
   expect(screen.queryByText("Invites")).toBeNull();
 });
+
+test.each([
+  [0, 0, "Inbox", "Actions", "Messages"],
+  [0, 3, "Inbox3", "Actions", "Messages3"],
+  [1, 0, "Inbox1", "Actions1", "Messages"],
+] as const)(
+  "omits empty sidebar counts with %i invites and %i unread messages",
+  (invites, messages, inboxLabel, actionsLabel, messagesLabel) => {
+    state.path = "/actions";
+    state.drafts = 0;
+    state.approvals = 0;
+    state.invites = invites;
+    state.messages = messages;
+    renderSidebar();
+
+    expect(screen.getByText("Inbox").closest("a")?.textContent).toBe(
+      inboxLabel,
+    );
+    expect(screen.getByText("Actions").closest("a")?.textContent).toBe(
+      actionsLabel,
+    );
+    expect(screen.getByText("Messages").closest("a")?.textContent).toBe(
+      messagesLabel,
+    );
+  },
+);
 
 test.each([
   [1, "/actions"],
@@ -174,8 +202,8 @@ test.each([
   ["/types?tab=data", "Types"],
   ["/@alice/types/entity-type/example/v/1", "Types"],
   ["/environments/draft?example=example", "Environments"],
-  ["/flows", "Processes"],
-  ["/flows?filter=example", "Processes"],
+  ["/flows", "Flows"],
+  ["/flows?filter=example", "Flows"],
   ["/flows/log?flow=example", "Activity Log"],
   ["/@alice/workers/example", "Activity Log"],
 ])("highlights the owning section for %s", (path, label) => {
@@ -252,17 +280,19 @@ test.each([
 });
 
 test.each([true, false])(
-  "opens Flows and shows the remaining Processes links with AI set to %s",
+  "opens Flows and shows the remaining Flows links with AI set to %s",
   (ai) => {
     state.path = "/flows";
     state.flags.ai = ai;
     renderSidebar();
     expect(
-      screen.getByRole("link", { name: "Processes" }).getAttribute("href"),
+      screen.getByRole("link", { name: "Flows" }).getAttribute("href"),
     ).toBe("/flows");
     expect(screen.queryByRole("link", { name: "Goals" })).toBeNull();
     expect(
-      screen.getByRole("link", { name: "Flows" }).getAttribute("aria-current"),
+      screen
+        .getByRole("link", { name: "All flows" })
+        .getAttribute("aria-current"),
     ).toBe("page");
     expect(
       screen.getByRole("link", { name: "Triggers" }).getAttribute("href"),
@@ -273,9 +303,9 @@ test.each([true, false])(
   },
 );
 
-test("keeps Processes and Environments behind the workers flag", () => {
+test("keeps Flows and Environments behind the workers flag", () => {
   state.flags.workers = false;
   renderSidebar();
-  expect(screen.queryByRole("link", { name: "Processes" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Flows" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Environments" })).toBeNull();
 });

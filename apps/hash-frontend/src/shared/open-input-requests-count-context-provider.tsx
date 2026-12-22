@@ -1,6 +1,5 @@
 import { useQuery } from "@apollo/client";
-import { useRouter } from "next/router";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { getMyOpenInputRequestsQuery } from "@local/hash-isomorphic-utils/graphql/queries/flow.queries";
 
@@ -18,14 +17,29 @@ import type {
 import type { OpenInputRequestsCountContextValue } from "./open-input-requests-count-context";
 import type { FunctionComponent, PropsWithChildren } from "react";
 
-/** On Actions the list already counts every open request, even when it only shows the first page. */
+/** Each mounted approval list supplies the total, even when it shows only a preview. */
 export const OpenInputRequestsCountContextProvider: FunctionComponent<
   PropsWithChildren
 > = ({ children }) => {
   const { authenticatedUser } = useAuthInfo();
   const pollInterval =
     usePollInterval() * openInputRequestsPollIntervalMultiplier;
-  const onActions = useRouter().pathname === "/actions";
+  const lists = useRef(0);
+  const [pollCount, setPollCount] = useState(false);
+  const registerList = useCallback(() => {
+    lists.current++;
+    setPollCount(false);
+    return () => {
+      lists.current--;
+      setPollCount(lists.current === 0);
+    };
+  }, []);
+
+  // Let child lists register before the first count-only request.
+  useEffect(() => {
+    setPollCount(lists.current === 0);
+  }, []);
+
   const [count, setListCount] = useState<number>();
   const answered = useRef<string[]>([]);
 
@@ -33,11 +47,14 @@ export const OpenInputRequestsCountContextProvider: FunctionComponent<
     getMyOpenInputRequestsQuery,
     {
       variables: { limit: 0, answered: answered.current },
-      pollInterval: onActions ? 0 : pollInterval,
+      pollInterval: pollCount ? pollInterval : 0,
       notifyOnNetworkStatusChange: true,
       fetchPolicy: "no-cache",
-      skip: onActions || !authenticatedUser?.accountSignupComplete,
+      skip: !pollCount || !authenticatedUser?.accountSignupComplete,
       onCompleted: ({ getMyOpenInputRequests }) => {
+        if (lists.current) {
+          return;
+        }
         setListCount(getMyOpenInputRequests.totalCount);
         answered.current = getMyOpenInputRequests.pendingAnswerKeys;
       },
@@ -45,8 +62,8 @@ export const OpenInputRequestsCountContextProvider: FunctionComponent<
   );
 
   const value = useMemo<OpenInputRequestsCountContextValue>(
-    () => ({ count, answered, setListCount }),
-    [count],
+    () => ({ count, answered, setListCount, registerList }),
+    [count, registerList],
   );
 
   return (

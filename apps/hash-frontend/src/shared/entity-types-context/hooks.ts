@@ -33,7 +33,7 @@ export const useLatestEntityTypesOptional = (params?: {
 }) => {
   const { includeArchived = false } = params ?? {};
 
-  const { entityTypes, isSpecialEntityTypeLookup, loading } =
+  const { entityTypes, isSpecialEntityTypeLookup, loading, error } =
     useEntityTypesContextRequired();
 
   const latestEntityTypes = useMemo(() => {
@@ -68,7 +68,7 @@ export const useLatestEntityTypesOptional = (params?: {
         );
   }, [entityTypes, includeArchived]);
 
-  return { latestEntityTypes, isSpecialEntityTypeLookup, loading };
+  return { latestEntityTypes, isSpecialEntityTypeLookup, loading, error };
 };
 
 /**

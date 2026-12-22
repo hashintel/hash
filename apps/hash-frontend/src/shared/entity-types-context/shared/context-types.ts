@@ -31,6 +31,7 @@ export type EntityTypesContextValue = {
     UserPermissionsOnEntityType
   > | null;
   loading: boolean;
+  error?: Error;
 
   refetch: () => Promise<void>;
   ensureFetched: () => void;

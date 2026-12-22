@@ -17,6 +17,7 @@ import {
 import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import { queryEntitySubgraphQuery } from "../../graphql/queries/knowledge/entity.queries";
+import { recentEntities } from "./recent-entities";
 
 import type {
   QueryEntitySubgraphQuery,
@@ -119,15 +120,17 @@ export const flowDefinitionsQuery = {
 /**
  * The current edition of every flow definition the user can view.
  */
-export const useFlowDefinitions = (): {
-  flowDefinitions: LoadedFlowDefinition[];
-  loading: boolean;
-} => {
-  const { data, loading } = useQuery<
+export const useFlowDefinitions = (limit?: number) => {
+  const { data, loading, error } = useQuery<
     QueryEntitySubgraphQuery,
     QueryEntitySubgraphQueryVariables
   >(flowDefinitionsQuery.query, {
-    variables: flowDefinitionsQuery.variables,
+    variables: {
+      request: {
+        ...flowDefinitionsQuery.variables.request,
+        ...recentEntities(limit),
+      },
+    },
     fetchPolicy: "cache-and-network",
   });
 
@@ -136,7 +139,7 @@ export const useFlowDefinitions = (): {
     [data],
   );
 
-  return { flowDefinitions, loading };
+  return { flowDefinitions, loading, error };
 };
 
 /**

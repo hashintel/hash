@@ -38,12 +38,16 @@ import { useDataTypesContext } from "./data-types-context";
 import { DataTypesLoadError } from "./data-types-load-error";
 import { EditBarTypeEditor } from "./entity-type-page/edit-bar-type-editor";
 import { NotFound } from "./not-found";
-import { inSlideContainerStyles } from "./shared/slide-styles";
+import {
+  inSlideContainerStyles,
+  inSlideContextBarStyles,
+} from "./shared/slide-styles";
 import { TypeEditorSkeleton } from "./shared/type-editor-skeleton";
 import { TypeDefinitionContainer } from "./shared/type-editor-styling";
 import { typeHeaderContainerStyles } from "./shared/type-header-container-styles";
 import { useSlideStack } from "./slide-stack";
 import { TopContextBar } from "./top-context-bar";
+import { OpenInNewTabMenuItem } from "./top-context-bar/open-in-new-tab-menu-item";
 
 import type {
   CreateDataTypeMutation,
@@ -354,6 +358,16 @@ export const DataType = ({
       <FormProvider {...formMethods}>
         <Box display="contents" component="form" onSubmit={handleSubmit}>
           <TopContextBar
+            actionMenuItems={
+              inSlide && !isDraft
+                ? [
+                    <OpenInNewTabMenuItem
+                      key="open-in-new-tab"
+                      href={generateLinkParameters(dataType.schema.$id).href}
+                    />,
+                  ]
+                : undefined
+            }
             defaultCrumbIcon={null}
             item={remoteDataType ?? undefined}
             crumbs={[
@@ -377,7 +391,7 @@ export const DataType = ({
               void refetchAllDataTypes();
             }}
             scrollToTop={() => {}}
-            sx={{ bgcolor: "white" }}
+            sx={{ bgcolor: "white", ...(inSlide && inSlideContextBarStyles) }}
           />
 
           {!isReadOnly && (

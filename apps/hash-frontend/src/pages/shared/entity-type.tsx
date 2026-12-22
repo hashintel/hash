@@ -18,6 +18,7 @@ import { blockProtocolEntityTypes } from "@local/hash-isomorphic-utils/ontology-
 import { rewriteSchemasToNextVersion } from "@local/hash-isomorphic-utils/ontology-types";
 
 import { useIsSpecialEntityType } from "../../shared/entity-types-context/hooks";
+import { generateLinkParameters } from "../../shared/generate-link-parameters";
 import { isTypeArchived } from "../../shared/is-archived";
 import { isHrefExternal } from "../../shared/is-href-external";
 import { useUserPermissionsOnEntityType } from "../../shared/use-user-permissions-on-entity-type";
@@ -42,12 +43,16 @@ import {
 import { useEntityTypeValue } from "./entity-type-page/use-entity-type-value";
 import { NotFound } from "./not-found";
 import { largePageMaxWidthCss } from "./page-width";
-import { inSlideContainerStyles } from "./shared/slide-styles";
+import {
+  inSlideContainerStyles,
+  inSlideContextBarStyles,
+} from "./shared/slide-styles";
 import { TypeEditorSkeleton } from "./shared/type-editor-skeleton";
 import { TypeDefinitionContainer } from "./shared/type-editor-styling";
 import { typeHeaderContainerStyles } from "./shared/type-header-container-styles";
 import { useSlideStack } from "./slide-stack";
 import { TopContextBar } from "./top-context-bar";
+import { OpenInNewTabMenuItem } from "./top-context-bar/open-in-new-tab-menu-item";
 
 import type {
   BaseUrl,
@@ -470,7 +475,16 @@ export const EntityType = ({
             <TopContextBar
               actionMenuItems={
                 isInSlide
-                  ? []
+                  ? isDraft
+                    ? []
+                    : [
+                        <OpenInNewTabMenuItem
+                          key="open-in-new-tab"
+                          href={
+                            generateLinkParameters(entityType.schema.$id).href
+                          }
+                        />,
+                      ]
                   : [
                       ...(!isReadonly && remoteEntityType && !isArchived
                         ? [
@@ -527,19 +541,10 @@ export const EntityType = ({
                 void refetch();
               }}
               scrollToTop={() => {}}
-              sx={[
-                { bgcolor: "white" },
-                /**
-                 * In a slide, the slide stack renders absolutely-positioned
-                 * back/forward/close buttons over the top-right corner – push
-                 * the bar's content down so the breadcrumbs and actions menu
-                 * sit below those buttons rather than behind them, and align
-                 * the breadcrumbs with the slide's 32px content padding
-                 * instead of the sidebar-state based padding used on regular
-                 * pages.
-                 */
-                isInSlide ? { mt: -0.6 } : {},
-              ]}
+              sx={{
+                bgcolor: "white",
+                ...(isInSlide && inSlideContextBarStyles),
+              }}
             />
 
             {!isReadonly && (

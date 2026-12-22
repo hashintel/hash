@@ -1,5 +1,4 @@
 import {
-  Skeleton,
   styled,
   Table as MuiTable,
   TableBody,
@@ -19,20 +18,15 @@ import {
 } from "date-fns";
 import { useCallback, useMemo } from "react";
 
-import {
-  extractDraftIdFromEntityId,
-  extractEntityUuidFromEntityId,
-  extractWebIdFromEntityId,
-} from "@blockprotocol/type-system";
-import { generateEntityPath } from "@local/hash-isomorphic-utils/frontend-paths";
+import { extractDraftIdFromEntityId } from "@blockprotocol/type-system";
+import { Banner } from "@hashintel/ds-components";
 import { simplifyProperties } from "@local/hash-isomorphic-utils/simplify-properties";
 
-import { useUserOrOrgShortnameByWebId } from "../../components/hooks/use-user-or-org-shortname-by-owned-by-id";
-import { constructPageRelativeUrl } from "../../lib/routes";
 import { useNotificationCount } from "../../shared/notification-count-context";
 import { Button, Link } from "../../shared/ui";
-import { getOpportunityStatusMentionHref } from "./notifications-table/opportunity-status-mention";
+import { InboxEmptyState } from "../shared/inbox-empty-state";
 import { useNotificationsWithLinks } from "./notifications-with-links-context";
+import { useNotificationTarget } from "./use-notification-target";
 
 import type {
   EntityMentionNotification,
@@ -230,52 +224,7 @@ const NotificationRow: FunctionComponent<{ notification: Notification }> = ({
     refetch();
   }, [markNotificationAsRead, notification, refetch]);
 
-  const webId = useMemo(
-    () =>
-      extractWebIdFromEntityId(
-        notification.occurredInEntity.metadata.recordId.entityId,
-      ),
-    [notification],
-  );
-
-  const { shortname: entityOwningShortname } = useUserOrOrgShortnameByWebId({
-    webId,
-  });
-
-  const targetHref = useMemo(() => {
-    if (
-      notification.kind === "opportunity-status-mention" ||
-      notification.kind === "opportunity-status-participation"
-    ) {
-      return getOpportunityStatusMentionHref(notification.occurredInEntity);
-    }
-
-    if (!entityOwningShortname) {
-      return undefined;
-    }
-
-    if (
-      notification.kind === "graph-change" ||
-      notification.kind === "entity-mention"
-    ) {
-      return generateEntityPath({
-        entityId: notification.occurredInEntity.metadata.recordId.entityId,
-        includeDraftId: true,
-        shortname: entityOwningShortname,
-      });
-    }
-
-    const { occurredInBlock } = notification;
-
-    /** @todo: append query param if the mention was in a comment */
-    return constructPageRelativeUrl({
-      workspaceShortname: entityOwningShortname,
-      pageEntityUuid: extractEntityUuidFromEntityId(
-        notification.occurredInEntity.metadata.recordId.entityId,
-      ),
-      highlightedBlockEntityId: occurredInBlock.metadata.recordId.entityId,
-    });
-  }, [entityOwningShortname, notification]);
+  const targetHref = useNotificationTarget(notification);
 
   const humanReadableCreatedAt = useMemo(() => {
     const now = new Date();
@@ -396,54 +345,59 @@ const NotificationRow: FunctionComponent<{ notification: Notification }> = ({
 };
 
 export const NotificationsTable = () => {
-  const { notifications } = useNotificationsWithLinks();
+  const { notifications, error, refetch } = useNotificationsWithLinks();
 
-  if (notifications?.length === 0) {
-    return <Typography>You don't have any messages.</Typography>;
+  if (!notifications?.length) {
+    if (error) {
+      return (
+        <Banner tone="error" role="alert">
+          <Banner.Title as="h3">Couldn’t load messages</Banner.Title>
+          <Banner.Actions>
+            <Banner.ActionButton onClick={() => refetch()}>
+              Try again
+            </Banner.ActionButton>
+          </Banner.Actions>
+        </Banner>
+      );
+    }
+    return notifications ? <InboxEmptyState page="messages" /> : null;
   }
 
   return (
-    <Table>
-      <TableHead>
-        <TableRow>
-          <TableCell variant="head" sx={{ width: "auto" }}>
-            When
-          </TableCell>
-          <TableCell variant="head" sx={{ width: "100%" }}>
-            Title
-          </TableCell>
-          <TableCell variant="head" sx={{ width: "auto" }}>
-            Actions
-          </TableCell>
-        </TableRow>
-      </TableHead>
-      <TableBody
-        sx={{
-          [`> .${tableRowClasses.root}:last-of-type > .${tableCellClasses.root}`]:
-            {
-              borderBottomWidth: 0,
-            },
-        }}
-      >
-        {notifications ? (
-          notifications.map((notification) => (
+    <>
+      <Typography variant="h5" sx={{ mt: 3, mb: 4 }}>
+        Messages
+      </Typography>
+      <Table>
+        <TableHead>
+          <TableRow>
+            <TableCell variant="head" sx={{ width: "auto" }}>
+              When
+            </TableCell>
+            <TableCell variant="head" sx={{ width: "100%" }}>
+              Title
+            </TableCell>
+            <TableCell variant="head" sx={{ width: "auto" }}>
+              Actions
+            </TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody
+          sx={{
+            [`> .${tableRowClasses.root}:last-of-type > .${tableCellClasses.root}`]:
+              {
+                borderBottomWidth: 0,
+              },
+          }}
+        >
+          {notifications.map((notification) => (
             <NotificationRow
               key={notification.entity.metadata.recordId.entityId}
               notification={notification}
             />
-          ))
-        ) : (
-          <TableRow>
-            <TableCell>
-              <Skeleton sx={{ maxWidth: 150 }} />
-            </TableCell>
-            <TableCell sx={{ display: "flex", columnGap: 1 }}>
-              <Skeleton sx={{ width: 50 }} />
-              <Skeleton sx={{ width: 50 }} />
-            </TableCell>
-          </TableRow>
-        )}
-      </TableBody>
-    </Table>
+          ))}
+        </TableBody>
+      </Table>
+    </>
   );
 };

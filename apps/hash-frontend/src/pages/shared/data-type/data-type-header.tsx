@@ -1,22 +1,17 @@
 import { Box, Stack, Tooltip, Typography } from "@mui/material";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import {
   extractBaseUrl,
   extractVersion,
   versionedUrlFromComponents,
 } from "@blockprotocol/type-system";
-import {
-  ArrowUpRightFromSquareRegularIcon,
-  ArrowUpRightIcon,
-} from "@hashintel/design-system";
+import { ArrowUpRightIcon } from "@hashintel/design-system";
 
-import { generateLinkParameters } from "../../../shared/generate-link-parameters";
 import { Button, Link, Modal } from "../../../shared/ui";
 import { CopyableOntologyChip } from "../copyable-ontology-chip";
 import { CreateDataTypeForm } from "../create-data-type-form";
 import { useSlideStack } from "../slide-stack";
-import { useTextSize } from "../use-text-size";
 import { DataTypeDescription } from "./data-type-header/data-type-description";
 
 import type { DataType, OntologyTypeVersion } from "@blockprotocol/type-system";
@@ -49,10 +44,6 @@ export const DataTypeHeader = ({
   );
 
   const { slideContainerRef, pushToSlideStack } = useSlideStack();
-
-  const dataTypeTitleTextRef = useRef<HTMLHeadingElement | null>(null);
-
-  const dataTypeTitleSize = useTextSize(dataTypeTitleTextRef);
 
   return (
     <>
@@ -119,7 +110,6 @@ export const DataTypeHeader = ({
                   <Typography
                     variant="h1"
                     fontWeight="bold"
-                    ref={dataTypeTitleTextRef}
                     sx={{
                       lineHeight: 1.2,
                     }}
@@ -127,33 +117,6 @@ export const DataTypeHeader = ({
                     {dataTypeSchema.title}
                   </Typography>
                 </Tooltip>
-                {isInSlide && dataTypeTitleSize !== null && (
-                  <Link
-                    href={generateLinkParameters(dataTypeSchema.$id).href}
-                    sx={{
-                      position: "absolute",
-                      left: dataTypeTitleSize.lastLineWidth + 20,
-                      /**
-                       * The vertical center of the text plus offset half the icon size
-                       */
-                      top:
-                        dataTypeTitleSize.lastLineTop +
-                        dataTypeTitleSize.lineHeight / 2 -
-                        12,
-                    }}
-                    target="_blank"
-                  >
-                    <ArrowUpRightFromSquareRegularIcon
-                      sx={{
-                        fill: ({ palette }) => palette.blue[50],
-                        fontSize: 24,
-                        "&:hover": {
-                          fill: ({ palette }) => palette.blue[70],
-                        },
-                      }}
-                    />
-                  </Link>
-                )}
               </Box>
             </Stack>
           </Stack>

@@ -40,12 +40,14 @@ const heading = css({
 });
 const detail = css({ textStyle: "sm", color: "fg.subtle" });
 
-/** Shown on the flows page in place of the table: when there are no flows yet, or none matches a search. */
-export const FlowsEmptyState = ({
+/** Shown in place of a list when there are no entries or none match the search. */
+export const ListEmptyState = ({
+  icon,
   title,
   description,
   children,
 }: {
+  icon?: ReactNode;
   title: string;
   description: string;
   /** What to do about it, such as New flow. */
@@ -53,7 +55,7 @@ export const FlowsEmptyState = ({
 }) => (
   <div className={emptyState}>
     <div className={iconCircle}>
-      <Icon name="infinity" size="md" />
+      {icon ?? <Icon name="infinity" size="md" />}
     </div>
     <div className={copy}>
       <h2 className={heading}>{title}</h2>

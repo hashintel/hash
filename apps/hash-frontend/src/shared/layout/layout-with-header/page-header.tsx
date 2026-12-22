@@ -1,4 +1,4 @@
-import { Box, Tooltip, useMediaQuery, useTheme } from "@mui/material";
+import { Box, useMediaQuery, useTheme } from "@mui/material";
 
 import { useHashInstance } from "../../../components/hooks/use-hash-instance";
 import { useLogoutFlow } from "../../../components/hooks/use-logout-flow";
@@ -97,27 +97,19 @@ export const PageHeader: FunctionComponent = () => {
               <>
                 <ActionsDropdown />
                 <MessagesLink />
-                <Tooltip title="Actions" placement="bottom">
-                  <Link
-                    noLinkStyle
-                    href="/actions"
-                    aria-label={
-                      numberOfPendingActions
-                        ? `Actions, ${numberOfPendingActions} pending`
-                        : "Actions"
-                    }
-                    draggable={false}
-                  >
-                    <HeaderIconButtonWithCount
-                      icon={
-                        <CheckRegularIcon
-                          sx={{ color: theme.palette.blue[70] }}
-                        />
-                      }
-                      count={numberOfPendingActions}
-                    />
-                  </Link>
-                </Tooltip>
+                <HeaderIconButtonWithCount
+                  tooltip="Actions"
+                  href="/actions"
+                  aria-label={
+                    numberOfPendingActions
+                      ? `Actions, ${numberOfPendingActions} pending`
+                      : "Actions"
+                  }
+                  icon={
+                    <CheckRegularIcon sx={{ color: theme.palette.blue[70] }} />
+                  }
+                  count={numberOfPendingActions}
+                />
               </>
             )}
             <AccountDropdown logout={logout} />
