@@ -26,10 +26,18 @@ const baseUrl = z.custom<BaseUrl>(
 const label = z.string().trim().min(1).max(64);
 const labels = z.record(baseUrl, label);
 
+const ranking = z.enum(["highest", "lowest"]);
 const metricSchema = z.union([
+  z.object({
+    operation: ranking,
+    linkType: baseUrl,
+    direction: z.enum(["incoming", "outgoing"]),
+    label: label.optional(),
+  }),
+
   z.object({ operation: z.literal("count"), label: label.optional() }),
   z.object({
-    operation: z.enum(["sum", "average"]),
+    operation: z.enum(["sum", "average", "highest", "lowest"]),
     property: baseUrl,
     label: label.optional(),
   }),
@@ -117,6 +125,19 @@ export const layoutSchema = z.object({
       columnLabels: labels.optional(),
       metrics: boundedList(metricSchema, 6).optional(),
       metric: baseUrl.optional(),
+      showTable: z.boolean().optional(),
+      grid: boundedList(
+        z
+          .object({
+            i: z.string().max(2100),
+            x: z.number().int().min(0).max(11),
+            y: z.number().int().min(0).max(200),
+            w: z.number().int().min(3).max(12),
+            h: z.number().int().min(3).max(24),
+          })
+          .refine(({ x, w }) => x + w <= 12),
+        7,
+      ).optional(),
     })
     .optional(),
 });
@@ -143,7 +164,11 @@ export const lookupParts = ({
 });
 
 export const metricKey = (metric: Metric) =>
-  metric.operation === "count" ? "count" : metric.operation + metric.property;
+  metric.operation === "count"
+    ? "count"
+    : "linkType" in metric
+      ? metric.operation + metric.direction + metric.linkType
+      : metric.operation + metric.property;
 
 // Keep labels attached to their properties when reordering and drop them on removal.
 export const updateLabels = (
