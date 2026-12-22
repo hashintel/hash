@@ -16,6 +16,7 @@ export type EntityTypeTab =
 
 interface EntityTypeTabContextValue {
   customViews: CustomViews;
+  pendingView: boolean;
   active?: CustomViews["defaultView"];
   tab: EntityTypeTab;
   setTab: (tab?: string) => void;

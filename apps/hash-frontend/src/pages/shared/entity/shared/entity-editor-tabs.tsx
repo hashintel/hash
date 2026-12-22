@@ -46,15 +46,18 @@ export const EntityEditorTabProvider = ({
     customViews.defaultView,
     requested,
   );
-  const tab: EntityEditorTab =
-    requested === "overview" || requested === "history"
-      ? requested
-      : active
-        ? "custom"
-        : defaultTab;
+  const builtIn =
+    requested === "overview" || requested === "history" ? requested : undefined;
+  const tab: EntityEditorTab = builtIn ?? (active ? "custom" : defaultTab);
   const contextValue = useMemo(
-    () => ({ tab, setTab, customViews, active }),
-    [tab, customViews, active],
+    () => ({
+      tab,
+      setTab,
+      customViews,
+      active,
+      pendingView: !builtIn && customViews.loading,
+    }),
+    [tab, customViews, active, builtIn],
   );
 
   return (

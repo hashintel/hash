@@ -8,6 +8,7 @@ export const defaultTab: EntityEditorTab = "overview";
 
 interface EntityEditorTabContextValue {
   customViews: CustomViews;
+  pendingView: boolean;
   active?: CustomViews["defaultView"];
   tab: EntityEditorTab;
   setTab: (tab?: string) => void;

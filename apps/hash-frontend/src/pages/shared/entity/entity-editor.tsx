@@ -168,7 +168,7 @@ export const EntityEditor = (props: EntityEditorProps) => {
    */
   const isLinkEntity = !!entity.linkData;
 
-  const { tab, customViews, active: view } = useEntityEditorTab();
+  const { tab, customViews, pendingView, active: view } = useEntityEditorTab();
 
   return (
     <EntityEditorContextProvider {...props}>
@@ -181,7 +181,7 @@ export const EntityEditor = (props: EntityEditorProps) => {
         )
       ) : tab === "history" ? (
         <HistorySection entityId={entity.metadata.recordId.entityId} />
-      ) : customViews.loading ? (
+      ) : pendingView ? (
         <ViewStatus />
       ) : view ? (
         <ViewDashboard view={view} entity={entity} />

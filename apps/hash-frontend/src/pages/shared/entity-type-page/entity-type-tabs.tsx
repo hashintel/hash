@@ -40,17 +40,22 @@ export const EntityTypeTabProvider = ({
     customViews.defaultView,
     requested,
   );
-  const tab: EntityTypeTab =
+  const builtIn =
     requested === "definition" ||
     requested === "entities" ||
     requested === "upload"
       ? requested
-      : active
-        ? "custom"
-        : defaultTab;
+      : undefined;
+  const tab: EntityTypeTab = builtIn ?? (active ? "custom" : defaultTab);
   const contextValue = useMemo(
-    () => ({ tab, setTab, customViews, active }),
-    [tab, customViews, active],
+    () => ({
+      tab,
+      setTab,
+      customViews,
+      active,
+      pendingView: !builtIn && customViews.loading,
+    }),
+    [tab, customViews, active, builtIn],
   );
 
   return (

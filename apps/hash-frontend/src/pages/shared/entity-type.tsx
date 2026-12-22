@@ -104,7 +104,7 @@ const TypeDefinition = ({
   ) => void;
   readonly: boolean;
 }) => {
-  const { tab, customViews, active } = useEntityTypeTab();
+  const { tab, customViews, pendingView, active } = useEntityTypeTab();
   if (customViews.editing && !customViews.editor) {
     return customViews.unavailable ? null : <ViewStatus />;
   }
@@ -116,7 +116,7 @@ const TypeDefinition = ({
     <>
       {customViews.failed && <ViewStatus failed />}
       {tab === "custom" && active && <ViewDashboard view={active} />}
-      {tab === "definition" && customViews.loading ? (
+      {tab === "definition" && pendingView ? (
         <ViewStatus />
       ) : tab === "definition" ? (
         entityTypeAndPropertyTypes ? (
