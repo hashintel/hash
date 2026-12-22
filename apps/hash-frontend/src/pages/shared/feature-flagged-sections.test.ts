@@ -47,5 +47,5 @@ test("Processes and Environments each require the workers flag", () => {
   expect(isSectionEnabled("processes", withFlags("ai"))).toBe(false);
   expect(isSectionEnabled("processes", withFlags("workers"))).toBe(true);
   expect(isSectionEnabled("environments", withFlags("workers"))).toBe(true);
-  expect(isSectionEnabled("environments", withFlags("notes"))).toBe(false);
+  expect(isSectionEnabled("environments", withFlags("ai"))).toBe(false);
 });

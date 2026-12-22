@@ -177,7 +177,7 @@ test.each([
   },
 );
 
-test("places flagged notes and favorites before the independently flagged apps", () => {
+test("keeps Notes hidden for legacy accounts and places Favorites before Apps", () => {
   Object.assign(state.flags, {
     notes: true,
     favorites: true,
@@ -186,7 +186,8 @@ test("places flagged notes and favorites before the independently flagged apps",
   renderSidebar();
   const navigation = screen.getByRole("navigation");
   const content = navigation.textContent;
-  expect(content.indexOf("Notes")).toBeLessThan(content.indexOf("Favorites"));
+  expect(screen.queryByText("Notes")).toBeNull();
+  expect(screen.getByText("Favorites")).toBeTruthy();
   expect(content.indexOf("Favorites")).toBeLessThan(content.indexOf("Apps"));
   expect(
     screen.getByRole("link", { name: "Supply Chain" }).getAttribute("href"),

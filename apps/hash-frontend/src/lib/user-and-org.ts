@@ -12,6 +12,7 @@ import {
   extractWebIdFromEntityId,
 } from "@blockprotocol/type-system";
 import { getFirstEntityRevision } from "@local/hash-isomorphic-utils/entity";
+import { isFeatureFlag } from "@local/hash-isomorphic-utils/feature-flags";
 import { normalizeEmail } from "@local/hash-isomorphic-utils/normalize";
 import {
   systemEntityTypes,
@@ -104,8 +105,8 @@ export const constructMinimalUser = (params: {
 
   const { shortname, displayName, pinnedEntityTypeBaseUrl } = simpleProperties;
 
-  const enabledFeatureFlags = (simpleProperties.enabledFeatureFlags ??
-    []) as FeatureFlag[];
+  const enabledFeatureFlags =
+    simpleProperties.enabledFeatureFlags?.filter(isFeatureFlag) ?? [];
 
   const accountSignupComplete = !!shortname && !!displayName;
 

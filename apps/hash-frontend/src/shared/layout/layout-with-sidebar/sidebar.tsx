@@ -24,7 +24,6 @@ import { ArrowRightToLineIcon } from "../../icons";
 import { BoltLightIcon } from "../../icons/bolt-light-icon";
 import { ChartNetworkRegularIcon } from "../../icons/chart-network-regular-icon";
 import { InboxIcon } from "../../icons/inbox-icon";
-import { NoteIcon } from "../../icons/note-icon";
 import { useNotificationCount } from "../../notification-count-context";
 import { usePendingActionsCount } from "../../use-pending-actions-count";
 import { useUserPreferences } from "../../use-user-preferences";
@@ -36,8 +35,6 @@ import { FavoritesList } from "./sidebar/favorites-list";
 import { PagesSection } from "./sidebar/pages-section";
 import { TopNavLink } from "./sidebar/top-nav-link";
 import { WorkspaceSwitcher } from "./sidebar/workspace-switcher";
-
-export const SIDEBAR_WIDTH = 260;
 
 type NavLinkDefinition = {
   title: string;
@@ -134,7 +131,8 @@ const SidebarNavLink: FunctionComponent<{
 
 export const PageSidebar: FunctionComponent = () => {
   const router = useRouter();
-  const { sidebarOpen, closeSidebar } = useSidebarContext();
+  const { sidebarOpen, sidebarWidth, resizing, closeSidebar } =
+    useSidebarContext();
   const { activeWorkspaceWebId } = useActiveWorkspace();
 
   const enabledSections = useEnabledSections();
@@ -244,23 +242,12 @@ export const PageSidebar: FunctionComponent = () => {
             <AccountEntityTypeList webId={activeWorkspaceWebId} />
           ) : undefined,
       },
-      ...(enabledSections.notes
-        ? [
-            {
-              title: "Notes",
-              path: "/notes",
-              icon: <NoteIcon sx={{ fontSize: 16 }} />,
-              tooltipTitle: "",
-            },
-          ]
-        : []),
     ];
   }, [
     numberOfPendingActions,
     processesSection,
     numberOfUnreadNotifications,
     enabledSections.environments,
-    enabledSections.notes,
     activeWorkspaceWebId,
     preferences.sidebarSections.entities.variant,
     preferences.sidebarSections.entityTypes.variant,
@@ -286,14 +273,15 @@ export const PageSidebar: FunctionComponent = () => {
       variant="persistent"
       anchor="left"
       open={sidebarOpen}
+      transitionDuration={resizing ? 0 : undefined}
+      style={{ width: sidebarWidth }}
       sx={{
         zIndex: 0,
-        width: SIDEBAR_WIDTH,
         maxHeight: `calc(100vh - ${HEADER_HEIGHT}px)`,
       }}
       PaperProps={{
+        style: { width: sidebarWidth },
         sx: (theme) => ({
-          width: SIDEBAR_WIDTH,
           maxHeight: `calc(100vh - ${HEADER_HEIGHT}px)`,
           position: "relative",
           flex: 1,
@@ -313,7 +301,7 @@ export const PageSidebar: FunctionComponent = () => {
           flexShrink: 0,
         }}
       >
-        <Box sx={{ flex: 1 }}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
           <WorkspaceSwitcher />
         </Box>
         <IconButton
