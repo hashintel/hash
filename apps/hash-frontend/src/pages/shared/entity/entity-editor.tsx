@@ -1,9 +1,9 @@
-import { Alert, Box, CircularProgress, Stack } from "@mui/material";
+import { Box, Stack } from "@mui/material";
 import { useMemo } from "react";
 
 import { getRoots } from "@blockprotocol/graph/stdlib";
 
-import { ViewDashboard } from "../custom-views";
+import { ViewDashboard, EditingDashboard, ViewStatus } from "../custom-views";
 import { ClaimsSection } from "./entity-editor/claims-section";
 import { EntityEditorContextProvider } from "./entity-editor/entity-editor-context-provider";
 import { FilePreviewSection } from "./entity-editor/file-preview-section";
@@ -168,20 +168,21 @@ export const EntityEditor = (props: EntityEditorProps) => {
    */
   const isLinkEntity = !!entity.linkData;
 
-  const { tab, customViews } = useEntityEditorTab();
-  const view = customViews.views.find(
-    (item) => item.type.metadata.recordId.baseUrl === tab,
-  );
+  const { tab, customViews, active: view } = useEntityEditorTab();
 
   return (
     <EntityEditorContextProvider {...props}>
-      {customViews.failed && (
-        <Alert severity="warning">Shared views could not be loaded.</Alert>
-      )}
-      {tab === "history" ? (
+      {customViews.failed && <ViewStatus failed />}
+      {customViews.editor ? (
+        <EditingDashboard editor={customViews.editor} entity={entity} />
+      ) : customViews.editing ? (
+        customViews.unavailable ? null : (
+          <ViewStatus />
+        )
+      ) : tab === "history" ? (
         <HistorySection entityId={entity.metadata.recordId.entityId} />
       ) : customViews.loading ? (
-        <CircularProgress size={24} aria-label="Loading views" />
+        <ViewStatus />
       ) : view ? (
         <ViewDashboard view={view} entity={entity} />
       ) : (

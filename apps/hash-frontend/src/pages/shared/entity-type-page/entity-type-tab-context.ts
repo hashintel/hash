@@ -16,8 +16,9 @@ export type EntityTypeTab =
 
 interface EntityTypeTabContextValue {
   customViews: CustomViews;
+  active?: CustomViews["defaultView"];
   tab: EntityTypeTab;
-  setTab: (tab: EntityTypeTab) => void;
+  setTab: (tab?: string) => void;
 }
 
 export const EntityTypeTabContext =

@@ -1,5 +1,4 @@
 import { faPlus } from "@fortawesome/free-solid-svg-icons";
-import { Stack } from "@mui/material";
 import { useRouter } from "next/router";
 import { useMemo, useState } from "react";
 
@@ -8,7 +7,7 @@ import { FontAwesomeIcon } from "@hashintel/design-system";
 import { useEntityTypesContextRequired } from "../../../shared/entity-types-context/hooks/use-entity-types-context-required";
 import { TabLink } from "../../../shared/ui/tab-link";
 import { Tabs } from "../../../shared/ui/tabs";
-import { useCustomViews, ViewManager } from "../custom-views";
+import { resolveView, useCustomViews, ViewManager } from "../custom-views";
 import { useSlideStack } from "../slide-stack";
 import {
   defaultTab,
@@ -33,20 +32,25 @@ export const EntityTypeTabProvider = ({
   readonly: boolean;
 }>) => {
   const router = useRouter();
-  const [slideTab, setTab] = useState<EntityTypeTab>();
-  const customViews = useCustomViews({ type, readonly });
+  const [slideTab, setTab] = useState<string>();
+  const customViews = useCustomViews({ type, readonly, isInSlide, slideTab });
   const requested = isInSlide ? slideTab : router.query.tab;
+  const active = resolveView(
+    customViews.views,
+    customViews.defaultView,
+    requested,
+  );
   const tab: EntityTypeTab =
     requested === "definition" ||
     requested === "entities" ||
     requested === "upload"
       ? requested
-      : customViews.defaultView
+      : active
         ? "custom"
         : defaultTab;
   const contextValue = useMemo(
-    () => ({ tab, setTab, customViews }),
-    [tab, customViews],
+    () => ({ tab, setTab, customViews, active }),
+    [tab, customViews, active],
   );
 
   return (
@@ -70,7 +74,7 @@ export const EntityTypeTabs = ({
   isInSlide: boolean;
 }) => {
   const router = useRouter();
-  const { tab, setTab, customViews } = useEntityTypeTab();
+  const { tab, setTab, customViews, active } = useEntityTypeTab();
   const entityType = useEntityType();
   const { isSpecialEntityTypeLookup } = useEntityTypesContextRequired();
   const isLinkEntityType = isSpecialEntityTypeLookup?.[entityType.$id]?.isLink;
@@ -78,110 +82,102 @@ export const EntityTypeTabs = ({
   const { closeSlideStack } = useSlideStack();
 
   return (
-    <Stack direction="row" alignItems="center" gap={2}>
-      <Tabs value={tab} sx={{ flex: 1, minWidth: 0 }} variant="scrollable">
-        {customViews.defaultView && (
+    <ViewManager
+      customViews={customViews}
+      active={active}
+      kind="type"
+      setTab={setTab}
+      slidePath={isInSlide ? getTabUrl("custom", entityType.$id) : undefined}
+    >
+      {(customTab) => (
+        <Tabs value={tab} sx={{ flex: 1, minWidth: 0 }} variant="scrollable">
+          {customTab}
           <TabLink
-            value="custom"
-            href={getTabUrl("custom", entityType.$id)}
+            value="definition"
+            href={
+              isDraft ? router.asPath : getTabUrl("definition", entityType.$id)
+            }
             onClick={
               isInSlide
                 ? (event) => {
                     event.preventDefault();
-                    setTab("custom");
+                    setTab("definition");
                   }
                 : undefined
             }
-            label={customViews.defaultView.name}
-            active={tab === "custom"}
+            label="Definition"
+            active={tab === "definition"}
           />
-        )}
-        <TabLink
-          value="definition"
-          href={
-            isDraft ? router.asPath : getTabUrl("definition", entityType.$id)
-          }
-          onClick={
-            isInSlide
-              ? (event) => {
-                  event.preventDefault();
-                  setTab("definition");
-                }
-              : undefined
-          }
-          label="Definition"
-          active={tab === "definition"}
-        />
-        {isDraft
-          ? null
-          : /**
-             * MUI requires that a component with the value prop is a direct descendant of
-             * Tabs, so we need to use an array and not a fragment.
-             *
-             * @see https://github.com/mui/material-ui/issues/30153
-             */
-            [
-              <TabLink
-                key="entities"
-                value="entities"
-                href={getTabUrl("entities", entityType.$id)}
-                onClick={
-                  isInSlide
-                    ? (event) => {
-                        event.preventDefault();
-                        setTab("entities");
-                      }
-                    : undefined
-                }
-                label="Entities"
-                active={tab === "entities"}
-              />,
-              isLinkEntityType ? (
-                []
-              ) : canCreateEntity ? (
+          {isDraft
+            ? null
+            : /**
+               * MUI requires that a component with the value prop is a direct descendant of
+               * Tabs, so we need to use an array and not a fragment.
+               *
+               * @see https://github.com/mui/material-ui/issues/30153
+               */
+              [
                 <TabLink
-                  key={isFile ? "upload" : "create"}
-                  value={isFile ? "upload" : "create"}
-                  href={
-                    isFile
-                      ? getTabUrl("upload", entityType.$id)
-                      : `/new/entity?entity-type-id=${encodeURIComponent(
-                          entityType.$id,
-                        )}`
+                  key="entities"
+                  value="entities"
+                  href={getTabUrl("entities", entityType.$id)}
+                  onClick={
+                    isInSlide
+                      ? (event) => {
+                          event.preventDefault();
+                          setTab("entities");
+                        }
+                      : undefined
                   }
-                  onClick={() => {
-                    closeSlideStack();
-                  }}
-                  label={
-                    isFile
-                      ? `Add new ${isImage ? "image" : "file"}`
-                      : "Create new entity"
-                  }
-                  sx={(theme) => ({
-                    ml: "auto",
-                    color: "inherit",
-                    fill: theme.palette.blue[70],
-                    "&:hover": {
-                      color: theme.palette.primary.main,
-                      fill: theme.palette.blue[60],
-                    },
-                    mr: 0,
-                  })}
-                  icon={
-                    <FontAwesomeIcon
-                      icon={faPlus}
-                      sx={(theme) => ({
-                        ...theme.typography.smallTextLabels,
-                        fill: "inherit",
-                        ml: 1,
-                      })}
-                    />
-                  }
-                />
-              ) : null,
-            ].flat()}
-      </Tabs>
-      <ViewManager customViews={customViews} selected="type" />
-    </Stack>
+                  label="Entities"
+                  active={tab === "entities"}
+                />,
+                isLinkEntityType ? (
+                  []
+                ) : canCreateEntity ? (
+                  <TabLink
+                    key={isFile ? "upload" : "create"}
+                    value={isFile ? "upload" : "create"}
+                    href={
+                      isFile
+                        ? getTabUrl("upload", entityType.$id)
+                        : `/new/entity?entity-type-id=${encodeURIComponent(
+                            entityType.$id,
+                          )}`
+                    }
+                    onClick={() => {
+                      closeSlideStack();
+                    }}
+                    label={
+                      isFile
+                        ? `Add new ${isImage ? "image" : "file"}`
+                        : "Create new entity"
+                    }
+                    sx={(theme) => ({
+                      ml: "auto",
+                      color: "inherit",
+                      fill: theme.palette.blue[70],
+                      "&:hover": {
+                        color: theme.palette.primary.main,
+                        fill: theme.palette.blue[60],
+                      },
+                      mr: 0,
+                    })}
+                    icon={
+                      <FontAwesomeIcon
+                        icon={faPlus}
+                        sx={(theme) => ({
+                          ...theme.typography.smallTextLabels,
+                          fill: "inherit",
+                          ml: 1,
+                        })}
+                      />
+                    }
+                  />
+                ) : null,
+              ].flat()}
+        </Tabs>
+      )}
+    </ViewManager>
   );
 };

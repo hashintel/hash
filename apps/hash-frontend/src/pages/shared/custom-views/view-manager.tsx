@@ -1,241 +1,248 @@
-import { useMutation } from "@apollo/client";
-import { faSliders } from "@fortawesome/free-solid-svg-icons";
-import { Alert, Box, Divider, Stack, Typography } from "@mui/material";
-import { useState } from "react";
+import { Tab, Typography } from "@mui/material";
+import { useRouter } from "next/router";
+import { useRef, useState } from "react";
 
-import { FontAwesomeIcon, TextField } from "@hashintel/design-system";
 import {
-  blockProtocolDataTypes,
-  blockProtocolPropertyTypes,
-  systemEntityTypes,
-  systemPropertyTypes,
-} from "@local/hash-isomorphic-utils/ontology-type-ids";
+  Banner,
+  Button,
+  Icon,
+  Menu,
+  PortalContainerContext,
+  Toast,
+  Toaster,
+} from "@hashintel/ds-components";
 
-import { useSnackbar } from "../../../components/hooks/use-snackbar";
-import {
-  createEntityMutation,
-  queryCustomViewsQuery,
-  updateEntityMutation,
-} from "../../../graphql/queries/knowledge/entity.queries";
-import { Button, MenuItem, Modal } from "../../../shared/ui";
+import { DsComponentsScope } from "../ds-components-scope";
 import { viewId } from "./model";
-import { ViewForm } from "./view-manager/view-form";
+import { row } from "./styles";
+import { EditToolbar } from "./view-manager/edit-toolbar";
+import { viewTabPath } from "./view-route";
 
-import type {
-  CreateEntityMutation,
-  CreateEntityMutationVariables,
-  UpdateEntityMutation,
-  UpdateEntityMutationVariables,
-} from "../../../graphql/api-types.gen";
 import type { CustomViews } from "../custom-views";
-import type { Layout } from "./model";
+import type { ViewGroup } from "./collection";
+import type { View, ViewTarget } from "./model";
+import type { ItemOrGroup, MenuItem } from "@hashintel/ds-components";
+import type { TabProps } from "@mui/material";
+import type { ReactNode } from "react";
 
-type Target = CustomViews["editable"][number];
+// Forward the host tab strip’s selection and keyboard props to its usual blue tab.
+const ViewTab = ({
+  items,
+  name,
 
-const targetLabel = ({ kind, type }: Target) =>
-  kind === "type"
-    ? `${type.schema.title} type page`
-    : `${type.schema.title} entities`;
+  ...props
+}: TabProps & {
+  items: ItemOrGroup<MenuItem>[];
+  name?: string;
+}) => (
+  <Menu
+    items={items}
+    trigger={
+      <Tab
+        {...props}
+        label={
+          <Typography
+            variant="smallTextLabels"
+            fontWeight={500}
+            noWrap
+            sx={{ maxWidth: 220 }}
+          >
+            {name ?? "Custom views"}
+          </Typography>
+        }
+        iconPosition="end"
+        icon={
+          <span
+            className="hash-ds-root"
+            style={{
+              background: "transparent",
+              color: "inherit",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+            }}
+          >
+            <Icon name="chevronDown" size="xs" />
+          </span>
+        }
+      />
+    }
+  />
+);
 
 export const ViewManager = ({
   customViews,
-  selected,
+  active,
+  kind,
+  slidePath,
+  setTab,
+  children,
 }: {
   customViews: CustomViews;
-  selected: string;
+  active?: View;
+  kind: ViewTarget["kind"];
+  slidePath?: string;
+  setTab: (id?: string) => void;
+  children: (tab: ReactNode) => ReactNode;
 }) => {
-  const [target, setTarget] = useState<Target>();
-  const [removing, setRemoving] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const { triggerSnackbar } = useSnackbar();
-  const mutationOptions = {
-    refetchQueries: [queryCustomViewsQuery],
-    awaitRefetchQueries: true,
-  };
-  const [create, { loading: creating }] = useMutation<
-    CreateEntityMutation,
-    CreateEntityMutationVariables
-  >(createEntityMutation, mutationOptions);
-  const [update, { loading: updating }] = useMutation<
-    UpdateEntityMutation,
-    UpdateEntityMutationVariables
-  >(updateEntityMutation, mutationOptions);
-  const saving = creating || updating;
-  const choose = (choice?: Target) => {
-    setRemoving(false);
-    setFailed(false);
-    setTarget(choice);
-  };
-  const save = async (name: string, layout?: Layout) => {
-    if (!target || saving) {
+  const router = useRouter();
+  const portal = useRef<HTMLDivElement>(null);
+  const [message, setMessage] = useState<string>();
+  const { groups, editor, close } = customViews;
+  const hasViews = groups.some((group) => group.views.length);
+  const editable = groups.filter((group) => group.editable);
+  const start = (group: ViewGroup, source?: View, copy = false) =>
+    customViews.start(group, source, copy, slidePath);
+  const select = (id: string) => {
+    if (slidePath) {
+      setTab(id);
       return;
     }
-    const { entityId, entityUuid } = viewId(target);
-    const title = blockProtocolPropertyTypes.name.propertyTypeBaseUrl;
-    const config = systemPropertyTypes.viewConfiguration.propertyTypeBaseUrl;
-    const nameProperty = {
-      value: name,
-      metadata: { dataTypeId: blockProtocolDataTypes.text.dataTypeId },
-    };
-    const configProperty = {
-      // Reuse the same graph identity when a removed view is created again.
-      value: layout ?? { disabled: true },
-      metadata: { dataTypeId: blockProtocolDataTypes.object.dataTypeId },
-    };
-    setFailed(false);
-    try {
-      if (target.exists) {
-        await update({
-          variables: {
-            entityUpdate: {
-              entityId,
-              propertyPatches: [
-                { op: "add", path: [title], property: nameProperty },
-                { op: "add", path: [config], property: configProperty },
-              ],
-            },
-          },
-        });
-      } else {
-        await create({
-          variables: {
-            webId: target.webId,
-            entityUuid,
-            makePublic: true,
-            entityTypeIds: [systemEntityTypes.customView.entityTypeId],
-            properties: {
-              value: { [title]: nameProperty, [config]: configProperty },
-            },
-          },
-        });
-      }
-      triggerSnackbar.success(
-        layout ? "Shared view saved" : "Shared view removed",
-      );
-      choose();
-    } catch {
-      setFailed(true);
-    }
+    void router.push(viewTabPath(router.asPath, id), undefined, {
+      shallow: true,
+      scroll: false,
+    });
   };
-  if (!customViews.editable.length && !target) {
-    return null;
+  const newLabel = (group: ViewGroup) =>
+    `New ${group.type.schema.title} ${group.kind === "entity" ? "entity" : "type"} view`;
+  const newItem = (group: ViewGroup): MenuItem => ({
+    id: `${viewId(group).entityId}-new`,
+    icon: "plus",
+    text: newLabel(group),
+    onClick: () => start(group),
+  });
+  const menuItems: ItemOrGroup<MenuItem>[] = groups.map((group) => {
+    const here = group.kind === kind;
+    return {
+      id: viewId(group).entityId,
+      label:
+        group.type.schema.title +
+        (group.kind === "entity" ? " entities" : " type page"),
+      items: [
+        ...group.views.map((view): MenuItem => ({
+          id: view.id,
+          text: view.name,
+          selected: active?.id === view.id,
+          selectedStyle: "tick",
+          icon: here ? undefined : "pencil",
+          suffix: view.isDefault ? "Default" : undefined,
+          onClick: () => {
+            if (here) {
+              select(view.id);
+            } else {
+              start(group, view);
+            }
+          },
+        })),
+        ...(group.editable ? [newItem(group)] : []),
+      ],
+    };
+  });
+  if (customViews.editing) {
+    return (
+      <DsComponentsScope>
+        {editor ? (
+          <EditToolbar
+            key={editor.current.id}
+            editor={editor}
+            onCancel={() => {
+              close();
+            }}
+            isCurrent={customViews.isCurrent}
+            onSaved={(id) => {
+              setMessage(id ? "Shared view saved" : "Shared view removed");
+              close(editor.group.kind === kind ? (id ?? null) : undefined);
+            }}
+          />
+        ) : customViews.unavailable ? (
+          <div className={row}>
+            <Banner tone="warning" role="alert">
+              <Banner.Description>
+                This view is unavailable or you don’t have permission to edit
+                it.
+              </Banner.Description>
+            </Banner>
+            <Button
+              size="sm"
+              variant="ghost"
+              tone="neutral"
+              onClick={() => close()}
+            >
+              Go back
+            </Button>
+          </div>
+        ) : null}
+      </DsComponentsScope>
+    );
   }
   return (
-    <>
-      <Button
-        size="small"
-        variant="tertiary_quiet"
-        startIcon={<FontAwesomeIcon icon={faSliders} />}
-        onClick={() =>
-          choose(
-            customViews.editable.find(
-              (item) =>
-                item.kind === selected ||
-                item.type.metadata.recordId.baseUrl === selected,
-            ) ?? customViews.editable[0],
-          )
-        }
-      >
-        Customize views
-      </Button>
-      {target && (
-        <Modal
-          open
-          onClose={() => {
-            if (!saving) {
-              choose();
-            }
-          }}
-          header={{ title: "Customize shared views" }}
-          contentStyle={{ width: 640, maxWidth: "95vw", p: 0 }}
-        >
-          <Stack gap={2.5} p={3}>
-            {failed && (
-              <Alert severity="error">
-                Could not save the view. Check your permissions and try again.
-              </Alert>
-            )}
-            {removing ? (
-              <Stack gap={2}>
-                <Typography>
-                  Remove “{target.view?.name}” for everyone viewing{" "}
-                  {targetLabel(target)}?
-                </Typography>
-                <Stack gap={2} direction="row" justifyContent="flex-end">
-                  <Button
-                    size="small"
-                    variant="tertiary"
-                    disabled={saving}
-                    onClick={() => setRemoving(false)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    size="small"
-                    disabled={saving}
-                    onClick={() => {
-                      void save(targetLabel(target));
-                    }}
-                  >
-                    Remove for everyone
-                  </Button>
-                </Stack>
-              </Stack>
-            ) : (
-              <>
-                <TextField
-                  label="Applies to"
-                  select
-                  size="small"
-                  value={viewId(target).entityId}
-                  disabled={saving}
-                  onChange={(event) =>
-                    choose(
-                      customViews.editable.find(
-                        (item) => viewId(item).entityId === event.target.value,
-                      ),
-                    )
-                  }
+    <PortalContainerContext.Provider value={portal}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        {children(
+          hasViews ? (
+            <ViewTab
+              value="custom"
+              name={active?.name}
+
+              items={menuItems}
+            />
+          ) : null,
+        )}
+        {active &&
+          groups.some(
+            (group) => group.editable && group.views.includes(active),
+          ) && (
+            <DsComponentsScope>
+              <Button
+                size="sm"
+                variant="subtle"
+                tone="neutral"
+                iconName="pencil"
+                onClick={() =>
+                  start(
+                    groups.find((group) => group.views.includes(active))!,
+                    active,
+                  )
+                }
+              >
+                Edit view
+              </Button>
+            </DsComponentsScope>
+          )}
+        {editable.length > 0 && !hasViews && (
+          <DsComponentsScope>
+            <Menu
+              items={editable.map(newItem)}
+              trigger={
+                <Button
+                  iconName="plus"
+                  size="sm"
+                  tone="neutral"
+                  variant="subtle"
                 >
-                  {customViews.editable.map((item) => (
-                    <MenuItem
-                      key={viewId(item).entityId}
-                      value={viewId(item).entityId}
-                    >
-                      {targetLabel(item)}
-                    </MenuItem>
-                  ))}
-                </TextField>
-                <Divider />
-                <Box
-                  component="fieldset"
-                  sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}
-                  disabled={saving}
-                >
-                  <ViewForm
-                    key={viewId(target).entityId}
-                    target={target}
-                    onChange={(name, layout) => {
-                      void save(name, layout);
-                    }}
-                  />
-                </Box>
-                {target.view && (
-                  <Button
-                    variant="tertiary_quiet"
-                    size="small"
-                    disabled={saving}
-                    onClick={() => setRemoving(true)}
-                    sx={{ alignSelf: "start", color: "red.70" }}
-                  >
-                    Remove view
-                  </Button>
-                )}
-              </>
-            )}
-          </Stack>
-        </Modal>
-      )}
-    </>
+                  New view
+                </Button>
+              }
+            />
+          </DsComponentsScope>
+        )}
+      </div>
+      <div className="hash-ds-root" ref={portal}>
+        {message && (
+          <Toaster>
+            <Toast
+              position="bottom"
+              onStatusChange={({ status }) => {
+                if (status === "exit") {
+                  setMessage(undefined);
+                }
+              }}
+            >
+              <Toast.Title title={message} />
+            </Toast>
+          </Toaster>
+        )}
+      </div>
+    </PortalContainerContext.Provider>
   );
 };

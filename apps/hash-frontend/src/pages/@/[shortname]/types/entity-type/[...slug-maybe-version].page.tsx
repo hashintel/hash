@@ -11,6 +11,7 @@ import {
 } from "@blockprotocol/type-system";
 
 import { getLayoutWithSidebar } from "../../../../../shared/layout";
+import { viewPagePath } from "../../../../shared/custom-views/view-route";
 import { EntityType } from "../../../../shared/entity-type";
 import { NotFound } from "../../../../shared/not-found";
 import { useRouteNamespace } from "../../shared/use-route-namespace";
@@ -46,7 +47,7 @@ const Page: NextPageWithLayout = () => {
     slug,
     _v,
     requestedVersionString,
-  ] = router.asPath.replace(/[?#].*$/, "").split("/") as [
+  ] = viewPagePath(router.asPath.replace(/[?#].*$/, "")).split("/") as [
     "",
     `@${string}`,
     "types",

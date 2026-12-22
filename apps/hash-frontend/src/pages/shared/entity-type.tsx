@@ -1,10 +1,4 @@
-import {
-  Alert,
-  CircularProgress,
-  Box,
-  Container,
-  Typography,
-} from "@mui/material";
+import { Box, Container, Typography } from "@mui/material";
 import { NextSeo } from "next-seo";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -28,7 +22,7 @@ import { isTypeArchived } from "../../shared/is-archived";
 import { isHrefExternal } from "../../shared/is-href-external";
 import { useUserPermissionsOnEntityType } from "../../shared/use-user-permissions-on-entity-type";
 import { ArchiveMenuItem } from "../@/[shortname]/shared/archive-menu-item";
-import { ViewDashboard } from "./custom-views";
+import { ViewDashboard, EditingDashboard, ViewStatus } from "./custom-views";
 import { ConvertTypeMenuItem } from "./entity-type-page/convert-type-menu-item";
 import { DefinitionTab } from "./entity-type-page/definition-tab";
 import { EditBarTypeEditor } from "./entity-type-page/edit-bar-type-editor";
@@ -105,18 +99,20 @@ const TypeDefinition = ({
   ) => void;
   readonly: boolean;
 }) => {
-  const { tab, customViews } = useEntityTypeTab();
+  const { tab, customViews, active } = useEntityTypeTab();
+  if (customViews.editing && !customViews.editor) {
+    return customViews.unavailable ? null : <ViewStatus />;
+  }
+  if (customViews.editor) {
+    return <EditingDashboard editor={customViews.editor} />;
+  }
 
   return (
     <>
-      {customViews.failed && (
-        <Alert severity="warning">Shared views could not be loaded.</Alert>
-      )}
-      {tab === "custom" && customViews.defaultView && (
-        <ViewDashboard view={customViews.defaultView} />
-      )}
+      {customViews.failed && <ViewStatus failed />}
+      {tab === "custom" && active && <ViewDashboard view={active} />}
       {tab === "definition" && customViews.loading ? (
-        <CircularProgress size={24} aria-label="Loading views" />
+        <ViewStatus />
       ) : tab === "definition" ? (
         entityTypeAndPropertyTypes ? (
           <DefinitionTab
@@ -482,107 +478,95 @@ export const EntityType = ({
               width: "100%",
             })}
           >
-            <TopContextBar
-              actionMenuItems={
-                isInSlide
-                  ? []
-                  : [
-                      ...(!isReadonly && remoteEntityType && !isArchived
-                        ? [
-                            <ArchiveMenuItem
-                              key={entityType.schema.$id}
-                              item={remoteEntityType}
-                              onItemChange={() => {
-                                onEntityTypeUpdated?.(entityType);
-                              }}
-                            />,
-                          ]
-                        : []),
-                      ...(!isReadonly && !isDraft && !isLink
-                        ? [
-                            <ConvertTypeMenuItem
-                              key={entityType.schema.$id}
-                              convertToLinkType={convertToLinkType}
-                              disabled={isDirty}
-                              hasLinks={watch("links").length > 0}
-                              typeTitle={entityType.schema.title}
-                            />,
-                          ]
-                        : []),
-                    ]
-              }
-              defaultCrumbIcon={null}
-              item={remoteEntityType ?? undefined}
-              crumbs={[
-                {
-                  href: "/types",
-                  title: "Types",
-                  id: "types",
-                },
-                {
-                  href: `/types/${isLink ? "link" : "entity"}-type`,
-                  title: `${isLink ? "Link" : "Entity"} Types`,
-                  id: "entity-types",
-                },
-                {
-                  title: entityType.schema.title,
-                  id: entityType.schema.$id,
-                  icon: (
-                    <EntityOrTypeIcon
-                      entity={null}
-                      fill={({ palette }) => palette.gray[50]}
-                      fontSize={14}
-                      icon={icon}
-                      isLink={isLink}
-                    />
-                  ),
-                },
-              ]}
-              onItemUnarchived={() => {
-                void refetch();
-              }}
-              scrollToTop={() => {}}
-              sx={[
-                { bgcolor: "white" },
-                /**
-                 * In a slide, the slide stack renders absolutely-positioned
-                 * back/forward/close buttons over the top-right corner – push
-                 * the bar's content down so the breadcrumbs and actions menu
-                 * sit below those buttons rather than behind them, and align
-                 * the breadcrumbs with the slide's 32px content padding
-                 * instead of the sidebar-state based padding used on regular
-                 * pages.
-                 */
-                isInSlide ? { mt: -0.6 } : {},
-              ]}
-            />
-
-            {!isReadonly && (
-              <EditBarTypeEditor
-                currentVersion={currentVersion}
-                isDraft={isDraft}
-                discardButtonProps={
-                  // @todo confirmation of discard when draft
-                  isDraft
-                    ? {
-                        href: `/new/types/entity-type`,
-                      }
-                    : {
-                        onClick() {
-                          reset();
-                        },
-                      }
-                }
-                gentleErrorStyling={false}
-                key={entityType.schema.$id} // reset edit bar state when the entity type changes
-              />
-            )}
-
             <EntityTypeTabProvider
+              key={`views-${entityType.schema.$id}`}
               isInSlide={isInSlide}
               type={remoteEntityType ?? undefined}
               readonly={isReadonly || isArchived}
             >
+              <TopContextBar
+                actionMenuItems={
+                  isInSlide
+                    ? []
+                    : [
+                        ...(!isReadonly && remoteEntityType && !isArchived
+                          ? [
+                              <ArchiveMenuItem
+                                key={entityType.schema.$id}
+                                item={remoteEntityType}
+                                onItemChange={() => {
+                                  onEntityTypeUpdated?.(entityType);
+                                }}
+                              />,
+                            ]
+                          : []),
+                        ...(!isReadonly && !isDraft && !isLink
+                          ? [
+                              <ConvertTypeMenuItem
+                                key="convert-to-link"
+                                convertToLinkType={convertToLinkType}
+                                disabled={isDirty}
+                                hasLinks={watch("links").length > 0}
+                                typeTitle={entityType.schema.title}
+                              />,
+                            ]
+                          : []),
+                      ]
+                }
+                defaultCrumbIcon={null}
+                item={remoteEntityType ?? undefined}
+                crumbs={[
+                  {
+                    href: "/types",
+                    title: "Types",
+                    id: "types",
+                  },
+                  {
+                    href: `/types/${isLink ? "link" : "entity"}-type`,
+                    title: `${isLink ? "Link" : "Entity"} Types`,
+                    id: "entity-types",
+                  },
+                  {
+                    title: entityType.schema.title,
+                    id: entityType.schema.$id,
+                    icon: (
+                      <EntityOrTypeIcon
+                        entity={null}
+                        fill={({ palette }) => palette.gray[50]}
+                        fontSize={14}
+                        icon={icon}
+                        isLink={isLink}
+                      />
+                    ),
+                  },
+                ]}
+                onItemUnarchived={() => {
+                  void refetch();
+                }}
+                scrollToTop={() => {}}
+              />
+
+              {!isReadonly && (
+                <EditBarTypeEditor
+                  currentVersion={currentVersion}
+                  isDraft={isDraft}
+                  discardButtonProps={
+                    // @todo confirmation of discard when draft
+                    isDraft
+                      ? {
+                          href: `/new/types/entity-type`,
+                        }
+                      : {
+                          onClick() {
+                            reset();
+                          },
+                        }
+                  }
+                  gentleErrorStyling={false}
+                  key={entityType.schema.$id} // reset edit bar state when the entity type changes
+                />
+              )}
+
               <Box ref={titleWrapperRef} sx={typeHeaderContainerStyles}>
                 <EntityTypeTabHeaderContainer isInSlide={isInSlide}>
                   <EntityTypeHeader

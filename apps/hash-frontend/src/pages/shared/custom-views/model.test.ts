@@ -11,6 +11,7 @@ import {
   viewId,
   viewTargets,
 } from "./model";
+import { editViewPath, readViewRoute, viewTabPath } from "./view-route";
 
 import type { View } from "./model";
 import type {
@@ -240,5 +241,53 @@ describe("multiple layouts per type", () => {
     );
     expect(readViews(typeTarget, "", config)[0]?.layout.lookup).toEqual(lookup);
     expect(readViews(target, "", config)).toHaveLength(0);
+  });
+});
+
+describe("shared view routes", () => {
+  const view = viewsFor(airport)[0]!;
+  const group = { ...view, editable: true, views: [view] };
+
+  it.each([
+    "/@alice/types/entity-type/airport",
+    "/@alice/types/entity-type/airport/v/1?tab=definition",
+    "/@alice/entities/123?fromType=airport&tab=overview",
+  ])(
+    "reopens the selected editor and preserves the return page for %s",
+    (page) => {
+      const path = editViewPath(page, group, view);
+      expect(path).toContain(`/views/${view.id}/edit`);
+      expect(readViewRoute(path, [group])).toEqual({
+        page,
+        target: { source: view, group, creating: false },
+      });
+      expect(readViewRoute(page, [group])).toBeUndefined();
+    },
+  );
+
+  it("identifies new views separately from their templates", () => {
+    const page = "/@alice/entities/123?fromType=airport";
+    expect(readViewRoute(editViewPath(page, group), [group])?.target).toEqual({
+      group,
+      creating: true,
+      source: undefined,
+    });
+    const template = editViewPath(page, group, view, true);
+    expect(readViewRoute(template, [group])).toEqual({
+      page,
+      target: { group, creating: true, source: view },
+    });
+    expect(
+      readViewRoute(template, [{ ...group, views: [] }])?.target,
+    ).toBeUndefined();
+    expect(viewTabPath(page, view.id)).toBe(`${page}&tab=${view.id}`);
+  });
+
+  it("never opens an inaccessible or missing view for editing", () => {
+    const path = editViewPath("/@alice/entities/123", group, view);
+    expect(
+      readViewRoute(path, [{ ...group, editable: false }])?.target,
+    ).toBeUndefined();
+    expect(readViewRoute(path, [])?.target).toBeUndefined();
   });
 });
