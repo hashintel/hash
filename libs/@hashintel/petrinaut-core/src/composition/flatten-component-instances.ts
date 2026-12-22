@@ -37,7 +37,21 @@ export type FlattenedSimulationDefinition = {
   transitionParameterValues: Map<ID, ParameterValues>;
   placeParameterValues: Map<ID, ParameterValues>;
   arcPlaceNameOverrides: Map<string, string>;
+  /**
+   * For each flat place a fusion merged away, the flat place that holds its
+   * tokens. A place that is not here holds its own.
+   */
+  fusedPlaceAliases: ReadonlyMap<ID, ID>;
+  /**
+   * The parameter values each component instance runs with, by the
+   * `instancePathKey` of the instances that lead to it from the root net.
+   */
+  instanceParameterValues: ReadonlyMap<string, ParameterValues>;
 };
+
+/** The key of one instance of a composition: its path of instance ids. */
+export const instancePathKey = (path: readonly ID[]): string =>
+  path.join(scopeSeparator);
 
 export const getArcPlaceNameOverrideKey = ({
   transitionId,
@@ -106,6 +120,7 @@ type FlattenContext = {
   flatIds: FlatIdSets;
   transitionParameterValues: Map<ID, ParameterValues>;
   placeParameterValues: Map<ID, ParameterValues>;
+  instanceParameterValues: Map<string, ParameterValues>;
   arcPlaceNameOverrides: Map<string, string>;
   /** Every fusion of every net, as flat place ids, applied once flattening is done. */
   fusionGroups: FusionGroup[];
@@ -605,21 +620,49 @@ const flattenNet = ({
           parameter.defaultValue,
       ]),
     );
+    const instancePath = [...path, instance.id];
+    const instanceParameterValues = ctx.parametersEnabled
+      ? deriveInstanceParameterValues(
+          running.parameters,
+          runningParameterValues,
+        )
+      : {};
+    ctx.instanceParameterValues.set(
+      instancePathKey(instancePath),
+      instanceParameterValues,
+    );
     flattenNet({
       ctx,
       net: running,
-      path: [...path, instance.id],
+      path: instancePath,
       activeComponentIds: [...activeComponentIds, running.id],
-      parameterValues: ctx.parametersEnabled
-        ? deriveInstanceParameterValues(
-            running.parameters,
-            runningParameterValues,
-          )
-        : {},
+      parameterValues: instanceParameterValues,
     });
   }
 
   collectFusionGroups({ ctx, net, path, placeIdMap });
+};
+
+/**
+ * `initialMarking` as a run starts from it. A marking on a place a fusion
+ * merged lands on the place the fusion leaves, unless that one has a marking
+ * of its own.
+ */
+export const fuseInitialMarking = (
+  initialMarking: InitialMarking,
+  fusedPlaceAliases: ReadonlyMap<ID, ID>,
+): InitialMarking => {
+  // Keyed by place ids from stored run inputs: no prototype.
+  const fused: InitialMarking = createUserKeyedRecord();
+  for (const [placeId, value] of Object.entries(initialMarking)) {
+    const fusedId = fusedPlaceAliases.get(placeId);
+    if (fusedId === undefined) {
+      fused[placeId] = value;
+    } else if (!Object.hasOwn(initialMarking, fusedId)) {
+      fused[fusedId] ??= value;
+    }
+  }
+  return fused;
 };
 
 export const flattenComponentInstancesForSimulation = ({
@@ -664,6 +707,8 @@ export const flattenComponentInstancesForSimulation = ({
         transitionParameterValues,
         placeParameterValues,
         arcPlaceNameOverrides: new Map(),
+        fusedPlaceAliases: new Map(),
+        instanceParameterValues: new Map(),
       };
     }
   }
@@ -694,6 +739,7 @@ export const flattenComponentInstancesForSimulation = ({
     },
     transitionParameterValues: new Map(),
     placeParameterValues: new Map(),
+    instanceParameterValues: new Map(),
     arcPlaceNameOverrides: new Map(),
     fusionGroups: [],
     equationKeys: new Map(),
@@ -731,24 +777,13 @@ export const flattenComponentInstancesForSimulation = ({
     ctx.placeParameterValues.delete(mergedId);
   }
 
-  // Keyed by place ids from stored run inputs: no prototype.
-  const flatInitialMarking: InitialMarking = createUserKeyedRecord();
-  for (const [placeId, value] of Object.entries(initialMarking)) {
-    const fusedId = fusedPlaceAliases.get(placeId);
-    if (fusedId === undefined) {
-      flatInitialMarking[placeId] = value;
-    } else if (!Object.hasOwn(initialMarking, fusedId)) {
-      // A marking on a merged place lands on the fused place, unless the
-      // fused place has one of its own.
-      flatInitialMarking[fusedId] ??= value;
-    }
-  }
-
   return {
     sdcpn: target,
-    initialMarking: flatInitialMarking,
+    initialMarking: fuseInitialMarking(initialMarking, fusedPlaceAliases),
     transitionParameterValues: ctx.transitionParameterValues,
     placeParameterValues: ctx.placeParameterValues,
     arcPlaceNameOverrides: ctx.arcPlaceNameOverrides,
+    fusedPlaceAliases,
+    instanceParameterValues: ctx.instanceParameterValues,
   };
 };

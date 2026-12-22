@@ -21,6 +21,7 @@ export {
   componentInstanceSchema,
   differentialEquationSchema,
   metricSchema,
+  netVisualizerSchema,
   parameterSchema,
   mutationActionInputSchemas,
   placeSchema,
@@ -123,7 +124,7 @@ export const petrinautDocSummaries: Record<PetrinautDocName, string> = {
   "drawing-a-net":
     "Top bar (mode selector, menu, version history, active experiments), canvas, sidebars, adding nodes, arcs, selection, keyboard shortcuts, import/export, auto-layout.",
   "petri-net-extensions":
-    "Token types, parameters, differential equations, visualizers, transition kernels, distributions, firing rate vs predicate, inhibitor arcs, diagnostics.",
+    "Token types, parameters, differential equations, visualizers of a place or of a whole net, transition kernels, distributions, firing rate vs predicate, inhibitor arcs, diagnostics.",
   "useful-patterns":
     "Duration modelling (exponential / non-exponential), resource pools, mutual exclusion, source / sink transitions, competing/routing transitions, multi-token arcs.",
   composition:

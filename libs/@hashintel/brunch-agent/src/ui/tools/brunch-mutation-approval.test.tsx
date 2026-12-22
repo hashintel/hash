@@ -281,6 +281,24 @@ describe("Brunch destructive edit approval", () => {
     expect(screen.getByText("Remove fusion — Buffer")).not.toBeNull();
   });
 
+  test("names a removed visualizer of a net", () => {
+    const ApprovalWidget = createBrunchMutationApprovalWidget(
+      "removeNetVisualizer",
+    );
+    render(
+      <ApprovalWidget
+        args={{ visualizerId: "lanes" }}
+        net={netWith({
+          ...wiredNet,
+          visualizers: [{ id: "lanes", name: "Lanes", code: "return null;" }],
+        })}
+        {...awaitingApproval("removeNetVisualizer", "remove-1")}
+      />,
+    );
+
+    expect(screen.getByText("Remove visualizer — Lanes")).not.toBeNull();
+  });
+
   test("names the member a fusion replacement takes out, and the one that joins", () => {
     const ApprovalWidget = createBrunchMutationApprovalWidget(
       "replaceFusionMember",

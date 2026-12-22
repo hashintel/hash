@@ -56,6 +56,10 @@ const elementIds = (net: NetStructure, kind: NetElementKind): string[] => {
       );
     case "parameter":
       return nets.flatMap(({ parameters }) => parameters.map(({ id }) => id));
+    case "visualizer":
+      return nets.flatMap(({ visualizers }) =>
+        (visualizers ?? []).map(({ id }) => id),
+      );
     case "componentInstance":
       return nets.flatMap(({ componentInstances }) =>
         (componentInstances ?? []).map(({ id }) => id),

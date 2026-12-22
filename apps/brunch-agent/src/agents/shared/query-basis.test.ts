@@ -1071,6 +1071,83 @@ test("query_basis finds an element inside a component and the call that added it
   });
 });
 
+test("query_basis finds a visualizer of the root net or of a component, and the call that added it", () => {
+  const code = "return <Visualizer.Svg />;";
+  const withDesk = {
+    ...definition,
+    components: [
+      {
+        id: "intake",
+        name: "Intake",
+        places: [],
+        transitions: [],
+        types: [],
+        parameters: [],
+        differentialEquations: [],
+        visualizers: [{ id: "desk", name: "Desk", code }],
+      },
+    ],
+  };
+  const withLanes = {
+    ...withDesk,
+    visualizers: [{ id: "lanes", name: "Lanes", code }],
+  };
+  const addedVisualizer = {
+    ...add,
+    toolName: "addNetVisualizer",
+    toolCallId: "add-lanes",
+    input: { id: "lanes", name: "Lanes", code },
+    output: {
+      brunchBrowserResult: true,
+      output: { title: "Added visualizer Lanes", applied: true },
+      metadata: {
+        documentRevision: { before: "revision-1", after: "revision-2" },
+        readBack: withLanes,
+      },
+    },
+  };
+  const history = {
+    ...snapshot,
+    messages: [
+      user,
+      {
+        ...assistant,
+        parts: [
+          readAt("read-desk", "revision-1", withDesk),
+          commit,
+          addedVisualizer,
+          readAt("read-lanes", "revision-2", withLanes),
+        ],
+      },
+    ],
+  } as FlueConversationSnapshot;
+
+  expect(
+    queryBasis({
+      snapshot: history,
+      browser,
+      query: { kind: "visualizer", name: "Lanes" },
+    }),
+  ).toMatchObject({
+    disposition: "basis-recorded",
+    target: { id: "lanes" },
+    changes: [
+      {
+        toolCallId: "add-lanes",
+        petrinautRevisionId: "revision-2",
+        change: "added",
+      },
+    ],
+  });
+  expect(
+    queryBasis({
+      snapshot: history,
+      browser,
+      query: { kind: "visualizer", name: "Desk" },
+    }),
+  ).toMatchObject({ disposition: "basis-absent", target: { id: "desk" } });
+});
+
 test("query_basis finds a component and what is inside it in a view recorded with `subnets` and `subnetId`", () => {
   const [queue] = definition.places;
   const instanceOf = (id: string, name: string, componentId: string) => ({
