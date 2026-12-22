@@ -2,7 +2,7 @@ import { GridCellKind } from "@glideapps/glide-data-grid";
 import { Box, Stack, Typography, useTheme } from "@mui/material";
 import { format } from "date-fns";
 import { useRouter } from "next/router";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   type DataTypeWithMetadata,
@@ -99,7 +99,6 @@ import type {
   TypesTableKind,
   TypesTableTypeKind,
 } from "./types-table/shared/type-filters";
-import type { VisualizerView } from "./visualizer-views";
 import type {
   DataEditorRef,
   Item,
@@ -270,13 +269,6 @@ export const TypesTable: FunctionComponent<
     () => readListQuery(fullWidth ? router.asPath : "/"),
     [fullWidth, router.asPath],
   );
-  const [view, _setView] = useState<VisualizerView>(() =>
-    incoming.get("view") === "graph" ? "Graph" : "Table",
-  );
-
-  const [dataTypeLayout, setDataTypeLayout] = useState<"Nested" | "Flat">(() =>
-    incoming.get("view") === "flat" ? "Flat" : "Nested",
-  );
   const [searchValue, setSearchValue] = useState("");
   const [expandedRows, setExpandedRows] = useState<Set<string>>(
     () => new Set(),
@@ -292,8 +284,7 @@ export const TypesTable: FunctionComponent<
   const [showSearch, setShowSearch] = useState<boolean>(false);
   const [showGraphSearch, setShowGraphSearch] = useState<boolean>(false);
 
-  const setView = useCallback((newView: VisualizerView) => {
-    _setView(newView);
+  const closeSearch = useCallback(() => {
     setShowSearch(false);
     setShowGraphSearch(false);
     setSearchValue("");
@@ -439,9 +430,11 @@ export const TypesTable: FunctionComponent<
     sorters,
   });
   const { sort: activeSort, setSort } = tableView;
+  const view = tableView.settings.layout === "graph" ? "Graph" : "Table";
+  useEffect(closeSearch, [closeSearch, view]);
   const hierarchical =
     kind === "data-type" &&
-    dataTypeLayout === "Nested" &&
+    tableView.settings.layout !== "flat" &&
     tableView.groupBy === "none";
   const getRowGroup = useMemo(() => {
     switch (tableView.groupBy) {
@@ -497,18 +490,12 @@ export const TypesTable: FunctionComponent<
       ? withTableView(
           encodeTypeFilters(webFilter, internalWebIds, typeFilters),
           tableView,
-          view === "Graph"
-            ? "graph"
-            : kind === "data-type" && dataTypeLayout === "Flat"
-              ? "flat"
-              : undefined,
           availableColumns,
         )
       : undefined,
     onNavigate: (query) => {
       tableView.restore(query);
-      setView(query.get("view") === "graph" ? "Graph" : "Table");
-      setDataTypeLayout(query.get("view") === "flat" ? "Flat" : "Nested");
+      closeSearch();
       setWebFilter(readWebFilter(query, internalWebIds));
       setTypeFilters(
         pruneTypeFiltersForKind(readTypeFilters(query), kind, {
@@ -1117,34 +1104,28 @@ export const TypesTable: FunctionComponent<
     [showGraphSearch],
   );
 
-  const layoutSwitcher =
-    kind === "data-type" ? (
-      <TableHeaderToggle
-        inPanel={fullWidth}
-        value={view === "Graph" ? "Graph" : hierarchical ? "Nested" : "Flat"}
-        setValue={(mode: "Nested" | "Flat" | "Graph") => {
-          if (mode === "Graph") {
-            setView("Graph");
-          } else {
-            if (mode === "Nested" && getRowGroup) {
-              tableView.update({ groupBy: "none" });
-            }
-            setDataTypeLayout(mode);
-            if (view !== "Table") {
-              setView("Table");
-            }
-          }
-        }}
-        options={["Nested", "Flat", "Graph"]}
-      />
-    ) : (
-      <TableHeaderToggle
-        inPanel={fullWidth}
-        value={view}
-        setValue={setView}
-        options={["Table", "Graph"]}
-      />
-    );
+  const layoutSwitcher = (
+    <TableHeaderToggle
+      inPanel={fullWidth}
+      value={
+        view === "Graph" || kind !== "data-type"
+          ? view
+          : hierarchical
+            ? "Nested"
+            : "Flat"
+      }
+      options={
+        kind === "data-type" ? ["Nested", "Flat", "Graph"] : ["Table", "Graph"]
+      }
+      setValue={(mode) => {
+        tableView.update({
+          layout:
+            mode === "Graph" ? "graph" : mode === "Flat" ? "flat" : "table",
+          ...(mode === "Nested" && getRowGroup ? { groupBy: "none" } : {}),
+        });
+      }}
+    />
+  );
 
   const searchControl = (
     <SearchPill

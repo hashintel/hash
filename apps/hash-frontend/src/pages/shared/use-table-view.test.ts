@@ -72,7 +72,6 @@ test("shared settings take precedence without overwriting the recipient's saved 
   const query = withTableView(
     new URLSearchParams({ others: "1" }),
     shared.result.current,
-    "graph",
   );
   expect(listHref("/types", query)).toBe(`/types?${incoming.toString()}`);
   act(() => shared.result.current.restore(readListQuery("/types?archived=1")));
@@ -209,6 +208,41 @@ test("restores the list's settings without changing another list or embedded tab
     sort: defaultSort,
   });
 });
+
+test.each([
+  ["types", "flat"],
+  ["types", "graph"],
+  ["entities", "graph"],
+  ["entities", "grid"],
+  ["entities", "table"],
+] as const)(
+  "saves and resets the %s layout (%s) without persisting shared links",
+  (list, layout) => {
+    const render = (initialQuery?: URLSearchParams) =>
+      renderHook(() =>
+        useTableView({ list, initialQuery, sorters, defaultSort }),
+      );
+    const first = render();
+    act(() => first.result.current.update({ layout }));
+    first.unmount();
+
+    const direct = render();
+    expect(direct.result.current.settings.layout).toBe(layout);
+    expect(
+      withTableView(new URLSearchParams(), direct.result.current).get("view"),
+    ).toBe(layout);
+    const sharedLayout = layout === "graph" ? "table" : "graph";
+    const shared = new URLSearchParams({ view: sharedLayout });
+    expect(render(shared).result.current.settings.layout).toBe(sharedLayout);
+    act(() => direct.result.current.restore(shared));
+    expect(direct.result.current.settings.layout).toBe(sharedLayout);
+    act(() => direct.result.current.restore(new URLSearchParams()));
+    expect(direct.result.current.settings.layout).toBe(layout);
+    act(() => direct.result.current.reset());
+    expect(direct.result.current.settings.layout).toBeUndefined();
+    expect(render().result.current.settings.layout).toBeUndefined();
+  },
+);
 
 test("only freezes leading columns that fit and restores the preference when space returns", () => {
   const { result } = renderHook(() =>

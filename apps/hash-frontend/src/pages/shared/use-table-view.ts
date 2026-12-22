@@ -7,7 +7,10 @@ import { expandUrl, shortenUrl } from "./list-query";
 import type { ColumnSort } from "../../components/grid/utils/sorting";
 import type { Sorter } from "@hashintel/ds-components";
 
+const layoutSchema = z.enum(["table", "graph", "grid", "flat"]);
+
 const settingsSchema = z.object({
+  layout: layoutSchema.optional(),
   groupBy: z
     .enum(["none", "type", "web", "createdBy", "lastEditedBy"])
     .default("none"),
@@ -38,6 +41,7 @@ const readSettings = (
     }
   }
 
+  const layout = layoutSchema.safeParse(query.get("view"));
   const sort = query.get("sort");
   const group = settingsSchema.shape.groupBy.safeParse(query.get("group"));
   const frozen = query.get("freeze");
@@ -49,6 +53,7 @@ const readSettings = (
     ...new Set(query.getAll(key).filter(Boolean).map(expandUrl)),
   ];
   return {
+    layout: layout.success ? layout.data : undefined,
     sort:
       sort && sort !== "-"
         ? {
@@ -100,8 +105,8 @@ export const withTableView = (
     settings,
     defaultSort,
   }: { settings: Settings; defaultSort: Settings["sort"] },
-  layout?: "table" | "graph" | "grid" | "flat",
   columns?: { id: string }[],
+  layout: Settings["layout"] = settings.layout,
 ) => {
   const query = new URLSearchParams(filters);
   const { sort, groupBy, frozen, hidden, order } = settings;
@@ -221,6 +226,7 @@ export const useTableView = <Key extends string>({
     update,
     reset: () =>
       update({
+        layout: undefined,
         sort: defaultSort,
         groupBy: "none",
         frozen: 1,
