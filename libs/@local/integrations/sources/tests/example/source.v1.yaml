@@ -3,7 +3,7 @@ name: example
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:23d6ae469852038dfcbdb333979078f910679469b24ebf25b4795ce30417bfed
+  vendor.yaml: sha256:ae21a1543c1ddc8a15f93408ececb96337f2a2b54ddba7aa090d80c25108ad0e
   description.json: sha256:416d16f0fe859497ddfae380c46a4a34aa8a80ab445c8a8a974d42920776fa10
   inventory.json: sha256:94d58477a1c5d1cc531c9b548c63eda188f24fce7dfe54bf3108ee5d809b5ea6
 client:

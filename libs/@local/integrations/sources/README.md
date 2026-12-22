@@ -249,7 +249,7 @@ This writes the block as a dbt project in the form the `hash_projection` package
 - **A model per link,** which joins the models of both entity types by the reference's columns. A row has the key of each end, so a link whose other end is not collected has no row.
 - **The two lists and the three outputs** that the package asks for.
 
-The step refuses a block that does not fit the newest source file, a property type whose data type is not known, a column that holds two properties, and two models of one name. Nothing here runs dbt.
+The step refuses a block that the check on the definitions finds an issue in: one that does not fit the newest source file, a property type whose data type is not known or does not fit its column, a column that holds two properties, a table of links whose key is not its two columns, and two models of one name. Nothing here runs dbt.
 
 ## Tests
 
@@ -285,8 +285,9 @@ It ensures:
 - **The tables hold by themselves.** A key column exists and cannot be null, a label names one reference of its table, and every name is the one dlt writes.
 - **The inventory is current.** The inventory step is run again in memory and compared with `inventory.json`, so a change to that step shows.
 - **What cannot be generated is refused with a message.** A vendor's `refusals.yaml` lists changes to its settings and its description that no source file can be made from. Each has to end with the message it names, and not with a source file or an error of the code.
+- **What is wrong with a `types` block is found.** A vendor's `faults.yaml` lists changes to its `types` block that the check has to find. Each has to give the issue it names.
 
-One of the vendors it checks is made up and is part of the tests. [`tests/example`](tests/example/README.md) is the API of a library, written by hand with one case of each shape that the generate step handles. Its source file is small enough to read, so a change to the shared code that alters a result shows there as a short difference. Its [`refusals.yaml`](tests/example/refusals.yaml) holds the cases that the generate step has to refuse.
+One of the vendors it checks is made up and is part of the tests. [`tests/example`](tests/example/README.md) is the API of a library, written by hand with one case of each shape that the generate step handles. Its source file is small enough to read, so a change to the shared code that alters a result shows there as a short difference. Its [`refusals.yaml`](tests/example/refusals.yaml) holds the cases that the generate step has to refuse. Its [`faults.yaml`](tests/example/faults.yaml) holds the cases that the check on a `types` block has to find.
 
 It does not ensure:
 

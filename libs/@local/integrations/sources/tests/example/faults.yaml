@@ -1,0 +1,148 @@
+# What the check on the definitions has to find in a `types` block. Each case lays a change over
+# this folder's `vendor.yaml`, under `settings`, as a JSON merge patch: a mapping is merged, any
+# other value is replaced, and null removes a key. The check has to find an issue that holds
+# `issue`.
+
+# ---- The block against the source file --------------------------------------------------------
+
+- case: an entity type is read from a table the source file lacks
+  settings:
+    types:
+      entity_types:
+        https://hash.ai/@example/types/entity-type/genre/v/1: { table: nope }
+  issue: "Genre: `nope` is no table of the source file"
+
+- case: the key of an entity type is not the key of its table
+  settings:
+    types:
+      entity_types:
+        https://hash.ai/@example/types/entity-type/chapter/v/1:
+          { key: [book_id] }
+  issue: "Chapter: the key of `chapters` is"
+
+- case: a property is read from a column the table lacks
+  settings:
+    types:
+      entity_types:
+        https://hash.ai/@example/types/entity-type/genre/v/1:
+          properties:
+            { https://hash.ai/@example/types/property-type/name/v/1: nope }
+  issue: "Genre: `nope` is no column of `genres`"
+
+- case: a number column is given a property type that holds text
+  settings:
+    types:
+      property_types:
+        https://hash.ai/@example/types/property-type/pages/v/1:
+          data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+  issue: "Book: `pages` is bigint, which does not fit the data type of"
+
+- case: a link leads to an entity type the block lacks
+  settings:
+    types:
+      entity_types:
+        https://hash.ai/@example/types/entity-type/chapter/v/1:
+          links:
+            - type: https://hash.ai/@example/types/entity-type/belongs-to-book/v/1
+              column: book_id
+              to: https://hash.ai/@example/types/entity-type/shelf/v/1
+  issue: "Chapter: https://hash.ai/@example/types/entity-type/shelf/v/1 is no entity type of the block"
+
+- case: a link is read from a column that is no reference
+  settings:
+    types:
+      entity_types:
+        https://hash.ai/@example/types/entity-type/chapter/v/1:
+          links:
+            - type: https://hash.ai/@example/types/entity-type/belongs-to-book/v/1
+              column: pages
+              to: https://hash.ai/@example/types/entity-type/book/v/1
+  issue: "Chapter: `chapters` has no reference from `pages` to `books`"
+
+- case: a link is read from a table the source file lacks
+  settings:
+    types:
+      entity_types:
+        https://hash.ai/@example/types/entity-type/chapter/v/1:
+          links:
+            - type: https://hash.ai/@example/types/entity-type/belongs-to-book/v/1
+              table: nope
+              left: chapter_id
+              right: book_id
+              to: https://hash.ai/@example/types/entity-type/book/v/1
+  issue: "Chapter: `nope` is no table of the source file"
+
+- case: a table of links refers to another table than the entity's
+  settings:
+    types:
+      entity_types:
+        https://hash.ai/@example/types/entity-type/author/v/1:
+          links:
+            - type: https://hash.ai/@example/types/entity-type/has-genre/v/1
+              table: book_genres
+              left: book_id
+              right: genre_id
+              to: https://hash.ai/@example/types/entity-type/genre/v/1
+  issue: "Author: `book_genres` has no reference from `book_id` to `authors`"
+
+# ---- The block as a project ---------------------------------------------------------------------
+
+- case: a property type of another block has no known data type
+  settings:
+    types:
+      entity_types:
+        https://hash.ai/@example/types/entity-type/book/v/1:
+          properties:
+            { https://hash.ai/@h/types/property-type/description/v/1: subtitle }
+  issue: "Book: the data type of https://hash.ai/@h/types/property-type/description/v/1 is not known"
+
+- case: a property type of another block is read from a column it does not fit
+  settings:
+    types:
+      entity_types:
+        https://hash.ai/@example/types/entity-type/author/v/1:
+          properties: { https://hash.ai/@h/types/property-type/title/v/1: id }
+  issue: "Author: `id` is bigint, which does not fit the data type of"
+
+- case: one column holds two properties
+  settings:
+    types:
+      entity_types:
+        https://hash.ai/@example/types/entity-type/genre/v/1:
+          properties: { https://hash.ai/@h/types/property-type/title/v/1: name }
+  issue: "Genre: `name` holds more than one property"
+
+- case: a table of links has a key of its own, so one link can be there twice
+  settings:
+    types:
+      entity_types:
+        https://hash.ai/@example/types/entity-type/member/v/1:
+          title: Member
+          description: A person who borrows books.
+          table: members
+          key: [id]
+          properties:
+            { https://hash.ai/@example/types/property-type/name/v/1: name }
+        https://hash.ai/@example/types/entity-type/chapter/v/1: { links: null }
+        https://hash.ai/@example/types/entity-type/book/v/1:
+          links:
+            - type: https://hash.ai/@example/types/entity-type/has-borrower/v/1
+              table: loans
+              left: book_id
+              right: member_id
+              to: https://hash.ai/@example/types/entity-type/member/v/1
+  issue: "Book: the key of `loans` is not `book_id` and `member_id`"
+
+- case: two links of one type lead to one entity type
+  settings:
+    types:
+      entity_types:
+        https://hash.ai/@example/types/entity-type/book/v/1:
+          links:
+            - type: https://hash.ai/@example/types/entity-type/has-author/v/1
+              column: author_id
+              to: https://hash.ai/@example/types/entity-type/author/v/1
+            - type: https://hash.ai/@example/types/entity-type/has-author/v/1
+              column: editor_id
+              to: https://hash.ai/@example/types/entity-type/author/v/1
+  issue: "two models would be named `book__has_author__author`"
