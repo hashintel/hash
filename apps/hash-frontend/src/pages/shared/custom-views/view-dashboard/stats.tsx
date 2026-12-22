@@ -64,17 +64,16 @@ export const Stat = ({
 );
 
 export const Stats = ({ children }: { children: ReactNode }) => (
-  <div
-    className={cx(
-      surface,
-      css({
+  <div className={surface}>
+    <div
+      className={css({
         display: "grid",
         gridTemplateColumns: "[repeat(auto-fit,minmax(min(100%,180px),1fr))]",
         gap: "[1px]",
         bg: "bd.subtle",
-      }),
-    )}
-  >
-    {children}
+      })}
+    >
+      {children}
+    </div>
   </div>
 );
