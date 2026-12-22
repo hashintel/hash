@@ -896,10 +896,8 @@ export const followNameChanges = (
     formerRoot?.places.get(place.id) ?? place.name;
   const formerMetricName = (metric: Named): string =>
     before.metrics.get(metric.id) ?? metric.name;
-  // What the tokens of a type had and what became of it is worked out once
-  // per type, and every place of the type has that one result: the work
-  // grows with the places and with the attributes, and never with the
-  // product of the two.
+  // Worked out once per type and shared by its places, so the work grows
+  // with the places and the attributes and never with their product.
   const formerOfType = new Map<
     Color,
     {
@@ -957,12 +955,7 @@ export const followNameChanges = (
   /** A rename that finds every read of `name`. */
   const readsOf = (name: string): ReadonlyMap<string, string> =>
     new Map([[name, `${name}_`]]);
-  /**
-   * The former names an expression can read that more than one entity had,
-   * each with the rename that finds a read of it. A text reads an attribute
-   * from the tokens of a place it names, so an attribute of a token type is
-   * looked for under the places of that type.
-   */
+  /** The former names of the places of each token type. */
   const formerPlacesOfType = new Map<ID, string[]>();
   for (const place of sdcpn.places) {
     if (place.colorId) {
@@ -971,6 +964,12 @@ export const followNameChanges = (
       formerPlacesOfType.set(place.colorId, placesOfType);
     }
   }
+  /**
+   * The former names an expression can read that more than one entity had,
+   * each with the rename that finds a read of it. A text reads an attribute
+   * from the tokens of a place it names, so an attribute of a token type is
+   * looked for under the places of that type.
+   */
   const sharedInExpressions: {
     name: string;
     shared: SharedName;

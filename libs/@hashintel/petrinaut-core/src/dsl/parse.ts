@@ -189,12 +189,11 @@ export const parseDsl = (text: string): DslParseResult => {
   };
 
   /**
-   * What is known of the line the caret was last asked about: where it
-   * starts and ends, where its first character that is no space stands, and
-   * whether it opens a declaration, once asked.
+   * The line the caret was last asked about: where it starts and ends, where
+   * its indentation ends, and whether it opens a declaration, once asked.
    */
   let caretLine:
-    | { start: number; end: number; ink: number; declares?: boolean }
+    | { start: number; end: number; indentEnd: number; declares?: boolean }
     | undefined;
 
   /**
@@ -211,10 +210,14 @@ export const parseDsl = (text: string): DslParseResult => {
       const start = text.lastIndexOf("\n", position - 1) + 1;
       const newline = text.indexOf("\n", start);
       const end = newline === -1 ? text.length : newline;
-      const ink = text.slice(start, end).search(/\S/u);
-      caretLine = { start, end, ink: ink === -1 ? end : start + ink };
+      const indent = text.slice(start, end).search(/\S/u);
+      caretLine = {
+        start,
+        end,
+        indentEnd: indent === -1 ? end : start + indent,
+      };
     }
-    if (position > caretLine.ink) {
+    if (position > caretLine.indentEnd) {
       return false;
     }
     caretLine.declares ??= startsDeclaration(caretLine.start);
