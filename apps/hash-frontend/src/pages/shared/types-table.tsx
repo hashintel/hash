@@ -12,7 +12,6 @@ import {
   type VersionedUrl,
   type WebId,
 } from "@blockprotocol/type-system";
-import { faListTree, FontAwesomeIcon } from "@hashintel/design-system";
 import { gridRowHeight } from "@local/hash-isomorphic-utils/data-grid";
 
 import {
@@ -55,7 +54,7 @@ import {
 import { QueryCount } from "./query-count";
 import { useSlideStack } from "./slide-stack";
 import { TableHeaderToggle } from "./table-header-toggle";
-import { TableViewMenu } from "./table-view-menu";
+import { TableSortMenu, TableViewMenu } from "./table-view-menu";
 import { createRenderTextIconCell } from "./text-icon-cell";
 import { TOP_CONTEXT_BAR_HEIGHT } from "./top-context-bar";
 import { TypeGraphVisualizer } from "./type-graph-visualizer";
@@ -80,7 +79,6 @@ import {
 } from "./types-table/shared/type-filters";
 import { TypesEmptyState } from "./types-table/types-empty-state";
 import { useTableColumns, useTableView } from "./use-table-view";
-import { visualizerViewIcons } from "./visualizer-views";
 
 import type { CustomIcon } from "../../components/grid/utils/custom-grid-icons";
 import type { GenerateCsvFileFunction } from "../../shared/table-header/export-to-csv-button";
@@ -1080,6 +1078,35 @@ export const TypesTable: FunctionComponent<
     [showGraphSearch],
   );
 
+  const layoutSwitcher =
+    kind === "data-type" ? (
+      <TableHeaderToggle
+        inPanel={fullWidth}
+        value={view === "Graph" ? "Graph" : hierarchical ? "Nested" : "Flat"}
+        setValue={(mode: "Nested" | "Flat" | "Graph") => {
+          if (mode === "Graph") {
+            setView("Graph");
+          } else {
+            if (mode === "Nested" && getRowGroup) {
+              tableView.update({ groupBy: "none" });
+            }
+            setDataTypeLayout(mode);
+            if (view !== "Table") {
+              setView("Table");
+            }
+          }
+        }}
+        options={["Nested", "Flat", "Graph"]}
+      />
+    ) : (
+      <TableHeaderToggle
+        inPanel={fullWidth}
+        value={view}
+        setValue={setView}
+        options={["Table", "Graph"]}
+      />
+    );
+
   const searchControl = (
     <SearchPill
       inHeader={fullWidth}
@@ -1125,54 +1152,15 @@ export const TypesTable: FunctionComponent<
                 sx={{ px: 1.5, borderRadius: "4px" }}
               />
             ) : null}
-            {kind === "data-type" ? (
-              <TableHeaderToggle
-                value={
-                  view === "Graph" ? "Graph" : hierarchical ? "Nested" : "Flat"
-                }
-                setValue={(mode: "Nested" | "Flat" | "Graph") => {
-                  if (mode === "Graph") {
-                    setView("Graph");
-                  } else {
-                    if (mode === "Nested" && getRowGroup) {
-                      tableView.update({ groupBy: "none" });
-                    }
-                    setDataTypeLayout(mode);
-                    if (view !== "Table") {
-                      setView("Table");
-                    }
-                  }
-                }}
-                options={[
-                  {
-                    icon: <FontAwesomeIcon icon={{ icon: faListTree }} />,
-                    label: "Nested List",
-                    value: "Nested",
-                  },
-                  {
-                    icon: visualizerViewIcons.Table,
-                    label: "Flat List",
-                    value: "Flat",
-                  },
-                  {
-                    icon: visualizerViewIcons.Graph,
-                    label: "Graph view",
-                    value: "Graph",
-                  },
-                ]}
-              />
+            {fullWidth ? (
+              <TableViewMenu
+                view={tableView}
+                columns={view === "Table" ? tableColumns : undefined}
+              >
+                {layoutSwitcher}
+              </TableViewMenu>
             ) : (
-              <TableHeaderToggle
-                value={view}
-                setValue={setView}
-                options={(
-                  ["Table", "Graph"] as const satisfies VisualizerView[]
-                ).map((optionValue) => ({
-                  icon: visualizerViewIcons[optionValue],
-                  label: `${optionValue} view`,
-                  value: optionValue,
-                }))}
-              />
+              layoutSwitcher
             )}
           </>
         }
@@ -1217,11 +1205,8 @@ export const TypesTable: FunctionComponent<
           )
         }
         bottomRight={
-          view === "Table" ? (
-            <TableViewMenu
-              view={tableView}
-              columns={fullWidth ? tableColumns : undefined}
-            />
+          !fullWidth && view === "Table" ? (
+            <TableSortMenu embedded view={tableView} />
           ) : undefined
         }
       />

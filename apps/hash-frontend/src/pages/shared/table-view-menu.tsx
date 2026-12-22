@@ -17,24 +17,24 @@ import {
   type useTableView,
 } from "./use-table-view";
 
-export const TableViewMenu = <Key extends string>({
-  columns,
-  view,
+import type { ReactElement } from "react";
+
+type TableView<Key extends string> = ReturnType<typeof useTableView<Key>>;
+type Columns = ReturnType<
+  typeof useTableColumns<{ id: string; title: string }>
+>;
+
+export const TableSortMenu = <Key extends string>({
+  view: { sort, setSort, sorters },
+  embedded = false,
 }: {
-  columns?: ReturnType<typeof useTableColumns<{ id: string; title: string }>>;
-  view: ReturnType<typeof useTableView<Key>>;
+  view: TableView<Key>;
+  embedded?: boolean;
 }) => {
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const freezeId = useId();
-  const groupId = useId();
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const { sort, setSort, sorters, hidden, update, freezeColumns, freezeLimit } =
-    view;
   const sortMenu = (
     <SortMenu<Key>
       position="bottom-end"
-      variant={columns ? "subtle" : "ghost"}
+      variant={embedded ? "ghost" : "subtle"}
       items={sorters}
       value={{
         sortKey: sort.columnKey,
@@ -49,14 +49,24 @@ export const TableViewMenu = <Key extends string>({
     />
   );
 
-  if (!columns) {
-    return <DsComponentsScope>{sortMenu}</DsComponentsScope>;
-  }
+  return embedded ? (
+    <DsComponentsScope>{sortMenu}</DsComponentsScope>
+  ) : (
+    sortMenu
+  );
+};
 
-  const close = () => {
-    setOpen(false);
-    setSearch("");
-  };
+const TableSettings = <Key extends string>({
+  view,
+  columns,
+}: {
+  view: TableView<Key>;
+  columns: Columns;
+}) => {
+  const freezeId = useId();
+  const groupId = useId();
+  const [search, setSearch] = useState("");
+  const { hidden, update, freezeColumns, freezeLimit } = view;
   const { ordered, visible } = columns;
   const available = new Set(ordered.map(({ id }) => id));
   const toggleColumn = (id: string) => {
@@ -75,6 +85,175 @@ export const TableViewMenu = <Key extends string>({
       : ordered;
 
   return (
+    <>
+      <Stack sx={{ p: 2, gap: 1.25 }}>
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+        >
+          <Box component="label" htmlFor={groupId}>
+            Group by
+          </Box>
+          <Box sx={{ width: 152 }}>
+            <Select
+              required
+              size="sm"
+              width="fullWidth"
+              htmlForId={groupId}
+              value={view.groupBy}
+              onChange={(groupBy) => update({ groupBy })}
+              items={view.groupOptions}
+            />
+          </Box>
+        </Stack>
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+        >
+          Sort by
+          <Box
+            sx={{
+              width: 152,
+              display: "grid",
+              "& > button": { justifyContent: "flex-start" },
+            }}
+          >
+            <TableSortMenu view={view} />
+          </Box>
+        </Stack>
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+        >
+          <Box component="label" htmlFor={freezeId}>
+            Freeze columns
+          </Box>
+          <Box sx={{ width: 152 }}>
+            <Select
+              required
+              size="sm"
+              width="fullWidth"
+              htmlForId={freezeId}
+              disabled={!freezeLimit}
+              value={String(freezeColumns)}
+              onChange={(value) => update({ frozen: Number(value) })}
+              items={Array.from({ length: freezeLimit + 1 }, (_, count) => ({
+                value: String(count),
+                text:
+                  count === 0
+                    ? "None"
+                    : count === 1
+                      ? "First column"
+                      : `First ${count} columns`,
+              }))}
+            />
+          </Box>
+        </Stack>
+      </Stack>
+      <Stack
+        sx={{
+          px: 2,
+          py: 1.5,
+          gap: 1.25,
+          borderTop: 1,
+          borderColor: "gray.20",
+        }}
+      >
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+        >
+          <Box>
+            Columns{" "}
+            <Box
+              component="span"
+              sx={{ color: "gray.60", fontSize: 12, ml: 0.5 }}
+            >
+              {visible.length} of {ordered.length}
+            </Box>
+          </Box>
+          <Button
+            size="xs"
+            variant="link"
+            disabled={visible.length === ordered.length}
+            onClick={() =>
+              update({
+                hidden: hidden.filter((id) => !available.has(id)),
+              })
+            }
+          >
+            Show all
+          </Button>
+        </Stack>
+        {searchable && (
+          <TextInput
+            size="sm"
+            width="fullWidth"
+            placeholder="Find a column"
+            prefix={{ iconName: "search" }}
+            clearable
+            value={search}
+            onChange={setSearch}
+          />
+        )}
+        {matches.length ? (
+          <TableColumnChips
+            columns={matches}
+            requiredId={ordered[0]?.id}
+            frozen={
+              new Set(visible.slice(0, freezeColumns).map(({ id }) => id))
+            }
+            hidden={hidden}
+            onToggle={toggleColumn}
+            onMove={(from, to) =>
+              update({
+                order: moveColumn(view.order, ordered, from, to),
+              })
+            }
+          />
+        ) : ordered.length ? (
+          "No matching columns"
+        ) : (
+          "No columns available"
+        )}
+      </Stack>
+      <Stack
+        direction="row"
+        sx={{ px: 1, py: 0.75, borderTop: 1, borderColor: "gray.20" }}
+      >
+        <Button
+          size="xs"
+          variant="ghost"
+          onClick={() => {
+            view.reset();
+            setSearch("");
+          }}
+        >
+          Reset to defaults
+        </Button>
+      </Stack>
+    </>
+  );
+};
+
+export const TableViewMenu = <Key extends string>({
+  children,
+  columns,
+  view,
+}: {
+  children: ReactElement;
+  columns?: Columns;
+  view: TableView<Key>;
+}) => {
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+
+  return (
     <DsComponentsScope>
       <Button
         ref={triggerRef}
@@ -84,7 +263,7 @@ export const TableViewMenu = <Key extends string>({
         aria-expanded={open}
         aria-haspopup="dialog"
         pressed={open}
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={() => setOpen(!open)}
       >
         View
       </Button>
@@ -101,161 +280,17 @@ export const TableViewMenu = <Key extends string>({
                   color: "gray.80",
                 }}
               >
-                <Stack sx={{ p: 2, gap: 1.25 }}>
-                  <Stack
-                    direction="row"
-                    alignItems="center"
-                    justifyContent="space-between"
-                  >
-                    <Box component="label" htmlFor={groupId}>
-                      Group by
-                    </Box>
-                    <Box sx={{ width: 152 }}>
-                      <Select
-                        required
-                        size="sm"
-                        width="fullWidth"
-                        htmlForId={groupId}
-                        value={view.groupBy}
-                        onChange={(groupBy) => update({ groupBy })}
-                        items={view.groupOptions}
-                      />
-                    </Box>
-                  </Stack>
-                  <Stack
-                    direction="row"
-                    alignItems="center"
-                    justifyContent="space-between"
-                  >
-                    Sort by
-                    <Box
-                      sx={{
-                        width: 152,
-                        display: "grid",
-                        "& > button": { justifyContent: "flex-start" },
-                      }}
-                    >
-                      {sortMenu}
-                    </Box>
-                  </Stack>
-                  <Stack
-                    direction="row"
-                    alignItems="center"
-                    justifyContent="space-between"
-                  >
-                    <Box component="label" htmlFor={freezeId}>
-                      Freeze columns
-                    </Box>
-                    <Box sx={{ width: 152 }}>
-                      <Select
-                        required
-                        size="sm"
-                        width="fullWidth"
-                        htmlForId={freezeId}
-                        disabled={!freezeLimit}
-                        value={String(freezeColumns)}
-                        onChange={(value) => update({ frozen: Number(value) })}
-                        items={Array.from(
-                          { length: freezeLimit + 1 },
-                          (_, count) => ({
-                            value: String(count),
-                            text:
-                              count === 0
-                                ? "None"
-                                : count === 1
-                                  ? "First column"
-                                  : `First ${count} columns`,
-                          }),
-                        )}
-                      />
-                    </Box>
-                  </Stack>
-                </Stack>
-                <Stack
+                <Box
                   sx={{
-                    px: 2,
-                    py: 1.5,
-                    gap: 1.25,
-                    borderTop: 1,
-                    borderColor: "gray.20",
+                    p: 2,
+                    pb: columns ? 0 : 2,
+                    display: "flex",
+                    "& > [role=radiogroup]": { flex: 1 },
                   }}
                 >
-                  <Stack
-                    direction="row"
-                    alignItems="center"
-                    justifyContent="space-between"
-                  >
-                    <Box>
-                      Columns{" "}
-                      <Box
-                        component="span"
-                        sx={{ color: "gray.60", fontSize: 12, ml: 0.5 }}
-                      >
-                        {visible.length} of {ordered.length}
-                      </Box>
-                    </Box>
-                    <Button
-                      size="xs"
-                      variant="link"
-                      disabled={visible.length === ordered.length}
-                      onClick={() =>
-                        update({
-                          hidden: hidden.filter((id) => !available.has(id)),
-                        })
-                      }
-                    >
-                      Show all
-                    </Button>
-                  </Stack>
-                  {searchable && (
-                    <TextInput
-                      size="sm"
-                      width="fullWidth"
-                      placeholder="Find a column"
-                      prefix={{ iconName: "search" }}
-                      clearable
-                      value={search}
-                      onChange={setSearch}
-                    />
-                  )}
-                  {matches.length ? (
-                    <TableColumnChips
-                      columns={matches}
-                      requiredId={ordered[0]?.id}
-                      frozen={
-                        new Set(
-                          visible.slice(0, freezeColumns).map(({ id }) => id),
-                        )
-                      }
-                      hidden={hidden}
-                      onToggle={toggleColumn}
-                      onMove={(from, to) =>
-                        update({
-                          order: moveColumn(view.order, ordered, from, to),
-                        })
-                      }
-                    />
-                  ) : ordered.length ? (
-                    "No matching columns"
-                  ) : (
-                    "No columns available"
-                  )}
-                </Stack>
-                <Stack
-                  direction="row"
-                  sx={{ px: 1, py: 0.75, borderTop: 1, borderColor: "gray.20" }}
-                >
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => {
-                      view.reset();
-                      setSearch("");
-                    }}
-                  >
-                    Reset to defaults
-                  </Button>
-                </Stack>
+                  {children}
+                </Box>
+                {columns && <TableSettings view={view} columns={columns} />}
               </Stack>
             </Popover.Body>
           </Popover.Container>
