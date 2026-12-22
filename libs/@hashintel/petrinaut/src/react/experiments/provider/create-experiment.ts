@@ -452,7 +452,7 @@ export const createExperimentRequestBuilder = ({
   input: CreateExperimentInput;
   /** The spacing of the samples, when the simulator sets it. Defaults to the input's. */
   dt?: number;
-  /** The exact snapshot to run, metrics substituted. */
+  /** The exact snapshot to run, the experiment's metrics among the model's. */
   sdcpn: SDCPN;
   extensions: PetrinautExtensionSettings;
   compiled: CompiledExperimentScenario;

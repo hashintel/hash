@@ -208,7 +208,7 @@ test("startPersonaScriptDriver runs non-interactively and streams step events", 
   const bridge = await openPersonaBrowserBridge({
     opening: undefined,
     prompt: async (_message, turn) => {
-      turn.admitted();
+      turn.admitted({ sent: "Sent." });
       return { text: "Reply.", submissionIds: ["sub_1"] };
     },
     getState: () => ({}),

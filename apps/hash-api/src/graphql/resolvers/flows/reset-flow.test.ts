@@ -30,7 +30,7 @@ const mocks = vi.hoisted(() => ({
   correctFlowRunStatusFromRecord: vi.fn(),
   getFlowRunEntityById: vi.fn(),
   getFlowRunRecord: vi.fn(),
-  saveOpenInputRequests: vi.fn(),
+  patch: vi.fn(),
 }));
 
 vi.mock(
@@ -47,13 +47,6 @@ vi.mock("@local/hash-backend-utils/flows/run-record", () => ({
 vi.mock("@local/hash-backend-utils/flows/shared/save-flow-run-status", () => ({
   correctFlowRunStatusFromRecord: mocks.correctFlowRunStatusFromRecord,
 }));
-
-vi.mock(
-  "@local/hash-backend-utils/flows/shared/save-open-input-requests",
-  () => ({
-    saveOpenInputRequests: mocks.saveOpenInputRequests,
-  }),
-);
 
 vi.mock("../../../graph/knowledge/primitive/entity", () => ({
   checkEntityPermission: () => Promise.resolve(true),
@@ -114,10 +107,12 @@ describe("resetFlow", () => {
       return Promise.resolve(recordAfterReset);
     });
     mocks.correctFlowRunStatusFromRecord.mockReset();
-    mocks.saveOpenInputRequests.mockReset();
-    mocks.getFlowRunEntityById.mockResolvedValue(
-      flowRunEntity({ webId: "web", createdById: "user" }),
-    );
+    const entity = flowRunEntity({ webId: "web", createdById: "user" });
+    mocks.getFlowRunEntityById.mockResolvedValue({
+      ...entity,
+      patch: mocks.patch,
+    });
+    mocks.patch.mockReset().mockResolvedValue(entity);
   });
 
   const reset = () =>
@@ -167,17 +162,75 @@ describe("resetFlow", () => {
     await reset();
 
     expect(mocks.calls).toEqual(["reset", "read record"]);
-    expect(mocks.saveOpenInputRequests).toHaveBeenCalledWith(
-      expect.objectContaining({
-        temporalWorkflowId: "workflow-1",
-        openInputRequests: [
-          {
-            ...humanInputRequest("open"),
-            raisedAt: "2026-10-26T10:03:00.000Z",
-          },
+    expect(mocks.patch.mock.calls[0]?.[2].propertyPatches).toMatchObject([
+      {
+        property: {
+          value: [
+            {
+              value: {
+                ...humanInputRequest("open"),
+                raisedAt: "2026-10-26T10:03:00.000Z",
+              },
+            },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it("restores two large decisions after reset within the Graph request limit", async () => {
+    const events = ["first", "second"].map((id, index) => ({
+      kind: "inputRequested",
+      position: `${index + 1}.0`,
+      occurredAt: `2026-10-26T10:0${index}:00.000Z`,
+      stepRun: { stepId: id, itemPath: [] },
+      request: {
+        type: "decision",
+        stepId: id,
+        requestId: id,
+        data: {
+          question: "Approve?",
+          choices: [],
+          context: "界".repeat(390_000),
+        },
+      },
+    }));
+    mocks.getFlowRunRecord.mockResolvedValue({ ...recordAfterReset, events });
+    const property =
+      "https://hash.ai/@h/types/property-type/open-input-request/";
+    const entity = flowRunEntity({ webId: "web", createdById: "user" });
+    mocks.patch.mockResolvedValueOnce({
+      ...entity,
+      properties: {
+        [property]: [
+          { ...events[1]!.request, raisedAt: events[1]!.occurredAt },
         ],
-      }),
+      },
+      patch: mocks.patch,
+    });
+
+    await reset();
+
+    expect(mocks.calls[0]).toBe("reset");
+    expect(mocks.patch).toHaveBeenCalledTimes(2);
+    const writes = mocks.patch.mock.calls.map(([, , body]) => body);
+    for (const body of writes) {
+      expect(Buffer.byteLength(JSON.stringify(body))).toBeLessThan(
+        2 * 1024 * 1024,
+      );
+    }
+    expect(writes[0].propertyPatches[0].property.value[0].value.requestId).toBe(
+      "second",
     );
+    expect(writes[1]).toMatchObject({
+      propertyPatches: [
+        {
+          op: "add",
+          path: [property, 1],
+          property: { value: { requestId: "first" } },
+        },
+      ],
+    });
   });
 
   it("corrects the run's status from its record after the reset", async () => {
@@ -196,6 +249,6 @@ describe("resetFlow", () => {
 
     await reset();
 
-    expect(mocks.saveOpenInputRequests).not.toHaveBeenCalled();
+    expect(mocks.patch).not.toHaveBeenCalled();
   });
 });

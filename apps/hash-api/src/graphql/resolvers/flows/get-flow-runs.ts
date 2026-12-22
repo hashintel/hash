@@ -2,7 +2,7 @@ import { getFlowRuns } from "@local/hash-backend-utils/flows";
 import { FlowRunStatus as RecordedFlowRunStatus } from "@local/hash-isomorphic-utils/graphql/api-types.gen";
 
 import { FlowRunStatus } from "../../api-types.gen";
-import { getEndedRecordHeaderOfFlowRun } from "./shared/get-record-of-flow-run";
+import { getFlowRunRecordState } from "./shared/get-record-of-flow-run";
 
 import type {
   PaginatedFlowRuns,
@@ -29,7 +29,7 @@ const getFlowRunAsRecorded = async (
   }
 
   try {
-    const header = await getEndedRecordHeaderOfFlowRun(flowRun, context);
+    const { header } = await getFlowRunRecordState(flowRun, context);
 
     return !header || header.status === RecordedFlowRunStatus.Running
       ? flowRun

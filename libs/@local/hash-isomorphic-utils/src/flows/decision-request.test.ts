@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getAcceptedDecision } from "./decision-request.js";
+import { getAcceptedDecision, getDecisionOutputs } from "./decision-request.js";
 
 import type {
   ExternalInputRequestSignal,
@@ -87,5 +87,33 @@ describe("getAcceptedDecision", () => {
         answer("approved", alice),
       ),
     ).toBeNull();
+  });
+});
+
+describe("getDecisionOutputs", () => {
+  it("gives only the chosen path, with its label, and the user who answered as an entity of their own web", () => {
+    expect(getDecisionOutputs(request, answer("rejected", bob))).toEqual([
+      {
+        outputName: "rejected",
+        payload: { kind: "Text", value: "Don't send" },
+      },
+      { outputName: "comment", payload: { kind: "Text", value: "Looks fine" } },
+      {
+        outputName: "reviewer",
+        payload: { kind: "EntityId", value: `${bob}~${bob}` },
+      },
+    ]);
+  });
+
+  it("gives no comment for one that is only space", () => {
+    const outputs = getDecisionOutputs(request, {
+      ...answer("approved", alice),
+      data: { choice: "approved", comment: "  " },
+    });
+
+    expect(outputs.map(({ outputName }) => outputName)).toEqual([
+      "approved",
+      "reviewer",
+    ]);
   });
 });

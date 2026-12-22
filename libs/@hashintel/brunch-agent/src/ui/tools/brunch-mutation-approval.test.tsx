@@ -298,6 +298,104 @@ describe("Brunch destructive edit approval", () => {
     ).not.toBeNull();
   });
 
+  test("names a type element through its own type, never by an ID another element holds", () => {
+    const colorWith = (id: string, name: string, elementName: string) => ({
+      id,
+      name,
+      iconSlug: "circle",
+      displayColor: "#000",
+      elements: [{ id: "size", name: elementName, type: "real" as const }],
+    });
+    const net = netWith({
+      places: [{ id: "priority", name: "PriorityQueue", x: 0, y: 0 }],
+      transitions: [],
+      types: [
+        {
+          ...colorWith("order", "Order", "order_size"),
+          elements: [
+            { id: "size", name: "order_size", type: "real" },
+            { id: "priority", name: "urgency", type: "real" },
+          ],
+        },
+        colorWith("package", "Package", "package_weight"),
+      ],
+    });
+    const renderCard = (toolName: string, input: unknown) => {
+      const ApprovalWidget = createBrunchMutationApprovalWidget(toolName);
+      render(
+        <ApprovalWidget
+          args={input}
+          net={net}
+          {...awaitingApproval(toolName, toolName)}
+        />,
+      );
+    };
+
+    renderCard("removeTypeElement", { typeId: "order", elementId: "size" });
+    renderCard("deleteItemsByIds", {
+      items: [{ type: "place", id: "priority" }],
+    });
+
+    expect(
+      screen.getByText("Remove type element — Order / order_size"),
+    ).not.toBeNull();
+    expect(screen.getByText("Remove place — PriorityQueue")).not.toBeNull();
+  });
+
+  test("names a type element inside a component through that component's types", () => {
+    const net = netWith({
+      places: [],
+      transitions: [],
+      types: [
+        {
+          id: "order",
+          name: "Order",
+          iconSlug: "circle",
+          displayColor: "#000",
+          elements: [{ id: "size", name: "order_size", type: "real" }],
+        },
+        {
+          id: "part",
+          name: "Part",
+          iconSlug: "circle",
+          displayColor: "#000",
+          elements: [{ id: "size", name: "root_part_size", type: "real" }],
+        },
+      ],
+      components: [
+        {
+          ...machine,
+          types: [
+            {
+              id: "part",
+              name: "Part",
+              iconSlug: "circle",
+              displayColor: "#000",
+              elements: [{ id: "size", name: "part_size", type: "real" }],
+            },
+          ],
+        },
+      ],
+    });
+    const ApprovalWidget =
+      createBrunchMutationApprovalWidget("removeTypeElement");
+    render(
+      <ApprovalWidget
+        args={{
+          typeId: "part",
+          elementId: "size",
+          targetComponentId: "machine",
+        }}
+        net={net}
+        {...awaitingApproval("removeTypeElement", "remove-part-size")}
+      />,
+    );
+
+    expect(
+      screen.getByText("Remove type element — Part / part_size"),
+    ).not.toBeNull();
+  });
+
   test("renders itemized removals and resolves Allow without submitting a tool result", async () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const decision = coordinator.request({

@@ -34,6 +34,7 @@ const loadServerEnv = (mode: string) => {
 
 const apiModules = [
   ["/api/chat", "/api/chat.ts"],
+  ["/api/edit", "/api/edit.ts"],
   ["/api/oembed", "/api/oembed.ts"],
   ["/api/voice/config", "/api/voice/config.ts"],
   ["/api/voice/realtime-call", "/api/voice/realtime-call.ts"],

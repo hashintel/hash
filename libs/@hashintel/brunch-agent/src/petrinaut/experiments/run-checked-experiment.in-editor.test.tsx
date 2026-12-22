@@ -97,10 +97,12 @@ const checkOnEditor = (api: ProbeApi, request: PetrinautExperimentRequest) =>
 test("the check reports a metric that doesn't compile with the message the run gives", async () => {
   const api = await mountEditor({
     ...sir,
-    metrics: (sir.metrics ?? []).map((metric) => ({
-      ...metric,
-      code: "const i = state.places.Infected.count;\nreturn i +;",
-    })),
+    metrics: (sir.metrics ?? []).map(
+      ({ expression: _expression, ...metric }) => ({
+        ...metric,
+        code: "const i = state.places.Infected.count;\nreturn i +;",
+      }),
+    ),
   });
 
   const check = checkOnEditor(api, sirRequest);
@@ -158,10 +160,12 @@ test("the check reports a scenario that doesn't compile with the message the run
 test("a checked run of a metric that doesn't compile creates no experiment and returns the errors", async () => {
   const api = await mountEditor({
     ...sir,
-    metrics: (sir.metrics ?? []).map((metric) => ({
-      ...metric,
-      code: "const i = state.places.Infected.count;\nreturn i +;",
-    })),
+    metrics: (sir.metrics ?? []).map(
+      ({ expression: _expression, ...metric }) => ({
+        ...metric,
+        code: "const i = state.places.Infected.count;\nreturn i +;",
+      }),
+    ),
   });
 
   const result = await runCheckedExperiment(api, sirRequest);

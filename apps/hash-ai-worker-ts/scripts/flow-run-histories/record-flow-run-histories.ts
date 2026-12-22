@@ -198,6 +198,7 @@ const main = async () => {
     aggregateAction: stubAction("aggregateAction"),
     researchEntitiesAction: stubAction("researchEntitiesAction"),
     getScheduledFlightsAction: stubAction("getScheduledFlightsAction"),
+    askAPersonAction: stubAction("askAPersonAction"),
   };
 
   const workerConnection = await NativeConnection.connect({
@@ -245,7 +246,7 @@ const main = async () => {
       persistFlowActivity: () => ({
         flowEntityId: `${webId}~${generateUuid()}`,
       }),
-      recordFlowRunActivity: () => undefined,
+      recordFlowRunActivity: () => currentCase?.beforeRecord?.(),
       generateFlowRunName: () => currentCase?.flow.flowDefinition.name,
       saveOpenInputRequestsActivity: () => undefined,
     },

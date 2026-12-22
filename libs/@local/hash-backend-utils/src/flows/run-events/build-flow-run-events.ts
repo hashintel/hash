@@ -1,6 +1,11 @@
 import proto from "@temporalio/proto";
 
-import { getAcceptedDecision } from "@local/hash-isomorphic-utils/flows/decision-request";
+import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
+import {
+  getAcceptedDecision,
+  getDecisionExpiredMessage,
+  getDecisionOutputs,
+} from "@local/hash-isomorphic-utils/flows/decision-request";
 import {
   toStepErrors,
   toStepRun,
@@ -23,9 +28,12 @@ import type {
   RunFlowWorkflowResponse,
 } from "@local/hash-isomorphic-utils/flows/temporal-types";
 import type {
+  ActionDefinition,
   CheckpointLog,
+  ClosedInputRequest,
   ExternalInputRequestSignal,
   ExternalInputResponseSignal,
+  FlowActionDefinitionId,
   FlowSignalType,
   ProgressLogSignal,
   SkippedStep,
@@ -104,7 +112,10 @@ export const buildFlowRunEvents = (
   const activitiesByScheduledEventId = new Map<
     string,
     {
+      activityId: string;
       stepRun?: FlowRunEventStepRun;
+      /** For a step whose action waits for a decision, how long it waits (see `ActionDefinition.awaitsDecision`). */
+      awaitsDecision?: { expiresAfterSeconds: number };
       attempt: number;
       /** Attempts whose start a `stepAttemptStarted` signal recorded, before the activity's last attempt is. */
       signalledStarts: Set<number>;
@@ -120,13 +131,27 @@ export const buildFlowRunEvents = (
   const scheduledEventIdsByActivityId = new Map<string, string>();
   const reportedForEachStepIds = new Set<string>();
   const skippedStepIds = new Set<string>();
-  /** Each input request from its first signal, with whether a `decision` request has taken an answer. */
+  const failedDecisionStepIds = new Set<string>();
   const inputRequestsById = new Map<
     string,
     {
       request: ExternalInputRequestSignal;
       stepRun: FlowRunEventStepRun;
-      decided: boolean;
+      decisionOutputs?: StepOutput[];
+      closed: boolean;
+    }
+  >();
+  /**
+   * Steps whose action waits for a decision, whose activity has completed, and which haven't had an answer: by step run
+   * id, which is their request's id. Such a step finishes when its request takes an answer or closes, not when its
+   * activity completes, as the workflow waits for the answer then (see `ActionDefinition.awaitsDecision`).
+   */
+  const stepsAwaitingDecisions = new Map<
+    string,
+    {
+      stepRun: FlowRunEventStepRun;
+      attempt: number;
+      expiresAfterSeconds: number;
     }
   >();
 
@@ -152,6 +177,47 @@ export const buildFlowRunEvents = (
     ) => {
       events.push({ ...event, position: `${eventId}.${index}`, occurredAt });
       index += 1;
+    };
+
+    /** Reports an answer the workflow took, and finishes the step it was waiting for, if a decision's step was. */
+    const resolveInput = (response: ExternalInputResponseSignal) => {
+      const requested = inputRequestsById.get(response.requestId);
+
+      if (requested?.request.type === "decision") {
+        const accepted =
+          !requested.decisionOutputs &&
+          getAcceptedDecision(requested.request, response);
+
+        if (!accepted) {
+          return;
+        }
+
+        requested.decisionOutputs = getDecisionOutputs(
+          requested.request,
+          accepted,
+        );
+      }
+
+      const requestStepRun = requested?.stepRun;
+
+      addEvent({
+        kind: "inputResolved",
+        ...(requestStepRun ? { requestStepRun } : {}),
+        requestId: response.requestId,
+        response,
+      });
+
+      const awaitingStep = stepsAwaitingDecisions.get(response.requestId);
+
+      if (requested?.decisionOutputs && awaitingStep) {
+        stepsAwaitingDecisions.delete(response.requestId);
+        addEvent({
+          kind: "attemptSucceeded",
+          stepRun: awaitingStep.stepRun,
+          attempt: awaitingStep.attempt,
+          outputs: requested.decisionOutputs,
+        });
+      }
     };
 
     const parseFirstPayload = <T>(
@@ -256,9 +322,19 @@ export const buildFlowRunEvents = (
         }
 
         const isStep = !nonStepActivityTypes.includes(activityType);
+        const awaitsDecision = isStep
+          ? (
+              actionDefinitions as Partial<
+                Record<string, ActionDefinition<FlowActionDefinitionId>>
+              >
+            )[activityType.slice(0, -actionActivitySuffix.length)]
+              ?.awaitsDecision
+          : undefined;
 
         activitiesByScheduledEventId.set(eventId, {
+          activityId,
           ...(isStep ? { stepRun: toStepRun(activityId) } : {}),
+          ...(awaitsDecision ? { awaitsDecision } : {}),
           attempt: 1,
           signalledStarts: new Set(),
           failedAttempts: new Set(),
@@ -336,7 +412,9 @@ export const buildFlowRunEvents = (
 
       case EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED: {
         const attributes = historyEvent.activityTaskCompletedEventAttributes;
-        const { stepRun, attempt } = getActivity(attributes?.scheduledEventId);
+        const { activityId, stepRun, attempt, awaitsDecision } = getActivity(
+          attributes?.scheduledEventId,
+        );
 
         if (!stepRun) {
           break;
@@ -347,7 +425,26 @@ export const buildFlowRunEvents = (
           "step result",
         );
 
-        if (status.code === StatusCode.Ok) {
+        if (status.code === StatusCode.Ok && awaitsDecision) {
+          /* An answer can arrive before the activity completes, which the workflow then takes at once. */
+          const decisionOutputs =
+            inputRequestsById.get(activityId)?.decisionOutputs;
+
+          if (decisionOutputs) {
+            addEvent({
+              kind: "attemptSucceeded",
+              stepRun,
+              attempt,
+              outputs: decisionOutputs,
+            });
+          } else {
+            stepsAwaitingDecisions.set(activityId, {
+              stepRun,
+              attempt,
+              expiresAfterSeconds: awaitsDecision.expiresAfterSeconds,
+            });
+          }
+        } else if (status.code === StatusCode.Ok) {
           addEvent({
             kind: "attemptSucceeded",
             stepRun,
@@ -356,6 +453,9 @@ export const buildFlowRunEvents = (
             ...(status.message ? { message: status.message } : {}),
           });
         } else {
+          if (awaitsDecision) {
+            failedDecisionStepIds.add(activityId);
+          }
           addEvent({
             kind: "attemptFailed",
             stepRun,
@@ -378,12 +478,17 @@ export const buildFlowRunEvents = (
         const attributes =
           historyEvent.activityTaskFailedEventAttributes ??
           historyEvent.activityTaskTimedOutEventAttributes;
-        const { stepRun, attempt } = getActivity(attributes?.scheduledEventId);
+        const { stepRun, attempt, activityId, awaitsDecision } = getActivity(
+          attributes?.scheduledEventId,
+        );
 
         if (!stepRun) {
           break;
         }
 
+        if (awaitsDecision) {
+          failedDecisionStepIds.add(activityId);
+        }
         addEvent({
           kind: "attemptFailed",
           stepRun,
@@ -473,6 +578,85 @@ export const buildFlowRunEvents = (
               { kind: "stepSkipped", stepRun: toStepRun(stepId), stepType },
               skippedAt,
             );
+          }
+        }
+
+        if (memoFields?.answeredInputRequest) {
+          resolveInput(
+            parseFirstPayload<ExternalInputResponseSignal>(
+              { payloads: [memoFields.answeredInputRequest] },
+              "answered input request",
+            ),
+          );
+        }
+
+        /*
+         * Each update holds one closure: the history holds them all. Runs from before that held every closure so far in
+         * `closedInputRequests`, whose repeats are skipped as already closed.
+         */
+        const closures = [
+          ...(memoFields?.closedInputRequest
+            ? [
+                parseFirstPayload<ClosedInputRequest>(
+                  { payloads: [memoFields.closedInputRequest] },
+                  "closed input request",
+                ),
+              ]
+            : []),
+          ...(memoFields?.closedInputRequests
+            ? parseFirstPayload<ClosedInputRequest[]>(
+                { payloads: [memoFields.closedInputRequests] },
+                "closed input requests",
+              )
+            : []),
+        ];
+
+        for (const { requestId, reason, closedAt } of closures) {
+          const requested = inputRequestsById.get(requestId);
+
+          if (requested && !requested.closed) {
+            requested.closed = true;
+
+            addEvent(
+              {
+                kind: "inputClosed",
+                requestStepRun: requested.stepRun,
+                requestId,
+                reason,
+              },
+              closedAt,
+            );
+
+            /* A step whose request expired fails, as the workflow fails it (see `waitForDecision`). */
+            const awaitingStep = stepsAwaitingDecisions.get(requestId);
+
+            if (reason === "expired" && awaitingStep) {
+              stepsAwaitingDecisions.delete(requestId);
+              addEvent(
+                {
+                  kind: "attemptFailed",
+                  stepRun: awaitingStep.stepRun,
+                  attempt: awaitingStep.attempt,
+                  error: {
+                    message: getDecisionExpiredMessage(
+                      awaitingStep.expiresAfterSeconds,
+                    ),
+                    code: StatusCode.DeadlineExceeded,
+                  },
+                  retrying: false,
+                },
+                closedAt,
+              );
+              addEvent(
+                {
+                  kind: "stepGaveUp",
+                  stepRun: awaitingStep.stepRun,
+                  attempt: awaitingStep.attempt,
+                  reason: "timedOut",
+                },
+                closedAt,
+              );
+            }
           }
         }
         break;
@@ -601,7 +785,11 @@ export const buildFlowRunEvents = (
               "input request",
             );
 
-            if (inputRequestsById.has(request.requestId)) {
+            if (
+              inputRequestsById.has(request.requestId) ||
+              (request.type === "decision" &&
+                failedDecisionStepIds.has(request.stepId))
+            ) {
               break;
             }
 
@@ -609,7 +797,7 @@ export const buildFlowRunEvents = (
             inputRequestsById.set(request.requestId, {
               request,
               stepRun,
-              decided: false,
+              closed: false,
             });
 
             addEvent({ kind: "inputRequested", stepRun, request });
@@ -621,35 +809,18 @@ export const buildFlowRunEvents = (
               attributes?.input,
               "input response",
             );
-            const requested = inputRequestsById.get(response.requestId);
 
             /*
-             * A decision keeps the first answer it accepts and ignores every other, as the workflow does (see
-             * `setInputRequestHandlers`), so the run shows only the answer its step got.
+             * The answer to a decision counts once the workflow records taking it (`answeredInputRequest`), as it may
+             * refuse one, or never get to it if the run ends first.
              */
             if (
-              requested?.request.type === "decision" ||
-              response.type === "decision"
+              response.type !== "decision" &&
+              inputRequestsById.get(response.requestId)?.request.type !==
+                "decision"
             ) {
-              if (
-                !requested ||
-                requested.decided ||
-                !getAcceptedDecision(requested.request, response)
-              ) {
-                break;
-              }
-
-              requested.decided = true;
+              resolveInput(response);
             }
-
-            const requestStepRun = requested?.stepRun;
-
-            addEvent({
-              kind: "inputResolved",
-              ...(requestStepRun ? { requestStepRun } : {}),
-              requestId: response.requestId,
-              response,
-            });
             break;
           }
         }

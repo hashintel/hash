@@ -244,6 +244,7 @@ describe("the emitted server bundle", () => {
       "references/mapping.md",
       "references/docs.md",
       "references/examples.md",
+      "references/expressions.md",
       "references/experiments.md",
     ])
       expect(bundle).toContain(`"${resource}"`);

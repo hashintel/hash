@@ -66,6 +66,8 @@ const elementIds = (net: NetStructure, kind: NetElementKind): string[] => {
       return (net.scenarios ?? []).map(({ id }) => id);
     case "metric":
       return (net.metrics ?? []).map(({ id }) => id);
+    case "constraint":
+      return (net.constraints ?? []).map(({ id }) => id);
     case "component":
       return (net.components ?? []).map(({ id }) => id);
   }

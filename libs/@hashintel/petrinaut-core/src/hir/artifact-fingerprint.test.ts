@@ -35,7 +35,7 @@ describe("fingerprintHirCompilationInput", () => {
   it("changes when compiled user code changes", () => {
     const changed: SDCPN = {
       ...sdcpn,
-      metrics: [{ ...sdcpn.metrics![0]!, code: "return 2;" }],
+      metrics: [{ id: "metric-changed", name: "Changed", code: "return 2;" }],
     };
 
     expect(

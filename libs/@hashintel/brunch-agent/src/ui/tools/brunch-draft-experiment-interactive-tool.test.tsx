@@ -136,13 +136,13 @@ const makeDefinition = (): SDCPN =>
         id: "metric__average_waiting_time",
         name: "AverageWaitingTime",
         title: "Average waiting time",
-        code: "return 1;",
+        expression: "1",
       },
       {
         id: "metric__abandonment_rate",
         name: "AbandonmentRate",
         title: "Abandonment rate",
-        code: "return 0;",
+        expression: "0",
       },
     ],
   });
@@ -495,13 +495,13 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
       id: "metric__average_waiting_time",
       name: "AverageWaitingTime",
       title: "Average waiting time",
-      code: "return 1;",
+      expression: "1",
     });
     instance.mutations.addMetric({
       id: "metric__abandonment_rate",
       name: "AbandonmentRate",
       title: "Abandonment rate",
-      code: "return 0;",
+      expression: "0",
     });
     instance.mutations.addScenario({
       id: "scenario__peak_demand",
@@ -629,7 +629,7 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
   it("refuses a draft whose cited observation differs from the live model", async () => {
     const runExperiment = vi.fn();
     const changed = makeDefinition();
-    changed.metrics![0]!.code = "return 2;";
+    changed.metrics![0]!.expression = "2";
     const { submit } = renderWidget({
       input: makeInput(),
       toolCallId: "stale-observation",
@@ -769,7 +769,7 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
       runExperiment: vi.fn(),
       readDraftAuthority: async () => {
         liveDefinition = structuredClone(original);
-        liveDefinition.metrics![0]!.code = "return 3;";
+        liveDefinition.metrics![0]!.expression = "3";
         return documentRevisionOf(original);
       },
     });
@@ -798,12 +798,12 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
       readDraftAuthority: async () => {
         instance.mutations.updateMetric({
           metricId,
-          update: { code: "return 3;" },
+          update: { expression: "3" },
         });
         editedRevision = revisionOfHandle(instance);
         instance.mutations.updateMetric({
           metricId,
-          update: { code: "return 1;" },
+          update: { expression: "1" },
         });
         return readRevision;
       },
@@ -1000,7 +1000,12 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
         ...definition,
         metrics: (definition.metrics ?? []).map((metric) =>
           metric.name === "AbandonmentRate"
-            ? { ...metric, code: "return 0 +;" }
+            ? {
+                id: metric.id,
+                name: metric.name,
+                title: metric.title,
+                code: "return 0 +;",
+              }
             : metric,
         ),
       }),
@@ -1868,7 +1873,7 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
 
     const changed = makeDefinition();
-    changed.metrics![0]!.code = "return 2;";
+    changed.metrics![0]!.expression = "2";
     act(() => definition.set(changed));
 
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
