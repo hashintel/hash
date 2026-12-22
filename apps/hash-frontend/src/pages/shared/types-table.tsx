@@ -13,7 +13,6 @@ import {
   type WebId,
 } from "@blockprotocol/type-system";
 import { faListTree, FontAwesomeIcon } from "@hashintel/design-system";
-import { SortMenu } from "@hashintel/ds-components";
 import { gridRowHeight } from "@local/hash-isomorphic-utils/data-grid";
 
 import {
@@ -45,7 +44,6 @@ import {
 } from "../../shared/use-actors";
 import { createRenderChipCell } from "./chip-cell";
 import { useDataTypesContext } from "./data-types-context";
-import { DsComponentsScope } from "./ds-components-scope";
 import {
   SearchPill,
   useInternalWebs,
@@ -57,6 +55,7 @@ import {
 import { QueryCount } from "./query-count";
 import { useSlideStack } from "./slide-stack";
 import { TableHeaderToggle } from "./table-header-toggle";
+import { TableViewMenu } from "./table-view-menu";
 import { createRenderTextIconCell } from "./text-icon-cell";
 import { TOP_CONTEXT_BAR_HEIGHT } from "./top-context-bar";
 import { TypeGraphVisualizer } from "./type-graph-visualizer";
@@ -80,6 +79,7 @@ import {
   pruneTypeFiltersForKind,
 } from "./types-table/shared/type-filters";
 import { TypesEmptyState } from "./types-table/types-empty-state";
+import { useTableView, useVisibleColumns } from "./use-table-view";
 import { visualizerViewIcons } from "./visualizer-views";
 
 import type { CustomIcon } from "../../components/grid/utils/custom-grid-icons";
@@ -345,7 +345,7 @@ export const TypesTable: FunctionComponent<
     [typeFilters, entityTypes, dataTypes, isSpecialEntityTypeLookup],
   );
 
-  const typesTableColumns = useMemo<TypesTableColumn[]>(
+  const availableColumns = useMemo<TypesTableColumn[]>(
     () => [
       {
         id: "title",
@@ -392,6 +392,29 @@ export const TypesTable: FunctionComponent<
       },
     ],
     [includeArchived, kind, onlyOneWeb],
+  );
+
+  const sorters = useMemo<ReadonlyArray<Sorter<TypesTableColumnId>>>(
+    () =>
+      availableColumns.map((column) => ({
+        name: column.title,
+        sortKey: column.id,
+        ...(column.id === "lastEdited" || column.id === "archived"
+          ? { sortIcon: "generic" as const }
+          : {}),
+      })),
+    [availableColumns],
+  );
+
+  const tableView = useTableView({
+    list: fullWidth ? "types" : undefined,
+    defaultSort: defaultTypesTableSort,
+    sorters,
+  });
+  const { sort: activeSort, setSort } = tableView;
+  const typesTableColumns = useVisibleColumns(
+    availableColumns,
+    tableView.hidden,
   );
 
   const currentlyDisplayedColumnsRef = useRef<TypesTableColumn[] | null>(null);
@@ -572,30 +595,6 @@ export const TypesTable: FunctionComponent<
         } as const;
       }),
     [actors, filteredTypes, kind, dataTypes],
-  );
-
-  const [sort, setSort] = useState<GridSort<TypesTableColumnId>>(
-    defaultTypesTableSort,
-  );
-
-  const activeSort = useMemo(
-    () =>
-      typesTableColumns.some((column) => column.id === sort.columnKey)
-        ? sort
-        : defaultTypesTableSort,
-    [typesTableColumns, sort],
-  );
-
-  const sorters = useMemo<ReadonlyArray<Sorter<TypesTableColumnId>>>(
-    () =>
-      typesTableColumns.map((column) => ({
-        name: column.title,
-        sortKey: column.id,
-        ...(column.id === "lastEdited" || column.id === "archived"
-          ? { sortIcon: "generic" as const }
-          : {}),
-      })),
-    [typesTableColumns],
   );
 
   const sortedRows = useMemo(
@@ -1184,23 +1183,10 @@ export const TypesTable: FunctionComponent<
         }
         bottomRight={
           view === "Table" ? (
-            <DsComponentsScope>
-              <SortMenu<TypesTableColumnId>
-                position="bottom-end"
-                items={sorters}
-                value={{
-                  sortKey: activeSort.columnKey,
-                  direction:
-                    activeSort.direction === "asc" ? "ASCENDING" : "DESCENDING",
-                }}
-                onChange={(sortKey, direction) =>
-                  setSort({
-                    columnKey: sortKey,
-                    direction: direction === "ASCENDING" ? "asc" : "desc",
-                  })
-                }
-              />
-            </DsComponentsScope>
+            <TableViewMenu
+              view={tableView}
+              columns={fullWidth ? availableColumns : undefined}
+            />
           ) : undefined
         }
       />
@@ -1258,7 +1244,8 @@ export const TypesTable: FunctionComponent<
             drawFocusRing={hierarchical}
             preserveCurrentCell={hierarchical}
             firstColumnLeftPadding={firstColumnLeftPadding}
-            freezeColumns={1}
+            freezeColumns={tableView.freezeColumns}
+            onFreezeLimitChange={tableView.onFreezeLimitChange}
             noResultsContent={emptyStateContent}
             height={`min(
                 ${maxTableHeight},

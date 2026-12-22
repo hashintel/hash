@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { atLeastOne } from "@blockprotocol/type-system";
 import { LoadingSpinner } from "@hashintel/design-system";
-import { SortMenu } from "@hashintel/ds-components";
 import { typedEntries } from "@local/advanced-types/typed-entries";
 import { getClosedMultiEntityTypeFromMap } from "@local/hash-graph-sdk/entity";
 import {
@@ -17,7 +16,6 @@ import { tableContentSx } from "../../shared/table-content";
 import { BulkActionsDropdown } from "../../shared/table-header/bulk-actions-dropdown";
 import { ExportToCsvButton } from "../../shared/table-header/export-to-csv-button";
 import { Button } from "../../shared/ui";
-import { DsComponentsScope } from "./ds-components-scope";
 import { EntitiesTable } from "./entities-visualizer/entities-table";
 import { GridView } from "./entities-visualizer/grid-view";
 import { FilterRibbon } from "./entities-visualizer/header";
@@ -41,7 +39,9 @@ import {
 import { QueryCount } from "./query-count";
 import { useSlideStack } from "./slide-stack";
 import { TableHeaderToggle } from "./table-header-toggle";
+import { TableViewMenu } from "./table-view-menu";
 import { TOP_CONTEXT_BAR_HEIGHT } from "./top-context-bar";
+import { useTableView, useVisibleColumns } from "./use-table-view";
 import { visualizerViewIcons, visualizerViewLabels } from "./visualizer-views";
 
 import type { ColumnSort } from "../../components/grid/utils/sorting";
@@ -94,6 +94,11 @@ const entitySorters: ReadonlyArray<Sorter<SortableEntitiesTableColumnKey>> = [
   { name: "Entity Type", sortKey: "entityTypes" },
   { name: "Archived", sortKey: "archived", sortIcon: "generic" },
 ];
+
+const defaultEntitySort: ColumnSort<SortableEntitiesTableColumnKey> = {
+  columnKey: "entityLabel",
+  direction: "asc",
+};
 
 const tableSortKeyByColumnKey = {
   entityLabel: "label",
@@ -278,20 +283,13 @@ export const EntitiesVisualizer: FunctionComponent<{
   const viewRef = useRef(view);
   viewRef.current = view;
 
-  const [sort, _setSort] = useState<ColumnSort<SortableEntitiesTableColumnKey>>(
-    {
-      columnKey: "entityLabel",
-      direction: "asc",
-    },
-  );
-
-  const setSort = useCallback(
-    (newSort: ColumnSort<SortableEntitiesTableColumnKey>) => {
-      _setSort(newSort);
-      resetCursors();
-    },
-    [resetCursors],
-  );
+  const tableView = useTableView({
+    list: fullWidth ? "entities" : undefined,
+    sorters: entitySorters,
+    defaultSort: defaultEntitySort,
+    onSortChange: resetCursors,
+  });
+  const { sort, setSort } = tableView;
 
   const graphSort = useMemo(
     () => generateGraphSort(sort.columnKey, sort.direction),
@@ -801,6 +799,8 @@ export const EntitiesVisualizer: FunctionComponent<{
   >([]);
 
   const tableRows = tableQuery.tableData?.rows;
+  const availableColumns = tableQuery.tableData?.columns ?? [];
+  const visibleColumns = useVisibleColumns(availableColumns, tableView.hidden);
 
   /**
    * A query change that drops rows from the table drops them from the
@@ -992,23 +992,10 @@ export const EntitiesVisualizer: FunctionComponent<{
         }
         bottomRight={
           view === "Table" ? (
-            <DsComponentsScope>
-              <SortMenu<SortableEntitiesTableColumnKey>
-                position="bottom-end"
-                items={entitySorters}
-                value={{
-                  sortKey: sort.columnKey,
-                  direction:
-                    sort.direction === "asc" ? "ASCENDING" : "DESCENDING",
-                }}
-                onChange={(sortKey, direction) =>
-                  setSort({
-                    columnKey: sortKey,
-                    direction: direction === "ASCENDING" ? "asc" : "desc",
-                  })
-                }
-              />
-            </DsComponentsScope>
+            <TableViewMenu
+              view={tableView}
+              columns={fullWidth ? availableColumns : undefined}
+            />
           ) : undefined
         }
       />
@@ -1142,6 +1129,9 @@ export const EntitiesVisualizer: FunctionComponent<{
             setShowSearch={setShowTableSearch}
             sort={sort}
             setSort={setSort}
+            columns={visibleColumns}
+            freezeColumns={tableView.freezeColumns}
+            onFreezeLimitChange={tableView.onFreezeLimitChange}
             tableData={tableQuery.tableData}
             totalResultCount={totalResultCount}
           />
