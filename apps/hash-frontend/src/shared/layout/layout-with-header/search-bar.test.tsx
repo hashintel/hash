@@ -97,8 +97,11 @@ test("Escape returns to the selected search result so the next one can be opened
   fireEvent.keyDown(restored, { key: "Enter" });
   expect(screen.getByText("Showing Airport A")).toBeTruthy();
   fireEvent.click(screen.getByText("Close slide"));
+  await waitFor(() =>
+    expect(screen.queryByText("Showing Airport A")).toBeNull(),
+  );
   expect(
-    await screen.findByRole("button", { name: "Search entities and types" }),
+    screen.getByRole("button", { name: "Search entities and types" }),
   ).toBeTruthy();
   expect(screen.queryByRole("combobox")).toBeNull();
 });
