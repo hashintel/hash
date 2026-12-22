@@ -73,10 +73,14 @@ export const PropertyFilterChip: FunctionComponent<{
   onCommit,
   onRemove,
 }) => {
+  const metadata = propertyOptions?.find(
+    (option) => option.baseUrl === filter.baseUrl,
+  );
+  const enumOptions = metadata?.enumOptions ?? filter.enumOptions;
   const operators = useMemo<
     Array<FilterOperator<PropertyFilterValueMap>>
   >(() => {
-    const selectItems = (filter.enumOptions ?? []).map((option) => ({
+    const selectItems = (enumOptions ?? []).map((option) => ({
       value: option,
       text: option,
     }));
@@ -114,7 +118,7 @@ export const PropertyFilterChip: FunctionComponent<{
               : valueInput,
       };
     });
-  }, [filter.kind, filter.enumOptions]);
+  }, [filter.kind, enumOptions]);
 
   const value = useMemo(
     () => ({ key: filter.operator, value: chipValue(filter) }),
@@ -202,7 +206,7 @@ export const PropertyFilterChip: FunctionComponent<{
     <Filter<PropertyFilterValueMap>
       className={className}
       property={filter.id}
-      propertyLabel={filter.title}
+      propertyLabel={metadata?.title ?? filter.title}
       propertyMenu={propertyMenu}
       operators={operators}
       value={value}
