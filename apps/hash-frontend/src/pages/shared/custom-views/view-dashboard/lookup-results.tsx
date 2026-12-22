@@ -534,7 +534,6 @@ export const LookupResults = ({
                 : panels
             }
             grid={lookup.grid}
-            rows={tablePage.results.length}
             onChange={editing ? (grid) => setParts({ grid }) : undefined}
           />
         )

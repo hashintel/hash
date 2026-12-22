@@ -1,13 +1,17 @@
 import type { Lookup } from "../model";
 import type { Layout } from "react-grid-layout";
 
+export const rowHeight = 24;
+export const panelGap = 12;
+const maxHeight = 24;
+
 export type Positions = NonNullable<Lookup["grid"]>;
 
 /** Keep positions attached to their metric through insertions, edits and removals. */
 export const positionPanels = (
   keys: string[],
   grid: Lookup["grid"],
-  rowCount: number,
+  tableHeight?: number,
 ): Layout => {
   const metrics = keys.filter((key) => key !== "table");
   const columns = metrics.length === 4 ? 2 : Math.min(3, metrics.length || 1);
@@ -27,9 +31,15 @@ export const positionPanels = (
           x: 0,
           y: Math.ceil(metrics.length / columns) * 5,
           w: 12,
+          // Grid items have a gap between rows but no trailing gap.
           h: Math.min(
-            14,
-            Math.max(6, Math.ceil((Math.min(rowCount, 10) * 43 + 108) / 36)),
+            maxHeight,
+            Math.max(
+              6,
+              Math.ceil(
+                ((tableHeight ?? 0) + panelGap) / (rowHeight + panelGap),
+              ),
+            ),
           ),
         }
       : {
@@ -51,7 +61,7 @@ export const positionPanels = (
       h: height,
       minW,
       minH,
-      maxH: 24,
+      maxH: maxHeight,
     };
   });
   return items;
