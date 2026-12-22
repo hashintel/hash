@@ -22,7 +22,10 @@ import {
   gridHorizontalScrollbarHeight,
   type GridSort,
 } from "../../components/grid/grid";
-import { getCellSearchableText } from "../../components/grid/utils";
+import {
+  getCellSearchableText,
+  listGridSpacing,
+} from "../../components/grid/utils";
 import { useGridTooltip } from "../../components/grid/utils/use-grid-tooltip";
 import { useOrgs } from "../../components/hooks/use-orgs";
 import { useUsers } from "../../components/hooks/use-users";
@@ -151,7 +154,7 @@ const typeKindLabels: Record<TypesTableTypeKind, string> = {
   "data-type": "Data Type",
 };
 
-const firstColumnLeftPadding = 4;
+const { firstColumnLeftPadding, rowMarkerWidth } = listGridSpacing;
 
 const createEntityTypeHref = "/new/types/entity-type";
 
@@ -1251,7 +1254,7 @@ export const TypesTable: FunctionComponent<
                 filteredTypes.length === 0)
             }
             enableCheckboxSelection
-            rowMarkerWidth={28}
+            rowMarkerWidth={rowMarkerWidth}
             drawFocusRing={hierarchical}
             preserveCurrentCell={hierarchical}
             firstColumnLeftPadding={firstColumnLeftPadding}

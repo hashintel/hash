@@ -12,6 +12,7 @@ import { formatNumber } from "@local/hash-isomorphic-utils/format-number";
 import { stringifyPropertyValue } from "@local/hash-isomorphic-utils/stringify-property-value";
 
 import { Grid } from "../../../components/grid/grid";
+import { listGridSpacing } from "../../../components/grid/utils";
 import { useGetOwnerForEntity } from "../../../components/hooks/use-get-owner-for-entity";
 import { findDataTypeConversionTargetsQuery } from "../../../graphql/queries/ontology/data-type.queries";
 import { generateCsvFile as buildCsvFile } from "../../../shared/table-header/generate-csv-file";
@@ -72,8 +73,6 @@ import type {
   RefObject,
   SetStateAction,
 } from "react";
-
-const firstColumnLeftPadding = 16;
 
 const sortableColumns: SortableEntitiesTableColumnKey[] = [
   "archived",
@@ -716,6 +715,9 @@ export const EntitiesTable: FunctionComponent<{
     [activeConversions, setActiveConversions],
   );
 
+  const firstColumnLeftPadding = fullWidth
+    ? listGridSpacing.firstColumnLeftPadding
+    : 16;
   const customRenderers = useMemo(() => {
     return [
       createRenderTextIconCell({ firstColumnLeftPadding }),
@@ -723,7 +725,7 @@ export const EntitiesTable: FunctionComponent<{
       createRenderChipCell({ firstColumnLeftPadding }),
       createRenderEntitiesTableValueCell({ firstColumnLeftPadding }),
     ];
-  }, []);
+  }, [firstColumnLeftPadding]);
 
   const generateCsvFile = useCallback<GenerateCsvFileFunction>(() => {
     const csvColumns = currentlyDisplayedColumnsRef.current;
@@ -802,6 +804,7 @@ export const EntitiesTable: FunctionComponent<{
         customRenderers={customRenderers}
         dataLoading={entityDataLoading}
         enableCheckboxSelection
+        rowMarkerWidth={fullWidth ? listGridSpacing.rowMarkerWidth : undefined}
         firstColumnLeftPadding={firstColumnLeftPadding}
         freezeColumns={1}
         height={
