@@ -1,0 +1,365 @@
+import { useQuery } from "@apollo/client";
+import { mergeDeep } from "@apollo/client/utilities";
+import { useMemo, useState } from "react";
+
+import { Banner, Button, LoadingSpinner } from "@hashintel/ds-components";
+import {
+  deserializeQueryEntitiesResponse,
+  getClosedMultiEntityTypeFromMap,
+} from "@local/hash-graph-sdk/entity";
+import { generateEntityLabel } from "@local/hash-isomorphic-utils/generate-entity-label";
+import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
+
+import { queryEntitiesQuery } from "../../../../graphql/queries/knowledge/entity.queries";
+import { useLatestEntityTypesOptional } from "../../../../shared/entity-types-context/hooks";
+import { lookupFilter, summarizeValues } from "../lookup";
+import { lookupParts, metricKey } from "../model";
+import { stack, row, heading, hint } from "../styles";
+import { AddItems } from "./add-items";
+import { displayValue } from "./display-value";
+import { ResultTable } from "./result-table";
+import { EditableItem, Reorder } from "./sortable";
+import { Stat, Stats } from "./stats";
+
+import type {
+  QueryEntitiesQuery,
+  QueryEntitiesQueryVariables,
+} from "../../../../graphql/api-types.gen";
+import type { Editing } from "../editing-dashboard";
+import type { Lookup, Metric } from "../model";
+import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
+
+export const LookupResults = ({
+  lookup,
+  editing,
+  entityId,
+  fromType,
+  titleFor,
+}: {
+  lookup: Lookup;
+  editing?: Editing;
+  entityId?: EntityId;
+  fromType?: BaseUrl;
+  titleFor: (field: BaseUrl) => string;
+}) => {
+  const { latestEntityTypes } = useLatestEntityTypesOptional({
+    includeArchived: true,
+  });
+  const type = latestEntityTypes?.find(
+    ({ metadata }) => metadata.recordId.baseUrl === lookup.typeBaseUrl,
+  )?.schema;
+  const [paginationError, setPaginationError] = useState(false);
+  const noSample = lookup.direction !== "instances" && !entityId;
+  const request: QueryEntitiesQueryVariables["request"] = {
+    filter: noSample ? { any: [] } : lookupFilter(lookup, entityId),
+    temporalAxes: currentTimeInstantTemporalAxes,
+    limit: 200,
+    includeEntityTypes: "closed",
+    includePermissions: false,
+    includeDrafts: false,
+  };
+  const { data, loading, error, fetchMore, refetch } = useQuery<
+    QueryEntitiesQuery,
+    QueryEntitiesQueryVariables
+  >(queryEntitiesQuery, {
+    skip: noSample,
+    fetchPolicy: "cache-and-network",
+    notifyOnNetworkStatusChange: true,
+    variables: { request },
+  });
+  const results = useMemo(() => {
+    if (!data) {
+      return [];
+    }
+    const { entities, closedMultiEntityTypes } =
+      deserializeQueryEntitiesResponse(data.queryEntities);
+    return entities
+      .map((item) => ({
+        item,
+        label: generateEntityLabel(
+          closedMultiEntityTypes
+            ? getClosedMultiEntityTypeFromMap(
+                closedMultiEntityTypes,
+                item.metadata.entityTypeIds,
+              )
+            : null,
+          item,
+        ),
+      }))
+      .sort((left, right) =>
+        left.label.localeCompare(right.label, undefined, { numeric: true }),
+      );
+  }, [data]);
+  const cursor = data?.queryEntities.cursor;
+  const { metrics, columns } = lookupParts(lookup);
+  const title = type?.titlePlural ?? type?.title ?? "Results";
+  const setParts = (parts: { metrics?: Metric[]; columns?: BaseUrl[] }) => {
+    if (!editing) {
+      return;
+    }
+    const { editor } = editing;
+    editor.updateLayout({
+      ...editor.current.layout,
+      lookup: {
+        direction: lookup.direction,
+        typeBaseUrl: lookup.typeBaseUrl,
+        metrics,
+        columns,
+        ...parts,
+      },
+    });
+  };
+  const setMetrics = editing
+    ? (items: Metric[]) => setParts({ metrics: items })
+    : undefined;
+  const candidates: Metric[] = [{ operation: "count" }];
+  for (const field of editing?.columns ?? []) {
+    if (field.numeric) {
+      candidates.push(
+        { operation: "sum", property: field.url },
+        { operation: "average", property: field.url },
+      );
+    }
+  }
+  const availableMetrics = candidates.filter(
+    (candidate) =>
+      !metrics.some((shown) => metricKey(shown) === metricKey(candidate)),
+  );
+  const availableColumns =
+    editing?.columns.filter((field) => !columns.includes(field.url)) ?? [];
+  const columnSample = (field: BaseUrl) =>
+    displayValue(results[0]?.item.properties[field], field);
+  const totals = new Map<BaseUrl, ReturnType<typeof summarizeValues>>();
+  const summarize = (property: BaseUrl) => {
+    if (cursor) {
+      return null;
+    }
+    if (!totals.has(property)) {
+      totals.set(
+        property,
+        summarizeValues(
+          results.map(({ item }) => {
+            const metadata = item.propertyMetadata([property])?.metadata;
+            return {
+              value: item.properties[property],
+              dataTypeId:
+                metadata && "dataTypeId" in metadata
+                  ? metadata.dataTypeId
+                  : undefined,
+            };
+          }),
+        ),
+      );
+    }
+    return totals.get(property);
+  };
+  const describe = (item: Metric) => {
+    if (item.operation === "count") {
+      return {
+        label: cursor ? "Rows loaded" : title,
+        value: noSample ? "—" : displayValue(results.length),
+        icon: "list" as const,
+      };
+    }
+    const total = summarize(item.property);
+    return {
+      label: `${item.operation === "sum" ? "Total" : "Average"} · ${titleFor(
+        item.property,
+      )}`,
+      value:
+        total === "mixed"
+          ? "Mixed units"
+          : displayValue(total?.[item.operation]),
+      icon:
+        item.operation === "sum"
+          ? ("chartBar" as const)
+          : ("function" as const),
+      detail:
+        total && total !== "mixed" && total.count < results.length
+          ? `${total.count} numeric values`
+          : undefined,
+    };
+  };
+  const highlighted = metrics.find(
+    (item) => item.operation !== "count" && columns.includes(item.property),
+  );
+  const metric =
+    highlighted && highlighted.operation !== "count"
+      ? highlighted.property
+      : undefined;
+  const summary = metric ? summarize(metric) : null;
+  if (error) {
+    return (
+      <Banner tone="error" role="alert">
+        <Banner.Description>
+          Could not load results for this view.
+        </Banner.Description>
+        <Banner.Actions>
+          <Button
+            size="sm"
+            tone="neutral"
+            variant="subtle"
+            onClick={() => {
+              void refetch().catch(() => {});
+            }}
+          >
+            Retry
+          </Button>
+        </Banner.Actions>
+      </Banner>
+    );
+  }
+  if (loading && !data) {
+    return (
+      <span role="status" aria-label="Loading results">
+        <LoadingSpinner />
+      </span>
+    );
+  }
+  return (
+    <div className={stack}>
+      {editing && (
+        <AddItems
+          title="Summary"
+          action="Add metric"
+          limit={metrics.length >= 6}
+          options={availableMetrics.map((item) => {
+            const stat = describe(item);
+            return {
+              id: metricKey(item),
+              label: item.operation === "count" ? "Count" : stat.label,
+              sample: stat.value,
+              onAdd: () => setMetrics?.([...metrics, item]),
+            };
+          })}
+        />
+      )}
+      {metrics.length > 0 && (
+        <Reorder items={metrics} id={metricKey} onChange={setMetrics}>
+          <Stats>
+            {metrics.map((item) => {
+              const stat = describe(item);
+              const key = metricKey(item);
+              const content = (
+                <Stat
+                  key={key}
+                  label={stat.label}
+                  value={stat.value}
+                  detail={stat.detail}
+                  editing={!!editing}
+                  icon={stat.icon}
+                />
+              );
+              return setMetrics ? (
+                <EditableItem
+                  key={key}
+                  id={key}
+                  title={stat.label}
+                  onRemove={() =>
+                    setMetrics(metrics.filter((other) => other !== item))
+                  }
+                >
+                  {content}
+                </EditableItem>
+              ) : (
+                content
+              );
+            })}
+          </Stats>
+        </Reorder>
+      )}
+      {metrics.some(
+        (item) =>
+          item.operation !== "count" && summarize(item.property) === "mixed",
+      ) && (
+        <Banner tone="neutral">
+          <Banner.Description>
+            Totals and averages are unavailable for properties with different
+            data types.
+          </Banner.Description>
+        </Banner>
+      )}
+      {cursor && metrics.some((item) => item.operation !== "count") && (
+        <p className={hint}>Load all rows to calculate totals and averages.</p>
+      )}
+      <div className={stack}>
+        {editing ? (
+          <AddItems
+            title={title}
+            action="Add column"
+            limit={columns.length >= 7}
+            options={availableColumns.map((field) => ({
+              id: field.url,
+              label: field.title,
+              sample: columnSample(field.url),
+              onAdd: () => setParts({ columns: [...columns, field.url] }),
+            }))}
+          />
+        ) : (
+          <div className={row}>
+            <h3 className={heading}>{title}</h3>
+            <p className={hint}>
+              {lookup.direction === "instances"
+                ? "All visible entities"
+                : lookup.direction === "outgoing"
+                  ? "Linked from this entity"
+                  : "Linking to this entity"}
+            </p>
+          </div>
+        )}
+        <ResultTable
+          title={title}
+          columns={columns}
+          metric={metric}
+          titleFor={titleFor}
+          results={results}
+          maximum={summary === "mixed" ? undefined : summary?.maximum}
+          onColumnsChange={
+            editing ? (items) => setParts({ columns: items }) : undefined
+          }
+          fromType={fromType}
+        />
+        {paginationError && (
+          <Banner tone="error">
+            <Banner.Description>
+              Could not load more results. Try again.
+            </Banner.Description>
+          </Banner>
+        )}
+        {cursor && (
+          <Button
+            size="sm"
+            variant="subtle"
+            tone="neutral"
+            disabled={loading}
+            onClick={() => {
+              setPaginationError(false);
+              void fetchMore({
+                variables: { request: { ...request, cursor } },
+                updateQuery: (previous, { fetchMoreResult }) => ({
+                  queryEntities: {
+                    ...fetchMoreResult.queryEntities,
+                    entities: [
+                      ...previous.queryEntities.entities,
+                      ...fetchMoreResult.queryEntities.entities,
+                    ],
+                    closedMultiEntityTypes: mergeDeep(
+                      previous.queryEntities.closedMultiEntityTypes ?? {},
+                      fetchMoreResult.queryEntities.closedMultiEntityTypes ??
+                        {},
+                    ),
+                  },
+                }),
+              }).catch(() => setPaginationError(true));
+            }}
+          >
+            Load more
+            {metrics.some((item) => item.operation !== "count")
+              ? " to calculate totals"
+              : ""}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+};

@@ -1,24 +1,42 @@
-import { faArrowRight } from "@fortawesome/free-solid-svg-icons";
-import {
-  Box,
-  Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Typography,
-} from "@mui/material";
-
-import { FontAwesomeIcon } from "@hashintel/design-system";
+import { Button, Icon } from "@hashintel/ds-components";
+import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { useSlideStack } from "../../slide-stack";
+import { hint, surface } from "../styles";
 import { displayValue } from "./display-value";
+import { EditableItem, Reorder } from "./sortable";
 
 import type { BaseUrl } from "@blockprotocol/type-system";
 import type { HashEntity } from "@local/hash-graph-sdk/entity";
 
+const table = css({
+  width: "full",
+  borderCollapse: "separate",
+  borderSpacing: "0",
+  textStyle: "sm",
+  color: "fg.body",
+  "& th, & td": { p: "3", textAlign: "left", verticalAlign: "middle" },
+  "& th": {
+    position: "sticky",
+    top: "0",
+    zIndex: "[1]",
+    fontWeight: "medium",
+    textStyle: "xs",
+    color: "fg.muted",
+    bg: "bgSolid.surface",
+    whiteSpace: "nowrap",
+  },
+  "& td": {
+    fontVariantNumeric: "tabular-nums",
+    maxWidth: "[300px]",
+    overflowWrap: "anywhere",
+    borderTopWidth: "[1px]",
+    borderTopStyle: "solid",
+    borderColor: "bd.subtle",
+  },
+  "& [data-numeric=true]": { textAlign: "right" },
+  "& tr[data-link=true]": { cursor: "pointer", _hover: { bg: "bg.subtle" } },
+});
 export const ResultTable = ({
   title,
   columns,
@@ -26,6 +44,7 @@ export const ResultTable = ({
   titleFor,
   results,
   maximum,
+  onColumnsChange,
   fromType,
 }: {
   title: string;
@@ -34,146 +53,118 @@ export const ResultTable = ({
   titleFor: (field: BaseUrl) => string;
   results: { item: HashEntity; label: string }[];
   maximum?: number;
+  onColumnsChange?: (fields: BaseUrl[]) => void;
   fromType?: BaseUrl;
 }) => {
   const { pushToSlideStack } = useSlideStack();
   return (
-    <TableContainer
-      sx={{
-        border: 1,
-        borderColor: "gray.20",
-        borderRadius: 2,
-        bgcolor: "common.white",
-        maxHeight: 520,
-      }}
-    >
-      <Table
-        stickyHeader
-        size="small"
-        aria-label={title}
-        sx={{
-          "& th": {
-            bgcolor: "gray.10",
-            fontWeight: 500,
-            color: "gray.70",
-            fontSize: 13,
-            py: 1.5,
-          },
-          "& td": {
-            fontSize: 14,
-            color: "gray.80",
-            py: 1.7,
-            fontVariantNumeric: "tabular-nums",
-          },
-          "& tr:last-child td": { border: 0 },
-        }}
+    <Reorder items={columns} id={(field) => field} onChange={onColumnsChange}>
+      <div
+        className={cx(surface, css({ maxHeight: "[520px]", overflow: "auto" }))}
       >
-        <TableHead>
-          <TableRow>
-            <TableCell>Entity</TableCell>
-            {columns.map((field) => (
-              <TableCell
-                key={field}
-                align={field === metric ? "right" : "left"}
-              >
-                {titleFor(field)}
-              </TableCell>
-            ))}
-            <TableCell padding="checkbox" />
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {results.map(({ item, label }) => {
-            const open = () =>
-              pushToSlideStack({
-                kind: "entity",
-                itemId: item.entityId,
-                fromType,
-              });
-            return (
-              <TableRow
-                hover
+        <table aria-label={title} className={table}>
+          <thead>
+            <tr>
+              <th scope="col">Entity</th>
+              {columns.map((field) => (
+                <th key={field} scope="col" data-numeric={field === metric}>
+                  {onColumnsChange ? (
+                    <EditableItem
+                      column
+                      id={field}
+                      title={titleFor(field)}
+                      onRemove={() =>
+                        onColumnsChange(
+                          columns.filter((item) => item !== field),
+                        )
+                      }
+                    >
+                      {titleFor(field)}
+                    </EditableItem>
+                  ) : (
+                    titleFor(field)
+                  )}
+                </th>
+              ))}
+              {!onColumnsChange && <th aria-label="Open" />}
+            </tr>
+          </thead>
+          <tbody>
+            {results.map(({ item, label }) => (
+              <tr
                 key={item.entityId}
-                sx={{ cursor: "pointer" }}
-                onClick={open}
+                data-link={!onColumnsChange}
+                onClick={
+                  onColumnsChange
+                    ? undefined
+                    : () =>
+                        pushToSlideStack({
+                          kind: "entity",
+                          itemId: item.entityId,
+                          fromType,
+                        })
+                }
               >
-                <TableCell>
-                  <Box
-                    component="button"
-                    type="button"
-                    sx={{
-                      background: "none",
-                      p: 0,
-                      border: 0,
-                      color: "blue.70",
-                      textAlign: "left",
-                      font: "inherit",
-                      fontWeight: 500,
-                      cursor: "pointer",
-                      "&:hover": { textDecoration: "underline" },
-                    }}
-                  >
-                    {label}
-                  </Box>
-                </TableCell>
+                <td>
+                  {onColumnsChange ? (
+                    label
+                  ) : (
+                    <Button variant="link" tone="brand" size="sm">
+                      {label}
+                    </Button>
+                  )}
+                </td>
                 {columns.map((field) => {
                   const value = item.properties[field];
                   return (
-                    <TableCell
-                      key={field}
-                      align={field === metric ? "right" : "left"}
-                      sx={{ maxWidth: 300, overflowWrap: "anywhere" }}
-                    >
-                      <Stack
-                        direction="row"
-                        alignItems="center"
-                        gap={1.5}
-                        justifyContent={field === metric ? "end" : "start"}
-                      >
-                        {field === metric &&
-                          maximum !== undefined &&
-                          maximum > 0 &&
-                          typeof value === "number" &&
-                          value >= 0 && (
-                            <Box
-                              sx={{
-                                width: 76,
-                                height: 6,
-                                bgcolor: "blue.10",
-                                borderRadius: 1,
-                                overflow: "hidden",
-                              }}
-                            >
-                              <Box
-                                sx={{
-                                  height: "100%",
-                                  width: `${(100 * value) / maximum}%`,
-                                  bgcolor: "blue.50",
-                                }}
-                              />
-                            </Box>
-                          )}
-                        {displayValue(value)}
-                      </Stack>
-                    </TableCell>
+                    <td key={field} data-numeric={field === metric}>
+                      {field === metric &&
+                        maximum !== undefined &&
+                        maximum > 0 &&
+                        typeof value === "number" &&
+                        value >= 0 && (
+                          <span
+                            className={css({
+                              display: "inline-block",
+                              verticalAlign: "middle",
+                              width: "[72px]",
+                              height: "[6px]",
+                              mr: "3",
+                              borderRadius: "full",
+                              overflow: "hidden",
+                              bg: "bg.subtle",
+                            })}
+                          >
+                            <span
+                              className={css({
+                                display: "block",
+                                height: "full",
+                                bg: "status.info.bg.solid",
+                                borderRadius: "full",
+                              })}
+                              style={{ width: `${(100 * value) / maximum}%` }}
+                            />
+                          </span>
+                        )}
+                      {displayValue(value, field)}
+                    </td>
                   );
                 })}
-                <TableCell padding="checkbox">
-                  <FontAwesomeIcon
-                    icon={faArrowRight}
-                    sx={{ fill: "gray.50", fontSize: 13 }}
-                  />
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-      {!results.length && (
-        <Typography sx={{ p: 3, color: "gray.60" }}>
-          No matching entities are visible to you.
-        </Typography>
-      )}
-    </TableContainer>
+                {!onColumnsChange && (
+                  <td className={hint}>
+                    <Icon name="arrowRight" size="xs" />
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!results.length && (
+          <p className={cx(hint, css({ p: "4" }))}>
+            No matching entities are visible to you.
+          </p>
+        )}
+      </div>
+    </Reorder>
   );
 };

@@ -1,0 +1,80 @@
+import { Icon } from "@hashintel/ds-components";
+import { css, cx } from "@hashintel/ds-helpers/css";
+
+import { hint, surface } from "../styles";
+
+import type { IconName } from "@hashintel/ds-components";
+import type { ReactNode } from "react";
+
+export const Stat = ({
+  label,
+  value,
+  icon,
+  detail,
+  editing,
+}: {
+  label: string;
+  value: string;
+  icon?: IconName;
+  detail?: string;
+  editing?: boolean;
+}) => (
+  <div
+    className={cx(
+      css({
+        minWidth: "0",
+        display: "flex",
+        flexDirection: "column",
+        gap: "2",
+        overflowWrap: "anywhere",
+      }),
+      editing
+        ? css({ py: "2", px: "1" })
+        : css({ bg: "bgSolid.min", py: "5", px: "6" }),
+    )}
+  >
+    <div
+      className={css({
+        display: "flex",
+        gap: "2",
+        alignItems: "center",
+        textStyle: "sm",
+        color: "fg.muted",
+      })}
+    >
+      {icon && <Icon name={icon} size="sm" />}
+      {label}
+    </div>
+    <div
+      className={cx(
+        css({
+          color: "fg.heading",
+          fontWeight: "medium",
+          fontVariantNumeric: "tabular-nums",
+        }),
+        value.length > 24
+          ? css({ textStyle: "base" })
+          : css({ textStyle: "2xl" }),
+      )}
+    >
+      {value}
+    </div>
+    {detail && <span className={hint}>{detail}</span>}
+  </div>
+);
+
+export const Stats = ({ children }: { children: ReactNode }) => (
+  <div
+    className={cx(
+      surface,
+      css({
+        display: "grid",
+        gridTemplateColumns: "[repeat(auto-fit,minmax(min(100%,180px),1fr))]",
+        gap: "[1px]",
+        bg: "bd.subtle",
+      }),
+    )}
+  >
+    {children}
+  </div>
+);
