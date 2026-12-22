@@ -16,12 +16,14 @@ import type { EntityId } from "@blockprotocol/type-system";
 
 const mocks = vi.hoisted(() => ({
   approvals: [] as Approval[],
+  loaded: true,
   submit: vi.fn(),
 }));
 
 vi.mock("./approvals/use-my-open-input-requests", () => ({
   useMyOpenInputRequests: () => ({
     approvals: mocks.approvals,
+    loaded: mocks.loaded,
     totalCount: mocks.approvals.length,
     hasMore: false,
     loadingMore: false,
@@ -78,6 +80,18 @@ describe("Approvals", () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+  });
+
+  it("only shows the page empty state once the approval list has loaded", () => {
+    mocks.approvals = [];
+    mocks.loaded = false;
+    const { rerender } = render(<Approvals emptyState="No pending actions" />);
+    expect(screen.queryByText("No pending actions")).toBeNull();
+    mocks.loaded = true;
+    rerender(<Approvals emptyState="No pending actions" />);
+    expect(screen.getByText("No pending actions")).toBeTruthy();
+    rerender(<Approvals />);
+    expect(screen.queryByText("No pending actions")).toBeNull();
   });
 
   it("submits against the execution the viewer reviewed", async () => {

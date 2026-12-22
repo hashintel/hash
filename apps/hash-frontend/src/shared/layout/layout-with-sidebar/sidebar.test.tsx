@@ -13,6 +13,9 @@ import type { ComponentProps } from "react";
 
 const state = vi.hoisted(() => ({
   path: "/",
+  drafts: 2,
+  approvals: 4,
+  invites: 1,
   flags: {} as Record<FeatureFlag, boolean>,
   variant: "list",
 }));
@@ -34,16 +37,16 @@ vi.mock("../../use-user-preferences", () => ({
   }),
 }));
 vi.mock("../../draft-entities-count-context", () => ({
-  useDraftEntitiesCount: () => ({ count: 2 }),
+  useDraftEntitiesCount: () => ({ count: state.drafts }),
 }));
 vi.mock("../../open-input-requests-count-context", () => ({
-  useOpenInputRequestsCount: () => ({ count: 4 }),
+  useOpenInputRequestsCount: () => ({ count: state.approvals }),
 }));
 vi.mock("../../notification-count-context", () => ({
   useNotificationCount: () => ({ numberOfUnreadNotifications: 3 }),
 }));
 vi.mock("../../invites-context", () => ({
-  useInvites: () => ({ pendingInvites: [{}] }),
+  useInvites: () => ({ pendingInvites: Array.from({ length: state.invites }) }),
 }));
 vi.mock("./sidebar-context", () => ({
   useSidebarContext: () => ({ sidebarOpen: true, closeSidebar: vi.fn() }),
@@ -89,6 +92,9 @@ const renderSidebar = () =>
 afterEach(cleanup);
 beforeEach(() => {
   state.path = "/";
+  state.drafts = 2;
+  state.approvals = 4;
+  state.invites = 1;
   state.flags = { workers: true } as Record<FeatureFlag, boolean>;
   state.variant = "list";
 });
@@ -114,6 +120,34 @@ test("keeps core links in order even when entity and type lists are preferred", 
   expect(screen.queryByText("Notes")).toBeNull();
   expect(screen.queryByText("Favorites")).toBeNull();
 });
+
+test("counts invites once under Actions and keeps unread notifications separate", () => {
+  state.path = "/actions";
+  renderSidebar();
+  expect(screen.getByText("Actions").closest("a")?.textContent).toBe(
+    "Actions7",
+  );
+  expect(screen.getByText("Notifications").closest("a")?.textContent).toBe(
+    "Notifications3",
+  );
+  expect(screen.queryByText("Invites")).toBeNull();
+});
+
+test.each([
+  [1, "/actions"],
+  [0, "/notifications"],
+] as const)(
+  "links the Inbox to the right page with only unread notifications and %i invites",
+  (invites, path) => {
+    state.drafts = 0;
+    state.approvals = 0;
+    state.invites = invites;
+    renderSidebar();
+    expect(screen.getByText("Inbox").closest("a")?.getAttribute("href")).toBe(
+      path,
+    );
+  },
+);
 
 test("places flagged notes and favorites before the independently flagged apps", () => {
   Object.assign(state.flags, {

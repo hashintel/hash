@@ -3,11 +3,10 @@ import { Box, Tooltip, useMediaQuery, useTheme } from "@mui/material";
 import { useHashInstance } from "../../../components/hooks/use-hash-instance";
 import { useLogoutFlow } from "../../../components/hooks/use-logout-flow";
 import { useAuthInfo } from "../../../pages/shared/auth-info-context";
-import { useDraftEntitiesCount } from "../../draft-entities-count-context";
 import { CheckRegularIcon } from "../../icons/check-regular-icon";
 import { HashLockup } from "../../icons/hash-lockup";
-import { useOpenInputRequestsCount } from "../../open-input-requests-count-context";
 import { Button, Link } from "../../ui";
+import { usePendingActionsCount } from "../../use-pending-actions-count";
 import { AccountDropdown } from "./account-dropdown";
 import { ActionsDropdown } from "./actions-dropdown";
 import { NotificationsDropdown } from "./notifications-dropdown";
@@ -39,8 +38,7 @@ export const PageHeader: FunctionComponent = () => {
   const { authenticatedUser } = useAuthInfo();
   const { hashInstance } = useHashInstance();
   const { logout } = useLogoutFlow();
-  const { count: draftEntitiesCount } = useDraftEntitiesCount();
-  const { count: openInputRequestsCount } = useOpenInputRequestsCount();
+  const numberOfPendingActions = usePendingActionsCount();
 
   return (
     <Box
@@ -107,10 +105,7 @@ export const PageHeader: FunctionComponent = () => {
                           sx={{ color: theme.palette.blue[70] }}
                         />
                       }
-                      count={
-                        (draftEntitiesCount ?? 0) +
-                        (openInputRequestsCount ?? 0)
-                      }
+                      count={numberOfPendingActions}
                     />
                   </Link>
                 </Tooltip>

@@ -107,6 +107,11 @@ export default withSentryConfig(
           permanent: true,
         },
         {
+          source: "/invites",
+          destination: "/actions",
+          permanent: false,
+        },
+        {
           source: "/inbox",
           destination: "/notifications",
           permanent: false,
