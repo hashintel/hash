@@ -246,7 +246,7 @@ This writes the block as a dbt project in the form the `hash_projection` package
 
 - **A staging model per table** that the block reads, with the columns the block names. Only a staging model reads a table of the source file.
 - **A model per entity type,** with its key and the property type and data type of each column.
-- **A model per link,** which joins the models of both entity types by the reference's columns. A row has the key of each end, so a link whose other end is not collected has no row.
+- **A model per link,** which joins the models of both entity types by the reference's columns. A row has the key of each end, so a link whose other end is not collected has no row. A link to the same entity type has no row from an entity to itself, as a Slack message that starts a thread names itself as the thread.
 - **The two lists and the three outputs** that the package asks for.
 
 The step refuses a block that the check on the definitions finds an issue in: one that does not fit the newest source file, a property type whose data type is not known or does not fit its column, a column that holds two properties, a table of links whose key is not its two columns, and two models of one name. Nothing here runs dbt.

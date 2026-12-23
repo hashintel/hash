@@ -163,6 +163,9 @@ def link_model(url: str, link: dict, entity_types_of: dict, tables: dict[str, di
     `right_…`. Both come from the models of the two entity types, so a link whose other end is
     not collected has no row. Where the reference names a column that is not the key, as a
     GitHub comment names its issue by the issue's address, the join finds the key.
+
+    A link to the entity type itself has no row from an entity to itself. A Slack message that
+    starts a thread names itself as the thread, and that says nothing about it.
     """
     entity_type, target = entity_types_of[url], entity_types_of[link["to"]]
     source_model, target_model = name_of(url), name_of(link["to"])
@@ -185,6 +188,9 @@ def link_model(url: str, link: dict, entity_types_of: dict, tables: dict[str, di
             f"INNER JOIN {{{{ ref('{target_model}') }}}} AS target\n"
             f"    ON {joined('source', columns, 'target', referenced)}\n"
         )
+    if url == link["to"]:
+        key = entity_type["key"]
+        relation += f"WHERE NOT ({joined('source', key, 'target', key)})\n"
     keys = [
         *(
             f"source.{quoted(column)} AS {quoted(f'left_{column}')}"
@@ -401,11 +407,18 @@ def issues_of(vendor: Vendor, spec: dict) -> list[str]:
 
     `spec` is the newest source file. The block has to fit it, and it has to be something a
     dbt project can hold. A vendor without the block has no issues.
+
+    A block without issues is also written as the types step and the dbt step write it, to
+    nowhere, so that an error of either step shows here.
     """
     if "types" not in vendor.settings:
         return []
     block = vendor.settings["types"]
-    return entity_types.block_issues(block, spec) or issues(block, spec)
+    found = entity_types.block_issues(block, spec) or issues(block, spec)
+    if not found:
+        entity_types.types_of(block)
+        Project.of(vendor.folder.name, vendor.source_path().name, block, spec).files()
+    return found
 
 
 def project_of(vendor: Vendor, spec: dict) -> Project:
