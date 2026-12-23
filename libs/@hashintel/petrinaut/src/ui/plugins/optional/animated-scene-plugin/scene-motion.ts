@@ -290,6 +290,10 @@ export class SceneMotion {
     // A leg that takes no time is covered before the next frame is drawn.
     this.advance(0);
 
+    for (const track of this.tracks.values()) {
+      // A track with legs draws theirs, and need not hold the node it was.
+      track.node = track.legs[0]?.node ?? track.node;
+    }
     if (this.holdsTooMuch()) {
       this.settle(state);
     }
