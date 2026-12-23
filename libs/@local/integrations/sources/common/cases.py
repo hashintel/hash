@@ -393,6 +393,8 @@ def issues_of(name: str, only: str | None, secret: str | None) -> int | None:
         return None
     source_path = source_file.source_path(folder_of(name), None)
     client = yaml.safe_load(source_path.read_text())["client"]
+    if secret is not None and client["auth"].get("location") in {"query", "param"}:
+        sys.exit(f"{name} takes its key in the address of a request, which a recording would keep")
     host = urlsplit(client.get("base_url") or client["url"]).netloc
     recorded: dict[str, Recorded] = {}
     issues = 0
