@@ -1,18 +1,18 @@
 /**
  * Hono middleware that names the HASH agent route's actor from the caller's
- * own HASH session. The browser sends its session cookie to Brunch, which
- * forwards it to hash-api's `sessionAccount` query and takes the user, and
- * whether their signup is complete, only from hash-api's answer. Brunch never
- * talks to Kratos, and nothing between the browser and Brunch claims an identity, so a
+ * own HASH session, as `@hashintel/brunch-agent/server/http` resolves it:
+ * Brunch forwards the session cookie, and no other, to hash-api's
+ * `sessionAccount` query and takes the user only from its answer, so a
  * request can only ever act as the user who made it.
  */
-import { createHash } from "node:crypto";
-
-import * as v from "valibot";
+import {
+  hashSessionActorResolver,
+  type SessionActorCache,
+} from "@hashintel/brunch-agent/server/http";
 
 import { logger } from "../logger.ts";
 
-import type { Context, MiddlewareHandler } from "hono";
+import type { MiddlewareHandler } from "hono";
 
 declare module "hono" {
   interface ContextVariableMap {
@@ -21,125 +21,7 @@ declare module "hono" {
   }
 }
 
-/**
- * HASH's Kratos session cookie, the only cookie Brunch reads or passes on.
- */
-export const hashSessionCookie = "ory_kratos_session";
-
-/**
- * How long a resolved session is reused. A logout or revoked session reaches
- * Brunch this much later at most, in exchange for one hash-api call per
- * session per window rather than one per request: a turn makes about twenty
- * requests, and each check costs hash-api a Kratos session check and a user
- * lookup.
- */
-const cacheTtlMs = 30_000;
-
-/** An answer that never comes bounds the request rather than hanging it. */
-const sessionCheckTimeoutMs = 5_000;
-
-/**
- * The session's account alone: hash-api answers it from the session, with
- * no graph query, and applies its own rule for a completed signup.
- */
-const sessionAccountQuery =
-  "query brunchSessionActor { sessionAccount { webId accountSignupComplete } }";
-
-/** hash-api refuses the query with this code when the request has no session. */
-const sessionRefusalSchema = v.object({
-  errors: v.pipe(
-    v.array(v.object({ extensions: v.object({ code: v.string() }) })),
-    v.someItem((error) => error.extensions.code === "FORBIDDEN"),
-  ),
-});
-
-const sessionAccountAnswerSchema = v.object({
-  data: v.object({
-    sessionAccount: v.object({
-      webId: v.pipe(v.string(), v.minLength(1)),
-      accountSignupComplete: v.boolean(),
-    }),
-  }),
-});
-
-export type SessionActorCache = Map<
-  string,
-  { readonly actorKey: string; readonly expiresAt: number }
->;
-
-/**
- * The session cookie's pair, alone. Every other cookie the browser sends to
- * Brunch's host stays out of the hash-api call.
- */
-const sessionCookiePair = (context: Context): string | undefined => {
-  const prefix = `${hashSessionCookie}=`;
-  return (context.req.header("cookie") ?? "")
-    .split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(prefix) && part.length > prefix.length);
-};
-
-/** Keys the cache by digest, so a full session is never held as a key. */
-const cacheKey = (cookiePair: string) =>
-  createHash("sha256").update(cookiePair).digest("hex");
-
-type Resolution =
-  | { readonly kind: "actor"; readonly actorKey: string }
-  | { readonly kind: "signup-incomplete" }
-  | { readonly kind: "unauthenticated" }
-  | { readonly kind: "unavailable" };
-
-/**
- * The actor of a HASH user: their web, which Brunch prefixes to keep HASH
- * users apart from other actors.
- */
-const hashActorKey = (webId: string) => `hash:${webId}`;
-
-const askHashApi = async (
-  graphqlUrl: URL,
-  cookiePair: string,
-): Promise<Resolution> => {
-  let response: Response;
-  try {
-    response = await fetch(graphqlUrl, {
-      method: "POST",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-        cookie: cookiePair,
-      },
-      body: JSON.stringify({ query: sessionAccountQuery }),
-      // Following a redirect would hand the session to its target.
-      redirect: "manual",
-      signal: AbortSignal.timeout(sessionCheckTimeoutMs),
-    });
-  } catch (error) {
-    logger.warn("[brunch] HASH session check failed", {
-      error: error instanceof Error ? error.name : "unknown",
-    });
-    return { kind: "unavailable" };
-  }
-  const body: unknown =
-    response.status === 200
-      ? await response.json().catch(() => undefined)
-      : undefined;
-  if (body === undefined) {
-    logger.warn("[brunch] HASH session check answered unexpectedly", {
-      status: response.status,
-    });
-    return { kind: "unavailable" };
-  }
-  if (v.is(sessionRefusalSchema, body)) return { kind: "unauthenticated" };
-  const answer = v.safeParse(sessionAccountAnswerSchema, body);
-  if (!answer.success) {
-    logger.warn("[brunch] HASH session check named no account");
-    return { kind: "unavailable" };
-  }
-  const { webId, accountSignupComplete } = answer.output.data.sessionAccount;
-  return accountSignupComplete
-    ? { kind: "actor", actorKey: hashActorKey(webId) }
-    : { kind: "signup-incomplete" };
-};
+export { hashSessionCookie } from "@hashintel/brunch-agent/server/http";
 
 /**
  * Resolves the request's session to its actor key and puts it on the context
@@ -151,42 +33,25 @@ const askHashApi = async (
  */
 export const hashSessionActor = ({
   apiOrigin,
-  cache = new Map(),
+  cache,
 }: {
   /** hash-api's origin. Unset or empty refuses the whole route. */
   readonly apiOrigin: string | undefined;
   readonly cache?: SessionActorCache;
 }): MiddlewareHandler => {
-  const graphqlUrl = apiOrigin
-    ? new URL("graphql", `${apiOrigin.replace(/\/+$/u, "")}/`)
-    : undefined;
+  const resolve = hashSessionActorResolver({
+    apiOrigin,
+    cache,
+    logWarning: (message, fields) =>
+      logger.warn(`[brunch] ${message}`, ...(fields ? [fields] : [])),
+  });
   return async (context, next) => {
-    const cookiePair = sessionCookiePair(context);
-    if (!graphqlUrl || !cookiePair)
+    const actor = await resolve(context.req.raw);
+    if (actor.kind === "unavailable")
+      return context.json({ error: "session check unavailable" }, 503);
+    if (actor.kind === "refused")
       return context.json({ error: "unauthorized" }, 401);
-    const key = cacheKey(cookiePair);
-    const now = Date.now();
-    const cached = cache.get(key);
-    let actorKey: string;
-    if (cached !== undefined && cached.expiresAt > now) {
-      actorKey = cached.actorKey;
-    } else {
-      const resolution = await askHashApi(graphqlUrl, cookiePair);
-      if (resolution.kind === "unavailable")
-        return context.json({ error: "session check unavailable" }, 503);
-      // An account mid-signup is refused exactly as an anonymous caller is,
-      // as hash-api treats it outside GraphQL.
-      if (resolution.kind !== "actor")
-        return context.json({ error: "unauthorized" }, 401);
-      for (const [entryKey, entry] of cache)
-        if (entry.expiresAt <= now) cache.delete(entryKey);
-      cache.set(key, {
-        actorKey: resolution.actorKey,
-        expiresAt: now + cacheTtlMs,
-      });
-      actorKey = resolution.actorKey;
-    }
-    context.set("hashSessionActorKey", actorKey);
+    context.set("hashSessionActorKey", actor.actorKey);
     await next();
   };
 };

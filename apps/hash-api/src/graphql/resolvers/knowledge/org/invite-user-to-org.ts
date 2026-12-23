@@ -70,7 +70,7 @@ const sendOrgEmailInvitationToEmailAddress = async (params: {
   if (isSignedUpUser) {
     html = dedent`
       <p>You've been invited to join the <strong>${sanitizedOrgName}</strong> organization in HASH.</p>
-      <p>To join the organization or decline the invitation, <a href="${frontendUrl}/invites">click here</a>.</p>
+      <p><a href="${frontendUrl}/actions">Open Actions</a> to accept or decline the invitation.</p>
     `;
   } else {
     const queryParams = new URLSearchParams({

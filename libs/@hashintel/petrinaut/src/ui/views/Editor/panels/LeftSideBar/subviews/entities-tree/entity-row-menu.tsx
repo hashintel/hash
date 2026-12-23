@@ -1,24 +1,46 @@
-import { Button, Menu } from "@hashintel/ds-components";
+import { use } from "react";
 
+import { Button, Menu } from "@hashintel/ds-components";
+import {
+  duplicateDifferentialEquation,
+  duplicateParameter,
+  duplicateType,
+  takenEntityNames,
+} from "@hashintel/petrinaut-core";
+
+import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
+import { usePetrinautInstance } from "../../../../../../../react/document/use-petrinaut-instance";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
-import { useEditorState } from "../../../../../../../react/state/editor-context";
+import {
+  useEditorActions,
+  useEditorState,
+} from "../../../../../../../react/state/editor-context";
 import { useCodeNavigation } from "../../../../../../monaco/code-navigation-context";
 
 import type { EntityItem } from "./entity-groups";
 
-/** The ellipsis menu of an entity's row: its code sections and Delete. Draws nothing where it has no entry. */
+/** The ellipsis menu of an entity's row: its code sections, Duplicate and Delete. Draws nothing where it has no entry. */
 export const EntityRowMenu: React.FC<Pick<EntityItem, "id" | "type">> = ({
   id,
   type,
 }) => {
   const {
+    activeComponentId,
+    activeNet: { types, differentialEquations, parameters },
+  } = use(ActiveNetContext);
+  const instance = usePetrinautInstance();
+  const {
+    addType,
+    addDifferentialEquation,
+    addParameter,
     removeType,
     removeDifferentialEquation,
     removeParameter,
     removeMetric,
     removeConstraint,
   } = usePetrinautMutations();
+  const { selectItem } = useEditorActions();
   const globalMode = useEditorState((editor) => editor.globalMode);
   const isReadOnly = useIsReadOnly();
   const { enabled, entries, open } = useCodeNavigation();
@@ -46,6 +68,43 @@ export const EntityRowMenu: React.FC<Pick<EntityItem, "id" | "type">> = ({
   };
   const deleteAction = deleteActions[type];
 
+  /** Adds a copy of the row's entity at the end of its list and selects it, so its properties open to edit. */
+  const duplicate = <Entity extends { id: string }>(
+    kind: "type" | "differentialEquation" | "parameter",
+    entities: readonly Entity[],
+    copyOf: (original: Entity, takenNames: ReadonlySet<string>) => Entity,
+    add: (copy: Entity) => boolean,
+  ) => {
+    const original = entities.find((candidate) => candidate.id === id);
+    if (!original) {
+      return;
+    }
+    // The net is one namespace: the copy cannot take the name of a place either.
+    const copy = copyOf(
+      original,
+      takenEntityNames(instance.definition.get(), {
+        kind,
+        componentId: activeComponentId,
+      }),
+    );
+    if (add(copy)) {
+      selectItem({ type: kind, id: copy.id });
+    }
+  };
+  const duplicateActions: Partial<Record<EntityItem["type"], () => void>> = {
+    type: () => duplicate("type", types, duplicateType, addType),
+    differentialEquation: () =>
+      duplicate(
+        "differentialEquation",
+        differentialEquations,
+        duplicateDifferentialEquation,
+        addDifferentialEquation,
+      ),
+    parameter: () =>
+      duplicate("parameter", parameters, duplicateParameter, addParameter),
+  };
+  const duplicateAction = duplicateActions[type];
+
   if (!deleteAction && codeItems.length === 0) {
     return null;
   }
@@ -64,6 +123,17 @@ export const EntityRowMenu: React.FC<Pick<EntityItem, "id" | "type">> = ({
       }
       items={[
         ...codeItems,
+        ...(duplicateAction
+          ? [
+              {
+                id: "duplicate",
+                text: "Duplicate",
+                icon: "copy" as const,
+                disabled: isReadOnly,
+                onClick: duplicateAction,
+              },
+            ]
+          : []),
         ...(deleteAction
           ? [
               {

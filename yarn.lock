@@ -405,7 +405,7 @@ __metadata:
     "@valibot/to-json-schema": "npm:1.7.1"
     ai: "npm:6.0.286"
     dependency-cruiser: "npm:18.0.0"
-    hono: "npm:4.13.18"
+    hono: "npm:4.13.26"
     oxlint: "catalog:"
     oxlint-tsgolint: "catalog:"
     pg: "npm:8.23.0"
@@ -487,7 +487,7 @@ __metadata:
     pdf2json: "npm:3.2.0"
     puppeteer-core: "npm:25.14.0"
     rimraf: "npm:6.1.4"
-    sanitize-html: "npm:2.18.1"
+    sanitize-html: "npm:2.18.2"
     ts-json-schema-generator: "npm:2.10.0"
     tsx: "catalog:"
     typescript: "catalog:"
@@ -560,7 +560,7 @@ __metadata:
     "@types/ws": "npm:8.18.2"
     "@vitest/coverage-istanbul": "catalog:"
     app-root-path: "npm:3.1.0"
-    axios: "npm:1.20.0"
+    axios: "npm:1.21.0"
     cors: "npm:2.8.5"
     dedent: "npm:1.7.0"
     effect: "catalog:"
@@ -585,7 +585,7 @@ __metadata:
     oembed-providers: "npm:1.0.20250926"
     openai: "npm:6.6.0"
     rimraf: "npm:6.1.4"
-    sanitize-html: "npm:2.18.1"
+    sanitize-html: "npm:2.18.2"
     tsx: "catalog:"
     typescript: "catalog:"
     uuid: "npm:14.0.0"
@@ -690,7 +690,7 @@ __metadata:
     "@vercel/edge-config": "npm:0.4.1"
     "@welldone-software/why-did-you-render": "npm:10.0.1"
     "@xyflow/react": "npm:12.10.1"
-    axios: "npm:1.20.0"
+    axios: "npm:1.21.0"
     buffer: "npm:6.0.3"
     clsx: "npm:2.1.1"
     date-fns: "npm:4.1.0"
@@ -927,7 +927,6 @@ __metadata:
     dotenv-flow: "npm:3.3.0"
     eslint: "npm:9.39.4"
     file-loader: "npm:6.2.0"
-    fractional-indexing: "npm:3.2.0"
     fs-extra: "npm:11.3.2"
     graphql: "npm:16.11.0"
     html-loader: "npm:4.2.0"
@@ -6998,6 +6997,7 @@ __metadata:
     react-dom: "npm:19.2.6"
     react-icons: "npm:5.5.0"
     rolldown: "catalog:"
+    rolldown-plugin-dts: "npm:0.28.8"
     streamdown: "npm:2.8.1"
     typescript: "catalog:"
     valibot: "npm:1.4.2"
@@ -9331,7 +9331,7 @@ __metadata:
     "@types/node": "catalog:"
     "@types/wait-on": "npm:5.3.4"
     "@vitest/coverage-istanbul": "catalog:"
-    axios: "npm:1.20.0"
+    axios: "npm:1.21.0"
     cache-manager: "npm:5.7.6"
     dedent: "npm:1.7.0"
     dotenv-flow: "npm:3.3.0"
@@ -19248,16 +19248,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/old@npm:typescript@^6, typescript@npm:6.0.3, typescript@npm:>=5.9 <7":
-  version: 6.0.3
-  resolution: "typescript@npm:6.0.3"
-  bin:
-    tsc: bin/tsc
-    tsserver: bin/tsserver
-  checksum: 10c0/4a25ff5045b984370f48f196b3a0120779b1b343d40b9a68d114ea5e5fff099809b2bb777576991a63a5cd59cf7bffd96ff6fe10afcefbcb8bd6fb96ad4b6606
-  languageName: node
-  linkType: hard
-
 "@typescript/typescript-aix-ppc64@npm:7.0.2":
   version: 7.0.2
   resolution: "@typescript/typescript-aix-ppc64@npm:7.0.2"
@@ -19545,14 +19535,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript6@npm:6.0.2":
-  version: 6.0.2
-  resolution: "@typescript/typescript6@npm:6.0.2"
+"@typescript/typescript6@npm:6.0.1":
+  version: 6.0.1
+  resolution: "@typescript/typescript6@npm:6.0.1"
   dependencies:
-    "@typescript/old": "npm:typescript@^6"
+    typescript: "npm:^6"
   bin:
     tsc6: bin/tsc6
-  checksum: 10c0/0c6e5c1c3a61b79f2bc61506feb82f8ce54275b2af1aebc3dd9310d7f57b1de2aca40256d018cf736c524152ae4a731f5810ff7cd028d565158d53368e681af2
+  checksum: 10c0/4cbce9bfe012925308ce9163d834100f50a6e0a3ff93b6445e2eb836ef9987bd4a9b58decc0b0e34e2c64cd139b69880447a1a1bcdb33796879ec5a87289d5aa
   languageName: node
   linkType: hard
 
@@ -22293,15 +22283,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"axios@npm:1.20.0, axios@npm:^1.12.2, axios@npm:^1.20.0, axios@npm:^1.6.1":
-  version: 1.20.0
-  resolution: "axios@npm:1.20.0"
+"axios@npm:1.21.0, axios@npm:^1.12.2, axios@npm:^1.20.0, axios@npm:^1.6.1":
+  version: 1.21.0
+  resolution: "axios@npm:1.21.0"
   dependencies:
     follow-redirects: "npm:^1.16.0"
     form-data: "npm:^4.0.6"
     https-proxy-agent: "npm:^5.0.1"
     proxy-from-env: "npm:^2.1.0"
-  checksum: 10c0/976088acf532286356f4c2e65df1ef47ba7da3936d83e928d0d64357bbf5370456abd3eb5826c15df322335fcb1fe200d4a84b4fcf20ffccdd63b40d80fa495c
+  checksum: 10c0/adaf1e81762aa7476b95a588f173796e9251a2683c1ffc3e2dfb3ae705c4f629976ef05ded4e7a513832214072058d480fb0bc7e46fe819621909a70f9571ed2
   languageName: node
   linkType: hard
 
@@ -28635,10 +28625,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"hono@npm:4.13.18, hono@npm:^4.11.4, hono@npm:^4.12.32":
-  version: 4.13.18
-  resolution: "hono@npm:4.13.18"
-  checksum: 10c0/c04462570fe9dcdf820b633e6c22d33d414d7608abbed7daadd3ad7c594b2670b4790a16b613658e952367a12082a21f0b556d021c17ccbbc70758eefd80badc
+"hono@npm:4.13.26, hono@npm:^4.11.4, hono@npm:^4.12.32":
+  version: 4.13.26
+  resolution: "hono@npm:4.13.26"
+  checksum: 10c0/e9487f67d6d6f38561399ada36e804f6d35855f59adbf8aebe0621834da9769768959fbcbc2b948427e07647d3f0cc5d1eb62be173c7b6ff687bc295721f007d
   languageName: node
   linkType: hard
 
@@ -35704,12 +35694,11 @@ __metadata:
   linkType: hard
 
 "postcss-selector-parser@npm:^7.0.0, postcss-selector-parser@npm:^7.1.0, postcss-selector-parser@npm:^7.1.6":
-  version: 7.1.6
-  resolution: "postcss-selector-parser@npm:7.1.6"
+  version: 7.2.1
+  resolution: "postcss-selector-parser@npm:7.2.1"
   dependencies:
-    cssesc: "npm:^3.0.0"
     util-deprecate: "npm:^1.0.2"
-  checksum: 10c0/fc8279859896b96ef25b24d0289b2bfff7bce6647b247aa983939ff872e226663788d1ea57bddf9d1695119c071e5cdcb8b2a364ed4313502efe4b0319879154
+  checksum: 10c0/bb82454497a6d2c8ec302cb53fbdc5c4ca36b8874c5c1b61acc6f9a0d6699135b7de6b1852d8d57c0d3404500e14fa9995595cd5d73b3fcdf48d717c2264784c
   languageName: node
   linkType: hard
 
@@ -38241,9 +38230,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"sanitize-html@npm:2.18.1":
-  version: 2.18.1
-  resolution: "sanitize-html@npm:2.18.1"
+"sanitize-html@npm:2.18.2":
+  version: 2.18.2
+  resolution: "sanitize-html@npm:2.18.2"
   dependencies:
     escape-string-regexp: "npm:^4.0.0"
     htmlparser2: "npm:^12.0.0"
@@ -38251,7 +38240,7 @@ __metadata:
     launder: "npm:^1.7.2"
     parse-srcset: "npm:^1.0.2"
     postcss: "npm:^8.5.27"
-  checksum: 10c0/a79474fbd6f4db7a3c54b2c7ac9de8b3046f77fcb951e3f229f456c0b9ef8903bc606e2c73bf35757f5a3bb1470bd75af051fbe6a906005b2251fd6bfbe5d952
+  checksum: 10c0/3ee90656d12f3e9c51caaf02e50b9a441477646e19ff74c9dc85c220b62f2c4322a6ca98e52cf6f2dc36f68bb922e2c28f273c193a9c48c89a6668724e2db83f
   languageName: node
   linkType: hard
 
@@ -40766,6 +40755,16 @@ __metadata:
     tsc: bin/tsc
     tsserver: bin/tsserver
   checksum: 10c0/4b860b0bf87cc0fee0f66d8ef2640b5a8a8a8c74d1129adb82e389e5f97124383823c47946bef8a73ede371461143a3aa8544399d2133c7b2e4f07e81860af7f
+  languageName: node
+  linkType: hard
+
+"typescript@npm:6.0.3, typescript@npm:>=5.9 <7":
+  version: 6.0.3
+  resolution: "typescript@npm:6.0.3"
+  bin:
+    tsc: bin/tsc
+    tsserver: bin/tsserver
+  checksum: 10c0/4a25ff5045b984370f48f196b3a0120779b1b343d40b9a68d114ea5e5fff099809b2bb777576991a63a5cd59cf7bffd96ff6fe10afcefbcb8bd6fb96ad4b6606
   languageName: node
   linkType: hard
 

@@ -31,6 +31,9 @@ export interface GuidanceSources {
 const sharedGuidance = {
   files: [
     `${library}/src/ledger.ts`,
+    // Both agents' basis query selects its element and shows its trace through
+    // the library's basis rules.
+    `${library}/src/contracts/hosts/petrinaut/basis.ts`,
     "apps/brunch-agent/src/shared/petrinaut-tools.ts",
     "yarn.lock",
   ],
@@ -38,6 +41,7 @@ const sharedGuidance = {
     "apps/brunch-agent/src/agents/shared",
     // The Ledger lives in the library so the website can render it.
     `${library}/src/ledger`,
+    `${library}/src/contracts/hosts/petrinaut/basis`,
   ],
 };
 
@@ -60,11 +64,13 @@ export const hashAgentGuidance: GuidanceSources = {
   files: [
     `${agents}/hash/agent.ts`,
     `${agents}/hash/guidance.ts`,
+    // The library reads and trims the prompt it packages beside it.
+    `${library}/src/server/guidance/hash.ts`,
     ...sharedGuidance.files,
   ],
   directories: [
-    `${agents}/hash/prompts`,
-    `${agents}/hash/skills`,
+    // Its prompt and skills live in the library, which other HASH hosts read too.
+    `${library}/src/server/guidance/hash`,
     `${agents}/hash/tools`,
     `${agents}/hash/petrinaut`,
     ...sharedGuidance.directories,

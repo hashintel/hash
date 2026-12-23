@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import react from "@vitejs/plugin-react";
+import { dts } from "rolldown-plugin-dts";
 import { replacePlugin } from "rolldown/plugins";
 import { defaultClientConditions, defaultServerConditions } from "vite";
 import { defineConfig } from "vitest/config";
@@ -32,6 +33,15 @@ const entries = Object.fromEntries(
   }),
 );
 
+// Declarations are generated only for an export whose `types` names a file in
+// `dist`. The others still point `types` at their source.
+const declarationEntries = Object.values(packageManifest.exports).flatMap(
+  (target) =>
+    typeof target !== "string" && target.types.startsWith("./dist/")
+      ? [target[workspaceSourceCondition].replace(/^\.\//, "")]
+      : [],
+);
+
 // The package's own name stays external, so `./client` and `./ui` load the
 // contracts from the root entry's output rather than a second copy.
 const externalPackageNames = [
@@ -61,6 +71,11 @@ export default defineConfig(({ command }) => ({
     },
     sourcemap: true,
   },
+  // rolldown-plugin-dts emits declaration modules that Vite must not
+  // transform as JavaScript. Setting this replaces Vite's default exclusion.
+  oxc: {
+    exclude: [/\.js$/, /\.d\.[cm]?ts$/],
+  },
   // The pre-run check's worker is inlined as a string, which no host bundler
   // rewrites, so it must not read Node's `process` in a browser. Immer reads
   // `process.env.NODE_ENV` as it loads; TypeScript reaches its Node paths
@@ -83,11 +98,19 @@ export default defineConfig(({ command }) => ({
     ],
   },
   plugins: [
+    command === "build" &&
+      dts({
+        generator: "tsgo",
+        cwd: fileURLToPath(new URL(".", import.meta.url)),
+        entry: declarationEntries,
+      }),
     // The React Compiler, as the website compiled `./ui` before it moved
     // here. Workspace `dist/` outputs are prebuilt `jsx()` calls the
     // compiler misreads, so they are skipped, as Petrinaut's build does.
+    // The declaration modules rolldown-plugin-dts generates are not code.
     react({
       exclude: [
+        /\.d\.[cm]?ts$/,
         /[\\/]node_modules[\\/]/,
         /[\\/]libs[\\/]@hashintel[\\/][^\\/]+[\\/]dist[\\/]/,
       ],

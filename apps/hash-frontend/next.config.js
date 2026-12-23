@@ -107,8 +107,28 @@ export default withSentryConfig(
           permanent: true,
         },
         {
+          source: "/invites",
+          destination: "/actions",
+          permanent: false,
+        },
+        {
+          source: "/notifications",
+          destination: "/messages",
+          permanent: false,
+        },
+        {
           source: "/inbox",
-          destination: "/notifications",
+          destination: "/messages",
+          permanent: false,
+        },
+        {
+          source: "/workers",
+          destination: "/flows/log",
+          permanent: false,
+        },
+        {
+          source: "/processes",
+          destination: "/flows",
           permanent: false,
         },
         {

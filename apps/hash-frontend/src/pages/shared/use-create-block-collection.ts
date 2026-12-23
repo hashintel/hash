@@ -19,7 +19,7 @@ export const useCreateBlockCollection = (props: { webId: WebId }) => {
   const { createEntity } = useBlockProtocolCreateEntity(webId);
 
   const createBlockCollectionEntity = useCallback(
-    async (params: { kind: "page" | "note" | "profileBio" }) => {
+    async (params: { kind: "page" | "profileBio" }) => {
       const { kind } = params;
 
       const [blockCollectionEntity, blockEntity, textEntity] =

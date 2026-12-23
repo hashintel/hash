@@ -844,6 +844,11 @@ export {
 
 // --- Clipboard: core.clipboard ---
 export {
+  duplicateDifferentialEquation,
+  duplicateParameter,
+  duplicateType,
+} from "./clipboard/duplicate-entity";
+export {
   pastePayloadIntoSDCPN,
   type RenamedPastedItem,
 } from "./clipboard/paste";

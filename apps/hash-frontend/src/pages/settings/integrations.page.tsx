@@ -93,7 +93,7 @@ type DisplayedIntegration = Pick<
 /**
  * Integrations that the published catalog doesn't list yet, each shown only to the users who can connect it.
  *
- * @todo add Clay and Customer.io to `@hashintel/integrations-catalog`, with their icons, and remove them from here
+ * @todo add Clay and Customer.io to `@hashintel/integrations-catalog` and remove them from here
  */
 const uncataloguedIntegrations: DisplayedIntegration[] = [
   {

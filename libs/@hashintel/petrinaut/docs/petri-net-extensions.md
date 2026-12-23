@@ -29,6 +29,8 @@ Integer, Boolean, UUID, and String dimensions are **discrete**: their values onl
 
 <img width="1707" height="1058" alt="token-type" src="https://github.com/user-attachments/assets/eb88fbc9-828e-4f12-842a-968fa86b2038" />
 
+**To duplicate a type:** hover its row in the **Token Types** group, open the `⋯` menu and choose **Duplicate**. The copy has the same description, icon, display colour and dimensions, and takes the next free name the way a paste does (`Order` becomes `Order2`). It is added at the end of the group and selected, so its properties open ready to edit. Editing the copy leaves the original as it was, and no place uses the copy until you assign it. Undo removes it.
+
 **To assign a type to a place:** select the place, then choose the type from the **Accepted token type** dropdown in the properties panel.
 
 Once a place has a type, its tokens are accessible in code as structured objects, with each dimension typed accordingly. For example, a type with Real dimensions `x` and `y` and a Boolean dimension `active` means each token is `{ x: number, y: number, active: boolean }`.
@@ -44,6 +46,8 @@ Parameters are named values available in all user-authored code: dynamics, firin
 3. Set a **name** (used in code), an optional **title** (shown in lists in place of the name), and a **default value** (can be overridden in the simulation settings). A parameter's name is lower_snake_case (e.g. `infection_rate`) and cannot be a word code reads as something else, such as `constructor`; see [Names and titles](drawing-a-net.md#names-and-titles).
 
 <img width="1697" height="847" alt="parameters-SIR" src="https://github.com/user-attachments/assets/1b1df756-1fac-4201-8262-187473f2aeb6" />
+
+**To duplicate a parameter:** hover its row in the **Parameters** group, open the `⋯` menu and choose **Duplicate**. The copy has the same title, type and default value, and takes the next free name (`infection_rate` becomes `infection_rate_2`). It is added at the end of the group and selected, so its properties open ready to edit. Code that reads the original still reads the original; to use the copy, write its name in the code. Undo removes it.
 
 Override parameter values before running a simulation in the **Simulation Settings** panel (see [Simulation](simulation.md#simulation-settings)). This lets you experiment with different values without editing code.
 
@@ -97,6 +101,8 @@ Differential equations define how token data evolves continuously over time. The
 1. Create a differential equation in the **Differential Equations** group (left sidebar).
 2. Give it a name, associate it with a **type** (the equation applies to tokens of that type) and choose how many **Tokens** it couples (one, usually).
 3. Select a place of that type and add the equation from the **Add an equation…** line of its **Dynamics** section. The switch in the section header runs or pauses the place's dynamics. Click a listed equation to open its properties and code.
+
+**To duplicate a differential equation:** hover its row in the **Differential Equations** group, open the `⋯` menu and choose **Duplicate**. The copy has the same title, code, type and number of tokens, and takes the next free name (`Cooling` becomes `Cooling2`). It is added at the end of the group and selected, so its properties open ready to edit. No place uses the copy until you add it to the place's **Dynamics** section. Undo removes it.
 
 **Function body:**
 

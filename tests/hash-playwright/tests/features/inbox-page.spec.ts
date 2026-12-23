@@ -99,14 +99,14 @@ const createNotification = async ({
   return targetEntityTitle;
 };
 
-test("new notifications are shown on notifications page", async ({ page }) => {
+test("new notifications appear in Messages", async ({ page }) => {
   await page.goto("/");
 
   await expect(page.locator("text=Get support")).toBeVisible();
 
-  await page.goto("/notifications");
+  await page.goto("/messages");
 
-  await page.waitForURL((url) => url.pathname === "/notifications");
+  await page.waitForURL((url) => url.pathname === "/messages");
 
   const draftNotificationTitle = new Date().toISOString();
 
@@ -141,4 +141,15 @@ test("new notifications are shown on notifications page", async ({ page }) => {
   await page.reload();
 
   await expect(page.locator(`text=${nonDraftNotificationTitle}`)).toBeVisible();
+});
+
+test("old inbox links keep their query parameters", async ({ page }) => {
+  for (const [source, target] of [
+    ["/invites", "/actions"],
+    ["/notifications", "/messages"],
+    ["/inbox", "/messages"],
+  ] as const) {
+    await page.goto(`${source}?from=email`);
+    await expect(page).toHaveURL(`${target}?from=email`);
+  }
 });

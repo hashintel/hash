@@ -270,6 +270,8 @@ The left sidebar holds **Entities**, one tree of everything in the net, in these
 | **Metrics**                | The model's metrics, saved with the net. Click **+** to create.      |
 | **Constraints**            | The conditions the model is meant to keep. Click **+** to create.    |
 
+The **⋯** menu of a token type, a differential equation or a parameter offers **Duplicate**, which adds an editable copy of it; see [token types](petri-net-extensions.md#typed-vs-untyped-places), [differential equations](petri-net-extensions.md#differential-equations-dynamics) and [global parameters](petri-net-extensions.md#global-parameters).
+
 A group appears only when the net's [extensions](petri-net-extensions.md) allow it: Token Types needs colours, Differential Equations needs colours and dynamics, Parameters needs parameters. Metrics and constraints are always listed for the root net; they belong to the whole model, so the two groups are not shown while you edit a component. A metric or a constraint that is selected stays selected when you open a component or go back to the root net, and its panel stays open. A net with components gets a **Components** panel below the tree, once **Net Components** is switched on in [visual settings](visual-settings.md); that setting is off by default.
 
 A row shows the object's name. An object with a [title](#names-and-titles) shows the title, with its name below it.

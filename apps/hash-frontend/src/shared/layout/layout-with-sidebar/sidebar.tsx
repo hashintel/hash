@@ -20,16 +20,12 @@ import {
 import { getPathFromAsPath } from "../../../lib/routes";
 import { useEnabledSections } from "../../../pages/shared/use-enabled-sections";
 import { useActiveWorkspace } from "../../../pages/shared/workspace-context";
-import { useDraftEntitiesCount } from "../../draft-entities-count-context";
-import { getInboxHref } from "../../get-inbox-href";
 import { ArrowRightToLineIcon } from "../../icons";
 import { BoltLightIcon } from "../../icons/bolt-light-icon";
 import { ChartNetworkRegularIcon } from "../../icons/chart-network-regular-icon";
 import { InboxIcon } from "../../icons/inbox-icon";
-import { NoteIcon } from "../../icons/note-icon";
-import { useInvites } from "../../invites-context";
 import { useNotificationCount } from "../../notification-count-context";
-import { useOpenInputRequestsCount } from "../../open-input-requests-count-context";
+import { usePendingActionsCount } from "../../use-pending-actions-count";
 import { useUserPreferences } from "../../use-user-preferences";
 import { HEADER_HEIGHT } from "../layout-with-header/page-header";
 import { useSidebarContext } from "./sidebar-context";
@@ -39,8 +35,6 @@ import { FavoritesList } from "./sidebar/favorites-list";
 import { PagesSection } from "./sidebar/pages-section";
 import { TopNavLink } from "./sidebar/top-nav-link";
 import { WorkspaceSwitcher } from "./sidebar/workspace-switcher";
-
-export const SIDEBAR_WIDTH = 260;
 
 type NavLinkDefinition = {
   title: string;
@@ -137,7 +131,8 @@ const SidebarNavLink: FunctionComponent<{
 
 export const PageSidebar: FunctionComponent = () => {
   const router = useRouter();
-  const { sidebarOpen, closeSidebar } = useSidebarContext();
+  const { sidebarOpen, sidebarWidth, resizing, closeSidebar } =
+    useSidebarContext();
   const { activeWorkspaceWebId } = useActiveWorkspace();
 
   const enabledSections = useEnabledSections();
@@ -146,11 +141,7 @@ export const PageSidebar: FunctionComponent = () => {
 
   const { numberOfUnreadNotifications } = useNotificationCount();
 
-  const { count: draftEntitiesCount } = useDraftEntitiesCount();
-
-  const { count: openInputRequestsCount } = useOpenInputRequestsCount();
-
-  const { pendingInvites } = useInvites();
+  const numberOfPendingActions = usePendingActionsCount();
 
   const processesSection = useMemo<NavLinkDefinition[]>(
     () =>
@@ -158,19 +149,11 @@ export const PageSidebar: FunctionComponent = () => {
         ? [
             {
               title: "Processes",
-              path: "/processes",
+              path: "/flows",
               icon: <BoltLightIcon sx={{ fontSize: 16 }} />,
               tooltipTitle: "",
               activeIfPathMatches: /^\/@([^/]+)\/(flows|agents|workers)\//,
               children: [
-                ...(enabledSections.goals
-                  ? [
-                      {
-                        title: "Goals",
-                        path: "/goals",
-                      },
-                    ]
-                  : []),
                 {
                   title: "Flows",
                   path: "/flows",
@@ -184,20 +167,17 @@ export const PageSidebar: FunctionComponent = () => {
                 },
                 {
                   title: "Activity Log",
-                  path: "/workers",
+                  path: "/flows/log",
                   activeIfPathMatches: /^\/@([^/]+)\/workers\//,
                 },
               ],
             },
           ]
         : [],
-    [enabledSections.goals, enabledSections.processes],
+    [enabledSections.processes],
   );
 
   const navLinks = useMemo<NavLinkDefinition[]>(() => {
-    /* The Actions page lists the requests waiting on the viewer above the drafts. */
-    const numberOfPendingActions =
-      (draftEntitiesCount ?? 0) + (openInputRequestsCount ?? 0);
     const unreadNotifications = numberOfUnreadNotifications ?? 0;
 
     return [
@@ -209,16 +189,13 @@ export const PageSidebar: FunctionComponent = () => {
       },
       {
         title: "Inbox",
-        path: getInboxHref({
-          fallbackHref: "/actions",
-          numberOfDraftEntityActions: numberOfPendingActions,
-          numberOfPendingInvites: pendingInvites.length,
-          numberOfUnreadNotifications: unreadNotifications,
-        }),
+        path:
+          numberOfPendingActions === 0 && unreadNotifications > 0
+            ? "/messages"
+            : "/actions",
         icon: <InboxIcon sx={{ fontSize: 16 }} />,
         tooltipTitle: "",
-        count:
-          unreadNotifications + numberOfPendingActions + pendingInvites.length,
+        count: unreadNotifications + numberOfPendingActions,
         children: [
           {
             title: "Actions",
@@ -226,14 +203,9 @@ export const PageSidebar: FunctionComponent = () => {
             count: numberOfPendingActions,
           },
           {
-            title: "Notifications",
-            path: "/notifications",
+            title: "Messages",
+            path: "/messages",
             count: numberOfUnreadNotifications,
-          },
-          {
-            title: "Invites",
-            path: "/invites",
-            count: pendingInvites.length,
           },
         ],
       },
@@ -270,25 +242,12 @@ export const PageSidebar: FunctionComponent = () => {
             <AccountEntityTypeList webId={activeWorkspaceWebId} />
           ) : undefined,
       },
-      ...(enabledSections.notes
-        ? [
-            {
-              title: "Notes",
-              path: "/notes",
-              icon: <NoteIcon sx={{ fontSize: 16 }} />,
-              tooltipTitle: "",
-            },
-          ]
-        : []),
     ];
   }, [
-    draftEntitiesCount,
-    openInputRequestsCount,
+    numberOfPendingActions,
     processesSection,
     numberOfUnreadNotifications,
-    pendingInvites.length,
     enabledSections.environments,
-    enabledSections.notes,
     activeWorkspaceWebId,
     preferences.sidebarSections.entities.variant,
     preferences.sidebarSections.entityTypes.variant,
@@ -314,14 +273,15 @@ export const PageSidebar: FunctionComponent = () => {
       variant="persistent"
       anchor="left"
       open={sidebarOpen}
+      transitionDuration={resizing ? 0 : undefined}
+      style={{ width: sidebarWidth }}
       sx={{
         zIndex: 0,
-        width: SIDEBAR_WIDTH,
         maxHeight: `calc(100vh - ${HEADER_HEIGHT}px)`,
       }}
       PaperProps={{
+        style: { width: sidebarWidth },
         sx: (theme) => ({
-          width: SIDEBAR_WIDTH,
           maxHeight: `calc(100vh - ${HEADER_HEIGHT}px)`,
           position: "relative",
           flex: 1,
@@ -341,7 +301,7 @@ export const PageSidebar: FunctionComponent = () => {
           flexShrink: 0,
         }}
       >
-        <Box sx={{ flex: 1 }}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
           <WorkspaceSwitcher />
         </Box>
         <IconButton

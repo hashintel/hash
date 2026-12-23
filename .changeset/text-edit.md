@@ -2,4 +2,4 @@
 "@hashintel/petrinaut": patch
 ---
 
-Adds a `textEdit` plugin contribution, which the editor asks to write the text of an input from a request in words.
+Adds a request line to the expression and code editors, where an assistant plugin writes the text from a request in words.
