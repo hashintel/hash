@@ -58,7 +58,7 @@ import type { FocusEvent } from "react";
 /** Values shown before Show more. */
 const shownOptionCount = 4;
 
-/** Rows of a medium text beside its label, and of a long or expanded one, which then grows with its text. */
+/** Rows of a medium text beside its label, and of a long or expanded one. */
 const besideLabelRows = 2;
 const ownLineRows = 6;
 
@@ -446,7 +446,6 @@ export const InputField = ({
             {...fieldProps}
             inputRef={textArea}
             rows={ownLine ? ownLineRows : besideLabelRows}
-            autoResize={ownLine}
             value={typedConstant?.text ?? ""}
             onChange={setTypedValue}
           />
