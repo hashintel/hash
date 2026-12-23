@@ -6,6 +6,7 @@ import { observeFlue } from "./observe";
 import { frameUserSubmission } from "./submitted-user-message";
 
 import type { ServerAdapter } from "../session/server-adapter";
+import type { CommittedConversation } from "../session/server-record";
 import type { LocalSend } from "../session/transition";
 import type { ObserveFlueOptions } from "./observe";
 import type {
@@ -30,8 +31,14 @@ export type FlueServerAdapterOptions = ObserveFlueOptions &
     >;
   };
 
-/** A server adapter that also lets go of its observation. */
+/**
+ * A server adapter that also gives its observation's committed conversation
+ * and lets go of that observation.
+ */
 export type FlueServerAdapter = ServerAdapter<PetrinautSubmissionContext> & {
+  readonly committed: CommittedConversation;
+  /** Claims an issued call that a card runs itself, such as the draft. */
+  readonly claim: ReturnType<typeof createInBandBrowserCalls>["claim"];
   readonly close: () => void;
 };
 
@@ -56,6 +63,10 @@ const deliveryOf = (send: LocalSend<PetrinautSubmissionContext>) => {
           id: send.messageId,
           role: "user",
           parts: [{ type: "text", text: send.text }],
+          // Only a turn marked as comments is framed as the comment signal.
+          ...(send.ledgerComments === true
+            ? { metadata: { ledgerComments: true } }
+            : {}),
         },
       ],
       send.context,
@@ -154,6 +165,8 @@ export const createFlueServerAdapter = (
       return aborted ? "stop-requested" : "already-settled";
     },
     browserCalls: { run: calls.run },
+    committed: observation.committed,
+    claim: calls.claim,
     close: () => observation.close(),
   };
 };

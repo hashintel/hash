@@ -20,6 +20,7 @@ const flueClients = vi.hoisted(
       readonly fetch: typeof fetch | undefined;
       readonly observe: (conversation: FlueConversationState) => void;
       readonly abort: ReturnType<typeof vi.fn>;
+      observeCalls: number;
     }[],
 );
 
@@ -34,26 +35,37 @@ vi.mock("@flue/sdk", async (importOriginal) => ({
       error: undefined,
     };
     const abort = vi.fn(async () => ({ aborted: true }));
-    flueClients.push({
+    const entry = {
       url: options.url,
       fetch: options.fetch,
-      observe: (conversation) => {
+      observe: (conversation: FlueConversationState) => {
         snapshot = { ...snapshot, conversation, phase: "live" };
         for (const listener of listeners) listener();
       },
       abort,
-    });
+      observeCalls: 0,
+    };
+    flueClients.push(entry);
     return {
       url: options.url,
-      observe: () => ({
-        getSnapshot: () => snapshot,
-        subscribe: (listener: () => void) => {
-          listeners.add(listener);
-          return () => listeners.delete(listener);
-        },
-        refresh: () => {},
-        close: () => listeners.clear(),
-      }),
+      observe: () => {
+        entry.observeCalls += 1;
+        return {
+          getSnapshot: () => snapshot,
+          subscribe: (listener: () => void) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+          },
+          refresh: () => {},
+          // As Flue's: once, it shows itself closed, then drops its listeners.
+          close: () => {
+            if (snapshot.phase === "closed") return;
+            snapshot = { ...snapshot, phase: "closed" };
+            for (const listener of listeners) listener();
+            listeners.clear();
+          },
+        };
+      },
       send: async () => ({
         streamUrl: `${options.url}/stream`,
         offset: "-1",
@@ -389,4 +401,160 @@ test("forgets a prepared browser call when execution fails", async () => {
   );
   expect(forgetCall).toHaveBeenCalledOnce();
   session.end();
+});
+
+test("a call the session ran is forgotten by the host that keeps its input, once it settles", async () => {
+  const forgetCall = vi.fn();
+  const hostFetch = { current: serverFetch([]) };
+  const { session, client } = await sessionWith(hostFetch, { forgetCall });
+
+  session.source.actions.send({ text: "Remove the place." });
+  await vi.waitFor(() =>
+    expect(session.source.getView().messages).toEqual([
+      expect.objectContaining({ sendState: "sending" }),
+    ]),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  client.observe(waitingOnRemoval);
+  await vi.waitFor(() =>
+    expect(session.source.getView().calls["call-remove"]?.status).toBe(
+      "awaiting-consent",
+    ),
+  );
+  expect(forgetCall).not.toHaveBeenCalled();
+
+  session.source.actions.respondToApproval({
+    toolCallId: "call-remove",
+    kind: "reject-once",
+  });
+  await vi.waitFor(() =>
+    expect(forgetCall).toHaveBeenCalledExactlyOnceWith("call-remove"),
+  );
+  session.end();
+});
+
+test("the session's committed read is its own observation's record, and ends with the session", async () => {
+  const hostFetch = { current: serverFetch([]) };
+  const { session, client } = await sessionWith(hostFetch);
+  const observations = flueClients.at(-1)?.observeCalls ?? -1;
+  expect(observations).toBe(1);
+  expect(session.committed.getSnapshot()).toMatchObject({
+    phase: "absent",
+    messages: undefined,
+  });
+  const committedListener = vi.fn();
+  session.committed.subscribe(committedListener);
+
+  client.observe(waitingOnRemoval);
+  expect(committedListener).toHaveBeenCalledOnce();
+  // As recorded: the browser call's part keeps Flue's shape.
+  expect(session.committed.getSnapshot().messages).toBe(
+    waitingOnRemoval.messages,
+  );
+
+  session.end();
+  expect(committedListener).toHaveBeenCalledTimes(2);
+  expect(session.committed.getSnapshot().phase).toBe("closed");
+  expect(flueClients.at(-1)?.observeCalls).toBe(1);
+});
+
+test("a call awaiting consent whose lease renewals hang, left for another session, runs nowhere and posts nothing, however late its renewals and consent settle (#13)", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    const requests: string[] = [];
+    const posted: string[] = [];
+    const heldRenewals: (() => void)[] = [];
+    // Claims answer, renewals hang until the test lets them go, and every
+    // other post (a result or a failure) is recorded.
+    const slowFetch = vi.fn<typeof fetch>(async (input, init) => {
+      const request = new Request(input, init);
+      const path = new URL(request.url).pathname;
+      requests.push(`${request.method} ${path}`);
+      if (request.method === "GET" && path.includes("/browser-calls/")) {
+        return Response.json({
+          capability: "capability-1",
+          binding: canonicalContent(binding),
+          toolName: "removePlace",
+          input: { placeId: "place-1" },
+        });
+      }
+      if (request.method === "POST" && path.endsWith("/lease")) {
+        return new Promise<Response>((resolve) => {
+          heldRenewals.push(() => resolve(new Response(null)));
+        });
+      }
+      if (request.method === "POST") posted.push(path);
+      return new Response(null, { status: 404 });
+    });
+    const claims = () =>
+      requests.filter(
+        (request) =>
+          request.startsWith("GET ") &&
+          request.endsWith("/browser-calls/call-remove"),
+      );
+    const renewals = () =>
+      requests.filter((request) => request.endsWith("/lease"));
+
+    const first = await sessionWith({ current: slowFetch });
+    first.session.source.actions.send({ text: "Remove the place." });
+    await vi.waitFor(() =>
+      expect(first.session.source.getView().messages).toEqual([
+        expect.objectContaining({ sendState: "sending" }),
+      ]),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    first.client.observe(waitingOnRemoval);
+    // Observed again: the call is still claimed once.
+    first.client.observe({ ...waitingOnRemoval });
+    await vi.waitFor(() =>
+      expect(first.session.source.getView().calls["call-remove"]?.status).toBe(
+        "awaiting-consent",
+      ),
+    );
+    expect(claims()).toHaveLength(1);
+
+    // One renewal hangs past the next interval, which sends another.
+    vi.advanceTimersByTime(5_000);
+    vi.advanceTimersByTime(5_000);
+    expect(renewals()).toHaveLength(2);
+    expect(heldRenewals).toHaveLength(2);
+
+    first.session.end();
+    // Leaving stops the renewals: no interval is left behind.
+    expect(vi.getTimerCount()).toBe(0);
+
+    // The next session of the conversation, as a replacement editor opens it.
+    const second = await sessionWith({ current: slowFetch });
+    second.client.observe(waitingOnRemoval);
+    second.client.observe({ ...waitingOnRemoval });
+
+    // The hung renewals and the consent settle only now.
+    for (const release of heldRenewals) release();
+    first.session.source.actions.respondToApproval({
+      toolCallId: "call-remove",
+      kind: "allow-once",
+    });
+    first.coordinators[0]?.resolve("call-remove", "allow-once");
+    vi.advanceTimersByTime(20_000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    // Nothing ran on either editor, nothing was posted for the call, and
+    // the replacement neither claimed it nor shows it as its own.
+    expect(first.executed).toEqual([]);
+    expect(second.executed).toEqual([]);
+    expect(posted).toEqual([]);
+    expect(claims()).toHaveLength(1);
+    expect(renewals()).toHaveLength(2);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(second.session.source.getView().calls["call-remove"]?.status).toBe(
+      "held-elsewhere",
+    );
+    // The first session's leave stopped its own reply; the second, which
+    // sent nothing, stops nothing.
+    expect(first.client.abort).toHaveBeenCalledOnce();
+    expect(second.client.abort).not.toHaveBeenCalled();
+    second.session.end();
+  } finally {
+    vi.useRealTimers();
+  }
 });

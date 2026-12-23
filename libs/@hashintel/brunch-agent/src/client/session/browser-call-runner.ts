@@ -34,15 +34,21 @@ const isAbortError = (error: unknown) =>
  * the backend's `run`, and reports each call's status as it changes. A call
  * aborted before its turn never runs; after an abort only an error the
  * record ended the call with is reported.
+ *
+ * A call whose tool releases the document lane, an experiment, lets the next
+ * call start once it is executing: it read the net it runs on as it started.
+ * It still runs, reports and can be aborted until it settles.
  */
 export const createBrowserCallRunner = ({
   run,
   execute,
+  releasesDocumentLane,
   onStatus,
   onError,
 }: {
   readonly run: ServerAdapter["browserCalls"]["run"];
   readonly execute: ExecuteBrowserCall;
+  readonly releasesDocumentLane?: (toolName: string) => boolean;
   readonly onStatus: (toolCallId: string, status: StartedCallStatus) => void;
   readonly onError: (error: unknown) => void;
 }): BrowserCallRunner => {
@@ -57,7 +63,9 @@ export const createBrowserCallRunner = ({
       const { signal } = controller;
       // Read again after each await: an abort can land while the call runs.
       const aborted = () => signal.aborted;
-      lane = lane.then(async () => {
+      const turnEnded = Promise.withResolvers<void>();
+      const releasesLane = releasesDocumentLane?.(call.toolName) === true;
+      const turn = lane.then(async () => {
         if (aborted()) {
           controllers.delete(call.toolCallId);
           reportingErrors.delete(call.toolCallId);
@@ -76,7 +84,11 @@ export const createBrowserCallRunner = ({
             // admission's answer reaches it: a stopped call never starts.
             async (input) => {
               signal.throwIfAborted();
-              return execute({ ...call, input, signal });
+              // Executing reads what the call runs on before it awaits
+              // anything, so the lane is free once it has begun.
+              const execution = execute({ ...call, input, signal });
+              if (releasesLane) turnEnded.resolve();
+              return execution;
             },
           );
           if (!aborted()) onStatus(call.toolCallId, "done");
@@ -102,6 +114,9 @@ export const createBrowserCallRunner = ({
           reportingErrors.delete(call.toolCallId);
         }
       });
+      // A call that never executes, or fails, frees the lane when it ends.
+      void turn.then(turnEnded.resolve, turnEnded.resolve);
+      lane = turnEnded.promise;
     },
     abort: (toolCallId, options) => {
       const controller = controllers.get(toolCallId);
