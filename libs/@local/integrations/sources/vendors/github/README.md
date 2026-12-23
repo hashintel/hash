@@ -6,7 +6,7 @@ The repository is named by the settings `owner` and `repo`, and the organization
 
 ## Tables
 
-This describes `source.v1.yaml`: 16 tables, 344 columns and 33 references. Every table with its columns, and a diagram of how the tables refer to each other, is in [tables.md](tables.md). That page is generated from the source file.
+This describes `source.v1.yaml`: 16 tables, 343 columns and 33 references. Every table with its columns, and a diagram of how the tables refer to each other, is in [tables.md](tables.md). That page is generated from the source file.
 
 ### Read from a list
 
@@ -57,6 +57,8 @@ The tables above say how each list finds its changed rows. A table that is read 
 
 `vendor.yaml` defines five tables and lists them under `skip`.
 
+**One column,** `repositories.temp_clone_token`, is listed there as well. It is for a key that reads a private repository's code for five minutes.
+
 **The sub-issues and the blockers of an issue,** `issue_sub_issues` and `issue_blocked_by`. They would be read when GitHub reports the issue as changed, and adding or removing a sub-issue or a blocker changes neither of the two issues for GitHub. So the two tables would hold the links of an issue as they were when the issue last changed in another way.
 
 - **The change itself is not missed.** The next collection writes it as a row of `issue_events`: `sub_issue_added` or `sub_issue_removed` on the parent, `parent_issue_added` or `parent_issue_removed` on the sub-issue, `blocked_by_added` or `blocked_by_removed` on the issue that is blocked, and `blocking_added` or `blocking_removed` on the one that blocks. The row names the other issue by its number.
@@ -71,6 +73,7 @@ The tables above say how each list finds its changed rows. A table that is read 
 
 ## Limits
 
+- **The hourly limit of requests fails a collection.** A request that GitHub refuses because requests come too fast is sent again. When the requests of the hour are used up the collection fails, and nothing of it is kept. Every pull request takes two requests, so the first collection of a repository with thousands of them can need more than an hour allows.
 - **A label or a milestone that is deleted keeps its row.**
 - **A label or an assignee that is removed from an issue keeps its row** in `issue_labels` or `issue_assignees`.
 
@@ -78,6 +81,8 @@ GitHub can show a change late, with a time that is earlier than a row a collecti
 
 - **A review can be missed until its pull request changes again.** A review or a comment of a review gives its pull request the time of the review, and the list shows that time about ten seconds later.
 - **An event can be missed for good.** GitHub can list an event some seconds after a newer one, and an event never changes. The events that were seen to arrive late are those of a sub-issue.
+
+The way to close both gaps is GitHub's webhooks: a webhook reports each change as it happens, whatever its time. The source does not use webhooks.
 
 - **A read of several pages can skip a row.** `issues`, `issue_comments` and `pull_request_review_comments` are read oldest first, page by page. A row that changes during the read moves to the end of the list, and the row at the start of the next page moves up onto a page already read. That row is read again only when it changes next. A later collection that finds fewer than 100 changed rows reads one page, so this concerns a first collection and a long catch-up. The lists are read oldest first because of the end after 30,000 rows, below.
 - **The lists of events and of comments end after 30,000 rows.** On public repositories GitHub returned nothing past page 300 of `/issues/events` and of `/issues/comments`, and it documents no such end. A first collection of a repository with more rows holds only the first 30,000 that each list returns.

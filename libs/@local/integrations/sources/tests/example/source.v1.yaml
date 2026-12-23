@@ -3,8 +3,8 @@ name: example
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:b214a5c8a9fbb9a918a0e134eebf8ccf275b27b8552e5f38ba659dab5852c69e
-  description.json: sha256:7786dc7adbffcdec7dda323f2729b75d1ab930af0ceef07022ec2bfed7fc1d70
+  vendor.yaml: sha256:bbf434680e3adbf0ab993492044eb472c778b9b0428f47f481a56be6c516f643
+  description.json: sha256:416d16f0fe859497ddfae380c46a4a34aa8a80ab445c8a8a974d42920776fa10
   inventory.json: sha256:94d58477a1c5d1cc531c9b548c63eda188f24fce7dfe54bf3108ee5d809b5ea6
 client:
   base_url: https://library.example

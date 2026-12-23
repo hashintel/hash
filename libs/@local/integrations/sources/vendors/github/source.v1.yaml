@@ -3,7 +3,7 @@ name: github
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:521ee1d84b4e7fa9df6625af1573b7fe0cba90c240992f5ed67c8f0c630e7467
+  vendor.yaml: sha256:8f7ab0fe22899443bbeb1ad105a1c64d2a9831009919d00035e0292f8cba12c0
   description.json: sha256:426b760ce5c02472f6f8d154315348e91fb58103a63f1c86c3dece8c81a87ddb
   inventory.json: sha256:1f4ee498c7054a6cb44c63181cd833757dc34eea2dd26078199ab2974e495841
 client:
@@ -14,6 +14,9 @@ client:
   auth:
     type: bearer
   paginator: header_link
+  x-throttled:
+    - status_code: 403
+      content: secondary rate limit
 resource_defaults:
   endpoint:
     params:
@@ -1158,9 +1161,6 @@ resources:
       role_name:
         data_type: text
         x-origin: minimal-repository.role_name
-      temp_clone_token:
-        data_type: text
-        x-origin: minimal-repository.temp_clone_token
       delete_branch_on_merge:
         data_type: bool
         x-origin: minimal-repository.delete_branch_on_merge
