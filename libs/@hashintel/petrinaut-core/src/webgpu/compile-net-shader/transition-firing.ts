@@ -7,6 +7,7 @@
  * shader scans candidates in that same order.
  */
 import { getArcEndpointPlaceId } from "../../document/arc-endpoints";
+import { walkHir } from "../../hir/hir";
 import { buildLambdaContext } from "../../hir/surface-context";
 import { computeTransitionCapacityConstraints } from "../../simulation/engine/capacity";
 import { WgslBailError, WgslEmitter } from "../emit-wgsl";
@@ -217,13 +218,26 @@ export const planTransitionFiring = (options: {
 };
 
 /**
+ * Whether a lambda calls `Math.random`, so that its value differs each time
+ * it is read. A stepping that reads a lambda at times of its own choosing
+ * asks.
+ */
+export const lambdaDrawsRandom = (fn: HirFunction): boolean => {
+  let found = false;
+  walkHir(fn.body, (expr) => {
+    found ||= expr.kind === "mathCall" && expr.fn === "random";
+  });
+  return found;
+};
+
+/**
  * Reads a transition's lambda as a WGSL boolean-or-rate expression.
  *
  * Lambda HIR takes `(tokens, parameters)`; `tokenSlots` binds `tokens` with
  * one reader per token the arc consumes, so a lambda that reads attributes
  * of an uncoloured place bails.
  */
-const emitLambda = (
+export const emitLambda = (
   fn: HirFunction,
   parameterValues: Readonly<Record<string, WgslParameterValue>>,
   tokenSlots: ReadonlyMap<string, readonly TokenReader[]>,
