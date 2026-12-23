@@ -3,9 +3,11 @@ import {
   type OpenWindow,
   openWindow,
   raiseWindow,
+  replaceWindow,
   windowKey,
+  windowOf,
 } from "../open-windows";
-import { chooseCard, chooseSurface } from "../results-choices";
+import { chooseCard, chooseSurface, takeBackView } from "../results-choices";
 import {
   simulateDrawerToNavigationOverlay,
   simulateDrawerToNavigationResource,
@@ -278,7 +280,20 @@ export const createEditorActions = ({
       patch({ assistantPlacement: placement }),
     openWindow: (window) =>
       changeWindows((windows) => openWindow(windows, window)),
-    closeWindow: (key) => changeWindows((windows) => closeWindow(windows, key)),
+    closeWindow: (key) =>
+      setState((prev) => {
+        const openWindows = closeWindow(prev.openWindows, key);
+        return openWindows === prev.openWindows
+          ? prev
+          : {
+              ...prev,
+              openWindows,
+              resultsChoices: takeBackView(
+                prev.resultsChoices,
+                windowOf(prev.openWindows, key),
+              ),
+            };
+      }),
     bringWindowToFront: (key) =>
       changeWindows((windows) => raiseWindow(windows, key)),
     chooseCard: (experimentId, metricId, change) =>
@@ -300,5 +315,7 @@ export const createEditorActions = ({
           change,
         ),
       })),
+    updateWindow: (window) =>
+      changeWindows((windows) => replaceWindow(windows, window)),
   };
 };

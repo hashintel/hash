@@ -53,6 +53,11 @@ const kinds: WindowKinds = {
     size: { width: 400, height: 300 },
     minSize: { width: 200, height: 150 },
   },
+  "experiment-card": {
+    Component: () => null,
+    size: { width: 400, height: 300 },
+    minSize: { width: 200, height: 150 },
+  },
 };
 
 const experiment = (experimentId: string): OpenWindow => ({

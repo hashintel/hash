@@ -201,6 +201,8 @@ export type EditorActions = {
   ) => void;
   /** Changes what the surface of a sweep shows, likewise. */
   chooseSurface: (experimentId: string, change: Partial<SurfaceChoice>) => void;
+  /** Replaces the open window of this entry's key with it, where it is in the stack. */
+  updateWindow: (window: OpenWindow) => void;
 };
 
 export type EditorContextValue = EditorState &
@@ -276,6 +278,7 @@ const DEFAULT_CONTEXT_VALUE: EditorContextValue = {
   bringWindowToFront: () => {},
   chooseCard: () => {},
   chooseSurface: () => {},
+  updateWindow: () => {},
   searchInputRef: createRef<HTMLInputElement | null>(),
 };
 
