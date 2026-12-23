@@ -22,8 +22,15 @@ import {
   type ConversionTargetsByColumnKey,
 } from "./utils/conversion-menu";
 import { customGridIcons } from "./utils/custom-grid-icons";
+import { getFreezeLimit } from "./utils/freeze-limit";
 import { InteractableManager } from "./utils/interactable-manager";
 import { overrideCustomRenderers } from "./utils/override-custom-renderers";
+import {
+  groupGridRows,
+  groupHeaderCell,
+  renderGroupHeader,
+  type RowGroup,
+} from "./utils/row-groups";
 import { defaultSortRows } from "./utils/sorting";
 import { generateInteractableId, useDrawHeader } from "./utils/use-draw-header";
 import { useRenderGridPortal } from "./utils/use-render-grid-portal";
@@ -94,6 +101,9 @@ export type GridProps<
   externallyManagedFiltering?: boolean;
   firstColumnLeftPadding?: number;
   flat?: boolean;
+  getRowGroup?: (row: Row) => RowGroup;
+  groupsPartiallyLoaded?: boolean;
+  onFreezeLimitChange?: (limit: number) => void;
   gridRef?: Ref<DataEditorRef>;
   /**
    * Provide to set an initial sort if sorting state is NOT managed by the parent component.
@@ -173,11 +183,15 @@ export const Grid = <
   externallyManagedFiltering,
   firstColumnLeftPadding,
   flat = false,
+  getRowGroup,
+  groupsPartiallyLoaded = false,
+  onFreezeLimitChange,
   gridRef,
   highlightRegions,
   initialSort,
   noResultsContent,
   noResultsMessage,
+  onKeyDown,
   onConversionTargetSelected,
   onSearchClose,
   onSearchValueChange,
@@ -350,7 +364,7 @@ export const Grid = <
     }
   }, [externallyManagedFiltering, rows, columnFilters]);
 
-  const sortedAndFilteredRows = useMemo<Row[] | undefined>(() => {
+  const sortedRows = useMemo<Row[] | undefined>(() => {
     if (externalSort) {
       return filteredRows;
     }
@@ -368,6 +382,33 @@ export const Grid = <
 
   const [localSearchValue, setLocalSearchValue] = useState("");
   const searchValue = externalSearchValue ?? localSearchValue;
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const searching = !!(showSearch && searchValue);
+  const grouping = useMemo(
+    () =>
+      sortedRows?.length && getRowGroup
+        ? groupGridRows(
+            sortedRows,
+            getRowGroup,
+            searching ? new Set() : collapsedGroups,
+          )
+        : undefined,
+    [sortedRows, getRowGroup, searching, collapsedGroups],
+  );
+  const sortedAndFilteredRows = grouping?.rows ?? sortedRows;
+  const toggleGroup = useCallback((key: string) => {
+    setCollapsedGroups((previous) => {
+      const next = new Set(previous);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }, []);
   const setSearchValue = useCallback(
     (value: string) => {
       setLocalSearchValue(value);
@@ -400,6 +441,7 @@ export const Grid = <
       rowIndex++
     ) {
       let rowAlreadyMatched = false;
+      const displayIndex = grouping?.displayIndexes[rowIndex] ?? rowIndex;
 
       for (let columnIndex = 0; columnIndex < columns.length; columnIndex++) {
         const searchableText = getCellSearchableText(
@@ -410,11 +452,11 @@ export const Grid = <
           if (rowAlreadyMatched) {
             furtherMatchingCells.push({
               color: searchResultHighlightColor,
-              range: { x: columnIndex, y: rowIndex, width: 1, height: 1 },
+              range: { x: columnIndex, y: displayIndex, width: 1, height: 1 },
               style: "no-outline",
             });
           } else {
-            matchingRows.push([columnIndex + columnOffset, rowIndex]);
+            matchingRows.push([columnIndex + columnOffset, displayIndex]);
             rowAlreadyMatched = true;
           }
         }
@@ -429,6 +471,7 @@ export const Grid = <
     columns.length,
     createGetCellContent,
     enableCheckboxSelection,
+    grouping,
     searchValue,
     showSearch,
     sortedAndFilteredRows,
@@ -461,6 +504,13 @@ export const Grid = <
             };
     }
     if (sortedAndFilteredRows && selectedRows) {
+      if (grouping) {
+        return {
+          ...selection,
+          current,
+          rows: grouping.selectedIndexes(selectedRows),
+        };
+      }
       let mergedRowSelection = CompactSelection.empty();
 
       for (const selectedRow of selectedRows) {
@@ -483,6 +533,7 @@ export const Grid = <
     return { ...selection, current };
   }, [
     selection,
+    grouping,
     sortedAndFilteredRows,
     selectedRows,
     preserveCurrentCell,
@@ -517,19 +568,24 @@ export const Grid = <
     NonNullable<DataEditorProps["getRowThemeOverride"]>
   >(
     (row) => {
+      if (grouping?.headers.has(row)) {
+        return {
+          bgCell: row === hoveredRow ? palette.gray[20] : palette.gray[10],
+        };
+      }
       if (row === hoveredRow) {
         return {
           bgCell: palette.gray[10],
         };
       }
     },
-    [hoveredRow, palette],
+    [grouping, hoveredRow, palette],
   );
 
-  const overriddenCustomRenderers = useMemo(
-    () => overrideCustomRenderers(customRenderers, tableIdRef),
-    [customRenderers],
-  );
+  const overriddenCustomRenderers = useMemo(() => {
+    const renderers = overrideCustomRenderers(customRenderers, tableIdRef);
+    return getRowGroup ? [renderGroupHeader, ...(renderers ?? [])] : renderers;
+  }, [customRenderers, getRowGroup]);
 
   const handleVisibleRegionChanged = useCallback<
     NonNullable<DataEditorProps["onVisibleRegionChanged"]>
@@ -580,7 +636,56 @@ export const Grid = <
     [],
   );
 
+  const getCellContent = useMemo(() => {
+    if (!sortedAndFilteredRows?.length) {
+      return getSkeletonCellContent;
+    }
+    const getDataCell = createGetCellContent(sortedAndFilteredRows);
+    if (!grouping) {
+      return getDataCell;
+    }
+    return ([col, row]: Item) => {
+      const header = grouping.headers.get(row);
+      if (header) {
+        return groupHeaderCell(
+          header,
+          columns.length,
+          groupsPartiallyLoaded,
+          searching ? undefined : toggleGroup,
+        );
+      }
+      const index = grouping.dataIndexes[row];
+      return index === undefined
+        ? getSkeletonCellContent()
+        : getDataCell([col, index]);
+    };
+  }, [
+    sortedAndFilteredRows,
+    getSkeletonCellContent,
+    createGetCellContent,
+    grouping,
+    columns.length,
+    groupsPartiallyLoaded,
+    searching,
+    toggleGroup,
+  ]);
+
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const markerWidth = enableCheckboxSelection ? (rest.rowMarkerWidth ?? 0) : 0;
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper || !onFreezeLimitChange) {
+      return;
+    }
+
+    const observer = new ResizeObserver(() => {
+      onFreezeLimitChange(
+        getFreezeLimit(resizedColumns, wrapper.clientWidth - markerWidth),
+      );
+    });
+    observer.observe(wrapper);
+    return () => observer.disconnect();
+  }, [markerWidth, onFreezeLimitChange, resizedColumns]);
   const scrollWrapperRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -783,12 +888,7 @@ export const Grid = <
         customRenderers={overriddenCustomRenderers}
         drawFocusRing={false}
         drawHeader={drawHeader ?? defaultDrawHeader}
-        getCellContent={
-          typeof sortedAndFilteredRows?.length === "number" &&
-          sortedAndFilteredRows.length > 0
-            ? createGetCellContent(sortedAndFilteredRows)
-            : getSkeletonCellContent
-        }
+        getCellContent={getCellContent}
         getCellsForSelection
         getRowThemeOverride={getRowThemeOverride}
         gridSelection={gridSelection}
@@ -802,8 +902,35 @@ export const Grid = <
             : undefined
         }
         onColumnResize={resizable ? handleColumnResize : undefined}
+        onKeyDown={
+          grouping
+            ? (event) => {
+                const header =
+                  event.location && grouping.headers.get(event.location[1]);
+                if (
+                  header &&
+                  !searching &&
+                  (event.key === "Enter" || event.key === " ")
+                ) {
+                  event.preventDefault();
+                  event.cancel();
+                  toggleGroup(header.key);
+                }
+              }
+            : onKeyDown
+        }
         onGridSelectionChange={(newSelection) => {
           setSelection(newSelection);
+          if (grouping) {
+            onSelectedRowsChange?.(
+              grouping.selectedRows(
+                selectedRows ?? [],
+                gridSelection.rows,
+                newSelection.rows,
+              ),
+            );
+            return;
+          }
           setCurrentCellRowId(
             newSelection.current
               ? sortedAndFilteredRows?.[newSelection.current.cell[1]]?.rowId
@@ -830,10 +957,8 @@ export const Grid = <
         ref={gridRef}
         rowHeight={gridRowHeight}
         rows={
-          typeof sortedAndFilteredRows?.length === "number" &&
-          sortedAndFilteredRows.length > 0
-            ? sortedAndFilteredRows.length
-            : 1
+          grouping?.dataIndexes.length ??
+          Math.max(1, sortedAndFilteredRows?.length ?? 0)
         }
         searchResults={searchResults}
         searchValue={searchValue}

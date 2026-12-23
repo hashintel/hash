@@ -48,6 +48,7 @@ import type { GenerateCsvFileFunction } from "../../../shared/table-header/expor
 import type { ChipCellProps } from "../chip-cell";
 import type { TextIconCell } from "../text-icon-cell";
 import type { UrlCellProps } from "../url-cell";
+import type { TableGroupBy } from "../use-table-view";
 import type {
   EntitiesTableData,
   EntitiesTableRow,
@@ -108,6 +109,7 @@ export const EntitiesTable: FunctionComponent<{
   loading: boolean;
   isViewingOnlyPages: boolean;
   fullWidth?: boolean;
+  groupBy?: TableGroupBy;
   maxHeight: string | number;
   hasMoreRowsAvailable: boolean;
   loadMoreRows?: () => void;
@@ -123,6 +125,9 @@ export const EntitiesTable: FunctionComponent<{
   showSearch: boolean;
   sort: GridSort<SortableEntitiesTableColumnKey>;
   setSort: (sort: GridSort<SortableEntitiesTableColumnKey>) => void;
+  columns: EntitiesTableData["columns"];
+  freezeColumns: number;
+  onFreezeLimitChange?: (limit: number) => void;
   tableData: EntitiesTableData | null;
   totalResultCount: number | null;
 }> = ({
@@ -137,6 +142,7 @@ export const EntitiesTable: FunctionComponent<{
   loading: entityDataLoading,
   isViewingOnlyPages,
   fullWidth = false,
+  groupBy = "none",
   maxHeight,
   hasMoreRowsAvailable,
   loadMoreRows,
@@ -149,6 +155,9 @@ export const EntitiesTable: FunctionComponent<{
   setSort,
   sort,
   tableData,
+  columns,
+  freezeColumns,
+  onFreezeLimitChange,
   totalResultCount,
 }) => {
   const router = useRouter();
@@ -156,7 +165,6 @@ export const EntitiesTable: FunctionComponent<{
   const getOwnerForEntity = useGetOwnerForEntity();
 
   const {
-    columns,
     dataTypeDefinitions,
     entityTypesWithMultipleVersionsPresent,
     rows,
@@ -206,6 +214,54 @@ export const EntitiesTable: FunctionComponent<{
 
     return webNameByOwner;
   }, [getOwnerForEntity, rows]);
+
+  const getRowGroup = useMemo(() => {
+    switch (groupBy) {
+      case "none":
+        return undefined;
+      case "type":
+        return ({ entityTypes }: EntitiesTableRow) => {
+          const types = [...entityTypes].sort(
+            (a, b) =>
+              a.title.localeCompare(b.title) ||
+              a.entityTypeId.localeCompare(b.entityTypeId),
+          );
+          return {
+            key: JSON.stringify(types.map(({ entityTypeId }) => entityTypeId)),
+            label:
+              types
+                .map(({ title, entityTypeId, version }) =>
+                  entityTypesWithMultipleVersionsPresent.has(entityTypeId)
+                    ? `${title} v${version}`
+                    : title,
+                )
+                .join(" + ") || "No type",
+          };
+        };
+      case "web":
+        return ({ webId }: EntitiesTableRow) => ({
+          key: webId,
+          label: webNameByWebId[webId]
+            ? `@${webNameByWebId[webId]}`
+            : "Unknown web",
+        });
+      case "createdBy":
+      case "lastEditedBy":
+        return (row: EntitiesTableRow) => {
+          const id =
+            groupBy === "createdBy" ? row.createdById : row.lastEditedById;
+          return {
+            key: id,
+            label: actorsByAccountId[id]?.displayName ?? "Unknown user",
+          };
+        };
+    }
+  }, [
+    groupBy,
+    actorsByAccountId,
+    entityTypesWithMultipleVersionsPresent,
+    webNameByWebId,
+  ]);
 
   const visibleDataTypeIds = useMemoCompare(
     () => {
@@ -798,6 +854,8 @@ export const EntitiesTable: FunctionComponent<{
     >
       <Grid
         flat={fullWidth}
+        getRowGroup={getRowGroup}
+        groupsPartiallyLoaded={hasMoreRowsAvailable}
         drawCell={drawCell}
         activeConversions={activeConversions}
         columns={columns}
@@ -809,7 +867,8 @@ export const EntitiesTable: FunctionComponent<{
         enableCheckboxSelection
         rowMarkerWidth={fullWidth ? listGridSpacing.rowMarkerWidth : undefined}
         firstColumnLeftPadding={firstColumnLeftPadding}
-        freezeColumns={1}
+        freezeColumns={freezeColumns}
+        onFreezeLimitChange={onFreezeLimitChange}
         height={
           /**
            * When the 'Show more entities' bar is visible it takes up part of the
