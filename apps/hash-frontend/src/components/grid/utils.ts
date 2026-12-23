@@ -10,6 +10,12 @@ import type {
 /** The font a grid draws its column headers in. */
 export const gridHeaderBaseFont = "600 14px Inter";
 
+/** The checkbox and cell padding together match the 32px list toolbar inset. */
+export const listGridSpacing = {
+  rowMarkerWidth: 28,
+  firstColumnLeftPadding: 4,
+};
+
 /**
  * @returns vertical center of a grid cell, relative to the visible grid area
  */

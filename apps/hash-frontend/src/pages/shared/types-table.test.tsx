@@ -7,6 +7,7 @@ import {
   render,
   fireEvent,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { useImperativeHandle } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,7 +67,7 @@ vi.mock("../../components/grid/grid", () => ({
 }));
 vi.mock("./types-table/filter-ribbon", () => ({
   TypesFilterRibbon: ({ leadingControls }: { leadingControls: ReactNode }) => (
-    <Box>{leadingControls}</Box>
+    <Box data-testid="type-filters">{leadingControls}</Box>
   ),
 }));
 vi.mock("../../components/hooks/use-users", () => ({
@@ -94,27 +95,15 @@ vi.mock("./data-types-context", () => ({
 vi.mock("./slide-stack", () => ({
   useSlideStack: () => ({ pushToSlideStack: vi.fn() }),
 }));
-vi.mock("./filter-bar", () => ({
+vi.mock("./filter-bar", async () => ({
   useInternalWebs: () => [],
-  VisualizerHeader: ({
-    topRight,
-    bottomLeft,
-  }: {
-    topRight: ReactNode;
-    bottomLeft: ReactNode;
-  }) => (
-    <Box>
-      {topRight}
-      {bottomLeft}
-    </Box>
-  ),
+  ...(await import("./filter-bar/visualizer-header")),
   SearchPill: ({ onClick }: { onClick: () => void }) => (
     <Box component="button" onClick={onClick}>
       Search
     </Box>
   ),
   WebFilterPill: () => null,
-  visualizerHeaderHeight: 80,
 }));
 vi.mock("../../shared/table-header/bulk-actions-dropdown", () => ({
   BulkActionsDropdown: ({
@@ -129,15 +118,23 @@ vi.mock("../../shared/table-header/bulk-actions-dropdown", () => ({
 vi.mock("../../shared/table-header/export-to-csv-button", () => ({
   ExportToCsvButton: ({
     generateCsvFile,
+    listAction,
   }: ComponentProps<typeof ExportToCsvButton>) => {
     state.exportCsv = generateCsvFile;
-    return null;
+    return listAction ? <Box component="button">Export</Box> : null;
   },
 }));
 vi.mock("../../shared/layout/layout-with-header/page-header", () => ({
   HEADER_HEIGHT: 60,
 }));
-vi.mock("./top-context-bar", () => ({ TOP_CONTEXT_BAR_HEIGHT: 40 }));
+vi.mock("./top-context-bar", () => ({
+  TOP_CONTEXT_BAR_HEIGHT: 40,
+  TopContextBar: ({
+    breadcrumbsEndAdornment,
+  }: {
+    breadcrumbsEndAdornment: ReactNode;
+  }) => <Box data-testid="breadcrumbs">{breadcrumbsEndAdornment}</Box>,
+}));
 vi.mock("./type-graph-visualizer", () => ({ TypeGraphVisualizer: () => null }));
 
 const id = (title: string): VersionedUrl =>
@@ -214,6 +211,97 @@ describe("hierarchical type table", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it("shows a skeleton only while the standalone table is waiting for rows", () => {
+    const list = (rows?: DataTypeWithMetadata[], loading = false) => (
+      <ThemeProvider theme={theme}>
+        <TypesTable
+          kind="data-type"
+          onlyOneWeb
+          types={rows}
+          loading={loading}
+          listHeader={{
+            crumbs: [{ title: "Types", id: "types" }],
+            actions: null,
+          }}
+        />
+      </ThemeProvider>
+    );
+    const { rerender } = render(list());
+    const skeleton = () =>
+      screen.queryByRole("status", { name: "Loading types" });
+    expect(skeleton()).toBeTruthy();
+    expect(state.grid).toBeUndefined();
+
+    rerender(list([]));
+    expect(skeleton()).toBeNull();
+    expect(state.grid?.dataLoading).toBe(false);
+
+    rerender(list(types, true));
+    expect(skeleton()).toBeNull();
+    expect(visibleRows().length).toBeGreaterThan(0);
+  });
+
+  it("shows the result count once beside the breadcrumbs for standalone lists", () => {
+    render(
+      <ThemeProvider theme={theme}>
+        <TypesTable
+          kind="data-type"
+          onlyOneWeb
+          types={types}
+          listHeader={{
+            crumbs: [{ title: "Types", id: "types" }],
+            actions: "Create type",
+          }}
+        />
+      </ThemeProvider>,
+    );
+    const count = screen.getByRole("status", { name: "5 types" });
+    expect(screen.getByTestId("breadcrumbs").contains(count)).toBe(true);
+    expect(count.textContent).toBe("5");
+    expect(screen.queryByText("5 types")).toBeNull();
+    const actions = screen.getByRole("group", { name: "List actions" });
+    expect(actions.contains(screen.getByText("Create type"))).toBe(true);
+    expect(
+      actions.contains(screen.getByRole("button", { name: "Export" })),
+    ).toBe(true);
+    expect(actions.contains(screen.getByRole("group", { name: "view" }))).toBe(
+      true,
+    );
+  });
+
+  it("toggles filters from the list header and keeps embedded filters visible", async () => {
+    const { unmount } = render(
+      <ThemeProvider theme={theme}>
+        <TypesTable
+          kind="all"
+          onlyOneWeb
+          types={types}
+          listHeader={{
+            crumbs: [{ title: "Types", id: "types" }],
+            actions: null,
+          }}
+        />
+      </ThemeProvider>,
+    );
+    const filterButton = screen.getByRole("button", { name: "Filter" });
+    expect(screen.getByTestId("breadcrumbs").contains(filterButton)).toBe(true);
+    expect(filterButton.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("type-filters")).toBeNull();
+    fireEvent.click(filterButton);
+    expect(filterButton.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId("type-filters")).toBeTruthy();
+    fireEvent.click(filterButton);
+    expect(filterButton.getAttribute("aria-expanded")).toBe("false");
+    await waitFor(() =>
+      expect(screen.queryByTestId("type-filters")).toBeNull(),
+    );
+    unmount();
+
+    renderTable();
+    expect(screen.queryByRole("button", { name: "Filter" })).toBeNull();
+    expect(screen.getByTestId("type-filters")).toBeTruthy();
   });
 
   it.each(["Nested List", "Flat List"])(

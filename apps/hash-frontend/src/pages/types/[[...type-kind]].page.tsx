@@ -1,59 +1,31 @@
-import { Box, Container, Stack, Typography } from "@mui/material";
-import { NextSeo } from "next-seo";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { getEntityTypes, getRoots } from "@blockprotocol/graph/stdlib";
-import { blockProtocolEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import { useBlockProtocolQueryEntityTypes } from "../../components/hooks/block-protocol-functions/ontology/use-block-protocol-query-entity-types";
 import { isSpecialEntityType } from "../../shared/entity-types-context/shared/is-special-entity-type";
 import { FilesLightIcon } from "../../shared/icons/files-light-icon";
-import { PlusRegularIcon } from "../../shared/icons/plus-regular";
 import { getLayoutWithSidebar } from "../../shared/layout";
 import { usePropertyTypes } from "../../shared/property-types-context";
-import { CreateButton } from "../shared/create-button";
 import { useDataTypesContext } from "../shared/data-types-context";
 import { DataTypesLoadError } from "../shared/data-types-load-error";
-import { largePageMaxWidthCss } from "../shared/page-width";
-import { TopContextBar } from "../shared/top-context-bar";
+import { ListHeader, ListPage } from "../shared/list-page";
 import { TypesTable } from "../shared/types-table";
-import { tabTitles } from "./[[...type-kind]].page/tab-titles";
-import { TypesPageTabs } from "./[[...type-kind]].page/types-page-tabs";
+import { CreateTypeButton } from "./[[...type-kind]].page/create-type-button";
+import { TypeKindMenu } from "./[[...type-kind]].page/type-kind-menu";
+import { typeKindTitles } from "./[[...type-kind]].page/type-kind-titles";
 
 import type { NextPageWithLayout } from "../../shared/layout";
+import type { TypesTableKind, TypesTableTypeKind } from "../shared/types-table";
 import type { EntityTypeWithMetadata } from "@blockprotocol/type-system";
 import type { GetServerSideProps } from "next";
 
-type ParsedQueryKindParam =
-  | "entity-type"
-  | "link-type"
-  | "property-type"
-  | "data-type";
-
 type ParsedQueryParams = {
-  ["type-kind"]?: ParsedQueryKindParam[];
+  ["type-kind"]?: TypesTableTypeKind[];
 };
 
-export type TabId = "all" | ParsedQueryKindParam;
-
-const createButtonByTab: Record<TabId, { label: string; href: string } | null> =
-  {
-    all: { label: "Create type", href: "/new/types/entity-type" },
-    "entity-type": {
-      label: "Create entity type",
-      href: "/new/types/entity-type",
-    },
-    "link-type": {
-      label: "Create link type",
-      href: `/new/types/entity-type?extends=${blockProtocolEntityTypes.link.entityTypeId}`,
-    },
-    // TODO(H-773): add the property type creation button
-    "property-type": null,
-    "data-type": { label: "Create data type", href: "/new/types/data-type" },
-  };
-
 type TypesPageProps = {
-  currentTab: TabId;
+  currentTab: TypesTableKind;
 };
 
 export const getServerSideProps: GetServerSideProps<
@@ -206,95 +178,46 @@ const TypesPage: NextPageWithLayout<TypesPageProps> = ({ currentTab }) => {
     ],
   );
 
-  const createButton = createButtonByTab[currentTab];
+  const listHeader = {
+    crumbs: [
+      {
+        title: "Types",
+        href: currentTab === "all" ? undefined : "/types",
+        id: "types",
+        icon: <FilesLightIcon />,
+      },
+      {
+        title: typeKindTitles[currentTab],
+        id: currentTab,
+        control: <TypeKindMenu currentKind={currentTab} />,
+      },
+    ],
+    actions: <CreateTypeButton currentKind={currentTab} />,
+  };
 
   return (
-    <>
-      <NextSeo title="Types" />
-      <TopContextBar
-        defaultCrumbIcon={null}
-        crumbs={
-          currentTab !== "all"
-            ? [
-                {
-                  title: "Types",
-                  href: "/types",
-                  id: "types",
-                },
-                {
-                  title: tabTitles[currentTab],
-                  href: `/types/${currentTab}`,
-                  id: currentTab,
-                },
-              ]
-            : []
-        }
-        scrollToTop={() => {}}
-      />
-      <Box
-        sx={{
-          borderBottom: 1,
-          borderColor: ({ palette }) => palette.gray[20],
-          backgroundColor: ({ palette }) => palette.common.white,
-        }}
-      >
-        <Container sx={largePageMaxWidthCss}>
-          <Typography variant="h1" fontWeight="bold" py={3}>
-            <Box display="inline-flex">
-              <FilesLightIcon
-                sx={({ palette }) => ({
-                  fontSize: 40,
-                  mr: 2,
-                  stroke: palette.gray[50],
-                  verticalAlign: "middle",
-                })}
-              />
-            </Box>
-            Types
-          </Typography>
-          <Stack direction="row" justifyContent="space-between">
-            <TypesPageTabs currentTab={currentTab} />
-            {createButton ? (
-              <CreateButton
-                href={createButton.href}
-                variant="tertiary_quiet"
-                endIcon={<PlusRegularIcon />}
-              >
-                {createButton.label}
-              </CreateButton>
-            ) : (
-              // keeps the tab row as tall as on tabs with a create button
-              <CreateButton
-                disabled
-                variant="tertiary_quiet"
-                endIcon={<PlusRegularIcon />}
-                sx={{ visibility: "hidden" }}
-              >
-                Create type
-              </CreateButton>
-            )}
-          </Stack>
-        </Container>
-      </Box>
-      <Container sx={{ ...largePageMaxWidthCss, pt: 2, pb: 5 }}>
-        {dataTypesError &&
-        latestDataTypesObject === null &&
-        (currentTab === "all" || currentTab === "data-type") ? (
+    <ListPage title="Types">
+      {dataTypesError &&
+      latestDataTypesObject === null &&
+      (currentTab === "all" || currentTab === "data-type") ? (
+        <>
+          <ListHeader {...listHeader} />
           <DataTypesLoadError />
-        ) : (
-          <TypesTable
-            allTypes={
-              latestEntityTypesByKind === null ||
-              (dataTypesError && latestDataTypesObject === null)
-                ? null
-                : allTypes
-            }
-            kind={currentTab}
-            types={currentTypes}
-          />
-        )}
-      </Container>
-    </>
+        </>
+      ) : (
+        <TypesTable
+          listHeader={listHeader}
+          allTypes={
+            latestEntityTypesByKind === null ||
+            (dataTypesError && latestDataTypesObject === null)
+              ? null
+              : allTypes
+          }
+          kind={currentTab}
+          types={currentTypes}
+        />
+      )}
+    </ListPage>
   );
 };
 

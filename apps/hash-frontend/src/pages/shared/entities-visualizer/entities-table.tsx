@@ -12,6 +12,7 @@ import { formatNumber } from "@local/hash-isomorphic-utils/format-number";
 import { stringifyPropertyValue } from "@local/hash-isomorphic-utils/stringify-property-value";
 
 import { Grid } from "../../../components/grid/grid";
+import { listGridSpacing } from "../../../components/grid/utils";
 import { useGetOwnerForEntity } from "../../../components/hooks/use-get-owner-for-entity";
 import { findDataTypeConversionTargetsQuery } from "../../../graphql/queries/ontology/data-type.queries";
 import { generateCsvFile as buildCsvFile } from "../../../shared/table-header/generate-csv-file";
@@ -26,6 +27,7 @@ import { createRenderChipCell } from "../chip-cell";
 import { getReferencedDataTypeIds } from "../format-value";
 import { createRenderTextIconCell } from "../text-icon-cell";
 import { createRenderUrlCell } from "../url-cell";
+import { useListCellTransition } from "../use-list-cell-transition";
 import {
   createRenderEntitiesTableValueCell,
   type EntitiesTableValueCellProps,
@@ -73,8 +75,6 @@ import type {
   SetStateAction,
 } from "react";
 
-const firstColumnLeftPadding = 16;
-
 const sortableColumns: SortableEntitiesTableColumnKey[] = [
   "archived",
   "created",
@@ -107,6 +107,7 @@ export const EntitiesTable: FunctionComponent<{
   isFiltered: boolean;
   loading: boolean;
   isViewingOnlyPages: boolean;
+  fullWidth?: boolean;
   maxHeight: string | number;
   hasMoreRowsAvailable: boolean;
   loadMoreRows?: () => void;
@@ -135,6 +136,7 @@ export const EntitiesTable: FunctionComponent<{
   isFiltered,
   loading: entityDataLoading,
   isViewingOnlyPages,
+  fullWidth = false,
   maxHeight,
   hasMoreRowsAvailable,
   loadMoreRows,
@@ -329,6 +331,7 @@ export const EntitiesTable: FunctionComponent<{
   currentlyDisplayedColumnsRef.current = columns;
 
   const theme = useTheme();
+  const drawCell = useListCellTransition(fullWidth ? "entities" : undefined);
 
   const createGetCellContent = useCallback(
     (entityRows: EntitiesTableRow[]) =>
@@ -714,6 +717,9 @@ export const EntitiesTable: FunctionComponent<{
     [activeConversions, setActiveConversions],
   );
 
+  const firstColumnLeftPadding = fullWidth
+    ? listGridSpacing.firstColumnLeftPadding
+    : 16;
   const customRenderers = useMemo(() => {
     return [
       createRenderTextIconCell({ firstColumnLeftPadding }),
@@ -721,7 +727,7 @@ export const EntitiesTable: FunctionComponent<{
       createRenderChipCell({ firstColumnLeftPadding }),
       createRenderEntitiesTableValueCell({ firstColumnLeftPadding }),
     ];
-  }, []);
+  }, [firstColumnLeftPadding]);
 
   const generateCsvFile = useCallback<GenerateCsvFileFunction>(() => {
     const csvColumns = currentlyDisplayedColumnsRef.current;
@@ -765,6 +771,9 @@ export const EntitiesTable: FunctionComponent<{
   generateCsvFileRef.current = generateCsvFile;
 
   const loadMoreRowHeight = 60;
+  const gridHeight = hasMoreRowsAvailable
+    ? `calc(${maxHeight} - ${loadMoreRowHeight}px)`
+    : maxHeight;
 
   return (
     <Stack
@@ -788,6 +797,8 @@ export const EntitiesTable: FunctionComponent<{
       }}
     >
       <Grid
+        flat={fullWidth}
+        drawCell={drawCell}
         activeConversions={activeConversions}
         columns={columns}
         conversionTargetsByColumnKey={conversionTargetsByColumnKey}
@@ -796,6 +807,7 @@ export const EntitiesTable: FunctionComponent<{
         customRenderers={customRenderers}
         dataLoading={entityDataLoading}
         enableCheckboxSelection
+        rowMarkerWidth={fullWidth ? listGridSpacing.rowMarkerWidth : undefined}
         firstColumnLeftPadding={firstColumnLeftPadding}
         freezeColumns={1}
         height={
@@ -805,9 +817,7 @@ export const EntitiesTable: FunctionComponent<{
            * The bar must not be overlaid on top of the grid, because it would cover
            * the grid's horizontal scrollbar.
            */
-          hasMoreRowsAvailable
-            ? `min(calc(${maxHeight} - ${loadMoreRowHeight}px), 600px)`
-            : `min(${maxHeight}, 600px)`
+          fullWidth ? gridHeight : `min(${gridHeight}, 600px)`
         }
         noResultsMessage={
           isFiltered

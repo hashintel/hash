@@ -25,3 +25,29 @@ export const createDefaultFilterState = (
   includeArchived: false,
   propertyFilters: [],
 });
+
+export type EntityFilterSelection = {
+  filterState: EntitiesFilterState;
+  pruneAfterScopeChange: boolean;
+};
+
+// A URL is a complete selection, even when the recipient's summary has no matching options.
+export const updateEntityFilters = (
+  previous: EntityFilterSelection,
+  update:
+    | EntitiesFilterState
+    | ((current: EntitiesFilterState) => EntitiesFilterState),
+): EntityFilterSelection => {
+  if (typeof update !== "function") {
+    return { filterState: update, pruneAfterScopeChange: false };
+  }
+  const { filterState } = previous;
+  const next = update(filterState);
+  return {
+    filterState: next,
+    pruneAfterScopeChange:
+      previous.pruneAfterScopeChange ||
+      next.web !== filterState.web ||
+      next.includeArchived !== filterState.includeArchived,
+  };
+};

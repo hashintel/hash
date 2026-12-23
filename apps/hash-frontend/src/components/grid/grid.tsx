@@ -93,6 +93,7 @@ export type GridProps<
   enableCheckboxSelection?: boolean;
   externallyManagedFiltering?: boolean;
   firstColumnLeftPadding?: number;
+  flat?: boolean;
   gridRef?: Ref<DataEditorRef>;
   /**
    * Provide to set an initial sort if sorting state is NOT managed by the parent component.
@@ -171,6 +172,7 @@ export const Grid = <
   enableCheckboxSelection = false,
   externallyManagedFiltering,
   firstColumnLeftPadding,
+  flat = false,
   gridRef,
   highlightRegions,
   initialSort,
@@ -489,26 +491,26 @@ export const Grid = <
 
   const gridTheme: Partial<Theme> = useMemo(
     () => ({
-      bgHeader: palette.white,
+      bgHeader: flat ? palette.gray[20] : palette.white,
       borderColor: palette.gray[20],
       headerBottomBorderColor: palette.gray[20],
-      horizontalBorderColor: "transparent",
+      horizontalBorderColor: flat ? palette.gray[20] : "transparent",
       accentColor: palette.blue[70],
       textHeader: palette.gray[80],
       textDark: palette.gray[80],
-      bgHeaderHasFocus: "transparent",
+      bgHeaderHasFocus: flat ? palette.gray[20] : "transparent",
       textBubble: palette.gray[70],
       bgBubble: palette.gray[20],
       accentLight: "transparent", // cell highlight color
       bgSearchResult: searchResultHighlightColor,
-      bgHeaderHovered: palette.white,
+      bgHeaderHovered: flat ? palette.gray[30] : palette.white,
       cellHorizontalPadding: getCellHorizontalPadding(),
       baseFontStyle: "500 14px Inter",
       headerFontStyle: gridHeaderBaseFont,
       editorFontSize: "14px",
       fgIconHeader: palette.gray[80],
     }),
-    [palette],
+    [flat, palette],
   );
 
   const getRowThemeOverride = useCallback<
@@ -729,10 +731,12 @@ export const Grid = <
       ref={wrapperRef}
       sx={{
         position: "relative",
-        borderBottomLeftRadius: "6px",
-        borderBottomRightRadius: "6px",
         overflow: "hidden",
-        boxShadow: "0px 1px 5px 0px rgba(27, 33, 40, 0.07)",
+        ...(!flat && {
+          borderBottomLeftRadius: "6px",
+          borderBottomRightRadius: "6px",
+          boxShadow: "0px 1px 5px 0px rgba(27, 33, 40, 0.07)",
+        }),
       }}
     >
       <ColumnFilterMenu
