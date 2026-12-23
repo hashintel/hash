@@ -108,9 +108,9 @@ const TourPlugin = definePetrinautPlugin({
   topBarItems: { start: { place: "top-bar-end" } },
 });
 
-/** The places, transitions and parameters with one of `names`. A document gives its objects their ids. */
-const itemsNamed = (net: SDCPN, ...names: string[]): SelectionItem[] =>
-  [
+/** The objects with these names, in this order. A document gives its objects their ids. */
+const itemsNamed = (net: SDCPN, ...names: string[]): SelectionItem[] => {
+  const objects = [
     ...net.places.map((place) => ({ ...place, type: "place" as const })),
     ...net.transitions.map((transition) => ({
       ...transition,
@@ -120,7 +120,14 @@ const itemsNamed = (net: SDCPN, ...names: string[]): SelectionItem[] =>
       ...parameter,
       type: "parameter" as const,
     })),
-  ].flatMap(({ type, id, name }) => (names.includes(name) ? { type, id } : []));
+  ];
+
+  return names.flatMap((wanted) =>
+    objects.flatMap(({ type, id, name }) =>
+      name === wanted ? { type, id } : [],
+    ),
+  );
+};
 
 const epidemicTour = (net: SDCPN): Tour => ({
   title: "How an epidemic spreads",
@@ -129,6 +136,7 @@ const epidemicTour = (net: SDCPN): Tour => ({
     {
       text: "An infection takes one person from each of these places.",
       items: itemsNamed(net, "Susceptible", "Infected"),
+      gesture: "surround",
     },
     {
       text: "It puts two infected people back, so the infection spreads.",
@@ -136,7 +144,8 @@ const epidemicTour = (net: SDCPN): Tour => ({
     },
     {
       text: "Each infected person recovers in the end.",
-      items: itemsNamed(net, "Recovery", "Recovered"),
+      items: itemsNamed(net, "Infected", "Recovery", "Recovered"),
+      gesture: "trace",
     },
     {
       text: "Raise the infection rate, and the epidemic peaks earlier.",

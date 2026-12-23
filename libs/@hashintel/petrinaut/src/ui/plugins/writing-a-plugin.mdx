@@ -419,6 +419,7 @@ view. The person moves with Next, Back or the arrow keys:
             { type: "place", id: susceptible.id },
             { type: "place", id: infected.id },
           ],
+          gesture: "surround",
         },
       ],
     })
@@ -429,6 +430,8 @@ view. The person moves with Next, Back or the arrow keys:
 ```
 
 - A step without `items` is about the whole net.
+- The gesture `"surround"` suits objects that belong together, and `"trace"` a
+  path that tokens take.
 - Start a tour from something the person pressed, because the card takes the
   focus.
 

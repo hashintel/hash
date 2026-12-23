@@ -45,6 +45,30 @@ const cardStyle = css({
   outline: "none",
 });
 
+const dotStyle = css({
+  position: "absolute",
+  left: "[-7px]",
+  top: "[-7px]",
+  width: "[14px]",
+  height: "[14px]",
+  borderRadius: "full",
+  backgroundColor: "orange.s80",
+  border: "[2px solid {colors.neutral.s00}]",
+  boxShadow: "md",
+  "&:not([data-shown])": { display: "none" },
+});
+
+const lineStyle = css({
+  position: "absolute",
+  width: "[100%]",
+  height: "[100%]",
+  "& path": {
+    fill: "[none]",
+    stroke: "orange.s80",
+    strokeWidth: "[2px]",
+  },
+});
+
 const rowStyle = css({
   display: "flex",
   alignItems: "center",
@@ -71,10 +95,13 @@ const TourCard = ({ tour, step, index }: RunningTour) => {
   const isAnimated = useAnimationsEnabled();
   const layerRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLElement>(null);
+  const dotRef = useRef<HTMLDivElement>(null);
+  const lineRef = useRef<SVGPathElement>(null);
   const isLast = index === tour.steps.length - 1;
 
   useEffect(() => objectViews.highlight(step.items), [objectViews, step]);
 
+  const currentStep = useEffectEvent(() => step);
   const animated = useEffectEvent(() => isAnimated);
   const currentInsets = useEffectEvent(() => insets());
   const objects = useEffectEvent(() =>
@@ -85,11 +112,16 @@ const TourCard = ({ tour, step, index }: RunningTour) => {
   useLayoutEffect(() => {
     const layer = layerRef.current;
     const card = cardRef.current;
+    const dot = dotRef.current;
+    const line = lineRef.current;
 
-    return layer && card
+    return layer && card && dot && line
       ? followObjects({
           layer,
           card,
+          dot,
+          line,
+          step: () => currentStep(),
           objects: () => objects(),
           insets: () => currentInsets(),
           animated: () => animated(),
@@ -136,6 +168,10 @@ const TourCard = ({ tour, step, index }: RunningTour) => {
 
   return (
     <div ref={layerRef} className={layerStyle}>
+      <svg aria-hidden className={lineStyle}>
+        <path ref={lineRef} />
+      </svg>
+      <div ref={dotRef} className={dotStyle} />
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape and the arrow keys work from any control of the card. */}
       <section
         ref={cardRef}

@@ -180,9 +180,15 @@ was running.
 | `Tour`         |          | Notes                                                                               |
 | -------------- | -------- | ----------------------------------------------------------------------------------- |
 | `title`        |          | Shown at the top of the card.                                                       |
-| `steps`        |          | Each has a `text` and the `items` it is about.                                      |
+| `steps`        |          | Each has a `text`, the `items` it is about, and optionally a `gesture`.             |
 | `startAt`      | optional | The index of the first step to show.                                                |
 | `onStepChange` | optional | Called with the index of each step as it shows, and with `null` when the tour ends. |
+
+| `gesture`    | How the step points at its objects             |
+| ------------ | ---------------------------------------------- |
+| `"point"`    | A dot lands beside the first one. The default. |
+| `"surround"` | One line runs around them all.                 |
+| `"trace"`    | A dot passes over them in order.               |
 
 ## `EditResult` and refusals
 

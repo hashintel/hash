@@ -51,7 +51,7 @@ export type {
   PluginExperimentsReader,
   PluginNotifications,
 } from "./plugins/plugin-access";
-export type { Tour, TourStep } from "./tour/tour-player";
+export type { Tour, TourGesture, TourStep } from "./tour/tour-player";
 export { usePluginService } from "./plugins/running-plugins";
 export {
   textEditMessages,

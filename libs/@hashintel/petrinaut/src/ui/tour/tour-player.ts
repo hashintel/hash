@@ -2,11 +2,22 @@ import { createReadableStore } from "@hashintel/petrinaut-core";
 
 import type { ReadableStore, SelectionItem } from "@hashintel/petrinaut-core";
 
+/**
+ * How a step points at its objects:
+ *
+ * - `point`: a dot lands beside the first one;
+ * - `surround`: one line runs around them all;
+ * - `trace`: a dot passes over them in order, as tokens would.
+ */
+export type TourGesture = "point" | "surround" | "trace";
+
 export interface TourStep {
   /** Plain text, shown as it is. */
   readonly text: string;
   /** The objects the text is about. None for a step about the whole net. */
   readonly items: readonly SelectionItem[];
+  /** `point` when left out. */
+  readonly gesture?: TourGesture;
 }
 
 /** A net explained in steps, each about some of its objects. */

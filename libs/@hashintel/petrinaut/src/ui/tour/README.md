@@ -28,7 +28,7 @@ player.running.get(); // { tour, step, index }: the first step
 
 // Each part follows `running` by itself:
 objectViews.highlight(step.items); // TourOverlay, on the canvas and in the lists
-followObjects({ layer, card, objects }); // TourOverlay, once per frame
+followObjects({ card, dot, line, step, objects }); // TourOverlay, once per frame
 controller.setViewport(to, { animate: true }); // useTourCamera, once per step
 
 player.goTo(1); // Next, Back and the arrow keys
@@ -36,6 +36,15 @@ player.end(); // Done, Escape, or `stop`
 ```
 
 `tour.onStepChange` hears the index of each step, and `null` at the end.
+
+`step.gesture` says how the step points at its objects. `createGuide` in
+`tour-overlay/guide.ts` draws it, and `followObjects` calls it on each frame:
+
+| Gesture    | What the person sees                                         |
+| ---------- | ------------------------------------------------------------ |
+| `point`    | A dot flies from the card and lands beside the first object. |
+| `surround` | One line runs around all the objects.                        |
+| `trace`    | The dot passes over the objects in order.                    |
 
 ## Rules
 
@@ -45,7 +54,8 @@ player.end(); // Done, Escape, or `stop`
   unless the person has moved it since the last step. `use-tour-camera.test.tsx`
   holds this.
 - **A step renders no node.** The camera subscribes to `running` outside React,
-  and the card moves by a transform that `followObjects` writes.
+  and `followObjects` writes the places of the card, the dot and the line to
+  their elements.
 - **A tour ends with its document.** `Petrinaut` ends it when it disposes the
   core instance.
 
