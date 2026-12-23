@@ -10,7 +10,6 @@
 //! | `GET`    | `/health`          | Always                         |
 //! | `POST`   | `/entities/delete` | Always                         |
 //! | `POST`   | `/users/delete`    | Always                         |
-//! | `POST`   | `/snapshot`        | `unsafe-dev-endpoints` feature |
 //! | `DELETE` | `/accounts`        | `unsafe-dev-endpoints` feature |
 //! | `DELETE` | `/data-types`      | `unsafe-dev-endpoints` feature |
 //! | `DELETE` | `/entity-types`    | `unsafe-dev-endpoints` feature |
@@ -34,17 +33,11 @@
 use alloc::sync::Arc;
 use core::pin::Pin;
 
+#[cfg(feature = "unsafe-dev-endpoints")]
+use axum::routing::delete;
 use axum::{Extension, Json, Router, middleware, routing::post};
-#[cfg(feature = "unsafe-dev-endpoints")]
-use axum::{body::Body, routing::delete};
 use error_stack::Report;
-#[cfg(feature = "unsafe-dev-endpoints")]
-use futures::TryStreamExt as _;
-#[cfg(feature = "unsafe-dev-endpoints")]
-use hash_codec::bytes::JsonLinesDecoder;
 use hash_crypto::Secret;
-#[cfg(feature = "unsafe-dev-endpoints")]
-use hash_graph_postgres_store::snapshot::SnapshotStore;
 use hash_graph_postgres_store::store::PostgresStorePool;
 #[cfg(feature = "unsafe-dev-endpoints")]
 use hash_graph_store::pool::StorePool as _;
@@ -61,10 +54,6 @@ use hash_middleware::{
 use hash_status::{Status, StatusCode};
 use opentelemetry::metrics::Meter;
 use serde::Deserialize as _;
-#[cfg(feature = "unsafe-dev-endpoints")]
-use tokio::io;
-#[cfg(feature = "unsafe-dev-endpoints")]
-use tokio_util::{codec::FramedRead, io::StreamReader};
 use type_system::principal::actor::{ActorId, UserId};
 use uuid::Uuid;
 
@@ -101,9 +90,9 @@ pub struct ExternalServicesConfig {
 /// `/entities/delete` and `/users/delete` authenticate through the given provider chain and
 /// require an actor.
 ///
-/// The bulk destructive endpoints (`/snapshot`, `/accounts`, `/data-types`, `/property-types`,
-/// `/entity-types`) exist only in builds with the `unsafe-dev-endpoints` feature. They must work
-/// on a store with no principals, so they take no actor — the service secret is their only gate.
+/// The bulk destructive endpoints (`/accounts`, `/data-types`, `/property-types`, `/entity-types`)
+/// exist only in builds with the `unsafe-dev-endpoints` feature. They must work on a store with no
+/// principals, so they take no actor — the service secret is their only gate.
 ///
 /// `/health` is open.
 pub fn routes<P>(
@@ -156,7 +145,6 @@ where
     #[cfg(feature = "unsafe-dev-endpoints")]
     let router = router.merge(
         Router::new()
-            .route("/snapshot", post(restore_snapshot))
             .route("/accounts", delete(delete_accounts))
             .route("/data-types", delete(delete_data_types))
             .route("/property-types", delete(delete_property_types))
@@ -185,36 +173,6 @@ where
 enum AdminError {
     #[display("no user account found for the given email")]
     UserNotFound,
-}
-
-/// Restores a snapshot from a JSON Lines stream, replacing all existing data.
-///
-/// See [`SnapshotStore::restore_snapshot`] for details.
-#[cfg(feature = "unsafe-dev-endpoints")]
-async fn restore_snapshot(
-    store_pool: Extension<Arc<PostgresStorePool>>,
-    snapshot: Body,
-) -> Result<BoxedResponse, BoxedResponse> {
-    tracing::info!("restoring snapshot");
-    let store = store_pool.acquire().await.map_err(report_to_response)?;
-
-    SnapshotStore::new(store)
-        .restore_snapshot(
-            FramedRead::new(
-                StreamReader::new(snapshot.into_data_stream().map_err(io::Error::other)),
-                JsonLinesDecoder::default(),
-            ),
-            10_000,
-            false,
-        )
-        .await
-        .map_err(report_to_response)?;
-
-    Ok(status_to_response(Status::<()>::new(
-        StatusCode::Ok,
-        Some("Snapshot restored successfully".to_owned()),
-        vec![],
-    )))
 }
 
 /// Deletes **all** accounts.
