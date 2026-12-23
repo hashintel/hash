@@ -529,6 +529,13 @@ describe("serializeSDCPN", () => {
         name: "Queues",
         code: "return <Visualizer.Svg>2</Visualizer.Svg>;",
       },
+      {
+        id: toPetrinautId("floor"),
+        name: "Floor",
+        // Drawn by a plugin, in that plugin's language.
+        plugin: "example.floor",
+        code: "return <Floor.Plan />;",
+      },
     ];
     const componentVisualizers = [
       {
@@ -563,6 +570,13 @@ describe("serializeSDCPN", () => {
     expect(document.visualizers.map(({ name }) => name)).toEqual([
       "Overview",
       "Queues",
+      "Floor",
+    ]);
+    // Only a visualizer a plugin draws names one.
+    expect(document.visualizers.map(({ plugin }) => plugin)).toEqual([
+      undefined,
+      undefined,
+      "example.floor",
     ]);
 
     const parsed = parseSDCPNDocument(text);
