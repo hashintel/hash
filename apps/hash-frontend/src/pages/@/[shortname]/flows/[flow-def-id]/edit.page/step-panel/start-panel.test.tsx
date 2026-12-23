@@ -108,6 +108,27 @@ it("commits a rename on Enter and discards the next edit on Escape", () => {
   expect(editor.getState().flowDefinition.inputs[0]?.label).toBe("Region");
 });
 
+it("updates the type tile and saves the required flag without a duplicate label", async () => {
+  const { editor } = renderStart();
+  addInput();
+  expect(screen.getAllByText("Required")).toHaveLength(1);
+  expect(screen.getByTestId("text-icon").getAttribute("aria-hidden")).toBe(
+    "true",
+  );
+  fireEvent.click(screen.getByRole("checkbox"));
+  await waitFor(() =>
+    expect(editor.getState().flowDefinition.inputs[0]?.required).toBe(false),
+  );
+  HTMLElement.prototype.scrollTo = () => {};
+  fireEvent.click(screen.getByRole("combobox"));
+  fireEvent.click(await screen.findByRole("option", { name: "Date" }));
+  expect(await screen.findByTestId("date-icon")).toBeTruthy();
+  expect(editor.getState().flowDefinition.inputs[0]).toMatchObject({
+    payloadKind: "Date",
+    required: false,
+  });
+});
+
 it("expands Used in and selects the step that consumes the input", () => {
   const { onSelectStep } = renderStart({
     ...flowWith([

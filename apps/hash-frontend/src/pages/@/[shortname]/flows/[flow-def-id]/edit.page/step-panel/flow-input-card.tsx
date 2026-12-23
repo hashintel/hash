@@ -2,16 +2,20 @@ import { upperFirst } from "lodash";
 import { useState } from "react";
 
 import {
-  Chip,
   EllipsisMenu,
   Form,
+  Icon,
   Select,
   Toggle,
 } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { RenameInput } from "../shared/rename-input";
-import { getFlowInputLabel, getKindLabel } from "../shared/value-display";
+import {
+  getFlowInputLabel,
+  getKindIcon,
+  getKindLabel,
+} from "../shared/value-display";
 import { flowInputTypes } from "./input-sources";
 import { UsedInButton, UsedInRows } from "./shared/used-in";
 
@@ -19,29 +23,42 @@ import type { ValueUse } from "../shared/value-uses";
 import type { FlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor";
 import type { FlowInputDefinition } from "@local/hash-isomorphic-utils/flows/types";
 
-const card = css({
+const row = css({
   display: "flex",
   flexDirection: "column",
   gap: "2",
-  p: "3",
-  borderWidth: "1px",
-  borderStyle: "solid",
-  borderColor: "bd.subtle",
-  borderRadius: "lg",
+  "& + &": {
+    marginTop: "1",
+    paddingTop: "3",
+    borderTopWidth: "1px",
+    borderTopStyle: "solid",
+    borderTopColor: "bd.subtle",
+  },
 });
+/* The gap leaves the name's frame, which reaches 8px past its text when hovered, clear of the tile. */
 const titleRow = css({
   display: "flex",
   alignItems: "center",
-  gap: "1",
+  gap: "3",
   minWidth: "0",
 });
+/* The neutral step tile, with an icon the size of the one in "Add input". */
+const typeTile = css({
+  display: "flex",
+  flexShrink: "0",
+  alignItems: "center",
+  justifyContent: "center",
+  width: "6",
+  height: "6",
+  borderRadius: "sm",
+  bg: "bg.subtle",
+  color: "fg.muted",
+});
 const spacer = css({ flex: "1" });
-/*
- * "Used in" sits under the fields' values, with no label of its own, pulled out by its padding so its words and its
- * rows' tiles line up with the values. The selector outranks the section's rule placing each child across every column.
- */
+/* The tile's width and the gap after it, so the fields start under the name. */
+const fields = css({ paddingLeft: "9" });
+/* Pulled out by the button's padding, so its words start where the fields' labels do. */
 const usedIn = css({
-  '[data-part="form-section"] > &': { gridColumn: "[2 / -1]" },
   display: "flex",
   flexDirection: "column",
   alignItems: "flex-start",
@@ -58,7 +75,7 @@ const getTypeKey = ({ payloadKind, array }: FlowInputType) =>
 const getTypeLabel = (type: FlowInputType) => upperFirst(getKindLabel(type));
 
 /**
- * A flow input on Start, as a card: its label, type and whether it's required, which can all be changed, and the steps
+ * A flow input on Start, as a row: its label, type and whether it's required, which can all be changed, and the steps
  * that use it. Renaming changes only the label: steps refer to the input by its name.
  */
 export const FlowInputCard = ({
@@ -88,17 +105,20 @@ export const FlowInputCard = ({
     : [...flowInputTypes, type];
 
   return (
-    <section className={card} aria-label={label}>
+    <section className={row} aria-label={label}>
       <div className={titleRow}>
+        <span className={typeTile}>
+          <Icon name={getKindIcon(type)} size="sm" />
+        </span>
         <RenameInput
           value={label}
           autoFocus={autoFocus}
           ariaLabel="Input name"
+          editIcon={false}
           onRename={(renamed) =>
             editor.updateFlowInput(name, { label: renamed })
           }
         />
-        {required && <Chip size="xs">Required</Chip>}
         <span className={spacer} />
         <EllipsisMenu
           variant="ghost"
@@ -114,8 +134,8 @@ export const FlowInputCard = ({
           ]}
         />
       </div>
-      <Form.Section>
-        <Form.Field layout="inline" label="Type">
+      <Form.Section className={fields}>
+        <Form.Field layout="inline" label="Type" size="sm">
           <Select
             size="sm"
             required
@@ -133,7 +153,7 @@ export const FlowInputCard = ({
             }}
           />
         </Form.Field>
-        <Form.Field layout="inline" label="Required">
+        <Form.Field layout="inline" label="Required" size="sm">
           <Toggle
             size="sm"
             value={required}
