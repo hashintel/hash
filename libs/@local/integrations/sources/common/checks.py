@@ -44,9 +44,10 @@ def check_data(spec: dict, loaded: list[str], stored: Plan, execute: Execute, da
     """Print what the collected data says about the keys and the references of `spec`.
 
     No key may hold a value twice. A reference is resolved when every value finds a row of the
-    referenced table. It is not exercised when it has no value to test: such a reference is
-    unproven, not confirmed. A reference is left out when the selection does not store the rows
-    it points at, or when one of its tables failed.
+    referenced table. The value of a reference with several columns is all of them together, and
+    a row in which one of them is null has no value. A reference is not exercised when it has no
+    value to test: such a reference is unproven, not confirmed. A reference is left out when the
+    selection does not store the rows it points at, or when one of its tables failed.
     """
     existing = {
         row[0]
@@ -66,18 +67,25 @@ def check_data(spec: dict, loaded: list[str], stored: Plan, execute: Execute, da
     for table in spec["resources"]:
         for reference in table.get("x-references", []):
             name, target = table["name"], reference["referenced_table"]
-            column, target_column = reference["columns"][0], reference["referenced_columns"][0]
-            label = f"{name}.{column} -> {target}.{target_column}"
-            if name not in collected or not covered(with_list, stored, name, target):
+            columns, target_columns = reference["columns"], reference["referenced_columns"]
+            label = f"{name}.{', '.join(columns)} -> {target}.{', '.join(target_columns)}"
+            if not {name, target} <= collected or not covered(with_list, stored, name, target):
                 left_out += 1
                 continue
             # A table without rows is not created at the destination.
-            if name not in existing or target not in existing:
+            if name not in existing:
                 not_exercised.append(label)
                 continue
+            same = " and ".join(
+                f"target.{there} = part.{here}"
+                for here, there in zip(columns, target_columns, strict=True)
+            )
+            found = f"exists (select 1 from {target} target where {same})"
+            present = " and ".join(f"part.{column} is not null" for column in columns)
             values, missing = execute(
-                f"select count({column}), count(*) filter (where {column} is not null "
-                f"and {column} not in (select {target_column} from {target})) from {name}"
+                "select count(*), count(*) filter (where not found) from "
+                f"(select {found if target in existing else 'false'} as found "
+                f"from {name} part where {present})"
             )[0]
             if not values:
                 not_exercised.append(label)
@@ -93,4 +101,7 @@ def check_data(spec: dict, loaded: list[str], stored: Plan, execute: Execute, da
     print(f"references not exercised, because no value was collected: {len(not_exercised)}")
     for line in not_exercised:
         print(f"  {line}")
-    print(f"references left out, because the selection does not store their rows: {left_out}")
+    print(
+        "references left out, because the selection does not store their rows or a table failed: "
+        f"{left_out}"
+    )

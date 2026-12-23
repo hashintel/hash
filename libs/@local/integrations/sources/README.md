@@ -254,9 +254,9 @@ It ensures, for the tenant and the tables that were collected:
 It reports each reference as one of four:
 
 - **Resolved:** every value found a row.
-- **Values without a row:** some values point at nothing, with the count.
+- **Values without a row:** some values point at nothing, with the count. When the referenced table was collected and is empty, that is all of them.
 - **Not exercised:** no value was collected, so the reference is unproven.
-- **Left out:** the selection does not store the rows it points at.
+- **Left out:** the selection does not store the rows it points at, or one of the two tables failed.
 
 It does not ensure:
 
