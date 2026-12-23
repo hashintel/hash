@@ -1,0 +1,9 @@
+case: A request that Slack refuses fails the collection.
+
+clock: 1797264162
+select: [channels/messages]
+# Recorded with a token that Slack does not know. Slack answers with the status 200.
+answers: refused.json
+
+expect:
+  fails: invalid_auth
