@@ -10,13 +10,15 @@ The mailbox is named by the setting `userId`: its address, or `me` for the owner
 
 ## Tables
 
-This describes `source.v1.yaml`: 3 tables, 35 columns and 2 references. It has run against one private mailbox: the messages of one day.
+This describes `source.v1.yaml`: 7 tables, 43 columns and 8 references. It has run against one private mailbox: the messages of a few days. None of them had a Cc, so `message_copies` has only run on made-up headers.
 
-| Table            | Read from                                       | Key                      | Refers to        |
-| ---------------- | ----------------------------------------------- | ------------------------ | ---------------- |
-| `labels`         | the list `/labels`                              | `id`                     |                  |
-| `messages`       | `/messages/{id}`, once per message that changed | `id`                     |                  |
-| `message_labels` | one row per label id of a message               | `message_id`, `label_id` | messages, labels |
+| Table                                                     | Read from                                          | Key                      | Refers to          |
+| --------------------------------------------------------- | -------------------------------------------------- | ------------------------ | ------------------ |
+| `labels`                                                  | the list `/labels`                                 | `id`                     |                    |
+| `messages`                                                | `/messages/{id}`, once per message that changed    | `id`                     |                    |
+| `message_labels`                                          | one row per label id of a message                  | `message_id`, `label_id` | messages, labels   |
+| `contacts`                                                | the headers From, To and Cc of the messages        | `address`                |                    |
+| `message_senders`, `message_recipients`, `message_copies` | one row per address in From, To or Cc of a message | `message_id`, `address`  | messages, contacts |
 
 The paths are below `/gmail/v1/users/{userId}`.
 
@@ -39,6 +41,15 @@ Gmail returns the headers as a list of names and values. 11 of them are columns 
 - **A name matches without regard to case,** and of a header that a message holds twice, the last one counts.
 - **`from`, `to` and `references` are words of SQL** and need quotes in a query.
 - **All headers** stay in `payload`, which is one json column.
+
+### Who a message names
+
+Gmail has no list of people. `feed.py` reads the addresses from the text of the headers From, To and Cc, without a request of its own.
+
+- **A contact is an address, in lower case.** A person with two addresses is two contacts, and a mailing list is one.
+- **`name` is the name one of the messages gives the address.** Many give none, so it can be empty, and a later collection can replace it with another or with none.
+- **What is no address gives no row,** such as `undisclosed-recipients:;`. The columns `from`, `to` and `cc` of `messages` keep the header as it is.
+- **The rows never go stale,** because the headers of a message do not change. The rows of a deleted message stay, as in `message_labels`.
 
 ## Changes
 
@@ -77,7 +88,7 @@ Gmail limits the rate of requests, for a mailbox and for the project of the OAut
 - **The body is left out on purpose.** A message is read with `format: metadata`, which returns no body. The token's scope would allow it.
 - **Adding the body needs code.** Gmail returns it as a tree of parts, each encoded, and a mail often holds the same content twice, as text and as HTML. No path in `vendor.yaml` can pick it out.
 - **A draft is not missing.** It is a message with the label `DRAFT`. Gmail's list of drafts adds only an id of the draft.
-- **People are text.** Gmail's API has no contacts. A sender or a recipient exists only as the value of `from` or `to`.
+- **People come from headers only.** The address book of the account is another API, Google's People API. Bcc and Reply-To are columns of `messages` and give no contact.
 
 `threads` is defined in `vendor.yaml` and listed under `skip`. Its list cannot be asked for changes, so it would be read whole by every collection: 500 threads a request, which is 120 requests for a mailbox of 60,000 threads. The list returns no messages of a thread, and each message holds the id of its thread in `thread_id`.
 

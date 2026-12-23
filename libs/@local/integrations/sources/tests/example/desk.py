@@ -32,3 +32,12 @@ def shelves(_client: Mapping[str, Json]) -> Callable[[dict[str, Json]], Iterator
         yield from ()
 
     return of_branch
+
+
+def keywords(_client: Mapping[str, Json]) -> Callable[[dict[str, Json]], Iterator[dict[str, Json]]]:
+    """Return the function that yields the keywords of one book, each with its `position`."""
+
+    def of_book(_book: dict[str, Json]) -> Iterator[dict[str, Json]]:
+        yield from ()
+
+    return of_book
