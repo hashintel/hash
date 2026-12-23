@@ -94,10 +94,25 @@ export const checkGlb = (data: ArrayBuffer): void => {
   const jsonLength = view.getUint32(headerBytes, true);
   const jsonStart = headerBytes + chunkHeaderBytes;
   if (
+    view.getUint32(8, true) !== data.byteLength ||
     view.getUint32(headerBytes + 4, true) !== jsonChunk ||
     jsonStart + jsonLength > data.byteLength
   ) {
     throw new Error("The file is not a complete binary glTF.");
+  }
+  // Three.js uses the last JSON chunk. It must read the one we check here.
+  let offset = jsonStart + jsonLength;
+  while (offset < data.byteLength) {
+    if (
+      offset + chunkHeaderBytes > data.byteLength ||
+      offset + chunkHeaderBytes + view.getUint32(offset, true) > data.byteLength
+    ) {
+      throw new Error("The file is not a complete binary glTF.");
+    }
+    if (view.getUint32(offset + 4, true) === jsonChunk) {
+      throw new Error("A binary glTF must have only one JSON chunk.");
+    }
+    offset += chunkHeaderBytes + view.getUint32(offset, true);
   }
 
   let json: GltfJson;

@@ -18,6 +18,22 @@ const glbOf = (json: unknown): ArrayBuffer => {
 };
 
 describe("checkGlb", () => {
+  it("allows binary data after the scene but refuses a second scene description", () => {
+    const scene = glbOf({ asset: { version: "2.0" } });
+    const file = new ArrayBuffer(scene.byteLength + 12);
+    new Uint8Array(file).set(new Uint8Array(scene));
+    const view = new DataView(file);
+    view.setUint32(8, file.byteLength, true);
+    view.setUint32(scene.byteLength, 4, true);
+    view.setUint32(scene.byteLength + 4, 0x004e4942, true);
+    new Uint8Array(file, scene.byteLength + 8).set(
+      new TextEncoder().encode("{}  "),
+    );
+    expect(() => checkGlb(file)).not.toThrow();
+    view.setUint32(scene.byteLength + 4, 0x4e4f534a, true);
+    expect(() => checkGlb(file)).toThrow("JSON");
+  });
+
   it.each([
     { extensionsUsed: ["EXT_mesh_gpu_instancing"] },
     { extensionsRequired: ["EXT_mesh_gpu_instancing"] },
