@@ -90,6 +90,9 @@ type Track = {
   exit: KeyedNode["exit"];
 };
 
+// A run can keep introducing new keys faster than old ones finish leaving.
+const maxExitingNodes = 100_000;
+
 const atOnce: Timing = { duration: 0, delay: 0, ease: "linear", arc: 0 };
 
 const easings: Record<Ease, (progress: number) => number> = {
@@ -293,6 +296,9 @@ export class SceneMotion {
     }
     // A leg that takes no time is covered before the next frame is drawn.
     this.advance(0);
+    if (this.tracks.size - held.size > maxExitingNodes) {
+      this.settle(state);
+    }
   }
 
   /** Lets `seconds` of the run pass. */
