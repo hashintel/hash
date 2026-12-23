@@ -170,9 +170,8 @@ export const createMeshes = () => {
         }
         const capacity = 2 ** Math.ceil(Math.log2(entries.length));
         if (typeof key !== "string") {
-          // A renderer holds on to a material it drew until the material is
-          // disposed, and the model store never disposes its own: the batch
-          // draws a copy, which goes with it.
+          // Other pictures can still be using the model when this batch ends.
+          // Give the batch its own material to dispose of.
           mesh = new InstancedMesh(
             key.geometry,
             Array.isArray(key.material)

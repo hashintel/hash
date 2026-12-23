@@ -38,7 +38,8 @@ const unsupportedExtensions: Readonly<Record<string, string>> = {
 type GltfJson = {
   accessors?: { bufferView?: unknown; count?: unknown; sparse?: unknown }[];
   meshes?: { primitives?: unknown[] }[];
-  nodes?: { mesh?: unknown }[];
+  nodes?: { mesh?: unknown; extensions?: Record<string, unknown> }[];
+  extensionsUsed?: unknown[];
   buffers?: { uri?: unknown }[];
   images?: { uri?: unknown }[];
   extensionsRequired?: unknown[];
@@ -119,6 +120,15 @@ export const checkGlb = (data: ArrayBuffer): void => {
       );
     }
   }
+  // Flattening keeps one transform per mesh, not one per GPU instance.
+  const instancing = "EXT_mesh_gpu_instancing";
+  if (
+    json.extensionsUsed?.includes(instancing) ||
+    json.extensionsRequired?.includes(instancing) ||
+    json.nodes?.some(({ extensions }) => extensions?.[instancing] !== undefined)
+  ) {
+    throw new Error("Models with GPU instancing are not supported.");
+  }
   if (countMeshes(json) > maxModelMeshes) {
     throw new Error(
       `The file places more than ${maxModelMeshes.toLocaleString("en-US")} meshes, the most a model can have.`,
@@ -163,10 +173,15 @@ const readBody = async (response: Response): Promise<ArrayBuffer> => {
   return new Blob(parts).arrayBuffer();
 };
 
-export const fetchGlb = async (url: string): Promise<ArrayBuffer> => {
+export const fetchGlb = async (
+  url: string,
+  signal?: AbortSignal,
+): Promise<ArrayBuffer> => {
   let response: Response;
   try {
     response = await fetch(url, {
+      signal,
+      redirect: "error",
       credentials: "omit",
       referrerPolicy: "no-referrer",
     });

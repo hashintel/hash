@@ -132,7 +132,7 @@ The scene's own properties set the view:
 
 | Property          | Default         | Purpose                                                                                                        |
 | ----------------- | --------------- | -------------------------------------------------------------------------------------------------------------- |
-| `backgroundColor` | Transparent     | Fill the whole picture.                                                                                        |
+| `backgroundColor` | `#e1e5e6`       | Fill the whole picture.                                                                                        |
 | `camera`          | Automatic       | Where the viewer stands, as `[x, y, z]`.                                                                       |
 | `target`          | Automatic       | The point the viewer looks at.                                                                                 |
 | `projection`      | `"perspective"` | Use `"orthographic"` for a view with no vanishing point.                                                       |
@@ -146,7 +146,8 @@ A model is a binary glTF file (`.glb`) made in another tool. The net stores its 
 - A URL is written out in full, as a string: an `http(s)` address, a path on the site that serves Petrinaut, or a `data:` URL that holds the file. It cannot be computed from a token or a parameter. The `name` of a `<model>` can be, so a token can choose among the models declared.
 - `size` scales the model so that its longest side has that length, centres it, and stands it on its position. Without `size` the model keeps the units and the origin of its file.
 - A file on the site that serves Petrinaut, or inside a `data:` URL, loads at once. A file on another site loads after you press **Load models from** that site on the picture. Loading it tells that site this net was opened, so Petrinaut asks once for each site, and again after the page reloads. Until a model has loaded, a pale box stands in for it.
-- The file must hold its meshes and textures itself, be no larger than 16 MB, and be on a site that lets other sites read it. Files compressed with Draco, Meshopt or Basis Universal are not supported, and animations inside a file do not play. A model that cannot be loaded shows the reason on the picture.
+- Use a direct URL. Petrinaut does not follow redirects. Each model name must point to the same URL in every branch of the scene.
+- The file must hold its meshes and textures itself, be no larger than 16 MB, and be on a site that lets other sites read it. Files using GPU instancing or compressed with Draco, Meshopt or Basis Universal are not supported, and animations inside a file do not play. A model that cannot be loaded shows the reason on the picture.
 - A scene declares at most 50 models, and one file places at most 5,000 meshes. A scene whose copies come to more than 50,000 meshes or 50,000,000 vertices shows a box for each model, and says so over the picture.
 
 The scene uses soft lighting and faint shadows. Drag to orbit a scene with `navigation="orbit"`, scroll to zoom and double-click to reset the camera.

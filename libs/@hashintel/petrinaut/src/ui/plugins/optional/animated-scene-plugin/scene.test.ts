@@ -145,6 +145,21 @@ describe("the models of a scene", () => {
     expect(problems).toEqual([]);
   });
 
+  it("allow repeated URLs but flag a different URL for the same name in another branch", () => {
+    const code = `return places.Dock.count > 0
+      ? <Animated.Scene models={{ Truck: "/truck.glb", Crate: "/crate.glb" }} />
+      : <Animated.Scene models={{ Truck: "/truck.glb", Crate: "/other.glb" }} />;`;
+    const { models, problems } = readSceneModels(lowerScene(code));
+
+    expect(models.get("Crate")).toBe("/crate.glb");
+    expect(
+      problems.map(({ message, span }) => [
+        message,
+        code.slice(span.start, span.start + span.length),
+      ]),
+    ).toEqual([[expect.stringContaining("`Crate`"), '"/other.glb"']]);
+  });
+
   it("are refused one by one, each where its URL is written", () => {
     const code = `return <Animated.Scene models={{ Crate: "javascript:alert(1)", Truck: "/truck.glb" }} />;`;
     const { models, problems } = readSceneModels(lowerScene(code));

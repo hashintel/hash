@@ -82,7 +82,7 @@ export const mountAnimatedScene = ({
   /** When the last draw was, while a node is on its way. */
   let movedAt: number | null = null;
 
-  /** Why the state in view is not the one drawn. */
+  /** Why a state or an exit pose could not be drawn. */
   let unread: string | null = null;
   let duplicateKeys: readonly SceneKey[] = [];
   /** What the last draw left out. */
@@ -167,17 +167,17 @@ export const mountAnimatedScene = ({
     listening,
   );
   // A model that arrives, or a host that is allowed, changes what is drawn.
-  modelStore.subscribe(redraw, signal);
+  const requestModels = modelStore.subscribe(redraw, signal);
   signal.addEventListener("abort", () => disposeScene(canvas), { once: true });
 
   return (frame) => {
     const { compiled, size, state, firings, animate, speed } = frame;
     if (compiled !== last?.compiled) {
-      for (const url of compiled.models.values()) {
-        modelStore.request(url);
-      }
+      requestModels(compiled.models.values());
     }
 
+    // A later firing or resize in this draw must not hide a failed exit.
+    let exitError: string | null = null;
     /** Hands `take` the scene of one state of the net, left by the firing of `fired`. */
     const read = (
       { places, parameters }: VisualizerState,
@@ -191,12 +191,18 @@ export const mountAnimatedScene = ({
           fired,
           colorOf,
         );
-        take(scene.state);
         duplicateKeys = scene.duplicateKeys;
-        unread = null;
+        try {
+          take(scene.state);
+        } catch (error) {
+          // A departing node's exit can fail after some tracks have changed.
+          // The incoming scene itself is valid.
+          motion.settle(scene.state);
+          exitError = error instanceof Error ? error.message : String(error);
+        }
+        unread = exitError;
       } catch (error) {
-        // A value the code computed for this state, which the scene cannot
-        // draw. The state before stays on the canvas.
+        // The incoming state cannot be drawn. Keep the previous scene.
         unread = error instanceof Error ? error.message : String(error);
       }
     };
@@ -217,6 +223,13 @@ export const mountAnimatedScene = ({
     }
     last = frame;
 
+    if (!navigable()) {
+      orbit = homeOrbit;
+      if (dragged) {
+        canvas.releasePointerCapture(dragged.pointer);
+        dragged = null;
+      }
+    }
     style.touchAction = navigable() ? "none" : "";
     if (!dragged) {
       style.cursor = navigable() ? "grab" : "";
