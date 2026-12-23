@@ -1,6 +1,15 @@
 /** @vitest-environment jsdom */
-import { Box3, BufferGeometry, Material, Matrix4, Vector3 } from "three";
-import { describe, expect, it } from "vitest";
+import {
+  Box3,
+  BufferGeometry,
+  Material,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  Texture,
+  Vector3,
+} from "three";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   exceedsModelBudget,
@@ -12,25 +21,99 @@ import {
 import type { ModelDraw } from "./draw-list";
 import type { LoadedModel, ModelStates } from "./model-store";
 
+const { fetchFile, parseFile } = vi.hoisted(() => ({
+  fetchFile: vi.fn(),
+  parseFile: vi.fn(),
+}));
+vi.mock("./read-glb", () => ({ fetchGlb: fetchFile }));
+vi.mock("three/addons/loaders/GLTFLoader.js", () => ({
+  GLTFLoader: class {
+    parseAsync = parseFile;
+  },
+}));
+
 describe("modelStore", () => {
+  afterEach(() => vi.resetAllMocks());
+
   it("holds back a file on another host until the person allows that host", () => {
     const url = "https://models.example.com/held-back.glb";
     let changes = 0;
     const listening = new AbortController();
-    modelStore.subscribe(() => {
+    const request = modelStore.subscribe(() => {
       changes += 1;
     }, listening.signal);
 
-    modelStore.request(url);
-    modelStore.request(url);
-    listening.abort();
-    modelStore.request("https://models.example.com/another.glb");
+    request([url]);
+    request([url]);
 
     expect(modelStore.getStates().get(url)).toEqual({
       status: "blocked",
       host: "models.example.com",
     });
     expect(changes).toBe(1);
+    listening.abort();
+    modelStore.allowHost("models.example.com");
+    expect(fetchFile).not.toHaveBeenCalled();
+    expect(modelStore.getStates().has(url)).toBe(false);
+  });
+
+  it("keeps a shared file until the last picture edits it out", async () => {
+    const first = new AbortController();
+    const second = new AbortController();
+    const texture = new Texture();
+    const mesh = new Mesh(
+      new BufferGeometry(),
+      new MeshStandardMaterial({ map: texture }),
+    );
+    const disposed = [mesh.geometry, mesh.material, texture].map((resource) =>
+      vi.spyOn(resource, "dispose"),
+    );
+    parseFile.mockResolvedValue({ scene: mesh });
+    const url = "/shared.glb";
+    const redraw = vi.fn();
+    modelStore.subscribe(redraw, first.signal)([url]);
+    const edit = modelStore.subscribe(redraw, second.signal);
+    edit([url, url]);
+    await vi.waitFor(() =>
+      expect(modelStore.getStates().get(url)?.status).toBe("ready"),
+    );
+    first.abort();
+    expect(fetchFile).toHaveBeenCalledTimes(1);
+    for (const dispose of disposed) {
+      expect(dispose).not.toHaveBeenCalled();
+    }
+    edit([]);
+    second.abort();
+    for (const dispose of disposed) {
+      expect(dispose).toHaveBeenCalledTimes(1);
+    }
+    expect(modelStore.getStates().has(url)).toBe(false);
+  });
+
+  it("aborts abandoned requests and discards a parse that finishes after reopening", async () => {
+    const url = "/reopened.glb";
+    const picture = new AbortController();
+    const edit = modelStore.subscribe(vi.fn(), picture.signal);
+    const late = Promise.withResolvers<{ scene: Mesh }>();
+    parseFile.mockReturnValueOnce(late.promise);
+    const mesh = new Mesh();
+    const dispose = vi.spyOn(mesh.geometry, "dispose");
+    edit([url]);
+    await vi.waitFor(() => expect(parseFile).toHaveBeenCalledOnce());
+    edit([]);
+    expect(fetchFile.mock.calls[0]?.[1].aborted).toBe(true);
+    fetchFile.mockRejectedValueOnce(new Error("New request failed"));
+    edit([url]);
+    await vi.waitFor(() =>
+      expect(modelStore.getStates().get(url)?.status).toBe("failed"),
+    );
+    late.resolve({ scene: mesh });
+    await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce());
+    expect(modelStore.getStates().get(url)).toEqual({
+      status: "failed",
+      message: "New request failed",
+    });
+    picture.abort();
   });
 });
 

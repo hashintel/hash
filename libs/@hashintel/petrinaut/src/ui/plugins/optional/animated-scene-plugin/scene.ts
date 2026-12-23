@@ -120,7 +120,8 @@ export const readSceneModels = (
       return;
     }
     for (const { key, value: url } of value.entries) {
-      if (models.size === maxSceneModels && !models.has(key)) {
+      const previous = models.get(key);
+      if (models.size === maxSceneModels && previous === undefined) {
         problems.push({
           span: url.span,
           message: `A scene declares at most ${maxSceneModels} models.`,
@@ -136,6 +137,11 @@ export const readSceneModels = (
         problems.push({
           span: url.span,
           message: `\`${key}\` needs an http(s) address, a path, or a \`data:\` URL that holds a binary glTF.`,
+        });
+      } else if (previous !== undefined && previous !== url.value) {
+        problems.push({
+          span: url.span,
+          message: `The model \`${key}\` must have the same URL in every branch.`,
         });
       } else {
         models.set(key, url.value);

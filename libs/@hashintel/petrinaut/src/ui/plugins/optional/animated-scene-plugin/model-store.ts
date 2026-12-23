@@ -6,10 +6,9 @@
  * that serves the editor, or inside a `data:` URL, loads at once, and any
  * other waits until the person allows its host, once for the session.
  *
- * The files outlive the pictures that asked for them, so the store is the
- * module's own.
+ * Only the permission outlives the last picture using a file.
  */
-import { Box3, LoadingManager, Matrix4, Vector3 } from "three";
+import { Box3, LoadingManager, Matrix4, Texture, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 import { fetchGlb } from "./read-glb";
@@ -52,12 +51,13 @@ export type ModelState =
 export type ModelStates = ReadonlyMap<string, ModelState>;
 
 const states = new Map<string, ModelState>();
-const listeners = new Set<() => void>();
+const consumers = new Map<string, Set<() => void>>();
+const pending = new Map<string, AbortController>();
 const allowedHosts = new Set<string>();
 
 const setState = (url: string, state: ModelState): void => {
   states.set(url, state);
-  for (const listener of listeners) {
+  for (const listener of consumers.get(url) ?? []) {
     listener();
   }
 };
@@ -94,17 +94,69 @@ const parseModel = async (data: ArrayBuffer): Promise<LoadedModel> => {
   return { primitives, vertexCount, box: new Box3().setFromObject(scene) };
 };
 
+const disposeModel = ({ primitives }: LoadedModel): void => {
+  const geometries = new Set<BufferGeometry>();
+  const materials = new Set<Material>();
+  const textures = new Set<Texture>();
+  const images = new Set<ImageBitmap>();
+  for (const { geometry, material } of primitives) {
+    geometries.add(geometry);
+    for (const part of Array.isArray(material) ? material : [material]) {
+      materials.add(part);
+    }
+  }
+  for (const geometry of geometries) {
+    geometry.dispose();
+  }
+  for (const material of materials) {
+    for (const value of Object.values(material)) {
+      if (value instanceof Texture) {
+        textures.add(value);
+      }
+    }
+    material.dispose();
+  }
+  for (const texture of textures) {
+    if (
+      typeof ImageBitmap !== "undefined" &&
+      texture.image instanceof ImageBitmap
+    ) {
+      images.add(texture.image);
+    }
+    texture.dispose();
+  }
+  for (const image of images) {
+    image.close();
+  }
+};
+
 const load = async (url: string): Promise<void> => {
+  const controller = new AbortController();
+  pending.set(url, controller);
+  const { signal } = controller;
   setState(url, { status: "loading" });
   try {
-    const data = await fetchGlb(new URL(url, document.baseURI).href);
-    setState(url, { status: "ready", model: await parseModel(data) });
+    const data = await fetchGlb(new URL(url, document.baseURI).href, signal);
+    signal.throwIfAborted();
+    const model = await parseModel(data);
+    if (signal.aborted) {
+      disposeModel(model);
+      return;
+    }
+    setState(url, { status: "ready", model });
   } catch (error) {
+    if (signal.aborted) {
+      return;
+    }
     setState(url, {
       status: "failed",
       message:
         error instanceof Error ? error.message : "The file could not be read.",
     });
+  } finally {
+    if (pending.get(url) === controller) {
+      pending.delete(url);
+    }
   }
 };
 
@@ -122,30 +174,54 @@ const hostToAllow = (url: string): string | null => {
 };
 
 export const modelStore = {
-  /** Calls `listener` with every change, until `signal` aborts. */
-  subscribe: (listener: () => void, signal: AbortSignal): void => {
-    if (!signal.aborted) {
-      listeners.add(listener);
-      signal.addEventListener("abort", () => listeners.delete(listener), {
-        once: true,
-      });
-    }
+  /** Replace the files used by this picture on each edit, releasing them on unmount. */
+  subscribe: (redraw: () => void, signal: AbortSignal) => {
+    const listener = () => redraw();
+    let current = new Set<string>();
+    const update = (urls: Iterable<string>) => {
+      const next = new Set(urls);
+      for (const url of current) {
+        if (next.has(url)) {
+          continue;
+        }
+        const users = consumers.get(url);
+        users?.delete(listener);
+        if (users?.size === 0) {
+          consumers.delete(url);
+          pending.get(url)?.abort();
+          pending.delete(url);
+          const state = states.get(url);
+          states.delete(url);
+          if (state?.status === "ready") {
+            disposeModel(state.model);
+          }
+        }
+      }
+      current = next;
+      for (const url of next) {
+        const users = consumers.get(url);
+        if (users) {
+          users.add(listener);
+          continue;
+        }
+        consumers.set(url, new Set([listener]));
+        const host = hostToAllow(url);
+        if (host === null) {
+          void load(url);
+        } else {
+          setState(url, { status: "blocked", host });
+        }
+      }
+    };
+    signal.addEventListener("abort", () => update([]), { once: true });
+    return (urls: Iterable<string>) => {
+      if (!signal.aborted) {
+        update(urls);
+      }
+    };
   },
   /** What is known now. It changes with the store: read it for each frame. */
   getStates: (): ModelStates => states,
-  /** Asks for a file. Asking again for one already asked for does nothing. */
-  request: (url: string): void => {
-    const current = states.get(url);
-    if (current && current.status !== "blocked") {
-      return;
-    }
-    const host = hostToAllow(url);
-    if (host === null) {
-      void load(url);
-    } else if (!current) {
-      setState(url, { status: "blocked", host });
-    }
-  },
   /** Lets every file on `host` load, for as long as the page is open. */
   allowHost: (host: string): void => {
     allowedHosts.add(host);

@@ -18,6 +18,14 @@ const glbOf = (json: unknown): ArrayBuffer => {
 };
 
 describe("checkGlb", () => {
+  it.each([
+    { extensionsUsed: ["EXT_mesh_gpu_instancing"] },
+    { extensionsRequired: ["EXT_mesh_gpu_instancing"] },
+    { nodes: [{ extensions: { EXT_mesh_gpu_instancing: {} } }] },
+  ])("refuses GPU instances the mesh budget cannot count: %j", (json) => {
+    expect(() => checkGlb(glbOf(json))).toThrow("GPU instancing");
+  });
+
   it("accepts a file that holds its buffers and its textures itself", () => {
     expect(() =>
       checkGlb(
@@ -82,6 +90,22 @@ describe("checkGlb", () => {
 
 describe("fetchGlb", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("does not follow a redirect to a site the viewer has not allowed", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValue(Response.redirect("https://other.example/model.glb"));
+    vi.stubGlobal("fetch", request);
+    await expect(fetchGlb("model.glb")).rejects.toThrow();
+    expect(request).toHaveBeenCalledWith(
+      "model.glb",
+      expect.objectContaining({
+        redirect: "error",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+      }),
+    );
+  });
 
   /** Answers a fetch with `part` over and over, and counts what is taken of it. */
   const answerWith = (part: Uint8Array, times: number) => {

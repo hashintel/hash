@@ -69,6 +69,7 @@ const mount = async (code: string, state: VisualizerState) => {
   const canvas = document.createElement("canvas");
   // jsdom has no pointer capture.
   canvas.setPointerCapture = vi.fn();
+  canvas.releasePointerCapture = vi.fn();
   const notify = vi.fn<(notices: readonly VisualizerNotice[]) => void>();
   const redraw = vi.fn();
   const controller = new AbortController();
@@ -247,6 +248,34 @@ describe("the picture of an animated scene", () => {
     expect(notify).toHaveBeenLastCalledWith([]);
   });
 
+  it("settles the incoming state when a departing element has an invalid exit pose", async () => {
+    const { draw, notify } = await mount(
+      `return (
+        <Animated.Scene>
+          {places.Dock.tokens.map((part) => (
+            <sphere key={part.id} position={[part.weight, 0, 0]} exit={{ radius: 1 / (part.weight - 3) }} />
+          ))}
+        </Animated.Scene>
+      );`,
+      holding({ Dock: [5n, 3n] }),
+    );
+    expect(notify).not.toHaveBeenCalled();
+
+    // A resize reads the incoming scene again in the same draw.
+    const moving = draw(16, {
+      ...loaded(holding({ Dock: [4n] })),
+      size: { width: 800, height: 600, pixelRatio: 1 },
+    });
+    expect(moving).toBe(false);
+    expect(drawnAlongX()).toEqual([4]);
+    expect(notify).toHaveBeenCalledExactlyOnceWith([
+      { message: "`radius` of `<sphere>` takes a number." },
+    ]);
+
+    draw(16, loaded(holding({})));
+    expect(notify).toHaveBeenLastCalledWith([]);
+  });
+
   it("says which key is on more than one element", async () => {
     const { notify } = await mount(
       `return (
@@ -335,6 +364,30 @@ describe("the picture of an animated scene", () => {
     expect(orbit()).toEqual({ yaw: 0, pitch: 0, zoom: 1 });
   });
 
+  it("resets the view and releases a drag when orbit is disabled", async () => {
+    const { canvas, draw, redraw } = await mount(
+      `return places.Dock.count > 0
+        ? <Animated.Scene navigation="orbit" />
+        : <Animated.Scene />;`,
+      holding({ Dock: [7n] }),
+    );
+    const release = vi.spyOn(canvas, "releasePointerCapture");
+    canvas.dispatchEvent(pointerEvent("pointerdown", 1));
+    canvas.dispatchEvent(pointerEvent("pointermove", 1, 100, 50));
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -32 }));
+
+    draw(16, loaded(holding({})));
+    expect(drawn.mock.lastCall?.[1].orbit).toEqual({
+      yaw: 0,
+      pitch: 0,
+      zoom: 1,
+    });
+    expect(release).toHaveBeenCalledWith(1);
+    expect(canvas.style.cursor).toBe("");
+    canvas.dispatchEvent(pointerEvent("pointermove", 1, 200, 50));
+    expect(redraw).not.toHaveBeenCalled();
+  });
+
   it("leaves the pointer alone in a scene that does not turn", async () => {
     const { canvas, redraw } = await mount(
       `return <Animated.Scene><box key="a" /></Animated.Scene>;`,
@@ -357,7 +410,10 @@ describe("the picture of an animated scene", () => {
 
     end();
     canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -32 }));
-    modelStore.request("https://models.example/another.glb");
+    const other = new AbortController();
+    ending.push(other);
+    const requestModels = modelStore.subscribe(vi.fn(), other.signal);
+    requestModels(["https://models.example/another.glb"]);
 
     expect(redraw).not.toHaveBeenCalled();
   });
