@@ -270,6 +270,7 @@ export const SourceMenu = ({
       }}
       trigger={
         <Button
+          size="sm"
           variant="subtle"
           tone={invalid ? "error" : "neutral"}
           aria-label={`${label}: ${pickedLabel ?? "no value"}`}
@@ -388,6 +389,7 @@ export const InputField = ({
 
     return (
       <Form.Field
+        size="sm"
         layout={ownLine ? "block" : "inline"}
         label={label}
         descriptionBottom={description}
@@ -419,6 +421,7 @@ export const InputField = ({
          */}
         {typedInKind === "Number" ? (
           <NumberInput
+            size="sm"
             {...fieldProps}
             width="xs"
             clearable={clearable}
@@ -430,6 +433,7 @@ export const InputField = ({
           />
         ) : size === "short" ? (
           <TextInput
+            size="sm"
             {...fieldProps}
             clearable={clearable}
             type={typedInKind === "Date" ? "date" : "text"}
@@ -438,6 +442,7 @@ export const InputField = ({
           />
         ) : (
           <TextArea
+            size="sm"
             {...fieldProps}
             inputRef={textArea}
             rows={ownLine ? ownLineRows : besideLabelRows}
@@ -511,6 +516,7 @@ export const InputField = ({
 
   const valueField = (
     <Form.Field
+      size="sm"
       layout="inline"
       label={label}
       descriptionBottom={
@@ -589,6 +595,7 @@ export const InputField = ({
     <>
       {valueField}
       <Form.Field
+        size="sm"
         as="legend"
         label={`If ${label} is missing`}
         descriptionBottom={

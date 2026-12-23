@@ -151,7 +151,7 @@ export const EntityPropertyField = (
 
   if (!groups) {
     return (
-      <Form.Field layout="inline" label={label}>
+      <Form.Field size="sm" layout="inline" label={label}>
         <LoadingSpinner size="sm" />
       </Form.Field>
     );
@@ -262,6 +262,7 @@ export const EntityPropertyField = (
 
   return (
     <Form.Field
+      size="sm"
       layout="inline"
       label={label}
       errors={errors.length > 0 ? errors : undefined}
@@ -284,6 +285,7 @@ export const EntityPropertyField = (
         }}
         trigger={
           <Button
+            size="sm"
             variant="subtle"
             tone={errors.length > 0 ? "error" : "neutral"}
             aria-label={`${label}: ${pickedTitle ?? picked ?? "no property"}`}

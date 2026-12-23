@@ -66,7 +66,7 @@ export const EntityTypeField = (props: ComponentProps<typeof InputField>) => {
 
   if (!latestEntityTypes) {
     return (
-      <Form.Field layout="inline" label={label}>
+      <Form.Field size="sm" layout="inline" label={label}>
         <LoadingSpinner size="sm" />
       </Form.Field>
     );
@@ -140,11 +140,13 @@ export const EntityTypeField = (props: ComponentProps<typeof InputField>) => {
 
   return (
     <Form.Field
+      size="sm"
       layout="inline"
       label={label}
       errors={errors.length > 0 ? errors : undefined}
     >
       <Select<BaseUrl>
+        size="sm"
         multiple
         searchable={{ hideSelectAllToggle: true }}
         items={typeItems}

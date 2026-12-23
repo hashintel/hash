@@ -249,6 +249,7 @@ export const PersonAttributesField = (
 
         return (
           <Form.Field
+            size="sm"
             key={attribute}
             layout="inline"
             as="legend"
@@ -304,6 +305,7 @@ export const PersonAttributesField = (
         );
       })}
       <Form.Field
+        size="sm"
         layout="inline"
         as="legend"
         label={rows.length === 0 ? label : ""}
@@ -321,6 +323,7 @@ export const PersonAttributesField = (
           </Button>
         ) : (
           <TextInput
+            size="sm"
             autoFocus
             value={newName}
             placeholder="Attribute name, e.g. title"

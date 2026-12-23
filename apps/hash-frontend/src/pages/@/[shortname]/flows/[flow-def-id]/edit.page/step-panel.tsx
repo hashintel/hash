@@ -46,6 +46,7 @@ import { PersonAttributesField } from "./step-panel/person-attributes-field";
 import { PersonFilterField } from "./step-panel/person-filter-field";
 import { PropertyRowsField } from "./step-panel/property-rows-field";
 import { QueryField } from "./step-panel/query-field";
+import { panelFields } from "./step-panel/shared/panel-fields";
 import { SortKeyField } from "./step-panel/sort-key-field";
 import { TextTransformField } from "./step-panel/text-transform-field";
 import { TriggersPanelBody } from "./step-panel/triggers-panel";
@@ -488,7 +489,7 @@ const SelectedStepPanel = ({
       )}
       {step.kind === "action" && actionDefinition && (
         <PanelSection title="Inputs">
-          <Form.Section>
+          <Form.Section className={panelFields}>
             {peopleInput && renderField(peopleInput)}
             {actionDefinition.inputs
               .filter(
@@ -515,7 +516,7 @@ const SelectedStepPanel = ({
       )}
       {step.kind === "for-each" && (
         <PanelSection title="Inputs">
-          <Form.Section>
+          <Form.Section className={panelFields}>
             <ListField
               editor={editor}
               flowDefinition={flowDefinition}
@@ -528,7 +529,7 @@ const SelectedStepPanel = ({
       {(outputNames.length > 0 || step.kind === "for-each") && (
         <PanelSection title="Outputs">
           {step.kind === "for-each" && (
-            <Form.Section>
+            <Form.Section className={panelFields}>
               <CollectField
                 editor={editor}
                 step={step}

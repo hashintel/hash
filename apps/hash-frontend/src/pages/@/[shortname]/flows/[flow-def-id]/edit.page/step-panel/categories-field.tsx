@@ -76,6 +76,7 @@ export const CategoriesField = (props: ComponentProps<typeof InputField>) => {
 
   return (
     <Form.Field
+      size="sm"
       layout="block"
       label={label}
       errors={errors.length > 0 ? errors : undefined}
@@ -86,6 +87,7 @@ export const CategoriesField = (props: ComponentProps<typeof InputField>) => {
       }
     >
       <TagsInput
+        size="sm"
         required={input.required}
         maxItems={maxCategories}
         value={saved.map(({ name }) => name)}

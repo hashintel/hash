@@ -17,6 +17,7 @@ import {
   getKindLabel,
 } from "../shared/value-display";
 import { flowInputTypes } from "./input-sources";
+import { panelFields } from "./shared/panel-fields";
 import { UsedInButton, UsedInRows } from "./shared/used-in";
 
 import type { ValueUse } from "../shared/value-uses";
@@ -74,8 +75,6 @@ const actions = cva({
 /* The tile's width and the gap after it, so the fields start under the name. */
 const fields = css({
   paddingLeft: "9",
-  /* Fields 30px high, as Salt's `md` are, with `sm` text to match their labels. */
-  "& [data-part='form-field']": { leading: "[1.25]" },
   /* Quieter than a form's labels, as these fields belong to the input named above them. */
   "& [data-part='form-field'] label": {
     color: "fg.muted",
@@ -163,7 +162,7 @@ export const FlowInputCard = ({
           />
         </span>
       </div>
-      <Form.Section className={fields}>
+      <Form.Section className={cx(panelFields, fields)}>
         <Form.Field layout="inline" label="Type" size="sm">
           <Select
             size="sm"

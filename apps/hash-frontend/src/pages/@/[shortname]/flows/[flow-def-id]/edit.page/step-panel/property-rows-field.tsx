@@ -191,7 +191,7 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
 
   if (!allProperties) {
     return (
-      <Form.Field layout="inline" label={label}>
+      <Form.Field size="sm" layout="inline" label={label}>
         <LoadingSpinner size="sm" />
       </Form.Field>
     );
@@ -418,6 +418,7 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
 
         return (
           <Form.Field
+            size="sm"
             key={baseUrl}
             layout="inline"
             as="legend"
@@ -438,6 +439,7 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
             {patches ? (
               <div className={rowControl}>
                 <Select<RowOp>
+                  size="sm"
                   required
                   disabled={!property}
                   width="fitContent"
@@ -467,6 +469,7 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
       })}
       {showsAdd && (
         <Form.Field
+          size="sm"
           layout="inline"
           as="legend"
           label={rows.length === 0 ? label : ""}

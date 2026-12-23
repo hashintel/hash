@@ -256,7 +256,7 @@ export const ConditionField = (props: ComponentProps<typeof InputField>) => {
 
   if (!conditionTargets) {
     return (
-      <Form.Field layout="inline" label="Where">
+      <Form.Field size="sm" layout="inline" label="Where">
         <LoadingSpinner size="sm" />
       </Form.Field>
     );

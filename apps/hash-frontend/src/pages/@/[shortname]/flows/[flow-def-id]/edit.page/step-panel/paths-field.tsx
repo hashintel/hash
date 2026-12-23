@@ -5,6 +5,7 @@ import { findStep, getStepName } from "../shared/find-step";
 import { RenameInput } from "../shared/rename-input";
 import { getStepDisplay } from "../shared/step-display";
 import { orderSteps } from "../shared/step-order";
+import { panelFields } from "./shared/panel-fields";
 
 import type { StepPath } from "../shared/step-paths";
 import type { FlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor";
@@ -101,9 +102,9 @@ export const PathsField = ({
           <span className={fixedName}>{path.name}</span>
         )}
         <span className={help}>{path.help}</span>
-        <Form.Section>
+        <Form.Section className={panelFields}>
           {path.showsCondition && condition}
-          <Form.Field layout="inline" label="Goes to">
+          <Form.Field size="sm" layout="inline" label="Goes to">
             <Select
               size="sm"
               aria-label={`${path.name} goes to`}

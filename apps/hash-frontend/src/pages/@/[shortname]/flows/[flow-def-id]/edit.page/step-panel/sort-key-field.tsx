@@ -63,7 +63,7 @@ export const SortKeyField = (props: ComponentProps<typeof InputField>) => {
 
   if (!conditionTargets) {
     return (
-      <Form.Field layout="inline" label={label}>
+      <Form.Field size="sm" layout="inline" label={label}>
         <LoadingSpinner size="sm" />
       </Form.Field>
     );
@@ -107,6 +107,7 @@ export const SortKeyField = (props: ComponentProps<typeof InputField>) => {
 
   return (
     <Form.Field
+      size="sm"
       layout="inline"
       label={label}
       errors={errors.length > 0 ? errors : undefined}
@@ -124,7 +125,7 @@ export const SortKeyField = (props: ComponentProps<typeof InputField>) => {
         }
         searchable
         variant="subtle"
-        size="md"
+        size="sm"
         className={trigger}
         disabled={sorters.length === 0}
         onChange={(targetKey, direction) => {
