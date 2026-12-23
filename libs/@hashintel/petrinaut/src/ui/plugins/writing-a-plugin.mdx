@@ -386,6 +386,20 @@ the views, the selection and the open overlay, and `navigate` moves them, so a
 plugin can open User settings at the section that holds its setting rows, such
 as `navigate({ overlay: { type: "user-settings", section: "general" } })`.
 
+### Point at objects of the net
+
+`editor.highlight` marks objects on the canvas, in the entity list and in
+Definitions at once. Name them by type and id: the plugin needs no element and
+no position. The call returns the function that ends the highlight, so an
+effect can return it:
+
+```tsx
+useEffect(
+  () => (isHovered ? editor.highlight([{ type: "place", id }]) : undefined),
+  [editor, id, isHovered],
+);
+```
+
 ### Values, stores and actions
 
 - **Values**: `document.id`, `document.extensions`, `settings.get()`. Read
@@ -396,7 +410,7 @@ as `navigate({ overlay: { type: "user-settings", section: "general" } })`.
   `useStoreSelector` in the component that shows the value. In handlers,
   effects and async code, call `.get()`.
 - **Actions**: `edit.*`, `setTitle`, `diagnose`, `run`, `navigate`, `reveal`,
-  `notifications.add`, `errors.capture`, `settings.set`. They act on the
+  `highlight`, `notifications.add`, `errors.capture`, `settings.set`. They act on the
   editor as it is when called.
 
 Rules:

@@ -12,6 +12,7 @@ import { usePetrinautNavigation } from "../../react/navigation/navigation";
 import { NotificationsContext } from "../../react/notifications/context";
 import { OptimizationsContext } from "../../react/optimizations/context";
 import { useRevealInEditor } from "../../react/state/use-reveal-in-editor";
+import { ObjectViewsContext } from "../object-views/use-object-view";
 import {
   createPluginEditor,
   PluginEditorContext,
@@ -86,15 +87,22 @@ const PluginEditorSync = ({
  */
 export const PluginEditorProvider = ({ children }: { children: ReactNode }) => {
   const instance = useCoreInstance();
+  const objectViews = use(ObjectViewsContext);
   const [canvas] = useState(createCanvasRegistration);
   const snapshot = usePluginEditorSnapshot();
   const [editor, setEditor] = useState(() =>
-    createPluginEditor(0, instance, canvas, snapshot),
+    createPluginEditor(0, instance, canvas, objectViews, snapshot),
   );
   // A new instance for the same document (the host toggled `readonly`).
   if (editor.instance !== instance) {
     setEditor(
-      createPluginEditor(editor.generation + 1, instance, canvas, snapshot),
+      createPluginEditor(
+        editor.generation + 1,
+        instance,
+        canvas,
+        objectViews,
+        snapshot,
+      ),
     );
   }
 
