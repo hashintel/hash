@@ -25,7 +25,7 @@ tracing-subscriber = { workspace = true, public = true, features = ["std", "ansi
 hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
-clap                           = { workspace = true, optional = true, features = ["derive", "env"] }
+clap                           = { workspace = true, optional = true, features = ["derive", "env", "string"] }
 derive_more                    = { workspace = true, features = ["display", "error"] }
 opentelemetry-appender-tracing = { workspace = true }
 opentelemetry_sdk              = { workspace = true, features = ["trace", "logs", "metrics", "rt-tokio"] }
