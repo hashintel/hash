@@ -321,7 +321,7 @@ def build(
     for name, table in configured.items():
         if "path" not in table and "python" not in table:
             continue
-        if "python" in table and "item" not in table:
+        if "python" in table and "item" not in table and "added" not in table:
             # A Python function of the vendor's folder yields the items, for another table.
             tables[name] = {
                 "name": name,
@@ -354,13 +354,17 @@ def build(
         if "item" in table:
             # The description gives the rows a choice of types, and the table names theirs.
             item_name, schema = table["item"], description.component(table["item"])
+        elif "python" in table:
+            # The description has no type for the rows, and `added` names all their columns.
+            item_name, schema = "", {}
         elif posted:
             item_name, schema = posted[0], posted[1]
         else:
             # A path that is no list returns one object, which is read once per row of a parent.
             read = description.item if table["path"] in inventory else description.single
             item_name, schema = read(table["path"])
-        schemas[name] = schema
+        if item_name:
+            schemas[name] = schema
         columns, left_out = columns_of(item_name, schema, description)
         named = named_columns(name, item_name, schema, table.get("columns", {}), description)
         taken = sorted(columns.keys() & named.keys())
@@ -392,8 +396,13 @@ def build(
         for column in key if isinstance(key, list) else [key]:
             if column in columns:
                 # A row without its key cannot be written, whatever the description allows.
-                origin = columns[column].pop("x-origin")
-                columns[column] = {**columns[column], "nullable": False, "x-origin": origin}
+                declared = columns[column]
+                origin = {
+                    mark: declared.pop(mark)
+                    for mark in ("x-origin", "x-python")
+                    if mark in declared
+                }
+                columns[column] = {**declared, "nullable": False, **origin}
         references = []
         for column, parent_column in table.get("from_parent", {}).items():
             parent = table["parent"]["table"]
@@ -418,7 +427,7 @@ def build(
             references.append(reference(parent.removesuffix("s"), column, parent, parent_column))
         tables[name] = {
             "name": name,
-            "x-origin": item_name,
+            **({"x-origin": item_name} if item_name else {}),
             "primary_key": key,
             **(
                 {"x-python": table["python"]}

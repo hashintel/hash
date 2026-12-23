@@ -59,7 +59,7 @@ Every step is a command of `sources.py` and is the same for every vendor. `uv ru
 | 7. Tables    | script   | `uv run sources.py tables <name>`                | `tables.md`: the tables of the source file, for a person to read |
 | 8. Run       | script   | `uv run sources.py run <name> --secret-from VAR` | Two collections into a local DuckDB file, and checks of the data |
 
-- **`vendor.yaml` is the only file a person writes.** A vendor with something that no setting can describe also has Python of its own: Gmail for its history of changes, Google Drive for its change log, Notion for the blocks below a page, Slack for its API description and for the messages of a channel.
+- **`vendor.yaml` is the only file a person writes.** A vendor with something that no setting can describe also has Python of its own: Gmail for its history of changes and for the people that a message names, Google Drive for its change log, Notion for the blocks below a page, Slack for its API description and for the messages of a channel.
 - **Everything else in the folder is generated** and never edited by hand.
 - **Steps 2 to 7 need no key.** Step 8 calls the vendor's API with a real key and runs locally.
 - **Collecting reads the source file and not `vendor.yaml`.** A tenant brings the rest: a secret, the values that fill placeholders such as `{owner}`, and where to start.
@@ -92,7 +92,7 @@ One object in a field is `embedded`, several in a field are a `link`, and severa
 A Python function fills a table in one of two ways:
 
 - **By itself, for another table.** It yields items that another table is read from, one request per item. Gmail's `message_ids` is such a list, and it is not stored. Drive's `file_changes` is one as well. Its items hold the files already, so a second function takes the file out of each item, below it and without a request.
-- **Below a parent, with `parent` and `item`.** It yields the rows of the table for one row of the parent, and `item` names their type in the vendor's description. Notion's `blocks` are read this way, because the children of a block are read level by level and dlt's REST source reads no list per row of itself. The loop is in the vendor's file. The shared code only attaches the function below the parent, as a dlt transformer.
+- **Below a parent, with `parent` and `item`.** It yields the rows of the table for one row of the parent, and `item` names their type in the vendor's description. Notion's `blocks` are read this way, because the children of a block are read level by level and dlt's REST source reads no list per row of itself. The loop is in the vendor's file. The shared code only attaches the function below the parent, as a dlt transformer. Where the description has no type for the rows, `added` names all their columns and `item` is left out: Gmail's `contacts` are read from the headers of a message this way.
 
 The other settings of a table create nothing. They adjust how a table is read or what it holds:
 
@@ -596,7 +596,7 @@ vendors/        one folder per vendor: vendor.yaml and what is generated from it
 - A list inside a row cannot be a table of its own with the row's key, as the replies of a Drive comment or the permissions inside a Drive file.
 - The label of a reference to a parent is the parent table's name without its last `s`, and a `vendor.yaml` cannot state another.
 - Where a first collection of a GraphQL source starts is in its fetcher, and not a setting.
-- Six vendors have cases: Slack's messages, Notion's pages and blocks, GitHub's issues, events and pull requests, five of Linear's tables, Gmail's messages and labels, and Google Drive's files with what hangs below them, and its change log. The other tables have no test that runs without a key.
+- Six vendors have cases: Slack's messages, Notion's pages and blocks, GitHub's issues, events and pull requests, five of Linear's tables, Gmail's messages and labels, and the people in made-up headers, and Google Drive's files with what hangs below them, and its change log. The other tables have no test that runs without a key.
 - That a request is sent again after an answer that `throttled` names has two cases, on a list of the made-up vendor. No case holds such an answer of Gmail, and none sends the request from a vendor's Python file.
 - A case ends at the first table that fails. That a table which the key cannot read does not stop the others, as for Linear, has no case.
 - No case holds a synced block of Notion, neither one that is listed twice in a page nor one that copies another: the workspace that Notion's cases are recorded from has none.

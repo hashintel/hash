@@ -104,6 +104,16 @@ tables:
     item: shelf
     added:
       position: { data_type: bigint, nullable: false }
+  # Rows that a Python function yields, which the description has no type for: `added` names all
+  # their columns. A key can be made of them.
+  book_keywords:
+    python: desk.keywords
+    parent: { table: books }
+    from_parent: { book_id: id }
+    key: [book_id, keyword]
+    added:
+      keyword: { data_type: text }
+      position: { data_type: bigint, nullable: false }
   # A list of full records that are rows of another table: the authors of a branch.
   branch_authors:
     path: /branches/{branch_id}/authors

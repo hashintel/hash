@@ -81,6 +81,37 @@ tables:
         to: labels,
       }
     deletes: message_ids
+  # Everyone that a message is from, to or copied to, and a table for each of the three. The
+  # functions of `feed.py` read them from the headers, which Gmail gives as text. The headers
+  # of a message never change, so neither do the rows of the three tables.
+  contacts:
+    python: feed.contacts
+    parent: { table: messages }
+    key: address
+    added:
+      address: { data_type: text }
+      name: { data_type: text }
+  message_senders:
+    python: feed.senders
+    parent: { table: messages }
+    from_parent: { message_id: id }
+    key: [message_id, address]
+    added:
+      address: { data_type: text }
+  message_recipients:
+    python: feed.recipients
+    parent: { table: messages }
+    from_parent: { message_id: id }
+    key: [message_id, address]
+    added:
+      address: { data_type: text }
+  message_copies:
+    python: feed.copied
+    parent: { table: messages }
+    from_parent: { message_id: id }
+    key: [message_id, address]
+    added:
+      address: { data_type: text }
 
 # Tables that are defined below and are not collected.
 #
@@ -96,3 +127,149 @@ references:
     columns: [thread_id]
     referenced_table: threads
     referenced_columns: [id]
+  - table: message_senders
+    label: contact
+    columns: [address]
+    referenced_table: contacts
+    referenced_columns: [address]
+  - table: message_recipients
+    label: contact
+    columns: [address]
+    referenced_table: contacts
+    referenced_columns: [address]
+  - table: message_copies
+    label: contact
+    columns: [address]
+    referenced_table: contacts
+    referenced_columns: [address]
+
+# The entity types that the tables are mapped to.
+types:
+  property_types:
+    https://hash.ai/@gmail/types/property-type/subject/v/1:
+      title: Subject
+      description: The subject of a message.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@gmail/types/property-type/from/v/1:
+      title: From
+      description: Who a message is from, as its header says.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@gmail/types/property-type/to/v/1:
+      title: To
+      description: Who a message is to, as its header says.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@gmail/types/property-type/cc/v/1:
+      title: Cc
+      description: Who a message is copied to, as its header says.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@gmail/types/property-type/bcc/v/1:
+      title: Bcc
+      description: Who a message is copied to without the others seeing it. Only a message that the account sent has it.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@gmail/types/property-type/reply-to/v/1:
+      title: Reply To
+      description: Where the sender wants a reply to go, as the header says.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@gmail/types/property-type/date/v/1:
+      title: Date
+      description: When a message was sent, as the text of its header.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@gmail/types/property-type/snippet/v/1:
+      title: Snippet
+      description: The first words of a message.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@gmail/types/property-type/message-id/v/1:
+      title: Message ID
+      description: The identifier the sender gave a message. It is the same in every mailbox that holds the message.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@gmail/types/property-type/in-reply-to/v/1:
+      title: In Reply To
+      description: The identifier of the message that a message answers.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@gmail/types/property-type/thread-id/v/1:
+      title: Thread ID
+      description: The identifier Gmail gives a conversation. The messages of one conversation share it.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@gmail/types/property-type/size/v/1:
+      title: Size
+      description: The size of a message in bytes, as Gmail estimates it.
+      data_type: https://hash.ai/@h/types/data-type/integer/v/1
+    https://hash.ai/@gmail/types/property-type/name/v/1:
+      title: Name
+      description: The name of a label, or the name a contact is written with.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@gmail/types/property-type/label-type/v/1:
+      title: Label Type
+      description: Whether Gmail made a label or the user did, such as system or user.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+
+  link_types:
+    https://hash.ai/@gmail/types/entity-type/sent-by/v/1:
+      title: Sent By
+      description: Who a message is from.
+    https://hash.ai/@gmail/types/entity-type/sent-to/v/1:
+      title: Sent To
+      description: Who a message is to.
+    https://hash.ai/@gmail/types/entity-type/copied-to/v/1:
+      title: Copied To
+      description: Who a message is copied to.
+    https://hash.ai/@gmail/types/entity-type/has-label/v/1:
+      title: Has Label
+      description: A label of a message. The inbox and the trash are labels as well.
+
+  entity_types:
+    https://hash.ai/@gmail/types/entity-type/message/v/1:
+      title: Message
+      description: An email of a Gmail mailbox, without its body.
+      table: messages
+      key: [id]
+      properties:
+        https://hash.ai/@gmail/types/property-type/subject/v/1: subject
+        https://hash.ai/@gmail/types/property-type/from/v/1: from
+        https://hash.ai/@gmail/types/property-type/to/v/1: to
+        https://hash.ai/@gmail/types/property-type/cc/v/1: cc
+        https://hash.ai/@gmail/types/property-type/bcc/v/1: bcc
+        https://hash.ai/@gmail/types/property-type/reply-to/v/1: reply_to
+        https://hash.ai/@gmail/types/property-type/date/v/1: date
+        https://hash.ai/@gmail/types/property-type/snippet/v/1: snippet
+        https://hash.ai/@gmail/types/property-type/message-id/v/1: internet_message_id
+        https://hash.ai/@gmail/types/property-type/in-reply-to/v/1: in_reply_to
+        https://hash.ai/@gmail/types/property-type/thread-id/v/1: thread_id
+        https://hash.ai/@gmail/types/property-type/size/v/1: size_estimate
+      links:
+        - type: https://hash.ai/@gmail/types/entity-type/sent-by/v/1
+          table: message_senders
+          left: message_id
+          right: address
+          to: https://hash.ai/@gmail/types/entity-type/contact/v/1
+        - type: https://hash.ai/@gmail/types/entity-type/sent-to/v/1
+          table: message_recipients
+          left: message_id
+          right: address
+          to: https://hash.ai/@gmail/types/entity-type/contact/v/1
+        - type: https://hash.ai/@gmail/types/entity-type/copied-to/v/1
+          table: message_copies
+          left: message_id
+          right: address
+          to: https://hash.ai/@gmail/types/entity-type/contact/v/1
+        - type: https://hash.ai/@gmail/types/entity-type/has-label/v/1
+          table: message_labels
+          left: message_id
+          right: label_id
+          to: https://hash.ai/@gmail/types/entity-type/label/v/1
+    https://hash.ai/@gmail/types/entity-type/contact/v/1:
+      title: Contact
+      description: An email address that a message is from, to or copied to. A person with two addresses is two contacts.
+      table: contacts
+      key: [address]
+      properties:
+        https://hash.ai/@h/types/property-type/email/v/1: address
+        https://hash.ai/@gmail/types/property-type/name/v/1: name
+    https://hash.ai/@gmail/types/entity-type/label/v/1:
+      title: Label
+      description: A label of a Gmail mailbox, one of Gmail's own or one that the user made.
+      table: labels
+      key: [id]
+      properties:
+        https://hash.ai/@gmail/types/property-type/name/v/1: name
+        https://hash.ai/@gmail/types/property-type/label-type/v/1: type
