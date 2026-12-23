@@ -92,6 +92,8 @@ const materialFor = (opacity: number): MeshStandardMaterial => {
 
 const colors = new Map<string, Color>();
 const maxCachedColors = 4096;
+/** The longest colour that is read, far longer than any CSS needs. */
+const longestColor = 1000;
 const unreadableColor = new Color(0x9ca3af);
 let colorReader: CanvasRenderingContext2D | null = null;
 
@@ -119,6 +121,9 @@ const readFillStyle = (
  * shared by everything that reads the same string: copy it to change it.
  */
 export const colorOf = (css: string): Color => {
+  if (css.length > longestColor) {
+    return unreadableColor;
+  }
   const cached = colors.get(css);
   if (cached) {
     return cached;

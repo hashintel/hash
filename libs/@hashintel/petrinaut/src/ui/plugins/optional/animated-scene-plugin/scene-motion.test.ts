@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { readHexColor } from "./animated-scene.test-helpers";
 import { poseOf, sceneHolder } from "./pose";
-import { maxWaitingLegs, SceneMotion } from "./scene-motion";
+import { maxWaitingNodes, SceneMotion } from "./scene-motion";
 
 import type { SceneNode, SceneVector } from "./scene";
 import type { KeyedNode, Passage, SceneState, Timing } from "./scene-motion";
@@ -229,17 +229,71 @@ describe("the motion of an animated scene", () => {
         ),
       );
 
-    const states = maxWaitingLegs / perState;
+    const states = maxWaitingNodes / perState;
     for (let state = 0; state <= states; state++) {
       motion.follow(batch(state), []);
     }
-    expect(drawn(motion)).toHaveLength(maxWaitingLegs + perState);
+    expect(drawn(motion)).toHaveLength(maxWaitingNodes + perState);
 
     motion.follow(batch(states + 1), []);
     expect(drawn(motion)).toEqual(
       Array.from({ length: perState }, () => states + 1),
     );
     expect(motion.moving).toBe(false);
+  });
+
+  const slowly: Timing = { ...second, duration: 1e9 };
+  /** How many states `nodeAt` is followed through before one is shown at once. */
+  const statesUntilShownAtOnce = (nodeAt: (state: number) => SceneNode) => {
+    const motion = new SceneMotion();
+    const stateAt = (state: number) => {
+      const node = nodeAt(state);
+      const pose = poseOf(node, sceneHolder, readHexColor);
+      return stateOf({ ...keyed("a", 0), node, pose, move: slowly });
+    };
+    motion.settle(stateAt(0));
+    let state = 1;
+    motion.follow(stateAt(state), []);
+    while (motion.moving && state < 200) {
+      state++;
+      motion.follow(stateAt(state), []);
+    }
+    return state;
+  };
+
+  it("counts all that a moved group holds as waiting", () => {
+    const held = 1_999;
+    const states = statesUntilShownAtOnce((state) => ({
+      kind: "group",
+      position: [state, 0, 0],
+      rotation: [0, 0, 0],
+      scale: [1, 1, 1],
+      children: [
+        {
+          kind: "group",
+          position: [0, 0, 0],
+          rotation: [0, 0, 0],
+          scale: [1, 1, 1],
+          children: Array.from({ length: held - 1 }, (_, index) =>
+            boxAt([index, 0, 0]),
+          ),
+        },
+      ],
+    }));
+
+    expect(states).toBe(maxWaitingNodes / (held + 1) + 1);
+  });
+
+  it("counts a long text as the nodes it takes the memory of", () => {
+    const states = statesUntilShownAtOnce((state) => ({
+      kind: "label",
+      position: [state, 0, 0],
+      text: "a".repeat(80 * 999),
+      color: "#000000",
+      fontSize: 12,
+    }));
+
+    expect(states).toBe(maxWaitingNodes / 1_000 + 1);
   });
 
   it("ends what was under way when a state is shown at once", () => {
