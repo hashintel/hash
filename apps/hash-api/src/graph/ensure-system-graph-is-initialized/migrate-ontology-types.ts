@@ -1,6 +1,4 @@
-import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { extractVersion } from "@blockprotocol/type-system";
 import { NotFoundError } from "@local/hash-backend-utils/error";
@@ -9,6 +7,11 @@ import { systemPropertyTypes } from "@local/hash-isomorphic-utils/ontology-type-
 
 import { isDevEnv, isTestEnv } from "../../lib/env-config";
 import { systemAccountId } from "../system-account";
+import {
+  getMigrationFileNames,
+  getMigrationNumber,
+  migrationDirectory,
+} from "./migrate-ontology-types/migration-files";
 import { seedFlowDefinitions } from "./migrate-ontology-types/seed-flow-definitions";
 import { getCurrentHashSystemEntityTypeId } from "./migrate-ontology-types/util";
 
@@ -20,9 +23,6 @@ import type {
 import type { HashInstance } from "@local/hash-backend-utils/hash-instance";
 import type { Logger } from "@local/hash-backend-utils/logger";
 import type { MigrationsCompletedPropertyValueWithMetadata } from "@local/hash-isomorphic-utils/system-types/hashinstance";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 /**
  * Save migration state to the HASH Instance entity.
@@ -82,14 +82,7 @@ export const migrateOntologyTypes = async (params: {
 }) => {
   const authentication = { actorId: systemAccountId };
 
-  const migrationDirectory = path.join(
-    __dirname,
-    "migrate-ontology-types/migrations",
-  );
-
-  const migrationFileNames = (await readdir(migrationDirectory))
-    .filter((fileName) => fileName.endsWith(".migration.ts"))
-    .sort();
+  const migrationFileNames = await getMigrationFileNames();
 
   let migrationState: MigrationState = {
     propertyTypeVersions: {},
@@ -154,13 +147,7 @@ export const migrateOntologyTypes = async (params: {
       // Expect the default export of a migration file to be of type `MigrationFunction`
       const migrationFunction = module.default as MigrationFunction;
 
-      const migrationNumber = migrationFileName.split("-")[0];
-
-      if (!migrationNumber) {
-        throw new Error(
-          `Migration file ${migrationFileName} has an invalid name. Migration files must be formatted as '{number}-{name}.migration.ts'`,
-        );
-      }
+      const migrationNumber = getMigrationNumber(migrationFileName);
 
       if (migrationsCompleted.includes(migrationNumber)) {
         params.logger.debug(

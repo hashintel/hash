@@ -3,6 +3,7 @@
 ## File naming and contents
 
 - Files must end with `.migration.ts` or they will not be picked up by the migration runner.
+- Files must start with a number that no other migration has, e.g. `042-add-thing.migration.ts`. Migrations run in order of file name, and an instance skips any whose number it has already run. A unit test checks that the numbers are unique
 - Files must have a short name which summarises what they do
 - Each file must contain a migration function which is the default export
   - The function must return `migrationState`, which it receives as an argument
