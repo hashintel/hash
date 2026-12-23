@@ -125,6 +125,7 @@ Four attributes say how an element moves:
 - **`ease`** is `"linear"`, `"in"`, `"out"` or `"inOut"`, the default. **`arc`** raises the middle of the way by that many units, 0 by default.
 - **`on` gives other values for one transition.** Under `move`, `enter` or `exit`, the fields under a transition's name replace the ones outside when that transition fired: `on={{ Load: { delay: 0.2 } }}`. A name that is no transition of the net is an error.
 - **An element told to move again before it arrives** heads straight to the new destination from its current position. It can skip intermediate stops during fast playback.
+- **Only firings start entry and exit animations.** When a resize or continuous change adds or removes an element, the picture updates immediately. An exit already in progress finishes unless the element returns.
 - **Every number, vector and colour of an element changes on the way**: its position, rotation, scale, size, colour and opacity.
 - **An element with no key is drawn as written.** `move`, `enter` and `exit` do nothing on it, and the editor underlines them.
 

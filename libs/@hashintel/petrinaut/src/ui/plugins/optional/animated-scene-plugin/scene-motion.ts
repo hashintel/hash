@@ -214,7 +214,7 @@ export class SceneMotion {
 
   /**
    * `cut` ends the move of a node whose place changed, and starts one from
-   * where it is drawn. Without it the node is carried along.
+   * where it is drawn. Without a firing, only existing legs can animate.
    */
   private take(
     state: SceneState,
@@ -225,6 +225,10 @@ export class SceneMotion {
     const held = new Set(state.keyed.map(({ key }) => key));
     for (const [key, track] of this.tracks) {
       if (!held.has(key) && track.leg?.leaving !== true) {
+        if (!cut) {
+          this.tracks.delete(key);
+          continue;
+        }
         // Cut where it is drawn, and on its way out from there.
         const { node, pose } = shownOf(track);
         const passage = track.exit(fired);
@@ -245,6 +249,10 @@ export class SceneMotion {
     }
     for (const { key, node, pose, move, enter, exit } of state.keyed) {
       const track = this.tracks.get(key);
+      if (!cut && (!track || track.leg?.leaving)) {
+        this.tracks.set(key, { node, pose, leg: null, elapsed: 0, exit });
+        continue;
+      }
       if (!track) {
         this.tracks.set(key, {
           node,
