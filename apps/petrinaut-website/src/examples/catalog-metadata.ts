@@ -8,6 +8,7 @@
 export const PETRINAUT_DEMO_ORIGIN = "https://demo.petrinaut.org";
 
 export const exampleSlugs = [
+  "animated-factory-line",
   "deployment-pipeline",
   "gases-1-pn-consumption-trigger",
   "gases-1-pn",
@@ -61,6 +62,12 @@ const coreExample = (
 ) => ({ kind: "core-example", exportName }) as const;
 
 const catalog = [
+  {
+    slug: "animated-factory-line",
+    title: "Animated Factory Line",
+    source: modelFile,
+    parameterBounds: {},
+  },
   {
     slug: "deployment-pipeline",
     title: "Deployment Pipeline",

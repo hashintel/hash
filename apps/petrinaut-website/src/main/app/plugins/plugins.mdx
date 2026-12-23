@@ -38,12 +38,18 @@ lists the items of the plugins in that order before its own, which gives New,
 Open, Import, Load example, Export, Layout, User settings and Docs. The nets
 plugin reaches the shell's nets through `api.nets`, which calls the
 `existingNets`, `createNewNet` and `loadPetriNet` the shell passes to
-`<Petrinaut>`.
+`<Petrinaut>`. The list ends with `animatedScenePlugin`, the Animated 3D scene
+plugin of the same package: it draws the visualizers that name it, as the
+floor of the Animated Factory Line example does.
 
-`/examples/$slug` and `/share` pass `[menuPlugin, localCopyPlugin]`, through
+`/examples/$slug` and `/share` pass
+`[menuPlugin, localCopyPlugin, animatedScenePlugin]`, through
 `ReadonlyDocumentPage` in `src/examples/readonly-document-page.tsx`, and
 `/ai-experiments` passes `menuPlugin` before its assistant: their menus hold
-the menu's own items alone. The embed passes none. `website.local-copy`, in `src/examples/local-copy-plugin.tsx`,
+the menu's own items alone. An example whose visualizer names a plugin is
+drawn only where that plugin is passed, which the test "names, in an
+example's visualizers, no plugin but the ones its pages pass" in
+`src/examples/catalog.test.ts` holds. The embed passes none. `website.local-copy`, in `src/examples/local-copy-plugin.tsx`,
 contributes **Make a local copy** as a top-bar item and as its
 `readOnlyAction`;
 [Router integration](doc:website.routes/router-integration#which-routes-speak-the-contract)
