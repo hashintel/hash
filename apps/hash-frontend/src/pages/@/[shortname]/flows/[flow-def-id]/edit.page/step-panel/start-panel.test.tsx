@@ -129,6 +129,21 @@ it("updates the type tile and saves the required flag without a duplicate label"
   });
 });
 
+it("keeps the row menu focusable and removes the input from it", async () => {
+  const { editor } = renderStart();
+  addInput();
+  const actions = screen.getByRole("button", { name: "Actions" });
+  expect(actions.tabIndex).toBe(0);
+  act(() => actions.focus());
+  expect(document.activeElement).toBe(actions);
+  fireEvent.click(actions);
+  fireEvent.click(await screen.findByText("Remove input"));
+  await waitFor(() =>
+    expect(editor.getState().flowDefinition.inputs).toHaveLength(0),
+  );
+  expect(screen.getByText("No inputs yet")).toBeTruthy();
+});
+
 it("expands Used in and selects the step that consumes the input", () => {
   const { onSelectStep } = renderStart({
     ...flowWith([

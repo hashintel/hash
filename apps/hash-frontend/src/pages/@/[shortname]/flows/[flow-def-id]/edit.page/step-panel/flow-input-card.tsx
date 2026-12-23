@@ -8,7 +8,7 @@ import {
   Select,
   Toggle,
 } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
+import { css, cva, cx } from "@hashintel/ds-helpers/css";
 
 import { RenameInput } from "../shared/rename-input";
 import {
@@ -55,6 +55,22 @@ const typeTile = css({
   color: "fg.muted",
 });
 const spacer = css({ flex: "1" });
+/*
+ * Shown while the row is hovered or holds focus, always where there is no hover, and while the menu is open, as its
+ * items take focus out of the row.
+ */
+const actions = cva({
+  base: {
+    display: "flex",
+    flexShrink: "0",
+    alignItems: "center",
+    opacity: "0",
+    _groupHover: { opacity: "1" },
+    _groupFocusWithin: { opacity: "1" },
+    "@media (hover: none)": { opacity: "1" },
+  },
+  variants: { menuOpen: { true: { opacity: "1" } } },
+});
 /* The tile's width and the gap after it, so the fields start under the name. */
 const fields = css({ paddingLeft: "9" });
 /* Pulled out by the button's padding, so its words start where the fields' labels do. */
@@ -93,6 +109,7 @@ export const FlowInputCard = ({
   onSelectStep: (stepId: string) => void;
 }) => {
   const [usesOpen, setUsesOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const { name, payloadKind, array, required } = input;
   const label = getFlowInputLabel(input);
@@ -105,7 +122,7 @@ export const FlowInputCard = ({
     : [...flowInputTypes, type];
 
   return (
-    <section className={row} aria-label={label}>
+    <section className={cx("group", row)} aria-label={label}>
       <div className={titleRow}>
         <span className={typeTile}>
           <Icon name={getKindIcon(type)} size="sm" />
@@ -120,19 +137,22 @@ export const FlowInputCard = ({
           }
         />
         <span className={spacer} />
-        <EllipsisMenu
-          variant="ghost"
-          size="xxs"
-          items={[
-            {
-              id: "remove",
-              text: "Remove input",
-              icon: "trash",
-              tone: "error",
-              onClick: () => editor.removeFlowInput(name),
-            },
-          ]}
-        />
+        <span className={actions({ menuOpen })}>
+          <EllipsisMenu
+            variant="ghost"
+            size="xxs"
+            onOpen={setMenuOpen}
+            items={[
+              {
+                id: "remove",
+                text: "Remove input",
+                icon: "trash",
+                tone: "error",
+                onClick: () => editor.removeFlowInput(name),
+              },
+            ]}
+          />
+        </span>
       </div>
       <Form.Section className={fields}>
         <Form.Field layout="inline" label="Type" size="sm">
