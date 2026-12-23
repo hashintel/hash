@@ -353,22 +353,100 @@ describe("definePetrinautPlugin", () => {
       // @ts-expect-error An id starting "petrinaut." is reserved.
       definePetrinautPlugin({ id: "petrinaut.edit", name: "Edit" }),
     ).toThrow('Plugin id "petrinaut.edit" is reserved.');
+    // Only the dot makes the id the editor's.
+    definePetrinautPlugin({ id: "petrinauts.tools", name: "Tools" });
+  });
+
+  it("takes an id of names joined by dots, and nothing else", () => {
+    definePetrinautPlugin({ id: "test.run-summary", name: "Two names" });
+    definePetrinautPlugin({ id: "com.example.v2.a", name: "Four names" });
+
+    const refused = (id: string) =>
+      expect(() => definePetrinautPlugin({ id, name: "Refused" })).toThrow(
+        `Plugin id "${id}" is not two or more names joined by dots`,
+      );
+    refused("test");
+    refused("");
+    refused("test.");
+    refused(".test");
+    refused("test..summary");
+    refused("Test.summary");
+    refused("test.runSummary");
+    refused("test.run_summary");
+    refused("test.run summary");
+    refused("test.2d");
+    refused("test.-summary");
+    refused("test.summary-");
+    refused("test.résumé");
+    refused("test.summary\n");
+  });
+
+  it("types an id by the same rule", () => {
+    const refused = (define: () => unknown) => expect(define).toThrow();
+    // @ts-expect-error One name alone.
+    refused(() => definePetrinautPlugin({ id: "test", name: "" }));
+    // @ts-expect-error An empty name.
+    refused(() => definePetrinautPlugin({ id: "test.", name: "" }));
+    // @ts-expect-error A capital.
+    refused(() => definePetrinautPlugin({ id: "test.runSummary", name: "" }));
+    // @ts-expect-error An underscore.
+    refused(() => definePetrinautPlugin({ id: "test.run_summary", name: "" }));
+    // @ts-expect-error A digit first.
+    refused(() => definePetrinautPlugin({ id: "test.2d", name: "" }));
+    // @ts-expect-error A hyphen last.
+    refused(() => definePetrinautPlugin({ id: "test.summary-", name: "" }));
+    // @ts-expect-error A capital in the first name.
+    refused(() => definePetrinautPlugin({ id: "Test.summary", name: "" }));
+  });
+
+  it("takes one name for a command and for a bottom panel view", () => {
+    definePetrinautPlugin({
+      id: "test.names",
+      name: "Names",
+      commands: { "show-log": { label: "Show the log" } },
+      bottomPanelViews: { "event-log": { title: "Log" } },
+    });
+
     expect(() =>
       definePetrinautPlugin({
-        id: "test.dots",
-        name: "Dots",
+        id: "test.names",
+        name: "Names",
         // @ts-expect-error A command key with a dot.
         commands: { "a.b": { label: "A" } },
       }),
-    ).toThrow('Plugin "test.dots" command "a.b" contains a dot.');
+    ).toThrow('Plugin "test.names" command "a.b" is not a name');
     expect(() =>
       definePetrinautPlugin({
-        id: "test.dots",
-        name: "Dots",
+        id: "test.names",
+        name: "Names",
+        // @ts-expect-error A command key with a capital.
+        commands: { showLog: { label: "Show the log" } },
+      }),
+    ).toThrow('Plugin "test.names" command "showLog" is not a name');
+    expect(() =>
+      definePetrinautPlugin({
+        id: "test.names",
+        name: "Names",
         // @ts-expect-error A view key with a dot.
         bottomPanelViews: { "a.b": { title: "A" } },
       }),
-    ).toThrow('Plugin "test.dots" bottom panel view "a.b" contains a dot.');
+    ).toThrow('Plugin "test.names" bottom panel view "a.b" is not a name');
+    expect(() =>
+      definePetrinautPlugin({
+        id: "test.names",
+        name: "Names",
+        // @ts-expect-error A number for a command key.
+        commands: { 1: { label: "Run" } },
+      }),
+    ).toThrow('Plugin "test.names" command "1" is not a name');
+    expect(() =>
+      definePetrinautPlugin({
+        id: "test.names",
+        name: "Names",
+        // @ts-expect-error A number for a view key.
+        bottomPanelViews: { 1: { title: "A" } },
+      }),
+    ).toThrow('Plugin "test.names" bottom panel view "1" is not a name');
   });
 
   it("keeps an enum setting's default among its options", () => {

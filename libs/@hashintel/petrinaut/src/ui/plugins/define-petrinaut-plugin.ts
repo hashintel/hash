@@ -10,6 +10,13 @@
  * the manifest declares, and returns the contributions it declares.
  */
 
+import {
+  type IsPluginId,
+  isPluginId,
+  type IsPluginName,
+  isPluginName,
+} from "./plugin-names";
+
 import type { PetrinautSettingsSection } from "../../react/navigation/navigation";
 import type { PluginBottomPanelTab } from "../../react/state/editor-context";
 import type { AccessApi, PluginAccess } from "./plugin-access";
@@ -80,8 +87,8 @@ export interface PluginCommandSpec {
 
 /**
  * The id a declared command registers under: the plugin's id, a dot, the key.
- * Command keys contain no dot and plugin ids never start with `petrinaut.`, so
- * the id names one command and never one of the editor's own.
+ * A key holds no dot and a plugin's id never starts with `petrinaut.`, so the
+ * id names one command and never one of the editor's own.
  */
 export const pluginCommandId = (pluginId: string, key: string): string =>
   `${pluginId}.${key}`;
@@ -150,8 +157,10 @@ export interface PluginBottomPanelViewSpec {
 /** What a plugin declares, as plain data Petrinaut reads before running the plugin. */
 export interface PetrinautPluginManifest {
   /**
-   * Stable, namespaced id, unique among the editor's plugins, e.g. `website.brunch`.
-   * Stored settings and the user's switch in the Plugins section are keyed by it.
+   * Stable, namespaced id, unique among the editor's plugins, e.g. `website.brunch`:
+   * two or more names joined by dots, each a word of lowercase letters, digits
+   * and hyphens. Stored settings and the user's switch in the Plugins section
+   * are keyed by it.
    */
   readonly id: string;
   /** The name in the Plugins section and above the plugin's setting rows. */
@@ -172,7 +181,8 @@ export interface PetrinautPluginManifest {
   readonly settings?: Readonly<Record<string, PluginSettingSpec>>;
   /**
    * Palette commands; the hook returns what each one does under the same
-   * key. A button runs one with `command: key`.
+   * key. A button runs one with `command: key`. A key is one name, in the
+   * style of the names in an `id`.
    */
   readonly commands?: Readonly<Record<string, PluginCommandSpec>>;
   /** Icon buttons; the hook returns each one's icon and action under the same key. */
@@ -181,7 +191,7 @@ export interface PetrinautPluginManifest {
   readonly topBarItems?: Readonly<Record<string, PluginTopBarItemSpec>>;
   /**
    * Tabs in the bottom panel, after the editor's own; the hook returns what
-   * each one shows under the same key.
+   * each one shows under the same key. A key is one name, as a command's is.
    */
   readonly bottomPanelViews?: Readonly<
     Record<string, PluginBottomPanelViewSpec>
@@ -492,21 +502,28 @@ type EntryChecks<
   ? { readonly [K in Key]: RejectUnknownEntryKeys<Specs, Known> }
   : unknown;
 
+/** Whether an entry's key is a name. A number is none, and `number` itself is a loosely typed record's key. */
+type IsEntryName<Entry extends PropertyKey> = Entry extends string
+  ? IsPluginName<Entry>
+  : number extends Entry
+    ? true
+    : false;
+
 /**
- * `never` for every entry key with a dot. A contribution's id is its
+ * `never` for every entry key that is not a name. A contribution's id is its
  * plugin's id, a dot and its key, which names one contribution only while
  * keys hold no dot.
  */
-type RejectDottedKeys<
+type RejectMisnamedKeys<
   M,
   Key extends keyof PetrinautPluginManifest,
 > = M extends { readonly [K in Key]: infer Specs }
   ? {
       readonly [K in Key]: {
         readonly [
-          Entry in keyof Specs as Entry extends `${string}.${string}`
-            ? Entry
-            : never
+          Entry in keyof Specs as IsEntryName<Entry> extends true
+            ? never
+            : Entry
         ]: never;
       };
     }
@@ -527,11 +544,15 @@ type ManifestChecks<M> = RejectUnknownKeys<M, keyof PetrinautPluginManifest> &
         }
       : unknown
     : unknown) &
-  (M extends { readonly id: ReservedPluginId }
-    ? { readonly id: never }
+  (M extends { readonly id: infer Id extends string }
+    ? Id extends ReservedPluginId
+      ? { readonly id: never }
+      : IsPluginId<Id> extends true
+        ? unknown
+        : { readonly id: never }
     : unknown) &
-  RejectDottedKeys<M, "commands"> &
-  RejectDottedKeys<M, "bottomPanelViews"> &
+  RejectMisnamedKeys<M, "commands"> &
+  RejectMisnamedKeys<M, "bottomPanelViews"> &
   (M extends { readonly access: infer A }
     ? { readonly access: RejectUnknownKeys<A, keyof PluginAccess> }
     : unknown) &
@@ -552,6 +573,9 @@ type AnyImplementation = PluginRuntime["hook"] | AnyPluginContributions;
 
 let nextSerial = 0;
 
+const nameRule =
+  "A name is lowercase letters, digits and hyphens. It starts with a letter and does not end with a hyphen.";
+
 /** Throws on what the manifest's type rejects, for manifests typed loosely. */
 const assertValidManifest = ({
   id,
@@ -564,14 +588,19 @@ const assertValidManifest = ({
       `Plugin id "${id}" is reserved. Ids starting "petrinaut." name the editor's own commands.`,
     );
   }
+  if (!isPluginId(id)) {
+    throw new Error(
+      `Plugin id "${id}" is not two or more names joined by dots, such as "example.my-plugin". ${nameRule}`,
+    );
+  }
   for (const [kind, specs] of [
     ["command", commands],
     ["bottom panel view", bottomPanelViews],
   ] as const) {
     for (const key of Object.keys(specs ?? {})) {
-      if (key.includes(".")) {
+      if (!isPluginName(key)) {
         throw new Error(
-          `Plugin "${id}" ${kind} "${key}" contains a dot. Its id is the plugin's id, a dot and the key.`,
+          `Plugin "${id}" ${kind} "${key}" is not a name, such as "show-log". ${nameRule}`,
         );
       }
     }
