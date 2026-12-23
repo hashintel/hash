@@ -12,12 +12,13 @@ import { Euler, Matrix4, Quaternion, Vector3 } from "three";
 
 import { placement } from "./draw-list";
 
-import type { SceneNode, SceneVector } from "./scene";
+import type { Placed, SceneNode, SceneVector } from "./scene";
 import type { Color } from "three";
 
 export type Pose = {
   readonly position: Vector3;
   readonly quaternion: Quaternion;
+  readonly stretch: Matrix4;
   readonly scale: Vector3;
   /** A box's size, a radius and a height, a font size: what the node's kind has. */
   readonly shape: readonly number[];
@@ -33,38 +34,42 @@ export type ColorReader = (css: string) => Color;
  * The placement of what holds a node: where the node's own position, turn
  * and scale are counted from.
  *
- * The turn and the scale are kept beside the matrix. They are exact unless a
- * turned group sits in one scaled unevenly, and a matrix cannot be taken
- * apart again once a scale in it is zero.
+ * Keep the turn separately for shortest-path interpolation. Removing only
+ * that turn from the linear transform preserves shear even at zero scale.
  */
 export type Holder = {
   readonly matrix: Matrix4;
   readonly quaternion: Quaternion;
-  readonly scale: Vector3;
+  readonly stretch: Matrix4;
 };
+
+const identity = new Matrix4();
 
 /** The scene itself, which holds what no group does. */
 export const sceneHolder: Holder = {
   matrix: new Matrix4(),
   quaternion: new Quaternion(),
-  scale: new Vector3(1, 1, 1),
-};
-
-type Placed = {
-  position: SceneVector;
-  rotation: SceneVector;
-  scale: SceneVector;
+  stretch: identity,
 };
 
 const quaternionOf = ([x, y, z]: SceneVector): Quaternion =>
   new Quaternion().setFromEuler(new Euler(x, y, z));
 
 /** The placement of `group`, held by `holder`, for the nodes inside it. */
-export const holderOf = (holder: Holder, group: Placed): Holder => ({
-  matrix: placement(holder.matrix, group),
-  quaternion: holder.quaternion.clone().multiply(quaternionOf(group.rotation)),
-  scale: holder.scale.clone().multiply(new Vector3(...group.scale)),
-});
+export const holderOf = (holder: Holder, group: Placed): Holder => {
+  const matrix = placement(holder.matrix, group);
+  const quaternion = holder.quaternion
+    .clone()
+    .multiply(quaternionOf(group.rotation));
+  // A group with no scaling adds only a turn, already in the quaternion.
+  const stretch = group.scale.every((factor) => factor === 1)
+    ? holder.stretch
+    : new Matrix4()
+        .makeRotationFromQuaternion(quaternion.clone().invert())
+        .premultiply(matrix)
+        .setPosition(0, 0, 0);
+  return { matrix, quaternion, stretch };
+};
 
 const shapeOf = (node: SceneNode): number[] => {
   switch (node.kind) {
@@ -97,6 +102,7 @@ export const poseOf = (
     return {
       position,
       quaternion: new Quaternion(),
+      stretch: identity,
       scale: new Vector3(1, 1, 1),
       shape,
       color: readColor(node.color),
@@ -107,7 +113,8 @@ export const poseOf = (
   return {
     position,
     quaternion: holder.quaternion.clone().multiply(quaternionOf(node.rotation)),
-    scale: holder.scale.clone().multiply(new Vector3(...node.scale)),
+    stretch: holder.stretch,
+    scale: new Vector3(...node.scale),
     shape,
     color: painted ? readColor(node.color) : null,
     opacity: painted ? node.opacity : 1,
@@ -133,6 +140,13 @@ export const blendPoses = (
   return {
     position,
     quaternion: from.quaternion.clone().slerp(to.quaternion, progress),
+    stretch: from.stretch.equals(to.stretch)
+      ? from.stretch
+      : new Matrix4().fromArray(
+          from.stretch.elements.map((value, index) =>
+            between(value, to.stretch.elements[index] ?? value, progress),
+          ),
+        ),
     scale: from.scale.clone().lerp(to.scale, progress),
     // A node of another kind has other numbers, which nothing leads to.
     shape:
@@ -153,6 +167,7 @@ export const blendPoses = (
 export const samePose = (one: Pose, other: Pose): boolean =>
   one.position.equals(other.position) &&
   one.quaternion.equals(other.quaternion) &&
+  one.stretch.equals(other.stretch) &&
   one.scale.equals(other.scale) &&
   one.opacity === other.opacity &&
   one.shape.length === other.shape.length &&
@@ -182,6 +197,7 @@ export const posedNode = (node: SceneNode, pose: Pose): SceneNode => {
   }
   const placed = {
     position,
+    ...(pose.stretch === identity ? {} : { stretch: pose.stretch }),
     rotation: tupleOf(new Euler().setFromQuaternion(pose.quaternion)),
     scale: tupleOf(pose.scale),
   };

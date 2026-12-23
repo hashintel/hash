@@ -20,6 +20,7 @@ import type {
   ViewValue,
 } from "@hashintel/petrinaut-core";
 import type { HirExpr, Span } from "@hashintel/petrinaut-core/hir";
+import type { Matrix4 } from "three";
 
 export type SceneVector = readonly [x: number, y: number, z: number];
 
@@ -33,8 +34,10 @@ export type VisualizerSceneOptions = {
   target?: SceneVector;
 };
 
-type Placed = {
+export type Placed = {
   position: SceneVector;
+  /** World-space stretch and shear carried by a node lifted out of its groups. */
+  stretch?: Matrix4;
   /** Radians about `x`, `y` and `z`: Euler angles in the order `XYZ`. */
   rotation: SceneVector;
   scale: SceneVector;

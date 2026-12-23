@@ -5,7 +5,7 @@
  */
 import { Euler, Matrix4, Quaternion, Vector3 } from "three";
 
-import type { SceneNode, SceneVector } from "./scene";
+import type { Placed, SceneNode, SceneVector } from "./scene";
 
 export type SolidShape = "box" | "sphere" | "cylinder" | "cone";
 
@@ -41,22 +41,22 @@ export type DrawList = {
 
 const quaternion = new Quaternion();
 const euler = new Euler();
+const origin = new Vector3();
 
 const toVector3 = ([x, y, z]: SceneVector): Vector3 => new Vector3(x, y, z);
 
 /** The matrix that places `node` in the world, given the one of what holds it. */
-export const placement = (
-  parent: Matrix4,
-  node: { position: SceneVector; rotation: SceneVector; scale: SceneVector },
-): Matrix4 => {
+export const placement = (parent: Matrix4, node: Placed): Matrix4 => {
   const [x, y, z] = node.rotation;
-  return new Matrix4()
-    .compose(
-      toVector3(node.position),
-      quaternion.setFromEuler(euler.set(x, y, z)),
-      toVector3(node.scale),
-    )
-    .premultiply(parent);
+  const matrix = new Matrix4().compose(
+    origin,
+    quaternion.setFromEuler(euler.set(x, y, z)),
+    toVector3(node.scale),
+  );
+  if (node.stretch) {
+    matrix.premultiply(node.stretch);
+  }
+  return matrix.setPosition(...node.position).premultiply(parent);
 };
 
 /**

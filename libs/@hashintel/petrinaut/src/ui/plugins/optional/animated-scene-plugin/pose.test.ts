@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { readHexColor } from "./animated-scene.test-helpers";
+import { buildDrawList } from "./draw-list";
 import {
   blendPoses,
   holderOf,
@@ -46,13 +47,38 @@ describe("the pose of a node", () => {
 
     // One unit along the group's x is two units along the scene's -z.
     expect(rounded(pose.position.toArray())).toEqual([0, 2, -2]);
-    expect(rounded(pose.scale.toArray())).toEqual([2, 2, 2]);
     const placed = posedNode(box(origin), pose);
+    expect(
+      rounded(
+        buildDrawList([placed]).solids[0]?.matrix.elements.slice(0, 3) ?? [],
+      ),
+    ).toEqual([0, 0, -2]);
     expect(placed.kind).toBe("box");
     expect(rounded(placed.kind === "box" ? placed.rotation : [])).toEqual(
       rounded([0, Math.PI / 2, 0]),
     );
   });
+
+  it.each([Math.PI / 2, Math.PI / 4])(
+    "keeps the full group transform at a turn of %s radians",
+    (angle) => {
+      const child = box([1, 2, 0], { rotation: [0, 0, angle] });
+      const group = (width: number): Extract<SceneNode, { kind: "group" }> => ({
+        kind: "group",
+        position: [3, 0, 0],
+        rotation: origin,
+        scale: [width, 1, 1],
+        children: [child],
+      });
+      const poseAt = (width: number) =>
+        poseOf(child, holderOf(sceneHolder, group(width)), readHexColor);
+      const matrix = (node: SceneNode) =>
+        rounded(buildDrawList([node]).solids[0]?.matrix.elements ?? []);
+      expect(matrix(posedNode(child, poseAt(2)))).toEqual(matrix(group(2)));
+      const halfway = blendPoses(poseAt(0), poseAt(4), 0.5, 0);
+      expect(matrix(posedNode(child, halfway))).toEqual(matrix(group(2)));
+    },
+  );
 
   it("holds the numbers of the node's own shape, its colour and its opacity", () => {
     const pose = poseOf(
