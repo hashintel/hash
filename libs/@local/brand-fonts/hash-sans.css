@@ -10,6 +10,8 @@
  *
  * HASH Mono also has a width axis, which its faces leave free: `font-stretch`
  * from 90% to 100% narrows the character cell from 620 to 558 units.
+ * "HASH Mono Coding" is the same font with that axis pinned at 90%, so text
+ * set in it is at the coding width whatever its own `font-stretch`.
  */
 
 @font-face {
@@ -110,6 +112,60 @@
   font-style: italic;
   font-weight: 600;
   font-stretch: 90% 100%;
+  font-display: swap;
+  src: url("./hash-sans/HASHMono-VariableItalic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "HASH Mono Coding";
+  font-style: normal;
+  font-weight: 410;
+  font-stretch: 90%;
+  font-display: swap;
+  src: url("./hash-sans/HASHMono-Variable.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "HASH Mono Coding";
+  font-style: normal;
+  font-weight: 450;
+  font-stretch: 90%;
+  font-display: swap;
+  src: url("./hash-sans/HASHMono-Variable.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "HASH Mono Coding";
+  font-style: normal;
+  font-weight: 600;
+  font-stretch: 90%;
+  font-display: swap;
+  src: url("./hash-sans/HASHMono-Variable.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "HASH Mono Coding";
+  font-style: italic;
+  font-weight: 410;
+  font-stretch: 90%;
+  font-display: swap;
+  src: url("./hash-sans/HASHMono-VariableItalic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "HASH Mono Coding";
+  font-style: italic;
+  font-weight: 450;
+  font-stretch: 90%;
+  font-display: swap;
+  src: url("./hash-sans/HASHMono-VariableItalic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "HASH Mono Coding";
+  font-style: italic;
+  font-weight: 600;
+  font-stretch: 90%;
   font-display: swap;
   src: url("./hash-sans/HASHMono-VariableItalic.woff2") format("woff2");
 }

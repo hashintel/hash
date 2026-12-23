@@ -1,0 +1,10 @@
+/*
+ * HASH Sans and HASH Mono, with all monospaced text at HASH Mono's coding
+ * width. Import this file in place of `hash-sans.css`.
+ */
+
+@import "./hash-sans.css";
+
+:root {
+  --salt-font-mono: "HASH Mono Coding";
+}

@@ -12,7 +12,7 @@ The font files are proprietary. **HASH Sans** is a derivative of [KH Teka](https
 import "@local/brand-fonts/hash-sans.css";
 ```
 
-The one stylesheet loads both typefaces, which are always used together. It declares two families and sets a variable for each on `:root`:
+The one stylesheet loads both typefaces, which are always used together. It sets a variable on `:root` for each typeface:
 
 | Family      | Variable           |
 | ----------- | ------------------ |
@@ -33,12 +33,19 @@ The stylesheet uses three points on that axis, and no others. Each `@font-face` 
 
 The browser sends any other CSS weight to one of the three: up to 410 renders at 410, from 411 to 500 at 450, and above 500 at 600. So `normal` and 400 render at 410, 500 at 450, and `bold` and 700 at 600.
 
-HASH Mono also has a width axis, from 90% to 100%, which the stylesheet leaves free. At 100%, the default, a character is 620 units wide; at 90% it is 558. Code is set at 90% with three optional features on:
+HASH Mono also has a width axis, from 90% to 100%, which the `HASH Mono` family leaves free. At 100%, the default, a character is 620 units wide; at 90%, the coding width, it is 558.
+
+The stylesheet declares a third family, `HASH Mono Coding`: the same files with the width pinned at 90%. Text set in it is at the coding width without a `font-stretch` of its own. To set all monospaced text at that width, import the second stylesheet in place of the first. It loads the same fonts and points `--salt-font-mono` at `HASH Mono Coding`:
+
+```ts
+import "@local/brand-fonts/hash-sans-coding.css";
+```
+
+Code is set at the coding width with three optional features on:
 
 ```css
 .code {
-  font-family: "HASH Mono", monospace;
-  font-stretch: 90%;
+  font-family: "HASH Mono Coding", monospace;
   font-feature-settings:
     "dlig" 1,
     "ss20" 1,

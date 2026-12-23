@@ -1,5 +1,5 @@
 import "@hashintel/petrinaut/styles.css";
-import "@local/brand-fonts/hash-sans.css";
+import "@local/brand-fonts/hash-sans-coding.css";
 import "./app.css";
 import "./sentry/instrument";
 import * as Sentry from "@sentry/react";
