@@ -59,7 +59,7 @@ Every step is a command of `sources.py` and is the same for every vendor. `uv ru
 - **Everything else in the folder is generated** and never edited by hand.
 - **Steps 2 to 7 need no key.** Step 8 calls the vendor's API with a real key and runs locally.
 - **Collecting reads the source file and not `vendor.yaml`.** A tenant brings the rest: a secret, the values that fill placeholders such as `{owner}`, and where to start.
-- **In step 4** a person names the tables to leave out under `skip`. A GraphQL source can leave out a single column there as well, as `table.column`. For a REST source a person also names the tables and declares the references.
+- **In step 4** a person names the tables to leave out under `skip`. A single column can be left out there as well, as `table.column`. For a REST source a person also names the tables and declares the references.
 
 ## Choosing how a table is filled
 

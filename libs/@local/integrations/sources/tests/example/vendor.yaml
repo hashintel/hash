@@ -148,9 +148,10 @@ tables:
   publishers:
     path: /publishers
 
-# Tables that are defined above and are not collected.
+# A table that is defined above and is not collected, and a column of one that is.
 skip:
   - publishers
+  - branches.door_code
 
 # The references that the description does not state.
 references:
