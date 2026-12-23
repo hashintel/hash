@@ -272,13 +272,13 @@ const StartPanel = ({
   };
 
   return (
-    <SidePanel label="Start">
+    <SidePanel label="Flow inputs">
       <PanelHeader
         icon={startDisplay.icon}
         tone={startDisplay.tone}
-        title={startDisplay.title}
+        title={startDisplay.description}
       >
-        {startDisplay.description}
+        {startDisplay.title}
       </PanelHeader>
       <PanelSection title="Inputs">
         {inputs.length === 0 && <span className={empty}>No inputs yet</span>}
@@ -293,7 +293,8 @@ const StartPanel = ({
           />
         ))}
         <Button
-          variant="subtle"
+          variant="ghost"
+          tone="neutral"
           size="sm"
           iconName="plus"
           className={addInputButton}
