@@ -268,9 +268,10 @@ const libraryModuleOf = (modulePath: string): LibraryModule | undefined => {
   const path = modulePath.slice(librarySourceRoot.length);
 
   if (
-    /(^|\/)(testing|fixtures|__snapshots__)\/|\.(test|stories)\.[cm]?[jt]sx?$/.test(
-      path,
-    )
+    ["testing", "fixtures", "__snapshots__"].some(
+      (folder) => path.startsWith(`${folder}/`) || path.includes(`/${folder}/`),
+    ) ||
+    /\.(?:test|stories)\.[cm]?[jt]sx?$/.test(path)
   ) {
     return { layer: "test support" };
   }
@@ -484,6 +485,37 @@ describe("Brunch import direction", () => {
 });
 
 describe("Brunch library layers", () => {
+  test("classifies test-support folders and suffixes without matching lookalikes", () => {
+    for (const target of [
+      "testing/match-media.ts",
+      "client/thread/testing/fixed-thread.ts",
+      "contracts/fixtures/sample.ts",
+      "client/ui/chat/__snapshots__/thread.ts",
+      "contracts/naming.test.ts",
+      "client/ui/chat/thread.stories.tsx",
+      "contracts/naming.test.mts",
+    ]) {
+      expect(
+        layerViolationsFrom([layerEdge(`client/session/a.ts -> ${target}`)]),
+      ).toEqual([
+        expect.stringContaining("production source imports test support:"),
+      ]);
+    }
+
+    for (const target of [
+      "contracts/testing-notes.ts",
+      "contracts/contest.ts",
+    ]) {
+      expect(
+        layerViolationsFrom([layerEdge(`client/session/a.ts -> ${target}`)]),
+      ).toEqual([]);
+    }
+
+    expect(
+      layerViolationsFrom([layerEdge("client/session/a.ts -> a.test.ts.bak")]),
+    ).toEqual([expect.stringContaining("library module outside every layer:")]);
+  });
+
   test.each([
     ["contracts imports headless client", "contracts/naming.ts -> client.ts"],
     ["contracts imports UI", "index.ts -> ui.ts"],
