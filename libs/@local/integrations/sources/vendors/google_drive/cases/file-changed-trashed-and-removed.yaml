@@ -49,9 +49,11 @@ expect:
       token: "1555383"
   holds:
     files:
-      # The file that was renamed.
+      # The file that was renamed, with the folder it is in and its owner.
       - id: 35e47f6bd6530a0b1058c3e23d408090
         trashed: false
+        parent_id: 22c4a368c27a9a13b208ecae1e2687b2
+        owner_id: "c96594c17887910e0247789d7e008618"
       # The file that was moved to the trash.
       - id: de2a02345f3eb2bd8041ee2c9774b019
         trashed: true
