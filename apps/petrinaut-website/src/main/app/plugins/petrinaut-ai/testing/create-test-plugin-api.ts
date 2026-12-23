@@ -6,6 +6,7 @@ import {
   type Petrinaut,
 } from "@hashintel/petrinaut-core";
 
+import type { AssistantChatApi } from "../chat/assistant-chat/chat-api";
 import type { PetrinautNavigationState } from "@hashintel/petrinaut/ui";
 import type {
   AccessApi,
@@ -16,6 +17,7 @@ import type {
   PetrinautRevealTarget,
   PluginEdits,
   PluginExperiments,
+  WindowResult,
 } from "@hashintel/petrinaut/ui/plugin";
 
 /** A record as `api.experiments.records` holds it. */
@@ -33,6 +35,7 @@ interface TestPluginApiOptions {
   readonly requestDiagnostics?: LanguageClient["requestDiagnostics"];
   readonly reveal?: (target: PetrinautRevealTarget) => void;
   readonly runExperiment?: PluginExperiments["run"];
+  readonly openWindow?: (kind: string, params: unknown) => WindowResult<never>;
   readonly records?: readonly ExperimentRecord[];
   readonly notify?: (input: AddNotificationInput) => string;
   readonly capture?: AccessApi["errors"]["capture"];
@@ -83,11 +86,15 @@ export const createTestPluginApi = (
     requestDiagnostics = noDiagnostics,
     reveal = () => {},
     runExperiment = () => Promise.reject(new Error("Experiments unavailable")),
+    openWindow = () => ({
+      applied: false,
+      reason: { kind: "no-such-experiment" },
+    }),
     records = [],
     notify = () => "",
     capture = () => {},
   }: TestPluginApiOptions = {},
-): AccessApi<{ document: "write"; experiments: "write"; editor: "write" }> => {
+): AssistantChatApi => {
   const titleStore = createReadableStore(title);
   const refused = (apply: () => void): EditResult => {
     const reason = refusal();
@@ -157,6 +164,12 @@ export const createTestPluginApi = (
       records: createReadableStore(records),
       optimizationUnavailableReason: createReadableStore<string | null>(null),
       run: runExperiment,
+    },
+    windows: {
+      list: createReadableStore([]),
+      open: openWindow,
+      update: () => ({ applied: false, reason: { kind: "not-open" } }),
+      close: () => ({ applied: false, reason: { kind: "not-open" } }),
     },
   };
 };

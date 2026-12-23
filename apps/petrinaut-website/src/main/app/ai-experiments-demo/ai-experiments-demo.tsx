@@ -11,6 +11,10 @@ import {
 import { hostFontFamily } from "../../../shared/host-font-family";
 import { BrowserOptimizationProvider } from "../optimization-demo/browser-optimization-provider";
 import { AssistantChat } from "../plugins/petrinaut-ai/chat/assistant-chat";
+import {
+  chatWindowKinds,
+  chatWindows,
+} from "../plugins/petrinaut-ai/chat/chat-windows";
 import { createExperimentDemoTransport } from "./create-experiment-demo-transport";
 
 import type { PetrinautAiMessage } from "../plugins/petrinaut-ai/chat/ai-message";
@@ -33,8 +37,14 @@ const DemoAssistantPlugin = definePetrinautPlugin({
   name: "Demo assistant",
   description: "A scripted conversation that runs real experiments.",
   author: "HASH",
-  access: { document: "write", experiments: "write", editor: "write" },
+  access: {
+    document: "write",
+    experiments: "write",
+    editor: "write",
+    windows: "write",
+  },
   assistant: true,
+  windowKinds: chatWindowKinds,
 });
 
 const useDemoAssistantPlugin: PluginHook<typeof DemoAssistantPlugin> = (
@@ -52,6 +62,7 @@ const useDemoAssistantPlugin: PluginHook<typeof DemoAssistantPlugin> = (
         />
       ),
     },
+    windowKinds: chatWindows(api),
   };
 };
 

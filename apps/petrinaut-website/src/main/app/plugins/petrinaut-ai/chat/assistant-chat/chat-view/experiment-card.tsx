@@ -1,5 +1,6 @@
 import { useStoreSelector } from "@hashintel/petrinaut/ui/plugin";
 
+import { reportRefusal } from "../../chat-windows";
 import { useAssistantChatApi } from "../chat-api";
 import { ExperimentExecutionCard } from "./experiment-card/experiment-execution-card";
 
@@ -29,15 +30,14 @@ export const ExperimentCard = ({
   state?: AiExperimentState;
   onCancel?: (toolCallId: string) => void;
 }) => {
-  const { editor, experiments } = useAssistantChatApi();
+  const { editor, experiments, notifications, windows } = useAssistantChatApi();
   const result =
     part.state === "output-available" ? part.output : state?.result;
-  const experimentId = result?.experimentId ?? state?.progress?.experimentId;
-  const available = useStoreSelector(
+  const ranAs = result?.experimentId ?? state?.progress?.experimentId;
+  // Its id while the document has its record, which the user can remove.
+  const experimentId = useStoreSelector(
     experiments.records,
-    (records) =>
-      experimentId !== undefined &&
-      records.some((experiment) => experiment.id === experimentId),
+    (records) => records.find(({ id }) => id === ranAs)?.id,
   );
 
   return (
@@ -49,13 +49,22 @@ export const ExperimentCard = ({
       error={part.state === "output-error" ? part.errorText : undefined}
       onCancel={onCancel ? () => onCancel(part.toolCallId) : undefined}
       onViewExperiment={
-        available
+        experimentId !== undefined
           ? () =>
               editor.reveal({
                 kind: "simulateView",
                 mode: "experiments",
                 itemId: experimentId,
               })
+          : undefined
+      }
+      onOpenSummary={
+        experimentId !== undefined
+          ? () =>
+              reportRefusal(
+                notifications,
+                windows.open("run-summary", { experimentId }),
+              )
           : undefined
       }
     />

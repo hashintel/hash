@@ -17,6 +17,7 @@ completion supplies one captured tool result to the same conversation.
 Simulation cards use blue. Optimization cards use purple and glow while
 running. Progress transitions respect reduced-motion preferences. **Cancel**
 aborts the request; **View experiment** opens the drawer for chart inspection.
+**Open summary** opens the chat's own window, which goes on from there.
 The chat stays mounted across Edit and Simulate modes, including the Definitions view within Edit, so opening
 an experiment preserves the active conversation.
 
@@ -24,3 +25,19 @@ The [host guide](doc:react.experiment-host/ai-created-experiments#execution-and-
 describes input locks, final refinement, result semantics, and browser lifetime.
 The [user guide](https://github.com/hashintel/hash/blob/main/libs/%40hashintel/petrinaut/docs/ai-assistant.md#experiments-from-chat)
 describes the controls.
+
+## The window of a run
+
+`chat/chat-windows.tsx` is an example of a plugin's
+[windows](doc:ui.plugins/writing-a-plugin#open-windows). It declares one kind,
+`run-summary`, whose content is the chat's: how many runs have finished and
+the mean of each metric, live. Two calls lead on from it:
+
+| Button               | Call                                                                    |
+| -------------------- | ----------------------------------------------------------------------- |
+| **Open chart**       | `windows.open("petrinaut.experiment-card", { experimentId, metricId })` |
+| **Show in Simulate** | `editor.reveal({ kind: "simulateView", mode: "experiments", itemId })`  |
+
+A plugin that renders `AssistantChat` declares `windowKinds: chatWindowKinds`
+and returns `windowKinds: chatWindows(api)`, as Petrinaut AI and the scripted
+assistant of `/ai-experiments` do.
