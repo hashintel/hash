@@ -1262,12 +1262,18 @@ test("each entity kind's description gives an example and does not open with a s
   }
 });
 
-test.each(["hash", "petrinaut"])(
+test.each([
+  [
+    "HASH",
+    "../../../../../libs/@hashintel/brunch-agent/src/server/guidance/hash",
+  ],
+  ["Petrinaut", "../petrinaut"],
+])(
   "the %s mapping guide lists every kind under the stage the map groups it by",
-  (agent) => {
+  (_agent, guidance) => {
     const guide = readFileSync(
       new URL(
-        `../${agent}/skills/modelling/references/mapping.md`,
+        `${guidance}/skills/modelling/references/mapping.md`,
         import.meta.url,
       ),
       "utf8",
