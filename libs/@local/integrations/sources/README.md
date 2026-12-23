@@ -347,7 +347,6 @@ SLACK_TOKEN=... uv run sources.py cases slack --record --secret-from SLACK_TOKEN
 
 - **Only a request that has no recorded answer is sent.** Its answer is added to the file, with the day it was recorded. To read every answer again, after the vendor's API changed, delete the file first.
 - **The answers are stored as the vendor gave them,** one answer a line and without the request's headers. Of an answer's headers only `Link` is kept, which says where the next part of a list is. Record from a tenant that was made for testing, and never from a customer's.
-- **A vendor that takes its key in the address of a request is refused,** because a recording keeps the address.
 - **A situation that the tenant does not hold is made by hand in the vendor's own app,** and then recorded.
 - **A tenant that was not made for testing needs a `shrink.py` beside the cases.** Its function `shrink` gets every answer before it is kept, and returns what is recorded. Notion's keeps six pages and two data sources of the workspace and replaces every text, so that the ids, the types, the times and the way a list is cut into answers are Notion's, and nothing else is. The collection that records reads the shrunk answers as well, so the answer as the vendor gave it is written nowhere.
 
@@ -387,7 +386,7 @@ resources:
 ```
 
 - **`columns` and `primary_key`** are dlt's own schema vocabulary.
-- **`client.auth`** is the `auth` setting of dlt's REST source, without the secret.
+- **`client.auth`** is the `auth` setting of dlt's REST source, without the secret. A key that is sent in the address of a request is refused when collecting, because messages of failures and recorded answers hold the address.
 - **`graphql`, or `endpoint` for REST,** says how the table is fetched. `endpoint` is the configuration of dlt's REST source.
 - **Keys that start with `x-`** are this folder's additions. dlt copies them into its schema and does not read them.
   - `x-origin`: the type or field of the vendor's description that a table or column comes from.
