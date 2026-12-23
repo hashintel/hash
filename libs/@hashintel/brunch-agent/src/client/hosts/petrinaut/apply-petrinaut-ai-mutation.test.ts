@@ -9,7 +9,7 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
-import { createTestEditorApi } from "../testing/create-test-editor-api";
+import { createTestEditorApi } from "../../ui/testing/create-test-editor-api";
 import {
   applyPetrinautAiMutation,
   executePetrinautAiMutation,

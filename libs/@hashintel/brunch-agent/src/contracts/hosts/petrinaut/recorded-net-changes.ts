@@ -20,10 +20,10 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
-import { browserToolEnvelopeOf } from "../client-tools/browser-tool-result";
-import { brunchSignals } from "../constants";
+import { brunchSignals } from "../../constants";
+import { browserToolEnvelopeOf } from "../../conversation/client-tools/browser-tool-result";
+import { turnOpening } from "../../conversation/ledger/turns";
 import { netDetailSchema } from "../hash/petrinaut-tools";
-import { turnOpening } from "../ledger/turns";
 import { browserToolFacts } from "./browser-executed-tools";
 import {
   canonicalContent,
@@ -40,8 +40,8 @@ import {
 } from "./net-readers";
 import { readRecordedCall, recordedCanonicalCallsOf } from "./recorded-calls";
 
-import type { LedgerHistory } from "../ledger/commits";
-import type { Turn } from "../ledger/projection/records";
+import type { LedgerHistory } from "../../conversation/ledger/commits";
+import type { Turn } from "../../conversation/ledger/projection/records";
 import type { CanonicalPetrinautCall } from "./browser-executed-tools";
 import type { NetElement } from "./net-element-lookup";
 import type { NetElementKind } from "./petrinaut-tool-effects";

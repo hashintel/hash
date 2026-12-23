@@ -2,12 +2,12 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
-import { markdownCodeTokenStyle } from "../../../thread/markdown-style";
-import { Markdown, preloadMarkdown } from "./markdown";
+import { Markdown, preloadMarkdown } from "../markdown";
 import {
   MarkdownCodeBlock,
   MarkdownCodeHighlightingContext,
 } from "./markdown-code-block";
+import { markdownCodeTokenStyle } from "./markdown-style";
 
 import type * as CodeHighlighter from "./code-highlighter";
 import type { ReactElement, ReactNode } from "react";

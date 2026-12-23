@@ -29,18 +29,18 @@ import {
 
 import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
 
-import { hasPendingApproval } from "../../conversation-runtime/to-thread-messages";
-import { approvalOptionsFor } from "../../tools/brunch-mutation-approval/approval-policy";
-import { resolveBrunchToolPresentation } from "../../tools/brunch-tool-presentation";
-import { definePetrinautAiInteractiveTool } from "../ai-interactive-tool";
+import { hasPendingApproval } from "../../thread/to-thread-messages";
+import { definePetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
+import { approvalOptionsFor } from "../../tools/approval-policy";
+import { resolveBrunchToolPresentation } from "../cards/brunch-tool-presentation";
+import { preloadMarkdown } from "../chat/markdown";
+import { FoldTriggerContext } from "../chat/thread/work";
 import { AiAssistantContentsUnderRuntime as AiAssistantContents } from "../testing/contents-under-runtime";
 import {
   createTestEditorApi,
   TestEditorApi,
 } from "../testing/create-test-editor-api";
 import { TestAssistantPanel } from "../testing/test-assistant-panel";
-import { FoldTriggerContext } from "../thread/work";
-import { preloadMarkdown } from "./ai-assistant-contents/shared/markdown";
 
 import type { PetrinautAiMessage } from "./types";
 

@@ -6,7 +6,7 @@ import {
   type PetrinautAiToolName,
 } from "@hashintel/petrinaut-core/ai";
 
-import { brunchTools } from "../constants";
+import { brunchTools } from "../../constants";
 import {
   parseHashEntityCountInput,
   parseHashEntityReadInput,

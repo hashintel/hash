@@ -26,9 +26,9 @@ import type {
   ConversationUserMessage,
   ConversationUserMessagePart,
   ConversationView,
-} from "../../../../client/conversation/conversation-view";
-import type { BrunchMutationApprovalCoordinator } from "../../../tools/brunch-mutation-approval";
-import type { approvalOptionsFor } from "../../../tools/brunch-mutation-approval/approval-policy";
+} from "../../../thread/view";
+import type { approvalOptionsFor } from "../../../tools/approval-policy";
+import type { BrunchMutationApprovalCoordinator } from "../../cards/brunch-mutation-approval";
 import type { PetrinautAiMessage } from "../types";
 import type { DynamicToolUIPart, ToolUIPart } from "ai";
 

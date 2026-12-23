@@ -23,48 +23,45 @@ import {
   useStoreSelector,
 } from "@hashintel/petrinaut/ui/plugin";
 
-import { ConversationRuntimeProvider } from "../conversation-runtime";
-import {
-  AiAssistantContents,
-  getTranscriptLabel,
-} from "./ai-assistant-panel/ai-assistant-contents";
-import { selectPromptChips } from "./ai-assistant-panel/ai-assistant-contents/select-prompt-chips";
-import { MarkdownErrorTrackerContext } from "./ai-assistant-panel/ai-assistant-contents/shared/load-once";
-import { preloadMarkdown } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown";
-import { MarkdownCodeHighlightingContext } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown-code-block";
-import { useBrunchThreadRuntime } from "./ai-assistant-panel/brunch-thread-runtime";
+import { LocalToolCallAuthorityContext } from "../cards/local-tool-call-authority";
+import { preloadMarkdown } from "../chat/markdown";
+import { MarkdownErrorTrackerContext } from "../chat/markdown/load-once";
+import { MarkdownCodeHighlightingContext } from "../chat/markdown/markdown-code-block";
+import { suggestionOf } from "../chat/prompt-chips";
+import { ConversationRuntimeProvider } from "../thread-runtime";
+import { VoiceSessionProvider } from "../voice/voice-session/provider";
+import { useBrunchThreadRuntime } from "./brunch-thread-runtime";
 import {
   AiAssistantEditorApiContext,
   type AiAssistantEditorApi,
-} from "./ai-assistant-panel/editor-api";
+} from "./editor-api";
 import {
   usePanelConversation,
   type ComposerHandle,
-} from "./ai-assistant-panel/use-panel-conversation";
-import { LocalToolCallAuthorityContext } from "./local-tool-call-authority";
-import { suggestionOf } from "./prompt-chips";
-import { VoiceSessionProvider } from "./voice-session/provider";
+} from "./legacy-bridge/use-panel-conversation";
+import { AiAssistantContents, getTranscriptLabel } from "./panel-contents";
+import { selectPromptChips } from "./select-prompt-chips";
 
-import type { PetrinautAiInteractiveTool } from "./ai-interactive-tool";
+import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
 import type { PetrinautAiAssistant } from "./petrinaut";
 
 export type {
   PetrinautAiMessage,
   PetrinautAiMessageMetadata,
   PetrinautAiTransport,
-} from "./ai-assistant-panel/types";
+} from "./types";
 // Owned helpers Brunch's tools use beside the chat, which imports them too.
-export { ExperimentExecutionCard } from "./ai-assistant-panel/ai-assistant-contents/experiment-execution-card";
-export { executePetrinautAiMutation } from "./ai-assistant-panel/apply-petrinaut-ai-mutation";
+export { ExperimentExecutionCard } from "../cards/experiment-execution-card";
+export { executePetrinautAiMutation } from "../../hosts/petrinaut/apply-petrinaut-ai-mutation";
 export {
   applyPetrinautAiCommand,
   executeSetNetTitle,
-} from "./ai-assistant-panel/editor-commands";
+} from "../../hosts/petrinaut/editor-commands";
 export {
   addMappedToolOutput,
   getVoiceToolCallIds,
   safelyAddToolOutput,
-} from "./ai-assistant-panel/use-panel-conversation";
+} from "./legacy-bridge/use-panel-conversation";
 
 const noInteractiveTools: readonly PetrinautAiInteractiveTool[] = [];
 

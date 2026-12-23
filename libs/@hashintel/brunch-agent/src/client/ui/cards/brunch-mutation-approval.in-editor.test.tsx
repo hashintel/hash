@@ -18,13 +18,16 @@ import {
   type PluginHook,
 } from "@hashintel/petrinaut/ui/plugin";
 
-import { AiAssistantPanel } from "../chat/ai-assistant-panel";
-import { fixedBrunchAssistant } from "../chat/testing/fixed-brunch-assistant";
-import { brunchPlugin, BrunchAssistantContext } from "../editor-api-plugin";
 import {
   InProcessLspWorker,
   NoopResizeObserver,
-} from "../testing/petrinaut-jsdom";
+} from "../../../testing/petrinaut-jsdom";
+import {
+  brunchPlugin,
+  BrunchAssistantContext,
+} from "../panel/editor-api-plugin";
+import { AiAssistantPanel } from "../panel/panel";
+import { fixedBrunchAssistant } from "../testing/fixed-brunch-assistant";
 import {
   createBrunchMutationApprovalComponents,
   createBrunchMutationApprovalCoordinator,
@@ -36,12 +39,12 @@ import {
 import type {
   PetrinautAiAssistant,
   PetrinautAiToolApprovals,
-} from "../chat/petrinaut";
+} from "../panel/petrinaut";
 import type { UIMessageChunk } from "ai";
 
 await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
-    await import("../testing/petrinaut-jsdom");
+    await import("../../../testing/petrinaut-jsdom");
   installPetrinautDomShims();
 });
 

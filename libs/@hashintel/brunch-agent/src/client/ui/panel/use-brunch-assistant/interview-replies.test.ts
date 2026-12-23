@@ -6,11 +6,8 @@ import {
   petrinautContextualUserMessageBody,
 } from "@hashintel/brunch-agent";
 
-import { canonicalBrunchFlueAdapter } from "../../client/brunch-flue-adapter";
-import {
-  countInterviewReplies,
-  isInterviewClosing,
-} from "./brunch-interview-budget";
+import { canonicalBrunchFlueAdapter } from "../../../legacy-use-chat/replay-adapter";
+import { countInterviewReplies, isInterviewClosing } from "./interview-replies";
 
 import type { FlueConversationMessage } from "@flue/sdk";
 

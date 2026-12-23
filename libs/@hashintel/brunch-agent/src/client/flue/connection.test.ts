@@ -6,17 +6,17 @@ import { afterEach, expect, test, vi } from "vitest";
 import { canonicalContent } from "@hashintel/brunch-agent";
 import { liveToolRouteSegment } from "@local/flue-aisdk-transport";
 
-import { flueConversationIdWeb } from "../conversation-identity";
+import { flueConversationIdWeb } from "../../contracts/conversation/identity";
+import {
+  BrunchPanelConversationTracker,
+  createBrunchPanelTransport,
+} from "../legacy-use-chat/chat-transport";
+import { createInBandBrowserCalls } from "../tools/in-band-browser-call";
 import {
   brunchLiveToolStream,
   createBrunchFlueClient,
   type BrunchConnection,
-} from "./brunch-flue-client";
-import {
-  BrunchPanelConversationTracker,
-  createBrunchPanelTransport,
-} from "./brunch-panel-transport";
-import { createInBandBrowserCalls } from "./tools/in-band-browser-call";
+} from "./connection";
 
 const binding = { conversationId: "conversation", documentId: "document" };
 const placeInput = {

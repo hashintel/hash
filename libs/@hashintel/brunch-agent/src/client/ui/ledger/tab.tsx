@@ -3,9 +3,9 @@ import { useStore } from "@hashintel/petrinaut/ui/plugin";
 import {
   WithBrunchEditorApi,
   type BrunchEditorApi,
-} from "../editor-api-plugin";
-import { pendingCommentsFor } from "./brunch-ledger-comments";
-import { BrunchLedgerPane } from "./brunch-ledger-pane";
+} from "../panel/editor-api-plugin";
+import { pendingCommentsFor } from "./comments";
+import { BrunchLedgerPane } from "./pane";
 
 import type { LedgerHistoryMessage } from "@hashintel/brunch-agent";
 

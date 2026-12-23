@@ -2,7 +2,7 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { Markdown, preloadMarkdown } from "./markdown";
+import { Markdown, preloadMarkdown } from "../markdown";
 
 import type * as PeleLazy from "pele/lazy";
 

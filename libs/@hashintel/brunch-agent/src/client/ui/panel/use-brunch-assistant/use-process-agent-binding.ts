@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { getOrCreateBrunchConversationId } from "../../client/conversation/brunch-conversation-id";
+import { getOrCreateBrunchConversationId } from "../../../hosts/petrinaut/brunch-conversation-id";
 
 import type { BrowserContext } from "@hashintel/brunch-agent";
 

@@ -13,8 +13,8 @@ import {
   type LatestNetDefinition,
 } from "./basis";
 
-import type { LedgerTrace } from "../../../ledger/trace";
-import type { NetStructure } from "../../../petrinaut/net-readers";
+import type { LedgerTrace } from "../../conversation/ledger/trace";
+import type { NetStructure } from "./net-readers";
 
 const netOf = (fields: Record<string, unknown>) =>
   ({

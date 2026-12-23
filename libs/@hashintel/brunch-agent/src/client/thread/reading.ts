@@ -1,4 +1,4 @@
-import { messageTextOf } from "../shared/message-text";
+import { messageTextOf } from "./message-text";
 
 import type { ThreadMessage } from "@assistant-ui/react";
 

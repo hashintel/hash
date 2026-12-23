@@ -1,8 +1,8 @@
 import * as v from "valibot";
 import { expect, test } from "vitest";
 
-import { brunchSignals } from "../constants";
-import { generatedArcId } from "../petrinaut/net-element-ids";
+import { brunchSignals } from "../../constants";
+import { generatedArcId } from "../../hosts/petrinaut/net-element-ids";
 import { ledgerAppendSchema } from "./append";
 import { prepareAppend, type LedgerHistoryMessage } from "./commits";
 import { receiptUnexplainedChanges } from "./net-change-coverage";

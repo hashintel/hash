@@ -1,8 +1,8 @@
-import { offerIn } from "../../../conversation/offer-answers";
-import { spokenQuestion } from "../../../conversation/question-kinds";
+import { offerIn } from "../../../contracts/conversation/offer-answers";
+import { spokenQuestion } from "../../../contracts/conversation/question-kinds";
 import { hashCanonicalSpeechText } from "./canonical-speech/fingerprint";
 
-import type { PetrinautAiMessage } from "../../../ui/chat/ai-assistant-panel";
+import type { PetrinautAiMessage } from "../../ui/panel/panel";
 import type { AgentSendResult } from "@flue/sdk";
 
 export { hashCanonicalSpeechText };

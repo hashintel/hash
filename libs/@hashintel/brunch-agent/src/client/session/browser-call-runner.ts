@@ -1,11 +1,5 @@
-import type {
-  BrowserCallOutcome,
-  ConversationBackend,
-} from "./conversation-backend";
-import type {
-  IssuedBrowserCall,
-  StartedCallStatus,
-} from "./reduce-conversation";
+import type { BrowserCallOutcome, ConversationBackend } from "./server-adapter";
+import type { IssuedBrowserCall, StartedCallStatus } from "./transition";
 
 /**
  * Runs a browser call against the page once it is claimed, with the claimed

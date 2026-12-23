@@ -2,9 +2,9 @@ import {
   getOrCreateBrunchConversationId,
   ordinaryConstructionConversationIdFrom,
   replaceBrunchConversationId,
-} from "../../client/conversation/brunch-conversation-id";
+} from "./brunch-conversation-id";
 
-import type { BrunchConversationPointer } from "../use-brunch-assistant";
+import type { BrunchConversationPointer } from "../../ui/panel/use-brunch-assistant";
 
 /**
  * Which conversation `documentId` uses, kept in this browser's storage: the

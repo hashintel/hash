@@ -6,7 +6,7 @@ import {
   type AiCommandActionName,
 } from "@hashintel/petrinaut-core";
 
-import type { AiToolOutput } from "../tool-summaries";
+import type { AiToolOutput } from "../../../hosts/petrinaut/tool-summaries";
 import type {
   InteractiveToolDefinition,
   InteractiveToolWidgetProps,

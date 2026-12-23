@@ -8,23 +8,23 @@ import {
 } from "react";
 import { z } from "zod";
 
-import { VoiceMediationHistory } from "../../../client/voice/history/voice-mediation-history";
-import { selectCanonicalSpeech } from "../../../client/voice/live/canonical-speech";
-import { LiveBrunchBridge } from "../../../client/voice/live/live-brunch-bridge";
+import { voiceWrapUpResponseSchema } from "../../../../contracts/voice/voice-mediation";
+import { VoiceMediationHistory } from "../../../voice/history/voice-mediation-history";
+import { selectCanonicalSpeech } from "../../../voice/live/canonical-speech";
+import { LiveBrunchBridge } from "../../../voice/live/live-brunch-bridge";
 import {
   createLiveConversation,
   type LiveConversationState,
-} from "../../../client/voice/live/live-conversation";
-import { LiveSpeechCaptions } from "../../../client/voice/live/live-speech-captions";
-import { createUtteranceJudgmentRequester } from "../../../client/voice/live/request-utterance-judgment";
-import { VoiceAudioSettings } from "../../../client/voice/session/voice-audio-settings";
-import { voiceWrapUpResponseSchema } from "../../../shared/voice-mediation";
+} from "../../../voice/live/live-conversation";
+import { LiveSpeechCaptions } from "../../../voice/live/live-speech-captions";
+import { createUtteranceJudgmentRequester } from "../../../voice/live/request-utterance-judgment";
+import { VoiceAudioSettings } from "../../../voice/session/voice-audio-settings";
 import {
   VoiceInterviewDisclosure,
   VoiceInterviewRetry,
 } from "../session/voice-interview-disclosure";
 
-import type { PetrinautAiVoiceModeContext } from "../../chat/ai-assistant-composer-control";
+import type { PetrinautAiVoiceModeContext } from "../../panel/ai-assistant-composer-control";
 import type {
   OpenAIVoiceConfig,
   VoiceInterviewControl,

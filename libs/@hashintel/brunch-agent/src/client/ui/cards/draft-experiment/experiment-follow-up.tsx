@@ -7,13 +7,10 @@ import {
   FlueChatAdmissionError,
 } from "@local/flue-aisdk-transport";
 
-import {
-  editorDraftsFor,
-  type EditorDraft,
-} from "./shared/brunch-draft-experiment-drafts";
+import { editorDraftsFor, type EditorDraft } from "./drafts";
 
-import type { PetrinautAiComposerControlContext } from "../chat/ai-assistant-composer-control";
-import type { BrunchEditorApi } from "../editor-api-plugin";
+import type { PetrinautAiComposerControlContext } from "../../panel/ai-assistant-composer-control";
+import type { BrunchEditorApi } from "../../panel/editor-api-plugin";
 
 const sendResults = (
   drafts: ReturnType<typeof editorDraftsFor>,

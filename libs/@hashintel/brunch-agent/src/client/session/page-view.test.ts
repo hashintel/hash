@@ -1,17 +1,14 @@
 import { expect, test } from "vitest";
 
-import { initialConversationState } from "./reduce-conversation";
-import { selectConversationStateView } from "./select-conversation-state-view";
+import { selectConversationStateView } from "./page-view";
+import { initialConversationState } from "./transition";
 
-import type { ConversationApprovalsView } from "./conversation-approvals";
+import type { ConversationApprovalsView } from "./approval-gate";
 import type {
   ConversationRecordMessage,
   ConversationRecordSettlement,
-} from "./conversation-record";
-import type {
-  ConversationState,
-  StartedCallStatus,
-} from "./reduce-conversation";
+} from "./server-record";
+import type { ConversationState, StartedCallStatus } from "./transition";
 
 const message = (
   role: "user" | "assistant",

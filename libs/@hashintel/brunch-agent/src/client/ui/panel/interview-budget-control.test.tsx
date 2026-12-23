@@ -11,14 +11,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { type InterviewBudgetLevel } from "@hashintel/brunch-agent";
 
-import { NoopResizeObserver } from "../testing/petrinaut-jsdom";
+import { NoopResizeObserver } from "../../../testing/petrinaut-jsdom";
 import {
   InterviewBudgetControl,
   InterviewBudgetNote,
   InterviewBudgetPill,
 } from "./interview-budget-control";
 
-import type { PetrinautAiComposerControlContext } from "../chat/ai-assistant-composer-control";
+import type { PetrinautAiComposerControlContext } from "./ai-assistant-composer-control";
 
 beforeEach(() => vi.stubGlobal("ResizeObserver", NoopResizeObserver));
 afterEach(() => {

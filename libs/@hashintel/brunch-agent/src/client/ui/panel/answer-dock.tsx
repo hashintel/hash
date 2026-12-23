@@ -9,7 +9,7 @@ import {
 import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import { offerIn } from "../../../../conversation/offer-answers";
+import { offerIn } from "../../../contracts/conversation/offer-answers";
 import {
   composeAnswers,
   type OfferedOption,
@@ -17,10 +17,10 @@ import {
   optionsFor,
   pickedOption,
   pickOption,
-} from "../../../../conversation/question-kinds";
-import { responseIndexOf } from "../use-panel-conversation/conversation-source";
+} from "../../../contracts/conversation/question-kinds";
+import { responseIndexOf } from "./legacy-bridge/use-chat-source";
 
-import type { PetrinautAiMessage } from "../types";
+import type { PetrinautAiMessage } from "./types";
 
 const dockStyle = css({
   display: "flex",

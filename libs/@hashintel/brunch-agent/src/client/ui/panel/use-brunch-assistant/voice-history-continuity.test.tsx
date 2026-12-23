@@ -13,14 +13,14 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { createJsonDocHandle } from "@hashintel/petrinaut-core";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
 
-import { createBrunchFlueAdapter } from "../../client/brunch-flue-adapter";
-import { definePetrinautAiInteractiveTool } from "../chat/ai-interactive-tool";
-import { fixedBrunchAssistant } from "../chat/testing/fixed-brunch-assistant";
+import { createBrunchFlueAdapter } from "../../../legacy-use-chat/replay-adapter";
+import { definePetrinautAiInteractiveTool } from "../../../tools/ai-interactive-tool";
+import { fixedBrunchAssistant } from "../../testing/fixed-brunch-assistant";
 import { brunchPlugin, BrunchAssistantContext } from "../editor-api-plugin";
 import { useFlueChatHistory } from "./use-flue-chat-history";
 
-import type { PetrinautAiVoiceModeContext } from "../chat/ai-assistant-composer-control";
-import type { PetrinautAiChatTransport } from "../chat/petrinaut";
+import type { PetrinautAiVoiceModeContext } from "../ai-assistant-composer-control";
+import type { PetrinautAiChatTransport } from "../petrinaut";
 import type {
   AgentConversationObservation,
   AgentConversationObservationSnapshot,
@@ -29,7 +29,7 @@ import type {
 
 await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
-    await import("../testing/petrinaut-jsdom");
+    await import("../../../../testing/petrinaut-jsdom");
   installPetrinautDomShims();
 });
 

@@ -6,13 +6,13 @@ import {
   createPetrinaut,
 } from "@hashintel/petrinaut-core";
 
-import { createTestEditorApi } from "../chat/testing/create-test-editor-api";
-import { resolveDraftAuthorityFromHistory } from "./brunch-draft-experiment-interactive-tool";
 import {
   createCanonicalPetrinautHostTools,
   EMPTY_CANONICAL_PETRINAUT_REPLAY,
-} from "./brunch-petrinaut-tools";
-import { documentRevisionOf } from "./shared/document-revision";
+} from "../../../hosts/petrinaut/brunch-petrinaut-tools";
+import { documentRevisionOf } from "../../../hosts/petrinaut/document-revision";
+import { createTestEditorApi } from "../../testing/create-test-editor-api";
+import { resolveDraftAuthorityFromHistory } from "./draft-experiment-card";
 
 import type { FlueConversationState } from "@flue/sdk";
 

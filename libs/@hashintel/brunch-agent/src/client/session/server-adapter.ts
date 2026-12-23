@@ -1,6 +1,6 @@
-import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
-import type { ObservedConversation } from "./conversation-record";
-import type { ConversationSend } from "./reduce-conversation";
+import type { HostToolResultMetadata } from "../../contracts/hosts/petrinaut/browser-metadata";
+import type { ObservedConversation } from "./server-record";
+import type { ConversationSend } from "./transition";
 
 /** A browser call the server issued, as a page runs it. */
 export type RunnableBrowserCall = {

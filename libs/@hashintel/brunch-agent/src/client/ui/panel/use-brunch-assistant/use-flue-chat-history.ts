@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { canonicalBrunchFlueAdapter } from "../../client/brunch-flue-adapter";
+import { canonicalBrunchFlueAdapter } from "../../../legacy-use-chat/replay-adapter";
 
-import type { BrunchFlueAdapter } from "../../client/brunch-flue-adapter";
-import type { PetrinautAiMessage } from "../chat/ai-assistant-panel";
+import type { BrunchFlueAdapter } from "../../../legacy-use-chat/replay-adapter";
+import type { PetrinautAiMessage } from "../panel";
 import type {
   AgentConversationObservation,
   AgentConversationObservationPhase,

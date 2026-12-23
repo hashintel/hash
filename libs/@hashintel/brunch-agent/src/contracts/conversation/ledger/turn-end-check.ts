@@ -6,12 +6,12 @@
 
 import * as v from "valibot";
 
-import { brunchSignals, brunchTools } from "../constants";
+import { brunchSignals, brunchTools } from "../../constants";
 import {
   netElementKey,
   placedNetChanges,
   type RecordedNetChange,
-} from "../petrinaut/recorded-net-changes";
+} from "../../hosts/petrinaut/recorded-net-changes";
 import {
   foldCommits,
   ledgerAppendOutputSchema,

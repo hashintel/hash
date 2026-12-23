@@ -1,12 +1,12 @@
 import { use, useEffect, useState } from "react";
 
-import { markdownPlainTextStyle } from "../../../thread/markdown-style";
 import {
   loadOnce,
   MarkdownErrorTrackerContext,
   type RendererErrorTracker,
-} from "./load-once";
-import { useLateLayoutSignal } from "./markdown-late-layout";
+} from "./markdown/load-once";
+import { useLateLayoutSignal } from "./markdown/markdown-late-layout";
+import { markdownPlainTextStyle } from "./markdown/markdown-style";
 
 /**
  * Streamdown and everything only it uses are not bundled with the panel:
@@ -15,7 +15,7 @@ import { useLateLayoutSignal } from "./markdown-late-layout";
  * reply on the page stays plain text.
  */
 const markdownRenderer = loadOnce({
-  load: () => import("./streamdown-markdown"),
+  load: () => import("./markdown/streamdown-markdown"),
   renderer: "streamdown",
   failureMessage: "The Markdown renderer failed to load",
 });

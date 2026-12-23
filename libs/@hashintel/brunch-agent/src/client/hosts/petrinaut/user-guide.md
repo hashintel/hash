@@ -156,7 +156,7 @@ After applying changes, the assistant may automatically check TypeScript compile
 ## Experiments from chat
 
 When your host enables experiment tools, ask the assistant to run a saved
-[scenario](../../../../../../../../../libs/@hashintel/petrinaut/docs/scenarios.md) and measure one or more saved metrics.
+[scenario](../../../../../petrinaut/docs/scenarios.md) and measure one or more saved metrics.
 For example: "Run 100 simulations of this scenario and show the completed
 orders metric." The assistant can also search numeric scenario parameter
 ranges to minimize or maximize a metric.
@@ -174,7 +174,7 @@ While an AI experiment runs, its compute-changing controls are locked. You
 can inspect its charts or cancel it. After completion you can explore its
 parameters again; the result already recorded in chat stays unchanged.
 Experiments run in your current browser session, so keep the page open until
-they finish. See [Experiments](../../../../../../../../../libs/@hashintel/petrinaut/docs/experiments.md#experiments-created-by-the-assistant).
+they finish. See [Experiments](../../../../../petrinaut/docs/experiments.md#experiments-created-by-the-assistant).
 
 A request with no saved result and no active run shows **Not running**.
 Ask the assistant to run a new experiment. **Cancel** is available only for

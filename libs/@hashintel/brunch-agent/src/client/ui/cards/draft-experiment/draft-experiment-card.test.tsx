@@ -23,26 +23,23 @@ import {
 import { prepareExperiment } from "@hashintel/petrinaut/react";
 import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
+import { documentRevisionOf } from "../../../hosts/petrinaut/document-revision";
 import {
   BrunchPanelConversationTracker,
   createBrunchPanelTransport,
-} from "../../client/brunch-panel-transport";
+} from "../../../legacy-use-chat/chat-transport";
 import {
   LocalToolCallAuthorityContext,
   type LocalToolCallAuthority,
-} from "../chat/local-tool-call-authority";
+} from "../local-tool-call-authority";
+import { describeBudget, describeExperiment } from "./describe-draft";
 import {
   BrunchDraftExperimentWidget,
   resetBrunchEditorDrafts,
   type BrunchDraftExperimentApi,
-} from "./brunch-draft-experiment-interactive-tool";
-import {
-  describeBudget,
-  describeExperiment,
-} from "./brunch-draft-experiment-interactive-tool/describe-draft";
-import { BrunchExperimentFollowUp } from "./brunch-experiment-follow-up";
-import { editorDraftsFor } from "./shared/brunch-draft-experiment-drafts";
-import { documentRevisionOf } from "./shared/document-revision";
+} from "./draft-experiment-card";
+import { editorDraftsFor } from "./drafts";
+import { BrunchExperimentFollowUp } from "./experiment-follow-up";
 
 // The `/ui` entry pulls in chart code that probes `matchMedia` at import time.
 vi.hoisted(() => {
@@ -63,9 +60,9 @@ vi.hoisted(() => {
   });
 });
 
-import type { PetrinautAiComposerControlContext } from "../chat/ai-assistant-composer-control";
-import type { PetrinautAiMessage } from "../chat/ai-assistant-panel";
-import type { PetrinautAiInteractiveToolWidgetProps } from "../chat/ai-interactive-tool";
+import type { PetrinautAiInteractiveToolWidgetProps } from "../../../tools/ai-interactive-tool";
+import type { PetrinautAiComposerControlContext } from "../../panel/ai-assistant-composer-control";
+import type { PetrinautAiMessage } from "../../panel/panel";
 import type { FlueClient } from "@flue/sdk";
 import type {
   DraftPetrinautExperimentInput,

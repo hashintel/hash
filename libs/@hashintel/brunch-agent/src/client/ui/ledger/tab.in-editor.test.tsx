@@ -14,29 +14,29 @@ import { parseLedgerComments } from "@hashintel/brunch-agent";
 import { createJsonDocHandle, toPetrinautId } from "@hashintel/petrinaut-core";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
 
-import { fixedBrunchAssistant } from "../chat/testing/fixed-brunch-assistant";
+import {
+  InProcessLspWorker,
+  NoopResizeObserver,
+} from "../../../testing/petrinaut-jsdom";
 import {
   brunchPlugin,
   BrunchAssistantContext,
   type BrunchEditorApi,
   WithBrunchEditorApi,
-} from "../editor-api-plugin";
-import {
-  InProcessLspWorker,
-  NoopResizeObserver,
-} from "../testing/petrinaut-jsdom";
-import { pendingCommentsFor } from "./brunch-ledger-comments";
-import { BrunchLedgerCommentsBar } from "./brunch-ledger-comments-bar";
-import { BrunchLedgerTab } from "./brunch-ledger-tab";
-import { reflectionsSwitchLabel } from "./brunch-ledger-wording";
+} from "../panel/editor-api-plugin";
+import { fixedBrunchAssistant } from "../testing/fixed-brunch-assistant";
+import { pendingCommentsFor } from "./comments";
+import { BrunchLedgerCommentsBar } from "./comments-bar";
+import { BrunchLedgerTab } from "./tab";
+import { reflectionsSwitchLabel } from "./wording";
 
-import type { PetrinautAiAssistant } from "../chat/petrinaut";
+import type { PetrinautAiAssistant } from "../panel/petrinaut";
 import type { LedgerHistoryMessage } from "@hashintel/brunch-agent";
 import type { UIMessageChunk } from "ai";
 
 await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
-    await import("../testing/petrinaut-jsdom");
+    await import("../../../testing/petrinaut-jsdom");
   installPetrinautDomShims();
 });
 

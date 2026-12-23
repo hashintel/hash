@@ -5,8 +5,8 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import {
   createTestEditorApi,
   TestEditorApi,
-} from "../../../testing/create-test-editor-api";
-import { Markdown, preloadMarkdown } from "./markdown";
+} from "../../testing/create-test-editor-api";
+import { Markdown, preloadMarkdown } from "../markdown";
 import { MarkdownCodeHighlightingContext } from "./markdown-code-block";
 
 const loadAttempts = vi.hoisted(() => ({ count: 0 }));

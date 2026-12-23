@@ -7,13 +7,13 @@ import {
   type InterviewBudgetLevel,
 } from "@hashintel/brunch-agent";
 
-import { voicePreferenceHeader } from "../../../shared/voice-settings";
-import { buildVoiceTranscriptionPrompt } from "../../../shared/voice-transcription";
+import { voicePreferenceHeader } from "../../../contracts/voice/voice-settings";
+import { buildVoiceTranscriptionPrompt } from "../../../contracts/voice/voice-transcription";
 import {
   encodeVoiceWords,
   voiceWordsHeader,
   type VoiceWord,
-} from "../../../shared/voice-words";
+} from "../../../contracts/voice/voice-words";
 import { logLiveDiagnostic } from "../shared/live-diagnostic";
 import {
   createOutputEchoTrace,

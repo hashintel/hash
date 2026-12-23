@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { toThreadMessages } from "../../../conversation-runtime/to-thread-messages";
-import { definePetrinautAiInteractiveTool } from "../../ai-interactive-tool";
+import { toThreadMessages } from "../../../thread/to-thread-messages";
+import { definePetrinautAiInteractiveTool } from "../../../tools/ai-interactive-tool";
 import { applyAutoLayoutInteractiveTool } from "./apply-auto-layout-widget";
 import {
   awaitsPerson,

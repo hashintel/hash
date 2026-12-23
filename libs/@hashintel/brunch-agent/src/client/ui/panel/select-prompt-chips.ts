@@ -1,4 +1,4 @@
-import type { PromptChip } from "../../prompt-chips";
+import type { PromptChip } from "../chat/prompt-chips";
 
 /**
  * Quick-action chips shown when the net already has content — they ask the

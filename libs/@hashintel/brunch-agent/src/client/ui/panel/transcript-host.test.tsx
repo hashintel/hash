@@ -8,27 +8,24 @@ import {
 } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { ConversationRuntimeProvider } from "../../../conversation-runtime";
-import { Thread } from "../../thread";
+import { preloadMarkdown } from "../chat/markdown";
+import { Thread } from "../chat/thread";
+import { ConversationRuntimeProvider } from "../thread-runtime";
 import {
   conversationViewOf,
   createConversationSourceStore,
   type BridgeViewInputs,
-} from "../use-panel-conversation/conversation-source";
-import {
-  BrunchTranscriptHost,
-  BrunchTranscriptPiece,
-} from "./brunch-transcript";
-import { preloadMarkdown } from "./shared/markdown";
+} from "./legacy-bridge/use-chat-source";
+import { BrunchTranscriptHost, BrunchTranscriptPiece } from "./transcript-host";
 
-import type { WorkFold } from "../../thread/work";
-import type { PetrinautAiMessage } from "../types";
+import type { WorkFold } from "../chat/thread/work";
+import type { PetrinautAiMessage } from "./types";
 
 /** Renders of a reply's work fold, by the reply's message id. */
 const foldRenders = vi.hoisted(() => new Map<string, number>());
 
-vi.mock("../../thread/work", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../thread/work")>();
+vi.mock("../chat/thread/work", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../chat/thread/work")>();
   const { useAuiState } = await import("@assistant-ui/react");
   return {
     ...actual,

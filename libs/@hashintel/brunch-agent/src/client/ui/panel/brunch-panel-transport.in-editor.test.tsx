@@ -18,25 +18,25 @@ import {
 } from "@hashintel/petrinaut/ui/plugin";
 
 import {
-  BrunchPanelConversationTracker,
-  createBrunchPanelTransport,
-} from "../client/brunch-panel-transport";
-import { AiAssistantPanel } from "./chat/ai-assistant-panel";
-import { pendingCommentsFor } from "./ledger/brunch-ledger-comments";
-import { BrunchLedgerCommentsBar } from "./ledger/brunch-ledger-comments-bar";
-import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadLanguageServer,
-} from "./testing/petrinaut-jsdom";
-import { BrunchExperimentFollowUp } from "./tools/brunch-experiment-follow-up";
-import { editorDraftsFor } from "./tools/shared/brunch-draft-experiment-drafts";
+} from "../../../testing/petrinaut-jsdom";
+import {
+  BrunchPanelConversationTracker,
+  createBrunchPanelTransport,
+} from "../../legacy-use-chat/chat-transport";
+import { editorDraftsFor } from "../cards/draft-experiment/drafts";
+import { BrunchExperimentFollowUp } from "../cards/draft-experiment/experiment-follow-up";
+import { pendingCommentsFor } from "../ledger/comments";
+import { BrunchLedgerCommentsBar } from "../ledger/comments-bar";
+import { AiAssistantPanel } from "./panel";
 
 import type { ConversationStreamChunk, FlueClient } from "@flue/sdk";
 
 await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
-    await import("./testing/petrinaut-jsdom");
+    await import("../../../testing/petrinaut-jsdom");
   installPetrinautDomShims();
 });
 beforeAll(async () => {

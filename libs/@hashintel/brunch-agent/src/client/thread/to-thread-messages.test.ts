@@ -5,7 +5,7 @@ import {
 } from "assistant-stream/utils";
 import { describe, expect, test } from "vitest";
 
-import { canonicalBrunchFlueAdapter } from "../../client/brunch-flue-adapter";
+import { canonicalBrunchFlueAdapter } from "../legacy-use-chat/replay-adapter";
 import { toThreadMessages } from "./to-thread-messages";
 
 import type {
@@ -14,7 +14,7 @@ import type {
   ConversationMessage,
   ConversationUserMessage,
   ConversationView,
-} from "../../client/conversation/conversation-view";
+} from "./view";
 
 const viewOf = (
   messages: readonly ConversationMessage[],

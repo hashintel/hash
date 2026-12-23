@@ -1,8 +1,12 @@
 /**
- * `@hashintel/brunch-agent`: what the Brunch agent app, the Petrinaut website
- * and HASH share. Browser-safe throughout; nothing here imports the Flue
- * runtime, which `apps/brunch-agent/test/architecture/import-direction.test.ts`
- * enforces. Flue tools, guidance and server mechanics live in the app.
+ * `@hashintel/brunch-agent`: the shared contracts that the Brunch agent app,
+ * the Petrinaut website and HASH agree on. Browser-safe throughout; no part of
+ * the library imports the Flue runtime, which
+ * `apps/brunch-agent/test/architecture/import-direction.test.ts` enforces.
+ * Flue tool definitions, the Petrinaut agent's guidance, routes and Hono
+ * middleware live in the app; net-basis helpers, packaged HASH guidance and
+ * Node HTTP helpers sit on `./agent/basis`, `./agent/hash-guidance` and
+ * `./server/http`.
  */
 
 export {
@@ -13,21 +17,21 @@ export {
   brunchTools,
   localUiActorKey,
   previewConversationIdPrefix,
-} from "./constants";
-export * from "./conversation-identity";
+} from "./contracts/constants";
+export * from "./contracts/conversation/identity";
 export {
   offerAnswersToolDescription,
   offerIn,
   zOfferAnswersInput,
-} from "./conversation/offer-answers";
+} from "./contracts/conversation/offer-answers";
 export {
   optionsFor,
   questionKinds,
   spokenQuestion,
   type OfferedQuestion,
   type OfferedQuestions,
-} from "./conversation/question-kinds";
-export * from "./client-tools";
+} from "./contracts/conversation/question-kinds";
+export * from "./contracts/conversation/client-tools";
 export {
   hashBaseEntityId,
   hashEntityCountDefaultExamples,
@@ -96,14 +100,14 @@ export {
   type HashReadOversized,
   type HashWebReadResult,
   type HashWebScope,
-} from "./hash/graph-reads";
+} from "./contracts/hosts/hash/graph-reads";
 export {
   runHashEntityJoinCount,
   type HashJoinEndpointAnchor,
   type HashJoinEntity,
   type HashJoinGraph,
   type HashJoinTypeSelector,
-} from "./hash/join-count";
+} from "./contracts/hosts/hash/join-count";
 export {
   hashSaveDescription,
   hashSaveForModel,
@@ -114,7 +118,7 @@ export {
   versionLoadNote,
   type HashSaveForModel,
   type HashSaveOutcome,
-} from "./hash/save";
+} from "./contracts/hosts/hash/save";
 export {
   hashNoNetViewRefusal,
   hashPetrinautPrimaryOperation,
@@ -123,7 +127,7 @@ export {
   isHashPetrinautToolName,
   unknownEditorRefusal,
   type HashPetrinautToolName,
-} from "./hash/petrinaut-tools";
+} from "./contracts/hosts/hash/petrinaut-tools";
 export {
   hashEntityCountDescription,
   hashEntityCountToolResultForModel,
@@ -135,33 +139,33 @@ export {
   hashReadFailureForModel,
   hashWebReadDescription,
   hashWebReadForModel,
-} from "./hash/graph-reads-for-model";
-export { hashEvidencedDescription } from "./hash/evidenced-description";
-export * from "./ledger";
+} from "./contracts/hosts/hash/graph-reads-for-model";
+export { hashEvidencedDescription } from "./contracts/hosts/hash/evidenced-description";
+export * from "./contracts/conversation/ledger";
 export {
   canonicalContent,
   parseClientToolResultMetadata,
   type ClientToolResultMetadata,
-} from "./petrinaut/browser-metadata";
+} from "./contracts/hosts/petrinaut/browser-metadata";
 export {
   browserExecutedToolNames,
   browserToolFacts,
   canonicalCallsOf,
   type CanonicalPetrinautCall,
-} from "./petrinaut/browser-executed-tools";
-export { CANONICAL_PETRINAUT_TOOL_NAMES } from "./petrinaut/construction-tool-names";
+} from "./contracts/hosts/petrinaut/browser-executed-tools";
+export { CANONICAL_PETRINAUT_TOOL_NAMES } from "./contracts/hosts/petrinaut/construction-tool-names";
 export {
   readRecordedCall,
   recordedCanonicalCallsOf,
-} from "./petrinaut/recorded-calls";
+} from "./contracts/hosts/petrinaut/recorded-calls";
 export {
   PETRINAUT_CONTEXTUAL_USER_MESSAGE_PREFIX,
   parsePetrinautUserMessageBody,
   petrinautContextualUserMessageBody,
   petrinautUserMessageText,
   type SubmissionContext,
-} from "./petrinaut/contextual-user-message";
-export { type InterviewBudget } from "./petrinaut/interview-budget";
+} from "./contracts/hosts/petrinaut/contextual-user-message";
+export { type InterviewBudget } from "./contracts/hosts/petrinaut/interview-budget";
 export {
   type EditorSelection,
   listedSelection,
@@ -170,17 +174,17 @@ export {
   petrinautSelectionLimits,
   selectionContextKey,
   shortenedSelectionLabel,
-} from "./petrinaut/selection";
+} from "./contracts/hosts/petrinaut/selection";
 export {
   petrinautSubmissionContext,
   readPetrinautSubmissionContext,
   type PetrinautSubmissionContext,
   type VersionLoad,
-} from "./petrinaut/submission-context";
+} from "./contracts/hosts/petrinaut/submission-context";
 export {
   noNetViewRefusalNaming,
   petrinautNoNetViewRefusal,
-} from "./petrinaut/no-net-view-refusal";
+} from "./contracts/hosts/petrinaut/no-net-view-refusal";
 export {
   fusionName,
   netReaderDescriptions,
@@ -191,7 +195,7 @@ export {
   projectNetDefinition,
   type NetReaderLevel,
   type NetStructure,
-} from "./petrinaut/net-readers";
+} from "./contracts/hosts/petrinaut/net-readers";
 export {
   isSameElement,
   netElementKey,
@@ -204,29 +208,29 @@ export {
   type RecordedNetChange,
   type RecordedUnestablishedChange,
   type ScopedNetElement,
-} from "./petrinaut/recorded-net-changes";
+} from "./contracts/hosts/petrinaut/recorded-net-changes";
 export {
   arcDirections,
   generatedArcId,
   namesId,
   type ArcElement,
-} from "./petrinaut/net-element-ids";
+} from "./contracts/hosts/petrinaut/net-element-ids";
 export {
   addressNamesElement,
   netElementLookupOf,
   type NetElement,
   type NetElementLookup,
-} from "./petrinaut/net-element-lookup";
+} from "./contracts/hosts/petrinaut/net-element-lookup";
 export {
   netElementKinds,
   petrinautToolEffects,
   type PetrinautToolCapability,
-} from "./petrinaut/petrinaut-tool-effects";
+} from "./contracts/hosts/petrinaut/petrinaut-tool-effects";
 export {
   sdcpnInitialDataSchema,
   type BrowserContext,
   type SdcpnInitialData,
-} from "./petrinaut/initial-data";
+} from "./contracts/hosts/petrinaut/initial-data";
 export {
   draftPetrinautExperimentDescription,
   draftPetrinautExperimentInputSchema,
@@ -234,6 +238,6 @@ export {
   draftPetrinautExperimentRequiresNetReadRefusal,
   type DraftPetrinautExperimentInput,
   type DraftPetrinautExperimentOutput,
-} from "./petrinaut/draft-experiment";
-export * from "./petrinaut/interview-budget-levels";
-export * from "./shared/voice-settings";
+} from "./contracts/hosts/petrinaut/draft-experiment";
+export * from "./contracts/hosts/petrinaut/interview-budget-levels";
+export * from "./contracts/voice/voice-settings";

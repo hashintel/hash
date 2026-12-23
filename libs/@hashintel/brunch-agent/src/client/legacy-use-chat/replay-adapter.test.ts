@@ -6,9 +6,9 @@ import {
   petrinautContextualUserMessageBody,
 } from "@hashintel/brunch-agent";
 
-import { canonicalBrunchFlueAdapter } from "./brunch-flue-adapter";
+import { canonicalBrunchFlueAdapter } from "./replay-adapter";
 
-import type { PetrinautAiMessage } from "../ui/chat/ai-assistant-panel";
+import type { PetrinautAiMessage } from "../ui/panel/panel";
 import type {
   AgentSendResult,
   ConversationStreamChunk,

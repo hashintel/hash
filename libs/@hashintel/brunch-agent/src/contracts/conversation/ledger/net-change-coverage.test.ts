@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { canonicalizeArcId, toPetrinautId } from "@hashintel/petrinaut-core";
 
-import { generatedArcId } from "../petrinaut/net-element-ids";
+import { generatedArcId } from "../../hosts/petrinaut/net-element-ids";
 import {
   listsChange,
   netChangeCoverage,
@@ -13,8 +13,8 @@ import {
   type UnexplainedChanges,
 } from "./net-change-coverage";
 
-import type { NetElement } from "../petrinaut/net-element-lookup";
-import type { RecordedNetChange } from "../petrinaut/recorded-net-changes";
+import type { NetElement } from "../../hosts/petrinaut/net-element-lookup";
+import type { RecordedNetChange } from "../../hosts/petrinaut/recorded-net-changes";
 import type { NetElementAddress } from "./construction/reflections";
 import type { ReflectionRecord } from "./projection/records";
 

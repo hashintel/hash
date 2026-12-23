@@ -1,6 +1,6 @@
 import { petrinautDocsContent } from "@hashintel/petrinaut/ui";
 
-import brunchAssistantPage from "./ai-assistant.md?raw";
+import brunchAssistantPage from "./user-guide.md?raw";
 
 import type { PetrinautDocName } from "@hashintel/petrinaut-core";
 

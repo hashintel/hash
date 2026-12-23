@@ -1,9 +1,9 @@
-import type { PetrinautAiMessage } from "./ai-assistant-panel/types";
 import type {
   PetrinautAiVoiceSessionPhase,
   PetrinautAiVoiceSessionState,
   VoiceAudioSettingsActions,
-} from "./voice-session/types";
+} from "../voice/voice-session/types";
+import type { PetrinautAiMessage } from "./types";
 import type { BrunchInputMode, EditorSelection } from "@hashintel/brunch-agent";
 import type { SelectionItem } from "@hashintel/petrinaut-core/selection";
 import type { ReactNode } from "react";

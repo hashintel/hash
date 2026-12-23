@@ -19,17 +19,18 @@ import {
 } from "@hashintel/petrinaut/react";
 import { useStore } from "@hashintel/petrinaut/ui/plugin";
 
-import { runCheckedExperiment } from "../../petrinaut/experiments/run-checked-experiment";
-import { ExperimentExecutionCard } from "../chat/ai-assistant-panel";
+import { documentRevisionOf } from "../../../hosts/petrinaut/document-revision";
+import { runCheckedExperiment } from "../../../hosts/petrinaut/experiments/run-checked-experiment";
 import {
   definePetrinautAiInteractiveTool,
   type PetrinautAiInteractiveToolWidgetProps,
-} from "../chat/ai-interactive-tool";
-import { LocalToolCallAuthorityContext } from "../chat/local-tool-call-authority";
+} from "../../../tools/ai-interactive-tool";
 import {
   WithBrunchEditorApi,
   type BrunchEditorApi,
-} from "../editor-api-plugin";
+} from "../../panel/editor-api-plugin";
+import { ExperimentExecutionCard } from "../../panel/panel";
+import { LocalToolCallAuthorityContext } from "../local-tool-call-authority";
 import {
   describeBudget,
   describeExperiment,
@@ -37,15 +38,14 @@ import {
   nameOfMetric,
   preparationDiffers,
   summarizeForAgent,
-} from "./brunch-draft-experiment-interactive-tool/describe-draft";
+} from "./describe-draft";
 import {
   editorDraftsFor,
   type PreparedExperiment,
   resetEditorDrafts,
-} from "./shared/brunch-draft-experiment-drafts";
-import { documentRevisionOf } from "./shared/document-revision";
+} from "./drafts";
 
-import type { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
+import type { createInBandBrowserCalls } from "../../../tools/in-band-browser-call";
 import type { FlueConversationState } from "@flue/sdk";
 import type {
   PetrinautDocHandle,

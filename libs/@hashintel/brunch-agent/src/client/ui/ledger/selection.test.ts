@@ -12,13 +12,13 @@ import {
   sharedIdNet,
   sharedIdPlace,
   sharedIdTransition,
-} from "../../testing/shared-id-net";
-import { reflectionsNotInNet } from "./brunch-ledger-open-net";
+} from "../../../testing/shared-id-net";
+import { reflectionsNotInNet } from "./open-net";
 import {
   canvasSelectionBasis,
   netElementSelectionItems,
   reflectionSelection,
-} from "./brunch-ledger-selection";
+} from "./selection";
 
 import type { RecordedNetChange } from "@hashintel/brunch-agent";
 import type { SelectionItem } from "@hashintel/petrinaut-core";

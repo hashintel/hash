@@ -19,24 +19,24 @@ import {
   type ReactNode,
 } from "react";
 
-import { promptToResend } from "./conversation-runtime/prompt-to-resend";
+import { messageTextOf } from "../thread/message-text";
+import { promptToResend } from "../thread/reading";
 import {
   hasPendingApproval,
   toThreadMessages,
   type ToThreadMessagesOptions,
-} from "./conversation-runtime/to-thread-messages";
-import { messageTextOf } from "./shared/message-text";
+} from "../thread/to-thread-messages";
 
 import type {
   ApprovalOptionKind,
   ConversationActions,
   ConversationSource,
   ConversationView,
-} from "../client/conversation/conversation-view";
+} from "../thread/view";
 
-export { latestReplyOf } from "./conversation-runtime/latest-reply";
-export { promptToResend } from "./conversation-runtime/prompt-to-resend";
-export { messageTextOf } from "./shared/message-text";
+export { latestReplyOf } from "../thread/latest-reply";
+export { promptToResend } from "../thread/reading";
+export { messageTextOf } from "../thread/message-text";
 
 export type ConversationExtras = Pick<
   ConversationView,

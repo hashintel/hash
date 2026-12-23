@@ -1,18 +1,15 @@
-import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
-import type { BrunchMutationApprovalCoordinator } from "../tools/brunch-mutation-approval";
+import type { HostToolResultMetadata } from "../../../contracts/hosts/petrinaut/browser-metadata";
+import type { PetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
+import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
+import type { BrunchMutationApprovalCoordinator } from "../cards/brunch-mutation-approval";
+import type { PromptChip } from "../chat/prompt-chips";
 import type {
   PetrinautAiComposerControl,
   PetrinautAiInputMode,
   PetrinautAiVoiceMode,
 } from "./ai-assistant-composer-control";
-import type {
-  PetrinautAiMessage,
-  PetrinautAiTransport,
-} from "./ai-assistant-panel";
-import type { PetrinautAiMutationExecutor } from "./ai-assistant-panel/types";
-import type { PetrinautAiAutomaticTool } from "./ai-automatic-tool";
-import type { PetrinautAiInteractiveTool } from "./ai-interactive-tool";
-import type { PromptChip } from "./prompt-chips";
+import type { PetrinautAiMessage, PetrinautAiTransport } from "./panel";
+import type { PetrinautAiMutationExecutor } from "./types";
 import type { PetrinautDocHandle } from "@hashintel/petrinaut-core";
 import type { ReactNode } from "react";
 

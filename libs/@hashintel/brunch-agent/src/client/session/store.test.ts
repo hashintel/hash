@@ -1,21 +1,18 @@
 import { expect, test, vi } from "vitest";
 
-import { createConversationStore } from "./conversation-store";
-import { sendNotices, stopNotices } from "./reduce-conversation";
-import { selectConversationStateView } from "./select-conversation-state-view";
+import { selectConversationStateView } from "./page-view";
 import { ConversationSendRefusal } from "./send-refusal";
+import { createConversationStore } from "./store";
+import { sendNotices, stopNotices } from "./transition";
 
-import type { ConversationApprovals } from "./conversation-approvals";
+import type { ApprovalOptionKind } from "../thread/view";
+import type { ConversationApprovals } from "./approval-gate";
 import type {
   ConversationBackend,
   RunnableBrowserCall,
-} from "./conversation-backend";
-import type { ObservedConversation } from "./conversation-record";
-import type { ApprovalOptionKind } from "./conversation-view";
-import type {
-  ConversationEvent,
-  ConversationSend,
-} from "./reduce-conversation";
+} from "./server-adapter";
+import type { ObservedConversation } from "./server-record";
+import type { ConversationEvent, ConversationSend } from "./transition";
 
 /** A backend whose observation never changes and whose `submit` and `stop` do what the test says. */
 const storeWith = (

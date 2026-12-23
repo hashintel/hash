@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { browserToolOutput } from "../../../../client-tools/browser-tool-result";
+import { browserToolOutput } from "../../../../contracts/conversation/client-tools/browser-tool-result";
 import {
   conversationViewOf,
   createConversationActions,
@@ -8,7 +8,7 @@ import {
   panelNoticeSource,
   type BridgeHandlers,
   type BridgeViewInputs,
-} from "./conversation-source";
+} from "./use-chat-source";
 
 import type { PetrinautAiMessage } from "../types";
 

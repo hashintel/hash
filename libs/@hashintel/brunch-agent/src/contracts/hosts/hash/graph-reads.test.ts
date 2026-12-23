@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { expect, test } from "vitest";
 
-import { brunchTools } from "../constants";
+import { brunchTools } from "../../constants";
 import {
   hashEntityCountDefaultExamples,
   hashEntityCountDefaultGroups,

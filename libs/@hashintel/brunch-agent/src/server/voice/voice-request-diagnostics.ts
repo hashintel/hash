@@ -8,7 +8,7 @@ import {
   type VoiceDiagnosticReporter,
   type VoiceErrorCode,
   type VoiceOperation,
-} from "../../shared/voice-diagnostics.js";
+} from "../../contracts/voice/voice-diagnostics.js";
 
 interface VoiceRequestDiagnosticDependencies {
   readonly createRequestId?: () => string;

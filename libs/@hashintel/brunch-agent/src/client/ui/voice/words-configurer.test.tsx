@@ -11,7 +11,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import {
   conversationWordsKey,
   useConversationWords,
-} from "./conversation-words";
+} from "./use-conversation-words";
 import { WordsConfigurer, WordsHeaderAction } from "./words-configurer";
 
 afterEach(async () => {

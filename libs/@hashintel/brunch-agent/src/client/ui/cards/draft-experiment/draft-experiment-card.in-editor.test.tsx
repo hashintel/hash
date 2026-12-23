@@ -13,23 +13,26 @@ import { createJsonDocHandle } from "@hashintel/petrinaut-core";
 import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
 
-import { fixedBrunchAssistant } from "../chat/testing/fixed-brunch-assistant";
-import { brunchPlugin, BrunchAssistantContext } from "../editor-api-plugin";
 import {
   InProcessLspWorker,
   NoopResizeObserver,
-} from "../testing/petrinaut-jsdom";
-import { createBrunchDraftExperimentInteractiveTool } from "./brunch-draft-experiment-interactive-tool";
+} from "../../../../testing/petrinaut-jsdom";
+import {
+  brunchPlugin,
+  BrunchAssistantContext,
+} from "../../panel/editor-api-plugin";
+import { fixedBrunchAssistant } from "../../testing/fixed-brunch-assistant";
+import { createBrunchDraftExperimentInteractiveTool } from "./draft-experiment-card";
 
-import type { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
-import type { PetrinautAiMessage } from "../chat/ai-assistant-panel";
-import type { PetrinautAiAssistant } from "../chat/petrinaut";
+import type { createInBandBrowserCalls } from "../../../tools/in-band-browser-call";
+import type { PetrinautAiMessage } from "../../panel/panel";
+import type { PetrinautAiAssistant } from "../../panel/petrinaut";
 import type { DraftPetrinautExperimentInput } from "@hashintel/brunch-agent";
 import type { UIMessageChunk } from "ai";
 
 await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
-    await import("../testing/petrinaut-jsdom");
+    await import("../../../../testing/petrinaut-jsdom");
   installPetrinautDomShims();
 });
 

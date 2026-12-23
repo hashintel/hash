@@ -15,8 +15,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
-import { OpenAIRealtimeSession } from "../../../client/voice/realtime/openai-realtime-session";
-import { VoiceTurnController } from "../../../client/voice/session/voice-turn-controller";
+import { OpenAIRealtimeSession } from "../../../voice/realtime/openai-realtime-session";
+import { VoiceTurnController } from "../../../voice/session/voice-turn-controller";
 import {
   acknowledgeVoiceInterviewDisclosure,
   isVoiceInterviewDisclosureAcknowledged,
@@ -28,12 +28,12 @@ import {
   VoiceInterviewControl,
 } from "./voice-interview-control";
 
-import type { BrunchPanelAdmissionTarget } from "../../../client/brunch-panel-transport";
+import type { BrunchPanelAdmissionTarget } from "../../../legacy-use-chat/chat-transport";
 import type {
   PetrinautAiVoiceModeContext,
   PetrinautAiVoiceModeSessionControls,
   PetrinautAiVoiceSessionState,
-} from "../../chat/ai-assistant-composer-control";
+} from "../../panel/ai-assistant-composer-control";
 import type { AgentSendResult } from "@flue/sdk";
 
 const config = { available: true as const, connectionTimeoutMs: 15_000 };

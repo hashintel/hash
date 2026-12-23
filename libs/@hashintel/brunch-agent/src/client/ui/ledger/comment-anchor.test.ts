@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, expect, test } from "vitest";
 
-import { selectedLedgerAddresses } from "./brunch-ledger-comment-anchor";
+import { selectedLedgerAddresses } from "./comment-anchor";
 
 afterEach(() => {
   document.body.innerHTML = "";

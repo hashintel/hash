@@ -1,7 +1,7 @@
 import type {
   ConversationRecord,
   ConversationRecordPart,
-} from "./conversation-record";
+} from "./server-record";
 
 type ToolPart = {
   readonly toolCallId: string;

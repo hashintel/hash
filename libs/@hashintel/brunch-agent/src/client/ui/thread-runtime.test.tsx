@@ -17,14 +17,14 @@ import {
   ConversationRuntimeProvider,
   useConversationExtras,
   type ConversationExtras,
-} from "./conversation-runtime";
+} from "./thread-runtime";
 
 import type {
   ApprovalOptionKind,
   ConversationActions,
   ConversationSource,
   ConversationView,
-} from "../client/conversation/conversation-view";
+} from "../thread/view";
 
 afterEach(cleanup);
 

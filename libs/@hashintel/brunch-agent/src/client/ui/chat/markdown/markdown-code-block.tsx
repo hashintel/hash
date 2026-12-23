@@ -7,10 +7,10 @@ import {
   useState,
 } from "react";
 
-import { markdownCodeTokenStyle } from "../../../thread/markdown-style";
 import { loadOnce, MarkdownErrorTrackerContext } from "./load-once";
 import { MarkdownDiagram } from "./markdown-diagram";
 import { useLateLayoutSignal } from "./markdown-late-layout";
+import { markdownCodeTokenStyle } from "./markdown-style";
 
 import type { HighlightCode } from "./code-highlighter";
 

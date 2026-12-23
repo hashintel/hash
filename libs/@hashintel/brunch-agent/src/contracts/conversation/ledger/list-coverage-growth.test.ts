@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { expect, test, vi } from "vitest";
 
-import { brunchSignals } from "../constants";
+import { brunchSignals } from "../../constants";
 import { ledgerAppendSchema } from "./append";
 import { prepareAppend, type LedgerHistoryMessage } from "./commits";
 import {
@@ -14,8 +14,8 @@ import {
   unexplainedChangesMessage,
 } from "./turn-end-check";
 
-import type { NetElement } from "../petrinaut/net-element-lookup";
-import type { RecordedNetChange } from "../petrinaut/recorded-net-changes";
+import type { NetElement } from "../../hosts/petrinaut/net-element-lookup";
+import type { RecordedNetChange } from "../../hosts/petrinaut/recorded-net-changes";
 
 const conversions = vi.hoisted(() => ({ count: 0 }));
 

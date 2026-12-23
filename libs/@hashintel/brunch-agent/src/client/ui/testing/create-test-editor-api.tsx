@@ -7,10 +7,10 @@ import {
   type ReadableStore,
 } from "@hashintel/petrinaut-core";
 
-import { MarkdownErrorTrackerContext } from "../ai-assistant-panel/ai-assistant-contents/shared/load-once";
-import { AiAssistantEditorApiContext } from "../ai-assistant-panel/editor-api";
+import { MarkdownErrorTrackerContext } from "../chat/markdown/load-once";
+import { AiAssistantEditorApiContext } from "../panel/editor-api";
 
-import type { AiAssistantEditorApi } from "../ai-assistant-panel/editor-api";
+import type { AiAssistantEditorApi } from "../panel/editor-api";
 import type { ExperimentRecord } from "@hashintel/petrinaut/react";
 import type { PetrinautNavigationState } from "@hashintel/petrinaut/ui";
 import type {

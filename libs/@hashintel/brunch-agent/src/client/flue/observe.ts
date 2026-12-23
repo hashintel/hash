@@ -10,7 +10,7 @@ import {
   readLiveToolStream,
 } from "@local/flue-aisdk-transport";
 
-import type { ObservedConversation } from "../conversation/conversation-record";
+import type { ObservedConversation } from "../session/server-record";
 import type { FlueClient, FlueConversationState } from "@flue/sdk";
 import type {
   LiveConversationProjectionOptions,

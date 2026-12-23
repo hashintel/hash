@@ -18,18 +18,18 @@ import {
 } from "@hashintel/petrinaut/ui/plugin";
 
 import {
-  type TemporaryEditOperation,
-  useTemporaryEditRefusal,
-} from "./temporary-editor-compat";
-import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadLanguageServer,
-} from "./testing/petrinaut-jsdom";
+} from "../../../testing/petrinaut-jsdom";
+import {
+  type TemporaryEditOperation,
+  useTemporaryEditRefusal,
+} from "./temporary-editor-compat";
 
 await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
-    await import("./testing/petrinaut-jsdom");
+    await import("../../../testing/petrinaut-jsdom");
   installPetrinautDomShims();
 });
 

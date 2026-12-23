@@ -1,18 +1,15 @@
-import { browserToolFacts } from "../../petrinaut/browser-executed-tools";
-import {
-  brunchLiveToolStream,
-  createBrunchFlueClient,
-} from "../brunch-flue-client";
-import { createConversationSource } from "../conversation/conversation-source";
-import { createConversationStore } from "../conversation/conversation-store";
-import { createFlueConversationBackend } from "./flue-conversation-backend";
+import { browserToolFacts } from "../../contracts/hosts/petrinaut/browser-executed-tools";
+import { createConversationStore } from "../session/store";
+import { createConversationSource } from "../session/store-source";
+import { brunchLiveToolStream, createBrunchFlueClient } from "./connection";
+import { createFlueConversationBackend } from "./server-adapter";
 
-import type { BrunchConnection, BrunchFetch } from "../brunch-flue-client";
-import type { ExecuteBrowserCall } from "../conversation/browser-call-runner";
-import type { ConversationApprovals } from "../conversation/conversation-approvals";
-import type { ConversationSource } from "../conversation/conversation-view";
+import type { ConversationApprovals } from "../session/approval-gate";
+import type { ExecuteBrowserCall } from "../session/browser-call-runner";
+import type { ConversationSource } from "../thread/view";
 import type { InBandBrowserCallAdmission } from "../tools/in-band-browser-call";
-import type { FlueConversationBackendOptions } from "./flue-conversation-backend";
+import type { BrunchConnection, BrunchFetch } from "./connection";
+import type { FlueConversationBackendOptions } from "./server-adapter";
 import type {
   BrowserContext,
   PetrinautSubmissionContext,

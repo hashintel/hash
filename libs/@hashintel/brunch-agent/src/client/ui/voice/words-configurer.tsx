@@ -8,12 +8,12 @@ import {
   maxPronunciationLength,
   maxSpellingLength,
   maxWords,
-} from "../../shared/voice-words";
+} from "../../../contracts/voice/voice-words";
 
 import type {
   ConversationWord,
   useConversationWords,
-} from "./conversation-words";
+} from "./use-conversation-words";
 
 const stackStyle = css({
   display: "flex",

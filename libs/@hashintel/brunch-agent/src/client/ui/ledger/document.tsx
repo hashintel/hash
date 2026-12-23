@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { Button, TextArea, Tooltip } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import { shortQuote } from "./brunch-ledger-comment-messages";
-import { reflectionSelection } from "./brunch-ledger-selection";
-import { reasoningAboutTheNetHeading } from "./brunch-ledger-wording";
+import { shortQuote } from "./comment-messages";
+import { reflectionSelection } from "./selection";
+import { reasoningAboutTheNetHeading } from "./wording";
 
 import type {
   CommentRecord,

@@ -8,7 +8,7 @@ import { createContext, use } from "react";
 import { Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
-import { collapsibleContentStyle, useElapsedTime } from "../../thread";
+import { collapsibleContentStyle, useElapsedTime } from "../chat/thread";
 import {
   toolDetailStyle,
   toolItemCollapsibleStyle,
@@ -18,8 +18,8 @@ import {
 } from "./tool-call-row-styles";
 import { toToolRenderItem } from "./tool-call-words";
 
-import type { PetrinautAiToolPresentationResolver } from "../../petrinaut";
-import type { AiToolTarget } from "../tool-summaries";
+import type { AiToolTarget } from "../../hosts/petrinaut/tool-summaries";
+import type { PetrinautAiToolPresentationResolver } from "../panel/petrinaut";
 
 /** What the panel hands every tool-call row. */
 type ToolCallRowSettings = {

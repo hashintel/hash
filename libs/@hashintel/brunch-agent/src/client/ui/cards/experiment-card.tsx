@@ -11,10 +11,10 @@ import {
 } from "@hashintel/petrinaut-core";
 import { useStoreSelector } from "@hashintel/petrinaut/ui/plugin";
 
-import { useAiAssistantEditorApi } from "../editor-api";
+import { useAiAssistantEditorApi } from "../panel/editor-api";
 import { ExperimentExecutionCard } from "./experiment-execution-card";
 
-import type { AiToolTarget } from "../tool-summaries";
+import type { AiToolTarget } from "../../hosts/petrinaut/tool-summaries";
 import type { ToolCallFacts } from "./tool-call-words";
 import type {
   PetrinautExperimentProgress,

@@ -9,13 +9,10 @@ import {
 import { createRef } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { ConversationRuntimeProvider } from "../conversation-runtime";
+import { ConversationRuntimeProvider } from "../thread-runtime";
 import { Composer, type ComposerProps } from "./composer";
 
-import type {
-  ConversationSource,
-  ConversationView,
-} from "../../client/conversation/conversation-view";
+import type { ConversationSource, ConversationView } from "../../thread/view";
 
 afterEach(cleanup);
 

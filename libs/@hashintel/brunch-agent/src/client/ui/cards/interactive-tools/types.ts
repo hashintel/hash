@@ -2,7 +2,7 @@ import type {
   InteractiveToolCallFacts,
   PetrinautAiInteractiveToolDefinition,
   PetrinautAiInteractiveToolWidgetProps,
-} from "../../ai-interactive-tool";
+} from "../../../tools/ai-interactive-tool";
 import type { ComponentType } from "react";
 
 /**

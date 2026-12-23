@@ -2,15 +2,15 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { canonicalContent } from "@hashintel/brunch-agent";
 
+import { createInBandBrowserCalls } from "../tools/in-band-browser-call";
 import {
   createBrunchMutationAdmission,
   createBrunchMutationApprovalCoordinator,
-} from "../../ui/tools/brunch-mutation-approval";
-import { createInBandBrowserCalls } from "../tools/in-band-browser-call";
+} from "../ui/cards/brunch-mutation-approval";
 import { createBrowserCallRunner } from "./browser-call-runner";
 
-import type { RunnableBrowserCall } from "./conversation-backend";
-import type { StartedCallStatus } from "./reduce-conversation";
+import type { RunnableBrowserCall } from "./server-adapter";
+import type { StartedCallStatus } from "./transition";
 import type { FlueClient } from "@flue/sdk";
 
 afterEach(() => vi.unstubAllGlobals());

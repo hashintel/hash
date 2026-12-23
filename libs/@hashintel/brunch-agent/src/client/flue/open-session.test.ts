@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import { canonicalContent } from "@hashintel/brunch-agent";
 
 import { canonicalPetrinautClientToolNames } from "../tools/brunch-client-tools";
-import { createConversationSession } from "./conversation-session";
+import { createConversationSession } from "./open-session";
 
 import type {
   AgentConversationObservationSnapshot,

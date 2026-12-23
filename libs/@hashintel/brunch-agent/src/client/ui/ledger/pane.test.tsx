@@ -23,19 +23,19 @@ import {
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
-import { pendingCommentsFor } from "./brunch-ledger-comments";
-import { BrunchLedgerCommentsBar } from "./brunch-ledger-comments-bar";
-import { foldBrunchLedgerHistory } from "./brunch-ledger-history";
-import { BrunchLedgerPane, type LedgerCanvas } from "./brunch-ledger-pane";
+import { pendingCommentsFor } from "./comments";
+import { BrunchLedgerCommentsBar } from "./comments-bar";
+import { foldBrunchLedgerHistory } from "./history";
+import { BrunchLedgerPane, type LedgerCanvas } from "./pane";
 import {
   changedAgainWithoutReasoning,
   changedWithoutReasoning,
   namedThroughNote,
   reasoningAboutTheNetHeading,
   reflectionsSwitchLabel,
-} from "./brunch-ledger-wording";
+} from "./wording";
 
-import type { PetrinautAiComposerControlContext } from "../chat/ai-assistant-composer-control";
+import type { PetrinautAiComposerControlContext } from "../panel/ai-assistant-composer-control";
 import type { SDCPN } from "@hashintel/petrinaut-core";
 
 // jsdom does not implement scrolling or layout.

@@ -10,7 +10,7 @@ import { type ReactNode, type RefObject, useCallback } from "react";
 import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import { useConversationExtras } from "../conversation-runtime";
+import { useConversationExtras } from "../thread-runtime";
 import { ComposerTextField } from "./composer/text-field";
 
 const actionGlyphStyle = css({

@@ -3,9 +3,9 @@ import {
   type LedgerComment,
 } from "@hashintel/brunch-agent";
 
-import { isLedgerCommentsMessage } from "../../shared/ledger-comments-turn";
+import { isLedgerCommentsMessage } from "../../../contracts/conversation/ledger-comments-turn";
 
-import type { PetrinautAiMessage } from "../chat/ai-assistant-panel";
+import type { PetrinautAiMessage } from "../panel/panel";
 
 const quoteLimit = 120;
 

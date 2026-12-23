@@ -14,17 +14,17 @@ import {
   FlueChatDisconnectError,
 } from "@local/flue-aisdk-transport";
 
-import { withRequestInputMode } from "../shared/request-input-mode";
-import { createBrunchFlueAdapter } from "./brunch-flue-adapter";
+import { withRequestInputMode } from "../../contracts/conversation/request-input-mode";
+import { canonicalPetrinautClientToolNames } from "../tools/brunch-client-tools";
 import {
   BrunchPanelConversationTracker,
   createBrunchPanelTransport,
   createUnavailableBrunchPanelTransport,
-} from "./brunch-panel-transport";
-import { canonicalPetrinautClientToolNames } from "./tools/brunch-client-tools";
+} from "./chat-transport";
+import { createBrunchFlueAdapter } from "./replay-adapter";
 
-import type { PetrinautAiComposerSubmitText } from "../ui/chat/ai-assistant-composer-control";
-import type { PetrinautAiMessage } from "../ui/chat/ai-assistant-panel";
+import type { PetrinautAiComposerSubmitText } from "../ui/panel/ai-assistant-composer-control";
+import type { PetrinautAiMessage } from "../ui/panel/panel";
 import type { AgentSendResult, FlueClient } from "@flue/sdk";
 import type { FlueChatAdmissionFailure } from "@local/flue-aisdk-transport";
 

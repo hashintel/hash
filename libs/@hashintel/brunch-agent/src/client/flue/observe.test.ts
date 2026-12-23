@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 
 import { liveToolRetainedEvents } from "@local/flue-aisdk-transport";
 
-import { observeConversation } from "./observe-conversation";
+import { observeConversation } from "./observe";
 
 import type {
   AgentConversationObservationSnapshot,

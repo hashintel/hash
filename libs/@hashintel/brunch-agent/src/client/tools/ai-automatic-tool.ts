@@ -1,4 +1,4 @@
-import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
+import type { HostToolResultMetadata } from "../../contracts/hosts/petrinaut/browser-metadata";
 import type { PetrinautDocHandle } from "@hashintel/petrinaut-core";
 import type {
   PluginDocument,

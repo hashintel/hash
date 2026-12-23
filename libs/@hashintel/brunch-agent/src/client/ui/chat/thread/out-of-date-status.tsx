@@ -1,4 +1,4 @@
-import { useConversationExtras } from "../../conversation-runtime";
+import { useConversationExtras } from "../../thread-runtime";
 import { endingNoteStyle } from "./styles";
 
 /**

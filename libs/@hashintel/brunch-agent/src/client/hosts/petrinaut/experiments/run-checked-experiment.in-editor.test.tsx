@@ -22,13 +22,13 @@ import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadLanguageServer,
-} from "../../ui/testing/petrinaut-jsdom";
+} from "../../../../testing/petrinaut-jsdom";
 import { runCheckedExperiment } from "./run-checked-experiment";
 import { checkExperimentCode } from "./run-checked-experiment/check-experiment-code";
 
 await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
-    await import("../../ui/testing/petrinaut-jsdom");
+    await import("../../../../testing/petrinaut-jsdom");
   installPetrinautDomShims();
 });
 

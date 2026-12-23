@@ -8,7 +8,7 @@
 
 import * as v from "valibot";
 
-import { brunchTools } from "../constants";
+import { brunchTools } from "../../constants";
 
 import type { VersionLoad } from "../petrinaut/submission-context";
 

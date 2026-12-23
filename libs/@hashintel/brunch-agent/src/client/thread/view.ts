@@ -1,4 +1,4 @@
-import type { PetrinautAiMessage } from "../../ui/chat/ai-assistant-panel/types";
+import type { PetrinautAiMessage } from "../ui/panel/types";
 import type {
   MessageStatus,
   ThreadAssistantMessage,

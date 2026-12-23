@@ -17,9 +17,9 @@ import {
   type PluginHook,
 } from "@hashintel/petrinaut/ui/plugin";
 
-import { AiAssistantPanel } from "./chat/ai-assistant-panel";
+import { AiAssistantPanel } from "./panel";
 
-import type { PetrinautAiAssistant } from "./chat/petrinaut";
+import type { PetrinautAiAssistant } from "./petrinaut";
 
 const brunchAccess = {
   document: "write",

@@ -5,7 +5,7 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
-import { netElementLookupOf } from "../../../petrinaut/net-element-lookup";
+import { netElementLookupOf } from "../../../contracts/hosts/petrinaut/net-element-lookup";
 import {
   type AiToolCall,
   type AiToolOutput,
@@ -14,7 +14,7 @@ import {
   toPetrinautAiToolOutput,
 } from "./tool-summaries";
 
-import type { PetrinautAiMutationExecutor } from "./types";
+import type { PetrinautAiMutationExecutor } from "../../ui/panel/types";
 import type {
   EditResult,
   PluginDocument,

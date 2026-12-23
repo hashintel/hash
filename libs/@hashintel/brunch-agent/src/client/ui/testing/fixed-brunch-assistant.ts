@@ -1,5 +1,5 @@
-import type { BrunchAssistantHost } from "../../editor-api-plugin";
-import type { PetrinautAiAssistant } from "../petrinaut";
+import type { BrunchAssistantHost } from "../panel/editor-api-plugin";
+import type { PetrinautAiAssistant } from "../panel/petrinaut";
 
 /**
  * A host that holds `assistant` whether or not the editor shows Brunch, for

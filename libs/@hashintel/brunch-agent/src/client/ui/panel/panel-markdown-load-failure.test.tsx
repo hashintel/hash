@@ -10,17 +10,17 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
-import { AiAssistantPanel } from "./ai-assistant-panel";
-import { createTestEditorApi } from "./testing/create-test-editor-api";
-import { TestAssistantPanel } from "./testing/test-assistant-panel";
+import { createTestEditorApi } from "../testing/create-test-editor-api";
+import { TestAssistantPanel } from "../testing/test-assistant-panel";
+import { AiAssistantPanel } from "./panel";
 
 // The stand-in loads inside the factory, which runs before this file's imports.
 vi.mock("@hashintel/petrinaut/ui/plugin", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hashintel/petrinaut/ui/plugin")>()),
-  ...(await import("./testing/test-assistant-panel")).assistantPanelMocks,
+  ...(await import("../testing/test-assistant-panel")).assistantPanelMocks,
 }));
 
-vi.mock("../temporary-editor-compat", () => ({
+vi.mock("./temporary-editor-compat", () => ({
   useTemporaryEditRefusal: () => () => null,
 }));
 

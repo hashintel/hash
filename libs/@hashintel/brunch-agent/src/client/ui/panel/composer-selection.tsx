@@ -6,8 +6,8 @@ import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import { useStore } from "@hashintel/petrinaut/ui/plugin";
 
-import { useAiAssistantEditorApi } from "../editor-api";
-import { itemLabel } from "../tool-summaries";
+import { itemLabel } from "../../hosts/petrinaut/tool-summaries";
+import { useAiAssistantEditorApi } from "./editor-api";
 
 const selectionStyle = css({
   display: "flex",

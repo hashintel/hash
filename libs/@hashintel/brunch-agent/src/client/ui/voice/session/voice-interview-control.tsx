@@ -12,33 +12,33 @@ import {
   type FlueChatResponseMessageStartedEvent,
 } from "@local/flue-aisdk-transport";
 
-import { selectCanonicalSpeech } from "../../../client/voice/live/canonical-speech";
-import { OpenAIRealtimeSession } from "../../../client/voice/realtime/openai-realtime-session";
+import { reportVoiceDiagnostic } from "../../../../contracts/voice/voice-diagnostics";
+import { selectCanonicalSpeech } from "../../../voice/live/canonical-speech";
+import { OpenAIRealtimeSession } from "../../../voice/realtime/openai-realtime-session";
 import {
   RealtimeBrunchBridge,
   type VoiceSubmissionSettlement,
-} from "../../../client/voice/realtime/realtime-brunch-bridge";
-import { VoiceAudioSettings } from "../../../client/voice/session/voice-audio-settings";
-import { toVoiceSessionState } from "../../../client/voice/session/voice-session-state";
+} from "../../../voice/realtime/realtime-brunch-bridge";
+import { VoiceAudioSettings } from "../../../voice/session/voice-audio-settings";
+import { toVoiceSessionState } from "../../../voice/session/voice-session-state";
 import {
   VoiceTurnController,
   type VoiceLatencyEvent,
   type VoiceTurnSnapshot,
-} from "../../../client/voice/session/voice-turn-controller";
-import { reportVoiceDiagnostic } from "../../../shared/voice-diagnostics";
+} from "../../../voice/session/voice-turn-controller";
 import { LiveConversationControl } from "../live/live-conversation-control";
 import { VoiceInterviewDisclosure } from "./voice-interview-disclosure";
 
-import type { BrunchPanelAdmissionTarget } from "../../../client/brunch-panel-transport";
-import type { ToolApprovalState } from "../../../client/tools/tool-approval-state";
-import type { VoiceMediationHistory } from "../../../client/voice/history/voice-mediation-history";
-import type { CanonicalSpeechSegment } from "../../../client/voice/live/canonical-speech";
 import type {
   VoiceConfigResponse,
   VoiceProvider,
-} from "../../../shared/voice-settings";
-import type { VoiceWord } from "../../../shared/voice-words";
-import type { PetrinautAiVoiceModeContext } from "../../chat/ai-assistant-composer-control";
+} from "../../../../contracts/voice/voice-settings";
+import type { VoiceWord } from "../../../../contracts/voice/voice-words";
+import type { BrunchPanelAdmissionTarget } from "../../../legacy-use-chat/chat-transport";
+import type { ToolApprovalState } from "../../../tools/tool-approval-state";
+import type { VoiceMediationHistory } from "../../../voice/history/voice-mediation-history";
+import type { CanonicalSpeechSegment } from "../../../voice/live/canonical-speech";
+import type { PetrinautAiVoiceModeContext } from "../../panel/ai-assistant-composer-control";
 import type { AgentSendResult, FlueConversationState } from "@flue/sdk";
 import type { InterviewBudgetLevel } from "@hashintel/brunch-agent";
 

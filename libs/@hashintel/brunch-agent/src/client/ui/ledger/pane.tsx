@@ -21,27 +21,24 @@ import {
 import { Button, TextArea, Toggle } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import { selectedLedgerAddresses } from "./brunch-ledger-comment-anchor";
-import { shortQuote } from "./brunch-ledger-comment-messages";
-import { BrunchLedgerDocument } from "./brunch-ledger-document";
-import { foldBrunchLedgerHistory } from "./brunch-ledger-history";
-import { reflectionsNotInNet } from "./brunch-ledger-open-net";
+import { selectedLedgerAddresses } from "./comment-anchor";
+import { shortQuote } from "./comment-messages";
+import { BrunchLedgerDocument } from "./document";
+import { foldBrunchLedgerHistory } from "./history";
+import { reflectionsNotInNet } from "./open-net";
 import {
   canvasSelectionBasis,
   tracedAddresses,
   type CanvasSelectionBasis,
-} from "./brunch-ledger-selection";
+} from "./selection";
 import {
   changedAgainWithoutReasoning,
   changedWithoutReasoning,
   namedThroughNote,
   reflectionsSwitchLabel,
-} from "./brunch-ledger-wording";
+} from "./wording";
 
-import type {
-  PendingComments,
-  PendingCommentsState,
-} from "./brunch-ledger-comments";
+import type { PendingComments, PendingCommentsState } from "./comments";
 import type { SDCPN, SelectionItem } from "@hashintel/petrinaut-core";
 
 const noticeStyle = css({

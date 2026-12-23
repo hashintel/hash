@@ -21,29 +21,29 @@ import {
 } from "@hashintel/petrinaut-core";
 import { NotificationsProvider } from "@hashintel/petrinaut/react";
 
-import { VoiceMediationHistory } from "../../client/voice/history/voice-mediation-history";
-import { showLedgerComments } from "../ledger/brunch-ledger-comment-messages";
-import { AiAssistantPanel } from "./ai-assistant-panel";
-import { preloadMarkdown } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown";
-import { definePetrinautAiAutomaticTool } from "./ai-automatic-tool";
-import { createTestEditorApi } from "./testing/create-test-editor-api";
-import { TestAssistantPanel } from "./testing/test-assistant-panel";
+import { definePetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
+import { VoiceMediationHistory } from "../../voice/history/voice-mediation-history";
+import { preloadMarkdown } from "../chat/markdown";
+import { showLedgerComments } from "../ledger/comment-messages";
+import { createTestEditorApi } from "../testing/create-test-editor-api";
+import { TestAssistantPanel } from "../testing/test-assistant-panel";
+import { AiAssistantPanel } from "./panel";
 
-import type { PetrinautAiMessage } from "./ai-assistant-panel/types";
 import type { PetrinautAiAssistant } from "./petrinaut";
+import type { PetrinautAiMessage } from "./types";
 import type { UIMessageChunk } from "ai";
 
 // Installed before `react-dom` loads, so React reports each commit to it.
 const renders = await vi.hoisted(async () =>
-  (await import("./testing/render-counter")).installRenderCounter(),
+  (await import("../testing/render-counter")).installRenderCounter(),
 );
 
 vi.mock("@hashintel/petrinaut/ui/plugin", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hashintel/petrinaut/ui/plugin")>()),
-  ...(await import("./testing/test-assistant-panel")).assistantPanelMocks,
+  ...(await import("../testing/test-assistant-panel")).assistantPanelMocks,
 }));
 
-vi.mock("../temporary-editor-compat", () => ({
+vi.mock("./temporary-editor-compat", () => ({
   useTemporaryEditRefusal: () => () => null,
 }));
 

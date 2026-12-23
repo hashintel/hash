@@ -12,26 +12,26 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
-import { netDetailSchema } from "../../hash/petrinaut-tools";
+import { netDetailSchema } from "../../../contracts/hosts/hash/petrinaut-tools";
+import { executePetrinautAiMutation } from "../petrinaut/apply-petrinaut-ai-mutation";
+import { netReadOutput } from "../petrinaut/brunch-petrinaut-tools";
+import {
+  applyPetrinautAiCommand,
+  executeSetNetTitle,
+} from "../petrinaut/editor-commands";
 import {
   summariseResult,
   summariseRun,
-} from "../../petrinaut/experiments/experiment-run-summary";
-import { runCheckedExperiment } from "../../petrinaut/experiments/run-checked-experiment";
-import { packRunWithin } from "../../petrinaut/experiments/stored-experiment-run";
-import {
-  applyPetrinautAiCommand,
-  executePetrinautAiMutation,
-  executeSetNetTitle,
-} from "../chat/ai-assistant-panel";
-import { readUserGuidePage } from "../chat/docs/user-guide";
-import { netReadOutput } from "./brunch-petrinaut-tools";
+} from "../petrinaut/experiments/experiment-run-summary";
+import { runCheckedExperiment } from "../petrinaut/experiments/run-checked-experiment";
+import { packRunWithin } from "../petrinaut/experiments/stored-experiment-run";
+import { readUserGuidePage } from "../petrinaut/user-guide";
 
-import type { StoredRunMetadata } from "../../petrinaut/experiments/stored-run-metadata";
 import type {
   PetrinautAiAutomaticTool,
   PetrinautAiAutomaticToolExecuteParams,
-} from "../chat/ai-automatic-tool";
+} from "../../tools/ai-automatic-tool";
+import type { StoredRunMetadata } from "../petrinaut/experiments/stored-run-metadata";
 
 type Output = ReturnType<typeof executePetrinautAiMutation>;
 

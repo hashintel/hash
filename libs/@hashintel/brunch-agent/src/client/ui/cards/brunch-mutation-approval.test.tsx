@@ -25,8 +25,12 @@ import {
 } from "@hashintel/petrinaut-core";
 import { pruningUpdateActions } from "@hashintel/petrinaut-core/ai";
 
-import { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
-import { getInteractiveTool } from "../chat/ai-assistant-panel/interactive-tools/registry";
+import {
+  createCanonicalPetrinautHostTools,
+  EMPTY_CANONICAL_PETRINAUT_REPLAY,
+} from "../../hosts/petrinaut/brunch-petrinaut-tools";
+import { approvalOptionsFor } from "../../tools/approval-policy";
+import { createInBandBrowserCalls } from "../../tools/in-band-browser-call";
 import {
   createBrunchMutationAdmission,
   createBrunchMutationApprovalComponents,
@@ -37,11 +41,7 @@ import {
   type BrunchHostSave,
   type ReadBrunchDocumentSaveState,
 } from "./brunch-mutation-approval";
-import { approvalOptionsFor } from "./brunch-mutation-approval/approval-policy";
-import {
-  createCanonicalPetrinautHostTools,
-  EMPTY_CANONICAL_PETRINAUT_REPLAY,
-} from "./brunch-petrinaut-tools";
+import { getInteractiveTool } from "./interactive-tools/registry";
 
 import type { ToolApprovalResponse } from "@assistant-ui/react";
 import type { FlueClient } from "@flue/sdk";

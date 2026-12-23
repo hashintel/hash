@@ -1,5 +1,5 @@
-import type { PetrinautAiStopResult } from "../ui/chat/petrinaut";
-import type { BrunchPanelConversationTracker } from "./brunch-panel-transport";
+import type { PetrinautAiStopResult } from "../ui/panel/petrinaut";
+import type { BrunchPanelConversationTracker } from "./chat-transport";
 import type { createFlueClient } from "@flue/sdk";
 
 type FlueClientPromise = Promise<ReturnType<typeof createFlueClient>>;

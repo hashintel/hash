@@ -1,5 +1,8 @@
-import type { RecordedBrowserOutput } from "../../../client-tools/browser-tool-result";
-import type { AiToolCall, AiToolOutput } from "./tool-summaries";
+import type { RecordedBrowserOutput } from "../../../contracts/conversation/client-tools/browser-tool-result";
+import type {
+  AiToolCall,
+  AiToolOutput,
+} from "../../hosts/petrinaut/tool-summaries";
 import type {
   createExperimentToolName,
   PetrinautExperimentRequest,

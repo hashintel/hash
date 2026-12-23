@@ -4,17 +4,17 @@ import {
 } from "@hashintel/brunch-agent";
 
 import type {
-  ObservedConversation,
-  ConversationRecordMessage,
-  ConversationRecordSettlement,
-} from "./conversation-record";
-import type {
   ConversationMessage,
   ConversationMessagePart,
   ConversationMessageStatus,
   ConversationUserMessagePart,
   ConversationView,
-} from "./conversation-view";
+} from "../thread/view";
+import type {
+  ObservedConversation,
+  ConversationRecordMessage,
+  ConversationRecordSettlement,
+} from "./server-record";
 
 type Outcome = ConversationRecordSettlement["outcome"];
 

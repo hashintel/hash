@@ -13,7 +13,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Button, Icon } from "@hashintel/ds-components";
 import { cx } from "@hashintel/ds-helpers/css";
 
-import { AiAssistantIcon } from "./thread/ai-assistant-icon";
+import { AiAssistantIcon } from "./thread/brunch-icon";
 import { OutOfDateStatus } from "./thread/out-of-date-status";
 import {
   emptyStyle,
@@ -30,7 +30,7 @@ import {
 } from "./thread/thread-settings";
 
 export { collapsibleContentStyle } from "./thread/collapsible-content-style";
-export { markdownStyle } from "./thread/markdown-style";
+export { markdownStyle } from "./markdown/markdown-style";
 export { answerStyle } from "./thread/styles";
 export { ThreadSystemNote } from "./thread/thread-messages";
 export type {

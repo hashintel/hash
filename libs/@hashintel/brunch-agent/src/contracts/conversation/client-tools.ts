@@ -2,7 +2,7 @@
  * Browser-safe source contracts for Brunch tools rendered by a host UI.
  */
 
-import { toolName } from "./conversation/naming";
+import { toolName } from "./naming";
 
 export {
   browserCallEndedWithoutResult,

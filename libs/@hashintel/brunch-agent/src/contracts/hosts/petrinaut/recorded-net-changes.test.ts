@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
-import { netChangeCoverage } from "../ledger/net-change-coverage";
+import { netChangeCoverage } from "../../conversation/ledger/net-change-coverage";
 import { generatedArcId } from "./net-element-ids";
 import { projectNetDefinition } from "./net-readers";
 import {
@@ -11,8 +11,8 @@ import {
   recordedNetChangesInputKey,
 } from "./recorded-net-changes";
 
-import type { LedgerHistoryMessage } from "../ledger/commits";
-import type { ReflectionRecord } from "../ledger/projection/records";
+import type { LedgerHistoryMessage } from "../../conversation/ledger/commits";
+import type { ReflectionRecord } from "../../conversation/ledger/projection/records";
 
 const place = (id: string, name: string, extra: object = {}) => ({
   id,

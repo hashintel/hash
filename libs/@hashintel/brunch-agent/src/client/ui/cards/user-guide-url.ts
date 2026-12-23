@@ -1,7 +1,7 @@
 const petrinautDocsUrl =
   "https://github.com/hashintel/hash/blob/main/libs/%40hashintel/petrinaut/docs";
 const brunchAssistantPageUrl =
-  "https://github.com/hashintel/hash/blob/main/libs/%40hashintel/brunch-agent/src/ui/chat/docs/ai-assistant.md";
+  "https://github.com/hashintel/hash/blob/main/libs/%40hashintel/brunch-agent/src/client/hosts/petrinaut/user-guide.md";
 
 /**
  * Where a page of Brunch's user guide is published in the repository: Brunch's

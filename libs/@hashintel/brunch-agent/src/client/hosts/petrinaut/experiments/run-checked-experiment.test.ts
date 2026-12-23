@@ -11,7 +11,7 @@ import {
 } from "@hashintel/petrinaut-core";
 import { sirModel } from "@hashintel/petrinaut-core/examples";
 
-import { InProcessCheckWorker } from "../../ui/testing/in-process-check-worker";
+import { InProcessCheckWorker } from "../../../../testing/in-process-check-worker";
 import {
   experimentCodeCheckerStartTimeLimitMs,
   experimentCodeCheckTimeLimitMs,

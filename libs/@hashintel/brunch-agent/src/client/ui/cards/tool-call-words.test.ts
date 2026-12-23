@@ -3,8 +3,8 @@ import { describe, expect, test } from "vitest";
 import {
   hashPetrinautTools,
   hashProcessEditorId,
-} from "../../../../hash/petrinaut-tools";
-import { resolveBrunchToolPresentation } from "../../../tools/brunch-tool-presentation";
+} from "../../../contracts/hosts/hash/petrinaut-tools";
+import { resolveBrunchToolPresentation } from "./brunch-tool-presentation";
 import { toToolRenderItem, type ToolCallFacts } from "./tool-call-words";
 
 /** A call whose input is still written, one running, or one with its result. */

@@ -18,7 +18,7 @@ const checkedPetrinautPandaPreset: Preset = petrinautPandaPreset as Preset;
 export default defineConfig({
   ...scopedConfig,
   presets: [...scopedConfig.presets, checkedPetrinautPandaPreset],
-  include: ["./src/ui/**/*.{ts,tsx}"],
+  include: ["./src/client/ui/**/*.{ts,tsx}"],
   exclude: ["./src/**/*.test.{ts,tsx}"],
   polyfill: true,
   importMap: "@hashintel/ds-helpers",

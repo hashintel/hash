@@ -6,15 +6,15 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
-import { generatedArcId, namesId } from "../petrinaut/net-element-ids";
+import { generatedArcId, namesId } from "../../hosts/petrinaut/net-element-ids";
 import {
   addressNamesElement,
   netElementLookupOf,
   type NetElement,
-} from "../petrinaut/net-element-lookup";
+} from "../../hosts/petrinaut/net-element-lookup";
 import { listsChange, netChangeCoverage } from "./net-change-coverage";
 
-import type { RecordedNetChange } from "../petrinaut/recorded-net-changes";
+import type { RecordedNetChange } from "../../hosts/petrinaut/recorded-net-changes";
 
 const storedQueueId = toPetrinautId("queue");
 const storedServeId = toPetrinautId("serve");

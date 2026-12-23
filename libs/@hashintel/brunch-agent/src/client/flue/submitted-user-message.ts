@@ -7,7 +7,7 @@ import {
 import { petrinautDiagnosticsContextMessageId } from "@hashintel/petrinaut-core";
 import { finalUserMessage } from "@local/flue-aisdk-transport";
 
-import { isLedgerCommentsMessage } from "../../shared/ledger-comments-turn";
+import { isLedgerCommentsMessage } from "../../contracts/conversation/ledger-comments-turn";
 
 import type { PetrinautSubmissionContext } from "@hashintel/brunch-agent";
 import type { SubmittedUserMessage } from "@local/flue-aisdk-transport";

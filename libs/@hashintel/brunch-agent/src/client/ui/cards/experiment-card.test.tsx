@@ -21,16 +21,16 @@ import {
 
 import { createReadableStore } from "@hashintel/petrinaut-core";
 
-import { approvalOptionsFor } from "../../../tools/brunch-mutation-approval/approval-policy";
-import { AiAssistantContentsUnderRuntime as AiAssistantContents } from "../../testing/contents-under-runtime";
+import { approvalOptionsFor } from "../../tools/approval-policy";
+import { AiAssistantContentsUnderRuntime as AiAssistantContents } from "../testing/contents-under-runtime";
 import {
   createTestEditorApi,
   TestEditorApi,
-} from "../../testing/create-test-editor-api";
-import { TestAssistantPanel } from "../../testing/test-assistant-panel";
+} from "../testing/create-test-editor-api";
+import { TestAssistantPanel } from "../testing/test-assistant-panel";
 import { ExperimentCard } from "./experiment-card";
 
-import type { PetrinautAiMessage } from "../types";
+import type { PetrinautAiMessage } from "../panel/types";
 import type { ExperimentToolCall } from "./experiment-card";
 import type {
   PetrinautExperimentRequest,
@@ -41,7 +41,7 @@ import type { ExperimentRecord } from "@hashintel/petrinaut/react";
 // The thread draws inside the plugin's assistant panel; a stand-in draws it here.
 vi.mock("@hashintel/petrinaut/ui/plugin", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hashintel/petrinaut/ui/plugin")>()),
-  ...(await import("../../testing/test-assistant-panel")).assistantPanelMocks,
+  ...(await import("../testing/test-assistant-panel")).assistantPanelMocks,
 }));
 
 afterEach(cleanup);

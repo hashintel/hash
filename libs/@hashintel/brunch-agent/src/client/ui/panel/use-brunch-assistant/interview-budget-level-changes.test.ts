@@ -6,7 +6,7 @@ import {
   withInterviewBudgetLevelChanges,
 } from "./interview-budget-level-changes";
 
-import type { PetrinautAiMessage } from "../chat/ai-assistant-panel";
+import type { PetrinautAiMessage } from "../panel";
 import type { InterviewBudgetLevel } from "@hashintel/brunch-agent";
 
 const message = (

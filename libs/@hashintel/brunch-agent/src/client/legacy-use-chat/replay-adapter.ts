@@ -7,12 +7,12 @@ import {
 } from "@hashintel/brunch-agent";
 import { createFlueAiSdkAdapter } from "@local/flue-aisdk-transport";
 
-import { canonicalPetrinautClientToolNames } from "./tools/brunch-client-tools";
+import { canonicalPetrinautClientToolNames } from "../tools/brunch-client-tools";
 
 import type {
   PetrinautAiMessage,
   PetrinautAiMessageMetadata,
-} from "../ui/chat/ai-assistant-panel";
+} from "../ui/panel/panel";
 import type {
   FlueAiSdkAdapter,
   FlueAiSdkAdapterConfig,

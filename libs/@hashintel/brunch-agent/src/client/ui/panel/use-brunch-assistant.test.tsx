@@ -21,28 +21,28 @@ import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 import {
   brunchEvaluationConversationIdFrom,
   ordinaryConstructionConversationIdFrom,
-} from "../client/conversation/brunch-conversation-id";
+} from "../../hosts/petrinaut/brunch-conversation-id";
+import { browserConversationPointer } from "../../hosts/petrinaut/document-conversation";
+import { documentRevisionOf } from "../../hosts/petrinaut/document-revision";
 import {
   brunchPetrinautClientToolNames,
   canonicalPetrinautClientToolNames,
-} from "../client/tools/brunch-client-tools";
-import { OpenAIRealtimeSession } from "../client/voice/realtime/openai-realtime-session";
-import { createTestEditorApi } from "./chat/testing/create-test-editor-api";
-import { browserConversationPointer } from "./conversation/browser-conversation-pointer";
-import { InterviewBudgetControl } from "./interview-budget/interview-budget-control";
-import { documentRevisionOf } from "./tools/shared/document-revision";
+} from "../../tools/brunch-client-tools";
+import { OpenAIRealtimeSession } from "../../voice/realtime/openai-realtime-session";
+import { createTestEditorApi } from "../testing/create-test-editor-api";
+import { InterviewBudgetControl } from "./interview-budget-control";
 import { useBrunchAssistant } from "./use-brunch-assistant";
 
-import type { createBrunchFlueAdapter } from "../client/brunch-flue-adapter";
 import type {
   BrunchPanelConversationTracker,
   createBrunchPanelTransport,
-} from "../client/brunch-panel-transport";
-import type { PetrinautAiAssistant } from "./chat/petrinaut";
+} from "../../legacy-use-chat/chat-transport";
+import type { createBrunchFlueAdapter } from "../../legacy-use-chat/replay-adapter";
 import type {
   BrunchHostSave,
   BrunchMutationApprovalCoordinator,
-} from "./tools/brunch-mutation-approval";
+} from "../cards/brunch-mutation-approval";
+import type { PetrinautAiAssistant } from "./petrinaut";
 import type { BrunchOpenDocument } from "./use-brunch-assistant";
 import type {
   AgentConversationObservationSnapshot,
@@ -75,9 +75,9 @@ vi.mock("@flue/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@flue/sdk")>()),
   createFlueClient: () => flueClientMock.current,
 }));
-vi.mock("./tools/brunch-mutation-approval", async (importOriginal) => {
+vi.mock("../cards/brunch-mutation-approval", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("./tools/brunch-mutation-approval")>();
+    await importOriginal<typeof import("../cards/brunch-mutation-approval")>();
   return {
     ...actual,
     createBrunchMutationApprovalCoordinator: () => {
@@ -90,11 +90,9 @@ vi.mock("./tools/brunch-mutation-approval", async (importOriginal) => {
 });
 /** When set, the page holds no browser calls in band, as on a host without them. */
 const inBandBrowserCallsOff = vi.hoisted(() => ({ current: false }));
-vi.mock("../client/tools/in-band-browser-call", async (importOriginal) => {
+vi.mock("../../tools/in-band-browser-call", async (importOriginal) => {
   const actual =
-    await importOriginal<
-      typeof import("../client/tools/in-band-browser-call")
-    >();
+    await importOriginal<typeof import("../../tools/in-band-browser-call")>();
   return {
     ...actual,
     createInBandBrowserCalls: (
@@ -105,9 +103,11 @@ vi.mock("../client/tools/in-band-browser-call", async (importOriginal) => {
         : actual.createInBandBrowserCalls(...args),
   };
 });
-vi.mock("../client/brunch-flue-adapter", async (importOriginal) => {
+vi.mock("../../legacy-use-chat/replay-adapter", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../client/brunch-flue-adapter")>();
+    await importOriginal<
+      typeof import("../../legacy-use-chat/replay-adapter")
+    >();
   return {
     ...actual,
     createBrunchFlueAdapter: (
@@ -118,9 +118,11 @@ vi.mock("../client/brunch-flue-adapter", async (importOriginal) => {
     },
   };
 });
-vi.mock("../client/brunch-panel-transport", async (importOriginal) => {
+vi.mock("../../legacy-use-chat/chat-transport", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../client/brunch-panel-transport")>();
+    await importOriginal<
+      typeof import("../../legacy-use-chat/chat-transport")
+    >();
   return {
     ...actual,
     createBrunchPanelTransport: (

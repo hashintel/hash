@@ -19,30 +19,30 @@ import {
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
+import { approvalOptionsFor } from "../../tools/approval-policy";
 import {
   createInBandBrowserCalls,
   type InBandBrowserCallAdmission,
-} from "../../client/tools/in-band-browser-call";
-import { summariseRun } from "../../petrinaut/experiments/experiment-run-summary";
-import { packRunWithin } from "../../petrinaut/experiments/stored-experiment-run";
-import { readUserGuidePage } from "../chat/docs/user-guide";
-import { createTestEditorApi } from "../chat/testing/create-test-editor-api";
+} from "../../tools/in-band-browser-call";
 import {
   createBrunchMutationAdmission,
   createBrunchMutationApprovalCoordinator,
   createBrunchMutationApprovalWidget,
-} from "./brunch-mutation-approval";
-import { approvalOptionsFor } from "./brunch-mutation-approval/approval-policy";
+} from "../../ui/cards/brunch-mutation-approval";
+import { createTestEditorApi } from "../../ui/testing/create-test-editor-api";
 import {
   createCanonicalPetrinautHostTools,
   EMPTY_CANONICAL_PETRINAUT_REPLAY,
   issuedCanonicalCallsFromHistory,
-} from "./brunch-petrinaut-tools";
+} from "../petrinaut/brunch-petrinaut-tools";
+import { documentRevisionOf } from "../petrinaut/document-revision";
+import { summariseRun } from "../petrinaut/experiments/experiment-run-summary";
+import { packRunWithin } from "../petrinaut/experiments/stored-experiment-run";
+import { readUserGuidePage } from "../petrinaut/user-guide";
 import { hashPetrinautHostTools } from "./hash-petrinaut-host-tools";
-import { documentRevisionOf } from "./shared/document-revision";
 
-import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
-import type { ExperimentRecord } from "../../petrinaut/experiments/experiment-run-source";
+import type { HostToolResultMetadata } from "../../../contracts/hosts/petrinaut/browser-metadata";
+import type { ExperimentRecord } from "../petrinaut/experiments/experiment-run-source";
 import type { FlueClient } from "@flue/sdk";
 import type {
   BrowserCallResultBody,
@@ -51,14 +51,14 @@ import type {
 
 // The real summary and packing, which a test can make throw.
 vi.mock(
-  import("../../petrinaut/experiments/experiment-run-summary"),
+  import("../petrinaut/experiments/experiment-run-summary"),
   async (importOriginal) => {
     const actual = await importOriginal();
     return { ...actual, summariseRun: vi.fn(actual.summariseRun) };
   },
 );
 vi.mock(
-  import("../../petrinaut/experiments/stored-experiment-run"),
+  import("../petrinaut/experiments/stored-experiment-run"),
   async (importOriginal) => {
     const actual = await importOriginal();
     return { ...actual, packRunWithin: vi.fn(actual.packRunWithin) };

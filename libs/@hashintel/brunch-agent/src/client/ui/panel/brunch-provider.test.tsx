@@ -9,7 +9,7 @@ import {
 } from "@hashintel/petrinaut-core";
 import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 
-import { ordinaryConstructionConversationIdFrom } from "../client/conversation/brunch-conversation-id";
+import { ordinaryConstructionConversationIdFrom } from "../../hosts/petrinaut/brunch-conversation-id";
 import {
   BrunchProvider,
   type BrunchProviderSession,
@@ -17,8 +17,8 @@ import {
 } from "./brunch-provider";
 import { BrunchAssistantContext } from "./editor-api-plugin";
 
-import type { BrunchPanelConversationTracker } from "../client/brunch-panel-transport";
-import type { PetrinautAiAssistant } from "./chat/petrinaut";
+import type { BrunchPanelConversationTracker } from "../../legacy-use-chat/chat-transport";
+import type { PetrinautAiAssistant } from "./petrinaut";
 
 const flueClients = vi.hoisted(
   () =>
@@ -51,9 +51,11 @@ vi.mock("@flue/sdk", async (importOriginal) => ({
     };
   },
 }));
-vi.mock("../client/brunch-panel-transport", async (importOriginal) => {
+vi.mock("../../legacy-use-chat/chat-transport", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../client/brunch-panel-transport")>();
+    await importOriginal<
+      typeof import("../../legacy-use-chat/chat-transport")
+    >();
   return {
     ...actual,
     createBrunchPanelTransport: (

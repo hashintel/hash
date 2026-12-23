@@ -1,8 +1,8 @@
-import { getPetrinautAiInteractiveToolDefinition } from "../../ai-interactive-tool";
+import { getPetrinautAiInteractiveToolDefinition } from "../../../tools/ai-interactive-tool";
 import { applyAutoLayoutInteractiveTool } from "./apply-auto-layout-widget";
 
-import type { PetrinautAiInteractiveTool } from "../../ai-interactive-tool";
-import type { AiToolOutput } from "../tool-summaries";
+import type { AiToolOutput } from "../../../hosts/petrinaut/tool-summaries";
+import type { PetrinautAiInteractiveTool } from "../../../tools/ai-interactive-tool";
 import type { InteractiveToolCall, InteractiveToolDefinition } from "./types";
 
 /**

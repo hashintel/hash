@@ -6,7 +6,7 @@ import { expect, test, vi } from "vitest";
 
 import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
-import { BrunchPanelConversationTracker } from "../../client/brunch-panel-transport";
+import { BrunchPanelConversationTracker } from "../../../legacy-use-chat/chat-transport";
 import { useStopTurnOnLeave } from "./use-stop-turn-on-leave";
 
 import type {

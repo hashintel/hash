@@ -15,38 +15,37 @@ import {
 } from "@hashintel/petrinaut-core";
 import { useStore } from "@hashintel/petrinaut/ui/plugin";
 
-import { parseHashSaveInput, type HashSaveOutcome } from "../../hash/save";
+import {
+  parseHashSaveInput,
+  type HashSaveOutcome,
+} from "../../../contracts/hosts/hash/save";
 import {
   browserExecutedToolNames,
   browserExecutedTools,
   browserToolFacts,
   canonicalCallsOf,
-} from "../../petrinaut/browser-executed-tools";
+} from "../../../contracts/hosts/petrinaut/browser-executed-tools";
 import {
   type DestructivePetrinautOperation,
   petrinautToolEffects,
-} from "../../petrinaut/petrinaut-tool-effects";
-import { typeElementName } from "../chat/ai-assistant-panel/tool-summaries";
+} from "../../../contracts/hosts/petrinaut/petrinaut-tool-effects";
+import { typeElementName } from "../../hosts/petrinaut/tool-summaries";
+import { hasPendingApproval } from "../../thread/to-thread-messages";
 import {
   definePetrinautAiInteractiveTool,
   type PetrinautAiInteractiveTool,
   type PetrinautAiInteractiveToolWidgetProps,
-} from "../chat/ai-interactive-tool";
-import { approvedByKind, isApprovalOptionKind } from "../conversation-runtime";
-import { hasPendingApproval } from "../conversation-runtime/to-thread-messages";
+} from "../../tools/ai-interactive-tool";
+import { layoutToolName, offers, policyFor } from "../../tools/approval-policy";
 import {
   WithBrunchEditorApi,
   type BrunchEditorApi,
-} from "../editor-api-plugin";
-import {
-  layoutToolName,
-  offers,
-  policyFor,
-} from "./brunch-mutation-approval/approval-policy";
+} from "../panel/editor-api-plugin";
+import { approvedByKind, isApprovalOptionKind } from "../thread-runtime";
 
-import type { ApprovalOptionKind } from "../../client/conversation/conversation-view";
-import type { InBandBrowserCallAdmission } from "../../client/tools/in-band-browser-call";
-import type { ToolApprovalState } from "../../client/tools/tool-approval-state";
+import type { ApprovalOptionKind } from "../../thread/view";
+import type { InBandBrowserCallAdmission } from "../../tools/in-band-browser-call";
+import type { ToolApprovalState } from "../../tools/tool-approval-state";
 
 type BrunchMutationApprovalDecision =
   | { readonly decision: "allow" }

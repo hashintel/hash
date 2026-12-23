@@ -9,17 +9,17 @@ import {
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
-import { applyPetrinautAiCommand } from "../chat/ai-assistant-panel/editor-commands";
-import { createTestEditorApi } from "../chat/testing/create-test-editor-api";
+import { createTestEditorApi } from "../../ui/testing/create-test-editor-api";
 import {
   createCanonicalPetrinautHostTools,
   issuedCanonicalCallsFromHistory,
   EMPTY_CANONICAL_PETRINAUT_REPLAY,
   netReadOutput,
 } from "./brunch-petrinaut-tools";
-import { documentRevisionOf } from "./shared/document-revision";
+import { documentRevisionOf } from "./document-revision";
+import { applyPetrinautAiCommand } from "./editor-commands";
 
-import type { PetrinautAiAutomaticToolExecuteParams } from "../chat/ai-automatic-tool";
+import type { PetrinautAiAutomaticToolExecuteParams } from "../../tools/ai-automatic-tool";
 import type { EditRefusal } from "@hashintel/petrinaut/ui/plugin";
 
 vi.hoisted(() => {

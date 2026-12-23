@@ -1,17 +1,17 @@
 import { expect, test, vi } from "vitest";
 
-import { toThreadMessages } from "../../ui/conversation-runtime/to-thread-messages";
-import { createConversationSource } from "./conversation-source";
-import { createConversationStore } from "./conversation-store";
+import { toThreadMessages } from "../thread/to-thread-messages";
 import { ConversationSendRefusal } from "./send-refusal";
+import { createConversationStore } from "./store";
+import { createConversationSource } from "./store-source";
 
-import type { ConversationApprovals } from "./conversation-approvals";
-import type { ConversationBackend } from "./conversation-backend";
+import type { ApprovalOptionKind } from "../thread/view";
+import type { ConversationApprovals } from "./approval-gate";
+import type { ConversationBackend } from "./server-adapter";
 import type {
   ConversationRecordMessage,
   ObservedConversation,
-} from "./conversation-record";
-import type { ApprovalOptionKind } from "./conversation-view";
+} from "./server-record";
 
 const userMessage = (id: string, submissionId: string, text: string) =>
   ({

@@ -13,17 +13,17 @@ import {
   hashPetrinautTools,
   type HashPetrinautToolName,
   isHashPetrinautToolName,
-} from "../../../../hash/petrinaut-tools";
-import { userGuidePageUrl } from "../../docs/user-guide-url";
-import { isActive, isStopped } from "../../thread/thread-rules";
+} from "../../../contracts/hosts/hash/petrinaut-tools";
 import {
   type AiToolTarget,
   type AiToolSummary,
   type AiToolSummaryContext,
   summarizePetrinautAiToolCall,
-} from "../tool-summaries";
+} from "../../hosts/petrinaut/tool-summaries";
+import { isActive, isStopped } from "../chat/thread/thread-rules";
+import { userGuidePageUrl } from "./user-guide-url";
 
-import type { PetrinautAiToolPresentationResolver } from "../../petrinaut";
+import type { PetrinautAiToolPresentationResolver } from "../panel/petrinaut";
 import type {
   ToolCallMessagePartProps,
   useToolArgsStatus,

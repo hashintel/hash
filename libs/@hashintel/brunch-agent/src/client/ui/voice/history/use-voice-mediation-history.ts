@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 
-import { VoiceMediationHistory } from "../../../client/voice/history/voice-mediation-history";
+import { VoiceMediationHistory } from "../../../voice/history/voice-mediation-history";
 
 /**
  * One history per conversation for the lifetime of the page. A Live turn keeps

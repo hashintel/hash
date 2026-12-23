@@ -1,21 +1,21 @@
 import { createBrowserCallRunner } from "./browser-call-runner";
+import { sendRefusalReasonOf } from "./send-refusal";
 import {
   initialConversationState,
   pendingStopsOf,
   reduceConversation,
-} from "./reduce-conversation";
-import { sendRefusalReasonOf } from "./send-refusal";
+} from "./transition";
 
+import type { ApprovalOptionKind } from "../thread/view";
+import type { ConversationApprovals } from "./approval-gate";
 import type { ExecuteBrowserCall } from "./browser-call-runner";
-import type { ConversationApprovals } from "./conversation-approvals";
-import type { ConversationBackend } from "./conversation-backend";
-import type { ApprovalOptionKind } from "./conversation-view";
+import type { ConversationBackend } from "./server-adapter";
 import type {
   ConversationCommand,
   ConversationEvent,
   ConversationState,
   ConversationTools,
-} from "./reduce-conversation";
+} from "./transition";
 
 export type ConversationStoreOptions<Context> = {
   readonly backend: ConversationBackend<Context>;

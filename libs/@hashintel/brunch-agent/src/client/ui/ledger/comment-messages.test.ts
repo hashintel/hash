@@ -2,9 +2,9 @@ import { expect, test } from "vitest";
 
 import { ledgerCommentsMessage } from "@hashintel/brunch-agent";
 
-import { showLedgerComments } from "./brunch-ledger-comment-messages";
+import { showLedgerComments } from "./comment-messages";
 
-import type { PetrinautAiMessage } from "../chat/ai-assistant-panel";
+import type { PetrinautAiMessage } from "../panel/panel";
 
 const { body } = ledgerCommentsMessage([
   {

@@ -4,7 +4,7 @@ import {
   assertVoiceWordsBudget,
   validateWords,
   type VoiceWord,
-} from "../../shared/voice-words";
+} from "../../../contracts/voice/voice-words";
 
 export type ConversationWord = VoiceWord & { readonly id: string };
 export const conversationWordsKey = (

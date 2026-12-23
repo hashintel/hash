@@ -1,17 +1,17 @@
 import { createContext, use, useEffect, useRef, useState } from "react";
 
-import { useLatest } from "../../../../shared/use-latest";
-import {
-  markdownDiagramErrorStyle,
-  markdownDiagramPlaceholderStyle,
-  markdownDiagramStyle,
-} from "../../../thread/markdown-style";
+import { useLatest } from "../../shared/use-latest";
 import {
   loadOnce,
   MarkdownErrorTrackerContext,
   type RendererErrorTracker,
 } from "./load-once";
 import { useLateLayoutSignal } from "./markdown-late-layout";
+import {
+  markdownDiagramErrorStyle,
+  markdownDiagramPlaceholderStyle,
+  markdownDiagramStyle,
+} from "./markdown-style";
 
 import type { RenderOptions } from "pele/lazy";
 

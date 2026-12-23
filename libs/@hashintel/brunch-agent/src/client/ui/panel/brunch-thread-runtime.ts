@@ -2,16 +2,16 @@ import { useMemo } from "react";
 
 import { brunchTools } from "@hashintel/brunch-agent";
 
-import { experimentCardEntries } from "./ai-assistant-contents/experiment-card";
-import { awaitsPerson } from "./interactive-tools/registry";
+import { experimentCardEntries } from "../cards/experiment-card";
+import { awaitsPerson } from "../cards/interactive-tools/registry";
 import {
   useInteractiveToolkit,
   useInteractiveToolResults,
-} from "./interactive-tools/toolkit";
+} from "../cards/interactive-tools/toolkit";
 
-import type { ConversationRuntimeProviderProps } from "../../conversation-runtime";
-import type { PetrinautAiInteractiveTool } from "../ai-interactive-tool";
-import type { OnInteractiveToolSubmit } from "./ai-assistant-contents/tool-call-words";
+import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
+import type { OnInteractiveToolSubmit } from "../cards/tool-call-words";
+import type { ConversationRuntimeProviderProps } from "../thread-runtime";
 
 const noHiddenToolNames: ReadonlySet<string> = new Set();
 

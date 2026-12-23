@@ -11,13 +11,13 @@ import {
   FlueChatAdmissionError,
 } from "@local/flue-aisdk-transport";
 
-import { readRequestInputMode } from "../shared/request-input-mode";
-import { canonicalBrunchFlueAdapter } from "./brunch-flue-adapter";
-import { brunchSubmittedUserMessage } from "./brunch-panel-transport/submitted-user-message";
+import { readRequestInputMode } from "../../contracts/conversation/request-input-mode";
+import { brunchSubmittedUserMessage } from "../flue/submitted-user-message";
+import { canonicalBrunchFlueAdapter } from "./replay-adapter";
 
-import type { PetrinautAiComposerSubmitText } from "../ui/chat/ai-assistant-composer-control";
-import type { PetrinautAiChatTransport } from "../ui/chat/petrinaut";
-import type { BrunchFlueAdapter } from "./brunch-flue-adapter";
+import type { PetrinautAiComposerSubmitText } from "../ui/panel/ai-assistant-composer-control";
+import type { PetrinautAiChatTransport } from "../ui/panel/petrinaut";
+import type { BrunchFlueAdapter } from "./replay-adapter";
 import type {
   AgentSendResult,
   FlueClient,

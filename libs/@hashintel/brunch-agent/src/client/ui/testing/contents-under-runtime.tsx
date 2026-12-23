@@ -7,24 +7,24 @@
 import { useAui } from "@assistant-ui/react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import {
-  ConversationRuntimeProvider,
-  type ConversationRuntimeProviderProps,
-} from "../../conversation-runtime";
-import {
-  AiAssistantContents,
-  type AiAssistantContentsProps,
-  type OnInteractiveToolSubmit,
-} from "../ai-assistant-panel/ai-assistant-contents";
-import { useBrunchThreadRuntime } from "../ai-assistant-panel/brunch-thread-runtime";
+import { suggestionOf, type PromptChip } from "../chat/prompt-chips";
+import { useBrunchThreadRuntime } from "../panel/brunch-thread-runtime";
 import {
   conversationViewOf,
   createConversationSourceStore,
   responseIndexOf,
   type BridgeHandlers,
   type BridgeViewInputs,
-} from "../ai-assistant-panel/use-panel-conversation/conversation-source";
-import { suggestionOf, type PromptChip } from "../prompt-chips";
+} from "../panel/legacy-bridge/use-chat-source";
+import {
+  AiAssistantContents,
+  type AiAssistantContentsProps,
+  type OnInteractiveToolSubmit,
+} from "../panel/panel-contents";
+import {
+  ConversationRuntimeProvider,
+  type ConversationRuntimeProviderProps,
+} from "../thread-runtime";
 
 export type ContentsUnderRuntimeProps = AiAssistantContentsProps &
   Pick<ConversationRuntimeProviderProps, "resendPrompt"> & {

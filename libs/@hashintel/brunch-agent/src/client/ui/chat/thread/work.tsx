@@ -17,9 +17,9 @@ import {
 import { Icon, LoadingSpinner } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import { Markdown } from "../ai-assistant-panel/ai-assistant-contents/shared/markdown";
+import { Markdown } from "../markdown";
+import { markdownStyle } from "../markdown/markdown-style";
 import { collapsibleContentStyle } from "./collapsible-content-style";
-import { markdownStyle } from "./markdown-style";
 import { isStopped } from "./thread-rules";
 import {
   ThreadSettingsContext,

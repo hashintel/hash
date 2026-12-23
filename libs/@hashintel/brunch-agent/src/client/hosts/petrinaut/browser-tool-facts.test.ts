@@ -9,13 +9,13 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { createJsonDocHandle, type SDCPN } from "@hashintel/petrinaut-core";
 
-import { createInBandBrowserCalls } from "../client/tools/in-band-browser-call";
-import { brunchTools } from "../constants";
+import { brunchTools } from "../../../contracts/constants";
+import { canonicalContent } from "../../../contracts/hosts/petrinaut/browser-metadata";
+import { createInBandBrowserCalls } from "../../tools/in-band-browser-call";
 import {
   createCanonicalPetrinautHostTools,
   EMPTY_CANONICAL_PETRINAUT_REPLAY,
-} from "../ui/tools/brunch-petrinaut-tools";
-import { canonicalContent } from "./browser-metadata";
+} from "./brunch-petrinaut-tools";
 
 import type { FlueClient } from "@flue/sdk";
 

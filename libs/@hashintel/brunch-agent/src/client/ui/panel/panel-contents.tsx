@@ -20,40 +20,37 @@ import { css, cva } from "@hashintel/ds-helpers/css";
 import { AssistantPanelTitle } from "@hashintel/petrinaut/ui/plugin";
 
 import {
-  latestReplyOf,
-  useConversationExtras,
-  type ConversationExtras,
-} from "../../conversation-runtime";
-import { Composer } from "../composer";
-import { PromptChips } from "../prompt-chips";
-import { Thread } from "../thread";
-import { useAnswerDock } from "./ai-assistant-contents/answer-dock";
-import { BrunchResponseStatus } from "./ai-assistant-contents/brunch-response-status";
-import {
-  BrunchTranscriptHost,
-  BrunchTranscriptPiece,
-} from "./ai-assistant-contents/brunch-transcript";
-import { ChatTabMark } from "./ai-assistant-contents/chat-tab-mark";
-import { ComposerSelection } from "./ai-assistant-contents/composer-selection";
-import {
   ExperimentCardsContext,
   type AiExperimentState,
-} from "./ai-assistant-contents/experiment-card";
-import { aiFooterMinHeight } from "./ai-assistant-contents/footer-height";
-import { HorizontalTabsHeader } from "./ai-assistant-contents/horizontal-tabs-container";
-import { errorNotification } from "./ai-assistant-contents/shared/error-notification";
+} from "../cards/experiment-card";
+import { InteractiveToolsContext } from "../cards/interactive-tools/toolkit";
 import {
   ToolCallRow,
   ToolCallRowSettingsContext,
-} from "./ai-assistant-contents/tool-call-row";
+} from "../cards/tool-call-row";
+import { Composer } from "../chat/composer";
+import { PromptChips } from "../chat/prompt-chips";
+import { Thread } from "../chat/thread";
+import {
+  latestReplyOf,
+  useConversationExtras,
+  type ConversationExtras,
+} from "../thread-runtime";
+import { useAnswerDock } from "./answer-dock";
+import { BrunchResponseStatus } from "./brunch-response-status";
+import { ChatTabMark } from "./chat-tab-mark";
+import { ComposerSelection } from "./composer-selection";
 import { useAiAssistantEditorApi } from "./editor-api";
-import { InteractiveToolsContext } from "./interactive-tools/toolkit";
+import { errorNotification } from "./error-notification";
+import { aiFooterMinHeight } from "./footer-height";
+import { HorizontalTabsHeader } from "./horizontal-tabs-container";
+import { BrunchTranscriptHost, BrunchTranscriptPiece } from "./transcript-host";
 
-import type { PetrinautAiInputMode } from "../ai-assistant-composer-control";
-import type { PetrinautAiInteractiveTool } from "../ai-interactive-tool";
-import type { PetrinautAiAssistant } from "../petrinaut";
-import type { OnInteractiveToolSubmit } from "./ai-assistant-contents/tool-call-words";
-import type { AiToolTarget } from "./tool-summaries";
+import type { AiToolTarget } from "../../hosts/petrinaut/tool-summaries";
+import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
+import type { OnInteractiveToolSubmit } from "../cards/tool-call-words";
+import type { PetrinautAiInputMode } from "./ai-assistant-composer-control";
+import type { PetrinautAiAssistant } from "./petrinaut";
 import type { PetrinautAiMessage } from "./types";
 import type { ChatStatus } from "ai";
 

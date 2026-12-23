@@ -11,91 +11,91 @@ import {
 import { latestLedgerTurnId } from "@hashintel/brunch-agent";
 import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 
-import { createBrunchFlueAdapter } from "../client/brunch-flue-adapter";
 import {
   brunchLiveToolStream,
   createBrunchFlueClient,
   type BrunchConnection,
   type BrunchFetch,
-} from "../client/brunch-flue-client";
-import {
-  BrunchPanelConversationTracker,
-  createBrunchPanelTransport,
-} from "../client/brunch-panel-transport";
+} from "../../flue/connection";
+import { createHashPetrinautSaveTool } from "../../hosts/hash/hash-petrinaut-save";
 import {
   brunchEvaluationConversationIdFrom,
   ordinaryConstructionConversationIdFrom,
-} from "../client/conversation/brunch-conversation-id";
-import { requestFlueStop } from "../client/request-flue-stop";
-import {
-  brunchPetrinautClientToolNames,
-  canonicalPetrinautClientToolNames,
-} from "../client/tools/brunch-client-tools";
-import { createInBandBrowserCalls } from "../client/tools/in-band-browser-call";
-import { browserConversationPointer } from "./conversation/browser-conversation-pointer";
-import { useFlueChatHistory } from "./conversation/use-flue-chat-history";
-import {
-  useProcessAgentBinding,
-  type FixtureProcessAgentConfiguration,
-  type ProcessAgentBinding,
-} from "./conversation/use-process-agent-binding";
-import { WithBrunchEditorApi } from "./editor-api-plugin";
-import {
-  countInterviewReplies,
-  isInterviewClosing,
-} from "./interview-budget/brunch-interview-budget";
-import {
-  InterviewBudgetControl,
-  InterviewBudgetNote,
-  InterviewBudgetPill,
-} from "./interview-budget/interview-budget-control";
-import {
-  createInterviewBudgetLevelChange,
-  recordInterviewBudgetLevelChange,
-  withInterviewBudgetLevelChanges,
-  type InterviewBudgetLevelChange,
-} from "./interview-budget/interview-budget-level-changes";
-import { showLedgerComments } from "./ledger/brunch-ledger-comment-messages";
-import { BrunchLedgerCommentsBar } from "./ledger/brunch-ledger-comments-bar";
-import { foldBrunchLedgerHistory } from "./ledger/brunch-ledger-history";
-import { BrunchLedgerTab } from "./ledger/brunch-ledger-tab";
-import { useLatest } from "./shared/use-latest";
-import {
-  createBrunchDraftExperimentInteractiveTool,
-  resolveDraftAuthorityFromHistory,
-} from "./tools/brunch-draft-experiment-interactive-tool";
-import { BrunchExperimentFollowUp } from "./tools/brunch-experiment-follow-up";
-import {
-  type BrunchHostSave,
-  createBrunchMutationAdmission,
-  createBrunchMutationApprovalCoordinator,
-  useBrunchMutationApprovalTools,
-} from "./tools/brunch-mutation-approval";
+} from "../../hosts/petrinaut/brunch-conversation-id";
 import {
   createCanonicalPetrinautHostTools,
   issuedCanonicalCallsFromHistory,
   EMPTY_CANONICAL_PETRINAUT_REPLAY,
   type CanonicalPetrinautHostToolsInput,
   type CanonicalPetrinautReplay,
-} from "./tools/brunch-petrinaut-tools";
-import { resolveBrunchToolPresentation } from "./tools/brunch-tool-presentation";
-import { createHashPetrinautSaveTool } from "./tools/hash-petrinaut-save";
-import { useImmutableReplayBaseline } from "./use-brunch-assistant/use-immutable-replay-baseline";
-import { useStopTurnOnLeave } from "./use-brunch-assistant/use-stop-turn-on-leave";
-import { getBrunchVoiceMode } from "./voice/brunch-voice-mode";
-import { useVoiceMediationHistory } from "./voice/history/use-voice-mediation-history";
+} from "../../hosts/petrinaut/brunch-petrinaut-tools";
+import { browserConversationPointer } from "../../hosts/petrinaut/document-conversation";
+import {
+  BrunchPanelConversationTracker,
+  createBrunchPanelTransport,
+} from "../../legacy-use-chat/chat-transport";
+import { createBrunchFlueAdapter } from "../../legacy-use-chat/replay-adapter";
+import { requestFlueStop } from "../../legacy-use-chat/request-stop";
+import {
+  brunchPetrinautClientToolNames,
+  canonicalPetrinautClientToolNames,
+} from "../../tools/brunch-client-tools";
+import { createInBandBrowserCalls } from "../../tools/in-band-browser-call";
+import {
+  type BrunchHostSave,
+  createBrunchMutationAdmission,
+  createBrunchMutationApprovalCoordinator,
+  useBrunchMutationApprovalTools,
+} from "../cards/brunch-mutation-approval";
+import { resolveBrunchToolPresentation } from "../cards/brunch-tool-presentation";
+import {
+  createBrunchDraftExperimentInteractiveTool,
+  resolveDraftAuthorityFromHistory,
+} from "../cards/draft-experiment/draft-experiment-card";
+import { BrunchExperimentFollowUp } from "../cards/draft-experiment/experiment-follow-up";
+import { showLedgerComments } from "../ledger/comment-messages";
+import { BrunchLedgerCommentsBar } from "../ledger/comments-bar";
+import { foldBrunchLedgerHistory } from "../ledger/history";
+import { BrunchLedgerTab } from "../ledger/tab";
+import { useLatest } from "../shared/use-latest";
+import { getBrunchVoiceMode } from "../voice/brunch-voice-mode";
+import { useVoiceMediationHistory } from "../voice/history/use-voice-mediation-history";
 import {
   loadOpenAIVoiceConfig,
   type OpenAIVoiceConfig,
-} from "./voice/session/voice-interview-control";
-import { useConversationWords } from "./words/conversation-words";
-import { WordsHeaderAction } from "./words/words-configurer";
+} from "../voice/session/voice-interview-control";
+import { useConversationWords } from "../voice/use-conversation-words";
+import { WordsHeaderAction } from "../voice/words-configurer";
+import { WithBrunchEditorApi } from "./editor-api-plugin";
+import {
+  InterviewBudgetControl,
+  InterviewBudgetNote,
+  InterviewBudgetPill,
+} from "./interview-budget-control";
+import {
+  createInterviewBudgetLevelChange,
+  recordInterviewBudgetLevelChange,
+  withInterviewBudgetLevelChanges,
+  type InterviewBudgetLevelChange,
+} from "./use-brunch-assistant/interview-budget-level-changes";
+import {
+  countInterviewReplies,
+  isInterviewClosing,
+} from "./use-brunch-assistant/interview-replies";
+import { useFlueChatHistory } from "./use-brunch-assistant/use-flue-chat-history";
+import { useImmutableReplayBaseline } from "./use-brunch-assistant/use-immutable-replay-baseline";
+import {
+  useProcessAgentBinding,
+  type FixtureProcessAgentConfiguration,
+  type ProcessAgentBinding,
+} from "./use-brunch-assistant/use-process-agent-binding";
+import { useStopTurnOnLeave } from "./use-brunch-assistant/use-stop-turn-on-leave";
 
-import type { VoiceWord } from "../shared/voice-words";
-import type { PetrinautAiComposerControlContext } from "./chat/ai-assistant-composer-control";
-import type { PetrinautAiMessage } from "./chat/ai-assistant-panel";
-import type { PetrinautAiAutomaticTool } from "./chat/ai-automatic-tool";
-import type { PetrinautAiAssistant } from "./chat/petrinaut";
+import type { VoiceWord } from "../../../contracts/voice/voice-words";
+import type { PetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
+import type { PetrinautAiComposerControlContext } from "./ai-assistant-composer-control";
+import type { PetrinautAiMessage } from "./panel";
+import type { PetrinautAiAssistant } from "./petrinaut";
 import type {
   InterviewBudgetLevel,
   SdcpnInitialData,
@@ -107,7 +107,7 @@ export type {
   BrunchDocumentSaveState,
   BrunchHostSave,
   ReadBrunchDocumentSaveState,
-} from "./tools/brunch-mutation-approval";
+} from "../cards/brunch-mutation-approval";
 
 const subscribeToNothing = () => () => {};
 const readNothing = () => undefined;

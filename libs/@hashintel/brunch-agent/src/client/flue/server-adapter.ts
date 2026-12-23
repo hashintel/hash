@@ -1,13 +1,13 @@
 import { admissionError, admissionOutcome } from "@local/flue-aisdk-transport";
 
-import { brunchSubmittedUserMessage } from "../brunch-panel-transport/submitted-user-message";
-import { ConversationSendRefusal } from "../conversation/send-refusal";
+import { ConversationSendRefusal } from "../session/send-refusal";
 import { createInBandBrowserCalls } from "../tools/in-band-browser-call";
-import { observeConversation } from "./observe-conversation";
+import { observeConversation } from "./observe";
+import { brunchSubmittedUserMessage } from "./submitted-user-message";
 
-import type { ConversationBackend } from "../conversation/conversation-backend";
-import type { ConversationSend } from "../conversation/reduce-conversation";
-import type { ObserveConversationOptions } from "./observe-conversation";
+import type { ConversationBackend } from "../session/server-adapter";
+import type { ConversationSend } from "../session/transition";
+import type { ObserveConversationOptions } from "./observe";
 import type {
   BrowserContext,
   PetrinautSubmissionContext,

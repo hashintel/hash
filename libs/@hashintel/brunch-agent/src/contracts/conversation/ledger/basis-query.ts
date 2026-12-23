@@ -6,8 +6,8 @@
 
 import * as v from "valibot";
 
-import { arcDirections } from "../petrinaut/net-element-ids";
-import { netElementKinds } from "../petrinaut/petrinaut-tool-effects";
+import { arcDirections } from "../../hosts/petrinaut/net-element-ids";
+import { netElementKinds } from "../../hosts/petrinaut/petrinaut-tool-effects";
 
 /** The basis query's input: one net element, by its selector. */
 export const vBasisQueryInput = v.object({

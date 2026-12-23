@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { petrinautContextualUserMessageBody } from "../petrinaut/contextual-user-message";
+import { petrinautContextualUserMessageBody } from "../../hosts/petrinaut/contextual-user-message";
 import { foldCommits } from "./commits";
 import { traceLedger } from "./trace";
 

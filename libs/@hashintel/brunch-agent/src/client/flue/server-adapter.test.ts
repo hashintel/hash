@@ -1,12 +1,12 @@
 import { FlueApiError } from "@flue/sdk";
 import { describe, expect, test, vi } from "vitest";
 
-import { createConversationStore } from "../conversation/conversation-store";
-import { mayStop, stopNotices } from "../conversation/reduce-conversation";
-import { ConversationSendRefusal } from "../conversation/send-refusal";
-import { createFlueConversationBackend } from "./flue-conversation-backend";
+import { ConversationSendRefusal } from "../session/send-refusal";
+import { createConversationStore } from "../session/store";
+import { mayStop, stopNotices } from "../session/transition";
+import { createFlueConversationBackend } from "./server-adapter";
 
-import type { ConversationSend } from "../conversation/reduce-conversation";
+import type { ConversationSend } from "../session/transition";
 import type {
   AgentConversationObservationSnapshot,
   FlueClient,

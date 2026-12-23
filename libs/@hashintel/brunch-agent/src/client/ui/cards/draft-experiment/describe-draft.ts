@@ -1,6 +1,6 @@
 import { entityLabel } from "@hashintel/petrinaut-core";
 
-import type { PreparedExperiment } from "../shared/brunch-draft-experiment-drafts";
+import type { PreparedExperiment } from "./drafts";
 import type {
   PetrinautExperimentRequest,
   SDCPN,

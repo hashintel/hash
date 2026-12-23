@@ -1,10 +1,10 @@
 import * as v from "valibot";
 
-import { brunchSignals } from "../constants";
+import { brunchSignals } from "../../constants";
 import {
   parseVersionLoad,
   type VersionLoad,
-} from "../petrinaut/submission-context";
+} from "../../hosts/petrinaut/submission-context";
 import { commentIdGrammar } from "./shared/references";
 
 import type { DeliveredMessage } from "@flue/sdk";

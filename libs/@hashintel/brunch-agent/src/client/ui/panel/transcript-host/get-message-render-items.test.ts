@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { offerIn } from "../../../../conversation/offer-answers";
+import { offerIn } from "../../../../contracts/conversation/offer-answers";
 import { getMessageRenderItems } from "./get-message-render-items";
 
 import type { PetrinautAiMessage } from "../types";

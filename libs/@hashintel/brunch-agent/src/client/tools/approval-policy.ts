@@ -9,7 +9,7 @@ import { brunchTools } from "@hashintel/brunch-agent";
 import type {
   ApprovalOptionKind,
   OneTimeApprovalOptionKind,
-} from "../../../client/conversation/conversation-view";
+} from "../thread/view";
 import type { AiCommandActionName } from "@hashintel/petrinaut-core";
 
 type ApprovalPolicy<Kind extends ApprovalOptionKind = ApprovalOptionKind> = {

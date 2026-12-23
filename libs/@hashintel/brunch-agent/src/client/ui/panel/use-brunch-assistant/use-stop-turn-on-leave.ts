@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 
-import { requestFlueStopIfStillWanted } from "../../client/request-flue-stop";
+import { requestFlueStopIfStillWanted } from "../../../legacy-use-chat/request-stop";
 
-import type { BrunchPanelConversationTracker } from "../../client/brunch-panel-transport";
+import type { BrunchPanelConversationTracker } from "../../../legacy-use-chat/chat-transport";
 import type { FlueClient, FlueConversationState } from "@flue/sdk";
 
 type SentSession = {

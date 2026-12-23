@@ -5,13 +5,13 @@ import {
   newestNonEmptySelection,
 } from "@hashintel/brunch-agent";
 
-import { offerIn } from "../../../conversation/offer-answers";
-import { liveQuestionBlockHeading } from "../../../shared/live-question-block";
+import { offerIn } from "../../../contracts/conversation/offer-answers";
+import { liveQuestionBlockHeading } from "../../../contracts/voice/live-question-block";
 import {
   maxUtteranceTextLength,
   shouldWithholdUtterance,
-} from "../../../shared/live-utterance-judgment";
-import { serializeVoiceBrief } from "../../../shared/voice-mediation";
+} from "../../../contracts/voice/live-utterance-judgment";
+import { serializeVoiceBrief } from "../../../contracts/voice/voice-mediation";
 import { logLiveDiagnostic } from "../shared/live-diagnostic";
 import { selectCanonicalSpeech } from "./canonical-speech";
 import { ProgressPolicy } from "./live-brunch-bridge/progress-policy";
@@ -23,11 +23,11 @@ import {
 import type {
   UtteranceJudgment,
   UtteranceJudgmentState,
-} from "../../../shared/live-utterance-judgment";
-import type { VoiceBriefFields } from "../../../shared/voice-mediation";
-import type { PetrinautAiVoiceModeContext } from "../../../ui/chat/ai-assistant-composer-control";
-import type { PetrinautAiMessage } from "../../../ui/chat/ai-assistant-panel";
+} from "../../../contracts/voice/live-utterance-judgment";
+import type { VoiceBriefFields } from "../../../contracts/voice/voice-mediation";
 import type { ToolApprovalState } from "../../tools/tool-approval-state";
+import type { PetrinautAiVoiceModeContext } from "../../ui/panel/ai-assistant-composer-control";
+import type { PetrinautAiMessage } from "../../ui/panel/panel";
 import type { VoiceMediationHistory } from "../history/voice-mediation-history";
 import type {
   RealtimeBrunchBridge,

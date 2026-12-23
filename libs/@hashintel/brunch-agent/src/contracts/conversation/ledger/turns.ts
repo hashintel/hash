@@ -1,7 +1,7 @@
 import * as v from "valibot";
 
-import { brunchSignals } from "../constants";
-import { petrinautUserMessageText } from "../petrinaut/contextual-user-message";
+import { brunchSignals } from "../../constants";
+import { petrinautUserMessageText } from "../../hosts/petrinaut/contextual-user-message";
 import { parseLedgerComments, type LedgerComment } from "./comments";
 
 import type { LedgerHistoryMessage } from "./commits";

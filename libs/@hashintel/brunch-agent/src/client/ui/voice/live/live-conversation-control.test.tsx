@@ -12,9 +12,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   BrunchPanelConversationTracker,
   createBrunchPanelTransport,
-} from "../../../client/brunch-panel-transport";
-import { VoiceMediationHistory } from "../../../client/voice/history/voice-mediation-history";
-import { createLiveConversation } from "../../../client/voice/live/live-conversation";
+} from "../../../legacy-use-chat/chat-transport";
+import { VoiceMediationHistory } from "../../../voice/history/voice-mediation-history";
+import { createLiveConversation } from "../../../voice/live/live-conversation";
 import {
   LIVE_VOICE_INTERVIEW_DISCLOSURE_STORAGE_KEY,
   loadOpenAIVoiceConfig,
@@ -22,8 +22,8 @@ import {
   VoiceInterviewControl,
 } from "../session/voice-interview-control";
 
-import type { ToolApprovalState } from "../../../client/tools/tool-approval-state";
-import type { PetrinautAiVoiceModeContext } from "../../chat/ai-assistant-composer-control";
+import type { ToolApprovalState } from "../../../tools/tool-approval-state";
+import type { PetrinautAiVoiceModeContext } from "../../panel/ai-assistant-composer-control";
 import type { FlueClient, FlueConversationState } from "@flue/sdk";
 
 const liveConversationMocks = vi.hoisted(() => ({
@@ -33,7 +33,7 @@ const liveConversationMocks = vi.hoisted(() => ({
   stop: vi.fn(async () => {}),
 }));
 
-vi.mock("../../../client/voice/live/live-conversation", () => ({
+vi.mock("../../../voice/live/live-conversation", () => ({
   createLiveConversation: vi.fn(() => ({
     retryPlayback: vi.fn(async () => {}),
     start: vi.fn(async () => {}),

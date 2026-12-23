@@ -4,9 +4,9 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 
-import { markdownVisuallyHiddenStyle } from "../../../thread/markdown-style";
 import { Markdown, preloadMarkdown } from "./markdown";
-import { markdownUrlTransform } from "./streamdown-markdown";
+import { markdownVisuallyHiddenStyle } from "./markdown/markdown-style";
+import { markdownUrlTransform } from "./markdown/streamdown-markdown";
 
 // Replies draw at once once the Markdown renderer has loaded.
 beforeAll(() => preloadMarkdown(undefined));

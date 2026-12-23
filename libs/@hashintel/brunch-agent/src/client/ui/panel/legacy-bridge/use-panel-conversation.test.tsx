@@ -16,23 +16,23 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { createJsonDocHandle } from "@hashintel/petrinaut-core";
 import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
-import { ConversationRuntimeProvider } from "../../conversation-runtime";
-import { definePetrinautAiInteractiveTool } from "../ai-interactive-tool";
-import { createTestEditorApi } from "../testing/create-test-editor-api";
-import { Thread } from "../thread";
+import { definePetrinautAiInteractiveTool } from "../../../tools/ai-interactive-tool";
+import { Thread } from "../../chat/thread";
+import { createTestEditorApi } from "../../testing/create-test-editor-api";
+import { ConversationRuntimeProvider } from "../../thread-runtime";
 import {
   toolCallsTakingTypedText,
   usePanelConversation,
 } from "./use-panel-conversation";
 
-import type { ConversationMessage } from "../../../client/conversation/conversation-view";
+import type { ConversationMessage } from "../../../thread/view";
 import type { PetrinautAiAssistant } from "../petrinaut";
-import type { PetrinautAiMessage, PetrinautAiTransport } from "./types";
+import type { PetrinautAiMessage, PetrinautAiTransport } from "../types";
 import type { UIMessageChunk } from "ai";
 
 // The early edit check reads the editor's read-only state through a hook that
 // needs the editor's providers; these tests have none and never edit.
-vi.mock("../../temporary-editor-compat", () => ({
+vi.mock("../temporary-editor-compat", () => ({
   useTemporaryEditRefusal: () => () => null,
 }));
 

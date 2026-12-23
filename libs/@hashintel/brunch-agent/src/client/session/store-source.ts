@@ -1,17 +1,14 @@
-import { selectConversationStateView } from "./select-conversation-state-view";
+import { selectConversationStateView } from "./page-view";
 
-import type { ConversationApprovalsView } from "./conversation-approvals";
-import type { ConversationStore } from "./conversation-store";
 import type {
   ConversationActions,
   ConversationCall,
   ConversationSource,
   ConversationView,
-} from "./conversation-view";
-import type {
-  ConversationState,
-  ConversationTools,
-} from "./reduce-conversation";
+} from "../thread/view";
+import type { ConversationApprovalsView } from "./approval-gate";
+import type { ConversationStore } from "./store";
+import type { ConversationState, ConversationTools } from "./transition";
 
 /** Where `notice.source` says a notice came from, as the panel's own notices name it. */
 const noticeSourcePrefix = "ai-assistant";

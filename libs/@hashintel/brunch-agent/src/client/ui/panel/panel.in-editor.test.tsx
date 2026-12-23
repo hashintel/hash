@@ -20,20 +20,17 @@ import {
   type PluginHook,
 } from "@hashintel/petrinaut/ui/plugin";
 
-import { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
-import { BrunchAssistantContext, brunchPlugin } from "../editor-api-plugin";
 import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadLanguageServer,
-} from "../testing/petrinaut-jsdom";
-import { AiAssistantPanel } from "./ai-assistant-panel";
-import { fixedBrunchAssistant } from "./testing/fixed-brunch-assistant";
+} from "../../../testing/petrinaut-jsdom";
+import { createInBandBrowserCalls } from "../../tools/in-band-browser-call";
+import { fixedBrunchAssistant } from "../testing/fixed-brunch-assistant";
+import { BrunchAssistantContext, brunchPlugin } from "./editor-api-plugin";
+import { AiAssistantPanel } from "./panel";
 
-import type {
-  PetrinautAiMessage,
-  PetrinautAiTransport,
-} from "./ai-assistant-panel";
+import type { PetrinautAiMessage, PetrinautAiTransport } from "./panel";
 import type { PetrinautAiAssistant } from "./petrinaut";
 import type { FlueClient } from "@flue/sdk";
 import type { PetrinautDocHandle } from "@hashintel/petrinaut-core";
@@ -41,7 +38,7 @@ import type { UIMessageChunk } from "ai";
 
 await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
-    await import("../testing/petrinaut-jsdom");
+    await import("../../../testing/petrinaut-jsdom");
   installPetrinautDomShims();
 });
 

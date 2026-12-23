@@ -17,9 +17,9 @@ import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import { HashIcon } from "@hashintel/ds-icons";
 
-import { messageTextOf, promptToResend } from "../../conversation-runtime";
-import { Markdown } from "../ai-assistant-panel/ai-assistant-contents/shared/markdown";
-import { markdownStyle } from "./markdown-style";
+import { messageTextOf, promptToResend } from "../../thread-runtime";
+import { Markdown } from "../markdown";
+import { markdownStyle } from "../markdown/markdown-style";
 import { SentUsingVoiceMark } from "./sent-using-voice-mark";
 import {
   answerActionsStyle,

@@ -7,7 +7,7 @@ import {
 import { storedIdForms } from "./net-element-ids";
 import { netElementKinds, type NetElementKind } from "./petrinaut-tool-effects";
 
-import type { NetElementAddress } from "../ledger/construction/reflections";
+import type { NetElementAddress } from "../../conversation/ledger/construction/reflections";
 import type { NetStructure } from "./net-readers";
 
 type NetTransition = NetStructure["transitions"][number];

@@ -33,30 +33,30 @@ import {
   type PluginApi,
 } from "@hashintel/petrinaut/ui/plugin";
 
-import { browserToolResultSchema } from "../../client-tools/browser-tool-result";
-import { roundTo } from "../../petrinaut/experiments/experiment-run-source";
-import { summariseRun } from "../../petrinaut/experiments/experiment-run-summary";
-import {
-  expandRun,
-  packRunWithin,
-} from "../../petrinaut/experiments/stored-experiment-run";
-import { parseStoredRunMetadata } from "../../petrinaut/experiments/stored-run-metadata";
+import { browserToolResultSchema } from "../../../contracts/conversation/client-tools/browser-tool-result";
 import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadLanguageServer,
-} from "../testing/petrinaut-jsdom";
+} from "../../../testing/petrinaut-jsdom";
 import {
   createCanonicalPetrinautHostTools,
   EMPTY_CANONICAL_PETRINAUT_REPLAY,
-} from "./brunch-petrinaut-tools";
+} from "../petrinaut/brunch-petrinaut-tools";
+import { roundTo } from "../petrinaut/experiments/experiment-run-source";
+import { summariseRun } from "../petrinaut/experiments/experiment-run-summary";
+import {
+  expandRun,
+  packRunWithin,
+} from "../petrinaut/experiments/stored-experiment-run";
+import { parseStoredRunMetadata } from "../petrinaut/experiments/stored-run-metadata";
 import { hashPetrinautHostTools } from "./hash-petrinaut-host-tools";
 
-import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
+import type { HostToolResultMetadata } from "../../../contracts/hosts/petrinaut/browser-metadata";
 
 await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
-    await import("../testing/petrinaut-jsdom");
+    await import("../../../testing/petrinaut-jsdom");
   installPetrinautDomShims();
 });
 

@@ -1,24 +1,24 @@
 import { expect, test } from "vitest";
 
+import { selectConversationStateView } from "./page-view";
 import {
   initialConversationState,
   reduceConversation,
   sendNotices,
   stopNotices,
-} from "./reduce-conversation";
-import { selectConversationStateView } from "./select-conversation-state-view";
+} from "./transition";
 
 import type {
   ConversationRecordMessage,
   ConversationRecordSettlement,
   ObservedConversation,
-} from "./conversation-record";
+} from "./server-record";
 import type {
   ConversationCommand,
   ConversationEvent,
   ConversationState,
   ConversationTools,
-} from "./reduce-conversation";
+} from "./transition";
 
 const tools: ConversationTools = {
   runsInBrowser: (toolName) => toolName === "readNetOutline",

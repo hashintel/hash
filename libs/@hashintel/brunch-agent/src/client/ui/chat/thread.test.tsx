@@ -13,8 +13,8 @@ import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import {
   ConversationRuntimeProvider,
   type ConversationRuntimeProviderProps,
-} from "../conversation-runtime";
-import { preloadMarkdown } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown";
+} from "../thread-runtime";
+import { preloadMarkdown } from "./markdown";
 import { Thread, type ThreadPieceProps } from "./thread";
 import { scrollToLatestStyle } from "./thread/styles";
 
@@ -22,7 +22,7 @@ import type {
   ConversationMessage,
   ConversationSource,
   ConversationView,
-} from "../../client/conversation/conversation-view";
+} from "../../thread/view";
 
 // Replies draw at once once the Markdown renderer has loaded.
 beforeAll(() => preloadMarkdown(undefined));

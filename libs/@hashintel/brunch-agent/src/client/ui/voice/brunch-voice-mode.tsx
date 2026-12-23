@@ -3,17 +3,17 @@ import {
   type OpenAIVoiceConfig,
 } from "./session/voice-interview-control";
 
+import type { VoiceWord } from "../../../contracts/voice/voice-words";
 import type {
   BrunchPanelAdmissionTarget,
   BrunchPanelConversationTracker,
-} from "../../client/brunch-panel-transport";
-import type { ToolApprovalState } from "../../client/tools/tool-approval-state";
-import type { VoiceMediationHistory } from "../../client/voice/history/voice-mediation-history";
-import type { VoiceWord } from "../../shared/voice-words";
+} from "../../legacy-use-chat/chat-transport";
+import type { ToolApprovalState } from "../../tools/tool-approval-state";
+import type { VoiceMediationHistory } from "../../voice/history/voice-mediation-history";
 import type {
   PetrinautAiVoiceMode,
   PetrinautAiVoiceModeContext,
-} from "../chat/ai-assistant-composer-control";
+} from "../panel/ai-assistant-composer-control";
 import type {
   FlueConversationSettlement,
   FlueConversationState,

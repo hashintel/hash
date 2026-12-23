@@ -1,22 +1,22 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
-  BrunchPanelConversationTracker,
-  createBrunchPanelTransport,
-} from "../../../client/brunch-panel-transport";
-import { selectCanonicalSpeech } from "../../../client/voice/live/canonical-speech";
-import { OpenAIRealtimeSession } from "../../../client/voice/realtime/openai-realtime-session";
-import { RealtimeBrunchBridge } from "../../../client/voice/realtime/realtime-brunch-bridge";
-import { VoiceTurnController } from "../../../client/voice/session/voice-turn-controller";
-import { createOpenAIRealtimeCallHandler } from "../../../server/voice/openai-realtime-call";
-import {
   VOICE_REQUEST_ID_HEADER,
   type VoiceDiagnosticEvent,
-} from "../../../shared/voice-diagnostics";
+} from "../../../../contracts/voice/voice-diagnostics";
+import { createOpenAIRealtimeCallHandler } from "../../../../server/voice/openai-realtime-call";
+import {
+  BrunchPanelConversationTracker,
+  createBrunchPanelTransport,
+} from "../../../legacy-use-chat/chat-transport";
+import { selectCanonicalSpeech } from "../../../voice/live/canonical-speech";
+import { OpenAIRealtimeSession } from "../../../voice/realtime/openai-realtime-session";
+import { RealtimeBrunchBridge } from "../../../voice/realtime/realtime-brunch-bridge";
+import { VoiceTurnController } from "../../../voice/session/voice-turn-controller";
 import { submitVoiceInputWithAdmission } from "./voice-interview-control";
 
-import type { CanonicalSpeechSegment } from "../../../client/voice/live/canonical-speech";
-import type { PetrinautAiMessage } from "../../chat/ai-assistant-panel";
+import type { CanonicalSpeechSegment } from "../../../voice/live/canonical-speech";
+import type { PetrinautAiMessage } from "../../panel/panel";
 import type { AgentSendResult, FlueClient } from "@flue/sdk";
 
 const origin = "https://petrinaut.test";

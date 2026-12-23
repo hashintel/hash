@@ -1,6 +1,6 @@
 import { interviewBudgetLevelsConfig } from "@hashintel/brunch-agent";
 
-import type { PetrinautAiMessage } from "../chat/ai-assistant-panel";
+import type { PetrinautAiMessage } from "../panel";
 import type { InterviewBudgetLevel } from "@hashintel/brunch-agent";
 
 /** A level change, shown as a note after the message it followed. */

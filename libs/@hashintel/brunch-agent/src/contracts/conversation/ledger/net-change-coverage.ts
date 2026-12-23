@@ -5,8 +5,8 @@
 
 import * as v from "valibot";
 
-import { namesId, storedIdForms } from "../petrinaut/net-element-ids";
-import { netElementKinds } from "../petrinaut/petrinaut-tool-effects";
+import { namesId, storedIdForms } from "../../hosts/petrinaut/net-element-ids";
+import { netElementKinds } from "../../hosts/petrinaut/petrinaut-tool-effects";
 import {
   isSameElement,
   netElementKey,
@@ -17,10 +17,10 @@ import {
   type RecordedNetChange,
   type RecordedUnestablishedChange,
   type ScopedNetElement,
-} from "../petrinaut/recorded-net-changes";
+} from "../../hosts/petrinaut/recorded-net-changes";
 import { turnIdsOf } from "./turns";
 
-import type { NetElement } from "../petrinaut/net-element-lookup";
+import type { NetElement } from "../../hosts/petrinaut/net-element-lookup";
 import type { LedgerHistory } from "./commits";
 import type { ReflectionRecord } from "./projection/records";
 

@@ -40,76 +40,67 @@ import {
 } from "@hashintel/petrinaut/react";
 import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
-import { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
+import { hashPetrinautHostTools } from "../../hosts/hash/hash-petrinaut-host-tools";
+import { createHashPetrinautSaveTool } from "../../hosts/hash/hash-petrinaut-save";
+import { definePetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
+import {
+  definePetrinautAiInteractiveTool,
+  type PetrinautAiInteractiveToolWidgetProps,
+} from "../../tools/ai-interactive-tool";
+import { createInBandBrowserCalls } from "../../tools/in-band-browser-call";
 import {
   createBrunchMutationAdmission,
   createBrunchMutationApprovalComponents,
   createBrunchMutationApprovalCoordinator,
   createBrunchMutationApprovalInteractiveTools,
-} from "../tools/brunch-mutation-approval";
-import { resolveBrunchToolPresentation } from "../tools/brunch-tool-presentation";
-import { hashPetrinautHostTools } from "../tools/hash-petrinaut-host-tools";
-import { createHashPetrinautSaveTool } from "../tools/hash-petrinaut-save";
+} from "../cards/brunch-mutation-approval";
+import { resolveBrunchToolPresentation } from "../cards/brunch-tool-presentation";
+import { preloadMarkdown } from "../chat/markdown";
+import { createTestEditorApi } from "../testing/create-test-editor-api";
+import { TestAssistantPanel } from "../testing/test-assistant-panel";
 import {
   addMappedToolOutput,
   AiAssistantPanel,
   getVoiceToolCallIds,
   safelyAddToolOutput,
-} from "./ai-assistant-panel";
-import { REVIEW_CHIPS } from "./ai-assistant-panel/ai-assistant-contents/select-prompt-chips";
-import { preloadMarkdown } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown";
-import { definePetrinautAiAutomaticTool } from "./ai-automatic-tool";
-import {
-  definePetrinautAiInteractiveTool,
-  type PetrinautAiInteractiveToolWidgetProps,
-} from "./ai-interactive-tool";
-import { createTestEditorApi } from "./testing/create-test-editor-api";
-import { TestAssistantPanel } from "./testing/test-assistant-panel";
+} from "./panel";
+import { REVIEW_CHIPS } from "./select-prompt-chips";
 
-import type { BrunchHostSave } from "../tools/brunch-mutation-approval";
+import type { BrunchHostSave } from "../cards/brunch-mutation-approval";
 import type {
   PetrinautAiComposerControlContext,
   PetrinautAiVoiceModeContext,
 } from "./ai-assistant-composer-control";
-import type {
-  PetrinautAiMessage,
-  PetrinautAiTransport,
-} from "./ai-assistant-panel/types";
 import type { PetrinautAiAssistant } from "./petrinaut";
+import type { PetrinautAiMessage, PetrinautAiTransport } from "./types";
 import type { FlueClient } from "@flue/sdk";
 import type { AddNotificationInput } from "@hashintel/petrinaut/ui/plugin";
 import type { UIMessageChunk } from "ai";
 
 // The chat reads the assistant panel through the plugin API; a renderer
-// stand-in provides it here. `ai-assistant-panel.in-editor.test.tsx` renders
+// stand-in provides it here. `panel.in-editor.test.tsx` renders
 // the chat in the real editor's panel.
 // The stand-in loads inside the factory, which runs before this file's imports.
 vi.mock("@hashintel/petrinaut/ui/plugin", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hashintel/petrinaut/ui/plugin")>()),
-  ...(await import("./testing/test-assistant-panel")).assistantPanelMocks,
+  ...(await import("../testing/test-assistant-panel")).assistantPanelMocks,
 }));
 
 // The early edit check reads the editor's read-only state through a hook that
 // needs the editor's providers; this suite has none, so it sets the answer.
-// `ai-assistant-panel.in-editor.test.tsx` reads the real editor.
+// `panel.in-editor.test.tsx` reads the real editor.
 const temporaryEditRefusal = vi.hoisted(() => ({
   reason: null as { readonly kind: "host-readonly" } | null,
 }));
-vi.mock("../temporary-editor-compat", () => ({
+vi.mock("./temporary-editor-compat", () => ({
   useTemporaryEditRefusal: () => () => temporaryEditRefusal.reason,
 }));
 
 // Counts the panel's requests to load the Markdown renderer, still loading it.
-vi.mock(
-  "./ai-assistant-panel/ai-assistant-contents/shared/markdown",
-  async (importOriginal) => {
-    const actual =
-      await importOriginal<
-        typeof import("./ai-assistant-panel/ai-assistant-contents/shared/markdown")
-      >();
-    return { ...actual, preloadMarkdown: vi.fn(actual.preloadMarkdown) };
-  },
-);
+vi.mock("../chat/markdown", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../chat/markdown")>();
+  return { ...actual, preloadMarkdown: vi.fn(actual.preloadMarkdown) };
+});
 
 /** What the built-in panel's tests read from the editor's error tracker. */
 type ErrorTracker = {

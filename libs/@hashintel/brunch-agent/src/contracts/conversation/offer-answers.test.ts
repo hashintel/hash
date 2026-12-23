@@ -5,7 +5,7 @@ import {
   offerAnswersToolDescription,
   type OfferedQuestions,
   zOfferAnswersInput,
-} from "../index";
+} from "../../index";
 import { offerBounds, offerText, questionKinds } from "./question-kinds";
 
 import type { z } from "zod";

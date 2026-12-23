@@ -1,4 +1,4 @@
-import { latestReplyOf } from "../../conversation-runtime";
+import { latestReplyOf } from "../../thread-runtime";
 
 import type {
   MessageStatus,

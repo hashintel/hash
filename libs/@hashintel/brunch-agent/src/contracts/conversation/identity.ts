@@ -1,4 +1,4 @@
-import { brunchHeaders } from "./constants";
+import { brunchHeaders } from "../constants";
 
 export interface ConversationIdentity {
   readonly conversationId: string;

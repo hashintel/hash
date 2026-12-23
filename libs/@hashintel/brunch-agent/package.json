@@ -2,7 +2,7 @@
   "name": "@hashintel/brunch-agent",
   "version": "0.0.0-private",
   "private": true,
-  "description": "Brunch's shared contracts (the root entry) and its browser client: the runtime (./client), the React plugin, chat and cards (./ui), and Voice's web-standard handlers (./server). Used by the Brunch agent app (root only) and the Petrinaut website.",
+  "description": "Brunch's shared contracts (the root entry), browser runtime (./client), React plugin, chat and cards (./ui), Voice and HTTP server surfaces (./server, ./server/http), and shared agent basis and HASH guidance entries (./agent/basis, ./agent/hash-guidance).",
   "license": "AGPL-3.0",
   "type": "module",
   "exports": {
@@ -27,13 +27,13 @@
       "import": "./dist/server.js"
     },
     "./interview-budget": {
-      "types": "./src/petrinaut/interview-budget.ts",
-      "@dev/source": "./src/petrinaut/interview-budget.ts",
+      "types": "./src/contracts/hosts/petrinaut/interview-budget.ts",
+      "@dev/source": "./src/contracts/hosts/petrinaut/interview-budget.ts",
       "import": "./dist/interview-budget.js"
     },
     "./words": {
-      "types": "./src/petrinaut/words.ts",
-      "@dev/source": "./src/petrinaut/words.ts",
+      "types": "./src/contracts/hosts/petrinaut/words.ts",
+      "@dev/source": "./src/contracts/hosts/petrinaut/words.ts",
       "import": "./dist/words.js"
     },
     "./agent/basis": {
@@ -58,9 +58,9 @@
       "import": "./src/testing/shared-id-net.ts"
     },
     "./testing/*": {
-      "types": "./src/ui/testing/*.ts",
-      "@dev/source": "./src/ui/testing/*.ts",
-      "import": "./src/ui/testing/*.ts"
+      "types": "./src/testing/*.ts",
+      "@dev/source": "./src/testing/*.ts",
+      "import": "./src/testing/*.ts"
     },
     "./panda.buildinfo.json": "./dist/panda.buildinfo.json"
   },

@@ -1,5 +1,5 @@
+import type { ApprovalOptionKind } from "../thread/view";
 import type { ToolApprovalState } from "../tools/tool-approval-state";
-import type { ApprovalOptionKind } from "./conversation-view";
 
 /**
  * The approval gate a conversation store shows and answers: the calls it

@@ -1,9 +1,9 @@
 import { recordedCallsOf } from "./recorded-calls";
 
-import type { ConversationStopResult } from "./conversation-backend";
-import type { ObservedConversation } from "./conversation-record";
-import type { CallStatus } from "./conversation-view";
+import type { CallStatus } from "../thread/view";
 import type { SendRefusalReason } from "./send-refusal";
+import type { ConversationStopResult } from "./server-adapter";
+import type { ObservedConversation } from "./server-record";
 
 /** Which tools this page's browser runs on its own when the server issues a call. */
 export type ConversationTools = {

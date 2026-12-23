@@ -8,7 +8,7 @@
 
 import * as v from "valibot";
 
-import { brunchTools } from "../constants";
+import { brunchTools } from "../../constants";
 
 /**
  * The base entity id an entity id names, whichever edition: a HASH entity id is

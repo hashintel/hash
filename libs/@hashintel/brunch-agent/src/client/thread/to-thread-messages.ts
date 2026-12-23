@@ -1,7 +1,7 @@
 import { getToolName, isDataUIPart, isToolUIPart } from "ai";
 import { parsePartialJsonObject } from "assistant-stream/utils";
 
-import { browserToolEnvelopeOf } from "../../client-tools/browser-tool-result";
+import { browserToolEnvelopeOf } from "../../contracts/conversation/client-tools/browser-tool-result";
 import { latestReplyOf } from "./latest-reply";
 
 import type {
@@ -12,7 +12,7 @@ import type {
   ConversationSystemMessage,
   ConversationUserMessagePart,
   ConversationView,
-} from "../../client/conversation/conversation-view";
+} from "./view";
 import type {
   ThreadMessageLike,
   ThreadSystemMessage,

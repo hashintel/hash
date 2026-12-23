@@ -7,7 +7,7 @@
  */
 import { expect, test } from "vitest";
 
-import { documentRevisionOf } from "../ui/tools/shared/document-revision";
+import { documentRevisionOf } from "../../../client/hosts/petrinaut/document-revision";
 import { netStructureOf } from "./net-readers";
 import { recordedNetChanges } from "./recorded-net-changes";
 

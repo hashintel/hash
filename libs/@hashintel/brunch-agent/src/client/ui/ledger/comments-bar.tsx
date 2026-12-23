@@ -3,10 +3,10 @@ import { useSyncExternalStore } from "react";
 import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import { pendingCommentsFor } from "./brunch-ledger-comments";
+import { pendingCommentsFor } from "./comments";
 
-import type { PetrinautAiComposerControlContext } from "../chat/ai-assistant-composer-control";
-import type { BrunchEditorApi } from "../editor-api-plugin";
+import type { PetrinautAiComposerControlContext } from "../panel/ai-assistant-composer-control";
+import type { BrunchEditorApi } from "../panel/editor-api-plugin";
 
 /** Sends the user's pending Ledger comments to Brunch as one turn, from either tab. */
 export const BrunchLedgerCommentsBar = ({

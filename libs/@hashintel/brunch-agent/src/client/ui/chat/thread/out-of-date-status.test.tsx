@@ -2,17 +2,17 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { ConversationRuntimeProvider } from "../../conversation-runtime";
+import { ConversationRuntimeProvider } from "../../thread-runtime";
 import { Thread } from "../thread";
 
 import type {
   ConversationSource,
   ConversationView,
-} from "../../../client/conversation/conversation-view";
+} from "../../../thread/view";
 
 // Installed before `react-dom` loads, so React reports each commit to it.
 const renders = await vi.hoisted(async () =>
-  (await import("../testing/render-counter")).installRenderCounter(),
+  (await import("../../testing/render-counter")).installRenderCounter(),
 );
 
 // jsdom has no ResizeObserver, which the thread's viewport measures with.

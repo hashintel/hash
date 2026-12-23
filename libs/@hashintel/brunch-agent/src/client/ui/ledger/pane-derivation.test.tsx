@@ -2,7 +2,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { BrunchLedgerPane, type LedgerCanvas } from "./brunch-ledger-pane";
+import { BrunchLedgerPane, type LedgerCanvas } from "./pane";
 
 import type { LedgerHistoryMessage } from "@hashintel/brunch-agent";
 import type { SDCPN } from "@hashintel/petrinaut-core";

@@ -6,29 +6,32 @@ import { createJsonDocHandle } from "@hashintel/petrinaut-core";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
 
 import {
-  BrunchPanelConversationTracker,
-  createBrunchPanelTransport,
-} from "../../../client/brunch-panel-transport";
-import { selectCanonicalSpeech } from "../../../client/voice/live/canonical-speech";
-import { RealtimeBrunchBridge } from "../../../client/voice/realtime/realtime-brunch-bridge";
-import { fixedBrunchAssistant } from "../../chat/testing/fixed-brunch-assistant";
-import { brunchPlugin, BrunchAssistantContext } from "../../editor-api-plugin";
-import {
   NoopResizeObserver,
   preloadMonaco,
-} from "../../testing/petrinaut-jsdom";
+} from "../../../../testing/petrinaut-jsdom";
+import {
+  BrunchPanelConversationTracker,
+  createBrunchPanelTransport,
+} from "../../../legacy-use-chat/chat-transport";
+import { selectCanonicalSpeech } from "../../../voice/live/canonical-speech";
+import { RealtimeBrunchBridge } from "../../../voice/realtime/realtime-brunch-bridge";
+import {
+  brunchPlugin,
+  BrunchAssistantContext,
+} from "../../panel/editor-api-plugin";
+import { fixedBrunchAssistant } from "../../testing/fixed-brunch-assistant";
 import { submitVoiceInputWithAdmission } from "./voice-interview-control";
 
-import type { CanonicalSpeechSegment } from "../../../client/voice/live/canonical-speech";
-import type { OpenAIRealtimeSessionEvent } from "../../../client/voice/realtime/openai-realtime-session";
-import type { RealtimeBrunchBridgeEvent } from "../../../client/voice/realtime/realtime-brunch-bridge";
-import type { PetrinautAiVoiceModeContext } from "../../chat/ai-assistant-composer-control";
+import type { CanonicalSpeechSegment } from "../../../voice/live/canonical-speech";
+import type { OpenAIRealtimeSessionEvent } from "../../../voice/realtime/openai-realtime-session";
+import type { RealtimeBrunchBridgeEvent } from "../../../voice/realtime/realtime-brunch-bridge";
+import type { PetrinautAiVoiceModeContext } from "../../panel/ai-assistant-composer-control";
 import type { AgentSendResult, FlueClient } from "@flue/sdk";
 import type { LspWorkerFactory } from "@hashintel/petrinaut-core";
 
 await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
-    await import("../../testing/petrinaut-jsdom");
+    await import("../../../../testing/petrinaut-jsdom");
   installPetrinautDomShims();
 });
 

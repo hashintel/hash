@@ -18,26 +18,26 @@ import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
 
 import {
-  brunchEvaluationConversationIdFrom,
-  ordinaryConstructionConversationIdFrom,
-} from "../client/conversation/brunch-conversation-id";
-import { BrunchAssistantContext, brunchPlugin } from "./editor-api-plugin";
-import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadMonaco,
-} from "./testing/petrinaut-jsdom";
+} from "../../../testing/petrinaut-jsdom";
+import {
+  brunchEvaluationConversationIdFrom,
+  ordinaryConstructionConversationIdFrom,
+} from "../../hosts/petrinaut/brunch-conversation-id";
 import {
   createCanonicalPetrinautHostTools,
   EMPTY_CANONICAL_PETRINAUT_REPLAY,
-} from "./tools/brunch-petrinaut-tools";
+} from "../../hosts/petrinaut/brunch-petrinaut-tools";
+import { BrunchAssistantContext, brunchPlugin } from "./editor-api-plugin";
 import { useBrunchAssistant } from "./use-brunch-assistant";
 
 import type { FlueClient, FlueConversationState } from "@flue/sdk";
 
 await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
-    await import("./testing/petrinaut-jsdom");
+    await import("../../../testing/petrinaut-jsdom");
   installPetrinautDomShims();
 });
 const fixture = vi.hoisted(() => ({ client: null as FlueClient | null }));
@@ -63,13 +63,10 @@ vi.mock("@flue/sdk", async (importOriginal) => ({
 }));
 
 const highlighterLoads = vi.hoisted(() => ({ count: 0 }));
-vi.mock(
-  "./chat/ai-assistant-panel/ai-assistant-contents/shared/code-highlighter",
-  async (importOriginal) => {
-    highlighterLoads.count += 1;
-    return importOriginal();
-  },
-);
+vi.mock("../chat/markdown/code-highlighter", async (importOriginal) => {
+  highlighterLoads.count += 1;
+  return importOriginal();
+});
 
 const HookPanel = ({ handle }: { handle: PetrinautDocHandle }) => {
   const openDocument = useMemo(

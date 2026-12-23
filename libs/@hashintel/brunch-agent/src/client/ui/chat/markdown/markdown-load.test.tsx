@@ -2,8 +2,8 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
-import { markdownPlainTextStyle } from "../../../thread/markdown-style";
-import { Markdown } from "./markdown";
+import { Markdown } from "../markdown";
+import { markdownPlainTextStyle } from "./markdown-style";
 
 afterEach(cleanup);
 

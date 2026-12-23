@@ -17,22 +17,22 @@ import {
   draftPetrinautExperimentOutputSchema,
 } from "@hashintel/brunch-agent";
 
-import {
-  createBrunchLayoutApprovalWidget,
-  createBrunchMutationApprovalInteractiveTools,
-  createBrunchMutationApprovalWidget,
-} from "../../../tools/brunch-mutation-approval";
-import { approvalOptionsFor } from "../../../tools/brunch-mutation-approval/approval-policy";
-import { definePetrinautAiInteractiveTool } from "../../ai-interactive-tool";
+import { definePetrinautAiInteractiveTool } from "../../../tools/ai-interactive-tool";
+import { approvalOptionsFor } from "../../../tools/approval-policy";
 import { AiAssistantContentsUnderRuntime as AiAssistantContents } from "../../testing/contents-under-runtime";
 import {
   createTestEditorApi,
   TestEditorApi,
 } from "../../testing/create-test-editor-api";
 import { TestAssistantPanel } from "../../testing/test-assistant-panel";
+import {
+  createBrunchLayoutApprovalWidget,
+  createBrunchMutationApprovalInteractiveTools,
+  createBrunchMutationApprovalWidget,
+} from "../brunch-mutation-approval";
 import { useInteractiveToolResults } from "./toolkit";
 
-import type { PetrinautAiMessage } from "../types";
+import type { PetrinautAiMessage } from "../../panel/types";
 import type { AddToolResultOptions } from "@assistant-ui/react";
 import type { ReactNode } from "react";
 

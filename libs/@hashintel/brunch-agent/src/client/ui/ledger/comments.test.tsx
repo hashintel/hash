@@ -16,10 +16,10 @@ import {
 } from "@hashintel/petrinaut-core";
 import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
-import { pendingCommentsFor } from "./brunch-ledger-comments";
-import { BrunchLedgerCommentsBar } from "./brunch-ledger-comments-bar";
+import { pendingCommentsFor } from "./comments";
+import { BrunchLedgerCommentsBar } from "./comments-bar";
 
-import type { PetrinautAiComposerControlContext } from "../chat/ai-assistant-composer-control";
+import type { PetrinautAiComposerControlContext } from "../panel/ai-assistant-composer-control";
 import type { FlueChatAdmissionFailure } from "@local/flue-aisdk-transport";
 
 afterEach(cleanup);

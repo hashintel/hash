@@ -21,18 +21,18 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
-import { executePetrinautAiMutation } from "../chat/ai-assistant-panel";
-import { summarizeApplyAutoLayout } from "../chat/ai-assistant-panel/tool-summaries";
+import { executePetrinautAiMutation } from "./apply-petrinaut-ai-mutation";
 import {
   type DocumentRevision,
   documentRevisionOf,
   type WholeNetRevision,
   wholeNetRevisionOf,
-} from "./shared/document-revision";
+} from "./document-revision";
+import { summarizeApplyAutoLayout } from "./tool-summaries";
 
-import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
-import type { PetrinautAiAutomaticTool } from "../chat/ai-automatic-tool";
-import type { ReplayReadiness } from "../use-brunch-assistant/use-immutable-replay-baseline";
+import type { HostToolResultMetadata } from "../../../contracts/hosts/petrinaut/browser-metadata";
+import type { PetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
+import type { ReplayReadiness } from "../../ui/panel/use-brunch-assistant/use-immutable-replay-baseline";
 import type { FlueConversationState } from "@flue/sdk";
 
 type RetainedCall = Pick<ClientToolHistoryResult, "toolName"> &

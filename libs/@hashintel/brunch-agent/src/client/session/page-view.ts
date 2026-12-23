@@ -1,19 +1,19 @@
+import { selectConversationView } from "./observed-view";
 import { recordedCallsOf } from "./recorded-calls";
-import { mayStop, pendingStopsOf } from "./reduce-conversation";
-import { selectConversationView } from "./select-conversation-view";
+import { mayStop, pendingStopsOf } from "./transition";
 
-import type { ConversationApprovalsView } from "./conversation-approvals";
 import type {
   ConversationCall,
   ConversationMessage,
   ConversationView,
-} from "./conversation-view";
+} from "../thread/view";
+import type { ConversationApprovalsView } from "./approval-gate";
 import type {
   ConversationSend,
   ConversationState,
   ConversationTools,
   StartedCall,
-} from "./reduce-conversation";
+} from "./transition";
 
 /**
  * A started call's entry: awaiting consent while the approval gate holds it,

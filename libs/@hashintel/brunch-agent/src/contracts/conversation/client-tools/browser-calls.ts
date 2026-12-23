@@ -6,7 +6,7 @@
 
 import * as v from "valibot";
 
-import { browserToolFacts } from "../petrinaut/browser-executed-tools";
+import { browserToolFacts } from "../../hosts/petrinaut/browser-executed-tools";
 import { browserToolResultSchema } from "./browser-tool-result";
 
 /** Why a claimed call ended without a result: never started, refused as stale, or failed. */

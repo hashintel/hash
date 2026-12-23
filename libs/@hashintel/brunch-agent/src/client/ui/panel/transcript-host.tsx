@@ -20,16 +20,16 @@ import {
   answerStyle,
   ThreadSystemNote,
   type ThreadPieceProps,
-} from "../../thread";
-import { VoiceInputProvenance } from "./brunch-transcript/voice-input-provenance";
+} from "../chat/thread";
 import {
   getMessageRenderItems,
   type MessageRenderItems,
-} from "./get-message-render-items";
-import { StreamingWords } from "./streaming-words";
+} from "./transcript-host/get-message-render-items";
+import { StreamingWords } from "./transcript-host/streaming-words";
+import { VoiceInputProvenance } from "./transcript-host/voice-input-provenance";
 
-import type { PetrinautAiAssistant } from "../../petrinaut";
-import type { PetrinautAiMessage } from "../types";
+import type { PetrinautAiAssistant } from "./petrinaut";
+import type { PetrinautAiMessage } from "./types";
 
 /** What the host hands the pieces on each render. */
 export type TranscriptHostInputs = {

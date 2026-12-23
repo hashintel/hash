@@ -1,10 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { BrunchPanelConversationTracker } from "./brunch-panel-transport";
-import {
-  requestFlueStop,
-  requestFlueStopIfStillWanted,
-} from "./request-flue-stop";
+import { BrunchPanelConversationTracker } from "./chat-transport";
+import { requestFlueStop, requestFlueStopIfStillWanted } from "./request-stop";
 
 import type { FlueClient } from "@flue/sdk";
 

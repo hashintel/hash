@@ -46,28 +46,16 @@ import {
   FlueChatAdmissionError,
 } from "@local/flue-aisdk-transport";
 
-import { hashPetrinautPrimaryOperation } from "../../../hash/petrinaut-tools";
-import { browserToolFacts } from "../../../petrinaut/browser-executed-tools";
-import { runCheckedExperiment } from "../../../petrinaut/experiments/run-checked-experiment";
-import { withRequestInputMode } from "../../../shared/request-input-mode";
-import { latestReplyOf } from "../../conversation-runtime/latest-reply";
-import { messageTextOf } from "../../shared/message-text";
-import { useLatest } from "../../shared/use-latest";
-import { useTemporaryEditRefusal } from "../../temporary-editor-compat";
-import { approvalOptionsFor } from "../../tools/brunch-mutation-approval/approval-policy";
-import { readUserGuidePage } from "../docs/user-guide";
-import { VoiceSessionContext } from "../voice-session/context";
-import { applyPetrinautAiMutation } from "./apply-petrinaut-ai-mutation";
-import { createDiagnosticsAwareAiTransport } from "./create-diagnostics-aware-ai-transport";
-import { createReasoningTimingAwareAiTransport } from "./create-reasoning-timing-aware-ai-transport";
-import { applyPetrinautAiCommand, executeSetNetTitle } from "./editor-commands";
-import { finalizeStreamingMessageParts } from "./finalize-streaming-message-parts";
+import { withRequestInputMode } from "../../../../contracts/conversation/request-input-mode";
+import { hashPetrinautPrimaryOperation } from "../../../../contracts/hosts/hash/petrinaut-tools";
+import { browserToolFacts } from "../../../../contracts/hosts/petrinaut/browser-executed-tools";
+import { applyPetrinautAiMutation } from "../../../hosts/petrinaut/apply-petrinaut-ai-mutation";
 import {
-  drawableInteractiveTool,
-  getInteractiveTool,
-  resolveDynamicInteractiveTool,
-} from "./interactive-tools/registry";
-import { readCurrentDiagnostics } from "./read-current-diagnostics";
+  applyPetrinautAiCommand,
+  executeSetNetTitle,
+} from "../../../hosts/petrinaut/editor-commands";
+import { runCheckedExperiment } from "../../../hosts/petrinaut/experiments/run-checked-experiment";
+import { readCurrentDiagnostics } from "../../../hosts/petrinaut/read-current-diagnostics";
 import {
   type AiToolOutput,
   type AiToolCall,
@@ -75,14 +63,29 @@ import {
   summarizeApplyAutoLayout,
   toBlockedOutput,
   toPetrinautAiToolOutput,
-} from "./tool-summaries";
+} from "../../../hosts/petrinaut/tool-summaries";
+import { readUserGuidePage } from "../../../hosts/petrinaut/user-guide";
+import { latestReplyOf } from "../../../thread/latest-reply";
+import { messageTextOf } from "../../../thread/message-text";
+import { approvalOptionsFor } from "../../../tools/approval-policy";
+import {
+  drawableInteractiveTool,
+  getInteractiveTool,
+  resolveDynamicInteractiveTool,
+} from "../../cards/interactive-tools/registry";
+import { useLatest } from "../../shared/use-latest";
+import { VoiceSessionContext } from "../../voice/voice-session/context";
+import { useTemporaryEditRefusal } from "../temporary-editor-compat";
 import {
   type BridgeHandlers,
   conversationViewOf,
   createConversationSourceStore,
-} from "./use-panel-conversation/conversation-source";
+} from "./use-chat-source";
+import { createDiagnosticsAwareAiTransport } from "./use-panel-conversation/create-diagnostics-aware-ai-transport";
+import { createReasoningTimingAwareAiTransport } from "./use-panel-conversation/create-reasoning-timing-aware-ai-transport";
+import { finalizeStreamingMessageParts } from "./use-panel-conversation/finalize-streaming-message-parts";
 
-import type { HostToolResultMetadata } from "../../../petrinaut/browser-metadata";
+import type { HostToolResultMetadata } from "../../../../contracts/hosts/petrinaut/browser-metadata";
 import type {
   PetrinautAiComposerControlContext,
   PetrinautAiComposerStatus,
@@ -94,10 +97,10 @@ import type {
   PetrinautAiVoiceModeSessionControls,
   PetrinautAiVoiceSessionState,
 } from "../ai-assistant-composer-control";
+import type { AiAssistantEditorApi } from "../editor-api";
+import type { OnInteractiveToolSubmit } from "../panel-contents";
 import type { PetrinautAiAssistant } from "../petrinaut";
-import type { OnInteractiveToolSubmit } from "./ai-assistant-contents";
-import type { AiAssistantEditorApi } from "./editor-api";
-import type { PetrinautAiMessage, PetrinautAiTransport } from "./types";
+import type { PetrinautAiMessage, PetrinautAiTransport } from "../types";
 
 /** The composer's text, reached from above `ConversationRuntimeProvider`. */
 export type ComposerHandle = {

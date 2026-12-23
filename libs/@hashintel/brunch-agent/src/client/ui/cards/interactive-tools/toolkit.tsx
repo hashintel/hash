@@ -7,17 +7,17 @@ import {
 import { getPartialJsonObjectMeta } from "assistant-stream/utils";
 import { createContext, type RefObject, use, useMemo, useRef } from "react";
 
-import { getPetrinautAiInteractiveToolDefinition } from "../../ai-interactive-tool";
-import { isActive } from "../../thread/thread-rules";
-import { FoldTriggerContext } from "../../thread/work";
-import { ToolCallRow } from "../ai-assistant-contents/tool-call-row";
+import { getPetrinautAiInteractiveToolDefinition } from "../../../tools/ai-interactive-tool";
+import { isActive } from "../../chat/thread/thread-rules";
+import { FoldTriggerContext } from "../../chat/thread/work";
+import { ToolCallRow } from "../tool-call-row";
 import { drawableInteractiveTool, interactiveTools } from "./registry";
 
 import type {
   PetrinautAiInteractiveTool,
   PetrinautAiInteractiveToolDefinition,
-} from "../../ai-interactive-tool";
-import type { OnInteractiveToolSubmit } from "../ai-assistant-contents/tool-call-words";
+} from "../../../tools/ai-interactive-tool";
+import type { OnInteractiveToolSubmit } from "../tool-call-words";
 
 const noHostTools: readonly PetrinautAiInteractiveTool[] = [];
 const noEntries: Toolkit = {};

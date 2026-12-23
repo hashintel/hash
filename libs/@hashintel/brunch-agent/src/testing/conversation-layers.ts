@@ -5,21 +5,21 @@
  * renders. Hosts use `createConversationSession` from `./client` instead.
  */
 
-export type { ConversationApprovals } from "../../client/conversation/conversation-approvals";
-export { createConversationSource } from "../../client/conversation/conversation-source";
-export { createConversationStore } from "../../client/conversation/conversation-store";
-export type { ConversationStoreOptions } from "../../client/conversation/conversation-store";
-export { initialConversationState } from "../../client/conversation/reduce-conversation";
+export type { ConversationApprovals } from "../client/session/approval-gate";
+export { createConversationSource } from "../client/session/store-source";
+export { createConversationStore } from "../client/session/store";
+export type { ConversationStoreOptions } from "../client/session/store";
+export { initialConversationState } from "../client/session/transition";
 export type {
   ConversationCommand,
   ConversationEvent,
   ConversationState,
   ConversationTools,
-} from "../../client/conversation/reduce-conversation";
-export { selectConversationStateView } from "../../client/conversation/select-conversation-state-view";
-export { selectConversationView } from "../../client/conversation/select-conversation-view";
-export { createFlueConversationBackend } from "../../client/flue/flue-conversation-backend";
-export type { FlueConversationBackendOptions } from "../../client/flue/flue-conversation-backend";
-export { observeConversation } from "../../client/flue/observe-conversation";
-export type { ObservedLiveConversation } from "../../client/flue/observe-conversation";
-export { toThreadMessages } from "../conversation-runtime/to-thread-messages";
+} from "../client/session/transition";
+export { selectConversationStateView } from "../client/session/page-view";
+export { selectConversationView } from "../client/session/observed-view";
+export { createFlueConversationBackend } from "../client/flue/server-adapter";
+export type { FlueConversationBackendOptions } from "../client/flue/server-adapter";
+export { observeConversation } from "../client/flue/observe";
+export type { ObservedLiveConversation } from "../client/flue/observe";
+export { toThreadMessages } from "../client/thread/to-thread-messages";

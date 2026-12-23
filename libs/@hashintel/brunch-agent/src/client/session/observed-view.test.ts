@@ -5,14 +5,14 @@ import {
   petrinautContextualUserMessageBody,
 } from "@hashintel/brunch-agent";
 
-import { selectConversationView } from "./select-conversation-view";
+import { selectConversationView } from "./observed-view";
 
 import type {
   ConversationRecord,
   ConversationRecordMessage,
   ConversationRecordSettlement,
   ObservedConversation,
-} from "./conversation-record";
+} from "./server-record";
 
 const user = (
   id: string,

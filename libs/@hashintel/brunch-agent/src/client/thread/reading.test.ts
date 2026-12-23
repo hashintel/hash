@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { promptToResend } from "./prompt-to-resend";
+import { promptToResend } from "./reading";
 
 import type { ThreadMessage } from "@assistant-ui/react";
 
