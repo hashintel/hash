@@ -153,6 +153,8 @@ A model is a binary glTF file (`.glb`) made in another tool. The net stores its 
 
 The scene uses soft lighting and faint shadows. Drag to orbit a scene with `navigation="orbit"`, scroll to zoom and double-click to reset the camera. With a keyboard, press Tab to focus the scene, then use the arrow keys to rotate, `+` and `-` to zoom, and Home to reset.
 
+In **Load example → PET Bottling Line**, open **Rotary filler** and start the simulation. Follow a bottle through rinsing, filling and capping. Drag the timeline back to see its fill level at an earlier time.
+
 ## Names and files
 
 When a place, a parameter or a token attribute takes a new name, the visualizers that read it follow in the same edit, as [other code does](drawing-a-net.md#names-and-titles). A file in which two visualizers have the same `id` does not open, and the message names the visualizer.

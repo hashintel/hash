@@ -15,6 +15,7 @@ export const exampleSlugs = [
   "gases-3-cpn",
   "gases-4-dcpn",
   "inventory-purchasing",
+  "pet-bottling-line",
   "planets-and-satellites",
   "probabilistic-satellite-launcher",
   "production-with-machine-failure",
@@ -137,6 +138,12 @@ const catalog = [
       topup_qty: { min: 50, max: 2000, step: 50 },
       topup_threshold: { min: 0, max: 3000, step: 50 },
     },
+  },
+  {
+    slug: "pet-bottling-line",
+    title: "PET Bottling Line",
+    source: modelFile,
+    parameterBounds: {},
   },
   {
     slug: "planets-and-satellites",
