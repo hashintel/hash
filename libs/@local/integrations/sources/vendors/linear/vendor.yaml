@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=../../kinds/graphql/vendor.schema.yaml
+# Linear's settings: what the scripts cannot read from Linear's schema. Written by hand.
+# `kinds/graphql/vendor.schema.yaml` says what each setting means.
+name: linear
+api: graphql
+
+connection:
+  url: https://api.linear.app/graphql
+  auth:
+    type: api_key
+    name: Authorization
+    location: header
+  # Linear refuses a query above 10,000 complexity points. A row costs one point
+  # for itself, a tenth of a point per plain field and 1.1 per reference.
+  page_size: 250
+  complexity_limit: 9000
+  complexity_cost: { row: 1, reference: 1.1, field: 0.1 }
+  # Archived and disabled rows are returned as well.
+  true_argument_prefix: include
+
+description:
+  scalars:
+    ID: text
+    String: text
+    UUID: text
+    Boolean: bool
+    Int: bigint
+    Float: double
+    DateTime: timestamp
+    TimelessDate: date
+    JSON: json
+    JSONObject: json
+
+changes:
+  cursor: updatedAt
+  filter_argument: filter
+  sort_argument: orderBy
+  # Without it Linear returns a list in the order of creation, and a row that changes while the
+  # list is read stays on its page. Sorted, Linear returns the newest change first.
+  sort_value: updatedAt
+  changed_since: 'filter: { {cursor}: { gte: "{value}" } }'
+
+# Tables that Linear's schema gives a list of their own and that are not collected.
+#
+# The audit entries need access to the audit log, and the usage alerts need the permission to
+# see billing. The Jira projects are what an import left behind. The views and the emojis are
+# settings of the app. The tables of releases and of agents belong to features that a
+# workspace has to turn on.
+#
+# The two columns are for the addresses of calendar feeds, which a calendar app reads without
+# signing in to Linear.
+skip:
+  - agent_activities
+  - agent_skills
+  - audit_entries
+  - custom_views
+  - emojis
+  - jira_projects
+  - release_notes
+  - release_pipelines
+  - release_stages
+  - releases
+  - usage_alerts
+  - teams.cycle_calender_url
+  - users.calendar_hash

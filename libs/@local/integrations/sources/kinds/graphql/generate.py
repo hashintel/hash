@@ -3,7 +3,7 @@
 A table is written for every entity type that has its own list with a filter for changed rows,
 unless `vendor.yaml` names the table under `skip`. Each table gets an id column for every field that
 refers to another entity, a reference where that entity has a table, and a column for every
-plain field.
+plain field, without the columns that `skip` names.
 """
 
 import argparse
@@ -64,7 +64,7 @@ def table(
         else:
             outside.append(f"{name} -> {named.name}")
 
-    reference_count = len(columns)
+    reference_columns = set(columns)
     for name, field in fields.items():
         named, required, is_list = shape(field.type)
         if field.deprecation_reason:
@@ -88,6 +88,24 @@ def table(
             left_out[name] = "list of children"
         elif snake(name + "Id") not in columns:
             left_out[name] = "object without an id, or a list of objects"
+
+    table_name = table_of[type_name]
+    skipped = {
+        column_name
+        for skipped_table, dot, column_name in (
+            name.partition(".") for name in settings.get("skip") or []
+        )
+        if dot and skipped_table == table_name
+    }
+    if unknown := skipped - columns.keys():
+        raise RefusedError(f"`skip` names columns that {table_name} lacks: {sorted(unknown)}")
+    if needed := skipped & {"id", snake(settings["changes"]["cursor"])}:
+        raise RefusedError(f"{table_name} cannot be collected without {sorted(needed)}")
+    for column_name in skipped:
+        del columns[column_name]
+        left_out[column_name] = "skipped"
+    references = [held for held in references if held["columns"][0] not in skipped]
+    reference_count = len(reference_columns - skipped)
 
     list_field = fields_of(schema.query_type)[entry["via"]]
     arguments = {
@@ -135,17 +153,21 @@ def collected(vendor: Vendor, inventory: dict[str, dict]) -> dict[str, dict]:
     """Return the inventory entries of the types that get a table.
 
     A type gets a table when it has its own list with a filter for changed rows, unless
-    `vendor.yaml` names its table under `skip`.
+    `vendor.yaml` names its table under `skip`. A name such as `users.email` there is a column
+    of a table that is collected.
     """
     offered = {
         name: entry
         for name, entry in inventory.items()
         if entry["access"] == "list" and entry["changes"] == "filter"
     }
-    skipped = set(vendor.settings.get("skip") or [])
-    unknown = skipped - {snake(entry["via"]) for entry in offered.values()}
-    if unknown:
+    names = set(vendor.settings.get("skip") or [])
+    skipped = {name for name in names if "." not in name}
+    tables = {snake(entry["via"]) for entry in offered.values()}
+    if unknown := skipped - tables:
         raise RefusedError(f"`skip` names tables that the schema does not offer: {sorted(unknown)}")
+    if outside := {name for name in names - skipped if name.split(".")[0] not in tables - skipped}:
+        raise RefusedError(f"`skip` names columns of tables not collected: {sorted(outside)}")
     return {name: entry for name, entry in offered.items() if snake(entry["via"]) not in skipped}
 
 
