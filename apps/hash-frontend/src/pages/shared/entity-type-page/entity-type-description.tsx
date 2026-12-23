@@ -23,7 +23,7 @@ export const EntityTypeDescription = ({
   return (
     <EditableField
       {...props}
-      inputRef={ref}
+      editRef={ref}
       placeholder="Enter a description"
       readonly={readonly}
     />

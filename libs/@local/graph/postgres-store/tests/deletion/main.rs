@@ -4,6 +4,7 @@
 mod common;
 
 mod created_by_columns;
+mod custom_view;
 mod drafts;
 mod erase;
 mod feed;

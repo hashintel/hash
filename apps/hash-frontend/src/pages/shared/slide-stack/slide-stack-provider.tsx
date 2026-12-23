@@ -1,25 +1,24 @@
 import { Backdrop, Box, Portal, Slide } from "@mui/material";
-import { createRef, useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { useScrollLock } from "@hashintel/ds-components";
 
-import { SlideStackContext } from "./context";
+import { SlideStackContext, SlideTabContext } from "./context";
 import { DataTypeSlide } from "./data-type-slide";
 import { EntitySlide } from "./entity-slide";
 import { EntityTypeSlide } from "./entity-type-slide";
 import { SlideBackForwardCloseBar } from "./slide-back-forward-close-bar";
+import { useSlideNavigation } from "./use-slide-navigation";
 
 import type { SlideItem } from "./types";
-import type {
-  Dispatch,
-  FunctionComponent,
-  RefObject,
-  SetStateAction,
-} from "react";
+import type { SlideEntry } from "./use-slide-navigation";
+import type { FunctionComponent, RefObject } from "react";
 
 const SLIDE_WIDTH = 1_000;
 
 const StackSlide = ({
+  tab,
+  selectTab,
   item,
   open,
   onBack,
@@ -31,6 +30,8 @@ const StackSlide = ({
   slideContainerRef,
   stackPosition,
 }: {
+  tab?: string;
+  selectTab: (tab?: string) => void;
   item: SlideItem;
   open: boolean;
   onBack?: () => void;
@@ -44,6 +45,7 @@ const StackSlide = ({
 }) => {
   const [animateOut, setAnimateOut] = useState(false);
 
+  const tabContext = useMemo(() => ({ tab, selectTab }), [tab, selectTab]);
   const handleBackClick = useCallback(() => {
     setAnimateOut(true);
     setTimeout(() => {
@@ -63,6 +65,7 @@ const StackSlide = ({
         sx={{
           height: "100%",
           width: SLIDE_WIDTH,
+          "--slide-actions-inset": onBack || onForward ? "144px" : "64px",
           position: "fixed",
           top: 0,
           right: 0,
@@ -77,22 +80,32 @@ const StackSlide = ({
           onClose={onClose}
         />
 
-        <Box sx={{ pt: 1, background: ({ palette }) => palette.common.white }}>
-          {item.kind === "dataType" && (
-            <DataTypeSlide dataTypeId={item.itemId} replaceItem={replaceItem} />
-          )}
-          {item.kind === "entityType" && (
-            <EntityTypeSlide replaceItem={replaceItem} typeUrl={item.itemId} />
-          )}
-          {item.kind === "entity" && (
-            <EntitySlide
-              {...item}
-              entityId={item.itemId}
-              removeItem={removeItem}
-              replaceItem={replaceItem}
-            />
-          )}
-        </Box>
+        <SlideTabContext.Provider value={tabContext}>
+          <Box
+            sx={{ pt: 1, background: ({ palette }) => palette.common.white }}
+          >
+            {item.kind === "dataType" && (
+              <DataTypeSlide
+                dataTypeId={item.itemId}
+                replaceItem={replaceItem}
+              />
+            )}
+            {item.kind === "entityType" && (
+              <EntityTypeSlide
+                replaceItem={replaceItem}
+                typeUrl={item.itemId}
+              />
+            )}
+            {item.kind === "entity" && (
+              <EntitySlide
+                {...item}
+                entityId={item.itemId}
+                removeItem={removeItem}
+                replaceItem={replaceItem}
+              />
+            )}
+          </Box>
+        </SlideTabContext.Provider>
       </Box>
     </Slide>
   );
@@ -101,15 +114,11 @@ const StackSlide = ({
 export const SlideStack: FunctionComponent<{
   currentIndex: number;
   closeSlideStack: () => void;
-  items: { item: SlideItem; ref: RefObject<HTMLDivElement | null> }[];
+  items: SlideEntry[];
   replaceItem: (item: SlideItem) => void;
   removeItem: () => void;
-  setItems: Dispatch<
-    SetStateAction<{
-      items: { item: SlideItem; ref: RefObject<HTMLDivElement | null> }[];
-      currentIndex: number;
-    }>
-  >;
+  selectIndex: (index: number) => void;
+  selectTab: (tab?: string) => void;
   slideContainerRef: RefObject<HTMLDivElement | null> | null;
 }> = ({
   currentIndex,
@@ -117,7 +126,8 @@ export const SlideStack: FunctionComponent<{
   items,
   removeItem,
   replaceItem,
-  setItems,
+  selectIndex,
+  selectTab,
   slideContainerRef,
 }) => {
   const [animateOut, setAnimateOut] = useState(false);
@@ -126,19 +136,14 @@ export const SlideStack: FunctionComponent<{
 
   const backdropRef = useRef<HTMLDivElement>(null);
 
-  const handleBack = useCallback(() => {
-    setItems((prev) => ({
-      currentIndex: Math.max(prev.currentIndex - 1, 0),
-      items: prev.items,
-    }));
-  }, [setItems]);
-
-  const handleForward = useCallback(() => {
-    setItems((prev) => ({
-      currentIndex: Math.min(prev.currentIndex + 1, items.length - 1),
-      items: prev.items,
-    }));
-  }, [items.length, setItems]);
+  const handleBack = useCallback(
+    () => selectIndex(currentIndex - 1),
+    [selectIndex, currentIndex],
+  );
+  const handleForward = useCallback(
+    () => selectIndex(currentIndex + 1),
+    [selectIndex, currentIndex],
+  );
 
   const handleClose = useCallback(() => {
     setAnimateOut(true);
@@ -161,10 +166,12 @@ export const SlideStack: FunctionComponent<{
         open={items.length > 0 && !animateOut}
         sx={{ zIndex: ({ zIndex }) => zIndex.drawer + 2 }}
       >
-        {items.slice(0, currentIndex + 1).map(({ item, ref }, index) => (
+        {items.slice(0, currentIndex + 1).map(({ item, ref, tab }, index) => (
           <StackSlide
             // eslint-disable-next-line react/no-array-index-key
             key={`${index}-${item.itemId}`}
+            tab={tab}
+            selectTab={selectTab}
             item={item}
             open={!animateOut}
             onBack={index > 0 ? handleBack : undefined}
@@ -197,60 +204,25 @@ export const SlideStackProvider = ({
    */
   rewriteSlideItemOverride?: (item: SlideItem) => SlideItem;
 }) => {
-  const [{ items, currentIndex }, setItems] = useState<{
-    currentIndex: number;
-    items: { item: SlideItem; ref: RefObject<HTMLDivElement | null> }[];
-  }>({ currentIndex: 0, items: [] });
-
+  const {
+    items,
+    currentIndex,
+    pushToSlideStack,
+    replaceItem,
+    removeItem,
+    closeSlideStack,
+    dismiss,
+    cameFromSlide,
+    selectIndex,
+    selectTab,
+  } = useSlideNavigation(rewriteSlideItemOverride);
   const [slideContainerRef, setSlideContainerRef] =
     useState<RefObject<HTMLDivElement | null> | null>(null);
-
-  if (currentIndex > 0 && items.length === 0) {
-    setItems({ currentIndex: 0, items: [] });
-  }
-
-  const pushToSlideStack = useCallback(
-    (uncheckedItem: SlideItem) => {
-      const item = rewriteSlideItemOverride?.(uncheckedItem) ?? uncheckedItem;
-
-      setItems((prev) => {
-        return {
-          currentIndex: Math.min(prev.currentIndex + 1, prev.items.length),
-          items: [
-            ...prev.items.slice(0, prev.currentIndex + 1),
-            { item, ref: createRef() },
-          ],
-        };
-      });
-    },
-    [rewriteSlideItemOverride],
-  );
-
-  const replaceItem = useCallback((item: SlideItem) => {
-    setItems((prev) => {
-      return {
-        currentIndex: prev.currentIndex,
-        items: [...prev.items.slice(0, 1), { item, ref: createRef() }],
-      };
-    });
-  }, []);
-
-  const removeItem = useCallback(() => {
-    setItems((prev) => {
-      return {
-        currentIndex: Math.max(prev.currentIndex - 1, 0),
-        items: prev.items.slice(0, 1),
-      };
-    });
-  }, []);
-
-  const closeSlideStack = useCallback(() => {
-    setItems({ currentIndex: 0, items: [] });
-  }, []);
 
   const value = useMemo(
     () => ({
       closeSlideStack,
+      cameFromSlide,
       currentSlideRef: items[currentIndex]?.ref,
       pushToSlideStack,
       setSlideContainerRef,
@@ -258,6 +230,7 @@ export const SlideStackProvider = ({
     }),
     [
       closeSlideStack,
+      cameFromSlide,
       currentIndex,
       items,
       pushToSlideStack,
@@ -270,12 +243,13 @@ export const SlideStackProvider = ({
     <SlideStackContext.Provider value={value}>
       {children}
       <SlideStack
-        closeSlideStack={closeSlideStack}
+        closeSlideStack={dismiss}
         currentIndex={currentIndex}
         items={items}
         removeItem={removeItem}
         replaceItem={replaceItem}
-        setItems={setItems}
+        selectIndex={selectIndex}
+        selectTab={selectTab}
         slideContainerRef={slideContainerRef}
       />
     </SlideStackContext.Provider>

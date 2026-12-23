@@ -29,6 +29,12 @@ export const queryEntitiesQuery = gql`
   }
 `;
 
+export const queryCustomViewsQuery = gql`
+  query queryCustomViews($request: QueryEntitiesRequest!) {
+    queryEntities(request: $request)
+  }
+`;
+
 export const queryEntitySubgraphQuery = gql`
   query queryEntitySubgraph($request: QueryEntitySubgraphRequest!) {
     queryEntitySubgraph(request: $request)

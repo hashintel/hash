@@ -1,9 +1,10 @@
-import { Box } from "@mui/material";
 import { useRouter } from "next/router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { TabLink } from "../../../../shared/ui/tab-link";
-import { Tabs } from "../../../../shared/ui/tabs";
+import { resolveView, useCustomViews, ViewManager } from "../../custom-views";
+import { viewTabPath } from "../../custom-views/view-route";
+import { useSlideTab } from "../../slide-stack/context";
 import {
   defaultTab,
   EntityEditorTabContext,
@@ -11,62 +12,59 @@ import {
 } from "./entity-editor-tab-context";
 
 import type { EntityEditorTab } from "./entity-editor-tab-context";
+import type {
+  BaseUrl,
+  ClosedMultiEntityType,
+} from "@blockprotocol/type-system";
 import type { PropsWithChildren } from "react";
 
 export const EntityEditorTabProvider = ({
   children,
   isInSlide,
-}: PropsWithChildren<{ isInSlide: boolean }>) => {
+  fromType,
+  closedType,
+}: PropsWithChildren<{
+  isInSlide: boolean;
+  fromType?: BaseUrl;
+  closedType?: ClosedMultiEntityType;
+}>) => {
   const router = useRouter();
-  const routerTab = router.query.tab as EntityEditorTab | undefined;
-
-  const [tab, setTab] = useState<EntityEditorTab>(
-    isInSlide ? defaultTab : (routerTab ?? defaultTab),
+  const [slideTab, setTab] = useSlideTab();
+  const customViews = useCustomViews({
+    isInSlide,
+    slideTab,
+    closedType,
+    fromType: isInSlide
+      ? fromType
+      : typeof router.query.fromType === "string"
+        ? router.query.fromType
+        : undefined,
+  });
+  const requested = isInSlide ? slideTab : router.query.tab;
+  const active = resolveView(
+    customViews.views,
+    customViews.defaultView,
+    requested,
   );
-
-  useEffect(() => {
-    if (isInSlide) {
-      return;
-    }
-
-    if (tab !== routerTab) {
-      setTab(routerTab ?? defaultTab);
-    }
-  }, [tab, isInSlide, routerTab]);
-
-  const contextValue = useMemo(() => ({ tab, setTab }), [tab, setTab]);
+  const builtIn =
+    requested === "overview" || requested === "history" ? requested : undefined;
+  const tab: EntityEditorTab = builtIn ?? (active ? "custom" : defaultTab);
+  const contextValue = useMemo(
+    () => ({
+      tab,
+      setTab,
+      customViews,
+      active,
+      pendingView: !builtIn && customViews.loading,
+    }),
+    [tab, customViews, active, builtIn, setTab],
+  );
 
   return (
     <EntityEditorTabContext.Provider value={contextValue}>
       {children}
     </EntityEditorTabContext.Provider>
   );
-};
-
-const getTabUrl = (tab: string, entityPath: string) => {
-  let searchParams = new URLSearchParams();
-
-  /**
-   * Preserve search params except any existing tab param
-   */
-  const url = new URL(entityPath, window.location.href);
-  searchParams = new URLSearchParams(url.search);
-  searchParams.delete("tab");
-
-  const entityPathWithoutParams = new URL(entityPath, window.location.href)
-    .pathname;
-
-  if (tab === defaultTab) {
-    return `${entityPathWithoutParams}${
-      searchParams.size ? `?${searchParams.toString()}` : ""
-    }`;
-  }
-
-  searchParams.set("tab", tab);
-
-  return `${entityPathWithoutParams}${
-    searchParams.size ? `?${searchParams.toString()}` : ""
-  }`;
 };
 
 export const EntityEditorTabs = ({
@@ -76,40 +74,38 @@ export const EntityEditorTabs = ({
   entityPath: string;
   isInSlide: boolean;
 }) => {
-  const { tab, setTab } = useEntityEditorTab();
-
+  const { tab, setTab, customViews, active } = useEntityEditorTab();
+  const items: { value: EntityEditorTab; label: string }[] = [
+    { value: "overview", label: "Definition" },
+    { value: "history", label: "History" },
+  ];
   return (
-    <Box display="flex">
-      <Tabs value={tab}>
+    <ViewManager
+      customViews={customViews}
+      active={active}
+      kind="entity"
+      setTab={setTab}
+      page={entityPath}
+      isInSlide={isInSlide}
+      tab={tab}
+    >
+      {items.map(({ value, label }) => (
         <TabLink
-          value="overview"
-          href={getTabUrl("overview", entityPath)}
+          key={value}
+          value={value}
+          href={viewTabPath(entityPath, value)}
           onClick={
             isInSlide
               ? (event) => {
                   event.preventDefault();
-                  setTab("overview");
+                  setTab(value);
                 }
               : undefined
           }
-          label="Overview"
-          active={tab === "overview"}
+          label={label}
+          active={tab === value}
         />
-        <TabLink
-          value="history"
-          href={getTabUrl("history", entityPath)}
-          onClick={
-            isInSlide
-              ? (event) => {
-                  event.preventDefault();
-                  setTab("history");
-                }
-              : undefined
-          }
-          label="History"
-          active={tab === "history"}
-        />
-      </Tabs>
-    </Box>
+      ))}
+    </ViewManager>
   );
 };

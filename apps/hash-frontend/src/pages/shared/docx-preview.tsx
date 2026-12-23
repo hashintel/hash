@@ -32,6 +32,7 @@ import type {
 const zoomStep = 0.2;
 
 type DocxPreviewProps = {
+  directUrl?: boolean;
   /**
    * Called when the document cannot be shown at all, so the caller can show
    * the file's icon instead.
@@ -43,6 +44,7 @@ type DocxPreviewProps = {
 };
 
 export const DocxPreview = ({
+  directUrl = false,
   onUnavailable,
   showSearch,
   setShowSearch,
@@ -83,8 +85,10 @@ export const DocxPreview = ({
 
     setData(null);
 
-    fetchPresignedFileUrl(url)
-      .then((presignedUrl) => fetch(presignedUrl))
+    (directUrl ? Promise.resolve(url) : fetchPresignedFileUrl(url))
+      .then((resolved) =>
+        fetch(resolved, directUrl ? { credentials: "omit" } : undefined),
+      )
       .then((response) => {
         if (!response.ok) {
           throw new Error(
@@ -107,7 +111,7 @@ export const DocxPreview = ({
     return () => {
       cancelled = true;
     };
-  }, [url]);
+  }, [url, directUrl]);
 
   const showSearchResult = ({
     hitCount,

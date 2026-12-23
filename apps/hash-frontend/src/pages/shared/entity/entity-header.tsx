@@ -16,22 +16,27 @@ import { generateEntityPath } from "@local/hash-isomorphic-utils/frontend-paths"
 import { useUserOrOrgShortnameByWebId } from "../../../components/hooks/use-user-or-org-shortname-by-owned-by-id";
 import { isItemArchived } from "../../../shared/is-archived";
 import { Link } from "../../../shared/ui";
+import { ViewContextBar } from "../custom-views";
 import { inSlideContainerStyles } from "../shared/slide-styles";
-import { TopContextBar } from "../top-context-bar";
 import { useTextSize } from "../use-text-size";
 import { DraftEntityBanner } from "./draft-entity-banner";
 import { EntityEditorTabs } from "./shared/entity-editor-tabs";
 
 import type { EntityRootType, Subgraph } from "@blockprotocol/graph";
-import type { ClosedMultiEntityType } from "@blockprotocol/type-system";
+import type {
+  BaseUrl,
+  ClosedMultiEntityType,
+} from "@blockprotocol/type-system";
 import type { HashEntity } from "@local/hash-graph-sdk/entity";
 
 export const EntityHeader = ({
+  canEditEntity,
   closedMultiEntityType,
   editBar,
   entity,
   entityLabel,
   entitySubgraph,
+  fromType,
   hideOpenInNew,
   isInSlide,
   isLocalDraft,
@@ -42,11 +47,13 @@ export const EntityHeader = ({
   onUnarchived,
   showTabs,
 }: {
+  canEditEntity?: boolean;
   closedMultiEntityType?: ClosedMultiEntityType;
   editBar?: ReactNode;
   entity?: HashEntity;
   entityLabel: string;
   entitySubgraph?: Subgraph<EntityRootType<HashEntity>>;
+  fromType?: BaseUrl;
   hideOpenInNew?: boolean;
   isInSlide: boolean;
   isLocalDraft: boolean;
@@ -72,7 +79,7 @@ export const EntityHeader = ({
 
   const entityNameTextSize = useTextSize(entityNameTextRef);
 
-  const entityPath =
+  const path =
     entity && shortname
       ? generateEntityPath({
           shortname,
@@ -81,9 +88,19 @@ export const EntityHeader = ({
         })
       : null;
 
+  const entityPath =
+    path && fromType
+      ? `${path}${path.includes("?") ? "&" : "?"}fromType=${encodeURIComponent(fromType)}`
+      : path;
+
   return (
     <>
-      <TopContextBar
+      <ViewContextBar
+        kind="entity"
+        canEditItem={canEditEntity && showTabs}
+        slidePath={isInSlide ? (entityPath ?? undefined) : undefined}
+        hideViewAction={!showTabs || !entityPath}
+        hideOpenInNew={hideOpenInNew}
         defaultCrumbIcon={null}
         item={entity}
         crumbs={[

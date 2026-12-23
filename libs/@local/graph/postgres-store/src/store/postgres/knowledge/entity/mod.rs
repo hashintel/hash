@@ -1,3 +1,4 @@
+mod custom_view;
 mod delete;
 pub(crate) mod feed;
 mod patch;
@@ -1675,6 +1676,8 @@ where
                     .attach_opaque(validation_reports),
             );
         }
+
+        transaction.authorize_new_views(&entities).await?;
 
         let insertions = [
             (
