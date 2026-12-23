@@ -35,7 +35,13 @@ def without_content(value: Json, key: str | None = None) -> Json:
 
 
 def shrink(_path: str, answer: dict[str, Json]) -> Json:
-    """Return the answer to a query as it is recorded: the first rows of its list, without content."""
+    """Return the answer to a query as it is recorded: the first rows of its list, without content.
+
+    Of an answer with errors only the errors are kept, so that the collection that records fails
+    on it and no content of its rows is stored.
+    """
+    if answer.get("errors"):
+        return {"data": None, "errors": answer["errors"]}
     lists = answer.get("data")
     if not isinstance(lists, dict):
         return answer
