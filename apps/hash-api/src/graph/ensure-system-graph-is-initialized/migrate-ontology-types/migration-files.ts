@@ -18,7 +18,7 @@ export const getMigrationFileNames = async (): Promise<string[]> =>
  * A migration is skipped if its number is already in that record, so each file needs its own.
  */
 export const getMigrationNumber = (migrationFileName: string): string => {
-  const migrationNumber = migrationFileName.split("-")[0];
+  const migrationNumber = migrationFileName.match(/^(\d+)-/)?.[1];
 
   if (!migrationNumber) {
     throw new Error(
