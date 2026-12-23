@@ -1,0 +1,423 @@
+/** @vitest-environment jsdom */
+import { act, cleanup, screen } from "@testing-library/react";
+import { use } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { createReadableStore } from "@hashintel/petrinaut-core";
+import { lowerVisualizerToHir } from "@hashintel/petrinaut-core/view-hir";
+
+import { SDCPNContext } from "../../react/document/sdcpn-context";
+import { EventPlaybackContext } from "../../react/event-playback/context";
+import { LanguageClientContext } from "../../react/lsp/context";
+import { SimulationContext } from "../../react/simulation/context";
+import { definePetrinautPlugin } from "../plugins/define-petrinaut-plugin";
+import { defineVisualizer } from "../plugins/plugin-visualizer";
+import { renderPlugins } from "../plugins/plugins-test-harness";
+import { NetStateVisualization } from "./net-state-visualization";
+
+import type { InitialMarking } from "../../react/simulation/context";
+import type {
+  PluginVisualizer,
+  VisualizerFrame,
+  VisualizerSurface,
+} from "../plugins/plugin-visualizer";
+import type {
+  EventPlaybackSnapshot,
+  EventSimulation,
+  HirVisualizerContext,
+  Place,
+  SDCPN,
+  SimulationFrameReader,
+  ViewLanguage,
+} from "@hashintel/petrinaut-core";
+import type { ReactNode } from "react";
+
+/** A dock that `Load` empties into a truck. */
+const definition: SDCPN = {
+  places: [
+    {
+      id: "dock",
+      name: "Dock",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    },
+    {
+      id: "truck",
+      name: "Truck",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    },
+  ],
+  transitions: [
+    {
+      id: "load",
+      name: "Load",
+      inputArcs: [{ placeId: "dock", weight: 1, type: "standard" }],
+      outputArcs: [{ placeId: "truck", weight: 1 }],
+      lambdaType: "predicate",
+      lambdaCode: "",
+      transitionKernelCode: "",
+      x: 0,
+      y: 0,
+    },
+  ],
+  types: [],
+  differentialEquations: [],
+  parameters: [],
+};
+
+const language: ViewLanguage = {
+  root: "Floor.Plan",
+  elements: {
+    "Floor.Plan": { attributes: {}, children: "elements" },
+    crate: { attributes: { size: "number" } },
+  },
+};
+
+/** A visualizer that reads the code with the editor's parser and writes down what its pictures draw. */
+const recordingVisualizer = () => {
+  const surfaces: VisualizerSurface[] = [];
+  const frames: VisualizerFrame[] = [];
+  const drawn: string[] = [];
+  const visualizer = defineVisualizer<string>({
+    async compile(code, { lowerView }) {
+      const lowered = await lowerView(code, language);
+      return lowered.ok ? { ok: true, compiled: code } : lowered;
+    },
+    mount(surface) {
+      surfaces.push(surface);
+      return (frame) => {
+        const { Dock, Truck } = frame.state.places;
+        frames.push(frame);
+        drawn.push(
+          `dock=${Dock?.count} truck=${Truck?.count} after ${frame.firings.length}${frame.animate ? "" : " at once"}`,
+        );
+      };
+    },
+  });
+  return { visualizer, surfaces, frames, drawn };
+};
+
+const floorPlugin = (visualizer: PluginVisualizer) =>
+  definePetrinautPlugin(
+    { id: "example.floor", name: "Floor plan", visualizer: true },
+    { visualizer },
+  );
+
+/** Runs `change`, then lets the plugin read the code and the browser paint. */
+const paintAfter = async <T,>(change: () => T): Promise<T> => {
+  const result = await act(async () => change());
+  await act(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      }),
+  );
+  return result;
+};
+
+// Lowered here as the language worker lowers it, with the context it is given.
+const requestVisualizerHir = (
+  code: string,
+  context: HirVisualizerContext,
+  viewLanguage?: ViewLanguage,
+) => Promise.resolve(lowerVisualizerToHir(code, context, viewLanguage));
+
+/** The contexts a picture reads, over `definition`, with what a test sets. */
+const Contexts = ({
+  children,
+  initialMarking = {},
+  eventSimulation = null,
+  playbackStore,
+}: {
+  children: ReactNode;
+  initialMarking?: InitialMarking;
+  eventSimulation?: EventSimulation | null;
+  playbackStore?: ReturnType<typeof createReadableStore<EventPlaybackSnapshot>>;
+}) => {
+  const sdcpn = use(SDCPNContext);
+  const languageClient = use(LanguageClientContext);
+  const simulation = use(SimulationContext);
+  const playback = use(EventPlaybackContext);
+  return (
+    <LanguageClientContext value={{ ...languageClient, requestVisualizerHir }}>
+      <SDCPNContext value={{ ...sdcpn, petriNetDefinition: definition }}>
+        <SimulationContext
+          value={{ ...simulation, initialMarking, eventSimulation }}
+        >
+          <EventPlaybackContext
+            value={{
+              ...playback,
+              playbackStore: playbackStore ?? playback.playbackStore,
+            }}
+          >
+            {children}
+          </EventPlaybackContext>
+        </SimulationContext>
+      </SDCPNContext>
+    </LanguageClientContext>
+  );
+};
+
+const picture = (code: string, plugin = "example.floor") => (
+  <NetStateVisualization
+    net={definition}
+    code={code}
+    plugin={plugin}
+    path={[]}
+    size={{ width: 200, height: 120 }}
+  />
+);
+
+/** A frame with the count of each place. */
+const frameOf = (counts: Record<string, number>): SimulationFrameReader =>
+  ({
+    number: 0,
+    time: 0,
+    getPlaceTokenCount: (placeId: string) => counts[placeId] ?? 0,
+    getPlaceTokens: (_place: Place) => [],
+    getTransitionState: () => null,
+    toFrameState: () => ({ number: 0, places: {} }),
+  }) as unknown as SimulationFrameReader;
+
+/** A discrete run that loads one crate per second, from three on the dock. */
+const loadingRun = (): EventSimulation => {
+  const stateOfEvent = (index: number) =>
+    frameOf({ dock: 3 - index, truck: index });
+  return {
+    clock: "time",
+    continuity: "discrete",
+    trace: createReadableStore({ eventCount: 4, coveredTime: 3, latest: null }),
+    getEvent: (index: number) =>
+      index < 0 || index > 3
+        ? null
+        : {
+            index,
+            time: index,
+            kind: index === 0 ? "initial" : "firing",
+            firedTransitionIds: index === 0 ? [] : ["load"],
+          },
+    findEventIndexAt: (time: number) => Math.min(3, Math.floor(time)),
+    findDiscreteEventAtOrBefore: (index: number) => index,
+    findDiscreteEventAfter: (index: number) => (index < 3 ? index + 1 : null),
+    getEventState: stateOfEvent,
+    getStateAt: (time: number) => stateOfEvent(Math.min(3, Math.floor(time))),
+  } as unknown as EventSimulation;
+};
+
+afterEach(cleanup);
+
+describe("a visualizer that names a plugin", () => {
+  it("is read and drawn by the plugin, on a canvas of the picture's size", async () => {
+    const { visualizer, surfaces, frames, drawn } = recordingVisualizer();
+    const code =
+      "return <Floor.Plan><crate size={places.Dock.count} /></Floor.Plan>;";
+    await paintAfter(() =>
+      renderPlugins(
+        [floorPlugin(visualizer)],
+        <Contexts initialMarking={{ dock: 4 }}>{picture(code)}</Contexts>,
+      ),
+    );
+
+    expect(surfaces).toHaveLength(1);
+    expect(surfaces[0]?.canvas).toBe(document.querySelector("canvas"));
+    expect(drawn).toEqual(["dock=4 truck=0 after 0 at once"]);
+    expect(frames[0]).toMatchObject({
+      compiled: code,
+      size: { width: 200, height: 120 },
+      state: { parameters: {} },
+    });
+  });
+
+  it("keeps the last code that read under the first problem of code that does not", async () => {
+    const { visualizer, surfaces, frames } = recordingVisualizer();
+    const view = (code: string) => <Contexts>{picture(code)}</Contexts>;
+    const { rerender } = await paintAfter(() =>
+      renderPlugins([floorPlugin(visualizer)], view("return <Floor.Plan />;")),
+    );
+
+    await paintAfter(() =>
+      rerender(undefined, view("return <Floor.Plan><box /></Floor.Plan>;")),
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "`<box>` cannot be drawn by a visualizer. Use Floor.Plan with crate.",
+    );
+    expect(frames.at(-1)?.compiled).toBe("return <Floor.Plan />;");
+
+    await paintAfter(() =>
+      rerender(undefined, view("return <Floor.Plan><crate /></Floor.Plan>;")),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(frames.at(-1)).toMatchObject({
+      compiled: "return <Floor.Plan><crate /></Floor.Plan>;",
+      animate: false,
+    });
+    // One picture drew both.
+    expect(surfaces).toHaveLength(1);
+    expect(surfaces[0]?.signal.aborted).toBe(false);
+  });
+
+  it("is given empty code as any other, to say what it makes of it", async () => {
+    const visualizer = defineVisualizer({
+      compile: (code) =>
+        code === ""
+          ? { ok: false, diagnostics: [{ message: "Draw a `<Floor.Plan>`." }] }
+          : { ok: true, compiled: code },
+      mount: () => () => {},
+    });
+    await paintAfter(() =>
+      renderPlugins(
+        [floorPlugin(visualizer)],
+        <Contexts>{picture("")}</Contexts>,
+      ),
+    );
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Draw a `<Floor.Plan>`.",
+    );
+  });
+
+  it("is given the firings play passes, and where the view was put at once", async () => {
+    const { visualizer, frames, drawn } = recordingVisualizer();
+    const playbackStore = createReadableStore<EventPlaybackSnapshot>({
+      playState: "Paused",
+      time: 0,
+      speed: 2,
+      mode: "viewOnly",
+      continues: false,
+    });
+    await paintAfter(() =>
+      renderPlugins(
+        [floorPlugin(visualizer)],
+        <Contexts eventSimulation={loadingRun()} playbackStore={playbackStore}>
+          {picture("return <Floor.Plan />;")}
+        </Contexts>,
+      ),
+    );
+    expect(drawn).toEqual(["dock=3 truck=0 after 0 at once"]);
+
+    const move = (time: number, continues: boolean) =>
+      paintAfter(() =>
+        playbackStore.set({ ...playbackStore.get(), time, continues }),
+      );
+    await move(0.6, true);
+    await move(2.1, true);
+    await move(1.5, false);
+
+    expect(drawn.slice(1)).toEqual([
+      "dock=3 truck=0 after 0",
+      "dock=1 truck=2 after 2",
+      "dock=2 truck=1 after 0 at once",
+    ]);
+    expect(frames[2]).toMatchObject({
+      time: 2.1,
+      speed: 2,
+      firings: [
+        { time: 1, transitions: ["Load"] },
+        { time: 2, transitions: ["Load"] },
+      ],
+    });
+  });
+
+  it("ends the picture with the view", async () => {
+    const { visualizer, surfaces } = recordingVisualizer();
+    const { unmount } = await paintAfter(() =>
+      renderPlugins(
+        [floorPlugin(visualizer)],
+        <Contexts>{picture("return <Floor.Plan />;")}</Contexts>,
+      ),
+    );
+    expect(surfaces[0]?.signal.aborted).toBe(false);
+    unmount();
+    expect(surfaces[0]?.signal.aborted).toBe(true);
+  });
+
+  it("says which plugin is not there to draw it", async () => {
+    const { visualizer } = recordingVisualizer();
+    const silent = definePetrinautPlugin(
+      { id: "example.silent", name: "Silent" },
+      {},
+    );
+    const { rerender } = await paintAfter(() =>
+      renderPlugins(
+        [floorPlugin(visualizer), silent],
+        <Contexts>
+          {picture("return <Floor.Plan />;", "example.gone")}
+        </Contexts>,
+      ),
+    );
+    expect(screen.getByRole("status").textContent).toBe(
+      "This visualizer is drawn by the plugin example.gone, which this editor does not have.",
+    );
+
+    await paintAfter(() =>
+      rerender(
+        undefined,
+        <Contexts>
+          {picture("return <Floor.Plan />;", "example.silent")}
+        </Contexts>,
+      ),
+    );
+    expect(screen.getByRole("status").textContent).toBe(
+      "This visualizer names the Silent plugin, which draws no visualizers.",
+    );
+  });
+
+  it("shows over the picture what the picture says, with what there is to do about it", async () => {
+    const { visualizer, surfaces } = recordingVisualizer();
+    const allow = vi.fn();
+    await paintAfter(() =>
+      renderPlugins(
+        [floorPlugin(visualizer)],
+        <Contexts>{picture("return <Floor.Plan />;")}</Contexts>,
+      ),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    act(() =>
+      surfaces[0]?.notify([
+        { message: "Crate 4 has no size." },
+        {
+          message: "The crate model is on another host.",
+          action: { label: "Load it", run: allow },
+        },
+      ]),
+    );
+    expect(
+      screen.getAllByRole("alert").map((notice) => notice.textContent),
+    ).toEqual([
+      "Crate 4 has no size.",
+      "The crate model is on another host.Load it",
+    ]);
+    screen.getByRole("button", { name: "Load it" }).click();
+    expect(allow).toHaveBeenCalledOnce();
+
+    act(() => surfaces[0]?.notify([]));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("reports a picture that throws, in place of the editor failing", async () => {
+    const visualizer = defineVisualizer({
+      compile: (code) => ({ ok: true, compiled: code }),
+      mount: () => {
+        throw new Error("WebGL is not available");
+      },
+    });
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    await paintAfter(() =>
+      renderPlugins(
+        [floorPlugin(visualizer)],
+        <Contexts>{picture("return <Floor.Plan />;")}</Contexts>,
+      ),
+    );
+    expect(screen.getByRole("alert").textContent).toBe(
+      "The Floor plan plugin could not draw this visualizer. WebGL is not available",
+    );
+    consoleError.mockRestore();
+  });
+});
