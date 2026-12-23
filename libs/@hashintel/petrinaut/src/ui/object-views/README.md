@@ -1,0 +1,52 @@
+---
+layer: ui.object-views
+role: Records which elements of the editor show which object of the net
+---
+
+The registry maps an object of the net to the elements that show it. A place
+has up to three: its node on the canvas, its row in the entity list and its
+cell in Definitions.
+
+A view registers its element, and everything else names the object. Code that
+draws attention to a place holds `{ type: "place", id }` and no selector, ref
+or position, so a view can change its markup without breaking it.
+
+## Interface
+
+| Name                        | File                      | Use it to                                                            |
+| --------------------------- | ------------------------- | -------------------------------------------------------------------- |
+| `useObjectView(item)`       | `use-object-view.ts`      | Get the `ref` of the element that shows `item`.                      |
+| `ObjectViewsContext`        | `use-object-view.ts`      | Read the registry of the editor. `Petrinaut` creates one per editor. |
+| `registry.elementsOf(item)` | `object-view-registry.ts` | List the elements that show `item`.                                  |
+
+`item` is a `SelectionItem`, the type the selection and `editor.reveal` use.
+
+## Declaring a view
+
+```tsx
+const PlaceBadge = ({ id }: { id: string }) => (
+  <span ref={useObjectView({ type: "place", id })}>…</span>
+);
+```
+
+The hook returns a ref and adds no element and no attribute.
+
+## Data flow
+
+1. React attaches the element. The ref registers it under the item's type and
+   id.
+2. A reader calls `elementsOf(item)` when it needs the elements, for example
+   to measure them.
+3. React detaches the element, or an `Activity` hides the view, and the ref's
+   cleanup removes it. `elementsOf` lists visible views only.
+
+## Rules
+
+- **Declare the outermost element of the view.** A reader measures and outlines
+  what is registered. On a node it is the parent of `.node-surface`.
+  `object-views.test.tsx` holds this for every kind of node, compact and
+  classic.
+- **Read the elements in a handler or an effect.** The registry is no store:
+  a render that called `elementsOf` would not run again when a view mounts.
+- **A view outside an editor registers nowhere.** The default value of the
+  context keeps nothing, so the preview draws the same views without a registry.

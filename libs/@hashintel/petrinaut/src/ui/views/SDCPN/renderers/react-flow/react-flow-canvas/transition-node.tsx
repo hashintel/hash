@@ -3,6 +3,7 @@ import { useRef } from "react";
 import { Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
+import { useObjectView } from "../../../../../object-views/use-object-view";
 import { useTransitionFrame } from "../../../canvas-frame-store-context";
 import { useFiringDelta } from "../../../hooks/use-firing-delta";
 import { nodeFocusStyle } from "../../../styles/focus";
@@ -53,6 +54,7 @@ export const TransitionNode: React.FC<NodeProps<TransitionNodeType>> = ({
   selected,
 }: NodeProps<TransitionNodeType>) => {
   const { label } = data;
+  const viewRef = useObjectView({ type: "transition", id });
 
   // Refs for animated elements
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -81,6 +83,7 @@ export const TransitionNode: React.FC<NodeProps<TransitionNodeType>> = ({
 
   return (
     <NodeCard
+      ref={viewRef}
       cardClassName={`${nodeCardStyle} ${transitionCardStyle} ${nodeFocusStyle({ focus })}`}
       cardRef={boxRef}
       iconContainer={

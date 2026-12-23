@@ -3,7 +3,9 @@ import { Fragment, memo } from "react";
 import { css, cva } from "@hashintel/ds-helpers/css";
 import { ChevronRightIcon } from "@hashintel/ds-icons";
 
+import { useObjectView } from "../../object-views/use-object-view";
 import { CELL_KIND_ICONS, CELL_KIND_LABELS } from "./cell-kinds";
+import { cellToSelectionItem } from "./notebook-model";
 
 import type { CellRef, NotebookCellKind } from "./notebook-model";
 
@@ -211,9 +213,14 @@ const Cell: React.FC<NotebookCellProps> = ({
 }) => {
   const KindIcon = CELL_KIND_ICONS[kind];
   const kindLabel = CELL_KIND_LABELS[kind];
+  const viewRef = useObjectView(cellToSelectionItem({ id: cellId, kind }));
 
   return (
-    <div data-cell-id={cellId} className={cellStyle({ isSelected, isDimmed })}>
+    <div
+      ref={viewRef}
+      data-cell-id={cellId}
+      className={cellStyle({ isSelected, isDimmed })}
+    >
       <div
         data-cell-row={cellId}
         className={rowStyle}
