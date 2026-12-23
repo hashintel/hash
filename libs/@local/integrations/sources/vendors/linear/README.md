@@ -4,7 +4,7 @@ Collects a Linear workspace over Linear's GraphQL API. Each table holds one Line
 
 ## Tables
 
-This describes `source.v1.yaml`: 18 tables, 472 columns and 78 references. Every table with its columns, and a diagram of how the tables refer to each other, is in [tables.md](tables.md). That page is generated from the source file.
+This describes `source.v1.yaml`: 18 tables, 470 columns and 78 references. Every table with its columns, and a diagram of how the tables refer to each other, is in [tables.md](tables.md). That page is generated from the source file.
 
 | Table                | Linear type      | Columns | Refers to                                                                             |
 | -------------------- | ---------------- | ------- | ------------------------------------------------------------------------------------- |
@@ -13,8 +13,8 @@ This describes `source.v1.yaml`: 18 tables, 472 columns and 78 references. Every
 | `attachments`        | Attachment       | 16      | issues, users                                                                         |
 | `issue_labels`       | IssueLabel       | 15      | teams, users, issue_labels                                                            |
 | `workflow_states`    | WorkflowState    | 11      | teams, workflow_states                                                                |
-| `teams`              | Team             | 59      | cycles, workflow_states, teams                                                        |
-| `users`              | User             | 32      |                                                                                       |
+| `teams`              | Team             | 58      | cycles, workflow_states, teams                                                        |
+| `users`              | User             | 31      |                                                                                       |
 | `cycles`             | Cycle            | 24      | teams, cycles                                                                         |
 | `projects`           | Project          | 52      | users, issues, project_updates                                                        |
 | `project_milestones` | ProjectMilestone | 12      | projects                                                                              |
@@ -43,6 +43,8 @@ Linear's schema gives 11 more types a list of their own that can be asked for ch
 - **`jira_projects`** holds what an import from Jira left behind.
 - **`custom_views` and `emojis`** are settings of the app.
 - **`releases`, `release_notes`, `release_pipelines`, `release_stages`, `agent_activities` and `agent_skills`** belong to features that a workspace has to turn on.
+
+Two columns are listed there as well: `teams.cycle_calender_url` and `users.calendar_hash`. They are for the addresses of calendar feeds, which a calendar app reads without signing in to Linear.
 
 `inventory.json` lists the other 91 entity types of Linear's schema, which are not collected.
 

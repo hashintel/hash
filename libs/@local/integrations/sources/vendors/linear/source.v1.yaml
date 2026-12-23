@@ -3,7 +3,7 @@ name: linear
 x-version: 1
 x-api: graphql
 x-generated-from:
-  vendor.yaml: sha256:ccb207faf75a4caa8027dab7868625a7c52060dc03e2a47060b2c02475f66c56
+  vendor.yaml: sha256:33ecf576c993d678d82071f26aab31bb52f598a2850f762a1da643fd9a00ba87
   schema.graphql: sha256:25ad8d7659e21ab085d8ebd05d1321e20dd125bfbfef3aa3bf618d55bb92d98c
   inventory.json: sha256:c85ba47578e5e0e44158fae038a75fa6f4d9cb9db4fcbaf560523b75fa018069
 client:
@@ -2095,10 +2095,6 @@ resources:
       auto_close_child_issues:
         data_type: bool
         x-origin: Team.autoCloseChildIssues
-      cycle_calender_url:
-        data_type: text
-        nullable: false
-        x-origin: Team.cycleCalenderUrl
       visibility:
         data_type: text
         nullable: false
@@ -2201,9 +2197,6 @@ resources:
       disable_reason:
         data_type: text
         x-origin: User.disableReason
-      calendar_hash:
-        data_type: text
-        x-origin: User.calendarHash
       description:
         data_type: text
         x-origin: User.description

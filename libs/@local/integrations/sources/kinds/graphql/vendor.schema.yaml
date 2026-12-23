@@ -114,6 +114,9 @@ properties:
         examples: ['filter: { {cursor}: { gte: "{value}" } }']
 
   skip:
-    description: Tables that the schema offers and that are not collected, by their names.
+    description: >-
+      Tables that the schema offers and that are not collected, by their names. A single column
+      of a table that is collected is named as `table.column`.
     type: array
     items: { type: string }
+    examples: [[audit_entries, users.email]]
