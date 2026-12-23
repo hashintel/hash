@@ -1,7 +1,7 @@
 import { useStore, useStoreApi } from "@xyflow/react";
 import { use, useEffect, useLayoutEffect, useRef } from "react";
 
-import { useAnimationsEnabled } from "../../../../shared/use-animations-enabled";
+import { useAnimationsEnabled } from "../../../../../shared/use-animations-enabled";
 import { useArcLayerInput } from "./arc-layer-context";
 import { ArcItem } from "./arc-layer/arc-item";
 import { ArcRunStrokes } from "./arc-layer/arc-run-strokes";
