@@ -19,6 +19,7 @@ import { createAccessFamilies } from "./plugin-access";
 
 import type { ExperimentRecord } from "../../react/experiments/context";
 import type { PetrinautNavigationState } from "../../react/navigation/navigation";
+import type { ObjectViewRegistry } from "../object-views/object-view-registry";
 import type {
   AccessFamilies,
   PluginEditorState,
@@ -54,6 +55,7 @@ export const createPluginEditor = (
   generation: number,
   instance: Petrinaut,
   canvas: CanvasRegistration,
+  objectViews: ObjectViewRegistry,
   snapshot: PluginEditorSnapshot,
 ): PluginEditorRuntime => {
   const latest = createReadableStore(snapshot.state);
@@ -78,6 +80,7 @@ export const createPluginEditor = (
       optimizationUnavailableReason,
       navigation,
       frameSceneAfterRender: canvas.frameSceneAfterRender,
+      highlight: objectViews.highlight,
     }),
     notifications: { add: (input) => latest.get().addNotification(input) },
     errorsFor: (pluginId) => ({

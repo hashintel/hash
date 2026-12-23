@@ -1,15 +1,35 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
+import { getArcEndpointPlaceId } from "@hashintel/petrinaut-core";
 
 import { useStoreSelector } from "../../react/shared/use-store";
 import { AssistantPanelTitle } from "../plugins/assistant-panel-title";
 import { useAssistantPanel } from "../plugins/plugin-assistant";
 
-import type { PluginDocumentReader } from "../plugins/plugin-access";
+import type {
+  PluginDocumentReader,
+  PluginEditor,
+} from "../plugins/plugin-access";
+import type { Transition } from "@hashintel/petrinaut-core";
 
 const placeCountStyle = css({ whiteSpace: "nowrap" });
+
+const transitionListStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  padding: "2",
+});
+
+const transitionButtonStyle = css({
+  paddingX: "2",
+  paddingY: "1",
+  borderRadius: "sm",
+  textAlign: "left",
+  textStyle: "sm",
+  _hover: { backgroundColor: "neutral.bg.surface.hover" },
+});
 
 export const PlaceCount = ({
   document,
@@ -19,6 +39,64 @@ export const PlaceCount = ({
   const count = useStoreSelector(document.net, (net) => net.places.length);
 
   return <span className={placeCountStyle}>{`${count} places`}</span>;
+};
+
+const TransitionButton = ({
+  transition,
+  editor,
+}: {
+  transition: Transition;
+  editor: PluginEditor;
+}) => {
+  const [isPointedAt, setIsPointedAt] = useState(false);
+
+  useEffect(() => {
+    if (!isPointedAt) return undefined;
+    const placeIds = [...transition.inputArcs, ...transition.outputArcs]
+      .map(getArcEndpointPlaceId)
+      .filter((id) => id !== null);
+
+    return editor.highlight([
+      { type: "transition", id: transition.id },
+      ...placeIds.map((id) => ({ type: "place" as const, id })),
+    ]);
+  }, [editor, isPointedAt, transition]);
+
+  return (
+    <button
+      type="button"
+      className={transitionButtonStyle}
+      onPointerEnter={() => setIsPointedAt(true)}
+      onPointerLeave={() => setIsPointedAt(false)}
+      onFocus={() => setIsPointedAt(true)}
+      onBlur={() => setIsPointedAt(false)}
+    >
+      {transition.name}
+    </button>
+  );
+};
+
+/** The transitions by name: pointing at one highlights it with its places. */
+export const TransitionList = ({
+  document,
+  editor,
+}: {
+  document: PluginDocumentReader;
+  editor: PluginEditor;
+}) => {
+  const transitions = useStoreSelector(document.net, (net) => net.transitions);
+
+  return (
+    <div className={transitionListStyle}>
+      {transitions.map((transition) => (
+        <TransitionButton
+          key={transition.id}
+          transition={transition}
+          editor={editor}
+        />
+      ))}
+    </div>
+  );
 };
 
 const echoLinesStyle = css({

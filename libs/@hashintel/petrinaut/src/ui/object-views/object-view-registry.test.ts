@@ -37,3 +37,33 @@ it("keeps an element registered again when the first registration ends late", ()
 
   expect(registry.elementsOf(place)).toEqual([second]);
 });
+
+const isHighlighted = (element: Element) =>
+  element.hasAttribute("data-object-highlighted");
+
+it("highlights the views of an object until every call that named it has ended", () => {
+  const registry = createObjectViewRegistry();
+  const [node, row] = [newElement(), newElement()];
+  registry.register(place, node);
+  registry.register(place, row);
+  const endFirst = registry.highlight([place]);
+  const endSecond = registry.highlight([place]);
+
+  expect([node, row].map(isHighlighted)).toEqual([true, true]);
+  endFirst();
+  endFirst();
+  expect([node, row].map(isHighlighted)).toEqual([true, true]);
+  endSecond();
+  expect([node, row].map(isHighlighted)).toEqual([false, false]);
+});
+
+it("highlights a view that mounts during the highlight, and clears one that leaves", () => {
+  const registry = createObjectViewRegistry();
+  registry.highlight([place]);
+  const element = newElement();
+  const remove = registry.register(place, element);
+
+  expect(isHighlighted(element)).toBe(true);
+  remove();
+  expect(isHighlighted(element)).toBe(false);
+});

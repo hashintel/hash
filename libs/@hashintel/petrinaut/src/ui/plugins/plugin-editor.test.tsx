@@ -12,6 +12,11 @@ import {
 } from "../../react/navigation/navigation";
 import { useStore } from "../../react/shared/use-store";
 import { EditorContext } from "../../react/state/editor-context";
+import { createObjectViewRegistry } from "../object-views/object-view-registry";
+import {
+  ObjectViewsContext,
+  useObjectView,
+} from "../object-views/use-object-view";
 import {
   definePetrinautPlugin,
   pluginService,
@@ -349,6 +354,33 @@ describe("plugin editor", () => {
       { type: "place", id: placeId },
     ]);
     expect(seen).toEqual(["simulate", "edit", "edit", "edit"]);
+  });
+
+  it("highlights an object wherever the editor shows it, until the call is ended", () => {
+    const objectViews = createObjectViewRegistry();
+    const PlaceView = () => (
+      <p ref={useObjectView({ type: "place", id: "p1" })}>Place</p>
+    );
+    renderPlugins(
+      [editorPlugin],
+      <>
+        <Probe />
+        <PlaceView />
+      </>,
+      {
+        Around: ({ children }) => (
+          <ObjectViewsContext value={objectViews}>
+            {children}
+          </ObjectViewsContext>
+        ),
+      },
+    );
+    const view = screen.getByText("Place");
+
+    const end = editorOf().highlight([{ type: "place", id: "p1" }]);
+    expect(view.hasAttribute("data-object-highlighted")).toBe(true);
+    end();
+    expect(view.hasAttribute("data-object-highlighted")).toBe(false);
   });
 
   it("names the first field a navigation changes by value, so an equal new selection is no change", () => {

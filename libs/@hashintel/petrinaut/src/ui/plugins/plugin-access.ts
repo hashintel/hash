@@ -28,6 +28,7 @@ import type {
 } from "../../react/navigation/navigation";
 import type { AddNotificationInput } from "../../react/notifications/context";
 import type { PetrinautRevealTarget } from "../../react/state/use-reveal-in-editor";
+import type { ObjectViewRegistry } from "../object-views/object-view-registry";
 import type {
   ApplyAutoLayoutResult,
   DiagnosticsSnapshot,
@@ -39,6 +40,7 @@ import type {
   PetrinautMutations,
   ReadableStore,
   SDCPN,
+  SelectionItem,
 } from "@hashintel/petrinaut-core";
 import type { PetrinautExperimentHost } from "@hashintel/petrinaut-core/experiments";
 
@@ -185,6 +187,15 @@ export interface PluginEditor extends PluginEditorReader {
   navigate(update: PetrinautNavigationUpdate<PetrinautNavigationState>): void;
   /** Selects an item, or opens Simulate's scenarios, metrics or experiments with one record open. */
   reveal(target: PetrinautRevealTarget): void;
+  /**
+   * Highlights objects of the net wherever the editor shows them, until the
+   * returned function is called:
+   *
+   * ```tsx
+   * useEffect(() => editor.highlight(items), [editor, items]);
+   * ```
+   */
+  highlight(items: readonly SelectionItem[]): () => void;
 }
 
 /** Editor state the actions read when called, copied after every commit. */
@@ -213,6 +224,7 @@ interface PluginEditorPorts {
   readonly optimizationUnavailableReason: ReadableStore<string | null>;
   readonly navigation: ReadableStore<PetrinautNavigationState>;
   readonly frameSceneAfterRender: () => Promise<unknown>;
+  readonly highlight: ObjectViewRegistry["highlight"];
 }
 
 const readDocument = ({
@@ -382,7 +394,7 @@ const readEditor = ({ navigation }: PluginEditorPorts): PluginEditorReader => ({
 });
 
 const writeEditor = (
-  { latest, navigation }: PluginEditorPorts,
+  { latest, navigation, highlight }: PluginEditorPorts,
   reader: PluginEditorReader,
 ): PluginEditor => ({
   ...reader,
@@ -393,6 +405,7 @@ const writeEditor = (
     });
   },
   reveal: (target) => latest.get().reveal(target),
+  highlight,
 });
 
 /** One object per family and level for one document; each writer spreads its reader. */

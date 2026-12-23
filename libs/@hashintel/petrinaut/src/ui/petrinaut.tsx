@@ -28,6 +28,7 @@ import { useCommandRegistry } from "../react/commands/command-registry";
 import { CommandRegistryProvider } from "../react/commands/command-registry-provider";
 import { PetrinautProvider } from "../react/petrinaut-provider";
 import { MonacoProvider } from "./monaco/provider";
+import { highlightStyle } from "./object-views/highlight-style";
 import { createObjectViewRegistry } from "./object-views/object-view-registry";
 import { ObjectViewsContext } from "./object-views/use-object-view";
 import { ResolvingOverlay } from "./petrinaut/resolving-overlay";
@@ -232,7 +233,9 @@ export const Petrinaut: FunctionComponent<PetrinautProps> = ({
       >
         <PetrinautPresentationProvider profile={presentationProfile}>
           <MonacoProvider>
-            <Stack className={cx(editorRootStyle, "petrinaut-root")}>
+            <Stack
+              className={cx(editorRootStyle, highlightStyle, "petrinaut-root")}
+            >
               <ObjectViewsContext value={objectViews}>
                 <PetrinautPluginsProvider
                   plugins={[fpsCounterPlugin, documentViewPlugin, ...plugins]}
