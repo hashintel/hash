@@ -31,6 +31,7 @@ describe("describePluginContributions", () => {
         root: true,
         assistant: true,
         textEdit: true,
+        visualizer: true,
       }),
     ).toEqual([
       { kind: "access", subject: "document", detail: "Read and change" },
@@ -47,6 +48,7 @@ describe("describePluginContributions", () => {
       { kind: "root", subject: "Inside the editor" },
       { kind: "assistant", subject: "AI assistant panel" },
       { kind: "text-edit", subject: "Code and expressions" },
+      { kind: "visualizer", subject: "Net visualizers" },
     ]);
   });
 
