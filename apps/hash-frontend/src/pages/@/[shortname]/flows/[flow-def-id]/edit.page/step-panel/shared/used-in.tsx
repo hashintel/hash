@@ -20,7 +20,12 @@ const usedIn = css({
   color: "fg.subtle",
   "&:hover, &[aria-expanded=true]": { color: "fg.heading" },
 });
-const tiles = css({ display: "inline-flex", alignItems: "center" });
+/* The margin adds to the button's gap, so the first tile sits 6px after the words. */
+const tiles = css({
+  display: "inline-flex",
+  alignItems: "center",
+  marginLeft: "0.5",
+});
 /* Each tile sits 4px over the one before, with a ring in the panel's colour between them. */
 const stackedTile = css({
   display: "flex",
