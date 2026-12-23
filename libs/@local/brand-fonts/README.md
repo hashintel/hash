@@ -35,17 +35,18 @@ The browser sends any other CSS weight to one of the three: up to 410 renders at
 
 HASH Mono also has a width axis, from 90% to 100%, which the `HASH Mono` family leaves free. At 100%, the default, a character is 620 units wide; at 90%, the coding width, it is 558.
 
-The stylesheet declares a third family, `HASH Mono Coding`: the same files with the width pinned at 90%. Text set in it is at the coding width without a `font-stretch` of its own. To set all monospaced text at that width, import the second stylesheet in place of the first. It loads the same fonts and points `--salt-font-mono` at `HASH Mono Coding`:
+The stylesheet declares a third family, `HASH Mono Code`: the same files with the width pinned at 90% and three optional features on, in its `@font-face` rules. Text set in it needs no `font-stretch` or `font-feature-settings` of its own. To set all monospaced text this way, import the second stylesheet in place of the first. It loads the same fonts and points `--salt-font-mono` at `HASH Mono Code`:
 
 ```ts
-import "@local/brand-fonts/hash-sans-coding.css";
+import "@local/brand-fonts/hash-sans-code.css";
 ```
 
-Code is set at the coding width with three optional features on:
+The same setting on `HASH Mono` itself, for one style:
 
 ```css
 .code {
-  font-family: "HASH Mono Coding", monospace;
+  font-family: "HASH Mono", monospace;
+  font-stretch: 90%;
   font-feature-settings:
     "dlig" 1,
     "ss20" 1,

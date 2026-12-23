@@ -164,7 +164,7 @@ const placeholderStyle = css({
   top: "[6px]",
   left: "[12px]",
   fontSize: "xs",
-  fontFamily: "['HASH Mono Coding', 'JetBrains Mono Variable', monospace]",
+  fontFamily: "['HASH Mono Code', 'JetBrains Mono Variable', monospace]",
   color: "neutral.s80",
   pointerEvents: "none",
   zIndex: "[1]",

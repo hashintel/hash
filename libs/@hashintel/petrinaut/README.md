@@ -158,7 +158,7 @@ describes the components and their props.
 
 ## Fonts
 
-The editor and `PetrinautPreview` use the system fonts by default: the system font for the interface, and the system monospace font for monospaced text such as table cells. The code editor is the exception. It is set in JetBrains Mono, which Petrinaut's stylesheet includes, unless the page loads a font named `HASH Mono Coding`, which it then uses.
+The editor and `PetrinautPreview` use the system fonts by default: the system font for the interface, and the system monospace font for monospaced text such as table cells. The code editor is the exception. It is set in JetBrains Mono, which Petrinaut's stylesheet includes, unless the page loads a font named `HASH Mono Code`, which it then uses.
 
 To use your own fonts, load them and set `--salt-font-body` for the interface and `--salt-font-mono` for monospaced text, on `:root` or on any ancestor of the editor:
 
