@@ -52,6 +52,7 @@ const runOf = (continuity: RunContinuity): EventSimulation => {
     | "findEventIndexAt"
     | "getEvent"
     | "findDiscreteEventAtOrBefore"
+    | "findDiscreteEventAfter"
   > = {
     continuity,
     findEventIndexAt: (time) =>
@@ -61,6 +62,12 @@ const runOf = (continuity: RunContinuity): EventSimulation => {
     findDiscreteEventAtOrBefore: (index) => {
       const found = events.findLastIndex(
         (event, at) => at <= index && event.discrete,
+      );
+      return found === -1 ? null : found;
+    },
+    findDiscreteEventAfter: (index) => {
+      const found = events.findIndex(
+        (event, at) => at > index && event.discrete,
       );
       return found === -1 ? null : found;
     },
@@ -245,6 +252,26 @@ describe("EventPlaybackProvider", () => {
 
     act(() => playback().pause());
     expect(playback().playbackStore.get().time).toBe(1.5);
+  });
+
+  it("goes on with a step, and puts the view where a scrub or a pause leaves it", () => {
+    const { playback } = mount({
+      state: "Paused",
+      playbackSource: runningSource(),
+      eventSimulation: runOf("discrete"),
+    });
+    const viewed = () => playback().playbackStore.get();
+
+    act(() => playback().setTime(0));
+    act(() => playback().stepToEvent(1));
+    expect(viewed()).toMatchObject({ time: 1.5, continues: true });
+
+    act(() => playback().pause());
+    expect(viewed()).toMatchObject({ time: 1.5, continues: false });
+
+    act(() => playback().stepToEvent(1));
+    act(() => playback().setTime(4));
+    expect(viewed()).toMatchObject({ time: 3, continues: false });
   });
 
   it("returns to the start when the run is discarded", () => {

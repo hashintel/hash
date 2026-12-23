@@ -783,6 +783,11 @@ export function generateVisualizerVirtualFiles(
       ].join("\n"),
     });
     for (const visualizer of net.visualizers) {
+      // The code of a visualizer a plugin handles is in the plugin's
+      // language, which this service has no types for.
+      if (visualizer.plugin !== undefined) {
+        continue;
+      }
       files.set(
         getItemFilePath("net-visualizer-code", {
           visualizerId: visualizer.id,

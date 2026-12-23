@@ -47,7 +47,7 @@ type Env = ReadonlyMap<string, HirType>;
  * per token, so what a token holds stays unknown. A net's visualizer draws
  * `places`, each place of the net with its count and its tokens.
  */
-function propsType(context: HirVisualizerContext): HirType {
+export function visualizerPropsType(context: HirVisualizerContext): HirType {
   return {
     kind: "record",
     fields: [
@@ -80,9 +80,9 @@ function propsType(context: HirVisualizerContext): HirType {
 
 /** What `{…}` may write: text-like scalars, nothing, and arrays of those
  * (`tokens.map((token) => token.name)`). Records are not drawable. */
-function isWritable(type: HirType): boolean {
+export function isWritableViewType(type: HirType): boolean {
   if (type.kind === "array") {
-    return isWritable(type.element);
+    return isWritableViewType(type.element);
   }
   return type.kind === "null" || isTextualHirType(type);
 }
@@ -100,7 +100,7 @@ class ViewChecker {
         return;
       case "expr": {
         const type = this.expressions.infer(node.expr, env);
-        if (!isWritable(type)) {
+        if (!isWritableViewType(type)) {
           this.expressions.report(
             node.span,
             "hir:element-child",
@@ -351,7 +351,7 @@ export function checkViewHir(
   const checker = new ViewChecker(expressions);
   const env = new Map<string, HirType>();
   if (view.props) {
-    env.set(view.props.name, propsType(context));
+    env.set(view.props.name, visualizerPropsType(context));
   }
   checker.check(view.body, env);
   checker.checkRoot(view.body);

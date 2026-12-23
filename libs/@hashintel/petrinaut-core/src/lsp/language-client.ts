@@ -21,6 +21,7 @@ import type { AdHocSynthesisContext } from "../scenario/ad-hoc/ad-hoc-scenario";
 import type { ReadableStore } from "../store";
 import type { Scenario, SDCPN } from "../types/sdcpn";
 import type { VisualizerHir } from "../view-hir";
+import type { ViewLanguage } from "../view-hir/view-language";
 import type {
   AdHocSessionParams,
   ClientMessage,
@@ -172,12 +173,13 @@ export interface LanguageClient {
    * Lowers one place visualizer's module to HIR (in the worker) and checks
    * it against the place's colour and the net's parameters. The result is
    * interpreted and rendered in the editor; nothing from the module runs as
-   * JavaScript.
+   * JavaScript. `language` is given for code in a plugin's picture language.
    */
   requestVisualizerHir(
     this: void,
     code: string,
     context: HirVisualizerContext,
+    language?: ViewLanguage,
   ): Promise<VisualizerHir>;
 
   /**
@@ -546,10 +548,11 @@ export function createLanguageClient(
         context,
       });
     },
-    requestVisualizerHir(code, context) {
+    requestVisualizerHir(code, context, language) {
       return sendRequest<VisualizerHir>("sdcpn/lowerVisualizer", {
         code,
         context,
+        ...(language ? { language } : {}),
       });
     },
 
