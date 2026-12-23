@@ -47,6 +47,7 @@ const modelFileLoaders: Record<
   "gases-4-dcpn": () => import("./models/gases-4-dcpn.json"),
   "inventory-purchasing": () => import("./models/inventory-purchasing.json"),
   "pet-bottling-line": () => import("./models/pet-bottling-line.json"),
+  "pet-labeller-outage": () => import("./models/pet-labeller-outage.json"),
   "semiconductor-fab-drift": () =>
     import("./models/semiconductor-fab-drift.json"),
   "truck-fleet-predictive-maintenance": () =>
@@ -65,6 +66,7 @@ const runtimeLoaders: Record<ExampleSlug, () => Promise<{ default: unknown }>> =
     "inventory-purchasing": () =>
       import("./generated/inventory-purchasing.json"),
     "pet-bottling-line": () => import("./generated/pet-bottling-line.json"),
+    "pet-labeller-outage": () => import("./generated/pet-labeller-outage.json"),
     "planets-and-satellites": () =>
       import("./generated/planets-and-satellites.json"),
     "probabilistic-satellite-launcher": () =>

@@ -16,6 +16,7 @@ export const exampleSlugs = [
   "gases-4-dcpn",
   "inventory-purchasing",
   "pet-bottling-line",
+  "pet-labeller-outage",
   "planets-and-satellites",
   "probabilistic-satellite-launcher",
   "production-with-machine-failure",
@@ -142,6 +143,12 @@ const catalog = [
   {
     slug: "pet-bottling-line",
     title: "PET Bottling Line",
+    source: modelFile,
+    parameterBounds: {},
+  },
+  {
+    slug: "pet-labeller-outage",
+    title: "PET Labeller Outage",
     source: modelFile,
     parameterBounds: {},
   },
