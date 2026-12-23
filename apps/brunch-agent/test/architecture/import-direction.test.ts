@@ -34,14 +34,17 @@ const sourceRoots = [
 interface PackageManifest {
   readonly name: string;
   readonly exports?: Readonly<
-    Record<string, { readonly types?: string } | string>
+    Record<
+      string,
+      { readonly types?: string; readonly "@dev/source"?: string } | string
+    >
   >;
 }
 
 interface PackageAlias {
   readonly alias: string;
   readonly name: string;
-  readonly onlyModule: true;
+  readonly onlyModule: boolean;
 }
 
 const libraryManifest = JSON.parse(
@@ -50,19 +53,26 @@ const libraryManifest = JSON.parse(
 
 const packageAliases = Object.entries(libraryManifest.exports ?? {}).flatMap(
   ([subpath, target]): PackageAlias[] => {
-    const typesPath = typeof target === "string" ? target : target.types;
-    if (typesPath === undefined) {
+    // An entry whose types are built declarations is followed into its
+    // source, so the graph checks what the declarations are built from.
+    const sourcePath =
+      typeof target === "string"
+        ? target
+        : (target["@dev/source"] ?? target.types);
+    if (sourcePath === undefined) {
       return [];
     }
 
     return [
       {
-        alias: join(repoRoot, libraryRoot, typesPath),
+        alias: join(repoRoot, libraryRoot, sourcePath),
         name:
           subpath === "."
             ? libraryManifest.name
             : `${libraryManifest.name}${subpath.slice(1)}`,
-        onlyModule: true,
+        // A pattern export (`./skills/*/SKILL.md`) maps each specifier it
+        // matches to that file; every other entry matches its name exactly.
+        onlyModule: !subpath.includes("*"),
       },
     ];
   },

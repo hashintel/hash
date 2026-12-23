@@ -36,6 +36,22 @@
       "@dev/source": "./src/petrinaut/words.ts",
       "import": "./dist/words.js"
     },
+    "./agent/basis": {
+      "types": "./dist/agent/basis.d.ts",
+      "@dev/source": "./src/contracts/hosts/petrinaut/basis.ts",
+      "import": "./dist/agent/basis.js"
+    },
+    "./agent/hash-guidance": {
+      "types": "./dist/agent/hash-guidance.d.ts",
+      "@dev/source": "./src/server/guidance/hash.ts",
+      "import": "./dist/agent/hash-guidance.js"
+    },
+    "./agent/hash-guidance/skills/*/SKILL.md": "./src/server/guidance/hash/skills/*/SKILL.md",
+    "./server/http": {
+      "types": "./dist/server/http.d.ts",
+      "@dev/source": "./src/server/http.ts",
+      "import": "./dist/server/http.js"
+    },
     "./testing/shared-id-net": {
       "types": "./src/testing/shared-id-net.ts",
       "@dev/source": "./src/testing/shared-id-net.ts",
@@ -98,6 +114,7 @@
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "rolldown": "catalog:",
+    "rolldown-plugin-dts": "0.28.8",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

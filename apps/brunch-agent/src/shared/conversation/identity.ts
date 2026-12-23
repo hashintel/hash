@@ -1,22 +1,11 @@
-/** Stable Flue instance id for one actor key + panel conversation. */
-
-import { createHash, timingSafeEqual } from "node:crypto";
-
-import {
-  type ConversationIdentity,
-  identityPayload,
-} from "@hashintel/brunch-agent";
-
-export const flueConversationId = (identity: ConversationIdentity): string =>
-  createHash("sha256").update(identityPayload(identity)).digest("hex");
-
-export const ownsFlueInstance = (
-  identity: ConversationIdentity,
-  instanceId: string,
-): boolean => {
-  const expected = flueConversationId(identity);
-  const expectedBytes = Buffer.from(expected);
-  const presentedBytes = Buffer.from(instanceId);
-  if (expectedBytes.length !== presentedBytes.length) return false;
-  return timingSafeEqual(expectedBytes, presentedBytes);
-};
+/**
+ * Flue's names for a conversation's instance ID, which this app's adapter,
+ * CLIs, evals and tests address stored conversations by:
+ * `conversationInstanceId` and `ownsConversationInstance` of
+ * `@hashintel/brunch-agent/server/http`, the hash of one actor key and panel
+ * conversation.
+ */
+export {
+  conversationInstanceId as flueConversationId,
+  ownsConversationInstance as ownsFlueInstance,
+} from "@hashintel/brunch-agent/server/http";
