@@ -209,7 +209,10 @@ const loadingRun = (): EventSimulation => {
   } as unknown as EventSimulation;
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("a visualizer that names a plugin", () => {
   it("is read and drawn by the plugin, on a canvas of the picture's size", async () => {
@@ -320,6 +323,49 @@ describe("a visualizer that names a plugin", () => {
         { time: 2, transitions: ["Load"] },
       ],
     });
+  });
+
+  it("stops and resumes animation when reduced motion changes during playback", async () => {
+    const media = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal("matchMedia", () => media);
+    const { visualizer, drawn } = recordingVisualizer();
+    const playbackStore = createReadableStore<EventPlaybackSnapshot>({
+      playState: "Paused",
+      time: 0,
+      speed: 1,
+      mode: "viewOnly",
+      continues: false,
+    });
+    await paintAfter(() =>
+      renderPlugins(
+        [floorPlugin(visualizer)],
+        <Contexts eventSimulation={loadingRun()} playbackStore={playbackStore}>
+          {picture("return <Floor.Plan />;")}
+        </Contexts>,
+      ),
+    );
+    const playTo = (time: number) =>
+      paintAfter(() =>
+        playbackStore.set({ ...playbackStore.get(), time, continues: true }),
+      );
+    const reduceMotion = (matches: boolean) =>
+      paintAfter(() => {
+        media.matches = matches;
+        media.dispatchEvent(new Event("change"));
+      });
+
+    await playTo(1.1);
+    expect(drawn.at(-1)).toBe("dock=2 truck=1 after 1");
+
+    // The preference change alone must settle the picture, even at the same time.
+    await reduceMotion(true);
+    expect(drawn.at(-1)).toBe("dock=2 truck=1 after 0 at once");
+    await playTo(2.1);
+    expect(drawn.at(-1)).toBe("dock=1 truck=2 after 0 at once");
+
+    await reduceMotion(false);
+    await playTo(3);
+    expect(drawn.at(-1)).toBe("dock=0 truck=3 after 1");
   });
 
   it("ends the picture with the view", async () => {
