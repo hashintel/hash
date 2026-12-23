@@ -120,6 +120,25 @@ describe("example catalog", () => {
     },
   );
 
+  it("names, in an example's visualizers, no plugin but the ones its pages pass", async () => {
+    const examples = await Promise.all(
+      exampleCatalog.map((entry) => loadExample(entry.slug)),
+    );
+    const named = new Set(
+      examples.flatMap(({ definition }) =>
+        [definition, ...(definition.components ?? [])].flatMap((net) =>
+          (net.visualizers ?? []).flatMap(({ plugin }) =>
+            plugin === undefined ? [] : [plugin],
+          ),
+        ),
+      ),
+    );
+
+    // The editor's plugins and the read-only page's both hold the plugin of
+    // this id. A plugin that is not passed leaves its visualizers undrawn.
+    expect([...named].filter((id) => id !== "hash.animated-scene")).toEqual([]);
+  });
+
   it("caches one model/runtime load per example", async () => {
     const entry = exampleCatalog[0]!;
     const [firstExample, secondExample, firstRuntime, secondRuntime] =

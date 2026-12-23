@@ -1507,6 +1507,9 @@ describe("assistant selection", () => {
       petrinautAiPlugin,
       brunchPlugin,
     ]);
+    expect(demoPlugins.map(({ manifest }) => manifest.id)).toContain(
+      "hash.animated-scene",
+    );
     expect(renderedPetrinaut.commandRegistry?.list()).toEqual([]);
   });
 

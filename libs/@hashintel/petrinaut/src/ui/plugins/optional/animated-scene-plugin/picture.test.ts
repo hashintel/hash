@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { compileScene, placesOf } from "./animated-scene.test-helpers";
 import { modelStore } from "./model-store";
 import { mountAnimatedScene } from "./picture";
-import { drawScene } from "./scene-renderer";
+import { disposeScene, drawScene } from "./renderer";
 
 import type {
   VisualizerFrame,
@@ -15,9 +15,10 @@ import type { AnimatedSceneProgram } from "./compile";
 
 // The renderer needs WebGL, and reads colours through a canvas. Neither is
 // here, and neither is what a picture is: it decides what to draw, and when.
-vi.mock("./scene-renderer", async () => {
+vi.mock("./renderer", () => ({ drawScene: vi.fn(), disposeScene: vi.fn() }));
+vi.mock("./color", async () => {
   const { Color } = await import("three");
-  return { drawScene: vi.fn(), colorOf: (css: string) => new Color(css) };
+  return { colorOf: (css: string) => new Color(css) };
 });
 
 const drawn = vi.mocked(drawScene);
@@ -120,6 +121,12 @@ const drawnAlongX = () =>
   drawn.mock.lastCall?.[1].scene.nodes.map((node) => node.position[0]);
 
 describe("the picture of an animated scene", () => {
+  it("releases the canvas when the editor ends its picture", async () => {
+    const { canvas, end } = await mount(dockAndTruck, holding({ Dock: [7n] }));
+    end();
+    expect(disposeScene).toHaveBeenCalledWith(canvas);
+  });
+
   it("draws the state it is given, and asks for no other draw while nothing moves", async () => {
     const { canvas, redraw } = await mount(
       dockAndTruck,
