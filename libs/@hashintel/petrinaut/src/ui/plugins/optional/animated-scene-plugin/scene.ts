@@ -1,0 +1,397 @@
+/**
+ * A scene as data: the nodes it draws with every default filled in, the
+ * options of its root, and the files of its models.
+ *
+ * The checker refused what it could see in the code. A value the code
+ * computes for one state is checked here, and one its element cannot take
+ * throws a message for the person who wrote the code.
+ *
+ * A model's file is the one thing a scene loads. Its URL is read from the
+ * code, never computed, so it cannot carry a token's values to another host.
+ */
+import { VIEW_FRAGMENT_TAG, ViewElementValue } from "@hashintel/petrinaut-core";
+
+import { animatedSceneTag } from "./language";
+
+import type {
+  HirValue,
+  ViewHir,
+  ViewNode,
+  ViewValue,
+} from "@hashintel/petrinaut-core";
+import type { HirExpr, Span } from "@hashintel/petrinaut-core/hir";
+
+export type SceneVector = readonly [x: number, y: number, z: number];
+
+export type VisualizerSceneOptions = {
+  backgroundColor?: string;
+  navigation: "none" | "orbit";
+  projection: "perspective" | "orthographic";
+  /** Where the viewer stands. Absent: far enough back to see everything drawn. */
+  camera?: SceneVector;
+  /** The point the viewer looks at. Absent: the middle of what is drawn. */
+  target?: SceneVector;
+};
+
+type Placed = {
+  position: SceneVector;
+  /** Radians about `x`, `y` and `z`: Euler angles in the order `XYZ`. */
+  rotation: SceneVector;
+  scale: SceneVector;
+};
+
+type Painted = { color: string; opacity: number };
+
+export type SceneNode =
+  | (Placed & { kind: "group"; children: readonly SceneNode[] })
+  | (Placed & Painted & { kind: "box"; size: SceneVector })
+  | (Placed & Painted & { kind: "sphere"; radius: number })
+  | (Placed &
+      Painted & { kind: "cylinder" | "cone"; radius: number; height: number })
+  | (Placed & {
+      kind: "model";
+      /** The name the scene's root declares the model under. */
+      name: string;
+      /** The length of its longest side, or `null` to keep the file's units. */
+      size: number | null;
+    })
+  | {
+      kind: "label";
+      position: SceneVector;
+      text: string;
+      color: string;
+      /** In pixels of the picture, whatever the distance. */
+      fontSize: number;
+    };
+
+export type VisualizerScene = {
+  options: VisualizerSceneOptions;
+  nodes: readonly SceneNode[];
+};
+
+/** The models a scene declares: where the file of each name is. */
+export type SceneModels = ReadonlyMap<string, string>;
+
+/** The most models one scene declares: each is a file to load and to hold. */
+export const maxSceneModels = 50;
+
+const urlScheme = /^([a-z][a-z0-9+.-]*):/iu;
+const binaryGltfData =
+  /^data:(?:model\/gltf-binary|application\/octet-stream);base64,/iu;
+
+/**
+ * Whether a model's file can be read from `url`: an `http(s)` address, a
+ * path on the host that serves the editor, or a `data:` URL that holds a
+ * binary glTF.
+ */
+export const isSceneModelUrl = (url: string): boolean => {
+  if (url.trim() === "") {
+    return false;
+  }
+  const scheme = urlScheme.exec(url)?.[1]?.toLowerCase();
+  if (scheme === undefined) {
+    return true;
+  }
+  return scheme === "data"
+    ? binaryGltfData.test(url)
+    : scheme === "https" || scheme === "http";
+};
+
+/** What is wrong with a model a scene declares, and where in the code. */
+type ModelProblem = { message: string; span: Span };
+
+/**
+ * The models a lowered scene declares, read from its code without running
+ * it, and what is wrong with each declaration it refuses.
+ */
+export const readSceneModels = (
+  view: ViewHir,
+): { models: SceneModels; problems: readonly ModelProblem[] } => {
+  const models = new Map<string, string>();
+  const problems: ModelProblem[] = [];
+
+  const declare = (value: HirExpr) => {
+    if (value.kind !== "recordLit") {
+      problems.push({
+        span: value.span,
+        message:
+          '`models` lists each model as a name and a URL, as in `{{ Truck: "/models/truck.glb" }}`.',
+      });
+      return;
+    }
+    for (const { key, value: url } of value.entries) {
+      if (models.size === maxSceneModels && !models.has(key)) {
+        problems.push({
+          span: url.span,
+          message: `A scene declares at most ${maxSceneModels} models.`,
+        });
+        return;
+      }
+      if (url.kind !== "stringLit") {
+        problems.push({
+          span: url.span,
+          message: `The URL of \`${key}\` must be written out as a string: a model's file cannot depend on a value.`,
+        });
+      } else if (!isSceneModelUrl(url.value)) {
+        problems.push({
+          span: url.span,
+          message: `\`${key}\` needs an http(s) address, a path, or a \`data:\` URL that holds a binary glTF.`,
+        });
+      } else {
+        models.set(key, url.value);
+      }
+    }
+  };
+
+  const visit = (node: ViewNode): void => {
+    switch (node.kind) {
+      case "element": {
+        // Only the root declares models, and nothing holds the root.
+        const declared =
+          node.tag === animatedSceneTag
+            ? node.attributes.find(({ name }) => name === "models")
+            : undefined;
+        if (declared) {
+          declare(declared.value);
+        }
+        return;
+      }
+      case "cond":
+        visit(node.thenBranch);
+        visit(node.elseBranch);
+        return;
+      case "and":
+      case "map":
+      case "let":
+        visit(node.body);
+        return;
+      case "text":
+      case "expr":
+      case "empty":
+    }
+  };
+  visit(view.body);
+  return { models, problems };
+};
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+const toVector = (value: unknown): SceneVector | null => {
+  if (!Array.isArray(value) || value.length !== 3) {
+    return null;
+  }
+  const [x, y, z] = value as readonly unknown[];
+  return isFiniteNumber(x) && isFiniteNumber(y) && isFiniteNumber(z)
+    ? [x, y, z]
+    : null;
+};
+
+const defaultColor = "#9ca3af";
+const labelColor = "#111827";
+const origin: SceneVector = [0, 0, 0];
+const unit: SceneVector = [1, 1, 1];
+
+/** Reads the attributes of one element. One that is unset or `null` has its default. */
+class Attributes {
+  constructor(private readonly element: ViewElementValue) {}
+
+  private read<Value, Fallback>(
+    name: string,
+    fallback: Fallback,
+    parse: (value: HirValue) => Value | null,
+    takes: string,
+  ): Value | Fallback {
+    const value = this.element.attributes.get(name) ?? null;
+    if (value === null) {
+      return fallback;
+    }
+    const parsed = parse(value);
+    if (parsed === null) {
+      throw new Error(
+        `\`${name}\` of \`<${this.element.tag}>\` takes ${takes}.`,
+      );
+    }
+    return parsed;
+  }
+
+  vector<Fallback>(name: string, fallback: Fallback): SceneVector | Fallback {
+    return this.read(
+      name,
+      fallback,
+      toVector,
+      "three numbers, as in `[0, 1, 0]`",
+    );
+  }
+
+  size(name: string, fallback: SceneVector): SceneVector {
+    return this.read(
+      name,
+      fallback,
+      (value) =>
+        isFiniteNumber(value) ? [value, value, value] : toVector(value),
+      "a number, or three numbers as in `[1, 2, 1]`",
+    );
+  }
+
+  number<Fallback>(name: string, fallback: Fallback): number | Fallback {
+    return this.read(
+      name,
+      fallback,
+      (value) => (isFiniteNumber(value) ? value : null),
+      "a number",
+    );
+  }
+
+  text<Fallback>(name: string, fallback: Fallback): string | Fallback {
+    return this.read(
+      name,
+      fallback,
+      (value) => (typeof value === "string" ? value : null),
+      "a string",
+    );
+  }
+
+  oneOf<const Name extends string>(
+    name: string,
+    names: readonly Name[],
+    fallback: Name,
+  ): Name {
+    return this.read(
+      name,
+      fallback,
+      (value) => names.find((candidate) => candidate === value) ?? null,
+      names.map((candidate) => `\`"${candidate}"\``).join(" or "),
+    );
+  }
+
+  placed(): Placed {
+    return {
+      position: this.vector("position", origin),
+      rotation: this.vector("rotation", origin),
+      scale: this.size("scale", unit),
+    };
+  }
+
+  painted(): Painted {
+    return {
+      color: this.text("color", defaultColor),
+      opacity: Math.min(1, Math.max(0, this.number("opacity", 1))),
+    };
+  }
+}
+
+/** The options the root of a scene states. */
+export const readSceneOptions = (
+  root: ViewElementValue,
+): VisualizerSceneOptions => {
+  const attributes = new Attributes(root);
+  return {
+    backgroundColor: attributes.text("backgroundColor", undefined),
+    navigation: attributes.oneOf("navigation", ["none", "orbit"], "none"),
+    projection: attributes.oneOf(
+      "projection",
+      ["perspective", "orthographic"],
+      "perspective",
+    ),
+    camera: attributes.vector("camera", undefined),
+    target: attributes.vector("target", undefined),
+  };
+};
+
+/** The text a label's children write, as React would write them. */
+const labelText = (children: readonly ViewValue[]): string =>
+  children
+    .map((child): string => {
+      if (child === null || typeof child === "boolean") {
+        return "";
+      }
+      if (Array.isArray(child)) {
+        return labelText(child as readonly ViewValue[]);
+      }
+      if (typeof child === "object") {
+        throw new Error("A `<label>` holds text, not elements.");
+      }
+      return String(child);
+    })
+    .join("");
+
+/** Called with each node and the element it was read from, what a group holds before the group. */
+type OnNode = (node: SceneNode, element: ViewElementValue) => void;
+
+const readNode = (element: ViewElementValue, onNode?: OnNode): SceneNode => {
+  const { tag, children } = element;
+  const attributes = new Attributes(element);
+  switch (tag) {
+    case "group":
+      return {
+        kind: tag,
+        ...attributes.placed(),
+        // eslint-disable-next-line no-use-before-define -- mutual recursion
+        children: readSceneNodes(children, onNode),
+      };
+    case "box":
+      return {
+        kind: tag,
+        ...attributes.placed(),
+        ...attributes.painted(),
+        size: attributes.size("size", unit),
+      };
+    case "sphere":
+      return {
+        kind: tag,
+        ...attributes.placed(),
+        ...attributes.painted(),
+        radius: attributes.number("radius", 0.5),
+      };
+    case "cylinder":
+    case "cone":
+      return {
+        kind: tag,
+        ...attributes.placed(),
+        ...attributes.painted(),
+        radius: attributes.number("radius", 0.5),
+        height: attributes.number("height", 1),
+      };
+    case "model":
+      return {
+        kind: tag,
+        ...attributes.placed(),
+        name: attributes.text("name", ""),
+        size: attributes.number("size", null),
+      };
+    case "label":
+      return {
+        kind: tag,
+        position: attributes.vector("position", origin),
+        text: labelText(children),
+        color: attributes.text("color", labelColor),
+        fontSize: attributes.number("fontSize", 12),
+      };
+    default:
+      throw new Error(`\`<${tag}>\` is not an element of a scene.`);
+  }
+};
+
+/** Reads element values as the nodes of a scene. */
+export const readSceneNodes = (
+  children: readonly ViewValue[],
+  onNode?: OnNode,
+): SceneNode[] =>
+  children.flatMap((child): SceneNode[] => {
+    if (child === null || typeof child === "boolean") {
+      return [];
+    }
+    if (Array.isArray(child)) {
+      return readSceneNodes(child as readonly ViewValue[], onNode);
+    }
+    if (!(child instanceof ViewElementValue)) {
+      throw new Error("A scene draws elements. Write text inside a `<label>`.");
+    }
+    if (child.tag === VIEW_FRAGMENT_TAG) {
+      return readSceneNodes(child.children, onNode);
+    }
+    const node = readNode(child, onNode);
+    onNode?.(node, child);
+    return [node];
+  });
