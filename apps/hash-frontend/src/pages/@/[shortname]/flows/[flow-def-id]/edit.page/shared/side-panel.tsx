@@ -13,6 +13,11 @@ const panel = css({
   gap: "8",
   p: "4",
   overflowY: "auto",
+  /* A ghost button's own hover is too faint without its outline, so this is the grey the breadcrumbs use. */
+  "& :is(a, button)[data-variant='ghost']:not([aria-disabled=true]):hover": {
+    background: "bg.subtle",
+    "--button-border-color": "transparent",
+  },
 });
 
 const heading = css({

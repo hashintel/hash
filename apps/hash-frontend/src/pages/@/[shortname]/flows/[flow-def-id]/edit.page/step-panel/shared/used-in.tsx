@@ -18,7 +18,9 @@ const usedIn = css({
   px: "1.5",
   fontWeight: "normal",
   color: "fg.subtle",
+  "--tile-ring": "{colors.bgSolid.min}",
   "&:hover, &[aria-expanded=true]": { color: "fg.heading" },
+  "&:hover": { "--tile-ring": "{colors.bgSolid.subtle}" },
 });
 /* The margin adds to the button's gap, so the first tile sits 6px after the words. */
 const tiles = css({
@@ -26,11 +28,11 @@ const tiles = css({
   alignItems: "center",
   marginLeft: "0.5",
 });
-/* Each tile sits 4px over the one before, with a ring in the panel's colour between them. */
+/* Each tile sits 4px over the one before, with a ring between them in the colour behind. */
 const stackedTile = css({
   display: "flex",
   borderRadius: "sm",
-  boxShadow: "[0 0 0 1.5px {colors.bgSolid.min}]",
+  boxShadow: "[0 0 0 1.5px var(--tile-ring)]",
   "& + &": { marginLeft: "-1" },
 });
 const moreCount = css({ marginLeft: "1" });

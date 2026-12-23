@@ -157,11 +157,6 @@ const addInputButton = css({
   marginLeft: "-2.5",
   color: "fg.body",
   fontWeight: "normal",
-  /* The button's own hover is too faint without its outline, so this is the grey the breadcrumbs use. */
-  "&:not([aria-disabled=true]):hover": {
-    background: "neutral.a30",
-    "--button-border-color": "transparent",
-  },
 });
 const triggerLinks = css({ display: "flex", gap: "2" });
 
