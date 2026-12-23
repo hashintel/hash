@@ -8,7 +8,7 @@
  * hurries while legs wait, by as many times as there are legs. `adjust`
  * takes in a state no firing led to, with no leg for it. `settle` forgets
  * the legs and shows a state as it is, and so does a state that leaves too
- * many of them waiting.
+ * much waiting.
  *
  * Time is given, never read: `advance` lets seconds of the run pass, and
  * `scene` is what to draw then.
@@ -88,11 +88,15 @@ type Track = {
 };
 
 /**
- * The most legs that wait at a time, of all the nodes together. Each firing
- * can add one for every node, and a leg takes as long as the code says, so
- * nothing else keeps a long run from piling them up.
+ * The most nodes the waiting legs hold at a time. Each firing can add a leg
+ * for every node with a key, a leg holds all that is inside a group, and it
+ * takes as long as the code says, so nothing else keeps a long run from
+ * piling them up.
  */
-export const maxWaitingLegs = 100_000;
+export const maxWaitingNodes = 100_000;
+
+/** The characters that count as one more node, since they take as much memory. */
+const charactersPerNode = 80;
 
 const atOnce: Timing = { duration: 0, delay: 0, ease: "linear", arc: 0 };
 
@@ -102,6 +106,26 @@ const easings: Record<Ease, (progress: number) => number> = {
   out: (progress) => 1 - (1 - progress) ** 3,
   inOut: (progress) =>
     progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2,
+};
+
+const goneAtOnce: KeyedNode["exit"] = () => null;
+
+/** How many nodes a text counts as. One of an ordinary length counts as none. */
+const nodesInText = (text: string): number =>
+  Math.floor(text.length / charactersPerNode);
+
+/** How many nodes `node` counts as: itself, what is inside it, and its texts. */
+const nodesIn = (node: SceneNode): number => {
+  switch (node.kind) {
+    case "group":
+      return node.children.reduce((total, child) => total + nodesIn(child), 1);
+    case "model":
+      return 1 + nodesInText(node.name);
+    case "label":
+      return 1 + nodesInText(node.text) + nodesInText(node.color);
+    default:
+      return 1 + nodesInText(node.color);
+  }
 };
 
 /** Where a track ends up once it has covered its legs. */
@@ -223,6 +247,9 @@ export class SceneMotion {
           timing: passage?.timing ?? atOnce,
           leaving: true,
         });
+        // The way out is read. What reads it holds the whole state it is
+        // from, and a node can take long to leave.
+        track.exit = goneAtOnce;
       }
     }
     for (const { key, node, pose, move, enter, exit } of state.keyed) {
@@ -263,13 +290,26 @@ export class SceneMotion {
     // A leg that takes no time is covered before the next frame is drawn.
     this.advance(0);
 
-    let waiting = 0;
-    for (const track of this.tracks.values()) {
-      waiting += track.legs.length;
-    }
-    if (waiting > maxWaitingLegs) {
+    if (this.holdsTooMuch()) {
       this.settle(state);
     }
+  }
+
+  /** Whether the waiting legs hold more than `maxWaitingNodes`. */
+  private holdsTooMuch(): boolean {
+    let held = 0;
+    for (const [key, { legs }] of this.tracks) {
+      if (legs.length > 0 && typeof key === "string") {
+        held += nodesInText(key);
+      }
+      for (const { node } of legs) {
+        held += nodesIn(node);
+        if (held > maxWaitingNodes) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** Lets `seconds` of the run pass. */
