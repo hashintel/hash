@@ -55,6 +55,10 @@ export const helpPlugin = definePetrinautPlugin(
   module constant, or a literal the React Compiler memoizes): a new array runs
   every plugin's hook again.
 - Export plugins as named exports.
+- Write an `id` as names joined by dots, the owner's first, and the key of a
+  command or a view as one name. A name is lowercase, with hyphens between
+  words: `website.petrinaut-ai`, `run-summary`. See
+  [Ids and names](doc:ui.plugins/reference#ids-and-names).
 - Put the definition in its own `definition.ts` when another plugin imports it
   for `usePluginService`, so importing it loads no implementation. Such a
   plugin uses the curried form.

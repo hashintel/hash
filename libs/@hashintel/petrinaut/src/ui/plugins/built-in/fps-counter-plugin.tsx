@@ -16,7 +16,7 @@ export const fpsCounterPlugin = definePetrinautPlugin(
       },
     },
     commands: {
-      toggleFps: {
+      "toggle-fps": {
         label: "Toggle browser FPS",
         shortcut: "mod+shift+f",
         keywords: ["fps", "performance", "frames"],
@@ -26,7 +26,7 @@ export const fpsCounterPlugin = definePetrinautPlugin(
   },
   (api) => ({
     commands: {
-      toggleFps: {
+      "toggle-fps": {
         run: () => api.settings.set("showFps", !api.settings.get("showFps")),
       },
     },
