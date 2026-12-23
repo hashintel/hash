@@ -21,9 +21,11 @@ export const getTypeBaseUrl = ({
     (systemTypeWebShortnames.includes(
       namespaceWithAt.slice(1) as SystemTypeWebShortname,
     ) &&
-      ["http://localhost:3000", "https://stage.hash.ai"].includes(
-        frontendUrl,
-      )) ||
+      [
+        "http://localhost:3000",
+        "http://localhost:3300",
+        "https://stage.hash.ai",
+      ].includes(frontendUrl)) ||
     /**
      * @todo H-1172 – Once app is migrated to https://hash.ai, remove this https://app.hash.ai condition.
      * app.hash.ai uses hash.ai as the base domain for ALL types, despite being served from a different domain.

@@ -103,7 +103,7 @@ export const returnTypeAsJson = async (request: NextRequest) => {
      * to allow system types (which always have a https://hash.ai typeId)
      * to be generated from the local development environment.
      */
-    (frontendUrl === "http://localhost:3000" &&
+    (["http://localhost:3000", "http://localhost:3300"].includes(frontendUrl) &&
       systemTypeWebShortnames.includes(
         urlObject.pathname.split("/")[1]!.slice(1) as SystemTypeWebShortname,
       ));

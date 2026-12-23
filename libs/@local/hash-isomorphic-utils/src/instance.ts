@@ -6,6 +6,7 @@ export const isSelfHostedInstance =
   process.env.NEXT_PUBLIC_SELF_HOSTED_HASH === "true" ||
   ![
     "http://localhost:3000",
+    "http://localhost:3300",
     "https://app.hash.ai",
     "https://hash.ai",
     "https://stage.hash.ai",

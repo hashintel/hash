@@ -1,0 +1,29 @@
+{
+  "base": "41fa1f125aaa965e1d4950284258094df5002c93",
+  "files": {
+    "graph-data.sql.gz": {
+      "sha256": "477d77b193f5beb02753894369da445d17909e79adc1499fe1b72b70d7e8980e"
+    },
+    "graph-post-data.sql.gz": {
+      "sha256": "7267cd5fb606d1656b27d7ba28ec5f0fe49833f08c3e587ded9ae50065db6b2b"
+    },
+    "graph-pre-data.sql.gz": {
+      "sha256": "115f94d7ff1c2b62be9deeffb6c0cdf2719b8107a42a8ecd35684db2f19db226"
+    },
+    "kratos-data.sql.gz": {
+      "sha256": "6cbcdcd454e0fe65c4b68e094dbbb9766fc597f589de694ea47c68780f9ace5e"
+    },
+    "kratos-post-data.sql.gz": {
+      "sha256": "0ffccb2838183f1e1a84aeeeb209d148ebbd9f348b4002b0242d136a95dd3446"
+    },
+    "kratos-pre-data.sql.gz": {
+      "sha256": "6c1c3232760e9f1fbba803356666abaa985b8a7a74e7e2ab54657783dea1d6a3"
+    }
+  },
+  "expected": {
+    "orders_at_risk": 35,
+    "units_at_risk": 44784,
+    "units_ordered": 1050456,
+    "open_shipments": 7
+  }
+}
