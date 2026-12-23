@@ -136,7 +136,7 @@ Four attributes say how an element moves:
 - **`duration` and `delay` are seconds of the run.** A move takes as long on the timeline at every playback speed. Without `move`, an element with a key takes 0.6 seconds.
 - **`ease`** is `"linear"`, `"in"`, `"out"` or `"inOut"`, the default. **`arc`** raises the middle of the way by that many units, 0 by default.
 - **`on` gives other values for one transition.** Put `on` inside `move`, `enter` or `exit`. For example, `move={{ duration: 0.8, on: { Load: { delay: 0.2 } } }}` adds a delay only when `Load` fires. The transition name must exist in the net.
-- **An element told to move again before it arrived** finishes each move in turn, and hurries while moves wait.
+- **An element told to move again before it arrives** heads straight to the new destination from its current position. It can skip intermediate stops during fast playback.
 - **Every number, vector and colour of an element changes on the way**: its position, rotation, scale, size, colour and opacity.
 - **An element with no key is drawn as written.** `move`, `enter` and `exit` do nothing on it, and the editor underlines them.
 
