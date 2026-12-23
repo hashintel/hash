@@ -382,6 +382,131 @@ export const writingPlugin = definePetrinautPlugin(
 );
 ```
 
+## Draw a net's visualizers
+
+Declare `visualizer: true` and return `visualizer`, a `PluginVisualizer`. The
+plugin then has a picture language of its own. A visualizer of the document
+whose `plugin` is the plugin's `id` is the plugin's to read and to draw, and
+the editor shows the plugin's `name` beside it. The **+** of the Visualizers
+group of the entities tree offers the plugin. A visualizer added there starts
+with no code, so `compile` says what to write when it is given `""`.
+
+```ts
+const meterVisualizer = defineVisualizer<ViewHir>({
+  // Code or net changed: what to draw with, or what is wrong.
+  async compile(code, { lowerView }) {
+    const lowered = await lowerView(code, language);
+    return lowered.ok ? { ok: true, compiled: lowered.view } : lowered;
+  },
+
+  // A picture appears: what it remembers lives here, until it goes.
+  mount({ canvas, redraw }) {
+    const motion = createMotion();
+
+    // At most once a frame: everything there is to draw from.
+    return ({ compiled, state, firings, animate, speed }) => {
+      if (animate) {
+        motion.advance(speed);
+        for (const firing of firings) {
+          motion.goTo(barsOf(compiled, firing.state));
+        }
+        motion.goTo(barsOf(compiled, state));
+      } else {
+        motion.jumpTo(barsOf(compiled, state));
+      }
+      paintBars(canvas, motion.bars());
+      if (motion.moving()) {
+        redraw();
+      }
+    };
+  },
+});
+
+export const meterPlugin = definePetrinautPlugin(
+  { id: "example.meter", name: "Meter", visualizer: true },
+  { visualizer: meterVisualizer },
+);
+```
+
+`language` is the plugin's table of elements, and `barsOf` evaluates the view
+for a state. `createMotion` and `paintBars` are the plugin's own: the first
+keeps the bars on their way, the second paints them.
+
+```ts
+const language: ViewLanguage = {
+  root: "Meter.Board",
+  elements: {
+    "Meter.Board": { attributes: {}, children: "elements" },
+    bar: { attributes: { value: "number", color: "color" } },
+  },
+};
+
+/** The value of each `<bar>` the code draws for a state. */
+const barsOf = (view: ViewHir, state: VisualizerState): number[] => {
+  const board = interpretViewHir(view, { ...state, width: 0, height: 0 });
+  return board instanceof ViewElementValue
+    ? board.children.flatMap((bar) =>
+        bar instanceof ViewElementValue
+          ? [Number(bar.attributes.get("value") ?? 0)]
+          : [],
+      )
+    : [];
+};
+```
+
+Declare the visualizer at module scope. The editor keeps what it compiled and
+the pictures on screen for as long as the object is the same.
+
+### Read the code
+
+`compile` reads the code however the plugin likes. For code written as the
+editor's own pictures are, JavaScript with JSX over `places`, `parameters`,
+`width` and `height`, `lowerView(code, language)` lowers and checks it in the
+language worker against a table of the plugin's elements. Its diagnostics can
+be returned as they are, and the code field marks each one. `interpretViewHir`
+then evaluates the lowered view for a state. Nothing of the code runs.
+
+While the code has problems, the picture goes on with the last code that
+compiled, under the first problem.
+
+### Draw
+
+The editor calls `draw` when something in the frame changed, at most once per
+frame of the browser. A plugin that does not animate draws `state` and reads
+nothing else: `state` is complete in every frame.
+
+One that animates starts a move for each of `firings`, and ends every move
+when `animate` is `false`. It runs its moves on a clock of its own, since
+`time` stands still after a step: `motion.advance(speed)` lets the time that
+passed since the last draw go by, times `speed`. It comes before the new
+moves, which would otherwise start with time already passed. Calling `redraw`
+while something moves brings the next frame.
+
+The [Visualizer reference](doc:ui.plugins/reference) lists what each frame
+holds for play, a step, a scrub and a pause.
+
+### Load, listen, and stop
+
+`mount` can return a promise, so a picture imports a large library there and
+the editor shows that it loads. Pass `signal` to every listener and request,
+and free the rest when it aborts.
+
+```ts
+async mount({ canvas, signal, redraw }) {
+  const { createRenderer } = await import("./renderer");
+  const renderer = createRenderer(canvas);
+  signal.addEventListener("abort", () => renderer.dispose());
+  canvas.addEventListener("pointermove", redraw, { signal });
+  return ({ state, size }) => renderer.draw(state, size);
+}
+```
+
+What a picture cannot show it says with `notify`: a state the code cannot
+draw, a file that did not load. The editor shows the notices over the picture.
+A `mount` or a `draw` that throws ends the picture: the editor reports the
+error, says so over the canvas, and mounts another picture when the code
+changes.
+
 ## Add settings
 
 Declare each setting under `settings`. The editor renders its row in User

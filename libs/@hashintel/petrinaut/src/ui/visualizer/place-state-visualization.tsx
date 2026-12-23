@@ -10,6 +10,11 @@
  * client, interprets the result into React elements and gives the SVG a
  * camera.
  *
+ * A net's visualizer that names a plugin is that plugin's to read and to
+ * draw. `plugin-visualization.tsx` has the plugin compile the code and draw
+ * on a canvas, once per frame of the browser at most, with the state in view
+ * and the firings that led to it.
+ *
  * This is where code a user wrote becomes DOM. The tags, attributes and
  * style properties it may produce are Core's (`VIEW_ELEMENT_TAGS`,
  * `VIEW_ELEMENT_ATTRIBUTES`, `VIEW_STYLE_PROPERTIES`, `isSafeViewValue`).
