@@ -42,10 +42,10 @@ import type { FunctionComponent, PropsWithChildren } from "react";
  * This is app-wide context to provide:
  * 1. The count of notifications
  * 2. The ability to mark notifications as
- *    - read: keeps them visible on the notifications page
+ *    - read: keeps them visible on the Messages page
  *    - archived: they will no longer be visible, unless specifically sought out
  *
- * The notifications page has separate context which requests all notification data.
+ * The Messages page has separate context which requests all notification data.
  */
 export const NotificationCountContextProvider: FunctionComponent<
   PropsWithChildren

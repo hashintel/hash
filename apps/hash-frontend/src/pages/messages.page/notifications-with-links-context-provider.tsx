@@ -6,7 +6,7 @@ import {
 import type { FunctionComponent, PropsWithChildren } from "react";
 
 /**
- * Context to provide full information on notifications, for use on the notifications page.
+ * Context to provide full information on notifications, for use on the Messages page.
  * A separate app-wide context provides only a count of notifications.
  */
 export const NotificationsWithLinksContextProvider: FunctionComponent<
