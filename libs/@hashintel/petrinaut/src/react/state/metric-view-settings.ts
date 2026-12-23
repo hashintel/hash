@@ -32,6 +32,20 @@ export type MetricViewSettings = {
   timeAggregation: TimeAggregation;
 };
 
+/** Every value each setting takes, for a view that arrives untyped. */
+export const metricViewOptions: {
+  readonly [
+    Setting in keyof MetricViewSettings
+  ]: readonly MetricViewSettings[Setting][];
+} = {
+  aggregateRuns: [false, true],
+  runAggregation: ["mean", "median", "min", "max", "p10", "p25", "p75", "p90"],
+  distributionView: ["heatmap", "bands"],
+  aggregateTime: [false, true],
+  timeTrace: ["value", "minToDate", "maxToDate"],
+  timeAggregation: ["mean", "min", "max", "sum"],
+};
+
 export const DEFAULT_METRIC_VIEW_SETTINGS: MetricViewSettings = {
   aggregateRuns: false,
   runAggregation: "mean",

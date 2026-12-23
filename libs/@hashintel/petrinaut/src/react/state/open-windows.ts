@@ -17,9 +17,22 @@ export type WindowTargets = {
     /**
      * How the metric is drawn. The card gives its choice when it opens in
      * the window, the window changes it here, and the card takes it back
-     * when the window closes.
+     * when the window closes. A window that a plugin opened has the view the
+     * plugin gave, and the card keeps its own.
      */
     readonly view: MetricViewSettings;
+  };
+  /**
+   * A window of a kind that the plugin which opened it declares and draws.
+   * The list holds what to draw as plain data: which kind, and with which
+   * parameters.
+   */
+  plugin: {
+    readonly openedBy: string;
+    /** The kind's key in the plugin's manifest. */
+    readonly name: string;
+    /** JSON values, sorted by name: a window's key is made of them. */
+    readonly params: Readonly<Record<string, unknown>>;
   };
 };
 
@@ -27,7 +40,14 @@ export type WindowKindName = keyof WindowTargets;
 
 /** An open window of one of these kinds. */
 export type OpenWindowOf<Kind extends WindowKindName> = {
-  [Name in Kind]: { readonly kind: Name } & WindowTargets[Name];
+  [Name in Kind]: {
+    readonly kind: Name;
+    /**
+     * The id of the plugin that opened it, which alone may close it beside
+     * the user. Left out for a window the user opened.
+     */
+    readonly openedBy?: string;
+  } & WindowTargets[Name];
 }[Kind];
 
 /** A window open over the editor, as plain data. */
@@ -44,6 +64,8 @@ export const windowKey = (window: OpenWindow): string => {
       return `experiment:${window.experimentId}`;
     case "experiment-card":
       return `experiment-card:${window.experimentId}:${window.metricId}`;
+    case "plugin":
+      return `${window.openedBy}.${window.name}:${JSON.stringify(window.params)}`;
   }
 };
 

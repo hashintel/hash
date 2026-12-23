@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -21,6 +22,8 @@ const makeHost = (overrides: Partial<WindowHost> = {}): WindowHost => ({
   minSize: { width: 200, height: 150 },
   openingStep: 0,
   windowKey: "experiment:reorder",
+  takesFocus: true,
+  announcer: null,
   leaving: false,
   close: vi.fn(),
   bringToFront: vi.fn(),
@@ -31,11 +34,14 @@ const makeHost = (overrides: Partial<WindowHost> = {}): WindowHost => ({
 const renderWindow = (
   content: React.ReactNode,
   host: WindowHost = makeHost(),
+  sizes: Pick<ComponentProps<typeof WindowFrame>, "size" | "minSize"> = {},
 ) => {
   render(
     <div data-testid="row">
       <WindowHostContext value={host}>
-        <WindowFrame label="Reorder sweep">{content}</WindowFrame>
+        <WindowFrame label="Reorder sweep" {...sizes}>
+          {content}
+        </WindowFrame>
       </WindowHostContext>
     </div>,
   );
@@ -144,6 +150,15 @@ describe("WindowFrame", () => {
     const { frame } = renderWindow(<WindowBar title="Orders late" />);
 
     expect(document.activeElement).toBe(frame);
+  });
+
+  test("leaves the focus where it is when its host says so", () => {
+    renderWindow(
+      <WindowBar title="Orders late" />,
+      makeHost({ takesFocus: false }),
+    );
+
+    expect(document.activeElement).toBe(document.body);
   });
 
   test("has no transform, which would hold the fixed elements inside it", () => {
@@ -276,6 +291,39 @@ describe("WindowFrame", () => {
     await nextFrame();
     expect(frame.style.getPropertyValue("--floating-panel-width")).toBe(
       "200px",
+    );
+  });
+
+  test("opens at the sizes its content gives, in place of its host's", async () => {
+    const { frame } = renderWindow(
+      <WindowBar title="Orders late" />,
+      makeHost(),
+      {
+        size: { width: 500, height: 320 },
+        minSize: { width: 350, height: 250 },
+      },
+    );
+    await nextFrame();
+    expect(frame.style.getPropertyValue("--floating-panel-width")).toBe(
+      "500px",
+    );
+    expect(frame.style.getPropertyValue("--floating-panel-height")).toBe(
+      "320px",
+    );
+
+    const corner = screen.getByRole("button", {
+      name: "Resize Reorder sweep from bottom-left",
+    });
+    Object.defineProperty(corner, "setPointerCapture", { value: vi.fn() });
+    pointer("pointerdown", corner, { clientX: 576, clientY: 324 });
+    pointer("pointermove", corner, { clientX: 976, clientY: 24 });
+    await nextFrame();
+
+    expect(frame.style.getPropertyValue("--floating-panel-width")).toBe(
+      "350px",
+    );
+    expect(frame.style.getPropertyValue("--floating-panel-height")).toBe(
+      "250px",
     );
   });
 

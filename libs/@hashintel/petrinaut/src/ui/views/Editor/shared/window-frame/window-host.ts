@@ -23,6 +23,10 @@ export type WindowHost = {
    * with it, and the frame flies out of that place and back into it.
    */
   readonly windowKey: string;
+  /** Whether the keyboard focus moves into the window as it opens. */
+  readonly takesFocus: boolean;
+  /** The live region that says a window opened, for one that takes no focus. */
+  readonly announcer: Element | null;
   /** True once it closed, while it is kept for its way back. */
   readonly leaving: boolean;
   readonly close: () => void;

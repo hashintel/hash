@@ -226,6 +226,8 @@ A window stays where you put it in every mode, above the panels and the AI assis
 
 **Return to Simulate** in the title bar shows the experiment in its panel in Simulate and closes the window. A chart whose experiment is in a window too has **Return to experiment** instead: it goes back to its card in that window, and the editor stays in the mode it is in. **Close window** closes the window, which puts the view back in its place and leaves the experiment as it is, and so does **Close** in an experiment window's footer; **Cancel** and **Remove** there act on the experiment as they do in the panel. Selecting an experiment that has a window, in the list or in the top bar's **Active experiments**, brings that window to the front. A window closes when its experiment is removed, and windows do not survive a reload of the page.
 
+A [plugin](visual-settings.md#plugins) can open these windows too, and windows with content of its own. The line under the title of such a window names its experiments and the plugin. A window that a plugin opens leaves the keyboard focus where you have it, and a chart in one leaves its card with the view you chose. You move, resize and close it like any other, and it closes when the plugin is switched off or stops on an error.
+
 ### Actions
 
 In the experiment's view panel (open it with a single click in the list, with **Up** or **Down** while browsing the list, or via any experiment in the top-bar **Active experiments** popover):

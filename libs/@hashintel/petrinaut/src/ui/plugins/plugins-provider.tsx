@@ -24,6 +24,7 @@ import {
   type PluginStatusEntry,
   resolvePluginStatuses,
 } from "./plugin-statuses";
+import { StoppedPluginWindows } from "./plugins-provider/stopped-plugin-windows";
 import {
   type ContributionsStore,
   createContributionsStore,
@@ -51,7 +52,10 @@ const usePluginApi = (
   // It calls no hook, which `infer` mode would skip.
   "use memo";
   const errors = editor.errorsFor(manifest.id);
-  const access = accessApi(editor.families, manifest.access ?? {});
+  const access = accessApi(
+    { ...editor.families, windows: editor.windowsFor(manifest) },
+    manifest.access ?? {},
+  );
 
   return {
     errors,
@@ -231,6 +235,7 @@ export const PetrinautPluginsProvider = ({
               setFailedHostKeys((keys) => new Set(keys).add(hostKey))
             }
           />
+          <StoppedPluginWindows />
           <ViewAfterHosts>
             <ReadOnlyActionProvider>{children}</ReadOnlyActionProvider>
           </ViewAfterHosts>

@@ -16,10 +16,17 @@ import {
   type IsPluginName,
   isPluginName,
 } from "./plugin-names";
+import { windowParamTypes } from "./window-params";
 
 import type { PetrinautSettingsSection } from "../../react/navigation/navigation";
 import type { PluginBottomPanelTab } from "../../react/state/editor-context";
 import type { AccessApi, PluginAccess } from "./plugin-access";
+import type {
+  PluginWindowKind,
+  PluginWindowKindSpec,
+  PluginWindowKindSpecs,
+  PluginWindowParams,
+} from "./plugin-windows";
 import type { TextEditReply, TextEditRequest } from "./text-edit";
 import type { ReactNode, Ref } from "react";
 
@@ -197,6 +204,13 @@ export interface PetrinautPluginManifest {
     Record<string, PluginBottomPanelViewSpec>
   >;
   /**
+   * Kinds of windows over the editor; the hook returns what one shows under
+   * the same key, and opens one with `api.windows.open(key, params)`. It goes
+   * with `access: { windows: "write" }`, which also opens the editor's own
+   * kinds. A key is one name, as a command's is.
+   */
+  readonly windowKinds?: PluginWindowKindSpecs;
+  /**
    * A button on the notice that explains a blocked edit on a document the
    * host made read-only, such as one that saves an editable copy. The hook
    * returns what it does under `readOnlyAction`. The notice shows the action
@@ -248,15 +262,20 @@ type AccessOf<M> = M extends { readonly access: infer A extends PluginAccess }
   ? A
   : Record<never, never>;
 
+/** The kinds of windows a manifest declares, or none. */
+type WindowKindsOf<M> = M extends { readonly windowKinds: infer Kinds }
+  ? Kinds
+  : Readonly<Record<never, never>>;
+
 /**
  * What the hook receives: `errors` and `notifications`, plus a member for
- * each family in `access` and `settings` when the manifest declares them.
+ * each family in `access`, and `settings` when the manifest declares some.
  * Undeclared members are absent from the type and from the object.
  */
 export type PluginApi<
   D extends PluginDefinitionRef,
   M extends PetrinautPluginManifest = D["manifest"],
-> = AccessApi<AccessOf<M>> &
+> = AccessApi<AccessOf<M>, WindowKindsOf<M>> &
   (M extends { readonly settings: infer Specs }
     ? { readonly settings: PluginSettingsApi<Specs> }
     : unknown);
@@ -371,6 +390,11 @@ interface ContributionTable<M extends PetrinautPluginManifest> {
       K in keyof NonNullable<M["bottomPanelViews"]>
     ]: PluginBottomPanelView;
   };
+  windowKinds: {
+    readonly [K in keyof NonNullable<M["windowKinds"]>]: PluginWindowKind<
+      PluginWindowParams<NonNullable<M["windowKinds"]>[K]>
+    >;
+  };
   readOnlyAction: PluginReadOnlyAction;
   provides: ServiceOf<M>;
 }
@@ -424,6 +448,7 @@ export interface AnyPluginContributions {
   readonly buttons?: Readonly<Record<string, PluginButton>>;
   readonly topBarItems?: Readonly<Record<string, ReactNode>>;
   readonly bottomPanelViews?: Readonly<Record<string, PluginBottomPanelView>>;
+  readonly windowKinds?: Readonly<Record<string, PluginWindowKind<never>>>;
   readonly readOnlyAction?: PluginReadOnlyAction;
   readonly provides?: unknown;
 }
@@ -553,6 +578,15 @@ type ManifestChecks<M> = RejectUnknownKeys<M, keyof PetrinautPluginManifest> &
     : unknown) &
   RejectMisnamedKeys<M, "commands"> &
   RejectMisnamedKeys<M, "bottomPanelViews"> &
+  RejectMisnamedKeys<M, "windowKinds"> &
+  // Nothing could open a window of a kind without the family's actions.
+  (M extends { readonly windowKinds: unknown }
+    ? M extends { readonly access: { readonly windows: "write" } }
+      ? unknown
+      : {
+          readonly 'Declare `access: { windows: "write" }` to open windows': never;
+        }
+    : unknown) &
   (M extends { readonly access: infer A }
     ? { readonly access: RejectUnknownKeys<A, keyof PluginAccess> }
     : unknown) &
@@ -566,7 +600,8 @@ type ManifestChecks<M> = RejectUnknownKeys<M, keyof PetrinautPluginManifest> &
     : unknown) &
   EntryChecks<M, "buttons", keyof PluginButtonSpec> &
   EntryChecks<M, "topBarItems", keyof PluginTopBarItemSpec> &
-  EntryChecks<M, "bottomPanelViews", keyof PluginBottomPanelViewSpec>;
+  EntryChecks<M, "bottomPanelViews", keyof PluginBottomPanelViewSpec> &
+  EntryChecks<M, "windowKinds", keyof PluginWindowKindSpec>;
 
 /** A plugin's implementation, whatever its manifest. */
 type AnyImplementation = PluginRuntime["hook"] | AnyPluginContributions;
@@ -579,8 +614,10 @@ const nameRule =
 /** Throws on what the manifest's type rejects, for manifests typed loosely. */
 const assertValidManifest = ({
   id,
+  access,
   commands,
   bottomPanelViews,
+  windowKinds,
   settings,
 }: PetrinautPluginManifest) => {
   if (id === "petrinaut" || id.startsWith("petrinaut.")) {
@@ -596,11 +633,26 @@ const assertValidManifest = ({
   for (const [kind, specs] of [
     ["command", commands],
     ["bottom panel view", bottomPanelViews],
+    ["window kind", windowKinds],
   ] as const) {
     for (const key of Object.keys(specs ?? {})) {
       if (!isPluginName(key)) {
         throw new Error(
           `Plugin "${id}" ${kind} "${key}" is not a name, such as "show-log". ${nameRule}`,
+        );
+      }
+    }
+  }
+  if (windowKinds !== undefined && access?.windows !== "write") {
+    throw new Error(
+      `Plugin "${id}" declares window kinds and cannot open them. Add \`access: { windows: "write" }\` to its manifest.`,
+    );
+  }
+  for (const [kind, { params }] of Object.entries(windowKinds ?? {})) {
+    for (const [param, type] of Object.entries(params)) {
+      if (!windowParamTypes.includes(type)) {
+        throw new Error(
+          `Plugin "${id}" window kind "${kind}" parameter "${param}" has the type "${type}", which is not one of ${windowParamTypes.map((name) => `"${name}"`).join(", ")}.`,
         );
       }
     }

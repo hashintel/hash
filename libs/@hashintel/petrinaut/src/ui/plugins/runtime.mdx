@@ -18,18 +18,21 @@ take the plugin API from it too.
 The rest of the UI imports the files below. Every other file of the folder is
 the runtime's own.
 
-| File                                       | What the UI takes from it                                                                                                                          |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plugins-provider.tsx`                     | `PetrinautPluginsProvider`, which `<Petrinaut>` mounts.                                                                                            |
-| `plugin-outlets.tsx`                       | `PluginRoots`, which the editor view renders, and `PluginToolbarItems`, which the top bar and the viewport controls render.                        |
-| `use-plugin-bottom-panel-views.tsx`        | `usePluginBottomPanelViews`, the tabs plugins add to the bottom panel.                                                                             |
-| `plugin-settings-rows.tsx`                 | `PluginSettingsRows`, the rows plugins add to the settings dialog.                                                                                 |
-| `plugin-assistant.ts`                      | `usePluginAssistant` and `useAssistantChoice`, and the contexts the assistant panel fills, `AssistantPanelContext` and `AssistantTitleBarContext`. |
-| `running-plugins.ts`, `plugin-statuses.ts` | `usePluginStatuses` and `PluginStatus` for the Plugins section of the settings, and `usePluginOverlay` for the prompt of an empty net.             |
-| `plugin-contributions.ts`                  | `describePluginContributions`, what a manifest declares, for a row of that section.                                                                |
-| `plugin-editor.ts`                         | `useCanvasRegistration`, where the canvas registers its controller.                                                                                |
-| `plugin-boundary.tsx`                      | `PluginBoundary`, around the content of the assistant panel.                                                                                       |
-| `define-petrinaut-plugin.ts`               | The types `PetrinautPlugin` and `PetrinautPluginManifest`.                                                                                         |
+| File                                       | What the UI takes from it                                                                                                                                                        |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plugins-provider.tsx`                     | `PetrinautPluginsProvider`, which `<Petrinaut>` mounts.                                                                                                                          |
+| `plugin-outlets.tsx`                       | `PluginRoots`, which the editor view renders, and `PluginToolbarItems`, which the top bar and the viewport controls render.                                                      |
+| `use-plugin-bottom-panel-views.tsx`        | `usePluginBottomPanelViews`, the tabs plugins add to the bottom panel.                                                                                                           |
+| `plugin-settings-rows.tsx`                 | `PluginSettingsRows`, the rows plugins add to the settings dialog.                                                                                                               |
+| `plugin-assistant.ts`                      | `usePluginAssistant` and `useAssistantChoice`, and the contexts the assistant panel fills, `AssistantPanelContext` and `AssistantTitleBarContext`.                               |
+| `running-plugins.ts`, `plugin-statuses.ts` | `usePluginStatuses` and `PluginStatus` for the Plugins section of the settings, `usePluginOverlay` for the prompt of an empty net, and `useRunningPlugin` for a plugin's window. |
+| `plugin-contributions.ts`                  | `describePluginContributions`, what a manifest declares, for a row of that section.                                                                                              |
+| `plugin-editor.ts`                         | `useCanvasRegistration`, where the canvas registers its controller.                                                                                                              |
+| `plugin-boundary.tsx`                      | `PluginBoundary`, around the content of the assistant panel and of a plugin's window.                                                                                            |
+| `window-params.ts`                         | `experimentIdsIn`, the experiments a plugin's window is about, and `windowParamTypes`, for the check of a manifest.                                                              |
+| `own-entry.ts`                             | `ownEntry`, what a plugin's contributions hold for a window by the name of its kind.                                                                                             |
+| `plugin-windows.ts`                        | The type `PluginWindowKind`, and `pluginWindowSpec`, what the manifest declares for an open window.                                                                              |
+| `define-petrinaut-plugin.ts`               | The types `PetrinautPlugin` and `PetrinautPluginManifest`.                                                                                                                       |
 
 ## Hosts
 
@@ -41,7 +44,8 @@ plugin's `hostKey`.
 `PluginEditorProvider` builds one plugin editor per core instance. The
 editor holds the access families, `errors` and `notifications`, built once
 from that instance, so the family objects on `api` never change while a host
-is mounted.
+is mounted. `windows` is the family built per plugin: it knows the plugin's id
+and the kinds it declares.
 
 ## Publishing contributions
 
@@ -61,6 +65,35 @@ the manifest's spec changes; `run` always calls the hook's latest handler,
 and a `when` of `false` disposes the registration until it holds again.
 Unmounting the host, as switching the plugin off does, disposes them all.
 
+## Windows
+
+A window a plugin opens is an entry of the editor state's `openWindows`, like
+one the user opens; see
+[Floating windows](doc:ui.views.editor/editor-shell#floating-windows). The
+entry names the plugin in `openedBy`, and a window of the plugin's own kind
+holds the kind's key and its parameters. `windowKey` makes the key of that
+one from the plugin's id, the kind's key and the parameters, so the kinds of
+two plugins never meet.
+
+`plugin-windows.ts` has the `windows` family. It checks a call, calls the
+editor's action and changes the plugin editor's `openWindows` store in the same
+step, so the next call finds what this one did before the editor renders, also
+when a subscriber of the list makes it.
+`PluginEditorSync` then copies the editor's list back.
+
+`PluginWindow`, in `editor-view/editor-windows/plugin-window.tsx`, draws a
+window of a plugin's kind. It reads the running plugin's `render` from the
+contributions store and calls it inside a `PluginBoundary`. The frame is
+outside the boundary: content that throws leaves a message in a window that
+moves and closes. Each opening mounts the content anew, also where the frame of
+the last one is still on its way back. A window whose experiment is removed
+closes. So does one whose parameters do not fit its kind once another version of
+the plugin runs, and `list` leaves it out: `pluginWindowSpec` decides both.
+
+`StoppedPluginWindows` closes the windows of a plugin whose status is not
+`on`. It reads the status and not the host, so windows stay open through a
+`readonly` toggle, with their content mounted again.
+
 ## First paint
 
 `ViewAfterHosts` mounts the view in its first layout effect, which runs after
@@ -72,6 +105,8 @@ the hosts', so the view's first paint shows every contribution.
 read-only reason, the viewed component and the host's `setTitle`, into the
 plugin editor's stores in the first layout effect of each commit. A host's
 layout effect therefore already sees the read-only reason of the same commit.
+Every store takes its new value before any subscriber is told, so a subscriber
+of one reads the others as they are in that commit, and what it changes stays.
 The diagnostics snapshot is copied too; the language client makes a new one only
 when a push changes it. The navigation state is copied the same way, but set
 only when a field differs, so a controlled host's new state object on every
@@ -96,8 +131,8 @@ Plugins lists them in the host's order, each with its switch, and marks a
 failed one **Not running**. Opening a row shows the plugin's description and
 what its manifest declares.
 
-Switching a plugin off unmounts its host; its contributions and settings rows
-go. A plugin whose manifest sets `required: true` has no switch, for controls
+Switching a plugin off unmounts its host; its contributions, its settings rows
+and the windows it opened go. A plugin whose manifest sets `required: true` has no switch, for controls
 the host depends on. A hook that throws still marks it failed, and with no
 switch it stays failed until it is re-created or another document opens.
 

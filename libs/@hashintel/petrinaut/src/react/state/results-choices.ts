@@ -71,13 +71,14 @@ export const chooseCard = (
 
 /**
  * The choices once this window closes. A card's window has a view of its
- * own while it is open, and the card draws that view from then on.
+ * own while it is open, and the card draws that view from then on. The view
+ * of a window that a plugin opened is no choice of the user's.
  */
 export const takeBackView = (
   choices: ResultsChoices,
   closing: OpenWindow | undefined,
 ): ResultsChoices =>
-  closing?.kind === "experiment-card"
+  closing?.kind === "experiment-card" && closing.openedBy === undefined
     ? chooseCard(choices, closing.experimentId, closing.metricId, {
         view: closing.view,
       })

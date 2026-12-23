@@ -439,6 +439,18 @@ describe("EditorProvider selection gestures", () => {
     );
   });
 
+  it("keeps the view the user chose when a plugin's window of the card closes", () => {
+    const view = { ...card.view, aggregateRuns: true };
+    act(() => editor.chooseCard("a", "infected", { view }));
+    act(() => editor.openWindow({ ...card, openedBy: "test.reader" }));
+
+    act(() => editor.closeWindow(windowKey(card)));
+
+    expect(cardChoiceOf(editor.resultsChoices, "a", "infected").view).toBe(
+      view,
+    );
+  });
+
   it("updates an open window in place", () => {
     act(() => editor.openWindow(card));
     act(() => editor.openWindow({ kind: "experiment", experimentId: "a" }));

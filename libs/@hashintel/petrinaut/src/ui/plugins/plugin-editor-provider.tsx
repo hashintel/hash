@@ -11,6 +11,10 @@ import { LanguageClientContext } from "../../react/lsp/context";
 import { usePetrinautNavigation } from "../../react/navigation/navigation";
 import { NotificationsContext } from "../../react/notifications/context";
 import { OptimizationsContext } from "../../react/optimizations/context";
+import {
+  useEditorActions,
+  useEditorState,
+} from "../../react/state/editor-context";
 import { useRevealInEditor } from "../../react/state/use-reveal-in-editor";
 import {
   createPluginEditor,
@@ -34,6 +38,8 @@ const usePluginEditorSnapshot = (): PluginEditorSnapshot => {
   const readOnlyReason = useReadOnlyReason();
   const reveal = useRevealInEditor();
   const navigation = usePetrinautNavigation();
+  const { openWindow, updateWindow, closeWindow } = useEditorActions();
+  const openWindows = useEditorState((editor) => editor.openWindows);
 
   return {
     state: {
@@ -46,12 +52,16 @@ const usePluginEditorSnapshot = (): PluginEditorSnapshot => {
       runExperiment,
       addNotification,
       captureException,
+      openWindow,
+      updateWindow,
+      closeWindow,
     },
     title,
     diagnostics,
     records: experiments,
     optimizationUnavailableReason,
     navigation: navigation.state,
+    openWindows,
   };
 };
 
