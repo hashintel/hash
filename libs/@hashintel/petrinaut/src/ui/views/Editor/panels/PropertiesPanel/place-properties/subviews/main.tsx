@@ -154,7 +154,7 @@ export const PlaceMainContent: React.FC = () => {
               <Select
                 aria-label="Accepted token type"
                 required
-                size="md"
+                size="sm"
                 value={place.colorId ?? ""}
                 onChange={(colorId) => {
                   const update = placeTypeChange(

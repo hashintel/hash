@@ -91,18 +91,18 @@ const MetricDrawerFooter = ({
       actions={
         <>
           {onDelete && (
-            <Button variant="subtle" tone="error" size="md" onClick={onDelete}>
+            <Button variant="subtle" tone="error" size="sm" onClick={onDelete}>
               Delete
             </Button>
           )}
-          <Button variant="subtle" tone="neutral" size="md" onClick={onClose}>
+          <Button variant="subtle" tone="neutral" size="sm" onClick={onClose}>
             {closeLabel}
           </Button>
           {isFrozen ? null : (
             <Button
               variant="solid"
               tone="neutral"
-              size="md"
+              size="sm"
               disabled={!canSave}
               tooltip={
                 formError ??

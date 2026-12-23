@@ -520,7 +520,7 @@ export const experimentResultsModel = (
           <Button
             variant="subtle"
             tone="neutral"
-            size="md"
+            size="sm"
             prefix={<Icon name="stop" size="sm" />}
             // A study driving the sweep stops first, or it would prune
             // every remaining step against a sweep that is gone.
@@ -532,7 +532,7 @@ export const experimentResultsModel = (
             Cancel
           </Button>
         ) : null}
-        <Button variant="solid" tone="neutral" size="md" onClick={onClose}>
+        <Button variant="solid" tone="neutral" size="sm" onClick={onClose}>
           Close
         </Button>
       </>
@@ -543,7 +543,7 @@ export const experimentResultsModel = (
       <Button
         variant="subtle"
         tone="neutral"
-        size="md"
+        size="sm"
         prefix={<Icon name="trash" size="sm" />}
         disabled={experiment.requestActive}
         onClick={() => {

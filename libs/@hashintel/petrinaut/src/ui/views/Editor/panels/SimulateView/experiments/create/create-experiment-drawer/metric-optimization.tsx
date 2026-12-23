@@ -123,7 +123,7 @@ export const OptimizationBudget = ({
     <div className={stepsStyle}>
       <span className={labelStyle}>Optimization steps</span>
       <NumberInput
-        size="md"
+        size="sm"
         aria-label="Optimization steps"
         min={1}
         max={PETRINAUT_OPTIMIZATION_MAX_TRIALS}
