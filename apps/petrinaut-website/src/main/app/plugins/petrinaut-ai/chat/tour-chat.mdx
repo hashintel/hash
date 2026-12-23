@@ -1,0 +1,24 @@
+---
+title: Tours in AI chat
+description: Offer a tour of the net from the conversation.
+sidebar_order: 30
+---
+
+Petrinaut AI adds one tool of its own to those of `petrinautAiTools`: `showTour`,
+defined in `tour/show-tour-tool.ts`. The model writes the steps, and the user
+decides when they run:
+
+```ts
+showTour({ title, steps }); // the model, with ids from getLatestNetDefinition
+offerTour(net, input); // the browser answers, or names the objects the net lacks
+<TourCard tour={input} />; // the chat lists the steps
+api.editor.startTour(tour); // the user pressed Show me, or a step
+```
+
+A refused tour stays an ordinary tool row, and the model reads the reason and
+can correct its ids. A tour runs only from a press, because it moves the camera
+and takes the focus. The card marks the step on screen through `onStepChange`.
+
+The tour itself is the [editor's](layer:ui.tour).
+The [user guide](https://github.com/hashintel/hash/blob/main/libs/%40hashintel/petrinaut/docs/ai-assistant.md#tours-from-chat)
+describes the controls.

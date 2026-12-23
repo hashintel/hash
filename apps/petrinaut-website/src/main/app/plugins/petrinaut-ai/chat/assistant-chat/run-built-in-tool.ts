@@ -15,7 +15,12 @@ import {
 } from "@hashintel/petrinaut-core";
 import { petrinautDocsContent } from "@hashintel/petrinaut/ui";
 
+import {
+  showTourInputSchema,
+  showTourToolName,
+} from "../../tour/show-tour-tool";
 import { executePetrinautAiMutation } from "./execute-petrinaut-ai-mutation";
+import { offerTour } from "./offer-tour";
 import { readCurrentDiagnostics } from "./read-current-diagnostics";
 import {
   type AiToolCall,
@@ -118,6 +123,8 @@ export const runBuiltInTool = async (
       ];
     case setNetTitleToolName:
       return renameNet(document, setNetTitleToolInputSchema.parse(input).title);
+    case showTourToolName:
+      return offerTour(document.net.get(), showTourInputSchema.parse(input));
     case "applyAutoLayout":
       return applyAutoLayout(document.edit);
     default: {

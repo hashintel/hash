@@ -7,6 +7,7 @@ import { getChronologicalRenderItems } from "./get-message-render-items";
 import { AiAssistantReasoning } from "./reasoning";
 import { markdownStyle } from "./shared/markdown-style";
 import { AiAssistantToolList, type OnInteractiveToolSubmit } from "./tool-list";
+import { TourCard } from "./tour-card";
 
 import type { PetrinautAiMessage } from "../../ai-message";
 import type { AiExperimentState } from "./experiment-card";
@@ -114,6 +115,8 @@ const Message = ({
                 onCancel={onCancelExperiment}
               />
             );
+          case "tour":
+            return <TourCard key={item.key} tour={item.tour} />;
           case "tools":
             return (
               <AiAssistantToolList

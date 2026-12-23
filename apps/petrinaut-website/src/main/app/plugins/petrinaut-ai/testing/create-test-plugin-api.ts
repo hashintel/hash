@@ -16,6 +16,7 @@ import type {
   PetrinautRevealTarget,
   PluginEdits,
   PluginExperiments,
+  Tour,
 } from "@hashintel/petrinaut/ui/plugin";
 
 /** A record as `api.experiments.records` holds it. */
@@ -32,6 +33,7 @@ interface TestPluginApiOptions {
   readonly refusal?: () => EditRefusal | null;
   readonly requestDiagnostics?: LanguageClient["requestDiagnostics"];
   readonly reveal?: (target: PetrinautRevealTarget) => void;
+  readonly startTour?: (tour: Tour) => () => void;
   readonly runExperiment?: PluginExperiments["run"];
   readonly records?: readonly ExperimentRecord[];
   readonly notify?: (input: AddNotificationInput) => string;
@@ -82,6 +84,7 @@ export const createTestPluginApi = (
     refusal = () => null,
     requestDiagnostics = noDiagnostics,
     reveal = () => {},
+    startTour = () => () => {},
     runExperiment = () => Promise.reject(new Error("Experiments unavailable")),
     records = [],
     notify = () => "",
@@ -153,7 +156,7 @@ export const createTestPluginApi = (
       navigate: () => {},
       reveal,
       highlight: () => () => {},
-      startTour: () => () => {},
+      startTour,
     },
     experiments: {
       records: createReadableStore(records),
