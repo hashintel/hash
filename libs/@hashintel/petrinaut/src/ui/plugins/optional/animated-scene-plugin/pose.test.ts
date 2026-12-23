@@ -196,6 +196,29 @@ describe("the way from one pose to another", () => {
     expect(samePose(shiftPose(from, to, to), from)).toBe(true);
   });
 
+  it("clamps only the drawn font size when an entering label shrinks", () => {
+    const label: SceneNode = {
+      kind: "label",
+      position: origin,
+      text: "Dock",
+      color: "#111827",
+      fontSize: 10,
+    };
+    const target = poseOf(label, sceneHolder, readHexColor);
+    const start = shiftPose(
+      { ...target, shape: [0] },
+      { ...target, shape: [40] },
+      target,
+    );
+    expect(start.shape).toEqual([-30]);
+    expect(posedNode(label, blendPoses(start, target, 0.5, 0))).toMatchObject({
+      fontSize: 0,
+    });
+    expect(posedNode(label, blendPoses(start, target, 0.875, 0))).toMatchObject(
+      { fontSize: 5 },
+    );
+  });
+
   it("keeps a shifted fade within the opacity range without changing its pace", () => {
     const target = { ...to, opacity: 0.5 };
     const fadeIn = shiftPose(from, to, target);
