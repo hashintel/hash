@@ -660,22 +660,33 @@
         }
       },
       "reservation": {
-        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/numbered"
+          }
+        ],
         "required": [
-          "id",
           "book_id",
           "placed_at"
         ],
         "properties": {
-          "id": {
-            "type": "integer"
-          },
           "book_id": {
             "type": "integer"
           },
           "placed_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "numbered": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
           }
         }
       },

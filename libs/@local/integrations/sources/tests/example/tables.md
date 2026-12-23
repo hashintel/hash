@@ -66,8 +66,8 @@ erDiagram
     bigint loan_id FK
   }
   reservations {
-    bigint id PK
     bigint book_id FK
+    bigint id PK
   }
   media {
     bigint id PK
@@ -300,9 +300,9 @@ Read and not stored as a table:
 
 | Column | Type | Can be null | Refers to | Read from |
 | --- | --- | --- | --- | --- |
-| `id` | bigint | no |  | `reservation.id` |
 | `book_id` | bigint | no | `books.id` | `reservation.book_id` |
 | `placed_at` | timestamp | no |  | `reservation.placed_at` |
+| `id` | bigint | no |  | `reservation.id` |
 
 ## `media`
 

@@ -4,7 +4,7 @@ x-version: 1
 x-api: rest
 x-generated-from:
   vendor.yaml: sha256:b214a5c8a9fbb9a918a0e134eebf8ccf275b27b8552e5f38ba659dab5852c69e
-  description.json: sha256:f9c02963567a44ebc99d32bbcdff945b9a9e5d833c138129fa64ece90ae33a11
+  description.json: sha256:7786dc7adbffcdec7dda323f2729b75d1ab930af0ceef07022ec2bfed7fc1d70
   inventory.json: sha256:94d58477a1c5d1cc531c9b548c63eda188f24fce7dfe54bf3108ee5d809b5ea6
 client:
   base_url: https://library.example
@@ -529,10 +529,6 @@ resources:
           content: '"error"'
           action: fail
     columns:
-      id:
-        data_type: bigint
-        nullable: false
-        x-origin: reservation.id
       book_id:
         data_type: bigint
         nullable: false
@@ -541,6 +537,10 @@ resources:
         data_type: timestamp
         nullable: false
         x-origin: reservation.placed_at
+      id:
+        data_type: bigint
+        nullable: false
+        x-origin: reservation.id
     x-references:
       - label: book
         columns:

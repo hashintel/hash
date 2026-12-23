@@ -289,11 +289,17 @@ components:
         loan_id: { type: integer }
         amount: { $ref: "#/components/schemas/money" }
         paid: { type: boolean }
-    reservation:
+    # What every row with a number for its id has.
+    numbered:
       type: object
-      required: [id, book_id, placed_at]
+      required: [id]
       properties:
         id: { type: integer }
+    # An item that is one part with properties of its own beside it.
+    reservation:
+      allOf: [{ $ref: "#/components/schemas/numbered" }]
+      required: [book_id, placed_at]
+      properties:
         book_id: { type: integer }
         placed_at: { type: string, format: date-time }
     # A choice of two objects. Each holds its own part under the key that `kind` names.

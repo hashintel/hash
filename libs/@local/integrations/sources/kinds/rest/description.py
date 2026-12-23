@@ -115,7 +115,8 @@ class Description:
 
         The name is that of the first schema `node` refers to on the way, and is empty for a
         schema that is written in place. `user`, `user` or null, and an `allOf` of `user` alone
-        all have the name `user`.
+        all have the name `user`. So does an `allOf` of `user` with properties of its own beside
+        it, which stands for one object with the properties of both.
         """
         nullable = False
         name = ""
@@ -131,7 +132,11 @@ class Description:
                 node = self.referenced(node["$ref"])
                 continue
             if len(node.get("allOf", [])) == 1:
-                node = node["allOf"][0]
+                part = node["allOf"][0]
+                if node.keys() & {"properties", "required"}:
+                    _, of_part, named = self.followed(part)
+                    return self.combined(node), nullable or of_part, name or named
+                node = part
                 continue
             kinds = node.get("type")
             if isinstance(kinds, list):

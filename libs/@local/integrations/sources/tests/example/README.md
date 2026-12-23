@@ -27,7 +27,7 @@ A made-up vendor: the API of a library, written by hand in [`api.yaml`](api.yaml
 | `loans`            | An item made of two parts, a parameter for changed rows, deleted rows, declared references                                                          |
 | `members`          | Objects inside other rows, whose type the description does not name there                                                                           |
 | `fines`            | One object per row of a parent, and a parent that a Python function yields                                                                          |
-| `reservations`     | A list that is read with `POST`                                                                                                                     |
+| `reservations`     | A list that is read with `POST`, whose item is one part with properties of its own                                                                  |
 | `media`            | A `POST` list with a body and paging of its own, whose rows are a choice of two types                                                               |
 | `publishers`       | A table that is skipped, and the references from and to it that are left out                                                                        |
 
