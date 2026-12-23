@@ -269,12 +269,20 @@ Which updates a move of the view gives:
 | The view                                          | Updates                                                 |
 | ------------------------------------------------- | ------------------------------------------------------- |
 | Is first shown, goes back, or is reset            | One, at the state it lands on, with `settle`.           |
+| Is scrubbed or paused                             | One, at the state it lands on, with `settle`.           |
 | Plays forward over firings                        | One per firing, in order, without `settle`.             |
-| Steps or scrubs forward over one firing           | One, without `settle`.                                  |
-| Steps or scrubs forward over several firings      | One, at the state it lands on, with `settle`.           |
+| Steps to the next firing in a discrete net        | One, without `settle`.                                  |
+| Steps to the next firing in a net with dynamics   | A firing without `settle`, then its time with `settle`. |
+| Steps forward over several firings                | One, at the state it lands on, with `settle`.           |
 | Plays over more firings than a picture can follow | One, at the state it lands on, with `settle`.           |
 | Moves between two firings of a net with dynamics  | One per frame, at the time in view, with `event: null`. |
-| Moves while **Show animations** is off            | One, at the state it lands on, with `settle`.           |
+| Moves while animations are off                    | One, at the state it lands on, with `settle`.           |
+
+A scrub or a pause that stays on a state the picture was given with `settle`
+gives nothing: the picture already shows it.
+
+Animations are off while **Show animations** is off in the user's settings, or
+while the system asks for reduced motion.
 
 A frame of Actual mode, and a net no run has reached, give one update with
 `cause: "edit"` and `settle`.

@@ -1,0 +1,543 @@
+/** @vitest-environment jsdom */
+/**
+ * What a viewer sees of an animated scene while a run is played, paused and
+ * scrubbed: the editor's driver gives the picture the states the view of the
+ * run passes, and the picture draws them on animation frames.
+ *
+ * Nothing but the renderer and the frames is stubbed, so each test holds what
+ * the editor and the plugin do together. A test named "today" holds
+ * behaviour that is not decided: when it fails, rewrite it with what was
+ * decided.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createPictureDriver } from "../../../visualizer/plugin-visualization/picture-driver";
+import { compileScene } from "./animated-scene.test-helpers";
+import { mountAnimatedScene } from "./picture";
+import { drawScene } from "./renderer";
+
+import type { NetState } from "../../../visualizer/net-state";
+import type {
+  PictureDriver,
+  PictureProblem,
+  PictureRun,
+} from "../../../visualizer/plugin-visualization/picture-driver";
+import type { RunView } from "../../../visualizer/plugin-visualization/plan-updates";
+import type {
+  VisualizerSurface,
+  VisualizerUpdate,
+} from "../../plugin-visualizer";
+import type { ViewPlaces } from "@hashintel/petrinaut-core";
+
+// Colours are read through a canvas, which is not here.
+vi.mock(
+  "../../../visualizer/place-state-visualization/render-visualizer-hir/visualizer-scene/scene-renderer",
+  async () => {
+    const { Color } = await import("three");
+    return {
+      colorOf: (css: string) => new Color(css),
+    };
+  },
+);
+
+// The renderer needs WebGL, which is not here either.
+vi.mock("./renderer", () => ({ drawScene: vi.fn(), disposeScene: vi.fn() }));
+const draw = vi.mocked(drawScene);
+
+/** The animation frames asked for and not yet run. */
+const frames: FrameRequestCallback[] = [];
+
+/** Milliseconds from one animation frame to the next: forty frames a second. */
+const frameLength = 25;
+/** One frame, in seconds. */
+const oneFrame = frameLength / 1000;
+
+/** The drivers a test started, which the editor would end with their canvas. */
+const drivers: PictureDriver[] = [];
+
+/** Where the box was in each frame that was drawn, along x. */
+let shown: number[] = [];
+/** How high it was in the frame last drawn. */
+let height = Number.NaN;
+/** What a draw fails with, while it does. */
+let drawFailure: Error | null = null;
+
+beforeEach(() => {
+  frames.length = 0;
+  shown = [];
+  height = Number.NaN;
+  drawFailure = null;
+  draw.mockReset();
+  draw.mockImplementation((_canvas, { scene }) => {
+    if (drawFailure) {
+      throw drawFailure;
+    }
+    shown.push(scene.nodes[0]?.position[0] ?? Number.NaN);
+    height = scene.nodes[0]?.position[1] ?? Number.NaN;
+  });
+  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) =>
+    frames.push(frame),
+  );
+  vi.stubGlobal("cancelAnimationFrame", () => {
+    frames.length = 0;
+  });
+});
+
+afterEach(() => {
+  for (const driver of drivers.splice(0)) {
+    driver.dispose();
+  }
+  vi.unstubAllGlobals();
+});
+
+const stateOf = (held: {
+  Dock?: readonly { id: bigint; weight: number }[];
+  Truck?: readonly { id: bigint; weight: number }[];
+}): NetState => {
+  // Keyed by names a user chose, so built with no prototype.
+  const places = Object.create(null) as Record<string, ViewPlaces[string]>;
+  for (const [name, tokens = []] of [
+    ["Dock", held.Dock],
+    ["Truck", held.Truck],
+  ] as const) {
+    places[name] = { count: tokens.length, tokens: [...tokens] };
+  }
+  return { ok: true, places, parameters: {} };
+};
+
+/**
+ * A discrete run that fires `Load` once per second from second 1. Each
+ * firing puts one more part in the truck.
+ */
+const loading: PictureRun = (() => {
+  const stateOfEvent = (index: number) =>
+    stateOf({
+      Truck: Array.from({ length: index }, (_, part) => ({
+        id: BigInt(part),
+        weight: 1,
+      })),
+    });
+  const eventAt = (time: number) => Math.max(0, Math.floor(time));
+  return {
+    continuous: false,
+    eventAt,
+    eventAfter: (index) => index + 1,
+    timeOf: (index) => index,
+    firingOf: (index) =>
+      index === 0 ? null : { index, time: index, transitions: ["Load"] },
+    stateOf: stateOfEvent,
+    stateAt: (time) => stateOfEvent(eventAt(time)),
+  };
+})();
+
+/** One carriage, which each `Load` puts four further along, in a second of the run. */
+const carriage = `return (
+  <Animated.Scene>
+    <box key="carriage" position={[places.Truck.count * 4, 0, 0]} move={{ duration: 1, ease: "linear" }} />
+  </Animated.Scene>
+);`;
+
+/**
+ * A run with dynamics and no firing: the one part on the dock gains a unit
+ * of weight each second.
+ */
+const filling: PictureRun = (() => {
+  const stateAt = (time: number) =>
+    stateOf({ Dock: [{ id: 1n, weight: time }] });
+  return {
+    continuous: true,
+    eventAt: () => 0,
+    eventAfter: () => null,
+    timeOf: () => 0,
+    firingOf: () => null,
+    stateOf: () => stateAt(0),
+    stateAt,
+  };
+})();
+
+/**
+ * A run with dynamics that also fires `Load` once per second from second 1:
+ * the part on the dock gains weight, and each firing puts a part in the truck.
+ */
+const fillingAndLoading: PictureRun = (() => {
+  const stateAt = (time: number) =>
+    stateOf({
+      Dock: [{ id: 1n, weight: time }],
+      Truck: Array.from({ length: Math.floor(time) }, (_, part) => ({
+        id: BigInt(part + 2),
+        weight: 1,
+      })),
+    });
+  return {
+    continuous: true,
+    eventAt: (time) => Math.max(0, Math.floor(time)),
+    eventAfter: (index) => index + 1,
+    timeOf: (index) => index,
+    firingOf: (index) =>
+      index === 0 ? null : { index, time: index, transitions: ["Load"] },
+    stateOf: (index) => stateAt(index),
+    stateAt,
+  };
+})();
+
+/**
+ * A gauge that stands as far along as the part weighs, and that each `Load`
+ * lifts by four in a second of the run.
+ */
+const liftedGauge = `return (
+  <Animated.Scene>
+    {places.Dock.tokens.map((part) => (
+      <box
+        key={part.id}
+        position={[part.weight, places.Truck.count * 4, 0]}
+        move={{ duration: 1, ease: "linear" }}
+      />
+    ))}
+  </Animated.Scene>
+);`;
+
+/** A gauge that stands as far along as the part weighs. */
+const gauge = `return (
+  <Animated.Scene>
+    {places.Dock.tokens.map((part) => (
+      <box key={part.id} position={[part.weight, 0, 0]} />
+    ))}
+  </Animated.Scene>
+);`;
+
+/**
+ * Shows `run` from its start in a picture of `code`, as the editor does.
+ * `animate` is the user's Animations setting.
+ */
+const showRun = async (
+  code: string,
+  run: PictureRun,
+  { animate = true, speed = 1 } = {},
+) => {
+  const canvas = document.createElement("canvas");
+  const notify = vi.fn<VisualizerSurface["notify"]>();
+  const problems: (PictureProblem | null)[] = [];
+  /** Every update the driver gave the picture. */
+  const given: VisualizerUpdate[] = [];
+  const driver = createPictureDriver(
+    (size) => {
+      const picture = mountAnimatedScene({ canvas, size, notify });
+      return {
+        ...picture,
+        update: (update) => {
+          given.push(update);
+          picture.update(update);
+        },
+      };
+    },
+    (problem) => problems.push(problem),
+  );
+  drivers.push(driver);
+  driver.resize({ width: 400, height: 300, pixelRatio: 1 });
+  driver.load(await compileScene(code));
+
+  /** The clock of the page, and the viewed time of the run, in milliseconds. */
+  let now = 0;
+  let viewed = 0;
+  let view: RunView = { time: 0, movedBy: "reset", speed };
+  driver.follow(run, view, animate);
+
+  const frame = () => {
+    now += frameLength;
+    frames.shift()?.(now);
+  };
+  const framesIn = (seconds: number): number => {
+    const count = Math.round((seconds * 1000) / frameLength);
+    if (Math.abs(count * frameLength - seconds * 1000) > 1e-6) {
+      throw new Error(`${seconds} s is no whole number of frames.`);
+    }
+    return count;
+  };
+  frame();
+
+  return {
+    given,
+    notify,
+    problems,
+    /**
+     * Play goes on for `seconds` of the page's clock. In each frame the
+     * view moves, which gives the picture its states, and the picture draws.
+     */
+    play: (seconds: number) => {
+      for (let count = framesIn(seconds); count > 0; count--) {
+        viewed += frameLength * speed;
+        view = { ...view, time: viewed / 1000, movedBy: "playback" };
+        driver.moved(view);
+        frame();
+      }
+    },
+    /** The view stays where it is for `seconds` of the page's clock. */
+    wait: (seconds: number) => {
+      for (let count = framesIn(seconds); count > 0; count--) {
+        frame();
+      }
+    },
+    /**
+     * A pause, as the editor makes it: the store tells its readers that play
+     * stopped, then the view is put on the event it last passed, as a scrub
+     * puts it. A run with dynamics rests at the time it is at.
+     */
+    pause: () => {
+      driver.moved(view);
+      const time = run.continuous
+        ? view.time
+        : run.timeOf(run.eventAt(view.time) ?? 0);
+      viewed = time * 1000;
+      view = { ...view, time, movedBy: "scrub" };
+      driver.moved(view);
+    },
+    /** Puts the view at `time`, as a click or one move of a drag on the timeline does. */
+    scrub: (time: number) => {
+      viewed = time * 1000;
+      view = { ...view, time, movedBy: "scrub" };
+      driver.moved(view);
+    },
+    /** Puts the view on the event at `time`, the one next to the event in view. */
+    step: (time: number) => {
+      viewed = time * 1000;
+      view = { ...view, time, movedBy: "step" };
+      driver.moved(view);
+    },
+    /** The user changes the Animations setting, which follows the run anew. */
+    setAnimations: (on: boolean) => driver.follow(run, view, on),
+    /** The viewed time of the run, in seconds. */
+    viewedTime: () => viewed / 1000,
+    /** Where the box is in the frame last drawn. */
+    at: () => shown.at(-1) ?? Number.NaN,
+    /** Whether the picture waits for no frame: nothing is on its way. */
+    atRest: () => frames.length === 0,
+  };
+};
+
+describe("a pause in the middle of a move", () => {
+  it("shows the state the run is paused in, in the next frame, with nothing on its way", async () => {
+    const run = await showRun(carriage, loading);
+    run.play(1.5);
+    expect(run.at()).toBeCloseTo(2);
+
+    run.pause();
+    run.wait(oneFrame);
+
+    expect(run.given.at(-1)).toMatchObject({ cause: "scrub", settle: true });
+    expect(run.at()).toBe(4);
+    expect(run.atRest()).toBe(true);
+  });
+
+  it("gives the picture nothing more while the run stays paused, and the next firing once it plays on", async () => {
+    const run = await showRun(carriage, loading);
+    run.play(1.5);
+    run.pause();
+    const givenBefore = run.given.length;
+
+    run.pause();
+    run.wait(0.5);
+    expect(run.given).toHaveLength(givenBefore);
+
+    // Play goes on from the firing the view rests on.
+    run.play(1);
+    expect(run.given.at(-1)).toMatchObject({
+      cause: "playback",
+      settle: false,
+      event: { index: 2 },
+    });
+  });
+});
+
+describe("a scrub in the middle of a move", () => {
+  it.each([
+    { landing: "back", time: 0.5, at: 0 },
+    { landing: "forward over one firing", time: 2.2, at: 8 },
+    { landing: "forward over several firings", time: 3.2, at: 12 },
+  ])(
+    "shows the state a scrub $landing lands on, in the next frame, with nothing on its way",
+    async ({ time, at }) => {
+      const run = await showRun(carriage, loading);
+      run.play(1.5);
+
+      run.scrub(time);
+      run.wait(oneFrame);
+
+      expect(run.given.at(-1)).toMatchObject({ cause: "scrub", settle: true });
+      expect(run.at()).toBe(at);
+      expect(run.atRest()).toBe(true);
+    },
+  );
+
+  it("shows the state in view in the next frame when the scrub stays on the same firing", async () => {
+    const run = await showRun(carriage, loading);
+    run.play(1.5);
+    const givenBefore = run.given.length;
+
+    run.scrub(1.8);
+    run.wait(oneFrame);
+    // The moves of a drag that follow change nothing, and are given nothing.
+    run.scrub(1.9);
+
+    expect(run.given.slice(givenBefore)).toMatchObject([
+      { cause: "scrub", settle: true },
+    ]);
+    expect(run.at()).toBe(4);
+    expect(run.atRest()).toBe(true);
+  });
+
+  it("shows each state of a drag forward at once, though it crosses the firings one at a time", async () => {
+    const run = await showRun(carriage, loading);
+    run.play(0.5);
+    const drawnFrom = shown.length;
+
+    // Three moves of the pointer, a frame apart, each over one firing.
+    for (const time of [1.1, 2.1, 3.1]) {
+      run.scrub(time);
+      run.wait(oneFrame);
+    }
+
+    expect(shown.slice(drawnFrom)).toEqual([4, 8, 12]);
+    expect(run.atRest()).toBe(true);
+  });
+});
+
+describe("a user who switched animations off", () => {
+  it("is shown each state play reaches in the next frame, with nothing on its way", async () => {
+    const run = await showRun(carriage, loading, { animate: false });
+
+    run.play(1);
+
+    expect(run.given.every(({ settle }) => settle)).toBe(true);
+    expect(run.at()).toBe(4);
+    expect(run.atRest()).toBe(true);
+  });
+
+  it("is shown the state in view at once when the setting changes in the middle of a move", async () => {
+    const run = await showRun(carriage, loading);
+    run.play(1.5);
+    expect(run.at()).toBeCloseTo(2);
+
+    run.setAnimations(false);
+    run.wait(oneFrame);
+
+    expect(run.given.at(-1)).toMatchObject({ settle: true });
+    expect(run.at()).toBe(4);
+    expect(run.atRest()).toBe(true);
+  });
+});
+
+describe("a draw that fails", () => {
+  it("is said over the picture, and the next draw that works shows the move where it is by then", async () => {
+    const run = await showRun(carriage, loading);
+    run.play(1.2);
+    expect(run.at()).toBeCloseTo(0.8);
+
+    // The WebGL context is lost for a fifth of a second.
+    drawFailure = new Error("A 3D scene needs WebGL.");
+    run.play(0.2);
+    expect(run.notify.mock.calls).toEqual([
+      [[{ message: "A 3D scene needs WebGL." }]],
+    ]);
+    expect(run.at()).toBeCloseTo(0.8);
+
+    drawFailure = null;
+    run.play(oneFrame);
+
+    // The move went on while nothing was drawn: it is not taken up where it failed.
+    expect(run.at()).toBeCloseTo(1.7);
+    expect(run.notify).toHaveBeenLastCalledWith([]);
+    // The editor heard of no failure, and went on giving states.
+    expect(run.problems.filter((problem) => problem !== null)).toEqual([]);
+  });
+
+  it("today: is not tried again once nothing moves, until the next state", async () => {
+    const run = await showRun(carriage, loading);
+    run.play(1.5);
+    const drawnMidway = run.at();
+
+    // The run is paused while no draw works: the paused state is not drawn.
+    drawFailure = new Error("A 3D scene needs WebGL.");
+    run.pause();
+    run.wait(oneFrame);
+    expect(run.atRest()).toBe(true);
+    drawFailure = null;
+    const draws = draw.mock.calls.length;
+
+    // WebGL is back, and nothing asks the picture to draw: the canvas keeps
+    // the carriage half way, under the notice.
+    run.wait(1);
+    expect(draw.mock.calls).toHaveLength(draws);
+    expect(run.at()).toBe(drawnMidway);
+    expect(run.notify).toHaveBeenLastCalledWith([
+      { message: "A 3D scene needs WebGL." },
+    ]);
+
+    // The next firing draws again.
+    run.play(1);
+    run.wait(oneFrame);
+    expect(run.notify).toHaveBeenLastCalledWith([]);
+    expect(run.at()).toBeGreaterThan(4);
+  });
+});
+
+describe("a run whose state changes between two firings", () => {
+  it("draws a value that changes with time where the state has it, with nothing on its way", async () => {
+    const run = await showRun(gauge, filling);
+
+    run.play(3);
+
+    // Every frame of play gave the picture a state, and none of them a move.
+    expect(run.given.filter(({ settle }) => !settle)).toHaveLength(120);
+    expect(run.viewedTime()).toBe(3);
+    expect(run.at()).toBe(3);
+    expect(run.atRest()).toBe(true);
+  });
+
+  it("shows the state a scrub lands on in the next frame, whatever it crossed", async () => {
+    const run = await showRun(gauge, filling);
+    run.play(3);
+
+    run.scrub(3.2);
+    run.wait(oneFrame);
+
+    expect(run.given.at(-1)).toMatchObject({ cause: "scrub", settle: true });
+    expect(run.at()).toBe(3.2);
+    expect(run.atRest()).toBe(true);
+  });
+
+  it("moves what a firing moved in the time the code gives it, and carries it along with the time that passes", async () => {
+    const run = await showRun(liftedGauge, fillingAndLoading);
+
+    // A fifth of the second the lift takes.
+    run.play(1.2);
+    expect(height).toBeCloseTo(0.8);
+    // Along its weight, it is behind by what the firing cut: the change of
+    // one frame, which it closes with the lift.
+    expect(1.2 - run.at()).toBeCloseTo(0.02);
+
+    // A frame before the next firing, and a frame short of the whole lift.
+    run.play(0.775);
+    expect(height).toBeCloseTo(3.9);
+    expect(run.at()).toBeCloseTo(1.975, 2);
+  });
+
+  it("today: shows a step to the next firing at once: the state at its time follows the firing and ends the move", async () => {
+    const run = await showRun(liftedGauge, fillingAndLoading);
+    run.play(0.5);
+    const givenBefore = run.given.length;
+
+    run.step(1);
+    run.wait(oneFrame);
+
+    expect(
+      run.given
+        .slice(givenBefore)
+        .map(({ event, settle }) => [event?.index ?? null, settle]),
+    ).toEqual([
+      [1, false],
+      [null, true],
+    ]);
+    expect(height).toBe(4);
+    expect(run.atRest()).toBe(true);
+  });
+});

@@ -333,7 +333,7 @@ A [plugin](visual-settings.md#plugins) can draw a net's visualizers in a picture
 - While such a plugin runs, the **+** of the Visualizers section opens a menu: **Drawn by the editor**, then one entry per plugin. A visualizer added from a plugin's entry starts from that plugin's template.
 - The properties panel shows the plugin under **Drawn by**. The code is written in the plugin's language, and **Load default template** loads the plugin's template.
 - The plugin reads the code. What it finds wrong is underlined in the editor, and the first problem shows over the picture, which keeps the last code that read. These problems are not listed in the Diagnostics tab.
-- During a simulation the plugin is given each firing as play passes it, so it can animate from one state to the next. A scrub over several firings, a move back and the fastest speed show the state at once. So does every move while **Show animations** is off in [User settings](visual-settings.md).
+- During a simulation the plugin is given each firing as play passes it, so it can animate from one state to the next. A scrub, a pause, a move back and the fastest speed show the state at once. Turning off **Show animations** in [User settings](visual-settings.md) or turning on reduced motion on your device ends any animation in progress and shows each new state immediately. Playback continues.
 - A plugin that is switched off, stopped on an error or absent from the editor draws nothing: the picture says which plugin is missing. The visualizer and its code stay in the file.
 
 A saved file keeps the plugin's identifier with the visualizer, under `plugin`. Another editor without that plugin opens the file and shows the visualizer's name and code.
@@ -387,13 +387,14 @@ Here a part delivered to `Dock` fades in from the left. When a transition moves 
 - **`duration` and `delay` are seconds of the run.** A move takes as long on the timeline at every playback speed. Without `move`, an element with a key takes 0.6 seconds.
 - **`ease`** is `"linear"`, `"in"`, `"out"` or `"inOut"`, the default. **`arc`** raises the middle of the way by that many units, 0 by default.
 - **`on` gives other values for one transition.** Under `move`, `enter` or `exit`, the fields under a transition's name replace the ones outside when that transition fired: `on={{ Load: { delay: 0.2 } }}`. A name that is no transition of the net is an error.
-- **An element told to move again before it arrived** finishes each move in turn, and hurries while moves wait.
+- **An element told to move again before it arrived** goes on from where it is to its new place, in the time of a move. It does not reach the place it was on its way to. It is moving already, so the new move does not ease in: `"inOut"` runs as `"out"`, and `"in"` as `"linear"`, and it does not wait for its `delay` again. An element still waiting for its `delay` keeps the time it has waited.
+- **A value that changes between two firings is drawn as it is.** In a net with dynamics, an element follows such a value with no delay, and one that is on its way is carried along with it.
 - **Every number, vector and colour of an element changes on the way**: its position, rotation, scale, size, colour and opacity.
 - **An element with no key is drawn as written.** `move`, `enter` and `exit` do nothing on it, and the editor underlines them.
 
 With no `camera`, the view fits the elements that have no key, so it stays still while the others move. With `navigation="orbit"`, drag the picture to turn the scene, scroll to zoom, and double-click to restore the view.
 
-During a simulation, play and a step forward are animated. A jump over several firings, a move back and a reset show the state at once, as for [every plugin's picture](#visualizers-drawn-by-a-plugin).
+During playback, the scene animates each firing. Stepping forward also animates the move unless the net has dynamics, in which case the scene shows the new state immediately. Scrubbing, pausing, stepping back and resetting show the state at once, as for [every plugin's picture](#visualizers-drawn-by-a-plugin).
 
 On the Petrinaut website, **Load example** in the menu has **Animated Factory Line**: a factory whose parts carry an `id` from delivery to shipping. Open **Factory floor** in its Visualizers section, then start a simulation.
 

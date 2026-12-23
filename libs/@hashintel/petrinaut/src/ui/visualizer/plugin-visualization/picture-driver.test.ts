@@ -160,6 +160,23 @@ describe("createPictureDriver", () => {
     ]);
   });
 
+  it("gives the state in view again, at once, for a scrub or a pause that stays on a firing play drew the way to", () => {
+    const { driver, calls } = recorder();
+    driver.load("a");
+    driver.follow(run, view(0, "reset"), true);
+    driver.moved(view(1.5, "playback"));
+    // A pause puts the view on the firing it last passed, as a scrub does.
+    driver.moved(view(1, "scrub"));
+    driver.moved(view(1.2, "scrub"));
+    driver.moved(view(1.6, "playback"));
+
+    expect(calls.slice(2)).toEqual([
+      "reset 0 at once",
+      "playback 1",
+      "scrub 1 at once",
+    ]);
+  });
+
   it("gives the state in view again, at once, when the code compiles anew", () => {
     const { driver, calls } = recorder();
     driver.load("a");

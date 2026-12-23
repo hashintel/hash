@@ -5,7 +5,7 @@ import { EventPlaybackContext } from "../../../react/event-playback/context";
 import { ExecutionFrameSourceContext } from "../../../react/execution-frame/context";
 import { SimulationContext } from "../../../react/simulation/context";
 import { useEditorState } from "../../../react/state/editor-context";
-import { useUserSettings } from "../../../react/state/user-settings-context";
+import { useAnimationsEnabled } from "../../views/shared/use-animations-enabled";
 import { useNetStateReader, type VisualizedNet } from "../net-state";
 import { pictureRunOf } from "./picture-run";
 
@@ -34,7 +34,7 @@ const FollowedRun: React.FC<
   PictureStateProps & { simulation: EventSimulation }
 > = ({ driver, simulation, net, path }) => {
   const { playbackStore } = use(EventPlaybackContext);
-  const animate = useUserSettings((settings) => settings.showAnimations);
+  const animate = useAnimationsEnabled();
   const readState = useNetStateReader(net, path);
   const stateIndex = useCompositionStateIndex();
 

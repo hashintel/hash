@@ -2,16 +2,20 @@
  * What moves in an animated scene: each node with a key, on its way from the
  * state it was in to the states that followed.
  *
- * A state says where every keyed node is. `follow` adds, for each of them,
- * one leg from where it was last told to go to where it is now, so a node
- * that is told to move again before it arrived covers each leg in turn. It
- * hurries while legs wait, by as many times as there are legs. `settle`
- * forgets the legs and shows a state as it is.
+ * A state says where every keyed node is. `follow` sends each of them from
+ * where it is drawn to where it is now. A node that is told to move again
+ * before it arrived is cut where it is, and goes on from there to its new
+ * place: it does not reach the place it was on its way to, and it does not
+ * ease into the new move or wait its delay again, since it is moving
+ * already. One still waiting keeps the time it has waited. `drift` takes a
+ * state that time alone made of the one before, and cuts nothing: every node
+ * is carried along by as much as its place changed. `settle` ends every move
+ * and shows a state as it is.
  *
  * Time is given, never read: `advance` lets seconds of the run pass, and
  * `scene` is what to draw then.
  */
-import { blendPoses, posedNode, samePose } from "./pose";
+import { blendPoses, posedNode, samePose, shiftPose } from "./pose";
 
 import type { Ease } from "./language";
 import type { Pose } from "./pose";
@@ -75,12 +79,13 @@ type Leg = {
   leaving: boolean;
 };
 
-/** One keyed node over time: where it stands, and the legs it has yet to cover. */
+/** One keyed node over time: where it stands, and the leg it is on. */
 type Track = {
   node: SceneNode;
   pose: Pose;
-  legs: Leg[];
-  /** Seconds of the run into the first leg, its delay included. */
+  /** `null` for a node at rest. */
+  leg: Leg | null;
+  /** Seconds of the run into the leg, its delay included. */
   elapsed: number;
   exit: KeyedNode["exit"];
 };
@@ -95,15 +100,44 @@ const easings: Record<Ease, (progress: number) => number> = {
     progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2,
 };
 
-/** Where a track ends up once it has covered its legs. */
-const destinationOf = (track: Track): { node: SceneNode; pose: Pose } => {
-  const last = track.legs.at(-1);
-  return last ? { node: last.node, pose: last.to } : track;
+/**
+ * The ease of a move that starts where another was cut. The node is moving
+ * already, so the half that eases in is left out.
+ */
+const cutEase: Record<Ease, Ease> = {
+  linear: "linear",
+  in: "linear",
+  out: "out",
+  inOut: "out",
+};
+
+/**
+ * `timing` for a move `track` starts from where it is drawn, and the seconds
+ * into it to start at. A node that stands still takes it as given. One still
+ * waiting out its delay keeps the time it has waited, so firings that come
+ * faster than the delay do not hold it back for ever. One that is moving
+ * sets out at once, without the delay or the ease in.
+ */
+const cutFrom = (
+  track: Track,
+  timing: Timing,
+): { timing: Timing; elapsed: number } => {
+  const { leg, elapsed } = track;
+  if (!leg) {
+    return { timing, elapsed: 0 };
+  }
+  if (elapsed > leg.timing.delay) {
+    return {
+      timing: { ...timing, delay: 0, ease: cutEase[timing.ease] },
+      elapsed: 0,
+    };
+  }
+  return { timing, elapsed: Math.min(elapsed, timing.delay) };
 };
 
 /** What a track shows now. */
 const shownOf = (track: Track): { node: SceneNode; pose: Pose } => {
-  const [leg] = track.legs;
+  const { leg } = track;
   if (!leg) {
     return track;
   }
@@ -115,22 +149,6 @@ const shownOf = (track: Track): { node: SceneNode; pose: Pose } => {
     node: leg.node,
     pose: blendPoses(leg.from, leg.to, easings[ease](progress), arc),
   };
-};
-
-/** Takes a node that was on its way out back in. */
-const stay = (track: Track): void => {
-  const last = track.legs.at(-1);
-  if (!last?.leaving) {
-    return;
-  }
-  if (track.legs.length > 1 || track.elapsed === 0) {
-    // It had not set out.
-    track.legs.pop();
-  } else {
-    // It is on its way: it goes on to where it was leaving for, and comes
-    // back from there.
-    last.leaving = false;
-  }
 };
 
 export class SceneMotion {
@@ -154,7 +172,7 @@ export class SceneMotion {
   /** Whether a node is still on its way. */
   get moving(): boolean {
     for (const track of this.tracks.values()) {
-      if (track.legs.length > 0) {
+      if (track.leg) {
         return true;
       }
     }
@@ -166,28 +184,53 @@ export class SceneMotion {
     this.state = state;
     this.tracks.clear();
     for (const { key, node, pose, exit } of state.keyed) {
-      this.tracks.set(key, { node, pose, legs: [], elapsed: 0, exit });
+      this.tracks.set(key, { node, pose, leg: null, elapsed: 0, exit });
     }
   }
 
   /**
-   * Makes `state` where every node is going, after what it was already
-   * told. `fired` names the transitions whose firing produced the state.
+   * Makes `state` where every node is going, from where it is drawn now.
+   * `fired` names the transitions whose firing produced the state.
    */
   follow(state: SceneState, fired: readonly string[]): void {
+    this.take(state, fired, true);
+  }
+
+  /**
+   * Takes `state` as what time alone made of the state before, with no
+   * firing. A node at rest is drawn where it is now. One on its way is
+   * carried along by as much as its place changed, and arrives when it
+   * would have.
+   */
+  drift(state: SceneState): void {
+    this.take(state, [], false);
+  }
+
+  /**
+   * `cut` ends the move of a node whose place changed, and starts one from
+   * where it is drawn. Without it the node is carried along.
+   */
+  private take(
+    state: SceneState,
+    fired: readonly string[],
+    cut: boolean,
+  ): void {
     this.state = state;
     const held = new Set(state.keyed.map(({ key }) => key));
     for (const [key, track] of this.tracks) {
-      if (!held.has(key) && track.legs.at(-1)?.leaving !== true) {
-        const { node, pose } = destinationOf(track);
+      if (!held.has(key) && track.leg?.leaving !== true) {
+        // Cut where it is drawn, and on its way out from there.
+        const { node, pose } = shownOf(track);
         const passage = track.exit(fired);
-        track.legs.push({
+        const { timing, elapsed } = cutFrom(track, passage?.timing ?? atOnce);
+        track.leg = {
           from: pose,
           to: passage?.pose ?? pose,
           node,
-          timing: passage?.timing ?? atOnce,
+          timing,
           leaving: true,
-        });
+        };
+        track.elapsed = elapsed;
       }
     }
     for (const { key, node, pose, move, enter, exit } of state.keyed) {
@@ -196,33 +239,56 @@ export class SceneMotion {
         this.tracks.set(key, {
           node,
           pose: enter?.pose ?? pose,
-          legs: enter
-            ? [
-                {
-                  from: enter.pose,
-                  to: pose,
-                  node,
-                  timing: enter.timing,
-                  leaving: false,
-                },
-              ]
-            : [],
+          leg: enter
+            ? {
+                from: enter.pose,
+                to: pose,
+                node,
+                timing: enter.timing,
+                leaving: false,
+              }
+            : null,
           elapsed: 0,
           exit,
         });
         continue;
       }
-      stay(track);
       track.exit = exit;
-      const last = track.legs.at(-1);
-      const from = last?.to ?? track.pose;
-      if (!samePose(from, pose)) {
-        track.legs.push({ from, to: pose, node, timing: move, leaving: false });
-      } else if (last) {
+      const { leg } = track;
+      // A node on its way out is going nowhere it is held.
+      const going = leg?.leaving ? null : (leg?.to ?? track.pose);
+      if (going && samePose(going, pose)) {
         // Only what is no number changed, such as a label's text.
-        last.node = node;
+        if (leg) {
+          leg.node = node;
+        } else {
+          track.node = node;
+        }
+      } else if (going && !cut) {
+        // Time moved its place: it is carried along, and arrives when it
+        // would have.
+        if (leg) {
+          leg.from = shiftPose(leg.from, leg.to, pose);
+          leg.to = pose;
+          leg.node = node;
+        } else {
+          track.node = node;
+          track.pose = pose;
+        }
       } else {
-        track.node = node;
+        // Cut where it is drawn, and on its way to the new place from there.
+        const from = shownOf(track).pose;
+        if (samePose(from, pose)) {
+          // It is there already.
+          track.leg = null;
+          track.elapsed = 0;
+          track.node = node;
+          track.pose = pose;
+        } else {
+          const { timing, elapsed } = cutFrom(track, move);
+          track.leg = { from, to: pose, node, timing, leaving: false };
+          track.elapsed = elapsed;
+        }
       }
     }
     // A leg that takes no time is covered before the next frame is drawn.
@@ -235,27 +301,20 @@ export class SceneMotion {
       return;
     }
     for (const [key, track] of this.tracks) {
-      let left = seconds;
-      let [leg] = track.legs;
-      while (leg) {
-        // A node hurries while legs wait, by as many times as there are.
-        const rate = track.legs.length;
-        const rest =
-          (leg.timing.delay + leg.timing.duration - track.elapsed) / rate;
-        if (left < rest) {
-          track.elapsed += left * rate;
-          break;
-        }
-        left -= rest;
-        track.legs.shift();
-        track.elapsed = 0;
-        track.node = leg.node;
-        track.pose = leg.to;
-        if (leg.leaving) {
-          this.tracks.delete(key);
-          break;
-        }
-        [leg] = track.legs;
+      const { leg } = track;
+      if (!leg) {
+        continue;
+      }
+      track.elapsed += seconds;
+      if (track.elapsed < leg.timing.delay + leg.timing.duration) {
+        continue;
+      }
+      track.leg = null;
+      track.elapsed = 0;
+      track.node = leg.node;
+      track.pose = leg.to;
+      if (leg.leaving) {
+        this.tracks.delete(key);
       }
     }
   }
