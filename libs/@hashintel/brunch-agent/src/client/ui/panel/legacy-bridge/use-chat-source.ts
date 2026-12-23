@@ -82,9 +82,6 @@ export type BridgeViewInputs = {
   readonly notice: Error | null | undefined;
 };
 
-/** Where `notice.source` says a bridge notice came from. */
-export const panelNoticeSource = "ai-assistant.panel";
-
 const runningStatus: ViewMessageStatus = { type: "running" };
 const completeStatus: ViewMessageStatus = { type: "complete" };
 const noReplyStatus: ViewMessageStatus = {
@@ -356,7 +353,7 @@ const noticeOf = (error: Error | null | undefined): ThreadNotice => {
   if (error === null || error === undefined) return undefined;
   const known = noticesByFailure.get(error);
   if (known !== undefined) return known;
-  const notice = { source: panelNoticeSource, message: error.message };
+  const notice = { message: error.message };
   noticesByFailure.set(error, notice);
   return notice;
 };

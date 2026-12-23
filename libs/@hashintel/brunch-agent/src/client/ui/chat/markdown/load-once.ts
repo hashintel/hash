@@ -67,7 +67,7 @@ export const loadOnce = <Value>({
     state = null;
     if (errors) {
       errors.capture(error, {
-        source: "ai-assistant.markdown-renderer",
+        source: "brunch.markdown-renderer",
         tags: { renderer },
       });
     } else {

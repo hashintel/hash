@@ -14,12 +14,12 @@ export const EditorApiContext = createContext<BrunchEditorApi | null>(null);
 
 /** The plugin `api` of the chat around the calling component. */
 export const useEditorApi = (): BrunchEditorApi => {
-  const api = use(EditorApiContext);
-  if (api === null) {
+  const editorApi = use(EditorApiContext);
+  if (editorApi === null) {
     throw new Error("Chat components must render inside BrunchPanel.");
   }
 
-  return api;
+  return editorApi;
 };
 
 const missingPluginStyle = css({
@@ -40,11 +40,11 @@ const missingPluginStyle = css({
 export const WithBrunchEditorApi = ({
   children,
 }: {
-  children: (api: BrunchEditorApi) => ReactNode;
+  children: (editorApi: BrunchEditorApi) => ReactNode;
 }) => {
-  const api = usePluginService(brunchEditorPlugin);
+  const editorApi = usePluginService(brunchEditorPlugin);
   const { captureException } = use(ErrorTrackerContext);
-  const missing = api === undefined;
+  const missing = editorApi === undefined;
   useEffect(() => {
     if (missing) {
       captureException(new Error("The Brunch editor plugin is not running"), {
@@ -53,11 +53,11 @@ export const WithBrunchEditorApi = ({
     }
   }, [missing, captureException]);
 
-  return api === undefined ? (
+  return editorApi === undefined ? (
     <p className={missingPluginStyle} role="alert">
       Brunch can’t show this card because its editor plugin isn’t running.
     </p>
   ) : (
-    children(api)
+    children(editorApi)
   );
 };

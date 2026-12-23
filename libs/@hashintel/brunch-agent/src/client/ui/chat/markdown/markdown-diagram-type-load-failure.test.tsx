@@ -59,7 +59,7 @@ test("a diagram type that fails to load turns diagrams off for the page, reporte
   expect(drawAttempts.count).toBe(1);
   expect(capture).toHaveBeenCalledOnce();
   expect(capture).toHaveBeenCalledWith(expect.any(Error), {
-    source: "ai-assistant.markdown-renderer",
+    source: "brunch.markdown-renderer",
     tags: { renderer: "diagrams" },
   });
   expect(consoleError).not.toHaveBeenCalled();

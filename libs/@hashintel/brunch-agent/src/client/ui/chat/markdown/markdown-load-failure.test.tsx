@@ -55,7 +55,7 @@ test("a Markdown renderer that fails to load is tried once, reported once, and l
   expect(loadAttempts.count).toBe(1);
   expect(capture).toHaveBeenCalledOnce();
   expect(capture).toHaveBeenCalledWith(expect.any(Error), {
-    source: "ai-assistant.markdown-renderer",
+    source: "brunch.markdown-renderer",
     tags: { renderer: "streamdown" },
   });
   expect(consoleError).not.toHaveBeenCalled();

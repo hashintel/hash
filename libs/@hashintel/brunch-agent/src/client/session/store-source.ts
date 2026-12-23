@@ -8,10 +8,7 @@ import type {
 } from "../thread/view";
 import type { ApprovalGateReader } from "./approval-gate";
 import type { SessionStore } from "./store";
-import type { SessionState, BrowserToolPolicy } from "./transition";
-
-/** Where `notice.source` says a notice came from, as the panel's own notices name it. */
-const noticeSourcePrefix = "ai-assistant";
+import type { BrowserToolPolicy } from "./transition";
 
 export type StoreSourceOptions<Context> = {
   /** Which tools run in the browser: an issued call of another page's submission shows as held elsewhere. */
@@ -91,7 +88,7 @@ export const sourceFromStore = <Context>(
 
   /** The state's notice the view's notice was made from. */
   let noticeShown: {
-    from: SessionState["notice"];
+    from: ThreadView["notice"];
     notice: ThreadView["notice"];
   } = { from: undefined, notice: undefined };
 
@@ -109,10 +106,7 @@ export const sourceFromStore = <Context>(
         notice:
           selected.notice === undefined
             ? undefined
-            : {
-                source: `${noticeSourcePrefix}.${selected.notice.source}`,
-                message: selected.notice.message,
-              },
+            : { message: selected.notice.message },
       };
     }
     const candidate: ThreadView = {

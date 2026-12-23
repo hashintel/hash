@@ -80,7 +80,7 @@ test("a Markdown renderer that fails to load when the panel opens is reported to
   await waitFor(() => expect(capture).toHaveBeenCalled());
   expect(capture).toHaveBeenCalledOnce();
   expect(capture).toHaveBeenCalledWith(expect.any(Error), {
-    source: "ai-assistant.markdown-renderer",
+    source: "brunch.markdown-renderer",
     tags: { renderer: "streamdown" },
   });
   expect(consoleError).not.toHaveBeenCalled();

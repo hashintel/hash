@@ -146,9 +146,7 @@ export type ThreadView = {
    * source keeps the same object while it is the same failure, and gives a new
    * object for a new failure, even one with the same message.
    */
-  readonly notice:
-    | { readonly source: string; readonly message: string }
-    | undefined;
+  readonly notice: { readonly message: string } | undefined;
 };
 
 export type ThreadActions = {

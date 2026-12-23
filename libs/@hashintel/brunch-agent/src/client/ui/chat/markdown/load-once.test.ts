@@ -40,7 +40,7 @@ test("a load shared with a caller that has no error tracker reports to the one t
 
   expect(capture).toHaveBeenCalledOnce();
   expect(capture).toHaveBeenCalledWith(failure, {
-    source: "ai-assistant.markdown-renderer",
+    source: "brunch.markdown-renderer",
     tags: { renderer: "highlighter" },
   });
   expect(consoleError).not.toHaveBeenCalled();
@@ -101,7 +101,7 @@ test("a renderer turned off after it loaded stays off and does not load again", 
   expect(load).toHaveBeenCalledOnce();
   expect(renderer.current()).toBeNull();
   expect(capture).toHaveBeenCalledExactlyOnceWith(failure, {
-    source: "ai-assistant.markdown-renderer",
+    source: "brunch.markdown-renderer",
     tags: { renderer: "diagrams" },
   });
 });

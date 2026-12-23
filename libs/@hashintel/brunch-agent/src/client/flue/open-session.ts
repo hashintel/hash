@@ -37,7 +37,7 @@ export type OpenSessionOptions<Coordinator extends SessionApprovalCoordinator> =
     /** What the editor gives the browser calls this session runs. */
     readonly editor: Pick<
       FlueServerAdapterOptions["browserCalls"],
-      "metadataFor" | "prepareInput" | "acceptsRevision"
+      "metadataFor" | "prepareInput" | "acceptsRevision" | "forgetCall"
     > & { readonly execute: ExecuteBrowserCall };
     /**
      * The session's own approval gate: a coordinator it creates and closes, the
@@ -128,6 +128,9 @@ export const openSession = async <
       metadataFor: editor.metadataFor,
       prepareInput: editor.prepareInput,
       acceptsRevision: editor.acceptsRevision,
+      ...(editor.forgetCall === undefined
+        ? {}
+        : { forgetCall: editor.forgetCall }),
       admit: approvals.admissionFor(coordinator),
     },
   });

@@ -97,8 +97,8 @@ test("two failures with the same words each publish, and the second stays", () =
   const notices = source(view);
   const listener = vi.fn();
   notices.subscribe(listener);
-  const second = { source: "x", message: "oops" };
-  notices.set({ ...view, notice: { source: "x", message: "oops" } });
+  const second = { message: "oops" };
+  notices.set({ ...view, notice: { message: "oops" } });
   notices.set({ ...view, notice: second });
   expect(listener).toHaveBeenCalledTimes(2);
   expect(notices.getView().notice).toBe(second);

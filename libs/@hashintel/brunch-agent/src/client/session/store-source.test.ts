@@ -391,7 +391,7 @@ test("retrySend sends an unconfirmed message again under its id", async () => {
   ]);
 });
 
-test("a notice names its source as the panel's notices do, and dismissing it clears it", async () => {
+test("a notice carries its message, and dismissing it clears it", async () => {
   const { source } = sourceWith({
     submit: async () => {
       throw new SubmitRefusal("not-admitted");
@@ -401,7 +401,6 @@ test("a notice names its source as the panel's notices do, and dismissing it cle
   await settle();
   const { notice } = source.getView();
   expect(notice).toEqual({
-    source: "ai-assistant.send",
     message: "The message was not sent. Its text is back in the composer.",
   });
   source.actions.dismissNotice();
@@ -427,7 +426,6 @@ test("each failure shows a notice of its own, which keeps its object until the n
   const firstState = store.getState().notice;
   const first = source.getView().notice;
   expect(first).toEqual({
-    source: "ai-assistant.send",
     message: "A reply is still running. Send the message once it has finished.",
   });
 

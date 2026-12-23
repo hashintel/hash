@@ -5,7 +5,6 @@ import {
   threadViewOf,
   createConversationActions,
   createUseChatSourceStore,
-  panelNoticeSource,
   type BridgeHandlers,
   type BridgeViewInputs,
 } from "./use-chat-source";
@@ -438,7 +437,6 @@ describe("the bridge's view fields", () => {
     expect(view.stopPending).toBe(true);
     expect(view.mayStop).toBe(true);
     expect(view.notice).toEqual({
-      source: panelNoticeSource,
       message: "The stream was lost.",
     });
     expect(threadViewOf(inputsOf({})).mayStop).toBe(false);

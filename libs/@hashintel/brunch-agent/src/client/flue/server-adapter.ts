@@ -22,7 +22,11 @@ export type FlueServerAdapterOptions = ObserveFlueOptions &
     /** What the in-band browser calls need of the page, as `createInBandBrowserCalls` takes them. */
     readonly browserCalls: Pick<
       InBandBrowserCallOptions,
-      "metadataFor" | "prepareInput" | "admit" | "acceptsRevision"
+      | "metadataFor"
+      | "prepareInput"
+      | "admit"
+      | "acceptsRevision"
+      | "forgetCall"
     >;
   };
 

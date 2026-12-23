@@ -448,7 +448,7 @@ test("a view change keeps an unchanged message's thread message and converts a c
   act(() => {
     source.set({
       ...view,
-      notice: { source: "observe", message: "Reconnecting" },
+      notice: { message: "Reconnecting" },
     });
   });
   expect(seen.at(-1)).toBe(before);
