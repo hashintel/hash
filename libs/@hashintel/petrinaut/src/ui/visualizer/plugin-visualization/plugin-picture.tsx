@@ -1,0 +1,185 @@
+import {
+  Suspense,
+  use,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useState,
+} from "react";
+
+import { css } from "@hashintel/ds-helpers/css";
+
+import { ErrorTrackerContext } from "../../../react/host/error-tracker-context";
+import { VisualizerLoading } from "../visualizer-loading";
+import { PictureCode } from "./picture-code";
+import {
+  createPictureDriver,
+  type PictureDriver,
+  type PictureStatus,
+} from "./picture-driver";
+import { PictureNotice } from "./picture-notice";
+import { PictureState } from "./picture-state";
+
+import type {
+  PluginVisualizer,
+  VisualizerNotice,
+} from "../../plugins/plugin-visualizer";
+import type { VisualizedNet } from "../net-state";
+import type { VisualizerSize } from "../place-state-visualization/render-visualizer-hir";
+
+const viewportStyle = css({
+  position: "relative",
+  width: "[100%]",
+  height: "[100%]",
+  overflow: "hidden",
+});
+
+const canvasHolderStyle = css({
+  width: "[100%]",
+  height: "[100%]",
+});
+
+/** What is said over the picture. It takes no pointer: the canvas under it is the plugin's. */
+const overlayStyle = css({
+  position: "absolute",
+  inset: "[0]",
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "flex-start",
+  gap: "[4px]",
+  padding: "[8px]",
+  pointerEvents: "none",
+});
+
+const PictureStatusNotice: React.FC<{
+  status: PictureStatus;
+  pluginName: string;
+}> = ({ status, pluginName }) => {
+  switch (status.kind) {
+    case "loading":
+    case "ready":
+      return null;
+    case "state":
+      return <PictureNotice>{status.message}</PictureNotice>;
+    case "plugin":
+      return (
+        <PictureNotice>
+          {`The ${pluginName} plugin could not draw this visualizer. ${
+            status.error instanceof Error
+              ? status.error.message
+              : String(status.error)
+          }`}
+        </PictureNotice>
+      );
+  }
+};
+
+export interface PluginPictureProps {
+  pluginId: string;
+  pluginName: string;
+  visualizer: PluginVisualizer;
+  net: VisualizedNet;
+  code: string;
+  path: readonly string[] | null;
+  size: VisualizerSize;
+}
+
+const ready: PictureStatus = { kind: "ready" };
+const noNotices: readonly VisualizerNotice[] = [];
+
+/**
+ * One picture of a plugin: what holds its canvas, the driver that has it
+ * draw, and what there is to say over it, by the editor or by the picture.
+ *
+ * The parts under it tell the driver what to draw. `PictureCode` reads the
+ * code, `PictureState` gives the state in view. A code that does not read
+ * leaves the last one that did on the canvas, under its first problem.
+ */
+export const PluginPicture: React.FC<PluginPictureProps> = ({
+  pluginId,
+  pluginName,
+  visualizer,
+  net,
+  code,
+  path,
+  size,
+}) => {
+  const errorTracker = use(ErrorTrackerContext);
+  const [driver, setDriver] = useState<PictureDriver | null>(null);
+  const [status, setStatus] = useState<PictureStatus>(ready);
+  const [notices, setNotices] = useState(noNotices);
+
+  // A callback of another identity ends the picture and starts one, which
+  // loses what the plugin kept in it. The compiler does not know that, so
+  // the one input that calls for it is named.
+  const attach = useCallback(
+    (element: HTMLDivElement) => {
+      const created = createPictureDriver({
+        visualizer,
+        element,
+        onStatus: setStatus,
+        // A picture with nothing to say may say so with every draw.
+        onNotices: (next) =>
+          setNotices((said) =>
+            said.length === 0 && next.length === 0 ? said : next,
+          ),
+      });
+      setDriver(created);
+      return () => {
+        created.dispose();
+        setDriver(null);
+        setStatus(ready);
+        setNotices(noNotices);
+      };
+    },
+    [visualizer],
+  );
+
+  const { width, height } = size;
+  useEffect(() => {
+    driver?.resize({ width, height, pixelRatio: window.devicePixelRatio });
+  }, [driver, width, height]);
+
+  const track = useEffectEvent((error: unknown) =>
+    errorTracker.captureException(error, {
+      source: "plugin",
+      tags: { pluginId, place: "visualizer" },
+    }),
+  );
+  useEffect(() => {
+    if (status.kind === "plugin") {
+      track(status.error);
+    }
+  }, [status]);
+
+  return (
+    <div className={viewportStyle} data-plugin-visualizer={pluginId}>
+      <div
+        ref={attach}
+        className={canvasHolderStyle}
+        role="img"
+        aria-label={`Visualizer drawn by the ${pluginName} plugin`}
+      />
+      {driver ? <PictureState driver={driver} net={net} path={path} /> : null}
+      <div className={overlayStyle}>
+        {driver ? (
+          <Suspense fallback={<VisualizerLoading />}>
+            <PictureCode
+              driver={driver}
+              visualizer={visualizer}
+              net={net}
+              code={code}
+            />
+            {status.kind === "loading" ? <VisualizerLoading /> : null}
+          </Suspense>
+        ) : null}
+        <PictureStatusNotice status={status} pluginName={pluginName} />
+        {notices.map(({ message, action }) => (
+          <PictureNotice key={message} action={action}>
+            {message}
+          </PictureNotice>
+        ))}
+      </div>
+    </div>
+  );
+};

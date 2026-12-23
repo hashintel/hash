@@ -37,6 +37,21 @@ export type {
   PluginTopBarPlace,
   ServiceOf,
 } from "./plugins/define-petrinaut-plugin";
+export { defineVisualizer } from "./plugins/plugin-visualizer";
+export type {
+  DrawVisualizer,
+  PluginVisualizer,
+  VisualizerCanvasSize,
+  VisualizerCompilation,
+  VisualizerCompileContext,
+  VisualizerDiagnostic,
+  VisualizerFiring,
+  VisualizerFrame,
+  VisualizerNet,
+  VisualizerNotice,
+  VisualizerState,
+  VisualizerSurface,
+} from "./plugins/plugin-visualizer";
 export { describeRefusal } from "./plugins/plugin-access";
 export type {
   AccessApi,
@@ -87,7 +102,11 @@ export {
   unrewrittenCodeMessage,
 } from "./views/Editor/shared/name-change-messages";
 export type { ReadOnlyReason } from "../react/editing/use-read-only-reason";
-export { parseDocumentUri } from "@hashintel/petrinaut-core";
+export {
+  interpretViewHir,
+  parseDocumentUri,
+  ViewElementValue,
+} from "@hashintel/petrinaut-core";
 export type {
   DiagnosticsSnapshot,
   DocChangeEvent,
@@ -95,4 +114,11 @@ export type {
   PetrinautPatch,
   ReadableStore,
   SelectionItem,
+  ViewAttributeKind,
+  ViewHir,
+  ViewLanguage,
+  ViewLanguageElement,
+  ViewPlaces,
+  ViewValue,
+  VisualizerHir,
 } from "@hashintel/petrinaut-core";
