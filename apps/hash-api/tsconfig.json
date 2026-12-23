@@ -9,5 +9,5 @@
     // src/auth/oauth-consent-handlers.ts and src/graphql/resolvers/embed/index.ts (TS7030).
     "noImplicitReturns": false
   },
-  "include": ["src", "codegen.config.ts", "vitest.config.ts"]
+  "include": ["src", "eslint-rules", "codegen.config.ts", "vitest.config.ts"]
 }
