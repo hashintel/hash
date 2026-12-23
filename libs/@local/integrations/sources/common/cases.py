@@ -35,6 +35,7 @@ from urllib.parse import urlsplit
 
 import requests
 import yaml
+from dlt.destinations.exceptions import DatabaseException, DatabaseUndefinedRelation
 
 from common import run, selection, source_file
 from common.compare import Answers
@@ -288,6 +289,7 @@ class Case:
         )
         stored = selection.plan(spec, self.select)
         names = [name for table in spec["resources"] if (name := table["name"]) in stored.tables]
+        declared = {table["name"] for table in spec["resources"] if "columns" in table}
         shrink = shrinking(source_path.parent / "cases") if secret is not None else None
         groups = fetcher.groups(names)
         found: list[Outcome] = []
@@ -339,7 +341,7 @@ class Case:
                     if failed is None:
                         rows_of = run.pipeline_in(Path(temporary), "case_rows")
                         with rows_of.sql_client() as sql:
-                            lacking = self.lacking(sql.execute_sql, expect)
+                            lacking = self.lacking(sql.execute_sql, expect, declared)
                     sent = Counter(urlsplit(asked).path for asked in answers.asked)
                 found.append(Outcome(dict(sent), rows, state, lacking, failed))
                 if failed is not None:
@@ -347,22 +349,31 @@ class Case:
         return found
 
     @staticmethod
-    def lacking(execute: Callable[..., Any], expect: dict[str, Json]) -> list[str]:
+    def lacking(
+        execute: Callable[..., Any], expect: dict[str, Json], declared: set[str]
+    ) -> list[str]:
         """Return the rows under `holds` that their table does not hold exactly once.
 
-        And the rows under `lacks` that their table does hold.
+        And the rows under `lacks` that their table does hold. A row that cannot be looked up is
+        returned as well: its table is none of `declared`, or a column or a value does not fit.
         """
         found = []
         for name, times in (("holds", 1), ("lacks", 0)):
             for table, rows in expect.get(name, {}).items():
+                if table not in declared:
+                    found.append(f"{name} names {table}, which is no table of the source file")
+                    continue
                 for row in rows:
                     where = " and ".join(starmap(condition, row.items()))
                     try:
                         statement = f"select count(*) from {run.DATASET}.{table} where {where}"
                         held = execute(statement)[0][0]
-                    except Exception:  # ruff: ignore[blind-except]
+                    except DatabaseUndefinedRelation:
                         # A table without rows is not created.
                         held = 0
+                    except DatabaseException as error:
+                        found.append(f"{table} cannot be asked for {show(row)}: {cause_of(error)}")
+                        continue
                     if held != times:
                         found.append(
                             f"{table} holds {held} rows with {show(row)}, expected {times}"
