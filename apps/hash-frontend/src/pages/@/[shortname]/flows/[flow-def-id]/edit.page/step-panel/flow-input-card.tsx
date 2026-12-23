@@ -73,14 +73,7 @@ const actions = cva({
   variants: { menuOpen: { true: { opacity: "1" } } },
 });
 /* The tile's width and the gap after it, so the fields start under the name. */
-const fields = css({
-  paddingLeft: "9",
-  /* Quieter than a form's labels, as these fields belong to the input named above them. */
-  "& [data-part='form-field'] label": {
-    color: "fg.muted",
-    fontWeight: "normal",
-  },
-});
+const fields = css({ paddingLeft: "9" });
 /* Pulled out by the button's padding, so its words start where the fields' labels do. */
 const usedIn = css({
   display: "flex",

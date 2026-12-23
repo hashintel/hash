@@ -22,7 +22,13 @@ const outputRow = css({
   "&:focus-within [data-flow-output]": { opacity: "1" },
 });
 const flowOutputToggle = css({ display: "flex" });
-const nameWithKind = css({ display: "flex", alignItems: "center", gap: "2" });
+/* Lighter than a form's labels, so it doesn't outweigh the section's heading. */
+const outputName = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "2",
+  fontWeight: "normal",
+});
 /* The open rows' tiles line up under the output's name, past its type icon. */
 const openRows = css({ display: "block", paddingLeft: "3" });
 
@@ -56,16 +62,14 @@ export const OutputField = ({
       inputAlign="end"
       as="legend"
       label={
-        showsKind && shape ? (
-          <span className={nameWithKind}>
-            <ValueName name={name} shape={shape} />
+        <span className={outputName}>
+          <ValueName name={name} shape={shape} />
+          {showsKind && shape && (
             <Chip size="xs" variant="soft">
               {upperFirst(getKindLabel(shape))}
             </Chip>
-          </span>
-        ) : (
-          <ValueName name={name} shape={shape} />
-        )
+          )}
+        </span>
       }
       descriptionBottom={
         open &&

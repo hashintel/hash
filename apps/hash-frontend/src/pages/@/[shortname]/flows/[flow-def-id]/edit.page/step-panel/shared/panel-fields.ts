@@ -7,4 +7,7 @@ export const panelFields = css({
   "& [data-part='descriptionBottom'], & [data-part='errors']": {
     leading: "normal",
   },
+  /* Lighter than a form's labels, so they don't outweigh the section's heading. */
+  "& [data-layout='inline'] > div > :first-child, & [data-part='form-field']:not([data-layout]) > :first-child":
+    { fontWeight: "normal" },
 });
