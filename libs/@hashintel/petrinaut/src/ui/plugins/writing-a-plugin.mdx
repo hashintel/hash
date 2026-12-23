@@ -176,6 +176,149 @@ the header action share lives in the hook, as `lines` does here. `when: false`
 withholds the tab; when it was the active one, the panel returns to its first
 tab.
 
+## Open windows
+
+A plugin opens floating windows over the editor with `api.windows`. Declare
+`access: { windows: "write" }`, then call `open` with a kind and its
+parameters.
+
+| To show                     | Open                                                      |
+| --------------------------- | --------------------------------------------------------- |
+| An experiment's results     | `petrinaut.experiment`, `{ experimentId }`                |
+| One metric of an experiment | `petrinaut.experiment-card`, `{ experimentId, metricId }` |
+| Content of the plugin's own | A key of its `windowKinds`, with that kind's parameters   |
+
+### The editor's windows
+
+```tsx
+const LatestPlugin = definePetrinautPlugin({
+  id: "example.latest",
+  name: "Latest run",
+  access: { experiments: "read", windows: "write" },
+  commands: { show: { label: "Show the latest experiment" } },
+});
+
+const useLatestPlugin: PluginHook<typeof LatestPlugin> = ({
+  experiments,
+  notifications,
+  windows,
+}) => ({
+  commands: {
+    show: {
+      run: () => {
+        const [latest] = experiments.records.get();
+        if (latest === undefined) {
+          notifications.add({ message: "No experiment has run yet." });
+        } else {
+          windows.open("petrinaut.experiment", { experimentId: latest.id });
+        }
+      },
+    },
+  },
+});
+
+export const latestPlugin = LatestPlugin(useLatestPlugin);
+```
+
+### Windows with your own content
+
+Declare each kind under `windowKinds` with its `title` and `params`, and
+return its `render` under the same key. The frame, the title, Move, resize and
+Close are the editor's; `render` gives what is inside.
+
+```tsx
+const NotesPlugin = definePetrinautPlugin({
+  id: "example.notes",
+  name: "Notes",
+  access: { windows: "write" },
+  buttons: { open: { label: "General notes", place: "top-bar-end" } },
+  windowKinds: {
+    "run-notes": { title: "Notes", params: { experimentId: "experiment" } },
+    general: { title: "General notes", params: {} },
+  },
+});
+
+// `NotesIcon` and `NoteEditor` are the plugin's own.
+const useNotesPlugin: PluginHook<typeof NotesPlugin> = ({ windows }) => ({
+  buttons: {
+    open: { icon: <NotesIcon />, onClick: () => windows.open("general", {}) },
+  },
+  windowKinds: {
+    "run-notes": {
+      render: ({ experimentId }) => <NoteEditor noteId={experimentId} />,
+    },
+    general: { render: () => <NoteEditor noteId="general" /> },
+  },
+});
+
+export const notesPlugin = NotesPlugin(useNotesPlugin);
+```
+
+`open("run-notes", { experimentId })` opens one window for each experiment,
+and closes it when the experiment is removed. TypeScript types `params`, in
+`open` and in `render`, from the manifest.
+
+Rules:
+
+- Pass ids as parameters, and read what they name from a store inside the
+  component. Parameters are plain data, and another value is another window.
+- Keep what must outlive a window in the hook, or in what the plugin passes to
+  the component. A window that opens again starts with new content.
+- A window closes when the user closes it, when the plugin calls `close` with
+  its `key`, and when the plugin is switched off. `windows.list` says what is
+  open, so a button that opens a window can show that it is.
+- Windows are not saved. A page that loads again has none open.
+
+### Go from a window to the rest of the editor
+
+A window's content is given what it needs like any component. With
+`access: { editor: "write" }`, `reveal` moves the editor to what the window is
+about:
+
+```tsx
+const ShowInSimulate = ({
+  editor,
+  experimentId,
+}: {
+  editor: PluginEditor;
+  experimentId: string;
+}) => (
+  <button
+    type="button"
+    onClick={() =>
+      editor.reveal({
+        kind: "simulateView",
+        mode: "experiments",
+        itemId: experimentId,
+      })
+    }
+  >
+    Show in Simulate
+  </button>
+);
+```
+
+An experiment that is open in a window shows a placeholder in Simulate, with
+**Bring back**.
+
+### Open windows for a language model
+
+`open` checks its arguments when it is called and answers a wrong call with a
+reason, so a tool can pass on what a model wrote:
+
+```ts
+const openExperiment = (
+  windows: Pick<PluginWindows, "open">,
+  experimentId: string,
+): string => {
+  const opened = windows.open("petrinaut.experiment", { experimentId });
+
+  return opened.applied
+    ? "The window is open."
+    : describeRefusal(opened.reason);
+};
+```
+
 ## Add an action to the read-only notice
 
 On a document the host made read-only, a blocked edit shows a notice that
@@ -382,8 +525,8 @@ const usePlaceCountPlugin: PluginHook<typeof PlaceCountPlugin> = ({
 
 ## Read and edit the document
 
-Declare in `access` the families the plugin needs, `document`, `experiments`
-and `editor`, each at `"read"` or `"write"`. Only declared families appear on
+Declare in `access` the families the plugin needs, `document`, `experiments`,
+`editor` and `windows`, each at `"read"` or `"write"`. Only declared families appear on
 `api`; the reference lists [what each level gives](doc:ui.plugins/reference#access).
 `editor` holds where the editor is: its `navigation` store carries the mode,
 the views, the selection and the open overlay, and `navigate` moves them, so a
@@ -396,10 +539,11 @@ as `navigate({ overlay: { type: "user-settings", section: "general" } })`.
   them anywhere in the hook or its components.
 - **Stores**: `document.net`, `document.title`, `document.diagnostics`,
   `experiments.records`, `experiments.optimizationUnavailableReason`,
-  `editor.navigation`. In render, read them with `useStore` or
+  `editor.navigation`, `windows.list`. In render, read them with `useStore` or
   `useStoreSelector` in the component that shows the value. In handlers,
   effects and async code, call `.get()`.
 - **Actions**: `edit.*`, `setTitle`, `diagnose`, `run`, `navigate`, `reveal`,
+  `windows.open`, `windows.update`, `windows.close`,
   `notifications.add`, `errors.capture`, `settings.set`. They act on the
   editor as it is when called.
 
@@ -412,8 +556,8 @@ Rules:
 - After an `await`, read stores with `.get()` and change things through
   actions, never through values captured at render.
 - Give code that lives as long as the plugin the family objects
-  (`api.document`, `api.experiments`, `api.editor`, `api.errors`,
-  `api.notifications`). They never change while the plugin is mounted, and
+  (`api.document`, `api.experiments`, `api.editor`, `api.windows`,
+  `api.errors`, `api.notifications`). They never change while the plugin is mounted, and
   `api` changes with every setting change.
 - Write hooks that tolerate extra runs. Editor changes never run a hook again,
   but other events do; see [when hooks run](doc:ui.plugins/runtime#remounts-and-re-runs).

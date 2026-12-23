@@ -213,6 +213,7 @@ const contributionKinds: Record<
   button: { label: "Button", icon: "cursor" },
   "top-bar-item": { label: "Top bar", icon: "sidebar", code: true },
   "bottom-panel-view": { label: "Tab", icon: "sidebar" },
+  window: { label: "Window", icon: "externalLink" },
   "read-only-action": { label: "Read-only notice", icon: "lockClosed" },
   command: { label: "Command", icon: "lightning" },
   setting: { label: "Setting", icon: "sliders" },

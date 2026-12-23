@@ -51,6 +51,18 @@ export type {
   PluginExperimentsReader,
   PluginNotifications,
 } from "./plugins/plugin-access";
+export type {
+  EditorWindowParams,
+  PluginOpenWindow,
+  PluginWindowKind,
+  PluginWindowKindSpec,
+  PluginWindowKindSpecs,
+  PluginWindowParams,
+  PluginWindows,
+  PluginWindowsReader,
+  WindowRefusal,
+  WindowResult,
+} from "./plugins/plugin-windows";
 export { usePluginService } from "./plugins/running-plugins";
 export {
   textEditMessages,
@@ -72,6 +84,7 @@ export {
   useCommands,
 } from "../react/commands/command-registry";
 export { useStore, useStoreSelector } from "../react/shared/use-store";
+export type { MetricViewSettings } from "../react/state/metric-view-settings";
 export type { PetrinautRevealTarget } from "../react/state/use-reveal-in-editor";
 export type { AddNotificationInput } from "../react/notifications/context";
 export type { ReadOnlyReason } from "../react/editing/use-read-only-reason";

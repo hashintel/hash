@@ -9,24 +9,25 @@ together.
 
 ## Manifest
 
-| Key                | Value                                                                                                                                          | Adds to `api`                       | The hook returns   |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------ |
-| `id`               | Stable and unique among the editor's plugins, such as `example.counter`; see [Ids and names](#ids-and-names).                                  |                                     |                    |
-| `name`             | Titles the plugin's row in User settings → Plugins and the group of its setting rows.                                                          |                                     |                    |
-| `description`      | Shown when the plugin's row opens.                                                                                                             |                                     |                    |
-| `author`           | Shown beside the name, as in "by HASH".                                                                                                        |                                     |                    |
-| `required`         | `true`: the user cannot switch the plugin off, and its row in User settings → Plugins has no switch. A hook that throws still marks it failed. |                                     |                    |
-| `access`           | A level per family; see [`access`](#access).                                                                                                   | `document`, `experiments`, `editor` |                    |
-| `settings`         | A spec per key; see [Settings](#settings).                                                                                                     | `settings`                          |                    |
-| `commands`         | Per key: `{ label, category?, keywords?, shortcut? }`; see [Commands](#commands). A key is a [name](#ids-and-names).                           |                                     | `commands`         |
-| `buttons`          | Per key: `{ label, place, tooltip? }`. `label` is the accessible name; `tooltip` defaults to it.                                               |                                     | `buttons`          |
-| `topBarItems`      | Per key: `{ place }`.                                                                                                                          |                                     | `topBarItems`      |
-| `bottomPanelViews` | Per key: `{ title, tooltip? }`: a tab in the bottom panel, after the editor's own. A key is a [name](#ids-and-names).                          |                                     | `bottomPanelViews` |
-| `readOnlyAction`   | `{ label }`: a button on the notice of a blocked edit on a document the host made read-only.                                                   |                                     | `readOnlyAction`   |
-| `root`             | `true`: the plugin renders UI inside the editor.                                                                                               |                                     | `root`             |
-| `assistant`        | `true`: the plugin provides the AI assistant panel.                                                                                            |                                     | `assistant`        |
-| `textEdit`         | `true`: the plugin writes the text of an input from a request in words.                                                                        |                                     | `textEdit`         |
-| `provides`         | `pluginService<T>()`, the type of the service the hook provides.                                                                               |                                     | `provides`         |
+| Key                | Value                                                                                                                                                  | Adds to `api`                                  | The hook returns   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- | ------------------ |
+| `id`               | Stable and unique among the editor's plugins, such as `example.counter`; see [Ids and names](#ids-and-names).                                          |                                                |                    |
+| `name`             | Titles the plugin's row in User settings → Plugins and the group of its setting rows.                                                                  |                                                |                    |
+| `description`      | Shown when the plugin's row opens.                                                                                                                     |                                                |                    |
+| `author`           | Shown beside the name, as in "by HASH".                                                                                                                |                                                |                    |
+| `required`         | `true`: the user cannot switch the plugin off, and its row in User settings → Plugins has no switch. A hook that throws still marks it failed.         |                                                |                    |
+| `access`           | A level per family; see [`access`](#access).                                                                                                           | `document`, `experiments`, `editor`, `windows` |                    |
+| `settings`         | A spec per key; see [Settings](#settings).                                                                                                             | `settings`                                     |                    |
+| `commands`         | Per key: `{ label, category?, keywords?, shortcut? }`; see [Commands](#commands). A key is a [name](#ids-and-names).                                   |                                                | `commands`         |
+| `buttons`          | Per key: `{ label, place, tooltip? }`. `label` is the accessible name; `tooltip` defaults to it.                                                       |                                                | `buttons`          |
+| `topBarItems`      | Per key: `{ place }`.                                                                                                                                  |                                                | `topBarItems`      |
+| `bottomPanelViews` | Per key: `{ title, tooltip? }`: a tab in the bottom panel, after the editor's own. A key is a [name](#ids-and-names).                                  |                                                | `bottomPanelViews` |
+| `windowKinds`      | Per key: `{ title, params, size?, minSize? }`: a kind of window over the editor; see [Window kinds](#window-kinds). A key is a [name](#ids-and-names). |                                                | `windowKinds`      |
+| `readOnlyAction`   | `{ label }`: a button on the notice of a blocked edit on a document the host made read-only.                                                           |                                                | `readOnlyAction`   |
+| `root`             | `true`: the plugin renders UI inside the editor.                                                                                                       |                                                | `root`             |
+| `assistant`        | `true`: the plugin provides the AI assistant panel.                                                                                                    |                                                | `assistant`        |
+| `textEdit`         | `true`: the plugin writes the text of an input from a request in words.                                                                                |                                                | `textEdit`         |
+| `provides`         | `pluginService<T>()`, the type of the service the hook provides.                                                                                       |                                                | `provides`         |
 
 Every key but `id` and `name` is optional. Stored settings and the user's
 switch are keyed by `id`.
@@ -36,10 +37,10 @@ switch are keyed by `id`.
 One style holds for all of them. TypeScript checks it in a manifest, and
 `definePetrinautPlugin` throws on what TypeScript cannot read.
 
-| What                                 | Style                                                                                                                                    | Example                |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Name, the key of a command or a view | Lowercase letters, digits and hyphens. It starts with a letter and does not end with a hyphen.                                           | `run-summary`          |
-| Plugin id                            | Two names or more, joined by dots. `petrinaut` and ids starting `petrinaut.` are reserved for the editor; `petrinauts.tools` is not one. | `website.petrinaut-ai` |
+| What                                                | Style                                                                                                                                    | Example                |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Name, the key of a command, a view or a window kind | Lowercase letters, digits and hyphens. It starts with a letter and does not end with a hyphen.                                           | `run-summary`          |
+| Plugin id                                           | Two names or more, joined by dots. `petrinaut` and ids starting `petrinaut.` are reserved for the editor; `petrinauts.tools` is not one. | `website.petrinaut-ai` |
 
 The editor joins the two with a dot, so the plugin `website.petrinaut-ai`
 registers its command `run-summary` as `website.petrinaut-ai.run-summary`.
@@ -78,6 +79,25 @@ match the built-in buttons.
 | `keywords` | Optional. Extra search terms beyond the label.                                                                                                                                                  |
 | `shortcut` | Optional. The chord to bind and display, e.g. `mod+k`. The Plugin API runs the command while it is available. See [shortcut syntax and behavior](doc:ui.plugins/writing-a-plugin#add-commands). |
 
+### Window kinds
+
+| Field     | Notes                                                                                                                                 |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`   | The window's title. The line under it names the experiments among the parameters, and the plugin.                                     |
+| `params`  | What a window of the kind shows: a type per name, from the table below. `{}` for a kind with one window. Every parameter is required. |
+| `size`    | Optional. `{ width, height }` in pixels, as the window opens; 360 by 280 by default.                                                  |
+| `minSize` | Optional. The smallest a resize makes it; 240 by 160 by default.                                                                      |
+
+| Type of a parameter | Its value                                                                                                            |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `"experiment"`      | The id of an experiment, a `string`. `open` is refused when there is none, and the window closes when it is removed. |
+| `"string"`          | A `string`.                                                                                                          |
+| `"number"`          | A finite `number`.                                                                                                   |
+| `"boolean"`         | A `boolean`.                                                                                                         |
+| `"string[]"`        | An array of strings.                                                                                                 |
+
+A manifest with `windowKinds` declares `access: { windows: "write" }`.
+
 ## `access`
 
 ```ts
@@ -85,6 +105,7 @@ access: {
   document?: "read" | "write";
   experiments?: "read" | "write";
   editor?: "read" | "write";
+  windows?: "read" | "write";
 }
 ```
 
@@ -93,6 +114,7 @@ access: {
 | `document`    | `PluginDocumentReader`: `id`, `handle`, `net`, `imports`, `title` and `diagnostics` (stores), `extensions`, `diagnose()` | `PluginDocument`: `edit.*` (including `applyAutoLayout`), `setTitle()` |
 | `experiments` | `PluginExperimentsReader`: `records`, `optimizationUnavailableReason` (stores)                                           | `PluginExperiments`: `run()`                                           |
 | `editor`      | `PluginEditorReader`: `navigation` (store)                                                                               | `PluginEditor`: `navigate()`, `reveal()`                               |
+| `windows`     | `PluginWindowsReader`: `list` (store)                                                                                    | `PluginWindows`: `open()`, `update()`, `close()`                       |
 
 - **Undeclared means absent.** A family left out of `access` is missing from
   the `api` type and from the object, as is a writer member at `"read"`.
@@ -102,6 +124,8 @@ access: {
   writable host. Canvas edits follow the same rule in the editor; `setTitle`
   is stricter than the title field, which stays editable in every mode.
   `editor` writes are never refused: the location is not part of the document.
+  `windows` writes are refused for the reasons [below](#refusals-of-windows),
+  and never because the document is read-only.
 - **Not a security boundary.** Plugins run in the editor's JavaScript realm.
 
 ## `api`
@@ -114,6 +138,7 @@ access: {
 | `document`                                      | `access.document`    | See [`api.document`](#apidocument).                                                                                              |
 | `experiments`                                   | `access.experiments` | `records` and `optimizationUnavailableReason` are stores. `run(request, options?)` is not refused while the editor is read-only. |
 | `editor`                                        | `access.editor`      | See [`api.editor`](#apieditor).                                                                                                  |
+| `windows`                                       | `access.windows`     | See [`api.windows`](#apiwindows).                                                                                                |
 
 `errors.capture` takes `context` as `{ source?, tags? }`, with string, number
 or boolean tags. `source` defaults to `plugin.<id>`, and `tags.pluginId` is
@@ -180,6 +205,40 @@ host's navigation sees them. It is set only when one of them changes.
 resource of another section, is resolved and never refused. `reveal` selects
 `item`, or opens Simulate's `mode` view with the record `itemId` open.
 
+### `api.windows`
+
+| Member                  | Level | Notes                                                                                                                   |
+| ----------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------- |
+| `list`                  | read  | `ReadableStore<readonly PluginOpenWindow[]>`: the open windows, from back to front, each `{ key, kind, params, mine }`. |
+| `open(kind, params)`    | write | Opens a window and returns it: `WindowResult<{ key, kind, params, mine }>`.                                             |
+| `update(key, { view })` | write | Changes how a metric's window draws it. A setting left out stays. Returns a `WindowResult`.                             |
+| `close(key)`            | write | Closes a window. Returns a `WindowResult`.                                                                              |
+
+`kind` is a key of the plugin's own `windowKinds`, or one of the editor's:
+
+| Kind                        | `params`                            | Shows                                                                                                                                                                                             |
+| --------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `petrinaut.experiment`      | `{ experimentId }`                  | An experiment's results.                                                                                                                                                                          |
+| `petrinaut.experiment-card` | `{ experimentId, metricId, view? }` | One metric of an experiment. `view` is a `Partial<MetricViewSettings>` over the defaults: `aggregateRuns`, `runAggregation`, `distributionView`, `aggregateTime`, `timeTrace`, `timeAggregation`. |
+
+- **One window for each different set of parameters.** `open` with those of an
+  open window brings it to the front, as it is, and returns it. Two plugins
+  that declare a kind of the same name have different windows.
+- **A window belongs to whoever opened it.** `mine` says whether this plugin
+  did. A plugin changes and closes its own windows, and the user any window.
+- **What `list` holds.** The editor's kinds, whoever opened them, and the
+  plugin's own, with the parameters its manifest declares. The windows of
+  another plugin's kinds are left out.
+- **A call sees the one before it.** `list` holds what `open`, `update` and
+  `close` did as they return, before the editor renders.
+- **What a window shows is set as it opens.** `params` is a frozen copy of what
+  `open` was given, here and in `render`. Only `update` changes a view.
+- **The card keeps the user's view.** A window that a plugin opened for a
+  metric leaves the view of the metric's card as the user chose it.
+- **Six windows at most** are open for one plugin.
+- **The keyboard focus stays where it is** when a plugin opens a window. A
+  screen reader says that the window opened.
+
 ## `EditResult` and refusals
 
 ```ts
@@ -201,6 +260,23 @@ type EditRefusal =
 | `no-title-setter`   | The host application does not provide title editing.                                                      |
 | `host-restriction`  | `reason.message`: the host's rules refuse the edit: one beyond composing in an editor that only composes. |
 
+### Refusals of `windows`
+
+```ts
+type WindowResult<Value = undefined> =
+  { applied: true; value: Value } | { applied: false; reason: WindowRefusal };
+```
+
+| `reason.kind`        | `describeRefusal(reason)` returns                                                                                             |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `no-such-experiment` | There is no experiment with this id.                                                                                          |
+| `no-such-metric`     | The experiment does not measure this metric.                                                                                  |
+| `too-many-windows`   | The plugin already has 6 windows open, the most it may. Close one first.                                                      |
+| `not-open`           | No window with this key is open.                                                                                              |
+| `not-yours`          | The user or another plugin opened this window.                                                                                |
+| `no-view`            | This window has no view to change. Only the window of a metric has one.                                                       |
+| `invalid`            | `reason.message`: the kind, or a parameter, that a call its types do not check got wrong, such as one a language model wrote. |
+
 ## Contributions
 
 | Key                | Allowed when | Type                                                                                                                                                                                                                                             |
@@ -211,6 +287,7 @@ type EditRefusal =
 | `buttons`          | Declared     | Per key: `{ icon, onClick?, command?, className?, ref? }`. `onClick` runs before `command`, one of the plugin's command keys. A button has at least one of `onClick`, `command` and `ref`.                                                       |
 | `topBarItems`      | Declared     | Per key: a `ReactNode`.                                                                                                                                                                                                                          |
 | `bottomPanelViews` | Declared     | Per key: `{ content, headerAction?, when? }`. `content` fills the panel and `headerAction` sits at the right of the tab bar, both while the tab is the active one. `when` defaults to `true`; while `false`, the tab is not shown.               |
+| `windowKinds`      | Declared     | Per key: `{ render }`. `render(params)` returns what a window shows, behind the plugin's error boundary. It is a function, not a component: hooks go in the components it returns.                                                               |
 | `readOnlyAction`   | Declared     | `{ run }`: what the read-only notice's button does. The notice shows the action of the first running plugin that declares one, and closes when the button is clicked.                                                                            |
 | `assistant`        | Declared     | `{ content, onPrompt? }`: `content` fills the panel behind the plugin's error boundary and `onPrompt(text)` takes the empty-net prompt's message. The user's choice shows, or the first.                                                         |
 | `textEdit`         | Declared     | `{ edit }`: `edit(request)` writes the text of an input from a request in words, and answers with the text or with why it wrote none. The plugin whose assistant panel shows writes if it declares one, else the first running plugin that does. |
@@ -245,9 +322,11 @@ From `@hashintel/petrinaut/ui/plugin`. `<Petrinaut>` itself comes from `@hashint
   `ServiceOf`.
 - Manifest entries: `PluginSettingSpec`, `PluginSettingSection`,
   `PluginCommandSpec`, `PluginButtonSpec`, `PluginButtonPlace`,
-  `PluginTopBarItemSpec`, `PluginTopBarPlace`, `PluginBottomPanelViewSpec`.
+  `PluginTopBarItemSpec`, `PluginTopBarPlace`, `PluginBottomPanelViewSpec`,
+  `PluginWindowKindSpec`, `PluginWindowKindSpecs`.
 - Contributions: `PluginButton`, `PluginCommand`, `PluginReadOnlyAction`,
-  `PluginAssistant`, `PluginTextEdit`, `PluginBottomPanelView`.
+  `PluginAssistant`, `PluginTextEdit`, `PluginBottomPanelView`,
+  `PluginWindowKind`, `PluginWindowParams`.
 - Assistant panel: `AssistantPanel`.
 - Text edits: `TextEditRequest`, `TextEditReply`, `CheckedText`,
   `TextEditMessage`.
@@ -257,6 +336,8 @@ From `@hashintel/petrinaut/ui/plugin`. `<Petrinaut>` itself comes from `@hashint
   `PluginExperimentsReader`, `PluginExperiments`, `PluginEditorReader`,
   `PluginEditor`, `PluginErrors`, `PluginNotifications`, `EditResult`,
   `EditRefusal`, `ReadOnlyReason`.
+- Windows: `PluginWindowsReader`, `PluginWindows`, `PluginOpenWindow`,
+  `EditorWindowParams`, `MetricViewSettings`, `WindowResult`, `WindowRefusal`.
 - Editor state: `SelectionItem`, `PetrinautRevealTarget`, `DiagnosticsSnapshot`,
   `AddNotificationInput`, `ReadableStore`.
 
@@ -302,14 +383,16 @@ From `@hashintel/petrinaut/ui/plugin`. `<Petrinaut>` itself comes from `@hashint
 
 ## Error messages
 
-| Message                                                                                 | When                                                                                                                |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `Petrinaut plugin "<id>" is passed twice. Pass each plugin once.`                       | Two plugins in `plugins` share an id. Thrown during render.                                                         |
-| `Plugin id "<id>" is reserved. ...`                                                     | The id is `petrinaut` or starts with `petrinaut.`. Thrown by `definePetrinautPlugin`.                               |
-| `Plugin id "<id>" is not two or more names joined by dots, ...`                         | The id is outside the [style](#ids-and-names). Thrown by `definePetrinautPlugin`.                                   |
-| `Plugin "<id>" <kind> "<key>" is not a name, ...`                                       | A command key or a bottom panel view key is outside the [style](#ids-and-names). Thrown by `definePetrinautPlugin`. |
-| `Plugin "<id>" setting "<key>" defaults to "<value>", which is not one of its options.` | An enum setting's `default` is outside its `options`, or `options` is empty. Thrown by `definePetrinautPlugin`.     |
-| `Plugin "<id>" setting "<key>" rejects <value>.`                                        | `settings.set` with an undeclared key or a value its spec rejects. Thrown by `set`.                                 |
+| Message                                                                                 | When                                                                                                                       |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `Petrinaut plugin "<id>" is passed twice. Pass each plugin once.`                       | Two plugins in `plugins` share an id. Thrown during render.                                                                |
+| `Plugin id "<id>" is reserved. ...`                                                     | The id is `petrinaut` or starts with `petrinaut.`. Thrown by `definePetrinautPlugin`.                                      |
+| `Plugin id "<id>" is not two or more names joined by dots, ...`                         | The id is outside the [style](#ids-and-names). Thrown by `definePetrinautPlugin`.                                          |
+| `Plugin "<id>" <kind> "<key>" is not a name, ...`                                       | A command, bottom panel view or window kind key is outside the [style](#ids-and-names). Thrown by `definePetrinautPlugin`. |
+| `Plugin "<id>" declares window kinds and cannot open them. ...`                         | The manifest has `windowKinds` and no `access: { windows: "write" }`. Thrown by `definePetrinautPlugin`.                   |
+| `Plugin "<id>" window kind "<key>" parameter "<name>" has the type "<type>", ...`       | The type is none of those of a [parameter](#window-kinds). Thrown by `definePetrinautPlugin`.                              |
+| `Plugin "<id>" setting "<key>" defaults to "<value>", which is not one of its options.` | An enum setting's `default` is outside its `options`, or `options` is empty. Thrown by `definePetrinautPlugin`.            |
+| `Plugin "<id>" setting "<key>" rejects <value>.`                                        | `settings.set` with an undeclared key or a value its spec rejects. Thrown by `set`.                                        |
 
 ## Failure reports
 
@@ -324,3 +407,4 @@ source `plugin` and tags `{ pluginId, place, contributionId }`:
 | `settings`                                          | Its setting rows                       | Not set          |
 | `top-bar-start`, `top-bar-end`, `viewport-controls` | A button or top-bar item at that place | Its key          |
 | `bottom-panel`                                      | A view's content or its header action  | Its key          |
+| `window`                                            | What a window kind's `render` returned | Its key          |

@@ -8,24 +8,23 @@
 
 import { createContext, use } from "react";
 
-import {
-  createReadableStore,
-  type DiagnosticsSnapshot,
-  type Petrinaut,
-} from "@hashintel/petrinaut-core";
-
 import { petrinautNavigationStatesMatch } from "../../react/navigation/navigation";
 import { createAccessFamilies } from "./plugin-access";
+import { createSyncedStore } from "./plugin-editor/synced-store";
+import { createWindowsFamily } from "./plugin-windows";
 
 import type { ExperimentRecord } from "../../react/experiments/context";
 import type { PetrinautNavigationState } from "../../react/navigation/navigation";
+import type { OpenWindow } from "../../react/state/open-windows";
+import type { PetrinautPluginManifest } from "./define-petrinaut-plugin";
 import type {
-  AccessFamilies,
+  DocumentFamilies,
   PluginEditorState,
   PluginErrors,
   PluginNotifications,
 } from "./plugin-access";
 import type { CanvasRegistration } from "./plugin-editor/canvas-registration";
+import type { DiagnosticsSnapshot, Petrinaut } from "@hashintel/petrinaut-core";
 
 /** Editor state from the editor's providers, as one render sees it. */
 export interface PluginEditorSnapshot {
@@ -35,6 +34,7 @@ export interface PluginEditorSnapshot {
   readonly records: readonly ExperimentRecord[];
   readonly optimizationUnavailableReason: string | null;
   readonly navigation: PetrinautNavigationState;
+  readonly openWindows: readonly OpenWindow[];
 }
 
 /** The editor as plugins see it, one per core instance. */
@@ -42,13 +42,28 @@ export interface PluginEditorRuntime {
   /** Counts the editors a provider has built; hosts key by it, so they remount with a new one. */
   readonly generation: number;
   readonly instance: Petrinaut;
-  readonly families: AccessFamilies;
+  readonly families: DocumentFamilies;
   readonly notifications: PluginNotifications;
   readonly errorsFor: (pluginId: string) => PluginErrors;
+  /** The `windows` family of one plugin, by level. */
+  readonly windowsFor: (
+    manifest: PetrinautPluginManifest,
+  ) => ReturnType<typeof createWindowsFamily>;
   /** Where the canvas registers its controller, so layouts can frame the net once drawn. */
   readonly canvas: CanvasRegistration;
   readonly sync: (snapshot: PluginEditorSnapshot) => void;
 }
+
+/**
+ * Whether these hold the same windows. After a plugin's call the editor's
+ * list is an array of its own with the entries the store already has.
+ */
+const haveSameEntries = (
+  left: readonly OpenWindow[],
+  right: readonly OpenWindow[],
+): boolean =>
+  left.length === right.length &&
+  left.every((entry, index) => entry === right[index]);
 
 export const createPluginEditor = (
   generation: number,
@@ -56,14 +71,15 @@ export const createPluginEditor = (
   canvas: CanvasRegistration,
   snapshot: PluginEditorSnapshot,
 ): PluginEditorRuntime => {
-  const latest = createReadableStore(snapshot.state);
-  const title = createReadableStore(snapshot.title);
-  const diagnostics = createReadableStore(snapshot.diagnostics);
-  const records = createReadableStore(snapshot.records);
-  const optimizationUnavailableReason = createReadableStore(
+  const latest = createSyncedStore(snapshot.state);
+  const title = createSyncedStore(snapshot.title);
+  const diagnostics = createSyncedStore(snapshot.diagnostics);
+  const records = createSyncedStore(snapshot.records);
+  const optimizationUnavailableReason = createSyncedStore(
     snapshot.optimizationUnavailableReason,
   );
-  const navigation = createReadableStore(snapshot.navigation);
+  const navigation = createSyncedStore(snapshot.navigation);
+  const openWindows = createSyncedStore(snapshot.openWindows);
 
   return {
     generation,
@@ -87,16 +103,30 @@ export const createPluginEditor = (
           tags: { ...context?.tags, pluginId },
         }),
     }),
+    windowsFor: ({ id, windowKinds }) =>
+      createWindowsFamily({ openWindows, records, latest }, id, windowKinds),
     sync: (next) => {
-      latest.set(next.state);
-      title.set(next.title);
-      diagnostics.set(next.diagnostics);
-      records.set(next.records);
-      optimizationUnavailableReason.set(next.optimizationUnavailableReason);
-      // The provider's state object is new on every render in a controlled
-      // host; subscribers wake only when the location changed.
-      if (!petrinautNavigationStatesMatch(navigation.get(), next.navigation)) {
-        navigation.set(next.navigation);
+      const tellSubscribers = [
+        latest.take(next.state),
+        title.take(next.title),
+        diagnostics.take(next.diagnostics),
+        records.take(next.records),
+        optimizationUnavailableReason.take(next.optimizationUnavailableReason),
+        openWindows.take(
+          haveSameEntries(openWindows.get(), next.openWindows)
+            ? openWindows.get()
+            : next.openWindows,
+        ),
+        // The provider's state object is new on every render in a controlled
+        // host; subscribers wake only when the location changed.
+        navigation.take(
+          petrinautNavigationStatesMatch(navigation.get(), next.navigation)
+            ? navigation.get()
+            : next.navigation,
+        ),
+      ];
+      for (const tell of tellSubscribers) {
+        tell();
       }
     },
   };

@@ -6,8 +6,11 @@ import {
   pluginRuntime,
   pluginService,
   type PetrinautPluginManifest,
+  type PluginApi,
   type PluginHook,
 } from "./define-petrinaut-plugin";
+
+import type { PluginWindows } from "./plugin-windows";
 
 const noop = () => {};
 
@@ -205,6 +208,77 @@ describe("definePetrinautPlugin", () => {
     });
   });
 
+  it("types a window's parameters, to open and to draw, from the manifest's spec", () => {
+    const ReaderPlugin = definePetrinautPlugin({
+      id: "test.reader",
+      name: "Reader",
+      access: { windows: "write" },
+      windowKinds: {
+        reading: {
+          title: "Reading",
+          params: { experimentIds: "string[]", page: "number" },
+        },
+      },
+    });
+    const calls = (api: PluginApi<typeof ReaderPlugin>) => {
+      api.windows.open("reading", { experimentIds: ["a"], page: 1 });
+      api.windows.open("petrinaut.experiment", { experimentId: "a" });
+      // @ts-expect-error A parameter of another type.
+      api.windows.open("reading", { experimentIds: ["a"], page: "1" });
+      // @ts-expect-error A kind the manifest does not declare.
+      api.windows.open("notes", {});
+      // @ts-expect-error A parameter of the editor's kind left out.
+      api.windows.open("petrinaut.experiment-card", { experimentId: "a" });
+      const opened = api.windows.open("reading", {
+        experimentIds: ["a"],
+        page: 1,
+      });
+      return opened.applied ? opened.value.params.page.toFixed() : null;
+    };
+    // A component that opens the editor's windows takes any plugin's `open`.
+    const editorOnly = (api: PluginApi<typeof ReaderPlugin>) =>
+      api.windows satisfies Pick<PluginWindows, "open" | "close">;
+    const render = ({
+      experimentIds,
+      page,
+    }: {
+      experimentIds: readonly string[];
+      page: number;
+    }) => `${experimentIds.join()} ${page}`;
+    const plugin = ReaderPlugin({ windowKinds: { reading: { render } } });
+    // @ts-expect-error A declared kind the contributions leave out.
+    ReaderPlugin({});
+    // @ts-expect-error Without `windows` in `access` there is no `windows`.
+    const without = (api: PluginApi<typeof PalettePlugin>) => api.windows;
+
+    expect(plugin[pluginRuntime].hook(undefined as never)).toEqual({
+      windowKinds: { reading: { render } },
+    });
+    expect([calls, editorOnly, without]).toHaveLength(3);
+  });
+
+  it("refuses window kinds the plugin could not open", () => {
+    const manifest = {
+      id: "test.reader",
+      name: "Reader",
+      windowKinds: { reading: { title: "Reading", params: {} } },
+    } as const;
+
+    expect(() =>
+      // @ts-expect-error No `access: { windows: "write" }`.
+      definePetrinautPlugin(manifest),
+    ).toThrow(
+      'Plugin "test.reader" declares window kinds and cannot open them. Add `access: { windows: "write" }` to its manifest.',
+    );
+    expect(() =>
+      // @ts-expect-error Reading the windows opens none.
+      definePetrinautPlugin({ ...manifest, access: { windows: "read" } }),
+    ).toThrow("cannot open them");
+    expect(() =>
+      definePetrinautPlugin({ ...manifest, access: { windows: "write" } }),
+    ).not.toThrow();
+  });
+
   it("returns the plugin directly when given the implementation", () => {
     const contributions = { buttons: { help: { icon: null, onClick: noop } } };
     const manifest = {
@@ -399,12 +473,14 @@ describe("definePetrinautPlugin", () => {
     refused(() => definePetrinautPlugin({ id: "Test.summary", name: "" }));
   });
 
-  it("takes one name for a command and for a bottom panel view", () => {
+  it("takes one name for a command, a bottom panel view and a window kind", () => {
     definePetrinautPlugin({
       id: "test.names",
       name: "Names",
+      access: { windows: "write" },
       commands: { "show-log": { label: "Show the log" } },
       bottomPanelViews: { "event-log": { title: "Log" } },
+      windowKinds: { "log-entry": { title: "Entry", params: {} } },
     });
 
     expect(() =>
@@ -447,6 +523,42 @@ describe("definePetrinautPlugin", () => {
         bottomPanelViews: { 1: { title: "A" } },
       }),
     ).toThrow('Plugin "test.names" bottom panel view "1" is not a name');
+    expect(() =>
+      definePetrinautPlugin({
+        id: "test.names",
+        name: "Names",
+        access: { windows: "write" },
+        // @ts-expect-error A window kind with a capital.
+        windowKinds: { logEntry: { title: "Entry", params: {} } },
+      }),
+    ).toThrow('Plugin "test.names" window kind "logEntry" is not a name');
+  });
+
+  it("takes a window parameter of a type it knows", () => {
+    expect(() =>
+      definePetrinautPlugin({
+        id: "test.params",
+        name: "Params",
+        access: { windows: "write" },
+        windowKinds: {
+          // @ts-expect-error A type that is none of the list.
+          "log-entry": { title: "Entry", params: { page: "int" } },
+        },
+      }),
+    ).toThrow(
+      'Plugin "test.params" window kind "log-entry" parameter "page" has the type "int", which is not one of "string", "number", "boolean", "string[]", "experiment".',
+    );
+    expect(() =>
+      definePetrinautPlugin({
+        id: "test.params",
+        name: "Params",
+        access: { windows: "write" },
+        windowKinds: {
+          // @ts-expect-error A name that every object inherits.
+          "log-entry": { title: "Entry", params: { page: "toString" } },
+        },
+      }),
+    ).toThrow('parameter "page" has the type "toString"');
   });
 
   it("keeps an enum setting's default among its options", () => {

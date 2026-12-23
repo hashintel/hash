@@ -47,6 +47,8 @@ const slotStyle = css({
   pointerEvents: "none",
 });
 
+const announcerStyle = css({ srOnly: true });
+
 /** One window: its place in the stack, and what its frame and content read. */
 const WindowSlot = <Kind extends WindowKindName>({
   windowKey: key,
@@ -55,6 +57,7 @@ const WindowSlot = <Kind extends WindowKindName>({
   stackIndex,
   openingStep,
   leaving,
+  announcer,
   onLeft,
 }: {
   windowKey: string;
@@ -65,6 +68,7 @@ const WindowSlot = <Kind extends WindowKindName>({
   openingStep: number;
   /** True once it closed, while it flies back to where it came from. */
   leaving: boolean;
+  announcer: Element | null;
   /** Its way back is over. */
   onLeft: (key: string) => void;
 }) => {
@@ -75,6 +79,9 @@ const WindowSlot = <Kind extends WindowKindName>({
     minSize,
     openingStep,
     windowKey: key,
+    // A plugin may open one while the user types, in its chat for instance.
+    takesFocus: window.openedBy === undefined,
+    announcer,
     leaving,
     close: () => closeWindow(key),
     bringToFront: () => bringWindowToFront(key),
@@ -116,6 +123,7 @@ export const EditorWindows = ({ kinds }: { kinds: WindowKinds }) => {
   const [mounted, setMounted] = useState<readonly MountedWindow[]>(() =>
     mountWindows([], openWindows, false),
   );
+  const [announcer, setAnnouncer] = useState<Element | null>(null);
   const windows = mountWindows(mounted, openWindows, keepLeaving);
   if (windows !== mounted) {
     setMounted(windows);
@@ -125,19 +133,24 @@ export const EditorWindows = ({ kinds }: { kinds: WindowKinds }) => {
     setMounted((current) => dropWindow(current, key));
 
   return (
-    <div className={layerStyle} data-editor-windows>
-      {windows.map(({ key, window, leaving, openingStep }) => (
-        <WindowSlot
-          key={key}
-          windowKey={key}
-          window={window}
-          kinds={kinds}
-          stackIndex={leaving ? openKeys.length : openKeys.indexOf(key)}
-          openingStep={openingStep}
-          leaving={leaving}
-          onLeft={onLeft}
-        />
-      ))}
-    </div>
+    <>
+      <div className={layerStyle} data-editor-windows>
+        {windows.map(({ key, window, leaving, openingStep }) => (
+          <WindowSlot
+            key={key}
+            windowKey={key}
+            window={window}
+            kinds={kinds}
+            stackIndex={leaving ? openKeys.length : openKeys.indexOf(key)}
+            openingStep={openingStep}
+            leaving={leaving}
+            announcer={announcer}
+            onLeft={onLeft}
+          />
+        ))}
+      </div>
+      {/* There before any window: a screen reader says what is added to it. */}
+      <div ref={setAnnouncer} className={announcerStyle} aria-live="polite" />
+    </>
   );
 };
