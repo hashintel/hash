@@ -213,6 +213,16 @@ Experiment creation and results open in a [panel beside the main view](simulatio
 
 Experiments belong to the current session. Reloading a link after that session has ended shows an unavailable message; it does not rerun the experiment.
 
+### Floating windows
+
+An experiment can float in a window over the editor, so its results stay in view while you edit the net, switch to **Actual**, or open another experiment.
+
+**Open experiment in a window**, in the header of the experiment's panel beside the size controls, moves the whole results view to a window: the same header, parameters, surface, charts and footer as the panel, from the same experiment. The panel stays open and shows "This experiment is open in a window" in place of the results. **Bring back**, under the message, closes the window and puts the results back. The view and size you chose for each chart, and the axes and metric of the surface, stay as they are in both directions. With animations on, a window grows out of the panel and shrinks back into it, when the panel is in view.
+
+A window stays where you put it in every mode, above the panels and the AI assistant. Menus, tooltips and dialogs open above it. Drag it by its title bar, which is the results header; drag an edge or a corner to resize it. Click a window to bring it in front of the others. With the keyboard, **Tab** to the window's move handle and use the arrow keys; hold **Shift** to move farther.
+
+**Return to Simulate** in the title bar shows the experiment in its panel in Simulate and closes the window. **Close window** closes the window and leaves the experiment as it is, and so does **Close** in the window's footer; **Cancel** and **Remove** there act on the experiment as they do in the panel. Selecting an experiment that has a window, in the list or in the top bar's **Active experiments**, brings that window to the front. A window closes when its experiment is removed, and windows do not survive a reload of the page.
+
 ### Actions
 
 In the experiment's view panel (open it with a single click in the list, with **Up** or **Down** while browsing the list, or via any experiment in the top-bar **Active experiments** popover):

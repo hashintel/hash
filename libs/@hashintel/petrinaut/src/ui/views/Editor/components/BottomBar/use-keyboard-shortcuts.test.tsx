@@ -7,6 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { use, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { afterEach, expect, test, vi } from "vitest";
 
 import {
@@ -25,6 +26,8 @@ import { UndoRedoContext } from "../../../../../react/document/undo-redo-context
 import { NotificationsContext } from "../../../../../react/notifications/context";
 import { constantStore } from "../../../../../react/shared/use-store";
 import { EditorContext } from "../../../../../react/state/editor-context";
+import { WindowFrame } from "../../shared/window-frame";
+import { WindowHostContext } from "../../shared/window-frame/window-host";
 import { useKeyboardShortcuts } from "./use-keyboard-shortcuts";
 
 const actions = vi.hoisted(() => ({
@@ -131,6 +134,49 @@ test.each([
     expect(actions.mode).not.toHaveBeenCalled();
   },
 );
+
+test("leaves the selection alone when a key is pressed in a floating window or in a popover it opened", () => {
+  actions.readOnly = false;
+  render(
+    <Selection>
+      <Shortcuts />
+      <WindowHostContext
+        value={{
+          size: { width: 400, height: 300 },
+          minSize: { width: 200, height: 150 },
+          openingStep: 0,
+          windowKey: "experiment:reorder",
+          leaving: false,
+          close: () => {},
+          bringToFront: () => {},
+        }}
+      >
+        <WindowFrame label="Reorder sweep">
+          <button type="button">Remove</button>
+          {createPortal(
+            <button type="button">Close popover</button>,
+            document.body,
+          )}
+        </WindowFrame>
+      </WindowHostContext>
+    </Selection>,
+  );
+
+  fireEvent.keyDown(screen.getByRole("button", { name: "Remove" }), {
+    key: "Delete",
+  });
+  fireEvent.keyDown(screen.getByRole("button", { name: "Close popover" }), {
+    key: "Delete",
+  });
+  fireEvent.keyDown(screen.getByRole("dialog", { name: "Reorder sweep" }), {
+    key: "n",
+  });
+  expect(actions.remove).not.toHaveBeenCalled();
+  expect(actions.mode).not.toHaveBeenCalled();
+
+  fireEvent.keyDown(document.body, { key: "Delete" });
+  expect(actions.remove).toHaveBeenCalledOnce();
+});
 
 test("the place and transition shortcuts do nothing in an editor that only composes", () => {
   actions.readOnly = false;

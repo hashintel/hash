@@ -36,7 +36,9 @@ import {
   type EditorContextValue,
 } from "./editor-context";
 import { EditorProvider } from "./editor-provider";
+import { windowKey } from "./open-windows";
 import { PanelPresenceProvider } from "./panel-presence-provider";
+import { cardChoiceOf, surfaceChoiceOf } from "./results-choices";
 import { useSelectionCleanup } from "./use-selection-cleanup";
 
 const emptySdcpn: SDCPN = {
@@ -355,6 +357,70 @@ describe("EditorProvider selection gestures", () => {
     act(() => editor.setVisualizerEditorFocus("temporary", true));
     expect(editor.visualizerStack.at(-1)).toBe("temporary");
     expect(editor.keptOpenVisualizerPlaceIds.has("temporary")).toBe(false);
+  });
+
+  it("opens windows in front, brings one to the front and closes one", () => {
+    act(() => editor.openWindow({ kind: "experiment", experimentId: "a" }));
+    act(() => editor.openWindow({ kind: "experiment", experimentId: "b" }));
+    expect(editor.openWindows.map(windowKey)).toEqual([
+      "experiment:a",
+      "experiment:b",
+    ]);
+
+    act(() => editor.openWindow({ kind: "experiment", experimentId: "a" }));
+    expect(editor.openWindows.map(windowKey)).toEqual([
+      "experiment:b",
+      "experiment:a",
+    ]);
+
+    // A change that changes nothing keeps the list, so no reader renders.
+    const windows = editor.openWindows;
+    act(() => editor.bringWindowToFront("experiment:a"));
+    act(() => editor.bringWindowToFront("experiment:gone"));
+    act(() => editor.closeWindow("experiment:gone"));
+    expect(editor.openWindows).toBe(windows);
+
+    act(() => editor.bringWindowToFront("experiment:b"));
+    act(() => editor.closeWindow("experiment:a"));
+    expect(editor.openWindows.map(windowKey)).toEqual(["experiment:b"]);
+  });
+
+  it("keeps what the user chose in an experiment's results through a change of mode", () => {
+    act(() => editor.chooseCard("sweep", "infected", { large: true }));
+    act(() => editor.chooseSurface("sweep", { metricId: "recovered" }));
+    act(() => editor.setGlobalMode("simulate"));
+
+    expect(cardChoiceOf(editor.resultsChoices, "sweep", "infected").large).toBe(
+      true,
+    );
+    expect(surfaceChoiceOf(editor.resultsChoices, "sweep")).toEqual({
+      metricId: "recovered",
+    });
+  });
+
+  it("brings an experiment's window to the front when the experiment is shown in Simulate", () => {
+    act(() => editor.openWindow({ kind: "experiment", experimentId: "a" }));
+    act(() => editor.openWindow({ kind: "experiment", experimentId: "b" }));
+
+    act(() =>
+      editor.navigateTo({
+        globalMode: "simulate",
+        simulateViewMode: "experiments",
+        simulateDrawer: { type: "view-experiment", experimentId: "a" },
+      }),
+    );
+
+    expect(editor.openWindows.map(windowKey)).toEqual([
+      "experiment:b",
+      "experiment:a",
+    ]);
+  });
+
+  it("keeps the open windows through a change of mode", () => {
+    act(() => editor.openWindow({ kind: "experiment", experimentId: "a" }));
+    act(() => editor.setGlobalMode("simulate"));
+    expect(editor.globalMode).toBe("simulate");
+    expect(editor.openWindows.map(windowKey)).toEqual(["experiment:a"]);
   });
 
   it("records Edit view switches without changing the mode or selection", () => {

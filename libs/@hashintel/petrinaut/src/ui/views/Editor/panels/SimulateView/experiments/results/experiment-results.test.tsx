@@ -200,7 +200,7 @@ describe("experimentResultsModel for a running sweep", () => {
     expect(result.bands[0]!.below).toBeNull();
     expect(isValidElement(result.surface)).toBe(true);
     expect(result.metrics).toMatchObject({
-      key: sweep.id,
+      experimentId: sweep.id,
       contentEpoch: sweep.sweep!.selectionKey,
       tone: "default",
       cards: null,

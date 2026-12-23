@@ -4,28 +4,17 @@
  * timeline offers over them.
  */
 import type {
+  DistributionView,
+  RunAggregation,
+  TimeAggregation,
+  TimeTrace,
+} from "../../../../../../../../../react/state/metric-view-settings";
+import type {
   DistributionBins,
   DistributionMetricFrame,
 } from "./metric-frames";
 
-export type RunAggregation =
-  | "mean"
-  | "median"
-  | "min"
-  | "max"
-  | "p10"
-  | "p25"
-  | "p75"
-  | "p90";
-
-/** Which spread view an unaggregated distribution series uses. */
-export type DistributionView = "heatmap" | "bands";
-
-/** How each frame's plotted value relates to the frames before it. */
-export type TimeTrace = "value" | "minToDate" | "maxToDate";
-
-/** How a series is reduced to a single value when aggregating over time. */
-export type TimeAggregation = "mean" | "min" | "max" | "sum";
+export type { DistributionView, RunAggregation, TimeAggregation, TimeTrace };
 
 /** "number" shows one aggregate; the other two share one uPlot instance. */
 export type MetricDisplayMode = "chart" | "distribution" | "number";

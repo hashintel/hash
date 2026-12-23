@@ -18,7 +18,7 @@
  * transition in the frame: the header and the body read it from context,
  * and the body stamps it as `data-animate` for the cards' styles.
  */
-import { type ReactNode, useRef } from "react";
+import { type HTMLAttributes, type ReactNode, useRef } from "react";
 
 import { css } from "@hashintel/ds-helpers/css";
 
@@ -72,6 +72,15 @@ const sectionFrameStyle = css({
 
 // The frame header's progress bar is the section header's bottom edge.
 const sectionHeaderStyle = css({
+  flexShrink: "0",
+});
+
+// The controls at the end of the title line, each as far from the next as
+// the panel's own two are.
+const headerControlsStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "1",
   flexShrink: "0",
 });
 
@@ -137,7 +146,37 @@ const noteRowStyle = css({
   "&[data-tone=error]": { color: "red.s100" },
 });
 
-export type DrawerFrameProps = {
+/**
+ * Where the frame renders: in the workspace panel, or filling its section.
+ * A section may belong to a host that takes the frame's header as its own
+ * title bar, as a window does.
+ */
+export type DrawerFramePlacement =
+  | {
+      /** The frame renders in the workspace panel. */
+      panel: {
+        onClose: () => void;
+        /** Controls of the adopter's, before the panel's own. */
+        controls?: ReactNode;
+        /** Attributes for the body, such as the mark of a window's origin. */
+        body?: HTMLAttributes<HTMLDivElement> & {
+          readonly [attribute: `data-${string}`]: string | undefined;
+        };
+      };
+      header?: undefined;
+    }
+  | {
+      panel?: undefined;
+      /** What the section's host gives the header. */
+      header?: {
+        /** Props for the header's element, such as the handlers of a title bar. */
+        props?: HTMLAttributes<HTMLDivElement>;
+        /** Controls at the end of the title line. */
+        controls?: ReactNode;
+      };
+    };
+
+export type DrawerFrameProps = DrawerFramePlacement & {
   /** One line: `SIR transmission sweep`. */
   title: string;
   /** The title line's right side while at rest: the study's progress line. */
@@ -154,8 +193,6 @@ export type DrawerFrameProps = {
   footer: ReactNode;
   /** The footer's left side: the controls that stay whatever the status. */
   footerSecondary?: ReactNode | null;
-  /** Given, the frame renders in the workspace panel; otherwise it fills its section. */
-  panel?: { onClose: () => void };
   children: ReactNode;
 };
 
@@ -169,6 +206,7 @@ export const DrawerFrame = ({
   footer,
   footerSecondary = null,
   panel,
+  header: sectionHeader,
   children,
 }: DrawerFrameProps) => {
   const animate = useAnimationsEnabled();
@@ -187,13 +225,25 @@ export const DrawerFrame = ({
       badge={badge}
       progress={progress}
       condensed={condensed}
-      controls={panel === undefined ? undefined : <SimulationPanelControls />}
+      controls={
+        panel === undefined ? (
+          sectionHeader?.controls == null ? undefined : (
+            <div className={headerControlsStyle}>{sectionHeader.controls}</div>
+          )
+        ) : (
+          <div className={headerControlsStyle}>
+            {panel.controls}
+            <SimulationPanelControls />
+          </div>
+        )
+      }
       engagement={engagement}
     />
   );
 
   const body = (
     <div
+      {...panel?.body}
       ref={bodyRef}
       className={bodyStyle}
       data-frame-body
@@ -221,7 +271,9 @@ export const DrawerFrame = ({
     return (
       <FrameAnimateContext value={animate}>
         <div className={sectionFrameStyle} data-drawer-frame>
-          <div className={sectionHeaderStyle}>{header}</div>
+          <div className={sectionHeaderStyle} {...sectionHeader?.props}>
+            {header}
+          </div>
           {body}
           <div className={sectionFooterStyle}>
             <div className={sectionFooterGroupStyle}>{footerSecondary}</div>

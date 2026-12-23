@@ -18,6 +18,11 @@ import {
   axisStep,
   axisValueAt,
 } from "../../../../../../../react/experiments/parameter-grid";
+import {
+  useEditorActions,
+  useEditorState,
+} from "../../../../../../../react/state/editor-context";
+import { surfaceChoiceOf } from "../../../../../../../react/state/results-choices";
 import { ChartCard } from "./chart-card";
 import { formatAxisValue } from "./format-axis-value";
 import { surfaceAxisPosition } from "./sweep-surface/surface-field";
@@ -54,9 +59,13 @@ export const SweepSurface = ({
 }) => {
   const readOnly = following || disabled;
   const axes = experiment.parameterAxes;
-  const [xAxisId, setXAxisId] = useState(axes[0]?.identifier ?? "");
-  const [yAxisId, setYAxisId] = useState(axes[1]?.identifier ?? "");
-  const [metricId, setMetricId] = useState(experiment.metricSpecs[0]?.id ?? "");
+  const { chooseSurface } = useEditorActions();
+  const chosen = useEditorState((editor) =>
+    surfaceChoiceOf(editor.resultsChoices, experiment.id),
+  );
+  const xAxisId = chosen.xAxisId ?? axes[0]?.identifier ?? "";
+  const yAxisId = chosen.yAxisId ?? axes[1]?.identifier ?? "";
+  const metricId = chosen.metricId ?? experiment.metricSpecs[0]?.id ?? "";
   const [preview, setPreview] = useState<ContourSurfaceFraction | null>(null);
 
   const xAxis = axes.find((axis) => axis.identifier === xAxisId);
@@ -100,8 +109,12 @@ export const SweepSurface = ({
           axes={axes}
           xAxisId={xAxisId}
           yAxisId={yAxisId}
-          onXAxisIdChange={setXAxisId}
-          onYAxisIdChange={setYAxisId}
+          onXAxisIdChange={(next) =>
+            chooseSurface(experiment.id, { xAxisId: next })
+          }
+          onYAxisIdChange={(next) =>
+            chooseSurface(experiment.id, { yAxisId: next })
+          }
           disabled={readOnly}
         >
           <SurfaceControlLabel>Metric</SurfaceControlLabel>
@@ -113,7 +126,9 @@ export const SweepSurface = ({
               text: spec.label,
             }))}
             value={metricId}
-            onChange={(value) => setMetricId(value ?? "")}
+            onChange={(value) =>
+              chooseSurface(experiment.id, { metricId: value ?? "" })
+            }
             disabled={readOnly}
           />
           {readOnly ? (

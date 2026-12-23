@@ -16,7 +16,7 @@ import { ComputeBackendBadge } from "../compute-backend-badge";
 import {
   ComputeBatchesChip,
   DrawerFrame,
-  type DrawerFrameProps,
+  type DrawerFramePlacement,
   FrameCard,
   FrameColumns,
   FrameStat,
@@ -67,18 +67,16 @@ const ResultsStats = ({ header }: { header: ResultsHeader }) => (
 
 export const ResultsView = ({
   model,
-  panel,
+  ...placement
 }: {
   model: ResultsModel;
-  /** Given, the view renders in the workspace panel; otherwise it fills its section. */
-  panel?: DrawerFrameProps["panel"];
-}) => {
+} & DrawerFramePlacement) => {
   const { header, bands, surface, metrics, after, footer, footerSecondary } =
     model;
 
   return (
     <DrawerFrame
-      panel={panel}
+      {...placement}
       title={header.title}
       headline={header.headline}
       stats={<ResultsStats header={header} />}
@@ -111,7 +109,8 @@ export const ResultsView = ({
         secondary={
           metrics === null ? null : (
             <MetricTiles
-              key={metrics.key}
+              key={metrics.experimentId}
+              experimentId={metrics.experimentId}
               tiles={metrics.tiles}
               timeDomain={metrics.timeDomain}
               contentEpoch={metrics.contentEpoch}

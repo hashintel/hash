@@ -14,6 +14,7 @@ import {
   type ExperimentRecord,
 } from "../../../../../../react/experiments/context";
 import { useEditorActions } from "../../../../../../react/state/editor-context";
+import { windowKey } from "../../../../../../react/state/open-windows";
 import { Table, type TableColumn } from "../../../../../spreadsheet-kit/table";
 import { SimulateSubviewFrame } from "../shared/simulate-subview-frame";
 import { SimulationPanel } from "../shared/simulation-panel";
@@ -90,7 +91,7 @@ const experimentColumns = [
 ] satisfies readonly TableColumn<ExperimentRecord>[];
 
 export const ExperimentsView = () => {
-  const { setSimulateDrawer } = useEditorActions();
+  const { bringWindowToFront, setSimulateDrawer } = useEditorActions();
   const {
     experiments,
     selectedExperiment,
@@ -99,6 +100,10 @@ export const ExperimentsView = () => {
   } = use(ExperimentsContext);
 
   const closeViewDrawer = () => setSelectedExperimentId(null);
+  const selectExperiment = (experimentId: string) => {
+    setSelectedExperimentId(experimentId);
+    bringWindowToFront(windowKey({ kind: "experiment", experimentId }));
+  };
 
   return (
     <SimulateSubviewFrame
@@ -121,7 +126,7 @@ export const ExperimentsView = () => {
         getRowId={(experiment) => experiment.id}
         rows={experiments}
         selectedRowId={selectedExperimentId}
-        onRowSelect={(experiment) => setSelectedExperimentId(experiment.id)}
+        onRowSelect={(experiment) => selectExperiment(experiment.id)}
       />
 
       <ViewExperimentDrawer

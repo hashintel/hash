@@ -9,6 +9,7 @@ import { LanguageClientProvider } from "../../../../../../../react/lsp/provider"
 import { PetrinautNavigationProvider } from "../../../../../../../react/navigation/navigation-provider";
 import { NotificationsProvider } from "../../../../../../../react/notifications/provider";
 import { SimulatorsProvider } from "../../../../../../../react/simulators/provider";
+import { EditorProvider } from "../../../../../../../react/state/editor-provider";
 import { UserSettingsProvider } from "../../../../../../../react/state/user-settings-provider";
 import { MonacoProvider } from "../../../../../../monaco/provider";
 /**
@@ -38,11 +39,13 @@ const meta = {
           simulateResource: { type: "experiment", id: "story-experiment" },
         }}
       >
-        <div style={{ height: "100vh", display: "flex" }}>
-          <SimulationWorkspace>
-            <Story />
-          </SimulationWorkspace>
-        </div>
+        <EditorProvider>
+          <div style={{ height: "100vh", display: "flex" }}>
+            <SimulationWorkspace>
+              <Story />
+            </SimulationWorkspace>
+          </div>
+        </EditorProvider>
       </PetrinautNavigationProvider>
     ),
   ],
