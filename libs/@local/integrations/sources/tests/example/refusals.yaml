@@ -136,6 +136,14 @@
   settings: { tables: { genres: { path: /topics } } }
   message: the description has nothing that a GET to /topics returns
 
+- case: the path of a list that is only read, which the description lacks
+  settings: { tables: { removed_loans: { path: /loans/gone } } }
+  message: the description has nothing that a GET to /loans/gone returns
+
+- case: a path that the description lacks, of a table that names its item
+  settings: { tables: { fines: { path: "/penalties/{fine_id}", item: fine } } }
+  message: "the description has nothing that a GET to /penalties/{fine_id} returns"
+
 - case: a POST path that the description lacks
   settings: { tables: { reservations: { path: /holds/search } } }
   message: the description has no list that a POST to /holds/search returns

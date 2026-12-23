@@ -284,6 +284,13 @@ class Description:
             parameters = {found["name"]: found for found in (self.follow(p)[0] for p in declared)}
             yield path, parameters, items, selector
 
+    def read(self, path: str) -> dict:
+        """Return the `GET` operation at `path`."""
+        operation = self.spec["paths"].get(path, {}).get("get")
+        if operation is None:
+            raise RefusedError(f"the description has nothing that a GET to {path} returns")
+        return operation
+
     def posted(self, path: str) -> tuple[str, dict, str | None]:
         """Return the name and the schema of the items of the list a `POST` to `path` returns.
 
@@ -306,10 +313,7 @@ class Description:
 
     def single(self, path: str) -> tuple[str, dict]:
         """Return the name and the schema of the object that the `GET` at `path` returns."""
-        operation = self.spec["paths"].get(path, {}).get("get")
-        if operation is None:
-            raise RefusedError(f"the description has nothing that a GET to {path} returns")
-        answer, _ = self.follow(operation["responses"]["200"])
+        answer, _ = self.follow(self.read(path)["responses"]["200"])
         declared = answer["content"]["application/json"]["schema"]
         name = declared.get("$ref", "").split("/")[-1] or path
         return name, self.combined(self.follow(declared)[0])

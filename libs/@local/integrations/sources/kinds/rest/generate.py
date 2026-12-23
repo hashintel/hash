@@ -330,6 +330,8 @@ def build(
             posted = description.posted(table["path"])
             entry = {"changes": "none", **({"selector": posted[2]} if posted[2] else {})}
         else:
+            # A table with `fetch_only` or `item` takes nothing else from the operation.
+            description.read(table["path"])
             entry = inventory.get(table["path"], {"changes": "none"})
         if table.get("fetch_only"):
             # The list is read for the rows of another table and is not a table itself.
