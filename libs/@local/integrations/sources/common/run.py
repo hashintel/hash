@@ -153,5 +153,7 @@ def main(arguments: argparse.Namespace) -> None:
             if number == 1:
                 loaded = [name for group in groups if group[0] not in failed for name in group]
                 print(f"{len(loaded)} of {len(names)} tables loaded")
+                if not loaded:
+                    sys.exit("no table was collected")
                 with pipeline_in(data, "sources_check").sql_client() as sql:
                     checks.check_data(spec, loaded, stored, sql.execute_sql, DATASET)

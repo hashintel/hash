@@ -276,6 +276,7 @@ It needs real keys and is run locally, not in CI. `compare.yaml` names the tenan
 - **The whole first.** Everything is collected once, the first ten rows of every list, and the vendor's answers are kept in memory.
 - **Then every node of the tree alone,** from the kept answers. The vendor is not asked again, so the data cannot change in between.
 - **`--rows`** sets how many rows of every list are collected.
+- **It exits with 1** on an issue, and when no node of a vendor was compared. A table that the whole failed to collect is named and not compared.
 
 ```text
 github: collecting the first 10 rows of every list

@@ -325,6 +325,9 @@ def issues_of(name: str, version: int | None, rows: int) -> int | None:
                 issues += 1
                 print(f"  {table}: {lacking} rows of the whole come from no node alone")
     compared = sum(len(datasets) for datasets in parts.values())
+    if not compared:
+        issues += 1
+        print("  no node was compared")
     print(f"{name}: {compared} of {len(nodes)} nodes compared with the whole, {issues} issues")
     return issues
 
