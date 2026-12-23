@@ -336,6 +336,7 @@ The assistant has tools for inspecting and modifying the current net. Expand the
 - **Not applied** (neutral summary) -- a completed tool that explicitly reports no change shows its actual reason rather than a successful summary of the requested edit. This includes blocked, declined, unchanged, and host-refused mutations. A completed status dot indicates execution finished, not that a mutation was applied. A host can instead show a compact correctable refusal whose detailed reason stays collapsed. Execution errors show a red dot and the error.
 - **`setNetTitle`** -- renames the net when the host supplies title editing.
 - **`applyAutoLayout`** -- rearranges places and transitions on the canvas. If the assistant calls this on a net you've already arranged, it asks you first via an inline widget. Brunch uses **Allow** / **Deny**; the stock assistant uses **Yes, auto-layout** / **No, keep current layout**. Otherwise it'll run it without asking.
+- **`showTour`** -- offers a tour of the net, in Petrinaut AI. See [Tours from chat](#tours-from-chat).
 - **Host-specific questions and actions** -- an application embedding Petrinaut
   may add interactive widgets. For example, an elicitation assistant can ask a
   structured question inline and continue after you submit the answer. The
@@ -422,6 +423,21 @@ then interpret them in a new answer. A stopped response is not automatically
 resumed. If submitting the result fails, choose **Retry result summary**.
 The local run is not retained after reloading the session; the submitted result
 message follows the host's conversation-history policy.
+
+## Tours from chat
+
+Ask Petrinaut AI how the net, or a part of it, works. For example: "Show me how
+an infection spreads." Its answer can carry a tour: a card in the chat that
+lists a few steps.
+
+Select **Show me** to start from the first step, or select any step to start
+there. The editor opens the canvas, moves to the objects of each step and
+explains them in a card beside them. Move with **Next** and **Back** or the
+arrow keys, and end the tour with **Done**, **Escape** or the card's close
+button. The canvas then goes back to where it was, unless you moved it.
+
+A tour changes nothing in the net, so it is also available while a document is
+read-only.
 
 ## Read-only behaviour
 
