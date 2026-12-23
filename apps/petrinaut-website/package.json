@@ -9,6 +9,7 @@
     "codegen": "node --experimental-strip-types scripts/generate-route-tree.ts",
     "dev": "bash scripts/dev.sh",
     "examples:generate": "node --experimental-strip-types scripts/generate-example-artifacts.ts",
+    "examples:machine-showroom": "node --experimental-strip-types scripts/generate-machine-showroom.ts",
     "fix:eslint": "oxlint --fix --type-aware --report-unused-disable-directives-severity=error .",
     "generate:icons": "node scripts/generate-favicons.mjs",
     "lint:eslint": "oxlint --type-aware --report-unused-disable-directives-severity=error .",

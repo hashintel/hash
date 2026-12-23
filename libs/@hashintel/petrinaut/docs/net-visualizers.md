@@ -152,6 +152,8 @@ A model is a binary glTF file (`.glb`) made in another tool. The net stores its 
 
 The scene uses soft lighting and faint shadows. Drag to orbit a scene with `navigation="orbit"`, scroll to zoom and double-click to reset the camera.
 
+In **Load example → Machine Showroom**, open **Machine showroom** and start the simulation. Watch the level in the mixing tank fall as the six heads fill each row of bottles.
+
 ## Names and files
 
 When a place, a parameter or a token attribute takes a new name, the visualizers that read it follow in the same edit, as [other code does](drawing-a-net.md#names-and-titles). A file in which two visualizers have the same `id` does not open, and the message names the visualizer.

@@ -1,0 +1,450 @@
+{
+  "version": 1,
+  "meta": {
+    "generator": "Petrinaut"
+  },
+  "title": "Machine Showroom",
+  "description": "A mixing tank that feeds a six-head filler, in simulated time. Bottles arrive on the infeed and index under the heads; six of them are filled together from the tank, in six pours, then leave on the outfeed. The tank mixes a new batch when it runs low. Each bottle keeps its `id` from one place to the next, which the visualizer uses to move it along the belt.",
+  "parameters": [
+    {
+      "name": "feed_rate",
+      "title": "Bottles fed per second",
+      "type": "real",
+      "defaultValue": "2.5"
+    },
+    {
+      "name": "pour_rate",
+      "title": "Pours per second",
+      "type": "real",
+      "defaultValue": "5"
+    },
+    {
+      "name": "collect_rate",
+      "title": "Bottles collected per second",
+      "type": "real",
+      "defaultValue": "2.5"
+    },
+    {
+      "name": "mix_rate",
+      "title": "Batches mixed per second",
+      "type": "real",
+      "defaultValue": "0.5"
+    }
+  ],
+  "types": [
+    {
+      "name": "Bottle",
+      "description": "One bottle on the belt. `id` stays the same from the infeed to the end of the belt.",
+      "iconSlug": "square",
+      "displayColor": "#4f8a8b",
+      "elements": [
+        {
+          "name": "id",
+          "type": "uuid"
+        }
+      ]
+    }
+  ],
+  "differentialEquations": [],
+  "places": [
+    {
+      "name": "Tank",
+      "description": "What the mixing tank holds, in doses of one bottle. Its level strip is this count.",
+      "dynamicsEnabled": false,
+      "capacity": 24,
+      "showAsInitialState": true,
+      "x": 720,
+      "y": -300
+    },
+    {
+      "name": "Infeed",
+      "description": "Empty bottles on the belt, upstream of the filler.",
+      "type": "Bottle",
+      "dynamicsEnabled": false,
+      "capacity": 3,
+      "x": 240,
+      "y": 0
+    },
+    {
+      "name": "AtHeads",
+      "description": "Empty bottles under the heads, waiting for a full row.",
+      "type": "Bottle",
+      "dynamicsEnabled": false,
+      "capacity": 6,
+      "x": 720,
+      "y": 0
+    },
+    {
+      "name": "Dosing",
+      "description": "The row of bottles the heads are down on.",
+      "type": "Bottle",
+      "dynamicsEnabled": false,
+      "capacity": 6,
+      "x": 1200,
+      "y": 0
+    },
+    {
+      "name": "Filled",
+      "description": "Filled bottles still under the raised heads.",
+      "type": "Bottle",
+      "dynamicsEnabled": false,
+      "capacity": 6,
+      "x": 1680,
+      "y": 0
+    },
+    {
+      "name": "Outfeed",
+      "description": "Filled bottles on the belt, downstream of the filler.",
+      "type": "Bottle",
+      "dynamicsEnabled": false,
+      "capacity": 3,
+      "x": 2160,
+      "y": 0
+    },
+    {
+      "name": "Poured",
+      "description": "The pours the row under the heads has had. Six of them fill it.",
+      "dynamicsEnabled": false,
+      "capacity": 6,
+      "x": 1200,
+      "y": -150
+    },
+    {
+      "name": "TakenHeads",
+      "description": "The positions under the heads that a bottle stands on, empty or filled. A bottle indexes in only while one is free.",
+      "dynamicsEnabled": false,
+      "capacity": 6,
+      "x": 1200,
+      "y": 300
+    }
+  ],
+  "transitions": [
+    {
+      "name": "MixBatch",
+      "description": "The tank mixes a new batch once it holds less than a row of bottles takes.",
+      "inputArcs": [
+        {
+          "place": "Tank",
+          "weight": 6,
+          "type": "inhibitor"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Tank",
+          "weight": 18
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return parameters.mix_rate;",
+      "transitionKernelCode": "",
+      "x": 240,
+      "y": -300
+    },
+    {
+      "name": "Feed",
+      "description": "An empty bottle arrives on the infeed, with a new id.",
+      "inputArcs": [],
+      "outputArcs": [
+        {
+          "place": "Infeed",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return parameters.feed_rate;",
+      "transitionKernelCode": "// The id is left out, so the bottle gets a new one.\nreturn {\n  Infeed: [{}],\n};",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "name": "Index",
+      "description": "The belt brings the next bottle under a free head.",
+      "inputArcs": [
+        {
+          "place": "Infeed",
+          "weight": 1,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "AtHeads",
+          "weight": 1
+        },
+        {
+          "place": "TakenHeads",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return 4;",
+      "transitionKernelCode": "return {\n  AtHeads: [\n    { id: input.Infeed[0].id },\n  ],\n};",
+      "x": 480,
+      "y": 0
+    },
+    {
+      "name": "Dose",
+      "description": "The heads come down on a full row of bottles.",
+      "inputArcs": [
+        {
+          "place": "AtHeads",
+          "weight": 6,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Dosing",
+          "weight": 6
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return 3;",
+      "transitionKernelCode": "return {\n  Dosing: [\n    { id: input.AtHeads[0].id },\n    { id: input.AtHeads[1].id },\n    { id: input.AtHeads[2].id },\n    { id: input.AtHeads[3].id },\n    { id: input.AtHeads[4].id },\n    { id: input.AtHeads[5].id },\n  ],\n};",
+      "x": 960,
+      "y": 0
+    },
+    {
+      "name": "Pour",
+      "description": "The heads pour a sixth of a dose into each bottle of the row: one dose out of the tank.",
+      "inputArcs": [
+        {
+          "place": "Tank",
+          "weight": 1,
+          "type": "standard"
+        },
+        {
+          "place": "Dosing",
+          "weight": 6,
+          "type": "read"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Poured",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return parameters.pour_rate;",
+      "transitionKernelCode": "",
+      "x": 960,
+      "y": -150
+    },
+    {
+      "name": "Raise",
+      "description": "The row is full and the heads go back up.",
+      "inputArcs": [
+        {
+          "place": "Dosing",
+          "weight": 6,
+          "type": "standard"
+        },
+        {
+          "place": "Poured",
+          "weight": 6,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Filled",
+          "weight": 6
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return 3;",
+      "transitionKernelCode": "return {\n  Filled: [\n    { id: input.Dosing[0].id },\n    { id: input.Dosing[1].id },\n    { id: input.Dosing[2].id },\n    { id: input.Dosing[3].id },\n    { id: input.Dosing[4].id },\n    { id: input.Dosing[5].id },\n  ],\n};",
+      "x": 1440,
+      "y": 0
+    },
+    {
+      "name": "Discharge",
+      "description": "The belt takes the filled bottle furthest downstream out of the filler, which frees a head.",
+      "inputArcs": [
+        {
+          "place": "Filled",
+          "weight": 1,
+          "type": "standard"
+        },
+        {
+          "place": "TakenHeads",
+          "weight": 1,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Outfeed",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return 4;",
+      "transitionKernelCode": "return {\n  Outfeed: [\n    { id: input.Filled[0].id },\n  ],\n};",
+      "x": 1920,
+      "y": 0
+    },
+    {
+      "name": "Collect",
+      "description": "A filled bottle leaves the end of the belt.",
+      "inputArcs": [
+        {
+          "place": "Outfeed",
+          "weight": 1,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return parameters.collect_rate;",
+      "transitionKernelCode": "",
+      "x": 2400,
+      "y": 0
+    }
+  ],
+  "visualizers": [
+    {
+      "name": "Showroom",
+      "title": "Machine showroom",
+      "plugin": "hash.animated-scene",
+      "code": "// A mixing tank and a six-head filler, drawn from model files. Nothing is\n// written in the scene: the tank's level strip is as tall as the tank is\n// full, the heads come down while they dose, what is in a bottle rises with\n// each pour, and each bottle is drawn with its token's id as its key, so it\n// travels along the belt as the net moves it.\n\nconst tankX = -3.5;\nconst tankZ = -0.3;\n\n// The belt's centre line, the step from one bottle to the next, and the\n// height of the belt's deck.\nconst line = 0.28;\nconst pitch = 0.16;\nconst deck = 0.86;\n// Where the belt's covers end. A bottle comes into the scene and leaves it there.\nconst beltEnd = 1.6;\n\nconst dosing = places.Dosing.count > 0;\nconst level = places.Tank.count / 24;\nconst poured = places.Poured.count / 6;\n\n// Where the bottles of each place stand: the first one, and how full they\n// are. The next one of a place stands one step upstream.\nconst stations = [\n  { bottles: places.Infeed.tokens, x: -1.17, fill: 0 },\n  { bottles: places.AtHeads.tokens, x: 0.4 - pitch * places.Filled.count, fill: 0 },\n  { bottles: places.Dosing.tokens, x: 0.4, fill: poured },\n  { bottles: places.Filled.tokens, x: 0.4, fill: 1 },\n  { bottles: places.Outfeed.tokens, x: 1.21, fill: 1 },\n];\n\nreturn (\n  <Animated.Scene\n    navigation=\"orbit\"\n    models={{\n      tank: \"/models/machine-showroom/tank.glb\",\n      level: \"/models/machine-showroom/level.glb\",\n      frame: \"/models/machine-showroom/filler/frame.glb\",\n      belt: \"/models/machine-showroom/filler/belt.glb\",\n      guardLeft: \"/models/machine-showroom/filler/guard-left.glb\",\n      guardRight: \"/models/machine-showroom/filler/guard-right.glb\",\n      head: \"/models/machine-showroom/filler/head.glb\",\n      bottle: \"/models/machine-showroom/filler/bottle.glb\",\n      fill: \"/models/machine-showroom/filler/fill.glb\",\n    }}\n  >\n    {/* The hall's floor, and a pad under each machine. The view is fitted to\n        what has no key, so the key on the floor keeps it on the machines. */}\n    <box key=\"floor\" position={[-1.1, -0.05, 0]} size={[200, 0.1, 200]} color=\"#eef0f1\" />\n    <box position={[0, 0.006, 0.03]} size={[4, 0.012, 1.9]} color=\"#8d9499\" />\n    <box position={[tankX, 0.006, tankZ + 0.08]} size={[2.3, 0.012, 2]} color=\"#8d9499\" />\n\n    {/* The mixing tank. Its level strip is a file of its own, scaled from its foot. */}\n    <model name=\"tank\" position={[tankX, 0, tankZ]} />\n    {places.Tank.count > 0 && (\n      <model\n        key=\"tank-level\"\n        name=\"level\"\n        position={[tankX, 0.68, tankZ + 0.743]}\n        scale={[1, level, 1]}\n        move={{ duration: 0.4, on: { MixBatch: { duration: 2 } } }}\n        enter={{ scale: [1, 0.001, 1], duration: 2 }}\n        exit={{ scale: [1, 0.001, 1], duration: 0.4 }}\n      />\n    )}\n\n    {/* The filler: what stands still, then the six heads. */}\n    <model name=\"frame\" />\n    <model name=\"belt\" position={[0, 0.852, line]} />\n    <model name=\"guardLeft\" position={[-0.59, 1.13, 0.618]} />\n    <model name=\"guardRight\" position={[0.59, 1.13, 0.618]} />\n    {[0, 1, 2, 3, 4, 5].map((head) => (\n      <model\n        key={\"head-\" + head}\n        name=\"head\"\n        position={[-0.4 + head * pitch, dosing ? 1.059 : 1.139, line]}\n        move={{ duration: 0.35 }}\n      />\n    ))}\n\n    {/* The bottles. One element draws them all, from the table above. What is\n        in a bottle is a file of its own, scaled from its foot, and has no key:\n        it is held by its bottle, so the two travel as one. Use the same ease\n        for fresh and interrupted moves so a trailing bottle cannot start\n        faster. At the shared ends of the belt, several bottles can appear\n        or disappear in one frame, so they start and finish at zero size. */}\n    {stations.map((station) =>\n      station.bottles.map((bottle, index) => (\n        <group\n          key={bottle.id}\n          position={[station.x - index * pitch, deck, line]}\n          move={{ duration: 0.4, ease: \"out\" }}\n          enter={{ position: [-beltEnd, deck, line], scale: [0, 0, 0], duration: 0.4, ease: \"out\" }}\n          exit={{ position: [beltEnd, deck, line], scale: [0, 0, 0], duration: 0.4, ease: \"out\" }}\n        >\n          <model name=\"bottle\" />\n          {station.fill > 0 && (\n            <model name=\"fill\" position={[0, 0.008, 0]} scale={[1, station.fill, 1]} />\n          )}\n        </group>\n      )),\n    )}\n  </Animated.Scene>\n);\n"
+    }
+  ],
+  "metrics": [
+    {
+      "name": "TankLevel",
+      "title": "Tank level",
+      "description": "The doses the mixing tank holds.",
+      "expression": "Tank"
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "LineRunning",
+      "title": "Line running",
+      "description": "Starts with six empty bottles under the heads, three more on the infeed and the tank three quarters full, so the first firing brings the heads down.",
+      "scenarioParameters": [],
+      "parameterOverrides": {},
+      "initialState": {
+        "type": "adhoc",
+        "content": {
+          "variables": [],
+          "netParameters": [],
+          "places": {
+            "Tank": {
+              "kind": "uncoloured",
+              "count": {
+                "expression": "18",
+                "optimize": null
+              }
+            },
+            "TakenHeads": {
+              "kind": "uncoloured",
+              "count": {
+                "expression": "6",
+                "optimize": null
+              }
+            },
+            "AtHeads": {
+              "kind": "coloured",
+              "variables": [],
+              "rows": [
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"bf407134-e157-41f0-91ec-df4f0653f7f2\"",
+                      "optimize": null
+                    }
+                  ]
+                },
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"27e89620-958e-4842-b6ef-f2c56cecace0\"",
+                      "optimize": null
+                    }
+                  ]
+                },
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"ae36376e-13e7-4800-b236-80aa08d4efed\"",
+                      "optimize": null
+                    }
+                  ]
+                },
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"c3efd85a-131f-4ed5-a03e-60353c157667\"",
+                      "optimize": null
+                    }
+                  ]
+                },
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"51e68c62-0fb6-4026-ad5f-5d6eeb1bfd82\"",
+                      "optimize": null
+                    }
+                  ]
+                },
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"8907c992-203f-4b2e-9388-b14241f06b62\"",
+                      "optimize": null
+                    }
+                  ]
+                }
+              ],
+              "sharedColumns": {}
+            },
+            "Infeed": {
+              "kind": "coloured",
+              "variables": [],
+              "rows": [
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"58f3dfc7-435a-460e-86c0-51ae1db5b664\"",
+                      "optimize": null
+                    }
+                  ]
+                },
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"1ab2a2f0-aa95-409c-b1b8-78620f795073\"",
+                      "optimize": null
+                    }
+                  ]
+                },
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"31a1dd7c-00d7-4e84-b265-23ef7ce4bc66\"",
+                      "optimize": null
+                    }
+                  ]
+                }
+              ],
+              "sharedColumns": {}
+            }
+          }
+        }
+      }
+    }
+  ]
+}
