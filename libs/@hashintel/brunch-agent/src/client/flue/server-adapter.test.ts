@@ -1,6 +1,8 @@
 import { FlueApiError } from "@flue/sdk";
 import { describe, expect, test, vi } from "vitest";
 
+import { ledgerCommentsMessage } from "@hashintel/brunch-agent";
+
 import { SubmitRefusal } from "../session/server-adapter";
 import { createSessionStore } from "../session/store";
 import { mayStop, stopNotices } from "../session/transition";
@@ -57,7 +59,10 @@ const fakeClient = (
   return { client, refresh, send: sendMock, abort, show };
 };
 
-const serverAdapterFor = (client: FlueClient) =>
+const serverAdapterFor = (
+  client: FlueClient,
+  overrides: Partial<Parameters<typeof createFlueServerAdapter>[0]> = {},
+) =>
   createFlueServerAdapter({
     client,
     liveToolStream: { headers: {} },
@@ -70,6 +75,7 @@ const serverAdapterFor = (client: FlueClient) =>
       admit: async () => ({ admitted: true }),
       acceptsRevision: () => true,
     },
+    ...overrides,
   });
 
 const send: LocalSend<PetrinautSubmissionContext> = {
@@ -109,6 +115,47 @@ test("a send resolves on admission with its submission, under the chat transport
       binding: { conversationId: "conversation-1", documentId: "document-1" },
     },
   });
+  serverAdapter.close();
+});
+
+const comments = [{ id: "n1", records: ["e1"], text: "There are two crews." }];
+const versionLoad = {
+  id: "version-1",
+  decisionTime: "2026-12-22T10:00:00.000Z",
+};
+
+test("a turn marked as Ledger comments goes as the comment signal, carrying the version load, under its own delivery key", async () => {
+  const { client, send: clientSend } = fakeClient("absent", admitted);
+  const serverAdapter = serverAdapterFor(client);
+  await serverAdapter.submit({
+    ...send,
+    messageId: "comments-1",
+    text: ledgerCommentsMessage(comments).body,
+    context: { versionLoad },
+    host: true,
+    ledgerComments: true,
+  });
+  expect(clientSend).toHaveBeenCalledWith({
+    idempotencyKey: "ai-sdk:signal:comments-1",
+    message: ledgerCommentsMessage(comments, { versionLoad }),
+    initialData: {
+      binding: { conversationId: "conversation-1", documentId: "document-1" },
+    },
+  });
+  serverAdapter.close();
+});
+
+test("a host turn not marked as comments stays the person's text, its references read as for any send", async () => {
+  const { client, send: clientSend } = fakeClient("absent", admitted);
+  const serverAdapter = serverAdapterFor(client);
+  const text = ledgerCommentsMessage(comments).body;
+  await serverAdapter.submit({ ...send, text, host: true });
+  expect(clientSend).toHaveBeenCalledWith(
+    expect.objectContaining({
+      idempotencyKey: "ai-sdk:user:page-1",
+      message: { kind: "user", body: text },
+    }),
+  );
   serverAdapter.close();
 });
 

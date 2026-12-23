@@ -1433,3 +1433,195 @@ test.each([
     }
   },
 );
+
+// A host turn (Ledger comments, an experiment's results) never owned the
+// composer's draft, and its sender hears how it ended: admitted, not
+// admitted, or unconfirmed once its automatic repeat was lost too.
+const hostRequested: SessionEvent = {
+  type: "sendRequested",
+  messageId: "host-1",
+  text: '{"comments":[]}',
+  context,
+  host: true,
+  ledgerComments: true,
+};
+
+const hostSending = reduceSession(initialSessionState, hostRequested, tools);
+
+test("a host turn is submitted with its marker and pinned context", () => {
+  expect(hostSending.commands).toEqual([
+    {
+      type: "submit",
+      send: {
+        messageId: "host-1",
+        text: '{"comments":[]}',
+        context,
+        state: "sending",
+        host: true,
+        ledgerComments: true,
+      },
+    },
+  ]);
+});
+
+test("a host turn refused while a reply runs leaves the draft alone and answers not admitted", () => {
+  const running = reduceSession(
+    initialSessionState,
+    observed([userMessage("recorded-9", "submission-9")]),
+    tools,
+  ).state;
+  const step = reduceSession(running, hostRequested, tools);
+  expect(step.state.sends).toEqual([]);
+  expect(step.state.notice).toEqual(sendNotices.replyRunning);
+  expect(step.commands).toEqual([
+    { type: "receipt", messageId: "host-1", outcome: "not-admitted" },
+  ]);
+});
+
+test("a host turn the server did not admit leaves the draft alone and answers not admitted", () => {
+  const refusal = new Error("Rejected before admission.");
+  const step = reduceSession(
+    hostSending.state,
+    {
+      type: "sendRefused",
+      messageId: "host-1",
+      reason: "not-admitted",
+      error: refusal,
+    },
+    tools,
+  );
+  expect(step.state.sends).toEqual([]);
+  expect(step.state.notice).toEqual(sendNotices.notSent);
+  expect(step.commands).toEqual([
+    { type: "report", error: refusal },
+    { type: "receipt", messageId: "host-1", outcome: "not-admitted" },
+  ]);
+});
+
+test("a host turn answers unconfirmed only once its automatic repeat is lost too, and a later refusal of a retry is still unconfirmed", () => {
+  const repeated = reduceSession(
+    hostSending.state,
+    { type: "sendRefused", messageId: "host-1", reason: "unconfirmed" },
+    tools,
+  );
+  expect(repeated.commands.map(({ type }) => type)).toEqual(["submit"]);
+  const lostAgain = reduceSession(
+    repeated.state,
+    { type: "sendRefused", messageId: "host-1", reason: "unconfirmed" },
+    tools,
+  );
+  expect(lostAgain.commands).toContainEqual({
+    type: "receipt",
+    messageId: "host-1",
+    outcome: "unconfirmed",
+  });
+  const retried = reduceSession(
+    lostAgain.state,
+    { type: "sendRetried", messageId: "host-1" },
+    tools,
+  );
+  expect(retried.commands).toEqual([
+    {
+      type: "submit",
+      send: {
+        messageId: "host-1",
+        text: '{"comments":[]}',
+        context,
+        state: "sending",
+        host: true,
+        ledgerComments: true,
+        retried: true,
+      },
+    },
+  ]);
+  const refused = reduceSession(
+    retried.state,
+    { type: "sendRefused", messageId: "host-1", reason: "not-admitted" },
+    tools,
+  );
+  expect(refused.commands.filter(({ type }) => type !== "report")).toEqual([
+    { type: "receipt", messageId: "host-1", outcome: "unconfirmed" },
+  ]);
+  expect(refused.state.sends).toHaveLength(1);
+});
+
+test("a host turn answers admitted when its admission arrives, even when the record already shows it", () => {
+  const recorded = run(
+    [
+      observed([userMessage("recorded-1", "submission-1")]),
+      {
+        type: "sendAdmitted",
+        messageId: "host-1",
+        submissionId: "submission-1",
+      },
+    ],
+    hostSending.state,
+  );
+  expect(recorded.state.sends).toEqual([]);
+  expect(recorded.commands).toContainEqual({
+    type: "receipt",
+    messageId: "host-1",
+    outcome: "admitted",
+  });
+});
+
+test("a host turn the record shows by its id before its admission answers admitted once", () => {
+  const shown = run(
+    [
+      observed([userMessage("host-1", "submission-1")]),
+      {
+        type: "sendAdmitted",
+        messageId: "host-1",
+        submissionId: "submission-1",
+      },
+    ],
+    hostSending.state,
+  );
+  expect(shown.state.sends).toEqual([]);
+  expect(shown.commands.filter(({ type }) => type === "receipt")).toEqual([
+    { type: "receipt", messageId: "host-1", outcome: "admitted" },
+  ]);
+});
+
+test("an unconfirmed host turn the record shows by its id answers admitted", () => {
+  const lost = run(
+    [
+      { type: "sendRefused", messageId: "host-1", reason: "unconfirmed" },
+      { type: "sendRefused", messageId: "host-1", reason: "unconfirmed" },
+    ],
+    hostSending.state,
+  );
+  expect(lost.state.sends.map(({ state }) => state)).toEqual(["unconfirmed"]);
+  const shown = reduceSession(
+    lost.state,
+    observed([userMessage("host-1", "submission-1")]),
+    tools,
+  );
+  expect(shown.state.sends).toEqual([]);
+  expect(shown.commands.filter(({ type }) => type === "receipt")).toEqual([
+    { type: "receipt", messageId: "host-1", outcome: "admitted" },
+  ]);
+});
+
+test("a composer send hears no receipt", () => {
+  const step = run(
+    [
+      { type: "sendRefused", messageId: "page-1", reason: "unconfirmed" },
+      { type: "sendRefused", messageId: "page-1", reason: "unconfirmed" },
+    ],
+    sending,
+  );
+  expect(step.commands.some(({ type }) => type === "receipt")).toBe(false);
+});
+
+test("a Ledger comments turn waiting for the record shows as comments", () => {
+  expect(viewFromSessionState(hostSending.state).messages).toEqual([
+    {
+      id: "host-1",
+      role: "user",
+      parts: [{ type: "text", text: '{"comments":[]}' }],
+      metadata: { ledgerComments: true },
+      sendState: "sending",
+    },
+  ]);
+});
