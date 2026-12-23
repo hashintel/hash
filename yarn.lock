@@ -405,7 +405,7 @@ __metadata:
     "@valibot/to-json-schema": "npm:1.7.1"
     ai: "npm:6.0.286"
     dependency-cruiser: "npm:18.0.0"
-    hono: "npm:4.13.18"
+    hono: "npm:4.13.26"
     oxlint: "catalog:"
     oxlint-tsgolint: "catalog:"
     pg: "npm:8.23.0"
@@ -28624,10 +28624,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"hono@npm:4.13.18, hono@npm:^4.11.4, hono@npm:^4.12.32":
-  version: 4.13.18
-  resolution: "hono@npm:4.13.18"
-  checksum: 10c0/c04462570fe9dcdf820b633e6c22d33d414d7608abbed7daadd3ad7c594b2670b4790a16b613658e952367a12082a21f0b556d021c17ccbbc70758eefd80badc
+"hono@npm:4.13.26, hono@npm:^4.11.4, hono@npm:^4.12.32":
+  version: 4.13.26
+  resolution: "hono@npm:4.13.26"
+  checksum: 10c0/e9487f67d6d6f38561399ada36e804f6d35855f59adbf8aebe0621834da9769768959fbcbc2b948427e07647d3f0cc5d1eb62be173c7b6ff687bc295721f007d
   languageName: node
   linkType: hard
 
