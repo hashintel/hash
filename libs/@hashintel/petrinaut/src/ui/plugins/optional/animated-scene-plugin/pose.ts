@@ -235,7 +235,7 @@ export const posedNode = (node: SceneNode, pose: Pose): SceneNode => {
       ...node,
       position,
       color: color ?? node.color,
-      fontSize: first,
+      fontSize: Math.max(0, first),
     };
   }
   const placed = {
