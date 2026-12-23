@@ -1,7 +1,7 @@
 import { hostFontFamily } from "../../../shared/host-font-family";
 
 /**
- * Host notice for a change the repository refused to save. Centred below
+ * Host notice for a net the browser refused to save. Centred below
  * Petrinaut's 58px top bar and stacked above its side panels (z-index 1097)
  * and bar (1100), so neither can hide it.
  */

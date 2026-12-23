@@ -297,6 +297,40 @@ describe("createJsonDocHandle", () => {
   });
 });
 
+describe("createJsonDocHandle changes a mergeable document could not take", () => {
+  it("refuses a change that replaces a list or sets a value to undefined, leaving the document as it was", () => {
+    const handle = createJsonDocHandle({ initial: coloured() });
+    const before = handle.doc();
+    const listener = vi.fn();
+    handle.subscribe(listener);
+
+    expect(() =>
+      handle.change((draft) => {
+        draft.places = draft.places.map((place) => ({ ...place, x: 10 }));
+      }),
+    ).toThrow("the list at `places` was replaced");
+    expect(() =>
+      handle.change((draft) => {
+        draft.places[0]!.visualizerCode = undefined;
+      }),
+    ).toThrow("`places/0/visualizerCode` was set to `undefined`");
+
+    expect(handle.doc()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("takes changes that edit lists in place and add new ones", () => {
+    const handle = createJsonDocHandle({ initial: coloured() });
+    handle.change((draft) => {
+      draft.places[0]!.x = 10;
+      draft.places[0]!.dynamics!.splice(0, 1);
+      draft.scenarios ??= [];
+      delete draft.places[0]!.visualizerCode;
+    });
+    expect(handle.doc()?.places[0]).toMatchObject({ x: 10, dynamics: [] });
+  });
+});
+
 describe("createPetrinaut", () => {
   it("observes its handle only while a resource has subscribers", () => {
     const sourceHandle = createJsonDocHandle({ initial: empty() });
@@ -573,6 +607,53 @@ describe("PetrinautDocHandle history", () => {
 
     expect(restored).toEqual([undefined, undefined, 1, 0, 1, 2, undefined]);
     expect(handle.history?.currentIndex.get()).toBe(3);
+  });
+
+  it("joins changes in a row with the same group into one entry, undone together", () => {
+    const handle = createJsonDocHandle({ initial: empty() });
+    const typeIds = () => handle.doc()?.types.map((type) => type.id);
+
+    handle.change(addType("Color1"), { group: "turn-1" });
+    handle.change(addType("Color2"), { group: "turn-1" });
+    handle.change(addType("Color3"), { group: "turn-2" });
+    handle.change(addType("Color4"));
+    handle.change(addType("Color5"), { group: "turn-2" });
+
+    expect(
+      handle.history?.entries
+        .get()
+        .map((entry) => entry.changes?.map((change) => change.group)),
+    ).toEqual([
+      undefined,
+      ["turn-1", "turn-1"],
+      ["turn-2"],
+      [undefined],
+      ["turn-2"],
+    ]);
+
+    handle.history?.goToIndex(1);
+    expect(typeIds()).toEqual(["Color1", "Color2"]);
+    handle.history?.undo();
+    expect(typeIds()).toEqual([]);
+    handle.history?.redo();
+    expect(typeIds()).toEqual(["Color1", "Color2"]);
+  });
+
+  it("starts a new entry for a change of the group after an undo", () => {
+    const handle = createJsonDocHandle({ initial: empty() });
+
+    handle.change(addType("Color1"), { group: "turn-1" });
+    handle.change(addType("Color2"), { group: "turn-1" });
+    handle.history?.undo();
+    handle.history?.redo();
+    handle.change(addType("Color3"), { group: "turn-1" });
+    handle.history?.undo();
+
+    expect(handle.history?.entries.get()).toHaveLength(3);
+    expect(handle.doc()?.types.map((type) => type.id)).toEqual([
+      "Color1",
+      "Color2",
+    ]);
   });
 
   it("supports goToIndex jumping forward and backward", () => {

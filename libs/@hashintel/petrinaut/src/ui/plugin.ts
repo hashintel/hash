@@ -44,6 +44,7 @@ export type {
   PluginDocumentHandle,
   PluginDocumentReader,
   PluginEditor,
+  PluginEditAttribution,
   PluginEditorReader,
   PluginEdits,
   PluginErrors,

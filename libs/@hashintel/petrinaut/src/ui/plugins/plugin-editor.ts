@@ -42,7 +42,8 @@ export interface PluginEditorRuntime {
   /** Counts the editors a provider has built; hosts key by it, so they remount with a new one. */
   readonly generation: number;
   readonly instance: Petrinaut;
-  readonly families: AccessFamilies;
+  /** The access families of a plugin, by its id: the same object for each call. */
+  readonly familiesFor: (pluginId: string) => AccessFamilies;
   readonly notifications: PluginNotifications;
   readonly errorsFor: (pluginId: string) => PluginErrors;
   /** Where the canvas registers its controller, so layouts can frame the net once drawn. */
@@ -64,21 +65,31 @@ export const createPluginEditor = (
     snapshot.optimizationUnavailableReason,
   );
   const navigation = createReadableStore(snapshot.navigation);
+  const ports = {
+    instance,
+    latest,
+    title,
+    diagnostics,
+    records,
+    optimizationUnavailableReason,
+    navigation,
+    frameSceneAfterRender: canvas.frameSceneAfterRender,
+  };
+  const familiesByPlugin = new Map<string, AccessFamilies>();
 
   return {
     generation,
     instance,
     canvas,
-    families: createAccessFamilies({
-      instance,
-      latest,
-      title,
-      diagnostics,
-      records,
-      optimizationUnavailableReason,
-      navigation,
-      frameSceneAfterRender: canvas.frameSceneAfterRender,
-    }),
+    familiesFor: (pluginId) => {
+      const known = familiesByPlugin.get(pluginId);
+      if (known !== undefined) {
+        return known;
+      }
+      const families = createAccessFamilies(ports, pluginId);
+      familiesByPlugin.set(pluginId, families);
+      return families;
+    },
     notifications: { add: (input) => latest.get().addNotification(input) },
     errorsFor: (pluginId) => ({
       capture: (error, context) =>

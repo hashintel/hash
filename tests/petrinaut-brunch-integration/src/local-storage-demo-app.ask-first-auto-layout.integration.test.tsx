@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { loadBuiltBrunchApplication } from "@apps/brunch-agent/testing/load-built-application";
 import { assistantSelectionStorageKey } from "@apps/petrinaut-website/src/main/app/local-storage-demo/assistant-selection";
+import { forgetTabRepo } from "@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/testing/memory-tab-repo";
 import { LocalStorageDemoApp } from "@apps/petrinaut-website/src/main/app/local-storage-demo/local-storage-demo-app";
 import { clientToolHistoryFrom } from "@hashintel/brunch-agent";
 import {
@@ -76,6 +77,13 @@ vi.mock(
   }),
 );
 
+// jsdom has no IndexedDB: the open net's Automerge repo is kept in memory.
+vi.mock(
+  "@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/tab-repo",
+  () =>
+    import("@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/testing/memory-tab-repo"),
+);
+
 const originalFetch = globalThis.fetch;
 beforeAll(async () => {
   await preloadMonaco();
@@ -96,6 +104,7 @@ beforeAll(async () => {
 }, 30_000);
 afterEach(() => {
   cleanup();
+  forgetTabRepo();
   fixture.handle = null;
   localStorage.clear();
 });

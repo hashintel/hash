@@ -8,7 +8,7 @@ It lets you build, configure, and simulate Petri nets. It has support for variou
 
 Petrinaut is available at [demo.petrinaut.org](https://demo.petrinaut.org).
 
-The live site saves nets in your browser's local storage. Export and import nets as YAML or JSON files to move them between devices and browsers.
+The live site saves nets in your browser, and a net open in two tabs stays the same in both as you edit. Export and import nets as YAML or JSON files to move them between devices and browsers.
 
 ## Concepts
 

@@ -21,7 +21,7 @@ interface PetrinautDocHandle {
   readonly state: ReadableStore<DocHandleState>;
   whenReady(): Promise<void>;
   doc(): SDCPN | undefined;
-  change(fn: (draft: SDCPN) => void): void;
+  change(fn: (draft: SDCPN) => void, details?: ChangeDetails): void;
   subscribe(listener: (event: DocChangeEvent) => void): () => void;
   readonly history?: PetrinautHistory;
 }
@@ -30,6 +30,7 @@ type DocChangeEvent = {
   next: SDCPN;
   patches?: PetrinautPatch[];
   source?: "local" | "remote";
+  details?: ChangeDetails;
   restored?: { index: number };
 };
 ```
@@ -108,6 +109,12 @@ proper.
   `restored: { index }` names that entry, so a listener can tell the move from
   an edit. `createJsonDocHandle` sets it. A handle without `history` never
   does.
+- **Pass on the `details` given to `change`.** They say which mutation or
+  command made the change, with its input, who made it (a user, a plugin, or
+  an AI assistant a plugin runs) and the group it joins. Put them on the
+  change's `DocChangeEvent` and on its history entry. `createJsonDocHandle`
+  also joins changes in a row with the same group into one history entry,
+  so that undo takes back an assistant's turn at once.
 - **`id` is unique per document and immutable for the handle's lifetime.**
   Reusing one id across documents leaks simulation and language-server state
   between them; deriving it from mutable state resets that state mid-session.
@@ -247,6 +254,12 @@ emits patches, ships undo/redo history, and sanitizes for disabled extensions.
 Use it when Petrinaut can own the working copy and the host only seeds it and
 saves snapshots.
 
+It refuses a change that a mergeable document such as Automerge could not
+take: one that sets a value to `undefined`, or replaces a list rather than
+editing its items. `change()` throws, and the document stays as it was. Delete
+a property rather than setting it to `undefined`, and splice, push or assign
+items of a list rather than assigning a new list.
+
 ```ts
 import { createJsonDocHandle, toPetrinautId } from "@hashintel/petrinaut-core";
 
@@ -261,8 +274,7 @@ const handle = createJsonDocHandle({
 Every event it emits carries `source: "local"`, and it has no method for
 injecting an external update. Two consequences:
 
-- To save, subscribe and persist `event.next` (the local-storage demo in
-  `apps/petrinaut-website` saves on every event; the HASH process editor
+- To save, subscribe and persist `event.next` (the HASH process editor
   deep-compares against the last saved snapshot to drive a dirty flag and an
   explicit save button).
 - To load different content, create a new handle and pass it to the component.
@@ -754,13 +766,15 @@ it either.
 
 ## Reference implementations in this repo
 
-| Pattern                                                                                                                   | Where                                                                                                                        |
-| ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| In-memory handle, explicit save button, dirty flag via `isSDCPNEqual`                                                     | `apps/hash-frontend/src/pages/environments/[uuid].page/process-editor/petrinaut-editor.tsx`                                  |
-| Persist on every change event to localStorage                                                                             | `apps/petrinaut-website/src/main/app/local-storage-demo/documents/use-active-handle.ts`                                      |
-| One live handle per net, history survives switching                                                                       | `petrinaut/src/ui/stories/petrinaut-story-provider.tsx`                                                                      |
-| Host plugin: top-bar items reading page state from a host context above `<Petrinaut>`, so the plugin is a module constant | `apps/hash-frontend/src/pages/environments/[uuid].page/process-editor/petrinaut-editor/process-petrinaut/top-bar-plugin.tsx` |
+| Pattern                                                                                                                                                   | Where                                                                                                                        |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| In-memory handle, explicit save button, dirty flag via `isSDCPNEqual`                                                                                     | `apps/hash-frontend/src/pages/environments/[uuid].page/process-editor/petrinaut-editor.tsx`                                  |
+| Net kept in an Automerge document and shared live between tabs: a JSON handle whose changes are written to the document, and the document's to the handle | `apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/create-automerge-doc-handle.ts`                  |
+| One live handle per net, history survives switching                                                                                                       | `petrinaut/src/ui/stories/petrinaut-story-provider.tsx`                                                                      |
+| Host plugin: top-bar items reading page state from a host context above `<Petrinaut>`, so the plugin is a module constant                                 | `apps/hash-frontend/src/pages/environments/[uuid].page/process-editor/petrinaut-editor/process-petrinaut/top-bar-plugin.tsx` |
 
-The handles among them all wrap `createJsonDocHandle`; no adapter over an
-external store has shipped yet, which is part of why the contract still has
-the gaps the [next page](doc:core.handle/contract-gaps) lists.
+The handles among them all wrap `createJsonDocHandle`. The website keeps its
+net in an external store, but beside a JSON handle rather than as a handle of
+its own: no adapter that implements the handle over an external store has
+shipped yet, which is part of why the contract still has the gaps the
+[next page](doc:core.handle/contract-gaps) lists.

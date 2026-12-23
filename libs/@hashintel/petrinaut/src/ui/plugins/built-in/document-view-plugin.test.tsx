@@ -262,6 +262,9 @@ it("shows each change as the handle sent it, on request", async () => {
     // The path as the list it was sent as.
     '0:{ op: "add", path: ["places", 0], … }',
     'source:"local"',
+    "details:",
+    'author:{ kind: "user" }',
+    'action:{ name: "addPlace", … }',
   ]);
 
   // Expand and collapse all reach the changes too.
@@ -270,6 +273,7 @@ it("shows each change as the handle sent it, on request", async () => {
     "0:",
     "patches:[1 item]",
     'source:"local"',
+    "details:{ … }",
   ]);
 
   await showChangesAs("Formatted");
@@ -308,6 +312,9 @@ it("keeps a row of a change as sent open when a newer change arrives", async () 
     "patches:",
     '0:{ op: "add", path: ["places", 1], … }',
     'source:"local"',
+    "details:",
+    'author:{ kind: "user" }',
+    'action:{ name: "addPlace", … }',
     "1:",
     "patches:",
     "0:",
@@ -315,6 +322,9 @@ it("keeps a row of a change as sent open when a newer change arrives", async () 
     'path:["places", 0]',
     expect.stringMatching(/^value:\{ name: "Stock", id: "/),
     'source:"local"',
+    "details:",
+    'author:{ kind: "user" }',
+    'action:{ name: "addPlace", … }',
   ]);
 });
 
