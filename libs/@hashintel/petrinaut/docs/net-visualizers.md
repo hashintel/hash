@@ -149,7 +149,7 @@ A model is a binary glTF file (`.glb`) made in another tool. The net stores its 
 - The file must hold its meshes and textures itself, be no larger than 16 MB, and be on a site that lets other sites read it. Files compressed with Draco, Meshopt or Basis Universal are not supported, and animations inside a file do not play. A model that cannot be loaded shows the reason on the picture.
 - A scene declares at most 50 models, and one file places at most 5,000 meshes. A scene whose copies come to more than 50,000 meshes or 50,000,000 vertices shows a box for each model, and says so over the picture.
 
-On the Petrinaut website, **Load example** in the menu has **Animated Factory Line**: a factory whose parts carry an `id` from delivery to shipping. Open **FactoryFloor** in the **Visualizers** group, then start a simulation.
+The scene uses soft lighting and faint shadows. Drag to orbit a scene with `navigation="orbit"`, scroll to zoom and double-click to reset the camera.
 
 ## Names and files
 

@@ -10,7 +10,7 @@ import { compileAnimatedScene } from "./animated-scene-plugin/compile";
  * read-scene-state.ts    one state of the net -> the nodes with a key, and the others
  * scene-motion.ts        states in a row -> where every keyed node is now
  * picture.ts             one canvas: the frames of the editor, the pointer, the models
- * scene-renderer.ts      nodes -> pixels
+ * renderer.ts            nodes -> pixels
  * ```
  */
 const animatedScene = defineVisualizer({

@@ -57,7 +57,7 @@ for (const { state, transitions } of firings) {
   const scene = readSceneState(compiled.view, state, transitions); // read-scene-state.ts: keyed nodes, and the others
   motion.follow(scene, transitions); // scene-motion.ts: one leg per keyed node that changed
 }
-drawScene(canvas, { scene: motion.scene(), fitTo: motion.fixed }); // scene-renderer.ts
+drawScene(canvas, { scene: motion.scene(), fitTo: motion.fixed }); // renderer.ts
 if (motion.moving) redraw(); // picture.ts asks the editor for the next draw
 ```
 

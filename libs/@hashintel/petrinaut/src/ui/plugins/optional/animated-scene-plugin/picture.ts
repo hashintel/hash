@@ -8,11 +8,12 @@
  * This module brings the 3D library with it: the plugin loads it with the
  * first canvas.
  */
+import { colorOf } from "./color";
 import { modelNotices, modelStore } from "./model-store";
 import { dragOrbit, homeOrbit, wheelOrbit } from "./orbit";
 import { readSceneState } from "./read-scene-state";
+import { disposeScene, drawScene } from "./renderer";
 import { SceneMotion } from "./scene-motion";
-import { colorOf, drawScene } from "./scene-renderer";
 
 import type {
   DrawVisualizer,
@@ -167,6 +168,7 @@ export const mountAnimatedScene = ({
   );
   // A model that arrives, or a host that is allowed, changes what is drawn.
   modelStore.subscribe(redraw, signal);
+  signal.addEventListener("abort", () => disposeScene(canvas), { once: true });
 
   return (frame) => {
     const { compiled, size, state, firings, animate, speed } = frame;
