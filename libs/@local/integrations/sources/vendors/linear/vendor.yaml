@@ -46,6 +46,9 @@ changes:
 # see billing. The Jira projects are what an import left behind. The views and the emojis are
 # settings of the app. The tables of releases and of agents belong to features that a
 # workspace has to turn on.
+#
+# The two columns are for the addresses of calendar feeds, which a calendar app reads without
+# signing in to Linear.
 skip:
   - agent_activities
   - agent_skills
@@ -58,3 +61,5 @@ skip:
   - release_stages
   - releases
   - usage_alerts
+  - teams.cycle_calender_url
+  - users.calendar_hash
