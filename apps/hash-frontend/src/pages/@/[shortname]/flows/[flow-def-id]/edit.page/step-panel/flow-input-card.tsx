@@ -10,7 +10,6 @@ import {
 } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import { CollapseButton } from "../shared/collapse-button";
 import { RenameInput } from "../shared/rename-input";
 import { getFlowInputLabel, getKindLabel } from "../shared/value-display";
 import { flowInputTypes } from "./input-sources";
@@ -37,7 +36,6 @@ const titleRow = css({
   minWidth: "0",
 });
 const spacer = css({ flex: "1" });
-const collapsedType = css({ textStyle: "xs", color: "fg.subtle" });
 /*
  * "Used in" sits under the fields' values, with no label of its own, pulled out by its padding so its words and its
  * rows' tiles line up with the values. The selector outranks the section's rule placing each child across every column.
@@ -61,8 +59,7 @@ const getTypeLabel = (type: FlowInputType) => upperFirst(getKindLabel(type));
 
 /**
  * A flow input on Start, as a card: its label, type and whether it's required, which can all be changed, and the steps
- * that use it. Collapsed, it shows its type beside its label. Renaming changes only the label: steps refer to the input
- * by its name.
+ * that use it. Renaming changes only the label: steps refer to the input by its name.
  */
 export const FlowInputCard = ({
   editor,
@@ -78,7 +75,6 @@ export const FlowInputCard = ({
   autoFocus: boolean;
   onSelectStep: (stepId: string) => void;
 }) => {
-  const [collapsed, setCollapsed] = useState(false);
   const [usesOpen, setUsesOpen] = useState(false);
 
   const { name, payloadKind, array, required } = input;
@@ -94,10 +90,6 @@ export const FlowInputCard = ({
   return (
     <section className={card} aria-label={label}>
       <div className={titleRow}>
-        <CollapseButton
-          collapsed={collapsed}
-          onToggle={() => setCollapsed(!collapsed)}
-        />
         <RenameInput
           value={label}
           autoFocus={autoFocus}
@@ -108,9 +100,6 @@ export const FlowInputCard = ({
         />
         {required && <Chip size="xs">Required</Chip>}
         <span className={spacer} />
-        {collapsed && (
-          <span className={collapsedType}>{getTypeLabel(type)}</span>
-        )}
         <EllipsisMenu
           variant="ghost"
           size="xxs"
@@ -125,51 +114,47 @@ export const FlowInputCard = ({
           ]}
         />
       </div>
-      {!collapsed && (
-        <Form.Section>
-          <Form.Field layout="inline" label="Type">
-            <Select
-              size="sm"
-              required
-              items={types.map((option) => ({
-                value: getTypeKey(option),
-                text: getTypeLabel(option),
-              }))}
-              value={getTypeKey(type)}
-              onChange={(key) => {
-                const picked = types.find(
-                  (option) => getTypeKey(option) === key,
-                );
+      <Form.Section>
+        <Form.Field layout="inline" label="Type">
+          <Select
+            size="sm"
+            required
+            items={types.map((option) => ({
+              value: getTypeKey(option),
+              text: getTypeLabel(option),
+            }))}
+            value={getTypeKey(type)}
+            onChange={(key) => {
+              const picked = types.find((option) => getTypeKey(option) === key);
 
-                if (picked) {
-                  editor.updateFlowInput(name, picked);
-                }
-              }}
-            />
-          </Form.Field>
-          <Form.Field layout="inline" label="Required">
-            <Toggle
-              size="sm"
-              value={required}
-              onChange={(checked) =>
-                editor.updateFlowInput(name, { required: checked })
+              if (picked) {
+                editor.updateFlowInput(name, picked);
               }
+            }}
+          />
+        </Form.Field>
+        <Form.Field layout="inline" label="Required">
+          <Toggle
+            size="sm"
+            value={required}
+            onChange={(checked) =>
+              editor.updateFlowInput(name, { required: checked })
+            }
+          />
+        </Form.Field>
+        {valueUses.length > 0 && (
+          <div className={usedIn}>
+            <UsedInButton
+              valueUses={valueUses}
+              open={usesOpen}
+              onToggle={() => setUsesOpen(!usesOpen)}
             />
-          </Form.Field>
-          {valueUses.length > 0 && (
-            <div className={usedIn}>
-              <UsedInButton
-                valueUses={valueUses}
-                open={usesOpen}
-                onToggle={() => setUsesOpen(!usesOpen)}
-              />
-              {usesOpen && (
-                <UsedInRows valueUses={valueUses} onSelectStep={onSelectStep} />
-              )}
-            </div>
-          )}
-        </Form.Section>
-      )}
+            {usesOpen && (
+              <UsedInRows valueUses={valueUses} onSelectStep={onSelectStep} />
+            )}
+          </div>
+        )}
+      </Form.Section>
     </section>
   );
 };
