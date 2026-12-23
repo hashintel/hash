@@ -261,6 +261,33 @@ describe("the motion of an animated scene", () => {
     expect(drawn(motion)).toEqual([7]);
   });
 
+  it("changes visible keys immediately on drift but lets a firing's exit finish", () => {
+    const motion = new SceneMotion();
+    const leaving = { exit: () => passageTo([10, 0, 0]) };
+    const hidden = keyed("hidden", 2, leaving);
+    const visible = keyed("visible", 8, { enter: passageTo([0, 0, 0]) });
+    motion.settle(stateOf(keyed("departing", 0, leaving), hidden));
+    motion.follow(stateOf(hidden), ["Ship"]);
+    motion.advance(0.5);
+    motion.drift(stateOf(visible));
+    expect(drawn(motion)).toEqual([5, 8]);
+    motion.advance(0.5);
+    expect(drawn(motion)).toEqual([8]);
+    expect(motion.moving).toBe(false);
+  });
+
+  it("shows a key immediately if it returns during an exit without a firing", () => {
+    const motion = new SceneMotion();
+    motion.settle(
+      stateOf(keyed("a", 0, { exit: () => passageTo([10, 0, 0]) })),
+    );
+    motion.follow(stateOf(), ["Ship"]);
+    motion.advance(0.5);
+    motion.drift(stateOf(keyed("a", 3)));
+    expect(drawn(motion)).toEqual([3]);
+    expect(motion.moving).toBe(false);
+  });
+
   it("draws a node at rest where time alone put it, with nothing on its way", () => {
     const motion = new SceneMotion();
     motion.settle(stateOf(keyed("a", 0)));
