@@ -75,7 +75,6 @@ export type SceneModels = ReadonlyMap<string, string>;
 /** The most models one scene declares: each is a file to load and to hold. */
 export const maxSceneModels = 50;
 
-const urlScheme = /^([a-z][a-z0-9+.-]*):/iu;
 const binaryGltfData =
   /^data:(?:model\/gltf-binary|application\/octet-stream);base64,/iu;
 
@@ -88,13 +87,16 @@ export const isSceneModelUrl = (url: string): boolean => {
   if (url.trim() === "") {
     return false;
   }
-  const scheme = urlScheme.exec(url)?.[1]?.toLowerCase();
-  if (scheme === undefined) {
-    return true;
+  try {
+    // Compilation also runs without a document. Resolve relative paths only
+    // to check their syntax; the picture uses the actual document base.
+    const { protocol } = new URL(url, "https://example.invalid/");
+    return protocol === "data:"
+      ? binaryGltfData.test(url)
+      : protocol === "https:" || protocol === "http:";
+  } catch {
+    return false;
   }
-  return scheme === "data"
-    ? binaryGltfData.test(url)
-    : scheme === "https" || scheme === "http";
 };
 
 /** What is wrong with a model a scene declares, and where in the code. */

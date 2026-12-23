@@ -204,6 +204,9 @@ describe("the models of a scene", () => {
 
   it.each([
     "",
+    "https://[",
+    "//example.com:invalid/truck.glb",
+    " data:text/plain,not-a-model",
     "javascript:alert(1)",
     "file:///etc/passwd",
     "blob:https://example.com/1",
