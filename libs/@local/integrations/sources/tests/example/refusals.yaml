@@ -1,0 +1,292 @@
+# What the generate step has to refuse. Each case lays a change over this folder's
+# `vendor.yaml`, under `settings`, or over its `description.json`, under `description`, as a
+# JSON merge patch: a mapping is merged, any other value is replaced, and null removes a key.
+# The step has to end with a message that holds `message`. The check on the definitions runs
+# every case.
+
+# ---- Columns ----------------------------------------------------------------------------------
+
+- case: two plain fields ask for the same column
+  description:
+    components:
+      { schemas: { review: { properties: { reviewerId: { type: integer } } } } }
+  message: reviewer_id and reviewerId would both be the column reviewer_id
+
+- case: two objects ask for the same column
+  description:
+    components:
+      schemas:
+        book:
+          properties:
+            Author: { $ref: "#/components/schemas/author" }
+  message: author and Author would both be the column author_id
+
+- case: a field is text or a number
+  description:
+    components:
+      {
+        schemas:
+          { book: { properties: { size: { type: [string, integer] } } } },
+      }
+  message: book.size can be a plain value
+
+- case: a field lists plain values and names no type
+  description:
+    components:
+      { schemas: { book: { properties: { cover: { enum: [hard, soft] } } } } }
+  message: book.cover can be a plain value
+
+- case: two types of a choice give a field different plain types
+  description:
+    components:
+      schemas:
+        print_medium: { properties: { length: { type: integer } } }
+        audio_medium: { properties: { length: { type: string } } }
+  message: medium.length can be a plain value
+
+- case: a column is read from a path that the description lacks
+  settings:
+    { tables: { branches: { columns: { postcode: address.postcode } } } }
+  message: the description has nothing at address.postcode
+
+# ---- Tables -----------------------------------------------------------------------------------
+
+- case: skip names a table that is not defined
+  settings: { skip: [publishers, magazines] }
+  message: "`skip` names tables that `tables` does not define"
+
+- case: a table is filled from a skipped table
+  settings: { skip: [publishers, genres] }
+  message: book_genres is filled from ['genres']
+
+- case: a table copies from a parent that is named below it
+  settings: { tables: { chapters: { parent: { table: loans, book_id: id } } } }
+  message: which has to be a table that `tables` names above chapters
+
+- case: a table copies a field that its parent lacks
+  settings: { tables: { chapters: { from_parent: { book_id: isbn } } } }
+  message: "`from_parent` copies isbn, which books lacks"
+
+- case: a list of another table's rows has no key of that table
+  settings:
+    { tables: { branch_authors: { path: "/books/{book_id}/chapters" } } }
+  message: its items have no id, the key of authors
+
+- case: payload without the type of the rows
+  settings:
+    {
+      tables:
+        { reservations: { payload: { column: details, named_by: kind } } },
+    }
+  message: "`payload` needs `item`"
+
+- case: payload on a type that is no choice of objects
+  settings: { tables: { media: { item: book } } }
+  message: book is no choice of objects
+
+- case: a type of a choice has no part that its field names
+  description:
+    components:
+      { schemas: { audio_medium: { properties: { kind: { const: sound } } } } }
+  message: an object of medium has no part that its `kind` names
+
+- case: a table is filled from a table that is not defined
+  settings: { tables: { book_genres: { link: { to: magazines } } } }
+  message: book_genres is filled from ['magazines'], which `tables` does not define
+
+- case: a parent that is not defined
+  settings: { tables: { chapters: { parent: { table: magazines } } } }
+  message: chapters is filled from ['magazines'], which `tables` does not define
+
+- case: a list of deleted rows that is not defined
+  settings: { tables: { loans: { deletes: lost_loans } } }
+  message: loans is filled from ['lost_loans'], which `tables` does not define
+
+- case: a key names a column that the table lacks
+  settings: { tables: { chapters: { key: [book_id, position] } } }
+  message: "chapters: its key names ['position']"
+
+- case: objects inside other rows have no key
+  settings: { tables: { members: { key: email } } }
+  message: "members: member has no email to be the key"
+
+- case: a type that the description lacks
+  settings: { tables: { members: { item: reader } } }
+  message: the description has no schema reader
+
+- case: a link names an array that the rows lack
+  settings: { tables: { book_genres: { link: { array: topics } } } }
+  message: "book_genres: the rows of books have no topics"
+
+- case: a link from a table with a key of several columns
+  settings:
+    tables:
+      chapter_notes:
+        link:
+          {
+            table: chapters,
+            array: notes,
+            left: chapter,
+            right: note,
+            to: genres,
+          }
+  message: chapters has a key of several columns
+
+- case: a path that the description lacks
+  settings: { tables: { genres: { path: /topics } } }
+  message: the description has nothing that a GET to /topics returns
+
+- case: the path of a list that is only read, which the description lacks
+  settings: { tables: { removed_loans: { path: /loans/gone } } }
+  message: the description has nothing that a GET to /loans/gone returns
+
+- case: a path that the description lacks, of a table that names its item
+  settings: { tables: { fines: { path: "/penalties/{fine_id}", item: fine } } }
+  message: "the description has nothing that a GET to /penalties/{fine_id} returns"
+
+- case: a POST path that the description lacks
+  settings: { tables: { reservations: { path: /holds/search } } }
+  message: the description has no list that a POST to /holds/search returns
+
+# ---- How a table is fetched -------------------------------------------------------------------
+
+- case: a cursor on a table with a parent
+  settings: { tables: { chapters: { cursor: updated_at } } }
+  message: it cannot be read from a `cursor`
+
+- case: a cursor without a start
+  settings: { changes: { start: null } }
+  message: "`start` has to say where it begins"
+
+- case: a list that is no list any more
+  description:
+    paths:
+      /genres:
+        get:
+          responses:
+            "200":
+              {
+                content:
+                  {
+                    application/json: { schema: { type: object, items: null } },
+                  },
+              }
+  message: the description has no list at /genres
+
+- case: a POST that returns no list
+  description:
+    paths:
+      /reservations/search:
+        post:
+          responses:
+            "200":
+              {
+                content:
+                  {
+                    application/json: { schema: { type: object, items: null } },
+                  },
+              }
+  message: the description has no list that a POST to /reservations/search returns
+
+# ---- Settings that do not fit together --------------------------------------------------------
+
+- case: from_parent without a parent
+  settings: { tables: { reviews: { parent: null } } }
+  message: "'parent' is a dependency of 'from_parent'"
+
+- case: order without a cursor
+  settings: { tables: { branches: { cursor: null } } }
+  message: "'cursor' is a dependency of 'order'"
+
+- case: lag without a cursor
+  settings: { tables: { genres: { lag: 60 } } }
+  message: "'cursor' is a dependency of 'lag'"
+
+- case: refused without a parent
+  settings: { tables: { genres: { refused: [{ status_code: 403 }] } } }
+  message: "'parent' is a dependency of 'refused'"
+
+- case: a Python function that yields rows of a type without a parent
+  settings: { tables: { shelves: { parent: null, from_parent: null } } }
+  message: "'parent' is a required property"
+
+- case: deletes without a column to mark them
+  settings: { changes: { delete_marker: null } }
+  message: "loans: `deletes` needs `changes.delete_marker` to name a column"
+
+- case: a table of objects inside other rows with a key of several columns
+  settings: { tables: { authors: { key: [id, name] } } }
+  message: "authors: a table of objects inside other rows has a key of one column"
+
+- case: a link that reads its array from a table without a list
+  settings: { tables: { book_genres: { link: { table: authors } } } }
+  message: "book_genres: authors has no list of its own to read the array from"
+
+- case: a link to a table that does not exist
+  settings: { tables: { book_genres: { link: { to: themes } } } }
+  message: "book_genres is filled from ['themes'], which `tables` does not define"
+
+- case: a link to a table with a key of several columns
+  settings: { tables: { book_genres: { link: { to: chapters } } } }
+  message: "book_genres: chapters has a key of several columns, and a `link` holds one"
+
+- case: a link whose elements lack the field that names their row
+  settings: { tables: { book_genres: { link: { by: slug } } } }
+  message: "book_genres: the elements of genres have no slug"
+
+- case: a link whose ids have no plain type
+  description:
+    components:
+      {
+        schemas:
+          {
+            book: { properties: { translator_ids: { items: { type: null } } } },
+          },
+      }
+  message: "book_translators: the elements of translator_ids have no plain type"
+
+# ---- References and columns that collide ------------------------------------------------------
+
+- case: a reference from a table that tables does not define
+  settings:
+    references:
+      [
+        {
+          table: loanz,
+          label: book,
+          columns: [book_id],
+          referenced_table: books,
+          referenced_columns: [id],
+        },
+      ]
+  message: "the reference book of loanz names loanz, which `tables` does not define"
+
+- case: a reference to a table that tables does not define
+  settings:
+    references:
+      [
+        {
+          table: loans,
+          label: book,
+          columns: [book_id],
+          referenced_table: bookz,
+          referenced_columns: [id],
+        },
+      ]
+  message: "the reference book of loans names bookz, which `tables` does not define"
+
+- case: a column of columns that the item has already
+  settings: { tables: { branches: { columns: { name: address.city } } } }
+  message: "branches: `columns` names name, which is a column of the item"
+
+- case: an added column that the item has already
+  settings: { tables: { shelves: { added: { label: { data_type: text } } } } }
+  message: "shelves: `added` names label, which is a column of the item"
+
+- case: a column from the parent that the item has already
+  settings: { tables: { chapters: { from_parent: { number: id } } } }
+  message: "chapters: `from_parent` writes number, which is a column of the item"
+
+- case: a list read newest first that params do not sort
+  settings: { tables: { books: { params: { sort: created } } } }
+  message: "/books is read newest first: its `params` have to sort it by `sort: updated`"
