@@ -178,6 +178,8 @@ type ChartCardProps = {
   footerHeight?: number;
   tone?: ChartCardTone;
   className?: string;
+  /** Marks the card as the place a window of this key came out of. */
+  "data-window-origin"?: string;
   children: ReactNode;
 };
 
@@ -191,9 +193,15 @@ export const ChartCard = ({
   footerHeight,
   tone = "default",
   className,
+  "data-window-origin": windowOrigin,
   children,
 }: ChartCardProps) => (
-  <div className={cx(rootStyle, className)} data-chart-card data-tone={tone}>
+  <div
+    className={cx(rootStyle, className)}
+    data-chart-card
+    data-tone={tone}
+    data-window-origin={windowOrigin}
+  >
     <div className={headerStyle}>
       <div className={headingStyle}>
         <div className={titleRowStyle}>

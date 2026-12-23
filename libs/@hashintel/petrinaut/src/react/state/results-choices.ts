@@ -9,6 +9,8 @@ import {
   type MetricViewSettings,
 } from "./metric-view-settings";
 
+import type { OpenWindow } from "./open-windows";
+
 export type MetricCardChoice = {
   readonly view: MetricViewSettings;
   /** Whether the card spans its grid's full row. */
@@ -66,6 +68,20 @@ export const chooseCard = (
     }),
   });
 };
+
+/**
+ * The choices once this window closes. A card's window has a view of its
+ * own while it is open, and the card draws that view from then on.
+ */
+export const takeBackView = (
+  choices: ResultsChoices,
+  closing: OpenWindow | undefined,
+): ResultsChoices =>
+  closing?.kind === "experiment-card"
+    ? chooseCard(choices, closing.experimentId, closing.metricId, {
+        view: closing.view,
+      })
+    : choices;
 
 export const chooseSurface = (
   choices: ResultsChoices,

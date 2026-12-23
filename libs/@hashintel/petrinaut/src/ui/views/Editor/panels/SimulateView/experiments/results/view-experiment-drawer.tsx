@@ -3,8 +3,8 @@
  * @role The drawer that shows one experiment: its status, the sweep's surface and navigator, its metric cards and the study that drives it
  *
  * Other blocks import this file, and `experiment-window.tsx` for the same
- * view in a window over the editor. Inside, `experiment-results.tsx`
- * reads the record and builds a `ResultsModel` (`results-model.ts`),
+ * view, or one of its metric cards, in a window over the editor. Inside,
+ * `experiment-results.tsx` reads the record and builds a `ResultsModel` (`results-model.ts`),
  * `view-experiment-drawer/results-view.tsx` renders that model and reads no
  * record, and `drawer-frame.tsx` is the frame the view is laid out in.
  */

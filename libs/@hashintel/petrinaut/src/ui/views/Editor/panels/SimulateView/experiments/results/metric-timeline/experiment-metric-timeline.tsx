@@ -137,8 +137,11 @@ export const ExperimentMetricTimeline = ({
    * change crossfades the previous picture out instead of cutting.
    */
   contentEpoch?: string;
-  /** The plot's height in pixels; the component is exactly this tall. */
-  plotHeight: number;
+  /**
+   * The plot's height in pixels, and the component is exactly this tall; or
+   * `fill`, and it takes the height of what it is in and follows it.
+   */
+  plotHeight: number | "fill";
 }) => {
   const chartRootRef = useRef<HTMLDivElement>(null);
   const size = useElementSize(chartRootRef, { debounce: 50 });
@@ -160,7 +163,11 @@ export const ExperimentMetricTimeline = ({
   return (
     <div
       className={frameStyle}
-      style={{ height: plotHeight, minHeight: plotHeight }}
+      style={
+        plotHeight === "fill"
+          ? { height: "100%" }
+          : { height: plotHeight, minHeight: plotHeight }
+      }
     >
       {view.displayMode === "number" ? (
         <AggregateNumber value={view.aggregateNumber} />

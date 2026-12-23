@@ -36,6 +36,7 @@ import {
   type EditorContextValue,
 } from "./editor-context";
 import { EditorProvider } from "./editor-provider";
+import { DEFAULT_METRIC_VIEW_SETTINGS } from "./metric-view-settings";
 import { windowKey } from "./open-windows";
 import { PanelPresenceProvider } from "./panel-presence-provider";
 import { cardChoiceOf, surfaceChoiceOf } from "./results-choices";
@@ -412,6 +413,42 @@ describe("EditorProvider selection gestures", () => {
 
     expect(editor.openWindows.map(windowKey)).toEqual([
       "experiment:b",
+      "experiment:a",
+    ]);
+  });
+
+  const card = {
+    kind: "experiment-card",
+    experimentId: "a",
+    metricId: "infected",
+    view: DEFAULT_METRIC_VIEW_SETTINGS,
+  } as const;
+
+  it("keeps the view a card's window had when it closes", () => {
+    const view = { ...card.view, aggregateRuns: true };
+    act(() => editor.openWindow(card));
+    act(() => editor.updateWindow({ ...card, view }));
+    expect(cardChoiceOf(editor.resultsChoices, "a", "infected").view).toBe(
+      card.view,
+    );
+
+    act(() => editor.closeWindow(windowKey(card)));
+
+    expect(cardChoiceOf(editor.resultsChoices, "a", "infected").view).toBe(
+      view,
+    );
+  });
+
+  it("updates an open window in place", () => {
+    act(() => editor.openWindow(card));
+    act(() => editor.openWindow({ kind: "experiment", experimentId: "a" }));
+
+    const updated = { ...card, view: { ...card.view, aggregateRuns: true } };
+    act(() => editor.updateWindow(updated));
+
+    expect(editor.openWindows[0]).toBe(updated);
+    expect(editor.openWindows.map(windowKey)).toEqual([
+      "experiment-card:a:infected",
       "experiment:a",
     ]);
   });

@@ -21,6 +21,7 @@ import {
   type ExperimentResultsDependencies,
   experimentMetricTiles,
   experimentResultsModel,
+  useExperimentMetricTile,
   useExperimentResultsModel,
 } from "./experiment-results";
 
@@ -363,6 +364,41 @@ describe("useExperimentResultsModel", () => {
     const after = result.current.metrics!.tiles;
     expect(after).toBe(before);
     expect(after[0]!.frames).toBe(before[0]!.frames);
+  });
+});
+
+describe("useExperimentMetricTile", () => {
+  const [charted] = experimentMetricTiles(
+    sweep.metricFrames,
+    sweep.metricSpecs,
+  );
+  const charts = (experiment: ExperimentRecord, metricId: string) =>
+    renderHook(
+      (props: { experiment: ExperimentRecord }) =>
+        useExperimentMetricTile(props.experiment, metricId),
+      { initialProps: { experiment } },
+    );
+
+  it("gives the metric's own frames, the same ones across a publish that keeps the frames array", () => {
+    const other = sweep.metricFrames.map((frame) => ({
+      ...frame,
+      metricId: "other",
+    }));
+    const experiment = {
+      ...sweep,
+      metricFrames: [...other, ...sweep.metricFrames],
+    };
+    const { result, rerender } = charts(experiment, charted!.id);
+    const before = result.current;
+    expect(before).toEqual(charted);
+
+    rerender({ experiment: { ...experiment, status: "complete" } });
+
+    expect(result.current).toBe(before);
+  });
+
+  it("gives none for a metric the experiment does not measure", () => {
+    expect(charts(sweep, "other").result.current).toBeUndefined();
   });
 });
 
