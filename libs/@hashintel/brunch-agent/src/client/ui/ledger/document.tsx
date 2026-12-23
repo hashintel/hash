@@ -515,7 +515,7 @@ const ObligationItem = ({
  * every record occurrence marked by its address so a selection or a comment
  * can resolve to the records it touches.
  */
-export const BrunchLedgerDocument = ({
+export const LedgerDocument = ({
   projection,
   options,
 }: {
@@ -538,7 +538,7 @@ export const BrunchLedgerDocument = ({
     <article
       ref={articleRef}
       className={documentStyle}
-      data-testid="brunch-ledger-document"
+      data-testid="ledger-document"
       data-tracing={options.traced.size > 0 ? "" : undefined}
     >
       <h1>{projection.title}</h1>

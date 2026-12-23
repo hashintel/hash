@@ -1,13 +1,10 @@
-import type { PetrinautAiMutationExecutor } from "../../hosts/petrinaut/apply-petrinaut-ai-mutation";
-import type {
-  PetrinautAiMessage,
-  PetrinautAiTransport,
-} from "../../hosts/petrinaut/chat-message";
+import type { PageSession } from "../../flue/open-session";
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 import type {
   PetrinautAiComposerControlContext,
   PetrinautAiInputMode,
 } from "../../hosts/petrinaut/composer-control";
-import type { PetrinautAiStopResult } from "../../legacy-use-chat/request-stop";
+import type { ThreadSource } from "../../thread/view";
 import type { PetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
 import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
 import type { BrunchMutationApprovalCoordinator } from "../cards/brunch-mutation-approval";
@@ -15,7 +12,7 @@ import type { PetrinautAiToolPresentationResolver } from "../cards/brunch-tool-p
 import type { EntityLookup } from "../chat/composer/rich-text-field";
 import type { PromptChip } from "../chat/prompt-chips";
 import type { PetrinautAiVoiceMode } from "../voice/brunch-voice-mode";
-import type { PetrinautDocHandle } from "@hashintel/petrinaut-core";
+import type { EditorBrowserCalls } from "./editor-browser-calls";
 import type { ReactNode } from "react";
 
 export type { EntityLookup } from "../chat/composer/rich-text-field";
@@ -33,8 +30,29 @@ export type PetrinautAiToolApprovals = Pick<
   | "resolve"
 >;
 
-/** Brunch's chat configuration: its transport, tools, conversation and host-owned controls. */
-export type PetrinautAiAssistant = {
+/** The composer's draft, as the session reads and restores it. */
+export type BrunchComposerHandle = {
+  readonly getText: () => string;
+  readonly setText: (text: string) => void;
+};
+
+/**
+ * One page session as Brunch's chat reaches it: the thread it shows and
+ * sends through, the calls only this page may run, the experiments its
+ * editor runs, and where a refused send's text goes back.
+ */
+export type BrunchPanelSession = {
+  readonly source: ThreadSource;
+  readonly ownCalls: PageSession["ownCalls"];
+  readonly experiments: EditorBrowserCalls["experiments"];
+  /** The session's own host turns' sender; see `PageSession.send`. */
+  readonly send: PageSession["send"];
+  /** Gives the session the composer's draft; returns the call that takes it back. */
+  readonly registerComposer: (composer: BrunchComposerHandle) => () => void;
+};
+
+/** Brunch's panel configuration: its session, tools, conversation and host-owned controls. */
+export type BrunchPanelConfig = {
   /** Host-owned suggestions for an empty net before the conversation. None by default. */
   starterChips?: PromptChip[];
   /** Optional host controls alongside the assistant header. */
@@ -69,58 +87,12 @@ export type PetrinautAiAssistant = {
   resolveToolPresentation?: PetrinautAiToolPresentationResolver;
   /** Whether the panel may clear this conversation. Defaults to true. */
   canClearMessages?: boolean;
-  /** Optional host-owned identity; `useChat` generates one when omitted. */
+  /** Optional host-owned conversation identity; changing it remounts the panel's conversation state. */
   conversationId?: string;
-  /**
-   * Optional synchronous boundary around canonical mutations. Hosts can inspect
-   * their bound document before/after `execute()` or refuse without executing.
-   * The panel still owns output insertion, continuation, and cancellation.
-   * Not called for read-only refusals, schema failures, title changes or
-   * commands. The read-only check runs first, through Brunch's temporary
-   * editor adapter (FE-2048). `execute()` runs the plugin's edit, which checks
-   * again: an edit refused after that check, such as when the editor turned
-   * read-only meanwhile, returns `applied: false` with the refusal and leaves
-   * the document unchanged.
-   */
-  executeMutation?: PetrinautAiMutationExecutor;
-  /**
-   * Host-run tool calls whose results the host returns itself while the
-   * response is still streaming.
-   */
-  inBandBrowserTools?: {
-    has: (toolName: string) => boolean;
-    /**
-     * Run one call at its turn in same-document order. The host decides
-     * whether it may start, calls `execute` at most once with the input to
-     * run, and reports the resolved output or the failure itself. `signal`
-     * aborts on Stop. Later calls wait until this promise settles, except
-     * behind an experiment, which yields once it has captured its source.
-     */
-    run: (
-      call: {
-        toolCallId: string;
-        toolName: string;
-        input: unknown;
-        signal: AbortSignal;
-      },
-      execute: (input: unknown) => Promise<unknown>,
-    ) => Promise<void>;
-  };
   /** Host-owned dynamic tools executed automatically against the mounted editor. */
   automaticTools?: readonly PetrinautAiAutomaticTool[];
-  /**
-   * The document handle the host bound this conversation to, which automatic
-   * tools receive as `handle`. The plugin API does not expose the editor's
-   * handle, so a host with automatic tools must supply it; without it they fail.
-   */
-  documentHandle?: PetrinautDocHandle;
   /** Host-owned dynamic tools that render inline in the AI conversation. */
   interactiveTools?: readonly PetrinautAiInteractiveTool[];
-  /** The host's approval gate for in-band browser calls. */
-  toolApprovals?: PetrinautAiToolApprovals;
-  /** The host's history observation is reconnecting or in error, with history kept: `messages` is the last record it had. */
-  messagesOutOfDate?: boolean;
-  messages?: PetrinautAiMessage[];
   /**
    * Pure presentation projection, for example host-owned voice captions.
    * Never changes transport input, tool execution, persisted history, or the
@@ -137,22 +109,7 @@ export type PetrinautAiAssistant = {
    * note.
    */
   renderSystemMessage?: (message: PetrinautAiMessage) => ReactNode;
-  /**
-   * Opt into following host history while locally idle. The predicate must
-   * describe the exact snapshot supplied in `messages`, including settlement
-   * of every local admission; message IDs alone cannot prove catch-up.
-   * Observed tools are display-only, including after reload. Only tools from
-   * this panel's own response stream may execute in this mode.
-   * Omitted: messages retain their initial-hydration/recovery behavior.
-   */
-  followMessages?: { canReplace: () => boolean };
   onClearMessages?: () => void;
-  onMessages?: (messages: PetrinautAiMessage[]) => void;
-  /**
-   * Requests a host-owned durable stop. When omitted, Stop only cancels the
-   * panel's local response stream.
-   */
-  requestStop?: () => Promise<PetrinautAiStopResult>;
   /**
    * The host's entities for the composer's `#`: what follows `#`, answered
    * with matching entities by full id and readable label. Omitted: `#` is
@@ -166,7 +123,8 @@ export type PetrinautAiAssistant = {
   renderComposerStatus?: PetrinautAiComposerControl;
   /** Render one persistent, provider-neutral Voice mode. */
   renderVoiceMode?: PetrinautAiVoiceMode;
-  transport: PetrinautAiTransport;
+  /** The conversation's page session, which the chat shows and sends through. */
+  session: BrunchPanelSession;
 };
 
 /**

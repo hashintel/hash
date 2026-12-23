@@ -10,38 +10,20 @@ import {
 
 import {
   browserExecutedToolNames,
+  getInterviewBudget,
   latestLedgerTurnId,
 } from "@hashintel/brunch-agent";
 import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 
-import {
-  brunchLiveToolStream,
-  createBrunchFlueClient,
-  type FlueConnection,
-  type BrunchFetch,
-} from "../../flue/connection";
+import { openSession, type PageSession } from "../../flue/open-session";
 import { createHashPetrinautSaveTool } from "../../hosts/hash/hash-petrinaut-save";
-import {
-  createCanonicalPetrinautHostTools,
-  issuedCanonicalCallsFromHistory,
-  EMPTY_CANONICAL_PETRINAUT_REPLAY,
-  type CanonicalPetrinautHostToolsInput,
-  type CanonicalPetrinautReplay,
-} from "../../hosts/petrinaut/brunch-petrinaut-tools";
 import {
   browserConversationPointer,
   brunchEvaluationConversationIdFrom,
   ordinaryConstructionConversationIdFrom,
   type BrunchConversationPointer,
 } from "../../hosts/petrinaut/document-conversation";
-import {
-  BrunchPanelConversationTracker,
-  createBrunchPanelTransport,
-} from "../../legacy-use-chat/chat-transport";
-import { createBrunchFlueAdapter } from "../../legacy-use-chat/replay-adapter";
-import { requestFlueStop } from "../../legacy-use-chat/request-stop";
-import { canonicalPetrinautClientToolNames } from "../../tools/brunch-client-tools";
-import { createInBandBrowserCalls } from "../../tools/in-band-browser-call";
+import { approvalOptionsFor } from "../../tools/approval-policy";
 import {
   createBrunchMutationAdmission,
   createBrunchMutationApprovalCoordinator,
@@ -55,21 +37,19 @@ import {
 import { BrunchExperimentFollowUp } from "../cards/draft-experiment/experiment-follow-up";
 import { WithBrunchEditorApi } from "../editor-api";
 import { showLedgerComments } from "../ledger/comment-messages";
-import { BrunchLedgerCommentsBar } from "../ledger/comments-bar";
-import {
-  emptyBrunchLedgerHistory,
-  foldBrunchLedgerHistory,
-} from "../ledger/history";
-import { BrunchLedgerTab } from "../ledger/tab";
+import { LedgerCommentsBar } from "../ledger/comments-bar";
+import { emptyLedgerHistory, foldLedgerHistory } from "../ledger/history";
+import { LedgerTab } from "../ledger/tab";
 import { useLatest } from "../shared/use-latest";
-import { getBrunchVoiceMode } from "../voice/brunch-voice-mode";
 import { useVoiceMediationHistory } from "../voice/history/use-voice-mediation-history";
-import {
-  loadOpenAIVoiceConfig,
-  type OpenAIVoiceConfig,
-} from "../voice/session/voice-interview-control";
 import { useConversationWords } from "../voice/use-conversation-words";
 import { WordsHeaderAction } from "../voice/words-configurer";
+import {
+  createEditorBrowserCalls,
+  editRefusalOutput,
+  type EditorBrowserCalls,
+  type SessionEditor,
+} from "./editor-browser-calls";
 import {
   InterviewBudgetControl,
   InterviewBudgetNote,
@@ -85,45 +65,64 @@ import {
   countInterviewReplies,
   isInterviewClosing,
 } from "./use-brunch-assistant/interview-replies";
-import { useFlueChatHistory } from "./use-brunch-assistant/use-flue-chat-history";
-import { useImmutableReplayBaseline } from "./use-brunch-assistant/use-immutable-replay-baseline";
+import { createSessionHostTools } from "./use-brunch-assistant/session-host-tools";
 import {
   useProcessAgentBinding,
   type FixtureProcessAgentConfiguration,
   type ProcessAgentBinding,
 } from "./use-brunch-assistant/use-process-agent-binding";
-import { useStopTurnOnLeave } from "./use-brunch-assistant/use-stop-turn-on-leave";
 
 import type { VoiceWord } from "../../../contracts/voice/voice-words";
+import type { FlueConnection, BrunchFetch } from "../../flue/connection";
 import type { BrunchHostSave } from "../../hosts/hash/hash-petrinaut-save";
+import type { CanonicalPetrinautHostToolsInput } from "../../hosts/petrinaut/brunch-petrinaut-tools";
 import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 import type { PetrinautAiComposerControlContext } from "../../hosts/petrinaut/composer-control";
+import type { CommittedObservation } from "../../session/server-record";
 import type { PetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
-import type { PetrinautAiAssistant } from "./petrinaut";
+import type { OpenAIVoiceConfig } from "../voice/session/voice-interview-control";
+import type {
+  BrunchComposerHandle,
+  BrunchPanelConfig,
+  BrunchPanelSession,
+} from "./petrinaut";
 import type {
   InterviewBudgetLevel,
-  SdcpnInitialData,
+  PetrinautSubmissionContext,
   VersionLoad,
 } from "@hashintel/brunch-agent";
 
 export type { VersionLoad } from "@hashintel/brunch-agent";
+export type { SessionEditor } from "./editor-browser-calls";
 
 const subscribeToNothing = () => () => {};
 const readNothing = () => undefined;
 
-/**
- * Whether the history the panel shows is out of date: the observation keeps
- * its last record while it reconnects or after it fails.
- */
-export const messagesOutOfDateOf = (
-  history: Pick<ReturnType<typeof useFlueChatHistory>, "messages" | "phase">,
-): boolean =>
-  history.messages !== undefined &&
-  (history.phase === "connecting" || history.phase === "error");
+/** A number for each object a session is keyed on, so that a replacement keys anew. */
+const objectSerials = new WeakMap<object, number>();
+let nextObjectSerial = 0;
+const serialOf = (object: object): number => {
+  let serial = objectSerials.get(object);
+  if (serial === undefined) {
+    nextObjectSerial += 1;
+    serial = nextObjectSerial;
+    objectSerials.set(object, serial);
+  }
+  return serial;
+};
 
-const createConversationTrackerFor = (
-  _conversationId: string | null,
-): BrunchPanelConversationTracker => new BrunchPanelConversationTracker();
+/** The page session open for one owner, binding and editor, with what it runs. */
+type OpenedSession = {
+  readonly key: string;
+  readonly session: PageSession;
+  readonly binding: ProcessAgentBinding;
+  /** The document's handle and title the session's tools run against. */
+  readonly document: BrunchEditorDocument;
+  readonly editorCalls: EditorBrowserCalls;
+  readonly hostTools: ReturnType<typeof createSessionHostTools>;
+  /** What the chat reaches of the session. */
+  readonly panel: BrunchPanelSession;
+};
 
 type BrunchSessionScope = Pick<
   Parameters<typeof useBrunchAssistant>[0],
@@ -150,6 +149,17 @@ const brunchSessionScopeOf = (session: BrunchSessionScope) =>
 export const brunchSessionScopeKeyOf = (session: BrunchSessionScope): string =>
   JSON.stringify(brunchSessionScopeOf(session));
 
+/**
+ * Who a host turn belongs to beside its editor: the actor, actor header and
+ * endpoint the session acts as, and the conversation. The Ledger's pending
+ * comments and an experiment's follow-up keep their attempt for this owner
+ * alone, so another owner of the same editor neither sees nor sends it.
+ */
+export const hostTurnOwnerOf = (
+  session: BrunchSessionScope,
+  conversationId: string,
+): string => JSON.stringify([...brunchSessionScopeOf(session), conversationId]);
+
 /** The `useBrunchAssistant` props that say which session they describe. */
 export type BrunchSessionProps = BrunchSessionScope &
   Pick<
@@ -173,41 +183,6 @@ const conversationToBind = (
   return storedId === undefined
     ? undefined
     : (storedId ?? ordinaryConstructionConversationIdFrom(documentId));
-};
-
-const useProcessAgentSession = (
-  input: FlueConnection & {
-    readonly binding: ProcessAgentBinding | null;
-    readonly brunchSelected: boolean;
-  },
-) => {
-  return useMemo(() => {
-    const conversationTracker = createConversationTrackerFor(
-      input.binding?.conversationId ?? null,
-    );
-    const flueClientPromise =
-      input.brunchSelected && input.binding !== null
-        ? createBrunchFlueClient(
-            {
-              actorKey: input.actorKey,
-              legacyActorHeader: input.legacyActorHeader,
-              chatEndpoint: input.chatEndpoint,
-              fetch: input.fetch,
-            },
-            input.binding.conversationId,
-          )
-        : null;
-    return { conversationTracker, flueClientPromise };
-  }, [
-    input.binding,
-    input.brunchSelected,
-    input.actorKey,
-    input.legacyActorHeader,
-    input.chatEndpoint,
-    // A delegate whose identity never changes: it reads the latest `fetch`
-    // the host passed, so a new one rebuilds nothing.
-    input.fetch,
-  ]);
 };
 
 /** The open document as Brunch's browser tools reach it. */
@@ -265,10 +240,10 @@ export interface BrunchSessionAssistant extends BrunchAssistant {
 
 export interface BrunchAssistant {
   /**
-   * Brunch's assistant configuration for `BrunchAssistantContext`, or `null`
+   * Brunch's panel configuration for `BrunchAssistantContext`, or `null`
    * while Brunch is not selected or no document is bound.
    */
-  readonly assistant: PetrinautAiAssistant | null;
+  readonly assistant: BrunchPanelConfig | null;
   /**
    * Whether the server offers Voice: `undefined` while checking, `null` when it
    * does not or Brunch is not selected.
@@ -283,12 +258,14 @@ export interface BrunchAssistant {
  * makes each request with the latest one, and keeps the conversation's client,
  * tracker and turn in progress.
  */
+
 export const useBrunchAssistant = ({
   actorKey,
   legacyActorHeader,
   chatEndpoint,
   fetch: hostFetch,
   selected,
+  pluginEditor = null,
   openDocument,
   conversationPointer,
   voice,
@@ -302,10 +279,16 @@ export const useBrunchAssistant = ({
   lookupEntities,
 }: FlueConnection & {
   /**
-   * The editor shows Brunch's assistant. Brunch reads no history, checks no
-   * Voice and opens no connection otherwise.
+   * The editor shows Brunch's assistant. Brunch reads no history and opens no
+   * connection otherwise.
    */
   readonly selected: boolean;
+  /**
+   * The editor Brunch's content is mounted in, through the Brunch plugin's
+   * `api`, or `null` while none is. The session opens only on an editor of
+   * the open document's handle, and ends when another editor replaces it.
+   */
+  readonly pluginEditor?: SessionEditor | null;
   /** The open document, or `null` while none is open. */
   readonly openDocument: BrunchOpenDocument | null;
   /**
@@ -325,13 +308,13 @@ export const useBrunchAssistant = ({
    */
   readonly hostTools?: readonly PetrinautAiAutomaticTool[];
   /** Host-owned empty-net suggestions; omitted by default. Pass a stable list. */
-  readonly starterChips?: PetrinautAiAssistant["starterChips"];
+  readonly starterChips?: BrunchPanelConfig["starterChips"];
   /**
    * The host's entities for the composer's `#`, for a host whose signed-in
    * person has a graph. Pass one that keeps its identity while that person
    * and their scope do.
    */
-  readonly lookupEntities?: PetrinautAiAssistant["lookupEntities"];
+  readonly lookupEntities?: BrunchPanelConfig["lookupEntities"];
   /**
    * The host's own Save, for a host whose agent saves: Brunch offers the
    * agent's save from it, its refusals settle a save before its card, and the
@@ -361,33 +344,6 @@ export const useBrunchAssistant = ({
   const [interviewBudgetLevelChanges, setInterviewBudgetLevelChanges] =
     useState<InterviewBudgetLevelChange[]>([]);
 
-  const [openAIVoiceConfig, setOpenAIVoiceConfig] = useState<
-    OpenAIVoiceConfig | null | undefined
-  >(undefined);
-  // A newly selected Brunch checks Voice afresh; until then it reads as checking.
-  const [voiceCheckSelected, setVoiceCheckSelected] = useState(selected);
-  if (selected !== voiceCheckSelected) {
-    setVoiceCheckSelected(selected);
-    setOpenAIVoiceConfig(undefined);
-  }
-  useEffect(() => {
-    if (!selected) {
-      return;
-    }
-
-    const abortController = new AbortController();
-    void loadOpenAIVoiceConfig(
-      globalThis.fetch.bind(globalThis),
-      abortController.signal,
-    ).then((config) => {
-      if (!abortController.signal.aborted) {
-        setOpenAIVoiceConfig(config);
-      }
-    });
-
-    return () => abortController.abort();
-  }, [selected]);
-
   const [freshConversationIds, setFreshConversationIds] = useState<
     Record<string, string>
   >({});
@@ -411,7 +367,6 @@ export const useBrunchAssistant = ({
   // pointer is still its document's: it calls `onSubmission` once its client
   // arrives, by which time another document may be open.
   const latestPointer = useLatest(pointer);
-  const latestNetId = useLatest(currentNetId);
   const scopeKey = brunchSessionScopeKeyOf({
     actorKey,
     legacyActorHeader,
@@ -497,32 +452,9 @@ export const useBrunchAssistant = ({
         : [],
     [wordsActive, conversationWords.entries],
   );
-  // Each binding gets its own non-persisted approval authority. This is state
-  // reset on a new binding, not a memo keyed on it: the coordinator reads
-  // nothing from the binding, so the React Compiler would create it only once.
-  const [mutationApproval, setMutationApproval] = useState(() => ({
-    binding: processAgentBinding,
-    coordinator: createBrunchMutationApprovalCoordinator(),
-  }));
-  if (mutationApproval.binding !== processAgentBinding) {
-    setMutationApproval({
-      binding: processAgentBinding,
-      coordinator: createBrunchMutationApprovalCoordinator(),
-    });
-  }
-  // The panel stays mounted when the binding changes, so a replaced authority
-  // must settle the approvals still waiting on it.
-  useEffect(() => {
-    const { coordinator } = mutationApproval;
-    coordinator.open();
-    return () => coordinator.close();
-  }, [mutationApproval]);
   // A registered widget replaces the tool's row, so only calls still waiting
   // for a decision render as approvals.
   const mutationApprovalTools = useBrunchMutationApprovalTools(hostSave);
-  // The panel's view of the gate is the coordinator itself: it is built from
-  // closures, so its methods are read unbound.
-  const toolApprovals = mutationApproval.coordinator;
   const hostSaveTool = useMemo(
     () =>
       hostSave === undefined
@@ -550,15 +482,7 @@ export const useBrunchAssistant = ({
   );
   const connectionFetch =
     hostFetch === undefined ? undefined : hostFetchDelegate;
-  const processAgentSession = useProcessAgentSession({
-    binding: processAgentBinding,
-    brunchSelected: selected,
-    actorKey,
-    legacyActorHeader,
-    chatEndpoint,
-    fetch: connectionFetch,
-  });
-  const { conversationTracker, flueClientPromise } = processAgentSession;
+
   // Failures the host contains — a stopped batch operation, an unrecordable
   // transition, a lost history observation, a failed server tool, a dropped
   // update stream — resolve normally for the panel and the model; this is
@@ -576,72 +500,60 @@ export const useBrunchAssistant = ({
       }),
     [captureException],
   );
-  const constructionBrowser = useMemo(
+  // One page session for the owner, endpoint, binding and actual editor: the
+  // content's plugin editor must be an editor of the open document's handle.
+  // A replaced editor, even of the same document and conversation, ends the
+  // old session and opens another; a new `fetch`, a context-only version load
+  // or the pointer catching up with the bound conversation does not.
+  const sessionKey =
+    selected &&
+    processAgentBinding !== null &&
+    editor !== null &&
+    pluginEditor !== null &&
+    pluginEditor.api.document.id === editor.handle.id
+      ? JSON.stringify([
+          scopeKey,
+          processAgentBinding.documentId,
+          processAgentBinding.conversationId,
+          serialOf(pluginEditor.api.document),
+          serialOf(editor.handle),
+        ])
+      : null;
+  const [opened, setOpened] = useState<OpenedSession | null>(null);
+  const current = opened?.key === sessionKey ? opened : null;
+  const committed = useSyncExternalStore<CommittedObservation | undefined>(
+    current?.session.committed.subscribe ?? subscribeToNothing,
+    current?.session.committed.getSnapshot ?? readNothing,
+    current?.session.committed.getSnapshot ?? readNothing,
+  );
+  const committedMessages = committed?.messages;
+  const conversation = useMemo(
     () =>
-      selected && processAgentBinding !== null
-        ? { binding: processAgentBinding }
-        : undefined,
-    [selected, processAgentBinding],
+      committedMessages === undefined
+        ? undefined
+        : { messages: committedMessages, settlements: committed?.settlements },
+    [committedMessages, committed?.settlements],
   );
-  const dynamicClientToolNames =
-    constructionBrowser === undefined ? undefined : browserExecutedToolNames;
-  const constructionClientTools = selected
-    ? browserExecutedToolNames
-    : undefined;
-  const flueAdapter = useMemo(
-    () =>
-      createBrunchFlueAdapter(
-        {
-          clientToolNames:
-            constructionClientTools ?? canonicalPetrinautClientToolNames,
-          dynamicClientToolNames,
-        },
-        {
-          onInvalidReopenedMetadata: ({ messageId, error }) =>
-            reportBrunchFailure("reopened-metadata", error, { messageId }),
-        },
-      ),
-    [constructionClientTools, dynamicClientToolNames, reportBrunchFailure],
-  );
-  const flueHistory = useFlueChatHistory(
-    flueClientPromise,
-    conversationId ?? "",
-    flueAdapter,
-  );
-  useStopTurnOnLeave({
-    editorHandle: editor?.handle ?? null,
-    binding: processAgentBinding,
-    session: {
-      client: flueClientPromise,
-      tracker: conversationTracker,
-      snapshot: flueHistory.snapshot,
-    },
-    onError: (error) => reportBrunchFailure("stop-on-leave", error),
-  });
+  const historyPhase = committed?.phase;
   const interviewRepliesAsked = countInterviewReplies(
-    flueHistory.snapshot ?? { messages: [] },
+    conversation ?? { messages: [] },
   );
-  const interviewClosing = isInterviewClosing(
-    flueHistory.snapshot ?? { messages: [] },
-  );
+  const interviewClosing = isInterviewClosing(conversation ?? { messages: [] });
   // The user moves past the latest turn's highlights when they send the next
   // turn, before Flue admits it; a refused send does not bring them back. Only
   // a new canonical turn in the same conversation marks its own changes again.
   // A conversation Flue does not have yet is known to have no turn. Sent while
   // the history is still being read, a message moves past the latest turn of
-  // the history first read, unless that turn is the one Flue's receipt for the
-  // message names: nothing else orders a refused or unacknowledged message
-  // against it, so a turn another tab opened meanwhile, or this tab's own
-  // whose receipt was lost until a retry returns it, stays unmarked until the
-  // next turn. Only the latest message counts: one sent after another moves
-  // past whatever the earlier one opened.
-  const historyKnown =
-    flueHistory.snapshot !== undefined || flueHistory.phase === "absent";
-  const latestTurnId = latestLedgerTurnId(
-    flueHistory.snapshot ?? { messages: [] },
-  );
+  // the history first read, unless that turn is the one Flue's admission of
+  // the message names: nothing else orders a refused or unacknowledged message
+  // against it, so a turn another tab opened meanwhile stays unmarked until
+  // the next turn. Only the latest message counts: one sent after another
+  // moves past whatever the earlier one opened.
+  const historyKnown = conversation !== undefined || historyPhase === "absent";
+  const latestTurnId = latestLedgerTurnId(conversation ?? { messages: [] });
   const [highlightDismissal, setHighlightDismissal] = useState<{
-    readonly tracker: BrunchPanelConversationTracker;
+    /** The session the message was sent on. */
+    readonly sessionKey: string;
     /**
      * The latest turn the user moved past: the latest the history showed when
      * they sent their message or, sent while it was still being read, the
@@ -650,11 +562,12 @@ export const useBrunchAssistant = ({
     readonly turn?: { readonly id: string | undefined };
     /** The message the user sent last. */
     readonly messageId: string;
-    /** The submission Flue's receipt names for it, once one arrives. */
+    /** The submission Flue admitted it as, once it is admitted. */
     readonly submissionId?: string;
   }>();
   const dismissal =
-    highlightDismissal?.tracker === conversationTracker
+    highlightDismissal !== undefined &&
+    highlightDismissal.sessionKey === sessionKey
       ? highlightDismissal
       : undefined;
   if (dismissal !== undefined && dismissal.turn === undefined && historyKnown) {
@@ -667,40 +580,244 @@ export const useBrunchAssistant = ({
       latestTurnId &&
     !(
       dismissal.submissionId !== undefined &&
-      flueHistory.snapshot?.messages.find(({ id }) => id === latestTurnId)
+      conversation?.messages.find(({ id }) => id === latestTurnId)
         ?.submissionId === dismissal.submissionId
     )
   );
-  const replayBindingKey = constructionBrowser
-    ? `${constructionBrowser.binding.documentId}:${constructionBrowser.binding.conversationId}`
-    : undefined;
-  const deriveCanonicalReplay = useCallback(
-    async (snapshot: NonNullable<typeof flueHistory.snapshot>) => {
-      if (constructionBrowser === undefined)
-        return EMPTY_CANONICAL_PETRINAUT_REPLAY;
-      return issuedCanonicalCallsFromHistory({ snapshot });
+
+  // What the session reads when it runs, rather than when it opened: the
+  // host context a send carries, the host's tools, and where failures go.
+  const latestSessionInputs = useLatest({
+    binding: processAgentBinding,
+    document: editor,
+    pluginEditor,
+    baseConstructionConversationId,
+    currentNetId,
+    hostTools,
+    hostSave,
+    hostSaveTool,
+    connection: {
+      actorKey,
+      legacyActorHeader,
+      chatEndpoint,
+      fetch: connectionFetch,
     },
-    [constructionBrowser],
-  );
-  const canonicalReplayReadiness = useImmutableReplayBaseline<
-    NonNullable<typeof flueHistory.snapshot>,
-    CanonicalPetrinautReplay
-  >({
-    bindingKey: replayBindingKey,
-    emptyReplay: EMPTY_CANONICAL_PETRINAUT_REPLAY,
-    historyPhase: flueHistory.phase,
-    snapshot: flueHistory.snapshot,
-    derive: deriveCanonicalReplay,
+    report: reportBrunchFailure,
+    readContext: (): PetrinautSubmissionContext => {
+      // Typed text is the only input while Voice is suspended.
+      const budget = getInterviewBudget(
+        interviewBudgetLevel,
+        "text",
+        interviewRepliesAsked,
+      );
+      // An empty context sends an ordinary message, which also clears
+      // Brunch's words snapshot.
+      return {
+        ...(budget === undefined ? {} : { interviewBudget: budget }),
+        words: readWords().map((word) => word.spelling),
+        ...(versionLoad === undefined ? {} : { versionLoad }),
+      };
+    },
   });
-  const canonicalHostTools = useMemo(() => {
-    if (!constructionBrowser || !editor) return undefined;
-    return createCanonicalPetrinautHostTools({
-      handle: editor.handle,
-      readTitle: editor.readTitle,
-      replayReadiness: canonicalReplayReadiness,
+
+  useEffect(() => {
+    if (sessionKey === null) return;
+    const inputs = latestSessionInputs.current;
+    const {
+      binding,
+      document,
+      pluginEditor: sessionEditor,
+      connection,
+      hostSave: sessionHostSave,
+    } = inputs;
+    if (binding === null || document === null || sessionEditor === null) {
+      return;
+    }
+    // The pointer records this conversation only while its document is the
+    // one open: a late send's admission must not write another's pointer.
+    const sessionNetId = inputs.currentNetId;
+    const sessionConversationId = inputs.baseConstructionConversationId;
+    const report = (
+      failureSource: string,
+      error: unknown,
+      tags?: Readonly<Record<string, string | number | boolean>>,
+    ) => latestSessionInputs.current.report(failureSource, error, tags);
+
+    let ended = false;
+    let session: PageSession | undefined;
+    let hostTools: ReturnType<typeof createSessionHostTools> | undefined;
+    let composer: BrunchComposerHandle | null = null;
+    const editorCalls = createEditorBrowserCalls({
+      editor: sessionEditor,
+      handle: document.handle,
+      automaticTools: () => {
+        if (hostTools === undefined) return [];
+        const latest = latestSessionInputs.current;
+        return [
+          ...hostTools.current().tools,
+          ...(latest.hostTools ?? []),
+          ...(latest.hostSaveTool === undefined ? [] : [latest.hostSaveTool]),
+        ];
+      },
     });
-  }, [editor, canonicalReplayReadiness, constructionBrowser]);
-  useEffect(() => () => canonicalHostTools?.dispose(), [canonicalHostTools]);
+
+    void openSession({
+      connection: {
+        actorKey: connection.actorKey,
+        ...(connection.legacyActorHeader === undefined
+          ? {}
+          : { legacyActorHeader: connection.legacyActorHeader }),
+        chatEndpoint: connection.chatEndpoint,
+        ...(connection.fetch === undefined
+          ? {}
+          : {
+              fetch: (
+                (fetch) => () =>
+                  fetch
+              )(connection.fetch),
+            }),
+      },
+      binding,
+      tools: {
+        clientToolNames: browserExecutedToolNames,
+        dynamicClientToolNames: browserExecutedToolNames,
+      },
+      // Until the session's first history is read, its host tools are not
+      // made, and a call fails closed, as it does while their replay is pending.
+      editor: {
+        metadataFor: (toolCallId, output) =>
+          hostTools?.current().clientToolResultMetadataFor(toolCallId, output),
+        prepareInput: (call) => {
+          hostTools?.current().mapClientToolInput(call);
+        },
+        acceptsRevision: (expected) =>
+          hostTools?.current().acceptsRevision(expected) ?? false,
+        forgetCall: (toolCallId) => hostTools?.current().forgetCall(toolCallId),
+        execute: editorCalls.execute,
+      },
+      approvals: {
+        createCoordinator: createBrunchMutationApprovalCoordinator,
+        optionsFor: approvalOptionsFor,
+        admissionFor: (approval) => {
+          const admit = createBrunchMutationAdmission({
+            approval,
+            readDefinition: () => document.handle.doc(),
+            netIsAsModelBuiltIt: () =>
+              hostTools?.current().netIsAsModelBuiltIt() ?? false,
+            forgetModelChange: () => hostTools?.current().forgetModelChange(),
+            ...(sessionHostSave === undefined
+              ? {}
+              : { hostSave: sessionHostSave }),
+          });
+          // An edit the editor refuses now is refused before anyone is asked
+          // to consent; one allowed while the editor turned read-only is
+          // refused again when it runs.
+          return async (call) => {
+            const refused = editRefusalOutput(sessionEditor, call.toolName);
+            return refused === null
+              ? admit(call)
+              : { admitted: false, output: refused };
+          };
+        },
+      },
+      contextFor: () => ({
+        ...latestSessionInputs.current.readContext(),
+        // The editor's selection the text is about, so "this" in it names
+        // what was selected.
+        selection: sessionEditor.api.editor.navigation.get().selection,
+      }),
+      restoreDraft: (text) => {
+        if (composer === null) return;
+        composer.setText(composer.getText() || text);
+      },
+      sends: {
+        onRequested: ({ messageId }) => {
+          if (ended || session === undefined) return;
+          const latest = latestSessionInputs.current;
+          if (
+            sessionConversationId !== undefined &&
+            latest.currentNetId === sessionNetId &&
+            latest.baseConstructionConversationId === sessionConversationId
+          ) {
+            latestPointer.current?.start(sessionConversationId);
+          }
+          const snapshot = session.committed.getSnapshot();
+          const known =
+            snapshot.messages !== undefined || snapshot.phase === "absent";
+          setHighlightDismissal({
+            sessionKey,
+            // The latest turn the user saw when they sent the message, or,
+            // while the history is being read, of the first read.
+            ...(known
+              ? {
+                  turn: {
+                    id: latestLedgerTurnId({
+                      messages: snapshot.messages ?? [],
+                    }),
+                  },
+                }
+              : {}),
+            messageId,
+          });
+        },
+        onAdmitted: ({ messageId, submissionId }) => {
+          if (ended) return;
+          setHighlightDismissal((dismissed) =>
+            dismissed?.sessionKey === sessionKey &&
+            dismissed.messageId === messageId
+              ? { ...dismissed, submissionId }
+              : dismissed,
+          );
+        },
+      },
+      report: (error) => report("session", error),
+    }).then(
+      (openedSession) => {
+        if (ended) {
+          openedSession.end();
+          return;
+        }
+        session = openedSession;
+        hostTools = createSessionHostTools({
+          handle: document.handle,
+          readTitle: document.readTitle,
+          committed: openedSession.committed,
+        });
+        setOpened({
+          key: sessionKey,
+          session: openedSession,
+          binding,
+          document,
+          editorCalls,
+          hostTools,
+          panel: {
+            source: openedSession.source,
+            ownCalls: openedSession.ownCalls,
+            experiments: editorCalls.experiments,
+            send: openedSession.send,
+            registerComposer: (handle) => {
+              if (!ended) composer = handle;
+              return () => {
+                if (composer === handle) composer = null;
+              };
+            },
+          },
+        });
+      },
+      (error: unknown) => {
+        if (!ended) report("session-open", error);
+      },
+    );
+
+    return () => {
+      ended = true;
+      composer = null;
+      session?.end();
+      hostTools?.dispose();
+      editorCalls.dispose();
+    };
+  }, [sessionKey, latestSessionInputs, latestPointer]);
+
   const mediationHistory = useVoiceMediationHistory(conversationId);
   const mapVoiceMessages = useSyncExternalStore(
     mediationHistory?.subscribe ?? subscribeToNothing,
@@ -708,225 +825,59 @@ export const useBrunchAssistant = ({
     mediationHistory?.getSnapshot ?? readNothing,
   );
   useLayoutEffect(() => {
-    mediationHistory?.sync(flueHistory.snapshot);
-  }, [mediationHistory, flueHistory.snapshot]);
+    mediationHistory?.sync(conversation);
+  }, [mediationHistory, conversation]);
+  const historyError = committed?.error;
   useEffect(() => {
-    if (flueHistory.error === undefined) return;
-    reportBrunchFailure("history", flueHistory.error, {
-      phase: flueHistory.phase ?? "unknown",
+    if (historyError === undefined) return;
+    reportBrunchFailure("history", historyError, {
+      phase: historyPhase ?? "unknown",
     });
-  }, [flueHistory.error, flueHistory.phase, reportBrunchFailure]);
-  const brunchVoiceMode = useMemo(
-    () =>
-      getBrunchVoiceMode(
-        selected && voice.enabled && openAIVoiceConfig
-          ? {
-              ...openAIVoiceConfig,
-              provider: voice.realtime ? "realtime" : "live",
-            }
-          : null,
-        conversationTracker,
-        flueHistory.settlements,
-        flueHistory.snapshot,
-        mediationHistory,
-        interviewBudgetLevel,
-        (toolCallId) => mutationApproval.coordinator.approvalState(toolCallId),
-        readWords,
-      ),
-    [
-      selected,
-      conversationTracker,
-      flueHistory.settlements,
-      flueHistory.snapshot,
-      interviewBudgetLevel,
-      mediationHistory,
-      mutationApproval,
-      openAIVoiceConfig,
-      readWords,
-      voice.enabled,
-      voice.realtime,
-    ],
-  );
-  const { refresh: refreshHistory } = flueHistory;
-  const brunchChatTransport = useMemo(
-    () =>
-      flueClientPromise === null
-        ? null
-        : createBrunchPanelTransport(flueClientPromise, conversationTracker, {
-            interviewBudgetLevel,
-            interviewRepliesAsked,
-            readWords: () => readWords().map((word) => word.spelling),
-            ...(versionLoad === undefined ? {} : { versionLoad }),
-            ...(constructionBrowser
-              ? {
-                  initialData: {
-                    binding: constructionBrowser.binding,
-                  } satisfies SdcpnInitialData,
-                }
-              : {}),
-            ...(conversationId === null
-              ? {}
-              : {
-                  liveToolStream: brunchLiveToolStream(
-                    { actorKey, legacyActorHeader, fetch: connectionFetch },
-                    conversationId,
-                  ),
-                }),
-            adapter: flueAdapter,
-            onAdmission: (admission) => {
-              refreshHistory();
-              setHighlightDismissal((current) =>
-                current?.tracker === conversationTracker &&
-                conversationTracker.submissionForInput(current.messageId) ===
-                  admission.submissionId
-                  ? { ...current, submissionId: admission.submissionId }
-                  : current,
-              );
-            },
-            onSubmission: (messageId) => {
-              if (
-                baseConstructionConversationId !== undefined &&
-                latestNetId.current === currentNetId
-              ) {
-                latestPointer.current?.start(baseConstructionConversationId);
-              }
-              setHighlightDismissal({
-                tracker: conversationTracker,
-                // The latest turn the user saw when they sent the message,
-                // or, while the history is being read, of the first read.
-                ...(historyKnown ? { turn: { id: latestTurnId } } : {}),
-                messageId,
-              });
-            },
-            onToolOutputError: (event) =>
-              reportBrunchFailure("server-tool", new Error(event.errorText), {
-                submissionId: event.submissionId,
-                toolCallId: event.toolCallId,
-                toolName: event.toolName ?? "unknown",
-              }),
-            onReattach: (event) =>
-              reportBrunchFailure("stream-reattach", event.error, {
-                submissionId: event.submissionId,
-                attempt: event.attempt,
-              }),
-            onSubmissionConflict: (conflict) =>
-              reportBrunchFailure(
-                "submission-conflict",
-                new Error(
-                  "A retried message met an earlier admission of another payload; only the earlier payload reached the agent.",
-                ),
-                {
-                  messageId: conflict.messageId,
-                  submissionId: conflict.submissionId,
-                },
-              ),
-            onDisconnect: refreshHistory,
-          }),
-    [
-      baseConstructionConversationId,
-      currentNetId,
-      latestPointer,
-      latestNetId,
-      conversationTracker,
-      conversationId,
-      constructionBrowser,
-      flueAdapter,
-      flueClientPromise,
-      refreshHistory,
-      historyKnown,
-      interviewBudgetLevel,
-      interviewRepliesAsked,
-      latestTurnId,
-      actorKey,
-      legacyActorHeader,
-      connectionFetch,
-      readWords,
-      reportBrunchFailure,
-      versionLoad,
-    ],
-  );
+  }, [historyError, historyPhase, reportBrunchFailure]);
 
-  const inBandBrowserTools = useMemo(
-    () =>
-      constructionBrowser && flueClientPromise
-        ? createInBandBrowserCalls({
-            client: flueClientPromise,
-            actorKey,
-            legacyActorHeader,
-            fetch: connectionFetch,
-            binding: constructionBrowser.binding,
-            metadataFor: (toolCallId, output) =>
-              canonicalHostTools?.clientToolResultMetadataFor(
-                toolCallId,
-                output,
-              ),
-            prepareInput: (call) => {
-              canonicalHostTools?.mapClientToolInput(call);
-            },
-            forgetCall: (toolCallId) =>
-              canonicalHostTools?.forgetCall(toolCallId),
-            admit: createBrunchMutationAdmission({
-              approval: mutationApproval.coordinator,
-              readDefinition: () => editor?.handle.doc(),
-              netIsAsModelBuiltIt: () =>
-                canonicalHostTools?.netIsAsModelBuiltIt() ?? false,
-              forgetModelChange: () => canonicalHostTools?.forgetModelChange(),
-              hostSave,
-            }),
-            acceptsRevision: (expected) =>
-              canonicalHostTools?.acceptsRevision(expected) ?? false,
-          })
-        : undefined,
-    [
-      constructionBrowser,
-      flueClientPromise,
-      canonicalHostTools,
-      mutationApproval,
-      actorKey,
-      legacyActorHeader,
-      connectionFetch,
-      hostSave,
-      editor,
-    ],
-  );
-
-  const draftInteractiveTool = useMemo(
-    () =>
-      constructionBrowser && editor && flueClientPromise && inBandBrowserTools
-        ? createBrunchDraftExperimentInteractiveTool({
-            browserCalls: inBandBrowserTools,
-            readTitle: editor.readTitle,
-            handle: editor.handle,
-            readDraftAuthority: async (toolCallId) => {
-              const client = await flueClientPromise;
-              return resolveDraftAuthorityFromHistory(
-                await client.history(),
-                toolCallId,
-              );
-            },
-          })
-        : undefined,
-    [editor, flueClientPromise, inBandBrowserTools, constructionBrowser],
-  );
-  const hasConstructionBrowser = constructionBrowser !== undefined;
-  const ledgerMessages = flueHistory.snapshot?.messages;
+  const sessionOwner =
+    current === null
+      ? undefined
+      : hostTurnOwnerOf(
+          { actorKey, legacyActorHeader, chatEndpoint },
+          current.binding.conversationId,
+        );
+  const draftInteractiveTool = useMemo(() => {
+    if (current === null || sessionOwner === undefined) return undefined;
+    const { session, document } = current;
+    return createBrunchDraftExperimentInteractiveTool({
+      browserCalls: { claim: session.claim },
+      readTitle: document.readTitle,
+      handle: document.handle,
+      owner: sessionOwner,
+      // The session's own committed history, never another read of Flue's.
+      readDraftAuthority: async (toolCallId) => {
+        const { messages } = session.committed.getSnapshot();
+        if (messages === undefined) {
+          throw new Error(
+            "The draft's conversation history has not been read yet.",
+          );
+        }
+        return resolveDraftAuthorityFromHistory({ messages }, toolCallId);
+      },
+    });
+  }, [current, sessionOwner]);
+  const ledgerMessages = conversation?.messages;
   const ledgerHistory = useMemo(
     () =>
-      hasConstructionBrowser && ledgerMessages !== undefined
-        ? foldBrunchLedgerHistory(ledgerMessages)
-        : undefined,
-    [hasConstructionBrowser, ledgerMessages],
+      ledgerMessages === undefined
+        ? undefined
+        : foldLedgerHistory(ledgerMessages),
+    [ledgerMessages],
   );
-  const assistant = useMemo((): PetrinautAiAssistant | null => {
-    if (flueClientPromise === null || brunchChatTransport === null) {
+  const assistant = useMemo((): BrunchPanelConfig | null => {
+    if (current === null || sessionOwner === undefined) {
       return null;
     }
+    const { session, hostTools: sessionHostTools, panel } = current;
+    const sessionConversationId = current.binding.conversationId;
     const activityIdentities =
-      constructionBrowser && flueHistory.ready
-        ? flueHistory.phase === "absent"
-          ? []
-          : ledgerHistory?.activityIdentities
-        : undefined;
+      historyPhase === "absent" ? [] : ledgerHistory?.activityIdentities;
     return {
       actionsInputMode: "voice",
       headerActions:
@@ -938,20 +889,18 @@ export const useBrunchAssistant = ({
             save={conversationWords.save}
           />
         ) : undefined,
-      additionalTab: constructionBrowser
-        ? {
-            label: "Ledger",
-            activityIdentities,
-            content: (
-              <BrunchLedgerTab
-                conversationId={constructionBrowser.binding.conversationId}
-                history={ledgerHistory ?? emptyBrunchLedgerHistory}
-                highlightChanges={highlightChanges}
-                versionLoaded={versionLoad !== undefined}
-              />
-            ),
-          }
-        : undefined,
+      additionalTab: {
+        label: "Ledger",
+        activityIdentities,
+        content: (
+          <LedgerTab
+            owner={sessionOwner}
+            history={ledgerHistory ?? emptyLedgerHistory}
+            highlightChanges={highlightChanges}
+            versionLoaded={versionLoad !== undefined}
+          />
+        ),
+      },
       primaryLabel: "Chat",
       starterChips,
       ...(lookupEntities === undefined ? {} : { lookupEntities }),
@@ -960,7 +909,7 @@ export const useBrunchAssistant = ({
         const withNotes = withInterviewBudgetLevelChanges(
           shown,
           interviewBudgetLevelChanges,
-          conversationId,
+          sessionConversationId,
         );
         return mapVoiceMessages?.(withNotes) ?? withNotes;
       },
@@ -976,25 +925,25 @@ export const useBrunchAssistant = ({
       workingLabel: "Working…",
       highlightCode,
       renderComposerControl: (context: PetrinautAiComposerControlContext) => {
-        const admittedContext: PetrinautAiComposerControlContext = {
-          ...context,
-          submitText: (input) =>
-            conversationTracker.submitTextWithAdmission(
-              context.submitText,
-              input,
-            ),
-        };
+        const owner = hostTurnOwnerOf(
+          { actorKey, legacyActorHeader, chatEndpoint },
+          context.conversationId,
+        );
         return (
           <>
             <WithBrunchEditorApi>
               {(api) => (
                 <>
-                  <BrunchLedgerCommentsBar
-                    context={admittedContext}
+                  <LedgerCommentsBar
+                    context={context}
+                    owner={owner}
+                    send={session.send}
                     net={api.document.net}
                   />
                   <BrunchExperimentFollowUp
-                    context={admittedContext}
+                    context={context}
+                    owner={owner}
+                    send={session.send}
                     net={api.document.net}
                   />
                 </>
@@ -1030,38 +979,19 @@ export const useBrunchAssistant = ({
             closing={interviewClosing}
           />
         ) : null,
-      ...(conversationId === null ? {} : { conversationId }),
+      conversationId: sessionConversationId,
       canClearMessages: true,
-      // These exact-name tools override the static registry only while a
-      // document binding is attached. Every other canonical capability remains
-      // on Petrinaut's registry.
-      inBandBrowserTools,
+      // The tools the session's editor runs, for the chat to show or hide.
       automaticTools: [
-        ...(canonicalHostTools?.tools ?? []),
-        ...(canonicalHostTools ? (hostTools ?? []) : []),
-        ...(canonicalHostTools && hostSaveTool ? [hostSaveTool] : []),
+        ...sessionHostTools.current().tools,
+        ...(hostTools ?? []),
+        ...(hostSaveTool === undefined ? [] : [hostSaveTool]),
       ],
-      // The automatic tools run against the handle the editor shows.
-      ...(editor === null ? {} : { documentHandle: editor.handle }),
       interactiveTools: [
-        ...(inBandBrowserTools ? mutationApprovalTools : []),
+        ...mutationApprovalTools,
         ...(draftInteractiveTool ? [draftInteractiveTool] : []),
       ],
-      ...(inBandBrowserTools ? { toolApprovals } : {}),
-      messagesOutOfDate: messagesOutOfDateOf({
-        messages: flueHistory.messages,
-        phase: flueHistory.phase,
-      }),
-      transport: brunchChatTransport,
-      requestStop: () =>
-        requestFlueStop(flueClientPromise, conversationTracker),
-      followMessages: {
-        // This closure and `messages` below describe the same observed
-        // snapshot, never a later mutable settlement cache.
-        canReplace: () =>
-          conversationTracker.canReplaceMessages(flueHistory.snapshot),
-      },
-      messages: flueHistory.messages,
+      session: panel,
       onClearMessages: () => {
         const currentPointer = latestPointer.current;
         if (currentNetId === null || currentPointer === null) return;
@@ -1069,58 +999,46 @@ export const useBrunchAssistant = ({
         const initialId = ordinaryConstructionConversationIdFrom(currentNetId);
         const nextId = `${initialId}:${crypto.randomUUID()}`;
         currentPointer.replace(nextId);
-        setFreshConversationIds((current) => ({
-          ...current,
+        setFreshConversationIds((ids) => ({
+          ...ids,
           [currentNetId]: nextId,
         }));
       },
-      ...(brunchVoiceMode
-        ? {
-            renderVoiceMode: brunchVoiceMode,
-          }
-        : {}),
     };
   }, [
-    brunchChatTransport,
-    brunchVoiceMode,
-    canonicalHostTools,
-    constructionBrowser,
-    conversationId,
+    actorKey,
+    chatEndpoint,
     conversationWords,
-    conversationTracker,
+    current,
     currentNetId,
-    latestPointer,
     draftInteractiveTool,
-    editor,
-    flueClientPromise,
-    flueHistory.messages,
-    flueHistory.phase,
-    flueHistory.ready,
-    flueHistory.snapshot,
-    ledgerHistory,
     highlightChanges,
     highlightCode,
-    hostTools,
+    historyPhase,
     hostSaveTool,
-    inBandBrowserTools,
+    hostTools,
     interviewBudgetEnabled,
     interviewBudgetLevel,
     interviewBudgetLevelChanges,
     interviewClosing,
     interviewRepliesAsked,
+    latestPointer,
+    ledgerHistory,
+    legacyActorHeader,
     lookupEntities,
     mapVoiceMessages,
     mutationApprovalTools,
+    sessionOwner,
     setInterviewBudgetLevel,
     starterChips,
-    toolApprovals,
     versionLoad,
     wordsActive,
   ]);
 
   return {
     assistant,
-    openAIVoiceConfig: selected ? openAIVoiceConfig : null,
+    // Voice is suspended: Brunch offers none and checks for none.
+    openAIVoiceConfig: null,
     holdsFor,
   };
 };

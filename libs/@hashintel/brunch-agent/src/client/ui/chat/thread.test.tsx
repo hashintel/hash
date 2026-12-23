@@ -516,7 +516,7 @@ describe("Thread", () => {
     test("says it is reconnecting in one status line at the end, until it is up to date", () => {
       const { setView, transcript } = mount({
         ...viewOf(answered),
-        outOfDate: true,
+        outOfDate: "reconnecting",
       });
       const status = within(transcript()).getByRole("status");
       expect(status.textContent).toBe(reconnecting);
@@ -750,6 +750,39 @@ describe("Thread", () => {
       "Thinking it over",
     );
     expect(reply.querySelector('[data-answer="brunch"]')).not.toBeNull();
+  });
+
+  test("offers a message whose admission went unconfirmed a retry of that send, not a new turn", () => {
+    const retrySend = vi.fn<(messageId: string) => void>();
+    const send = vi.fn();
+    const unconfirmed: ViewMessage = {
+      id: "u1",
+      role: "user",
+      parts: [{ type: "text", text: "Go" }],
+      sendState: "unconfirmed",
+    };
+    const settable = source(viewOf([unconfirmed]), {
+      send,
+      stop: () => {},
+      respondToApproval: () => {},
+      retrySend,
+      dismissNotice: () => {},
+    });
+    render(
+      <ThreadRuntimeProvider source={settable}>
+        <Thread />
+      </ThreadRuntimeProvider>,
+    );
+    expect(screen.getByRole("status").textContent).toContain(
+      "May not have been sent",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry sending" }));
+    expect(retrySend).toHaveBeenCalledExactlyOnceWith("u1");
+    expect(send).not.toHaveBeenCalled();
+
+    // Once the record shows the send, it offers nothing.
+    act(() => settable.set(viewOf([user("u1", "Go")])));
+    expect(screen.queryByRole("button", { name: "Retry sending" })).toBeNull();
   });
 
   describe("the answer's actions", () => {
@@ -1372,7 +1405,7 @@ describe("Thread", () => {
       test("leaves a reader scrolled up where they are when the conversation goes out of date and back", async () => {
         const { setView, geometry } = await mountScrolledUp(viewOf(answered));
         geometry.grow(20);
-        setView({ ...viewOf(answered), outOfDate: true });
+        setView({ ...viewOf(answered), outOfDate: "reconnecting" });
         await settle();
         expect(geometry.scrollTop()).toBe(100);
         geometry.grow(-20);

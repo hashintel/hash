@@ -2,29 +2,29 @@ import { useStore } from "@hashintel/petrinaut/ui/plugin";
 
 import { WithBrunchEditorApi } from "../editor-api";
 import { pendingCommentsFor } from "./comments";
-import { BrunchLedgerPane } from "./pane";
+import { LedgerPane } from "./pane";
 
 import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
-import type { BrunchLedgerHistory } from "./history";
+import type { FoldedLedgerHistory } from "./history";
 
 /** The Ledger beside the canvas, following the open net and its selection. */
 const LedgerBesideCanvas = ({
   api,
   history,
-  conversationId,
+  owner,
   highlightChanges,
   versionLoaded,
 }: {
   api: BrunchEditorApi;
-  conversationId: string;
-  history: BrunchLedgerHistory;
+  owner: string;
+  history: FoldedLedgerHistory;
   highlightChanges: boolean;
   versionLoaded: boolean;
 }) => {
   const { selection } = useStore(api.editor.navigation);
   const net = useStore(api.document.net);
   return (
-    <BrunchLedgerPane
+    <LedgerPane
       history={history}
       highlightChanges={highlightChanges}
       canvas={{
@@ -33,7 +33,7 @@ const LedgerBesideCanvas = ({
         select: (items) =>
           api.editor.navigate((current) => ({ ...current, selection: items })),
       }}
-      comments={pendingCommentsFor(api.document.net, conversationId)}
+      comments={pendingCommentsFor(api.document.net, owner)}
       versionLoaded={versionLoaded}
     />
   );
@@ -47,14 +47,18 @@ const LedgerBesideCanvas = ({
  * until the composer sends them. After the host loads another saved version,
  * it marks the reflections on elements the open net lacks.
  */
-export const BrunchLedgerTab = ({
+export const LedgerTab = ({
   history,
-  conversationId,
+  owner,
   highlightChanges = true,
   versionLoaded = false,
 }: {
-  history: BrunchLedgerHistory;
-  conversationId: string;
+  history: FoldedLedgerHistory;
+  /**
+   * Whose pending comments it shows beside the editor: the actor, endpoint
+   * and conversation, as the composer's comments bar names them.
+   */
+  owner: string;
   /** Mark what the latest turn changed; off once the user has moved past it. */
   highlightChanges?: boolean;
   /** The host has loaded another saved version of the net, which the open net builds on. */
@@ -63,10 +67,10 @@ export const BrunchLedgerTab = ({
   <WithBrunchEditorApi>
     {(api) => (
       <LedgerBesideCanvas
-        key={conversationId}
+        key={owner}
         api={api}
         history={history}
-        conversationId={conversationId}
+        owner={owner}
         highlightChanges={highlightChanges}
         versionLoaded={versionLoaded}
       />

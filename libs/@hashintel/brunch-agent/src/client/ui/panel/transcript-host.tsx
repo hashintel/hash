@@ -29,13 +29,13 @@ import { StreamingWords } from "./transcript-host/streaming-words";
 import { VoiceInputProvenance } from "./transcript-host/voice-input-provenance";
 
 import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
-import type { PetrinautAiAssistant } from "./petrinaut";
+import type { BrunchPanelConfig } from "./petrinaut";
 
 /** What the host hands the pieces on each render. */
 type TranscriptHostInputs = {
   /** The display messages the thread's messages came from, by the same ids. */
   readonly messages: readonly PetrinautAiMessage[];
-  readonly renderSystemMessage?: PetrinautAiAssistant["renderSystemMessage"];
+  readonly renderSystemMessage?: BrunchPanelConfig["renderSystemMessage"];
 };
 
 type HostMessage = {
@@ -43,31 +43,32 @@ type HostMessage = {
   readonly items: MessageRenderItems;
 };
 
-const emptyInputs: TranscriptHostInputs = { messages: [] };
-
 /**
- * The host's side of the transcript. `update` takes the inputs while the host
- * renders; `publish`, after commit, tells the pieces. `getMessage` returns the
- * same entry while the source message keeps its identity.
+ * The host's side of the transcript. Starts with the initial inputs and
+ * publishes updates after commit; `getMessage` returns the same entry while
+ * the source message keeps its identity.
  */
-const createTranscriptHost = () => {
+const createTranscriptHost = (initial: TranscriptHostInputs) => {
   const listeners = new Set<() => void>();
   const entries = new WeakMap<PetrinautAiMessage, HostMessage>();
-  let inputs = emptyInputs;
-  let published = inputs;
-  let messagesById = new Map<string, PetrinautAiMessage>();
+  let inputs = initial;
+  let messagesById = new Map(
+    initial.messages.map((message) => [message.id, message]),
+  );
   return {
-    update: (next: TranscriptHostInputs) => {
+    publish: (next: TranscriptHostInputs) => {
+      if (
+        next.messages === inputs.messages &&
+        next.renderSystemMessage === inputs.renderSystemMessage
+      ) {
+        return;
+      }
       if (next.messages !== inputs.messages) {
         messagesById = new Map(
           next.messages.map((message) => [message.id, message]),
         );
       }
       inputs = next;
-    },
-    publish: () => {
-      if (published === inputs) return;
-      published = inputs;
       for (const listener of listeners) listener();
     },
     subscribe: (listener: () => void) => {
@@ -112,23 +113,23 @@ const useHostMessage = (messageId: string) => {
 };
 
 /**
- * Gives the pieces below it the panel's messages. The store takes them while
- * this renders, before the pieces below it do.
+ * Gives the pieces below it the panel's messages. Publishes updates in a
+ * layout effect after commit so the host never mutates store state during
+ * render.
  */
 export const BrunchTranscriptHost = ({
   children,
-  ...inputs
+  messages,
+  renderSystemMessage,
 }: TranscriptHostInputs & {
   children: ReactNode;
 }) => {
-  // The store takes its inputs during render, which the compiler would hold
-  // to the first render's values.
-  "use no memo";
-  const [host] = useState(createTranscriptHost);
-  host.update(inputs);
+  const [host] = useState(() =>
+    createTranscriptHost({ messages, renderSystemMessage }),
+  );
   useLayoutEffect(() => {
-    host.publish();
-  });
+    host.publish({ messages, renderSystemMessage });
+  }, [host, messages, renderSystemMessage]);
   return <TranscriptHostContext value={host}>{children}</TranscriptHostContext>;
 };
 

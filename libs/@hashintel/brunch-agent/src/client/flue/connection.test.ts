@@ -4,13 +4,12 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 import { canonicalContent } from "@hashintel/brunch-agent";
-import { liveToolRouteSegment } from "@local/flue-aisdk-transport";
+import {
+  liveToolRouteSegment,
+  readLiveToolStream,
+} from "@local/flue-aisdk-transport";
 
 import { flueConversationIdWeb } from "../../contracts/conversation/identity";
-import {
-  BrunchPanelConversationTracker,
-  createBrunchPanelTransport,
-} from "../legacy-use-chat/chat-transport";
 import { createInBandBrowserCalls } from "../tools/in-band-browser-call";
 import {
   brunchLiveToolStream,
@@ -119,36 +118,28 @@ test.each([
       chatEndpoint: "http://brunch.test/agents/petrinaut",
       fetch: hostFetch,
     };
-    const client = createBrunchFlueClient(connection, binding.conversationId);
-
-    // Flue's submission and the live-tool stream the transport opens for it.
-    const stop = new AbortController();
-    const transport = createBrunchPanelTransport(
-      client,
-      new BrunchPanelConversationTracker(),
-      {
-        liveToolStream: brunchLiveToolStream(
-          connection,
-          binding.conversationId,
-        ),
-      },
+    const client = await createBrunchFlueClient(
+      connection,
+      binding.conversationId,
     );
-    const stream = await transport.sendMessages({
-      trigger: "submit-message",
-      chatId: binding.conversationId,
-      messageId: "user",
-      abortSignal: stop.signal,
-      messages: [
-        { id: "user", role: "user", parts: [{ type: "text", text: "Hi" }] },
-      ],
+
+    // Flue's submission and the live-tool stream opened for it.
+    const sent = await client.send({
+      message: { kind: "user", body: "Hi" },
     });
-    await vi.waitFor(() => expect(requests).toContain("GET live-tool-stream"));
-    stop.abort();
-    await stream.cancel().catch(() => {});
+    const stop = new AbortController();
+    await readLiveToolStream({
+      conversationUrl: client.url,
+      onEvent: () => {},
+      options: brunchLiveToolStream(connection, binding.conversationId),
+      signal: stop.signal,
+      submissionId: sent.submissionId,
+    });
+    expect(requests).toContain("GET live-tool-stream");
 
     // The browser calls: claim, lease and result for one, claim and fail for another.
     const calls = createInBandBrowserCalls({
-      client,
+      client: Promise.resolve(client),
       actorKey: connection.actorKey,
       legacyActorHeader,
       binding,

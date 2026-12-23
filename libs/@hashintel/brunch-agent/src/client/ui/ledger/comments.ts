@@ -2,12 +2,8 @@ import {
   ledgerCommentsMessage,
   type LedgerComment,
 } from "@hashintel/brunch-agent";
-import {
-  admissionOutcome,
-  FlueChatAdmissionError,
-} from "@local/flue-aisdk-transport";
 
-import type { PetrinautAiComposerControlContext } from "../../hosts/petrinaut/composer-control";
+import type { HostSend } from "../../flue/open-session";
 
 export type PendingCommentsState = {
   /** Comments the user has written but not yet admitted to Brunch. */
@@ -15,14 +11,18 @@ export type PendingCommentsState = {
   readonly sending: "idle" | "pending" | "failed" | "uncertain";
 };
 
+type Attempt = {
+  id: string;
+  comments: readonly LedgerComment[];
+  uncertain: boolean;
+};
+
 const createPendingComments = () => {
   let state: PendingCommentsState = { comments: [], sending: "idle" };
   // An ambiguous POST is retried with its original delivery key and payload.
   // `uncertain` stays set once any send of the attempt may have arrived: a
   // later failure of a retry, whatever its kind, says nothing about that send.
-  let attempt:
-    | { id: string; comments: readonly LedgerComment[]; uncertain: boolean }
-    | undefined;
+  let attempt: Attempt | undefined;
   const listeners = new Set<() => void>();
   const publish = (next: PendingCommentsState) => {
     state = next;
@@ -62,8 +62,8 @@ const createPendingComments = () => {
       attempt = undefined;
       publish({ comments: [], sending: "idle" });
     },
-    /** `submitText` must settle on admission, not on the SDK response stream. */
-    send: (submitText: PetrinautAiComposerControlContext["submitText"]) => {
+    /** `sendTurn` answers on admission, not once the reply has finished. */
+    send: (sendTurn: HostSend) => {
       if (state.sending === "pending" || state.comments.length === 0) return;
       if (attempt === undefined) {
         if (state.comments.some(({ text }) => text.trim() === "")) return;
@@ -79,53 +79,50 @@ const createPendingComments = () => {
       const sent = attempt;
       publish({ ...state, sending: "pending" });
       const sentIds = new Set(sent.comments.map(({ id }) => id));
-      void submitText({
-        id: sent.id,
-        target: "message",
+      void sendTurn({
+        messageId: sent.id,
         ledgerComments: true,
-        preserveDraft: true,
         text: ledgerCommentsMessage(sent.comments).body,
-      }).then(
-        () => {
+      }).then((outcome) => {
+        if (outcome === "admitted") {
           attempt = undefined;
           publish({
             comments: state.comments.filter(({ id }) => !sentIds.has(id)),
             sending: "idle",
           });
-        },
-        (error: unknown) => {
-          const outcome =
-            error instanceof FlueChatAdmissionError
-              ? admissionOutcome(error.failure)
-              : undefined;
-          const uncertain = sent.uncertain || outcome === "maybe-admitted";
-          sent.uncertain = uncertain;
-          if (!uncertain) attempt = undefined;
-          publish({ ...state, sending: uncertain ? "uncertain" : "failed" });
-        },
-      );
+          return;
+        }
+        const uncertain = sent.uncertain || outcome === "unconfirmed";
+        sent.uncertain = uncertain;
+        if (!uncertain) attempt = undefined;
+        publish({ ...state, sending: uncertain ? "uncertain" : "failed" });
+      });
     },
   };
 };
 
 export type PendingComments = ReturnType<typeof createPendingComments>;
 
-// Both surfaces share a store per editor AND conversation: record addresses
-// have meaning only in that conversation, even when Clear chat keeps the net.
+// Both surfaces share a store per editor AND owner: record addresses have
+// meaning only in that conversation, even when Clear chat keeps the net, and
+// a pending batch belongs to the actor and endpoint it was written for. An
+// editor counts by its object, so another editor of the same net starts
+// afresh.
 const editors = new WeakMap<object, Map<string, PendingComments>>();
-export const pendingCommentsFor = (
-  definitionStore: object,
-  conversationId: string,
-) => {
-  let conversations = editors.get(definitionStore);
-  if (conversations === undefined) {
-    conversations = new Map();
-    editors.set(definitionStore, conversations);
+/**
+ * The pending comments of `owner` in this editor: `owner` names the actor,
+ * the endpoint and the conversation (`hostTurnOwnerOf`).
+ */
+export const pendingCommentsFor = (definitionStore: object, owner: string) => {
+  let owners = editors.get(definitionStore);
+  if (owners === undefined) {
+    owners = new Map();
+    editors.set(definitionStore, owners);
   }
-  let comments = conversations.get(conversationId);
+  let comments = owners.get(owner);
   if (comments === undefined) {
     comments = createPendingComments();
-    conversations.set(conversationId, comments);
+    owners.set(owner, comments);
   }
   return comments;
 };

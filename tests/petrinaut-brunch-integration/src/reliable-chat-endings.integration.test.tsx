@@ -45,6 +45,8 @@ await vi.hoisted(async () => {
 const fixture = vi.hoisted(() => ({
   fetch: null as typeof fetch | null,
   client: null as FlueClient | null,
+  /** Every Flue client the browser made, with what it asked of the server. */
+  browserClients: [] as { wait: number; observe: number; history: number }[],
 }));
 vi.mock("@flue/sdk", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@flue/sdk")>();
@@ -55,7 +57,34 @@ vi.mock("@flue/sdk", async (importOriginal) => {
     ) => {
       const client = actual.createFlueClient(options);
       // The server's own in-process history client passes its own fetch.
-      if (options.fetch === undefined) fixture.client = client;
+      if (options.fetch === undefined) {
+        fixture.client = client;
+        const calls = { wait: 0, observe: 0, history: 0 };
+        fixture.browserClients.push(calls);
+        // What the browser asks of the client; the test's own reads go
+        // through `fixture.client` after it reads these.
+        const counted = <
+          Method extends "wait" | "read" | "observe" | "history",
+        >(
+          method: Method,
+          count: keyof typeof calls,
+        ) => {
+          const original = client[method].bind(client) as (
+            ...args: unknown[]
+          ) => unknown;
+          Object.assign(client, {
+            [method]: (...args: unknown[]) => {
+              calls[count] += 1;
+              return original(...args);
+            },
+          });
+        };
+        // `read` waits for the submission, as `wait` does.
+        counted("wait", "wait");
+        counted("read", "wait");
+        counted("observe", "observe");
+        counted("history", "history");
+      }
       return client;
     },
   };
@@ -95,6 +124,7 @@ beforeAll(async () => {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  fixture.browserClients = [];
 });
 afterAll(() => {
   globalThis.fetch = originalFetch;
@@ -216,6 +246,87 @@ const expectFailedWithUnansweredCall = async (toolCallId: string) => {
     );
   expect(call).toMatchObject({ state: "input-available" });
 };
+
+test("Brunch and the stock assistant keep their own histories for the same net", async () => {
+  const stockQuestion = "Stock-only question about the queue.";
+  const stockAnswer = "Stock-only answer about the queue.";
+  const brunchQuestion = "Brunch question about the queue.";
+  const brunchReply = "Brunch reply about the queue.";
+  const modelContexts: string[] = [];
+  const { server, faux } = await startServer([
+    (context) => {
+      modelContexts.push(JSON.stringify(context));
+      return fauxAssistantMessage(brunchReply);
+    },
+  ]);
+  // Petrinaut AI keeps its transcript in local storage, under the net's id:
+  // the same id Brunch's conversation is opened for.
+  const stockMessagesKey = "petrinaut-ai-messages";
+  const stockMessages = JSON.stringify({
+    [toPetrinautId("net-1")]: [
+      {
+        id: "stock-user",
+        role: "user",
+        parts: [{ type: "text", text: stockQuestion }],
+      },
+      {
+        id: "stock-assistant",
+        role: "assistant",
+        parts: [{ type: "text", text: stockAnswer }],
+      },
+    ],
+  });
+  localStorage.setItem(stockMessagesKey, stockMessages);
+  let unmount = () => {};
+  try {
+    ({ unmount } = await openPanel());
+    await send(brunchQuestion);
+    const reply = await screen.findByText(brunchReply, undefined, {
+      timeout: 20_000,
+    });
+    expect(reply.closest('[data-role="assistant"]')).not.toBeNull();
+    await waitFor(expectNotWaiting);
+    expect(faux.state.callCount).toBe(1);
+    // One browser client, observing the conversation once and never waiting
+    // on a submission: the reply arrived through the observation. The first
+    // read found no conversation, so the one refresh after the first send is
+    // the only other read; the test's own reads below are not counted.
+    expect(fixture.browserClients).toHaveLength(1);
+    expect(fixture.browserClients[0]).toMatchObject({ wait: 0, observe: 1 });
+    expect(fixture.browserClients[0]?.history).toBeLessThanOrEqual(1);
+    const browserCalls = { ...fixture.browserClients[0] };
+
+    // Brunch's model and its server's record saw only Brunch's own turn.
+    expect(modelContexts).toHaveLength(1);
+    expect(modelContexts[0]).toContain(brunchQuestion);
+    const history = await fixture.client?.history();
+    const recordedText = (history?.messages ?? []).flatMap((message) =>
+      message.parts.flatMap((part) =>
+        part.type === "text" ? [part.text] : [],
+      ),
+    );
+    expect(recordedText).toEqual([brunchQuestion, brunchReply]);
+    for (const stockText of [stockQuestion, stockAnswer]) {
+      expect(modelContexts[0]).not.toContain(stockText);
+      expect(JSON.stringify(history)).not.toContain(stockText);
+      expect(document.body.textContent).not.toContain(stockText);
+    }
+    // The stock transcript is untouched by Brunch's turn.
+    expect(localStorage.getItem(stockMessagesKey)).toBe(stockMessages);
+    expect(fixture.browserClients).toEqual([
+      {
+        ...browserCalls,
+        history: (browserCalls.history ?? 0) + 1,
+      },
+    ]);
+  } finally {
+    unmount();
+    fixture.fetch = null;
+    fixture.client = null;
+    fixture.browserClients = [];
+    await server.stop();
+  }
+}, 60_000);
 
 test("a durable Stop after a tool result is not an empty reply", async () => {
   let waitingForReply = false;
@@ -349,6 +460,148 @@ test.each([
       );
       expect(faux.state.callCount).toBe(2);
       expect(screen.queryByText("AI assistant error")).toBeNull();
+    } finally {
+      unmount();
+      fixture.fetch = null;
+      fixture.client = null;
+      await server.stop();
+    }
+  },
+  60_000,
+);
+
+// Flue ends a batch only when every call in it terminates: `ledger_commit`
+// with `endTurn` once the turn has replied, `offer_answers` only beside such a
+// commit, and `ledger_compile` never. The record keeps no step markers, so
+// the panel reads the ending from the message's tail. One tail it cannot
+// read: [text, ledger_compile, ledger_commit] is both the last row here (the
+// commit closing a later step) and the same calls in one batch followed by an
+// empty step, which records identically; it reads as replied.
+const reservoirReply = "Recorded the reservoir.";
+const closingCommit = (id: string) =>
+  fauxToolCall("ledger_commit", { entries: [], endTurn: true }, { id });
+const ledgerMap = (id: string) => fauxToolCall("ledger_compile", {}, { id });
+const offeredAnswers = (id: string) =>
+  fauxToolCall(
+    "offer_answers",
+    {
+      questions: [
+        {
+          kind: "confirm",
+          label: "Production demand",
+          text: "Production demand?",
+        },
+      ],
+    },
+    { id },
+  );
+const batch = (content: Parameters<typeof fauxAssistantMessage>[0]) =>
+  fauxAssistantMessage(content, { stopReason: "toolUse" });
+
+test.each([
+  {
+    name: "a commit closing the turn beside its reply",
+    steps: [batch([fauxText(reservoirReply), closingCommit("commit-a")])],
+    calls: 1,
+    tail: ["text", "ledger_commit"],
+    noReply: 0,
+  },
+  {
+    name: "a commit and the Ledger map in one batch, then an empty step",
+    steps: [
+      batch([
+        fauxText(reservoirReply),
+        closingCommit("commit-b"),
+        ledgerMap("map-b"),
+      ]),
+    ],
+    calls: 2,
+    tail: ["text", "ledger_commit", "ledger_compile"],
+    noReply: 1,
+  },
+  {
+    name: "the Ledger map and a commit in one batch, then a blank step",
+    steps: [
+      batch([
+        fauxText(reservoirReply),
+        ledgerMap("map-c"),
+        closingCommit("commit-c"),
+      ]),
+      fauxAssistantMessage([fauxText(" \n ")]),
+    ],
+    calls: 2,
+    tail: ["text", "ledger_compile", "ledger_commit", "text"],
+    noReply: 1,
+  },
+  {
+    name: "the Ledger map beside the reply, then a commit closing the turn",
+    steps: [
+      batch([fauxText(reservoirReply), ledgerMap("map-d")]),
+      batch([closingCommit("commit-d")]),
+    ],
+    calls: 2,
+    tail: ["text", "ledger_compile", "ledger_commit"],
+    noReply: 0,
+  },
+  {
+    name: "offered answers beside a commit closing the turn",
+    steps: [
+      batch([
+        fauxText(reservoirReply),
+        closingCommit("commit-e"),
+        offeredAnswers("offer-e"),
+      ]),
+    ],
+    calls: 1,
+    tail: ["text", "ledger_commit", "offer_answers"],
+    noReply: 0,
+  },
+  {
+    name: "offered answers and a commit with no reply, then an empty step",
+    steps: [batch([closingCommit("commit-f"), offeredAnswers("offer-f")])],
+    calls: 2,
+    tail: ["ledger_commit", "offer_answers"],
+    noReply: 1,
+  },
+])(
+  "a Ledger batch ending: $name",
+  async ({ steps, calls, tail, noReply }) => {
+    // Any step past the scripted ones writes nothing.
+    const { server, faux } = await startServer([
+      ...steps,
+      fauxAssistantMessage([]),
+    ]);
+    let unmount = () => {};
+    try {
+      ({ unmount } = await openPanel());
+      await send("The reservoir is slow.");
+      await waitFor(
+        async () => {
+          const history = await fixture.client?.history();
+          expect(history?.settlements.map(({ outcome }) => outcome)).toEqual([
+            "completed",
+          ]);
+          expect(
+            history?.messages
+              .at(-1)
+              ?.parts.map((part) =>
+                part.type === "dynamic-tool" ? part.toolName : part.type,
+              ),
+          ).toEqual(tail);
+          expectNotWaiting();
+          expect(screen.queryAllByText("No reply received")).toHaveLength(
+            noReply,
+          );
+        },
+        { timeout: 20_000 },
+      );
+      expect(faux.state.callCount).toBe(calls);
+      expect(
+        screen.queryAllByText(reservoirReply, {
+          selector: '[data-role="assistant"] *',
+        }),
+      ).toHaveLength(tail[0] === "text" ? 1 : 0);
+      expect(screen.queryByText("Response failed")).toBeNull();
     } finally {
       unmount();
       fixture.fetch = null;

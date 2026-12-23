@@ -2,19 +2,16 @@ import { generateId } from "ai";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { Button } from "@hashintel/ds-components";
-import {
-  admissionOutcome,
-  FlueChatAdmissionError,
-} from "@local/flue-aisdk-transport";
 
 import { editorDraftsFor, type EditorDraft } from "./drafts";
 
+import type { HostSend } from "../../../flue/open-session";
 import type { PetrinautAiComposerControlContext } from "../../../hosts/petrinaut/composer-control";
 import type { BrunchEditorApi } from "../../../hosts/petrinaut/editor-api";
 
 const sendResults = (
   drafts: ReturnType<typeof editorDraftsFor>,
-  submitText: PetrinautAiComposerControlContext["submitText"],
+  send: HostSend,
   draft: EditorDraft,
 ) => {
   if (draft.run.phase !== "finished") return;
@@ -31,48 +28,58 @@ const sendResults = (
   // retry, whatever its kind, says nothing about that send.
   const mayHaveArrived = latest?.followUp === "unconfirmed";
   drafts.update(draft.toolCallId, { followUp: "pending", followUpMessageId });
-  void submitText({
-    id: followUpMessageId,
-    target: "message",
-    preserveDraft: true,
+  void send({
+    messageId: followUpMessageId,
     text: `The experiment I chose to run has finished. Interpret these results and suggest the next decision; do not start another run.\n\n${JSON.stringify(draft.run.result)}`,
-  }).then(
-    () => drafts.update(draft.toolCallId, { followUp: "sent" }),
-    (error: unknown) => {
-      const outcome =
-        error instanceof FlueChatAdmissionError
-          ? admissionOutcome(error.failure)
-          : undefined;
-      drafts.update(draft.toolCallId, {
-        followUp:
-          mayHaveArrived || outcome === "maybe-admitted"
-            ? "unconfirmed"
-            : "failed",
-      });
-    },
+  }).then((outcome) =>
+    drafts.update(
+      draft.toolCallId,
+      outcome === "admitted"
+        ? { followUp: "sent" }
+        : {
+            followUp:
+              mayHaveArrived || outcome === "unconfirmed"
+                ? "unconfirmed"
+                : "failed",
+          },
+    ),
   );
 };
 
-const hasDraftToolCall = (
-  context: PetrinautAiComposerControlContext,
-  draft: EditorDraft,
-) =>
+/** What the follow-up reads of the composer's state. */
+type FollowUpContext = Pick<
+  PetrinautAiComposerControlContext,
+  "messages" | "status" | "stopped" | "reportExperimentRunning"
+>;
+
+const hasDraftToolCall = (context: FollowUpContext, draft: EditorDraft) =>
   context.messages.some((message) =>
     message.parts.some(
       (part) => "toolCallId" in part && part.toolCallId === draft.toolCallId,
     ),
   );
 
-/** Sends local run results as a new turn, never as a second draft-tool output. */
+/**
+ * Sends local run results as a new turn, never as a second draft-tool output.
+ * It reads only the drafts issued to `owner`: another actor, endpoint or
+ * conversation of the same editor neither sends their results nor offers a
+ * Retry, even where a tool call id matches.
+ */
 export const BrunchExperimentFollowUp = ({
   context,
+  owner,
+  send,
   net,
 }: {
-  context: PetrinautAiComposerControlContext;
+  context: FollowUpContext;
+  /** Whose turns these are beside the editor: the actor, endpoint and conversation. */
+  owner: string;
+  /** Sends the results as a turn of their own and answers how it ended. */
+  send: HostSend;
   /** The open net, whose editor holds the drafts. */
   net: BrunchEditorApi["document"]["net"];
 }) => {
-  const drafts = editorDraftsFor(net);
+  const drafts = editorDraftsFor(net, owner);
   const snapshot = useSyncExternalStore(drafts.subscribe, drafts.get);
   const running = [...snapshot.drafts.values()].some(
     (draft) =>
@@ -99,8 +106,8 @@ export const BrunchExperimentFollowUp = ({
   useEffect(() => {
     if (!unsent || pending || context.status !== "ready" || context.stopped)
       return;
-    sendResults(drafts, context.submitText, unsent);
-  }, [unsent, pending, context, drafts]);
+    sendResults(drafts, send, unsent);
+  }, [unsent, pending, context, drafts, send]);
 
   return failed ? (
     <Button
@@ -116,7 +123,7 @@ export const BrunchExperimentFollowUp = ({
           ? "The experiment finished, but delivery of its results could not be confirmed. Retrying uses the same delivery identity."
           : "The experiment finished, but its results could not be sent to the AI assistant."
       }
-      onClick={() => sendResults(drafts, context.submitText, failed)}
+      onClick={() => sendResults(drafts, send, failed)}
     >
       Retry result summary
     </Button>

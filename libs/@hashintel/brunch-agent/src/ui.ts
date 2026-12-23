@@ -13,7 +13,6 @@ export type {
   PetrinautAiMessageMetadata,
   PetrinautAiTransport,
 } from "./client/hosts/petrinaut/chat-message";
-export type { PetrinautAiStopResult } from "./client/legacy-use-chat/request-stop";
 export type { BrunchConversationPointer } from "./client/hosts/petrinaut/document-conversation";
 export * from "./client/tools/ai-automatic-tool";
 export * from "./client/ui/panel/petrinaut";

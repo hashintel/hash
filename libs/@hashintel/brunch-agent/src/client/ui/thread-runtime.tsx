@@ -86,6 +86,14 @@ type ResendPrompt = (message: { readonly text: string }) => void;
 export type ThreadRuntimeProps = {
   readonly source: ThreadSource;
   /**
+   * What the thread draws in place of the view's messages: a host's display
+   * of them, keeping the view's object for each message it leaves alone, as a
+   * source keeps unchanged messages. Its own rows (a note, a spoken line) are
+   * drawn only: Stop, approvals and the source's actions read the source's
+   * view. The view's messages when omitted.
+   */
+  readonly messages?: ThreadView["messages"];
+  /**
    * Sends a prompt again as a new message, for Retry: assistant-ui's reload of
    * an answer resends the prompt `promptToResend` finds before it. Without it
    * the thread offers no Retry.
@@ -107,6 +115,7 @@ export type ThreadRuntimeProps = {
 
 export const ThreadRuntimeProvider = ({
   source,
+  messages: shownMessages,
   resendPrompt,
   suggestions,
   toolkit,
@@ -115,15 +124,23 @@ export const ThreadRuntimeProvider = ({
   awaitsPerson,
   children,
 }: ThreadRuntimeProps) => {
-  const view = useSyncExternalStore(source.subscribe, source.getView);
+  const sourceView = useSyncExternalStore(source.subscribe, source.getView);
+  const view = useMemo(
+    () =>
+      shownMessages === undefined || shownMessages === sourceView.messages
+        ? sourceView
+        : { ...sourceView, messages: shownMessages },
+    [sourceView, shownMessages],
+  );
   // Reload hands over the id of the message before the answer; the prompt
   // is read from the thread's own messages, as the thread's Retry rule reads it.
   const runtimeRef = useRef<AssistantRuntime | null>(null);
   const { actions } = source;
   const { stopPending, outOfDate, notice } = view;
+  const { retrySend } = actions;
   const extras = useMemo(
-    (): ThreadExtras => ({ stopPending, outOfDate, notice }),
-    [stopPending, outOfDate, notice],
+    (): ThreadExtras => ({ stopPending, outOfDate, notice, retrySend }),
+    [stopPending, outOfDate, notice, retrySend],
   );
   // The thread and the approval handler convert with the same options, so
   // the handler takes an answer only for a call the thread shows.
@@ -140,8 +157,9 @@ export const ThreadRuntimeProvider = ({
     convertMessage: keepMessage,
     isRunning: view.isRunning,
     isSendDisabled: view.isRunning,
-    onNew: async (message) =>
-      actions.send({ text: messageTextOf(message.content) }),
+    onNew: async (message) => {
+      actions.send({ text: messageTextOf(message.content).trim() });
+    },
     onReload:
       resendPrompt === undefined
         ? undefined

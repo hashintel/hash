@@ -139,8 +139,12 @@ export type ThreadView = {
   readonly mayStop: boolean;
   /** Browser calls by `toolCallId`. A tool call absent here has no browser status. */
   readonly calls: Readonly<Record<string, ViewCall>>;
-  /** The observation is reconnecting and shows the last record it had. */
-  readonly outOfDate: boolean;
+  /**
+   * Whether the thread shows a record the observation can no longer keep
+   * current: `reconnecting` while it reconnects and shows the last record it
+   * had, `failed` once it has failed and keeps that record, otherwise `false`.
+   */
+  readonly outOfDate: false | "reconnecting" | "failed";
   /**
    * The last operational failure to show, until dismissed or superseded. A
    * source keeps the same object while it is the same failure, and gives a new

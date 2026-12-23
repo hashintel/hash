@@ -1,9 +1,12 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, expectTypeOf, test, vi } from "vitest";
 
 import { liveToolRetainedEvents } from "@local/flue-aisdk-transport";
 
+import { issuedCanonicalCallsFromHistory } from "../hosts/petrinaut/brunch-petrinaut-tools";
+import { foldLedgerHistory } from "../ui/ledger/history";
 import { observeFlue } from "./observe";
 
+import type { resolveDraftAuthorityFromHistory } from "../ui/cards/draft-experiment/draft-experiment-card";
 import type {
   AgentConversationObservationSnapshot,
   FlueClient,
@@ -621,6 +624,14 @@ test("the committed read is the observation's own snapshot: no live input, every
       .find((part) => "toolCallId" in part && part.toolCallId === "call-remove")
       ?.type,
   ).toBe("tool-removePlace");
+  expect(foldLedgerHistory(committedMessages).activityIdentities).toEqual([]);
+  // The host readers take it as it is.
+  const committed = { messages: committedMessages };
+  const replay = await issuedCanonicalCallsFromHistory({ snapshot: committed });
+  expect([...replay.calls.keys()]).toEqual(["call-remove"]);
+  expectTypeOf(committed).toExtend<
+    Parameters<typeof resolveDraftAuthorityFromHistory>[0]
+  >();
 
   // The server records the commit: one change, and the commit once.
   const withCommit = {
@@ -633,6 +644,9 @@ test("the committed read is the observation's own snapshot: no live input, every
   expect(after).not.toBe(before);
   expect(observation.committed.getSnapshot()).toBe(after);
   expect(after.messages).toBe(withCommit.messages);
+  expect(foldLedgerHistory(after.messages ?? []).activityIdentities).toEqual([
+    "commit-1",
+  ]);
   expect(observe).toHaveBeenCalledOnce();
   observation.close();
 });

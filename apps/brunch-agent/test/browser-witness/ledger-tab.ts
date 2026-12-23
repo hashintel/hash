@@ -1100,7 +1100,7 @@ const ledgerTabShowsRestrictionTiming = async () => {
     60_000,
   );
   await page.getByRole("tab", { name: "Ledger" }).click();
-  const ledger = page.getByTestId("brunch-ledger-document");
+  const ledger = page.getByTestId("ledger-document");
   await ledger.getByText(stated).waitFor({ timeout: 10_000 });
   await ledger
     .getByRole("heading", { name: "Open questions" })
@@ -1171,7 +1171,7 @@ const ledgerShowInNet = async () => {
     });
     await showReflections.dispatchEvent("click");
     assert.equal(await showReflections.isChecked(), true);
-    const ledger = page.getByTestId("brunch-ledger-document");
+    const ledger = page.getByTestId("ledger-document");
     // A reflection is a list item inside the item of the entity it concerns.
     const reflection = (text: string) =>
       ledger.locator("li:not(:has(li))").filter({ hasText: text });
