@@ -149,7 +149,20 @@ const inputList = css({
   gap: "2",
   marginTop: "1",
 });
-const addInputButton = css({ alignSelf: "flex-start", marginTop: "1" });
+/* Pulled out by the button's padding and the space around its icon, so the plus starts where the heading does. In the
+ * field labels' colour and weight. */
+const addInputButton = css({
+  alignSelf: "flex-start",
+  marginTop: "1",
+  marginLeft: "-2.5",
+  color: "fg.body",
+  fontWeight: "normal",
+  /* The button's own hover is too faint without its outline, so this is the grey the breadcrumbs use. */
+  "&:not([aria-disabled=true]):hover": {
+    background: "neutral.a30",
+    "--button-border-color": "transparent",
+  },
+});
 const triggerLinks = css({ display: "flex", gap: "2" });
 
 /** The step's tile in its hue, then its type, then "Group · description" with the description given as `children`. */
