@@ -20,6 +20,7 @@ import {
   pasteFromClipboard,
 } from "../../shared/clipboard";
 import { pastedNamesMessage } from "../../shared/name-change-messages";
+import { isWindowKey } from "../../shared/window-frame/window-keys";
 
 import type { SelectionItem } from "@hashintel/petrinaut-core";
 
@@ -56,6 +57,12 @@ export const useKeyboardShortcuts = () => {
 
   const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
+
+    // These act on the canvas: Delete in a floating window would delete what
+    // is selected there.
+    if (isWindowKey(event)) {
+      return;
+    }
 
     const isInputFocused =
       target.tagName === "INPUT" ||

@@ -30,6 +30,8 @@ import {
   EditorAssistantPanel,
 } from "./editor-view/editor-assistant";
 import { EditorResizers } from "./editor-view/editor-resizers";
+import { EditorWindows } from "./editor-view/editor-windows";
+import { windowKinds } from "./editor-view/editor-windows/window-kinds";
 import { EmptyNetPrompt } from "./editor-view/empty-net-prompt";
 import { UserSettings } from "./editor-view/user-settings";
 import { BottomPanel } from "./panels/BottomPanel/panel";
@@ -179,6 +181,7 @@ const EditorViewContent = ({
         </SimulationWorkspace>
         <EditorAssistantPanel />
         <EditorResizers canvasShows={canvasShows} />
+        <EditorWindows kinds={windowKinds} />
       </Stack>
     </>
   );

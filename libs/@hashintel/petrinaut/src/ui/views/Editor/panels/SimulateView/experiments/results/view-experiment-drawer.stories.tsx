@@ -15,6 +15,7 @@ import {
   type OptimizationRecord,
   OptimizationsContext,
 } from "../../../../../../../react/optimizations/context";
+import { EditorProvider } from "../../../../../../../react/state/editor-provider";
 import { SimulationWorkspace } from "../../../../shared/simulation-workspace";
 import {
   makeConstrainedSweepExperiment,
@@ -56,11 +57,13 @@ const meta = {
           simulateResource: { type: "experiment", id: "story-experiment" },
         }}
       >
-        <div style={{ height: "100vh", display: "flex" }}>
-          <SimulationWorkspace>
-            <Story />
-          </SimulationWorkspace>
-        </div>
+        <EditorProvider>
+          <div style={{ height: "100vh", display: "flex" }}>
+            <SimulationWorkspace>
+              <Story />
+            </SimulationWorkspace>
+          </div>
+        </EditorProvider>
       </PetrinautNavigationProvider>
     ),
   ],

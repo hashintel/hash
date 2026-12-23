@@ -144,9 +144,11 @@ Held by `panel-presence-provider.test.tsx`.
   the room goes back at once. `panel-presence.test.ts` holds the cover, and
   `panel-presence-provider.test.tsx` the step.
 
-A floating window keeps its position and size the same way.
-`useFloatingPanel` holds them as Motion values and `bindPanel` is the ref
-that writes them on the window as custom properties.
+A floating window keeps its position and size the same way: the assistant
+when it floats, and each window of the
+[window layer](doc:ui.views.editor/editor-shell). `useFloatingPanel` holds
+them as Motion values and `bindPanel` is the ref that writes them on the
+window as custom properties.
 
 ## Three rules for a write per frame
 

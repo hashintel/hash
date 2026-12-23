@@ -88,8 +88,8 @@ type ResultsBand = {
 
 /** The metric cards grid: the timelines, then whatever cards follow them, all one height. */
 type ResultsMetrics = {
-  /** Identity of the grid's view state; a change resets every card's view choice. */
-  key: string;
+  /** The experiment the tiles chart. A change mounts the cards again. */
+  experimentId: string;
   tiles: readonly MetricTile[];
   timeDomain: readonly [number, number];
   /**

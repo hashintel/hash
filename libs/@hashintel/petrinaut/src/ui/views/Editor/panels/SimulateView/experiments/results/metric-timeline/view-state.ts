@@ -13,34 +13,14 @@ import {
   frameScalar,
 } from "./view-state/plot-data";
 
-import type {
-  DistributionView,
-  MetricDisplayMode,
-  RunAggregation,
-  TimeAggregation,
-  TimeTrace,
-} from "./shared/distribution-math";
+import type { MetricViewSettings } from "../../../../../../../../react/state/metric-view-settings";
+import type { MetricDisplayMode } from "./shared/distribution-math";
 import type { MetricFrame } from "./shared/metric-frames";
 import type { PointerPosition } from "./shared/pointer-position";
 import type uPlot from "uplot";
 
-export type MetricViewSettings = {
-  aggregateRuns: boolean;
-  runAggregation: RunAggregation;
-  distributionView: DistributionView;
-  aggregateTime: boolean;
-  timeTrace: TimeTrace;
-  timeAggregation: TimeAggregation;
-};
-
-export const DEFAULT_METRIC_VIEW_SETTINGS: MetricViewSettings = {
-  aggregateRuns: false,
-  runAggregation: "mean",
-  distributionView: "heatmap",
-  aggregateTime: false,
-  timeTrace: "value",
-  timeAggregation: "mean",
-};
+export type { MetricViewSettings };
+export { DEFAULT_METRIC_VIEW_SETTINGS } from "../../../../../../../../react/state/metric-view-settings";
 
 type MetricViewState = {
   displayMode: MetricDisplayMode;
