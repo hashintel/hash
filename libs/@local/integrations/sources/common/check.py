@@ -26,8 +26,9 @@ The step also compares `tables.md`, the page of the tables for a person to read,
 tables step writes from the newest source file.
 
 For a vendor whose `vendor.yaml` has a `types` block, the step also checks that the block fits
-the newest source file and can be written as a dbt project. A vendor's `faults.yaml` lists
-changes to the block that this part of the check has to find.
+the newest source file and can be written as a dbt project, and it writes the block's types and
+its dbt project to nowhere, so that an error of those steps shows. A vendor's `faults.yaml`
+lists changes to the block that this part of the check has to find.
 
 The step writes no file, and exits with 1 on a breaking difference or an issue.
 Without a vendor's name it checks every vendor.
