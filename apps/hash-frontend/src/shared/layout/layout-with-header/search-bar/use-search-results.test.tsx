@@ -9,18 +9,20 @@ import { useSearchResults } from "./use-search-results";
 
 import type { PropsWithChildren } from "react";
 
+const catalogues = vi.hoisted(() => ({ entityTypes: false, dataTypes: false }));
+
 vi.mock("../../../../components/hooks/use-get-owner-for-entity", () => ({
   useGetOwnerForEntity: () => () => ({ shortname: "alice" }),
 }));
 vi.mock("../../../../pages/shared/data-types-context", () => ({
-  useDataTypesContext: () => ({ loading: false }),
+  useDataTypesContext: () => ({ loading: catalogues.dataTypes }),
 }));
 vi.mock("../../../property-types-context", () => ({
   usePropertyTypes: () => ({ propertyTypes: {} }),
 }));
 vi.mock("../../../entity-types-context/hooks", () => ({
   useLatestEntityTypesOptional: () => ({
-    loading: false,
+    loading: catalogues.entityTypes,
     latestEntityTypes: [
       {
         schema: {
@@ -39,7 +41,35 @@ const request = {
 };
 
 describe("global search results", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    catalogues.entityTypes = false;
+    catalogues.dataTypes = false;
+  });
+
+  it.each(["entityTypes", "dataTypes"] as const)(
+    "waits for %s after the entity query settles",
+    async (catalogue) => {
+      catalogues[catalogue] = true;
+      const { result, rerender } = renderHook(() => useSearchResults("air"), {
+        wrapper: ({ children }: PropsWithChildren) => (
+          <MockedProvider mocks={[{ request, error: new Error("Offline") }]}>
+            {children}
+          </MockedProvider>
+        ),
+      });
+      await waitFor(() =>
+        expect(result.current.error).toBe("Couldn’t search entities."),
+      );
+      expect(result.current.loading).toBe(true);
+      expect(result.current.results).toEqual([]);
+      catalogues[catalogue] = false;
+      rerender();
+      expect(result.current.loading).toBe(false);
+      expect(result.current.results[0]?.title).toBe("Airport");
+    },
+  );
+
   it("waits for entity matches before highlighting a type and clears old matches on input", async () => {
     const { result, rerender } = renderHook(
       (term: string) => useSearchResults(term),

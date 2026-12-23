@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from "@mui/material";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { theme } from "@hashintel/design-system/theme";
@@ -124,8 +130,11 @@ test("Escape returns to the selected search result so the next one can be opened
   fireEvent.keyDown(again, { key: "Enter" });
   expect(screen.getByText("Showing Airport A")).toBeTruthy();
   fireEvent.click(screen.getByText("Close slide"));
+  await waitFor(() =>
+    expect(screen.queryByText("Showing Airport A")).toBeNull(),
+  );
   expect(
-    await screen.findByRole("button", { name: "Search entities and types" }),
+    screen.getByRole("button", { name: "Search entities and types" }),
   ).toBeTruthy();
   expect(screen.queryByRole("combobox")).toBeNull();
 });
