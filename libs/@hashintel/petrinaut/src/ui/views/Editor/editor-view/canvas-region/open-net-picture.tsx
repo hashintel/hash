@@ -8,6 +8,7 @@ import {
   useOpenNetStatePath,
 } from "../../../../../react/document/use-composition-state";
 import { useElementSize } from "../../../../shared/use-element-size";
+import { VisualizerErrorBoundary } from "../../../../visualizer/place-state-visualization/visualizer-error-boundary";
 import { VisualizerLoading } from "../../../../visualizer/visualizer-loading";
 
 import type { NetVisualizer } from "@hashintel/petrinaut-core";
@@ -81,17 +82,19 @@ export const OpenNetPicture: React.FC<{ visualizer: NetVisualizer }> = ({
     <div className={columnStyle}>
       <div ref={pictureRef} className={pictureStyle}>
         {net && size ? (
-          <Suspense fallback={<VisualizerLoading />}>
-            <NetStateVisualization
-              // A picture belongs to its visualizer: another one starts from
-              // its own, with nothing the last one held.
-              key={visualizer.id}
-              net={net}
-              code={visualizer.code}
-              path={statePath}
-              size={size}
-            />
-          </Suspense>
+          // A picture belongs to its visualizer: another one starts from its
+          // own, with nothing the last one held. The boundary is out here for
+          // the picture's own module, which can fail to load.
+          <VisualizerErrorBoundary key={visualizer.id}>
+            <Suspense fallback={<VisualizerLoading />}>
+              <NetStateVisualization
+                net={net}
+                code={visualizer.code}
+                path={statePath}
+                size={size}
+              />
+            </Suspense>
+          </VisualizerErrorBoundary>
         ) : null}
       </div>
       <div className={captionStyle}>
