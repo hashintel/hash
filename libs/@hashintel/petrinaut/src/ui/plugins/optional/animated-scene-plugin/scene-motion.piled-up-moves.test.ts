@@ -108,7 +108,8 @@ describe("a node told to move again before it arrived", () => {
     // Its delay ran from the first firing: a tenth of the way to 8.
     expect(first(motion)).toBeCloseTo(0.8);
 
-    // It is moving, so it sets out for 12 with no delay.
+    // Both redirects arrive in one draw. Neither should restart the delay.
+    motion.follow(stateOf(delayed(10)), []);
     motion.follow(stateOf(delayed(12)), []);
     motion.advance(0.5);
     expect(first(motion)).toBeCloseTo(6.4);
@@ -128,6 +129,7 @@ describe("a node told to move again before it arrived", () => {
       motion.advance(0.5);
       expect(first(motion)).toBeCloseTo(cutAt);
 
+      motion.follow(stateOf(keyed("a", 6, ease)), []);
       motion.follow(stateOf(keyed("a", 8, ease)), []);
 
       // The rest of the way with no ease in: an ease out covers seven
