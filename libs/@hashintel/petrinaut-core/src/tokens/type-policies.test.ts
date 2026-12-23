@@ -55,6 +55,7 @@ describe("TYPE_POLICIES", () => {
       expect(policy.defaultValueSource).not.toBe("");
       expect(policy.tsInputType).not.toBe("");
       expect(policy.tsKernelOutputType).not.toBe("");
+      expect(policy.tsScenarioValueType).not.toBe("");
       expect(typeof policy.kernelOutputOptional).toBe("boolean");
       expect(typeof policy.coerce).toBe("function");
       expect(typeof policy.encodeAtRest).toBe("function");

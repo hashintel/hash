@@ -158,6 +158,67 @@ describe("ad-hoc session diagnostics", () => {
     expect(diagnostics.join("\n")).toContain("boolean");
   });
 
+  it("accepts a UUID string in a uuid cell and in the value its column shares, and rejects a boolean", () => {
+    const net = createSDCPN({
+      types: [{ id: "c1", elements: [{ name: "id", type: "uuid" }] }],
+      places: [{ id: "pl1", name: "Parts", colorId: "c1" }],
+    });
+    const cell = (expression: string): string[] => {
+      const server = new SDCPNLanguageServer();
+      server.syncFiles(net);
+      server.syncAdHocFiles(net, {
+        sessionId: SESSION_ID,
+        state: {
+          variables: [],
+          netParameters: [],
+          places: {
+            pl1: {
+              kind: "coloured",
+              variables: [],
+              rows: [
+                { kind: "fixed", cells: [{ expression, optimize: null }] },
+              ],
+              sharedColumns: {},
+            },
+          },
+        },
+      });
+      return slotDiagnostics(server, {
+        target: { kind: "cell", placeId: "pl1", row: 0, column: 0 },
+        part: "expression",
+      });
+    };
+    const shared = (expression: string): string[] => {
+      const server = new SDCPNLanguageServer();
+      server.syncFiles(net);
+      server.syncAdHocFiles(net, {
+        sessionId: SESSION_ID,
+        state: {
+          variables: [],
+          netParameters: [],
+          places: {
+            pl1: {
+              kind: "coloured",
+              variables: [],
+              rows: [],
+              sharedColumns: { id: { expression, optimize: null } },
+            },
+          },
+        },
+      });
+      return slotDiagnostics(server, {
+        target: { kind: "column", placeId: "pl1", column: 0 },
+        part: "expression",
+      });
+    };
+
+    // The placeholder of an empty uuid cell is a string of this form.
+    const uuid = '"ba18fe91-efe2-4bcd-8354-f166209e2e20"';
+    expect(cell(uuid)).toEqual([]);
+    expect(shared(uuid)).toEqual([]);
+    expect(cell("true").join("\n")).toContain("boolean");
+  });
+
   it("rejects an unknown identifier", () => {
     const state = makeState();
     const place = state.places["pl1"];
