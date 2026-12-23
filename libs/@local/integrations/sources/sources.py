@@ -6,6 +6,7 @@
     uv run sources.py check github
     uv run sources.py check
     uv run sources.py tables
+    uv run sources.py types linear
     uv run sources.py tree github
     uv run sources.py run github --secret-from GITHUB_TOKEN --set owner=hashintel --set repo=hash
     uv run sources.py compare
@@ -24,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from common import cases, check, compare, run, selection, source_file, tables
+from common import cases, check, compare, entity_types, run, selection, source_file, tables
 from common.vendor import Vendor, folder_of
 
 SECRET: dict[str, Any] = {
@@ -66,6 +67,11 @@ def arguments_of() -> argparse.Namespace:
 
     page = steps.add_parser("tables", help="write the page of the tables a source file declares")
     page.add_argument("vendor", nargs="?", help="the vendor; every vendor when omitted")
+
+    types = steps.add_parser(
+        "types", help="print the entity types of a vendor's `types` block, as the Graph takes them"
+    )
+    types.add_argument("vendor")
 
     tree = steps.add_parser("tree", help="print what can be selected of a source file")
     tree.add_argument("vendor")
@@ -186,6 +192,9 @@ def main() -> None:
         return
     if arguments.step == "tables":
         tables.main(arguments)
+        return
+    if arguments.step == "types":
+        entity_types.main(arguments)
         return
     vendor = Vendor.load(arguments.vendor)
     importlib.import_module(f"kinds.{vendor.kind}.{arguments.step}").main(vendor, arguments)

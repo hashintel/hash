@@ -2,7 +2,7 @@
 
 The translation layer between arbitrary APIs and stable, predictable tables. [dlt](https://dlthub.com) does the fetching. This folder adds a declared schema that is generated from the vendor's own API description, checked for changes, and safe to join.
 
-The work ends at the tables. It transforms nothing and maps nothing to entities.
+The work ends at the tables. It transforms nothing and creates no entities. A vendor can state which entity types its tables are mapped to, under [Entity types](#entity-types).
 
 Each vendor has a README that says what is collected, how changes are found and what is left out, and one generated page with a diagram of its tables and every column:
 
@@ -59,7 +59,7 @@ Every step is a command of `sources.py` and is the same for every vendor. `uv ru
 | 7. Tables    | script   | `uv run sources.py tables <name>`                | `tables.md`: the tables of the source file, for a person to read |
 | 8. Run       | script   | `uv run sources.py run <name> --secret-from VAR` | Two collections into a local DuckDB file, and checks of the data |
 
-- **`vendor.yaml` is the only file a person writes.** A vendor with something that no setting can describe also has Python of its own: Gmail for its history of changes, Google Drive for its change log, Notion for the blocks below a page, Slack for its API description and for the messages of a channel.
+- **`vendor.yaml` is the only file a person writes.** A vendor with something that no setting can describe also has Python of its own: Gmail for its history of changes and for the people that a message names, Google Drive for its change log, Notion for the blocks below a page, Slack for its API description and for the messages of a channel.
 - **Everything else in the folder is generated** and never edited by hand.
 - **Steps 2 to 7 need no key.** Step 8 calls the vendor's API with a real key and runs locally.
 - **Collecting reads the source file and not `vendor.yaml`.** A tenant brings the rest: a secret, the values that fill placeholders such as `{owner}`, and where to start.
@@ -92,7 +92,7 @@ One object in a field is `embedded`, several in a field are a `link`, and severa
 A Python function fills a table in one of two ways:
 
 - **By itself, for another table.** It yields items that another table is read from, one request per item. Gmail's `message_ids` is such a list, and it is not stored. Drive's `file_changes` is one as well. Its items hold the files already, so a second function takes the file out of each item, below it and without a request.
-- **Below a parent, with `parent` and `item`.** It yields the rows of the table for one row of the parent, and `item` names their type in the vendor's description. Notion's `blocks` are read this way, because the children of a block are read level by level and dlt's REST source reads no list per row of itself. The loop is in the vendor's file. The shared code only attaches the function below the parent, as a dlt transformer.
+- **Below a parent, with `parent` and `item`.** It yields the rows of the table for one row of the parent, and `item` names their type in the vendor's description. Notion's `blocks` are read this way, because the children of a block are read level by level and dlt's REST source reads no list per row of itself. The loop is in the vendor's file. The shared code only attaches the function below the parent, as a dlt transformer. Where the description has no type for the rows, `added` names all their columns and `item` is left out: Gmail's `contacts` are read from the headers of a message this way.
 
 The other settings of a table create nothing. They adjust how a table is read or what it holds:
 
@@ -177,6 +177,64 @@ A reference says that a column of one table holds the key of a row of another ta
 
 - **GraphQL:** every reference is generated from the schema.
 - **REST:** some follow from how the tables are filled, and the rest are declared in `vendor.yaml`. A declared reference can use any column: a GitHub comment names its issue by the issue's address, so the reference is from `issue_comments.issue_url` to `issues.url`.
+
+## Entity types
+
+A `types` block in `vendor.yaml` states which entity types a vendor's tables are mapped to. Linear's, shortened:
+
+```yaml
+types:
+  property_types:
+    https://hash.ai/@linear/types/property-type/identifier/v/1:
+      title: Identifier
+      description: The identifier Linear shows for an issue, such as BE-1332.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+  link_types:
+    https://hash.ai/@linear/types/entity-type/has-assignee/v/1:
+      title: Has Assignee
+      description: The user an issue is assigned to.
+  entity_types:
+    https://hash.ai/@linear/types/entity-type/issue/v/1:
+      title: Issue
+      description: An issue of a Linear workspace.
+      table: issues
+      key: [id]
+      properties:
+        https://hash.ai/@h/types/property-type/title/v/1: title
+        https://hash.ai/@linear/types/property-type/identifier/v/1: identifier
+      links:
+        - type: https://hash.ai/@linear/types/entity-type/has-assignee/v/1
+          column: assignee_id
+          to: https://hash.ai/@linear/types/entity-type/user/v/1
+```
+
+- **Every type is named by its whole address.** A type that the block defines is new. Any other address names a type that exists, such as the title above.
+- **A property is the address of a property type and the column that holds its value.**
+- **A link says which column holds the key of the entity it links to,** and which entity type that is. The type alone says that an issue can have an assignee. The column says which user it is for one issue.
+- **A link to an entity whose key has several columns names all of them,** as `columns`. A Slack message is told apart by its channel and its time, so a reply names its thread with `columns: [channel_id, thread_ts]`.
+- **A link whose rows are in a table of their own names that table and both of its columns.** The labels of a GitHub issue are the rows of `issue_labels`:
+
+  ```yaml
+  - type: https://hash.ai/@github/types/entity-type/has-label/v/1
+    table: issue_labels
+    left: issue_id
+    right: label_id
+    to: https://hash.ai/@github/types/entity-type/label/v/1
+  ```
+
+- **The types of a vendor live in a web of the vendor,** such as `@linear`.
+
+```sh
+uv run sources.py types linear
+```
+
+This prints the property types, the link types and the entity types in the form the Graph takes, without the tables and columns. Nothing is stored, so the output cannot fall behind the block. The step refuses a block that does not fit the newest source file:
+
+- **The table exists,** and `key` is its key.
+- **Every column exists.** A new property type has a data type that the column's type fits. A json column is kept whole, as an object: the `properties` of a Notion page are one property of the page.
+- **Every link is a reference of the table,** from its column to the table of the entity type it links to. A link with a table of its own is two references of that table, one to each side.
+
+`common/types.schema.yaml` has every setting of the block. The check on the definitions runs the same checks. Nothing registers the types with the Graph, and nothing makes entities from rows.
 
 ## Tests
 
@@ -511,7 +569,7 @@ A REST table is filled in one of three ways, and the source file states which. T
 ### Layout
 
 ```text
-sources.py      the one command: pin, inventory, generate, check, tables, run, compare, cases, test
+sources.py      the one command: pin, inventory, generate, check, tables, types, run, compare, cases, test
 tests/          the checks that need no key, as tests for CI, and the made-up vendor `example`
 compare.yaml    the tenant that each vendor is compared with
 common/         the same for every source
@@ -538,7 +596,7 @@ vendors/        one folder per vendor: vendor.yaml and what is generated from it
 - A list inside a row cannot be a table of its own with the row's key, as the replies of a Drive comment or the permissions inside a Drive file.
 - The label of a reference to a parent is the parent table's name without its last `s`, and a `vendor.yaml` cannot state another.
 - Where a first collection of a GraphQL source starts is in its fetcher, and not a setting.
-- Six vendors have cases: Slack's messages, Notion's pages and blocks, GitHub's issues, events and pull requests, five of Linear's tables, Gmail's messages and labels, and Google Drive's files with what hangs below them, and its change log. The other tables have no test that runs without a key.
+- Six vendors have cases: Slack's messages, Notion's pages and blocks, GitHub's issues, events and pull requests, five of Linear's tables, Gmail's messages and labels, and the people in made-up headers, and Google Drive's files with what hangs below them, and its change log. The other tables have no test that runs without a key.
 - That a request is sent again after an answer that `throttled` names has two cases, on a list of the made-up vendor. No case holds such an answer of Gmail, and none sends the request from a vendor's Python file.
 - A case ends at the first table that fails. That a table which the key cannot read does not stop the others, as for Linear, has no case.
 - No case holds a synced block of Notion, neither one that is listed twice in a page nor one that copies another: the workspace that Notion's cases are recorded from has none.

@@ -3,7 +3,7 @@ name: notion
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:1595067652d3ed21389cb26d18dedda6a23ec22d50e302ccd2a74a3ad2a7aeea
+  vendor.yaml: sha256:f90db9e741154cc809b8f4fbeac822c1999996a6b8268748509ac8271a4028cf
   description.json: sha256:151dc54cb410c208fae00cbdedb94cb7b386733bb178cc015a4c59d9413fe0b7
   inventory.json: sha256:a9610fe2372e9db28916abb3f941ae44d9dd9f7be8ae21c876cabcc684f27579
 client:

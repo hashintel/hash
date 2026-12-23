@@ -128,10 +128,19 @@ def file_of(_client: Mapping[str, Json]) -> Callable[[dict[str, Json]], Iterator
 
     The item of a removed file holds no file, so it gives no row here. Its row is the one that
     marks the file as deleted.
+
+    A file is in one folder and has one owner at most, and Drive gives both as a list. The
+    file gets the first of each as `parent_id` and `owner_id`.
     """
 
     def of_item(item: dict[str, Json]) -> Iterator[dict[str, Json]]:
         if "file" in item:
-            yield item["file"]
+            file = item["file"]
+            owners = [owner.get("permissionId") for owner in file.get("owners", [])]
+            yield {
+                **file,
+                "parent_id": next(iter(file.get("parents", [])), None),
+                "owner_id": next(iter(owners), None),
+            }
 
     return of_item

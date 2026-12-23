@@ -1,0 +1,62 @@
+case: The people that a message is from, to and copied to are read from its headers, each address once.
+
+clock: 1797350000
+values: { userId: me }
+select:
+  [
+    message_ids/messages,
+    message_ids/messages/contacts,
+    message_ids/messages/message_senders,
+    message_ids/messages/message_recipients,
+    message_ids/messages/message_copies,
+  ]
+
+# `headers.json` is written by hand. The recorded answers hold no address, because the text of
+# every header is replaced before it is kept.
+#
+# The four messages name seven addresses:
+# - Message 1 has an encoded name, a name with a comma, an address without a name, and a group.
+# - Message 2 names the addresses of message 1 in another spelling, and one of them twice.
+# - Message 3 has a sender with a second address in the name, a header without any address, and
+#   a name in an encoding that nobody knows, which stays as it is.
+# - Message 4 has a sender without an address, and a header with a separator that no standard
+#   allows.
+answers: headers.json
+
+expect:
+  requests:
+    /gmail/v1/users/me/profile: 1
+    /gmail/v1/users/me/messages: 1
+    /gmail/v1/users/me/messages/1a00000000000001: 1
+    /gmail/v1/users/me/messages/1a00000000000002: 1
+    /gmail/v1/users/me/messages/1a00000000000003: 1
+    /gmail/v1/users/me/messages/1a00000000000004: 1
+  rows:
+    messages: 4
+    contacts: 7
+    message_senders: 3
+    message_recipients: 5
+    message_copies: 3
+  state:
+    fetched_message_ids:
+      position: "100"
+  holds:
+    contacts:
+      - { address: juergen@example.com, name: Jürgen Example }
+      - { address: ada@example.org, name: "Lovelace, Ada" }
+      - { address: bob@example.org, name: null }
+      - { address: news@lists.example.org }
+      - { address: erin@example.org }
+    message_senders:
+      - { message_id: 1a00000000000002, address: ada@example.org }
+      - { message_id: 1a00000000000003, address: news@lists.example.org }
+    message_recipients:
+      - { message_id: 1a00000000000002, address: juergen@example.com }
+      - { message_id: 1a00000000000004, address: erin@example.org }
+    message_copies:
+      - { message_id: 1a00000000000001, address: dan@example.org }
+  lacks:
+    message_senders:
+      - { message_id: 1a00000000000004 }
+    message_recipients:
+      - { message_id: 1a00000000000003 }

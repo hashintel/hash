@@ -79,6 +79,11 @@ tables:
       sharing_user_id: sharingUser.permissionId
       trashing_user_id: trashingUser.permissionId
       shortcut_target_id: shortcutDetails.targetId
+    # The folder a file is in and its owner, as they are now. A file that is moved or given to
+    # someone else keeps its old row in `file_parents` or `file_owners`.
+    added:
+      parent_id: { data_type: text }
+      owner_id: { data_type: text }
   permissions:
     path: /drive/v3/files/{fileId}/permissions
     parent: { table: files, fileId: id }
@@ -168,8 +173,131 @@ references:
     columns: [shortcut_target_id]
     referenced_table: files
     referenced_columns: [id]
+  - table: files
+    label: parent
+    columns: [parent_id]
+    referenced_table: files
+    referenced_columns: [id]
+  - table: files
+    label: owner
+    columns: [owner_id]
+    referenced_table: users
+    referenced_columns: [permission_id]
   - table: access_proposals
     label: file
     columns: [file_id]
     referenced_table: files
     referenced_columns: [id]
+
+# The entity types that the tables are mapped to.
+types:
+  property_types:
+    https://hash.ai/@google-drive/types/property-type/name/v/1:
+      title: Name
+      description: The name of a file, or the name a user goes by.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@google-drive/types/property-type/description/v/1:
+      title: Description
+      description: What a file is about, as a user wrote it.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@google-drive/types/property-type/mime-type/v/1:
+      title: MIME Type
+      description: The kind of a file. A folder, a shortcut, a Doc, a Sheet and a Slides file each have one of their own.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@google-drive/types/property-type/file-extension/v/1:
+      title: File Extension
+      description: The last part of the name of an uploaded file, such as pdf. A folder and a Doc have none.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@google-drive/types/property-type/url/v/1:
+      title: URL
+      description: The address that opens a file in the browser.
+      data_type: https://hash.ai/@h/types/data-type/uri/v/1
+    https://hash.ai/@google-drive/types/property-type/download-url/v/1:
+      title: Download URL
+      description: The address that downloads an uploaded file. A folder and a Doc have none.
+      data_type: https://hash.ai/@h/types/data-type/uri/v/1
+    https://hash.ai/@google-drive/types/property-type/created-at/v/1:
+      title: Created At
+      description: When a file was created.
+      data_type: https://hash.ai/@h/types/data-type/datetime/v/1
+    https://hash.ai/@google-drive/types/property-type/modified-at/v/1:
+      title: Modified At
+      description: When anyone last changed a file.
+      data_type: https://hash.ai/@h/types/data-type/datetime/v/1
+    https://hash.ai/@google-drive/types/property-type/shared/v/1:
+      title: Shared
+      description: Whether a file is shared with anyone.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/boolean/v/1
+    https://hash.ai/@google-drive/types/property-type/starred/v/1:
+      title: Starred
+      description: Whether the account has starred a file.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/boolean/v/1
+    https://hash.ai/@google-drive/types/property-type/trashed/v/1:
+      title: Trashed
+      description: Whether a file is in the trash.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/boolean/v/1
+    https://hash.ai/@google-drive/types/property-type/avatar-url/v/1:
+      title: Avatar URL
+      description: The address of the picture of a user.
+      data_type: https://hash.ai/@h/types/data-type/uri/v/1
+
+  link_types:
+    https://hash.ai/@google-drive/types/entity-type/has-parent/v/1:
+      title: Has Parent
+      description: The folder a file is in, which is a file as well.
+    https://hash.ai/@google-drive/types/entity-type/shortcut-to/v/1:
+      title: Shortcut To
+      description: The file that a shortcut opens.
+    https://hash.ai/@google-drive/types/entity-type/has-owner/v/1:
+      title: Has Owner
+      description: The user who owns a file.
+    https://hash.ai/@google-drive/types/entity-type/last-modified-by/v/1:
+      title: Last Modified By
+      description: The user who last changed a file.
+    https://hash.ai/@google-drive/types/entity-type/shared-by/v/1:
+      title: Shared By
+      description: The user who shared a file with the account.
+
+  entity_types:
+    https://hash.ai/@google-drive/types/entity-type/file/v/1:
+      title: File
+      description: A file of a Google Drive. A folder, a shortcut, a Doc and an uploaded file are all files.
+      table: files
+      key: [id]
+      properties:
+        https://hash.ai/@google-drive/types/property-type/name/v/1: name
+        https://hash.ai/@google-drive/types/property-type/description/v/1: description
+        https://hash.ai/@google-drive/types/property-type/mime-type/v/1: mime_type
+        https://hash.ai/@google-drive/types/property-type/file-extension/v/1: file_extension
+        https://hash.ai/@google-drive/types/property-type/url/v/1: web_view_link
+        https://hash.ai/@google-drive/types/property-type/download-url/v/1: web_content_link
+        https://hash.ai/@google-drive/types/property-type/created-at/v/1: created_time
+        https://hash.ai/@google-drive/types/property-type/modified-at/v/1: modified_time
+        https://hash.ai/@google-drive/types/property-type/shared/v/1: shared
+        https://hash.ai/@google-drive/types/property-type/starred/v/1: starred
+        https://hash.ai/@google-drive/types/property-type/trashed/v/1: trashed
+      links:
+        - type: https://hash.ai/@google-drive/types/entity-type/has-parent/v/1
+          column: parent_id
+          to: https://hash.ai/@google-drive/types/entity-type/file/v/1
+        - type: https://hash.ai/@google-drive/types/entity-type/shortcut-to/v/1
+          column: shortcut_target_id
+          to: https://hash.ai/@google-drive/types/entity-type/file/v/1
+        - type: https://hash.ai/@google-drive/types/entity-type/has-owner/v/1
+          column: owner_id
+          to: https://hash.ai/@google-drive/types/entity-type/user/v/1
+        - type: https://hash.ai/@google-drive/types/entity-type/last-modified-by/v/1
+          column: last_modifying_user_id
+          to: https://hash.ai/@google-drive/types/entity-type/user/v/1
+        - type: https://hash.ai/@google-drive/types/entity-type/shared-by/v/1
+          column: sharing_user_id
+          to: https://hash.ai/@google-drive/types/entity-type/user/v/1
+    https://hash.ai/@google-drive/types/entity-type/user/v/1:
+      title: User
+      description: A person who owns, changed or shared a file of a Google Drive.
+      table: users
+      key: [permission_id]
+      properties:
+        https://hash.ai/@google-drive/types/property-type/name/v/1: display_name
+        https://hash.ai/@h/types/property-type/email/v/1: email_address
+        https://hash.ai/@google-drive/types/property-type/avatar-url/v/1: photo_link
