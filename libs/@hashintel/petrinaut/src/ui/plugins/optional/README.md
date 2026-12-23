@@ -63,7 +63,7 @@ if (motion.moving) redraw(); // picture.ts asks the editor for the next draw
 
 When the editor says not to animate, `motion.settle` takes the place of the
 loop. A state that no firing led to, as in a net with dynamics, goes through
-`motion.adjust`, which gives no node a leg.
+`motion.drift`, which shifts active moves without restarting them.
 
 - **A key is counted over the whole scene.** An element keeps its key when the
   code draws it under another group, so a token drawn by its `id` travels
@@ -71,8 +71,8 @@ loop. A state that no firing led to, as in a net with dynamics, goes through
 - **Durations are seconds of the run.** A draw lets pass the time since the
   last one, multiplied by the playback speed, so a move takes as long on the
   timeline at every speed.
-- **A node told to move again before it arrived covers each leg in turn**, and
-  hurries while legs wait.
+- **A moving node changes course from its current position.** It skips the
+  old destination and does not wait out a second delay.
 - **A view the code does not place is fitted to the elements with no key.**
   The viewer then stands still while the keyed ones move, and a part that
   enters from far away does not push the view back.

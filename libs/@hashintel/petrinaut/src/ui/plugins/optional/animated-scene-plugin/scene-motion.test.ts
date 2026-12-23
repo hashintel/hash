@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { readHexColor } from "./animated-scene.test-helpers";
 import { poseOf, sceneHolder } from "./pose";
-import { maxWaitingLegs, SceneMotion } from "./scene-motion";
+import { SceneMotion } from "./scene-motion";
 
 import type { SceneNode, SceneVector } from "./scene";
 import type { KeyedNode, Passage, SceneState, Timing } from "./scene-motion";
@@ -95,25 +95,33 @@ describe("the motion of an animated scene", () => {
     expect(drawn(motion)).toEqual([8]);
   });
 
-  it("covers every leg in turn when it is told to move again, and hurries while legs wait", () => {
+  it("is cut where it is when it is told to move again, and goes on from there to its new place", () => {
     const motion = new SceneMotion();
     motion.settle(stateOf(keyed("a", 0)));
 
     motion.follow(stateOf(keyed("a", 4)), []);
     motion.advance(0.5);
-    motion.follow(stateOf(keyed("a", 4.5)), []);
+    motion.follow(stateOf(keyed("a", 10)), []);
 
-    // Still on its first leg, and twice as fast while a second one waits.
-    motion.advance(0.125);
-    expect(drawn(motion)).toEqual([3]);
-    motion.advance(0.125);
-    expect(drawn(motion)).toEqual([4]);
-    // The last leg is covered at its own pace.
+    // Half way to 4, it sets out for 10, and takes the time of a move.
+    expect(drawn(motion)).toEqual([2]);
     motion.advance(0.5);
-    expect(drawn(motion)).toEqual([4.25]);
+    expect(drawn(motion)).toEqual([6]);
     motion.advance(0.5);
-    expect(drawn(motion)).toEqual([4.5]);
+    expect(drawn(motion)).toEqual([10]);
     expect(motion.moving).toBe(false);
+  });
+
+  it("goes on as it was when the state that follows leaves it where it was going", () => {
+    const motion = new SceneMotion();
+    motion.settle(stateOf(keyed("a", 0), keyed("b", 0)));
+
+    motion.follow(stateOf(keyed("a", 4), keyed("b", 0)), []);
+    motion.advance(0.5);
+    motion.follow(stateOf(keyed("a", 4), keyed("b", 4)), []);
+
+    motion.advance(0.5);
+    expect(drawn(motion)).toEqual([4, 2]);
   });
 
   it("brings a new node in from where `enter` says, and one without it at once", () => {
@@ -157,21 +165,38 @@ describe("the motion of an animated scene", () => {
     expect(motion.moving).toBe(false);
   });
 
-  it("finishes the legs a node had before it goes", () => {
+  it("leaves from where it is when it goes in the middle of a move", () => {
     const motion = new SceneMotion();
     const leaving = { exit: () => passageTo([10, 0, 0]) };
     motion.settle(stateOf(keyed("a", 0, leaving)));
 
     motion.follow(stateOf(keyed("a", 4, leaving)), []);
+    motion.advance(0.5);
     motion.follow(stateOf(), []);
 
-    // Two legs: to where it was going, then out.
+    // Half way to 4, it sets out for the way out.
+    expect(drawn(motion)).toEqual([2]);
     motion.advance(0.5);
-    expect(drawn(motion)).toEqual([4]);
-    motion.advance(0.5);
-    expect(drawn(motion)).toEqual([7]);
+    expect(drawn(motion)).toEqual([6]);
     motion.advance(0.5);
     expect(drawn(motion)).toEqual([]);
+  });
+
+  it("comes back from where it is when it is held again on its way out", () => {
+    const motion = new SceneMotion();
+    const leaving = { exit: () => passageTo([10, 0, 0]) };
+    motion.settle(stateOf(keyed("a", 0, leaving)));
+
+    motion.follow(stateOf(), []);
+    motion.advance(0.5);
+    motion.follow(stateOf(keyed("a", 1, leaving)), []);
+
+    expect(drawn(motion)).toEqual([5]);
+    motion.advance(0.5);
+    expect(drawn(motion)).toEqual([3]);
+    motion.advance(0.5);
+    expect(drawn(motion)).toEqual([1]);
+    expect(motion.moving).toBe(false);
   });
 
   it("keeps a node that comes back before it set out", () => {
@@ -215,30 +240,29 @@ describe("the motion of an animated scene", () => {
     ]);
   });
 
-  it("shows a state at once when it leaves too many legs waiting", () => {
-    const slow: Timing = { ...second, duration: 1e9 };
-    const perState = 1_000;
+  it("draws a node at rest where time alone put it, with nothing on its way", () => {
     const motion = new SceneMotion();
-    /** A thousand new nodes, each of which takes years to leave. */
-    const batch = (state: number) =>
-      stateOf(
-        ...Array.from({ length: perState }, (_, index) =>
-          keyed(`${state}-${index}`, state, {
-            exit: () => passageTo([-1, 0, 0], slow),
-          }),
-        ),
-      );
+    motion.settle(stateOf(keyed("a", 0)));
 
-    const states = maxWaitingLegs / perState;
-    for (let state = 0; state <= states; state++) {
-      motion.follow(batch(state), []);
-    }
-    expect(drawn(motion)).toHaveLength(maxWaitingLegs + perState);
+    motion.drift(stateOf(keyed("a", 0.3)));
 
-    motion.follow(batch(states + 1), []);
-    expect(drawn(motion)).toEqual(
-      Array.from({ length: perState }, () => states + 1),
-    );
+    expect(drawn(motion)).toEqual([0.3]);
+    expect(motion.moving).toBe(false);
+  });
+
+  it("carries a node on its way along by as much as time moved its place, and lets it arrive when it would have", () => {
+    const motion = new SceneMotion();
+    motion.settle(stateOf(keyed("a", 0)));
+    motion.follow(stateOf(keyed("a", 4)), []);
+    motion.advance(0.5);
+
+    motion.drift(stateOf(keyed("a", 5)));
+
+    expect(drawn(motion)).toEqual([3]);
+    motion.advance(0.25);
+    expect(drawn(motion)).toEqual([4]);
+    motion.advance(0.25);
+    expect(drawn(motion)).toEqual([5]);
     expect(motion.moving).toBe(false);
   });
 
@@ -251,33 +275,6 @@ describe("the motion of an animated scene", () => {
 
     expect(drawn(motion)).toEqual([9]);
     expect(motion.moving).toBe(false);
-  });
-
-  it("takes in a state no firing led to: a node at rest is there, and one on its way goes there", () => {
-    const motion = new SceneMotion();
-    motion.settle(stateOf(keyed("a", 0), keyed("b", 0), keyed("c", 0)));
-    motion.follow(stateOf(keyed("a", 4), keyed("b", 0), keyed("c", 0)), []);
-    motion.advance(0.5);
-
-    motion.adjust(stateOf(keyed("a", 8), keyed("b", 1), keyed("d", 6)));
-
-    expect(drawn(motion)).toEqual([4, 1, 6]);
-    motion.advance(0.5);
-    expect(drawn(motion)).toEqual([8, 1, 6]);
-    expect(motion.moving).toBe(false);
-  });
-
-  it("keeps a node on its way out that such a state has again", () => {
-    const out = { exit: () => passageTo([10, 0, 0]) };
-    const motion = new SceneMotion();
-    motion.settle(stateOf(keyed("a", 0, out)));
-    motion.follow(stateOf(), []);
-    motion.advance(0.5);
-
-    motion.adjust(stateOf(keyed("a", 2, out)));
-    motion.advance(1);
-
-    expect(drawn(motion)).toEqual([2]);
   });
 
   it("draws the nodes with no key first, as the latest state has them", () => {
