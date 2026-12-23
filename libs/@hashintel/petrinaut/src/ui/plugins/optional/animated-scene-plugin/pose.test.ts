@@ -78,6 +78,10 @@ describe("the pose of a node", () => {
       expect(matrix(posedNode(child, poseAt(2)))).toEqual(matrix(group(2)));
       const halfway = blendPoses(poseAt(0), poseAt(4), 0.5, 0);
       expect(matrix(posedNode(child, halfway))).toEqual(matrix(group(2)));
+      const shifted = shiftPose(poseAt(0), poseAt(4), poseAt(3));
+      expect(
+        matrix(posedNode(child, blendPoses(shifted, poseAt(3), 0.5, 0))),
+      ).toEqual(matrix(group(1)));
     },
   );
 

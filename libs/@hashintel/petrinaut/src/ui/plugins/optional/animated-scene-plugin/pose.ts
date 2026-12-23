@@ -182,6 +182,16 @@ export const shiftPose = (pose: Pose, from: Pose, to: Pose): Pose => ({
     .clone()
     .multiply(from.quaternion.clone().invert())
     .multiply(pose.quaternion),
+  stretch: from.stretch.equals(to.stretch)
+    ? pose.stretch
+    : new Matrix4().fromArray(
+        pose.stretch.elements.map(
+          (value, index) =>
+            value +
+            (to.stretch.elements[index] ?? 0) -
+            (from.stretch.elements[index] ?? 0),
+        ),
+      ),
   scale: pose.scale.clone().add(to.scale).sub(from.scale),
   // A node of another kind has other numbers, which nothing leads to.
   shape:
