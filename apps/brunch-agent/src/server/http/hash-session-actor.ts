@@ -21,8 +21,6 @@ declare module "hono" {
   }
 }
 
-export { hashSessionCookie } from "@hashintel/brunch-agent/server/http";
-
 /**
  * Resolves the request's session to its actor key and puts it on the context
  * for the ownership guard and the identity route: 401 without a session

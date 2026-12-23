@@ -37,6 +37,8 @@ import {
   settleBrowserCall,
 } from "../../shared/conversation/browser-call-rendezvous.ts";
 import { netViews } from "../../shared/conversation/net-freshness.ts";
+// Before the agent loads: only the Flue build packages its skills.
+import "./mock-hash-skills.ts";
 
 const reported = vi.hoisted(
   () => [] as { stage: string; error: unknown; fields: unknown }[],
@@ -56,48 +58,6 @@ vi.mock("../../server/runtime-diagnostics.ts", async (importOriginal) => {
     },
   };
 });
-
-// Only the Flue build packages skills; these tools don't depend on their content.
-vi.mock(
-  "@hashintel/brunch-agent/agent/hash-guidance/skills/eliciting/SKILL.md",
-  () => ({
-    default: {
-      name: "eliciting",
-      description: "Eliciting.",
-      instructions: ".",
-    },
-  }),
-);
-vi.mock(
-  "@hashintel/brunch-agent/agent/hash-guidance/skills/modelling/SKILL.md",
-  () => ({
-    default: {
-      name: "modelling",
-      description: "Modelling.",
-      instructions: ".",
-    },
-  }),
-);
-vi.mock(
-  "@hashintel/brunch-agent/agent/hash-guidance/skills/petrinaut/SKILL.md",
-  () => ({
-    default: {
-      name: "petrinaut",
-      description: "Petrinaut.",
-      instructions: ".",
-    },
-  }),
-);
-vi.mock(
-  "@hashintel/brunch-agent/agent/hash-guidance/skills/hash-graph/SKILL.md",
-  () => ({
-    default: {
-      name: "hash-graph",
-      description: "HASH graph.",
-      instructions: ".",
-    },
-  }),
-);
 
 type Step = (context: TranscriptContext) => AssistantMessage;
 

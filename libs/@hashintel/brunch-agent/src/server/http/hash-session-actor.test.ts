@@ -30,10 +30,23 @@ const account = (webId: string, accountSignupComplete = true) =>
     data: { sessionAccount: { webId, accountSignupComplete } },
   });
 
+/** The resolver sends a flat selection; GraphQL ignores comments and commas. */
+const selectsAccount = (body: string): boolean => {
+  const { query } = JSON.parse(body) as { query?: unknown };
+  if (typeof query !== "string") return false;
+  const selection = /\bsessionAccount\s*\{([\w\s]*)\}/u.exec(
+    query.replace(/#[^\r\n]*|,/gu, " "),
+  );
+  const fields = selection?.[1]?.trim().split(/\s+/u) ?? [];
+  return fields.includes("webId") && fields.includes("accountSignupComplete");
+};
+
 beforeAll(async () => {
   hashApi = createServer((request, response) => {
     calls.push({ cookie: request.headers.cookie, path: request.url });
     const cookie = request.headers.cookie ?? "";
+    const requested: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => requested.push(chunk));
     const answer = answers.get(cookie) ?? {
       status: 200,
       body: JSON.stringify({
@@ -41,7 +54,13 @@ beforeAll(async () => {
         errors: [{ message: "no", extensions: { code: "FORBIDDEN" } }],
       }),
     };
-    void Promise.resolve(held).then(() => {
+    void Promise.all([once(request, "end"), held]).then(() => {
+      if (!selectsAccount(Buffer.concat(requested).toString())) {
+        response
+          .writeHead(400, { "content-type": "application/json" })
+          .end(JSON.stringify({ errors: [{ message: "unselected field" }] }));
+        return;
+      }
       response.writeHead(answer.status, {
         "content-type": "application/json",
         ...(answer.location ? { location: answer.location } : {}),
@@ -233,11 +252,9 @@ test("hash-api failing to answer is unavailable, not a refusal, and the warning 
 
 /** Holds hash-api's answers until the returned release is called. */
 const holdAnswers = () => {
-  let release = () => {};
-  held = new Promise((resolve) => {
-    release = resolve;
-  });
-  return release;
+  const { promise, resolve } = Promise.withResolvers<void>();
+  held = promise;
+  return resolve;
 };
 
 const digestOf = (cookiePair: string) =>
