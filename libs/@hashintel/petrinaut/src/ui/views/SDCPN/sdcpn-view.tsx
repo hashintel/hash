@@ -11,6 +11,7 @@ import { SDCPNContext } from "../../../react/document/sdcpn-context";
 import { CanvasFrameStoreProvider } from "./canvas-frame-store";
 import { CanvasPointerContext, createCanvasPointer } from "./canvas-pointer";
 import { CursorTooltip } from "./components/cursor-tooltip";
+import { TourOverlay } from "./components/tour-overlay";
 import { useContainerSize } from "./hooks/util/use-container-size";
 import { ReactFlowCanvas } from "./renderers/react-flow/react-flow-canvas";
 import { useCanvasScene } from "./use-canvas-scene";
@@ -60,6 +61,7 @@ export const SDCPNView: React.FC<{
           </CanvasFrameStoreProvider>
         </CanvasPointerContext>
       )}
+      <TourOverlay />
       <CursorTooltip />
     </div>
   );

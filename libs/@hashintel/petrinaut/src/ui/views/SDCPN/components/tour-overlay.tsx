@@ -1,0 +1,187 @@
+import {
+  type KeyboardEvent,
+  use,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+} from "react";
+
+import { Button } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
+
+import { useStore } from "../../../../react/shared/use-store";
+import { ObjectViewsContext } from "../../../object-views/use-object-view";
+import { useCanvasInsetsReader } from "../../../shared/use-canvas-insets";
+import { TourPlayerContext } from "../../../tour/tour-player-context";
+import { useAnimationsEnabled } from "../../shared/use-animations-enabled";
+import { followObjects } from "./tour-overlay/follow-objects";
+
+import type { RunningTour } from "../../../tour/tour-player";
+
+const layerStyle = css({
+  position: "absolute",
+  inset: "[0]",
+  overflow: "hidden",
+  pointerEvents: "none",
+  zIndex: "[calc(var(--z-index-sticky) - 4)]",
+});
+
+const cardStyle = css({
+  position: "absolute",
+  left: "[0]",
+  top: "[0]",
+  display: "flex",
+  flexDirection: "column",
+  gap: "2",
+  width: "[280px]",
+  padding: "3",
+  borderRadius: "lg",
+  backgroundColor: "neutral.s00",
+  border: "[1px solid {colors.neutral.bd.subtle}]",
+  boxShadow: "md",
+  textStyle: "sm",
+  pointerEvents: "auto",
+  outline: "none",
+});
+
+const rowStyle = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "2",
+  textStyle: "xs",
+  color: "neutral.s90",
+});
+
+const textStyle = css({
+  margin: "0",
+  maxHeight: "[200px]",
+  overflowY: "auto",
+  overflowWrap: "anywhere",
+  color: "neutral.s120",
+});
+
+const buttonsStyle = css({ display: "flex", gap: "1" });
+
+const TourCard = ({ tour, step, index }: RunningTour) => {
+  const { goTo, end } = use(TourPlayerContext);
+  const objectViews = use(ObjectViewsContext);
+  const insets = useCanvasInsetsReader();
+  const isAnimated = useAnimationsEnabled();
+  const layerRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
+  const isLast = index === tour.steps.length - 1;
+
+  useEffect(() => objectViews.highlight(step.items), [objectViews, step]);
+
+  const animated = useEffectEvent(() => isAnimated);
+  const currentInsets = useEffectEvent(() => insets());
+  const objects = useEffectEvent(() =>
+    step.items
+      .flatMap((item) => objectViews.elementsOf(item))
+      .filter((element) => layerRef.current?.parentElement?.contains(element)),
+  );
+  useLayoutEffect(() => {
+    const layer = layerRef.current;
+    const card = cardRef.current;
+
+    return layer && card
+      ? followObjects({
+          layer,
+          card,
+          objects: () => objects(),
+          insets: () => currentInsets(),
+          animated: () => animated(),
+        })
+      : undefined;
+  }, []);
+
+  // The card gives the focus back when it closes.
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    const focusedBefore = document.activeElement;
+
+    return () => {
+      if (
+        card?.contains(document.activeElement) &&
+        focusedBefore instanceof HTMLElement
+      ) {
+        focusedBefore.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+  // Each step takes the focus back from outside the card, and from a button it
+  // disables. `tour` is new for each start.
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    const focused = document.activeElement;
+    if (!card?.contains(focused) || focused?.matches(":disabled")) {
+      card?.focus({ preventScroll: true });
+    }
+  }, [tour, step]);
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const action = {
+      Escape: end,
+      ArrowRight: () => goTo(index + 1),
+      ArrowLeft: () => goTo(index - 1),
+    }[event.key];
+    if (action) {
+      event.preventDefault();
+      event.stopPropagation();
+      action();
+    }
+  };
+
+  return (
+    <div ref={layerRef} className={layerStyle}>
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape and the arrow keys work from any control of the card. */}
+      <section
+        ref={cardRef}
+        role="dialog"
+        aria-label={tour.title}
+        tabIndex={-1}
+        className={cardStyle}
+        onKeyDown={onKeyDown}
+      >
+        <header className={rowStyle}>
+          {tour.title}
+          <Button
+            size="xxs"
+            variant="ghost"
+            iconName="close"
+            aria-label="End the tour"
+            onClick={end}
+          />
+        </header>
+        <p aria-live="polite" className={textStyle}>
+          {step.text}
+        </p>
+        <footer className={rowStyle}>
+          {`${index + 1} of ${tour.steps.length}`}
+          <span className={buttonsStyle}>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={index === 0}
+              onClick={() => goTo(index - 1)}
+            >
+              Back
+            </Button>
+            <Button size="sm" onClick={isLast ? end : () => goTo(index + 1)}>
+              {isLast ? "Done" : "Next"}
+            </Button>
+          </span>
+        </footer>
+      </section>
+    </div>
+  );
+};
+
+/** The card of the running tour, over the canvas and beside the objects of its step. */
+export const TourOverlay = () => {
+  const running = useStore(use(TourPlayerContext).running);
+
+  return running && <TourCard {...running} />;
+};

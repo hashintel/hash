@@ -9,6 +9,7 @@ import { LanguageClientContext } from "../../react/lsp/context";
 import {
   defaultPetrinautNavigationState,
   type PetrinautNavigationIntent,
+  usePetrinautNavigation,
 } from "../../react/navigation/navigation";
 import { useStore } from "../../react/shared/use-store";
 import { EditorContext } from "../../react/state/editor-context";
@@ -17,6 +18,8 @@ import {
   ObjectViewsContext,
   useObjectView,
 } from "../object-views/use-object-view";
+import { createTourPlayer } from "../tour/tour-player";
+import { TourPlayerContext } from "../tour/tour-player-context";
 import {
   definePetrinautPlugin,
   pluginService,
@@ -381,6 +384,38 @@ describe("plugin editor", () => {
     expect(view.hasAttribute("data-object-highlighted")).toBe(true);
     end();
     expect(view.hasAttribute("data-object-highlighted")).toBe(false);
+  });
+
+  it("starts a tour on the canvas, and ends it with the function it returns", () => {
+    const tours = createTourPlayer();
+    const Location = () => {
+      const { mode, editView } = usePetrinautNavigation().state;
+
+      return <p>{`${mode} ${editView}`}</p>;
+    };
+    renderPlugins(
+      [editorPlugin],
+      <>
+        <Probe />
+        <Location />
+      </>,
+      {
+        Around: ({ children }) => (
+          <TourPlayerContext value={tours}>{children}</TourPlayerContext>
+        ),
+      },
+    );
+    act(() => probe.setGlobalMode?.("simulate"));
+
+    const steps = [{ text: "The whole net.", items: [] }];
+    let end = () => {};
+    act(() => {
+      end = editorOf().startTour({ title: "Net", steps });
+    });
+    expect(screen.queryByText("edit canvas")).not.toBeNull();
+    expect(tours.running.get()?.step).toBe(steps[0]);
+    end();
+    expect(tours.running.get()).toBeNull();
   });
 
   it("names the first field a navigation changes by value, so an equal new selection is no change", () => {

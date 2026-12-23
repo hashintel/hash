@@ -400,6 +400,38 @@ useEffect(
 );
 ```
 
+### Guide the person through the net
+
+`editor.startTour` explains the net in steps. The editor shows the text of each
+step on a card beside the objects it names, highlights them and brings them into
+view. The person moves with Next, Back or the arrow keys:
+
+```tsx
+<Button
+  onClick={() =>
+    editor.startTour({
+      title: "How an epidemic spreads",
+      steps: [
+        { text: "Every person is a token in one of three places.", items: [] },
+        {
+          text: "An infection takes one person from each of these places.",
+          items: [
+            { type: "place", id: susceptible.id },
+            { type: "place", id: infected.id },
+          ],
+        },
+      ],
+    })
+  }
+>
+  Show me around
+</Button>
+```
+
+- A step without `items` is about the whole net.
+- Start a tour from something the person pressed, because the card takes the
+  focus.
+
 ### Values, stores and actions
 
 - **Values**: `document.id`, `document.extensions`, `settings.get()`. Read
@@ -410,8 +442,8 @@ useEffect(
   `useStoreSelector` in the component that shows the value. In handlers,
   effects and async code, call `.get()`.
 - **Actions**: `edit.*`, `setTitle`, `diagnose`, `run`, `navigate`, `reveal`,
-  `highlight`, `notifications.add`, `errors.capture`, `settings.set`. They act on the
-  editor as it is when called.
+  `highlight`, `startTour`, `notifications.add`, `errors.capture`,
+  `settings.set`. They act on the editor as it is when called.
 
 Rules:
 

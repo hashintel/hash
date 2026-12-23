@@ -78,7 +78,7 @@ access: {
 | ------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
 | `document`    | `PluginDocumentReader`: `id`, `handle`, `net`, `imports`, `title` and `diagnostics` (stores), `extensions`, `diagnose()` | `PluginDocument`: `edit.*` (including `applyAutoLayout`), `setTitle()` |
 | `experiments` | `PluginExperimentsReader`: `records`, `optimizationUnavailableReason` (stores)                                           | `PluginExperiments`: `run()`                                           |
-| `editor`      | `PluginEditorReader`: `navigation` (store)                                                                               | `PluginEditor`: `navigate()`, `reveal()`, `highlight()`                |
+| `editor`      | `PluginEditorReader`: `navigation` (store)                                                                               | `PluginEditor`: `navigate()`, `reveal()`, `highlight()`, `startTour()` |
 
 - **Undeclared means absent.** A family left out of `access` is missing from
   the `api` type and from the object, as is a writer member at `"read"`.
@@ -152,12 +152,13 @@ editor mounts.
 
 ### `api.editor`
 
-| Member             | Level | Notes                                                                                 |
-| ------------------ | ----- | ------------------------------------------------------------------------------------- |
-| `navigation`       | read  | `ReadableStore<PetrinautNavigationState>`: where the editor is.                       |
-| `navigate(update)` | write | Moves the editor: a partial state, or an updater of the current one.                  |
-| `reveal(target)`   | write | `{ kind: "selection", item }` or `{ kind: "simulateView", mode, itemId? }`.           |
-| `highlight(items)` | write | Highlights objects wherever the editor shows them. Returns the function that ends it. |
+| Member             | Level | Notes                                                                                  |
+| ------------------ | ----- | -------------------------------------------------------------------------------------- |
+| `navigation`       | read  | `ReadableStore<PetrinautNavigationState>`: where the editor is.                        |
+| `navigate(update)` | write | Moves the editor: a partial state, or an updater of the current one.                   |
+| `reveal(target)`   | write | `{ kind: "selection", item }` or `{ kind: "simulateView", mode, itemId? }`.            |
+| `highlight(items)` | write | Highlights objects wherever the editor shows them. Returns the function that ends it.  |
+| `startTour(tour)`  | write | Takes the person through steps on the canvas. Returns the function that ends the tour. |
 
 `navigation` holds the mode, the edit and Simulate views, the open Simulate
 record, the scenario, the component, the selection and the overlay, as the
@@ -172,6 +173,16 @@ leaves the selection and the camera as they are. An object the editor does not
 show is highlighted once it does, and one named by two calls stays highlighted
 until both end. A component ends its highlight by returning the function from
 an effect.
+
+`startTour` shows the canvas and runs a `Tour`. Starting one ends the tour that
+was running.
+
+| `Tour`         |          | Notes                                                                               |
+| -------------- | -------- | ----------------------------------------------------------------------------------- |
+| `title`        |          | Shown at the top of the card.                                                       |
+| `steps`        |          | Each has a `text` and the `items` it is about.                                      |
+| `startAt`      | optional | The index of the first step to show.                                                |
+| `onStepChange` | optional | Called with the index of each step as it shows, and with `null` when the tour ends. |
 
 ## `EditResult` and refusals
 

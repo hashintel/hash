@@ -205,6 +205,25 @@ export type CanvasScene = {
   focusActive: boolean;
 };
 
+/**
+ * The nodes that stand for some objects on the canvas: the nodes themselves,
+ * and both ends of an arc or of a fusion's links, which have no geometry of
+ * their own.
+ */
+export const nodesShowing = (
+  scene: CanvasScene,
+  objects: { has: (id: string) => boolean },
+): CanvasNode[] => {
+  const ends = new Set(
+    [
+      ...scene.arcs.filter((arc) => objects.has(arc.id)),
+      ...scene.fusions.filter((link) => objects.has(link.fusionId)),
+    ].flatMap((link) => [link.sourceId, link.targetId]),
+  );
+
+  return scene.nodes.filter(({ id }) => objects.has(id) || ends.has(id));
+};
+
 /** Where each dragged node is shown until its drag ends and commits. */
 export type CanvasDragPreview = ReadonlyMap<string, CanvasPoint>;
 
