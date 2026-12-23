@@ -19,6 +19,12 @@ export type EventPlaybackSnapshot = {
   time: number;
   speed: PlaybackSpeed;
   mode: PlayMode;
+  /**
+   * Whether `time` goes on from the one viewed before it, by play or by a
+   * step to the event beside it. `false` for a time the view was put at: by
+   * a scrub, a pause, a stop, or a new run.
+   */
+  continues: boolean;
 };
 
 export type EventTickInput = {
@@ -46,6 +52,8 @@ export interface EventPlayback {
 
   /** Views `time`, clamped to what the trace covers. */
   setTime(this: void, time: number, coveredTime: number): void;
+  /** Views the event beside the one viewed, which is at `time`. */
+  stepTo(this: void, time: number, coveredTime: number): void;
   setSpeed(this: void, speed: PlaybackSpeed): void;
   setMode(this: void, mode: PlayMode): void;
 
@@ -76,6 +84,7 @@ const DEFAULT_SNAPSHOT: EventPlaybackSnapshot = {
   time: 0,
   speed: 1,
   mode: "computeBuffer",
+  continues: false,
 };
 
 export function createEventPlayback(
@@ -90,6 +99,14 @@ export function createEventPlayback(
   ) => store.set(next(store.get()));
   let lastTickTime: number | null = null;
   let disposed = false;
+
+  const view = (time: number, coveredTime: number, continues: boolean) => {
+    if (disposed) {
+      return;
+    }
+    const clamped = Math.max(0, Math.min(time, coveredTime));
+    update((prev) => ({ ...prev, time: clamped, continues }));
+  };
 
   return {
     state: store,
@@ -114,16 +131,16 @@ export function createEventPlayback(
         return;
       }
       lastTickTime = null;
-      update((prev) => ({ ...prev, playState: "Stopped", time: 0 }));
+      update((prev) => ({
+        ...prev,
+        playState: "Stopped",
+        time: 0,
+        continues: false,
+      }));
     },
 
-    setTime(time, coveredTime) {
-      if (disposed) {
-        return;
-      }
-      const clamped = Math.max(0, Math.min(time, coveredTime));
-      update((prev) => ({ ...prev, time: clamped }));
-    },
+    setTime: (time, coveredTime) => view(time, coveredTime, false),
+    stepTo: (time, coveredTime) => view(time, coveredTime, true),
 
     setSpeed(speed) {
       if (disposed) {
@@ -172,7 +189,12 @@ export function createEventPlayback(
       update((prev) =>
         prev.time === time && prev.playState === playState
           ? prev
-          : { ...prev, time, playState },
+          : {
+              ...prev,
+              time,
+              playState,
+              continues: prev.time === time ? prev.continues : true,
+            },
       );
 
       return { time, advanced: time !== snapshot.time, reachedEnd };

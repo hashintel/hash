@@ -43,6 +43,12 @@ export {
 } from "./view-hir/view-hir";
 export { viewHirSchema, viewNodeSchema } from "./view-hir/view-hir-schema";
 export {
+  checkViewInLanguage,
+  type ViewAttributeKind,
+  type ViewLanguage,
+  type ViewLanguageElement,
+} from "./view-hir/view-language";
+export {
   lowerVisualizerToHir,
   type VisualizerHir,
 } from "./view-hir/visualizer";
