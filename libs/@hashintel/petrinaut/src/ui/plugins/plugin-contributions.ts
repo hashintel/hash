@@ -12,6 +12,7 @@ export type PluginContributionKind =
   | "top-bar-item"
   | "menu-item"
   | "bottom-panel-view"
+  | "window"
   | "read-only-action"
   | "command"
   | "setting"
@@ -70,6 +71,11 @@ export const describePluginContributions = (
     kind: "bottom-panel-view" as const,
     subject: spec.title,
     detail: "Bottom panel",
+  })),
+  ...Object.values(manifest.windowKinds ?? {}).map((spec) => ({
+    kind: "window" as const,
+    subject: spec.title,
+    detail: "Over the editor",
   })),
   ...(manifest.readOnlyAction === undefined
     ? []

@@ -14,6 +14,7 @@ describe("describePluginContributions", () => {
         topBarItems: { status: { place: "top-bar-end" } },
         menuItems: { open: { label: "Open" } },
         bottomPanelViews: { log: { title: "Log" } },
+        windowKinds: { reading: { title: "What it means", params: {} } },
         readOnlyAction: { label: "Make a copy" },
         commands: {
           mute: { label: "Mute the assistant", shortcut: "f2" },
@@ -40,6 +41,7 @@ describe("describePluginContributions", () => {
       { kind: "top-bar-item", subject: "status", detail: "End of the top bar" },
       { kind: "menu-item", subject: "Open", detail: "Menu" },
       { kind: "bottom-panel-view", subject: "Log", detail: "Bottom panel" },
+      { kind: "window", subject: "What it means", detail: "Over the editor" },
       { kind: "read-only-action", subject: "Make a copy" },
       { kind: "command", subject: "Mute the assistant", shortcut: "f2" },
       { kind: "command", subject: "Unmute the assistant" },

@@ -148,6 +148,8 @@ test("leaves the selection alone when a key is pressed in a floating window or i
           openingStep: 0,
           windowKey: "experiment:reorder",
           leaving: false,
+          takesFocus: true,
+          announcer: null,
           close: () => {},
           bringToFront: () => {},
         }}

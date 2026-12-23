@@ -2,6 +2,7 @@ import {
   ExperimentCardWindow,
   ExperimentWindow,
 } from "../../panels/SimulateView/experiments/results/experiment-window";
+import { PluginWindow } from "./plugin-window";
 
 import type { WindowKinds } from "./window-kind";
 
@@ -20,5 +21,11 @@ export const windowKinds: WindowKinds = {
     Component: ExperimentCardWindow,
     size: { width: 480, height: 380 },
     minSize: { width: 320, height: 320 },
+  },
+  // One row for the kinds of every plugin; a kind's own sizes replace these.
+  plugin: {
+    Component: PluginWindow,
+    size: { width: 360, height: 280 },
+    minSize: { width: 240, height: 160 },
   },
 };

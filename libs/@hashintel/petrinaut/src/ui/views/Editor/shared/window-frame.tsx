@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 
 import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -22,7 +23,11 @@ import {
   useWindowBarProps,
 } from "./window-frame/window-bar";
 import { flyWindow } from "./window-frame/window-flight";
-import { useWindow, useWindowHost } from "./window-frame/window-host";
+import {
+  useWindow,
+  useWindowHost,
+  type WindowSize,
+} from "./window-frame/window-host";
 import { markWindowKey } from "./window-frame/window-keys";
 
 /** How far from the corner of the editor's row the first window opens, in pixels. */
@@ -113,14 +118,23 @@ const focusOnPress = ({
  */
 export const WindowFrame = ({
   label,
+  size: ownSize,
+  minSize: ownMinSize,
   children,
 }: {
   /** Names the window, and its Move and resize handles, to assistive technology. */
   label: string;
+  /** The size it opens at, where the window's kind leaves it to the content. */
+  size?: WindowSize;
+  /** The smallest a resize makes it, likewise. */
+  minSize?: WindowSize;
   children: ReactNode;
 }) => {
-  const { size, minSize, openingStep, windowKey, leaving, bringToFront } =
-    useWindowHost();
+  const host = useWindowHost();
+  const { openingStep, windowKey, takesFocus, leaving, bringToFront } = host;
+  const announcer = takesFocus || leaving ? null : host.announcer;
+  const size = ownSize ?? host.size;
+  const minSize = ownMinSize ?? host.minSize;
   // Whether it flies is settled as it opens: a change of the setting moves
   // no window that is at rest.
   const animate = useAnimationsEnabled();
@@ -159,10 +173,11 @@ export const WindowFrame = ({
     },
   };
 
-  // A window that opens takes the focus, so the keyboard is in it at once.
   useEffect(() => {
-    panelRef.current?.focus({ preventScroll: true });
-  }, [panelRef]);
+    if (takesFocus) {
+      panelRef.current?.focus({ preventScroll: true });
+    }
+  }, [panelRef, takesFocus]);
 
   // The flight runs on the compositor and leaves nothing on the frame once
   // the window is at rest.
@@ -205,6 +220,9 @@ export const WindowFrame = ({
         title="Use the arrow keys to move the window"
         onKeyDown={onKeyDown}
       />
+      {announcer === null
+        ? null
+        : createPortal(<p>{`Window opened: ${label}`}</p>, announcer)}
     </section>
   );
 };

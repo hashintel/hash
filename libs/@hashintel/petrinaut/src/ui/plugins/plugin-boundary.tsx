@@ -12,6 +12,7 @@ type PluginPlace =
   | "visualizer"
   | "settings"
   | "bottom-panel"
+  | "window"
   | PluginButtonPlace;
 
 type Props = {
@@ -19,6 +20,8 @@ type Props = {
   place: PluginPlace;
   /** The contribution's key, where a place holds several. */
   contributionId?: string;
+  /** What stands in for a child that threw; nothing by default. */
+  fallback?: ReactNode;
   /** Called after the failure is reported. */
   onError?: () => void;
   children: ReactNode;
@@ -27,8 +30,8 @@ type Props = {
 /**
  * Lets a plugin's hook, or one of its contributions, load lazily and fail
  * alone. A suspended child renders nothing until it is ready; a thrown error
- * renders nothing, reaches the host's error tracker, and leaves the editor and
- * the other contributions running.
+ * renders the `fallback`, reaches the host's error tracker, and leaves the
+ * editor and the other contributions running.
  */
 export class PluginBoundary extends Component<Props, { failed: boolean }> {
   static contextType = ErrorTrackerContext;
@@ -53,7 +56,9 @@ export class PluginBoundary extends Component<Props, { failed: boolean }> {
   }
 
   render(): ReactNode {
-    return this.state.failed ? null : (
+    return this.state.failed ? (
+      this.props.fallback
+    ) : (
       <Suspense fallback={null}>{this.props.children}</Suspense>
     );
   }
