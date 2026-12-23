@@ -41,6 +41,21 @@ The default [ontology.json](ontology.json) is a snapshot of a demo Graph. Run st
 
 For **serialization only**, omit both `entityTypes` and `propertyTypes`. This preserves data-only catalogs but skips entity, property and link schema checks. Supplying just one array is an error. Mapping, identity and endpoint integrity tests still run. Neither mode implements all JSON Schema constraints (for example, URI syntax); Graph remains authoritative. Opaque JSON arrays and objects are supported as typed values, not nested Graph property trees or repeated property references.
 
+## Inspect a mapping offline
+
+Jinja reads the project's model and column declarations. DuckDB reads the catalog as JSON, walks `allOf` from the referenced types and checks the declarations. To see the intermediate results, run this from a project after `dbt deps` with its DuckDB profile (an in-memory profile works):
+
+```sh
+dbt show --inline '
+  WITH {{ hash_projection.projection_contract(hash_projection.declared_rules()) }}
+  SELECT owner, candidate, conversion, compatible FROM candidates ORDER BY owner
+'
+```
+
+In the directory example, `people.name` has candidate `https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1`, conversion `direct` and `compatible = true`. This describes how to read the column; it doesn't query Alice's row. For a unit mapping, each candidate is a possible unit type. An incompatible candidate only fails the row test if used, provided at least one candidate is compatible.
+
+Replace the `SELECT` with `SELECT * FROM paths` to trace inheritance, `SELECT * FROM required` to inspect required property keys, or `SELECT * FROM violations` to see the same errors as `--check`. These are query-local tables, not new objects in the warehouse.
+
 ## Graph identities
 
 The package keeps source keys for incremental reconciliation and adds `entity_uuid` (UUID) to both gold tables and `link_data` (JSON) to links. [UUIDv5](macros/uuid.sql) uses the original sender namespace and `instance::versioned_type::source_id`. For a link, `source_id` is `left_type::left_id::right_type::right_id`. Keep the instance, versions, key encoding and endpoint order stable. Changing any of them changes Graph identities.

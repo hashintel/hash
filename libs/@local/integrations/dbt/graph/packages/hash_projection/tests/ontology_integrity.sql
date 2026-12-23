@@ -1,6 +1,7 @@
-{# Validate declarations even for empty models, then check the materialized rows. #}
-{% set checks = projection_contract() %}
+-- Test the same declarations as --check, even for models with zero records.
 WITH
+    {{ projection_contract(declared_rules()) }},
+
     objects AS (
         SELECT
             entity_type,
@@ -17,21 +18,13 @@ WITH
         FROM {{ ref('links') }}
     ),
 
-    -- Expand in FROM: DuckDB 2.0.1 deduplicates SELECT DISTINCT unnest(...,
-    -- recursive := TRUE) on only the first field of each struct.
-    required AS (
-        SELECT DISTINCT item.*
-        FROM unnest(from_json(
-                '{{ json_rows(checks.required) }}', '[{"entity_type":"varchar","key":"varchar"}]'
-            )) AS t (item)
-    ),
-
     invalid_units AS (
-        SELECT DISTINCT item.*
-        FROM unnest(from_json(
-                '{{ json_rows(checks.invalid_units) }}',
-                '[{"entity_type":"varchar","key":"varchar","data_type":"varchar"}]'
-            )) AS t (item)
+        SELECT DISTINCT
+            entity_type,
+            key,
+            candidate AS data_type
+        FROM candidates
+        WHERE unit_map IS NOT NULL AND compatible IS NOT TRUE
     ),
 
     assigned AS (
@@ -45,36 +38,39 @@ WITH
     ),
 
     bounds AS (
-        SELECT DISTINCT item.*
-        FROM unnest(from_json(
-                '{{ json_rows(checks.bounds) }}',
-                '[{"entity_type":"varchar","link_type":"varchar","minimum":"bigint","maximum":"bigint"}]'
-            )) AS t (item)
-    ),
-
-    ancestors AS (
-        SELECT DISTINCT item.*
-        FROM unnest(from_json(
-                '{{ json_rows(checks.ancestors) }}', '[{"link_type":"varchar","ancestor":"varchar"}]'
-            )) AS t (item)
+        SELECT DISTINCT
+            entity_type,
+            link_type,
+            coalesce((constraint_json ->> 'minItems')::BIGINT, 0) AS minimum,
+            (constraint_json ->> 'maxItems')::BIGINT AS maximum
+        FROM permissions
+        WHERE minimum > 0 OR maximum IS NOT NULL
     ),
 
     outgoing AS (
         SELECT
-            left_type,
-            left_id,
-            ancestor,
+            l.left_type,
+            l.left_id,
+            a.ancestor,
             count(*) AS total
-        FROM {{ ref('links') }}
-        INNER JOIN ancestors USING (link_type)
-        WHERE ancestor IN (SELECT link_type FROM bounds)
-        GROUP BY left_type, left_id, ancestor
+        FROM {{ ref('links') }} AS l
+        INNER JOIN ancestors AS a ON a.entity_type = l.link_type
+        WHERE a.ancestor IN (SELECT link_type FROM bounds)
+        GROUP BY l.left_type, l.left_id, a.ancestor
     )
 
 SELECT
-    'missing required property' AS issue,
+    issue,
+    NULL::UUID AS entity_uuid,
+    NULL::VARCHAR AS constraint_id
+FROM violations
+
+UNION ALL
+
+SELECT
+    'missing required property',
     entity_uuid,
-    r.key AS constraint_id
+    r.key
 FROM objects
 INNER JOIN required AS r USING (entity_type)
 WHERE NOT coalesce(list_contains(json_keys(properties, '$.value'), r.key), FALSE)

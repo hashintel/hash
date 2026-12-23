@@ -114,19 +114,44 @@ cp "$example/models/memberships.yml" "$project/models/"
 
 # The same schema checks apply to inherited properties and link constraints.
 base="$root/graph/packages/hash_projection/ontology.json"
+# Schema errors must fail the in-memory operation, not just a later warehouse test.
+reject_catalog() {
+  jq "$1" "$base" >"$tmp/invalid.json"
+  if HASH_DBT_ONTOLOGY="$tmp/invalid.json" "$root/run.sh" "$project" --check >report 2>&1 || ! grep -Fq "$2" report; then
+    head -30 report >&2
+    echo "Expected offline rejection: $2" >&2
+    exit 1
+  fi
+}
+reject_catalog 'del(.propertyTypes)' 'Expected an ontology propertyTypes array'
+reject_catalog '.dataTypes = []' 'nonempty dataTypes'
+reject_catalog '.entityTypes += [.entityTypes[-1]]' 'Duplicate entity type'
+reject_catalog '(.dataTypes[] | select(.title=="Text")) |= (.allOf=[{"$ref":."$id"}])' 'cyclic data type inheritance'
+reject_catalog '(.dataTypes[] | select(.title=="Text").abstract) = true' 'abstract data type'
+reject_catalog '(.entityTypes[] | select(.title=="Person").properties[
+  "https://blockprotocol.org/@blockprotocol/types/property-type/name/"]."$ref") |= sub("v/1$"; "v/2")' \
+  'expected single property at version'
+
 export HASH_DBT_ONTOLOGY="$tmp/inherited.json"
 jq '(.entityTypes[] | select(.title=="Person")) as $person |
   "https://example.org/types/entity-type/parent/v/1" as $parent |
   (.entityTypes[] | select(.title=="Person")) |=
     (del(.properties,.links,.required) + {allOf:[{"$ref":$parent}]}) |
   .entityTypes += [($person | ."$id"=$parent | .links[] += {minItems:1,maxItems:1}),
+    {"$id":"https://example.org/types/entity-type/secondary/v/1",
+     allOf:[{"$ref":"https://hash.ai/@h/types/entity-type/affiliated-with/v/1"}]},
     {"$id":"https://example.org/types/entity-type/member/v/3",
-     allOf:[{"$ref":"https://hash.ai/@h/types/entity-type/affiliated-with/v/1"}]}]' "$base" >"$HASH_DBT_ONTOLOGY"
-# The subtype must satisfy the parent link's minimum, not only its own bounds.
+     allOf:[{"$ref":"https://example.org/types/entity-type/secondary/v/1"},
+            {"$ref":"https://hash.ai/@h/types/entity-type/affiliated-with/v/1"}]}]' "$base" >"$HASH_DBT_ONTOLOGY"
+# Two paths to the same parent must count the single concrete link exactly once.
 awk '{sub("hash.ai/@h/types/entity-type/affiliated-with/v/1", "example.org/types/entity-type/member/v/3"); print}' \
   "$example/models/memberships.yml" >"$project/models/memberships.yml"
 run
 cp published.json previous.json
+# A source's rule for the concrete link overrides the more permissive parent.
+jq '(.entityTypes[] | select(.title=="Person").links["https://example.org/types/entity-type/member/v/3"]) =
+  {items:{oneOf:[{"$ref":"https://hash.ai/@h/types/entity-type/person/v/1"}]}}' "$HASH_DBT_ONTOLOGY" >specific.json
+HASH_DBT_ONTOLOGY=specific.json reject 'link destination not permitted'
 printf "select id, team from {{ ref('people') }} where false\n" >"$project/models/memberships.sql"
 reject ontology_integrity
 cp "$example/models/memberships."{sql,yml} "$project/models/"
@@ -290,7 +315,9 @@ jq 'def property($key; $type):
     "https://hash.ai/@h/types/data-type/" as $hash |
     property("active"; $bp+"boolean/v/1") | property("url"; $hash+"uri/v/1") |
     property("created"; $hash+"datetime/v/1") | property("position"; $bp+"number/v/1") |
-    property("details"; $bp+"object/v/1")' "$base" >"$HASH_DBT_ONTOLOGY"
+    property("details"; $bp+"object/v/1") |
+    .dataTypes += [{schema:{"$id":"https://example.org/types/data-type/position/v/1", type:"number",
+      allOf:[{"$ref":($hash+"integer/v/1")}]}}]' "$base" >"$HASH_DBT_ONTOLOGY"
 run
 [[ $(lake -c "select json_type(p.value, '$.value'), p.value ->> 'value'
   from gold.entities e, json_each(e.properties, '$.value') p
@@ -314,7 +341,8 @@ YAML
 cp "$example/models/people.yml" "$project/models/"
 property url https://hash.ai/@h/types/data-type/uri/v/1
 property created https://hash.ai/@h/types/data-type/datetime/v/1
-property position https://hash.ai/@h/types/data-type/integer/v/1
+# Position inherits integer serialization and satisfies the allowed Number ancestor.
+property position https://example.org/types/data-type/position/v/1
 property details https://blockprotocol.org/@blockprotocol/types/data-type/object/v/1
 cat >"$project/models/people.sql" <<'SQL'
 select id, name, team, 'https://example.org/1' as url, '2026-01-01T10:00:00Z' as created,
@@ -327,6 +355,7 @@ person | jq -e '.value as $props | def prop($name): $props["https://example.org/
   prop("url").value == "https://example.org/1" and
   prop("url").metadata.dataTypeId == "https://hash.ai/@h/types/data-type/uri/v/1" and
   prop("created").value == "2026-01-01T10:00:00Z" and prop("position").value == 1 and
+  prop("position").metadata.dataTypeId == "https://example.org/types/data-type/position/v/1" and
   prop("details").value == {active:false,tags:[1,2]}' >/dev/null
 cp published.json previous.json
 awk '{sub(/id as position/, "1.5 as position"); print}' "$project/models/people.sql" >bad.sql

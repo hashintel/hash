@@ -1,32 +1,38 @@
 {% macro projection_units() %}
-    {{ return(hash_units() if hash_units is defined else []) }}
+    {% set units = hash_units() if hash_units is defined else [] %}
+    {% for unit in units %}
+        {% do hash_projection.require_versioned_id('data', unit.type_id, 'hash_units') %}
+    {% endfor %}
+    {{ return(units) }}
 {% endmacro %}
 
 {% macro graph_output(kind, names) %}
     {% if not names and kind == 'link' %}
         {{ return(hash_projection.empty_links()) }}
     {% endif %}
-    {% set types = hash_projection.ontology().data %}
-    {% set queries = [] %}
-    {% set state = namespace(needs_units=false) %}
+    {% set projections = [] %}
+    {% set rules = [] %}
     {% for name in names %}
         {# Resolve refs during parsing too, before the graph is available. #}
         {% set relation = ref(name) %}
         {% if execute %}
-            {% set rules = hash_projection.mapping_rules(name, kind, types) %}
-            {% set needs_units = rules | selectattr('unit_map', 'defined') | list | length > 0 %}
-            {% if needs_units %}{% set state.needs_units = true %}{% endif %}
-            {% do queries.append(hash_projection.project_rows(relation, rules, needs_units)) %}
+            {% set mappings = hash_projection.mapping_rules(name, kind) %}
+            {% do projections.append((relation, mappings)) %}
+            {% do rules.extend(mappings) %}
         {% endif %}
     {% endfor %}
     {% if not execute %}{{ return('') }}{% endif %}
+
+    {# Resolve all referenced data types in one query, not one per model. #}
+    {% do hash_projection.render_properties(rules) %}
+    {% set queries = [] %}
+    {% for relation, mappings in projections %}
+        {% set needs_units = mappings | selectattr('unit_map', 'defined') | list | length > 0 %}
+        {% do queries.append(hash_projection.project_rows(relation, mappings, needs_units)) %}
+    {% endfor %}
     {% set sql = hash_projection.identify_rows(kind, queries | join('\n\nUNION ALL\n\n')) %}
-    {% if state.needs_units %}
-        {% set units = hash_projection.projection_units() %}
-        {% for unit in units %}
-            {% do hash_projection.require_versioned_id('data', unit.type_id, 'hash_units') %}
-        {% endfor %}
-        {% set sql = hash_projection.unit_lookup(units) ~ '\n\n' ~ sql %}
+    {% if rules | selectattr('unit_map', 'defined') | list %}
+        {% set sql = hash_projection.unit_lookup(hash_projection.projection_units()) ~ '\n\n' ~ sql %}
     {% endif %}
     {{ return(sql) }}
 {% endmacro %}
