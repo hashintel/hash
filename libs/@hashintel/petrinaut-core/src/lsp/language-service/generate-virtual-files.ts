@@ -1353,7 +1353,7 @@ export function generateAdHocSessionFiles(
       addValue(
         { kind: "column", placeId, column },
         shared,
-        toTsType(elements[column]!.type),
+        TYPE_POLICIES[elements[column]!.type].tsScenarioValueType,
         fullRowScope,
       );
     }
@@ -1375,7 +1375,7 @@ export function generateAdHocSessionFiles(
         addValue(
           { kind: "cell", placeId, row: rowIndex, column },
           cell,
-          toTsType(element.type),
+          TYPE_POLICIES[element.type].tsScenarioValueType,
           fullRowScope,
         );
       }
