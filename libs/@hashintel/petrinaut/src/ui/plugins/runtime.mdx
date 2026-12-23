@@ -31,6 +31,8 @@ the runtime's own.
 | `plugin-contributions.ts`                  | `describePluginContributions`, what a manifest declares, for a row of that section.                                                                |
 | `plugin-editor.ts`                         | `useCanvasRegistration`, where the canvas registers its controller.                                                                                |
 | `plugin-boundary.tsx`                      | `PluginBoundary`, around the content of the assistant panel.                                                                                       |
+| `visualizer-plugins.ts`                    | `useVisualizerPlugins` and `useVisualizerPlugin`: which plugins draw a net's visualizers, and what a visualizer's plugin is.                       |
+| `plugin-visualizer.ts`                     | The contract of a plugin's visualizer, which [`ui.visualizer`](layer:ui.visualizer) calls: `PluginVisualizer`, its surface and its frames.         |
 | `define-petrinaut-plugin.ts`               | The types `PetrinautPlugin` and `PetrinautPluginManifest`.                                                                                         |
 
 ## Hosts
@@ -119,6 +121,14 @@ the plugin off and on, or a re-created plugin.
 A hook that throws marks its plugin `failed` until the user switches it off
 and on, its module is replaced (a new `hostKey`), or another document opens. A
 `readonly` toggle keeps it failed.
+
+A plugin's visualizer is no React contribution, so no boundary wraps it. The
+picture driver in [`ui.visualizer`](layer:ui.visualizer) is the only caller
+of `mount` and `draw`. One that throws ends the picture: the driver aborts its
+`signal`, the editor reports the error with the place `visualizer` and shows a
+line over the canvas, and the next code that compiles mounts another picture.
+A `compile` that throws is not reported: it becomes one error diagnostic of
+the code, since code a plugin does not expect is the usual cause.
 
 ## Settings storage
 

@@ -27,6 +27,7 @@ together.
 | `root`             | `true`: the plugin renders UI inside the editor.                                                                                               |                                             | `root`             |
 | `assistant`        | `true`: the plugin provides the AI assistant panel.                                                                                            |                                             | `assistant`        |
 | `textEdit`         | `true`: the plugin writes the text of an input from a request in words.                                                                        |                                             | `textEdit`         |
+| `visualizer`       | `true`: the plugin draws the visualizers of a net that name it, in a picture language of its own.                                              |                                             | `visualizer`       |
 | `provides`         | `pluginService<T>()`, the type of the service the hook provides.                                                                               |                                             | `provides`         |
 
 Every key but `id` and `name` is optional. Stored settings and the user's
@@ -207,6 +208,7 @@ type EditRefusal =
 | `readOnlyAction`   | Declared     | `{ run }`: what the read-only notice's button does. The notice shows the action of the first running plugin that declares one, and closes when the button is clicked.                                                                                                                                                      |
 | `assistant`        | Declared     | `{ content, onPrompt? }`: `content` fills the panel behind the plugin's error boundary, and `onPrompt(text)` takes the empty-net prompt's message. The user's choice shows, or the first.                                                                                                                                  |
 | `textEdit`         | Declared     | `{ edit }`: `edit(request)` writes the text of an input from a request in words, and answers with the text or with why it wrote none. The plugin whose assistant panel shows writes if it declares one, else the first running plugin that does.                                                                           |
+| `visualizer`       | Declared     | A `PluginVisualizer`: `{ compile, mount }`; see [Visualizer](#visualizer).                                                                                                                                                                                                                                                 |
 | `provides`         | Declared     | The service type `T` of `pluginService<T>()`.                                                                                                                                                                                                                                                                              |
 
 Every declared key is required and every undeclared one is a type error.
@@ -219,6 +221,72 @@ a reserved id, a command key, a menu item key or a view key with a dot, and an e
 outside its `options`. A manifest typed as `PetrinautPluginManifest` is a type error: the
 annotation drops the literal keys `api` and the contributions are typed from.
 Declare it inline, or with `as const satisfies PetrinautPluginManifest`.
+
+## Visualizer
+
+A `PluginVisualizer` reads and draws the visualizers that name the plugin.
+`defineVisualizer` types one: `Compiled` is what `compile` makes of the code,
+and the editor only carries it to `draw`.
+
+```ts
+const visualizer = defineVisualizer<Compiled>({
+  compile(code, { net, lowerView }), // what to draw with, or what is wrong
+  mount({ canvas, signal, redraw, notify }), // a picture on screen: gives its `draw`
+});
+```
+
+| `compile`           | Type                                                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `code`              | The visualizer's code. Empty for a new visualizer.                                                                 |
+| `context.net`       | `{ places, parameters, transitions }`: the net the code is read against, by the names code uses.                   |
+| `context.lowerView` | `(code, language) => Promise<VisualizerHir>`: lowers and checks JSX code against the elements of a `ViewLanguage`. |
+| Returns             | `{ ok: true, compiled, warnings? }` or `{ ok: false, diagnostics }`, or a promise of one.                          |
+
+A diagnostic and a warning are `{ message, span? }`. `span` is
+`{ start, length }` in characters of the code, and one without it marks the
+first line.
+
+| `mount`                   | Type                                                                                                               |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `surface.canvas`          | The `HTMLCanvasElement` the picture draws on. No context was asked of it, and the editor sizes its drawing buffer. |
+| `surface.signal`          | An `AbortSignal` that aborts when the picture ends, also while `mount` still loads.                                |
+| `surface.redraw()`        | Asks for another draw with the next frame of the browser, once for however many calls.                             |
+| `surface.notify(notices)` | Shows `{ message, action? }` notices over the picture, in place of the ones before. An empty list clears them.     |
+| Returns                   | `draw(frame)`, or a promise of it.                                                                                 |
+
+| `frame`    | Type                                                                                                                              |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `compiled` | What `compile` made of the code. The same object until the code or the net changes.                                               |
+| `size`     | `{ width, height, pixelRatio }`: CSS pixels, and device pixels per CSS pixel.                                                     |
+| `state`    | `{ places, parameters }`: the state in view, by the names code uses. The same object until it changes.                            |
+| `time`     | The simulation time in view.                                                                                                      |
+| `firings`  | `{ time, transitions, state }[]`: the firings that led to `state` since the last draw, oldest first, each with the state it left. |
+| `animate`  | `true`: moves go on, and `firings` start new ones. `false`: show `state` at once and end every move.                              |
+| `speed`    | Simulated seconds for each second of play. Finite whenever `animate` is `true`.                                                   |
+
+| What happened                                                          | `animate` | `firings`          |
+| ---------------------------------------------------------------------- | --------- | ------------------ |
+| Play, or a step to the next event                                      | `true`    | Each one, in order |
+| Another size, a `redraw`, or time that passes between two firings      | `true`    | Empty              |
+| The first draw, other code, a scrub, a pause, a stop, a move back      | `false`   | Empty              |
+| More than 32 firings since the last draw, or play at the fastest speed | `false`   | Empty              |
+| Animations switched off, or reduced motion asked for                   | `false`   | Empty              |
+
+A `ViewLanguage` is `{ root, elements }`. Each element lists its attributes
+with the kind of value each holds, and whether it holds `elements`, `text`
+or nothing.
+
+| Kind                  | Holds                                               |
+| --------------------- | --------------------------------------------------- |
+| `number`              | A number.                                           |
+| `vector`              | Three numbers.                                      |
+| `size`                | A number, or three numbers.                         |
+| `color`               | A CSS colour.                                       |
+| `text`                | A string.                                           |
+| `boolean`             | `true` or `false`.                                  |
+| `{ oneOf: [...] }`    | One of the strings listed.                          |
+| `{ record: { ... } }` | An object of the fields listed, each of its kind.   |
+| `{ map: kind }`       | An object of fields the code names, each of `kind`. |
 
 ## Exports
 
@@ -248,6 +316,13 @@ From `@hashintel/petrinaut/ui/plugin`. `<Petrinaut>` itself comes from
 - Assistant panel: `AssistantPanel`.
 - Text edits: `TextEditRequest`, `TextEditReply`, `CheckedText`,
   `TextEditMessage`.
+- Visualizers: `PluginVisualizer`, `VisualizerCompilation`,
+  `VisualizerCompileContext`, `VisualizerDiagnostic`, `VisualizerNet`,
+  `VisualizerSurface`, `VisualizerNotice`, `DrawVisualizer`,
+  `VisualizerFrame`, `VisualizerCanvasSize`, `VisualizerState`,
+  `VisualizerFiring`.
+- Picture languages: `ViewLanguage`, `ViewLanguageElement`,
+  `ViewAttributeKind`, `VisualizerHir`, `ViewHir`, `ViewPlaces`, `ViewValue`.
 - Access: `PluginAccess`, `AccessApi`, `PluginDocumentReader`,
   `PluginDocumentHandle`, `DocChangeEvent`, `PetrinautPatch`,
   `PluginDocument`, `PluginDiagnostics`, `PluginEdits`,
@@ -301,6 +376,8 @@ From `@hashintel/petrinaut/ui/plugin`. `<Petrinaut>` itself comes from
   item.
 - `parseDocumentUri(uri)`: the code document a diagnostics key names, as
   `{ itemType, itemId }`, or `null`.
+- `interpretViewHir(view, props)`: evaluates a lowered view for one state,
+  into `ViewElementValue` elements and the values written between them.
 
 ## Error messages
 
@@ -325,3 +402,4 @@ source `plugin` and tags `{ pluginId, place, contributionId }`:
 | `settings`                                          | Its setting rows                       | Not set          |
 | `top-bar-start`, `top-bar-end`, `viewport-controls` | A button or top-bar item at that place | Its key          |
 | `bottom-panel`                                      | A view's content or its header action  | Its key          |
+| `visualizer`                                        | A picture of its `visualizer`          | Not set          |

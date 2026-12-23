@@ -5,7 +5,8 @@ sidebar_order: 10
 ---
 
 A plugin adds buttons, top-bar items, bottom panel tabs, commands, settings
-and UI to the Petrinaut editor.
+and UI to the Petrinaut editor. It can also draw the visualizers of a net in
+a picture language of its own.
 
 ![From a manifest to the editor's outlets](./plugin-definition.d2)
 
@@ -62,6 +63,8 @@ under the same key.
 - **The viewport controls**: buttons, below the canvas's built-in buttons.
 - **The bottom panel**: views, each a tab after the editor's own.
 - **The assistant panel**: `assistant`, the content of the AI assistant.
+- **A net's visualizers**: `visualizer`, which reads and draws every
+  visualizer of the document that names the plugin.
 - **The command registry**: commands, listed by any palette the host or a
   plugin renders.
 - **Inside the editor**: `root`, for dialogs, overlays and tours.
