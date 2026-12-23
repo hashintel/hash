@@ -145,7 +145,7 @@ ${Object.entries(models)
       <model
         key={"head-" + head}
         name="head"
-        position={[-0.4 + head * pitch, dosing ? 1.059 : 1.139, line]}
+        position={[-0.4 + head * pitch, dosing ? 1.075 : 1.139, line]}
         move={{ duration: 0.35 }}
       />
     ))}

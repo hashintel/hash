@@ -127,6 +127,29 @@ describe("the Machine Showroom", () => {
     }
   });
 
+  it("clears the rims even when discharge starts before the heads finish rising", async () => {
+    const motion = new SceneMotion();
+    const row = [1n, 2n, 3n, 4n, 5n, 6n];
+    motion.settle(await sceneIn(stateOf({ Dosing: row, Poured: 6 })));
+    motion.follow(await sceneIn(stateOf({ Filled: row })), ["Raise"]);
+    motion.follow(
+      await sceneIn(stateOf({ Filled: row.slice(1), Outfeed: [1n] })),
+      ["Discharge"],
+    );
+    motion.advance(0.016);
+    const { nodes } = motion.scene();
+    const heads = nodes.filter(
+      (node) => node.kind === "model" && node.name === "head",
+    );
+    expect(heads).toHaveLength(6);
+    const leading = nodes.find((node) => node.kind === "group");
+    expect(leading?.position[0]).toBeGreaterThan(0.4);
+    // The bottle mesh stands 213 mm above the deck.
+    for (const head of heads) {
+      expect(head.position[1]).toBeGreaterThan(0.86 + 0.213);
+    }
+  });
+
   it("keeps the row in order through rapid discharges, collection and indexing", async () => {
     const motion = new SceneMotion();
     motion.settle(
@@ -186,7 +209,7 @@ describe("the Machine Showroom", () => {
 
     expect(keyed.get("tank-level")?.pose.scale.toArray()).toEqual([1, 0.25, 1]);
     // The heads are down on the row, and the row stands under them.
-    expect(keyed.get("head-0")?.pose.position.y).toBe(1.059);
+    expect(keyed.get("head-0")?.pose.position.y).toBe(1.075);
     expect(keyed.get(1n)?.pose.position.x).toBeCloseTo(0.4);
     expect(keyed.get(6n)?.pose.position.x).toBeCloseTo(-0.4);
     expect(heldBy(keyed.get(6n)?.node)).toEqual([
