@@ -153,6 +153,5 @@ def main(arguments: argparse.Namespace) -> None:
             if number == 1:
                 loaded = [name for group in groups if group[0] not in failed for name in group]
                 print(f"{len(loaded)} of {len(names)} tables loaded")
-                # dlt's SQL client leaves its block as any context manager does.
-                with pipeline_in(data, "sources_check").sql_client() as sql:  # ty: ignore[invalid-context-manager]
+                with pipeline_in(data, "sources_check").sql_client() as sql:
                     checks.check_data(spec, loaded, stored, sql.execute_sql, DATASET)

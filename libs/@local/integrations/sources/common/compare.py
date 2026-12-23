@@ -242,8 +242,7 @@ class Subject:
             dataset_name=WHOLE,
             pipelines_dir=str(self.folder / "pipelines"),
         )
-        # dlt's SQL client leaves its block as any context manager does.
-        with pipeline.sql_client() as sql:  # ty: ignore[invalid-context-manager]
+        with pipeline.sql_client() as sql:
             return list(sql.execute_sql(statement) or [])
 
 

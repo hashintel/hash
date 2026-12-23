@@ -338,8 +338,7 @@ class Case:
                                 state.setdefault(name, held)
                     if failed is None:
                         rows_of = run.pipeline_in(Path(temporary), "case_rows")
-                        # dlt's SQL client leaves its block as any context manager does.
-                        with rows_of.sql_client() as sql:  # ty: ignore[invalid-context-manager]
+                        with rows_of.sql_client() as sql:
                             lacking = self.lacking(sql.execute_sql, expect)
                     sent = Counter(urlsplit(asked).path for asked in answers.asked)
                 found.append(Outcome(dict(sent), rows, state, lacking, failed))
