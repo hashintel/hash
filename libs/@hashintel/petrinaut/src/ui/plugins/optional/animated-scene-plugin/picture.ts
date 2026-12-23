@@ -108,6 +108,46 @@ export const mountAnimatedScene = ({
   const listening = { signal };
 
   canvas.addEventListener(
+    "keydown",
+    (event) => {
+      if (
+        !navigable() ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.defaultPrevented
+      ) {
+        return;
+      }
+      switch (event.key) {
+        case "ArrowLeft":
+        case "ArrowRight":
+          orbit = dragOrbit(orbit, event.key === "ArrowLeft" ? -20 : 20, 0);
+          break;
+        case "ArrowUp":
+        case "ArrowDown":
+          orbit = dragOrbit(orbit, 0, event.key === "ArrowUp" ? -20 : 20);
+          break;
+        case "+":
+        case "-":
+          orbit = wheelOrbit(orbit, {
+            deltaY: event.key === "+" ? -32 : 32,
+            deltaMode: 0,
+          });
+          break;
+        case "Home":
+          orbit = homeOrbit;
+          break;
+        default:
+          return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      redraw();
+    },
+    listening,
+  );
+  canvas.addEventListener(
     "pointerdown",
     (event) => {
       if (!navigable() || event.button !== 0 || dragged) {
@@ -207,6 +247,7 @@ export const mountAnimatedScene = ({
       }
     };
 
+    const wasNavigable = navigable();
     const now = performance.now();
     if (!animate) {
       read(state, [], (scene) => motion.settle(scene));
@@ -223,6 +264,20 @@ export const mountAnimatedScene = ({
     }
     last = frame;
 
+    if (navigable() !== wasNavigable) {
+      if (navigable()) {
+        canvas.setAttribute("tabindex", "0");
+        canvas.setAttribute("role", "application");
+        canvas.setAttribute(
+          "aria-label",
+          "3D scene. Use arrow keys to rotate, plus and minus to zoom, and Home to reset.",
+        );
+      } else {
+        canvas.removeAttribute("tabindex");
+        canvas.removeAttribute("role");
+        canvas.removeAttribute("aria-label");
+      }
+    }
     if (!navigable()) {
       orbit = homeOrbit;
       if (dragged) {

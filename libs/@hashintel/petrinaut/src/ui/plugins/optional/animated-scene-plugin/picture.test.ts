@@ -364,6 +364,39 @@ describe("the picture of an animated scene", () => {
     expect(orbit()).toEqual({ yaw: 0, pitch: 0, zoom: 1 });
   });
 
+  it("offers orbit keys only while navigation is enabled", async () => {
+    const { canvas, draw, redraw } = await mount(
+      `return places.Dock.count > 0 ? <Animated.Scene navigation="orbit" /> : <Animated.Scene />;`,
+      holding({ Dock: [7n] }),
+    );
+    const press = (key: string, ctrlKey = false) =>
+      canvas.dispatchEvent(
+        new KeyboardEvent("keydown", { key, ctrlKey, cancelable: true }),
+      );
+    const orbit = () => drawn.mock.lastCall?.[1].orbit;
+    expect(canvas.tabIndex).toBe(0);
+    expect(canvas.getAttribute("aria-label")).toContain("Home");
+    expect(press("Tab")).toBe(true);
+    expect(press("+", true)).toBe(true);
+    expect(redraw).not.toHaveBeenCalled();
+    expect(press("ArrowRight")).toBe(false);
+    press("ArrowUp");
+    press("+");
+    expect(redraw).toHaveBeenCalledTimes(3);
+    draw(16);
+    expect(orbit()?.yaw).toBeGreaterThan(0);
+    expect(orbit()?.pitch).toBeLessThan(0);
+    expect(orbit()?.zoom).toBeGreaterThan(1);
+    press("Home");
+    draw(16);
+    expect(orbit()).toEqual({ yaw: 0, pitch: 0, zoom: 1 });
+    draw(16, loaded(holding({})));
+    expect(canvas.hasAttribute("tabindex")).toBe(false);
+    expect(canvas.hasAttribute("aria-label")).toBe(false);
+    expect(press("ArrowLeft")).toBe(true);
+    expect(redraw).not.toHaveBeenCalled();
+  });
+
   it("resets the view and releases a drag when orbit is disabled", async () => {
     const { canvas, draw, redraw } = await mount(
       `return places.Dock.count > 0
