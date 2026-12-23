@@ -42,6 +42,7 @@ import {
   makeTrials,
 } from "../study-fixtures";
 import { frameLayoutSignature } from "./drawer-frame.test-helpers";
+import { DEFAULT_METRIC_VIEW_SETTINGS } from "./metric-timeline/view-state";
 import { ViewExperimentDrawer } from "./view-experiment-drawer";
 
 import type { ExperimentRecord } from "../../../../../../../react/experiments/context";
@@ -328,6 +329,79 @@ describe("ViewExperimentDrawer and the experiment's window", () => {
       document.querySelector<HTMLElement>("[data-frame-body]")!.dataset
         .windowOrigin,
     ).toBe(`experiment:${sweep.id}`);
+  });
+
+  it("opens a metric card in a window with the view the card has", () => {
+    const openWindow = vi.fn();
+    render(
+      <WindowsEditor>
+        <EditorWith openWindow={openWindow}>{drawerElement(sweep)}</EditorWith>
+      </WindowsEditor>,
+    );
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Chart options" })[0]!,
+    );
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Runs mode" })).getByRole(
+        "button",
+        { name: "Aggregate" },
+      ),
+    );
+
+    const card = screen
+      .getAllByRole("button", { name: "Enlarge" })[0]!
+      .closest<HTMLElement>("[data-chart-card]")!;
+    fireEvent.click(
+      within(card).getByRole("button", {
+        name: `Open card in a window: ${sweep.metricSpecs[0]!.label}`,
+      }),
+    );
+
+    expect(openWindow).toHaveBeenCalledWith({
+      kind: "experiment-card",
+      experimentId: sweep.id,
+      metricId: sweep.metricSpecs[0]!.id,
+      view: { ...DEFAULT_METRIC_VIEW_SETTINGS, aggregateRuns: true },
+    });
+  });
+
+  it("shows a placeholder in the cell of a card that is in a window, with the window's view", () => {
+    const closeWindow = vi.fn();
+    const key = `experiment-card:${sweep.id}:${sweep.metricSpecs[0]!.id}`;
+    const view = render(<EditorWith>{drawerElement(sweep)}</EditorWith>);
+    const cards = screen.getAllByTestId("metric-timeline").length;
+
+    view.rerender(
+      <EditorWith
+        openWindows={[
+          {
+            kind: "experiment-card",
+            experimentId: sweep.id,
+            metricId: sweep.metricSpecs[0]!.id,
+            view: { ...DEFAULT_METRIC_VIEW_SETTINGS, aggregateRuns: true },
+          },
+        ]}
+        closeWindow={closeWindow}
+      >
+        {drawerElement(sweep)}
+      </EditorWith>,
+    );
+    const cell = screen
+      .getByText("This chart is open in a window")
+      .closest<HTMLElement>("[data-chart-card]")!;
+
+    expect(cell.dataset.windowOrigin).toBe(key);
+    expect(screen.queryAllByTestId("metric-timeline")).toHaveLength(cards - 1);
+    expect(within(cell).queryByRole("button", { name: "Enlarge" })).toBeNull();
+    expect(
+      within(cell).getByText(/average over runs · value over time/u),
+    ).toBeTruthy();
+
+    fireEvent.click(within(cell).getByRole("button", { name: "Bring back" }));
+    expect(closeWindow).toHaveBeenCalledWith(key);
+
+    view.rerender(<EditorWith>{drawerElement(sweep)}</EditorWith>);
+    expect(screen.getAllByTestId("metric-timeline")).toHaveLength(cards);
   });
 
   it("offers no window from results that are not in the panel", () => {

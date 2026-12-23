@@ -1,4 +1,7 @@
-import { ExperimentWindow } from "../../panels/SimulateView/experiments/results/experiment-window";
+import {
+  ExperimentCardWindow,
+  ExperimentWindow,
+} from "../../panels/SimulateView/experiments/results/experiment-window";
 
 import type { WindowKinds } from "./window-kind";
 
@@ -12,5 +15,10 @@ export const windowKinds: WindowKinds = {
     Component: ExperimentWindow,
     size: { width: 720, height: 560 },
     minSize: { width: 420, height: 320 },
+  },
+  "experiment-card": {
+    Component: ExperimentCardWindow,
+    size: { width: 480, height: 380 },
+    minSize: { width: 320, height: 320 },
   },
 };
