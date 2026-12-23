@@ -3,6 +3,7 @@ import { type NodeProps } from "@xyflow/react";
 import { Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
+import { useObjectView } from "../../../../../object-views/use-object-view";
 import { usePlaceTokenLabel } from "../../../canvas-frame-store-context";
 import {
   classicNodeBoxStyle,
@@ -86,6 +87,7 @@ export const ClassicPlaceNode: React.FC<NodeProps<PlaceNodeType>> = ({
 }: NodeProps<PlaceNodeType>) => {
   // A frame re-renders this place only when its own count moves.
   const tokenLabel = usePlaceTokenLabel(id);
+  const viewRef = useObjectView({ type: "place", id });
 
   const showStateTooltip =
     data.hasVisualizer &&
@@ -97,7 +99,7 @@ export const ClassicPlaceNode: React.FC<NodeProps<PlaceNodeType>> = ({
   const focus = selected ? "focused" : data.focus;
 
   return (
-    <div className={containerStyle}>
+    <div ref={viewRef} className={containerStyle}>
       {showStateTooltip && <PlaceStateTooltip nodeId={id} />}
 
       <div

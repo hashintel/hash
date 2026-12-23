@@ -16,6 +16,8 @@ import {
   EditorContext,
   EditorPublishedContext,
 } from "../../../../../../../react/state/editor-context";
+import { createObjectViewRegistry } from "../../../../../../object-views/object-view-registry";
+import { ObjectViewsContext } from "../../../../../../object-views/use-object-view";
 import { KeptState } from "../../../../../../shared/kept-state";
 import { EntityList } from "./entity-list";
 
@@ -88,14 +90,17 @@ const makeSelectionStub = () => {
 
 const renderList = (groups: EntityGroup[]) => {
   const stub = makeSelectionStub();
+  const objectViews = createObjectViewRegistry();
   const view = render(
-    <EditorContext value={stub.value}>
-      <KeptState>
-        <EntityList groups={groups} />
-      </KeptState>
-    </EditorContext>,
+    <ObjectViewsContext value={objectViews}>
+      <EditorContext value={stub.value}>
+        <KeptState>
+          <EntityList groups={groups} />
+        </KeptState>
+      </EditorContext>
+    </ObjectViewsContext>,
   );
-  return { ...stub, view };
+  return { ...stub, objectViews, view };
 };
 
 const groupOf = (children: EntityItem[]): EntityGroup => ({
@@ -136,6 +141,14 @@ const ONE_GROUP = [
 
 const menuButtonOf = (name: string) =>
   rowOf(name).querySelector("[aria-label='Row menu']");
+
+it("registers each row as a view of its entity", () => {
+  const { objectViews } = renderList(ONE_GROUP);
+
+  expect(objectViews.elementsOf({ type: "place", id: "b" })).toEqual([
+    rowOf("Beta"),
+  ]);
+});
 
 describe("entity list row menus", () => {
   it("mounts the menu of the row under the pointer, and moves it with the pointer", () => {

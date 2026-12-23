@@ -28,6 +28,8 @@ import { useCommandRegistry } from "../react/commands/command-registry";
 import { CommandRegistryProvider } from "../react/commands/command-registry-provider";
 import { PetrinautProvider } from "../react/petrinaut-provider";
 import { MonacoProvider } from "./monaco/provider";
+import { createObjectViewRegistry } from "./object-views/object-view-registry";
+import { ObjectViewsContext } from "./object-views/use-object-view";
 import { ResolvingOverlay } from "./petrinaut/resolving-overlay";
 import { useHeldNetManagement } from "./petrinaut/use-held-net-management";
 import { documentViewPlugin } from "./plugins/built-in/document-view-plugin";
@@ -212,6 +214,7 @@ export const Petrinaut: FunctionComponent<PetrinautProps> = ({
     createNewNet,
     loadPetriNet,
   });
+  const [objectViews] = useState(createObjectViewRegistry);
   // Plugin buttons run commands; without a host registry they register in
   // the editor's own.
   const hostRegistry = useCommandRegistry();
@@ -230,13 +233,15 @@ export const Petrinaut: FunctionComponent<PetrinautProps> = ({
         <PetrinautPresentationProvider profile={presentationProfile}>
           <MonacoProvider>
             <Stack className={cx(editorRootStyle, "petrinaut-root")}>
-              <PetrinautPluginsProvider
-                plugins={[fpsCounterPlugin, documentViewPlugin, ...plugins]}
-              >
-                <EditorView
-                  hideNetManagementControls={hideNetManagementControls}
-                />
-              </PetrinautPluginsProvider>
+              <ObjectViewsContext value={objectViews}>
+                <PetrinautPluginsProvider
+                  plugins={[fpsCounterPlugin, documentViewPlugin, ...plugins]}
+                >
+                  <EditorView
+                    hideNetManagementControls={hideNetManagementControls}
+                  />
+                </PetrinautPluginsProvider>
+              </ObjectViewsContext>
               <ResolvingOverlay />
               <OverlayHost ref={portalContainerRef} />
             </Stack>
