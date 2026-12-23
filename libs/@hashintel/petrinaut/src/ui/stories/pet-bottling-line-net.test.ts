@@ -6,9 +6,10 @@ import { lowerVisualizerToHir } from "@hashintel/petrinaut-core/view-hir";
 
 import { compileAnimatedScene } from "../plugins/optional/animated-scene-plugin/compile";
 import { readSceneState } from "../plugins/optional/animated-scene-plugin/read-scene-state";
+import { SceneMotion } from "../plugins/optional/animated-scene-plugin/scene-motion";
 import { petBottlingLineNet } from "./pet-bottling-line-net";
 
-it("keeps a filled bottle on the tangent when it changes wheels", async () => {
+const compileLine = async () => {
   const net = petBottlingLineNet("/models/test");
   const { places, parameters } = buildNetVisualizerContext(net);
   const compiled = await compileAnimatedScene(
@@ -34,16 +35,20 @@ it("keeps a filled bottle on the tangent when it changes wheels", async () => {
   }
   expect(compiled.warnings).toEqual([]);
 
-  const bottleAt = (place: string, age: number) => {
+  return (
+    place: string,
+    clock: number,
+    bottles: { id: bigint; entered: number }[],
+  ) => {
     const { state, duplicateKeys } = readSceneState(
       compiled.compiled.view,
       {
         places: Object.fromEntries(
           net.places.map(({ name }) => {
-            const tokens = name === place ? [{ id: 37n, entered: 12 }] : [];
+            const tokens = name === place ? bottles : [];
             return [
               name,
-              { count: name === "Clock" ? 13 + age : tokens.length, tokens },
+              { count: name === "Clock" ? clock + 1 : tokens.length, tokens },
             ];
           }),
         ),
@@ -55,6 +60,14 @@ it("keeps a filled bottle on the tangent when it changes wheels", async () => {
       (css) => new Color(css),
     );
     expect(duplicateKeys).toEqual([]);
+    return state;
+  };
+};
+
+it("keeps a filled bottle on the tangent when it changes wheels", async () => {
+  const sceneAt = await compileLine();
+  const bottleAt = (place: string, age: number) => {
+    const state = sceneAt(place, 12 + age, [{ id: 37n, entered: 12 }]);
     const bottle = state.keyed.find(({ key }) => key === 37n);
     if (bottle?.node.kind !== "group") {
       throw new Error("Bottle lost its identity");
@@ -78,5 +91,41 @@ it("keeps a filled bottle on the tangent when it changes wheels", async () => {
   expect(bottleAt("Capping", 47)).toEqual(tangent);
   expect(bottleAt("Capping", 49).parts).toContainEqual(["cap", 1]);
   expect(bottleAt("Filling", 27).parts).toContainEqual(["fill", 0.15]);
-  expect(bottleAt("Capping", 47)).toEqual(tangent);
 });
+
+it.each([0.15, 0.016, 0])(
+  "keeps bottles separate when indexing %s seconds apart",
+  async (interval) => {
+    const sceneAt = await compileLine();
+    const motion = new SceneMotion();
+    const infeed = (count: number) =>
+      sceneAt(
+        "Infeed",
+        count,
+        Array.from({ length: count }, (_, index) => ({
+          id: BigInt(index + 1),
+          entered: index + 1,
+        })),
+      );
+    motion.settle(infeed(1));
+    motion.follow(infeed(2), ["Index"]);
+    motion.advance(interval);
+    motion.follow(infeed(3), ["Index"]);
+    for (let frame = 0; frame <= 12; frame++) {
+      const bottles = motion
+        .scene()
+        .nodes.filter((node) => node.kind === "group");
+      expect(bottles).toHaveLength(3);
+      for (const [index, bottle] of bottles.entries()) {
+        const next = bottles[index + 1];
+        if (next) {
+          // The bottle mesh is 66 mm across at its widest point.
+          expect(bottle.position[0] - next.position[0]).toBeGreaterThanOrEqual(
+            0.033 * (bottle.scale[0] + next.scale[0]),
+          );
+        }
+      }
+      motion.advance(0.01);
+    }
+  },
+);

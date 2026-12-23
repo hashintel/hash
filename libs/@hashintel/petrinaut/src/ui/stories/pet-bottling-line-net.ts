@@ -64,6 +64,7 @@ const clock = places.Clock.count - 1;
 const duration = parameters.bottles_per_hour > 0 ? 0.8 * 3600 / parameters.bottles_per_hour : 0;
 const pitch = 2 * Math.PI / 50;
 const capPitch = 2 * Math.PI / 12;
+const infeedPitch = 1.264 / 9.5;
 const bottles = places.Infeed.tokens
   .concat(places.Rinsing.tokens)
   .concat(places.Filling.tokens)
@@ -88,7 +89,7 @@ ${parts.map((part) => `      ${part}: ${JSON.stringify(`${modelRoot}/${part}.glb
       const rinse = (${rinsing.end} - age) * pitch;
       const fill = Math.PI + (age - ${rinsing.end}) * pitch;
       const cap = Math.PI - (age - ${filling.end}) * capPitch;
-      const x = age < ${infeed.end} ? -2.714 + age * 1.264 / 9.5
+      const x = age < ${infeed.end} ? -2.714 + age * infeedPitch
         : age < ${rinsing.end} ? -1.45 + 1.1 * Math.cos(rinse)
         : age < ${filling.end} ? 0.75 + 1.1 * Math.cos(fill)
         : age < ${capping.end} ? 2.114 + 0.264 * Math.cos(cap)
@@ -100,7 +101,9 @@ ${parts.map((part) => `      ${part}: ${JSON.stringify(`${modelRoot}/${part}.glb
       const level = Math.min(1, Math.max(0, (age - 24) / 20));
       const tip = age >= 24 && age <= 44 ? 0.206 : age === 49 ? 0.22 : 0.265;
       return (
-        <group key={bottle.id} position={[x, 1.162, z]} move={{ duration: duration, ease: "linear" }}>
+        <group key={bottle.id} position={[x, 1.162, z]}
+          enter={{ position: [-2.714 - infeedPitch, 1.162, -1.1], scale: [0, 0, 0], duration: duration, ease: "linear" }}
+          move={{ duration: duration, ease: "linear" }}>
           <model name="bottle" />
           {level > 0 && <model name="fill" position={[0, 0.006, 0]} scale={[1, level, 1]} />}
           {age >= 49 && <model name="cap" position={[0, 0.206, 0]} />}
