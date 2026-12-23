@@ -10,6 +10,7 @@
     "dev": "bash scripts/dev.sh",
     "examples:animated-factory-line": "node --experimental-strip-types scripts/generate-animated-factory-line.ts",
     "examples:generate": "node --experimental-strip-types scripts/generate-example-artifacts.ts",
+    "examples:machine-showroom": "node --experimental-strip-types scripts/generate-machine-showroom.ts",
     "examples:satellite-launcher-3d": "node --experimental-strip-types scripts/generate-satellite-launcher-3d.ts",
     "fix:eslint": "oxlint --fix --type-aware --report-unused-disable-directives-severity=error .",
     "generate:icons": "node scripts/generate-favicons.mjs",
