@@ -108,7 +108,7 @@ Local experiments used the repository's PostgreSQL and MinIO services, Rust dbt 
 - Appending three 30,000-row batches produced 90,000 distinct row keys. Local transactions took 30–61 ms each. The extra write buys bounded catalog growth, explicit replay retention and one reader schema. A table-per-run strategy avoids copying but creates 8,760 tables per year per hourly integration even with only one model.
 - A manifest pointing to a replaced table failed immediately when its snapshot expired. Compaction preserved history; expiry did not. Immutable run tables survived expiry, but require independent lifecycle management. Keep them as a fallback if the publication copy becomes a measured bottleneck.
 - Concurrent append with an existence check duplicated rows. Updating the same cursor in both transactions made one commit fail; rollback and retry tests showed no partial publication. Validate this across separate processes before release.
-- The workspace's bundled DuckDB 2.0.0 read the outputs but aborted on teardown in a debug probe. The same reader with external DuckDB 2.0.1 exited cleanly three times. Resolve the cause and pin a tested build, not just a version number.
+- The bundled DuckDB teardown failure also reproduced on 2.0.1 with the C++ `DEBUG` allocator and a released DuckLake extension. Building `libduckdb-sys` with `debug = false` selects `NDEBUG` and passed repeated [native reader checks](../../../../apps/hash-integrations/README.md#native-reader-check-without-graph). This is separate from catalog compatibility.
 
 ## Delivery plan and release gates
 
@@ -122,4 +122,4 @@ Local experiments used the repository's PostgreSQL and MinIO services, Rust dbt 
 
 - [dbt checks](https://docs.getdbt.com/docs/build/checks), [DuckDB adapter](https://docs.getdbt.com/docs/local/connect-data-platform/duckdb-setup), [dlt DuckLake destination](https://dlthub.com/docs/dlt-ecosystem/destinations/ducklake)
 - [DuckLake change feed](https://ducklake.select/docs/stable/duckdb/advanced_features/data_change_feed), [snapshot expiration](https://ducklake.select/docs/stable/duckdb/maintenance/expire_snapshots), [compaction](https://ducklake.select/docs/stable/duckdb/maintenance/merge_adjacent_files)
-- [Current snapshot delivery](../../../../apps/hash-integrations/README.md), [identity algorithm](../../../../apps/hash-integrations/src/subcommand/deliver/gold.rs), [live delivery check](../../../../apps/hash-integrations/check-delivery.sh)
+- [Current snapshot delivery](../../../../apps/hash-integrations/README.md), [identity algorithm](../dbt/graph/packages/hash_projection/macros/uuid.sql), [live delivery check](../../../../apps/hash-integrations/check-delivery.sh)

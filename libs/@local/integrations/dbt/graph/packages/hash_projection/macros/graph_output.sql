@@ -6,19 +6,21 @@
     {% if not names and kind == 'link' %}
         {{ return(hash_projection.empty_links()) }}
     {% endif %}
+    {% set types = hash_projection.ontology().data %}
     {% set queries = [] %}
     {% set state = namespace(needs_units=false) %}
     {% for name in names %}
         {# Resolve refs during parsing too, before the graph is available. #}
         {% set relation = ref(name) %}
         {% if execute %}
-            {% set rules = hash_projection.mapping_rules(name, kind) %}
+            {% set rules = hash_projection.mapping_rules(name, kind, types) %}
             {% set needs_units = rules | selectattr('unit_map', 'defined') | list | length > 0 %}
             {% if needs_units %}{% set state.needs_units = true %}{% endif %}
             {% do queries.append(hash_projection.project_rows(relation, rules, needs_units)) %}
         {% endif %}
     {% endfor %}
-    {% set sql = queries | join('\n\nUNION ALL\n\n') %}
+    {% if not execute %}{{ return('') }}{% endif %}
+    {% set sql = hash_projection.identify_rows(kind, queries | join('\n\nUNION ALL\n\n')) %}
     {% if state.needs_units %}
         {% set units = hash_projection.projection_units() %}
         {% for unit in units %}
@@ -36,7 +38,9 @@ SELECT
     NULL::VARCHAR AS right_type,
     NULL::VARCHAR AS right_id,
     NULL::VARCHAR AS link_type,
-    NULL::JSON AS properties
+    NULL::JSON AS properties,
+    NULL::UUID AS entity_uuid,
+    NULL::JSON AS link_data
 WHERE FALSE
 {%- endmacro %}
 

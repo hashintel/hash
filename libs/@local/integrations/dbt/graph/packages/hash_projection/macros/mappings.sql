@@ -11,7 +11,7 @@
     {% endif %}
 {% endmacro %}
 
-{% macro property_rule(model_id, column, prop) %}
+{% macro property_rule(model_id, column, prop, types) %}
     {% set owner = model_id ~ '.' ~ column %}
     {% if prop is not mapping or 'property_type' not in prop or prop | length != 2
           or not ('data_type' in prop or 'quantity' in prop or 'currency' in prop) %}
@@ -23,7 +23,7 @@
     {% set rule = dict(role='property', inputs=[column], property_type=prop.property_type, model_id=model_id) %}
     {% if 'data_type' in prop %}
         {% do hash_projection.require_versioned_id('data', prop.data_type, owner) %}
-        {% set conversion = hash_projection.static_conversion(prop.data_type, owner) %}
+        {% set conversion = hash_projection.static_conversion(prop.data_type, owner, types) %}
         {% do rule.update({'data_type': prop.data_type, 'transformation': conversion}) %}
     {% else %}
         {% set family = 'currency' if 'currency' in prop else 'quantity' %}
@@ -40,7 +40,7 @@
 
 {# Both projections and gold.mappings use the same executable rules. The standalone
    manifest contains only the native model and column declarations. #}
-{% macro mapping_rules(name, kind) %}
+{% macro mapping_rules(name, kind, types) %}
     {% set node = graph.nodes['model.' ~ project_name ~ '.' ~ name] %}
     {% set mapping = node.meta.hash %}
     {% if mapping is not mapping or kind not in ['entity', 'link'] or mapping.kind != kind %}
@@ -62,7 +62,7 @@
     {% set properties = [] %}
     {% for column in node.columns.values() %}
         {% if column.meta.hash is defined %}
-            {% set rule = hash_projection.property_rule(name, column.name, column.meta.hash) %}
+            {% set rule = hash_projection.property_rule(name, column.name, column.meta.hash, types) %}
             {# Graph keys properties by base URL, regardless of the declared version. #}
             {% set base = rule.property_type.rsplit('v/', 1)[0] %}
             {% if base in properties %}

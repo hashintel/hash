@@ -1,9 +1,5 @@
 {# Publish the resolved instance from this mandatory test's native manifest. #}
-{% set instance = var('hash_instance', project_name) %}
-{% if instance is not string or not instance | trim or '::' in instance %}
-    {{ exceptions.raise_compiler_error('Expected a nonempty hash_instance without ::') }}
-{% endif %}
-{{ config(meta={'hash_instance': instance}) }}
+{{ config(meta={'hash_instance': integration_instance()}) }}
 -- Compare semantic declarations, not generated SQL or conversion strategies.
 -- EXCEPT ALL preserves duplicates, including for models with zero records.
 WITH

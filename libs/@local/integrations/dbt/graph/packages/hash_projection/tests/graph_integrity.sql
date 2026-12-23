@@ -7,41 +7,37 @@ WITH
         SELECT * FROM {{ ref('links') }}
     ),
 
-    endpoints AS (
-        SELECT
-            left_type AS entity_type,
-            left_id AS source_id
-        FROM links
-        UNION
-        SELECT
-            right_type,
-            right_id
-        FROM links
+    identities AS (
+        SELECT entity_uuid FROM entities
+        UNION ALL
+        SELECT entity_uuid FROM links
     )
 
 SELECT
-    'invalid identity' AS issue,
-    entity_type,
-    source_id
+    'duplicate or missing Graph UUID' AS issue,
+    entity_uuid
+FROM identities
+GROUP BY entity_uuid
+HAVING count(*) > 1 OR entity_uuid IS NULL
+
+UNION ALL
+
+SELECT
+    'invalid entity identity',
+    entity_uuid
 FROM entities
-GROUP BY entity_type, source_id
-HAVING count(*) > 1 OR coalesce(trim(source_id), '') = '' OR entity_type IS NULL
+WHERE coalesce(trim(source_id), '') = '' OR entity_type IS NULL
+    OR entity_uuid IS DISTINCT FROM {{ graph_uuid('entity_type', 'source_id') }}
 
 UNION ALL
 
+-- Compare against the actual endpoint rows, not just another rendering of the link.
 SELECT
-    'duplicate link',
-    link_type,
-    left_id
-FROM links
-GROUP BY link_type, left_type, left_id, right_type, right_id
-HAVING count(*) > 1 OR link_type IS NULL
-
-UNION ALL
-
-SELECT
-    'missing endpoint',
-    entity_type,
-    source_id
-FROM endpoints
-ANTI JOIN entities USING (entity_type, source_id)
+    'invalid link identity or directed endpoints',
+    l.entity_uuid
+FROM links AS l
+LEFT JOIN entities AS src ON src.entity_type = l.left_type AND src.source_id = l.left_id
+LEFT JOIN entities AS dst ON dst.entity_type = l.right_type AND dst.source_id = l.right_id
+WHERE src.entity_uuid IS NULL OR dst.entity_uuid IS NULL OR l.link_type IS NULL
+    OR l.entity_uuid IS DISTINCT FROM {{ link_uuid() }}
+    OR l.link_data IS DISTINCT FROM {{ link_data('src.entity_uuid', 'dst.entity_uuid') }}

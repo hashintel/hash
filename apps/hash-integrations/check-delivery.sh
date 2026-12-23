@@ -7,7 +7,7 @@ dbt="$root/libs/@local/integrations/dbt"
 example="$dbt/examples/directory"
 workspace=$(mktemp -d)
 trap 'rm -rf "$workspace"' EXIT
-unset DBT_ENV_SECRET_S3_KEY DBT_ENV_SECRET_S3_SECRET HASH_DBT_BRONZE_SCHEMA
+unset DBT_ENV_SECRET_S3_KEY DBT_ENV_SECRET_S3_SECRET HASH_DBT_BRONZE_SCHEMA HASH_DBT_ONTOLOGY
 catalog="$workspace/graph.ducklake"
 project="$workspace/project"
 mkdir "$project"

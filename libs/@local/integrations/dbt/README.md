@@ -5,6 +5,12 @@ Run `./ci.sh` here with `uv`, `jq`, `curl`, `tar` and Bash on macOS or Linux (x8
 - [Directory](examples/directory): CI copies a small project outside HASH, builds it with the Graph package, tests incremental updates, deletions and failed checks, and compares the native manifest with gold. See `work/directory/target/manifest.json` or download `dbt-mappings` from the Test workflow. CI also runs standalone `dbt deps` and `dbt build` without Graph. The example uses migrated system types for a separate [live delivery check](../../../../apps/hash-integrations/README.md#live-delivery-check-on-a-clean-database).
 - [Aviation](examples/aviation): CI separately tests the earlier metadata-only convention described below.
 
+## DuckLake compatibility
+
+DuckDB clients do not need identical versions to share a DuckLake snapshot. Each client needs extensions built for its own DuckDB version and platform, support for the DuckLake metadata schema and data files, and access to the metadata database. With the local profile, that database is itself a DuckDB file, even when Parquet files live in MinIO.
+
+Local checks with the standard extensions found that DuckDB 2.0.0 and 2.0.1 could read each other's snapshots. The bundled 2.0.1 Rust reader also read a 1.5.6 publication. In the other direction, 1.5.6 supported DuckDB file versions 64–68 and could not open the version 69 catalog created by 2.0.x. A newer writer can upgrade an existing file, so test against a copy before upgrading. PostgreSQL metadata avoids this particular file-format constraint, not DuckLake schema or extension compatibility requirements.
+
 ## SQL formatting
 
 From this directory, run `uvx --python 3.12 sqlfluff@4.5.0 format .` to format or `uvx --python 3.12 sqlfluff@4.5.0 lint --warn-unused-ignores .` to check the DuckDB SQL. Use `fix` to apply additional automatic fixes and review the diff. SQLFluff uses Jinja stand-ins; dbt CI separately executes real project macros.
@@ -28,6 +34,19 @@ workspace=$PWD/work/my-connection
 
 The workspace belongs to HASH, not the external project. Use a separate directory per instance. The runner builds `+tag:gold`, runs package and project tests and compares `target/manifest.json` with gold. Only then does it replace `published.json` with the resolved `hash_instance`, tested version, table UUIDs, counts and type references, including the permitted directed endpoint pairs for each link type. Use one writer and **complete snapshots**: absent rows are removed from the incremental tables. Failed builds may change working tables, not the last published pointer. If a hook or another writer advances the DuckLake snapshot between the start of testing and export, the runner refuses to publish. Stop concurrent writes and rerun the build. The [Rust sender](../../../../apps/hash-integrations/README.md) runs separately.
 
+### Use a JSON ontology
+
+The [bundled snapshot](graph/packages/hash_projection/ontology.json) contains the public schemas from a local demo Graph, not records or credentials. To use a different local Graph, export its visible schemas from this directory. The [exporter](graph/snapshot.sh) reads every page at one transaction time on `127.0.0.1` (`HASH_GRAPH_HTTP_PORT`, default `4000`). Review the output before sharing it.
+
+```sh
+./graph/snapshot.sh > ontology.next.json && mv ontology.next.json ontology.json
+export HASH_DBT_ONTOLOGY="$PWD/ontology.json"
+./run.sh "$project" --check
+./run.sh "$project" "$workspace"
+```
+
+You can also supply [hand-written definitions](graph/packages/hash_projection/README.md#data-type-catalog) in the same format. The runner copies the selected file once per invocation. `--check` resolves inheritance, required property mappings, allowed data types and directed link destinations. Builds also check required values and link counts on the actual rows. Neither queries Graph. A `dataTypes`-only file selects serialization without entity, property or link schema validation; provide all three arrays for the full offline checks. Projects with dynamic units still provide `hash_units()`. Publication includes the concrete unit types used by the rows. A successful build does not install types: the sender checks the exact versions on the destination before writing.
+
 ### Generated and ingested inputs
 
 Both producers supply a complete snapshot of the same business tables in the workspace's `graph.ducklake`. Use a separate workspace for each instance. For generated data, point the generator at `$workspace/graph.ducklake` before running dbt. For ingestion, wait for a complete load. The default source schema is `bronze`; if the collector uses another schema, select it at run time:
@@ -38,6 +57,14 @@ HASH_DBT_BRONZE_SCHEMA=ingested ./run.sh "$project" "$workspace"  # ingested
 ```
 
 Bind the schema in [sources.yml](examples/directory/models/sources.yml). Only [staging](examples/directory/models/staging/stg_people.sql) reads `source()` and selects the business columns. Downstream models use `ref()` and never depend on `_dlt_id` or `_dlt_load_id`. The schema selects the input, not its storage location: the DuckLake catalog and profile determine local or object storage. The optional Delta loader only populates `bronze`.
+
+### Shared PostgreSQL catalog
+
+Set `HASH_DBT_TARGET=shared` to open `ducklake:postgres:` instead of the workspace file. Use a dedicated database per integration instance. Configure libpq with `PGHOST`, `PGDATABASE`, `PGPORT`, `PGUSER` and a password file or `PGPASSWORD`. The producer must initialize the catalog with a unique S3 prefix, disable data inlining and finish loading bronze before the build. The local Delta directory loader is not used in this mode.
+
+Set `DBT_ENV_SECRET_S3_KEY`, `DBT_ENV_SECRET_S3_SECRET`, `HASH_S3_BUCKET` (default `hash-integrations`), `AWS_REGION` (default `us-east-1`) and `HASH_S3_ENDPOINT` (host[:port], default `s3.amazonaws.com`). TLS is on by default. For local MinIO use `HASH_S3_ENDPOINT=127.0.0.1:9000 HASH_S3_USE_SSL=false`.
+
+Run `./run.sh "$project" "$workspace"` as usual. The workspace holds the build artifacts and `published.json`, not the database. Serialize builds per catalog: the workspace lock cannot coordinate separate workspaces on other machines. Pass the same storage settings and `--catalog postgres:` to the sender.
 
 ### Local MinIO
 
@@ -69,6 +96,8 @@ Start with [the directory example](examples/directory). The external dbt project
 Each `identity` is a nonempty ordered list of distinct column names, including for single keys. For example, `identity: [order, position]` on an entity matches `identity: [order_ref, position_ref]` on the link's `right` endpoint of that type. Match the order, not necessarily the column names. Normalize the values in SQL before projection.
 
 Single keys are cast to text. Composite keys escape `%` as `%25` and `:` as `%3A` within each component, then join with `::` (`hash_identity_separator: ':'` supports existing single-colon IDs). Null keys or components fail projection. An empty component is distinct from a missing one. Treat key order and separator as permanent for a published instance.
+
+dbt generates [stable Graph UUIDs and directed link data](graph/packages/hash_projection/README.md#graph-identities). The incremental outputs add `entity_uuid` to both tables and `link_data` to `gold.links`, retaining the original source keys. Rebuild and publish once before using the new sender with an older warehouse. The next incremental run adds and populates these columns without changing the Graph identities.
 
 ### Map output columns
 

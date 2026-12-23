@@ -1,4 +1,5 @@
 {% macro mappings() %}
+    {% set types = hash_projection.ontology().data %}
     {# Read declarations at execution, after dbt has resolved the explicit refs. #}
     {% set rules = [] %}
     {% for kind, projection in [('entity', 'projected_entities'), ('link', 'projected_links')] %}
@@ -6,7 +7,7 @@
         {% if execute %}
             {% set node = graph.nodes['model.' ~ project_name ~ '.' ~ projection] %}
             {% for parent in node.depends_on.nodes %}
-                {% do rules.extend(hash_projection.mapping_rules(graph.nodes[parent].name, kind)) %}
+                {% do rules.extend(hash_projection.mapping_rules(graph.nodes[parent].name, kind, types)) %}
             {% endfor %}
         {% endif %}
     {% endfor %}

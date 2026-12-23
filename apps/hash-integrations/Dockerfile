@@ -15,7 +15,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,targe
 FROM python:3.12-slim-trixie AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends jq curl socat && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir duckdb-cli==2.0.1 \
-    && duckdb -no-agent -bail -c 'install httpfs; install ducklake;'
+    && duckdb -no-agent -bail -c 'install httpfs; install postgres; install ducklake;'
 WORKDIR /hash
 COPY apps/hash-integrations/minio.sql apps/hash-integrations/
 

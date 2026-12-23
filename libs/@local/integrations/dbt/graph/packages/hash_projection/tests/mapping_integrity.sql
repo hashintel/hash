@@ -39,6 +39,7 @@ WITH
             e.kind,
             e.entity_type,
             p.key,
+            json_exists(p.value, '$.value') AS has_value,
             p.value -> 'metadata' ->> 'dataTypeId' AS data_type
         FROM objects AS e, json_each(e.properties, '$.value') AS p
     )
@@ -89,11 +90,20 @@ WHERE m.unit_map IS NOT NULL AND NOT EXISTS (
 UNION ALL
 
 SELECT
+    'invalid property object',
+    kind,
+    entity_type
+FROM objects
+WHERE json_type(properties, '$.value') IS DISTINCT FROM 'OBJECT'
+
+UNION ALL
+
+SELECT
     'unexpected property or data type',
     a.key,
     a.entity_type
 FROM assigned AS a
-WHERE NOT EXISTS (
+WHERE NOT a.has_value OR NOT EXISTS (
         SELECT 1
         FROM mappings AS m
         LEFT JOIN units AS u ON u.family = m.unit_map

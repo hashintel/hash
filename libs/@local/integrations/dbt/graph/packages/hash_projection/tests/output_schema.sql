@@ -10,10 +10,17 @@ WITH
             unnest(types) AS data_type
         FROM (
             VALUES
-            ('entities', ['source_id', 'entity_type', 'properties'], ['VARCHAR', 'VARCHAR', 'JSON']),
             (
-                'links', ['left_type', 'left_id', 'right_type', 'right_id', 'link_type', 'properties'],
-                ['VARCHAR', 'VARCHAR', 'VARCHAR', 'VARCHAR', 'VARCHAR', 'JSON']
+                'entities', ['source_id', 'entity_type', 'properties', 'entity_uuid'],
+                ['VARCHAR', 'VARCHAR', 'JSON', 'UUID']
+            ),
+            (
+                'links',
+                [
+                    'left_type', 'left_id', 'right_type', 'right_id',
+                    'link_type', 'properties', 'entity_uuid', 'link_data'
+                ],
+                ['VARCHAR', 'VARCHAR', 'VARCHAR', 'VARCHAR', 'VARCHAR', 'JSON', 'UUID', 'JSON']
             ),
             ('mappings', [
                 'model_id', 'kind', 'entity_type', 'role', 'property_type', 'endpoint_type',

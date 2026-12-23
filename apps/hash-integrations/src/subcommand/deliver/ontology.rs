@@ -24,7 +24,7 @@ pub(super) struct References {
     pub entities: BTreeSet<VersionedUrl>,
     pub links: Vec<LinkTypes>,
     properties: BTreeSet<VersionedUrl>,
-    pub data: BTreeSet<VersionedUrl>,
+    data: BTreeSet<VersionedUrl>,
 }
 
 fn check_page(results: &[Value], expected: &[String]) -> Result<()> {

@@ -17,6 +17,21 @@ hash_graph:
       # Serialize table swaps in the single-file DuckLake catalog.
       threads: 1
       extensions: [ducklake]
+    shared:
+      type: duckdb
+      path: "ducklake:postgres:"
+      schema: silver
+      threads: 1
+      extensions: [httpfs, postgres, ducklake]
+      secrets:
+        - type: s3
+          key_id: "{{ env_var('DBT_ENV_SECRET_S3_KEY', '') }}"
+          secret: "{{ env_var('DBT_ENV_SECRET_S3_SECRET', '') }}"
+          endpoint: "{{ env_var('HASH_S3_ENDPOINT', 's3.amazonaws.com') }}"
+          use_ssl: "{{ env_var('HASH_S3_USE_SSL', 'true') | as_bool }}"
+          url_style: path
+          region: "{{ env_var('AWS_REGION', 'us-east-1') }}"
+          scope: "s3://{{ env_var('HASH_S3_BUCKET', 'hash-integrations') }}/"
     minio:
       <<: *lake
       extensions: [httpfs, ducklake]

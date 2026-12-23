@@ -9,7 +9,7 @@ project="$tmp/external project"
 mkdir -p "$project" "$tmp/warehouse"
 cp -R "$example"/{dbt_project.yml,models,macros} "$project/"
 cd "$tmp/warehouse"
-unset DBT_ENV_SECRET_S3_KEY DBT_ENV_SECRET_S3_SECRET HASH_DBT_BRONZE_SCHEMA
+unset DBT_ENV_SECRET_S3_KEY DBT_ENV_SECRET_S3_SECRET HASH_DBT_BRONZE_SCHEMA HASH_DBT_ONTOLOGY
 run() { "$root/run.sh" "$project" "$PWD"; }
 lake() { duckdb -no-agent -no-init -bail -noheader -list 'ducklake:graph.ducklake' "$@"; }
 reject() {
@@ -34,7 +34,8 @@ cp -R "$root/graph/packages/hash_projection" "$tmp/sdk/graph/packages/"
   dbt deps --quiet --no-send-anonymous-usage-stats --no-version-check
   dbt build --quiet --write-json --no-send-anonymous-usage-stats --no-version-check \
     --select +tag:gold --warn-error-options '{"error":["NoNodesForSelectionCriteria"]}'
-  jq -e 'any(.results[]; .unique_id == "test.hash_projection.mapping_parity" and .status == "pass")' \
+  jq -e 'any(.results[]; .unique_id == "test.hash_projection.mapping_parity" and .status == "pass") and
+    any(.results[]; .unique_id == "test.hash_projection.ontology_integrity" and .status == "pass")' \
     target/run_results.json >/dev/null
 )
 jq -e '([.nodes[] | select(.resource_type == "model" and .schema == "gold") | .unique_id] | sort) ==
@@ -58,7 +59,7 @@ run
 # Static projections start with SQL, not Jinja whitespace or an unused unit lookup.
 jq -e '[.nodes["model.directory.projected_entities", "model.directory.projected_links"].compiled_code] |
   all(.[]; startswith("SELECT\n") and (contains("WITH units") | not) and (contains("\n\n\n") | not)) and
-  (.[0] | contains("\n\nUNION ALL\n\nSELECT\n"))' target/manifest.json >/dev/null
+  (.[0] | contains("\n\n    UNION ALL\n\n    SELECT\n"))' target/manifest.json >/dev/null
 jq -e '.nodes["model.directory.memberships"].meta.hash |
   .left.identity == ["id"] and .right.identity == ["team"]' \
   target/manifest.json >/dev/null
@@ -71,6 +72,16 @@ jq -e '.nodes["model.directory.teams"] |
   target/manifest.json >/dev/null
 mkdir -p "$root/work/directory/target"
 cp target/manifest.json "$root/work/directory/target/"
+
+# Golden UUIDv5 vectors from the original sender. Both endpoints are web-independent.
+[[ $(lake -c "select entity_uuid from gold.entities where source_id='1'") == 48f7aceb-503a-51a8-8306-21a6bfd20d4e ]]
+[[ $(lake -c "select entity_uuid from gold.links where left_id='1'") == e5416966-12a0-5323-9f09-6b4e982fbda9 ]]
+lake -c "select link_data from gold.links where left_id='1'" | jq -e '. == {
+  leftEntityId:"00000000-0000-0000-0000-000000000000~48f7aceb-503a-51a8-8306-21a6bfd20d4e",
+  rightEntityId:"00000000-0000-0000-0000-000000000000~9a5532ae-571f-52e6-a888-21f1acf01255"}' >/dev/null
+# Upgrade a pre-UUID warehouse on the next incremental run.
+lake -c 'alter table gold.entities drop column entity_uuid;
+  alter table gold.links drop column entity_uuid; alter table gold.links drop column link_data' >/dev/null
 
 # The same project must read an ingested snapshot without leaking loader metadata.
 lake -c "create schema ingested;
@@ -85,6 +96,82 @@ jq -e '.counts.entities==2 and .counts.links==1' published.json >/dev/null
 [[ $(lake -c "select count(*) from gold.entities where properties::varchar like '%Alicia%' and properties::varchar like '%dataTypeId%'") == 1 ]]
 cp published.json previous.json
 
+# Invalid mappings fail offline, even if the integration returns no records.
+awk '{sub(/person\/v\/1/, "person/v/999"); print}' "$example/models/people.yml" >"$project/models/people.yml"
+reject 'missing ontology type'
+awk '{sub(/text\/v\/1/, "boolean/v/1"); print}' "$example/models/people.yml" >"$project/models/people.yml"
+reject 'incompatible data type'
+awk '/columns:/{exit} {print}' "$example/models/people.yml" >"$project/models/people.yml"
+reject 'missing required property mapping'
+cp "$example/models/people.yml" "$project/models/"
+awk '{sub(/institution\//, "person/"); print}' "$example/models/memberships.yml" >"$project/models/memberships.yml"
+reject 'link destination not permitted'
+awk '{sub(/person\//, "institution/"); print}' "$example/models/memberships.yml" >"$project/models/memberships.yml"
+reject 'link not permitted from'
+awk '{sub(/affiliated-with\//, "person/"); print}' "$example/models/memberships.yml" >"$project/models/memberships.yml"
+reject 'entity/link kind mismatch'
+cp "$example/models/memberships.yml" "$project/models/"
+
+# The same schema checks apply to inherited properties and link constraints.
+base="$root/graph/packages/hash_projection/ontology.json"
+export HASH_DBT_ONTOLOGY="$tmp/inherited.json"
+jq '(.entityTypes[] | select(.title=="Person")) as $person |
+  "https://example.org/types/entity-type/parent/v/1" as $parent |
+  (.entityTypes[] | select(.title=="Person")) |=
+    (del(.properties,.links,.required) + {allOf:[{"$ref":$parent}]}) |
+  .entityTypes += [($person | ."$id"=$parent | .links[] += {minItems:1,maxItems:1}),
+    {"$id":"https://example.org/types/entity-type/member/v/3",
+     allOf:[{"$ref":"https://hash.ai/@h/types/entity-type/affiliated-with/v/1"}]}]' "$base" >"$HASH_DBT_ONTOLOGY"
+# The subtype must satisfy the parent link's minimum, not only its own bounds.
+awk '{sub("hash.ai/@h/types/entity-type/affiliated-with/v/1", "example.org/types/entity-type/member/v/3"); print}' \
+  "$example/models/memberships.yml" >"$project/models/memberships.yml"
+run
+cp published.json previous.json
+printf "select id, team from {{ ref('people') }} where false\n" >"$project/models/memberships.sql"
+reject ontology_integrity
+cp "$example/models/memberships."{sql,yml} "$project/models/"
+jq '(.entityTypes[] | select(.title=="Person").links[]) += {maxItems:0}' "$base" >max.json
+HASH_DBT_ONTOLOGY=max.json reject ontology_integrity
+lake -c "update ingested.people set name=' '" >/dev/null
+reject ontology_integrity
+lake -c "update ingested.people set name='Alicia'" >/dev/null
+jq '(.entityTypes[] | select(.title=="Person")) |= (.allOf=[{"$ref":."$id"}])' "$base" >cycle.json
+HASH_DBT_ONTOLOGY=cycle.json reject 'cyclic type inheritance'
+
+# A link can have properties too. Only the concrete, compatible units used by
+# the snapshot should be published, not every type in a shared lookup.
+jq '"https://example.org/types/property-type/weight/" as $key |
+  (.entityTypes[] | select(.title=="Affiliated With").properties[$key]) = {"$ref":($key+"v/1")} |
+  .propertyTypes += [{"$id":($key+"v/1"), oneOf:[{"$ref":"https://hash.ai/@h/types/data-type/integer/v/1"}]}]' \
+  "$base" >"$HASH_DBT_ONTOLOGY"
+cat >>"$project/models/memberships.yml" <<'YAML'
+    columns:
+      - name: id
+        config:
+          meta:
+            hash:
+              property_type: https://example.org/types/property-type/weight/v/1
+              quantity: team
+YAML
+cat >"$project/macros/hash_units.sql" <<'SQL'
+{% macro hash_units() %}
+    {{ return([
+        dict(family='quantity', code='Engineering', type_id='https://hash.ai/@h/types/data-type/integer/v/1'),
+        dict(family='quantity', code='Other', type_id='https://blockprotocol.org/@blockprotocol/types/data-type/number/v/1')
+    ]) }}
+{% endmacro %}
+SQL
+run
+jq -e '.references.data == ["https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1",
+                           "https://hash.ai/@h/types/data-type/integer/v/1"]' published.json >/dev/null
+cp published.json previous.json
+lake -c "update ingested.people set team='Other'" >/dev/null
+reject ontology_integrity
+lake -c "update ingested.people set team='Engineering'" >/dev/null
+rm "$project/macros/hash_units.sql"
+cp "$example/models/memberships.yml" "$project/models/"
+unset HASH_DBT_ONTOLOGY
+
 # Replacing a table with an invalid output must not invalidate the old snapshot.
 version=$(jq -r .version published.json)
 for replacement in "'https://hash.ai/@h/types/entity-type/person/v/1' as link_type" \
@@ -93,10 +180,16 @@ for replacement in "'https://hash.ai/@h/types/entity-type/person/v/1' as link_ty
   reject mapping_integrity
   [[ $(lake -c "select left_id from gold.links at (version => $version)") == 1 ]]
 done
+for replacement in "'{}'::json as link_data" 'uuid() as entity_uuid'; do
+  printf "select * replace (%s) from {{ ref('projected_links') }}\n" "$replacement" >"$project/models/outputs/links.sql"
+  reject graph_integrity
+done
 cp "$example/models/outputs/links.sql" "$project/models/outputs/"
 printf '\nvars: {hash_instance: custom-directory}\n' >>"$project/dbt_project.yml"
 run
 jq -e '.instance == "custom-directory"' published.json >/dev/null
+[[ $(lake -c "select entity_uuid from gold.entities where source_id='1'") == e3609e24-264e-5ac6-bfa3-b7a57c00672b ]]
+[[ $(lake -c 'select entity_uuid from gold.links') == 9ecd4250-c6b9-5068-beaa-1c52bc4dde3d ]]
 cp published.json previous.json
 
 # Even passing tests cannot authorize a later, untested snapshot.
@@ -152,6 +245,7 @@ lake -c "update ingested.people set team='A::B%3A'" >/dev/null
 run
 jq -e '.nodes["model.directory.people"].meta.hash.identity == ["id","team"]' target/manifest.json >/dev/null
 [[ $(lake -c 'select left_id from gold.links') == '1::A%3A%3AB%253A' ]]
+[[ $(lake -c "select entity_uuid from gold.entities where source_id like '1::%'") == 711cfb14-44da-5eb8-901b-fd976ed57ddd ]]
 cp published.json previous.json
 lake -c 'update ingested.people set id=null' >/dev/null
 reject 'NULL identity key'
@@ -173,6 +267,7 @@ reject mapped_outputs
 rm "$project/models/memberships."{sql,yml}
 run
 jq -e '.counts.links==0 and .counts.mappings==4' published.json >/dev/null
+cp published.json previous.json
 # Check the JSON scalar itself, not just its declared dataTypeId.
 awk '/^    name,/ {print "    id > 1 AS active,"} {print}' \
   "$example/models/people.sql" >"$project/models/people.sql"
@@ -184,6 +279,18 @@ cat >>"$project/models/people.yml" <<'YAML'
               property_type: https://example.org/types/property-type/active/v/1
               data_type: https://blockprotocol.org/@blockprotocol/types/data-type/boolean/v/1
 YAML
+reject 'unknown or undeclared property'
+# Supply a complete custom catalog for properties that don't exist on the demo Person.
+export HASH_DBT_ONTOLOGY="$tmp/extended.json"
+jq 'def property($key; $type):
+      "https://example.org/types/property-type/\($key)/" as $base |
+      (.entityTypes[] | select(.title=="Person").properties[$base]) = {"$ref":($base+"v/1")} |
+      .propertyTypes += [{schema:{"$id":($base+"v/1"), oneOf:[{"$ref":$type}]}}];
+    "https://blockprotocol.org/@blockprotocol/types/data-type/" as $bp |
+    "https://hash.ai/@h/types/data-type/" as $hash |
+    property("active"; $bp+"boolean/v/1") | property("url"; $hash+"uri/v/1") |
+    property("created"; $hash+"datetime/v/1") | property("position"; $bp+"number/v/1") |
+    property("details"; $bp+"object/v/1")' "$base" >"$HASH_DBT_ONTOLOGY"
 run
 [[ $(lake -c "select json_type(p.value, '$.value'), p.value ->> 'value'
   from gold.entities e, json_each(e.properties, '$.value') p
@@ -191,6 +298,64 @@ run
 cp published.json previous.json
 awk '{sub(/text\/v\/1/, "unknown/v/1"); print}' "$example/models/people.yml" >"$project/models/people.yml"
 reject 'unsupported static data type'
+
+# Use the extended Graph snapshot with no running Graph. Check JSON values as well
+# as their exact semantic IDs. A JSON object must not become a quoted string.
+property() {
+  cat >>"$project/models/people.yml" <<YAML
+      - name: $1
+        config:
+          meta:
+            hash:
+              property_type: https://example.org/types/property-type/$1/v/1
+              data_type: $2
+YAML
+}
+cp "$example/models/people.yml" "$project/models/"
+property url https://hash.ai/@h/types/data-type/uri/v/1
+property created https://hash.ai/@h/types/data-type/datetime/v/1
+property position https://hash.ai/@h/types/data-type/integer/v/1
+property details https://blockprotocol.org/@blockprotocol/types/data-type/object/v/1
+cat >"$project/models/people.sql" <<'SQL'
+select id, name, team, 'https://example.org/1' as url, '2026-01-01T10:00:00Z' as created,
+       id as position, '{"active":false,"tags":[1,2]}' as details
+from {{ ref('stg_people') }}
+SQL
+person() { lake -c "select properties from gold.entities where source_id = '1'"; }
+run
+person | jq -e '.value as $props | def prop($name): $props["https://example.org/types/property-type/\($name)/"];
+  prop("url").value == "https://example.org/1" and
+  prop("url").metadata.dataTypeId == "https://hash.ai/@h/types/data-type/uri/v/1" and
+  prop("created").value == "2026-01-01T10:00:00Z" and prop("position").value == 1 and
+  prop("details").value == {active:false,tags:[1,2]}' >/dev/null
+cp published.json previous.json
+awk '{sub(/id as position/, "1.5 as position"); print}' "$project/models/people.sql" >bad.sql
+mv bad.sql "$project/models/people.sql"
+reject 'Expected an integer'
+
+# A completely independent catalog can describe new types, including inheritance.
+cp "$example/models/people.yml" "$project/models/"
+property tags https://example.org/types/data-type/tags/v/2
+printf "select *, ['a', 'b'] as tags from {{ ref('stg_people') }}\n" >"$project/models/people.sql"
+reject 'unsupported static data type'
+export HASH_DBT_ONTOLOGY="$tmp/vendor's types.json"
+cat >"$HASH_DBT_ONTOLOGY" <<'JSON'
+{"dataTypes":[
+  {"$id":"https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1","type":"string"},
+  {"$id":"https://example.org/types/data-type/tags/v/2","allOf":[{"$ref":"https://example.org/types/data-type/list/v/1"}]},
+  {"$id":"https://example.org/types/data-type/list/v/1","type":"array","abstract":true}
+]}
+JSON
+"$root/run.sh" "$project" --check
+run
+person | jq -e '.value["https://example.org/types/property-type/tags/"].value == ["a","b"]' >/dev/null
+jq -e '.references.data | index("https://example.org/types/data-type/tags/v/2")' published.json >/dev/null
+cp published.json previous.json
+printf "select *, '{}' as tags from {{ ref('stg_people') }}\n" >"$project/models/people.sql"
+reject 'Expected a JSON array'
+jq '.dataTypes += [.dataTypes[0]]' "$HASH_DBT_ONTOLOGY" >duplicate.json
+HASH_DBT_ONTOLOGY=duplicate.json reject 'Duplicate data type'
+unset HASH_DBT_ONTOLOGY
 cp "$example/models/people."{sql,yml} "$project/models/"
 
 # A renamed input updates the native ref edge without changing the runner.

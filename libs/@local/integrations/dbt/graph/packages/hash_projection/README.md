@@ -2,7 +2,50 @@
 
 Reusable dbt-oss macros, checks and tests for DuckDB/DuckLake. The **root project** owns every model. No Graph connection, generated model registry or CLI variables are needed.
 
-Static properties require an explicit conversion in `macros/values.sql`. Supported v1 types are Block Protocol text, boolean and number, plus HASH date, calendar year, percentage, movement category and stock direction. Unknown URLs or versions fail validation instead of being serialized as text. Boolean values are JSON booleans, not strings.
+## Data type catalog
+
+The default [ontology.json](ontology.json) is a snapshot of a demo Graph. Run standalone dbt from the project directory with the default `dbt_packages` install path, or set `HASH_DBT_ONTOLOGY` to an absolute path. A supplied file **replaces** the snapshot. It may be hand-written. Each array accepts plain schemas or `{ "schema": ... }` entries as returned by Graph. Include all mapped versions and their parents. For example, this minimal catalog permits one required URL on a bookmark:
+
+```json
+{
+  "dataTypes": [
+    {
+      "$id": "https://example.org/types/data-type/url/v/1",
+      "type": "string",
+      "format": "uri"
+    }
+  ],
+  "propertyTypes": [
+    {
+      "$id": "https://example.org/types/property-type/address/v/1",
+      "oneOf": [{ "$ref": "https://example.org/types/data-type/url/v/1" }]
+    }
+  ],
+  "entityTypes": [
+    {
+      "$id": "https://example.org/types/entity-type/bookmark/v/1",
+      "properties": {
+        "https://example.org/types/property-type/address/": {
+          "$ref": "https://example.org/types/property-type/address/v/1"
+        }
+      },
+      "required": ["https://example.org/types/property-type/address/"]
+    }
+  ]
+}
+```
+
+[Type resolution](macros/ontology.sql) follows `allOf` references for inherited representations. Unknown versions, duplicate IDs, cycles and directly mapped abstract types fail validation. [Serialization](macros/values.sql) emits JSON strings, numbers, booleans, objects, arrays or null, not strings containing JSON. Supply formatted strings such as RFC 3339 timestamps in the integration SQL. Dates use DuckDB's date cast; `integer` and `multipleOf: 1` reject fractional values. For objects and arrays use native DuckDB values or JSON text. For `anyOf` supply an explicit JSON value. SQL NULL omits a property; JSON `null` is a value.
+
+[Offline checks](macros/constraints.sql) resolve inherited entity properties, required keys and directed link constraints by exact URL, including for models with zero rows. A property must reference the mapped version and allow the concrete data type or one of its ancestors in `oneOf`. A link must descend from the Block Protocol Link type and be permitted by its source's `links`; `items.oneOf` restricts destinations, while `items: {}` permits any entity. The [row test](tests/ontology_integrity.sql) checks required values, dynamically selected units and outgoing `minItems`/`maxItems`, counting subtypes and sources with zero links.
+
+For **serialization only**, omit both `entityTypes` and `propertyTypes`. This preserves data-only catalogs but skips entity, property and link schema checks. Supplying just one array is an error. Mapping, identity and endpoint integrity tests still run. Neither mode implements all JSON Schema constraints (for example, URI syntax); Graph remains authoritative. Opaque JSON arrays and objects are supported as typed values, not nested Graph property trees or repeated property references.
+
+## Graph identities
+
+The package keeps source keys for incremental reconciliation and adds `entity_uuid` (UUID) to both gold tables and `link_data` (JSON) to links. [UUIDv5](macros/uuid.sql) uses the original sender namespace and `instance::versioned_type::source_id`. For a link, `source_id` is `left_type::left_id::right_type::right_id`. Keep the instance, versions, key encoding and endpoint order stable. Changing any of them changes Graph identities.
+
+`link_data` uses Graph's `leftEntityId` and `rightEntityId` fields. The nil web UUID before `~` means unbound. The [integrity test](tests/graph_integrity.sql) compares both IDs with the actual endpoint rows. Delivery binds the web; no web ID or Graph credentials are needed to build.
 
 ## Project layout
 

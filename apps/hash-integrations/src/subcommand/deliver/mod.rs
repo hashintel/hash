@@ -38,7 +38,7 @@ type Result<T> = core::result::Result<T, Box<dyn core::error::Error + Send + Syn
 
 #[derive(Debug, clap::Args)]
 pub struct DeliverArgs {
-    /// A local `DuckLake` catalog with `gold.entities` and `gold.links`.
+    /// A local `DuckLake` catalog file or `postgres:` to use libpq's `PG*` settings.
     #[arg(long)]
     catalog: PathBuf,
     /// The tested publication JSON (snapshot, table identities and row counts).

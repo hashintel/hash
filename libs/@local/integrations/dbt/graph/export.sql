@@ -12,6 +12,14 @@ COPY (
                 )
         ) AS tables,
         (SELECT list(m) FROM gold.mappings AS m) AS rules,
+        (
+            SELECT list(DISTINCT p.value -> 'metadata' ->> 'dataTypeId')
+            FROM (
+                SELECT properties FROM gold.entities
+                UNION ALL
+                SELECT properties FROM gold.links
+            ) AS records, json_each(records.properties, '$.value') AS p
+        ) AS assigned,
         {
             'mappings':(SELECT count(*) FROM gold.mappings),
             'entities':(SELECT count(*) FROM gold.entities),
