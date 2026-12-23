@@ -80,6 +80,8 @@ const floatingBox = {
 export const theme = EditorView.theme({
   "&.cm-editor": {
     fontFamily: "var(--fonts-mono, 'JetBrains Mono Variable', monospace)",
+    // HASH Mono's coding width. A font with no width axis ignores it.
+    fontStretch: "90%",
     fontSize: "13px",
     // No ligature: `<=`, `>=` and `<>` are read as the characters they are.
     fontVariantLigatures: "none",

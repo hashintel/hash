@@ -33,4 +33,23 @@ The stylesheet uses three points on that axis, and no others. Each `@font-face` 
 
 The browser sends any other CSS weight to one of the three: up to 410 renders at 410, from 411 to 500 at 450, and above 500 at 600. So `normal` and 400 render at 410, 500 at 450, and `bold` and 700 at 600.
 
+HASH Mono also has a width axis, from 90% to 100%, which the stylesheet leaves free. At 100%, the default, a character is 620 units wide; at 90% it is 558. Code is set at 90% with three optional features on:
+
+```css
+.code {
+  font-family: "HASH Mono", monospace;
+  font-stretch: 90%;
+  font-feature-settings:
+    "dlig" 1,
+    "ss20" 1,
+    "ss15" 1;
+}
+```
+
+| Feature | Effect                                                                                                            |
+| ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `dlig`  | Draws `->`, `<-`, `=>`, `==`, `===`, `!=`, `!==`, `<=` and `>=` as one sign. Each typed character keeps its cell. |
+| `ss20`  | A centred asterisk and a true minus.                                                                              |
+| `ss15`  | A dotted zero. `zero` or `ss12` gives a slashed zero.                                                             |
+
 The files of both families are in `hash-sans/`, beside the EULA.
