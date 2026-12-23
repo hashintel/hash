@@ -75,6 +75,8 @@ type Leg = {
   /** The node to draw on the way, and once there. */
   node: SceneNode;
   timing: Timing;
+  /** A second redirect in the same draw sees zero elapsed time. */
+  continued: boolean;
   /** The way out: the node is gone once there. */
   leaving: boolean;
 };
@@ -124,18 +126,19 @@ const cutEase: Record<Ease, Ease> = {
 const cutFrom = (
   track: Track,
   timing: Timing,
-): { timing: Timing; elapsed: number } => {
+): { timing: Timing; elapsed: number; continued: boolean } => {
   const { leg, elapsed } = track;
   if (!leg) {
-    return { timing, elapsed: 0 };
+    return { timing, elapsed: 0, continued: false };
   }
-  if (elapsed > leg.timing.delay) {
+  if (leg.continued || elapsed > leg.timing.delay) {
     return {
       timing: { ...timing, delay: 0, ease: cutEase[timing.ease] },
       elapsed: 0,
+      continued: true,
     };
   }
-  return { timing, elapsed: Math.min(elapsed, timing.delay) };
+  return { timing, elapsed: Math.min(elapsed, timing.delay), continued: false };
 };
 
 /** What a track shows now. */
@@ -225,12 +228,16 @@ export class SceneMotion {
         // Cut where it is drawn, and on its way out from there.
         const { node, pose } = shownOf(track);
         const passage = track.exit(fired);
-        const { timing, elapsed } = cutFrom(track, passage?.timing ?? atOnce);
+        const { timing, elapsed, continued } = cutFrom(
+          track,
+          passage?.timing ?? atOnce,
+        );
         track.leg = {
           from: pose,
           to: passage?.pose ?? pose,
           node,
           timing,
+          continued,
           leaving: true,
         };
         track.elapsed = elapsed;
@@ -248,6 +255,7 @@ export class SceneMotion {
                 to: pose,
                 node,
                 timing: enter.timing,
+                continued: false,
                 leaving: false,
               }
             : null,
@@ -288,8 +296,15 @@ export class SceneMotion {
           track.node = node;
           track.pose = pose;
         } else {
-          const { timing, elapsed } = cutFrom(track, move);
-          track.leg = { from, to: pose, node, timing, leaving: false };
+          const { timing, elapsed, continued } = cutFrom(track, move);
+          track.leg = {
+            from,
+            to: pose,
+            node,
+            timing,
+            continued,
+            leaving: false,
+          };
           track.elapsed = elapsed;
         }
       }
