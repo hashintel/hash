@@ -10,10 +10,12 @@
 import { visualizerAmbientNames } from "../hir/surface-context";
 import { checkViewHir } from "./check-view";
 import { lowerViewHir } from "./lower-view";
+import { checkViewInLanguage } from "./view-language";
 
 import type { HirDiagnostic } from "../hir/hir";
 import type { HirVisualizerContext } from "../hir/surface-context";
 import type { ViewHir } from "./view-hir";
+import type { ViewLanguage } from "./view-language";
 
 /**
  * A visualizer lowered and checked against what it draws: the view to
@@ -28,18 +30,25 @@ export type VisualizerHir =
  * Lowers one visualizer's code and checks it against its context: a place's
  * colour or a net's places, and the net's parameters. Only errors stop the
  * picture.
+ *
+ * `language` is given for code written in another picture language than the
+ * editor's own, such as a plugin's: its elements are then the ones accepted
+ * and checked.
  */
 export const lowerVisualizerToHir = (
   code: string,
   context: HirVisualizerContext,
+  language?: ViewLanguage,
 ): VisualizerHir => {
-  const lowered = lowerViewHir(code, visualizerAmbientNames(context));
+  const lowered = lowerViewHir(code, visualizerAmbientNames(context), language);
   if (!lowered.ok) {
     return lowered;
   }
-  const errors = checkViewHir(lowered.view, context).filter(
-    (diagnostic) => diagnostic.severity === "error",
-  );
+  const errors = (
+    language
+      ? checkViewInLanguage(lowered.view, context, language)
+      : checkViewHir(lowered.view, context)
+  ).filter((diagnostic) => diagnostic.severity === "error");
   return errors.length > 0
     ? { ok: false, diagnostics: errors }
     : { ok: true, view: lowered.view };

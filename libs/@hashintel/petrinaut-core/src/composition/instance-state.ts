@@ -37,6 +37,12 @@ export type CompositionStateIndex = {
    */
   flatInitialMarking: (initialMarking: InitialMarking) => InitialMarking;
   /**
+   * The flat transition of a run that `transitionId` becomes, a transition
+   * of the net the instances of `path` lead to: what an event of the run
+   * names when it fires.
+   */
+  flatTransitionId: (path: readonly ID[], transitionId: ID) => ID;
+  /**
    * The parameter values the instance at `path` runs with, by variable name.
    * `null` for the root net, which runs with the run's own values, and for a
    * path that leads to no instance.
@@ -75,6 +81,7 @@ export const indexCompositionState = (
     },
     flatInitialMarking: (initialMarking) =>
       fuseInitialMarking(initialMarking, fusedPlaceAliases),
+    flatTransitionId: (path, transitionId) => scopedId([...path, transitionId]),
     instanceParameterValues: (path) =>
       parameterValuesByPath.get(instancePathKey(path)) ?? null,
   };

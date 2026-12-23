@@ -13,6 +13,7 @@ import type {
   LanguageClient,
   HirCompileResult,
   HirVisualizerContext,
+  ViewLanguage,
   Hover,
   PetrinautExtensionSettings,
   Position,
@@ -106,10 +107,12 @@ export interface LanguageClientContextValue {
    * Lower one place visualizer's module to HIR (in the language worker) and
    * check it against the place's colour and the net's parameters. The
    * result is interpreted and rendered here; no code from the net runs.
+   * `language` is given for code in a plugin's picture language.
    */
   requestVisualizerHir: (
     code: string,
     context: HirVisualizerContext,
+    language?: ViewLanguage,
   ) => Promise<VisualizerHir>;
   /** Initialize a temporary metric editing session. */
   initializeMetricSession: (params: MetricSessionParams) => void;
