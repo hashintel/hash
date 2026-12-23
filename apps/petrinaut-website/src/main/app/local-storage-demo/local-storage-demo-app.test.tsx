@@ -1507,6 +1507,10 @@ describe("assistant selection", () => {
       petrinautAiPlugin,
       brunchPlugin,
     ]);
+    // The plugin that draws the floor of the Animated Factory Line example.
+    expect(demoPlugins.map(({ manifest }) => manifest.id)).toContain(
+      "hash.animated-scene",
+    );
     expect(renderedPetrinaut.commandRegistry?.list()).toEqual([]);
   });
 
