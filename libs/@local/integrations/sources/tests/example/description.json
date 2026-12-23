@@ -556,6 +556,9 @@
           "changed_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "door_code": {
+            "type": "string"
           }
         }
       },

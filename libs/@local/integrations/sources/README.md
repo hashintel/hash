@@ -6,9 +6,10 @@ The work ends at the tables. It transforms nothing and maps nothing to entities.
 
 Each vendor has a README that says what is collected, how changes are found and what is left out, and one generated page with a diagram of its tables and every column:
 
-| Vendor | API     | Collects    | About                              | Tables                                |
-| ------ | ------- | ----------- | ---------------------------------- | ------------------------------------- |
-| Linear | GraphQL | A workspace | [README](vendors/linear/README.md) | [tables.md](vendors/linear/tables.md) |
+| Vendor | API     | Collects                          | About                              | Tables                                |
+| ------ | ------- | --------------------------------- | ---------------------------------- | ------------------------------------- |
+| Linear | GraphQL | A workspace                       | [README](vendors/linear/README.md) | [tables.md](vendors/linear/tables.md) |
+| GitHub | REST    | A repository and its organization | [README](vendors/github/README.md) | [tables.md](vendors/github/tables.md) |
 
 ## What it guarantees
 
@@ -58,7 +59,7 @@ Every step is a command of `sources.py` and is the same for every vendor. `uv ru
 - **Everything else in the folder is generated** and never edited by hand.
 - **Steps 2 to 7 need no key.** Step 8 calls the vendor's API with a real key and runs locally.
 - **Collecting reads the source file and not `vendor.yaml`.** A tenant brings the rest: a secret, the values that fill placeholders such as `{owner}`, and where to start.
-- **In step 4** a person names the tables to leave out under `skip`. A GraphQL source can leave out a single column there as well, as `table.column`. For a REST source a person also names the tables and declares the references.
+- **In step 4** a person names the tables to leave out under `skip`. A single column can be left out there as well, as `table.column`. For a REST source a person also names the tables and declares the references.
 
 ## Choosing how a table is filled
 

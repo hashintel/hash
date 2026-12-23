@@ -21,7 +21,7 @@ A made-up vendor: the API of a library, written by hand in [`api.yaml`](api.yaml
 | `book_translators` | An array on a row, of the ids of other rows, with labels of its own                                                                                 |
 | `chapters`         | A list per row of a parent, with a column from the parent and a key of two columns                                                                  |
 | `reviews`          | A list that takes its parent as a query parameter, and that the API refuses for some rows. An object and a plain field that ask for the same column |
-| `branches`         | A list inside an object, a text key, a cursor of its own, columns from deeper inside a row                                                          |
+| `branches`         | A list inside an object, a text key, a cursor of its own, columns from deeper inside a row, a column that is skipped                                |
 | `shelves`          | Rows that a Python function yields per row of a parent, with a value that it adds                                                                   |
 | `branch_authors`   | A list of full records that are rows of another table                                                                                               |
 | `loans`            | An item made of two parts, a parameter for changed rows, deleted rows, declared references                                                          |

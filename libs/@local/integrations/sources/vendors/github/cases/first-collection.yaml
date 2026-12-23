@@ -1,0 +1,94 @@
+case: The first collection reads every issue with what hangs below it, every comment and event, and every pull request with its reviews and commits.
+
+clock: 1797350000
+# `org` fills the paths of the tables of an organization, which no case selects.
+values: { owner: petscheit, repo: sources-sandbox, org: petscheit }
+select:
+  [
+    issues,
+    issues/users,
+    issues/issue_labels,
+    issues/issue_assignees,
+    issue_comments,
+    issue_comments/users,
+    issue_events,
+    issue_events/users,
+    pull_requests,
+    pull_requests/users,
+    pull_requests/pull_request_reviews,
+    pull_requests/pull_request_reviews/users,
+    pull_requests/pull_request_commits,
+    pull_request_review_comments,
+    pull_request_review_comments/users,
+  ]
+
+# The repository holds 8 issues, of which the issue 7 is a pull request: GitHub lists a pull
+# request among the issues.
+#
+#   issue 4  one label, one assignee and one comment
+#   issue 8  a label that was added and removed 40 times
+#   pull request 7  one review with one comment, and one commit
+#
+# The 107 events fill two answers, of 100 and 7. GitHub names the address of the second in a
+# header of the first, with the number of the repository in place of its name.
+#
+# One person did everything, so `users` has one row, however many rows name that user.
+expect:
+  requests:
+    /repos/petscheit/sources-sandbox/issues: 1
+    /repos/petscheit/sources-sandbox/issues/comments: 1
+    /repos/petscheit/sources-sandbox/issues/events: 1
+    /repositories/1496044176/issues/events: 1
+    /repos/petscheit/sources-sandbox/pulls: 1
+    /repos/petscheit/sources-sandbox/pulls/comments: 1
+    /repos/petscheit/sources-sandbox/pulls/7/reviews: 1
+    /repos/petscheit/sources-sandbox/pulls/7/commits: 1
+  rows:
+    issues: 8
+    users: 1
+    issue_labels: 1
+    issue_assignees: 1
+    issue_comments: 1
+    issue_events: 107
+    pull_requests: 1
+    pull_request_reviews: 1
+    pull_request_commits: 1
+    pull_request_review_comments: 1
+  # Each cursor is at its newest row. The newest issue and the newest event are the closing of
+  # the issue 8, at 08:33:09. The pull request changed last with its review, at 08:22:20.
+  state:
+    fetched_issues:
+      incremental:
+        updated_at:
+          initial_value: "1970-01-02T00:00:00Z"
+          start_value: "1970-01-02T00:00:00Z"
+          last_value: "2026-12-15T08:33:09Z"
+    fetched_issue_events:
+      incremental:
+        created_at:
+          initial_value: "1970-01-02T00:00:00Z"
+          start_value: "1970-01-02T00:00:00Z"
+          last_value: "2026-12-15T08:33:09Z"
+    fetched_pull_requests:
+      incremental:
+        updated_at:
+          initial_value: "1970-01-02T00:00:00Z"
+          start_value: "1970-01-02T00:00:00Z"
+          last_value: "2026-12-15T08:22:20Z"
+  holds:
+    issues:
+      - { number: 7, id: 7021669201 }
+    users:
+      - { id: 10947187 }
+    issue_labels:
+      - { issue_id: 7003067603, label_id: 13469260356 }
+    issue_assignees:
+      - { issue_id: 7003067603, user_id: 10947187 }
+    issue_comments:
+      - { id: 7728427738 }
+    pull_request_reviews:
+      - { id: 6347009359, pull_request_id: 5839219469 }
+    pull_request_commits:
+      - { pull_request_id: 5839219469 }
+    pull_request_review_comments:
+      - { id: 4926245922, pull_request_review_id: 6347009359 }

@@ -1,0 +1,46 @@
+case: A sub-issue or a blocker that is added to an issue does not make the issue a changed one, so a later collection does not read the issue again. It does collect the events that report the link.
+
+clock: 1797350000
+# `org` fills the paths of the tables of an organization, which no case selects.
+values: { owner: petscheit, repo: sources-sandbox, org: petscheit }
+select: [issues, issue_events]
+
+# The last collection ended on 15 December at 08:22:30. At 08:22:39 the issue 5 was made a
+# sub-issue of the issue 2, and the issue 6 a blocker of it. The answers show that GitHub left
+# the issue 2 as changed last on 14 December at 08:41:16. The issues 5 and 6 did not change
+# either. This is why the sub-issues and the blockers of an issue are not collected: a table
+# that is read per changed issue would never hear of these links.
+state:
+  fetched_issues:
+    incremental:
+      updated_at:
+        initial_value: "1970-01-02T00:00:00Z"
+        last_value: "2026-12-15T08:22:30Z"
+        unique_hashes: []
+  fetched_issue_events:
+    incremental:
+      created_at:
+        initial_value: "1970-01-02T00:00:00Z"
+        last_value: "2026-12-15T08:22:30Z"
+        unique_hashes: []
+
+# GitHub returns one issue since the cursor: the issue 8, which was made later, for another
+# case. The issue 2 is not returned. The 4 events of the two links are newer than the cursor
+# and are written, two on the issue 2, one on the issue 5 and one on the issue 6, with the 81
+# events of the issue 8.
+expect:
+  requests:
+    /repos/petscheit/sources-sandbox/issues: 1
+    /repos/petscheit/sources-sandbox/issues/events: 1
+  rows:
+    issues: 1
+    issue_events: 85
+  holds:
+    issue_events:
+      - { id: 39411401795, event: sub_issue_added, issue_id: 6996078606 }
+      - { id: 39411400781, event: blocked_by_added, issue_id: 6996078606 }
+      - { id: 39411401903, event: parent_issue_added, issue_id: 7003067929 }
+      - { id: 39411400694, event: blocking_added, issue_id: 7003068192 }
+  lacks:
+    issues:
+      - { number: 2 }

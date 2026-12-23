@@ -55,6 +55,18 @@
   settings: { skip: [publishers, magazines] }
   message: "`skip` names tables that `tables` does not define"
 
+- case: skip names a column that its table lacks
+  settings: { skip: [publishers, branches.window_code] }
+  message: "`skip` names branches.window_code, which is not collected"
+
+- case: skip names a column of a skipped table
+  settings: { skip: [publishers, publishers.name] }
+  message: "`skip` names publishers.name, which is not collected"
+
+- case: skip names the key of a table
+  settings: { skip: [publishers, branches.id] }
+  message: "branches: its key names ['id'], which the table has no column for"
+
 - case: a table is filled from a skipped table
   settings: { skip: [publishers, genres] }
   message: book_genres is filled from ['genres']
