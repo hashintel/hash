@@ -1,6 +1,6 @@
 import { use } from "react";
 
-import { Button } from "@hashintel/ds-components";
+import { Button, Menu } from "@hashintel/ds-components";
 import {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
   DEFAULT_NET_VISUALIZER_CODE,
@@ -12,6 +12,7 @@ import { useEntityNames } from "../../../../../../../react/editing/use-entity-na
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { useEditorActions } from "../../../../../../../react/state/editor-context";
+import { useVisualizerPlugins } from "../../../../../../plugins/visualizer-plugins";
 import { UI_MESSAGES } from "../../../../shared/ui-messages";
 
 // Pool of 10 well-differentiated colors for types
@@ -39,25 +40,32 @@ const getNextAvailableColor = (existingColors: string[]): string => {
   return unusedColor ?? TYPE_COLOR_POOL[0]!;
 };
 
-/** The Add button of a group's header. A read-only document disables it and says why. */
+/** What an Add button of a group's header is given. A read-only document disables it and says why. */
+const useAddButtonProps = (label: string) => {
+  const isReadOnly = useIsReadOnly();
+
+  return {
+    "aria-label": label,
+    size: "xs",
+    variant: "ghost",
+    disabled: isReadOnly,
+    tooltip: isReadOnly ? UI_MESSAGES.READ_ONLY_MODE : label,
+    iconName: "plus",
+  } as const;
+};
+
 const AddEntityButton: React.FC<{ label: string; onClick: () => void }> = ({
   label,
   onClick,
-}) => {
-  const isReadOnly = useIsReadOnly();
+}) => <Button {...useAddButtonProps(label)} onClick={onClick} />;
 
-  return (
-    <Button
-      aria-label={label}
-      size="xs"
-      variant="ghost"
-      disabled={isReadOnly}
-      tooltip={isReadOnly ? UI_MESSAGES.READ_ONLY_MODE : label}
-      iconName="plus"
-      onClick={onClick}
-    />
-  );
-};
+/** An Add button that asks which kind of the entity to add. */
+const AddEntityMenu: React.FC<{
+  label: string;
+  items: { id: string; text: string; onClick: () => void }[];
+}> = ({ label, items }) => (
+  <Menu trigger={<Button {...useAddButtonProps(label)} />} items={items} />
+);
 
 /** Adds a token type from the tree's Token Types group header. */
 export const AddTypeAction: React.FC = () => {
@@ -189,24 +197,42 @@ export const AddConstraintAction: React.FC = () => {
   );
 };
 
-/** Adds a visualizer to the open net from the tree's Visualizers group header. */
+/**
+ * Adds a visualizer to the open net from the tree's Visualizers group header.
+ * Where a running plugin draws visualizers, a menu asks who draws the new
+ * one: the editor, or one of those plugins. A plugin's starts with no code.
+ */
 export const AddVisualizerAction: React.FC = () => {
   const { addNetVisualizer } = usePetrinautMutations();
   const names = useEntityNames();
   const { selectItem } = useEditorActions();
+  const plugins = useVisualizerPlugins();
+  const label = "Add visualizer";
 
-  return (
-    <AddEntityButton
-      label="Add visualizer"
-      onClick={() => {
-        const id = generatePetrinautId();
-        addNetVisualizer({
-          id,
-          name: names.next({ kind: "visualizer" }),
-          code: DEFAULT_NET_VISUALIZER_CODE,
-        });
-        selectItem({ type: "visualizer", id });
-      }}
+  const add = (drawnBy: { code: string; plugin?: string }) => {
+    const id = generatePetrinautId();
+    addNetVisualizer({
+      id,
+      name: names.next({ kind: "visualizer" }),
+      ...drawnBy,
+    });
+    selectItem({ type: "visualizer", id });
+  };
+  const addOfEditor = () => add({ code: DEFAULT_NET_VISUALIZER_CODE });
+
+  return plugins.length === 0 ? (
+    <AddEntityButton label={label} onClick={addOfEditor} />
+  ) : (
+    <AddEntityMenu
+      label={label}
+      items={[
+        { id: "editor", text: "Drawn by the editor", onClick: addOfEditor },
+        ...plugins.map(({ id, name }) => ({
+          id: `plugin:${id}`,
+          text: `Drawn by ${name}`,
+          onClick: () => add({ plugin: id, code: "" }),
+        })),
+      ]}
     />
   );
 };
