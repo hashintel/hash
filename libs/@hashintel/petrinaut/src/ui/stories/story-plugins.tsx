@@ -11,6 +11,8 @@ import { textEditScope, writeUntilChecked } from "../plugins/text-edit";
 import { EchoChat, PlaceCount, TransitionList } from "./story-plugin-parts";
 
 import type { TextEditReply, TextEditRequest } from "../plugins/text-edit";
+import type { Tour } from "../tour/tour-player";
+import type { SDCPN, SelectionItem } from "@hashintel/petrinaut-core";
 
 const CounterPlugin = definePetrinautPlugin({
   id: "story.counter",
@@ -97,6 +99,68 @@ const useTransitionsPlugin: PluginHook<typeof TransitionsPlugin> = ({
   },
 });
 
+const TourPlugin = definePetrinautPlugin({
+  id: "story.tour",
+  name: "Tour",
+  description: "Shows a person around the epidemic model.",
+  author: "Storybook",
+  access: { document: "read", editor: "write" },
+  topBarItems: { start: { place: "top-bar-end" } },
+});
+
+/** The places, transitions and parameters with one of `names`. A document gives its objects their ids. */
+const itemsNamed = (net: SDCPN, ...names: string[]): SelectionItem[] =>
+  [
+    ...net.places.map((place) => ({ ...place, type: "place" as const })),
+    ...net.transitions.map((transition) => ({
+      ...transition,
+      type: "transition" as const,
+    })),
+    ...net.parameters.map((parameter) => ({
+      ...parameter,
+      type: "parameter" as const,
+    })),
+  ].flatMap(({ type, id, name }) => (names.includes(name) ? { type, id } : []));
+
+const epidemicTour = (net: SDCPN): Tour => ({
+  title: "How an epidemic spreads",
+  steps: [
+    { text: "Every person is a token in one of three places.", items: [] },
+    {
+      text: "An infection takes one person from each of these places.",
+      items: itemsNamed(net, "Susceptible", "Infected"),
+    },
+    {
+      text: "It puts two infected people back, so the infection spreads.",
+      items: itemsNamed(net, "Infection", "Infected"),
+    },
+    {
+      text: "Each infected person recovers in the end.",
+      items: itemsNamed(net, "Recovery", "Recovered"),
+    },
+    {
+      text: "Raise the infection rate, and the epidemic peaks earlier.",
+      items: itemsNamed(net, "infection_rate"),
+    },
+  ],
+});
+
+const useTourPlugin: PluginHook<typeof TourPlugin> = ({
+  document,
+  editor,
+}) => ({
+  topBarItems: {
+    start: (
+      <Button
+        size="sm"
+        onClick={() => editor.startTour(epidemicTour(document.net.get()))}
+      >
+        Show me around
+      </Button>
+    ),
+  },
+});
+
 const BrokenPlugin = definePetrinautPlugin({
   id: "story.broken",
   name: "Broken example",
@@ -176,6 +240,8 @@ export const pluginsWithOneBroken = [
 ];
 
 export const transitionsPlugin = TransitionsPlugin(useTransitionsPlugin);
+
+export const tourPlugin = TourPlugin(useTourPlugin);
 
 export const echoAssistantPlugin = EchoAssistantPlugin({
   assistant: { content: <EchoChat /> },

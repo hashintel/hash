@@ -13,6 +13,7 @@ import { NotificationsContext } from "../../react/notifications/context";
 import { OptimizationsContext } from "../../react/optimizations/context";
 import { useRevealInEditor } from "../../react/state/use-reveal-in-editor";
 import { ObjectViewsContext } from "../object-views/use-object-view";
+import { TourPlayerContext } from "../tour/tour-player-context";
 import {
   createPluginEditor,
   PluginEditorContext,
@@ -88,21 +89,17 @@ const PluginEditorSync = ({
 export const PluginEditorProvider = ({ children }: { children: ReactNode }) => {
   const instance = useCoreInstance();
   const objectViews = use(ObjectViewsContext);
+  const tours = use(TourPlayerContext);
   const [canvas] = useState(createCanvasRegistration);
   const snapshot = usePluginEditorSnapshot();
+  const parts = { instance, canvas, objectViews, tours, snapshot };
   const [editor, setEditor] = useState(() =>
-    createPluginEditor(0, instance, canvas, objectViews, snapshot),
+    createPluginEditor({ generation: 0, ...parts }),
   );
   // A new instance for the same document (the host toggled `readonly`).
   if (editor.instance !== instance) {
     setEditor(
-      createPluginEditor(
-        editor.generation + 1,
-        instance,
-        canvas,
-        objectViews,
-        snapshot,
-      ),
+      createPluginEditor({ generation: editor.generation + 1, ...parts }),
     );
   }
 

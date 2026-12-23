@@ -29,6 +29,7 @@ import type {
 import type { AddNotificationInput } from "../../react/notifications/context";
 import type { PetrinautRevealTarget } from "../../react/state/use-reveal-in-editor";
 import type { ObjectViewRegistry } from "../object-views/object-view-registry";
+import type { Tour, TourPlayer } from "../tour/tour-player";
 import type {
   ApplyAutoLayoutResult,
   DiagnosticsSnapshot,
@@ -196,6 +197,19 @@ export interface PluginEditor extends PluginEditorReader {
    * ```
    */
   highlight(items: readonly SelectionItem[]): () => void;
+  /**
+   * Takes the person through the steps of a tour on the canvas, which it
+   * shows first, and returns the function that ends the tour. The tour that
+   * was running ends.
+   *
+   * ```tsx
+   * editor.startTour({
+   *   title: "How people get infected",
+   *   steps: [{ text: "Both places lose a token.", items }],
+   * });
+   * ```
+   */
+  startTour(tour: Tour): () => void;
 }
 
 /** Editor state the actions read when called, copied after every commit. */
@@ -225,6 +239,7 @@ interface PluginEditorPorts {
   readonly navigation: ReadableStore<PetrinautNavigationState>;
   readonly frameSceneAfterRender: () => Promise<unknown>;
   readonly highlight: ObjectViewRegistry["highlight"];
+  readonly startTour: TourPlayer["start"];
 }
 
 const readDocument = ({
@@ -394,19 +409,31 @@ const readEditor = ({ navigation }: PluginEditorPorts): PluginEditorReader => ({
 });
 
 const writeEditor = (
-  { latest, navigation, highlight }: PluginEditorPorts,
+  { latest, navigation, highlight, startTour }: PluginEditorPorts,
   reader: PluginEditorReader,
-): PluginEditor => ({
-  ...reader,
-  navigate: (update) => {
+): PluginEditor => {
+  const navigate: PluginEditor["navigate"] = (update) => {
     latest.get().navigate(update, {
       cause: "user",
       action: navigationActionFor(navigation.get(), update),
     });
-  },
-  reveal: (target) => latest.get().reveal(target),
-  highlight,
-});
+  };
+
+  return {
+    ...reader,
+    navigate,
+    reveal: (target) => latest.get().reveal(target),
+    highlight,
+    startTour: (tour) => {
+      // Actual mode has no other view than the canvas.
+      if (navigation.get().mode !== "actual") {
+        navigate({ mode: "edit", editView: "canvas" });
+      }
+
+      return startTour(tour);
+    },
+  };
+};
 
 /** One object per family and level for one document; each writer spreads its reader. */
 export const createAccessFamilies = (ports: PluginEditorPorts) => {

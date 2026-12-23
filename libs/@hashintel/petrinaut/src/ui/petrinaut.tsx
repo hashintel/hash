@@ -40,6 +40,8 @@ import { PetrinautPresentationProvider } from "./presentation/presentation-provi
 import { OverlayHost } from "./shared/overlay-host";
 import { Stack } from "./shared/stack";
 import { noSlots, PetrinautSlotsContext } from "./slots-context";
+import { createTourPlayer } from "./tour/tour-player";
+import { TourPlayerContext } from "./tour/tour-player-context";
 import { EditorView } from "./views/Editor/editor-view";
 
 import type { PetrinautNavigationController } from "../react/navigation/navigation";
@@ -206,7 +208,15 @@ export const Petrinaut: FunctionComponent<PetrinautProps> = ({
     [handle, readonly, resolveImport, libraries, heldRules],
   );
 
-  useEffect(() => () => instance.dispose(), [instance]);
+  const [tours] = useState(createTourPlayer);
+
+  useEffect(
+    () => () => {
+      tours.end();
+      instance.dispose();
+    },
+    [instance, tours],
+  );
 
   const netManagement = useHeldNetManagement({
     title,
@@ -237,13 +247,15 @@ export const Petrinaut: FunctionComponent<PetrinautProps> = ({
               className={cx(editorRootStyle, highlightStyle, "petrinaut-root")}
             >
               <ObjectViewsContext value={objectViews}>
-                <PetrinautPluginsProvider
-                  plugins={[fpsCounterPlugin, documentViewPlugin, ...plugins]}
-                >
-                  <EditorView
-                    hideNetManagementControls={hideNetManagementControls}
-                  />
-                </PetrinautPluginsProvider>
+                <TourPlayerContext value={tours}>
+                  <PetrinautPluginsProvider
+                    plugins={[fpsCounterPlugin, documentViewPlugin, ...plugins]}
+                  >
+                    <EditorView
+                      hideNetManagementControls={hideNetManagementControls}
+                    />
+                  </PetrinautPluginsProvider>
+                </TourPlayerContext>
               </ObjectViewsContext>
               <ResolvingOverlay />
               <OverlayHost ref={portalContainerRef} />

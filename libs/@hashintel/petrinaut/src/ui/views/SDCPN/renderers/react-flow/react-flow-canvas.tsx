@@ -37,6 +37,7 @@ import {
 import { fitSceneViewport } from "../../canvas-viewport";
 import { ViewportControls } from "../../components/viewport-controls";
 import { useKeepSelectionInView } from "../../hooks/use-keep-selection-in-view";
+import { useTourCamera } from "../../hooks/use-tour-camera";
 import { useDebouncedValue } from "../../hooks/util/use-debounced-value";
 import { focusFadeMs } from "../../styles/focus";
 import { useCanvasInteractions } from "../../use-canvas-interactions";
@@ -186,13 +187,9 @@ const ReactFlowCanvasInner: CanvasRenderer = ({
     MIN_ZOOM_DEBOUNCE_MS,
   );
 
-  useKeepSelectionInView({
-    controller,
-    scene,
-    containerSize,
-    insets,
-    minZoom,
-  });
+  const cameraScope = { controller, scene, containerSize, insets, minZoom };
+  useKeepSelectionInView(cameraScope);
+  useTourCamera(cameraScope);
 
   const scenePositionOf = (event: { clientX: number; clientY: number }) =>
     controller.screenToScene({ x: event.clientX, y: event.clientY });

@@ -153,6 +153,7 @@ export const createTestPluginApi = (
       navigate: () => {},
       reveal,
       highlight: () => () => {},
+      startTour: () => () => {},
     },
     experiments: {
       records: createReadableStore(records),

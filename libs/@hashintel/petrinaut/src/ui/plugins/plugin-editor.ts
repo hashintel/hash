@@ -20,6 +20,7 @@ import { createAccessFamilies } from "./plugin-access";
 import type { ExperimentRecord } from "../../react/experiments/context";
 import type { PetrinautNavigationState } from "../../react/navigation/navigation";
 import type { ObjectViewRegistry } from "../object-views/object-view-registry";
+import type { TourPlayer } from "../tour/tour-player";
 import type {
   AccessFamilies,
   PluginEditorState,
@@ -51,13 +52,18 @@ export interface PluginEditorRuntime {
   readonly sync: (snapshot: PluginEditorSnapshot) => void;
 }
 
-export const createPluginEditor = (
-  generation: number,
-  instance: Petrinaut,
-  canvas: CanvasRegistration,
-  objectViews: ObjectViewRegistry,
-  snapshot: PluginEditorSnapshot,
-): PluginEditorRuntime => {
+export const createPluginEditor = ({
+  generation,
+  instance,
+  canvas,
+  objectViews,
+  tours,
+  snapshot,
+}: Pick<PluginEditorRuntime, "generation" | "instance" | "canvas"> & {
+  objectViews: ObjectViewRegistry;
+  tours: TourPlayer;
+  snapshot: PluginEditorSnapshot;
+}): PluginEditorRuntime => {
   const latest = createReadableStore(snapshot.state);
   const title = createReadableStore(snapshot.title);
   const diagnostics = createReadableStore(snapshot.diagnostics);
@@ -81,6 +87,7 @@ export const createPluginEditor = (
       navigation,
       frameSceneAfterRender: canvas.frameSceneAfterRender,
       highlight: objectViews.highlight,
+      startTour: tours.start,
     }),
     notifications: { add: (input) => latest.get().addNotification(input) },
     errorsFor: (pluginId) => ({

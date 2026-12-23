@@ -156,6 +156,7 @@ export const createTestEditorApi = (
       navigate: () => {},
       reveal,
       highlight: () => () => {},
+      startTour: () => () => {},
     },
     experiments: {
       records,
