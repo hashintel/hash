@@ -14,6 +14,7 @@ import {
   isValidElement,
   use,
   useLayoutEffect,
+  useMemo,
   useState,
   type ComponentProps,
   type ReactNode,
@@ -50,8 +51,9 @@ import { latestOrNewNetInStorage } from "./use-local-storage-sdcpns";
 import { voicePreferenceStorageKey } from "./voice-preference";
 
 import type {
-  PetrinautAiMessage,
-  PetrinautAiAssistant,
+  BrunchAssistantHost,
+  BrunchEditorApi,
+  BrunchPanelConfig,
 } from "@hashintel/brunch-agent/ui";
 import type {
   CommandRegistryView,
@@ -64,6 +66,12 @@ import type {
 } from "@hashintel/petrinaut/react";
 import type { PetrinautPlugin } from "@hashintel/petrinaut/ui/plugin";
 
+/**
+ * The snapshot Flue's observation gives while the conversation is not stored:
+ * one object, as the SDK keeps its snapshot until the observation changes.
+ */
+const absentObservation = { phase: "absent" } as const;
+
 const netOneId = toPetrinautId("net-1");
 const netTwoId = toPetrinautId("net-2");
 const freshNetId = toPetrinautId("net-fresh");
@@ -72,12 +80,11 @@ const staleNetId = toPetrinautId("net-stale");
 const flueClientMock = vi.hoisted(() => ({ current: null as unknown }));
 const flueClientOptions = vi.hoisted(() => ({ current: null as unknown }));
 const renderedPetrinaut = vi.hoisted(() => ({
-  aiAssistant: null as unknown,
   commandRegistry: null as CommandRegistryView | null,
   settings: null as UserSettingsContextValue | null,
 }));
 const renderedAssistants = vi.hoisted(
-  () => [] as (PetrinautAiAssistant | undefined)[],
+  () => [] as (BrunchPanelConfig | undefined)[],
 );
 vi.mock("@flue/sdk", () => ({
   createFlueClient: (options: unknown) => {
@@ -96,8 +103,8 @@ vi.mock("./brunch-preview-config", () => ({
 
 const editorProps = vi.hoisted(() => ({
   current: null as {
-    /** Brunch's assistant, which reaches the editor through its plugin's bridge. */
-    bridgedAssistant?: PetrinautAiAssistant;
+    /** Brunch's panel configuration, which reaches the editor through its plugin's bridge. */
+    bridgedAssistant?: BrunchPanelConfig;
     createNewNet?: (params: {
       petriNetDefinition: unknown;
       title: string;
@@ -128,14 +135,13 @@ vi.mock("../plugins/petrinaut-ai/plugin", () => ({
 /** Records what the stand-in editor rendered, for the tests to read. */
 const recordEditorRender = (
   props: Record<string, unknown>,
-  bridgedAssistant: PetrinautAiAssistant | undefined,
+  bridgedAssistant: BrunchPanelConfig | undefined,
   commandRegistry: CommandRegistryView | null,
   settings: UserSettingsContextValue,
 ) => {
   editorProps.current = { ...props, bridgedAssistant };
   renderedPetrinaut.commandRegistry = commandRegistry;
   renderedPetrinaut.settings = settings;
-  renderedPetrinaut.aiAssistant = bridgedAssistant;
   renderedAssistants.push(bridgedAssistant);
 };
 
@@ -150,11 +156,20 @@ const FakeEditorView = (props: Record<string, unknown>) => {
   const settings = use(UserSettingsContext);
   const host = use(BrunchAssistantContext);
   const brunchShown = settings.assistantPluginId === "website.brunch";
-  const documentId = (props.handle as { id: string }).id;
+  const handle = props.handle as PetrinautDocHandle;
+  // The real editor's plugin API is one per editor of a handle; Brunch only
+  // reads its document's id until the chat runs a call.
+  const editor = useMemo<Parameters<BrunchAssistantHost["show"]>[0]>(
+    () => ({
+      api: { document: { id: handle.id } } as unknown as BrunchEditorApi,
+      editRefusal: () => null,
+    }),
+    [handle],
+  );
   const show = host?.show;
   useLayoutEffect(
-    () => (brunchShown ? show?.(documentId) : undefined),
-    [brunchShown, show, documentId],
+    () => (brunchShown ? show?.(editor) : undefined),
+    [brunchShown, show, editor],
   );
 
   // Brunch's content reads its assistant from the shell's bridge, never a
@@ -895,17 +910,24 @@ describe("local document revision persistence", () => {
     flueClientMock.current = {
       observe: () => ({
         close: vi.fn(),
-        getSnapshot: () => ({ phase: "absent" }),
+        getSnapshot: () => absentObservation,
         refresh: vi.fn(),
         subscribe: () => () => undefined,
       }),
     };
+    const conversationOf = (netId: typeof netOneId) =>
+      brunchEvaluationConversationIdFrom(
+        ordinaryConstructionConversationIdFrom(netId),
+      );
     render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    // Brunch opens its session only on an editor of the handle the demo
+    // binds, so a session for the open net shows that handle is the editor's.
     await waitFor(() =>
-      expect(editorProps.current?.bridgedAssistant?.documentHandle).toBe(
-        editorProps.current?.handle,
+      expect(editorProps.current?.bridgedAssistant?.conversationId).toBe(
+        conversationOf(netOneId),
       ),
     );
+    const firstSession = editorProps.current?.bridgedAssistant?.session;
     const handle = editorProps.current?.handle as PetrinautDocHandle;
     act(() => {
       handle.change((draft) => {
@@ -931,7 +953,9 @@ describe("local document revision persistence", () => {
         persisted[netOneId]?.sdcpn.places.map((place) => place.id),
       ).toEqual(["first-place"]);
     });
-    expect(editorProps.current?.bridgedAssistant?.documentHandle).toBe(handle);
+    // A save keeps the editor and its handle, so the session stays open.
+    expect(editorProps.current?.handle).toBe(handle);
+    expect(editorProps.current?.bridgedAssistant?.session).toBe(firstSession);
 
     const loadPetriNet = editorProps.current?.loadPetriNet as (
       petriNetId: string,
@@ -940,8 +964,13 @@ describe("local document revision persistence", () => {
 
     await waitFor(() => expect(editorProps.current?.title).toBe("Second net"));
     expect(editorProps.current?.handle).not.toBe(handle);
-    expect(editorProps.current?.bridgedAssistant?.documentHandle).toBe(
-      editorProps.current?.handle,
+    await waitFor(() =>
+      expect(editorProps.current?.bridgedAssistant?.conversationId).toBe(
+        conversationOf(netTwoId),
+      ),
+    );
+    expect(editorProps.current?.bridgedAssistant?.session).not.toBe(
+      firstSession,
     );
   });
 });
@@ -963,7 +992,7 @@ describe("local storage demo Brunch controls", () => {
       }),
       observe: () => ({
         close: vi.fn(),
-        getSnapshot: () => ({ phase: "absent" }),
+        getSnapshot: () => absentObservation,
         refresh: vi.fn(),
         subscribe: () => () => {},
       }),
@@ -972,13 +1001,19 @@ describe("local storage demo Brunch controls", () => {
     await waitFor(() =>
       expect(editorProps.current?.bridgedAssistant).toBeDefined(),
     );
-    const first = editorProps.current?.bridgedAssistant as PetrinautAiAssistant;
+    const first = editorProps.current?.bridgedAssistant as BrunchPanelConfig;
     const originalId = first.conversationId;
     const handle = editorProps.current?.handle;
     expect(first.canClearMessages).toBe(true);
     act(() => first.onClearMessages?.());
-    const next = editorProps.current?.bridgedAssistant as PetrinautAiAssistant;
-    expect(next.conversationId).not.toBe(originalId);
+    // The fresh conversation opens its own session.
+    await waitFor(() =>
+      expect(editorProps.current?.bridgedAssistant?.conversationId).not.toBe(
+        originalId,
+      ),
+    );
+    const next = editorProps.current?.bridgedAssistant as BrunchPanelConfig;
+    expect(next.conversationId).toBeDefined();
     expect(next.conversationId).toContain(
       `${ordinaryConstructionConversationIdFrom(netOneId)}:`,
     );
@@ -1008,7 +1043,7 @@ describe("local storage demo Brunch controls", () => {
       }),
       observe: () => ({
         close: vi.fn(),
-        getSnapshot: () => ({ phase: "absent" }),
+        getSnapshot: () => absentObservation,
         refresh: vi.fn(),
         subscribe: () => () => undefined,
       }),
@@ -1018,16 +1053,17 @@ describe("local storage demo Brunch controls", () => {
     await waitFor(() =>
       expect(editorProps.current?.bridgedAssistant).toBeDefined(),
     );
-    const aiAssistant = editorProps.current
-      ?.bridgedAssistant as PetrinautAiAssistant;
-    expect(aiAssistant.conversationId).toBe(
+    const panelConfig = editorProps.current
+      ?.bridgedAssistant as BrunchPanelConfig;
+    expect(panelConfig.conversationId).toBe(
       brunchEvaluationConversationIdFrom(
         ordinaryConstructionConversationIdFrom(netOneId),
       ),
     );
     // Brunch reaches the editor through context, not its built-in assistant prop.
     expect(editorProps.current).not.toHaveProperty("aiAssistant");
-    expect(aiAssistant.documentHandle).toBe(editorProps.current?.handle);
+    // Its session opened on the editor of the demo's handle.
+    expect(panelConfig.session.source).toBeDefined();
     // The website still names its actor under the header's former name, so
     // it keeps working against a Brunch that predates the actor header.
     const { headers } = flueClientOptions.current as {
@@ -1035,7 +1071,7 @@ describe("local storage demo Brunch controls", () => {
     };
     expect(headers()).toEqual({
       "x-brunch-principal": "test-actor",
-      "x-brunch-conversation": aiAssistant.conversationId,
+      "x-brunch-conversation": panelConfig.conversationId,
     });
   });
 });
@@ -1067,7 +1103,7 @@ describe("assistant selection", () => {
     }),
     observe: () => ({
       close: vi.fn(),
-      getSnapshot: () => ({ phase: "absent" }),
+      getSnapshot: () => absentObservation,
       refresh: vi.fn(),
       subscribe: () => () => undefined,
     }),
@@ -1082,28 +1118,6 @@ describe("assistant selection", () => {
       throw new Error("Expected the website Labs settings to render.");
     }
     return settingsLabs.props.openAIVoiceConfig;
-  };
-  const currentVoiceProvider = () => {
-    const control = currentAssistant()?.renderVoiceMode?.({
-      canAcceptVoiceInput: true,
-      conversationId: "labs-test",
-      inputMode: "text",
-      isPanelOpen: true,
-      messages: [],
-      readSelection: () => ({ items: [], labels: [] }),
-      registerVoiceModeControls: vi.fn(() => () => {}),
-      reportVoiceSessionState: vi.fn(),
-      setInputMode: vi.fn(),
-      setVoiceActive: vi.fn(),
-      status: "ready",
-      stop: vi.fn(async () => {}),
-      submitText: vi.fn(),
-      submitVoiceInput: vi.fn(),
-    });
-    if (!isValidElement<{ config: { provider?: string } }>(control)) {
-      throw new Error("Expected a configured Voice control.");
-    }
-    return control.props.config.provider;
   };
 
   afterEach(() => {
@@ -1135,80 +1149,36 @@ describe("assistant selection", () => {
     expect(screen.getAllByRole("checkbox")).toHaveLength(1);
   });
 
-  test("choosing Brunch keeps the Voice choice and persists the opt-in Realtime choice", async () => {
+  test("choosing Brunch keeps the stored Voice choice, and offers no Voice while it is suspended", async () => {
     seedStoredNet();
     localStorage.setItem(voicePreferenceStorageKey, "false");
     flueClientMock.current = flueHistoryClient();
-    vi.stubGlobal("PointerEvent", MouseEvent);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof globalThis.fetch>(async () =>
-        Response.json({
-          available: true,
-          connectionTimeoutMs: 10_000,
-          provider: "realtime",
-        }),
-      ),
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({
+        available: true,
+        connectionTimeoutMs: 10_000,
+        provider: "realtime",
+      }),
     );
+    vi.stubGlobal("fetch", fetch);
 
-    const firstView = render(<DemoApp onSearchChange={() => {}} search={{}} />);
-    const firstVoiceToggle = await screen.findByRole("checkbox", {
+    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    const voiceToggle = await screen.findByRole("checkbox", {
       name: "Enable Voice",
     });
-    expect(firstVoiceToggle).toHaveProperty("disabled", true);
-    expect(firstVoiceToggle).toHaveProperty("checked", false);
-    expect(
-      screen.queryByRole("checkbox", { name: "Realtime mode" }),
-    ).toBeNull();
+    expect(voiceToggle).toHaveProperty("disabled", true);
+    expect(voiceToggle).toHaveProperty("checked", false);
 
     chooseAssistant("website.brunch");
-    await waitFor(() =>
-      expect(firstVoiceToggle).toHaveProperty("disabled", false),
-    );
-    expect(firstVoiceToggle).toHaveProperty("checked", false);
-    fireEvent.click(firstVoiceToggle);
-    await waitFor(() => {
-      expect(firstVoiceToggle).toHaveProperty("checked", true);
-      expect(localStorage.getItem(voicePreferenceStorageKey)).toBe("true");
-    });
-    const realtimeToggle = screen.getByRole("checkbox", {
-      name: "Realtime mode",
-    });
-    expect(realtimeToggle).toHaveProperty("checked", false);
-    expect(currentVoiceProvider()).toBe("live");
-    fireEvent.click(realtimeToggle);
-    expect(realtimeToggle).toHaveProperty("checked", true);
-    await waitFor(() => expect(currentVoiceProvider()).toBe("realtime"));
-
-    firstView.unmount();
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
-    const restoredVoiceToggle = await screen.findByRole("checkbox", {
-      name: "Enable Voice",
-    });
-    await waitFor(() => {
-      expect(restoredVoiceToggle).toHaveProperty("checked", true);
-      expect(restoredVoiceToggle).toHaveProperty("disabled", false);
-      expect(
-        screen.getByRole("checkbox", { name: "Realtime mode" }),
-      ).toHaveProperty("checked", true);
-      expect(currentVoiceProvider()).toBe("realtime");
-    });
-    fireEvent.click(restoredVoiceToggle);
-    await waitFor(() =>
-      expect(localStorage.getItem(voicePreferenceStorageKey)).toBe("false"),
-    );
-    expect(currentAssistant()?.renderVoiceMode).toBeUndefined();
+    await waitFor(() => expect(currentAssistant()).toBeDefined());
+    expect(voiceToggle).toHaveProperty("disabled", true);
+    expect(voiceToggle).toHaveProperty("checked", false);
     expect(
       screen.queryByRole("checkbox", { name: "Realtime mode" }),
     ).toBeNull();
-    fireEvent.click(restoredVoiceToggle);
-    fireEvent.click(
-      await screen.findByRole("checkbox", { name: "Realtime mode" }),
-    );
-    expect(
-      screen.getByRole("checkbox", { name: "Realtime mode" }),
-    ).toHaveProperty("checked", false);
-    await waitFor(() => expect(currentVoiceProvider()).toBe("live"));
+    expect(currentAssistant()?.renderVoiceMode).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(localStorage.getItem(voicePreferenceStorageKey)).toBe("false");
   });
 
   test.each([
@@ -1242,41 +1212,26 @@ describe("assistant selection", () => {
         submitText: vi.fn(),
       };
       const expectBudget = (enabled: boolean) => {
-        const level = enabled ? expectedLevel : "off";
         const assistant = currentAssistant();
         if (assistant === undefined)
           throw new Error("Brunch's assistant is not bridged to the editor");
         const composer = assistant.renderComposerControl?.(context);
         if (!isValidElement<{ children: ReactNode }>(composer))
           throw new Error("Missing composer controls");
+        const control = Children.toArray(composer.props.children).find(
+          (child) =>
+            isValidElement(child) && child.type === InterviewBudgetControl,
+        );
         expect(
-          Children.toArray(composer.props.children).some(
-            (child) =>
-              isValidElement(child) && child.type === InterviewBudgetControl,
-          ),
-        ).toBe(enabled);
+          isValidElement<{ level: string }>(control)
+            ? control.props.level
+            : undefined,
+        ).toBe(enabled ? expectedLevel : undefined);
         expect(Boolean(assistant.renderComposerStatus?.(context))).toBe(
           enabled,
         );
-        const voice = assistant.renderVoiceMode?.({
-          ...context,
-          inputMode: "voice",
-          isPanelOpen: true,
-          canAcceptVoiceInput: true,
-          readSelection: () => ({ items: [], labels: [] }),
-          registerVoiceModeControls: vi.fn(() => () => {}),
-          reportVoiceSessionState: vi.fn(),
-          setInputMode: vi.fn(),
-          setVoiceActive: vi.fn(),
-          submitVoiceInput: vi.fn(),
-        });
-        if (
-          !isValidElement<{
-            interviewBudgetLevel: string;
-          }>(voice)
-        )
-          throw new Error("Missing Voice control");
-        expect(voice.props.interviewBudgetLevel).toBe(level);
+        // Voice is suspended, so no Voice control carries the level.
+        expect(assistant.renderVoiceMode).toBeUndefined();
       };
       const firstView = render(
         <DemoApp onSearchChange={() => {}} search={{}} />,
@@ -1284,9 +1239,7 @@ describe("assistant selection", () => {
       const toggle = await screen.findByRole("checkbox", {
         name: "Interview length",
       });
-      await waitFor(() =>
-        expect(currentAssistant()?.renderVoiceMode).toBeDefined(),
-      );
+      await waitFor(() => expect(currentAssistant()).toBeDefined());
       expect(toggle).toHaveProperty("checked", false);
       expectBudget(false);
       fireEvent.click(toggle);
@@ -1322,8 +1275,8 @@ describe("assistant selection", () => {
     seedBrunchChoice();
     flueClientMock.current = flueHistoryClient();
     render(<DemoApp onSearchChange={() => {}} search={{}} />);
-    await waitFor(() => expect(currentAssistant()?.requestStop).toBeDefined());
-    expect(currentAssistant()?.executeMutation).toBeUndefined();
+    await waitFor(() => expect(currentAssistant()?.session).toBeDefined());
+    expect(currentAssistant()).not.toHaveProperty("executeMutation");
     expect(localStorage.getItem(assistantSelectionStorageKey)).toBe("brunch");
 
     chooseAssistant("website.petrinaut-ai");
@@ -1336,7 +1289,7 @@ describe("assistant selection", () => {
     ).toMatchObject({ assistantPluginId: "website.petrinaut-ai" });
   });
 
-  test("defaults Voice on for saved Brunch, preserves an explicit opt-out, and removes it for Stock", async () => {
+  test("offers no Voice for saved Brunch while Voice is suspended, and keeps the Voice preference", async () => {
     seedStoredNet();
     seedBrunchChoice();
     flueClientMock.current = flueHistoryClient();
@@ -1347,28 +1300,20 @@ describe("assistant selection", () => {
     const defaultView = render(
       <DemoApp onSearchChange={() => {}} search={{}} />,
     );
-    await waitFor(() => {
-      expect(fetch).toHaveBeenCalledOnce();
-      expect(currentVoiceCapability()).toEqual({
-        available: true,
-        connectionTimeoutMs: 10_000,
-      });
-    });
-    expect(currentAssistant()?.renderVoiceMode).toBeDefined();
+    await waitFor(() => expect(currentAssistant()).toBeDefined());
+    // Brunch neither loads Voice's configuration nor offers Voice mode.
+    expect(fetch).not.toHaveBeenCalled();
+    expect(currentVoiceCapability()).toBeNull();
+    expect(currentAssistant()?.renderVoiceMode).toBeUndefined();
+    expect(
+      screen.getByRole("checkbox", { name: "Enable Voice" }),
+    ).toHaveProperty("disabled", true);
 
     defaultView.unmount();
     localStorage.setItem(voicePreferenceStorageKey, "false");
-    const disabledView = render(
-      <DemoApp onSearchChange={() => {}} search={{}} />,
-    );
-    await waitFor(() => expect(currentVoiceCapability()).toBeDefined());
-    expect(currentAssistant()?.renderVoiceMode).toBeUndefined();
-    disabledView.unmount();
-    localStorage.setItem(voicePreferenceStorageKey, "true");
     render(<DemoApp onSearchChange={() => {}} search={{}} />);
-    await waitFor(() =>
-      expect(currentAssistant()?.renderVoiceMode).toBeDefined(),
-    );
+    await waitFor(() => expect(currentAssistant()).toBeDefined());
+    expect(currentAssistant()?.renderVoiceMode).toBeUndefined();
     renderedAssistants.length = 0;
 
     chooseAssistant("website.petrinaut-ai");
@@ -1379,7 +1324,8 @@ describe("assistant selection", () => {
         (assistant) => assistant?.renderVoiceMode === undefined,
       ),
     ).toBe(true);
-    expect(localStorage.getItem(voicePreferenceStorageKey)).toBe("true");
+    expect(localStorage.getItem(voicePreferenceStorageKey)).toBe("false");
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   test("does not render Voice when the persisted preference is on but capability is unavailable", async () => {
@@ -1403,96 +1349,39 @@ describe("assistant selection", () => {
     expect(localStorage.getItem(voicePreferenceStorageKey)).toBe("true");
   });
 
-  test("clears cached Voice capability during each Stock to Brunch check", async () => {
+  test("checks no Voice capability across Stock and Brunch choices while Voice is suspended", async () => {
     seedStoredNet();
     localStorage.setItem(assistantSelectionStorageKey, "stock");
     localStorage.setItem(voicePreferenceStorageKey, "true");
     flueClientMock.current = flueHistoryClient();
-    const firstCapability = Promise.withResolvers<Response>();
-    const secondCapability = Promise.withResolvers<Response>();
-    const fetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockReturnValueOnce(firstCapability.promise)
-      .mockReturnValueOnce(secondCapability.promise);
+    const fetch = vi.fn<typeof globalThis.fetch>();
     vi.stubGlobal("fetch", fetch);
     render(<DemoApp onSearchChange={() => {}} search={{}} />);
 
     expect(currentAssistant()?.renderVoiceMode).toBeUndefined();
-    renderedAssistants.length = 0;
     chooseAssistant("website.brunch");
-    await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
-    expect(currentVoiceCapability()).toBeUndefined();
-    expect(currentAssistant()?.renderVoiceMode).toBeUndefined();
-    expect(renderedAssistants.length).toBeGreaterThan(0);
-    expect(
-      renderedAssistants.every(
-        (assistant) => assistant?.renderVoiceMode === undefined,
-      ),
-    ).toBe(true);
-
-    firstCapability.resolve(
-      Response.json({ available: true, connectionTimeoutMs: 10_000 }),
-    );
-    await waitFor(() =>
-      expect(currentAssistant()?.renderVoiceMode).toBeDefined(),
-    );
-
+    await waitFor(() => expect(currentAssistant()).toBeDefined());
     chooseAssistant("website.petrinaut-ai");
-    await waitFor(() =>
-      expect(currentAssistant()?.renderVoiceMode).toBeUndefined(),
-    );
-    renderedAssistants.length = 0;
+    await waitFor(() => expect(currentAssistant()).toBeUndefined());
     chooseAssistant("website.brunch");
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-    expect(currentVoiceCapability()).toBeUndefined();
-    expect(currentAssistant()?.renderVoiceMode).toBeUndefined();
-    expect(renderedAssistants.length).toBeGreaterThan(0);
-    expect(
-      renderedAssistants.every(
-        (assistant) => assistant?.renderVoiceMode === undefined,
-      ),
-    ).toBe(true);
+    await waitFor(() => expect(currentAssistant()).toBeDefined());
 
-    secondCapability.resolve(
-      Response.json({ available: true, connectionTimeoutMs: 10_000 }),
-    );
-    await waitFor(() =>
-      expect(currentAssistant()?.renderVoiceMode).toBeDefined(),
-    );
+    expect(fetch).not.toHaveBeenCalled();
+    expect(currentVoiceCapability()).toBeNull();
+    expect(currentAssistant()?.renderVoiceMode).toBeUndefined();
+    expect(localStorage.getItem(voicePreferenceStorageKey)).toBe("true");
   });
 
-  test("each assistant keeps its own history: stock messages stay in the local store and are never handed to Brunch", async () => {
+  test("switches from a stored Stock choice to Brunch without a mutation channel, and back to Stock's plugin", async () => {
     seedStoredNet();
     localStorage.setItem(assistantSelectionStorageKey, "stock");
-    const stockMessage = {
-      id: "stock-1",
-      role: "user",
-      parts: [{ type: "text", text: "Stock assistant turn" }],
-    } as PetrinautAiMessage;
-    // Petrinaut AI keeps its transcript here, under the net's id.
-    localStorage.setItem(
-      "petrinaut-ai-messages",
-      JSON.stringify({ [netOneId]: [stockMessage] }),
-    );
     flueClientMock.current = flueHistoryClient();
     render(<DemoApp onSearchChange={() => {}} search={{}} />);
     expect(currentAssistant()).toBeUndefined();
 
     chooseAssistant("website.brunch");
-    await waitFor(() => expect(currentAssistant()?.requestStop).toBeDefined());
-    const brunch = currentAssistant();
-    expect(brunch?.executeMutation).toBeUndefined();
-    expect(brunch?.messages ?? []).not.toContainEqual(stockMessage);
-    act(() =>
-      brunch?.onMessages?.([
-        { id: "brunch-1", role: "user", parts: [] } as PetrinautAiMessage,
-      ]),
-    );
-    expect(
-      JSON.parse(localStorage.getItem("petrinaut-ai-messages") ?? "{}"),
-    ).toEqual({
-      [netOneId]: [stockMessage],
-    });
+    await waitFor(() => expect(currentAssistant()?.session).toBeDefined());
+    expect(currentAssistant()).not.toHaveProperty("executeMutation");
 
     chooseAssistant("website.petrinaut-ai");
     await waitFor(() => expect(currentAssistant()).toBeUndefined());

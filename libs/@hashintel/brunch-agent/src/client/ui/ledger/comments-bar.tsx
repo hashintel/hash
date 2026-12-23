@@ -5,19 +5,26 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { pendingCommentsFor } from "./comments";
 
+import type { HostSend } from "../../flue/open-session";
 import type { PetrinautAiComposerControlContext } from "../../hosts/petrinaut/composer-control";
 import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
 
 /** Sends the user's pending Ledger comments to Brunch as one turn, from either tab. */
-export const BrunchLedgerCommentsBar = ({
+export const LedgerCommentsBar = ({
   context,
+  owner,
+  send,
   net,
 }: {
-  context: PetrinautAiComposerControlContext;
+  context: Pick<PetrinautAiComposerControlContext, "status">;
+  /** Whose comments these are beside the editor: the actor, endpoint and conversation. */
+  owner: string;
+  /** Sends the comments as a turn of their own and answers how it ended. */
+  send: HostSend;
   /** The open net, whose editor holds the pending comments. */
   net: BrunchEditorApi["document"]["net"];
 }) => {
-  const store = pendingCommentsFor(net, context.conversationId);
+  const store = pendingCommentsFor(net, owner);
   const { comments, sending } = useSyncExternalStore(
     store.subscribe,
     store.get,
@@ -52,7 +59,7 @@ export const BrunchLedgerCommentsBar = ({
         size="xs"
         variant="subtle"
         disabled={busy}
-        onClick={() => store.send(context.submitText)}
+        onClick={() => store.send(send)}
       >
         {sending === "failed" || sending === "uncertain" ? "Retry" : "Send"}
       </Button>

@@ -27,7 +27,7 @@ export type PetrinautAiAutomaticToolExecuteParams<Input = unknown> = {
   document: PluginDocument;
   /** The plugin's experiments: run one on a snapshot of the net. */
   experiments: PluginExperiments;
-  /** The host's bound document handle, from `PetrinautAiAssistant.documentHandle`. */
+  /** The host's bound document handle. */
   handle: PetrinautDocHandle;
   /**
    * The editor's current TypeScript diagnostics formatted for the model, as

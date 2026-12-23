@@ -83,6 +83,10 @@ const sendMessageOf = (send: LocalSend): ViewMessage => {
     id: send.messageId,
     role: "user",
     parts: [{ type: "text", text: send.text }],
+    // Marked as the record's comment signal is, so the host shows it alike.
+    ...(send.ledgerComments === true
+      ? { metadata: { ledgerComments: true } }
+      : {}),
     sendState: send.state === "unconfirmed" ? "unconfirmed" : "sending",
   };
   sendMessages.set(send, message);
@@ -94,6 +98,8 @@ const sendMessageOf = (send: LocalSend): ViewMessage => {
  * each send the record does not show yet as a user message under the page's
  * own id, the status of each browser call this page started, and the notice.
  * A send still on its way counts as running; an unconfirmed one does not.
+ * Any send follows the record's turns, so a turn without a reply no longer
+ * says so once this page sends again.
  * Stop is offered while a submission runs, whoever started it, until a Stop
  * waits for the record; "stopped" shows only once the record settles the
  * submission as aborted. With `approvals`, a call the approval gate holds
@@ -107,7 +113,10 @@ export const viewFromSessionState = (
   approvals?: ApprovalGateReader,
   tools?: BrowserToolPolicy,
 ): ThreadView => {
-  const view = viewFromObservation(state.observation);
+  const view = viewFromObservation(state.observation, {
+    // This page's send is a later person's turn, whatever became of it.
+    followedByLocalTurn: state.sends.length > 0,
+  });
   const pending = approvals?.getPendingSnapshot() ?? new Set<string>();
   const calls: Record<string, ViewCall> = {};
   for (const toolCallId of tools === undefined

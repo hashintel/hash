@@ -1,17 +1,11 @@
 /** @vitest-environment jsdom */
 import { FlueApiError } from "@flue/sdk";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { Children, isValidElement, type ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { isValidElement, type ReactNode } from "react";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { brunchTools, ledgerCommentsMessage } from "@hashintel/brunch-agent";
 import {
-  browserExecutedToolNames,
-  brunchTools,
-  hashPetrinautTools,
-  ledgerCommentsMessage,
-} from "@hashintel/brunch-agent";
-import {
-  createExperimentToolName,
   createJsonDocHandle,
   createPetrinaut,
   toPetrinautId,
@@ -19,117 +13,40 @@ import {
 } from "@hashintel/petrinaut-core";
 import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 
+import { parsePetrinautUserMessageBody } from "../../../contracts/hosts/petrinaut/contextual-user-message";
 import {
   browserConversationPointer,
   brunchEvaluationConversationIdFrom,
   ordinaryConstructionConversationIdFrom,
 } from "../../hosts/petrinaut/document-conversation";
 import { documentRevisionOf } from "../../hosts/petrinaut/document-revision";
-import { canonicalPetrinautClientToolNames } from "../../tools/brunch-client-tools";
-import { OpenAIRealtimeSession } from "../../voice/realtime/openai-realtime-session";
 import { createTestEditorApi } from "../testing/create-test-editor-api";
-import { InterviewBudgetControl } from "./interview-budget-control";
+import { createBrowserCallFetch } from "../testing/fake-flue-server";
 import { useBrunchAssistant } from "./use-brunch-assistant";
 
 import type { BrunchHostSave } from "../../hosts/hash/hash-petrinaut-save";
-import type {
-  BrunchPanelConversationTracker,
-  createBrunchPanelTransport,
-} from "../../legacy-use-chat/chat-transport";
-import type { createBrunchFlueAdapter } from "../../legacy-use-chat/replay-adapter";
-import type { BrunchMutationApprovalCoordinator } from "../cards/brunch-mutation-approval";
-import type { PetrinautAiAssistant } from "./petrinaut";
+import type { SessionEditor } from "./editor-browser-calls";
+import type { BrunchPanelConfig } from "./petrinaut";
 import type { BrunchOpenDocument } from "./use-brunch-assistant";
-import type {
-  AgentConversationObservationSnapshot,
-  AgentSendResult,
-} from "@flue/sdk";
+import type { FlueConversationState } from "@flue/sdk";
+
+const server = await vi.hoisted(async () =>
+  (await import("../testing/fake-flue-server")).createFakeFlueServer(),
+);
+vi.mock("@flue/sdk", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@flue/sdk")>()),
+  createFlueClient: (options: { url: string; fetch?: typeof fetch }) =>
+    server.createFlueClient(options),
+}));
+
+afterEach(() => {
+  cleanup();
+  server.reset();
+  localStorage.clear();
+});
 
 const netOneId = toPetrinautId("net-1");
 const netTwoId = toPetrinautId("net-2");
-const flueClientMock = vi.hoisted(() => ({ current: null as unknown }));
-const brunchFlueAdapterTools = vi.hoisted(() => ({
-  current: undefined as
-    | Parameters<typeof createBrunchFlueAdapter>[0]
-    | undefined,
-}));
-const brunchPanelTransportOptions = vi.hoisted(() => ({
-  current: undefined as Parameters<typeof createBrunchPanelTransport>[2],
-}));
-const brunchPanelTransportSessions = vi.hoisted(
-  () =>
-    [] as {
-      readonly client: unknown;
-      readonly tracker: BrunchPanelConversationTracker;
-    }[],
-);
-const mutationApprovalCoordinators = vi.hoisted(
-  () => [] as { close: () => void }[],
-);
-
-vi.mock("@flue/sdk", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@flue/sdk")>()),
-  createFlueClient: () => flueClientMock.current,
-}));
-vi.mock("../cards/brunch-mutation-approval", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../cards/brunch-mutation-approval")>();
-  return {
-    ...actual,
-    createBrunchMutationApprovalCoordinator: () => {
-      const coordinator = actual.createBrunchMutationApprovalCoordinator();
-      vi.spyOn(coordinator, "close");
-      mutationApprovalCoordinators.push(coordinator);
-      return coordinator;
-    },
-  };
-});
-/** When set, the page holds no browser calls in band, as on a host without them. */
-const inBandBrowserCallsOff = vi.hoisted(() => ({ current: false }));
-vi.mock("../../tools/in-band-browser-call", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../tools/in-band-browser-call")>();
-  return {
-    ...actual,
-    createInBandBrowserCalls: (
-      ...args: Parameters<typeof actual.createInBandBrowserCalls>
-    ) =>
-      inBandBrowserCallsOff.current
-        ? undefined
-        : actual.createInBandBrowserCalls(...args),
-  };
-});
-vi.mock("../../legacy-use-chat/replay-adapter", async (importOriginal) => {
-  const actual =
-    await importOriginal<
-      typeof import("../../legacy-use-chat/replay-adapter")
-    >();
-  return {
-    ...actual,
-    createBrunchFlueAdapter: (
-      ...args: Parameters<typeof actual.createBrunchFlueAdapter>
-    ) => {
-      brunchFlueAdapterTools.current = args[0];
-      return actual.createBrunchFlueAdapter(...args);
-    },
-  };
-});
-vi.mock("../../legacy-use-chat/chat-transport", async (importOriginal) => {
-  const actual =
-    await importOriginal<
-      typeof import("../../legacy-use-chat/chat-transport")
-    >();
-  return {
-    ...actual,
-    createBrunchPanelTransport: (
-      ...args: Parameters<typeof actual.createBrunchPanelTransport>
-    ) => {
-      brunchPanelTransportOptions.current = args[2];
-      brunchPanelTransportSessions.push({ client: args[0], tracker: args[1] });
-      return actual.createBrunchPanelTransport(...args);
-    },
-  };
-});
 
 const emptyDefinition = {
   places: [],
@@ -138,6 +55,7 @@ const emptyDefinition = {
   parameters: [],
   differentialEquations: [],
 };
+
 const openDocument = (documentId = netOneId): BrunchOpenDocument => ({
   documentId,
   editor: {
@@ -148,20 +66,59 @@ const openDocument = (documentId = netOneId): BrunchOpenDocument => ({
     readTitle: () => documentId,
   },
 });
-const captureException = vi.fn();
+
+/** An editor of `document`'s handle, as Brunch's plugin hands it to the host. */
+const editorOf = (document: BrunchOpenDocument | null): SessionEditor | null =>
+  document?.editor === undefined || document.editor === null
+    ? null
+    : {
+        api: createTestEditorApi(
+          createPetrinaut({ document: document.editor.handle }),
+        ),
+        editRefusal: () => null,
+      };
+
+/** The open document and an editor of it, as the provider passes them. */
+const showing = (document: BrunchOpenDocument | null) => ({
+  openDocument: document,
+  pluginEditor: editorOf(document),
+});
+
+type IssuedCall = {
+  readonly toolName: string;
+  readonly input: unknown;
+  readonly expectedRevision?: string;
+};
+
+const captureException = vi.fn<(error: unknown, context?: unknown) => void>();
 const ErrorTracker = ({ children }: { children: ReactNode }) => (
   <ErrorTrackerContext value={{ captureException }}>
     {children}
   </ErrorTrackerContext>
 );
+
+/**
+ * The real hook over the in-memory Flue server, shown in an editor of the
+ * open document. Browser calls the test issues are claimable through the
+ * host's `fetch`; the test publishes what the conversation's record shows.
+ */
 const renderAssistant = (
   overrides: Partial<Parameters<typeof useBrunchAssistant>[0]> = {},
 ) => {
+  captureException.mockClear();
+  const issued = new Map<string, IssuedCall>();
+  const browser = createBrowserCallFetch((toolCallId, binding) => {
+    const call = issued.get(toolCallId);
+    return call === undefined || binding === null
+      ? undefined
+      : { capability: `capability-${toolCallId}`, binding, ...call };
+  });
   const input: Parameters<typeof useBrunchAssistant>[0] = {
     actorKey: "test-owner",
     chatEndpoint: "/agents/petrinaut",
+    fetch: browser.fetch,
     selected: true,
-    openDocument: openDocument(),
+    ...showing(openDocument()),
     voice: { enabled: false, realtime: false },
     interviewBudget: { enabled: false, level: "off", setLevel: vi.fn() },
     words: { enabled: false },
@@ -171,196 +128,206 @@ const renderAssistant = (
     initialProps: input,
     wrapper: ErrorTracker,
   });
+  const assistant = (): BrunchPanelConfig => {
+    const current = rendered.result.current.assistant;
+    if (current === null) throw new Error("Brunch's assistant is not ready");
+    return current;
+  };
+  const conversationUrl = async () => {
+    await waitFor(() => expect(server.clients.length).toBeGreaterThan(0));
+    return server.clients.at(-1)!.url;
+  };
+  const ledgerTab = () => {
+    const content = assistant().additionalTab?.content;
+    if (
+      !isValidElement<{
+        highlightChanges?: boolean;
+        history: { messages: readonly unknown[] };
+      }>(content)
+    ) {
+      throw new Error("Missing Ledger tab");
+    }
+    return content.props;
+  };
   return {
     ...rendered,
     input,
-    assistant: () => {
-      const assistant = rendered.result.current.assistant;
-      if (assistant === null)
-        throw new Error("Brunch's assistant is not ready");
-      return assistant;
+    browser,
+    issued,
+    assistant,
+    conversationUrl,
+    /** Shows `state` as the latest client's conversation record. */
+    publish: async (state: Omit<FlueConversationState, "conversationId">) => {
+      const url = await conversationUrl();
+      const conversationId = assistant().conversationId ?? "";
+      await act(async () => {
+        server.publish(url, { conversationId, ...state });
+      });
     },
+    ledgerTab,
+    highlighted: () => ledgerTab().highlightChanges ?? true,
+    /** Sends `text` as a host turn of the session, as the composer does. */
+    send: (messageId: string, text: string) =>
+      assistant().session.send({ messageId, text }),
+    view: () => assistant().session.source.getView(),
+    claimsOf: (toolCallId: string) =>
+      browser.requests.filter(
+        (request) =>
+          request.startsWith("GET ") &&
+          request.endsWith(`/browser-calls/${toolCallId}`),
+      ),
+    postedFor: (toolCallId: string) =>
+      browser.bodies.filter(({ path }) =>
+        path.includes(`/browser-calls/${toolCallId}`),
+      ),
   };
 };
 
-test("empty-net suggestions are absent unless the host supplies them", () => {
-  const { assistant } = renderAssistant();
-  expect(assistant().starterChips).toBeUndefined();
-});
+type Rendered = ReturnType<typeof renderAssistant>;
 
-test("passes host-owned starters to the panel configuration", () => {
-  const starterChips = [{ id: "demo", label: "Demo", prompt: "Build a demo" }];
-  const { assistant } = renderAssistant({ starterChips });
-  expect(assistant().starterChips).toBe(starterChips);
-});
-
-const executeAutomaticTool = (
-  assistant: PetrinautAiAssistant,
-  toolName: string,
-  toolCallId: string,
-  input: unknown,
-) => {
-  const handle = assistant.documentHandle;
-  const tool = assistant.automaticTools?.find(
-    (candidate) => candidate.toolName === toolName,
-  );
-  if (handle === undefined || tool === undefined)
-    throw new Error("Missing bound automatic tool");
-  const api = createTestEditorApi(createPetrinaut({ document: handle }));
-  const { edit } = api.document;
-  // Preserve the original tests' accepted no-op edits: the runner must report no document change.
-  const acceptedNoOp = () => ({ applied: true as const, value: undefined });
-  return tool.execute({
-    handle,
-    input,
-    toolCallId,
-    edit: {
-      ...edit,
-      addPlace: acceptedNoOp,
-      addTransition: acceptedNoOp,
-      addArc: acceptedNoOp,
-    },
-    document: api.document,
-    experiments: api.experiments,
-    readDiagnosticsContext: async () => "",
-    signal: new AbortController().signal,
-  });
+/** Waits for the session to open and read its first history. */
+const ready = async (rendered: Rendered) => {
+  await waitFor(() => expect(rendered.result.current.assistant).not.toBeNull());
+  await rendered.conversationUrl();
 };
-const placeInput = {
-  id: "queue",
-  name: "Queue",
+
+/** Lets the session's pending work run. */
+const settle = () =>
+  act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+
+type RecordMessage = FlueConversationState["messages"][number];
+
+const userTurn = (
+  id: string,
+  submissionId: string | undefined,
+  text: string,
+): RecordMessage =>
+  ({
+    id,
+    role: "user",
+    purpose: "user",
+    display: "visible",
+    ...(submissionId === undefined ? {} : { submissionId }),
+    parts: [{ type: "text", text, state: "done" }],
+  }) as RecordMessage;
+
+const replyWith = (
+  id: string,
+  submissionId: string,
+  parts: readonly unknown[],
+): RecordMessage =>
+  ({
+    id,
+    role: "assistant",
+    purpose: "assistant",
+    display: "visible",
+    submissionId,
+    parts,
+  }) as RecordMessage;
+
+const pendingCall = (toolCallId: string, toolName: string, input: unknown) => ({
+  type: "dynamic-tool",
+  toolCallId,
+  toolName,
+  state: "input-available",
+  input,
+});
+
+const placeInput = (id: string, name: string) => ({
+  id,
+  name,
   colorId: null,
   dynamicsEnabled: false,
   x: 0,
   y: 0,
   targetComponentId: null,
+});
+
+/** The session's own send of `text`, and the record's running reply to it waiting on `calls`. */
+const sendIssuing = async (
+  rendered: Rendered,
+  text: string,
+  calls: readonly ({ readonly toolCallId: string } & IssuedCall)[],
+) => {
+  const before = server.sends.length;
+  const messageId = `message-${before}`;
+  await act(async () => {
+    expect(await rendered.send(messageId, text)).toBe("admitted");
+  });
+  const submissionId = `submission-${before + 1}`;
+  for (const { toolCallId, ...call } of calls) {
+    rendered.issued.set(toolCallId, call);
+  }
+  await rendered.publish({
+    messages: [
+      userTurn(messageId, submissionId, text),
+      replyWith(
+        "reply",
+        submissionId,
+        calls.map(({ toolCallId, toolName, input }) =>
+          pendingCall(toolCallId, toolName, input),
+        ),
+      ),
+    ],
+    settlements: [],
+  });
 };
 
-beforeEach(() => {
-  const entries = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
-    get length() {
-      return entries.size;
-    },
-    clear: () => entries.clear(),
-    getItem: (key: string) => entries.get(key) ?? null,
-    key: (index: number) => [...entries.keys()][index] ?? null,
-    removeItem: (key: string) => entries.delete(key),
-    setItem: (key: string, value: string) => entries.set(key, value),
-  } satisfies Storage);
-  flueClientMock.current = {
-    observe: () => ({
-      close: vi.fn(),
-      getSnapshot: () => ({ phase: "absent" }),
-      refresh: vi.fn(),
-      subscribe: () => () => {},
-    }),
-  };
-  brunchPanelTransportSessions.length = 0;
-  mutationApprovalCoordinators.length = 0;
-  brunchPanelTransportOptions.current = undefined;
-  brunchFlueAdapterTools.current = undefined;
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(async () => Response.json({ available: false })),
-  );
-});
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
-
-test("registers the approval cards, the auto layout's included, only while the agent's browser calls are held in band", async () => {
-  flueClientMock.current = {
-    observe: () => ({
-      close: vi.fn(),
-      getSnapshot: () => ({ phase: "absent" }),
-      refresh: vi.fn(),
-      subscribe: () => () => undefined,
-    }),
-  };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof globalThis.fetch>(async () =>
-      Response.json({ available: false }),
-    ),
-  );
-  const interactiveToolNames = (assistant: PetrinautAiAssistant) =>
-    assistant.interactiveTools?.map(({ toolName }) => toolName) ?? [];
-
-  const held = renderAssistant();
-  await waitFor(() =>
-    expect(held.assistant().inBandBrowserTools).toBeDefined(),
-  );
-  expect(interactiveToolNames(held.assistant())).toEqual(
-    expect.arrayContaining(["applyAutoLayout", "removePlace"]),
-  );
-  held.unmount();
-
-  inBandBrowserCallsOff.current = true;
-  try {
-    const unheld = renderAssistant();
-    await waitFor(() => expect(unheld.assistant()).toBeDefined());
-    expect(unheld.assistant().inBandBrowserTools).toBeUndefined();
-    // With no calls held, the panel's built-in ask-first prompt asks instead.
-    expect(interactiveToolNames(unheld.assistant())).not.toContain(
-      "applyAutoLayout",
-    );
-    expect(interactiveToolNames(unheld.assistant())).not.toContain(
-      "removePlace",
-    );
-  } finally {
-    inBandBrowserCallsOff.current = false;
-  }
-});
-
-test("registers no brunch_ask tool in the document-bound Brunch assistant", async () => {
-  flueClientMock.current = {
-    observe: () => ({
-      close: vi.fn(),
-      getSnapshot: () => ({ phase: "absent" }),
-      refresh: vi.fn(),
-      subscribe: () => () => undefined,
-    }),
-  };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof globalThis.fetch>(async () =>
-      Response.json({ available: false }),
-    ),
+const awaitingConsent = (rendered: Rendered, toolCallId: string) =>
+  waitFor(() =>
+    expect(rendered.view().calls[toolCallId]?.status).toBe("awaiting-consent"),
   );
 
+const allow = (rendered: Rendered, toolCallId: string) =>
+  act(async () => {
+    rendered.assistant().session.source.actions.respondToApproval({
+      toolCallId,
+      kind: "allow-once",
+    });
+  });
+
+// --- The assistant's configuration ---------------------------------------
+
+test("empty-net suggestions are absent unless the host supplies them", async () => {
   const rendered = renderAssistant();
-  const currentAssistant = rendered.assistant;
-  await waitFor(() => expect(currentAssistant()).not.toBeNull());
-  const aiAssistant = currentAssistant() as PetrinautAiAssistant;
+  await ready(rendered);
+  expect(rendered.assistant().starterChips).toBeUndefined();
+});
 
-  expect(aiAssistant.requestStop).toBeTypeOf("function");
-  expect(aiAssistant.executeMutation).toBeUndefined();
-  expect(aiAssistant.interactiveTools?.map(({ toolName }) => toolName)).toEqual(
+test("passes host-owned starters to the panel configuration", async () => {
+  const starterChips = [{ id: "demo", label: "Demo", prompt: "Build a demo" }];
+  const rendered = renderAssistant({ starterChips });
+  await ready(rendered);
+  expect(rendered.assistant().starterChips).toBe(starterChips);
+});
+
+test("mounts document-bound Brunch: its conversation, Chat and Ledger, the approval cards with the auto layout's, the draft tool, Brunch's own tools, and no brunch_ask", async () => {
+  const rendered = renderAssistant();
+  await ready(rendered);
+  const assistant = rendered.assistant();
+  const conversationId = brunchEvaluationConversationIdFrom(
+    ordinaryConstructionConversationIdFrom(netOneId),
+  );
+
+  expect(assistant.conversationId).toBe(conversationId);
+  expect(assistant.primaryLabel).toBe("Chat");
+  expect(assistant.additionalTab?.label).toBe("Ledger");
+  expect(assistant.workingLabel).toBe("Working…");
+  expect(assistant.canClearMessages).toBe(true);
+  const interactive = assistant.interactiveTools?.map(
+    ({ toolName }) => toolName,
+  );
+  expect(interactive).toEqual(
     expect.arrayContaining([
-      brunchTools.draftPetrinautExperiment,
+      "applyAutoLayout",
       "removePlace",
+      brunchTools.draftPetrinautExperiment,
     ]),
   );
-  expect(aiAssistant.resolveToolPresentation).toBeTypeOf("function");
-  expect(aiAssistant.workingLabel).toBe("Working…");
-  expect(
-    aiAssistant.resolveToolPresentation?.({
-      toolName: "layout_petrinaut_net",
-      state: "success",
-      input: {},
-      output: {},
-      error: undefined,
-    }),
-  ).toBeUndefined();
-  expect(
-    aiAssistant.interactiveTools?.some(
-      ({ toolName }) => toolName === "brunch_ask",
-    ),
-  ).toBe(false);
-  expect(aiAssistant.automaticTools?.map(({ toolName }) => toolName)).toEqual([
+  expect(interactive).not.toContain("brunch_ask");
+  // A host that can't save offers no save card.
+  expect(interactive).not.toContain(brunchTools.appSaveNet);
+  expect(assistant.automaticTools?.map(({ toolName }) => toolName)).toEqual([
     "getLatestNetDefinition",
     "readNetOutline",
     "readNetStructure",
@@ -369,303 +336,126 @@ test("registers no brunch_ask tool in the document-bound Brunch assistant", asyn
     "addTransition",
     "addArc",
   ]);
-
-  const mutationApprovalCoordinator = mutationApprovalCoordinators.at(-1);
-  expect(mutationApprovalCoordinator).toBeDefined();
-  rendered.unmount();
-  expect(mutationApprovalCoordinator?.close).toHaveBeenCalledOnce();
-  vi.unstubAllGlobals();
-});
-
-test("waits for a durable offset before baselining present Ledger history", async () => {
-  flueClientMock.current = {
-    observe: () => ({
-      close: vi.fn(),
-      getSnapshot: () => ({
-        conversation: {
-          conversationId: "present-without-offset",
-          settlements: [],
-          messages: [],
-        },
-        offset: undefined,
-        phase: "live",
-        error: undefined,
-      }),
-      refresh: vi.fn(),
-      subscribe: () => () => undefined,
-    }),
-  };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof globalThis.fetch>(async () =>
-      Response.json({ available: false }),
-    ),
-  );
-
-  const rendered = renderAssistant();
-  const currentAssistant = rendered.assistant;
-  await waitFor(() => expect(currentAssistant()).not.toBeNull());
-
   expect(
-    (currentAssistant() as PetrinautAiAssistant).additionalTab
-      ?.activityIdentities,
+    assistant.resolveToolPresentation?.({
+      toolName: "layout_petrinaut_net",
+      state: "pending",
+      input: {},
+      output: undefined,
+      error: undefined,
+    }),
   ).toBeUndefined();
 
-  rendered.unmount();
-  vi.unstubAllGlobals();
+  // Each send carries the document's binding.
+  await act(async () => {
+    await rendered.send("message-1", "Hello");
+  });
+  expect(server.sends[0]?.initialData).toEqual({
+    binding: {
+      conversationId,
+      documentId: netOneId,
+      incarnationId: netOneId,
+    },
+  });
 });
 
-test("keeps durable Flue Stop distinct from local playback cancellation", async () => {
-  let snapshot: AgentConversationObservationSnapshot = {
-    conversation: {
-      conversationId: "conversation-stop",
-      settlements: [],
-      messages: [],
-    },
-    offset: "offset-before-stop",
-    phase: "live" as const,
-    error: undefined,
-  };
-  const listeners = new Set<() => void>();
-  const localPlaybackCancellation = vi.spyOn(
-    OpenAIRealtimeSession.prototype,
-    "cancelOutput",
-  );
-  const abort = vi.fn(async () => {
-    snapshot = {
-      conversation: {
-        conversationId: "conversation-stop",
-        settlements: [
-          { submissionId: "submission-stop", outcome: "aborted" as const },
-        ],
-        messages: [],
-      },
-      offset: "offset-after-stop",
-      phase: "live" as const,
-      error: undefined,
-    };
-    for (const listener of listeners) listener();
-    return { aborted: true };
-  });
-  flueClientMock.current = {
-    abort,
-    observe: () => ({
-      close: vi.fn(),
-      getSnapshot: () => snapshot,
-      refresh: vi.fn(),
-      subscribe: (listener: () => void) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    }),
-  };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof globalThis.fetch>(async () =>
-      Response.json({ available: false }),
-    ),
-  );
-
-  const rendered = renderAssistant();
-  const currentAssistant = rendered.assistant;
+test("the Ledger's activity is empty for a conversation Flue does not have, unknown while its history is read, and the history's once read", async () => {
+  const absent = renderAssistant();
+  await ready(absent);
   await waitFor(() =>
-    expect((currentAssistant() as PetrinautAiAssistant).requestStop).toBeTypeOf(
-      "function",
-    ),
+    expect(absent.assistant().additionalTab?.activityIdentities).toEqual([]),
   );
-  const aiAssistant = currentAssistant() as PetrinautAiAssistant;
+  absent.unmount();
+  server.reset();
 
-  await expect(aiAssistant.requestStop?.()).resolves.toBe("stop-requested");
-  expect(abort).toHaveBeenCalledOnce();
-  expect(localPlaybackCancellation).not.toHaveBeenCalled();
-  expect(
-    (currentAssistant() as PetrinautAiAssistant).renderComposerControl,
-  ).toBeTypeOf("function");
-
-  rendered.unmount();
-  localPlaybackCancellation.mockRestore();
-  vi.unstubAllGlobals();
+  server.holdHistory();
+  const reading = renderAssistant();
+  await ready(reading);
+  await settle();
+  expect(reading.assistant().additionalTab?.activityIdentities).toBeUndefined();
+  await reading.publish({ messages: highlightFirstTurn, settlements: [] });
+  await waitFor(() =>
+    expect(
+      reading.assistant().additionalTab?.activityIdentities?.length,
+    ).toBeGreaterThan(0),
+  );
 });
 
 // The transcript keeps a finished message's drawing while the tool lists keep
-// their identity. The React Compiler holds them across the assistant's memo.
+// their identity.
 test("a new history snapshot keeps the tool lists, so the transcript keeps its finished messages", async () => {
-  const snapshotAt = (
-    offset: string,
-    settlements: NonNullable<
-      AgentConversationObservationSnapshot["conversation"]
-    >["settlements"],
-  ): AgentConversationObservationSnapshot => ({
-    conversation: {
-      conversationId: "conversation-refresh",
-      settlements,
-      messages: [],
-    },
-    offset,
-    phase: "live" as const,
-    error: undefined,
-  });
-  let snapshot = snapshotAt("offset-1", []);
-  const listeners = new Set<() => void>();
-  flueClientMock.current = {
-    observe: () => ({
-      close: vi.fn(),
-      getSnapshot: () => snapshot,
-      refresh: vi.fn(),
-      subscribe: (listener: () => void) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    }),
-  };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof globalThis.fetch>(async () =>
-      Response.json({ available: false }),
-    ),
-  );
-
   const rendered = renderAssistant();
-  const currentAssistant = rendered.assistant;
-  await waitFor(() =>
-    expect(currentAssistant().inBandBrowserTools).toBeDefined(),
-  );
-  // The tools are rebuilt once the replay of the history first read is ready.
-  await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
+  await ready(rendered);
+  await rendered.publish({ messages: [], settlements: [] });
+  await settle();
+  const before = rendered.assistant();
+
+  await rendered.publish({
+    messages: [],
+    settlements: [{ submissionId: "submission-1", outcome: "completed" }],
   });
-  const before = currentAssistant();
+  await settle();
 
-  act(() => {
-    snapshot = snapshotAt("offset-2", [
-      { submissionId: "submission-1", outcome: "completed" as const },
-    ]);
-    for (const listener of listeners) listener();
-  });
-
-  await waitFor(() =>
-    expect(
-      currentAssistant(),
-      "The new snapshot reached the assistant.",
-    ).not.toBe(before),
+  expect(rendered.assistant().automaticTools).toEqual(before.automaticTools);
+  for (const [index, tool] of (
+    rendered.assistant().automaticTools ?? []
+  ).entries()) {
+    expect(tool).toBe(before.automaticTools?.[index]);
+  }
+  expect(rendered.assistant().interactiveTools).toEqual(
+    before.interactiveTools,
   );
-  expect(currentAssistant().automaticTools).toBe(before.automaticTools);
-  expect(currentAssistant().interactiveTools).toBe(before.interactiveTools);
-
-  rendered.unmount();
-  vi.unstubAllGlobals();
-});
-
-test("a destructive edit waiting for approval settles when the conversation is replaced", async () => {
-  flueClientMock.current = {
-    url: "http://brunch.local/agents/petrinaut/instance",
-    history: async () => ({
-      conversation: { settlements: [], messages: [] },
-      offset: "0",
-    }),
-    observe: () => ({
-      close: vi.fn(),
-      getSnapshot: () => ({ phase: "absent" }),
-      refresh: vi.fn(),
-      subscribe: () => () => {},
-    }),
-  };
-  const posted: unknown[] = [];
-  const claimed = vi.fn();
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(async (url, init) => {
-      const target = new URL(url instanceof Request ? url.url : url);
-      if (!target.pathname.includes("/browser-calls/remove-1"))
-        return new Response(null, { status: 404 });
-      if (init?.method === "POST") {
-        posted.push(
-          typeof init.body === "string" ? JSON.parse(init.body) : init.body,
-        );
-        return new Response(null, { status: 200 });
-      }
-      claimed();
-      return Response.json({
-        capability: "capability",
-        binding: target.searchParams.get("binding"),
-        toolName: "removePlace",
-        input: { placeId: toPetrinautId("queue") },
-      });
-    }),
-  );
-  try {
-    const rendered = renderAssistant();
-    const currentAssistant = rendered.assistant;
-    await waitFor(() =>
-      expect(currentAssistant().inBandBrowserTools).toBeDefined(),
-    );
-    const assistant = currentAssistant() as PetrinautAiAssistant;
-    const execute = vi.fn(async () => ({ applied: true }));
-    const run = assistant.inBandBrowserTools?.run(
-      {
-        toolCallId: "remove-1",
-        toolName: "removePlace",
-        input: { placeId: toPetrinautId("queue") },
-        signal: new AbortController().signal,
-      },
-      execute,
-    );
-    await waitFor(() => expect(claimed).toHaveBeenCalled());
-    // The coordinator holding the call: clearing the conversation replaces it.
-    const pending = () =>
-      assistant.toolApprovals?.getPendingSnapshot().has("remove-1");
-    await waitFor(() => expect(pending()).toBe(true));
-    act(() => assistant.onClearMessages?.());
-
-    await run;
-    await waitFor(() => expect(pending()).toBe(false));
-    expect(execute).not.toHaveBeenCalled();
-    expect(posted).toEqual([
-      expect.objectContaining({
-        output: {
-          applied: false,
-          reason: "The destructive edit was stopped before approval.",
-        },
-      }),
-    ]);
-  } finally {
-    vi.unstubAllGlobals();
+  for (const [index, tool] of (
+    rendered.assistant().interactiveTools ?? []
+  ).entries()) {
+    expect(tool).toBe(before.interactiveTools?.[index]);
   }
 });
 
-/** The bound browser's side of one agent save: its claim, and what it posts back. */
-const stubSaveCall = (expectedRevision: string) => {
-  const posted: { readonly path: string; readonly body: unknown }[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(async (url, init) => {
-      const target = new URL(url instanceof Request ? url.url : url);
-      if (!target.pathname.includes("/browser-calls/save-1"))
-        return new Response(null, { status: 404 });
-      if (init?.method === "POST") {
-        posted.push({
-          path: target.pathname,
-          body:
-            typeof init.body === "string" ? JSON.parse(init.body) : init.body,
-        });
-        return new Response(null, { status: 200 });
-      }
-      return Response.json({
-        capability: "capability",
-        binding: target.searchParams.get("binding"),
-        toolName: brunchTools.appSaveNet,
-        input: { documentId: netOneId },
-        expectedRevision,
-      });
+// --- Calls the session runs ----------------------------------------------
+
+test("a destructive edit waiting for approval ends with the conversation Clear replaces, runs nothing and posts nothing", async () => {
+  const rendered = renderAssistant({
+    ...showing({
+      ...openDocument(),
+      editor: {
+        handle: createJsonDocHandle({
+          id: netOneId,
+          initial: {
+            ...structuredClone(emptyDefinition),
+            places: [placeInput("queue", "Queue")],
+          },
+        }),
+        readTitle: () => "Net",
+      },
     }),
+  });
+  await ready(rendered);
+  await sendIssuing(rendered, "Remove the queue", [
+    {
+      toolCallId: "remove-1",
+      toolName: "removePlace",
+      input: { placeId: "queue" },
+    },
+  ]);
+  await awaitingConsent(rendered, "remove-1");
+  const handle = rendered.input.openDocument?.editor?.handle;
+
+  act(() => rendered.assistant().onClearMessages?.());
+  await waitFor(() => expect(server.clients).toHaveLength(2));
+  await settle();
+
+  expect(server.clients[0]?.observations.every(({ closed }) => closed)).toBe(
+    true,
   );
-  return posted;
-};
+  expect(rendered.claimsOf("remove-1")).toHaveLength(1);
+  // Leaving stops the call where it stands: no result and no failure.
+  expect(rendered.browser.bodies).toEqual([]);
+  expect(handle?.doc()?.places).toHaveLength(1);
+});
 
 const handEdit = (handle: PetrinautDocHandle) =>
-  act(() =>
+  act(async () => {
     handle.change((draft) => {
       draft.places.push({
         id: "hand-place",
@@ -675,313 +465,34 @@ const handEdit = (handle: PetrinautDocHandle) =>
         x: 0,
         y: 0,
       });
-    }),
-  );
+    });
+  });
 
-/** A bound assistant whose host can save, waiting on an issued save's card. */
-const renderSaveAwaitingCard = async (
-  expectedRevisionOf: (handle: PetrinautDocHandle) => string,
-  execute: (issuedInput: unknown) => Promise<unknown>,
-) => {
-  flueClientMock.current = {
-    url: "http://brunch.local/agents/hash/instance",
-    observe: () => ({
-      close: vi.fn(),
-      getSnapshot: () => ({
-        conversation: {
-          conversationId: "save-conversation",
-          settlements: [],
-          messages: [],
-        },
-        offset: "save-offset",
-        phase: "live",
-        error: undefined,
-      }),
-      refresh: vi.fn(),
-      subscribe: () => () => undefined,
-    }),
-  };
+/** A bound assistant whose host can save, its issued save waiting on its card. */
+const renderSaveAwaitingCard = async (save: BrunchHostSave["save"]) => {
   const document = openDocument();
-  const handle = document.editor?.handle;
-  if (handle === undefined) throw new Error("Missing document handle");
-  const posted = stubSaveCall(expectedRevisionOf(handle));
+  const handle = document.editor!.handle;
   const rendered = renderAssistant({
-    openDocument: document,
+    ...showing(document),
     hostSave: {
-      read: () => ({
-        title: "Net",
-        lastSavedTime: null,
-        refusal: null,
-      }),
-      save: vi.fn<BrunchHostSave["save"]>(),
+      read: () => ({ title: "Net", lastSavedTime: null, refusal: null }),
+      save,
     },
   });
-  await waitFor(() =>
-    expect(rendered.assistant().inBandBrowserTools).toBeDefined(),
-  );
-  // The history baseline is in, so an allowed call may start.
-  await waitFor(() =>
-    expect(() =>
-      executeAutomaticTool(
-        rendered.assistant(),
-        "getLatestNetDefinition",
-        "history-probe",
-        {},
-      ),
-    ).not.toThrow(),
-  );
-  const run = rendered.assistant().inBandBrowserTools?.run(
+  await ready(rendered);
+  await sendIssuing(rendered, "Save it", [
     {
       toolCallId: "save-1",
       toolName: brunchTools.appSaveNet,
       input: { documentId: netOneId },
-      signal: new AbortController().signal,
+      expectedRevision: documentRevisionOf(handle.doc() ?? emptyDefinition),
     },
-    execute,
-  );
-  const coordinator = () =>
-    mutationApprovalCoordinators.at(-1) as BrunchMutationApprovalCoordinator;
-  await waitFor(() => expect(coordinator().hasPending("save-1")).toBe(true));
-  return { handle, posted, run, coordinator };
+  ]);
+  await awaitingConsent(rendered, "save-1");
+  return { rendered, handle };
 };
 
-test("a save allowed after a hand edit of the net is refused as stale and never runs", async () => {
-  try {
-    const execute = vi.fn(async () => ({ saved: true }));
-    const { handle, posted, run, coordinator } = await renderSaveAwaitingCard(
-      (current) => documentRevisionOf(current.doc() ?? emptyDefinition),
-      execute,
-    );
-    handEdit(handle);
-    coordinator().resolve("save-1", "allow-once");
-
-    await expect(run).rejects.toThrow(
-      "The document changed by other means after the agent's last view of the net; the call was not started.",
-    );
-    expect(execute).not.toHaveBeenCalled();
-    expect(posted.map(({ path }) => path)).toEqual([
-      expect.stringMatching(/\/browser-calls\/save-1\/fail$/u),
-    ]);
-    expect(posted[0]?.body).toMatchObject({ disposition: "stale" });
-  } finally {
-    vi.unstubAllGlobals();
-  }
-});
-
-test("a hand edit while an allowed save is pending is not credited to the agent", async () => {
-  try {
-    const saved = {
-      saved: true,
-      decisionTime: "2026-10-24T01:00:00.000Z",
-      title: "Net",
-      stillDirty: true,
-    };
-    let editDuringSave = () => {};
-    const { handle, posted, run, coordinator } = await renderSaveAwaitingCard(
-      (current) => documentRevisionOf(current.doc() ?? emptyDefinition),
-      async () => {
-        editDuringSave();
-        return saved;
-      },
-    );
-    editDuringSave = () => handEdit(handle);
-    coordinator().resolve("save-1", "allow-once");
-
-    await run;
-    expect(handle.doc()?.places).toHaveLength(1);
-    expect(posted.map(({ path }) => path)).toEqual([
-      expect.stringMatching(/\/browser-calls\/save-1$/u),
-    ]);
-    expect(posted[0]?.body).toMatchObject({ output: saved });
-    // No revision edge or read-back: the edit isn't presented as the save's.
-    expect(posted[0]?.body).not.toHaveProperty("metadata");
-  } finally {
-    vi.unstubAllGlobals();
-  }
-});
-
-test("mounts document-bound Brunch with canonical overrides and the complete static catalogue", async () => {
-  flueClientMock.current = {
-    history: async () => ({
-      conversation: {
-        conversationId: ordinaryConstructionConversationIdFrom(netOneId),
-        settlements: [],
-        messages: [],
-      },
-      offset: "offset-0",
-    }),
-    observe: () => ({
-      close: vi.fn(),
-      getSnapshot: () => ({ phase: "absent" }),
-      refresh: vi.fn(),
-      subscribe: () => () => undefined,
-    }),
-  };
-
-  const rendered = renderAssistant();
-  const currentAssistant = rendered.assistant;
-  await waitFor(() => expect(currentAssistant()).toBeDefined());
-  const aiAssistant = currentAssistant() as PetrinautAiAssistant;
-  const transportOptions = brunchPanelTransportOptions.current as {
-    readonly initialData?: { readonly binding?: unknown };
-  };
-  const adapterTools = brunchFlueAdapterTools.current as {
-    readonly clientToolNames?: ReadonlySet<string>;
-    readonly dynamicClientToolNames?: ReadonlySet<string>;
-  };
-
-  const conversationId = brunchEvaluationConversationIdFrom(
-    ordinaryConstructionConversationIdFrom(netOneId),
-  );
-  expect(aiAssistant.conversationId).toBe(conversationId);
-  expect(aiAssistant.executeMutation).toBeUndefined();
-  expect(aiAssistant.documentHandle).toBe(
-    rendered.input.openDocument?.editor?.handle,
-  );
-  expect(aiAssistant.automaticTools?.map(({ toolName }) => toolName)).toEqual([
-    "getLatestNetDefinition",
-    "readNetOutline",
-    "readNetStructure",
-    "getNetCompilationErrors",
-    "addPlace",
-    "addTransition",
-    "addArc",
-  ]);
-  expect(aiAssistant.primaryLabel).toBe("Chat");
-  expect(aiAssistant.additionalTab?.label).toBe("Ledger");
-  expect(
-    aiAssistant.resolveToolPresentation?.({
-      toolName: "layout_petrinaut_net",
-      state: "pending",
-      input: {},
-      output: undefined,
-      error: undefined,
-    }),
-  ).toBeUndefined();
-  expect(transportOptions.initialData?.binding).toEqual({
-    conversationId,
-    documentId: netOneId,
-    incarnationId: netOneId,
-  });
-  expect([...(adapterTools.clientToolNames ?? [])].toSorted()).toEqual(
-    [...browserExecutedToolNames].toSorted(),
-  );
-  expect(aiAssistant.interactiveTools?.map(({ toolName }) => toolName)).toEqual(
-    expect.arrayContaining([
-      brunchTools.draftPetrinautExperiment,
-      "removePlace",
-    ]),
-  );
-  // Every configured Brunch browser tool, the draft included, settles in band.
-  expect(aiAssistant.inBandBrowserTools?.has(createExperimentToolName)).toBe(
-    true,
-  );
-  expect(
-    aiAssistant.inBandBrowserTools?.has(brunchTools.draftPetrinautExperiment),
-  ).toBe(false);
-  // I captures the experiment source at the browser lane barrier, not while projecting transport input.
-  expect([...(adapterTools.dynamicClientToolNames ?? [])].toSorted()).toEqual(
-    [
-      ...canonicalPetrinautClientToolNames,
-      "readNetOutline",
-      "readNetStructure",
-      brunchTools.draftPetrinautExperiment,
-      brunchTools.hashQueryEntities,
-      brunchTools.hashQueryEntityTypes,
-      brunchTools.hashQueryWebs,
-      brunchTools.hashCountEntities,
-      brunchTools.appSaveNet,
-      ...Object.keys(hashPetrinautTools),
-    ].toSorted(),
-  );
-  expect(aiAssistant.inBandBrowserTools?.has("readNetOutline")).toBe(true);
-  // A host that can't save offers no save card.
-  expect(
-    aiAssistant.interactiveTools?.map(({ toolName }) => toolName),
-  ).not.toContain(brunchTools.appSaveNet);
-});
-
-test("reports a send that met a submission conflict to the host's error tracker", async () => {
-  captureException.mockClear();
-  const rendered = renderAssistant();
-  await waitFor(() => expect(rendered.assistant()).toBeDefined());
-  const transportOptions = brunchPanelTransportOptions.current as {
-    readonly onSubmissionConflict?: (conflict: {
-      readonly messageId: string;
-      readonly submissionId: string;
-    }) => void;
-  };
-
-  transportOptions.onSubmissionConflict?.({
-    messageId: "comments",
-    submissionId: "admitted-first",
-  });
-
-  expect(captureException).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
-    source: "brunch.submission-conflict",
-    tags: { messageId: "comments", submissionId: "admitted-first" },
-  });
-});
-
-test("a host's own tools run beside Brunch's while a document is bound", async () => {
-  flueClientMock.current = {
-    history: async () => ({
-      conversation: {
-        conversationId: ordinaryConstructionConversationIdFrom(netOneId),
-        settlements: [],
-        messages: [],
-      },
-      offset: "offset-0",
-    }),
-    observe: () => ({
-      close: vi.fn(),
-      getSnapshot: () => ({ phase: "absent" }),
-      refresh: vi.fn(),
-      subscribe: () => () => undefined,
-    }),
-  };
-  const hashRead = {
-    toolName: brunchTools.hashQueryEntities,
-    inputParser: { parse: (value: unknown) => value },
-    outputParser: { parse: (value: unknown) => value },
-    execute: async () => ({ entities: [] }),
-  };
-
-  const rendered = renderAssistant({ hostTools: [hashRead] });
-  await waitFor(() => expect(rendered.assistant()).toBeDefined());
-  const aiAssistant = rendered.assistant();
-
-  expect(aiAssistant.automaticTools?.at(-1)).toBe(hashRead);
-  expect(aiAssistant.automaticTools?.map(({ toolName }) => toolName)).toEqual(
-    expect.arrayContaining(["getLatestNetDefinition", "readNetOutline"]),
-  );
-  expect(
-    aiAssistant.inBandBrowserTools?.has(brunchTools.hashQueryEntities),
-  ).toBe(true);
-
-  rendered.rerender({ ...rendered.input, openDocument: null });
-  expect(rendered.result.current.assistant?.automaticTools ?? []).not.toContain(
-    hashRead,
-  );
-});
-
-test("a host that can save gives the agent's save, which runs the host's save of the net it names", async () => {
-  flueClientMock.current = {
-    history: async () => ({
-      conversation: {
-        conversationId: ordinaryConstructionConversationIdFrom(netOneId),
-        settlements: [],
-        messages: [],
-      },
-      offset: "offset-0",
-    }),
-    observe: () => ({
-      close: vi.fn(),
-      getSnapshot: () => ({ phase: "absent" }),
-      refresh: vi.fn(),
-      subscribe: () => () => undefined,
-    }),
-  };
+test("a host that can save offers the save card, and the agent's allowed save runs the host's save of the net it names", async () => {
   const outcome = {
     status: "saved",
     decisionTime: "2026-10-24T01:00:00.000Z",
@@ -989,305 +500,189 @@ test("a host that can save gives the agent's save, which runs the host's save of
     stillDirty: false,
   } as const;
   const save = vi.fn<BrunchHostSave["save"]>(async () => outcome);
-  const rendered = renderAssistant({
-    hostSave: {
-      read: () => ({ title: "Net", lastSavedTime: null, refusal: null }),
-      save,
-    },
-  });
-  await waitFor(() => expect(rendered.assistant()).toBeDefined());
+  const { rendered } = await renderSaveAwaitingCard(save);
+  expect(
+    rendered.assistant().interactiveTools?.map(({ toolName }) => toolName),
+  ).toContain(brunchTools.appSaveNet);
 
-  await expect(
-    executeAutomaticTool(rendered.assistant(), brunchTools.appSaveNet, "s1", {
-      documentId: netOneId,
-    }),
-  ).resolves.toEqual(outcome);
+  await allow(rendered, "save-1");
+
+  await waitFor(() => expect(rendered.postedFor("save-1")).toHaveLength(1));
   expect(save).toHaveBeenCalledExactlyOnceWith(
     netOneId,
     expect.any(AbortSignal),
   );
-  await expect(
-    Promise.resolve().then(() =>
-      executeAutomaticTool(rendered.assistant(), brunchTools.appSaveNet, "s2", {
-        documentId: netOneId,
-        title: "Net",
-      }),
-    ),
-  ).rejects.toThrow(/Invalid key/u);
-  expect(save).toHaveBeenCalledOnce();
+  const [posted] = rendered.postedFor("save-1");
+  expect(posted?.path).toMatch(/\/browser-calls\/save-1$/u);
+  expect(posted?.body).toMatchObject({ output: outcome });
 });
 
-test("an absent replay baseline stays immutable when admission refresh publishes its live calls", async () => {
-  let snapshot: AgentConversationObservationSnapshot = {
-    conversation: undefined,
-    offset: undefined,
-    phase: "absent",
-    error: undefined,
-  };
-  const subscribers = new Set<() => void>();
-  const refresh = vi.fn(() => {
-    for (const subscriber of subscribers) subscriber();
-  });
-  flueClientMock.current = {
-    observe: () => ({
-      close: vi.fn(),
-      getSnapshot: () => snapshot,
-      refresh,
-      subscribe: (subscriber: () => void) => {
-        subscribers.add(subscriber);
-        return () => subscribers.delete(subscriber);
-      },
-    }),
-  };
+test("a save allowed after a hand edit of the net is refused as stale and never runs", async () => {
+  const save = vi.fn<BrunchHostSave["save"]>();
+  const { rendered, handle } = await renderSaveAwaitingCard(save);
 
-  const rendered = renderAssistant();
-  const currentAssistant = rendered.assistant;
-  const executeCurrentReadCall = (toolCallId: string) =>
-    executeAutomaticTool(
-      currentAssistant(),
-      "getLatestNetDefinition",
-      toolCallId,
-      {},
-    );
-  const executeCurrentCanonicalMutation = (
-    toolCallId: string,
-    toolName: string,
-    input: unknown,
-  ) => executeAutomaticTool(currentAssistant(), toolName, toolCallId, input);
-  await waitFor(() => expect(currentAssistant().requestStop).toBeDefined());
-  // The baseline is the history the editor first shows: wait until it is the
-  // absent one, before the admission publishes live calls.
-  await waitFor(() =>
-    expect(currentAssistant().additionalTab?.activityIdentities).toEqual([]),
-  );
-  const initialTools = currentAssistant().automaticTools;
-  const canonicalInput = {
-    id: "canonical-live",
-    name: "CanonicalLive",
-    colorId: null,
-    dynamicsEnabled: false,
-    x: 0,
-    y: 0,
-    targetComponentId: null,
+  await handEdit(handle);
+  await allow(rendered, "save-1");
+
+  await waitFor(() => expect(rendered.postedFor("save-1")).toHaveLength(1));
+  expect(save).not.toHaveBeenCalled();
+  const [posted] = rendered.postedFor("save-1");
+  expect(posted?.path).toMatch(/\/browser-calls\/save-1\/fail$/u);
+  expect(posted?.body).toMatchObject({ disposition: "stale" });
+});
+
+test("a hand edit while an allowed save is pending is not credited to the agent", async () => {
+  const saved = {
+    status: "saved",
+    decisionTime: "2026-10-24T01:00:00.000Z",
+    title: "Net",
+    stillDirty: true,
+  } as const;
+  let editDuringSave = async () => {};
+  const { rendered, handle } = await renderSaveAwaitingCard(async () => {
+    await editDuringSave();
+    return saved;
+  });
+  editDuringSave = () => handEdit(handle);
+
+  await allow(rendered, "save-1");
+
+  await waitFor(() => expect(rendered.postedFor("save-1")).toHaveLength(1));
+  expect(handle.doc()?.places).toHaveLength(1);
+  const [posted] = rendered.postedFor("save-1");
+  expect(posted?.path).toMatch(/\/browser-calls\/save-1$/u);
+  expect(posted?.body).toMatchObject({ output: saved });
+  // No revision edge or read-back: the edit isn't presented as the save's.
+  expect(posted?.body).not.toHaveProperty("metadata");
+});
+
+test("a message Flue already admitted under another payload is acknowledged as that submission", async () => {
+  const first = renderAssistant();
+  await ready(first);
+  await act(async () => {
+    expect(await first.send("comments", "It is a pump.")).toBe("admitted");
+  });
+  first.unmount();
+
+  // A later page sends a message under the same id with other text.
+  const later = renderAssistant();
+  await ready(later);
+  await act(async () => {
+    expect(await later.send("comments", "It is a valve.")).toBe("admitted");
+  });
+  expect(server.sends).toHaveLength(2);
+  expect(captureException).not.toHaveBeenCalled();
+});
+
+test("a host's own tools run beside Brunch's while a document is bound", async () => {
+  const hashRead = {
+    toolName: brunchTools.hashQueryEntities,
+    inputParser: { parse: (value: unknown) => value },
+    outputParser: { parse: (value: unknown) => value },
+    execute: vi.fn(async () => ({ entities: [] })),
   };
-  const conversationId = currentAssistant().conversationId ?? "";
-  snapshot = {
-    conversation: {
-      conversationId,
-      settlements: [],
-      messages: [
-        {
-          role: "assistant",
-          purpose: "assistant",
-          parts: [
-            {
-              type: "dynamic-tool",
-              toolName: "query_basis",
-              toolCallId: "ledger-query",
-              state: "output-available",
-              input: {},
-              output: {
-                binding: {
-                  conversationId,
-                  documentId: netOneId,
-                  incarnationId: netOneId,
-                },
-                disposition: "not-found",
-                changes: [],
-              },
-            },
-            {
-              type: "dynamic-tool",
-              toolName: "getLatestNetDefinition",
-              toolCallId: "live-read",
-              state: "input-available",
-              input: {},
-            },
-            {
-              type: "dynamic-tool",
-              toolName: "addPlace",
-              toolCallId: "live-mutation",
-              state: "input-available",
-              input: canonicalInput,
-            },
-          ],
-        },
-      ] as never,
+  const rendered = renderAssistant({ hostTools: [hashRead] });
+  await ready(rendered);
+
+  expect(rendered.assistant().automaticTools?.at(-1)).toBe(hashRead);
+  expect(
+    rendered.assistant().automaticTools?.map(({ toolName }) => toolName),
+  ).toEqual(
+    expect.arrayContaining(["getLatestNetDefinition", "readNetOutline"]),
+  );
+  await sendIssuing(rendered, "Who supplies it?", [
+    {
+      toolCallId: "entities",
+      toolName: brunchTools.hashQueryEntities,
+      input: { entityTypes: ["Supplier"], traversalDepth: 1 },
     },
-    offset: "admitted-offset",
-    phase: "live",
-    error: undefined,
-  };
-
-  act(() => {
-    (
-      brunchPanelTransportOptions.current as { onAdmission?: () => void }
-    ).onAdmission?.();
+  ]);
+  await waitFor(() => expect(rendered.postedFor("entities")).toHaveLength(1));
+  expect(hashRead.execute).toHaveBeenCalledOnce();
+  expect(rendered.postedFor("entities")[0]?.body).toMatchObject({
+    output: { entities: [] },
   });
-  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
 
-  for (const initialTool of initialTools ?? []) {
-    expect(
-      currentAssistant().automaticTools?.find(
-        ({ toolName }) => toolName === initialTool.toolName,
-      ),
-    ).toBe(initialTool);
-  }
-  const readOutput = executeCurrentReadCall("live-read");
-  expect(
-    typeof readOutput === "object" &&
-      readOutput !== null &&
-      "definition" in readOutput,
-  ).toBe(true);
-  const canonicalOutput = (await executeCurrentCanonicalMutation(
-    "live-mutation",
-    "addPlace",
-    canonicalInput,
-  )) as { applied?: boolean; reason?: string } | undefined;
-  expect(canonicalOutput?.applied).toBe(false);
-  const handle = currentAssistant().documentHandle as
-    | PetrinautDocHandle
-    | undefined;
-  expect(handle?.doc()?.places).toHaveLength(0);
-
-  const toolsAfterCalls = currentAssistant().automaticTools;
-  snapshot = { ...snapshot, offset: "terminal-offset" };
-  act(() => refresh());
-  for (const retainedTool of toolsAfterCalls ?? []) {
-    expect(
-      currentAssistant().automaticTools?.find(
-        ({ toolName }) => toolName === retainedTool.toolName,
-      ),
-    ).toBe(retainedTool);
-  }
-  expect(executeCurrentReadCall("live-read")).toEqual(readOutput);
-  expect(
-    executeCurrentCanonicalMutation(
-      "live-mutation",
-      "addPlace",
-      canonicalInput,
-    ),
-  ).toEqual(canonicalOutput);
+  rendered.rerender({ ...rendered.input, ...showing(null) });
+  expect(rendered.result.current.assistant).toBeNull();
 });
 
-test("I does not execute a canonical write while history is loading", async () => {
-  flueClientMock.current = {
-    observe: () => ({
-      close: vi.fn(),
-      getSnapshot: () => ({ phase: "loading" }),
-      refresh: vi.fn(),
-      subscribe: () => () => undefined,
-    }),
-  };
+test("a canonical write issued live after an absent first history runs once, and a later record of it runs nothing more", async () => {
   const rendered = renderAssistant();
-  const currentAssistant = rendered.assistant;
-  const executeCurrentReadCall = (toolCallId: string) =>
-    executeAutomaticTool(
-      currentAssistant(),
-      "getLatestNetDefinition",
-      toolCallId,
-      {},
-    );
-  const executeCurrentCanonicalMutation = (
-    toolCallId: string,
-    toolName: string,
-    input: unknown,
-  ) => executeAutomaticTool(currentAssistant(), toolName, toolCallId, input);
-  await waitFor(() => expect(currentAssistant().requestStop).toBeDefined());
-  expect(() => executeCurrentReadCall("loading-read")).toThrow(
-    "Conversation history is not ready",
-  );
-  expect(() =>
-    executeCurrentCanonicalMutation("loading-place", "addPlace", {
-      id: "blocked",
-      name: "Blocked",
-      colorId: null,
-      dynamicsEnabled: false,
-      x: 0,
-      y: 0,
-      targetComponentId: null,
-    }),
-  ).toThrow("Conversation history is not ready");
-  const handle = currentAssistant().documentHandle as PetrinautDocHandle;
-  expect(handle.doc()?.places).toEqual([]);
-});
-
-test("a pending bound mutation in history is not executed again after reload", async () => {
-  const pendingPlace = {
-    id: "pending",
-    name: "Pending",
-    colorId: null,
-    dynamicsEnabled: false,
-    x: 0,
-    y: 0,
-    targetComponentId: null,
-  };
-  flueClientMock.current = {
-    observe: () => ({
-      close: vi.fn(),
-      getSnapshot: () => ({
-        conversation: {
-          conversationId: "pending-conversation",
-          settlements: [],
-          messages: [
-            {
-              role: "assistant",
-              purpose: "assistant",
-              parts: [
-                {
-                  type: "dynamic-tool",
-                  toolName: "addPlace",
-                  toolCallId: "pending-mutation",
-                  state: "input-available",
-                  input: pendingPlace,
-                },
-              ],
-            },
-          ],
-        },
-        offset: "pending-offset",
-        phase: "live",
-        error: undefined,
-      }),
-      refresh: vi.fn(),
-      subscribe: () => () => undefined,
-    }),
-  };
-  const rendered = renderAssistant();
-  const currentAssistant = rendered.assistant;
-  const executeCurrentCanonicalMutation = (
-    toolCallId: string,
-    toolName: string,
-    input: unknown,
-  ) => executeAutomaticTool(currentAssistant(), toolName, toolCallId, input);
-  await waitFor(() => expect(currentAssistant().requestStop).toBeDefined());
+  await ready(rendered);
+  // The first history is the absent one.
   await waitFor(() =>
-    expect(() =>
-      executeCurrentCanonicalMutation(
-        "pending-mutation",
-        "addPlace",
-        pendingPlace,
-      ),
-    ).toThrow(/already attempted/u),
+    expect(rendered.assistant().additionalTab?.activityIdentities).toEqual([]),
   );
-  const handle = currentAssistant().documentHandle as PetrinautDocHandle;
-  expect(handle.doc()?.places).toEqual([]);
+  const handle = rendered.input.openDocument!.editor!.handle;
+
+  await sendIssuing(rendered, "Add a queue", [
+    {
+      toolCallId: "live-place",
+      toolName: "addPlace",
+      input: placeInput("queue", "Queue"),
+    },
+  ]);
+  await waitFor(() => expect(rendered.postedFor("live-place")).toHaveLength(1));
+  expect(handle.doc()?.places).toHaveLength(1);
+
+  // The record shows the call still pending, again: nothing runs twice.
+  const messages = server.recordAt(await rendered.conversationUrl())?.messages;
+  await rendered.publish({ messages: [...(messages ?? [])], settlements: [] });
+  await settle();
+  expect(rendered.claimsOf("live-place")).toHaveLength(1);
+  expect(rendered.postedFor("live-place")).toHaveLength(1);
+  expect(handle.doc()?.places).toHaveLength(1);
 });
 
-test("keeps one session across revisions and replaces one client/tracker pair when document identity changes", async () => {
+test("no call runs while the history is still being read", async () => {
+  server.holdHistory();
   const rendered = renderAssistant();
-  await waitFor(() =>
-    expect(brunchPanelTransportSessions.length).toBeGreaterThan(0),
-  );
-  const uniqueSessions = () => [
-    ...new Map(
-      brunchPanelTransportSessions.map((session) => [session.client, session]),
-    ).values(),
-  ];
-  const firstSession = uniqueSessions().at(0);
-  expect(firstSession).toBeDefined();
-  const handle = rendered.assistant().documentHandle;
-  if (handle === undefined) throw new Error("Missing document handle");
+  await ready(rendered);
+  rendered.issued.set("loading-place", {
+    toolName: "addPlace",
+    input: placeInput("blocked", "Blocked"),
+  });
+  await settle();
+
+  expect(rendered.claimsOf("loading-place")).toEqual([]);
+  expect(rendered.input.openDocument?.editor?.handle.doc()?.places).toEqual([]);
+});
+
+test("a pending write in the history first read, from a submission this page did not send, is not run again after reload", async () => {
+  server.holdHistory();
+  const rendered = renderAssistant();
+  rendered.issued.set("pending-place", {
+    toolName: "addPlace",
+    input: placeInput("pending", "Pending"),
+  });
+  await ready(rendered);
+  await rendered.publish({
+    messages: [
+      userTurn("earlier", "submission-earlier", "Add a place"),
+      replyWith("earlier-reply", "submission-earlier", [
+        pendingCall(
+          "pending-place",
+          "addPlace",
+          placeInput("pending", "Pending"),
+        ),
+      ]),
+    ],
+    settlements: [],
+  });
+  act(() => server.releaseHistory());
+  await settle();
+
+  expect(rendered.view().calls["pending-place"]?.status).toBe("held-elsewhere");
+  expect(rendered.claimsOf("pending-place")).toEqual([]);
+  expect(rendered.browser.bodies).toEqual([]);
+  expect(rendered.input.openDocument?.editor?.handle.doc()?.places).toEqual([]);
+});
+
+test("keeps one session across a host container for the same document, and opens another for another document", async () => {
+  const rendered = renderAssistant();
+  await ready(rendered);
+  const handle = rendered.input.openDocument!.editor!.handle;
   act(() =>
     handle.change((draft) => {
       draft.places.push({
@@ -1308,579 +703,442 @@ test("keeps one session across revisions and replaces one client/tracker pair wh
       editor: { handle, readTitle: () => "Revised title" },
     },
   });
-  expect(uniqueSessions()).toEqual([firstSession]);
-  rendered.rerender({
-    ...rendered.input,
-    openDocument: openDocument(netTwoId),
-  });
-  await waitFor(() => expect(uniqueSessions()).toHaveLength(2));
-  const secondSession = uniqueSessions().at(1);
-  expect(secondSession?.client).not.toBe(firstSession?.client);
-  expect(secondSession?.tracker).not.toBe(firstSession?.tracker);
-});
+  await settle();
+  expect(server.clients).toHaveLength(1);
 
-test("a document change resets the replay baseline and live-call adapter", async () => {
-  const rendered = renderAssistant();
-  const currentAssistant = rendered.assistant;
-  await waitFor(() => expect(currentAssistant().requestStop).toBeDefined());
-  const firstMutation = currentAssistant().automaticTools?.find(
-    ({ toolName }) => toolName === "addPlace",
+  rendered.rerender({ ...rendered.input, ...showing(openDocument(netTwoId)) });
+  await waitFor(() => expect(server.clients).toHaveLength(2));
+  expect(server.clients[0]?.observations.every(({ closed }) => closed)).toBe(
+    true,
   );
-  const firstOutput = await waitFor(() =>
-    executeAutomaticTool(currentAssistant(), "addPlace", "reused-call", {
-      ...placeInput,
-      id: "first-place",
-      name: "FirstPlace",
-    }),
-  );
-  expect(firstOutput).toHaveProperty("applied");
-  rendered.rerender({
-    ...rendered.input,
-    openDocument: openDocument(netTwoId),
-  });
   await waitFor(() =>
-    expect(
-      currentAssistant().automaticTools?.find(
-        ({ toolName }) => toolName === "addPlace",
+    expect(rendered.assistant().conversationId).toBe(
+      brunchEvaluationConversationIdFrom(
+        ordinaryConstructionConversationIdFrom(netTwoId),
       ),
-    ).not.toBe(firstMutation),
+    ),
   );
-  const secondOutput = await waitFor(() =>
-    executeAutomaticTool(currentAssistant(), "addPlace", "reused-call", {
-      ...placeInput,
-      id: "second-place",
-      name: "SecondPlace",
-    }),
-  );
-  expect(secondOutput).toHaveProperty("applied");
 });
 
-test.each(["standard", "thorough", "off"] as const)(
-  "projects interview length %s into transport and Voice input tracking",
+test.each(["standard", "thorough"] as const)(
+  "an interview length %s goes with each typed send and shows its control only while the budget is on",
   async (savedLevel) => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>(async () =>
-        Response.json({
-          available: true,
-          provider: "live",
-          connectionTimeoutMs: 10_000,
-        }),
-      ),
-    );
     const rendered = renderAssistant({
-      voice: { enabled: true, realtime: false },
       interviewBudget: { enabled: false, level: savedLevel, setLevel: vi.fn() },
     });
-    await waitFor(() =>
-      expect(rendered.assistant().renderVoiceMode).toBeDefined(),
-    );
+    await ready(rendered);
     const context = {
       conversationId: "labs-test",
+      inputMode: "text" as const,
       messages: [],
       status: "ready" as const,
       stop: vi.fn(async () => {}),
       submitText: vi.fn(),
     };
-    const expectBudget = (enabled: boolean) => {
-      const level = enabled ? savedLevel : "off";
-      expect(brunchPanelTransportOptions.current).toEqual(
-        expect.objectContaining({ interviewBudgetLevel: level }),
-      );
-      const assistant = rendered.assistant();
-      const composer = assistant.renderComposerControl?.(context);
-      if (!isValidElement<{ children: ReactNode }>(composer))
-        throw new Error("Missing composer controls");
-      expect(
-        Children.toArray(composer.props.children).some(
-          (child) =>
-            isValidElement(child) && child.type === InterviewBudgetControl,
-        ),
-      ).toBe(enabled);
-      expect(Boolean(assistant.renderComposerStatus?.(context))).toBe(enabled);
-      const voice = assistant.renderVoiceMode?.({
-        ...context,
-        inputMode: "voice",
-        isPanelOpen: true,
-        readSelection: () => ({ items: [], labels: [] }),
-        canAcceptVoiceInput: true,
-        registerVoiceModeControls: vi.fn(() => () => {}),
-        reportVoiceSessionState: vi.fn(),
-        setInputMode: vi.fn(),
-        setVoiceActive: vi.fn(),
-        submitVoiceInput: vi.fn(),
-      });
-      if (
-        !isValidElement<{
-          interviewBudgetLevel: string;
-        }>(voice)
-      )
-        throw new Error("Missing Voice control");
-      expect(voice.props.interviewBudgetLevel).toBe(level);
+    const sentContext = (index: number) => {
+      const message = server.sends[index]?.message as
+        | { body?: string }
+        | undefined;
+      const parsed = parsePetrinautUserMessageBody(message?.body ?? "");
+      return parsed.kind === "contextual"
+        ? parsed.submissionContext
+        : undefined;
     };
-    expectBudget(false);
+
+    expect(rendered.assistant().renderComposerStatus?.(context)).toBeFalsy();
+    await act(async () => {
+      await rendered.send("off", "Hello");
+    });
+    expect(sentContext(0)?.interviewBudget).toBeUndefined();
+
     rendered.rerender({
       ...rendered.input,
       interviewBudget: { ...rendered.input.interviewBudget, enabled: true },
     });
-    expectBudget(true);
-    rendered.rerender(rendered.input);
-    expectBudget(false);
+    expect(rendered.assistant().renderComposerStatus?.(context)).toBeTruthy();
+    await rendered.publish({
+      messages: [userTurn("off", "submission-1", "Hello")],
+      settlements: [{ submissionId: "submission-1", outcome: "completed" }],
+    });
+    await act(async () => {
+      await rendered.send("on", "Again");
+    });
+    expect(sentContext(1)).toMatchObject({
+      interviewBudget: { level: savedLevel },
+    });
   },
 );
 
+// --- The Ledger's highlights ---------------------------------------------
+
 // Canonical messages as Flue materializes them: ids of its own, distinct from
 // the client message ids, and the submission that delivered each.
-const highlightUser = (id: string, text: string, submissionId?: string) => ({
-  id,
-  role: "user",
-  purpose: "user",
-  ...(submissionId === undefined ? {} : { submissionId }),
-  parts: [{ type: "text", text }],
-});
 const highlightComments = ledgerCommentsMessage([
   { id: "n1", records: ["e1"], text: "It is a pump." },
 ]);
-const highlightCommentTurn = (id: string, submissionId?: string) => ({
-  id,
-  role: "system",
-  purpose: "dispatch",
-  ...(submissionId === undefined ? {} : { submissionId }),
-  signal: { tagName: highlightComments.tagName },
-  parts: [{ type: "text", text: highlightComments.body }],
-});
-const highlightFirstTurn = [
-  highlightUser("user-1", "The reservoir holds a day of supply.", "sub-1"),
-  {
-    id: "assistant-1",
-    role: "assistant",
-    purpose: "assistant",
-    submissionId: "sub-1",
-    parts: [
-      {
-        type: "dynamic-tool",
-        toolName: brunchTools.ledgerCommit,
-        toolCallId: "ledger-1",
-        state: "output-available",
-        input: {
-          entries: [
-            [
-              "entity/create",
-              {
-                name: "Reservoir",
-                kind: "resource",
-                origin: "stated",
-                status: "confirmed",
-              },
-            ],
+const highlightCommentTurn = (id: string, submissionId?: string) =>
+  ({
+    id,
+    role: "system",
+    purpose: "dispatch",
+    display: "visible",
+    ...(submissionId === undefined ? {} : { submissionId }),
+    signal: { tagName: highlightComments.tagName },
+    parts: [{ type: "text", text: highlightComments.body }],
+  }) as unknown as RecordMessage;
+const highlightFirstTurn: RecordMessage[] = [
+  userTurn("user-1", "sub-1", "The reservoir holds a day of supply."),
+  replyWith("assistant-1", "sub-1", [
+    {
+      type: "dynamic-tool",
+      toolName: brunchTools.ledgerCommit,
+      toolCallId: "ledger-1",
+      state: "output-available",
+      input: {
+        entries: [
+          [
+            "entity/create",
+            {
+              name: "Reservoir",
+              kind: "resource",
+              origin: "stated",
+              status: "confirmed",
+            },
           ],
-        },
-        output: {
-          status: "recorded",
-          commitId: "ledger-1",
-          revision: 1,
-          ids: ["e1"],
-        },
+        ],
       },
-    ],
-  },
+      output: {
+        status: "recorded",
+        commitId: "ledger-1",
+        revision: 1,
+        ids: ["e1"],
+      },
+    },
+  ]),
 ];
-const observedHistory = (
-  messages: readonly unknown[],
-): AgentConversationObservationSnapshot => ({
-  conversation: {
-    conversationId: "conversation-highlights",
-    settlements: [],
-    messages: messages as never,
-  },
-  offset: `offset-${messages.length}`,
-  phase: "live",
-  error: undefined,
-});
-const historyNotYetRead: AgentConversationObservationSnapshot = {
-  conversation: undefined,
-  offset: undefined,
-  phase: "loading",
-  error: undefined,
-};
 
 /**
- * Brunch's assistant over an observed conversation whose history and
- * admissions the test releases, submitting through the panel transport.
+ * The assistant over a conversation whose history the test publishes, with
+ * Flue answering its next send as `failure` says: held until released,
+ * refused once released, or admitted with its answer lost.
  */
-const renderLedgerHighlights = (
-  initial: AgentConversationObservationSnapshot,
+const renderLedgerHighlights = async (
+  history: "read" | "absent" | "unread",
 ) => {
-  let snapshot = initial;
-  const subscribers = new Set<() => void>();
-  const notify = () => {
-    for (const subscriber of subscribers) subscriber();
-  };
-  const deliveries: {
-    readonly admit: (submissionId: string) => void;
-    readonly refuse: () => void;
-    readonly lose: () => void;
-  }[] = [];
-  const send = vi.fn(
-    (_submission: { readonly idempotencyKey?: string }) =>
-      new Promise<AgentSendResult>((resolve, reject) => {
-        deliveries.push({
-          admit: (submissionId) =>
-            resolve({
-              submissionId,
-              uid: "uid",
-              offset: `admitted-${submissionId}`,
-              streamUrl: "http://brunch.test/stream",
-            }),
-          refuse: () => reject(new FlueApiError(403, "Refused")),
-          lose: () =>
-            reject(new TypeError("Connection lost after request write")),
-        });
-      }),
-  );
-  flueClientMock.current = {
-    send,
-    wait: () => new Promise<never>(() => {}),
-    observe: () => ({
-      close: vi.fn(),
-      getSnapshot: () => snapshot,
-      // Flue publishes again as it re-reads the history.
-      refresh: notify,
-      subscribe: (subscriber: () => void) => {
-        subscribers.add(subscriber);
-        return () => subscribers.delete(subscriber);
-      },
-    }),
-  };
-
+  if (history === "unread" || history === "read") server.holdHistory();
   const rendered = renderAssistant();
-  const ledgerTab = () => {
-    const content = rendered.assistant().additionalTab?.content;
-    if (
-      !isValidElement<{
-        highlightChanges?: boolean;
-        history: { messages: readonly unknown[] };
-      }>(content)
-    )
-      throw new Error("Missing Ledger tab");
-    return content.props;
-  };
-  return {
-    rendered,
-    send,
-    ledgerTab,
-    highlighted: () => ledgerTab().highlightChanges ?? true,
-    /** Observe the next history without rendering it yet. */
-    observe: (next: AgentConversationObservationSnapshot) => {
-      snapshot = next;
-      notify();
-    },
-    publish: (next: AgentConversationObservationSnapshot) =>
-      act(() => {
-        snapshot = next;
-        notify();
+  await ready(rendered);
+  // Every turn shown has finished: a running one would refuse the next send.
+  const show = (messages: readonly RecordMessage[]) =>
+    rendered.publish({
+      messages: [...messages],
+      settlements: [
+        ...new Set(messages.flatMap(({ submissionId }) => submissionId ?? [])),
+      ].map((submissionId) => ({
+        submissionId,
+        outcome: "completed" as const,
+      })),
+    });
+  if (history === "read") {
+    await show(highlightFirstTurn);
+    act(() => server.releaseHistory());
+    await waitFor(() =>
+      expect(rendered.ledgerTab().history.messages).toHaveLength(2),
+    );
+  }
+
+  /** Sends a message and returns once Flue has been asked to admit it, with its answer held. */
+  const submit = async (messageId: string, text: string) => {
+    const before = server.sends.length;
+    const released = Promise.withResolvers<void>();
+    let answer: "admit" | "refuse" | "lose" = "admit";
+    server.failNextSend({
+      kind: "hold",
+      released: released.promise.then(() => {
+        if (answer === "refuse") throw new FlueApiError(403, "Refused");
+        // Admitted, and its answer lost on the way back.
+        return answer === "lose" ? "lose-response" : undefined;
       }),
-    /** Send a message, returning once Flue has been asked to admit it. */
-    submit: async (id: string, text: string) => {
-      const sent = send.mock.calls.length;
-      const response = rendered.assistant().transport.sendMessages({
-        trigger: "submit-message",
-        chatId: "chat",
-        messageId: id,
-        messages: [{ id, role: "user", parts: [{ type: "text", text }] }],
-        abortSignal: undefined,
+    });
+    let outcome: Promise<string> = Promise.resolve("");
+    act(() => {
+      outcome = rendered.send(messageId, text);
+    });
+    await waitFor(() => expect(server.sends).toHaveLength(before + 1));
+    const release = (kind: typeof answer, expected: string) =>
+      act(async () => {
+        answer = kind;
+        // The session sends a message whose answer was lost once more; that
+        // answer is lost too, leaving the message unconfirmed.
+        if (kind === "lose") server.failNextSend({ kind: "lose-response" });
+        released.resolve();
+        expect(await outcome).toBe(expected);
       });
-      const settled = response.then(
-        () => "admitted",
-        () => "failed",
-      );
-      await waitFor(() => expect(send).toHaveBeenCalledTimes(sent + 1));
-      const delivery = deliveries.at(-1);
-      if (delivery === undefined) throw new Error("Missing delivery");
-      const release = (settle: () => void, expected: string) =>
-        act(async () => {
-          settle();
-          expect(await settled).toBe(expected);
-        });
-      return {
-        admit: (submissionId: string) =>
-          release(() => delivery.admit(submissionId), "admitted"),
-        refuse: () => release(delivery.refuse, "failed"),
-        lose: () => release(delivery.lose, "failed"),
-      };
-    },
+    return {
+      admit: () => release("admit", "admitted"),
+      refuse: () => release("refuse", "not-admitted"),
+      lose: () => release("lose", "unconfirmed"),
+    };
   };
+  return { ...rendered, show, submit };
 };
 
 test("a submission clears the Ledger's highlights before admission, until a new canonical turn opens", async () => {
-  const { rendered, ledgerTab, highlighted, publish, submit } =
-    renderLedgerHighlights(observedHistory(highlightFirstTurn));
-  /**
-   * The highlights clear while Flue holds the admission, and stay cleared once
-   * it refuses.
-   */
+  const page = await renderLedgerHighlights("read");
+  /** The highlights clear while Flue holds the admission, and stay cleared once it refuses. */
   const submitRefused = async (id: string, text: string) => {
-    const delivery = await submit(id, text);
-    expect(highlighted()).toBe(false);
+    const delivery = await page.submit(id, text);
+    expect(page.highlighted()).toBe(false);
     await delivery.refuse();
-    expect(highlighted()).toBe(false);
+    expect(page.highlighted()).toBe(false);
   };
-  await waitFor(() => expect(ledgerTab().history.messages).toHaveLength(2));
-  expect(highlighted()).toBe(true);
+  expect(page.highlighted()).toBe(true);
 
   await submitRefused("draft-2", "A pump fills it.");
   // A refresh to the same history still has no new turn.
-  publish(observedHistory([...highlightFirstTurn]));
-  expect(highlighted()).toBe(false);
+  await page.show([...highlightFirstTurn]);
+  expect(page.highlighted()).toBe(false);
 
   // A comment turn opens canonically, wherever it was sent from.
   const commented = [...highlightFirstTurn, highlightCommentTurn("comments-2")];
-  publish(observedHistory(commented));
-  expect(highlighted()).toBe(true);
+  await page.show(commented);
+  expect(page.highlighted()).toBe(true);
 
   await submitRefused("draft-3", "And a valve.");
-  publish(
-    observedHistory([...commented, highlightUser("user-3", "And a valve.")]),
-  );
-  expect(highlighted()).toBe(true);
+  await page.show([
+    ...commented,
+    userTurn("user-3", undefined, "And a valve."),
+  ]);
+  expect(page.highlighted()).toBe(true);
 
   // A replaced conversation does not inherit the dismissal.
   await submitRefused("draft-4", "Start over.");
-  act(() => rendered.assistant().onClearMessages?.());
-  await waitFor(() => expect(highlighted()).toBe(true));
+  act(() => page.assistant().onClearMessages?.());
+  await waitFor(() => expect(page.highlighted()).toBe(true));
 });
 
 test("delivering the same message again keeps the marks of the turn it opened, while a fresh message clears them", async () => {
-  const { ledgerTab, highlighted, publish, submit, send } =
-    renderLedgerHighlights(observedHistory(highlightFirstTurn));
-  await waitFor(() => expect(ledgerTab().history.messages).toHaveLength(2));
-
-  const delivery = await submit("comments-2", highlightComments.body);
-  expect(highlighted()).toBe(false);
+  const page = await renderLedgerHighlights("read");
+  const delivery = await page.submit("comments-2", highlightComments.body);
+  expect(page.highlighted()).toBe(false);
   // Flue admits the comments and the turn they open is observed, but the
-  // acknowledgement is lost; the canonical turn has an id of Flue's own.
+  // acknowledgement is lost; the canonical turn has an id of Flue's own and
+  // names the submission Flue admitted (this server's first).
   const commented = [
     ...highlightFirstTurn,
-    highlightCommentTurn("entry_direct_comments", "sub-2"),
+    highlightCommentTurn("entry_direct_comments", "submission-1"),
   ];
-  publish(observedHistory(commented));
-  expect(highlighted()).toBe(true);
+  await page.show(commented);
+  expect(page.highlighted()).toBe(true);
   await delivery.lose();
-  expect(highlighted()).toBe(true);
+  expect(page.highlighted()).toBe(true);
 
   // Retry delivers the same message, which Flue answers with its receipt.
-  const retried = await submit("comments-2", highlightComments.body);
-  expect(highlighted()).toBe(true);
-  await retried.admit("sub-2");
-  expect(send.mock.calls[1]?.[0].idempotencyKey).toBe(
-    send.mock.calls[0]?.[0].idempotencyKey,
-  );
-  publish(observedHistory([...commented]));
-  expect(highlighted()).toBe(true);
+  const retried = await page.submit("comments-2", highlightComments.body);
+  expect(page.highlighted()).toBe(true);
+  await retried.admit();
+  // The automatic repeat and the retry both went out as the first delivery.
+  expect(server.sends).toHaveLength(3);
+  expect(
+    new Set(server.sends.map(({ idempotencyKey }) => idempotencyKey)).size,
+  ).toBe(1);
+  await page.show([...commented]);
+  expect(page.highlighted()).toBe(true);
 
   // Retry answer sends a fresh message, which is the user's next turn.
-  await submit("retry-answer", "It is a pump.");
-  expect(highlighted()).toBe(false);
+  const answer = await page.submit("retry-answer", "It is a pump.");
+  expect(page.highlighted()).toBe(false);
+  // Answered, so the session's leave does not hold up the next test's.
+  await answer.refuse();
 });
 
 test("a turn observed in the same render as a submission is newer than the turn it moves past", async () => {
-  const { rendered, ledgerTab, highlighted, observe, send } =
-    renderLedgerHighlights(observedHistory(highlightFirstTurn));
-  await waitFor(() => expect(ledgerTab().history.messages).toHaveLength(2));
+  const page = await renderLedgerHighlights("read");
+  const url = await page.conversationUrl();
+  const conversationId = page.assistant().conversationId ?? "";
   const external = [
     ...highlightFirstTurn,
-    highlightUser("entry_direct_other", "And a valve.", "sub-other"),
+    userTurn("entry_direct_other", "sub-other", "And a valve."),
   ];
+  const held = server.holdNextSend();
   await act(async () => {
-    void rendered
-      .assistant()
-      .transport.sendMessages({
-        trigger: "submit-message",
-        chatId: "chat",
-        messageId: "draft-2",
-        messages: [
-          {
-            id: "draft-2",
-            role: "user",
-            parts: [{ type: "text", text: "A pump fills it." }],
-          },
-        ],
-        abortSignal: undefined,
-      })
-      .catch(() => {});
-    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+    void page.send("draft-2", "A pump fills it.");
+    await vi.waitFor(() => expect(server.sends).toHaveLength(1));
     // Another tab's turn arrives before React renders the submission.
-    observe(observedHistory(external));
+    server.publish(url, {
+      conversationId,
+      messages: external,
+      settlements: [],
+    } as unknown as FlueConversationState);
   });
-  expect(ledgerTab().history.messages).toHaveLength(3);
-  expect(highlighted()).toBe(true);
+  expect(page.ledgerTab().history.messages).toHaveLength(3);
+  expect(page.highlighted()).toBe(true);
+  held.release();
+  await settle();
 });
 
 test("a message refused before the history is read leaves the turn the history shows unmarked, but not a later one", async () => {
-  const { ledgerTab, highlighted, publish, submit } =
-    renderLedgerHighlights(historyNotYetRead);
-  const delivery = await submit("draft-2", "A pump fills it.");
+  const page = await renderLedgerHighlights("unread");
+  const delivery = await page.submit("draft-2", "A pump fills it.");
   await delivery.refuse();
 
-  publish(observedHistory(highlightFirstTurn));
-  expect(ledgerTab().history.messages).toHaveLength(2);
-  expect(highlighted()).toBe(false);
-  publish(observedHistory([...highlightFirstTurn]));
-  expect(highlighted()).toBe(false);
+  await page.show(highlightFirstTurn);
+  expect(page.ledgerTab().history.messages).toHaveLength(2);
+  expect(page.highlighted()).toBe(false);
+  await page.show([...highlightFirstTurn]);
+  expect(page.highlighted()).toBe(false);
 
   // A turn opened afterwards, from any tab, marks its changes.
-  publish(
-    observedHistory([
-      ...highlightFirstTurn,
-      highlightUser("entry_direct_other", "And a valve.", "sub-other"),
-    ]),
-  );
-  expect(highlighted()).toBe(true);
+  await page.show([
+    ...highlightFirstTurn,
+    userTurn("entry_direct_other", "sub-other", "And a valve."),
+  ]);
+  expect(page.highlighted()).toBe(true);
 
   // Accepted limit: nothing orders a refused message against the history, so
   // another tab's turn admitted while the history was still being read is
   // taken for the turn moved past, and stays unmarked until the next turn.
   cleanup();
-  const concurrent = renderLedgerHighlights(historyNotYetRead);
+  server.reset();
+  const concurrent = await renderLedgerHighlights("unread");
   const refused = await concurrent.submit("draft-2", "A pump fills it.");
   await refused.refuse();
   const other = [
     ...highlightFirstTurn,
-    highlightUser("entry_direct_other", "And a valve.", "sub-other"),
+    userTurn("entry_direct_other", "sub-other", "And a valve."),
   ];
-  concurrent.publish(observedHistory(other));
+  await concurrent.show(other);
   expect(concurrent.highlighted()).toBe(false);
-  concurrent.publish(
-    observedHistory([
-      ...other,
-      highlightUser("entry_direct_next", "And a tap.", "sub-next"),
-    ]),
-  );
+  await concurrent.show([
+    ...other,
+    userTurn("entry_direct_next", "sub-next", "And a tap."),
+  ]);
   expect(concurrent.highlighted()).toBe(true);
 });
 
 test("a message admitted before the history is read, whose acknowledgement is lost, marks its turn once a retry returns Flue's receipt", async () => {
-  const { highlighted, publish, submit } =
-    renderLedgerHighlights(historyNotYetRead);
-  const delivery = await submit("comments-2", highlightComments.body);
+  const page = await renderLedgerHighlights("unread");
+  const delivery = await page.submit("comments-2", highlightComments.body);
   await delivery.lose();
-  const commented = observedHistory([
-    ...highlightFirstTurn,
-    highlightCommentTurn("entry_direct_comments", "sub-2"),
-  ]);
   // Accepted limit: without a receipt the turn reads as the one moved past.
-  publish(commented);
-  expect(highlighted()).toBe(false);
+  await page.show([
+    ...highlightFirstTurn,
+    highlightCommentTurn("entry_direct_comments", "submission-1"),
+  ]);
+  expect(page.highlighted()).toBe(false);
 
-  const retried = await submit("comments-2", highlightComments.body);
-  expect(highlighted()).toBe(false);
-  await retried.admit("sub-2");
-  expect(highlighted()).toBe(true);
+  const retried = await page.submit("comments-2", highlightComments.body);
+  expect(page.highlighted()).toBe(false);
+  await retried.admit();
+  expect(page.highlighted()).toBe(true);
 });
 
 test.each(["before", "after"] as const)(
   "a fresh message sent while the history is read moves past the turn an earlier one opened, with that one's receipt %s it",
   async (receipt) => {
-    const { highlighted, publish, submit } =
-      renderLedgerHighlights(historyNotYetRead);
-    const first = await submit("draft-a", "A pump fills it.");
-    if (receipt === "before") await first.admit("sub-a");
-    const next = await submit("draft-b", "And a valve.");
-    await next.refuse();
-    if (receipt === "after") await first.admit("sub-a");
-    publish(
-      observedHistory([
-        ...highlightFirstTurn,
-        highlightUser("entry_direct_a", "A pump fills it.", "sub-a"),
-      ]),
-    );
-    expect(highlighted()).toBe(false);
+    const page = await renderLedgerHighlights("unread");
+    const first = await page.submit("draft-a", "A pump fills it.");
+    if (receipt === "before") await first.admit();
+    // The earlier message is still on its way or not yet shown running, so
+    // the session refuses the fresh one without sending it.
+    await act(async () => {
+      expect(await page.send("draft-b", "And a valve.")).toBe("not-admitted");
+    });
+    expect(server.sends).toHaveLength(1);
+    if (receipt === "after") await first.admit();
+    await page.show([
+      ...highlightFirstTurn,
+      userTurn("entry_direct_a", "submission-1", "A pump fills it."),
+    ]);
+    expect(page.highlighted()).toBe(false);
   },
 );
 
 test("a receipt restores the marks only of the turn it opened, not of a turn its settlement follows", async () => {
-  const { highlighted, publish, submit } =
-    renderLedgerHighlights(historyNotYetRead);
-  const delivery = await submit("draft-2", "A pump fills it.");
-  await delivery.admit("sub-2");
-  publish(
-    observedHistory([
-      ...highlightFirstTurn,
-      {
-        id: "entry_submission_interrupted_sub-2",
-        role: "system",
-        purpose: "advisory",
-        submissionId: "sub-2",
-        settlement: { outcome: "failed" },
-        parts: [{ type: "text", text: "The submission failed." }],
-      },
-    ]),
-  );
-  expect(highlighted()).toBe(false);
+  const page = await renderLedgerHighlights("unread");
+  const delivery = await page.submit("draft-2", "A pump fills it.");
+  await delivery.admit();
+  await page.show([
+    ...highlightFirstTurn,
+    {
+      id: "entry_submission_interrupted_submission-1",
+      role: "system",
+      purpose: "advisory",
+      submissionId: "submission-1",
+      settlement: { outcome: "failed" },
+      parts: [{ type: "text", text: "The submission failed." }],
+    } as unknown as RecordMessage,
+  ]);
+  expect(page.highlighted()).toBe(false);
 });
 
-test("a message Flue admits before the history is read marks the turn it opens", async () => {
+describe("a message Flue admits before the history is read marks the turn it opens", () => {
   const ownTurn = [
     ...highlightFirstTurn,
-    highlightUser("entry_direct_two", "A pump fills it.", "sub-2"),
+    userTurn("entry_direct_two", "submission-1", "A pump fills it."),
   ];
 
-  // The history was read before the admission; the turn follows live.
-  const before = renderLedgerHighlights(historyNotYetRead);
-  const first = await before.submit("draft-2", "A pump fills it.");
-  before.publish(observedHistory(highlightFirstTurn));
-  expect(before.highlighted()).toBe(false);
-  await first.admit("sub-2");
-  before.publish(observedHistory(ownTurn));
-  expect(before.highlighted()).toBe(true);
-  cleanup();
+  test("the history read before the admission, the turn following live", async () => {
+    const page = await renderLedgerHighlights("unread");
+    const delivery = await page.submit("draft-2", "A pump fills it.");
+    await page.show(highlightFirstTurn);
+    expect(page.highlighted()).toBe(false);
+    await delivery.admit();
+    await page.show(ownTurn);
+    expect(page.highlighted()).toBe(true);
+  });
 
-  // The history already shows the turn when it is first read.
-  const after = renderLedgerHighlights(historyNotYetRead);
-  const second = await after.submit("draft-2", "A pump fills it.");
-  await second.admit("sub-2");
-  after.publish(observedHistory(ownTurn));
-  expect(after.ledgerTab().history.messages).toHaveLength(3);
-  expect(after.highlighted()).toBe(true);
-  cleanup();
+  test("the history already showing the turn when it is first read", async () => {
+    const page = await renderLedgerHighlights("unread");
+    const delivery = await page.submit("draft-2", "A pump fills it.");
+    await delivery.admit();
+    await page.show(ownTurn);
+    expect(page.ledgerTab().history.messages).toHaveLength(3);
+    expect(page.highlighted()).toBe(true);
+  });
 
-  // The history shows the turn before Flue's acknowledgement arrives.
-  const acknowledged = renderLedgerHighlights(historyNotYetRead);
-  const third = await acknowledged.submit("draft-2", "A pump fills it.");
-  acknowledged.publish(observedHistory(ownTurn));
-  await third.admit("sub-2");
-  expect(acknowledged.highlighted()).toBe(true);
+  test("the history showing the turn before Flue's acknowledgement arrives", async () => {
+    const page = await renderLedgerHighlights("unread");
+    const delivery = await page.submit("draft-2", "A pump fills it.");
+    await page.show(ownTurn);
+    await delivery.admit();
+    expect(page.highlighted()).toBe(true);
+  });
 });
 
 test("a conversation Flue does not have yet is a known, empty history", async () => {
-  const { highlighted, publish, submit } = renderLedgerHighlights({
-    conversation: undefined,
-    offset: undefined,
-    phase: "absent",
-    error: undefined,
-  });
-  const delivery = await submit("draft-1", "The reservoir holds a day.");
+  const page = await renderLedgerHighlights("absent");
+  const url = await page.conversationUrl();
+  const delivery = await page.submit("draft-1", "The reservoir holds a day.");
   await delivery.refuse();
   // The first turn, from another tab, is new to this one.
-  publish(observedHistory(highlightFirstTurn));
-  expect(highlighted()).toBe(true);
+  await page.show(highlightFirstTurn);
+  act(() => server.refresh(url));
+  await waitFor(() => expect(page.highlighted()).toBe(true));
+});
+
+// --- The conversation pointer -------------------------------------------
+
+const pointerFor = (conversationId: string | null | undefined) => ({
+  conversationId,
+  start: vi.fn<(conversationId: string) => void>(),
+  replace: vi.fn<(conversationId: string) => void>(),
 });
 
 test("a host that stores the conversation decides which one binds, hears of each message sent in it, and Clear hands it the new one", async () => {
-  const replace = vi.fn<(conversationId: string) => void>();
-  const start = vi.fn<(conversationId: string) => void>();
+  const pointer = pointerFor(undefined);
   const firstId = ordinaryConstructionConversationIdFrom(netOneId);
-  const rendered = renderAssistant({
-    conversationPointer: { conversationId: undefined, start, replace },
-  });
+  const rendered = renderAssistant({ conversationPointer: pointer });
   const pointAt = (conversationId: string | null) =>
     rendered.rerender({
       ...rendered.input,
-      conversationPointer: { conversationId, start, replace },
+      conversationPointer: { ...pointer, conversationId },
     });
 
   // Nothing binds while the host still reads which conversation applies.
+  await settle();
   expect(rendered.result.current.assistant).toBeNull();
+  expect(server.clients).toHaveLength(0);
 
   // None stored: the document's first conversation.
   pointAt(null);
@@ -1898,20 +1156,14 @@ test("a host that stores the conversation decides which one binds, hears of each
   );
 
   // A message sent tells the host which conversation it started or continued.
-  const submitted = () =>
-    act(() =>
-      (
-        brunchPanelTransportOptions.current as {
-          onSubmission?: (messageId: string) => void;
-        }
-      ).onSubmission?.("message"),
-    );
-  submitted();
-  expect(start.mock.calls).toEqual([["stored-conversation"]]);
+  await act(async () => {
+    expect(await rendered.send("message", "Hello Brunch")).toBe("admitted");
+  });
+  expect(pointer.start.mock.calls).toEqual([["stored-conversation"]]);
 
   act(() => rendered.assistant().onClearMessages?.());
-  expect(replace).toHaveBeenCalledTimes(1);
-  const clearedId = replace.mock.calls[0]?.[0] ?? "";
+  expect(pointer.replace).toHaveBeenCalledTimes(1);
+  const clearedId = pointer.replace.mock.calls[0]?.[0] ?? "";
   expect(clearedId.startsWith(`${firstId}:`)).toBe(true);
   // The new conversation binds at once, before the host has stored it.
   await waitFor(() =>
@@ -1951,81 +1203,66 @@ test("a host that passes no pointer binds the conversation in this browser's sto
   );
 });
 
-describe("a send whose client is still on its way when the binding moves on", () => {
-  type SubmissionOptions = { onSubmission?: (messageId: string) => void };
-  const pointerFor = (conversationId: string | null) => ({
-    conversationId,
-    start: vi.fn<(id: string) => void>(),
-    replace: vi.fn<(id: string) => void>(),
+// A send still on its way when the binding moves on: another open document
+// is covered by brunch-provider.test.tsx "a send admitted after its document
+// was left starts no pointer of the next document", and the pointer catching
+// up with the same conversation by its describe "a pointer that catches up
+// with the session's conversation".
+test("a send on its way when Clear replaces the conversation tells the pointer of the conversation it went to, once", async () => {
+  const pointer = pointerFor("net-1-conversation");
+  const rendered = renderAssistant({ conversationPointer: pointer });
+  await ready(rendered);
+
+  const held = server.holdNextSend();
+  let outcome: Promise<string> = Promise.resolve("");
+  act(() => {
+    outcome = rendered.send("message", "Hello Brunch");
   });
-  /**
-   * The transport calls `onSubmission` once its client promise settles, so a
-   * transport's options, kept from before a change and called after it, stand
-   * for a send whose client arrives late.
-   */
-  const sentBefore = async (
-    rendered: ReturnType<typeof renderAssistant>,
-    conversationId: string,
-  ) => {
-    await waitFor(() =>
-      expect(rendered.assistant().conversationId).toBe(
-        brunchEvaluationConversationIdFrom(conversationId),
-      ),
-    );
-    const options: SubmissionOptions | undefined =
-      brunchPanelTransportOptions.current;
-    return () => act(() => options?.onSubmission?.("message"));
-  };
+  await waitFor(() => expect(server.sends).toHaveLength(1));
 
-  test("another open document: the conversation reaches neither document's pointer", async () => {
-    const firstPointer = pointerFor("net-1-conversation");
-    const rendered = renderAssistant({ conversationPointer: firstPointer });
-    const settle = await sentBefore(rendered, "net-1-conversation");
-
-    const secondPointer = pointerFor("net-2-conversation");
-    rendered.rerender({
-      ...rendered.input,
-      openDocument: openDocument(netTwoId),
-      conversationPointer: secondPointer,
-    });
-    await waitFor(() =>
-      expect(rendered.assistant().conversationId).toBe(
-        brunchEvaluationConversationIdFrom("net-2-conversation"),
-      ),
-    );
-    settle();
-
-    expect(secondPointer.start).not.toHaveBeenCalled();
-    expect(firstPointer.start).not.toHaveBeenCalled();
+  act(() => rendered.assistant().onClearMessages?.());
+  const [[clearedId] = []] = pointer.replace.mock.calls;
+  await waitFor(() =>
+    expect(rendered.assistant().conversationId).toBe(
+      brunchEvaluationConversationIdFrom(clearedId ?? ""),
+    ),
+  );
+  await act(async () => {
+    held.release();
+    await outcome;
   });
+  await settle();
 
-  test("the pointer catching up with the same conversation: it reaches the document's pointer", async () => {
-    const firstId = ordinaryConstructionConversationIdFrom(netOneId);
-    const before = pointerFor(null);
-    const rendered = renderAssistant({ conversationPointer: before });
-    const settle = await sentBefore(rendered, firstId);
-
-    const caughtUp = { ...before, conversationId: firstId };
-    rendered.rerender({ ...rendered.input, conversationPointer: caughtUp });
-    settle();
-
-    expect(before.start.mock.calls).toEqual([[firstId]]);
-  });
-
-  test("Clear in the meantime: the conversation the message went to still reaches the document's pointer", async () => {
-    const pointer = pointerFor("net-1-conversation");
-    const rendered = renderAssistant({ conversationPointer: pointer });
-    const settle = await sentBefore(rendered, "net-1-conversation");
-
-    act(() => rendered.assistant().onClearMessages?.());
-    const [[clearedId] = []] = pointer.replace.mock.calls;
-    await waitFor(() =>
-      expect(rendered.assistant().conversationId).toBe(
-        brunchEvaluationConversationIdFrom(clearedId ?? ""),
-      ),
-    );
-    settle();
-
-    expect(pointer.start.mock.calls).toEqual([["net-1-conversation"]]);
-  });
+  expect(pointer.start.mock.calls).toEqual([["net-1-conversation"]]);
+  expect(pointer.replace).toHaveBeenCalledOnce();
 });
+
+// --- History the observation can no longer keep current -----------------
+
+test.each([
+  ["connecting", "reconnecting"],
+  ["error", "failed"],
+] as const)(
+  "history kept while the observation is %s is shown out of date (%s), and current again once it is live",
+  async (phase, outOfDate) => {
+    server.holdHistory();
+    const rendered = renderAssistant();
+    await ready(rendered);
+    const url = await rendered.conversationUrl();
+    expect(rendered.view().outOfDate).toBe(false);
+    await rendered.publish({
+      messages: [userTurn("user-1", "sub-1", "Hello")],
+      settlements: [{ submissionId: "sub-1", outcome: "completed" }],
+    } as unknown as Omit<FlueConversationState, "conversationId">);
+    act(() => server.releaseHistory());
+    await waitFor(() => expect(rendered.view().messages).toHaveLength(1));
+    expect(rendered.view().outOfDate).toBe(false);
+
+    act(() => server.trouble(url, { phase, error: new Error("Cut off") }));
+    await waitFor(() => expect(rendered.view().outOfDate).toBe(outOfDate));
+    expect(rendered.view().messages).toHaveLength(1);
+
+    act(() => server.trouble(url, undefined));
+    await waitFor(() => expect(rendered.view().outOfDate).toBe(false));
+  },
+);

@@ -19,6 +19,7 @@ import { HashIcon } from "@hashintel/ds-icons";
 
 import { messageTextOf, promptToResend } from "../../../thread/reading";
 import { isActive, isStopped } from "../../shared/message-status";
+import { useThreadExtras } from "../../shared/thread-extras";
 import { Markdown } from "../markdown";
 import { markdownStyle } from "../markdown/markdown-style";
 import { SentUsingVoiceMark } from "./sent-using-voice-mark";
@@ -92,10 +93,31 @@ const UserText = () => (
 /** The bubble draws the user's text; a data part draws nothing in it while no renderer is registered for its name. */
 const userPartComponents = { Text: UserText };
 
+/**
+ * A message of this page's whose admission was lost twice, so it may or may
+ * not have reached the conversation: its retry sends it again under the same
+ * delivery key, which the server answers with the original submission if it
+ * did. It is not Retry of an answer, which sends the prompt as a new turn.
+ */
+const UnconfirmedSend = ({ messageId }: { messageId: string }) => {
+  const retrySend = useThreadExtras((extras) => extras.retrySend);
+  return (
+    <div className={endingNoteStyle} role="status">
+      May not have been sent{" "}
+      <Button size="xs" variant="ghost" onClick={() => retrySend(messageId)}>
+        Retry sending
+      </Button>
+    </div>
+  );
+};
+
 const UserMessage = () => {
   const { HostPiece } = use(ThreadSettingsContext);
   const messageId = useAuiState((state) => state.message.id);
   const voice = useAuiState((state) => isVoice(state.message.metadata.custom));
+  const unconfirmed = useAuiState(
+    (state) => state.message.metadata.custom.unconfirmed === true,
+  );
   return (
     <MessagePrimitive.Root
       className={messageStyle({ role: "user" })}
@@ -109,6 +131,7 @@ const UserMessage = () => {
         </div>
       </div>
       {HostPiece && <HostPiece messageId={messageId} place="after-user-text" />}
+      {unconfirmed && <UnconfirmedSend messageId={messageId} />}
     </MessagePrimitive.Root>
   );
 };

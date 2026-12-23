@@ -3,22 +3,14 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import { useEffect, useState } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { canonicalContent } from "@hashintel/brunch-agent";
+import { brunchTools } from "@hashintel/brunch-agent";
 import { createJsonDocHandle, toPetrinautId } from "@hashintel/petrinaut-core";
-import { Petrinaut } from "@hashintel/petrinaut/ui";
-import {
-  definePetrinautPlugin,
-  type PetrinautPlugin,
-  type PluginHook,
-} from "@hashintel/petrinaut/ui/plugin";
 
 import {
   composerField,
@@ -29,25 +21,33 @@ import {
   NoopResizeObserver,
   preloadLanguageServer,
 } from "../../../testing/petrinaut-jsdom";
-import { createInBandBrowserCalls } from "../../tools/in-band-browser-call";
-import { fixedBrunchAssistant } from "../testing/fixed-brunch-assistant";
-import { BrunchAssistantContext, brunchPlugin } from "./editor-api-plugin";
-import { BrunchPanel } from "./panel";
+import { definePetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
+import {
+  openBrunch,
+  pendingCall,
+  renderBrunchPage,
+  reply,
+  sentBody,
+  sentMessageId,
+  settle,
+  userTurn,
+  type BrunchPage,
+} from "../testing/render-brunch-page";
 
-import type {
-  PetrinautAiMessage,
-  PetrinautAiTransport,
-} from "../../hosts/petrinaut/chat-message";
-import type { PetrinautAiAssistant } from "./petrinaut";
-import type { FlueClient } from "@flue/sdk";
-import type { PetrinautDocHandle } from "@hashintel/petrinaut-core";
-import type { UIMessageChunk } from "ai";
+import type { PetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
 
-await vi.hoisted(async () => {
+const server = await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
     await import("../../../testing/petrinaut-jsdom");
   installPetrinautDomShims();
+  const { createFakeFlueServer } = await import("../testing/fake-flue-server");
+  return createFakeFlueServer();
 });
+vi.mock("@flue/sdk", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@flue/sdk")>()),
+  createFlueClient: (options: { url: string; fetch?: typeof fetch }) =>
+    server.createFlueClient(options),
+}));
 
 // Kept until the environment is disposed: the language server starts lazily.
 beforeAll(async () => {
@@ -56,143 +56,64 @@ beforeAll(async () => {
   await preloadLanguageServer();
 }, 30_000);
 
-afterEach(cleanup);
-
-const streamChunks = (chunks: UIMessageChunk[]) =>
-  new ReadableStream<UIMessageChunk>({
-    start(controller) {
-      for (const chunk of chunks) {
-        controller.enqueue(chunk);
-      }
-      controller.close();
-    },
-  });
-
-const textReply = (id: string, text: string): UIMessageChunk[] => [
-  { type: "start" },
-  { type: "start-step" },
-  { type: "text-start", id },
-  { type: "text-delta", id, delta: text },
-  { type: "text-end", id },
-  { type: "finish-step" },
-  { type: "finish" },
-];
-
-const toolCall = (
-  toolCallId: string,
-  toolName: string,
-  input: unknown,
-): UIMessageChunk[] => [
-  { type: "start" },
-  { type: "start-step" },
-  { type: "tool-input-available", dynamic: true, toolCallId, toolName, input },
-  { type: "finish-step" },
-  { type: "finish" },
-];
-
-/** A built-in tool call, which the chat runs itself once the reply settles. */
-const staticToolCall = (
-  toolCallId: string,
-  toolName: string,
-  input: unknown,
-): UIMessageChunk[] => [
-  { type: "start" },
-  { type: "start-step" },
-  { type: "tool-input-available", toolCallId, toolName, input },
-  { type: "finish-step" },
-  { type: "finish" },
-];
-
-/** Opens the panel and sends `text` from its composer. */
-const sendFromComposer = async (text: string) => {
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Show AI assistant" }),
-  );
-  await replaceComposerText(composerField(), text);
-  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-};
-
-const BrunchChatTestPlugin = definePetrinautPlugin({
-  id: "test.brunch-chat",
-  name: "Brunch chat test",
-  description: "Renders Brunch's copied chat as its assistant content.",
-  author: "HASH",
-  access: { document: "write", experiments: "write", editor: "write" },
-  assistant: true,
+afterEach(() => {
+  cleanup();
+  server.reset();
+  localStorage.clear();
 });
 
-/**
- * A test plugin that draws Brunch's copied chat in the editor's real
- * assistant panel, with the empty-net prompt's text, as the Brunch plugin
- * does.
- */
-const chatPlugin = (assistant: PetrinautAiAssistant): PetrinautPlugin => {
-  const useChatPlugin: PluginHook<typeof BrunchChatTestPlugin> = (api) => {
-    const [promptText, setPromptText] = useState<string | null>(null);
+const place = (id: string, name: string, x = 0) => ({
+  id,
+  name,
+  colorId: null,
+  dynamicsEnabled: false,
+  x,
+  y: 0,
+});
 
-    return {
-      assistant: {
-        content: (
-          <BrunchPanel
-            aiAssistant={assistant}
-            api={api}
-            initialMessage={promptText}
-            onInitialMessageConsumed={() => setPromptText(null)}
-          />
-        ),
-        onPrompt: setPromptText,
-      },
-    };
-  };
-
-  return BrunchChatTestPlugin(useChatPlugin);
+/** Sends `text` from the composer and waits for Flue to have it. */
+const sendTyped = async (text: string) => {
+  const before = server.sends.length;
+  await replaceComposerText(composerField(), text);
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await waitFor(() => expect(server.sends).toHaveLength(before + 1));
+  return sentMessageId(server, before);
 };
 
-const emptyNet = { places: [], transitions: [] };
-
-const renderChat = (
-  assistant: (handle: PetrinautDocHandle) => PetrinautAiAssistant,
-  { readonly = false }: { readonly?: boolean } = {},
+/** Sends `text`, then publishes its running reply waiting on `calls`, each issued to this page. */
+const sendIssuing = async (
+  page: BrunchPage,
+  text: string,
+  calls: readonly { toolCallId: string; toolName: string; input?: unknown }[],
 ) => {
-  const handle = createJsonDocHandle({ initial: emptyNet });
-  render(
-    <Petrinaut
-      handle={handle}
-      plugins={[chatPlugin(assistant(handle))]}
-      readonly={readonly}
-    />,
+  const messageId = await sendTyped(text);
+  for (const { toolCallId, toolName, input } of calls) {
+    page.issue(toolCallId, toolName, input ?? {});
+  }
+  const messages = [
+    userTurn(messageId, "submission-1", text),
+    reply(
+      "reply-1",
+      "submission-1",
+      calls.map(({ toolCallId, toolName, input }) =>
+        pendingCall(toolCallId, toolName, input ?? {}),
+      ),
+    ),
+  ];
+  await page.publish({ messages, settlements: [] });
+  return messages;
+};
+
+/** Every claim (`GET`) of call `toolCallId` the page made. */
+const claimsOf = (page: BrunchPage, toolCallId: string) =>
+  page.browser.requests.filter(
+    (request) =>
+      request.startsWith("GET ") &&
+      request.endsWith(`/browser-calls/${toolCallId}`),
   );
 
-  return { handle };
-};
-
-const transportOf = (
-  replies: UIMessageChunk[][],
-): PetrinautAiTransport & {
-  readonly requests: PetrinautAiMessage[][];
-} => {
-  const requests: PetrinautAiMessage[][] = [];
-  return {
-    requests,
-    reconnectToStream: () => Promise.resolve(null),
-    sendMessages: ({ messages }) => {
-      requests.push(structuredClone(messages));
-      const reply = replies[requests.length - 1] ?? textReply("idle", "");
-      return Promise.resolve(streamChunks(reply));
-    },
-  };
-};
-
-const userTexts = (messages: PetrinautAiMessage[] | undefined) =>
-  (messages ?? [])
-    .filter(({ role }) => role === "user")
-    .flatMap(({ parts }) =>
-      parts.flatMap((part) => (part.type === "text" ? [part.text] : [])),
-    );
-
 test("sends the empty-net prompt once through the chat's composer path in the editor's panel", async () => {
-  const transport = transportOf([textReply("reply", "Drafted the queue.")]);
-  renderChat(() => ({ transport }));
+  renderBrunchPage({ server });
 
   fireEvent.change(
     await screen.findByRole("textbox", {
@@ -204,9 +125,10 @@ test("sends the empty-net prompt once through the chat's composer path in the ed
     screen.getByRole("button", { name: "Send first AI assistant message" }),
   );
 
-  await screen.findByText("Drafted the queue.", {}, { timeout: 4_000 });
-  expect(transport.requests).toHaveLength(1);
-  expect(userTexts(transport.requests[0])).toEqual(["A queue"]);
+  await waitFor(() => expect(server.sends).toHaveLength(1));
+  await settle();
+  expect(server.sends).toHaveLength(1);
+  expect(JSON.stringify(server.sends[0]?.message)).toContain("A queue");
   const panel = screen.getByRole("complementary", { name: "AI assistant" });
   // The chat fills the editor's own panel: its title bar and composer.
   expect(
@@ -217,126 +139,70 @@ test("sends the empty-net prompt once through the chat's composer path in the ed
   ).toBeTruthy();
 });
 
-const SelectionTestPlugin = definePetrinautPlugin({
-  id: "test.selection",
-  name: "Selection test",
-  description: "Hands the test the editor's navigation.",
-  author: "HASH",
-  access: { editor: "write" },
-});
-
 test("shows the editor's selection on the composer and sends it with the message", async () => {
-  const bodies: unknown[] = [];
-  const transport: PetrinautAiTransport = {
-    reconnectToStream: () => Promise.resolve(null),
-    sendMessages: ({ body }) => {
-      bodies.push(structuredClone(body));
-      return Promise.resolve(
-        streamChunks(textReply("reply", "It holds work.")),
-      );
-    },
-  };
-  let editor:
-    | Parameters<PluginHook<typeof SelectionTestPlugin>>[0]["editor"]
-    | undefined;
-  const selectionPlugin = SelectionTestPlugin((api) => {
-    editor = api.editor;
-    return {};
+  const page = renderBrunchPage({
+    server,
+    initial: { places: [place("queue", "Queue")], transitions: [] },
   });
-  render(
-    <Petrinaut
-      handle={createJsonDocHandle({
-        initial: {
-          places: [
-            {
-              id: "queue",
-              name: "Queue",
-              colorId: null,
-              dynamicsEnabled: false,
-              x: 0,
-              y: 0,
-            },
-          ],
-          transitions: [],
-        },
-      })}
-      plugins={[selectionPlugin, chatPlugin({ transport })]}
-    />,
-  );
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Show AI assistant" }),
-  );
+  await openBrunch();
+  await page.conversationUrl();
   expect(screen.queryByText(/Asking about/)).toBeNull();
 
-  act(() =>
-    editor?.navigate((current) => ({
-      ...current,
-      selection: [{ type: "place", id: "queue" }],
-    })),
-  );
+  await page.navigate((current) => ({
+    ...current,
+    selection: [{ type: "place", id: toPetrinautId("queue") }],
+  }));
   expect(await screen.findByText("Asking about place: Queue")).toBeTruthy();
-  await replaceComposerText(composerField(), "Why is this here?");
-  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-  await screen.findByText("It holds work.", {}, { timeout: 4_000 });
+  const firstId = await sendTyped("Why is this here?");
   // The editor selects the ID the document stores, which Brunch's net reads
   // also return.
-  expect(bodies).toEqual([
-    {
-      inputMode: "text",
+  expect(sentBody(server, 0)).toMatchObject({
+    kind: "contextual",
+    userText: "Why is this here?",
+    submissionContext: {
       selection: [{ type: "place", id: toPetrinautId("queue") }],
     },
-  ]);
+  });
+
+  await page.publish({
+    messages: [
+      userTurn(firstId, "submission-1", "Why is this here?"),
+      reply("reply-1", "submission-1", [
+        { type: "text", text: "It holds work.", state: "done" },
+      ]),
+    ],
+    settlements: [{ submissionId: "submission-1", outcome: "completed" }],
+  });
+  await screen.findByText("It holds work.");
 
   // Clearing the chip clears the editor's selection, and the next send
   // carries none.
   fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
   await waitFor(() => expect(screen.queryByText(/Asking about/)).toBeNull());
+  expect(page.api().editor.navigation.get().selection).toEqual([]);
+  await sendTyped("And now?");
+  expect(sentBody(server, 1)).toMatchObject({ userText: "And now?" });
+  expect(JSON.stringify(sentBody(server, 1))).not.toContain(
+    toPetrinautId("queue"),
+  );
 });
 
 test("lists at most 50 selected elements on the composer and says how many more", async () => {
-  let editor:
-    | Parameters<PluginHook<typeof SelectionTestPlugin>>[0]["editor"]
-    | undefined;
-  const selectionPlugin = SelectionTestPlugin((api) => {
-    editor = api.editor;
-    return {};
+  const places = Array.from({ length: 60 }, (_, index) =>
+    place(`place${index}`, `Place${index}`, index * 10),
+  );
+  const page = renderBrunchPage({
+    server,
+    initial: { places, transitions: [] },
   });
-  const places = Array.from({ length: 60 }, (_, index) => ({
-    id: `place${index}`,
-    name: `Place${index}`,
-    colorId: null,
-    dynamicsEnabled: false,
-    x: index * 10,
-    y: 0,
-  }));
-  render(
-    <Petrinaut
-      handle={createJsonDocHandle({
-        initial: { places, transitions: [] },
-      })}
-      plugins={[
-        selectionPlugin,
-        chatPlugin({
-          transport: {
-            reconnectToStream: () => Promise.resolve(null),
-            sendMessages: () => Promise.reject(new Error("Not sent.")),
-          },
-        }),
-      ]}
-    />,
-  );
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Show AI assistant" }),
-  );
-  act(() =>
-    editor?.navigate((current) => ({
-      ...current,
-      selection: places.map(({ id }) => ({
-        type: "place" as const,
-        id: toPetrinautId(id),
-      })),
+  await openBrunch();
+  await page.navigate((current) => ({
+    ...current,
+    selection: places.map(({ id }) => ({
+      type: "place" as const,
+      id: toPetrinautId(id),
     })),
-  );
+  }));
   const line = await screen.findByText(/^Asking about 60 elements: /);
   expect(line.textContent).toMatch(/ and 10 more$/);
   const tooltip = line.getAttribute("title")?.split("\n") ?? [];
@@ -347,283 +213,231 @@ test("lists at most 50 selected elements on the composer and says how many more"
   ).toBe(true);
 });
 
-test("sends a Voice turn with the selection it finished with, and shows it in the dock", async () => {
-  const bodies: unknown[] = [];
-  let releaseFirst = () => {};
-  const transport: PetrinautAiTransport = {
-    reconnectToStream: () => Promise.resolve(null),
-    sendMessages: ({ body }) => {
-      bodies.push(structuredClone(body));
-      if (bodies.length > 1) {
-        return Promise.resolve(
-          streamChunks(textReply("second", "Second answer.")),
-        );
-      }
-      // The first response stays open, so the next turn waits in the queue.
-      return Promise.resolve(
-        new ReadableStream<UIMessageChunk>({
-          start(controller) {
-            releaseFirst = () => {
-              for (const chunk of textReply("first", "First answer.")) {
-                controller.enqueue(chunk);
-              }
-              controller.close();
-            };
-          },
-        }),
-      );
-    },
-  };
-  let editor:
-    | Parameters<PluginHook<typeof SelectionTestPlugin>>[0]["editor"]
-    | undefined;
-  let voice:
-    | Parameters<NonNullable<PetrinautAiAssistant["renderVoiceMode"]>>[0]
-    | undefined;
-  const VoiceMode = ({
-    context,
-  }: {
-    context: Parameters<
-      NonNullable<PetrinautAiAssistant["renderVoiceMode"]>
-    >[0];
-  }) => {
-    const { reportVoiceSessionState } = context;
-    useEffect(() => {
-      reportVoiceSessionState({
-        canReadFullResponse: false,
-        canRepeatQuestion: false,
-        canTakeTurn: true,
-        errorMessage: null,
-        microphoneLevel: 0,
-        microphoneMuted: false,
-        phase: "listening",
-        speakerMuted: false,
-        speakerVolume: 1,
-      });
-      return () => reportVoiceSessionState(null);
-    }, [reportVoiceSessionState]);
-    return null;
-  };
-  const place = (id: string, name: string) => ({
-    id,
-    name,
-    colorId: null,
-    dynamicsEnabled: false,
-    x: 0,
-    y: 0,
-  });
-  render(
-    <Petrinaut
-      handle={createJsonDocHandle({
-        initial: {
-          places: [place("queue", "Queue"), place("server", "Server")],
-          transitions: [],
-        },
-      })}
-      plugins={[
-        SelectionTestPlugin((api) => {
-          editor = api.editor;
-          return {};
-        }),
-        chatPlugin({
-          transport,
-          renderVoiceMode: (context) => {
-            voice = context;
-            return <VoiceMode context={context} />;
-          },
-        }),
-      ]}
-    />,
-  );
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Show AI assistant" }),
-  );
-  act(() =>
-    editor?.navigate((current) => ({
-      ...current,
-      selection: [{ type: "place", id: "queue" }],
-    })),
-  );
-  const queue = [{ type: "place" as const, id: toPetrinautId("queue") }];
-  // The Voice dock names the selection a spoken turn will carry.
-  expect(await screen.findByText("Asking about place: Queue")).toBeTruthy();
-  expect(voice?.readSelection()).toEqual({
-    items: queue,
-    labels: ["place: Queue"],
-  });
-
-  // A selection captured as the person finished speaking wins over the
-  // editor's selection when the turn is sent.
-  const server = [{ type: "place" as const, id: toPetrinautId("server") }];
-  act(() => {
-    void voice?.submitVoiceInput({ text: "Make this two", selection: server });
-  });
-  await waitFor(() => expect(bodies).toHaveLength(1));
-
-  // A turn spoken while Brunch is busy waits, and keeps the selection it
-  // finished with though the editor's selection changes before it is sent.
-  let queued: Promise<unknown> | undefined;
-  act(() => {
-    queued = voice?.submitVoiceInput({
-      text: "Why is this here?",
-      selection: queue,
-    });
-  });
-  await waitFor(() => expect(voice?.canAcceptVoiceInput).toBe(false));
-  act(() => editor?.navigate((current) => ({ ...current, selection: [] })));
-  act(() => releaseFirst());
-  await act(async () => {
-    await queued;
-  });
-  await screen.findByText("Second answer.", {}, { timeout: 4_000 });
-  // The panel never chose Voice here, so the requests carry text mode.
-  expect(bodies).toEqual([
-    { inputMode: "text", selection: server },
-    { inputMode: "text", selection: queue },
-  ]);
-});
-
-test("runs automatic tools against the editor through refusal-aware plugin edits", async () => {
-  const place = {
-    id: "queue",
-    name: "Queue",
-    colorId: null,
-    dynamicsEnabled: false,
-    x: 0,
-    y: 0,
-  };
+test("runs the host's automatic tools against the editor through refusal-aware plugin edits", async () => {
+  const queue = place("queue", "Queue");
   const run = async (readonly: boolean) => {
-    const transport = transportOf([
-      toolCall("add-queue", "hostAddPlace", place),
-      textReply("done", "Tool settled."),
+    const handles: unknown[] = [];
+    const hostAddPlace: PetrinautAiAutomaticTool =
+      definePetrinautAiAutomaticTool({
+        toolName: brunchTools.hashQueryEntities,
+        inputParser: { parse: (raw: unknown) => raw },
+        outputParser: { parse: (raw: unknown) => raw },
+        execute: ({ edit, handle }) => {
+          handles.push(handle);
+          return edit.addPlace(queue as Parameters<typeof edit.addPlace>[0]);
+        },
+      });
+    const page = renderBrunchPage({
+      server,
+      readonly,
+      session: { hostTools: [hostAddPlace] },
+    });
+    await openBrunch();
+    await sendIssuing(page, "Add a queue", [
+      {
+        toolCallId: "add-queue",
+        toolName: brunchTools.hashQueryEntities,
+        input: { entityTypes: ["Supplier"], traversalDepth: 1 },
+      },
     ]);
-    const passthrough = { parse: (raw: unknown) => raw };
-    const { handle } = renderChat(
-      (documentHandle) => ({
-        documentHandle,
-        automaticTools: [
-          {
-            toolName: "hostAddPlace",
-            inputParser: passthrough,
-            outputParser: passthrough,
-            execute: ({ edit, handle: boundHandle }) => {
-              expect(boundHandle).toBe(documentHandle);
-              return edit.addPlace(
-                place as Parameters<typeof edit.addPlace>[0],
-              );
-            },
-          },
-        ],
-        transport,
-      }),
-      { readonly },
+    await waitFor(() =>
+      expect(page.postedResults().has("add-queue")).toBe(true),
     );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Show AI assistant" }),
-    );
-    await replaceComposerText(composerField(), "Add a queue");
-    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-    await screen.findByText("Tool settled.", {}, { timeout: 4_000 });
-    const output = transport.requests[1]
-      ?.flatMap(({ parts }) => parts)
-      .find(
-        (part) =>
-          part.type === "dynamic-tool" && part.toolCallId === "add-queue",
-      );
+    const result = {
+      output: page.postedResults().get("add-queue")?.output,
+      places: page.handle.doc()?.places.length,
+      handles,
+      handle: page.handle,
+    };
     cleanup();
-    return { output, places: handle.doc()?.places.length };
+    server.reset();
+    return result;
   };
 
   const editable = await run(false);
-  expect(editable.output).toMatchObject({
-    state: "output-available",
-    output: { applied: true },
-  });
+  expect(editable.output).toMatchObject({ applied: true });
   expect(editable.places).toBe(1);
+  expect(editable.handles).toEqual([editable.handle]);
 
   const readOnly = await run(true);
   expect(readOnly.output).toMatchObject({
-    state: "output-available",
-    output: { applied: false, reason: { kind: "host-readonly" } },
+    applied: false,
+    reason: { kind: "host-readonly" },
   });
   expect(readOnly.places).toBe(0);
 });
 
+const layoutAskingFirst = {
+  toolCallId: "layout",
+  toolName: "applyAutoLayout",
+  input: { askUserFirst: true },
+};
+
+/** The auto layout's approval card, while it asks. */
+const layoutApproval = () =>
+  screen.queryByRole("region", { name: "Approve auto layout" });
+
 test("refuses layout on a read-only net before asking for consent", async () => {
-  const transport = transportOf([
-    staticToolCall("read-only-layout", "applyAutoLayout", {
-      askUserFirst: true,
-    }),
-    textReply("done", "Layout refused."),
-  ]);
-  renderChat(() => ({ transport }), {
+  const page = renderBrunchPage({
+    server,
     readonly: true,
+    initial: {
+      places: [place("a", "A"), place("b", "B", 0)],
+      transitions: [],
+    },
   });
+  await openBrunch();
+  await sendIssuing(page, "Tidy the layout", [layoutAskingFirst]);
 
-  await sendFromComposer("Tidy the layout");
-
-  await screen.findByText("Layout refused.", {}, { timeout: 4_000 });
-  expect(screen.queryByRole("button", { name: "Yes, auto-layout" })).toBeNull();
-  expect(
-    transport.requests[1]
-      ?.flatMap(({ parts }) => parts)
-      .find(
-        (part) =>
-          part.type === "tool-applyAutoLayout" &&
-          part.toolCallId === "read-only-layout",
-      ),
-  ).toMatchObject({
-    state: "output-available",
-    output: { applied: false, blocked: "host-readonly" },
+  await waitFor(() => expect(page.postedResults().has("layout")).toBe(true));
+  expect(layoutApproval()).toBeNull();
+  expect(page.postedResults().get("layout")?.output).toMatchObject({
+    applied: false,
+    blocked: "host-readonly",
   });
+});
+
+test("layout whose consent is open when the editor turns read-only in place is refused once allowed, and the net is unchanged", async () => {
+  const initial = {
+    places: [place("a", "A"), place("b", "B", 0)],
+    transitions: [],
+  };
+  const page = renderBrunchPage({ server, initial });
+  await openBrunch();
+  await sendIssuing(page, "Tidy the layout", [layoutAskingFirst]);
+  const approval = await screen.findByRole("region", {
+    name: "Approve auto layout",
+  });
+  const allow = within(approval).getByRole("button", { name: "Allow" });
+  const before = page.handle.doc();
+
+  await page.enterSimulateMode();
+  await waitFor(() =>
+    expect(page.readOnlyReason()).toEqual({ kind: "simulate-mode" }),
+  );
+  fireEvent.click(allow);
+
+  await waitFor(() => expect(page.postedResults().has("layout")).toBe(true));
+  expect(page.postedResults().get("layout")?.output).toMatchObject({
+    applied: false,
+    blocked: "simulate-mode",
+  });
+  expect(page.handle.doc()).toEqual(before);
 });
 
 test("refuses a static mutation on a read-only net before its host boundary runs", async () => {
-  const transport = transportOf([
-    staticToolCall("read-only-place", "addPlace", {
-      id: "queue",
-      name: "Queue",
-      colorId: null,
-      dynamicsEnabled: false,
-      x: 0,
-      y: 0,
-    }),
-    textReply("done", "Place refused."),
+  const page = renderBrunchPage({ server, readonly: true });
+  await openBrunch();
+  await sendIssuing(page, "Add a queue", [
+    {
+      toolCallId: "read-only-place",
+      toolName: "addPlace",
+      input: place("queue", "Queue"),
+    },
   ]);
-  const executeMutation = vi.fn<
-    NonNullable<PetrinautAiAssistant["executeMutation"]>
-  >(({ execute }) => execute());
-  const { handle } = renderChat(() => ({ transport, executeMutation }), {
-    readonly: true,
-  });
 
-  await sendFromComposer("Add a queue");
-
-  await screen.findByText("Place refused.", {}, { timeout: 4_000 });
-  expect(executeMutation).not.toHaveBeenCalled();
-  expect(handle.doc()?.places).toEqual([]);
-  expect(
-    transport.requests[1]
-      ?.flatMap(({ parts }) => parts)
-      .find(
-        (part) =>
-          part.type === "tool-addPlace" &&
-          part.toolCallId === "read-only-place",
-      ),
-  ).toMatchObject({
-    state: "output-available",
-    output: { applied: false, blocked: "host-readonly" },
+  await waitFor(() =>
+    expect(page.postedResults().has("read-only-place")).toBe(true),
+  );
+  expect(page.handle.doc()?.places).toEqual([]);
+  expect(page.postedResults().get("read-only-place")?.output).toMatchObject({
+    applied: false,
+    blocked: "host-readonly",
   });
 });
 
-test("keeps the editor's panel content mounted and inert while it is closed", async () => {
-  renderChat(() => ({
-    transport: transportOf([]),
-  }));
+test("takes a reader scrolled up to the end when they send from the composer", async () => {
+  server.holdHistory();
+  const page = renderBrunchPage({ server });
+  await openBrunch();
+  await page.conversationUrl();
+  await page.publish({
+    messages: [
+      userTurn("earlier", "submission-0", "Go"),
+      reply("reply-0", "submission-0", [
+        { type: "text", text: "Done.", state: "done" },
+      ]),
+    ],
+    settlements: [{ submissionId: "submission-0", outcome: "completed" }],
+  });
+  act(() => server.releaseHistory());
+  await screen.findByText("Done.");
+  await settle();
 
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Show AI assistant" }),
+  // jsdom's viewport, given a scrolling geometry the reader moves away from
+  // the end.
+  const viewport = screen.getByTestId("ai-transcript");
+  const height = 1000;
+  const visible = 200;
+  Object.defineProperty(viewport, "scrollHeight", {
+    configurable: true,
+    get: () => height,
+  });
+  Object.defineProperty(viewport, "clientHeight", {
+    configurable: true,
+    value: visible,
+  });
+  viewport.scrollTo = ((options?: ScrollToOptions) => {
+    viewport.scrollTop = Math.min(options?.top ?? 0, height - visible);
+  }) as typeof viewport.scrollTo;
+  for (const scrollTop of [height - visible, 100]) {
+    act(() => {
+      viewport.scrollTop = scrollTop;
+      fireEvent.scroll(viewport);
+    });
+  }
+  expect(
+    screen.queryByRole("button", { name: "Scroll to latest" }),
+  ).not.toBeNull();
+
+  await sendTyped("Next");
+  await settle();
+
+  expect(viewport.scrollTop).toBe(height - visible);
+});
+
+test("says the transcript may be stale while Flue's observation reconnects or after it failed, and nothing once live again", async () => {
+  server.holdHistory();
+  const page = renderBrunchPage({ server });
+  await openBrunch();
+  await page.publish({
+    messages: [
+      userTurn("user-1", "submission-1", "A queue"),
+      reply("reply-1", "submission-1", [
+        { type: "text", text: "A queue it is.", state: "done" },
+      ]),
+    ],
+    settlements: [{ submissionId: "submission-1", outcome: "completed" }],
+  });
+  act(() => server.releaseHistory());
+  const url = await page.conversationUrl();
+  const panel = screen.getByRole("complementary", { name: "AI assistant" });
+  await within(panel).findByText("A queue it is.");
+  const status = () =>
+    within(panel)
+      .queryAllByRole("status")
+      .map(({ textContent }) => textContent)
+      .find((text) => text.includes("Showing the last messages received"));
+  expect(status()).toBeUndefined();
+
+  act(() => server.trouble(url, { phase: "connecting" }));
+  await waitFor(() =>
+    expect(status()).toBe("Reconnecting. Showing the last messages received."),
   );
+  act(() => server.trouble(url, { phase: "error", error: new Error("Cut") }));
+  await waitFor(() =>
+    expect(status()).toBe(
+      "Brunch can no longer follow this conversation. Showing the last messages received.",
+    ),
+  );
+  expect(within(panel).getByText("A queue it is.")).toBeTruthy();
+  act(() => server.trouble(url, undefined));
+  await waitFor(() => expect(status()).toBeUndefined());
+});
+
+test("keeps the editor's panel content mounted and inert while it is closed", async () => {
+  renderBrunchPage({ server });
+  await openBrunch();
   const panel = await screen.findByRole("complementary", {
     name: "AI assistant",
   });
@@ -646,167 +460,43 @@ test("keeps the editor's panel content mounted and inert while it is closed", as
 });
 
 test("a call claimed in one editor never runs in a replacement with identical content, and posts no result (T1)", async () => {
-  const place = {
-    id: "queue",
-    name: "Queue",
-    colorId: null,
-    dynamicsEnabled: false,
-    x: 0,
-    y: 0,
-  };
-  const binding = { conversationId: "conversation", documentId: "net" };
-  const requests: { readonly method: string; readonly url: string }[] = [];
-  // The Brunch server, as the browser calls see it: a claim is granted, and
-  // a result or failure is accepted.
-  const brunchFetch = vi.fn<typeof fetch>(async (url, init) => {
-    const method = init?.method ?? "GET";
-    requests.push({
-      method,
-      url: url instanceof Request ? url.url : url.toString(),
-    });
-    return method === "GET"
-      ? Response.json({
-          capability: "capability",
-          binding: canonicalContent(binding),
-          toolName: "addPlace",
-          input: place,
-        })
-      : new Response(null, { status: 200 });
-  });
-  // The first editor's call waits at admission, after its claim, until the
-  // editor has been replaced.
-  let admit = () => {};
-  const admission = new Promise<void>((resolve) => {
-    admit = resolve;
-  });
-  const ranOn: PetrinautDocHandle[] = [];
-  /** Whether each in-band run was already stopped when it reached its tool. */
-  const reachedToolStopped: boolean[] = [];
-  const passthrough = { parse: (raw: unknown) => raw };
-  const assistantFor = (
-    documentHandle: PetrinautDocHandle,
-    history: {
-      readonly transport: PetrinautAiTransport;
-      readonly messages: PetrinautAiMessage[];
-      readonly waitForAdmission: boolean;
+  const initial = { places: [place("queue", "Queue")], transitions: [] };
+  const page = renderBrunchPage({ server, initial });
+  await openBrunch();
+  const firstUrl = await page.conversationUrl();
+  const record = await sendIssuing(page, "Remove the queue", [
+    {
+      toolCallId: "remove",
+      toolName: "removePlace",
+      input: { placeId: "queue" },
     },
-  ): PetrinautAiAssistant => {
-    const calls = createInBandBrowserCalls({
-      client: Promise.resolve({
-        url: "http://brunch.local/agents/petrinaut/instance",
-      } as FlueClient),
-      actorKey: "owner",
-      fetch: brunchFetch,
-      binding,
-      metadataFor: () => undefined,
-      prepareInput: () => {},
-      admit: history.waitForAdmission
-        ? () => admission.then(() => ({ admitted: true }) as const)
-        : async () => ({ admitted: true }),
-      // The replacement holds the same content, so its revision matches.
-      acceptsRevision: () => true,
-    });
-    return {
-      conversationId: binding.conversationId,
-      transport: history.transport,
-      // Brunch's history arrives as followed messages.
-      messages: history.messages,
-      followMessages: { canReplace: () => true },
-      documentHandle,
-      automaticTools: [
-        {
-          toolName: "addPlace",
-          inputParser: passthrough,
-          outputParser: passthrough,
-          execute: ({ edit, handle }) => {
-            ranOn.push(handle);
-            return edit.addPlace(place as Parameters<typeof edit.addPlace>[0]);
-          },
-        },
-      ],
-      inBandBrowserTools: {
-        has: calls.has,
-        run: (call, execute) =>
-          calls.run(call, (input) => {
-            reachedToolStopped.push(call.signal.aborted);
-            return execute(input);
-          }),
-      },
-    };
-  };
+  ]);
+  // Claimed on the first editor, waiting for the person's consent.
+  await screen.findByRole("button", { name: "Allow" });
+  expect(claimsOf(page, "remove")).toHaveLength(1);
 
-  const firstHandle = createJsonDocHandle({ initial: emptyNet });
-  const firstTransport = transportOf([toolCall("add", "addPlace", place)]);
-  const { rerender } = render(
-    <BrunchAssistantContext
-      value={fixedBrunchAssistant(
-        assistantFor(firstHandle, {
-          transport: firstTransport,
-          messages: [],
-          waitForAdmission: true,
-        }),
-      )}
-    >
-      <Petrinaut handle={firstHandle} plugins={[brunchPlugin]} />
-    </BrunchAssistantContext>,
-  );
-  await sendFromComposer("Add a queue");
+  // The host loads the same saved net again, into a new handle.
+  const second = createJsonDocHandle({ initial });
+  page.rerender({ handle: second });
+  await waitFor(() => expect(server.clients).toHaveLength(2));
   await waitFor(() =>
-    expect(requests).toEqual([
-      {
-        method: "GET",
-        url: expect.stringContaining("/browser-calls/add?binding=") as string,
-      },
-    ]),
+    expect(server.clients[0]?.observations.every(({ closed }) => closed)).toBe(
+      true,
+    ),
   );
+  expect(server.clients[1]?.url).toBe(firstUrl);
+  // The replacement's record shows the call, still pending, again and again.
+  await page.publish({ messages: record, settlements: [] });
+  await page.publish({ messages: [...record], settlements: [] });
+  await settle();
 
-  // The host loads the same saved net again, into a new handle. The
-  // replacement's history shows the call, still pending.
-  const secondHandle = createJsonDocHandle({ initial: emptyNet });
-  const secondTransport = transportOf([]);
-  rerender(
-    <BrunchAssistantContext
-      value={fixedBrunchAssistant(
-        assistantFor(secondHandle, {
-          transport: secondTransport,
-          messages: [
-            ...(firstTransport.requests[0] ?? []),
-            {
-              id: "turn",
-              role: "assistant",
-              parts: [
-                {
-                  type: "dynamic-tool",
-                  toolName: "addPlace",
-                  toolCallId: "add",
-                  state: "input-available",
-                  input: place,
-                },
-              ],
-            },
-          ],
-          waitForAdmission: false,
-        }),
-      )}
-    >
-      <Petrinaut handle={secondHandle} plugins={[brunchPlugin]} />
-    </BrunchAssistantContext>,
-  );
-  // Open the replacement's panel, if it isn't open already, on the same
-  // conversation.
-  const show = screen.queryByRole("button", { name: "Show AI assistant" });
-  if (show !== null) fireEvent.click(show);
-  await screen.findByRole("textbox", { name: "Message AI assistant" });
-  admit();
-  await waitFor(() => expect(reachedToolStopped).toEqual([true]));
-  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-
-  expect(secondHandle.id).not.toBe(firstHandle.id);
-  // The replacement never claims or runs the call.
-  expect(ranOn).not.toContain(secondHandle);
-  expect(secondHandle.doc()?.places).toEqual([]);
-  expect(secondTransport.requests).toEqual([]);
-  // The first editor's run, stopped with its editor, posts no result and no
-  // failure: the claim is the only request.
-  expect(requests).toHaveLength(1);
+  // The replacement never claims or runs the call, and asks no consent.
+  expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+  expect(claimsOf(page, "remove")).toHaveLength(1);
+  expect(second.doc()?.places).toHaveLength(1);
+  expect(page.handle.doc()?.places).toHaveLength(1);
+  // The first editor's run, stopped with its editor, posts no result and
+  // no failure: the claim is the only browser-call request.
+  expect(page.browser.bodies).toEqual([]);
+  expect(server.sends).toHaveLength(1);
 });

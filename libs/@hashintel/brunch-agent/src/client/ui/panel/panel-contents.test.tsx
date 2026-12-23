@@ -610,17 +610,30 @@ describe("PanelContents", () => {
   });
 
   test("keeps the stopped note out of a user turn stopped before any reply", () => {
+    // The record ends an aborted turn in an empty cancelled reply.
+    const unanswered: PetrinautAiMessage = {
+      id: "unanswered",
+      role: "user",
+      parts: [{ type: "text", text: "Add a queue" }],
+    };
     render(
       <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
         stopped
-        messages={[
+        messages={[unanswered]}
+        threadMessages={[
           {
             id: "unanswered",
             role: "user",
             parts: [{ type: "text", text: "Add a queue" }],
+          },
+          {
+            id: "unanswered:stopped",
+            role: "assistant",
+            parts: [],
+            status: { type: "incomplete", reason: "cancelled" },
           },
         ]}
       />,
@@ -632,32 +645,42 @@ describe("PanelContents", () => {
   });
 
   test("ends the transcript with a no-reply note distinct from Stop", () => {
+    const question: PetrinautAiMessage = {
+      id: "question",
+      role: "user",
+      parts: [{ type: "text", text: "Read the net" }],
+    };
+    const toolStep: PetrinautAiMessage = {
+      id: "tool-step",
+      role: "assistant",
+      parts: [
+        { type: "step-start" },
+        {
+          type: "dynamic-tool",
+          toolName: "readNet",
+          toolCallId: "net-read-1",
+          state: "output-available",
+          input: {},
+          output: {},
+        },
+      ],
+    };
     render(
       <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
-        noReply
-        messages={[
+        messages={[question, toolStep]}
+        threadMessages={[
           {
             id: "question",
             role: "user",
             parts: [{ type: "text", text: "Read the net" }],
           },
           {
-            id: "tool-step",
+            ...toolStep,
             role: "assistant",
-            parts: [
-              { type: "step-start" },
-              {
-                type: "dynamic-tool",
-                toolName: "readNet",
-                toolCallId: "net-read-1",
-                state: "output-available",
-                input: {},
-                output: {},
-              },
-            ],
+            status: { type: "complete", noReply: true },
           },
         ]}
       />,
@@ -930,16 +953,13 @@ describe("PanelContents", () => {
           onSubmit={noop}
           status={answered ? "ready" : "streaming"}
           interactiveTools={[removalTool]}
-          browserCalls={{
-            isBrowserTool: (toolName) => toolName === "removePlace",
-            waiting: new Set(),
-            deliveredHere: () => true,
-            approvals: {
-              pending: new Set(answered ? [] : ["removal"]),
-              optionsFor: approvalOptionsFor,
-              approvalState: () => (answered ? "refused" : "awaiting"),
-              refusedByPerson: () => answered,
-            },
+          calls={{
+            removal: answered
+              ? { status: "ended", approved: false }
+              : {
+                  status: "awaiting-consent",
+                  approval: { options: approvalOptionsFor("removePlace") },
+                },
           }}
           messages={removal(answered)}
         />
@@ -1565,16 +1585,10 @@ describe("PanelContents", () => {
           onStop={noop}
           onSubmit={noop}
           status="ready"
-          browserCalls={{
-            isBrowserTool: (toolName) => toolName === "removePlace",
-            waiting: new Set(),
-            deliveredHere: () => true,
-            approvals: {
-              pending: new Set(),
-              optionsFor: approvalOptionsFor,
-              approvalState: () => "refused",
-              refusedByPerson: () => deniedByPerson,
-            },
+          calls={{
+            removal: deniedByPerson
+              ? { status: "ended", approved: false }
+              : { status: "ended" },
           }}
           messages={[
             {
@@ -1715,7 +1729,7 @@ describe("PanelContents", () => {
         api={createTestEditorApi(undefined, { notify: addNotification })}
       >
         <PanelContents
-          notice={new Error(message)}
+          notice={{ message }}
           messages={[]}
           onStop={noop}
           onSubmit={noop}
@@ -1771,11 +1785,13 @@ describe("PanelContents", () => {
       role: "assistant",
       parts: [{ type: "text", text }],
     });
-    const renderFailure = (notice: Error | undefined) => {
+    type Failure = Parameters<typeof PanelContents>[0]["notice"];
+    const busy = (): Failure => ({ message: "Busy." });
+    const renderFailure = (notice: Failure) => {
       const addNotification = vi.fn(() => "notification-id");
       const api = createTestEditorApi(undefined, { notify: addNotification });
       const contentsWith = (
-        failure: Error | undefined,
+        failure: Failure,
         messages: PetrinautAiMessage[],
       ) => (
         <TestEditorApi api={api}>
@@ -1791,13 +1807,13 @@ describe("PanelContents", () => {
       const view = render(contentsWith(notice, [reply("Partial")]));
       return {
         addNotification,
-        rerender: (failure: Error | undefined, messages = [reply("Partial")]) =>
+        rerender: (failure: Failure, messages = [reply("Partial")]) =>
           view.rerender(contentsWith(failure, messages)),
       };
     };
 
     test("while messages stream under the same failure", () => {
-      const failure = new Error("Busy.");
+      const failure = busy();
       const { addNotification, rerender } = renderFailure(failure);
       rerender(failure, [reply("Partial answer")]);
       rerender(failure, [reply("Partial answer, longer")]);
@@ -1805,8 +1821,8 @@ describe("PanelContents", () => {
     });
 
     test("again for a second failure with the same message", () => {
-      const { addNotification, rerender } = renderFailure(new Error("Busy."));
-      rerender(new Error("Busy."));
+      const { addNotification, rerender } = renderFailure(busy());
+      rerender(busy());
       expect(addNotification).toHaveBeenCalledTimes(2);
       expect(addNotification).toHaveBeenLastCalledWith({
         detail: "Busy.",
@@ -1816,9 +1832,9 @@ describe("PanelContents", () => {
     });
 
     test("again for a failure repeated after its notice was dismissed", () => {
-      const { addNotification, rerender } = renderFailure(new Error("Busy."));
+      const { addNotification, rerender } = renderFailure(busy());
       rerender(undefined);
-      rerender(new Error("Busy."));
+      rerender(busy());
       expect(addNotification).toHaveBeenCalledTimes(2);
     });
   });
@@ -1830,7 +1846,7 @@ describe("PanelContents", () => {
         api={createTestEditorApi(undefined, { notify: addNotification })}
       >
         <PanelContents
-          notice={new Error("The model is unavailable.")}
+          notice={{ message: "The model is unavailable." }}
           messages={[
             {
               id: "user-1",
@@ -2983,6 +2999,27 @@ describe("PanelContents", () => {
       <PanelContents
         {...props}
         messages={[request, spokenReply]}
+        threadMessages={[
+          {
+            id: "request",
+            role: "user",
+            metadata: { source: "voice" },
+            parts: [{ type: "text", text: "Review this model" }],
+          },
+          {
+            ...spokenReply,
+            role: "assistant",
+            status: { type: "complete" },
+          },
+          // The record ends a turn stopped before any reply in an empty
+          // cancelled reply, after the spoken line.
+          {
+            id: "request:stopped",
+            role: "assistant",
+            parts: [],
+            status: { type: "incomplete", reason: "cancelled" },
+          },
+        ]}
         status="ready"
         stopped
       />,
@@ -4968,7 +5005,9 @@ describe("PanelContents Markdown and actions", () => {
               ],
             },
           ]}
-          notice={status === "error" ? new Error("Network failed") : undefined}
+          notice={
+            status === "error" ? { message: "Network failed" } : undefined
+          }
           onStop={noop}
           onSubmit={noop}
           status={status}

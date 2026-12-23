@@ -22,11 +22,14 @@ import {
   petrinautUserMessageText,
   readPetrinautSubmissionContext,
 } from "@hashintel/brunch-agent";
-import { canonicalBrunchFlueAdapter } from "@hashintel/brunch-agent/client";
 import {
   findComposerField,
   replaceComposerText,
 } from "@hashintel/brunch-agent/testing/composer-field";
+import {
+  observeFlue,
+  viewFromObservation,
+} from "@hashintel/brunch-agent/testing/conversation-layers";
 import {
   InProcessLspWorker,
   NoopResizeObserver,
@@ -262,12 +265,24 @@ test("reference directives in a sent message reach the model beside the person's
     ).toEqual([references, undefined]);
 
     // A reopened conversation shows the person's text as they sent it.
-    expect(
-      canonicalBrunchFlueAdapter
-        .reopen(history)
-        .filter(({ role }) => role === "user")
-        .map(textOf),
-    ).toEqual([referencedText, laterText]);
+    if (!fixture.client) {
+      throw new Error("No conversation client was created");
+    }
+    const reopened = observeFlue({
+      client: fixture.client,
+      liveToolStream: { fetch: fixture.fetch, headers: {} },
+      tools: { clientToolNames: new Set() },
+    });
+    try {
+      await waitFor(() => expect(reopened.getSnapshot().phase).toBe("live"));
+      expect(
+        viewFromObservation(reopened.getSnapshot())
+          .messages.filter(({ role }) => role === "user")
+          .map(textOf),
+      ).toEqual([referencedText, laterText]);
+    } finally {
+      reopened.close();
+    }
 
     // The thread draws the sent turn's references by their names, with no
     // directive syntax or id.

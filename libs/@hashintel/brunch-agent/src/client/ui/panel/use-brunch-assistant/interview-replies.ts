@@ -4,9 +4,12 @@ import {
   readPetrinautSubmissionContext,
 } from "@hashintel/brunch-agent";
 
-import type { FlueConversationMessage, FlueConversationState } from "@flue/sdk";
+import type {
+  CommittedMessage,
+  RecordedSettlement,
+} from "../../../session/server-record";
 
-const closesInterview = (message: FlueConversationMessage): boolean =>
+const closesInterview = (message: CommittedMessage): boolean =>
   message.parts.some((part) => {
     if (part.type !== "text") return false;
     return (
@@ -25,8 +28,10 @@ const closesInterview = (message: FlueConversationMessage): boolean =>
 export const countInterviewReplies = ({
   messages,
   settlements = [],
-}: Pick<FlueConversationState, "messages"> &
-  Partial<Pick<FlueConversationState, "settlements">>): number => {
+}: {
+  readonly messages: readonly CommittedMessage[];
+  readonly settlements?: readonly RecordedSettlement[];
+}): number => {
   const answeredBy = new Map(
     settlements.flatMap(({ submissionId, answeredBySubmissionId }) =>
       answeredBySubmissionId === undefined
@@ -72,7 +77,9 @@ export const countInterviewReplies = ({
  */
 export const isInterviewClosing = ({
   messages,
-}: Pick<FlueConversationState, "messages">): boolean => {
+}: {
+  readonly messages: readonly CommittedMessage[];
+}): boolean => {
   const latest = messages.findLast(
     (message) =>
       message.purpose === "user" && message.submissionId !== undefined,

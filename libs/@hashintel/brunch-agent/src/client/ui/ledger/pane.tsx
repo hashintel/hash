@@ -22,7 +22,7 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { selectedLedgerAddresses } from "./comment-anchor";
 import { shortQuote } from "./comment-messages";
-import { BrunchLedgerDocument } from "./document";
+import { LedgerDocument } from "./document";
 import {
   canvasSelectionBasis,
   reflectionsNotInNet,
@@ -37,7 +37,7 @@ import {
 } from "./wording";
 
 import type { PendingComments, PendingCommentsState } from "./comments";
-import type { BrunchLedgerHistory } from "./history";
+import type { FoldedLedgerHistory } from "./history";
 import type { SDCPN, SelectionItem } from "@hashintel/petrinaut-core";
 
 const noticeStyle = css({
@@ -295,14 +295,14 @@ export interface LedgerCanvas {
  * comment on the records it touches. Once `versionLoaded`, reflections on
  * elements the open net lacks are marked as not in this version.
  */
-export const BrunchLedgerPane = ({
+export const LedgerPane = ({
   history,
   canvas,
   comments,
   highlightChanges = true,
   versionLoaded = false,
 }: {
-  history: BrunchLedgerHistory;
+  history: FoldedLedgerHistory;
   canvas: LedgerCanvas;
   /** The editor's pending comments, which the composer sends to Brunch. */
   comments?: PendingComments;
@@ -418,7 +418,7 @@ export const BrunchLedgerPane = ({
           </div>
           {basis && <SelectionBasis basis={basis} />}
           <div ref={documentRef}>
-            <BrunchLedgerDocument
+            <LedgerDocument
               projection={projection}
               options={{
                 traced: tracedAddresses(basis?.trace),

@@ -399,6 +399,8 @@ const toThreadMessage = (
 ): ThreadMessageLike => {
   const custom: Record<string, unknown> = { ...message.metadata };
   if (message.role === "user") {
+    // Only an unconfirmed send is drawn differently: it offers its retry.
+    if (message.sendState === "unconfirmed") custom.unconfirmed = true;
     return {
       id: message.id,
       role: message.role,

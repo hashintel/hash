@@ -2,7 +2,10 @@ import { fromThreadMessageLike } from "@assistant-ui/react";
 import { getPartialJsonObjectMeta } from "assistant-stream/utils";
 import { describe, expect, test } from "vitest";
 
-import { canonicalBrunchFlueAdapter } from "../legacy-use-chat/replay-adapter";
+import { projectLiveConversation } from "@local/flue-aisdk-transport";
+
+import { viewFromObservation } from "../session/observed-view";
+import { canonicalPetrinautClientToolNames } from "../tools/brunch-client-tools";
 import { toThreadMessages } from "./to-thread-messages";
 
 import type {
@@ -804,26 +807,36 @@ describe("a recorded browser result, from reopened history to the thread", () =>
   test("keeps a text output's revision metadata as the artifact", () => {
     const text = "No compilation errors.";
     const metadata = { documentRevision: { before: "r1" } };
-    const [reopened] = canonicalBrunchFlueAdapter.reopen({
-      messages: [
+    const [reopened] = viewFromObservation({
+      phase: "live",
+      error: undefined,
+      record: projectLiveConversation(
         {
-          id: "assistant-1",
-          role: "assistant",
-          purpose: "assistant",
-          display: "visible",
-          parts: [
+          conversationId: "test",
+          settlements: [],
+          messages: [
             {
-              type: "dynamic-tool",
-              toolCallId: "t1",
-              toolName: "getNetCompilationErrors",
-              state: "output-available",
-              input: {},
-              output: { brunchBrowserResult: true, output: text, metadata },
+              id: "assistant-1",
+              role: "assistant",
+              purpose: "assistant",
+              display: "visible",
+              parts: [
+                {
+                  type: "dynamic-tool",
+                  toolCallId: "t1",
+                  toolName: "getNetCompilationErrors",
+                  state: "output-available",
+                  input: {},
+                  output: { brunchBrowserResult: true, output: text, metadata },
+                },
+              ],
             },
           ],
         },
-      ],
-    });
+        [],
+        { clientToolNames: canonicalPetrinautClientToolNames },
+      ),
+    }).messages;
     if (reopened?.role !== "assistant") {
       throw new Error("Expected the history to reopen as an assistant message");
     }

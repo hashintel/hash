@@ -4,12 +4,16 @@ import {
   cleanup,
   fireEvent,
   render,
-  screen,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { brunchTools } from "@hashintel/brunch-agent";
-import { createJsonDocHandle } from "@hashintel/petrinaut-core";
+import {
+  canonicalizePetrinautIds,
+  createJsonDocHandle,
+  getLatestNetDefinitionToolName,
+} from "@hashintel/petrinaut-core";
 import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
 
@@ -20,36 +24,89 @@ import {
 import {
   InProcessLspWorker,
   NoopResizeObserver,
+  preloadLanguageServer,
 } from "../../../../testing/petrinaut-jsdom";
 import {
-  brunchPlugin,
-  BrunchAssistantContext,
-} from "../../panel/editor-api-plugin";
-import { fixedBrunchAssistant } from "../../testing/fixed-brunch-assistant";
-import { createBrunchDraftExperimentInteractiveTool } from "./draft-experiment-card";
+  brunchEvaluationConversationIdFrom,
+  ordinaryConstructionConversationIdFrom,
+} from "../../../hosts/petrinaut/document-conversation";
+import { documentRevisionOf } from "../../../hosts/petrinaut/document-revision";
+import {
+  BrunchProvider,
+  type BrunchProviderSession,
+} from "../../panel/brunch-provider";
+import { brunchPlugin } from "../../panel/editor-api-plugin";
+import { createBrowserCallFetch } from "../../testing/fake-flue-server";
 
-import type { PetrinautAiMessage } from "../../../hosts/petrinaut/chat-message";
-import type { createInBandBrowserCalls } from "../../../tools/in-band-browser-call";
-import type { PetrinautAiAssistant } from "../../panel/petrinaut";
+import type { FlueConversationState } from "@flue/sdk";
 import type { DraftPetrinautExperimentInput } from "@hashintel/brunch-agent";
-import type { UIMessageChunk } from "ai";
+import type { PetrinautDocHandle, SDCPN } from "@hashintel/petrinaut-core";
 
-await vi.hoisted(async () => {
+const server = await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
     await import("../../../../testing/petrinaut-jsdom");
   installPetrinautDomShims();
+  const { createFakeFlueServer } =
+    await import("../../testing/fake-flue-server");
+  return createFakeFlueServer();
 });
+vi.mock("@flue/sdk", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@flue/sdk")>()),
+  createFlueClient: (options: { url: string; fetch?: typeof fetch }) =>
+    server.createFlueClient(options),
+}));
 
 beforeAll(async () => {
-  // Settle the editor's import and theme setup before mounting.
-  const monaco = await import("monaco-editor");
-  monaco.editor.setTheme("vs");
+  vi.stubGlobal("ResizeObserver", NoopResizeObserver);
+  vi.stubGlobal("Worker", InProcessLspWorker);
+  await preloadLanguageServer();
 }, 30_000);
-
 afterEach(() => {
   cleanup();
+  server.reset();
   localStorage.clear();
 });
+
+const scope = { actorKey: "test-owner", chatEndpoint: "/agents/petrinaut" };
+const documentId = "net-1";
+const conversationId = brunchEvaluationConversationIdFrom(
+  ordinaryConstructionConversationIdFrom(documentId),
+);
+
+/** A net the draft below prepares against: its scenario and metric exist. */
+const makeDefinition = (): SDCPN =>
+  canonicalizePetrinautIds({
+    places: [],
+    transitions: [],
+    types: [],
+    parameters: [],
+    differentialEquations: [],
+    scenarios: [
+      {
+        id: "scenario__peak_demand",
+        name: "PeakDemand",
+        title: "Peak demand",
+        scenarioParameters: [
+          {
+            id: "scenario-parameter-agents",
+            name: "agents",
+            type: "integer",
+            default: 4,
+          },
+        ],
+        parameterOverrides: {},
+        initialState: { type: "per_place", content: {} },
+      },
+    ],
+    metrics: [
+      {
+        id: "metric__average_waiting_time",
+        name: "AverageWaitingTime",
+        title: "Average waiting time",
+        expression: "1",
+      },
+    ],
+  });
 
 const draftInput: DraftPetrinautExperimentInput = {
   experiment: {
@@ -78,120 +135,256 @@ const draftInput: DraftPetrinautExperimentInput = {
   unsupported: [],
 };
 
-// Another panel's turn, as this panel hydrates it from the conversation's
-// history: a draft the other panel's stream delivered and hasn't settled.
-const anotherPanelsPendingDraft: PetrinautAiMessage = {
-  id: "assistant-other-panel",
-  role: "assistant",
-  parts: [
-    {
-      type: "dynamic-tool",
-      toolName: brunchTools.draftPetrinautExperiment,
-      toolCallId: "draft-other-panel",
-      state: "input-available",
-      input: draftInput,
-    },
-  ],
-};
+const draftCallId = "draft-1";
 
 /**
- * Opens the real editor's assistant with Brunch's draft card registered over
- * a `claim` spy, and Brunch's history passed as followed messages, as
- * `useBrunchAssistant` passes it.
+ * The server's side of the claim: the draft call is issued to whichever page
+ * claims it on this binding. Both pages reach the same answer, so only which
+ * page asks tells who claimed it.
  */
-const openDraftPanel = async ({
-  messages = [],
-  sendMessages = () => Promise.resolve(new ReadableStream<UIMessageChunk>()),
-}: {
-  messages?: PetrinautAiMessage[];
-  sendMessages?: PetrinautAiAssistant["transport"]["sendMessages"];
-}) => {
-  vi.stubGlobal("ResizeObserver", NoopResizeObserver);
-  vi.stubGlobal("Worker", InProcessLspWorker);
-  const claim = vi.fn<ReturnType<typeof createInBandBrowserCalls>["claim"]>(
-    () => new Promise(() => {}),
-  );
-  const handle = createJsonDocHandle({
-    initial: { places: [], transitions: [] },
-  });
-  const aiAssistant: PetrinautAiAssistant = {
-    interactiveTools: [
-      createBrunchDraftExperimentInteractiveTool({
-        browserCalls: { claim } as unknown as ReturnType<
-          typeof createInBandBrowserCalls
-        >,
-        readTitle: () => "Support desk",
-        handle,
-        readDraftAuthority: async () => "revision",
-      }),
-    ],
-    messages,
-    followMessages: { canReplace: () => true },
-    transport: { reconnectToStream: () => Promise.resolve(null), sendMessages },
+const issued = (toolCallId: string, binding: string | null) =>
+  toolCallId === draftCallId && binding !== null
+    ? {
+        capability: "capability-draft-1",
+        binding,
+        toolName: brunchTools.draftPetrinautExperiment,
+        input: draftInput,
+      }
+    : undefined;
+
+/**
+ * One page: the real provider, plugin, editor and panel on its own document
+ * handle and browser `fetch`. Two pages of the same actor and document reach
+ * the same conversation on the in-memory Flue server.
+ */
+const renderPage = (initial: SDCPN) => {
+  const browser = createBrowserCallFetch(issued);
+  const handle = createJsonDocHandle({ initial });
+  const session: BrunchProviderSession = {
+    ...scope,
+    fetch: browser.fetch,
+    openDocument: { documentId, editor: { handle, readTitle: () => "Net" } },
+    conversationPointer: {
+      conversationId: null,
+      start: () => {},
+      replace: () => {},
+    },
+    voice: { enabled: false, realtime: false },
+    interviewBudget: { enabled: false, level: "off", setLevel: () => {} },
+    words: { enabled: false },
   };
-  render(
-    <ErrorTrackerContext value={{ captureException: vi.fn() }}>
-      <BrunchAssistantContext value={fixedBrunchAssistant(aiAssistant)}>
+  const { container } = render(
+    <ErrorTrackerContext value={{ captureException: () => {} }}>
+      <BrunchProvider session={session}>
         <Petrinaut handle={handle} plugins={[brunchPlugin]} />
-      </BrunchAssistantContext>
+      </BrunchProvider>
     </ErrorTrackerContext>,
   );
-  await act(async () =>
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Show AI assistant" }),
-    ),
-  );
-  return { claim };
+  return { browser, handle, container };
 };
 
-const renderedCall = (toolCallId: string) =>
-  document.querySelector(`[data-tool-call-id="${toolCallId}"]`);
+type Page = ReturnType<typeof renderPage>;
 
-test("a hydrated draft that another panel's stream delivered is never claimed here (U12)", async () => {
-  const { claim } = await openDraftPanel({
-    messages: [anotherPanelsPendingDraft],
-  });
-  // The card renders here: only its claim is withheld.
-  await vi.waitFor(() =>
-    expect(renderedCall("draft-other-panel")).not.toBeNull(),
+const openBrunch = async (page: Page) => {
+  fireEvent.click(
+    await within(page.container).findByRole("button", {
+      name: "Show AI assistant",
+    }),
   );
-  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-  expect(claim).not.toHaveBeenCalled();
+  return findComposerField(page.container);
+};
+
+/** Lets the panel's message throttle, the claim's polls and effects run. */
+const settle = () =>
+  act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+
+const addPlace = (handle: PetrinautDocHandle) =>
+  act(async () => {
+    handle.change((draft) => {
+      draft.places.push({
+        id: "hand-place",
+        name: "Hand place",
+        colorId: null,
+        dynamicsEnabled: false,
+        x: 0,
+        y: 0,
+      });
+    });
+  });
+
+/**
+ * The record once `submissionId`'s turn has read the net (at `readRevision`,
+ * unless `read` is false) and then drafted the experiment, its draft call
+ * issued to the browser and still open.
+ */
+const draftIssued = ({
+  submissionId,
+  readRevision,
+  read = true,
+}: {
+  submissionId: string;
+  readRevision: string;
+  read?: boolean;
+}): FlueConversationState =>
+  ({
+    conversationId,
+    messages: [
+      {
+        id: "user-1",
+        role: "user",
+        purpose: "user",
+        display: "visible",
+        submissionId,
+        parts: [{ type: "text", text: "Draft the staffing experiment." }],
+      },
+      {
+        id: "assistant-1",
+        role: "assistant",
+        purpose: "assistant",
+        display: "visible",
+        submissionId,
+        parts: [
+          ...(read
+            ? [
+                {
+                  type: "dynamic-tool",
+                  toolName: getLatestNetDefinitionToolName,
+                  toolCallId: "read-1",
+                  state: "output-available",
+                  input: {},
+                  output: {
+                    brunchBrowserResult: true,
+                    output: { places: [], transitions: [] },
+                    metadata: { documentRevision: { before: readRevision } },
+                  },
+                },
+              ]
+            : []),
+          {
+            type: "dynamic-tool",
+            toolName: brunchTools.draftPetrinautExperiment,
+            toolCallId: draftCallId,
+            state: "input-available",
+            input: draftInput,
+          },
+        ],
+      },
+    ],
+    settlements: [],
+  }) as FlueConversationState;
+
+const claimsOf = (page: Page) =>
+  page.browser.requests.filter(
+    (request) =>
+      request.startsWith("GET ") &&
+      request.endsWith(`/browser-calls/${draftCallId}`),
+  );
+const resultsOf = (page: Page) =>
+  page.browser.bodies.filter(({ path }) =>
+    path.endsWith(`/browser-calls/${draftCallId}`),
+  );
+
+const renderedCall = (page: Page) =>
+  page.container.querySelector(`[data-tool-call-id="${draftCallId}"]`);
+
+/**
+ * Two pages of the same conversation, each on its own editor of the same
+ * net; page A sends the turn whose reply drafts the experiment.
+ */
+const sendFromA = async () => {
+  const pageA = renderPage(makeDefinition());
+  const pageB = renderPage(makeDefinition());
+  const composerA = await openBrunch(pageA);
+  await openBrunch(pageB);
+  await vi.waitFor(() => expect(server.clients).toHaveLength(2));
+  const [clientA, clientB] = server.clients;
+  expect(clientB?.url).toBe(clientA?.url);
+  await replaceComposerText(composerA, "Draft the staffing experiment.");
+  fireEvent.click(
+    within(pageA.container).getByRole("button", { name: "Send message" }),
+  );
+  await vi.waitFor(() => expect(server.sends).toHaveLength(1));
+  return { pageA, pageB, url: clientA!.url };
+};
+
+test("the page whose send drafted the call claims and prepares it on its own editor; the observing page renders it pending elsewhere and never claims it", async () => {
+  const { pageA, pageB, url } = await sendFromA();
+  const readRevision = documentRevisionOf(pageA.handle.doc()!);
+  await act(async () => {
+    server.publish(
+      url,
+      draftIssued({ submissionId: "submission-1", readRevision }),
+    );
+    // Page B opened on the absent conversation without sending, so it refreshes to observe.
+    server.refresh(url);
+  });
+
+  // Both pages render the same call from the same record.
+  await vi.waitFor(() => {
+    expect(renderedCall(pageA)).not.toBeNull();
+    expect(renderedCall(pageB)).not.toBeNull();
+  });
+
+  // Page A claims it on the conversation's binding and settles it as drafted.
+  await vi.waitFor(() => expect(resultsOf(pageA)).toHaveLength(1));
+  expect(claimsOf(pageA)).toHaveLength(1);
+  const [result] = resultsOf(pageA);
+  expect(result?.body).toMatchObject({
+    capability: "capability-draft-1",
+    toolName: brunchTools.draftPetrinautExperiment,
+    output: { status: "drafted" },
+  });
+  const body = result?.body as { binding?: string } | undefined;
+  expect(JSON.parse(body?.binding ?? "null")).toMatchObject({
+    conversationId,
+  });
+
+  // Page B observes the same call: it shows it pending in another editor,
+  // and asks the server nothing about it.
+  await settle();
+  expect(renderedCall(pageB)?.textContent).toContain(
+    "being prepared in another editor",
+  );
+  expect(renderedCall(pageA)?.textContent).not.toContain("another editor");
+  expect(claimsOf(pageB)).toHaveLength(0);
+  expect(resultsOf(pageB)).toHaveLength(0);
 });
 
-test("a draft this panel's stream delivers is claimed here", async () => {
-  const { claim } = await openDraftPanel({
-    sendMessages: () =>
-      Promise.resolve(
-        new ReadableStream<UIMessageChunk>({
-          start(controller) {
-            for (const chunk of [
-              { type: "start" },
-              { type: "start-step" },
-              {
-                type: "tool-input-available",
-                dynamic: true,
-                toolCallId: "draft-this-panel",
-                toolName: brunchTools.draftPetrinautExperiment,
-                input: draftInput,
-              },
-              { type: "finish-step" },
-              { type: "finish" },
-            ] satisfies UIMessageChunk[])
-              controller.enqueue(chunk);
-            controller.close();
-          },
-        }),
-      ),
+test("the claiming page rechecks its own editor: a model changed since the recorded read settles the draft as invalid", async () => {
+  const { pageA, pageB, url } = await sendFromA();
+  const readRevision = documentRevisionOf(pageA.handle.doc()!);
+  // Page A's editor changes after the turn's read was recorded.
+  await addPlace(pageA.handle);
+  await act(async () => {
+    server.publish(
+      url,
+      draftIssued({ submissionId: "submission-1", readRevision }),
+    );
   });
-  await replaceComposerText(
-    await findComposerField(),
-    "Draft the staffing experiment.",
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-  await vi.waitFor(() =>
-    expect(claim).toHaveBeenCalledWith(
-      expect.objectContaining({ toolCallId: "draft-this-panel" }),
-    ),
-  );
+
+  await vi.waitFor(() => expect(resultsOf(pageA)).toHaveLength(1));
+  expect(claimsOf(pageA)).toHaveLength(1);
+  const [result] = resultsOf(pageA);
+  expect(result?.body).toMatchObject({ output: { status: "invalid" } });
+  expect(JSON.stringify(result?.body)).toContain("model changed");
+  await settle();
+  expect(claimsOf(pageB)).toHaveLength(0);
+});
+
+test("the claiming page drafts only after a recorded net read in the call's own history prefix", async () => {
+  const { pageA, pageB, url } = await sendFromA();
+  const readRevision = documentRevisionOf(pageA.handle.doc()!);
+  await act(async () => {
+    server.publish(
+      url,
+      draftIssued({ submissionId: "submission-1", readRevision, read: false }),
+    );
+  });
+
+  await vi.waitFor(() => expect(resultsOf(pageA)).toHaveLength(1));
+  const [result] = resultsOf(pageA);
+  expect(result?.body).toMatchObject({ output: { status: "invalid" } });
+  expect(JSON.stringify(result?.body)).toContain("read the latest model");
+  await settle();
+  expect(claimsOf(pageB)).toHaveLength(0);
 });

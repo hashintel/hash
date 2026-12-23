@@ -9,7 +9,6 @@ import {
 import { classifyInterruption } from "../shared/classify-interruption";
 
 import type { PetrinautAiComposerSubmitTextResult } from "../../hosts/petrinaut/composer-control";
-import type { BrunchPanelAdmissionTarget } from "../../legacy-use-chat/chat-transport";
 import type { CanonicalSpeechSegment } from "../live/canonical-speech";
 import type { PetrinautAiVoiceModeContext } from "../session/voice-mode";
 import type {
@@ -22,7 +21,13 @@ import type {
   FlueChatAdmissionFailure,
   FlueChatResponseMessageCompletedEvent,
   FlueChatResponseMessageStartedEvent,
+  FlueChatTransportOptions,
 } from "@local/flue-aisdk-transport";
+
+export type VoiceAdmissionTarget = Pick<
+  Parameters<NonNullable<FlueChatTransportOptions["onAdmission"]>>[0],
+  "kind" | "messageId"
+>;
 
 export type VoiceSubmissionSettlement = Pick<
   FlueConversationSettlement,
@@ -57,7 +62,7 @@ type SubmitInterviewAnswerInput = Pick<
   SubmitVoiceInput,
   "text" | "selection"
 > & {
-  readonly admissionTarget: BrunchPanelAdmissionTarget;
+  readonly admissionTarget: VoiceAdmissionTarget;
   readonly id: string;
   readonly onAdmission: (submissionId: AgentSendResult["submissionId"]) => void;
   readonly signal: AbortSignal;

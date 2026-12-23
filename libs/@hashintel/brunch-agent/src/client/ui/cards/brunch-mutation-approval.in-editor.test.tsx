@@ -3,18 +3,14 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
+  waitFor,
 } from "@testing-library/react";
-import { use, useMemo } from "react";
+import { use, useLayoutEffect } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { createJsonDocHandle } from "@hashintel/petrinaut-core";
-import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
-import { Petrinaut } from "@hashintel/petrinaut/ui";
 import {
   definePetrinautPlugin,
-  type PetrinautPlugin,
   type PluginHook,
 } from "@hashintel/petrinaut/ui/plugin";
 
@@ -25,117 +21,106 @@ import {
 import {
   InProcessLspWorker,
   NoopResizeObserver,
+  preloadLanguageServer,
 } from "../../../testing/petrinaut-jsdom";
-import {
-  brunchPlugin,
-  BrunchAssistantContext,
-} from "../panel/editor-api-plugin";
+import { BrunchAssistantContext } from "../panel/editor-api-plugin";
 import { BrunchPanel } from "../panel/panel";
-import { fixedBrunchAssistant } from "../testing/fixed-brunch-assistant";
 import {
-  createBrunchMutationApprovalComponents,
-  createBrunchMutationApprovalCoordinator,
-  createBrunchMutationApprovalInteractiveTools,
-  useBrunchMutationApprovalTools,
-  type BrunchMutationApprovalCoordinator,
-} from "./brunch-mutation-approval";
+  openBrunch,
+  pendingCall,
+  renderBrunchPage,
+  reply,
+  sentMessageId,
+  userTurn,
+  type BrunchPage,
+} from "../testing/render-brunch-page";
 
-import type {
-  PetrinautAiAssistant,
-  PetrinautAiToolApprovals,
-} from "../panel/petrinaut";
-import type { UIMessageChunk } from "ai";
+import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
 
-await vi.hoisted(async () => {
+const server = await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
     await import("../../../testing/petrinaut-jsdom");
   installPetrinautDomShims();
+  const { createFakeFlueServer } = await import("../testing/fake-flue-server");
+  return createFakeFlueServer();
 });
+vi.mock("@flue/sdk", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@flue/sdk")>()),
+  createFlueClient: (options: { url: string; fetch?: typeof fetch }) =>
+    server.createFlueClient(options),
+}));
 
+// Kept until the environment is disposed: the language server starts lazily.
 beforeAll(async () => {
-  // Settle the editor's import and theme setup before mounting.
-  const monaco = await import("monaco-editor");
-  monaco.editor.setTheme("vs");
+  vi.stubGlobal("ResizeObserver", NoopResizeObserver);
+  vi.stubGlobal("Worker", InProcessLspWorker);
+  await preloadLanguageServer();
 }, 30_000);
 
 afterEach(() => {
   cleanup();
+  server.reset();
   localStorage.clear();
 });
 
-// Brunch's calls arrive as dynamic tools, which the editor leaves to the host:
-// a static `tool-deleteItemsByIds` part is one the editor runs itself.
-type IssuedCall = {
-  readonly toolCallId: string;
-  readonly toolName: string;
-  readonly input: unknown;
-};
-
-/**
- * A reply that issues `calls` in one step and stays open, as a real one does
- * while the user decides. If a call ever settled without them, a stream that
- * closed at once would let the editor's chat send again in a loop that
- * starves the test's timers.
- */
-const liveTurn = (calls: readonly IssuedCall[]) => ({
-  reconnectToStream: () => Promise.resolve(null),
-  sendMessages: () =>
-    Promise.resolve(
-      new ReadableStream<UIMessageChunk>({
-        start: (controller) => {
-          controller.enqueue({ type: "start" });
-          controller.enqueue({ type: "start-step" });
-          for (const call of calls) {
-            controller.enqueue({
-              type: "tool-input-available",
-              dynamic: true,
-              ...call,
-            });
-          }
-        },
-      }),
-    ),
+const place = (id: string, name = "Queue") => ({
+  id,
+  name,
+  colorId: null,
+  dynamicsEnabled: false,
+  x: 0,
+  y: 0,
 });
 
 /**
- * The calls as the editor's own in-band tools, which run in the browser and
- * wait at admission for the user's answer; these never finish running.
+ * Sends `text` from the composer, then publishes its running reply waiting
+ * on `removals`, each a `removePlace` issued to this page.
  */
-const inBandToolsFor = (
-  calls: readonly IssuedCall[],
-): NonNullable<PetrinautAiAssistant["inBandBrowserTools"]> => ({
-  has: (toolName) => calls.some((call) => call.toolName === toolName),
-  run: () => new Promise<never>(() => {}),
-});
-
-/** Opens the editor's assistant and sends a message from its composer. */
-const sendFromComposer = async (text: string) => {
-  await act(async () =>
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Show AI assistant" }),
-    ),
-  );
+const sendRemoving = async (
+  page: BrunchPage,
+  text: string,
+  removals: readonly { toolCallId: string; placeId: string }[],
+) => {
   await replaceComposerText(composerField(), text);
-  await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "Send message" })),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await waitFor(() => expect(server.sends).toHaveLength(1));
+  for (const { toolCallId, placeId } of removals) {
+    page.issue(toolCallId, "removePlace", { placeId });
+  }
+  await page.publish({
+    messages: [
+      userTurn(sentMessageId(server, 0), "submission-1", text),
+      reply(
+        "reply-1",
+        "submission-1",
+        removals.map(({ toolCallId, placeId }) =>
+          pendingCall(toolCallId, "removePlace", { placeId }),
+        ),
+      ),
+    ],
+    settlements: [],
+  });
 };
 
-const removal: IssuedCall = {
-  toolName: "deleteItemsByIds",
-  toolCallId: "delete-1",
-  input: { items: [{ type: "place", id: "queue" }] },
-};
+const allow = () => screen.queryByRole("button", { name: "Allow" });
 
-/** The approval gate as the assistant hands it to the chat. */
-const toolApprovalsOf = (
-  coordinator: BrunchMutationApprovalCoordinator,
-): PetrinautAiToolApprovals => ({
-  subscribe: coordinator.subscribe,
-  getPendingSnapshot: coordinator.getPendingSnapshot,
-  approvalState: (toolCallId) => coordinator.approvalState(toolCallId),
-  resolve: (toolCallId, kind) => coordinator.resolve(toolCallId, kind),
-  refusedByPerson: (toolCallId) => coordinator.refusedByPerson(toolCallId),
+test("with the Brunch plugin, a removal waiting in a running reply shows its approval", async () => {
+  const captureException = vi.fn();
+  const page = renderBrunchPage({
+    server,
+    captureException,
+    initial: { places: [place("queue")], transitions: [] },
+  });
+  await openBrunch();
+  await sendRemoving(page, "Remove the queue", [
+    { toolCallId: "remove-1", placeId: "queue" },
+  ]);
+
+  expect(
+    await screen.findByRole("region", { name: "Approve destructive edits" }),
+  ).not.toBeNull();
+  expect(allow()).not.toBeNull();
+  expect(captureException).not.toHaveBeenCalled();
 });
 
 const ChatWithoutBrunchPlugin = definePetrinautPlugin({
@@ -150,157 +135,91 @@ const ChatWithoutBrunchPlugin = definePetrinautPlugin({
 const useChatWithoutBrunchPlugin: PluginHook<typeof ChatWithoutBrunchPlugin> = (
   api,
 ) => {
-  const assistant = use(BrunchAssistantContext)?.assistant ?? null;
-  if (assistant === null) throw new Error("No assistant to render");
+  const host = use(BrunchAssistantContext);
+  if (host === null) throw new Error("No Brunch host above the editor");
+  const editorApi = api as unknown as BrunchEditorApi;
+  const { show } = host;
+  useLayoutEffect(
+    () => show({ api: editorApi, editRefusal: () => null }),
+    [show, editorApi],
+  );
   return {
     assistant: {
-      content: <BrunchPanel aiAssistant={assistant} api={api} />,
+      content:
+        host.assistant === null ? null : (
+          <BrunchPanel config={host.assistant} api={editorApi} />
+        ),
     },
   };
 };
 
 /**
  * Brunch's chat with the Brunch plugin left out, which production never does:
- * the only way its cards can render without the plugin's `api`.
+ * the host's session runs on this plugin's editor, and nothing provides the
+ * Brunch plugin's `api` to its cards.
  */
 const chatWithoutBrunchPlugin = ChatWithoutBrunchPlugin(
   useChatWithoutBrunchPlugin,
 );
 
-/**
- * Opens the real editor's assistant on a reply whose one destructive call
- * waits for approval, with `plugins` installed and Brunch's assistant bridged
- * to them as the demo shell bridges it.
- */
-const openPendingApproval = async (plugins: readonly PetrinautPlugin[]) => {
-  // Kept until the environment is disposed: the language server starts lazily.
-  vi.stubGlobal("ResizeObserver", NoopResizeObserver);
-  vi.stubGlobal("Worker", InProcessLspWorker);
-  const coordinator = createBrunchMutationApprovalCoordinator();
-  coordinator.open();
-  void coordinator.request({
-    toolCallId: "delete-1",
-    toolName: "deleteItemsByIds",
-    signal: new AbortController().signal,
-  });
-  const aiAssistant: PetrinautAiAssistant = {
-    interactiveTools: createBrunchMutationApprovalInteractiveTools(
-      createBrunchMutationApprovalComponents(),
-    ),
-    toolApprovals: toolApprovalsOf(coordinator),
-    inBandBrowserTools: inBandToolsFor([removal]),
-    transport: liveTurn([removal]),
-  };
-  const captureException = vi.fn();
-  render(
-    <ErrorTrackerContext value={{ captureException }}>
-      <BrunchAssistantContext value={fixedBrunchAssistant(aiAssistant)}>
-        <Petrinaut
-          handle={createJsonDocHandle({
-            initial: { places: [], transitions: [] },
-          })}
-          plugins={plugins}
-        />
-      </BrunchAssistantContext>
-    </ErrorTrackerContext>,
-  );
-  await sendFromComposer("Remove the queue");
-  return { captureException };
-};
-
-test("with the Brunch plugin, a removal waiting in a running reply shows its approval", async () => {
-  const { captureException } = await openPendingApproval([brunchPlugin]);
-
-  expect(await screen.findByRole("button", { name: "Allow" })).not.toBeNull();
-  expect(captureException).not.toHaveBeenCalled();
-});
-
 test("without the Brunch plugin, the approval says why it can't show and reports it", async () => {
-  const { captureException } = await openPendingApproval([
-    chatWithoutBrunchPlugin,
+  const captureException = vi.fn();
+  const page = renderBrunchPage({
+    server,
+    captureException,
+    brunch: false,
+    plugins: [chatWithoutBrunchPlugin],
+    initial: { places: [place("queue")], transitions: [] },
+  });
+  await openBrunch();
+  // The composer's own controls already say so.
+  const missing = () =>
+    screen
+      .queryAllByText(/its editor plugin isn’t running/u)
+      .filter((element) => element.getAttribute("role") === "alert");
+  const before = missing().length;
+
+  await sendRemoving(page, "Remove the queue", [
+    { toolCallId: "remove-1", placeId: "queue" },
   ]);
 
+  // The waiting removal's card says so in its place, with nothing to answer.
   // Plain queries: a failing `findBy` prints the whole editor's DOM.
-  await vi.waitFor(() =>
-    expect(captureException).toHaveBeenCalledWith(expect.any(Error), {
-      source: "brunch.editor-plugin",
-    }),
-  );
+  await vi.waitFor(() => expect(missing().length).toBe(before + 1));
   expect(
-    screen
-      .queryByText(/its editor plugin isn’t running/u)
-      ?.getAttribute("role"),
-  ).toBe("alert");
-  expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+    page.browser.requests.filter((request) =>
+      request.endsWith("/browser-calls/remove-1"),
+    ),
+  ).toHaveLength(1);
+  expect(captureException).toHaveBeenCalledWith(expect.any(Error), {
+    source: "brunch.editor-plugin",
+  });
+  expect(allow()).toBeNull();
+  expect(page.handle.doc()?.places).toHaveLength(1);
 });
 
-// Two removals in one step, as Brunch sends them: the second asks for approval
-// only after the first was allowed, while the stream is quiet.
-const twoRemovals: readonly IssuedCall[] = ["remove-1", "remove-2"].map(
-  (toolCallId, index) => ({
-    toolName: "removePlace",
-    toolCallId,
-    input: { placeId: `place-${index + 1}` },
-  }),
-);
-
-const ApprovingEditor = ({
-  coordinator,
-}: {
-  coordinator: BrunchMutationApprovalCoordinator;
-}) => {
-  const interactiveTools = useBrunchMutationApprovalTools();
-  const aiAssistant = useMemo<PetrinautAiAssistant>(
-    () => ({
-      interactiveTools,
-      toolApprovals: toolApprovalsOf(coordinator),
-      inBandBrowserTools: inBandToolsFor(twoRemovals),
-      transport: liveTurn(twoRemovals),
-    }),
-    [interactiveTools, coordinator],
-  );
-  const handle = useMemo(
-    () => createJsonDocHandle({ initial: { places: [], transitions: [] } }),
-    [],
-  );
-  return (
-    <BrunchAssistantContext value={fixedBrunchAssistant(aiAssistant)}>
-      <Petrinaut handle={handle} plugins={[brunchPlugin]} />
-    </BrunchAssistantContext>
-  );
-};
-
 test("a removal that starts waiting in a running reply after an earlier one was allowed still shows its approval", async () => {
-  vi.stubGlobal("ResizeObserver", NoopResizeObserver);
-  vi.stubGlobal("Worker", InProcessLspWorker);
-  const coordinator = createBrunchMutationApprovalCoordinator();
-  coordinator.open();
-  render(
-    <ErrorTrackerContext value={{ captureException: vi.fn() }}>
-      <ApprovingEditor coordinator={coordinator} />
-    </ErrorTrackerContext>,
-  );
-  await sendFromComposer("Remove both places");
-  const request = (toolCallId: string) =>
-    coordinator.request({
-      toolCallId,
-      toolName: "removePlace",
-      signal: new AbortController().signal,
-    });
-
-  let first: ReturnType<typeof request> | undefined;
-  act(() => {
-    first = request("remove-1");
+  const page = renderBrunchPage({
+    server,
+    initial: {
+      places: [place("first", "First"), place("second", "Second")],
+      transitions: [],
+    },
   });
+  await openBrunch();
+  await sendRemoving(page, "Remove both places", [
+    { toolCallId: "remove-1", placeId: "first" },
+    { toolCallId: "remove-2", placeId: "second" },
+  ]);
+
   await act(async () =>
     fireEvent.click(await screen.findByRole("button", { name: "Allow" })),
   );
-  await expect(first).resolves.toEqual({ decision: "allow" });
-  expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+  await waitFor(() => expect(page.postedResults().has("remove-1")).toBe(true));
+  expect(page.handle.doc()?.places.map(({ name }) => name)).toEqual(["Second"]);
 
-  act(() => {
-    void request("remove-2");
-  });
+  // The second asks only once the first ran.
   expect(await screen.findByRole("button", { name: "Allow" })).not.toBeNull();
-  coordinator.close();
+  expect(page.postedResults().has("remove-2")).toBe(false);
+  expect(page.handle.doc()?.places).toHaveLength(1);
 });

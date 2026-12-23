@@ -11,14 +11,16 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { preloadMarkdown } from "../chat/markdown";
 import { Thread } from "../chat/thread";
 import { ThreadRuntimeProvider } from "../thread-runtime";
-import {
-  threadViewOf,
-  createUseChatSourceStore,
-  type BridgeViewInputs,
-} from "./legacy-bridge/use-chat-source";
 import { BrunchTranscriptHost, BrunchTranscriptPiece } from "./transcript-host";
 
 import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
+import type {
+  ThreadSource,
+  ThreadView,
+  ViewMessage,
+  ViewMessagePart,
+  ViewUserPart,
+} from "../../thread/view";
 import type { WorkFold } from "../chat/thread/work";
 
 /** Renders of a reply's work fold, by the reply's message id. */
@@ -57,30 +59,92 @@ afterEach(() => {
   foldRenders.clear();
 });
 
-const inputsOf = (
+const viewCache = new WeakMap<PetrinautAiMessage, ViewMessage>();
+
+const toViewMessage = (
+  message: PetrinautAiMessage,
+  isRunning: boolean,
+  isLast: boolean,
+): ViewMessage => {
+  const status =
+    isRunning && isLast
+      ? ({ type: "running" } as const)
+      : ({ type: "complete" } as const);
+  const cached = viewCache.get(message);
+  if (
+    cached !== undefined &&
+    (cached.role !== "assistant" || cached.status.type === status.type)
+  ) {
+    return cached;
+  }
+  const built: ViewMessage =
+    message.role === "assistant"
+      ? {
+          id: message.id,
+          role: "assistant",
+          status,
+          parts: message.parts as readonly ViewMessagePart[],
+        }
+      : message.role === "system"
+        ? {
+            id: message.id,
+            role: "system",
+            parts: message.parts.filter((part) => part.type === "text"),
+          }
+        : {
+            id: message.id,
+            role: "user",
+            parts: message.parts as readonly ViewUserPart[],
+          };
+  viewCache.set(message, built);
+  return built;
+};
+
+const viewOf = (
   messages: readonly PetrinautAiMessage[],
   isRunning: boolean,
-): BridgeViewInputs => ({
-  messages,
+): ThreadView => ({
+  messages: messages.map((message, index) =>
+    toViewMessage(message, isRunning, index === messages.length - 1),
+  ),
   isRunning,
-  stoppedMessageId: null,
-  noReplyMessageId: null,
-  failedMessageId: null,
-  sendingMessageId: null,
-  awaitingReplyToSend: false,
-  unconfirmedMessageId: null,
   stopPending: false,
-  calls: {
-    isBrowserTool: () => false,
-    waiting: new Set(),
-    deliveredHere: () => false,
-    approvals: undefined,
-  },
+  mayStop: isRunning,
+  calls: {},
   outOfDate: false,
   notice: undefined,
 });
 
-/** The panel's shape: one list of messages feeds the bridge and the host's pieces. */
+const createTestSource = (initial: ThreadView) => {
+  const listeners = new Set<() => void>();
+  let current = initial;
+  const source: ThreadSource = {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getView: () => current,
+    actions: {
+      send: () => {},
+      stop: () => {},
+      respondToApproval: () => {},
+      retrySend: () => {},
+      dismissNotice: () => {},
+    },
+  };
+  return {
+    source,
+    publish: (next: ThreadView) => {
+      if (current === next) return;
+      current = next;
+      for (const listener of listeners) listener();
+    },
+  };
+};
+
+/** The panel's shape: one list of messages feeds the source and the host's pieces. */
 const Harness = ({
   messages,
   isRunning,
@@ -90,24 +154,10 @@ const Harness = ({
   isRunning: boolean;
   renderSystemMessage?: (message: PetrinautAiMessage) => ReactNode;
 }) => {
-  // The source takes its view while this renders, as the panel's bridge does.
-  "use no memo";
-  const [store] = useState(() =>
-    createUseChatSourceStore(
-      () => ({
-        isRunning: () => isRunning,
-        refuseBusySend: () => {},
-        submitTypedText: () => {},
-        stop: () => {},
-        resolveApproval: () => {},
-        retrySend: () => {},
-        dismissNotice: () => {},
-      }),
-      threadViewOf(inputsOf(messages, isRunning)),
-    ),
-  );
-  store.update(threadViewOf(inputsOf(messages, isRunning)));
-  useLayoutEffect(() => store.publish());
+  const [store] = useState(() => createTestSource(viewOf(messages, isRunning)));
+  useLayoutEffect(() => {
+    store.publish(viewOf(messages, isRunning));
+  }, [store, messages, isRunning]);
   return (
     <ThreadRuntimeProvider source={store.source}>
       <BrunchTranscriptHost

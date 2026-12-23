@@ -5,8 +5,9 @@ import {
   ledgerCommentsMessage,
   petrinautContextualUserMessageBody,
 } from "@hashintel/brunch-agent";
+import { projectLiveConversation } from "@local/flue-aisdk-transport";
 
-import { canonicalBrunchFlueAdapter } from "../../../legacy-use-chat/replay-adapter";
+import { viewFromObservation } from "../../../session/observed-view";
 import { countInterviewReplies, isInterviewClosing } from "./interview-replies";
 
 import type { FlueConversationMessage } from "@flue/sdk";
@@ -33,9 +34,17 @@ test("canonical counting ignores display projection, partial text, tools and hid
     { ...reply("tools", ""), parts: [] },
   ];
   expect(countInterviewReplies({ messages })).toBe(2);
-  // Projection marks text as done; it must never be the count's input.
+  // Display projection includes streaming replies; it must never be the count's input.
   expect(
-    canonicalBrunchFlueAdapter.reopen({ messages }).length,
+    viewFromObservation({
+      phase: "live",
+      error: undefined,
+      record: projectLiveConversation(
+        { conversationId: "test", messages, settlements: [] },
+        [],
+        { clientToolNames: new Set() },
+      ),
+    }).messages.length,
   ).toBeGreaterThan(2);
   messages[2] = reply("pending", "What about weekends?");
   expect(countInterviewReplies({ messages })).toBe(3);

@@ -126,7 +126,7 @@
     {
       "files": [
         "src/client.ts",
-        "src/client/{session,flue,legacy-use-chat,thread,tools,hosts,voice}/**/*.ts"
+        "src/client/{session,flue,thread,tools,hosts,voice}/**/*.ts"
       ],
       "rules": {
         "react/memo-dependencies": "error",
@@ -519,7 +519,7 @@
         "src/ui.ts",
         "src/client/ui/**/*.{ts,tsx}",
         "src/client/**/*.test.tsx",
-        "src/testing/{composer-field,conversation-layers,in-process-check-worker,match-media,petrinaut-jsdom}.ts"
+        "src/testing/{composer-field,conversation-layers,host-turns,in-process-check-worker,match-media,petrinaut-jsdom}.ts"
       ],
       "rules": {
         "react/memo-dependencies": "error",
@@ -593,7 +593,7 @@
                 "allowTypeImports": true
               },
               {
-                "regex": "^\\.\\./\\.\\./(session|flue|legacy-use-chat|tools|hosts|voice)/",
+                "regex": "^\\.\\./\\.\\./(session|flue|tools|hosts|voice)/",
                 "message": "Standalone chat may import only types from the headless client.",
                 "allowTypeImports": true
               },
@@ -654,7 +654,6 @@
                   "!../../../client.*",
                   "!../../session/**",
                   "!../../flue/**",
-                  "!../../legacy-use-chat/**",
                   "!../../thread/**",
                   "!../../tools/**",
                   "!../../hosts/**",
@@ -692,7 +691,7 @@
                 "allowTypeImports": true
               },
               {
-                "regex": "^\\.\\./\\.\\./\\.\\./(session|flue|legacy-use-chat|tools|hosts|voice)/",
+                "regex": "^\\.\\./\\.\\./\\.\\./(session|flue|tools|hosts|voice)/",
                 "message": "Standalone chat may import only types from the headless client.",
                 "allowTypeImports": true
               },
@@ -750,7 +749,6 @@
                   "!../../../../client.*",
                   "!../../../session/**",
                   "!../../../flue/**",
-                  "!../../../legacy-use-chat/**",
                   "!../../../thread/**",
                   "!../../../tools/**",
                   "!../../../hosts/**",
@@ -788,7 +786,7 @@
                 "allowTypeImports": true
               },
               {
-                "regex": "^(\\.\\./){4}(session|flue|legacy-use-chat|tools|hosts|voice)/",
+                "regex": "^(\\.\\./){4}(session|flue|tools|hosts|voice)/",
                 "message": "Standalone chat may import only types from the headless client.",
                 "allowTypeImports": true
               },
@@ -848,7 +846,6 @@
                   "!../../../../../client.*",
                   "!../../../../session/**",
                   "!../../../../flue/**",
-                  "!../../../../legacy-use-chat/**",
                   "!../../../../thread/**",
                   "!../../../../tools/**",
                   "!../../../../hosts/**",
@@ -946,7 +943,7 @@
         "src/**/*.stories.{ts,tsx}",
         "src/client/thread/testing/**",
         "src/client/ui/testing/**",
-        "src/testing/{composer-field,conversation-layers,in-process-check-worker,match-media,petrinaut-jsdom}.ts"
+        "src/testing/{composer-field,conversation-layers,host-turns,in-process-check-worker,match-media,petrinaut-jsdom}.ts"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -969,7 +966,7 @@
     {
       "files": [
         "src/server/**/*.test.{ts,tsx}",
-        "src/client/{session,flue,legacy-use-chat,thread,tools,voice,ui}/**/*.test.{ts,tsx}",
+        "src/client/{session,flue,thread,tools,voice,ui}/**/*.test.{ts,tsx}",
         "src/client/hosts/hash/**/*.test.{ts,tsx}",
         "src/client/hosts/petrinaut/{apply-petrinaut-ai-mutation,brunch-petrinaut-tools,document-conversation,document-revision,format-diagnostics-for-ai,read-current-diagnostics,tool-summaries,user-guide}.test.ts",
         "src/contracts/voice/*.test.ts"

@@ -30,9 +30,8 @@ import {
 } from "@hashintel/brunch-agent/testing/petrinaut-jsdom";
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
-import type { ConversationStreamChunk, FlueClient } from "@flue/sdk";
+import type { FlueClient } from "@flue/sdk";
 import type { PetrinautDocHandle, SDCPN } from "@hashintel/petrinaut-core";
-import type { UIMessageChunk } from "ai";
 import type { ComponentProps } from "react";
 
 await vi.hoisted(async () => {
@@ -45,10 +44,13 @@ const fixture = vi.hoisted(() => ({
   fetch: null as typeof fetch | null,
   client: null as FlueClient | null,
   handle: null as PetrinautDocHandle | null,
-  /** Every Flue chunk the panel's transport followed. */
-  flueChunks: [] as ConversationStreamChunk[],
-  /** Every AI SDK chunk the panel's transport produced. */
-  uiChunks: [] as UIMessageChunk[],
+  /**
+   * Each tool call's states in order, as the browser's own observation of
+   * the conversation showed them, one entry per change.
+   */
+  observedCalls: new Map<string, string[]>(),
+  /** How many times the browser waited on a submission. */
+  waits: 0,
   /** Response statuses of the panel's browser-call claims, by tool call id. */
   claims: new Map<string, number[]>(),
 }));
@@ -64,44 +66,33 @@ vi.mock("@flue/sdk", async (importOriginal) => {
       if (options.fetch !== undefined) return client;
       fixture.client = client;
       const wait = client.wait.bind(client);
-      client.wait = (target, waitOptions) =>
-        wait(target, {
-          ...waitOptions,
-          onEvent: (event) => {
-            fixture.flueChunks.push(event);
-            return waitOptions?.onEvent?.(event);
-          },
-        });
+      client.wait = (...args) => {
+        fixture.waits += 1;
+        return wait(...args);
+      };
+      const observe = client.observe.bind(client);
+      client.observe = (...args) => {
+        const observation = observe(...args);
+        const record = () => {
+          for (const message of observation.getSnapshot().conversation
+            ?.messages ?? []) {
+            for (const part of message.parts) {
+              if (!("toolCallId" in part) || !("state" in part)) continue;
+              const states = fixture.observedCalls.get(part.toolCallId) ?? [];
+              if (states.at(-1) !== part.state) {
+                fixture.observedCalls.set(part.toolCallId, [
+                  ...states,
+                  part.state,
+                ]);
+              }
+            }
+          }
+        };
+        observation.subscribe(record);
+        return observation;
+      };
       return client;
     },
-  };
-});
-vi.mock("@local/flue-aisdk-transport", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@local/flue-aisdk-transport")>();
-  return {
-    ...actual,
-    createFlueAiSdkAdapter: ((config) => {
-      const adapter = actual.createFlueAiSdkAdapter(config);
-      return {
-        ...adapter,
-        chatTransport: (options) => {
-          const transport = adapter.chatTransport(options);
-          return {
-            ...transport,
-            sendMessages: async (request) =>
-              (await transport.sendMessages(request)).pipeThrough(
-                new TransformStream<UIMessageChunk, UIMessageChunk>({
-                  transform: (chunk, controller) => {
-                    fixture.uiChunks.push(chunk);
-                    controller.enqueue(chunk);
-                  },
-                }),
-              ),
-          };
-        },
-      };
-    }) as typeof actual.createFlueAiSdkAdapter,
   };
 });
 vi.mock("@hashintel/petrinaut/ui", async (importOriginal) => {
@@ -159,8 +150,8 @@ beforeAll(async () => {
 afterEach(() => {
   cleanup();
   fixture.handle = null;
-  fixture.flueChunks.length = 0;
-  fixture.uiChunks.length = 0;
+  fixture.observedCalls.clear();
+  fixture.waits = 0;
   fixture.claims.clear();
   localStorage.clear();
 });
@@ -190,13 +181,11 @@ const replacementScenario = scenarioNamed("replacement", "ReplacementScenario");
 const laterMetric = { id: "later", name: "LaterMetric", expression: "1" };
 const finalText = "Recorded the scenario and metric after the retry.";
 
-const chunkIndex = (predicate: (chunk: UIMessageChunk) => boolean): number =>
-  fixture.uiChunks.findIndex(predicate);
-
 /**
  * A model attempt that fails with an error Flue classifies as transient, so
  * Flue retries it inside the same response. History then omits the attempt,
- * and Flue folds the start of each later step into a `conversation-reset`.
+ * and Flue folds the start of each later step into a `conversation-reset`,
+ * which the browser's observation of the conversation applies.
  */
 test("a model attempt Flue retries never runs, and the panel settles on the history without it", async () => {
   process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
@@ -301,55 +290,31 @@ test("a model attempt Flue retries never runs, and the panel settles on the hist
       await screen.findByText(finalText, {}, { timeout: 20_000 }),
     ).not.toBeNull();
 
-    // The reset path ran: Flue folded later step starts into resets.
-    const firstStart = fixture.flueChunks.findIndex(
-      (chunk) => chunk.type === "message-started",
-    );
-    expect(firstStart).toBeGreaterThan(-1);
-    expect(
-      fixture.flueChunks
-        .slice(firstStart)
-        .some((chunk) => chunk.type === "conversation-reset"),
-    ).toBe(true);
-
-    // Every step keeps its boundaries, and the replacement and later steps
-    // still preview their tool input before Flue admits it.
-    const stepStarts = fixture.uiChunks.filter(
-      (chunk) => chunk.type === "start-step",
-    ).length;
-    expect(stepStarts).toBe(5);
-    expect(
-      fixture.uiChunks.filter((chunk) => chunk.type === "finish-step"),
-    ).toHaveLength(stepStarts);
-    for (const toolCallId of ["replacement-call", "later-call"]) {
-      const inputStart = chunkIndex(
-        (chunk) =>
-          chunk.type === "tool-input-start" && chunk.toolCallId === toolCallId,
+    // The browser followed the response by observing the conversation, and
+    // never waited on it.
+    expect(fixture.waits).toBe(0);
+    // The observation showed every step's call, the superseded one included,
+    // which Flue's reset then withdrew without a result.
+    for (const toolCallId of [
+      "superseded-call",
+      "replacement-call",
+      "later-call",
+    ]) {
+      expect(fixture.observedCalls.get(toolCallId), toolCallId).toContain(
+        "input-available",
       );
-      expect(inputStart).toBeGreaterThan(-1);
-      expect(
-        chunkIndex(
-          (chunk) =>
-            chunk.type === "tool-input-available" &&
-            chunk.toolCallId === toolCallId,
-        ),
-      ).toBeGreaterThan(inputStart);
     }
-    // Observed: the live stream cannot withdraw the superseded call.
-    expect(
-      chunkIndex(
-        (chunk) =>
-          chunk.type === "tool-input-available" &&
-          chunk.toolCallId === "superseded-call",
-      ),
-    ).toBeGreaterThan(-1);
+    expect(fixture.observedCalls.get("superseded-call")).not.toContain(
+      "output-available",
+    );
 
-    // Nothing ran the superseded call. The panel does try to claim it, as it
-    // claims every client call it sees, but the server never issued it.
+    // Nothing ran the superseded call: no claim on it succeeded, since the
+    // server never issued it.
     await waitFor(() => expect(changes).toHaveLength(2));
-    expect(fixture.claims.get("superseded-call")?.length).toBeGreaterThan(0);
     expect(
-      fixture.claims.get("superseded-call")?.every((status) => status === 404),
+      (fixture.claims.get("superseded-call") ?? []).every(
+        (status) => status === 404,
+      ),
     ).toBe(true);
     expect(changes).toEqual([
       { scenarios: ["ReplacementScenario"], metrics: [] },

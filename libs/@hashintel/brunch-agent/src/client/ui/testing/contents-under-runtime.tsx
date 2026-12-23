@@ -1,21 +1,21 @@
 /**
- * Mounts the panel's contents under `ThreadRuntimeProvider` over a
- * source built from the contents' own props, as the panel's bridge builds one
- * from its controller, so a suite can keep mounting the contents from props.
+ * Mounts the panel's contents under `ThreadRuntimeProvider` over a test
+ * source (`thread/testing/source`), so a suite can keep mounting the contents
+ * from props. The source's view is built from the contents' chat messages
+ * with the obvious display defaults; a scenario whose ending those defaults
+ * can't say (a Stop before any reply, a reply-less ending) passes its thread
+ * messages whole, and browser calls, the notice and `outOfDate` are passed as
+ * the view's own fields.
  */
 
 import { useAui } from "@assistant-ui/react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { isDataUIPart, isFileUIPart, isTextUIPart } from "ai";
+import { useLayoutEffect, useMemo, useState } from "react";
 
+import { responseIndexOf } from "../../thread/reading";
+import { source as threadSource } from "../../thread/testing/source";
 import { suggestionOf, type PromptChip } from "../chat/prompt-chips";
 import { useBrunchThreadRuntime } from "../panel/brunch-thread-runtime";
-import {
-  threadViewOf,
-  createUseChatSourceStore,
-  responseIndexOf,
-  type BridgeHandlers,
-  type BridgeViewInputs,
-} from "../panel/legacy-bridge/use-chat-source";
 import {
   PanelContents,
   type PanelContentsProps,
@@ -25,6 +25,16 @@ import {
   ThreadRuntimeProvider,
   type ThreadRuntimeProps,
 } from "../thread-runtime";
+
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
+import type {
+  ThreadActions,
+  ThreadView,
+  ViewMessage,
+  ViewMessagePart,
+  ViewMessageStatus,
+  ViewUserPart,
+} from "../../thread/view";
 
 export type ContentsUnderRuntimeProps = PanelContentsProps &
   Pick<ThreadRuntimeProps, "resendPrompt"> & {
@@ -36,16 +46,20 @@ export type ContentsUnderRuntimeProps = PanelContentsProps &
     onSubmit?: (text: string) => void;
     /** Stop reached the source. */
     onStop?: () => void;
-    /** The turn ended because a tool follow-up came back with nothing. */
-    noReply?: boolean;
     /** Tools whose calls the transcript leaves out, as the panel's hidden automatic tools. */
     hiddenToolNames?: ThreadRuntimeProps["hiddenToolNames"];
     /** An interactive tool's answer reached the panel's submit. */
     onInteractiveToolSubmit?: OnInteractiveToolSubmit;
-    /** This page's browser calls and the approval gate's word on them; none by default. */
-    browserCalls?: BridgeViewInputs["calls"];
-    /** The failure the source's notice shows, as the panel's latest error. */
-    notice?: Error;
+    /**
+     * The thread's messages, in place of those built from `messages`, for an
+     * ending the defaults don't give: a Stop before any reply or a reply-less
+     * ending.
+     */
+    threadMessages?: ThreadView["messages"];
+    /** This page's browser calls by `toolCallId`; none by default. */
+    calls?: ThreadView["calls"];
+    /** The failure the source's notice shows; a new object is a new failure. */
+    notice?: ThreadView["notice"];
     /** The conversation is reconnecting and shows the last record it had. */
     outOfDate?: boolean;
   };
@@ -63,93 +77,230 @@ const SeedDraft = ({ text }: { text: string | undefined }) => {
 const noInteractiveTools: NonNullable<PanelContentsProps["interactiveTools"]> =
   [];
 
-const noBrowserCalls: BridgeViewInputs["calls"] = {
-  isBrowserTool: () => false,
-  waiting: new Set(),
-  deliveredHere: () => false,
-  approvals: undefined,
+const noCalls: ThreadView["calls"] = {};
+
+const isUserPart = (part: ViewMessagePart): part is ViewUserPart =>
+  isTextUIPart(part) || isFileUIPart(part) || isDataUIPart(part);
+
+type ViewInputs = Pick<
+  ContentsUnderRuntimeProps,
+  "messages" | "status" | "stopped" | "threadMessages" | "calls" | "notice"
+> & { readonly outOfDate: boolean };
+
+/** Each fixture message's view message, kept while its status holds. */
+type MessageCache = WeakMap<
+  PetrinautAiMessage,
+  { readonly status: string | undefined; readonly message: ViewMessage }
+>;
+
+/**
+ * An assistant message's status: its durable ending, else the chat's ending
+ * or its running state on the turn's response, else complete.
+ */
+const assistantStatusOf = (
+  message: PetrinautAiMessage,
+  isResponse: boolean,
+  inputs: ViewInputs,
+): ViewMessageStatus => {
+  if (message.metadata?.stopped || (isResponse && inputs.stopped)) {
+    return { type: "incomplete", reason: "cancelled" };
+  }
+  if (message.metadata?.failed || (isResponse && inputs.status === "error")) {
+    return { type: "incomplete", reason: "error" };
+  }
+  return isResponse &&
+    (inputs.status === "submitted" || inputs.status === "streaming")
+    ? { type: "running" }
+    : { type: "complete" };
+};
+
+const viewMessageOf = (
+  message: PetrinautAiMessage,
+  isResponse: boolean,
+  inputs: ViewInputs,
+  cache: MessageCache,
+): ViewMessage => {
+  const status =
+    message.role === "assistant"
+      ? assistantStatusOf(message, isResponse, inputs)
+      : undefined;
+  const statusKey = status && JSON.stringify(status);
+  const cached = cache.get(message);
+  if (cached !== undefined && cached.status === statusKey) {
+    return cached.message;
+  }
+  const {
+    stopped: _stopped,
+    failed: _failed,
+    ...metadata
+  } = message.metadata ?? {};
+  const base = {
+    id: message.id,
+    ...(message.metadata === undefined ? {} : { metadata }),
+  };
+  const viewMessage: ViewMessage =
+    message.role === "system"
+      ? { ...base, role: "system", parts: message.parts }
+      : status === undefined
+        ? { ...base, role: "user", parts: message.parts.filter(isUserPart) }
+        : { ...base, role: "assistant", parts: message.parts, status };
+  cache.set(message, { status: statusKey, message: viewMessage });
+  return viewMessage;
+};
+
+const sameItems = <Item,>(left: readonly Item[], right: readonly Item[]) =>
+  left.length === right.length &&
+  left.every((item, index) => item === right[index]);
+
+/** The calls, keeping each earlier entry that says the same thing. */
+const keptCallsOf = (
+  calls: ThreadView["calls"],
+  previous: ThreadView["calls"],
+): ThreadView["calls"] => {
+  const kept: Record<string, ThreadView["calls"][string]> = {};
+  for (const [toolCallId, entry] of Object.entries(calls)) {
+    const earlier = previous[toolCallId];
+    kept[toolCallId] =
+      earlier !== undefined && JSON.stringify(earlier) === JSON.stringify(entry)
+        ? earlier
+        : entry;
+  }
+  const ids = Object.keys(kept);
+  return ids.length === Object.keys(previous).length &&
+    ids.every((toolCallId) => kept[toolCallId] === previous[toolCallId])
+    ? previous
+    : kept;
 };
 
 /**
- * The bridge's inputs the props describe: a Stop, a failure and a reply-less
- * ending are anchored to the turn's response, as the panel anchors a Stop to
- * the last message it holds and resolves a reply-less ending against the
- * messages under any spoken line.
+ * The view the inputs describe, keeping the previous view's objects for
+ * everything that did not change, as a real source must.
  */
-const inputsOf = (props: ContentsUnderRuntimeProps): BridgeViewInputs => {
-  const response = props.messages[responseIndexOf(props.messages)];
-  return {
-    messages: props.messages,
-    isRunning: props.status === "submitted" || props.status === "streaming",
-    stoppedMessageId: props.stopped ? (response?.id ?? null) : null,
-    noReplyMessageId: props.noReply ? (response?.id ?? null) : null,
-    failedMessageId: props.status === "error" ? (response?.id ?? null) : null,
-    sendingMessageId: null,
-    awaitingReplyToSend: false,
-    unconfirmedMessageId: null,
+const viewOf = (
+  inputs: ViewInputs,
+  cache: MessageCache,
+  previous: ThreadView | undefined,
+): ThreadView => {
+  const isRunning =
+    inputs.status === "submitted" || inputs.status === "streaming";
+  const responseIndex = responseIndexOf(inputs.messages);
+  const built =
+    inputs.threadMessages ??
+    inputs.messages.map((message, index) =>
+      viewMessageOf(message, index === responseIndex, inputs, cache),
+    );
+  const messages =
+    previous !== undefined && sameItems(built, previous.messages)
+      ? previous.messages
+      : built;
+  const calls = keptCallsOf(inputs.calls ?? noCalls, previous?.calls ?? {});
+  const next: ThreadView = {
+    messages,
+    isRunning,
     stopPending: false,
-    calls: props.browserCalls ?? noBrowserCalls,
-    outOfDate: props.outOfDate ?? false,
-    notice: props.notice,
+    mayStop: isRunning,
+    calls,
+    outOfDate: inputs.outOfDate ? "reconnecting" : false,
+    notice: inputs.notice,
+  };
+  return previous !== undefined &&
+    previous.messages === next.messages &&
+    previous.calls === next.calls &&
+    previous.isRunning === next.isRunning &&
+    previous.outOfDate === next.outOfDate &&
+    previous.notice === next.notice
+    ? previous
+    : next;
+};
+
+type Handlers = Pick<
+  ContentsUnderRuntimeProps,
+  "status" | "onSubmit" | "onStop"
+>;
+
+/**
+ * One mount's source and message cache. Its actions read the handlers last
+ * set, so they stay bound to the latest props after a rerender.
+ */
+const createHarness = (
+  initial: (cache: MessageCache) => ThreadView,
+  initialHandlers: Handlers,
+  countTypedSend: () => void,
+) => {
+  let handlers = initialHandlers;
+  const cache: MessageCache = new WeakMap();
+  const actions: ThreadActions = {
+    send: ({ text }) => {
+      // A source refuses a send while a reply runs.
+      if (handlers.status === "submitted" || handlers.status === "streaming") {
+        return;
+      }
+      countTypedSend();
+      handlers.onSubmit?.(text);
+    },
+    stop: () => handlers.onStop?.(),
+    respondToApproval: () => {},
+    retrySend: () => {},
+    dismissNotice: () => {},
+  };
+  return {
+    cache,
+    source: threadSource(initial(cache), actions),
+    setHandlers: (next: Handlers) => {
+      handlers = next;
+    },
   };
 };
 
 export const PanelContentsUnderRuntime = ({
   resendPrompt,
   promptChips,
-  noReply,
   input,
   onSubmit,
   onStop,
   hiddenToolNames,
   onInteractiveToolSubmit,
-  browserCalls,
+  threadMessages,
+  calls,
   notice,
-  outOfDate,
+  outOfDate = false,
   ...props
 }: ContentsUnderRuntimeProps) => {
-  // The source takes its view while this renders, as the panel's bridge does.
-  "use no memo";
-  const propsRef = useRef({ ...props, onSubmit, onStop });
-  // The handlers read the latest props when they run, in an event.
-  useLayoutEffect(() => {
-    propsRef.current = { ...props, onSubmit, onStop };
-  });
-  // Counts typed sends that reach the source, as the bridge counts this
-  // page's sends for the thread.
-  const [typedSendCount, setTypedSendCount] = useState(0);
-  const inputs = inputsOf({
-    ...props,
-    noReply,
-    browserCalls,
+  const inputs: ViewInputs = {
+    messages: props.messages,
+    status: props.status,
+    stopped: props.stopped,
+    threadMessages,
+    calls,
     notice,
     outOfDate,
-  });
-  const [store] = useState(() =>
-    createUseChatSourceStore(
-      (): BridgeHandlers => ({
-        isRunning: () =>
-          propsRef.current.status === "submitted" ||
-          propsRef.current.status === "streaming",
-        refuseBusySend: () => {},
-        submitTypedText: (text) => {
-          setTypedSendCount((count) => count + 1);
-          propsRef.current.onSubmit?.(text);
-        },
-        stop: () => propsRef.current.onStop?.(),
-        resolveApproval: () => {},
-        retrySend: () => {},
-        dismissNotice: () => {},
-      }),
-      threadViewOf(inputs),
+  };
+  // Counts typed sends that reach the source, as the panel counts this
+  // page's sends for the thread.
+  const [typedSendCount, setTypedSendCount] = useState(0);
+  const [harness] = useState(() =>
+    createHarness(
+      (cache) => viewOf(inputs, cache, undefined),
+      { status: props.status, onSubmit, onStop },
+      () => setTypedSendCount((count) => count + 1),
     ),
   );
+  const { source } = harness;
+  // The actions read the latest handlers and status when they run.
+  useLayoutEffect(() => {
+    harness.setHandlers({ status: props.status, onSubmit, onStop });
+  });
+  // Each commit sets the view its props describe; an unchanged view keeps
+  // its object, so the source publishes nothing new.
+  useLayoutEffect(() => {
+    const previous = source.getView();
+    const next = viewOf(inputs, harness.cache, previous);
+    if (next !== previous) source.set(next);
+  });
   const suggestions = useMemo(
     () => promptChips?.map(suggestionOf),
     [promptChips],
   );
-  store.update(threadViewOf(inputs));
-  useLayoutEffect(() => store.publish());
   const threadRuntime = useBrunchThreadRuntime({
     interactiveTools: props.interactiveTools ?? noInteractiveTools,
     hiddenToolNames,
@@ -157,7 +308,7 @@ export const PanelContentsUnderRuntime = ({
   });
   return (
     <ThreadRuntimeProvider
-      source={store.source}
+      source={source}
       resendPrompt={resendPrompt}
       suggestions={suggestions}
       {...threadRuntime}
