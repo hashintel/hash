@@ -11,6 +11,12 @@ import type {
   EditViewMode,
   SimulateViewMode,
 } from "../navigation/navigation";
+import type { OpenWindow } from "./open-windows";
+import type {
+  MetricCardChoice,
+  ResultsChoices,
+  SurfaceChoice,
+} from "./results-choices";
 import type {
   ComponentReference,
   SelectionItem,
@@ -130,6 +136,13 @@ export type EditorState = {
   isSearchOpen: boolean;
   isAiAssistantOpen: boolean;
   assistantPlacement: AssistantPlacement;
+  /**
+   * The windows that float over the editor, from back to front. They stay
+   * through every mode, and are not part of the location.
+   */
+  openWindows: readonly OpenWindow[];
+  /** What the user chose to see in the results of each experiment. */
+  resultsChoices: ResultsChoices;
 };
 
 /**
@@ -174,6 +187,20 @@ export type EditorActions = {
   setAiAssistantOpen: (isOpen: boolean) => void;
   toggleAiAssistant: () => void;
   setAssistantPlacement: (placement: AssistantPlacement) => void;
+  /** Opens a window. One that is already open comes to the front. */
+  openWindow: (window: OpenWindow) => void;
+  /** Closes the window of this `windowKey`. */
+  closeWindow: (key: string) => void;
+  /** Brings the window of this `windowKey` to the front, when it is open. */
+  bringWindowToFront: (key: string) => void;
+  /** Changes how a metric's card is drawn. A choice left out stays. */
+  chooseCard: (
+    experimentId: string,
+    metricId: string,
+    change: Partial<MetricCardChoice>,
+  ) => void;
+  /** Changes what the surface of a sweep shows, likewise. */
+  chooseSurface: (experimentId: string, change: Partial<SurfaceChoice>) => void;
 };
 
 export type EditorContextValue = EditorState &
@@ -206,6 +233,8 @@ export const initialEditorState: EditorState = {
   isSearchOpen: false,
   isAiAssistantOpen: false,
   assistantPlacement: "docked",
+  openWindows: [],
+  resultsChoices: new Map(),
 };
 
 const DEFAULT_CONTEXT_VALUE: EditorContextValue = {
@@ -242,6 +271,11 @@ const DEFAULT_CONTEXT_VALUE: EditorContextValue = {
   setAiAssistantOpen: () => {},
   toggleAiAssistant: () => {},
   setAssistantPlacement: () => {},
+  openWindow: () => {},
+  closeWindow: () => {},
+  bringWindowToFront: () => {},
+  chooseCard: () => {},
+  chooseSurface: () => {},
   searchInputRef: createRef<HTMLInputElement | null>(),
 };
 

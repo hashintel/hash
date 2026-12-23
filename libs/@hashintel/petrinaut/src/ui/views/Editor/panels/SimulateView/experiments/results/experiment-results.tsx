@@ -485,9 +485,7 @@ export const experimentResultsModel = (
     metrics:
       tiles.length > 0
         ? {
-            // Keyed so view choices never leak from one experiment into
-            // another when the drawer swaps records in place.
-            key: experiment.id,
+            experimentId: experiment.id,
             tiles,
             timeDomain: [0, experiment.maxTime],
             // What the frames represent: a selection change fades the previous
