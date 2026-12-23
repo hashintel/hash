@@ -141,7 +141,14 @@ const derivedDescription = css({
   "& input::placeholder": { color: "[inherit]" },
 });
 const empty = css({ textStyle: "sm", color: "fg.subtle" });
-const addInputButton = css({ alignSelf: "flex-start" });
+/* The margin adds to the section's gap, so the rows start 12px under the heading. */
+const inputList = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "2",
+  marginTop: "1",
+});
+const addInputButton = css({ alignSelf: "flex-start", marginTop: "1" });
 const triggerLinks = css({ display: "flex", gap: "2" });
 
 /** The step's tile in its hue, then its type, then "Group · description" with the description given as `children`. */
@@ -281,27 +288,29 @@ const StartPanel = ({
         {startDisplay.title}
       </PanelHeader>
       <PanelSection title="Inputs">
-        {inputs.length === 0 && <span className={empty}>No inputs yet</span>}
-        {inputs.map(({ input, key }) => (
-          <FlowInputCard
-            key={key}
-            editor={editor}
-            input={input}
-            valueUses={usesOf({ kind: "flow-input", inputName: input.name })}
-            autoFocus={input.name === addedName}
-            onSelectStep={onSelectStep}
-          />
-        ))}
-        <Button
-          variant="ghost"
-          tone="neutral"
-          size="sm"
-          iconName="plus"
-          className={addInputButton}
-          onClick={addInput}
-        >
-          Add input
-        </Button>
+        <div className={inputList}>
+          {inputs.length === 0 && <span className={empty}>No inputs yet</span>}
+          {inputs.map(({ input, key }) => (
+            <FlowInputCard
+              key={key}
+              editor={editor}
+              input={input}
+              valueUses={usesOf({ kind: "flow-input", inputName: input.name })}
+              autoFocus={input.name === addedName}
+              onSelectStep={onSelectStep}
+            />
+          ))}
+          <Button
+            variant="ghost"
+            tone="neutral"
+            size="sm"
+            iconName="plus"
+            className={addInputButton}
+            onClick={addInput}
+          >
+            Add input
+          </Button>
+        </div>
       </PanelSection>
     </SidePanel>
   );
