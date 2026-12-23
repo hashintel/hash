@@ -18,7 +18,8 @@ export type PluginContributionKind =
   | "provides"
   | "root"
   | "assistant"
-  | "text-edit";
+  | "text-edit"
+  | "visualizer";
 
 export interface PluginContributionItem {
   readonly kind: PluginContributionKind;
@@ -99,5 +100,8 @@ export const describePluginContributions = (
     : []),
   ...(manifest.textEdit === true
     ? [{ kind: "text-edit" as const, subject: "Code and expressions" }]
+    : []),
+  ...(manifest.visualizer === true
+    ? [{ kind: "visualizer" as const, subject: "Net visualizers" }]
     : []),
 ];

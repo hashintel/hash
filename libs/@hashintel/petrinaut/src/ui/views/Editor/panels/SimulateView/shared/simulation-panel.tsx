@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import { useAnimationsEnabled } from "../../../../shared/use-animations-enabled";
+import { useAnimationsEnabled } from "../../../../../shared/use-animations-enabled";
 import { useSimulationWorkspaceContainer } from "../../../shared/simulation-workspace-context";
 import {
   PanelBody,
