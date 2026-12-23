@@ -21,6 +21,7 @@ export {
 export { Petrinaut } from "./petrinaut";
 
 // The plugins the package offers and a host passes in `<Petrinaut plugins>`.
+export { animatedScenePlugin } from "./plugins/optional/animated-scene-plugin";
 export { menuPlugin } from "./plugins/optional/menu-plugin";
 
 // The user guide's pages, so an assistant's tools can answer with them.

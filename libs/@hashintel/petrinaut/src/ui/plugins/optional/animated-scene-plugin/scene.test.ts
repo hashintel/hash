@@ -1,0 +1,199 @@
+import { describe, expect, it } from "vitest";
+
+import { interpretViewHir, ViewElementValue } from "@hashintel/petrinaut-core";
+
+import { lowerScene, placesOf } from "./animated-scene.test-helpers";
+import {
+  isSceneModelUrl,
+  maxSceneModels,
+  readSceneModels,
+  readSceneNodes,
+  readSceneOptions,
+} from "./scene";
+
+/** The root `code` gives with two parts on the dock, which weigh two and four. */
+const rootOf = (code: string): ViewElementValue => {
+  const picture = interpretViewHir(lowerScene(code), {
+    places: placesOf({ Dock: [2n, 4n] }),
+    parameters: {},
+    width: 200,
+    height: 124,
+  });
+  if (!(picture instanceof ViewElementValue)) {
+    throw new Error("The code returns no element.");
+  }
+  return picture;
+};
+
+const nodesOf = (elements: string) =>
+  readSceneNodes(
+    rootOf(`return <Animated.Scene>${elements}</Animated.Scene>;`).children,
+  );
+
+describe("the nodes of a scene", () => {
+  it("are a tree of solids, one per token, with every default filled in", () => {
+    expect(
+      nodesOf(`
+        <box size={[6, 0.2, 2]} color="#e5e7eb" />
+        <group position={[-2, 0.5, 0]}>
+          {places.Dock.tokens.map((part, index) => (
+            <sphere key={part.id} position={[index, 0, 0]} radius={part.weight / 10} />
+          ))}
+        </group>
+        <cylinder radius={0.3} height={places.Dock.count} opacity={0.5} />
+      `),
+    ).toEqual([
+      {
+        kind: "box",
+        position: [0, 0, 0],
+        rotation: [0, 0, 0],
+        scale: [1, 1, 1],
+        color: "#e5e7eb",
+        opacity: 1,
+        size: [6, 0.2, 2],
+      },
+      {
+        kind: "group",
+        position: [-2, 0.5, 0],
+        rotation: [0, 0, 0],
+        scale: [1, 1, 1],
+        children: [
+          expect.objectContaining({ kind: "sphere", radius: 0.2 }),
+          expect.objectContaining({ position: [1, 0, 0], radius: 0.4 }),
+        ],
+      },
+      expect.objectContaining({
+        kind: "cylinder",
+        radius: 0.3,
+        height: 2,
+        opacity: 0.5,
+      }),
+    ]);
+  });
+
+  it("write a label's children as its text", () => {
+    expect(
+      nodesOf(
+        `<label position={[0, 2, 0]} fontSize={10}>{places.Dock.count} waiting</label>`,
+      ),
+    ).toEqual([
+      {
+        kind: "label",
+        position: [0, 2, 0],
+        text: "2 waiting",
+        color: "#111827",
+        fontSize: 10,
+      },
+    ]);
+  });
+
+  it("name a model, with the size of its file unless one is given", () => {
+    expect(
+      nodesOf(`<model name="Crate" size={2} /><model name="Crate" />`),
+    ).toEqual([
+      expect.objectContaining({ kind: "model", name: "Crate", size: 2 }),
+      expect.objectContaining({ kind: "model", name: "Crate", size: null }),
+    ]);
+  });
+
+  it("refuse a value the code could not be checked for", () => {
+    // The length of a mapped array is not known until it is drawn.
+    expect(() =>
+      nodesOf(
+        `<box position={places.Dock.tokens.map((part) => part.weight)} />`,
+      ),
+    ).toThrow("`position` of `<box>` takes three numbers, as in `[0, 1, 0]`.");
+  });
+});
+
+describe("the options of a scene", () => {
+  it("are the viewer, the projection, the navigation and the background", () => {
+    expect(
+      readSceneOptions(
+        rootOf(
+          `return <Animated.Scene camera={[4, 3, 6]} target={[0, places.Dock.count, 0]} projection="orthographic" navigation="orbit" backgroundColor="#f8fafc" />;`,
+        ),
+      ),
+    ).toEqual({
+      camera: [4, 3, 6],
+      target: [0, 2, 0],
+      projection: "orthographic",
+      navigation: "orbit",
+      backgroundColor: "#f8fafc",
+    });
+    expect(readSceneOptions(rootOf("return <Animated.Scene />;"))).toEqual({
+      navigation: "none",
+      projection: "perspective",
+    });
+  });
+});
+
+describe("the models of a scene", () => {
+  it("are read from its code, whichever branch declares them", () => {
+    const { models, problems } = readSceneModels(
+      lowerScene(
+        `return places.Dock.count > 0
+          ? <Animated.Scene models={{ Truck: "/truck.glb" }} />
+          : <Animated.Scene models={{ Crate: "https://example.com/crate.glb" }} />;`,
+      ),
+    );
+
+    expect([...models]).toEqual([
+      ["Truck", "/truck.glb"],
+      ["Crate", "https://example.com/crate.glb"],
+    ]);
+    expect(problems).toEqual([]);
+  });
+
+  it("are refused one by one, each where its URL is written", () => {
+    const code = `return <Animated.Scene models={{ Crate: "javascript:alert(1)", Truck: "/truck.glb" }} />;`;
+    const { models, problems } = readSceneModels(lowerScene(code));
+
+    expect([...models.keys()]).toEqual(["Truck"]);
+    expect(
+      problems.map(({ message, span }) => [
+        message,
+        code.slice(span.start, span.start + span.length),
+      ]),
+    ).toEqual([
+      [expect.stringContaining("http(s) address"), '"javascript:alert(1)"'],
+    ]);
+  });
+
+  it("are fifty at most, and the first one past that says so", () => {
+    const entries = Array.from(
+      { length: maxSceneModels + 20 },
+      (_, index) => `M${index}: "/m${index}.glb"`,
+    );
+    const code = `return <Animated.Scene models={{ ${entries.join(", ")} }} />;`;
+    const { models, problems } = readSceneModels(lowerScene(code));
+
+    expect(models.size).toBe(maxSceneModels);
+    expect(
+      problems.map(({ message, span }) => [
+        message,
+        code.slice(span.start, span.start + span.length),
+      ]),
+    ).toEqual([["A scene declares at most 50 models.", '"/m50.glb"']]);
+  });
+
+  it.each([
+    "https://example.com/truck.glb",
+    "http://localhost:6006/truck.glb",
+    "/models/truck.glb",
+    "./truck.glb",
+    "data:model/gltf-binary;base64,Z2xURg==",
+  ])("can be at %s", (url) => {
+    expect(isSceneModelUrl(url)).toBe(true);
+  });
+
+  it.each([
+    "",
+    "javascript:alert(1)",
+    "file:///etc/passwd",
+    "blob:https://example.com/1",
+    "data:text/html;base64,PGI+",
+  ])("cannot be at %s", (url) => {
+    expect(isSceneModelUrl(url)).toBe(false);
+  });
+});
