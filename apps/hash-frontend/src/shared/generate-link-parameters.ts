@@ -1,3 +1,5 @@
+import { Buffer } from "buffer/";
+
 import { frontendUrl } from "@local/hash-isomorphic-utils/environment";
 import { sanitizeHref } from "@local/hash-isomorphic-utils/sanitize";
 
@@ -14,6 +16,15 @@ import type { Url } from "next/dist/shared/lib/router/router";
  */
 const typeUrlRegExp =
   /(.*\/@.+\/types\/(entity-type|data-type|property-type)\/[^/]+\/)(?:v\/(\d+))?$/;
+
+export const externalTypePath = (
+  kind: string,
+  baseUrl: string,
+  version?: string,
+) => {
+  const encoded = Buffer.from(baseUrl).toString("base64");
+  return `/types/external/${kind}/${encoded.replaceAll("/", "%2F")}${version ? `/v/${version}` : ""}`;
+};
 
 /**
  * For a given href to be used in a link:
@@ -53,28 +64,18 @@ export const generateLinkParameters = (
   const [, typeBaseUrl, typeKind, typeVersion] =
     sanitizedHref.split("?")[0]!.match(typeUrlRegExp) ?? [];
 
-  if (typeBaseUrl) {
-    if (
-      (isExternal && typeKind === "entity-type") ||
-      (isExternal && typeKind === "data-type")
-    ) {
-      // If it's an external entity type, use the type route for loading external types
-      const base64EncodedBaseUrl = btoa(typeBaseUrl);
+  if (typeBaseUrl && typeKind) {
+    if (isExternal) {
       return {
-        isExternal: false, // it's an external type but we're using an internal route
-        href: `/types/external/${typeKind}/${base64EncodedBaseUrl}${
-          typeVersion ? `/v/${typeVersion}` : ""
-        }${paramsString ? `?${paramsString}` : ""}`,
+        isExternal: false,
+        href: `${externalTypePath(typeKind, typeBaseUrl, typeVersion)}${paramsString ? `?${paramsString}` : ""}`,
       };
     }
 
     const pathname = new URL(href, frontendUrl).pathname;
-
     return {
-      isExternal,
-      href: isExternal
-        ? href
-        : `${pathname}${paramsString ? `?${paramsString}` : ""}`,
+      isExternal: false,
+      href: `${pathname}${paramsString ? `?${paramsString}` : ""}`,
     };
   }
 

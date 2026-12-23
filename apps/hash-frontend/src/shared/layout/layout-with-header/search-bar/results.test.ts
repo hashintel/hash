@@ -66,7 +66,7 @@ describe("global search", () => {
       detail: "example.com",
       target: {
         kind: "propertyType",
-        description: "The three-letter identifier.",
+        itemId: "https://example.com/types/property-type/airport-code/v/1",
       },
     });
   });
