@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   componentSchema,
   disallowedComponentIconElement,
+  netVisualizerSchema,
 } from "./entity-schemas";
 
 describe("disallowedComponentIconElement", () => {
@@ -97,5 +98,26 @@ describe("componentSchema icon", () => {
     expect(issue?.message).toBe(
       "An icon cannot hold a `mask` element: only svg, g, path, rect, circle, ellipse, line, polyline and polygon.",
     );
+  });
+});
+
+describe("netVisualizerSchema plugin", () => {
+  const visualizer = { id: "floor", name: "Floor", code: "return null;" };
+
+  it("is left out for a visualizer the editor draws", () => {
+    expect(netVisualizerSchema.safeParse(visualizer).success).toBe(true);
+  });
+
+  it("names the plugin that draws the visualizer by its id", () => {
+    expect(
+      netVisualizerSchema.safeParse({ ...visualizer, plugin: "example.floor" })
+        .success,
+    ).toBe(true);
+  });
+
+  it("refuses an empty id", () => {
+    expect(
+      netVisualizerSchema.safeParse({ ...visualizer, plugin: "" }).success,
+    ).toBe(false);
   });
 });
