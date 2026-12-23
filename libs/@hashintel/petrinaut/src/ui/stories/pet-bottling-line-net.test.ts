@@ -1,13 +1,19 @@
 import { Color } from "three";
 import { expect, it } from "vitest";
 
-import { buildNetVisualizerContext } from "@hashintel/petrinaut-core";
+import {
+  buildNetVisualizerContext,
+  createMonteCarloSimulator,
+} from "@hashintel/petrinaut-core";
+import { compileHirArtifacts } from "@hashintel/petrinaut-core/hir";
 import { lowerVisualizerToHir } from "@hashintel/petrinaut-core/view-hir";
 
 import { compileAnimatedScene } from "../plugins/optional/animated-scene-plugin/compile";
 import { readSceneState } from "../plugins/optional/animated-scene-plugin/read-scene-state";
 import { SceneMotion } from "../plugins/optional/animated-scene-plugin/scene-motion";
 import { petBottlingLineNet } from "./pet-bottling-line-net";
+
+import type { TokenRecord } from "@hashintel/petrinaut-core";
 
 const compileLine = async () => {
   const net = petBottlingLineNet("/models/test");
@@ -63,6 +69,42 @@ const compileLine = async () => {
     return state;
   };
 };
+
+it("transfers the bottle ID and admission index to the capper", () => {
+  const net = petBottlingLineNet("/models/test");
+  const clock = net.places.find(({ name }) => name === "Clock")!;
+  const filling = net.places.find(({ name }) => name === "Filling")!;
+  const capping = net.places.find(({ name }) => name === "Capping")!;
+  const bottle = { id: 0x123456789abcdef0123456789abcdef0n, entered: 12 };
+  let received: TokenRecord[] = [];
+
+  const simulator = createMonteCarloSimulator({
+    sdcpn: net,
+    hirArtifacts: compileHirArtifacts(net).artifacts,
+    runCount: 1,
+    seed: 7,
+    dt: 0.01,
+    maxTime: 0.01,
+    // Stop new arrivals so only Transfer can fire at pocket 47.
+    parameterValues: { bottles_per_hour: "0" },
+    initialMarking: {
+      [clock.id]: 1 + bottle.entered + 47,
+      [filling.id]: [bottle],
+    },
+    metrics: [
+      {
+        observeFrame: ({ forEachRunFrame }) => {
+          forEachRunFrame(({ frame }) => {
+            received = frame.getPlaceTokens(capping);
+          });
+        },
+      },
+    ],
+  });
+  simulator.advanceAll();
+  expect(simulator.getRunSnapshot(0).placeTokenCounts[filling.id]).toBe(0);
+  expect(received).toEqual([bottle]);
+});
 
 it("keeps a filled bottle on the tangent when it changes wheels", async () => {
   const sceneAt = await compileLine();
