@@ -4,6 +4,7 @@ import {
   describeRepeatRule,
   getRepeatPresets,
   parseCronExpression,
+  parseCronFields,
   toCronExpression,
 } from "./schedule-repeat";
 import { formatScheduleSpec } from "./use-flow-schedules";
@@ -162,6 +163,24 @@ describe("parseCronExpression", () => {
       "0x1 9 * * *",
     ]) {
       expect(parseCronExpression(cronExpression)).toBeNull();
+    }
+  });
+});
+
+describe("parseCronFields", () => {
+  it("can't read a range that ends before it starts, in any field", () => {
+    for (const cronExpression of [
+      "30-10 * * * * * *",
+      "30-10 * * * *",
+      "* 20-8 * * *",
+      "* * 20-10 * *",
+      "* * * DEC-JAN *",
+      "* * * * FRI-MON",
+      "* * * * * 2028-2027",
+      /* Beside a range that can be read. */
+      "0-10,30-20 * * * *",
+    ]) {
+      expect(parseCronFields(cronExpression)).toBeNull();
     }
   });
 });

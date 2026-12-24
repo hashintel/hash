@@ -229,7 +229,14 @@ const parseCronField = (
             : max;
     }
 
-    if (first === null || last === null || first < min || last > max) {
+    /* A range that ends before it starts matches nothing, so looking for its next run would never find one. */
+    if (
+      first === null ||
+      last === null ||
+      first < min ||
+      last > max ||
+      first > last
+    ) {
       return null;
     }
 
