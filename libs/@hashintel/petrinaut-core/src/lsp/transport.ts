@@ -18,41 +18,101 @@ export interface LspTransport {
 
 export type LspWorkerFactory = WorkerFactoryLike<ClientMessage, ServerMessage>;
 
+/** JSON-RPC's code for a request made of a server that is not up. */
+const SERVER_NOT_INITIALIZED = -32002;
+
+type TransportState =
+  | { status: "idle" }
+  | { status: "starting"; queued: ClientMessage[] }
+  | { status: "running"; worker: WorkerLike<ClientMessage, ServerMessage> }
+  | { status: "failed"; reason: string }
+  | { status: "terminated" };
+
 /**
- * Wrap a `Worker` factory in an {@link LspTransport}. Messages sent before the
- * worker is ready are queued and flushed once it boots.
+ * Wrap a `Worker` factory in an {@link LspTransport}.
+ *
+ * The worker is created a turn after the first message, so a transport
+ * nothing is sent through starts none, and neither does one terminated in the
+ * turn of its first message. Messages sent while it boots are queued and
+ * flushed once it is up. When it cannot be created, every request is answered
+ * with the reason as its error.
  */
 export function createWorkerLspTransport(
   createWorker: LspWorkerFactory,
 ): LspTransport {
   const listeners = new Set<(message: ServerMessage) => void>();
-  let worker: WorkerLike<ClientMessage, ServerMessage> | null = null;
-  let terminated = false;
-  const queued: ClientMessage[] = [];
+  let state: TransportState = { status: "idle" };
 
-  void Promise.resolve(createWorker()).then((w) => {
-    if (terminated) {
-      w.terminate();
+  const deliver = (message: ServerMessage): void => {
+    for (const listener of listeners) {
+      listener(message);
+    }
+  };
+
+  /** Answers a request the server will never read. A notification expects no answer. */
+  const refuse = (message: ClientMessage, reason: string): void => {
+    if ("id" in message) {
+      deliver({
+        jsonrpc: "2.0",
+        id: message.id,
+        error: { code: SERVER_NOT_INITIALIZED, message: reason },
+      });
+    }
+  };
+
+  const isTerminated = (): boolean => state.status === "terminated";
+
+  const start = async (queued: ClientMessage[]): Promise<void> => {
+    await Promise.resolve();
+    if (isTerminated()) {
       return;
     }
-    worker = w;
-    w.addEventListener("message", (event) => {
-      for (const listener of listeners) {
-        listener(event.data);
+    let worker: WorkerLike<ClientMessage, ServerMessage>;
+    try {
+      worker = await createWorker();
+    } catch (error) {
+      if (!isTerminated()) {
+        const reason = `The language server did not start: ${
+          error instanceof Error ? error.message : String(error)
+        }`;
+        state = { status: "failed", reason };
+        for (const message of queued) {
+          refuse(message, reason);
+        }
       }
-    });
-    for (const message of queued) {
-      w.postMessage(message);
+      return;
     }
-    queued.length = 0;
-  });
+    if (isTerminated()) {
+      worker.terminate();
+      return;
+    }
+    worker.addEventListener("message", (event) => deliver(event.data));
+    for (const message of queued) {
+      worker.postMessage(message);
+    }
+    state = { status: "running", worker };
+  };
 
   return {
     send(message) {
-      if (worker) {
-        worker.postMessage(message);
-      } else if (!terminated) {
-        queued.push(message);
+      switch (state.status) {
+        case "idle": {
+          const queued = [message];
+          state = { status: "starting", queued };
+          void start(queued);
+          break;
+        }
+        case "starting":
+          state.queued.push(message);
+          break;
+        case "running":
+          state.worker.postMessage(message);
+          break;
+        case "failed":
+          refuse(message, state.reason);
+          break;
+        case "terminated":
+          break;
       }
     },
     onMessage(listener) {
@@ -60,14 +120,11 @@ export function createWorkerLspTransport(
       return () => listeners.delete(listener);
     },
     terminate() {
-      if (terminated) {
-        return;
+      if (state.status === "running") {
+        state.worker.terminate();
       }
-      terminated = true;
-      worker?.terminate();
-      worker = null;
+      state = { status: "terminated" };
       listeners.clear();
-      queued.length = 0;
     },
   };
 }
