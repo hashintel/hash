@@ -1,10 +1,10 @@
 ---
 layer: ui.views.notebook
-role: The Definitions view, which shows the net as expandable cells with editable code, dependency analysis and a whole-net graph explorer
+role: The definitions list of the left sidebar, which shows the net as expandable cells with editable code and dependency analysis
 ---
 
-The notebook is the Definitions view of Edit mode: `NotebookView` in
-`notebook-view.tsx` renders the net as a flat list of cells. A cell is a
+The notebook is the Definitions mode of the left sidebar: `DefinitionsList`
+in `definitions-list.tsx` renders the net as a flat list of cells. A cell is a
 place, a transition, a type, a differential equation or a parameter. Arcs and
 component instances have no cell.
 
@@ -13,31 +13,24 @@ definition: places, transitions, types, differential equations, parameters.
 `topological` follows the token flow and puts each declaration before the
 first cell that uses it.
 
-The notebook shows in place of the canvas and its panels, and its Monaco
-editors use the same document URIs. An editor on either side attaches to the
-one model of its URI.
+The list shows beside the canvas, in the section of the left sidebar that
+otherwise holds the entities tree. It owns no header, no scroll container and
+no search: the section gives it those, and passes the matches of the
+sidebar's search and the order the user chose. Its Monaco editors use the
+same document URIs as the Properties panel, and an editor on either side
+attaches to the one model of its URI.
 
 An expanded cell edits in place: names, fields, arc weights, type
-assignments and code, through `usePetrinautMutations`, as the properties
-panel does. Adding and removing nodes, arcs and fields is done in the canvas
-view.
+assignments and code, through `usePetrinautMutations`, as the Properties
+panel does. Adding and removing nodes, arcs and fields is done on the canvas
+and in the Properties panel.
 
 The folder splits into plain functions and views. `notebook-model`,
-`notebook-order`, `net-graph-layout` and `net-graph-animation` are functions
-over the net definition, unit-tested without the DOM. `buildConnectionIndex`
-and `buildDependentCounts` in `notebook-model` do the dependency analysis.
-The `.tsx` files render their output and own only view state: expansion and
-search live here, and selection comes from the editor. The graph explorer
-draws the whole net from the arc structure alone and ignores canvas
-positions.
-
-The view is two groups of `react-resizable-panels`: the cells beside the
-explorer, and in the explorer the graph above the connection lists. The
-explorer and the lists keep their size in pixels when the window resizes. The
-library holds both sizes, so neither is React state. The two separators meet
-in a T, and a press there resizes both panes: the library takes it for both
-groups because the explorer's panel is stacked over the separator beside it
-(`explorerColumnStyle`). Both separators are the `EdgeSeparator` of
-`ui/resize`, the one that resizes the docked panels. The explorer's panel
-also lies over the half of the first separator's strip that is inside it, so
-it shows the resize cursor there with a strip of its own (`paneStripStyle`).
+`notebook-order` and `net-flow-order` are functions over the net definition,
+unit-tested without the DOM. `buildConnectionIndex` and
+`buildDependentCounts` in `notebook-model` do the dependency analysis, and
+`netFlowOrder` ranks the nodes along the arcs. The `.tsx` files render their
+output and own only view state: which cells are open lives here, and the
+selection comes from the editor. Selecting a cell selects its entity, so the
+canvas highlights it and brings it into view, and the gutters beside the
+list draw the lines to the cells it depends on and the cells that use it.

@@ -57,7 +57,6 @@ it.each([
   ["left", "ew-resize"],
   ["right", "ew-resize"],
   ["bottom", "ns-resize"],
-  ["top", "ns-resize"],
 ] as const)(
   "shows the resize cursor itself: on the %s edge, %s",
   (edge, cursor) => {

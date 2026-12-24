@@ -11,9 +11,10 @@ import { NotebookCell } from "../notebook-cell";
 import { CellBody } from "../notebook-cell/cell-body";
 import { cellBodyParts, partStopId } from "../notebook-cell/cell-body-parts";
 import { cellPresentation } from "../notebook-cell/cell-summary";
-import { cellName } from "../notebook-model";
+import { cellEntity, cellName } from "../notebook-model";
 
 import type { ActiveNetDefinition } from "../../../../react/document/active-net-context";
+import type { EntityMatches } from "../../../shared/entity-matches";
 import type { FocusStop } from "../../../worksheet/use-focus-stops";
 import type { CellRowActions } from "../notebook-cell";
 import type {
@@ -23,15 +24,9 @@ import type {
   NotebookCell as NotebookCellModel,
 } from "../notebook-model";
 
-const listStyle = css({
-  flex: "[1]",
-  minHeight: "[0]",
-  overflowY: "auto",
-});
-
 const contentStyle = css({
   position: "relative",
-  paddingY: "3",
+  paddingY: "2",
 });
 
 const emptyStyle = css({
@@ -47,10 +42,9 @@ const emptyStyle = css({
 export const CellList = ({
   net,
   cells,
-  navigableCells,
   emptyMessage,
   expandedIds,
-  matchesById,
+  matches,
   dependentCounts,
   selectedId,
   selectedConnections,
@@ -60,15 +54,13 @@ export const CellList = ({
   onFocusSearch,
 }: {
   net: ActiveNetDefinition;
-  /** The cells listed: every cell of a kind the filter shows. */
+  /** The cells listed, which arrows walk: every cell, or those a search matched. */
   cells: NotebookCellModel[];
-  /** The cells arrows walk: `cells`, narrowed to the matches of a search. */
-  navigableCells: NotebookCellModel[];
   /** Shown in place of the cells when there are none. */
   emptyMessage: string;
   expandedIds: ReadonlySet<string>;
-  /** Matched name indices by cell id while a search is active, else null. */
-  matchesById: Map<string, number[]> | null;
+  /** The letters a search matched, by cell id, while one filters the list. */
+  matches: EntityMatches | null;
   dependentCounts: Map<string, DependentCount>;
   selectedId: string | null;
   selectedConnections: CellConnections | null;
@@ -80,12 +72,12 @@ export const CellList = ({
 }) => {
   const contentRef = useRef<HTMLDivElement>(null);
 
-  // Each navigable row is a full-width stop, followed by its body parts while
+  // Each row is a full-width stop, followed by its body parts while
   // it is expanded — so vertical arrows walk exactly what is on screen, and
   // the whole list is a single roving tab stop. A part line with several
   // cells (an arc's place, weight and type) is a sparse stop whose cells
   // horizontal arrows walk individually.
-  const rowStops: FocusStop[] = navigableCells.flatMap((cell) => [
+  const rowStops: FocusStop[] = cells.flatMap((cell) => [
     { id: cell.id, kind: "full" as const },
     ...(expandedIds.has(cell.id)
       ? cellBodyParts(cell, net).map((part): FocusStop => {
@@ -145,8 +137,8 @@ export const CellList = ({
     focusSearch: onFocusSearch,
   });
 
-  // The view is in an Activity: showing it again runs this effect with the
-  // same selection, which must not scroll.
+  // The sidebar can sit in an Activity: showing it again runs this effect
+  // with the same selection, which must not scroll.
   const revealedSelectionRef = useRef<string | null>(null);
   useEffect(() => {
     if (selectedId === revealedSelectionRef.current) {
@@ -162,7 +154,7 @@ export const CellList = ({
   }, [selectedId]);
 
   return (
-    <div ref={attachList} className={listStyle}>
+    <div ref={attachList}>
       <div
         ref={contentRef}
         className={contentStyle}
@@ -176,6 +168,7 @@ export const CellList = ({
         ) : (
           cells.map((cell) => {
             const dependents = dependentCounts.get(cell.id);
+            const match = matches?.get(cell.id);
             return (
               <NotebookCell
                 key={cell.id}
@@ -185,8 +178,14 @@ export const CellList = ({
                 {...cellPresentation(net, cell)}
                 isSelected={cell.id === selectedId}
                 isExpanded={expandedIds.has(cell.id)}
-                isDimmed={matchesById !== null && !matchesById.has(cell.id)}
-                nameMatchIndices={matchesById?.get(cell.id) ?? null}
+                // The row shows the title of an entity that has one.
+                nameMatch={
+                  match === undefined
+                    ? null
+                    : cellEntity(cell).title === undefined
+                      ? match.name
+                      : match.title
+                }
                 directDependents={dependents?.direct ?? 0}
                 transitiveDependents={dependents?.transitive ?? 0}
                 tabIndex={listFocus.tabIndexFor({ stopId: cell.id, column: 0 })}

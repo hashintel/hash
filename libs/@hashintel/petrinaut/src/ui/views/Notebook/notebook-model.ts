@@ -1,7 +1,7 @@
 /**
- * Pure projections of an SDCPN into the notebook view's data: the flat,
- * document-ordered list of cells, and the dependency graph the gutter lines
- * and graph explorer are drawn from.
+ * Pure projections of an SDCPN into the data of the definitions list: the
+ * flat, document-ordered list of cells, and the dependency graph the gutter
+ * lines are drawn from.
  */
 
 import {
@@ -71,57 +71,27 @@ export function cellToSelectionItem(cell: CellRef): SelectionItem {
   return { type: cell.kind, id: cell.id };
 }
 
-export function cellName(cell: NotebookCell): string {
+/** The entity a cell stands for, as its identifier and its optional title. */
+export function cellEntity(cell: NotebookCell): {
+  name: string;
+  title?: string;
+} {
   switch (cell.kind) {
     case "place":
-      return entityLabel(cell.place);
+      return cell.place;
     case "transition":
-      return entityLabel(cell.transition);
+      return cell.transition;
     case "type":
-      return entityLabel(cell.color);
+      return cell.color;
     case "differentialEquation":
-      return entityLabel(cell.equation);
+      return cell.equation;
     case "parameter":
-      return entityLabel(cell.parameter);
+      return cell.parameter;
   }
 }
 
-/**
- * Case-insensitive fuzzy subsequence match of `query` against `name`
- * (whitespace in the query is ignored). Returns the indices of the matched
- * characters in `name`, or `null` when the query doesn't match.
- */
-export function fuzzyMatchName(query: string, name: string): number[] | null {
-  const indices: number[] = [];
-  let searchFrom = 0;
-  // Lowercase one character at a time, on both sides: lowercasing a whole
-  // string can change its length (e.g. "İ" → "i̇"), which would split one
-  // typed query character into two match steps and leave the returned
-  // indices misaligned with the original name.
-  for (const char of query) {
-    if (char.trim() === "") {
-      continue;
-    }
-    const needle = char.toLowerCase();
-    let index = -1;
-    for (let at = searchFrom; at < name.length; at += 1) {
-      if (
-        name
-          .slice(at, at + char.length)
-          .toLowerCase()
-          .startsWith(needle)
-      ) {
-        index = at;
-        break;
-      }
-    }
-    if (index === -1) {
-      return null;
-    }
-    indices.push(index);
-    searchFrom = index + 1;
-  }
-  return indices;
+export function cellName(cell: NotebookCell): string {
+  return entityLabel(cellEntity(cell));
 }
 
 /**
@@ -384,50 +354,6 @@ export function buildConnectionIndex(
   }
 
   return index;
-}
-
-/**
- * The selected node's immediate neighbourhood, restricted to the net's own
- * nodes (places and transitions) and split by direction.
- *
- * A neighbour that is reachable both ways — a place that is an input *and* an
- * output of the same transition, for instance — is a cycle through the centre
- * and lands in `bidirectional` rather than being drawn twice.
- */
-type NodeNeighbourhood = {
-  dependencies: NodeRef[];
-  dependents: NodeRef[];
-  bidirectional: NodeRef[];
-};
-
-const isNetNode = (ref: NodeRef): boolean =>
-  ref.type === "place" || ref.type === "transition";
-
-/** Deduplicate refs by id, keeping first occurrence order. */
-const uniqueRefs = (refs: NodeRef[]): NodeRef[] => {
-  const byId = new Map<string, NodeRef>();
-  for (const ref of refs) {
-    if (!byId.has(ref.id)) {
-      byId.set(ref.id, ref);
-    }
-  }
-  return [...byId.values()];
-};
-
-export function buildNodeNeighbourhood(
-  connections: CellConnections,
-): NodeNeighbourhood {
-  const upstream = uniqueRefs(connections.upstream.filter(isNetNode));
-  const downstream = uniqueRefs(connections.downstream.filter(isNetNode));
-
-  const upstreamIds = new Set(upstream.map(({ id }) => id));
-  const downstreamIds = new Set(downstream.map(({ id }) => id));
-
-  return {
-    dependencies: upstream.filter(({ id }) => !downstreamIds.has(id)),
-    dependents: downstream.filter(({ id }) => !upstreamIds.has(id)),
-    bidirectional: upstream.filter(({ id }) => downstreamIds.has(id)),
-  };
 }
 
 type NetGraphNodeKind = "place" | "transition";

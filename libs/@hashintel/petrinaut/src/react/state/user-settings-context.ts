@@ -5,7 +5,10 @@ import {
   useSelectedFields,
   type Published,
 } from "../shared/select-from-context";
-import { defaultPanelSizes } from "./panel-sizes";
+import {
+  defaultDefinitionsSidebarWidth,
+  defaultPanelSizes,
+} from "./panel-sizes";
 
 import type {
   CanvasViewport,
@@ -35,6 +38,8 @@ export type UserSettings = {
   cursorMode: CursorMode;
   isLeftSidebarOpen: boolean;
   leftSidebarWidth: number;
+  /** The left sidebar's width while it lists definitions. */
+  definitionsSidebarWidth: number;
   propertiesPanelWidth: number;
   isBottomPanelOpen: boolean;
   bottomPanelHeight: number;
@@ -47,6 +52,12 @@ export type UserSettings = {
    * Off, the canvas answers only to the selection.
    */
   highlightOnHover: boolean;
+  /**
+   * Whether the canvas centres on what is selected, with the nodes one arc
+   * away in view. Off, a selection moves the canvas only as far as it takes
+   * to show it.
+   */
+  followSelection: boolean;
   partialSelection: boolean;
   enableNetComponents: boolean;
   /**
@@ -80,6 +91,7 @@ const plainSettingKeys = [
   "cursorMode",
   "isLeftSidebarOpen",
   "leftSidebarWidth",
+  "definitionsSidebarWidth",
   "propertiesPanelWidth",
   "isBottomPanelOpen",
   "bottomPanelHeight",
@@ -88,6 +100,7 @@ const plainSettingKeys = [
   "showMinimap",
   "snapToGrid",
   "highlightOnHover",
+  "followSelection",
   "partialSelection",
   "enableNetComponents",
   "showCompilationOutput",
@@ -134,6 +147,7 @@ export const defaultUserSettings: UserSettings = {
   cursorMode: "pan",
   isLeftSidebarOpen: true,
   leftSidebarWidth: defaultPanelSizes.leftSidebarWidth,
+  definitionsSidebarWidth: defaultDefinitionsSidebarWidth,
   propertiesPanelWidth: defaultPanelSizes.propertiesPanelWidth,
   isBottomPanelOpen: false,
   bottomPanelHeight: defaultPanelSizes.bottomPanelHeight,
@@ -142,6 +156,7 @@ export const defaultUserSettings: UserSettings = {
   showMinimap: true,
   snapToGrid: true,
   highlightOnHover: true,
+  followSelection: false,
   partialSelection: true,
   enableNetComponents: false,
   showCompilationOutput: false,

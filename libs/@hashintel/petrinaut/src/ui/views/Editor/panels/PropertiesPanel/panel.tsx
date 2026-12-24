@@ -8,8 +8,8 @@ import { assistantCover } from "../../../../../react/state/panel-presence";
 import { usePanelPresence } from "../../../../../react/state/panel-presence-context";
 import { usePanelSizes } from "../../../../../react/state/panel-sizes-context";
 import {
-  useLastPanelTarget,
-  usePanelTarget,
+  useLastPropertiesTarget,
+  usePropertiesTarget,
 } from "../../../../../react/state/use-selection";
 import { PANEL_MARGIN } from "../../../../shared/ui-constants";
 import { DockedPanel } from "../../shared/docked-panel";
@@ -40,10 +40,10 @@ export const PropertiesPanel: React.FC = () => {
 
   const { petriNetId } = use(SDCPNContext);
   const { activeComponentId } = use(ActiveNetContext);
-  const panelTarget = usePanelTarget();
-  // The panel slides out after the selection is gone. It shows what was
-  // selected until it is out of view, and does not slide out empty.
-  const shownTarget = useLastPanelTarget();
+  const panelTarget = usePropertiesTarget();
+  // The panel slides out after its target is gone. It shows what it showed
+  // until it is out of view, and does not slide out empty.
+  const shownTarget = useLastPropertiesTarget();
 
   return (
     <DockedPanel

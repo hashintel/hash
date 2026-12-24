@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  centreOnBounds,
   fitSceneViewport,
   fitViewportToBounds,
   isScenePointInView,
@@ -125,5 +126,56 @@ describe("fitSceneViewport", () => {
       { width: 1000, height: 1000 },
     );
     expect(result?.zoom).toBe(MAX_FIT_ZOOM);
+  });
+});
+
+describe("centreOnBounds", () => {
+  // The panels leave 200 to 700 across and 0 to 500 down uncovered.
+  const node = { x: 900, y: 100, width: 100, height: 60 };
+  const centre = (context: typeof node, viewport = atOrigin, minZoom = 0.1) =>
+    centreOnBounds({
+      bounds: node,
+      context,
+      viewport,
+      container: canvasSize,
+      insets,
+      minZoom,
+      readableZoom: 0.7,
+    });
+
+  it("puts the bounds at the centre of the uncovered part, at the zoom they are seen at", () => {
+    expect(centre(node)).toEqual({ zoom: 1, x: 450 - 950, y: 250 - 130 });
+  });
+
+  it("zooms out as far as the context around the bounds takes", () => {
+    // The context reaches 550 to the left of the node's centre, and the
+    // uncovered part is 500 wide.
+    const viewport = centre({ x: 400, y: 100, width: 600, height: 60 })!;
+
+    expect(viewport.zoom).toBeCloseTo(500 / 1100);
+    // The node is still at the centre.
+    expect(950 * viewport.zoom + viewport.x).toBeCloseTo(450);
+    expect(130 * viewport.zoom + viewport.y).toBeCloseTo(250);
+  });
+
+  it("keeps a zoom at which the bounds can be read, and zooms in to one from an overview", () => {
+    expect(centre(node, { x: 0, y: 0, zoom: 0.8 })?.zoom).toBe(0.8);
+    expect(centre(node, { x: 0, y: 0, zoom: 0.2 })?.zoom).toBe(0.7);
+  });
+
+  it("zooms in from an overview no further than the context fits", () => {
+    const wide = { x: 400, y: 100, width: 600, height: 60 };
+    expect(centre(wide, { x: 0, y: 0, zoom: 0.2 })?.zoom).toBeCloseTo(
+      500 / 1100,
+    );
+  });
+
+  it("zooms out no further than the least zoom", () => {
+    const far = { x: -5000, y: 100, width: 6000, height: 60 };
+    expect(centre(far, atOrigin, 0.8)?.zoom).toBe(0.8);
+  });
+
+  it("returns nothing for bounds that are centred already", () => {
+    expect(centre(node, { zoom: 1, x: 450 - 950, y: 250 - 130 })).toBeNull();
   });
 });

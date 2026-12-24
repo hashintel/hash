@@ -34,20 +34,6 @@ vi.mock("./panels/SimulateView/simulate-view", () => ({
     <section aria-label="Experiments">Experiment results</section>
   ),
 }));
-vi.mock("../Notebook/notebook-view", () => ({
-  NotebookView: () => {
-    const [query, setQuery] = useState("");
-    return (
-      <section aria-label="Definitions">
-        <input
-          aria-label="Definitions search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </section>
-    );
-  },
-}));
 vi.mock("../SDCPN/sdcpn-view", () => ({
   SDCPNView: () => {
     const [zoom, setZoom] = useState(1);
@@ -132,20 +118,6 @@ const EditorAtMode = ({
   );
 };
 
-const EditableWorkspace = () => {
-  const editor = use(EditorContext);
-  const [editViewMode, setEditViewMode] = useState<EditViewMode>("canvas");
-  return (
-    <EditorModeContext value={null}>
-      <EditorContext.Provider
-        value={{ ...editor, editViewMode, setEditViewMode }}
-      >
-        <EditorView />
-      </EditorContext.Provider>
-    </EditorModeContext>
-  );
-};
-
 afterEach(cleanup);
 
 describe("EditorView assistant lifecycle", () => {
@@ -164,7 +136,7 @@ describe("EditorView assistant lifecycle", () => {
     expect(assistant()).toBe(panel);
 
     rerender(undefined, <EditorAtMode mode="edit" view="definitions" />);
-    expect(screen.getByRole("region", { name: "Definitions" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Canvas zoom/u })).toBeTruthy();
     expect(assistant()).toBe(panel);
 
     rerender(undefined, <EditorAtMode mode="edit" />);
@@ -200,61 +172,21 @@ describe("EditorView empty-net prompt", () => {
   });
 });
 
-describe("Edit workspace views", () => {
-  test("switches views without losing local state or scroll position", async () => {
-    render(<EditableWorkspace />);
+describe("Edit workspace", () => {
+  test("keeps the canvas, with its state, whichever list the sidebar shows", () => {
+    const { rerender } = render(<EditorAtMode mode="edit" />);
     const canvas = screen.getByRole("button", { name: "Canvas zoom 1" });
     fireEvent.click(canvas);
-    fireEvent.click(screen.getByRole("radio", { name: "Definitions" }));
-    const notebook = await screen.findByRole("region", { name: "Definitions" });
-    expect(screen.queryByRole("button", { name: "Canvas zoom 2" })).toBeNull();
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Definitions search" }),
-      {
-        target: { value: "collision" },
-      },
-    );
-    notebook.scrollTop = 240;
-    fireEvent.click(screen.getByRole("radio", { name: "Canvas" }));
-    expect(await screen.findByRole("button", { name: "Canvas zoom 2" })).toBe(
-      canvas,
-    );
-    expect(screen.queryByRole("region", { name: "Definitions" })).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Definitions" }));
-    expect(await screen.findByRole("region", { name: "Definitions" })).toBe(
-      notebook,
-    );
-    expect(
-      (
-        screen.getByRole("textbox", {
-          name: "Definitions search",
-        }) as HTMLInputElement
-      ).value,
-    ).toBe("collision");
-    expect(notebook.scrollTop).toBe(240);
+
+    rerender(<EditorAtMode mode="edit" view="definitions" />);
+    expect(screen.getByRole("button", { name: "Canvas zoom 2" })).toBe(canvas);
+
+    rerender(<EditorAtMode mode="edit" />);
+    expect(screen.getByRole("button", { name: "Canvas zoom 2" })).toBe(canvas);
   });
 
-  test("mounts the Definitions view when it first shows, and keeps it from then on", async () => {
-    // By label: a hidden view has no accessible name to find its region by.
-    const definitions = () => screen.queryByLabelText("Definitions search");
-    render(<EditableWorkspace />);
-    expect(definitions()).toBeNull();
-
-    fireEvent.click(screen.getByRole("radio", { name: "Definitions" }));
-    await screen.findByRole("region", { name: "Definitions" });
-    fireEvent.click(screen.getByRole("radio", { name: "Canvas" }));
-    await screen.findByRole("button", { name: /Canvas zoom/u });
-
-    expect(definitions()).not.toBeNull();
+  test("has no canvas in Simulate mode", () => {
+    render(<EditorAtMode mode="simulate" />);
+    expect(screen.queryByRole("button", { name: /Canvas zoom/u })).toBeNull();
   });
-
-  test.each(["simulate", "actual"] as const)(
-    "does not offer Edit views in %s",
-    (mode) => {
-      render(<EditorAtMode mode={mode} />);
-      expect(
-        screen.queryByRole("radiogroup", { name: "Edit view" }),
-      ).toBeNull();
-    },
-  );
 });
