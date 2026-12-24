@@ -1,0 +1,13 @@
+// Compare the optional `draft_id` with the `draft_id` of an `EntityId` input that names a draft.
+// Selects that draft.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["let", "id", ["input", "draft_alice_id", "::graph::types::knowledge::entity::EntityId"],
+        ["==", "vertex.metadata.record_id.entity_id.draft_id", "id.draft_id"]
+      ]
+    ]
+  ]
+]

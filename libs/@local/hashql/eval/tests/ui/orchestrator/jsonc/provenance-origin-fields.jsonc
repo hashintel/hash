@@ -1,7 +1,7 @@
-// Filter on every optional field of `edition.provided.origin` being unequal to `Some("")`. Option
-// equality is not placed in Postgres. The interpreter evaluates each comparison, and every entity
-// matches. Each row carries those fields, read one by one rather than as the origin: `None` where
-// the store omits the key, and the seeded values for the organization.
+// Filter on every optional field of `edition.provided.origin` being unequal to `Some("")`, and
+// every entity matches. Postgres evaluates the first comparisons and the interpreter the remaining
+// ones. Each row carries the fields the interpreter read, one by one rather than as the origin:
+// `None` where the store omits the key, and the seeded values for the organization.
 // prettier-ignore
 ["::graph::tail::collect",
   ["::graph::body::filter",

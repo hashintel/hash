@@ -1,5 +1,5 @@
 // Filter on `edition.archived_by_id == None`: every edition except the one a published draft ended.
-// Option equality is not placed in Postgres. The interpreter evaluates it.
+// Postgres evaluates the comparison.
 // prettier-ignore
 ["::graph::tail::collect",
   ["::graph::body::filter",

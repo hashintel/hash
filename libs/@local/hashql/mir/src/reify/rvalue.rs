@@ -4,7 +4,7 @@ use hashql_core::{
     id::{Id as _, IdVec},
     span::Spanned,
     symbol::sym,
-    r#type::{TypeBuilder, Typed, builder},
+    r#type::{TypeBuilder, Typed, builder, environment::AnalysisEnvironment},
     value::Primitive,
 };
 use hashql_hir::node::{
@@ -121,12 +121,27 @@ impl<'mir, 'heap, A: Allocator, S: Allocator> Reifier<'_, 'mir, '_, '_, 'heap, A
                 RValue::Load(Operand::Constant(Constant::Unit))
             }
             TypeOperation::Constructor(ctor @ TypeConstructor { name }) => {
-                let def = if let Some(&ptr) = self.state.ctor.get(&name) {
+                // TODO(BE-645): a polymorphic type core lets one generic body serve every
+                // instantiation. a body holds the types of one instantiation until then, and
+                // instantiations of equivalent type share it.
+                let r#type = self.context.hir.map.monomorphized_type_id(hir.id);
+                let mut analysis = AnalysisEnvironment::new(self.context.mir.env);
+
+                let cached = self
+                    .state
+                    .ctor
+                    .iter()
+                    .find_map(|&(cached_name, cached_type, ptr)| {
+                        (cached_name == name && analysis.is_equivalent(cached_type, r#type))
+                            .then_some(ptr)
+                    });
+
+                let def = if let Some(ptr) = cached {
                     ptr
                 } else {
                     let compiler = Reifier::new(self.context, self.state);
                     let ptr = compiler.lower_ctor(hir, ctor);
-                    self.state.ctor.insert(name, ptr);
+                    self.state.ctor.push((name, r#type, ptr));
                     ptr
                 };
 
