@@ -2,7 +2,7 @@ import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { sidePanelFrame } from "./side-panel-frame";
 
-import type { ReactNode } from "react";
+import type { FocusEventHandler, MouseEventHandler, ReactNode } from "react";
 
 /** The panel floats over the canvas's right edge, so opening it doesn't resize the canvas or move what's on it. */
 export const sidePanelWidth = 384;
@@ -33,14 +33,25 @@ const section = css({ display: "flex", flexDirection: "column", gap: "2" });
 export const SidePanel = ({
   label,
   inert,
+  onFocus,
+  onClick,
   children,
 }: {
   label: string;
   /** Out of reach, e.g. under what opened in its place. */
   inert?: boolean;
+  onFocus?: FocusEventHandler<HTMLElement>;
+  onClick?: MouseEventHandler<HTMLElement>;
   children: ReactNode;
 }) => (
-  <aside className={cx(sidePanelFrame, panel)} aria-label={label} inert={inert}>
+  // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- `onClick` only hears where focus went, which `onFocus` does from the keyboard
+  <aside
+    className={cx(sidePanelFrame, panel)}
+    aria-label={label}
+    inert={inert}
+    onFocus={onFocus}
+    onClick={onClick}
+  >
     {children}
   </aside>
 );

@@ -48,7 +48,12 @@ export const AggregationField = (props: ComponentProps<typeof InputField>) => {
 
   if (!conditionTargets) {
     return (
-      <Form.Field size="sm" layout="inline" label="Calculate">
+      <Form.Field
+        size="sm"
+        layout="inline"
+        label="Calculate"
+        required={input.required}
+      >
         <LoadingSpinner size="sm" />
       </Form.Field>
     );
@@ -111,6 +116,7 @@ export const AggregationField = (props: ComponentProps<typeof InputField>) => {
         size="sm"
         layout="inline"
         label="Calculate"
+        required={input.required}
         errors={missingOf ? undefined : errorList}
       >
         <Select<AggregationOperation>
@@ -137,6 +143,7 @@ export const AggregationField = (props: ComponentProps<typeof InputField>) => {
           size="sm"
           layout="inline"
           label="Of"
+          required
           errors={missingOf ? errorList : undefined}
           descriptionBottom={
             ofItems.length === 0

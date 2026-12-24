@@ -113,6 +113,7 @@ export const SourceMenu = ({
   pickedLabel,
   brokenReason,
   invalid,
+  required = false,
   newFlowInputLabel,
   typeLabel,
   typeChoices,
@@ -130,6 +131,7 @@ export const SourceMenu = ({
   pickedLabel: string | undefined;
   brokenReason: string | undefined;
   invalid: boolean;
+  required?: boolean;
   /** Offered only when no value fits. */
   newFlowInputLabel: string | null;
   typeLabel: string | null;
@@ -273,7 +275,7 @@ export const SourceMenu = ({
           size="sm"
           variant="subtle"
           tone={invalid ? "error" : "neutral"}
-          aria-label={`${label}: ${pickedLabel ?? "no value"}`}
+          aria-label={`${label}: ${pickedLabel ?? (required ? "no value, required" : "no value")}`}
           className={trigger}
         >
           <span className={triggerContent}>
@@ -323,6 +325,8 @@ export const InputField = ({
   const propertyTitles = useFlowPropertyTitles(flowDefinition);
 
   const label = getNameLabel(input.name);
+  /* One with a default can be left empty. */
+  const required = input.required && !input.default;
   const target = getInputTarget({
     flowDefinition,
     stepId,
@@ -392,6 +396,7 @@ export const InputField = ({
         size="sm"
         layout={ownLine ? "block" : "inline"}
         label={label}
+        required={required}
         descriptionBottom={description}
         errors={errors.length > 0 ? errors : undefined}
         labelActions={
@@ -518,6 +523,7 @@ export const InputField = ({
       size="sm"
       layout="inline"
       label={label}
+      required={required}
       descriptionBottom={
         choosesWhenMissing ? description : (getSkipNote(source) ?? description)
       }
@@ -535,6 +541,7 @@ export const InputField = ({
             : brokenProblem.message)
         }
         invalid={valueErrors.length > 0}
+        required={required}
         newFlowInputLabel={
           newFlowInput &&
           `Add ${withArticle(getKindLabel(newFlowInput))} input on Start`

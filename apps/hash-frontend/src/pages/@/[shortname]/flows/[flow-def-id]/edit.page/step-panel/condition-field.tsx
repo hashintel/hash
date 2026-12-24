@@ -256,7 +256,12 @@ export const ConditionField = (props: ComponentProps<typeof InputField>) => {
 
   if (!conditionTargets) {
     return (
-      <Form.Field size="sm" layout="inline" label="Where">
+      <Form.Field
+        size="sm"
+        layout="inline"
+        label="Where"
+        required={input.required}
+      >
         <LoadingSpinner size="sm" />
       </Form.Field>
     );
@@ -335,6 +340,7 @@ export const ConditionField = (props: ComponentProps<typeof InputField>) => {
 
   return (
     <ConditionRows
+      required={input.required}
       rows={rows.flatMap(({ row, target }, index) =>
         target
           ? [

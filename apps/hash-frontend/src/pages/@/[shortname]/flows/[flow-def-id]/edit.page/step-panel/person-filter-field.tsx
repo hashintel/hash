@@ -294,6 +294,7 @@ export const PersonFilterField = (props: ComponentProps<typeof InputField>) => {
 
   return (
     <ConditionRows
+      required={input.required}
       rows={rows.map((row, index) => {
         const shared = {
           rowKey: `person-condition-${getRowKey(index)}`,

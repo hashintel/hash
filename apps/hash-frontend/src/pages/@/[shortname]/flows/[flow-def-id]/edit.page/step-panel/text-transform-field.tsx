@@ -72,6 +72,7 @@ export const TextTransformField = (
         size="sm"
         layout="inline"
         label="Operation"
+        required={input.required}
         errors={operationErrors.length > 0 ? operationErrors : undefined}
       >
         <Select<TextTransform["operation"]>
@@ -96,6 +97,7 @@ export const TextTransformField = (
             size="sm"
             layout="inline"
             label="Separator"
+            required
             errors={separatorErrors.length > 0 ? separatorErrors : undefined}
           >
             <TextInput

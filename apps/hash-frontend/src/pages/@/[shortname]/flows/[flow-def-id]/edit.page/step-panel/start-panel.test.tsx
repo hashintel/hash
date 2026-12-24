@@ -61,6 +61,7 @@ const renderStart = (flow = flowWith([])) => {
           "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b~0199a1b2-c3d4-7e5f-8a9b-111111111111" as EntityId
         }
         subject={{ start: true }}
+        isNewStep={false}
         schedules={[]}
         onSelectStart={() => {}}
         onSelectStep={onSelectStep}

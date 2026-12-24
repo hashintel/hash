@@ -64,6 +64,7 @@ export const NamesField = (props: ComponentProps<typeof InputField>) => {
       size="sm"
       layout="block"
       label={label}
+      required={input.required}
       errors={errors.length > 0 ? errors : undefined}
       descriptionBottom={input.description}
     >

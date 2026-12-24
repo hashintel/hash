@@ -40,6 +40,7 @@ import { InputField } from "./step-panel/input-field";
 import { getNewFlowInput } from "./step-panel/input-sources";
 import { NamesField } from "./step-panel/names-field";
 import { OutputField } from "./step-panel/output-field";
+import { PanelField } from "./step-panel/panel-field";
 import { PathsField } from "./step-panel/paths-field";
 import { PeopleField } from "./step-panel/people-field";
 import { PersonAttributesField } from "./step-panel/person-attributes-field";
@@ -51,6 +52,7 @@ import { panelFields } from "./step-panel/shared/panel-fields";
 import { SortKeyField } from "./step-panel/sort-key-field";
 import { TextTransformField } from "./step-panel/text-transform-field";
 import { TriggersPanelBody } from "./step-panel/triggers-panel";
+import { useLeftFields } from "./step-panel/use-left-fields";
 import { VendorField } from "./step-panel/vendor-field";
 
 import type { FlowSchedules } from "./shared/flow-triggers";
@@ -326,6 +328,7 @@ const SelectedStepPanel = ({
   problemsByStepId,
   usesOf,
   step,
+  isNew,
   onSelectStart,
   onSelectStep,
 }: {
@@ -334,6 +337,7 @@ const SelectedStepPanel = ({
   problemsByStepId: FlowEditorState["problemsByStepId"];
   usesOf: UsesOf;
   step: StepDefinition<string>;
+  isNew: boolean;
   onSelectStart: () => void;
   onSelectStep: (stepId: string) => void;
 }) => {
@@ -386,6 +390,12 @@ const SelectedStepPanel = ({
   const { listProblems, collectProblems, stepProblems } =
     getForEachFieldProblems(otherProblems);
 
+  /* A new step's fields all start empty, so a field's problems show once it's left, and the rest once the step is. */
+  const { hasLeft, onFieldFocus, onPanelFocus, onPanelClick } = useLeftFields();
+  const showsProblems = (name: string) => !isNew || hasLeft(name);
+  const getShownProblems = (name: string) =>
+    showsProblems(name) ? (byInputName.get(name) ?? []) : [];
+
   /* A step that branches on its condition, as If does, sets it on the path it's for, not with its inputs. */
   const pathConditionInput = paths.some(({ showsCondition }) => showsCondition)
     ? actionDefinition?.inputs.find((input) =>
@@ -416,12 +426,14 @@ const SelectedStepPanel = ({
     const source = step.kind === "action" ? step.inputs[input.name] : undefined;
     if (input === peopleInput && (!source || source.kind === "constant")) {
       return (
-        <PeopleField
-          editor={editor}
-          stepId={step.stepId}
-          source={source}
-          problems={byInputName.get(input.name) ?? []}
-        />
+        <PanelField key={input.name} onFocus={() => onFieldFocus(input.name)}>
+          <PeopleField
+            editor={editor}
+            stepId={step.stepId}
+            source={source}
+            problems={getShownProblems(input.name)}
+          />
+        </PanelField>
       );
     }
 
@@ -431,41 +443,42 @@ const SelectedStepPanel = ({
         : getFieldFor(input);
 
     return (
-      <Field
-        key={input.name}
-        editor={editor}
-        flowDefinition={flowDefinition}
-        stepId={step.stepId}
-        input={input}
-        actionDefinition={actionDefinition}
-        source={source}
-        description={
-          /* An input the step gives a value of its own, such as Find people's limit, says what it is. */
-          input.default?.kind === "Number"
-            ? `${input.default.value} if left empty`
-            : /* A name alone doesn't say what Update person sets the field to. */
-              actionDefinition.actionDefinitionId === "updatePerson" &&
-                input.name === "stamp"
-              ? "Set to the time of the update, e.g. enriched_at or processed_at"
-              : undefined
-        }
-        problems={
-          /* The subject field separates these by the active input. */
-          classify && input.name === "text"
-            ? [
-                ...(byInputName.get("text") ?? []),
-                ...(byInputName.get("entities") ?? []),
-                ...(byInputName.get("entityProperties") ?? []),
-              ]
-            : (byInputName.get(input.name) ?? [])
-        }
-        onSelectStart={onSelectStart}
-      />
+      <PanelField key={input.name} onFocus={() => onFieldFocus(input.name)}>
+        <Field
+          editor={editor}
+          flowDefinition={flowDefinition}
+          stepId={step.stepId}
+          input={input}
+          actionDefinition={actionDefinition}
+          source={source}
+          description={
+            /* An input the step gives a value of its own, such as Find people's limit, says what it is. */
+            input.default?.kind === "Number"
+              ? `${input.default.value} if left empty`
+              : /* A name alone doesn't say what Update person sets the field to. */
+                actionDefinition.actionDefinitionId === "updatePerson" &&
+                  input.name === "stamp"
+                ? "Set to the time of the update, e.g. enriched_at or processed_at"
+                : undefined
+          }
+          problems={
+            /* The subject field separates these by the active input. */
+            classify && input.name === "text" && showsProblems("text")
+              ? [
+                  ...(byInputName.get("text") ?? []),
+                  ...(byInputName.get("entities") ?? []),
+                  ...(byInputName.get("entityProperties") ?? []),
+                ]
+              : getShownProblems(input.name)
+          }
+          onSelectStart={onSelectStart}
+        />
+      </PanelField>
     );
   };
 
   return (
-    <SidePanel label={title}>
+    <SidePanel label={title} onFocus={onPanelFocus} onClick={onPanelClick}>
       <PanelHeader icon={icon} tone={tone} title={title} group={group}>
         <TextInput
           variant="subtle"
@@ -520,12 +533,14 @@ const SelectedStepPanel = ({
       {step.kind === "for-each" && (
         <PanelSection title="Inputs">
           <Form.Section className={panelFields}>
-            <ListField
-              editor={editor}
-              flowDefinition={flowDefinition}
-              step={step}
-              problems={listProblems}
-            />
+            <PanelField onFocus={() => onFieldFocus("over")}>
+              <ListField
+                editor={editor}
+                flowDefinition={flowDefinition}
+                step={step}
+                problems={showsProblems("over") ? listProblems : []}
+              />
+            </PanelField>
           </Form.Section>
         </PanelSection>
       )}
@@ -533,11 +548,13 @@ const SelectedStepPanel = ({
         <PanelSection title="Outputs">
           {step.kind === "for-each" && (
             <Form.Section className={panelFields}>
-              <CollectField
-                editor={editor}
-                step={step}
-                problems={collectProblems}
-              />
+              <PanelField onFocus={() => onFieldFocus("collect")}>
+                <CollectField
+                  editor={editor}
+                  step={step}
+                  problems={showsProblems("collect") ? collectProblems : []}
+                />
+              </PanelField>
             </Form.Section>
           )}
           <Form.Section>
@@ -595,6 +612,7 @@ export const StepPanel = ({
   editor,
   flowDefinitionEntityId,
   subject,
+  isNewStep,
   schedules,
   onSelectStart,
   onSelectStep,
@@ -602,6 +620,8 @@ export const StepPanel = ({
   editor: FlowEditor;
   flowDefinitionEntityId: EntityId;
   subject: StepPanelSubject;
+  /** Whether the subject is a step just added, whose empty fields aren't mistakes yet (see `useIsNewStep`). */
+  isNewStep: boolean;
   schedules: FlowSchedules;
   onSelectStart: () => void;
   /** Selects a step that uses a value, picked from "Used in". */
@@ -646,6 +666,7 @@ export const StepPanel = ({
       problemsByStepId={problemsByStepId}
       usesOf={usesOf}
       step={found.step}
+      isNew={isNewStep}
       onSelectStart={onSelectStart}
       onSelectStep={onSelectStep}
     />

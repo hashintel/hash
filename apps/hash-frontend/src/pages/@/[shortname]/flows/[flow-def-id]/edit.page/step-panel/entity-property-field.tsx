@@ -151,7 +151,12 @@ export const EntityPropertyField = (
 
   if (!groups) {
     return (
-      <Form.Field size="sm" layout="inline" label={label}>
+      <Form.Field
+        size="sm"
+        layout="inline"
+        label={label}
+        required={input.required}
+      >
         <LoadingSpinner size="sm" />
       </Form.Field>
     );
@@ -265,6 +270,7 @@ export const EntityPropertyField = (
       size="sm"
       layout="inline"
       label={label}
+      required={input.required}
       errors={errors.length > 0 ? errors : undefined}
       descriptionBottom={note}
     >
@@ -288,7 +294,7 @@ export const EntityPropertyField = (
             size="sm"
             variant="subtle"
             tone={errors.length > 0 ? "error" : "neutral"}
-            aria-label={`${label}: ${pickedTitle ?? picked ?? "no property"}`}
+            aria-label={`${label}: ${pickedTitle ?? picked ?? (input.required ? "no property, required" : "no property")}`}
             className={trigger}
             disabled={!entitySource && picked === null}
           >

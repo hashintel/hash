@@ -191,7 +191,12 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
 
   if (!allProperties) {
     return (
-      <Form.Field size="sm" layout="inline" label={label}>
+      <Form.Field
+        size="sm"
+        layout="inline"
+        label={label}
+        required={input.required}
+      >
         <LoadingSpinner size="sm" />
       </Form.Field>
     );
@@ -473,6 +478,7 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
           layout="inline"
           as="legend"
           label={rows.length === 0 ? label : ""}
+          required={input.required && rows.length === 0}
           errors={fieldErrors.length > 0 ? fieldErrors : undefined}
         >
           <AddFilterMenu

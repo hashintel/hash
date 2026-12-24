@@ -41,6 +41,7 @@ const unreadable = css({
 export const ConditionRows = ({
   rows,
   join,
+  required,
   add,
   errors,
   onJoinChange,
@@ -48,6 +49,8 @@ export const ConditionRows = ({
   /** Each chip, by a key kept for its row. */
   rows: { key: string | number; chip: ReactNode }[];
   join: Join;
+  /** Whether the step needs a condition. */
+  required?: boolean;
   /** The add button, or `null` when no row can be added. */
   add: ReactNode;
   errors: string[];
@@ -80,6 +83,7 @@ export const ConditionRows = ({
           as="legend"
           className={index === 0 ? undefined : laterRow}
           label={index === 0 ? "Where" : joinLabel}
+          required={required && index === 0}
           errors={
             add === null && index === rows.length - 1 ? fieldErrors : undefined
           }
@@ -97,6 +101,7 @@ export const ConditionRows = ({
           as="legend"
           className={rows.length === 0 ? undefined : laterRow}
           label={rows.length === 0 ? "Where" : ""}
+          required={required && rows.length === 0}
           errors={fieldErrors}
         >
           {add}

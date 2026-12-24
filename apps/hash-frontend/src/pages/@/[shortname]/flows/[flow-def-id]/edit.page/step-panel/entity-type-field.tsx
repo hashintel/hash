@@ -66,7 +66,12 @@ export const EntityTypeField = (props: ComponentProps<typeof InputField>) => {
 
   if (!latestEntityTypes) {
     return (
-      <Form.Field size="sm" layout="inline" label={label}>
+      <Form.Field
+        size="sm"
+        layout="inline"
+        label={label}
+        required={input.required}
+      >
         <LoadingSpinner size="sm" />
       </Form.Field>
     );
@@ -143,6 +148,7 @@ export const EntityTypeField = (props: ComponentProps<typeof InputField>) => {
       size="sm"
       layout="inline"
       label={label}
+      required={input.required}
       errors={errors.length > 0 ? errors : undefined}
     >
       <Select<BaseUrl>
