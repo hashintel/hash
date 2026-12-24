@@ -16,6 +16,7 @@ import {
   type SDCPN,
   type SimulatorRegistration,
 } from "@hashintel/petrinaut-core";
+import { createLanguageServerWorker } from "@hashintel/petrinaut-core/workers/lsp";
 
 import { useCommandRegistry } from "../react/commands/command-registry";
 import { CommandRegistryProvider } from "../react/commands/command-registry-provider";
@@ -129,7 +130,9 @@ export type PetrinautProps = {
   /**
    * Optional language-server worker factory. Same intent as
    * `eventSimulationWorkerFactory` — host-supplied LSP worker, typically via
-   * `?worker` against the host's own copy of the worker source.
+   * `?worker` against the host's own copy of the worker source. Keep it the
+   * same function from one render to the next: a new one creates a new
+   * editor instance.
    */
   lspWorkerFactory?: LspWorkerFactory;
   /** Optional host-controlled, router-neutral app location. */
@@ -149,8 +152,8 @@ const noNets: MinimalNetMetadata[] = [];
 
 /**
  * Handle-driven entry point. Creates a Core instance from the given handle,
- * mounts {@link PetrinautProvider} to connect every bridge, and renders the
- * editor.
+ * with the language server that checks its document, mounts
+ * {@link PetrinautProvider} to connect every bridge, and renders the editor.
  *
  * Net-management concerns (title, switching) are passed alongside the handle
  * because they're not part of Core — they live in the host app.
@@ -194,9 +197,10 @@ export const Petrinaut: FunctionComponent<PetrinautProps> = ({
           resolveImport,
           libraries,
           rules: heldRules,
+          languageServer: lspWorkerFactory ?? createLanguageServerWorker,
         }),
       ),
-    [handle, readonly, resolveImport, libraries, heldRules],
+    [handle, readonly, resolveImport, libraries, heldRules, lspWorkerFactory],
   );
   const instance = useLeased(instanceLease);
 
@@ -219,7 +223,6 @@ export const Petrinaut: FunctionComponent<PetrinautProps> = ({
         eventSimulationWorkerFactory={eventSimulationWorkerFactory}
         monteCarloWorkerFactory={monteCarloWorkerFactory}
         simulators={simulators}
-        lspWorkerFactory={lspWorkerFactory}
         navigation={navigation}
       >
         <PetrinautPresentationProvider profile={presentationProfile}>

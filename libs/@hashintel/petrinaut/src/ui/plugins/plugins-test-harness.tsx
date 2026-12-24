@@ -3,8 +3,9 @@ import { render, type RenderOptions } from "@testing-library/react";
 import {
   createJsonDocHandle,
   createPetrinaut,
-  type Petrinaut,
+  type LspWorkerFactory,
   type PetrinautRules,
+  type PetrinautWithLanguage,
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
@@ -27,12 +28,20 @@ const emptyNet: SDCPN = {
 
 const Passthrough = ({ children }: { children: ReactNode }) => children;
 
+/** A language server that reads nothing and answers nothing. */
+export const silentLanguageServer: LspWorkerFactory = () => ({
+  postMessage: () => {},
+  addEventListener: () => {},
+  terminate: () => {},
+});
+
 /**
  * Renders `view` as the editor view beside `plugins`, under the editor's
  * providers over a new document, read-only with `readonly` and held to the
  * host's `rules`; `Around` wraps the plugins provider inside them, and
- * `navigation` makes the host own navigation. `rerender` keeps the core
- * instance unless given another.
+ * `navigation` makes the host own navigation. The document is checked by
+ * `languageServer`, which answers nothing unless given. `rerender` keeps the
+ * core instance unless given another.
  */
 export const renderPlugins = (
   plugins: readonly PetrinautPlugin[],
@@ -42,6 +51,7 @@ export const renderPlugins = (
     navigation,
     readonly = false,
     rules,
+    languageServer = silentLanguageServer,
     Around = Passthrough,
     ...options
   }: RenderOptions & {
@@ -49,6 +59,7 @@ export const renderPlugins = (
     navigation?: PetrinautNavigationController;
     readonly?: boolean;
     rules?: PetrinautRules;
+    languageServer?: LspWorkerFactory;
     Around?: ComponentType<{ children: ReactNode }>;
   } = {},
 ) => {
@@ -56,11 +67,12 @@ export const renderPlugins = (
     document: createJsonDocHandle({ initial: emptyNet }),
     readonly,
     rules,
+    languageServer,
   });
   const tree = (
     nextPlugins: readonly PetrinautPlugin[],
     nextView: ReactNode,
-    nextInstance: Petrinaut,
+    nextInstance: PetrinautWithLanguage,
   ) => (
     <PetrinautProvider
       instance={nextInstance}

@@ -29,7 +29,7 @@ import {
   type PluginHook,
 } from "./define-petrinaut-plugin";
 import { PluginRoots, PluginToolbarItems } from "./plugin-outlets";
-import { renderPlugins } from "./plugins-test-harness";
+import { renderPlugins, silentLanguageServer } from "./plugins-test-harness";
 import {
   usePluginService,
   usePluginStatuses,
@@ -319,7 +319,11 @@ describe("PetrinautPluginsProvider", () => {
     rerender(
       plugins,
       <View />,
-      createPetrinaut({ document: instance.handle, readonly: true }),
+      createPetrinaut({
+        document: instance.handle,
+        readonly: true,
+        languageServer: silentLanguageServer,
+      }),
     );
     expect(screen.getByText(/^view/).textContent).toBe(view);
     expect(screen.getByText(/^mount/).textContent).not.toBe(host);

@@ -26,7 +26,7 @@ import {
   NetManagementContext,
   type NetManagement,
 } from "../../../../../react/host/net-management-context";
-import { LanguageClientProvider } from "../../../../../react/lsp/provider";
+import { LanguageClientStoryProvider } from "../../../../../react/lsp/language-client-story-provider";
 import { PetrinautNavigationProvider } from "../../../../../react/navigation/navigation-provider";
 import { NotificationsProvider } from "../../../../../react/notifications/provider";
 import { PetrinautOptimizationContext } from "../../../../../react/optimizations/connected-optimizer-context";
@@ -161,7 +161,7 @@ export const RunnableSimulateViewStory = ({
           <PetrinautNavigationProvider
             initialState={{ mode: "simulate", simulateView: "experiments" }}
           >
-            <LanguageClientProvider>
+            <LanguageClientStoryProvider>
               <MonacoProvider>
                 <NotificationsProvider>
                   <UserSettingsProvider>
@@ -179,7 +179,7 @@ export const RunnableSimulateViewStory = ({
                   </UserSettingsProvider>
                 </NotificationsProvider>
               </MonacoProvider>
-            </LanguageClientProvider>
+            </LanguageClientStoryProvider>
           </PetrinautNavigationProvider>
         </SDCPNContext>
       </NetManagementContext>
