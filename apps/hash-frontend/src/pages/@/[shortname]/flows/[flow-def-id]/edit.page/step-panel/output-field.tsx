@@ -29,8 +29,8 @@ const outputName = css({
   gap: "2",
   fontWeight: "normal",
 });
-/* The open rows' tiles line up under the output's name, past its type icon. */
-const openRows = css({ display: "block", paddingLeft: "3" });
+/* The open rows' tiles start 16px in from the output's name, so that the rows read as belonging to it. */
+const openRows = css({ display: "block", paddingLeft: "[30px]" });
 
 /**
  * A value a step gives: its name and type, then "Used in" when steps use it, which opens a row per step.
