@@ -8,19 +8,11 @@ WITH
     ),
 
     expected AS (
-        SELECT
-            model_id,
-            kind,
-            entity_type,
-            role,
-            property_type,
-            endpoint_type,
-            inputs,
-            data_type,
-            unit_map
+        SELECT * EXCLUDE (transformation, value_sql, data_type_sql)
         FROM declared
     ),
 
+    -- Custom mappings models may order their columns differently.
     actual AS (
         SELECT
             model_id,

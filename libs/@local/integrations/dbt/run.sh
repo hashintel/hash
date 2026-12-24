@@ -42,14 +42,20 @@ flags=(--project-dir "$project" --profiles-dir "$root" --packages-install-path "
        --warn-error-options '{"error":["NoNodesForSelectionCriteria"]}'
        --no-send-anonymous-usage-stats --no-version-check)
 
+# dbt can exit successfully with disabled resources. Require actual passes by ID.
+# For data tests, every project test must also pass before publication.
+require_passes() {
+  jq -e --arg kind "$1" --args '
+    ($ARGS.positional | map($kind + ".hash_projection." + .)) as $required |
+    ($required - [.results[] | select(.status == "pass").unique_id]) as $missing |
+    if $missing != [] then error("Missing or unsuccessful \($kind)s: " + ($missing | join(", ")))
+    else $kind != "test" or all(.results[]; .status == "pass") end' \
+    "${@:2}" <target/run_results.json >/dev/null
+}
+
 # Selection scopes the resources checked, not the checks. Include root models.
-# dbt can exit successfully with disabled checks, so verify their results too.
 dbt check "${flags[@]}" --profile hash_verify --select '*'
-jq -e '(["check.hash_projection.bronze_sources", "check.hash_projection.mapped_outputs",
-        "check.hash_projection.mapping_declarations", "check.hash_projection.required_tests"]
-       - [.results[] | select(.status == "pass").unique_id]) as $missing |
-  if $missing == [] then true else error("Missing or unsuccessful checks: " + ($missing | join(", "))) end' \
-  target/run_results.json >/dev/null
+require_passes check bronze_sources mapped_outputs mapping_declarations required_tests
 # dbt-oss 2.0.15 checks cannot see column meta or open ontology.json.
 # Validate both using the complete graph and an in-memory DuckDB connection.
 dbt run-operation hash_projection.validate_mappings "${flags[@]}" --profile hash_verify
@@ -100,11 +106,7 @@ dbt build "${flags[@]}" --select +tag:gold --exclude resource_type:test
 tested_version=$("${cli[@]}" -readonly -noheader -list "ducklake:$HASH_DBT_CATALOG" \
   -c 'select id from ducklake_current_snapshot(current_database())' | tail -n 1)
 dbt test "${flags[@]}" --select resource_type:test
-jq -e 'all(.results[]; .status=="pass") and
-  (["test.hash_projection.graph_integrity", "test.hash_projection.mapping_integrity",
-    "test.hash_projection.mapping_parity", "test.hash_projection.output_schema",
-    "test.hash_projection.ontology_integrity"] - [.results[].unique_id] == [])' \
-  target/run_results.json >/dev/null
+require_passes test graph_integrity mapping_integrity mapping_parity output_schema ontology_integrity
 
 "${cli[@]}" -readonly "ducklake:$HASH_DBT_CATALOG" <"$root/graph/export.sql" >/dev/null
 if ! jq -e --arg version "$tested_version" '(.version | tostring) == $version' .lock/candidate.json >/dev/null; then

@@ -73,6 +73,14 @@ jq -e '.nodes["model.directory.teams"] |
 mkdir -p "$root/work/directory/target"
 cp target/manifest.json "$root/work/directory/target/"
 
+# The mapping table exposes the same expressions the projections actually used.
+lake -json -c 'select kind, role, value_sql, data_type_sql from gold.mappings' >rules.json
+jq -e --slurpfile rules rules.json '
+  {entity: .nodes["model.directory.projected_entities"].compiled_code,
+   link: .nodes["model.directory.projected_links"].compiled_code} as $sql |
+  all($rules[0][]; . as $rule | ($sql[.kind] | contains($rule.value_sql)) and
+    (.role != "property" or ($sql[.kind] | contains($rule.data_type_sql))))' target/manifest.json >/dev/null
+
 # Golden UUIDv5 vectors from the original sender. Both endpoints are web-independent.
 [[ $(lake -c "select entity_uuid from gold.entities where source_id='1'") == 48f7aceb-503a-51a8-8306-21a6bfd20d4e ]]
 [[ $(lake -c "select entity_uuid from gold.links where left_id='1'") == e5416966-12a0-5323-9f09-6b4e982fbda9 ]]
@@ -406,22 +414,33 @@ reject 'Expected an integer'
 # A completely independent catalog can describe new types, including inheritance.
 cp "$example/models/people.yml" "$project/models/"
 property tags https://example.org/types/data-type/tags/v/2
-printf "select *, ['a', 'b'] as tags from {{ ref('stg_people') }}\n" >"$project/models/people.sql"
+property explicit_null https://example.org/types/data-type/null/v/1
+property absent https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+tags_model() {
+  printf "select *, %s as tags, 'null'::json as explicit_null, null::varchar as absent from {{ ref('stg_people') }}\n" \
+    "$1" >"$project/models/people.sql"
+}
+tags_model "['a', 'b']"
 reject 'unsupported static data type'
 export HASH_DBT_ONTOLOGY="$tmp/vendor's types.json"
 cat >"$HASH_DBT_ONTOLOGY" <<'JSON'
 {"dataTypes":[
   {"$id":"https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1","type":"string"},
   {"$id":"https://example.org/types/data-type/tags/v/2","allOf":[{"$ref":"https://example.org/types/data-type/list/v/1"}]},
-  {"$id":"https://example.org/types/data-type/list/v/1","type":"array","abstract":true}
+  {"$id":"https://example.org/types/data-type/list/v/1","type":"array","abstract":true},
+  {"$id":"https://example.org/types/data-type/null/v/1","type":"null"}
 ]}
 JSON
 "$root/run.sh" "$project" --check
 run
-person | jq -e '.value["https://example.org/types/property-type/tags/"].value == ["a","b"]' >/dev/null
+# SQL NULL omits a property; a JSON null still has a value and a concrete type.
+person | jq -e '.value | .["https://example.org/types/property-type/tags/"].value == ["a","b"] and
+  .["https://example.org/types/property-type/explicit_null/"] ==
+    {value:null,metadata:{dataTypeId:"https://example.org/types/data-type/null/v/1"}} and
+  (has("https://example.org/types/property-type/absent/") | not)' >/dev/null
 jq -e '.references.data | index("https://example.org/types/data-type/tags/v/2")' published.json >/dev/null
 cp published.json previous.json
-printf "select *, '{}' as tags from {{ ref('stg_people') }}\n" >"$project/models/people.sql"
+tags_model "'{}'"
 reject 'Expected a JSON array'
 jq '.dataTypes += [.dataTypes[0]]' "$HASH_DBT_ONTOLOGY" >duplicate.json
 HASH_DBT_ONTOLOGY=duplicate.json reject 'Duplicate data type'

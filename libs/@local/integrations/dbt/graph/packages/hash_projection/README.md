@@ -56,6 +56,8 @@ In the directory example, `people.name` has candidate `https://blockprotocol.org
 
 Replace the `SELECT` with `SELECT * FROM paths` to trace inheritance, `SELECT * FROM required` to inspect required property keys, or `SELECT * FROM violations` to see the same errors as `--check`. These are query-local tables, not new objects in the warehouse.
 
+To trace a value after a build, look up `people` in `gold.mappings`. The [mapping rules](macros/mappings.sql) use `identity`, `left` and `right` for keys and the property’s base URL for each mapped column. For `people.name`, the [projection](macros/project_rows.sql) and `gold.mappings` both use `render_property` to produce `nullif(trim(r."name"::varchar), '')`. DuckDB evaluates that expression for each person: `Alice` stays `Alice`, while whitespace alone omits the property. The declaration still exists even if the table has no people.
+
 ## Graph identities
 
 The package keeps source keys for incremental reconciliation and adds `entity_uuid` (UUID) to both gold tables and `link_data` (JSON) to links. [UUIDv5](macros/uuid.sql) uses the original sender namespace and `instance::versioned_type::source_id`. For a link, `source_id` is `left_type::left_id::right_type::right_id`. Keep the instance, versions, key encoding and endpoint order stable. Changing any of them changes Graph identities.

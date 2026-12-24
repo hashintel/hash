@@ -9,8 +9,35 @@
     {% endif %}
 {% endmacro %}
 
-{% macro property_rule(model_id, column, prop) %}
-    {% set owner = model_id ~ '.' ~ column %}
+{# Key rules by role and properties by their unversioned Graph key. #}
+{% macro mapping_rules(node, kind) %}
+    {% set mapping = node.meta.hash %}
+    {% if mapping is not mapping or kind not in ['entity', 'link'] or mapping.kind != kind %}
+        {{ exceptions.raise_compiler_error(node.name ~ ': expected an entity or link mapping of kind ' ~ kind) }}
+    {% endif %}
+    {% do hash_projection.require_versioned_id('entity', mapping.entity_type, node.name) %}
+    {% set model = dict(model_id=node.name, kind=kind, entity_type=mapping.entity_type) %}
+    {% if kind == 'entity' %}
+        {% set rules = dict(identity=hash_projection.key_rule(model, 'identity', mapping.identity)) %}
+    {% else %}
+        {% set rules = dict(
+            left=hash_projection.key_rule(model, 'left', mapping.left.identity, mapping.left.entity_type),
+            right=hash_projection.key_rule(model, 'right', mapping.right.identity, mapping.right.entity_type)
+        ) %}
+    {% endif %}
+    {% for column in node.columns.values() if column.meta.hash is defined %}
+        {% set rule = hash_projection.property_rule(model, column.name, column.meta.hash) %}
+        {% set base = rule.property_type.rsplit('v/', 1)[0] %}
+        {% if base in rules %}
+            {{ exceptions.raise_compiler_error(node.name ~ ': duplicate property mapping for ' ~ base) }}
+        {% endif %}
+        {% do rules.update({base: rule}) %}
+    {% endfor %}
+    {{ return(rules) }}
+{% endmacro %}
+
+{% macro property_rule(model, column, prop) %}
+    {% set owner = model.model_id ~ '.' ~ column %}
     {% if prop is not mapping or 'property_type' not in prop or prop | length != 2
           or not ('data_type' in prop or 'quantity' in prop or 'currency' in prop) %}
         {{ exceptions.raise_compiler_error(
@@ -18,69 +45,27 @@
         ) }}
     {% endif %}
     {% do hash_projection.require_versioned_id('property', prop.property_type, owner) %}
-    {% set rule = dict(role='property', inputs=[column], property_type=prop.property_type, model_id=model_id) %}
+    {% set rule = dict(model, role='property', property_type=prop.property_type) %}
     {% if 'data_type' in prop %}
         {% do hash_projection.require_versioned_id('data', prop.data_type, owner) %}
-        {% do rule.update({'data_type': prop.data_type}) %}
-    {% else %}
-        {% set family = 'currency' if 'currency' in prop else 'quantity' %}
-        {% if prop[family] is not string or not prop[family] | trim %}
-            {{ exceptions.raise_compiler_error(owner ~ ': expected a nonempty ' ~ family ~ ' column') }}
-        {% endif %}
-        {% do rule.inputs.append(prop[family]) %}
-        {% do rule.update({'unit_map': family, 'transformation': 'measure'}) %}
+        {{ return(dict(rule, inputs=[column], data_type=prop.data_type)) }}
     {% endif %}
-    {{ return(rule) }}
+    {% set family = 'currency' if 'currency' in prop else 'quantity' %}
+    {% if prop[family] is not string or not prop[family] | trim %}
+        {{ exceptions.raise_compiler_error(owner ~ ': expected a nonempty ' ~ family ~ ' column') }}
+    {% endif %}
+    {{ return(dict(rule, inputs=[column, prop[family]], unit_map=family, transformation='measure')) }}
 {% endmacro %}
 
-{# Only the projections and gold.mappings need SQL expressions. Checks use the
-   declarations directly, so they don't have to render a projection first. #}
-{% macro render_properties(rules) %}
-    {% set types = hash_projection.data_types(rules) %}
-    {% for rule in rules if rule.role == 'property' %}
-        {% if rule.data_type is defined %}
-            {% set conversion, issue = types[rule.data_type] %}
-            {% if issue %}
-                {{ exceptions.raise_compiler_error(rule.model_id ~ '.' ~ rule.inputs[0] ~ ': ' ~ issue) }}
-            {% endif %}
-            {% do rule.update(transformation=conversion) %}
+{# Only the projections and gold.mappings need SQL. Leave declarations unchanged. #}
+{% macro render_property(rule, types) %}
+    {% if rule.data_type is defined %}
+        {% set conversion, issue = types[rule.data_type] %}
+        {% if issue %}
+            {{ exceptions.raise_compiler_error(rule.model_id ~ '.' ~ rule.inputs[0] ~ ': ' ~ issue) }}
         {% endif %}
-        {% do rule.update(value_sql=hash_projection.graph_value(rule) | trim,
-                          data_type_sql=hash_projection.graph_datatype(rule) | trim) %}
-    {% endfor %}
-{% endmacro %}
-
-{% macro mapping_rules(name, kind) %}
-    {% set node = graph.nodes['model.' ~ project_name ~ '.' ~ name] %}
-    {% set mapping = node.meta.hash %}
-    {% if mapping is not mapping or kind not in ['entity', 'link'] or mapping.kind != kind %}
-        {{ exceptions.raise_compiler_error(name ~ ': expected an entity or link mapping of kind ' ~ kind) }}
+        {% set rule = dict(rule, transformation=conversion) %}
     {% endif %}
-    {% do hash_projection.require_versioned_id('entity', mapping.entity_type, name) %}
-    {% set rules = [] %}
-    {% if kind == 'entity' %}
-        {% do rules.append(hash_projection.key_rule(name, 'identity', mapping.identity)) %}
-    {% else %}
-        {% for role in ['left', 'right'] %}
-            {% set side = mapping[role] %}
-            {% do rules.append(hash_projection.key_rule(name, role, side.identity, side.entity_type)) %}
-        {% endfor %}
-    {% endif %}
-    {% set properties = [] %}
-    {% for column in node.columns.values() %}
-        {% if column.meta.hash is defined %}
-            {% set rule = hash_projection.property_rule(name, column.name, column.meta.hash) %}
-            {# Graph keys properties by base URL, regardless of the declared version. #}
-            {% set base = rule.property_type.rsplit('v/', 1)[0] %}
-            {% if base in properties %}
-                {{ exceptions.raise_compiler_error(name ~ ': duplicate property mapping for ' ~ base) }}
-            {% endif %}
-            {% do properties.append(base) %}
-            {% do rules.append(rule) %}
-        {% endif %}
-    {% endfor %}
-    {% for rule in rules %}
-        {% do rule.update({'model_id': name, 'kind': kind, 'entity_type': mapping.entity_type}) %}
-    {% endfor %}
-    {{ return(rules) }}
+    {{ return(dict(rule, value_sql=hash_projection.graph_value(rule) | trim,
+                         data_type_sql=hash_projection.graph_datatype(rule) | trim)) }}
 {% endmacro %}

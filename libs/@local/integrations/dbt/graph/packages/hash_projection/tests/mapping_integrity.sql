@@ -4,10 +4,7 @@ WITH
     ),
 
     units AS (
-        SELECT
-            value ->> 'family' AS family,
-            value ->> 'type_id' AS type_id
-        FROM json_each('{{ tojson(projection_units()) | replace("'", "''") }}')
+        {{ unit_rows() }}
     ),
 
     link_types AS (

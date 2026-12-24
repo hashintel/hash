@@ -31,18 +31,3 @@
         'rightEntityId', '00000000-0000-0000-0000-000000000000~' || {{ right_uuid }}
     )
 {%- endmacro %}
-
-{% macro identify_rows(kind, sql) -%}
-SELECT
-    projected.*,
-    {% if kind == 'entity' -%}
-        {{ hash_projection.graph_uuid('entity_type', 'source_id') }} AS entity_uuid
-    {%- else -%}
-        {{ hash_projection.link_uuid() }} AS entity_uuid,
-        {{ hash_projection.link_data(hash_projection.graph_uuid('left_type', 'left_id'),
-                                     hash_projection.graph_uuid('right_type', 'right_id')) }} AS link_data
-    {%- endif %}
-FROM (
-    {{ sql | indent(4) }}
-) AS projected
-{%- endmacro %}

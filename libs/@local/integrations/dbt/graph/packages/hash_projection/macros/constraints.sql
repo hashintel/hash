@@ -3,10 +3,7 @@
 {% macro projection_contract(rules) %}
     schemas AS MATERIALIZED ({{ hash_projection.ontology() }}),
     declared AS ({{ hash_projection.rule_rows(rules) }}),
-    units AS (
-        SELECT value ->> 'family' AS family, value ->> 'type_id' AS type_id
-        FROM json_each('{{ hash_projection.json_rows(hash_projection.projection_units()) }}')
-    ),
+    units AS ({{ hash_projection.unit_rows() }}),
 
     -- Data-only catalogs specify serialization, not entity constraints.
     models AS (

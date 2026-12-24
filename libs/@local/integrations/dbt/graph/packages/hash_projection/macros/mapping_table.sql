@@ -1,28 +1,31 @@
 {% macro mappings() %}
-    {# Read declarations at execution, after dbt has resolved the explicit refs. #}
+    {# Follow actual projection edges, independently of declared_rules() in the parity test. #}
     {% set rules = [] %}
     {% for kind, projection in [('entity', 'projected_entities'), ('link', 'projected_links')] %}
         {% do ref(projection) %}
         {% if execute %}
             {% set node = graph.nodes['model.' ~ project_name ~ '.' ~ projection] %}
             {% for parent in node.depends_on.nodes %}
-                {% do rules.extend(hash_projection.mapping_rules(graph.nodes[parent].name, kind)) %}
+                {% do rules.extend(hash_projection.mapping_rules(graph.nodes[parent], kind).values()) %}
             {% endfor %}
         {% endif %}
     {% endfor %}
-
-    {% do hash_projection.render_properties(rules) %}
-    {{ return(hash_projection.rule_rows(rules)) }}
+    {% set types = hash_projection.data_types(rules) %}
+    {% set rendered = [] %}
+    {% for rule in rules %}
+        {% do rendered.append(hash_projection.render_property(rule, types) if rule.role == 'property' else rule) %}
+    {% endfor %}
+    {{ return(hash_projection.rule_rows(rendered)) }}
 {% endmacro %}
 
 {# Break large JSON literals between records, never inside a serialized value. #}
-{% macro json_rows(rows) %}
-    {% set lines = [] %}
-    {% for row in rows %}
-        {% do lines.append(tojson(row) | replace("'", "''")) %}
-    {% endfor %}
-    {{ return('[\n    ' ~ lines | join(',\n    ') ~ '\n]' if lines else '[]') }}
-{% endmacro %}
+{% macro json_rows(rows) -%}
+    [
+    {%- for row in rows %}
+        {{ tojson(row) | replace("'", "''") }}{{ ',' if not loop.last }}
+    {%- endfor %}
+]
+{%- endmacro %}
 
 {# Keep declarations even if the corresponding table contains no rows. #}
 {% macro rule_rows(rules) -%}

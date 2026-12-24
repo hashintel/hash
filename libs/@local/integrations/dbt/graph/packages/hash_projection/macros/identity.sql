@@ -1,7 +1,10 @@
 {# Entity and endpoint keys share one ordered, null-rejecting encoding. #}
-{% macro key_rule(model_id, role, inputs, endpoint=none) %}
+{% macro key_rule(model, role, inputs, endpoint=none) %}
     {% if inputs is not sequence or inputs is string or inputs is mapping or not inputs %}
-        {{ exceptions.raise_compiler_error(model_id ~ ': expected an ordered list for ' ~ role) }}
+        {{ exceptions.raise_compiler_error(model.model_id ~ ': expected an ordered list for ' ~ role) }}
+    {% endif %}
+    {% if role != 'identity' %}
+        {% do hash_projection.require_versioned_id('entity', endpoint, model.model_id) %}
     {% endif %}
     {% set parts = [] %}
     {% for name in inputs %}
@@ -17,11 +20,7 @@
         {{ exceptions.raise_compiler_error('hash_identity_separator must be : or ::') }}
     {% endif %}
     {% set key = parts | join(" || '" ~ separator ~ "' || ") %}
-    {% set rule = dict(role=role, inputs=inputs, transformation='composite' if inputs | length > 1 else 'direct',
-                       value_sql="coalesce(" ~ key ~ ", error('NULL " ~ role ~ " key in " ~ model_id ~ "'))") %}
-    {% if role in ['left', 'right'] %}
-        {% do hash_projection.require_versioned_id('entity', endpoint, model_id) %}
-        {% do rule.update(dict(endpoint_type=endpoint)) %}
-    {% endif %}
-    {{ return(rule) }}
+    {{ return(dict(model, role=role, inputs=inputs, endpoint_type=endpoint,
+                   transformation='composite' if inputs | length > 1 else 'direct',
+                   value_sql="coalesce(" ~ key ~ ", error('NULL " ~ role ~ " key in " ~ model.model_id ~ "'))")) }}
 {% endmacro %}
