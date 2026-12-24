@@ -1,0 +1,154 @@
+---
+title: Language service
+description: How an instance checks the code of its document through a language server the host chooses, with or without an editor.
+sidebar_order: 10
+---
+
+The language service of an [instance](layer:core.instance) checks the code of
+the instance's document, and answers a code editor about it, through a
+language server the host chooses. It decides when the server learns of the
+document. The [language client](layer:core.lsp) owns the messages and the
+[language server](layer:core.lsp.worker) owns the checks.
+
+![A caller asks the instance, the language service sends the net that runs to the language client, and the server behind it runs in a worker or in the caller's thread](./language-service.d2)
+
+## Entry point
+
+`createPetrinaut` in `instance.ts` takes `languageServer`, a function that
+creates the server's end of a message channel, and gives the instance
+`language`. `createPetrinautLanguage` in `language.ts` builds it from a
+language client over that function, the net that runs, and the rule for when
+the server is sent it.
+
+An instance created without `languageServer` has `language: null`. It gets no
+stand-in that answers with nothing, because empty diagnostics would read as a
+document without errors.
+
+## Interface
+
+| Member of `language`                                                                                       | What a caller takes from it                                                            |
+| ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `diagnose()`                                                                                               | One check of the document as it stands: its diagnostics, and the net that was checked. |
+| `diagnostics`, `netAnalysis`                                                                               | Stores the server pushes to. They follow the document while they have a subscriber.    |
+| `failure`                                                                                                  | Why the server could not start, or `null`.                                             |
+| `requestCompletion`, `requestHover`, `requestSignatureHelp`, `notifyDocumentChanged` and the session calls | What a code editor asks about the net the server holds.                                |
+| `requestDiagnostics`, `requestHirArtifacts` and the lowering requests                                      | A check or a compilation of what the caller passes, apart from the document.           |
+
+## Where the server runs
+
+The server is `attachLanguageServer` in `../lsp/worker/language-server.ts`,
+which runs on any thread that can pass it messages. `languageServer` says
+which one:
+
+| Thread                               | `languageServer`                                                                                                     |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| A Web Worker                         | `createLanguageServerWorker` of `@hashintel/petrinaut-core/workers/lsp`. The editor passes it by default.            |
+| A Web Worker the host bundles        | A function that starts the host's worker file, which calls `attachLanguageServer(createWorkerThreadRuntime())`.      |
+| The caller's: Node, a test, an agent | `createInProcessLanguageServer`.                                                                                     |
+| A thread of Node                     | A function that starts a `worker_threads` file, which calls `attachLanguageServer` with a runtime over `parentPort`. |
+
+The last three import `@hashintel/petrinaut-core/language-server`, which
+loads the TypeScript compiler. `workers/lsp` loads it inside the worker only,
+so the page that starts the worker stays free of it.
+
+```ts
+const instance = createPetrinaut({
+  document: createJsonDocHandle({ initial }),
+  languageServer: createInProcessLanguageServer,
+});
+
+instance.mutations.updateTransition({ transitionId, update: { lambdaCode } });
+const { errorCount, byUri, net } = await instance.language.diagnose();
+
+instance.dispose();
+```
+
+A thread of Node takes two files. The thread's file attaches the server to
+`parentPort`:
+
+```ts
+import { parentPort } from "node:worker_threads";
+
+import { attachLanguageServer } from "@hashintel/petrinaut-core/language-server";
+
+attachLanguageServer({
+  postMessage: (message) => parentPort.postMessage(message),
+  onMessage: (listener) => parentPort.on("message", listener),
+  delay: (timeout) => new Promise((resolve) => setTimeout(resolve, timeout)),
+});
+```
+
+The caller's file gives the instance a function that starts it:
+
+```ts
+import { Worker } from "node:worker_threads";
+
+const languageServer = () => {
+  const thread = new Worker(
+    new URL("./language-server.thread.js", import.meta.url),
+  );
+  return {
+    postMessage: (message) => thread.postMessage(message),
+    addEventListener: (_type, listener) =>
+      thread.on("message", (data) => listener({ data })),
+    terminate: () => void thread.terminate(),
+  };
+};
+```
+
+## Data flow
+
+One check, by the arrows of the diagram:
+
+1. The caller **calls** `diagnose()`.
+2. The service **reads** the document, once it is loaded and none of its
+   imports is still resolving, and inlines the components of its imports.
+3. It **sends the net that runs**, as the `sdcpn/diagnostics` request of
+   [snapshot diagnostics](doc:core.lsp/snapshot-diagnostics). The first
+   message creates the server.
+4. The server checks that net apart from the one it holds. The caller
+   receives the diagnostics, and the document read in step 2.
+
+An edit in an open editor starts at the other end. The editor **subscribes
+to** `diagnostics`, so the service **follows** the document and sends the
+changes of each turn as one `sdcpn/didChange`. The server then pushes the
+diagnostics to the store.
+
+## Rules
+
+- **The server is sent the net that runs.** A port of an imported component
+  is a place only once the component is inlined, so code that reads it checks
+  against that net alone. Held by "checks the net as it runs, with the
+  components of its imports inlined" in `language.test.ts`.
+- **A check is of the whole document.** A handle that is still loading reads
+  as an empty net, and an import that is still resolving leaves its
+  components out, so a check made then would report a document without
+  errors. `diagnose()` waits for both. Held by "waits for a document that is
+  still loading" and "waits for an import that is still resolving".
+- **Creating an instance starts nothing.** The server starts with the first
+  call or the first subscriber, so an instance can be created during a render
+  and thrown away. Held by "starts no server until it is used".
+- **The stores follow the document only while they have a subscriber.** A
+  caller that only calls `diagnose()` then pays for no check per edit. Held by
+  "stop following when the last subscriber leaves".
+- **The changes of one turn make one message.** A command that edits several
+  entities would otherwise cost a check for each. Held by "tell the server
+  once of the changes made in one turn".
+- **A call about the net the server holds sends the document first.** A
+  completion asked for right after an edit would otherwise be answered about
+  the net before it. Held by "tells the server of the document first, with no
+  subscriber".
+
+## Pitfalls
+
+- `diagnostics.get()` on an instance nothing subscribes to is empty, which
+  does not mean a document without errors. `diagnose()` gives one answer.
+- A server that cannot start pushes nothing, so `diagnostics` stays empty.
+  `diagnose()` and the other requests reject with the reason, and `failure`
+  holds it for a caller that only reads the stores.
+- A server in the caller's thread blocks it for the length of a check, and
+  shares its objects with the caller, because no message is copied. A caller
+  that must stay responsive starts a thread.
+
+The page is longer than a guide usually is because it carries the recipe for
+each thread a server can run in.

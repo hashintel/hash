@@ -6,8 +6,6 @@
  * from that table, so the `api` type and the runtime object cannot drift.
  */
 
-import { inlineImports, resolvedLibraries } from "@hashintel/petrinaut-core";
-
 import {
   formatReadOnlyReason,
   mutationBlockedBy,
@@ -31,8 +29,8 @@ import type { PetrinautRevealTarget } from "../../react/state/use-reveal-in-edit
 import type {
   ApplyAutoLayoutResult,
   DiagnosticsSnapshot,
+  DocumentDiagnostics,
   ImportStates,
-  LanguageClient,
   Petrinaut,
   PetrinautDocHandle,
   PetrinautExtensionSettings,
@@ -85,7 +83,7 @@ interface PluginBaseApi {
 }
 
 /** What `diagnose()` resolves to: the diagnostics of the net it checked, and that net. */
-export type PluginDiagnostics = DiagnosticsSnapshot & { readonly net: SDCPN };
+export type PluginDiagnostics = DocumentDiagnostics;
 
 /**
  * The document's handle, read: `doc()` is the net as the handle holds it,
@@ -124,8 +122,8 @@ export interface PluginDocumentReader {
   /**
    * Checks the current net with the language service and returns the net it
    * checked: `net !== document.net.get()` afterwards means the document
-   * changed meanwhile. Rejects while the language service is starting, just
-   * after the editor mounts.
+   * changed meanwhile. Rejects when the language server cannot start, or
+   * when the editor closes before it answers.
    */
   diagnose(): Promise<PluginDiagnostics>;
 }
@@ -197,7 +195,6 @@ export interface PluginEditorState {
     intent: PetrinautNavigationIntent,
   ) => boolean;
   readonly reveal: (target: PetrinautRevealTarget) => void;
-  readonly requestDiagnostics: LanguageClient["requestDiagnostics"];
   readonly runExperiment: PetrinautExperimentHost["runExperiment"];
   readonly addNotification: (input: AddNotificationInput) => string;
   readonly captureException: ErrorTracker["captureException"];
@@ -217,7 +214,6 @@ interface PluginEditorPorts {
 
 const readDocument = ({
   instance,
-  latest,
   title,
   diagnostics,
 }: PluginEditorPorts): PluginDocumentReader => ({
@@ -233,18 +229,11 @@ const readDocument = ({
   title,
   extensions: instance.extensions,
   diagnostics,
-  diagnose: async () => {
-    const net = instance.definition.get();
-    // Checked as it runs, with the components of its imports inlined.
-    const checked = await latest
-      .get()
-      .requestDiagnostics(
-        inlineImports(net, resolvedLibraries(instance.imports.get())),
-        instance.extensions,
-      );
-
-    return { ...checked, net };
-  },
+  diagnose: () =>
+    instance.language?.diagnose() ??
+    Promise.reject(
+      new Error("The editor has no language server to check the document."),
+    ),
 });
 
 type MutationEdits = Omit<PluginEdits, "applyAutoLayout">;

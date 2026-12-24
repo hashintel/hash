@@ -9,16 +9,20 @@ import {
 
 import type { NetManagement } from "./host/net-management-context";
 import type {
-  LspWorkerFactory,
   Petrinaut,
+  PetrinautWithLanguage,
   SimulatorRegistration,
   WorkerFactory,
 } from "@hashintel/petrinaut-core";
 import type { ReactNode } from "react";
 
 export type PetrinautProviderProps = {
-  /** The Core instance whose stores the providers subscribe to. */
-  instance: Petrinaut;
+  /**
+   * The Core instance whose stores the providers subscribe to, created with
+   * a `languageServer`: the editor checks and compiles the document through
+   * the instance's language service.
+   */
+  instance: PetrinautWithLanguage;
   /** Host-owned net-management actions and metadata (title, switching, …). */
   netManagement: NetManagement;
   /**
@@ -41,12 +45,6 @@ export type PetrinautProviderProps = {
    */
   simulators?: readonly SimulatorRegistration[];
   /**
-   * Optional language-server worker factory. Same shape as
-   * `eventSimulationWorkerFactory` — provided when the host needs to bundle the
-   * LSP worker themselves rather than relying on the inlined-blob default.
-   */
-  lspWorkerFactory?: LspWorkerFactory;
-  /**
    * Optional host-owned app location. This keeps Petrinaut router-neutral
    * while allowing URLs and Back / Forward to control workspaces, resources,
    * components, complete selection, and supported overlays.
@@ -67,10 +65,18 @@ export const PetrinautProvider: React.FC<PetrinautProviderProps> = ({
   eventSimulationWorkerFactory,
   monteCarloWorkerFactory,
   simulators,
-  lspWorkerFactory,
   navigation,
   children,
 }) => {
+  // The prop's type asks for a language service, which a host without types
+  // does not see.
+  const { language } = instance as Petrinaut;
+  if (language === null) {
+    throw new Error(
+      "The instance given to PetrinautProvider has no language service: create it with `languageServer`, for example `createLanguageServerWorker` of `@hashintel/petrinaut-core/workers/lsp`.",
+    );
+  }
+
   return (
     <PetrinautDocumentProvider
       instance={instance}
@@ -84,7 +90,7 @@ export const PetrinautProvider: React.FC<PetrinautProviderProps> = ({
           key={instance.handle.id}
         >
           <PetrinautRuntimeProvider
-            lspWorkerFactory={lspWorkerFactory}
+            language={language}
             eventSimulationWorkerFactory={eventSimulationWorkerFactory}
             monteCarloWorkerFactory={monteCarloWorkerFactory}
             simulators={simulators}

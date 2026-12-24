@@ -10,7 +10,7 @@ import {
 } from "@hashintel/petrinaut-core";
 
 import { SDCPNContext } from "../../react/document/sdcpn-context";
-import { LanguageClientProvider } from "../../react/lsp/provider";
+import { LanguageClientStoryProvider } from "../../react/lsp/language-client-story-provider";
 import { MonacoProvider } from "../monaco/provider";
 import { AdHocScenarioForm } from "./ad-hoc-scenario-form";
 
@@ -253,9 +253,12 @@ const Demo: React.FC<{
   selection: AdHocFormSelection;
 }> = ({ context, initial, selection }) => {
   const [state, setState] = useState(initial);
+  // Built once: the language server is started for this net, and another net
+  // would start another server.
+  const [sdcpnContextValue] = useState(() => toSdcpnContextValue(context));
   return (
-    <SDCPNContext value={toSdcpnContextValue(context)}>
-      <LanguageClientProvider>
+    <SDCPNContext value={sdcpnContextValue}>
+      <LanguageClientStoryProvider>
         <MonacoProvider>
           <div style={{ width: 820 }}>
             <AdHocScenarioForm
@@ -266,7 +269,7 @@ const Demo: React.FC<{
             />
           </div>
         </MonacoProvider>
-      </LanguageClientProvider>
+      </LanguageClientStoryProvider>
     </SDCPNContext>
   );
 };

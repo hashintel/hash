@@ -9,7 +9,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { useEffect, useState } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 const onEditorViewRender = vi.hoisted(() => vi.fn());
@@ -92,6 +92,7 @@ vi.mock(import("./views/Editor/shared/file-io/pick-file"), () => ({
 
 import {
   createJsonDocHandle,
+  type LspWorkerFactory,
   type PetrinautRules,
   type SDCPN,
 } from "@hashintel/petrinaut-core";
@@ -314,6 +315,62 @@ test("keeps its instance while rules written inline say the same", async () => {
 
   view.rerender(editor("Second", { edit: "all" }));
   await waitFor(() => expect(resolveImport).toHaveBeenCalledTimes(2));
+});
+
+test("keeps its instance while a language server factory is written inline", async () => {
+  const handle = createHandle();
+  // An instance resolves the libraries on offer once, when it is created.
+  const resolveImport = vi.fn(() => undefined);
+  const libraries = ["@hashintel/logistics"];
+  const editor = (title: string) => (
+    <Petrinaut
+      handle={handle}
+      title={title}
+      resolveImport={resolveImport}
+      libraries={libraries}
+      lspWorkerFactory={() => ({
+        postMessage: () => {},
+        addEventListener: () => {},
+        terminate: () => {},
+      })}
+    />
+  );
+
+  const view = render(editor("First"));
+  view.rerender(editor("Second"));
+  await screen.findByText("Second");
+
+  expect(resolveImport).toHaveBeenCalledTimes(1);
+});
+
+test("under StrictMode, has its language server follow the document, and stops every server with the editor", async () => {
+  const servers: { methods: string[]; terminated: boolean }[] = [];
+  const languageServer: LspWorkerFactory = () => {
+    const server = { methods: [] as string[], terminated: false };
+    servers.push(server);
+    return {
+      postMessage: (message) => server.methods.push(message.method),
+      addEventListener: () => {},
+      terminate: () => {
+        server.terminated = true;
+      },
+    };
+  };
+  const running = () => servers.filter(({ terminated }) => !terminated);
+  const { unmount } = render(
+    <StrictMode>
+      <Petrinaut handle={createHandle()} lspWorkerFactory={languageServer} />
+    </StrictMode>,
+  );
+
+  await waitFor(() =>
+    expect(running().map(({ methods }) => methods)).toEqual([
+      expect.arrayContaining(["initialize"]),
+    ]),
+  );
+
+  unmount();
+  expect(running()).toEqual([]);
 });
 
 /** What the run plugin's button did, in order. */

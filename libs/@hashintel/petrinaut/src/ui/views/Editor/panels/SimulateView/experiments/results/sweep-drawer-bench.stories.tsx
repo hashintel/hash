@@ -5,7 +5,7 @@ import { sirModel } from "@hashintel/petrinaut-core/examples";
 import { SDCPNContext } from "../../../../../../../react/document/sdcpn-context";
 import { ExperimentsContext } from "../../../../../../../react/experiments/context";
 import { ExperimentsProvider } from "../../../../../../../react/experiments/provider";
-import { LanguageClientProvider } from "../../../../../../../react/lsp/provider";
+import { LanguageClientStoryProvider } from "../../../../../../../react/lsp/language-client-story-provider";
 import { PetrinautNavigationProvider } from "../../../../../../../react/navigation/navigation-provider";
 import { NotificationsProvider } from "../../../../../../../react/notifications/provider";
 import { SimulatorsProvider } from "../../../../../../../react/simulators/provider";
@@ -162,7 +162,7 @@ const Wrapper = (props: {
   runCount: number;
 }) => (
   <SDCPNContext value={contextValue}>
-    <LanguageClientProvider>
+    <LanguageClientStoryProvider>
       <MonacoProvider>
         <NotificationsProvider>
           <UserSettingsProvider>
@@ -174,7 +174,7 @@ const Wrapper = (props: {
           </UserSettingsProvider>
         </NotificationsProvider>
       </MonacoProvider>
-    </LanguageClientProvider>
+    </LanguageClientStoryProvider>
   </SDCPNContext>
 );
 

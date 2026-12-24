@@ -17,20 +17,18 @@ errors and language-client disposal reject pending requests. The
 [language worker protocol](doc:core.lsp.worker/protocol) lists this request
 among the others and says how each finds its response.
 
-The [React language provider](layer:react.lsp) exposes this method to the AI's
-`getNetCompilationErrors` tool. The tool captures the current net and formats
-the returned diagnostics. The editor continues to receive its own diagnostic
-updates. See [compiling user code](doc:core.hir/user-code) for the distinction
-between TypeScript diagnostics and simulation compilation.
+`diagnose()` of an instance's
+[language service](doc:core.instance/language-service) makes this request for
+the document as it stands, with the components of its imports inlined, and
+returns the document with the diagnostics. A caller with no editor checks a
+document that way. The AI's `getNetCompilationErrors` tool reaches it through
+`document.diagnose()` of the plugin API and formats the diagnostics. The
+editor continues to receive its own diagnostic updates. See
+[compiling user code](doc:core.hir/user-code) for the distinction between
+TypeScript diagnostics and simulation compilation.
 
 :::danger[Important: worker timeout]
 Requests have no timeout. An unresponsive worker can leave a check pending
 until the language client is disposed.
 Tracked in [FE-1665](https://linear.app/hash/issue/FE-1665).
-:::
-
-:::danger[Important: instance API]
-AI diagnostics still use the React language provider. Exposing this capability
-through `PetrinautInstance` requires a headless diagnostics contract.
-Tracked separately in [FE-754](https://linear.app/hash/issue/FE-754).
 :::

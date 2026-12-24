@@ -7,7 +7,7 @@ import {
   SDCPNContext,
   type SDCPNContextValue,
 } from "../../react/document/sdcpn-context";
-import { LanguageClientProvider } from "../../react/lsp/provider";
+import { LanguageClientStoryProvider } from "../../react/lsp/language-client-story-provider";
 import { CodeEditor } from "./code-editor";
 import { MonacoProvider } from "./provider";
 
@@ -103,11 +103,11 @@ const LSP_CONTEXT: SDCPNContextValue = {
 
 const LspFrame = ({ children }: { children: ReactNode }) => (
   <SDCPNContext value={LSP_CONTEXT}>
-    <LanguageClientProvider>
+    <LanguageClientStoryProvider>
       <MonacoProvider>
         <div className={containerStyle}>{children}</div>
       </MonacoProvider>
-    </LanguageClientProvider>
+    </LanguageClientStoryProvider>
   </SDCPNContext>
 );
 

@@ -13,10 +13,17 @@ const packageRoot = resolve(dirname(new URL(import.meta.url).pathname), "..");
 /**
  * Entries a browser bundle may import, and what they must never reach.
  *
- * `hir`, `compiled-model` and `diagnostics` are deliberately absent: they are
- * Node-only entries and intentionally depend on the compiler.
+ * `hir`, `compiled-model`, `diagnostics` and `language-server` load the
+ * compiler, so they are not listed. `workers/lsp` is listed because a browser
+ * starts the language server through it: the compiler it needs is inside the
+ * worker it creates.
  */
-const BROWSER_SAFE_ENTRIES = ["index.js", "webgpu.js", "hir-runtime.js"];
+const BROWSER_SAFE_ENTRIES = [
+  "index.js",
+  "webgpu.js",
+  "hir-runtime.js",
+  "workers/lsp.js",
+];
 
 /** Bare specifiers that mean "this cannot run in a browser". */
 const NODE_ONLY = new Set([
@@ -35,6 +42,15 @@ const NODE_ONLY = new Set([
 ]);
 
 /**
+ * Whether `file` is a worker's own bundle, which the importing chunk holds as
+ * text and starts on another thread. Its text is full of import-like strings
+ * that are no imports of the entry.
+ *
+ * @param {string} file
+ */
+const isInlineWorkerChunk = (file) => /\.worker-[^/]+\.js$/u.test(file);
+
+/**
  * Follows relative imports from `entry` and returns every bare specifier
  * reached, mapped to the first file that imported it.
  *
@@ -50,7 +66,7 @@ function collectBareImports(entry) {
   const queue = [entry];
 
   for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
-    if (seen.has(file)) {
+    if (seen.has(file) || isInlineWorkerChunk(file)) {
       continue;
     }
     seen.add(file);
@@ -73,7 +89,14 @@ function collectBareImports(entry) {
     for (const specifier of specifiers) {
       if (specifier.startsWith(".")) {
         const target = resolve(dirname(file), specifier);
-        queue.push(existsSync(target) ? target : `${target}.js`);
+        // A chunk can hold source text as a string, and an import written in
+        // that text names no file of the build.
+        const built = [target, `${target}.js`].find((candidate) =>
+          existsSync(candidate),
+        );
+        if (built !== undefined) {
+          queue.push(built);
+        }
       } else {
         const bareName = specifier.startsWith("node:")
           ? specifier.slice("node:".length)

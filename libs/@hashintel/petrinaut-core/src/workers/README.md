@@ -20,6 +20,13 @@ The package publishes each file as an entry of its own,
 it starts: an editor with no experiment open never loads the Monte Carlo
 runtime.
 
+The language server also runs without a worker.
+`@hashintel/petrinaut-core/language-server` exports it for the caller's
+thread and for a worker the host starts, and it is an entry apart from
+`workers/lsp` because it loads the TypeScript compiler.
+[The language service of an instance](doc:core.instance/language-service)
+says which one a host passes.
+
 The optimizer's worker is not exported from this folder.
 `createBrowserOptimization` of `@hashintel/petrinaut-core/browser-optimization`
 creates it, as [The browser runtime](doc:core.optimization.browser/browser-runtime)

@@ -13,7 +13,7 @@ Select a place, transition, or differential equation in the canvas or left sideb
 
 The item’s menu in the left sidebar opens its code directly. A Canvas visualizer’s **Edit visualizer code** button opens and focuses its expanded code section. For a place with dynamics, the arrow on each row of its **Dynamics** section opens that equation’s properties and code.
 
-Every code section, the Visualizer included, is checked as you type: type errors are underlined and listed in the Diagnostics tab, completion suggests the names in scope, and pointing at a name shows its type. Click a problem in the Diagnostics tab to open its code: the section fills the panel, the editor takes focus, and the cursor is where the problem starts, with that line in view.
+Every code section, the Visualizer included, is checked as you type: type errors are underlined and listed in the Diagnostics tab, completion suggests the names in scope, and pointing at a name shows its type. If the checker cannot start, a **Code is not being checked** notification says why, and no errors are underlined or listed. Click a problem in the Diagnostics tab to open its code: the section fills the panel, the editor takes focus, and the cursor is where the problem starts, with that line in view.
 
 ## Fill the panel
 
@@ -33,6 +33,6 @@ Drag the panel’s left edge to change its width. After returning to the other p
 
 Changes apply automatically to the model. Simulation modes keep model functions read-only, but visualizer code remains editable during a run because it only changes the picture. Read-only files keep all code read-only. Selecting another item or changing the file or active component restores the usual section layout.
 
-Visualizer edits are saved immediately. The preview and diagnostics update after a brief pause while typing, with periodic updates during longer bursts. Clicking elsewhere or leaving the editor applies the latest preview update.
+Visualizer edits are saved immediately, and their diagnostics update as you type. The preview updates after a brief pause while typing, with periodic updates during longer bursts. Clicking elsewhere or leaving the editor applies the latest preview update.
 
 The Properties Panel and Definitions show the same saved code. Switching between them keeps your latest edits.

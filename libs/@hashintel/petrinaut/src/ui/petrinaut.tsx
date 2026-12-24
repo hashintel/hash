@@ -1,12 +1,6 @@
 import "@fontsource-variable/jetbrains-mono";
 import "./index.css";
-import {
-  type FunctionComponent,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type FunctionComponent, useMemo, useRef, useState } from "react";
 
 import { PortalContainerContext } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
@@ -14,7 +8,6 @@ import {
   createPetrinaut,
   sameRules,
   type PetrinautDocHandle,
-  type Petrinaut as Instance,
   type LspWorkerFactory,
   type WorkerFactory,
   type MinimalNetMetadata,
@@ -23,10 +16,12 @@ import {
   type SDCPN,
   type SimulatorRegistration,
 } from "@hashintel/petrinaut-core";
+import { createLanguageServerWorker } from "@hashintel/petrinaut-core/workers/lsp";
 
 import { useCommandRegistry } from "../react/commands/command-registry";
 import { CommandRegistryProvider } from "../react/commands/command-registry-provider";
 import { PetrinautProvider } from "../react/petrinaut-provider";
+import { createLease, useLeased } from "../react/shared/lease";
 import { MonacoProvider } from "./monaco/provider";
 import { ResolvingOverlay } from "./petrinaut/resolving-overlay";
 import { useHeldNetManagement } from "./petrinaut/use-held-net-management";
@@ -135,7 +130,8 @@ export type PetrinautProps = {
   /**
    * Optional language-server worker factory. Same intent as
    * `eventSimulationWorkerFactory` — host-supplied LSP worker, typically via
-   * `?worker` against the host's own copy of the worker source.
+   * `?worker` against the host's own copy of the worker source. Read when the
+   * editor mounts: a function passed later is ignored.
    */
   lspWorkerFactory?: LspWorkerFactory;
   /** Optional host-controlled, router-neutral app location. */
@@ -154,9 +150,9 @@ const noRules: PetrinautRules = {};
 const noNets: MinimalNetMetadata[] = [];
 
 /**
- * Handle-driven entry point. Creates a Core {@link Instance} from the given
- * handle, mounts {@link PetrinautProvider} to connect every bridge, and renders
- * the editor.
+ * Handle-driven entry point. Creates a Core instance from the given handle,
+ * with the language server that checks its document, mounts
+ * {@link PetrinautProvider} to connect every bridge, and renders the editor.
  *
  * Net-management concerns (title, switching) are passed alongside the handle
  * because they're not part of Core — they live in the host app.
@@ -189,21 +185,28 @@ export const Petrinaut: FunctionComponent<PetrinautProps> = ({
   if (!sameRules(heldRules, rules)) {
     setHeldRules(rules);
   }
+  // Held from the first render: a factory written inline is a new function on
+  // every render, and must not create a new instance.
+  const [languageServer] = useState<LspWorkerFactory>(
+    () => lspWorkerFactory ?? createLanguageServerWorker,
+  );
   // `useMemo`: one instance per set of inputs is a requirement, not an
   // optimisation left to the compiler.
-  const instance = useMemo<Instance>(
+  const instanceLease = useMemo(
     () =>
-      createPetrinaut({
-        document: handle,
-        readonly,
-        resolveImport,
-        libraries,
-        rules: heldRules,
-      }),
-    [handle, readonly, resolveImport, libraries, heldRules],
+      createLease(() =>
+        createPetrinaut({
+          document: handle,
+          readonly,
+          resolveImport,
+          libraries,
+          rules: heldRules,
+          languageServer,
+        }),
+      ),
+    [handle, readonly, resolveImport, libraries, heldRules, languageServer],
   );
-
-  useEffect(() => () => instance.dispose(), [instance]);
+  const instance = useLeased(instanceLease);
 
   const netManagement = useHeldNetManagement({
     title,
@@ -224,7 +227,6 @@ export const Petrinaut: FunctionComponent<PetrinautProps> = ({
         eventSimulationWorkerFactory={eventSimulationWorkerFactory}
         monteCarloWorkerFactory={monteCarloWorkerFactory}
         simulators={simulators}
-        lspWorkerFactory={lspWorkerFactory}
         navigation={navigation}
       >
         <PetrinautPresentationProvider profile={presentationProfile}>

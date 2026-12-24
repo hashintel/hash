@@ -40,6 +40,9 @@ export default defineConfig(({ command }) => ({
         dsl: resolve(packageRoot, "src/dsl.ts"),
         // HIR compiler. Tooling loads TS6 as a dependency; the LSP worker bundles it.
         hir: resolve(packageRoot, "src/hir.ts"),
+        // The language server, to run on the calling thread or in a worker
+        // the host starts. Loads TS6 as a dependency, as ./hir does.
+        "language-server": resolve(packageRoot, "src/language-server.ts"),
         // The view HIR visualizers lower to; builds on ./hir, same TS6 dependency.
         "view-hir": resolve(packageRoot, "src/view-hir.ts"),
         // Dependency-free instantiation of compiled HIR artifacts.
