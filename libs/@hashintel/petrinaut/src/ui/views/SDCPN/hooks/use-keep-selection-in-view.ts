@@ -8,6 +8,7 @@ import {
 
 import { useEditorState } from "../../../../react/state/editor-context";
 import { usePanelTarget } from "../../../../react/state/use-selection";
+import { useUserSettings } from "../../../../react/state/user-settings-context";
 import { watch } from "../../../shared/readings";
 import {
   BOTTOM_BAR_GAP,
@@ -19,6 +20,7 @@ import {
   type CanvasInsets,
 } from "../../../shared/use-canvas-insets";
 import {
+  centreOnBounds,
   isScenePointInView,
   revealBounds,
   type CanvasViewportInsets,
@@ -29,6 +31,12 @@ import type { CanvasScene } from "../canvas-scene";
 
 /** Screen pixels kept free around a selection brought into view. */
 const margin = 32;
+
+/**
+ * The zoom a canvas that follows the selection zooms in to, from an overview
+ * in which the names of the nodes cannot be read.
+ */
+const readableZoom = 0.7;
 
 /** The canvas's size and how much of each edge the panels cover. */
 type Frame = Size & CanvasInsets;
@@ -71,6 +79,23 @@ const selectedNodesOf = (scene: CanvasScene, selection: SelectionMap) => {
 };
 
 /**
+ * The nodes one arc away from a selected node: what a canvas that follows the
+ * selection shows around it.
+ */
+const neighboursOf = (scene: CanvasScene, selection: SelectionMap) => {
+  const ids = new Set<string>();
+  for (const arc of scene.arcs) {
+    if (selection.has(arc.sourceId)) {
+      ids.add(arc.targetId);
+    }
+    if (selection.has(arc.targetId)) {
+      ids.add(arc.sourceId);
+    }
+  }
+  return scene.nodes.filter((node) => ids.has(node.id));
+};
+
+/**
  * Keeps the selection where the user can see it.
  *
  * - Selecting a single item, on the canvas or anywhere else, slides it into
@@ -79,6 +104,10 @@ const selectedNodesOf = (scene: CanvasScene, selection: SelectionMap) => {
  * - When a panel opens or resizes, or the canvas itself does, a selection
  *   that was in view stays in view: the camera pans just far enough to clear
  *   the panel. A selection the user had panned away from is left alone.
+ * - While the user has the canvas follow the selection, each of those moves
+ *   centres the selection instead, at a zoom that shows the nodes one arc
+ *   away and at which names can be read. Turning that on centres what is
+ *   selected.
  *
  * Moves go through the controller's camera, which retargets, so a splitter
  * drag can ask for a new position on every frame without stutter. Each move
@@ -104,10 +133,14 @@ export const useKeepSelectionInView = ({
   const selection = useEditorState((editor) => editor.selection);
   const target = usePanelTarget();
   const soleSelectedId = target.kind === "single" ? target.item.id : undefined;
+  const followsSelection = useUserSettings(
+    (settings) => settings.followSelection,
+  );
 
   /** `visibleIn` limits the move to a selection in view within that frame. */
   const reveal = useEffectEvent((frame: Frame, visibleIn?: Frame) => {
-    const bounds = getBoundsOfCenteredBoxes(selectedNodesOf(scene, selection));
+    const selectedNodes = selectedNodesOf(scene, selection);
+    const bounds = getBoundsOfCenteredBoxes(selectedNodes);
     if (!bounds) {
       return;
     }
@@ -122,13 +155,24 @@ export const useKeepSelectionInView = ({
     ) {
       return;
     }
-    const next = revealBounds({
+    const place = {
       bounds,
       viewport,
       container: frame,
       insets: clearanceOf(frame),
       minZoom,
-    });
+    };
+    const next = followsSelection
+      ? centreOnBounds({
+          ...place,
+          readableZoom,
+          context:
+            getBoundsOfCenteredBoxes([
+              ...selectedNodes,
+              ...neighboursOf(scene, selection),
+            ]) ?? bounds,
+        })
+      : revealBounds(place);
     if (next) {
       controller.setViewport(next, { animate: true });
     }
@@ -136,6 +180,7 @@ export const useKeepSelectionInView = ({
 
   const lastRef = useRef<{
     soleSelectedId: string | undefined;
+    followsSelection: boolean;
     frame: Frame;
   } | null>(null);
 
@@ -143,13 +188,14 @@ export const useKeepSelectionInView = ({
   const follow = useEffectEvent(() => {
     const last = lastRef.current;
     const frame: Frame = { width, height, ...insets() };
-    lastRef.current = { soleSelectedId, frame };
+    lastRef.current = { soleSelectedId, followsSelection, frame };
     // What the canvas opened with stays put: the saved viewport already
     // frames that selection as the user left it.
     if (last === null) {
       return;
     }
-    if (soleSelectedId !== last.soleSelectedId) {
+    const startsFollowing = followsSelection && !last.followsSelection;
+    if (soleSelectedId !== last.soleSelectedId || startsFollowing) {
       if (soleSelectedId !== undefined) {
         reveal(frame);
       }
@@ -158,11 +204,12 @@ export const useKeepSelectionInView = ({
     }
   });
 
-  // A change React renders: the selection, the canvas size, or which panels
-  // are open, which gives a new insets function.
+  // A change React renders: the selection, whether the canvas follows it,
+  // the canvas size, or which panels are open, which gives a new insets
+  // function.
   useEffect(() => {
     follow();
-  }, [soleSelectedId, width, height, insets]);
+  }, [soleSelectedId, followsSelection, width, height, insets]);
 
   // A panel drag: the insets change and nothing renders.
   useEffect(() => watch(insets, () => follow(), sameInsets), [insets]);

@@ -8,6 +8,11 @@ import {
   EditorContext,
   type EditorContextValue,
 } from "../../../../react/state/editor-context";
+import {
+  defaultUserSettingsContextValue,
+  UserSettingsContext,
+} from "../../../../react/state/user-settings-context";
+import { VIEWPORT_CONTROLS_CLEARANCE } from "../../../shared/ui-constants";
 import { useKeepSelectionInView } from "./use-keep-selection-in-view";
 
 import type { CanvasController } from "../canvas-renderer";
@@ -45,7 +50,10 @@ const select = (...ids: string[]) =>
 
 const origin = { x: 0, y: 0, zoom: 1 };
 
-const setup = (initialSelection: string[]) => {
+const setup = (
+  initialSelection: string[],
+  { follows = false }: { follows?: boolean } = {},
+) => {
   let rest = origin;
   const setViewport = vi.fn<CanvasController["setViewport"]>((viewport) => {
     rest = viewport;
@@ -57,6 +65,7 @@ const setup = (initialSelection: string[]) => {
   } as unknown as CanvasController;
 
   let selection = select(...initialSelection);
+  let followSelection = follows;
   let width = 1200;
   const insets = motionValue({ left: 200, right: 0, bottom: 0 });
   const readInsets = () => insets.get();
@@ -71,9 +80,13 @@ const setup = (initialSelection: string[]) => {
       }),
     {
       wrapper: ({ children }: { children: ReactNode }) => (
-        <EditorContext value={{ selection } as EditorContextValue}>
-          {children}
-        </EditorContext>
+        <UserSettingsContext
+          value={{ ...defaultUserSettingsContextValue, followSelection }}
+        >
+          <EditorContext value={{ selection } as EditorContextValue}>
+            {children}
+          </EditorContext>
+        </UserSettingsContext>
       ),
     },
   );
@@ -83,6 +96,10 @@ const setup = (initialSelection: string[]) => {
     targets: () => setViewport.mock.calls.map(([viewport]) => viewport.x),
     changeSelection: (...ids: string[]) => {
       selection = select(...ids);
+      rerender();
+    },
+    setFollows: (next: boolean) => {
+      followSelection = next;
       rerender();
     },
     // A panel drag sets the value and renders nothing. The camera follows
@@ -175,5 +192,49 @@ describe("useKeepSelectionInView", () => {
     const { setViewport, setRightPanel } = setup(["far"]);
     await setRightPanel(500);
     expect(setViewport).not.toHaveBeenCalled();
+  });
+
+  describe("while the canvas follows the selection", () => {
+    // What the panels and the controls leave of a canvas 1200 wide, with a
+    // margin of 32 on both sides.
+    const areaCentreX = (232 + (1200 - VIEWPORT_CONTROLS_CLEARANCE - 32)) / 2;
+
+    it("leaves an item in view alone when it does not follow", () => {
+      const { setViewport, changeSelection } = setup([]);
+      changeSelection("near");
+      expect(setViewport).not.toHaveBeenCalled();
+    });
+
+    it("centres a newly selected item, with the nodes one arc away in view", () => {
+      const { setViewport, changeSelection } = setup([], { follows: true });
+      changeSelection("near");
+
+      expect(setViewport).toHaveBeenCalledOnce();
+      const [viewport, options] = setViewport.mock.calls[0]!;
+      expect(options).toEqual({ animate: true });
+      // `near` is at the centre, zoomed out until `far` shows beside it.
+      expect(600 * viewport.zoom + viewport.x).toBeCloseTo(areaCentreX);
+      expect(viewport.zoom).toBeLessThan(1);
+      expect(2050 * viewport.zoom + viewport.x).toBeLessThanOrEqual(
+        1200 - VIEWPORT_CONTROLS_CLEARANCE - 32 + 0.001,
+      );
+    });
+
+    it("centres what is selected when the user turns it on", () => {
+      const { setViewport, setFollows } = setup(["near"]);
+      expect(setViewport).not.toHaveBeenCalled();
+
+      setFollows(true);
+
+      expect(setViewport).toHaveBeenCalledOnce();
+      const [viewport] = setViewport.mock.calls[0]!;
+      expect(600 * viewport.zoom + viewport.x).toBeCloseTo(areaCentreX);
+    });
+
+    it("still never moves for a multiple selection", () => {
+      const { setViewport, changeSelection } = setup([], { follows: true });
+      changeSelection("near", "far");
+      expect(setViewport).not.toHaveBeenCalled();
+    });
   });
 });

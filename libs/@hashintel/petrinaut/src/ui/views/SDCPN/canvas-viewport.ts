@@ -154,3 +154,73 @@ export const revealBounds = ({
     ? null
     : { x: viewport.x + dx, y: viewport.y + dy, zoom };
 };
+
+/** Two viewports nearer than this, in pixels and in zoom, are the same view. */
+const sameViewport = (a: CanvasViewport, b: CanvasViewport) =>
+  Math.abs(a.x - b.x) < 0.5 &&
+  Math.abs(a.y - b.y) < 0.5 &&
+  Math.abs(a.zoom - b.zoom) < 0.001;
+
+/**
+ * The viewport that puts `bounds`, in scene coordinates, at the centre of the
+ * part of the container that `insets` leave uncovered. Null when they are
+ * there already, or when nothing is left uncovered.
+ *
+ * The zoom stays as it is between two limits. `context` holds the bounds and
+ * what should show around them: where it would not fit, the view zooms out as
+ * far as that takes, and no further than `minZoom`. Below `readableZoom` the
+ * view zooms in to it, as far as the context allows. Between the two the user
+ * keeps the scale they chose.
+ */
+export const centreOnBounds = ({
+  bounds,
+  context,
+  viewport,
+  container,
+  insets,
+  minZoom,
+  readableZoom,
+}: {
+  bounds: Rect;
+  context: Rect;
+  viewport: CanvasViewport;
+  container: Size;
+  insets: CanvasViewportInsets;
+  minZoom: number;
+  readableZoom: number;
+}): CanvasViewport | null => {
+  const area = uncoveredArea(container, insets);
+  const width = area.right - area.left;
+  const height = area.bottom - area.top;
+  if (width <= 0 || height <= 0) {
+    return null;
+  }
+
+  const centre = {
+    x: bounds.x + bounds.width / 2,
+    y: bounds.y + bounds.height / 2,
+  };
+  // The context reaches further on one side of the centre than on the other,
+  // and the view is as wide on both.
+  const reachAcross = Math.max(
+    centre.x - context.x,
+    context.x + context.width - centre.x,
+  );
+  const reachDown = Math.max(
+    centre.y - context.y,
+    context.y + context.height - centre.y,
+  );
+  const zoomToFit = Math.min(
+    reachAcross > 0 ? width / (2 * reachAcross) : Infinity,
+    reachDown > 0 ? height / (2 * reachDown) : Infinity,
+  );
+  const mostZoom = Math.max(zoomToFit, minZoom);
+  const zoom = clamp(viewport.zoom, Math.min(readableZoom, mostZoom), mostZoom);
+
+  const next = {
+    zoom,
+    x: area.left + width / 2 - centre.x * zoom,
+    y: area.top + height / 2 - centre.y * zoom,
+  };
+  return sameViewport(next, viewport) ? null : next;
+};
