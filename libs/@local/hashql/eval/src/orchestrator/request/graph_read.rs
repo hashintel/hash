@@ -36,7 +36,10 @@ use tokio_postgres::{Client, Row};
 use crate::{
     orchestrator::{
         Indexed, Orchestrator,
-        codec::{decode::Decoder, encode::encode_parameter_in},
+        codec::{
+            decode::Decoder,
+            encode::{EncodedParameter, encode_parameter},
+        },
         error::BridgeError,
         events::{Event, EventLog},
         partial::Partial,
@@ -45,9 +48,6 @@ use crate::{
     },
     postgres::{ColumnDescriptor, PreparedQuery},
 };
-
-type PartialState<'heap, L> = (Partial<'heap, L>, Vec<PartialPostgresState<L>, L>);
-type State<'heap, L> = (Value<'heap, L>, Vec<PostgresState<'heap, L>, L>);
 
 /// Handler for [`GraphRead`] suspensions.
 ///
@@ -77,11 +77,10 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
 
         query: &PreparedQuery<'_, impl Allocator>,
         row: &Row,
-
-        alloc: L,
-    ) -> Result<PartialState<'heap, L>, RuntimeError<'heap, BridgeError<'heap>, L>> {
+        partial_states: &mut Vec<PartialPostgresState, L>,
+    ) -> Result<Partial<'heap, L>, RuntimeError<'heap, BridgeError<'heap>, L>> {
         let mut partial = Partial::new(query.vertex_type);
-        let mut partial_states = Vec::new_in(alloc.clone());
+        partial_states.clear();
 
         for (index, &column) in query.columns.iter().enumerate() {
             match column {
@@ -107,24 +106,22 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
                         reason = "borrowing an existing entry conflicts with pushing a new state \
                                   in a closure"
                     )]
-                    let state = if let Some(state) = partial_states.iter_mut().find(
-                        |interpreter: &&mut PartialPostgresState<_>| {
-                            interpreter.body == body && interpreter.island == island
-                        },
-                    ) {
+                    let state = if let Some(state) = partial_states.iter_mut().find(|interpreter| {
+                        interpreter.body == body && interpreter.island == island
+                    }) {
                         state
                     } else {
                         partial_states.push_mut(PartialPostgresState::new(body, island))
                     };
 
                     state
-                        .hydrate(Indexed::new(index, column), field, row, alloc.clone())
+                        .hydrate(Indexed::new(index, column), field, row)
                         .map_err(RuntimeError::Suspension)?;
                 }
             }
         }
 
-        Ok((partial, partial_states))
+        Ok(partial)
     }
 
     fn finish_in<L>(
@@ -133,16 +130,19 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
         decoder: &Decoder<'env, 'heap, L>,
 
         partial: Partial<'heap, L>,
-        partial_states: Vec<PartialPostgresState<L>, L>,
+        partial_states: &mut Vec<PartialPostgresState, L>,
+        states: &mut Vec<PostgresState<'heap, L>, L>,
 
         alloc: L,
-    ) -> Result<State<'heap, L>, RuntimeError<'heap, BridgeError<'heap>, L>>
+    ) -> Result<Value<'heap, L>, RuntimeError<'heap, BridgeError<'heap>, L>>
     where
         L: Allocator + Clone,
     {
-        let mut states = Vec::with_capacity_in(partial_states.len(), alloc.clone());
+        states.clear();
 
-        for state in partial_states {
+        for state in partial_states.iter_mut() {
+            let state =
+                core::mem::replace(state, PartialPostgresState::new(state.body, state.island));
             let body = &self.inner.context.bodies[state.body];
 
             let state = state
@@ -153,10 +153,9 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
                 states.push(state);
             }
         }
+        partial_states.clear();
 
-        let entity = partial.finish_in(self.inner.context.interner, alloc);
-
-        Ok((entity, states))
+        Ok(partial.finish_in(self.inner.context.interner, alloc))
     }
 
     #[expect(clippy::too_many_arguments)]
@@ -279,11 +278,13 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
         Ok(eval)
     }
 
+    #[expect(clippy::too_many_arguments)]
     async fn process_row_transform_in<L>(
         &self,
         inputs: &Inputs<'heap, L>,
         parent: &CallStack<'ctx, 'heap, L>,
 
+        runtime: &mut Runtime<'ctx, 'heap, L>,
         states: &[PostgresState<'heap, L>],
 
         entity: Value<'heap, L>,
@@ -295,13 +296,6 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
     where
         L: AllocatorClone + AllocatorNightly,
     {
-        let mut runtime = Runtime::new_in(
-            RuntimeConfig::default(),
-            self.inner.context.bodies,
-            inputs,
-            alloc.clone(),
-        );
-
         for body in &read.body {
             match body {
                 &GraphReadBody::Filter(body, env) => {
@@ -311,14 +305,17 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
                     let result = self
                         .process_row_filter_in(
                             inputs,
-                            &mut runtime,
+                            runtime,
                             states,
                             body,
                             &entity,
                             env,
                             alloc.clone(),
                         )
-                        .await?;
+                        .await;
+
+                    runtime.reset();
+                    let result = result?;
 
                     // Filters are short circuiting and act as `&&`, meaning if one is false, all
                     // are.
@@ -335,10 +332,15 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
         Ok(Some(entity))
     }
 
+    #[expect(clippy::too_many_arguments)]
     async fn process_row_in<L>(
         &self,
         inputs: &Inputs<'heap, L>,
         parent: &CallStack<'ctx, 'heap, L>,
+
+        runtime: &mut Runtime<'ctx, 'heap, L>,
+        partial_states: &mut Vec<PartialPostgresState, L>,
+        states: &mut Vec<PostgresState<'heap, L>, L>,
 
         read: &GraphRead<'heap>,
         query: &PreparedQuery<'heap, impl Allocator>,
@@ -356,15 +358,18 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
             alloc.clone(),
         );
 
-        let (partial, partial_states) =
-            self.postgres_hydrate_in(&decoder, query, &row, alloc.clone())?;
+        let partial = self.postgres_hydrate_in(&decoder, query, &row, partial_states)?;
 
-        let (entity, states) = self.finish_in(&decoder, partial, partial_states, alloc.clone())?;
+        let entity = self.finish_in(&decoder, partial, partial_states, states, alloc.clone())?;
 
         // Filters run sequentially because later stages may depend on earlier results. HIR or MIR
         // passes own any parallelization of independent filters.
-        self.process_row_transform_in(inputs, parent, &states, entity, read, alloc)
-            .await
+        let result = self
+            .process_row_transform_in(inputs, parent, runtime, states, entity, read, alloc)
+            .await;
+
+        states.clear();
+        result
     }
 
     // The entrypoint for graph read operations is always Postgres, the primary data store.
@@ -393,16 +398,10 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
         let locals = callstack.locals().map_err(RuntimeError::widen)?;
         let mut params = Vec::with_capacity_in(query.parameters.len(), alloc.clone());
         for param in query.parameters.iter().map(|parameter| {
-            encode_parameter_in(
-                parameter,
-                inputs,
-                &suspension.axis,
-                |local, field| {
-                    let value = locals.local(local)?;
-                    value.project(field)
-                },
-                alloc.clone(),
-            )
+            encode_parameter(parameter, inputs, &suspension.axis, |local, field| {
+                let value = locals.local(local)?;
+                value.project(field)
+            })
         }) {
             params.push(param?);
         }
@@ -412,40 +411,66 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
             .log(Event::QueryExecuted { body, block });
 
         // The actual data and entities that we need to take a look at.
-        let response = self
+        let response = match self
             .inner
             .client
             .as_ref()
             .query_raw(
                 &statement,
                 hashql_core::iter::chain_exact(
-                    params.iter().map(|param| &**param),
+                    params.iter().map(EncodedParameter::as_to_sql),
                     query.auxiliary_parameters(),
                 ),
             )
             .await
-            .map_err(|source| BridgeError::QueryExecution {
-                sql: statement.clone(),
-                source,
-            })
-            .map_err(RuntimeError::Suspension)?;
+        {
+            Ok(response) => response,
+            Err(source) => {
+                return Err(RuntimeError::Suspension(BridgeError::QueryExecution {
+                    sql: statement,
+                    source,
+                }));
+            }
+        };
 
         let mut response = pin!(response);
+
+        let mut runtime = Runtime::new_in(
+            RuntimeConfig::default(),
+            self.inner.context.bodies,
+            inputs,
+            alloc.clone(),
+        );
+        let mut partial_states = Vec::new_in(alloc.clone());
+        let mut states = Vec::new_in(alloc.clone());
 
         // TODO: parallelisation opportunity
         let mut output = Tail::new(read.tail);
         while let Some(row) = response.next().await {
-            let row = row
-                .map_err(|error| BridgeError::QueryExecution {
-                    sql: statement.clone(),
-                    source: error,
-                })
-                .map_err(RuntimeError::Suspension)?;
+            let row = match row {
+                Ok(row) => row,
+                Err(source) => {
+                    return Err(RuntimeError::Suspension(BridgeError::QueryExecution {
+                        sql: statement,
+                        source,
+                    }));
+                }
+            };
 
             self.inner.event_log.log(Event::RowReceived);
 
             let item = self
-                .process_row_in(inputs, callstack, read, query, row, alloc.clone())
+                .process_row_in(
+                    inputs,
+                    callstack,
+                    &mut runtime,
+                    &mut partial_states,
+                    &mut states,
+                    read,
+                    query,
+                    row,
+                    alloc.clone(),
+                )
                 .await?;
 
             if let Some(item) = item {
