@@ -135,4 +135,21 @@ describe("createWorkerLspTransport", () => {
       );
     },
   );
+
+  it("tells the reason once when only notifications were sent", async () => {
+    const onStartFailure = vi.fn();
+    const transport = createWorkerLspTransport(
+      () => Promise.reject(new Error("Worker is not defined")),
+      { onStartFailure },
+    );
+
+    transport.send(notification("first"));
+    transport.send(notification("second"));
+    await started();
+    transport.send(notification("third"));
+
+    expect(onStartFailure.mock.calls).toEqual([
+      ["The language server did not start: Worker is not defined"],
+    ]);
+  });
 });

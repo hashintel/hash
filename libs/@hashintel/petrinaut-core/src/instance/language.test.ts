@@ -284,6 +284,24 @@ describe("the language service of an instance", () => {
     });
   });
 
+  it("says why its server could not start, to a caller that only subscribes", async () => {
+    const instance = createPetrinaut({
+      document: documentOf(net()),
+      languageServer: () => {
+        throw new Error("Worker is not defined");
+      },
+    });
+    expect(instance.language.failure.get()).toBeNull();
+
+    instance.language.diagnostics.subscribe(() => {});
+    await settled();
+
+    expect(instance.language.failure.get()).toBe(
+      "The language server did not start: Worker is not defined",
+    );
+    instance.dispose();
+  });
+
   describe("its stores", () => {
     it("follow the document while they have a subscriber", async () => {
       const { instance, language } = withRealServer();

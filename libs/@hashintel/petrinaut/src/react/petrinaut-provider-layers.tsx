@@ -16,6 +16,7 @@ import {
   type NetManagement,
 } from "./host/net-management-context";
 import { ReadOnlyActionContext } from "./host/read-only-action-context";
+import { LanguageServerFailureNotice } from "./lsp/language-server-failure-notice";
 import { LanguageClientProvider } from "./lsp/provider";
 import { NotificationsProvider } from "./notifications/provider";
 import { OptimizationsProvider } from "./optimizations/provider";
@@ -101,6 +102,7 @@ export const PetrinautRuntimeProvider: React.FC<
 }) => (
   <LanguageClientProvider language={language}>
     <NotificationsProvider>
+      <LanguageServerFailureNotice language={language} />
       <SimulatorsProvider
         runWorkerFactory={eventSimulationWorkerFactory}
         experimentWorkerFactory={monteCarloWorkerFactory}

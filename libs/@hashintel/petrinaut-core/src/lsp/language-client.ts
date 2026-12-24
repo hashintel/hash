@@ -64,6 +64,12 @@ export interface LanguageClient {
   readonly diagnostics: ReadableStore<DiagnosticsSnapshot>;
   /** What the server learned about the net beyond diagnostics, pushed with them. */
   readonly netAnalysis: ReadableStore<NetAnalysis>;
+  /**
+   * Why the server could not be started, or `null`. Once it holds a reason,
+   * every request rejects with it and the stores above keep what they held.
+   * It stays `null` for a client given its `transport`.
+   */
+  readonly failure: ReadableStore<string | null>;
 
   // --- Notifications (fire-and-forget) ---
   initialize(
@@ -314,10 +320,13 @@ function sameDiagnosticsSnapshot(
 export function createLanguageClient(
   config: CreateLanguageClientConfig,
 ): LanguageClient {
+  const failure = createReadableStore<string | null>(null);
   const transport: LspTransport =
     "transport" in config && config.transport !== undefined
       ? config.transport
-      : createWorkerLspTransport(config.createWorker);
+      : createWorkerLspTransport(config.createWorker, {
+          onStartFailure: (reason) => failure.set(reason),
+        });
 
   type Pending = {
     resolve: (result: never) => void;
@@ -388,6 +397,7 @@ export function createLanguageClient(
   return {
     diagnostics,
     netAnalysis,
+    failure,
 
     initialize(sdcpn, extensions) {
       sendNotification({

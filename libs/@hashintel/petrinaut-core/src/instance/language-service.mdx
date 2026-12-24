@@ -30,6 +30,7 @@ document without errors.
 | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `diagnose()`                                                                                               | One check of the document as it stands: its diagnostics, and the net that was checked. |
 | `diagnostics`, `netAnalysis`                                                                               | Stores the server pushes to. They follow the document while they have a subscriber.    |
+| `failure`                                                                                                  | Why the server could not start, or `null`.                                             |
 | `requestCompletion`, `requestHover`, `requestSignatureHelp`, `notifyDocumentChanged` and the session calls | What a code editor asks about the net the server holds.                                |
 | `requestDiagnostics`, `requestHirArtifacts` and the lowering requests                                      | A check or a compilation of what the caller passes, apart from the document.           |
 
@@ -142,6 +143,9 @@ diagnostics to the store.
 
 - `diagnostics.get()` on an instance nothing subscribes to is empty, which
   does not mean a document without errors. `diagnose()` gives one answer.
+- A server that cannot start pushes nothing, so `diagnostics` stays empty.
+  `diagnose()` and the other requests reject with the reason, and `failure`
+  holds it for a caller that only reads the stores.
 - A server in the caller's thread blocks it for the length of a check, and
   shares its objects with the caller, because no message is copied. A caller
   that must stay responsive starts a thread.

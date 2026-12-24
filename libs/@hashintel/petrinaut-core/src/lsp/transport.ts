@@ -35,10 +35,12 @@ type TransportState =
  * nothing is sent through starts none, and neither does one terminated in the
  * turn of its first message. Messages sent while it boots are queued and
  * flushed once it is up. When it cannot be created, every request is answered
- * with the reason as its error.
+ * with the reason as its error, and `onStartFailure` is told the reason once:
+ * a notification has no answer to carry it.
  */
 export function createWorkerLspTransport(
   createWorker: LspWorkerFactory,
+  { onStartFailure }: { onStartFailure?: (reason: string) => void } = {},
 ): LspTransport {
   const listeners = new Set<(message: ServerMessage) => void>();
   let state: TransportState = { status: "idle" };
@@ -79,6 +81,7 @@ export function createWorkerLspTransport(
         for (const message of queued) {
           refuse(message, reason);
         }
+        onStartFailure?.(reason);
       }
       return;
     }

@@ -12,11 +12,12 @@ editor.
 
 ## Interface
 
-| File                 | What a caller takes from it                                                                                            |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `provider.tsx`       | `LanguageClientProvider`, the first provider `PetrinautRuntimeProvider` mounts. It takes the instance's `language`.    |
-| `context.ts`         | `LanguageClientContext`: the diagnostics the worker last pushed, the net analysis, the requests and the session calls. |
-| `use-lsp-session.ts` | `useLspSession`, which keeps a temporary session of the worker for the life of a component.                            |
+| File                                 | What a caller takes from it                                                                                            |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `provider.tsx`                       | `LanguageClientProvider`, the first provider `PetrinautRuntimeProvider` mounts. It takes the instance's `language`.    |
+| `context.ts`                         | `LanguageClientContext`: the diagnostics the worker last pushed, the net analysis, the requests and the session calls. |
+| `use-lsp-session.ts`                 | `useLspSession`, which keeps a temporary session of the worker for the life of a component.                            |
+| `language-server-failure-notice.tsx` | `LanguageServerFailureNotice`, which `PetrinautRuntimeProvider` mounts under the notifications.                        |
 
 A story that mounts no editor has no instance. `LanguageClientStoryProvider`
 in `language-client-story-provider.tsx` gives the net of the `SDCPNContext`
@@ -45,6 +46,11 @@ holds its instance with `useLeased` of `../shared/lease.ts`, so the instance
 in use is never a disposed one, under React's StrictMode too. A new instance
 has a new worker: a switch of net makes one, and so does a change of
 `readonly`, of the rules or of the libraries.
+
+**A worker that cannot start.** The service's `failure` store then holds the
+reason. `LanguageServerFailureNotice` shows it as an error notification and
+hands it to the host's error tracker, because the diagnostics stay empty and
+would read as a document without errors.
 
 **The life of a temporary session.** A session checks code that is in no
 document yet, such as a metric in a drawer. `useLspSession` takes the

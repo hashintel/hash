@@ -229,7 +229,8 @@ after the first message, and queues the messages sent before the worker has
 booted. So a client is usable as soon as it is created, and one that sends
 nothing, or is disposed in the turn of its first message, starts no worker.
 When the worker cannot be created, each request is answered with the reason
-as its error.
+as its error, and the client's `failure` store holds it: a notification has
+no answer to carry it.
 
 Before the first net the worker holds no language service. It answers a
 completion with an empty list and a hover or signature help with `null`,

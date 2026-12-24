@@ -222,6 +222,8 @@ export const createPetrinautLanguage = ({
       diagnostics: followedWhileWatched(client.diagnostics),
       netAnalysis: followedWhileWatched(client.netAnalysis),
 
+      failure: client.failure,
+
       async diagnose() {
         if (isLoading() || isResolving()) {
           await Promise.race([whenSettled(), whenDisposed]);
