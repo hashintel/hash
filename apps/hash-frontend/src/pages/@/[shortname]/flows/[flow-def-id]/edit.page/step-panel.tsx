@@ -152,8 +152,9 @@ const inputList = css({
   gap: "2",
   marginTop: "1",
 });
-/* Pulled out by the button's padding and the space around its icon, so the plus starts where the heading does. */
-const addInputButton = css({ marginTop: "1", marginLeft: "-2.5" });
+/* Pulled out by the button's padding and the space around its icon, so the plus starts at the panel's edge, as its headings do. */
+const edgeButton = css({ marginLeft: "-2.5" });
+const addInputButton = css({ marginTop: "1" });
 const triggerLinks = css({ display: "flex", gap: "2" });
 
 /** The step's tile in its hue, then its type, then "Group · description" with the description given as `children`. */
@@ -223,7 +224,7 @@ const TriggersPanel = ({
           size="sm"
           href={generateFlowTriggersPath({ flowDefinitionEntityId, add: true })}
           iconName="plus"
-          className={addButton}
+          className={cx(addButton, edgeButton)}
           disabled={addBlocker !== null}
           tooltip={addBlocker ?? undefined}
         >
@@ -311,7 +312,7 @@ const StartPanel = ({
             tone="neutral"
             size="sm"
             iconName="plus"
-            className={cx(addButton, addInputButton)}
+            className={cx(addButton, edgeButton, addInputButton)}
             onClick={addInput}
           >
             Add input
