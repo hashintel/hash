@@ -62,6 +62,95 @@ A [plugin](visual-settings.md#plugins) can draw a net's visualizers in a picture
 
 A saved file keeps the plugin's identifier with the visualizer, under `plugin`. Another editor without that plugin opens the file and shows the visualizer's name and code.
 
+## Animated 3D scenes
+
+The **Animated 3D scene** plugin draws a net's visualizer as a 3D scene whose elements move when a transition fires. An editor has it when its host passes it, as the Petrinaut website does: the **+** of the **Visualizers** group then offers **Animated 3D scene**.
+
+The code reads the same values as any net visualizer and returns one `<Animated.Scene>`:
+
+```jsx
+return (
+  <Animated.Scene navigation="orbit">
+    <box position={[0, -0.05, 0]} size={[8, 0.1, 4]} color="#e2e8f0" />
+    {places.Dock.tokens.map((part, index) => (
+      <box
+        key={part.id}
+        position={[index - 3, 0.3, -1]}
+        size={0.6}
+        color="#94a3b8"
+        enter={{ position: [-6, 0.3, -1], opacity: 0 }}
+      />
+    ))}
+    {places.Truck.tokens.map((part, index) => (
+      <box
+        key={part.id}
+        position={[index - 3, 0.3, 1]}
+        size={0.6}
+        color="#2563eb"
+        move={{ duration: 0.8, arc: 1, on: { Load: { delay: 0.2 } } }}
+        exit={{ position: [6, 0.3, 1], opacity: 0, duration: 0.4 }}
+      />
+    ))}
+  </Animated.Scene>
+);
+```
+
+Here a part delivered to `Dock` fades in from the left. When a transition moves its token to `Truck`, the same box travels to the other row over 0.8 seconds, lifted on the way, and turns blue. When a transition consumes the token, the box slides out to the right and fades.
+
+A scene has no pixels. Positions are `[x, y, z]` in units of your choosing, with `y` pointing up. Rotations are `[x, y, z]` in radians. Each element is centred on its position.
+
+| Element                | Draws                                                    | Its own attributes                                      |
+| ---------------------- | -------------------------------------------------------- | ------------------------------------------------------- |
+| `<box>`                | A box                                                    | `size`: a number, or `[x, y, z]`. Default 1             |
+| `<sphere>`             | A sphere                                                 | `radius`. Default 0.5                                   |
+| `<cylinder>`, `<cone>` | An upright cylinder or cone                              | `radius`, default 0.5, and `height`, default 1          |
+| `<group>`              | Nothing itself: it moves, turns and scales what it holds |                                                         |
+| `<model>`              | A model the scene declares under `models`                | `name`, and `size`                                      |
+| `<label>`              | Text at a point, facing the viewer                       | `fontSize` in pixels, default 12. Its children are text |
+
+Solids, groups and models take `position`, `rotation` and `scale`, a number or `[x, y, z]`. Solids and labels take `color`, any CSS colour. Solids take `opacity`, from 0 to 1. A label takes `position` and is drawn over the scene, in front of everything.
+
+Four attributes say how an element moves:
+
+| Attribute | Purpose                                                                                                                      |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `key`     | Makes the element the same thing from one state of the net to the next. The `id` of a token is the usual key.                |
+| `move`    | How the element gets from where it was to where it is: `duration`, `delay`, `ease` and `arc`.                                |
+| `enter`   | Where a new element comes from: attributes of the element, such as `position` or `opacity`, and the timing fields of `move`. |
+| `exit`    | Where an element that is gone goes to, written as `enter` is.                                                                |
+
+- **Keep the identity of a token.** Give the type a **UUID** dimension and forward it in each transition kernel, as in `id: input.Dock[0].id`. A token whose kernel leaves the `id` out gets a new one, and is drawn as a new element.
+- **A key names one element in the whole scene.** An element keeps its key wherever the code draws it, under any group. A second element with the same key is drawn where the code puts it, without moving, and the picture says which key it is.
+- **`duration` and `delay` are seconds of the run.** A move takes as long on the timeline at every playback speed. Without `move`, an element with a key takes 0.6 seconds.
+- **`ease`** is `"linear"`, `"in"`, `"out"` or `"inOut"`, the default. **`arc`** raises the middle of the way by that many units, 0 by default.
+- **`on` gives other values for one transition.** Under `move`, `enter` or `exit`, the fields under a transition's name replace the ones outside when that transition fired: `on={{ Load: { delay: 0.2 } }}`. A name that is no transition of the net is an error.
+- **An element told to move again before it arrived** finishes each move in turn, and hurries while moves wait.
+- **Every number, vector and colour of an element changes on the way**: its position, rotation, scale, size, colour and opacity.
+- **An element with no key is drawn as written.** `move`, `enter` and `exit` do nothing on it, and the editor underlines them.
+
+The scene's own properties set the view:
+
+| Property          | Default         | Purpose                                                                                                        |
+| ----------------- | --------------- | -------------------------------------------------------------------------------------------------------------- |
+| `backgroundColor` | Transparent     | Fill the whole picture.                                                                                        |
+| `camera`          | Automatic       | Where the viewer stands, as `[x, y, z]`.                                                                       |
+| `target`          | Automatic       | The point the viewer looks at.                                                                                 |
+| `projection`      | `"perspective"` | Use `"orthographic"` for a view with no vanishing point.                                                       |
+| `navigation`      | `"none"`        | Use `"orbit"` to turn the scene: drag to turn it, scroll to zoom, and double-click to restore the view.        |
+| `models`          | None            | The models the scene draws, each a name and the URL of a file: `{{ Truck: "https://example.com/truck.glb" }}`. |
+
+With no `camera`, the view fits the elements that have no key, so it stays still while the others move.
+
+A model is a binary glTF file (`.glb`) made in another tool. The net stores its URL and not the file.
+
+- A URL is written out in full, as a string: an `http(s)` address, a path on the site that serves Petrinaut, or a `data:` URL that holds the file. It cannot be computed from a token or a parameter. The `name` of a `<model>` can be, so a token can choose among the models declared.
+- `size` scales the model so that its longest side has that length, centres it, and stands it on its position. Without `size` the model keeps the units and the origin of its file.
+- A file on the site that serves Petrinaut, or inside a `data:` URL, loads at once. A file on another site loads after you press **Load models from** that site on the picture. Loading it tells that site this net was opened, so Petrinaut asks once for each site, and again after the page reloads. Until a model has loaded, a pale box stands in for it.
+- The file must hold its meshes and textures itself, be no larger than 16 MB, and be on a site that lets other sites read it. Files compressed with Draco, Meshopt or Basis Universal are not supported, and animations inside a file do not play. A model that cannot be loaded shows the reason on the picture.
+- A scene declares at most 50 models, and one file places at most 5,000 meshes. A scene whose copies come to more than 50,000 meshes or 50,000,000 vertices shows a box for each model, and says so over the picture.
+
+On the Petrinaut website, **Load example** in the menu has **Animated Factory Line**: a factory whose parts carry an `id` from delivery to shipping. Open **FactoryFloor** in the **Visualizers** group, then start a simulation.
+
 ## Names and files
 
 When a place, a parameter or a token attribute takes a new name, the visualizers that read it follow in the same edit, as [other code does](drawing-a-net.md#names-and-titles). A file in which two visualizers have the same `id` does not open, and the message names the visualizer.

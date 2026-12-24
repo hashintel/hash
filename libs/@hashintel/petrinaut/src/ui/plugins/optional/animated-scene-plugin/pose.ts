@@ -1,0 +1,220 @@
+/**
+ * The pose of a node: every number that can go from one value to another,
+ * counted in the scene's own space so that a node can travel between two
+ * groups.
+ *
+ * A pose holds where the node is, how it is turned and scaled, the numbers
+ * of its own shape, its colour and its opacity. What a node has that is no
+ * number, such as the text of a label or the name of a model, stays with the
+ * node.
+ */
+import { Euler, Matrix4, Quaternion, Vector3 } from "three";
+
+import { placement } from "./draw-list";
+
+import type { SceneNode, SceneVector } from "./scene";
+import type { Color } from "three";
+
+export type Pose = {
+  readonly position: Vector3;
+  readonly quaternion: Quaternion;
+  readonly scale: Vector3;
+  /** A box's size, a radius and a height, a font size: what the node's kind has. */
+  readonly shape: readonly number[];
+  /** `null` for a node that has no colour of its own: a group, a model. */
+  readonly color: Color | null;
+  readonly opacity: number;
+};
+
+/** Reads a CSS colour. The colour it gives is not changed by a pose. */
+export type ColorReader = (css: string) => Color;
+
+/**
+ * The placement of what holds a node: where the node's own position, turn
+ * and scale are counted from.
+ *
+ * The turn and the scale are kept beside the matrix. They are exact unless a
+ * turned group sits in one scaled unevenly, and a matrix cannot be taken
+ * apart again once a scale in it is zero.
+ */
+export type Holder = {
+  readonly matrix: Matrix4;
+  readonly quaternion: Quaternion;
+  readonly scale: Vector3;
+};
+
+/** The scene itself, which holds what no group does. */
+export const sceneHolder: Holder = {
+  matrix: new Matrix4(),
+  quaternion: new Quaternion(),
+  scale: new Vector3(1, 1, 1),
+};
+
+type Placed = {
+  position: SceneVector;
+  rotation: SceneVector;
+  scale: SceneVector;
+};
+
+const quaternionOf = ([x, y, z]: SceneVector): Quaternion =>
+  new Quaternion().setFromEuler(new Euler(x, y, z));
+
+/** The placement of `group`, held by `holder`, for the nodes inside it. */
+export const holderOf = (holder: Holder, group: Placed): Holder => ({
+  matrix: placement(holder.matrix, group),
+  quaternion: holder.quaternion.clone().multiply(quaternionOf(group.rotation)),
+  scale: holder.scale.clone().multiply(new Vector3(...group.scale)),
+});
+
+const shapeOf = (node: SceneNode): number[] => {
+  switch (node.kind) {
+    case "box":
+      return [...node.size];
+    case "sphere":
+      return [node.radius];
+    case "cylinder":
+    case "cone":
+      return [node.radius, node.height];
+    case "model":
+      return node.size === null ? [] : [node.size];
+    case "label":
+      return [node.fontSize];
+    case "group":
+      return [];
+  }
+};
+
+/** The pose of `node`, held by `holder`. */
+export const poseOf = (
+  node: SceneNode,
+  holder: Holder,
+  readColor: ColorReader,
+): Pose => {
+  const position = new Vector3(...node.position).applyMatrix4(holder.matrix);
+  const shape = shapeOf(node);
+  if (node.kind === "label") {
+    // A label faces the viewer at a point: it is neither turned nor scaled.
+    return {
+      position,
+      quaternion: new Quaternion(),
+      scale: new Vector3(1, 1, 1),
+      shape,
+      color: readColor(node.color),
+      opacity: 1,
+    };
+  }
+  const painted = node.kind !== "group" && node.kind !== "model";
+  return {
+    position,
+    quaternion: holder.quaternion.clone().multiply(quaternionOf(node.rotation)),
+    scale: holder.scale.clone().multiply(new Vector3(...node.scale)),
+    shape,
+    color: painted ? readColor(node.color) : null,
+    opacity: painted ? node.opacity : 1,
+  };
+};
+
+const between = (from: number, to: number, progress: number): number =>
+  from + (to - from) * progress;
+
+/**
+ * The pose `progress` of the way from one pose to another, `0` to `1`. The
+ * turn goes the short way round. `lift` raises the middle of the way by that
+ * much, for a node that is carried over what stands between.
+ */
+export const blendPoses = (
+  from: Pose,
+  to: Pose,
+  progress: number,
+  lift: number,
+): Pose => {
+  const position = from.position.clone().lerp(to.position, progress);
+  position.y += lift * 4 * progress * (1 - progress);
+  return {
+    position,
+    quaternion: from.quaternion.clone().slerp(to.quaternion, progress),
+    scale: from.scale.clone().lerp(to.scale, progress),
+    // A node of another kind has other numbers, which nothing leads to.
+    shape:
+      from.shape.length === to.shape.length
+        ? to.shape.map((value, index) =>
+            between(from.shape[index] ?? value, value, progress),
+          )
+        : to.shape,
+    color:
+      from.color && to.color
+        ? from.color.clone().lerp(to.color, progress)
+        : to.color,
+    opacity: between(from.opacity, to.opacity, progress),
+  };
+};
+
+/** Whether nothing leads from one pose to the other. */
+export const samePose = (one: Pose, other: Pose): boolean =>
+  one.position.equals(other.position) &&
+  one.quaternion.equals(other.quaternion) &&
+  one.scale.equals(other.scale) &&
+  one.opacity === other.opacity &&
+  one.shape.length === other.shape.length &&
+  one.shape.every((value, index) => value === other.shape[index]) &&
+  (one.color && other.color
+    ? one.color.equals(other.color)
+    : one.color === other.color);
+
+const tupleOf = ({ x, y, z }: { x: number; y: number; z: number }) =>
+  [x, y, z] as const;
+
+/**
+ * `node` in `pose`, as a node of the scene itself: its position, turn and
+ * scale are the pose's, counted from the scene and not from a group.
+ */
+export const posedNode = (node: SceneNode, pose: Pose): SceneNode => {
+  const position = tupleOf(pose.position);
+  const [first = 0, second = 0, third = 0] = pose.shape;
+  const color = pose.color ? `#${pose.color.getHexString()}` : undefined;
+  if (node.kind === "label") {
+    return {
+      ...node,
+      position,
+      color: color ?? node.color,
+      fontSize: first,
+    };
+  }
+  const placed = {
+    position,
+    rotation: tupleOf(new Euler().setFromQuaternion(pose.quaternion)),
+    scale: tupleOf(pose.scale),
+  };
+  switch (node.kind) {
+    case "group":
+      return { ...node, ...placed };
+    case "model":
+      return { ...node, ...placed, size: node.size === null ? null : first };
+    case "box":
+      return {
+        ...node,
+        ...placed,
+        color: color ?? node.color,
+        opacity: pose.opacity,
+        size: [first, second, third],
+      };
+    case "sphere":
+      return {
+        ...node,
+        ...placed,
+        color: color ?? node.color,
+        opacity: pose.opacity,
+        radius: first,
+      };
+    case "cylinder":
+    case "cone":
+      return {
+        ...node,
+        ...placed,
+        color: color ?? node.color,
+        opacity: pose.opacity,
+        radius: first,
+        height: second,
+      };
+  }
+};
