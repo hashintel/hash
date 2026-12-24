@@ -45,7 +45,9 @@ with the first message and ends when the instance is disposed. `Petrinaut`
 holds its instance with `useLeased` of `../shared/lease.ts`, so the instance
 in use is never a disposed one, under React's StrictMode too. A new instance
 has a new worker: a switch of net makes one, and so does a change of
-`readonly`, of the rules or of the libraries.
+`readonly`, of the rules or of the libraries. `Petrinaut` reads
+`lspWorkerFactory` when it mounts, so a factory written inline makes no new
+instance.
 
 **A worker that cannot start.** The service's `failure` store then holds the
 reason. `LanguageServerFailureNotice` shows it as an error notification and

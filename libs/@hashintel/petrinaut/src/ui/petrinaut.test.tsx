@@ -317,6 +317,32 @@ test("keeps its instance while rules written inline say the same", async () => {
   await waitFor(() => expect(resolveImport).toHaveBeenCalledTimes(2));
 });
 
+test("keeps its instance while a language server factory is written inline", async () => {
+  const handle = createHandle();
+  // An instance resolves the libraries on offer once, when it is created.
+  const resolveImport = vi.fn(() => undefined);
+  const libraries = ["@hashintel/logistics"];
+  const editor = (title: string) => (
+    <Petrinaut
+      handle={handle}
+      title={title}
+      resolveImport={resolveImport}
+      libraries={libraries}
+      lspWorkerFactory={() => ({
+        postMessage: () => {},
+        addEventListener: () => {},
+        terminate: () => {},
+      })}
+    />
+  );
+
+  const view = render(editor("First"));
+  view.rerender(editor("Second"));
+  await screen.findByText("Second");
+
+  expect(resolveImport).toHaveBeenCalledTimes(1);
+});
+
 test("under StrictMode, has its language server follow the document, and stops every server with the editor", async () => {
   const servers: { methods: string[]; terminated: boolean }[] = [];
   const languageServer: LspWorkerFactory = () => {

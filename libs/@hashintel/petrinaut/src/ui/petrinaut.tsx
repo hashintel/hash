@@ -130,9 +130,8 @@ export type PetrinautProps = {
   /**
    * Optional language-server worker factory. Same intent as
    * `eventSimulationWorkerFactory` — host-supplied LSP worker, typically via
-   * `?worker` against the host's own copy of the worker source. Keep it the
-   * same function from one render to the next: a new one creates a new
-   * editor instance.
+   * `?worker` against the host's own copy of the worker source. Read when the
+   * editor mounts: a function passed later is ignored.
    */
   lspWorkerFactory?: LspWorkerFactory;
   /** Optional host-controlled, router-neutral app location. */
@@ -186,6 +185,11 @@ export const Petrinaut: FunctionComponent<PetrinautProps> = ({
   if (!sameRules(heldRules, rules)) {
     setHeldRules(rules);
   }
+  // Held from the first render: a factory written inline is a new function on
+  // every render, and must not create a new instance.
+  const [languageServer] = useState<LspWorkerFactory>(
+    () => lspWorkerFactory ?? createLanguageServerWorker,
+  );
   // `useMemo`: one instance per set of inputs is a requirement, not an
   // optimisation left to the compiler.
   const instanceLease = useMemo(
@@ -197,10 +201,10 @@ export const Petrinaut: FunctionComponent<PetrinautProps> = ({
           resolveImport,
           libraries,
           rules: heldRules,
-          languageServer: lspWorkerFactory ?? createLanguageServerWorker,
+          languageServer,
         }),
       ),
-    [handle, readonly, resolveImport, libraries, heldRules, lspWorkerFactory],
+    [handle, readonly, resolveImport, libraries, heldRules, languageServer],
   );
   const instance = useLeased(instanceLease);
 
