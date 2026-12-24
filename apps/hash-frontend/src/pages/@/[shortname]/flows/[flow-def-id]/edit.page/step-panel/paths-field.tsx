@@ -1,5 +1,5 @@
 import { Form, Select } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
+import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { findStep, getStepName } from "../shared/find-step";
 import { RenameInput } from "../shared/rename-input";
@@ -19,19 +19,18 @@ const pathGroup = css({
   display: "flex",
   flexDirection: "column",
   gap: "2",
-  "& + &": {
-    pt: "4",
-    borderTopWidth: "1px",
-    borderTopStyle: "solid",
-    borderTopColor: "bd.subtle",
-  },
+  /* With the section's own 12px gap, 16px between two paths: twice what's inside one. */
+  "& + &": { mt: "1" },
+});
+/* A path's condition sits as close to its next step as its name does. */
+const pathFields = css({
+  "& > [data-panel-field]:not(:last-child)": { marginBottom: "2" },
 });
 const fixedName = css({
   textStyle: "sm",
   fontWeight: "medium",
   color: "fg.heading",
 });
-const help = css({ textStyle: "sm", color: "fg.subtle" });
 
 /**
  * Each path's name, its condition when it has the step's, and its next step. The next step is the path's connection,
@@ -101,8 +100,7 @@ export const PathsField = ({
         ) : (
           <span className={fixedName}>{path.name}</span>
         )}
-        <span className={help}>{path.help}</span>
-        <Form.Section className={panelFields}>
+        <Form.Section className={cx(panelFields, pathFields)}>
           {path.showsCondition && condition}
           <Form.Field size="sm" layout="inline" label="Goes to">
             <Select

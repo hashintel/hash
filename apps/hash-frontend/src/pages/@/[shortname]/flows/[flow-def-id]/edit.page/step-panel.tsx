@@ -514,17 +514,6 @@ const SelectedStepPanel = ({
           </Form.Section>
         </PanelSection>
       )}
-      {paths.length > 0 && (
-        <PanelSection title="Paths">
-          <PathsField
-            editor={editor}
-            flowDefinition={flowDefinition}
-            step={step}
-            paths={paths}
-            condition={pathConditionInput && renderField(pathConditionInput)}
-          />
-        </PanelSection>
-      )}
       {step.kind === "for-each" && (
         <PanelSection title="Inputs">
           <Form.Section className={panelFields}>
@@ -596,6 +585,17 @@ const SelectedStepPanel = ({
               );
             })}
           </Form.Section>
+        </PanelSection>
+      )}
+      {paths.length > 0 && (
+        <PanelSection title="Paths" divided>
+          <PathsField
+            editor={editor}
+            flowDefinition={flowDefinition}
+            step={step}
+            paths={paths}
+            condition={pathConditionInput && renderField(pathConditionInput)}
+          />
         </PanelSection>
       )}
     </SidePanel>

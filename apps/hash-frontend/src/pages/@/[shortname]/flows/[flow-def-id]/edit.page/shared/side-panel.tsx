@@ -28,6 +28,14 @@ const heading = css({
 });
 
 const section = css({ display: "flex", flexDirection: "column", gap: "3" });
+/* The line is halfway down the panel's 32px gap, so it moves nothing. */
+const lineAbove = css({
+  mt: "-4",
+  pt: "4",
+  borderTopWidth: "1px",
+  borderTopStyle: "solid",
+  borderTopColor: "bd.subtle",
+});
 
 /** The panel beside the canvas for what's selected on it, e.g. a step in the editor or in a run. */
 export const SidePanel = ({
@@ -63,13 +71,16 @@ export const PanelTitle = ({ children }: { children: ReactNode }) => (
 
 export const PanelSection = ({
   title,
+  divided = false,
   children,
 }: {
   /** Its name, and a mark after it where it has one, e.g. a section that needs a look. */
   title: ReactNode;
+  /** Whether a line sets it apart from the section above. */
+  divided?: boolean;
   children: ReactNode;
 }) => (
-  <section className={section}>
+  <section className={cx(section, divided && lineAbove)}>
     <h3 className={heading}>{title}</h3>
     {children}
   </section>
