@@ -96,9 +96,30 @@ jq -e '.counts.entities==2 and .counts.links==1' published.json >/dev/null
 [[ $(lake -c "select count(*) from gold.entities where properties::varchar like '%Alicia%' and properties::varchar like '%dataTypeId%'") == 1 ]]
 cp published.json previous.json
 
-# Invalid mappings fail offline, even if the integration returns no records.
+# Prove these fail at dbt check, not in the operation or the warehouse. The
+# runner stops here, leaving the check results in the workspace.
+reject_check() {
+  reject "$2"
+  jq -e --arg id "check.hash_projection.$1" \
+    'any(.results[]; .unique_id == $id and .status == "fail")' target/run_results.json >/dev/null
+}
+for identity in '[]' 'id' '[id, ID]' '[null]' '[1]' "['  ']"; do
+  awk -v value="$identity" '{sub(/identity: \[id\]/, "identity: " value); print}' \
+    "$example/models/people.yml" >"$project/models/people.yml"
+  reject_check mapping_declarations 'people'
+done
+cp "$example/models/people.yml" "$project/models/"
+awk '{sub(/identity: \[team\]/, "identity: []"); print}' \
+  "$example/models/memberships.yml" >"$project/models/memberships.yml"
+reject_check mapping_declarations 'memberships.right'
+awk '{sub(/person\/v\/1/, "person/v/999"); print}' \
+  "$example/models/memberships.yml" >"$project/models/memberships.yml"
+reject_check mapping_declarations 'no entity mapping for endpoint type'
+
+# Matching declarations with an unknown version still need the ontology operation.
 awk '{sub(/person\/v\/1/, "person/v/999"); print}' "$example/models/people.yml" >"$project/models/people.yml"
 reject 'missing ontology type'
+cp "$example/models/memberships.yml" "$project/models/"
 awk '{sub(/text\/v\/1/, "boolean/v/1"); print}' "$example/models/people.yml" >"$project/models/people.yml"
 reject 'incompatible data type'
 awk '/columns:/{exit} {print}' "$example/models/people.yml" >"$project/models/people.yml"
@@ -111,6 +132,26 @@ reject 'link not permitted from'
 awk '{sub(/affiliated-with\//, "person/"); print}' "$example/models/memberships.yml" >"$project/models/memberships.yml"
 reject 'entity/link kind mismatch'
 cp "$example/models/memberships.yml" "$project/models/"
+
+# A source must bind to the configured schema and not bypass staging.
+awk '/schema:/ {print "    schema: bronze"; next} {print}' \
+  "$example/models/sources.yml" >"$project/models/sources.yml"
+reject_check bronze_sources 'expected the configured bronze schema'
+cp "$example/models/sources.yml" "$project/models/"
+printf "select * from {{ source('directory', 'people') }}\n" >"$project/models/people.sql"
+reject_check bronze_sources 'read bronze through a staging model'
+cp "$example/models/people.sql" "$project/models/"
+
+# A successful dbt exit is not proof that the package checks or tests ran.
+for setting in '+enabled: false' '+severity: warn' '+limit: 0' '+error_if: "> 100"'; do
+  cp "$example/dbt_project.yml" "$project/"
+  printf '\ndata_tests:\n  hash_projection:\n    mapping_parity:\n      %s\n' "$setting" >>"$project/dbt_project.yml"
+  reject_check required_tests 'mapping_parity'
+done
+cp "$example/dbt_project.yml" "$project/"
+printf '\nchecks:\n  hash_projection:\n    required_tests:\n      +enabled: false\n' >>"$project/dbt_project.yml"
+reject 'Missing or unsuccessful checks: check.hash_projection.required_tests'
+cp "$example/dbt_project.yml" "$project/"
 
 # The same schema checks apply to inherited properties and link constraints.
 base="$root/graph/packages/hash_projection/ontology.json"
@@ -250,7 +291,7 @@ awk '{print} /columns:/ {copy=1; next} copy {extra=extra $0 "\n"}
 reject 'duplicate property mapping'
 awk '{print} /identity:/ {print "          unexpected: true"}' \
   "$example/models/people.yml" >"$project/models/people.yml"
-reject 'expected exactly these mapping fields'
+reject_check mapping_declarations 'expected exactly these mapping fields'
 cp "$example/models/people.yml" "$project/models/"
 
 # Even when the integration overrides the mappings model, the shared test

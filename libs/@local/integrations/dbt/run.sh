@@ -42,12 +42,16 @@ flags=(--project-dir "$project" --profiles-dir "$root" --packages-install-path "
        --warn-error-options '{"error":["NoNodesForSelectionCriteria"]}'
        --no-send-anonymous-usage-stats --no-version-check)
 
-# A successful exit with no selected checks is not sufficient.
-dbt check "${flags[@]}" --profile hash_verify --select package:hash_projection
-jq -e '[.results[] | select(.unique_id=="check.hash_projection.mapped_outputs").status] == ["pass"]' \
+# Selection scopes the resources checked, not the checks. Include root models.
+# dbt can exit successfully with disabled checks, so verify their results too.
+dbt check "${flags[@]}" --profile hash_verify --select '*'
+jq -e '(["check.hash_projection.bronze_sources", "check.hash_projection.mapped_outputs",
+        "check.hash_projection.mapping_declarations", "check.hash_projection.required_tests"]
+       - [.results[] | select(.status == "pass").unique_id]) as $missing |
+  if $missing == [] then true else error("Missing or unsuccessful checks: " + ($missing | join(", "))) end' \
   target/run_results.json >/dev/null
-# dbt check SQL lacks column metadata. The operation reads the complete dbt
-# graph using an in-memory profile, without querying the integration catalog.
+# dbt-oss 2.0.15 checks cannot see column meta or open ontology.json.
+# Validate both using the complete graph and an in-memory DuckDB connection.
 dbt run-operation hash_projection.validate_mappings "${flags[@]}" --profile hash_verify
 if [[ $2 == --check ]]; then exit 0; fi
 

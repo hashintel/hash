@@ -4,12 +4,7 @@
         {{ exceptions.raise_compiler_error(model_id ~ ': expected an ordered list for ' ~ role) }}
     {% endif %}
     {% set parts = [] %}
-    {% set seen = [] %}
     {% for name in inputs %}
-        {% if name is not string or not name | trim or name | lower in seen %}
-            {{ exceptions.raise_compiler_error(model_id ~ ': invalid or duplicate key column: ' ~ name) }}
-        {% endif %}
-        {% do seen.append(name | lower) %}
         {% set part = 'r.' ~ adapter.quote(name) ~ '::varchar' %}
         {% if inputs | length > 1 %}
             {# Escape percent first so literal escape sequences cannot collide with colons. #}

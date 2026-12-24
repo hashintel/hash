@@ -56,7 +56,7 @@ Both producers supply a complete snapshot of the same business tables in the wor
 HASH_DBT_BRONZE_SCHEMA=ingested ./run.sh "$project" "$workspace"  # ingested
 ```
 
-Bind the schema in [sources.yml](examples/directory/models/sources.yml). Only [staging](examples/directory/models/staging/stg_people.sql) reads `source()` and selects the business columns. Downstream models use `ref()` and never depend on `_dlt_id` or `_dlt_load_id`. The schema selects the input, not its storage location: the DuckLake catalog and profile determine local or object storage. The optional Delta loader only populates `bronze`.
+Bind the schema in [sources.yml](examples/directory/models/sources.yml). Only [staging](examples/directory/models/staging/stg_people.sql) reads `source()` and selects the business columns. Downstream models use `ref()` and never depend on `_dlt_id` or `_dlt_load_id`. The [bronze check](graph/packages/hash_projection/checks/bronze_sources.sql) checks enabled root source schemas and rejects direct `source()` dependencies from mapped or gold models. It checks dbt dependencies, not filenames or raw SQL. The schema selects the input, not its storage location: the DuckLake catalog and profile determine local or object storage. The optional Delta loader only populates `bronze`.
 
 ### Shared PostgreSQL catalog
 
@@ -121,7 +121,15 @@ models:
               data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
 ```
 
-Use full versioned HTTPS URLs for entity, link, endpoint, property and data types. Each property requires one of `data_type`, `currency` or `quantity`; there is no implicit text type. `currency` and `quantity` name additional output columns used to select a data type. The runner builds the models and gold projections together. `--check` runs `dbt check` for projection dependencies and `dbt run-operation hash_projection.validate_mappings` for semantic declarations using an in-memory profile. The operation reads the complete Jinja graph because column metadata is unavailable to `dbt check` SQL on dbt-oss 2.0.15. The package's `mapping_parity` test also validates all declarations and compares them with the materialized mapping rows during `dbt build`.
+Use full versioned HTTPS URLs for entity, link, endpoint, property and data types. Each property requires one of `data_type`, `currency` or `quantity`; there is no implicit text type. `currency` and `quantity` name additional output columns used to select a data type.
+
+### When validation runs
+
+`./run.sh "$project" --check` runs the first two steps offline. A full run also builds and tests the project before publication.
+
+1. `dbt check` evaluates the [four package checks](graph/packages/hash_projection/checks) against project metadata. For example, an empty `people.identity` or a link to an unmapped endpoint type fails before dbt compiles any models. The runner checks the actual result IDs because dbt can silently skip disabled checks.
+2. `dbt run-operation hash_projection.validate_mappings` reads column mappings and checks the ontology in memory. On dbt-oss 2.0.15, native checks cannot see column `meta` or read `ontology.json`. These steps need neither bronze rows nor Graph credentials.
+3. After building, `dbt test` checks the physical schemas and rows, including identities, endpoints, required values and agreement with the declared mappings. The runner requires all five [package tests](graph/packages/hash_projection/tests) to pass for the snapshot it publishes.
 
 ### Read the native manifest
 

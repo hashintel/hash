@@ -1,13 +1,11 @@
-{% macro require_versioned_id(kind, url, owner) %}
-    {% set pattern = "https://[^/?#'\\s]+(?:/[^/?#'\\s]+)*/types/" ~ kind ~ "-type/[^/?#'\\s]+/v/[1-9][0-9]*" %}
-    {% if url is not string or not modules.re.fullmatch(pattern, url) %}
-        {{ exceptions.raise_compiler_error(owner ~ ': expected a full versioned ' ~ kind ~ ' type URL, got ' ~ url) }}
-    {% endif %}
+{% macro versioned_id_pattern(kind) %}
+    {{ return("https://[^/?#'\\s]+(?:/[^/?#'\\s]+)*/types/" ~ kind ~ "-type/[^/?#'\\s]+/v/[1-9][0-9]*") }}
 {% endmacro %}
 
-{% macro require_fields(mapping, fields, owner) %}
-    {% if mapping is not mapping or mapping.keys() | list | sort != fields | sort %}
-        {{ exceptions.raise_compiler_error(owner ~ ': expected exactly these mapping fields: ' ~ fields) }}
+{# Guard SQL literals even when a caller renders the macros without dbt check. #}
+{% macro require_versioned_id(kind, url, owner) %}
+    {% if url is not string or not modules.re.fullmatch(hash_projection.versioned_id_pattern(kind), url) %}
+        {{ exceptions.raise_compiler_error(owner ~ ': expected a full versioned ' ~ kind ~ ' type URL, got ' ~ url) }}
     {% endif %}
 {% endmacro %}
 
@@ -58,8 +56,6 @@
     {% if mapping is not mapping or kind not in ['entity', 'link'] or mapping.kind != kind %}
         {{ exceptions.raise_compiler_error(name ~ ': expected an entity or link mapping of kind ' ~ kind) }}
     {% endif %}
-    {% set keys = ['identity'] if kind == 'entity' else ['left', 'right'] %}
-    {% do hash_projection.require_fields(mapping, ['kind', 'entity_type'] + keys, name) %}
     {% do hash_projection.require_versioned_id('entity', mapping.entity_type, name) %}
     {% set rules = [] %}
     {% if kind == 'entity' %}
@@ -67,7 +63,6 @@
     {% else %}
         {% for role in ['left', 'right'] %}
             {% set side = mapping[role] %}
-            {% do hash_projection.require_fields(side, ['identity', 'entity_type'], name ~ '.' ~ role) %}
             {% do rules.append(hash_projection.key_rule(name, role, side.identity, side.entity_type)) %}
         {% endfor %}
     {% endif %}

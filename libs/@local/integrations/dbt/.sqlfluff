@@ -11,6 +11,8 @@ execute = False
 
 [sqlfluff:templater:jinja:macros]
 info_schema = {% macro info_schema(view) %}dbt.{{ view }}{% endmacro %}
+versioned_id_pattern = {% macro versioned_id_pattern(kind) %}https://example.org/.*{% endmacro %}
+env_var = {% macro env_var(name, fallback) %}{{ fallback }}{% endmacro %}
 projection_units = {% macro projection_units() %}[]{% endmacro %}
 integration_instance = {% macro integration_instance() %}example{% endmacro %}
 graph_uuid = {% macro graph_uuid(entity_type, source_id) %}expected_uuid{% endmacro %}

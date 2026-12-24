@@ -71,4 +71,20 @@ The package keeps source keys for incremental reconciliation and adds `entity_uu
 
 Run `dbt deps` and `dbt build`. The package checks root model configurations and dependencies before execution and tests physical output schemas, identities, endpoints and mapped properties after materialization. The `mapping_parity` test compares declaration fields with `gold.mappings` in both directions, including duplicate and missing rows. It deliberately ignores generated SQL and transformation names. The separate HASH runner handles publication; delivery is a separate step.
 
-For metadata-only validation, run `dbt check --select package:hash_projection` followed by `dbt run-operation hash_projection.validate_mappings`. The first checks output configuration and dependencies. The second uses the complete dbt graph to validate model and column declarations without reading warehouse data. It can use an in-memory DuckDB profile. `dbt build` also performs these validations without the runner.
+## Validate a project without bronze data
+
+After `dbt deps`, run both commands from the integration project with a DuckDB profile (in-memory is sufficient):
+
+```sh
+dbt check --select '*'
+dbt run-operation hash_projection.validate_mappings
+```
+
+[Native dbt checks](https://docs.getdbt.com/docs/build/checks?version=2) run locally at the start of `dbt build` too. `--select` scopes the resources being checked, not the package that supplies the checks. The package enforces four project-wide rules:
+
+- [Bronze sources](checks/bronze_sources.sql): enabled root sources use `HASH_DBT_BRONZE_SCHEMA` (default `bronze`). Read them through unmapped staging models, not directly from mapped or gold models.
+- [Mapped outputs](checks/mapped_outputs.sql): the root project owns the three physical gold outputs and each mapping reaches the right output.
+- [Mapping declarations](checks/mapping_declarations.sql): models and endpoints declare the expected fields, versioned entity type URLs and nonempty lists of distinct key columns. Each endpoint type needs an entity mapping. Keys need not be mapped properties, so dbt binds the actual column names at build time.
+- [Required tests](checks/required_tests.sql): keep the five package tests enabled with their default failure thresholds and no row filters or limits.
+
+The operation checks column declarations and ontology compatibility. It needs the complete dbt graph and access to the local JSON file, neither of which is available to dbt-oss 2.0.15 checks. In a standalone build, the projection macros and [ontology test](tests/ontology_integrity.sql) enforce these rules without a separate operation.
