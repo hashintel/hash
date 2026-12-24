@@ -62,6 +62,10 @@
       "types": "./dist/hir-runtime.d.ts",
       "import": "./dist/hir-runtime.js"
     },
+    "./language-server": {
+      "types": "./dist/language-server.d.ts",
+      "import": "./dist/language-server.js"
+    },
     "./view-hir": {
       "types": "./dist/view-hir.d.ts",
       "import": "./dist/view-hir.js"
