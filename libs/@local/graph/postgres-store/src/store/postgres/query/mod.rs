@@ -25,6 +25,7 @@ mod compile;
 mod data_type;
 mod entity;
 mod entity_type;
+mod nullability;
 pub mod postgres_type;
 mod property_type;
 pub(crate) mod rows;
@@ -34,19 +35,24 @@ pub use self::{
     ast::{
         Aliased, AliasedCorrelation, BinaryExpression, BinaryOperator, Binder, BoundStatement,
         Collation, ColumnName, ColumnReference, CommonTableExpression, Constant, Correlation,
-        EmptyVecError, EqualityOperator, Expression, Fold, FromItem, FromItemFunctionBuilder,
+        EmptyVecError, EqualityOperator, Expression, ExpressionInfo, ExpressionKind,
+        ExpressionNullability, ExpressionType, Fold, FromItem, FromItemFunctionBuilder,
         FromItemJoinBuilder, FromItemSubqueryBuilder, FromItemTableBuilder, Function,
         GroupByClause, GroupingElement, Identifier, JoinType, Materialization, NonEmptyVec,
         NonFinitePercentage, NullsOrder, OnConflict, OrderByClause, ParameterIndex,
         SamplePercentage, SamplingMethod, SelectClause, SelectExpression, SelectList,
         SelectQuantifier, SelectStatement, SetOperator, SetQuantifier, SimpleSelect, SortBy,
-        SortDirection, Statement, TableName, TableReference, TableSample, TextLiteral,
+        SortDirection, Statement, TableName, TableReference, TableSample, TextFormat, TextLiteral,
         UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator, Visitor, VisitorMut,
         WindowDefinition, WithClause, ZeroParameterIndexError, bulk_insert, fold, visit,
     },
     compile::{Distinctness, SelectCompiler, SelectCompilerError, StatementShape},
+    nullability::Nullability,
     postgres_type::PostgresType,
-    table::{Alias, Column, ForeignKeyReference, JsonField, ReferenceTable, Relation, Table},
+    table::{
+        Alias, Column, DatabaseColumn, ForeignKeyReference, JsonField, ReferenceTable, Relation,
+        Table,
+    },
 };
 
 pub trait PostgresRecord: QueryRecord + QueryRecordDecode<Output = Self> {
@@ -220,7 +226,7 @@ pub(crate) mod test_helper {
 
     pub fn max_version_expression() -> Expression {
         Expression::window(
-            Expression::Function(Function::Max(Box::new(Expression::ColumnReference(
+            Expression::from(Function::Max(Box::new(Expression::from(
                 DataTypeQueryPath::Version
                     .terminating_column()
                     .0
@@ -230,7 +236,7 @@ pub(crate) mod test_helper {
                         number: 0,
                     }),
             )))),
-            WindowDefinition::builder().partition_by(Expression::ColumnReference(
+            WindowDefinition::builder().partition_by(Expression::from(
                 DataTypeQueryPath::BaseUrl
                     .terminating_column()
                     .0

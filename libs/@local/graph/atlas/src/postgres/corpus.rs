@@ -8,9 +8,9 @@
 
 use hash_graph_postgres_store::store::postgres::query::{
     Aliased, Binder, BoundStatement, ColumnName, ColumnReference, CommonTableExpression, Constant,
-    Correlation, Expression, FromItem, Function, GroupByClause, GroupingElement, NonEmptyVec,
-    ParameterIndex, PostgresType, SelectClause, SelectExpression, SelectList, SelectStatement,
-    SimpleSelect, SortBy, Table, WindowDefinition, WithClause,
+    Correlation, Expression, ExpressionKind, FromItem, Function, GroupByClause, GroupingElement,
+    NonEmptyVec, ParameterIndex, PostgresType, SelectClause, SelectExpression, SelectList,
+    SelectStatement, SimpleSelect, SortBy, Table, WindowDefinition, WithClause,
     table::{
         DatabaseColumn, EntityEdge, EntityEditions, EntityEmbeddings, EntityIsOfType,
         EntityTemporalMetadata, OntologyIds,
@@ -465,7 +465,9 @@ pub(crate) fn type_rows<S: EditionSource>(types: ParameterIndex) -> SelectStatem
                             .equal(Constant::U32(0)),
                         IS_OF_TYPE
                             .column(&EntityIsOfType::EntityEditionId)
-                            .r#in(Expression::Select(Box::new(source_editions))),
+                            .r#in(Expression::new(ExpressionKind::Select(Box::new(
+                                source_editions,
+                            )))),
                     ])
                 })
                 .group_by({

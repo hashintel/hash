@@ -104,13 +104,16 @@ mod tests {
     #[test]
     fn transpile_clause_order() {
         let web_id = || {
-            Expression::ColumnReference(EntityQueryPath::WebId.terminating_column().0.aliased(
-                Alias {
-                    condition_index: 0,
-                    chain_depth: 0,
-                    number: 0,
-                },
-            ))
+            Expression::from(
+                EntityQueryPath::WebId
+                    .terminating_column()
+                    .0
+                    .aliased(Alias {
+                        condition_index: 0,
+                        chain_depth: 0,
+                        number: 0,
+                    }),
+            )
         };
 
         let statement = SelectStatement::builder()
@@ -121,8 +124,8 @@ mod tests {
                         GroupingElement::Expressions(NonEmptyVec::from(web_id())),
                     ))
                     .having(Expression::greater(
-                        Expression::Function(Function::Max(Box::new(web_id()))),
-                        Expression::Constant(Constant::U32(1)),
+                        Expression::from(Function::Max(Box::new(web_id()))),
+                        Expression::from(Constant::U32(1)),
                     )),
             )
             .order_by(

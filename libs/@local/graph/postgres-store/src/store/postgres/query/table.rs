@@ -15,6 +15,7 @@ use postgres_types::ToSql;
 use super::{
     ParameterIndex,
     ast::{ColumnName, ColumnReference, TableName, TableReference},
+    nullability::Nullability,
     postgres_type::PostgresType,
 };
 use crate::store::postgres::query::{Constant, Expression, JoinType};
@@ -458,12 +459,22 @@ pub enum StaticJsonField {
     StaticJson(&'static str),
 }
 
-/// A column addressable in SQL: its name and storage type.
+/// A relation column addressable by SQL name with a known [`PostgresType`] and [`Nullability`].
 pub trait DatabaseColumn<'name> {
+    /// Returns the column name inside its owning relation.
     fn name(&self) -> ColumnName<'name>;
 
     /// The Postgres type of the column as stored in the database.
     fn postgres_type(&self) -> PostgresType;
+
+    /// Returns whether the column carries a `NOT NULL` constraint on a matched row of its
+    /// relation.
+    ///
+    /// Defaults to [`Nullability::Nullable`] so synthetic subquery and CTE columns remain sound
+    /// without an explicit proof of non-nullness.
+    fn nullability(&self) -> Nullability {
+        Nullability::Nullable
+    }
 }
 
 /// A column the query compiler accepts filter parameters for.
@@ -512,6 +523,13 @@ impl DatabaseColumn<'_> for OntologyIds {
             Self::Version | Self::LatestVersion => PostgresType::Int8,
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::OntologyId | Self::BaseUrl | Self::Version => Nullability::NonNull,
+            Self::LatestVersion => Nullability::Nullable,
+        }
+    }
 }
 
 impl FilterColumn<'_> for OntologyIds {
@@ -541,6 +559,12 @@ impl DatabaseColumn<'_> for OntologyOwnedMetadata {
     fn postgres_type(&self) -> PostgresType {
         match self {
             Self::OntologyId | Self::WebId => PostgresType::Uuid,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::OntologyId | Self::WebId => Nullability::NonNull,
         }
     }
 }
@@ -573,6 +597,12 @@ impl DatabaseColumn<'_> for OntologyExternalMetadata {
             Self::FetchedAt => PostgresType::TimestampTz,
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::OntologyId | Self::FetchedAt => Nullability::NonNull,
+        }
+    }
 }
 
 impl FilterColumn<'_> for OntologyExternalMetadata {
@@ -602,6 +632,12 @@ impl DatabaseColumn<'_> for OntologyAdditionalMetadata {
         match self {
             Self::OntologyId => PostgresType::Uuid,
             Self::AdditionalMetadata => PostgresType::JsonB,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::OntologyId | Self::AdditionalMetadata => Nullability::NonNull,
         }
     }
 }
@@ -638,6 +674,12 @@ impl DatabaseColumn<'_> for OntologyTemporalMetadata {
             Self::Provenance => PostgresType::JsonB,
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::OntologyId | Self::TransactionTime | Self::Provenance => Nullability::NonNull,
+        }
+    }
 }
 
 impl FilterColumn<'_> for OntologyTemporalMetadata {
@@ -669,6 +711,12 @@ impl DatabaseColumn<'_> for OwnedOntologyMetadata {
             Self::OntologyId | Self::WebId => PostgresType::Uuid,
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::OntologyId | Self::WebId => Nullability::NonNull,
+        }
+    }
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -691,6 +739,12 @@ impl DatabaseColumn<'_> for DataTypes {
         match self {
             Self::OntologyId => PostgresType::Uuid,
             Self::Schema | Self::ClosedSchema => PostgresType::JsonB,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::OntologyId | Self::Schema | Self::ClosedSchema => Nullability::NonNull,
         }
     }
 }
@@ -727,6 +781,15 @@ impl DatabaseColumn<'_> for DataTypeConversions {
             Self::SourceDataTypeOntologyId => PostgresType::Uuid,
             Self::TargetDataTypeBaseUrl => PostgresType::Text,
             Self::Into | Self::From => PostgresType::JsonB,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::SourceDataTypeOntologyId
+            | Self::TargetDataTypeBaseUrl
+            | Self::Into
+            | Self::From => Nullability::NonNull,
         }
     }
 }
@@ -766,6 +829,15 @@ impl DatabaseColumn<'_> for DataTypeConversionAggregation {
             Self::Intos | Self::Froms => PostgresType::Array(Box::new(PostgresType::JsonB)),
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::SourceDataTypeOntologyId
+            | Self::TargetDataTypeBaseUrls
+            | Self::Intos
+            | Self::Froms => Nullability::NonNull,
+        }
+    }
 }
 
 impl FilterColumn<'_> for DataTypeConversionAggregation {
@@ -796,6 +868,12 @@ impl DatabaseColumn<'_> for PropertyTypes {
         match self {
             Self::OntologyId => PostgresType::Uuid,
             Self::Schema => PostgresType::JsonB,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::OntologyId | Self::Schema => Nullability::NonNull,
         }
     }
 }
@@ -829,6 +907,12 @@ impl DatabaseColumn<'_> for EntityTypes {
         match self {
             Self::OntologyId => PostgresType::Uuid,
             Self::Schema | Self::ClosedSchema => PostgresType::JsonB,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::OntologyId | Self::Schema | Self::ClosedSchema => Nullability::NonNull,
         }
     }
 }
@@ -878,6 +962,18 @@ impl DatabaseColumn<'_> for EntityEditionCache {
             | Self::BaseUrls
             | Self::VersionedUrls => PostgresType::Array(Box::new(PostgresType::Text)),
             Self::Versions => PostgresType::Array(Box::new(PostgresType::Int8)),
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::EntityEditionId
+            | Self::DirectTypes
+            | Self::TypeTitles
+            | Self::BaseUrls
+            | Self::Versions
+            | Self::VersionedUrls => Nullability::NonNull,
+            Self::Labels | Self::LabelProperties => Nullability::Nullable,
         }
     }
 }
@@ -940,6 +1036,21 @@ impl DatabaseColumn<'_> for EntityIds {
             | Self::DeletedAtDecisionTime => PostgresType::TimestampTz,
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::WebId
+            | Self::EntityUuid
+            | Self::Provenance
+            | Self::ReadOnly
+            | Self::CreatedById
+            | Self::CreatedAtTransactionTime
+            | Self::CreatedAtDecisionTime => Nullability::NonNull,
+            Self::DeletedById | Self::DeletedAtTransactionTime | Self::DeletedAtDecisionTime => {
+                Nullability::Nullable
+            }
+        }
+    }
 }
 
 impl FilterColumn<'_> for EntityIds {
@@ -977,6 +1088,12 @@ impl DatabaseColumn<'_> for EntityDrafts {
     fn postgres_type(&self) -> PostgresType {
         match self {
             Self::WebId | Self::EntityUuid | Self::DraftId => PostgresType::Uuid,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::WebId | Self::EntityUuid | Self::DraftId => Nullability::NonNull,
         }
     }
 }
@@ -1019,6 +1136,18 @@ impl DatabaseColumn<'_> for EntityEdge {
             Self::Confidence => PostgresType::Float8,
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::SourceWebId
+            | Self::SourceEntityUuid
+            | Self::TargetWebId
+            | Self::TargetEntityUuid
+            | Self::Kind
+            | Self::Direction => Nullability::NonNull,
+            Self::Provenance | Self::Confidence => Nullability::Nullable,
+        }
+    }
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -1059,6 +1188,17 @@ impl DatabaseColumn<'_> for EntityTemporalMetadata {
             Self::DecisionTime | Self::TransactionTime => PostgresType::TstzRange,
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::WebId
+            | Self::EntityUuid
+            | Self::EditionId
+            | Self::DecisionTime
+            | Self::TransactionTime => Nullability::NonNull,
+            Self::DraftId => Nullability::Nullable,
+        }
+    }
 }
 
 impl FilterColumn<'_> for EntityTemporalMetadata {
@@ -1091,6 +1231,14 @@ impl DatabaseColumn<'_> for DataTypeEmbeddings {
             Self::OntologyId => PostgresType::Uuid,
             Self::Embedding => PostgresType::Vector { dimensions: None },
             Self::UpdatedAtTransactionTime => PostgresType::TimestampTz,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::OntologyId | Self::Embedding | Self::UpdatedAtTransactionTime => {
+                Nullability::NonNull
+            }
         }
     }
 }
@@ -1127,6 +1275,14 @@ impl DatabaseColumn<'_> for DataTypeInheritsFrom {
             Self::Depth => PostgresType::Int4,
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::SourceDataTypeOntologyId | Self::TargetDataTypeOntologyId | Self::Depth => {
+                Nullability::NonNull
+            }
+        }
+    }
 }
 
 impl FilterColumn<'_> for DataTypeInheritsFrom {
@@ -1159,6 +1315,14 @@ impl DatabaseColumn<'_> for PropertyTypeEmbeddings {
             Self::OntologyId => PostgresType::Uuid,
             Self::Embedding => PostgresType::Vector { dimensions: None },
             Self::UpdatedAtTransactionTime => PostgresType::TimestampTz,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::OntologyId | Self::Embedding | Self::UpdatedAtTransactionTime => {
+                Nullability::NonNull
+            }
         }
     }
 }
@@ -1200,6 +1364,15 @@ impl DatabaseColumn<'_> for EntityTypeEmbeddings {
             Self::Embedding => PostgresType::Vector { dimensions: None },
             Self::EmbeddingBits => PostgresType::Bit,
             Self::UpdatedAtTransactionTime => PostgresType::TimestampTz,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::OntologyId
+            | Self::Embedding
+            | Self::EmbeddingBits
+            | Self::UpdatedAtTransactionTime => Nullability::NonNull,
         }
     }
 }
@@ -1257,6 +1430,18 @@ impl DatabaseColumn<'_> for EntityEmbeddings {
             Self::UpdatedAtTransactionTime | Self::UpdatedAtDecisionTime => {
                 PostgresType::TimestampTz
             }
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::WebId
+            | Self::EntityUuid
+            | Self::Embedding
+            | Self::EmbeddingBits
+            | Self::UpdatedAtTransactionTime
+            | Self::UpdatedAtDecisionTime => Nullability::NonNull,
+            Self::DraftId | Self::Property => Nullability::Nullable,
         }
     }
 }
@@ -1319,6 +1504,17 @@ impl DatabaseColumn<'_> for EntityEditions {
             Self::Confidence => PostgresType::Float8,
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::EditionId
+            | Self::Properties
+            | Self::Archived
+            | Self::Provenance
+            | Self::CreatedById => Nullability::NonNull,
+            Self::Confidence | Self::PropertyMetadata => Nullability::Nullable,
+        }
+    }
 }
 
 impl FilterColumn<'_> for EntityEditions {
@@ -1352,6 +1548,14 @@ impl DatabaseColumn<'_> for EntityIsOfType {
         match self {
             Self::EntityEditionId | Self::EntityTypeOntologyId => PostgresType::Uuid,
             Self::InheritanceDepth => PostgresType::Int4,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::EntityEditionId | Self::EntityTypeOntologyId | Self::InheritanceDepth => {
+                Nullability::NonNull
+            }
         }
     }
 }
@@ -1394,6 +1598,15 @@ impl DatabaseColumn<'_> for EntityHasLeftEntity {
             }
             Self::Confidence => PostgresType::Float8,
             Self::Provenance => PostgresType::JsonB,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::WebId | Self::EntityUuid | Self::LeftEntityWebId | Self::LeftEntityUuid => {
+                Nullability::NonNull
+            }
+            Self::Confidence | Self::Provenance => Nullability::Nullable,
         }
     }
 }
@@ -1441,6 +1654,15 @@ impl DatabaseColumn<'_> for EntityHasRightEntity {
             Self::Provenance => PostgresType::JsonB,
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::WebId | Self::EntityUuid | Self::RightEntityWebId | Self::RightEntityUuid => {
+                Nullability::NonNull
+            }
+            Self::Confidence | Self::Provenance => Nullability::Nullable,
+        }
+    }
 }
 
 impl FilterColumn<'_> for EntityHasRightEntity {
@@ -1476,6 +1698,14 @@ impl DatabaseColumn<'_> for PropertyTypeConstrainsValuesOn {
             }
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::SourcePropertyTypeOntologyId | Self::TargetDataTypeOntologyId => {
+                Nullability::NonNull
+            }
+        }
+    }
 }
 
 impl FilterColumn<'_> for PropertyTypeConstrainsValuesOn {
@@ -1506,6 +1736,14 @@ impl DatabaseColumn<'_> for PropertyTypeConstrainsPropertiesOn {
         match self {
             Self::SourcePropertyTypeOntologyId | Self::TargetPropertyTypeOntologyId => {
                 PostgresType::Uuid
+            }
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::SourcePropertyTypeOntologyId | Self::TargetPropertyTypeOntologyId => {
+                Nullability::NonNull
             }
         }
     }
@@ -1545,6 +1783,14 @@ impl DatabaseColumn<'_> for EntityTypeConstrainsPropertiesOn {
             Self::InheritanceDepth => PostgresType::Int4,
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::SourceEntityTypeOntologyId
+            | Self::TargetPropertyTypeOntologyId
+            | Self::InheritanceDepth => Nullability::NonNull,
+        }
+    }
 }
 
 impl FilterColumn<'_> for EntityTypeConstrainsPropertiesOn {
@@ -1580,6 +1826,14 @@ impl DatabaseColumn<'_> for EntityTypeInheritsFrom {
                 PostgresType::Uuid
             }
             Self::Depth => PostgresType::Int4,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::SourceEntityTypeOntologyId | Self::TargetEntityTypeOntologyId | Self::Depth => {
+                Nullability::NonNull
+            }
         }
     }
 }
@@ -1619,6 +1873,14 @@ impl DatabaseColumn<'_> for EntityTypeConstrainsLinksOn {
             Self::InheritanceDepth => PostgresType::Int4,
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::SourceEntityTypeOntologyId
+            | Self::TargetEntityTypeOntologyId
+            | Self::InheritanceDepth => Nullability::NonNull,
+        }
+    }
 }
 
 impl FilterColumn<'_> for EntityTypeConstrainsLinksOn {
@@ -1654,6 +1916,14 @@ impl DatabaseColumn<'_> for EntityTypeConstrainsLinkDestinationsOn {
                 PostgresType::Uuid
             }
             Self::InheritanceDepth => PostgresType::Int4,
+        }
+    }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::SourceEntityTypeOntologyId
+            | Self::TargetEntityTypeOntologyId
+            | Self::InheritanceDepth => Nullability::NonNull,
         }
     }
 }
@@ -1705,28 +1975,6 @@ pub enum Column {
 }
 
 impl Column {
-    /// Columns that are provably `NOT NULL` in the database schema.
-    ///
-    /// Conservative whitelist: a missing entry only means "not proven" and costs a redundant
-    /// null check, never correctness. Every entry is verified against `information_schema` by
-    /// the schema integration test, so a wrong entry fails loudly. Extend it when further
-    /// columns are used as sort keys.
-    pub const NON_NULL_COLUMNS: &'static [Self] = &[
-        Self::EntityTemporalMetadata(EntityTemporalMetadata::WebId),
-        Self::EntityTemporalMetadata(EntityTemporalMetadata::EntityUuid),
-        Self::EntityTemporalMetadata(EntityTemporalMetadata::EditionId),
-        Self::EntityTemporalMetadata(EntityTemporalMetadata::DecisionTime),
-        Self::EntityTemporalMetadata(EntityTemporalMetadata::TransactionTime),
-        Self::EntityIds(EntityIds::WebId),
-        Self::EntityIds(EntityIds::EntityUuid),
-        Self::EntityIds(EntityIds::CreatedById),
-        Self::EntityIds(EntityIds::CreatedAtTransactionTime),
-        Self::EntityIds(EntityIds::CreatedAtDecisionTime),
-        Self::OntologyIds(OntologyIds::OntologyId),
-        Self::OntologyIds(OntologyIds::BaseUrl),
-        Self::OntologyIds(OntologyIds::Version),
-    ];
-
     #[must_use]
     pub fn aliased(self, alias: Alias) -> ColumnReference<'static> {
         ColumnReference {
@@ -1735,10 +1983,10 @@ impl Column {
         }
     }
 
-    /// Whether the column is provably `NOT NULL` in the database schema.
+    /// Reports whether the column is `NOT NULL` on a matched row of its relation.
     #[must_use]
     pub fn is_non_null(self) -> bool {
-        Self::NON_NULL_COLUMNS.contains(&self)
+        self.nullability().is_non_null()
     }
 }
 
@@ -2048,6 +2296,39 @@ impl DatabaseColumn<'_> for Column {
             Self::EntityHasRightEntity(column) => column.postgres_type(),
         }
     }
+
+    fn nullability(&self) -> Nullability {
+        match self {
+            Self::OntologyIds(column) => column.nullability(),
+            Self::OntologyTemporalMetadata(column) => column.nullability(),
+            Self::OntologyOwnedMetadata(column) => column.nullability(),
+            Self::OntologyExternalMetadata(column) => column.nullability(),
+            Self::OntologyAdditionalMetadata(column) => column.nullability(),
+            Self::DataTypes(column) => column.nullability(),
+            Self::DataTypeEmbeddings(column) => column.nullability(),
+            Self::DataTypeInheritsFrom(column, _) => column.nullability(),
+            Self::DataTypeConversions(column) => column.nullability(),
+            Self::DataTypeConversionAggregation(column) => column.nullability(),
+            Self::PropertyTypes(column) => column.nullability(),
+            Self::PropertyTypeEmbeddings(column) => column.nullability(),
+            Self::EntityTypes(column) => column.nullability(),
+            Self::EntityTypeEmbeddings(column) => column.nullability(),
+            Self::EntityIds(column) => column.nullability(),
+            Self::EntityTemporalMetadata(column) => column.nullability(),
+            Self::EntityEditions(column) => column.nullability(),
+            Self::EntityEditionCache(column) => column.nullability(),
+            Self::EntityEmbeddings(column) => column.nullability(),
+            Self::PropertyTypeConstrainsValuesOn(column) => column.nullability(),
+            Self::PropertyTypeConstrainsPropertiesOn(column) => column.nullability(),
+            Self::EntityTypeConstrainsPropertiesOn(column, _) => column.nullability(),
+            Self::EntityTypeInheritsFrom(column, _) => column.nullability(),
+            Self::EntityTypeConstrainsLinksOn(column, _) => column.nullability(),
+            Self::EntityTypeConstrainsLinkDestinationsOn(column, _) => column.nullability(),
+            Self::EntityIsOfType(column, _) => column.nullability(),
+            Self::EntityHasLeftEntity(column) => column.nullability(),
+            Self::EntityHasRightEntity(column) => column.nullability(),
+        }
+    }
 }
 
 impl FilterColumn<'_> for Column {
@@ -2220,8 +2501,8 @@ impl ForeignKeyReference {
                 on,
                 join_type: _,
             } => vec![Expression::equal(
-                Expression::ColumnReference(join.aliased(join_alias)),
-                Expression::ColumnReference(on.aliased(on_alias)),
+                Expression::from(join.aliased(join_alias)),
+                Expression::from(on.aliased(on_alias)),
             )],
             Self::Double {
                 join: [join1, join2],
@@ -2229,12 +2510,12 @@ impl ForeignKeyReference {
                 join_type: _,
             } => vec![
                 Expression::equal(
-                    Expression::ColumnReference(join1.aliased(join_alias)),
-                    Expression::ColumnReference(on1.aliased(on_alias)),
+                    Expression::from(join1.aliased(join_alias)),
+                    Expression::from(on1.aliased(on_alias)),
                 ),
                 Expression::equal(
-                    Expression::ColumnReference(join2.aliased(join_alias)),
-                    Expression::ColumnReference(on2.aliased(on_alias)),
+                    Expression::from(join2.aliased(join_alias)),
+                    Expression::from(on2.aliased(on_alias)),
                 ),
             ],
         }
@@ -2452,8 +2733,8 @@ impl Relation {
                         .inheritance_depth()
                         .map_or_else(Vec::new, |inheritance_depth| {
                             vec![Expression::less_or_equal(
-                                Expression::ColumnReference(column.aliased(alias)),
-                                Expression::Constant(Constant::U32(inheritance_depth)),
+                                Expression::from(column.aliased(alias)),
+                                Expression::from(Constant::U32(inheritance_depth)),
                             )]
                         })
                 }),
