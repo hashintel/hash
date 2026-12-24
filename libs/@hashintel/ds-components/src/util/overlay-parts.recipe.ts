@@ -275,20 +275,20 @@ export const overlayPartsStyles = sva({
       },
       plain: {
         header: {
+          borderTop: "none",
+          borderInline: "none",
           borderBottomColor: "neutral.s20",
         },
         body: {
+          borderInline: "none",
           borderBottom: "none",
           "&:last-child": {
             borderBottomRadius: "[var(--panel-card-radius, {radii.lg})]",
-            borderBottom: "[1px solid {colors.neutral.s50}]",
           },
         },
         footer: {
           backgroundColor: "white",
           borderTop: "[1px solid {colors.neutral.s20}]",
-          borderInline: "[1px solid {colors.neutral.s50}]",
-          borderBottom: "[1px solid {colors.neutral.s50}]",
           borderBottomRadius: "[var(--panel-card-radius, {radii.lg})]",
         },
       },
@@ -336,6 +336,17 @@ export const overlayPartsStyles = sva({
     hasIcon: {
       true: {
         description: { marginTop: "0.5" },
+      },
+    },
+    closeButtonLayout: {
+      flex: {},
+      float: {
+        hasCustomHeader: {
+          display: "flow-root",
+        },
+        closeButton: {
+          marginLeft: "2",
+        },
       },
     },
     headerless: {

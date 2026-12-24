@@ -32,16 +32,18 @@ import {
   collectCollapsibleIds,
   footerRowId,
   getItemId,
+  hasEnabledDescendant,
   hasSelectedDescendant,
   headerRowId,
   isCollapsibleItem,
   isCustomItem,
   isGroup,
   loopSelectionKeyDown,
+  toPublicItemId,
   useCollapsibleExpansion,
   useCollapsibleToggleKeyDown,
   useCustomRowNavigation,
-  useItemsWithCustomIds,
+  useNormalizedItems,
 } from "./selectable-list-util";
 import {
   contentPaddingPx,
@@ -385,13 +387,16 @@ const ItemRow = ({ item, ctx }: { item: Item; ctx: RenderCtx }) => {
   }
 
   const itemId = getItemId(item);
-  const isSelected = ctx.selectedSet.has(itemId);
+  // Selection matches the consumer-facing id, so when a duplicated id is
+  // selected every occurrence shows it; highlight and expansion stay per-row.
+  const isSelected = ctx.selectedSet.has(toPublicItemId(itemId));
   const isInteractive = !item.disabled && !item.loading;
   const collapsible = isCollapsibleItem(item);
   const expanded = collapsible && ctx.expansion.expandedIds.has(itemId);
   // A collapsed row badges its chevron while a selected item hides inside.
   const containsSelection =
     collapsible && !expanded && hasSelectedDescendant(item, ctx.selectedSet);
+  const collapseDimmed = collapsible && !hasEnabledDescendant(item);
 
   const classes = itemStyles({
     // A Combobox list is styled like a Select list.
@@ -416,6 +421,7 @@ const ItemRow = ({ item, ctx }: { item: Item; ctx: RenderCtx }) => {
       onToggleExpansion={
         collapsible ? () => ctx.expansion.onToggle(itemId) : undefined
       }
+      collapseDimmed={collapseDimmed}
       reserveChevron={ctx.hasCollapsibleRows}
     />
   );
@@ -479,7 +485,7 @@ const ItemRow = ({ item, ctx }: { item: Item; ctx: RenderCtx }) => {
           }
           onSelect={() => {
             if (item.onClick) {
-              item.onClick(itemId);
+              item.onClick(toPublicItemId(itemId));
             } else {
               ctx.expansion.onToggle(itemId);
             }
@@ -529,7 +535,7 @@ const ItemRow = ({ item, ctx }: { item: Item; ctx: RenderCtx }) => {
 
   const handleSelect = () => {
     if ("onClick" in item && item.onClick) {
-      item.onClick(itemId);
+      item.onClick(toPublicItemId(itemId));
     }
   };
 
@@ -681,7 +687,7 @@ export const SelectableList = ({
   expansion?: CollapsibleExpansion;
 }) => {
   const selectedSet = useMemo(() => new Set(selected ?? []), [selected]);
-  const normalizedItems = useItemsWithCustomIds(items);
+  const normalizedItems = useNormalizedItems(items);
   const internalExpansion = useCollapsibleExpansion(
     normalizedItems,
     selectedSet,

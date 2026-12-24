@@ -58,7 +58,7 @@ export default defineConfig({
    * panel that the process editor mounts in Petrinaut, plus this app's own
    * sources that author Panda `css()` calls against the ds-components preset
    * tokens: the supply-chain tool and its route pages, the tiled network
-   * graph, and the flows page and flow editor.
+   * graph, the flows page and flow editor, and the data-type editor.
    */
   include: [
     resolvePandaBuildInfoPath(
@@ -85,6 +85,9 @@ export default defineConfig({
     "./src/pages/flows/**/*.{ts,tsx}",
     "./src/pages/@/*/flows/**/*.{ts,tsx}",
     "./src/pages/shared/filter-bar/filter-chip-pill-chrome.ts",
+    "./src/pages/types/data-type-drawer.tsx",
+    "./src/pages/types/data-type-form.tsx",
+    "./src/pages/types/data-type-form/**/*.{ts,tsx}",
   ],
 
   exclude: [],
