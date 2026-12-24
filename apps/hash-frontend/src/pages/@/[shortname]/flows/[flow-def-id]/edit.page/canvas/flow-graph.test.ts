@@ -297,7 +297,7 @@ describe("getFlowGraph", () => {
   it("stacks the triggers left of Start, centred on it and leading into it, fixed in place", () => {
     const triggers: TriggerCard[] = [
       { kind: "manual", line: "On", on: true },
-      { kind: "schedule", line: "1 paused", on: false },
+      { kind: "schedule", line: "1 off", on: false },
     ];
     const graph = graphOf(
       [actionStep("first", { position: { x: 500, y: 100 } })],

@@ -19,7 +19,7 @@ export type TriggerRow = {
   entityId: EntityId;
   /** The trigger's name, or else when it runs, in words. */
   text: string;
-  /** Whether it's on, rather than paused. */
+  /** Whether it's on, rather than off. */
   on: boolean;
 };
 
@@ -38,21 +38,21 @@ export const toScheduleTriggerRow = (
   };
 };
 
-/** What the Schedule card says under its title: e.g. "2 on · 1 paused", leaving out a part that's zero. */
+/** What the Schedule card says under its title: e.g. "2 on, 1 off", leaving out a part that's zero. */
 export const getScheduleSummary = (schedules: TriggerRow[]) => {
   if (schedules.length === 0) {
     return "None";
   }
 
   const on = schedules.filter((schedule) => schedule.on).length;
-  const paused = schedules.length - on;
+  const off = schedules.length - on;
 
-  return [on > 0 ? `${on} on` : null, paused > 0 ? `${paused} paused` : null]
+  return [on > 0 ? `${on} on` : null, off > 0 ? `${off} off` : null]
     .filter((part) => part !== null)
-    .join(" · ");
+    .join(", ");
 };
 
-export type TriggerState = "all" | "on" | "paused";
+export type TriggerState = "all" | "on" | "off";
 
 /** Which triggers to show: those in the state, whose text has the search term in it, ignoring case. */
 export type TriggerFilters = { state: TriggerState; search: string };

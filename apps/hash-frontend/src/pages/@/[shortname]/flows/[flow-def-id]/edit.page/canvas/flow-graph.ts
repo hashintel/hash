@@ -57,12 +57,12 @@ type StepNodeDataBase = {
 export type StartNode = Node<{ run?: CardRun }, "start">;
 
 /**
- * A kind of trigger, in the card's ghost look: one that's on, or one that's off, e.g. with every schedule paused. In a
+ * A kind of trigger, in the card's ghost look: one that's on, or one that's off, e.g. with every schedule off. In a
  * run, the trigger that started it, drawn as a step that ran.
  */
 export type TriggerCard = {
   kind: TriggerKind;
-  /** What the card says under the kind, e.g. "2 on · 1 paused". */
+  /** What the card says under the kind, e.g. "2 on, 1 off". */
   line: string;
   on: boolean;
   run?: CardRun;

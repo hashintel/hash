@@ -63,7 +63,7 @@ const TriggerRows = ({ rows }: { rows: TriggerRow[] }) =>
         <Icon name="calendarClock" size="sm" />
       </span>
       <span className={rowText}>{text}</span>
-      <span className={muted}>{on ? "On" : "Paused"}</span>
+      <span className={muted}>{on ? "On" : "Off"}</span>
     </div>
   ));
 
@@ -143,7 +143,7 @@ export const TriggersPanelBody = ({
                 items={[
                   { value: "all", label: "All" },
                   { value: "on", label: "On" },
-                  { value: "paused", label: "Paused" },
+                  { value: "off", label: "Off" },
                 ]}
                 value={state}
                 onChange={setState}

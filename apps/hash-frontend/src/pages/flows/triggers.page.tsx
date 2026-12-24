@@ -63,7 +63,7 @@ import type { ScheduleSpec } from "@local/hash-isomorphic-utils/flows/schedule-t
 const tabs: { id: TriggerState; label: string }[] = [
   { id: "all", label: "All" },
   { id: "on", label: "On" },
-  { id: "paused", label: "Off" },
+  { id: "off", label: "Off" },
 ];
 
 /** The table's columns, in order, each also a choice in Sort. */
@@ -312,7 +312,7 @@ const TriggersPage: NextPageWithLayout = () => {
   const counts: Record<TriggerState, number> = {
     all: filtered.length,
     on: filtered.filter((row) => row.on).length,
-    paused: filtered.filter((row) => !row.on).length,
+    off: filtered.filter((row) => !row.on).length,
   };
   /*
    * The trigger being edited stays while its form is open, even once it no longer matches the tab, search or filters,
