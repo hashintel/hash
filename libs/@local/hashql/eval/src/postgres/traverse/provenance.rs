@@ -5,7 +5,7 @@
 //! decoder reads each value by its type alone: a struct requires an object with its exact fields,
 //! and an enum union selects the first variant an object matches.
 
-use core::alloc::Allocator;
+use core::{alloc::Allocator, iter};
 
 use hash_graph_postgres_store::store::postgres::query::{
     self, ColumnName, Constant, Correlation, Expression, FromItem, Nullability, OrderByClause,
@@ -66,10 +66,10 @@ fn empty_list() -> Expression {
 ///
 /// Evaluates to `NULL` when `key` is absent or its text does not parse as `timestamptz`.
 pub(super) fn eval_jsonb_timestamp_as_epoch_ms(
-    object: &Expression,
+    object: Expression,
     key: &'static str,
 ) -> Expression {
-    TimestampTz::coerce(object.clone().json_extract_as_text(key))
+    TimestampTz::coerce(object.json_extract_as_text(key))
         .into_expression()
         .extract_epoch_ms()
 }
@@ -85,13 +85,13 @@ fn unit_variant<A: Allocator>(db: &mut DatabaseContext<'_, A>, key: Symbol<'stat
 /// decoding fails instead of matching another variant.
 fn tagged<A: Allocator, const N: usize>(
     db: &mut DatabaseContext<'_, A>,
-    tag: &Expression,
+    tag: Expression,
     variants: [(Symbol<'static>, Expression); N],
 ) -> Expression {
     Expression::case_when(
-        variants
-            .into_iter()
-            .map(|(name, variant)| (tag.clone().equal(stored(db, name)), variant)),
+        iter::repeat_n(tag, N)
+            .zip(variants)
+            .map(|(tag, (name, variant))| (tag.equal(stored(db, name)), variant)),
         None,
     )
 }
@@ -99,7 +99,7 @@ fn tagged<A: Allocator, const N: usize>(
 /// Selects the representation of an enum whose variants carry no fields.
 fn unit_enum<A: Allocator, const N: usize>(
     db: &mut DatabaseContext<'_, A>,
-    tag: &Expression,
+    tag: Expression,
     variants: [(Symbol<'static>, Symbol<'static>); N],
 ) -> Expression {
     let variants = variants.map(|(name, key)| (name, unit_variant(db, key)));
@@ -110,9 +110,9 @@ fn unit_enum<A: Allocator, const N: usize>(
 /// Rebuilds the `OriginType` flattened into the `origin` field of stored edition provenance.
 pub(super) fn eval_origin_type<A: Allocator>(
     db: &mut DatabaseContext<'_, A>,
-    provenance: &Expression,
+    provenance: Expression,
 ) -> Expression {
-    let origin = provenance.clone().json_extract("origin");
+    let origin = provenance.json_extract("origin");
 
     // the store omits `stepIds` when a flow names no step
     let flow = object(
@@ -138,11 +138,11 @@ pub(super) fn eval_origin_type<A: Allocator>(
         (sym::external, unit_variant(db, sym::external)),
     ];
 
-    tagged(db, &origin.json_extract_as_text("type"), variants)
+    tagged(db, origin.json_extract_as_text("type"), variants)
 }
 
-pub(super) fn eval_origin_field(provenance: &Expression, key: &'static str) -> Expression {
-    provenance.clone().json_extract("origin").json_extract(key)
+pub(super) fn eval_origin_field(provenance: Expression, key: &'static str) -> Expression {
+    provenance.json_extract("origin").json_extract(key)
 }
 
 macro_rules! nz {
@@ -175,25 +175,22 @@ fn eval_entity_id<A: Allocator>(
 
 fn eval_location<A: Allocator>(
     db: &mut DatabaseContext<'_, A>,
-    location: &Expression,
+    location: Expression,
 ) -> Expression {
     object(
         db,
         [
             (sym::name, location.clone().json_extract("name")),
             (sym::uri, location.clone().json_extract("uri")),
-            (
-                sym::description,
-                location.clone().json_extract("description"),
-            ),
+            (sym::description, location.json_extract("description")),
         ],
     )
 }
 
-fn eval_source<A: Allocator>(db: &mut DatabaseContext<'_, A>, source: &Expression) -> Expression {
+fn eval_source<A: Allocator>(db: &mut DatabaseContext<'_, A>, source: Expression) -> Expression {
     let r#type = unit_enum(
         db,
-        &source.clone().json_extract_as_text("type"),
+        source.clone().json_extract_as_text("type"),
         [
             (sym::webpage, sym::webpage),
             (sym::document, sym::document),
@@ -205,7 +202,7 @@ fn eval_source<A: Allocator>(db: &mut DatabaseContext<'_, A>, source: &Expressio
     let entity_id = optional(entity_id.clone(), eval_entity_id(db, entity_id));
 
     let location = source.clone().json_extract("location");
-    let location = optional(location.clone(), eval_location(db, &location));
+    let location = optional(location.clone(), eval_location(db, location));
 
     object(
         db,
@@ -223,11 +220,11 @@ fn eval_source<A: Allocator>(db: &mut DatabaseContext<'_, A>, source: &Expressio
             (sym::location, location),
             (
                 sym::first_published,
-                eval_jsonb_timestamp_as_epoch_ms(source, "firstPublished"),
+                eval_jsonb_timestamp_as_epoch_ms(source.clone(), "firstPublished"),
             ),
             (
                 sym::last_updated,
-                eval_jsonb_timestamp_as_epoch_ms(source, "lastUpdated"),
+                eval_jsonb_timestamp_as_epoch_ms(source.clone(), "lastUpdated"),
             ),
             (
                 sym::loaded_at,
@@ -252,13 +249,13 @@ fn eval_source<A: Allocator>(db: &mut DatabaseContext<'_, A>, source: &Expressio
 /// `jsonb_build_array()`.
 pub(super) fn eval_sources<A: Allocator>(
     db: &mut DatabaseContext<'_, A>,
-    provenance: &Expression,
+    provenance: Expression,
 ) -> Expression {
     let value = SOURCE.column(&SourceColumn::Value);
     let ordinality = SOURCE.column(&SourceColumn::Ordinality);
 
     let elements = Expression::from(query::Function::ArrayAgg {
-        expression: Box::new(eval_source(db, &value)),
+        expression: Box::new(eval_source(db, value)),
         order_by: Some(OrderByClause::from(SortBy::ascending(ordinality))),
     });
 
@@ -267,7 +264,7 @@ pub(super) fn eval_sources<A: Allocator>(
         .from(FromItem::Function {
             lateral: false,
             function: query::Function::JsonArrayElements(Box::new(
-                provenance.clone().json_extract("sources"),
+                provenance.json_extract("sources"),
             )),
             with_ordinality: true,
             alias: Some(SOURCE.into()),
@@ -287,7 +284,7 @@ pub(super) fn eval_sources<A: Allocator>(
 pub(super) fn eval_property_provenance<A: Allocator>(
     db: &mut DatabaseContext<'_, A>,
     edge: Expression,
-    provenance: &Expression,
+    provenance: Expression,
 ) -> Expression {
     let sources = eval_sources(db, provenance);
 
@@ -297,11 +294,11 @@ pub(super) fn eval_property_provenance<A: Allocator>(
 /// Rebuilds the `ActorType` of stored edition provenance.
 pub(super) fn eval_actor_type<A: Allocator>(
     db: &mut DatabaseContext<'_, A>,
-    provenance: &Expression,
+    provenance: Expression,
 ) -> Expression {
     unit_enum(
         db,
-        &provenance.clone().json_extract_as_text("actorType"),
+        provenance.json_extract_as_text("actorType"),
         [
             (sym::user, sym::user),
             (sym::machine, sym::machine),
