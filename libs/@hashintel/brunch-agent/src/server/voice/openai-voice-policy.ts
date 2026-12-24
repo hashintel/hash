@@ -1,8 +1,8 @@
-import { buildVoiceTranscriptionPrompt } from "../../shared/voice-transcription.js";
+import { buildVoiceTranscriptionPrompt } from "../../contracts/voice/voice-transcription.js";
 import {
   pronunciationInstructions,
   type VoiceWord,
-} from "../../shared/voice-words.js";
+} from "../../contracts/voice/voice-words.js";
 
 export const OPENAI_REALTIME_CONNECTION_TIMEOUT_MS = 15_000;
 export const OPENAI_REALTIME_POLICY_VERSION = "brunch-control-plane-v3";

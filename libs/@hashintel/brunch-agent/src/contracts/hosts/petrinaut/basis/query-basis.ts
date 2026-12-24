@@ -21,10 +21,10 @@ import type {
   basisQueryAmbiguousTypeElementReason as ambiguousTypeElementReason,
   basisQueryReasons as reasons,
   BasisQuerySelector,
-} from "../../../../ledger/basis-query";
-import type { ArcElement } from "../../../../petrinaut/net-element-ids";
-import type { NetElement } from "../../../../petrinaut/net-element-lookup";
-import type { NetStructure } from "../../../../petrinaut/net-readers";
+} from "../../../conversation/ledger/basis-query";
+import type { ArcElement } from "../net-element-ids";
+import type { NetElement } from "../net-element-lookup";
+import type { NetStructure } from "../net-readers";
 
 /**
  * An element as the basis matches recorded changes and reflections to it: a

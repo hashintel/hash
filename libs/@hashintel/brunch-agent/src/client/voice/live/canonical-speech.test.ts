@@ -6,7 +6,7 @@ import {
   selectCanonicalSpeechSegments,
 } from "./canonical-speech";
 
-import type { PetrinautAiMessage } from "../../../ui/chat/ai-assistant-panel";
+import type { PetrinautAiMessage } from "../../ui/panel/panel";
 
 const select = (messages: PetrinautAiMessage[]) =>
   selectCanonicalSpeechSegments(messages);

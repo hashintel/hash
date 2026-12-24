@@ -6,14 +6,14 @@ import {
   canonicalContent,
 } from "@hashintel/brunch-agent";
 
-import { browserToolResultSchema } from "../../client-tools/browser-tool-result";
+import { browserToolResultSchema } from "../../contracts/conversation/client-tools/browser-tool-result";
 import {
   browserExecutedTools,
   browserToolFacts,
-} from "../../petrinaut/browser-executed-tools";
+} from "../../contracts/hosts/petrinaut/browser-executed-tools";
 
-import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
-import type { BrunchConnection, BrunchFetch } from "../brunch-flue-client";
+import type { HostToolResultMetadata } from "../../contracts/hosts/petrinaut/browser-metadata";
+import type { BrunchConnection, BrunchFetch } from "../flue/connection";
 import type { FlueClient } from "@flue/sdk";
 import type {
   BrowserCallClaim,

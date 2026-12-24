@@ -4,7 +4,7 @@ import {
   prepareVoiceBrief,
   validateVoiceWrapUp,
   voiceWrapUpResponseSchema,
-} from "../../shared/voice-mediation.js";
+} from "../../contracts/voice/voice-mediation.js";
 import { getVoiceProvider } from "./openai-voice-config.js";
 import { getOpenAIVoiceAvailability } from "./openai-voice-policy.js";
 import { guardVoiceRequest } from "./voice-request-guard.js";
