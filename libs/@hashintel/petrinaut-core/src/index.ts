@@ -256,7 +256,12 @@ export type {
   Petrinaut,
   PetrinautCommands,
   PetrinautMutations,
+  PetrinautWithLanguage,
 } from "./instance/instance";
+export type {
+  DocumentDiagnostics,
+  PetrinautLanguage,
+} from "./instance/language";
 export { composesOnly, sameRules } from "./instance/host-rules";
 export type { PetrinautRules } from "./instance/host-rules";
 

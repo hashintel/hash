@@ -1,6 +1,6 @@
 /**
  * @layerRoot core.instance
- * @role The live document instance a host creates: its handle, mutations, commands and patch stream, under the rules the host sets
+ * @role The live document instance a host creates: its handle, mutations, commands, patch stream and language service, under the rules the host sets
  */
 
 import {
@@ -29,12 +29,14 @@ import {
   mutationRefusal,
   type PetrinautRules,
 } from "./host-rules";
+import { createPetrinautLanguage, type PetrinautLanguage } from "./language";
 
 import type {
   PetrinautExtensionSettings,
   ResolvedPetrinautHandleCapabilities,
 } from "../extensions/extensions";
 import type { PetrinautDocHandle, PetrinautPatch } from "../handle";
+import type { LspWorkerFactory } from "../lsp/transport";
 import type { EventStream, ReadableStore } from "../store";
 import type { SDCPN } from "../types/sdcpn";
 
@@ -50,8 +52,8 @@ export type PetrinautMutations = MutationHelperFunctions;
 export type PetrinautCommands = CommandHelperFunctions;
 
 /**
- * The live document instance. Owns the handle, mutations, commands, and
- * patch stream.
+ * The live document instance. Owns the handle, mutations, commands, patch
+ * stream and language service.
  *
  * Mutations and commands are namespaced:
  *
@@ -109,6 +111,13 @@ export type Petrinaut = {
   readonly rules: PetrinautRules;
 
   /**
+   * The language service of the document: its diagnostics, and what its code
+   * completes to, hovers as and compiles to. `null` for an instance created
+   * without a `languageServer`.
+   */
+  readonly language: PetrinautLanguage | null;
+
+  /**
    * Why the host's rules refuse a mutation, as a sentence a user can read,
    * or `null` when they allow it. `mutations` throw the same sentence.
    */
@@ -125,6 +134,11 @@ export type Petrinaut = {
   ): string | null;
 
   dispose(this: void): void;
+};
+
+/** An instance created with a `languageServer`, whose `language` is there. */
+export type PetrinautWithLanguage = Petrinaut & {
+  readonly language: PetrinautLanguage;
 };
 
 export type CreatePetrinautConfig = {
@@ -149,6 +163,14 @@ export type CreatePetrinautConfig = {
    * and so does a paste.
    */
   rules?: PetrinautRules;
+  /**
+   * Starts the language server that checks the document, where the host
+   * wants it to run: `createLanguageServerWorker`, of the `workers/lsp`
+   * entry, in a worker of a browser, or `createInProcessLanguageServer`, of
+   * the `language-server` entry, on the calling thread. Called once, when
+   * `language` is first used. Without it, `language` is `null`.
+   */
+  languageServer?: LspWorkerFactory;
 };
 
 function createDefinitionStore(
@@ -259,6 +281,10 @@ function createPatchStream(handle: PetrinautDocHandle): {
   };
 }
 
+export function createPetrinaut(
+  config: CreatePetrinautConfig & { languageServer: LspWorkerFactory },
+): PetrinautWithLanguage;
+export function createPetrinaut(config: CreatePetrinautConfig): Petrinaut;
 export function createPetrinaut(config: CreatePetrinautConfig): Petrinaut {
   const {
     document: handle,
@@ -266,6 +292,7 @@ export function createPetrinaut(config: CreatePetrinautConfig): Petrinaut {
     resolveImport,
     libraries = [],
     rules = {},
+    languageServer,
   } = config;
   const handleCapabilities = resolvePetrinautHandleCapabilities(
     handle.capabilities,
@@ -288,7 +315,16 @@ export function createPetrinaut(config: CreatePetrinautConfig): Petrinaut {
     offered: libraries,
   });
   const imports = importsResource.store;
+  const languageResource = languageServer
+    ? createPetrinautLanguage({
+        definition,
+        imports,
+        extensions: capabilities.extensions,
+        languageServer,
+      })
+    : null;
   const disposers: Array<() => void> = [
+    ...(languageResource ? [languageResource.dispose] : []),
     importsResource.dispose,
     definitionResource.dispose,
     patchesResource.dispose,
@@ -337,6 +373,7 @@ export function createPetrinaut(config: CreatePetrinautConfig): Petrinaut {
     imports,
     libraries,
     rules,
+    language: languageResource?.language ?? null,
     mutationRefusal: (name, input) =>
       mutationRefusal(rules, libraries, name, input),
     commandRefusal: (name, input) => commandRefusal(rules, name, input),
