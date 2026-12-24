@@ -707,11 +707,6 @@ impl<A: Allocator> Default for PartialLinkData<'_, A> {
 /// Partial representation of `EntityMetadata`.
 ///
 /// Schema field `confidence` is `Option<Confidence>`, all others are required.
-/// The `property_metadata` field corresponds to the `properties` field in the
-/// schema type ([`EntityPath::PropertyMetadata`]), renamed here to avoid
-/// confusion with the entity's top-level `properties`.
-///
-/// [`EntityPath::PropertyMetadata`]: hashql_mir::pass::execution::traversal::EntityPath::PropertyMetadata
 pub(crate) struct PartialMetadata<'heap, A: Allocator> {
     pub record_id: Required<PartialRecordId<'heap, A>>,
     pub temporal_versioning: Required<PartialTemporalVersioning<'heap, A>>,
@@ -720,7 +715,7 @@ pub(crate) struct PartialMetadata<'heap, A: Allocator> {
     pub read_only: Required<Value<'heap, A>>,
     pub provenance: Required<PartialProvenance<'heap, A>>,
     pub confidence: Optional<Value<'heap, A>>,
-    pub property_metadata: Required<Value<'heap, A>>,
+    pub properties: Required<Value<'heap, A>>,
 }
 
 impl<'heap, A: Allocator> PartialMetadata<'heap, A> {
@@ -745,8 +740,7 @@ impl<'heap, A: Allocator> PartialMetadata<'heap, A> {
             .finish_in(&mut builder, sym::provenance);
         self.confidence
             .finish_in(&mut builder, sym::confidence, alloc.clone());
-        self.property_metadata
-            .finish_in(&mut builder, sym::property_metadata);
+        self.properties.finish_in(&mut builder, sym::properties);
 
         let value = Value::Struct(builder.finish(&interner.symbols, alloc.clone()));
         Value::Opaque(Opaque::new(
@@ -766,7 +760,7 @@ impl<A: Allocator> Default for PartialMetadata<'_, A> {
             read_only: Required::Skipped,
             provenance: Required::Skipped,
             confidence: Optional::Skipped,
-            property_metadata: Required::Skipped,
+            properties: Required::Skipped,
         }
     }
 }
@@ -1116,7 +1110,7 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
                     row.try_get(column.index).map_err(row_hydration_error)?;
 
                 let value = decoder.try_decode(r#type, (&value).into(), column)?;
-                hydrate!(self->metadata->property_metadata = value);
+                hydrate!(self->metadata->properties = value);
             }
             EntityPath::LeftEntityWebId => {
                 let value: Option<Uuid> = row.try_get(column.index).map_err(row_hydration_error)?;
