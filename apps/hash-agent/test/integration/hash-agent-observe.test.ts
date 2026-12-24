@@ -3,7 +3,13 @@
  * its conversation's stored state, over TCP, as writers in the same process store commits, and how each observation
  * ends. A pool whose snapshot reads can be held (`gatedPool`) places commits between a snapshot and its frame.
  */
-import { request as httpRequest } from "node:http";
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
+import {
+  IncomingMessage,
+  request as httpRequest,
+  Server,
+  ServerResponse,
+} from "node:http";
 
 import { fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { createRegistry, Harness } from "@earendil-works/pi-durable";
@@ -53,6 +59,27 @@ setUpHashAgentFixture();
 const aliceIn = (conversationId: string) =>
   aliceFor(conversationId, "web-target");
 
+type RunningServer = Awaited<ReturnType<typeof startServer>>;
+
+const sendAs = (
+  server: RunningServer,
+  alice: ReturnType<typeof aliceIn>,
+  key: string,
+  text?: string,
+) => submit(server, { ...alice, body: send(key, text) });
+
+const settleAs = (
+  server: RunningServer,
+  alice: ReturnType<typeof aliceIn>,
+  key: string,
+  text?: string,
+) => submitReleasing(server, { ...alice, body: send(key, text) }, settled);
+
+const expectClean = () => {
+  expect(poolIsIdle()).toBe(true);
+  expect(serveErrors).toEqual([]);
+};
+
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const spyClock = () => {
@@ -73,45 +100,91 @@ const spyClock = () => {
 const settlesWithin = (promise: Promise<unknown>, ms: number) =>
   Promise.race([promise.then(() => true), delay(ms).then(() => false)]);
 
+const aliceHeaders = {
+  origin: pageOrigin,
+  cookie: "ory_kratos_session=alice-session",
+  "x-hash-web-id": "web-target",
+} as const;
+
 /**
  * Alice's observe request for `conversationId`, which can be left before it is answered; `answered` settles with its
- * status, or `undefined` once its connection closed unanswered.
+ * status, or `undefined` once its connection closed unanswered, and `closed` settles `true` once the server's matched
+ * `ServerResponse` emits `close` (after the server's own `close` listener has run).
  */
-const pendingObserve = (
-  server: Awaited<ReturnType<typeof startServer>>,
-  conversationId: string,
-) => {
-  const outgoing = httpRequest(
-    `${server.url}/conversations/${conversationId}/observe`,
-    {
-      agent: false,
-      headers: {
-        origin: pageOrigin,
-        cookie: "ory_kratos_session=alice-session",
-        "x-hash-web-id": "web-target",
-      },
-    },
-  );
+const pendingObserve = (server: RunningServer, conversationId: string) => {
+  const path = `/conversations/${conversationId}/observe`;
+  const closed = Promise.withResolvers<boolean>();
+  let matched = false;
+  let outgoing: ReturnType<typeof httpRequest> | undefined;
+  const onStart = (message: unknown) => {
+    if (
+      typeof message !== "object" ||
+      message === null ||
+      !("request" in message) ||
+      !("response" in message) ||
+      !("server" in message)
+    ) {
+      return;
+    }
+    const { request, response, server: httpServer } = message;
+    if (
+      !(request instanceof IncomingMessage) ||
+      !(response instanceof ServerResponse) ||
+      !(httpServer instanceof Server)
+    ) {
+      return;
+    }
+    const address = httpServer.address();
+    if (
+      address === null ||
+      typeof address === "string" ||
+      address.port !== server.port ||
+      request.url !== path ||
+      outgoing?.socket?.localPort === undefined ||
+      request.socket.remotePort !== outgoing.socket.localPort
+    ) {
+      return;
+    }
+    matched = true;
+    unsubscribe("http.server.request.start", onStart);
+    if (response.closed || response.destroyed) {
+      closed.resolve(true);
+    } else {
+      response.once("close", () => closed.resolve(true));
+    }
+  };
+  subscribe("http.server.request.start", onStart);
+  outgoing = httpRequest(`${server.url}${path}`, {
+    agent: false,
+    headers: aliceHeaders,
+  });
   const answered = new Promise<number | undefined>((resolve) => {
+    const onEnd = () => {
+      if (!matched) {
+        unsubscribe("http.server.request.start", onStart);
+        closed.resolve(false);
+      }
+      resolve(undefined);
+    };
     outgoing.on("response", (incoming) => {
       incoming.resume();
       resolve(incoming.statusCode);
     });
-    outgoing.on("error", () => resolve(undefined));
-    outgoing.on("close", () => resolve(undefined));
+    outgoing.on("error", onEnd);
+    outgoing.on("close", onEnd);
   });
   outgoing.end();
-  return { answered, leave: () => outgoing.destroy() };
+  return {
+    answered,
+    closed: closed.promise,
+    leave: () => outgoing.destroy(),
+  };
 };
 
 /** Stores Alice's first send to `conversationId`, settled, through a server of its own, closed after. */
 const stored = (conversationId: string) =>
   withServer(async (setup) => {
-    const answer = await submitReleasing(
-      setup,
-      { ...aliceIn(conversationId), body: send("first") },
-      settled,
-    );
+    const answer = await settleAs(setup, aliceIn(conversationId), "first");
     expect(answer.body.settlement).toEqual({ outcome: "completed" });
   });
 
@@ -154,12 +227,7 @@ test("an unpublished conversation is one absent frame that writes nothing; a sen
       {
         method: "POST",
         agent: false,
-        headers: {
-          origin: pageOrigin,
-          "content-type": "application/json",
-          cookie: "ory_kratos_session=alice-session",
-          "x-hash-web-id": "web-target",
-        },
+        headers: { ...aliceHeaders, "content-type": "application/json" },
       },
     );
     lost.on("error", () => {});
@@ -175,7 +243,7 @@ test("an unpublished conversation is one absent frame that writes nothing; a sen
       0,
     );
     reconnected.leave();
-    const again = await submit(server, { ...alice, body: send("first") });
+    const again = await sendAs(server, alice, "first");
     expect(again.status).toBe(200);
     expect(shown.record.sendReceipts.first?.submissionId).toBe(
       again.body.submissionId,
@@ -188,9 +256,7 @@ test("an observer the binding refuses is answered 403 before any byte of the str
   const alice = aliceIn("refused");
   const key = keyOf("refused");
   await withServer(async (server) => {
-    expect(
-      (await submit(server, { ...alice, body: send("first") })).status,
-    ).toBe(200);
+    expect((await sendAs(server, alice, "first")).status).toBe(200);
     const token = (await storageRow(key))?.owner_token;
 
     const otherWeb = await observe(server, { ...alice, webId: "web-other" });
@@ -256,7 +322,7 @@ test("an observer of a quiet stored conversation claims nothing, and sees the wr
     ]);
     expect((await storageRow(key))?.owner_token).toBe(token);
 
-    const second = await submit(server, { ...alice, body: send("second") });
+    const second = await sendAs(server, alice, "second");
     expect(second.status).toBe(200);
     expect((await storageRow(key))?.owner_token).not.toBe(token);
     const shown = await watching.frameWhen(
@@ -281,19 +347,12 @@ test("a commit stored while a snapshot is read is not lost, whether its writer w
       async (server) => {
         try {
           if (writer === "open") {
-            await submitReleasing(
-              server,
-              { ...alice, body: send("opener") },
-              settled,
-            );
+            await settleAs(server, alice, "opener");
           }
           const holding = gated.hold();
           const observing = observe(server, alice);
           await holding;
-          const racing = await submit(server, {
-            ...alice,
-            body: send("racing"),
-          });
+          const racing = await sendAs(server, alice, "racing");
           expect(racing.status).toBe(200);
           gated.release();
           const watching = await observing;
@@ -337,10 +396,7 @@ test("a consumer that stops reading stops its observation's reads, and is sent t
       const clientDeliveryKey = `commit-${sent}`;
       sent += 1;
       // oxlint-disable-next-line eslint/no-await-in-loop -- One commit after another, each a new frame's worth.
-      const admitted = await submit(server, {
-        ...alice,
-        body: send(clientDeliveryKey),
-      });
+      const admitted = await sendAs(server, alice, clientDeliveryKey);
       expect(admitted.status).toBe(200);
       // Settle each send via idempotent retry (no snapshot reads on gated.pool).
       // oxlint-disable-next-line eslint/no-await-in-loop -- Wait for held generation, release, then wait for settlement.
@@ -350,8 +406,8 @@ test("a consumer that stops reading stops its observation's reads, and is sent t
       // oxlint-disable-next-line eslint/no-await-in-loop -- Confirm settlement without triggering snapshot reads.
       await waitFor(
         async () =>
-          (await submit(server, { ...alice, body: send(clientDeliveryKey) }))
-            .body.settlement !== undefined,
+          (await sendAs(server, alice, clientDeliveryKey)).body.settlement !==
+          undefined,
       );
       keys.push(clientDeliveryKey);
       // oxlint-disable-next-line eslint/no-await-in-loop -- Lets a woken observation start its read.
@@ -366,11 +422,7 @@ test("a consumer that stops reading stops its observation's reads, and is sent t
   try {
     for (let turn = 0; turn < 8; turn += 1) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Fill 8 x 32 KiB turns to reach ~256 KiB per frame.
-      const completed = await submitReleasing(
-        server,
-        { ...alice, body: send(`ask-${turn}`) },
-        settled,
-      );
+      const completed = await settleAs(server, alice, `ask-${turn}`);
       expect(completed.body.settlement).toEqual({ outcome: "completed" });
     }
 
@@ -399,12 +451,12 @@ test("a consumer that stops reading stops its observation's reads, and is sent t
     expect(caughtUp.frame).toBe((await observedFrame(server, alice)).frame);
 
     // A settlement reaches it, and a receipt that only changed status.
-    const busy = await submit(server, { ...alice, body: send("busy") });
+    const busy = await sendAs(server, alice, "busy");
     expect(busy.status).toBe(200);
     await watching.frameWhen(
       ({ sendReceipts }) => sendReceipts.busy !== undefined,
     );
-    const queued = await submit(server, { ...alice, body: send("queued-0") });
+    const queued = await sendAs(server, alice, "queued-0");
     expect(queued.body.status).toBe("queued");
     await watching.frameWhen(
       ({ sendReceipts }) => sendReceipts["queued-0"]?.status === "queued",
@@ -457,8 +509,7 @@ test("a consumer that stops reading stops its observation's reads, and is sent t
     answering.unblock();
     await server.close();
   }
-  expect(poolIsIdle()).toBe(true);
-  expect(serveErrors).toEqual([]);
+  expectClean();
 });
 
 test("sends withdrawn by an abort are shown settled, newest first among settled sends, and their rows after the transcript", async () => {
@@ -466,17 +517,11 @@ test("sends withdrawn by an abort are shown settled, newest first among settled 
   const sent: Awaited<ReturnType<typeof submit>>[] = [];
   const startedBefore = provider.started;
   await withServer(async (server) => {
-    sent.push(
-      await submitReleasing(
-        server,
-        { ...alice, body: send("answered") },
-        settled,
-      ),
-    );
-    sent.push(await submit(server, { ...alice, body: send("running") }));
+    sent.push(await settleAs(server, alice, "answered"));
+    sent.push(await sendAs(server, alice, "running"));
     await waitFor(() => provider.started > startedBefore);
-    sent.push(await submit(server, { ...alice, body: send("w-1", "First") }));
-    sent.push(await submit(server, { ...alice, body: send("w-2", "Second") }));
+    sent.push(await sendAs(server, alice, "w-1", "First"));
+    sent.push(await sendAs(server, alice, "w-2", "Second"));
     expect(sent.slice(2).map(({ body }) => body.status)).toEqual([
       "queued",
       "queued",
@@ -528,9 +573,7 @@ test("a stale writer is refused before the stream and ends a stream after it, fo
   const alice = aliceIn("stale");
   const key = keyOf("stale");
   await withServer(async (server) => {
-    expect(
-      (await submit(server, { ...alice, body: send("first") })).status,
-    ).toBe(200);
+    expect((await sendAs(server, alice, "first")).status).toBe(200);
     const watching = await observe(server, alice);
     await watching.frameWhen(() => true, 0);
 
@@ -561,9 +604,7 @@ test("an observation ends when its client leaves, before its first frame, while 
   let closed = false;
   try {
     const startedBefore = provider.started;
-    expect(
-      (await submit(server, { ...alice, body: send("first") })).status,
-    ).toBe(200);
+    expect((await sendAs(server, alice, "first")).status).toBe(200);
     // Let the background turn's own snapshot reads finish and park in the provider before arming `gated.hold()`.
     await waitFor(() => provider.started > startedBefore);
     await waitFor(poolIsIdle);
@@ -575,7 +616,7 @@ test("an observation ends when its client leaves, before its first frame, while 
     expect(server.observing).toBe(1);
     expect(poolIsIdle()).toBe(false);
     early.leave();
-    await early.answered;
+    expect(await early.closed).toBe(true);
     // The observation stays tracked until the statement in flight finishes and releases its client.
     expect(server.observing).toBe(1);
     expect(poolIsIdle()).toBe(false);
@@ -597,7 +638,7 @@ test("an observation ends when its client leaves, before its first frame, while 
     paused.pause();
     for (const clientDeliveryKey of ["c-1", "c-2", "c-3"]) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Commits the paused consumer does not read.
-      await submit(server, { ...alice, body: send(clientDeliveryKey) });
+      await sendAs(server, alice, clientDeliveryKey);
     }
     expect(server.observing).toBe(2);
     provider.release();
@@ -615,8 +656,7 @@ test("an observation ends when its client leaves, before its first frame, while 
       await server.close();
     }
   }
-  expect(poolIsIdle()).toBe(true);
-  expect(serveErrors).toEqual([]);
+  expectClean();
 });
 
 test("an observation left, or whose server closes, while its session is checked starts nothing after the check, and leaves the check to the requests that share it", async () => {
@@ -676,8 +716,7 @@ test("an observation left, or whose server closes, while its session is checked 
     closingChecks.release();
     await closingServer.close();
   }
-  expect(poolIsIdle()).toBe(true);
-  expect(serveErrors).toEqual([]);
+  expectClean();
 });
 
 test("an observation left during a statement of its snapshot starts no statement after it but the rollback, and releases its client", async () => {
@@ -688,11 +727,7 @@ test("an observation left during a statement of its snapshot starts no statement
       try {
         for (const clientDeliveryKey of ["first", "second"]) {
           // oxlint-disable-next-line eslint/no-await-in-loop -- Each send settles before the next.
-          await submitReleasing(
-            server,
-            { ...alice, body: send(clientDeliveryKey) },
-            settled,
-          );
+          await settleAs(server, alice, clientDeliveryKey);
         }
         // Held once its scan of settled sends returns, with the rows' reads still to come.
         const holding = gated.hold("ORDER BY id DESC LIMIT");
@@ -700,8 +735,7 @@ test("an observation left during a statement of its snapshot starts no statement
         const checkout = await holding;
         const issued = gated.statementsOf(checkout).length;
         leaving.leave();
-        await leaving.answered;
-        await delay(100);
+        expect(await leaving.closed).toBe(true);
         gated.release();
         await waitFor(() => server.observing === 0);
         await waitFor(poolIsIdle);
@@ -755,8 +789,7 @@ test("an observation waiting for a client of a saturated pool ends when its clie
     }
     await server.close();
   }
-  expect(poolIsIdle()).toBe(true);
-  expect(serveErrors).toEqual([]);
+  expectClean();
 });
 
 test("a writer retired while an observation's first snapshot is read is refused 503 before the stream, though the snapshot still names it", async () => {
@@ -766,9 +799,7 @@ test("a writer retired while an observation's first snapshot is read is refused 
   await withServer(
     async (server) => {
       try {
-        expect(
-          (await submit(server, { ...alice, body: send("first") })).status,
-        ).toBe(200);
+        expect((await sendAs(server, alice, "first")).status).toBe(200);
         const holding = gated.hold("status = ANY(");
         const observing = observe(server, alice);
         await holding;
@@ -802,7 +833,7 @@ test("a send whose body ends after the server began to close is refused and open
   const server = await startServer(provider, { pool: gated.pool });
   let closing: Promise<void> | undefined;
   try {
-    await submitReleasing(server, { ...alice, body: send("first") }, settled);
+    await settleAs(server, alice, "first");
     // The observation's first snapshot is held: the close waits for it.
     const holding = gated.hold();
     const observing = observe(server, alice);
@@ -816,11 +847,9 @@ test("a send whose body ends after the server began to close is refused and open
         method: "POST",
         agent: false,
         headers: {
-          origin: pageOrigin,
+          ...aliceHeaders,
           "content-type": "application/json",
           "content-length": String(Buffer.byteLength(body)),
-          cookie: "ory_kratos_session=alice-session",
-          "x-hash-web-id": "web-target",
         },
       },
     );
@@ -851,8 +880,7 @@ test("a send whose body ends after the server began to close is refused and open
   }
   expect(server.observing).toBe(0);
   expect(await storageRow(lateKey)).toBeUndefined();
-  expect(poolIsIdle()).toBe(true);
-  expect(serveErrors).toEqual([]);
+  expectClean();
 });
 
 test("GET /observe keyset-pages >32 committed tool calls in bounded PG queries, pins latest answer with 64 pairs, excludes gap tools, and recovers excluded sends by key", async () => {
@@ -918,19 +946,26 @@ test("GET /observe keyset-pages >32 committed tool calls in bounded PG queries, 
     ).toEqual(expectedNames);
   };
 
+  const expectSqlCounts = (
+    checks: readonly (readonly [parts: readonly string[], count: number])[],
+  ) => {
+    const statements = gated.lastRead().map(({ text }) => text);
+    expect(
+      checks.map(([parts]) => [
+        parts,
+        statements.filter((sql) => parts.every((part) => sql.includes(part)))
+          .length,
+      ]),
+    ).toEqual(checks);
+  };
+
   const { pinnedId, excludedId, abortedIds } = await withServer(
     async (server) => {
-      const first = await submit(server, {
-        ...alice,
-        body: send("pinned", "First"),
-      });
+      const first = await sendAs(server, alice, "pinned", "First");
       expect(first.status).toBe(200);
       await settledFrame(server, alice, 1);
 
-      const second = await submit(server, {
-        ...alice,
-        body: send("excluded-failed", "Second"),
-      });
+      const second = await sendAs(server, alice, "excluded-failed", "Second");
       expect(second.status).toBe(200);
       await settledFrame(server, alice, 2);
 
@@ -943,29 +978,14 @@ test("GET /observe keyset-pages >32 committed tool calls in bounded PG queries, 
         "modelling",
         "modelling",
       ]);
-      const normalSql = gated.lastRead().map(({ text }) => text);
-      expect(
-        normalSql.filter((sql) => sql.includes("entries WHERE storage_id")),
-      ).toHaveLength(1);
-      expect(
-        normalSql.filter((sql) => sql.includes("WITH targets(answer_id)")),
-      ).toHaveLength(1);
-      expect(
-        normalSql.filter(
-          (sql) => sql.includes("JOIN") && sql.includes("tasks t"),
-        ),
-      ).toHaveLength(2);
-      expect(
-        normalSql.filter((sql) =>
-          sql.includes("(t.assistant_id, e.by_task_id) <"),
-        ),
-      ).toHaveLength(1);
-      expect(
-        normalSql.filter((sql) => sql.includes("tasks WHERE storage_id")),
-      ).toHaveLength(0);
-      expect(
-        normalSql.filter((sql) => sql.includes("status = ANY")),
-      ).toHaveLength(1);
+      expectSqlCounts([
+        [["entries WHERE storage_id"], 1],
+        [["WITH targets(answer_id)"], 1],
+        [["JOIN", "tasks t"], 2],
+        [["(t.assistant_id, e.by_task_id) <"], 1],
+        [["tasks WHERE storage_id"], 0],
+        [["status = ANY"], 1],
+      ]);
 
       // 64 aborts + 1 failed gap = 65 unanswered sends -> triggers LIMIT 1 done fallback to pin Turn 1.
       const ids = await seedAbortedSends(server, alice, scripted, 64, "u");
@@ -1012,35 +1032,17 @@ test("GET /observe keyset-pages >32 committed tool calls in bounded PG queries, 
         "ledger_commit",
       ]);
 
-      const pinnedSql = gated.lastRead().map(({ text }) => text);
-      expect(
-        pinnedSql.filter((sql) => sql.includes("status = ANY")),
-      ).toHaveLength(2);
-      expect(
-        pinnedSql.filter(
-          (sql) => sql.includes("JOIN") && sql.includes("tasks t"),
-        ),
-      ).toHaveLength(3);
-      expect(
-        pinnedSql.filter((sql) =>
-          sql.includes("(t.assistant_id, e.by_task_id) <"),
-        ),
-      ).toHaveLength(1);
-      expect(
-        pinnedSql.filter((sql) => sql.includes("SELECT MIN(u.id)")),
-      ).toHaveLength(2);
-      expect(
-        pinnedSql.filter((sql) => sql.includes("tasks WHERE storage_id")),
-      ).toHaveLength(0);
-      expect(
-        pinnedSql.filter((sql) => sql.includes("WITH targets(answer_id)")),
-      ).toHaveLength(1);
+      expectSqlCounts([
+        [["status = ANY"], 2],
+        [["JOIN", "tasks t"], 3],
+        [["(t.assistant_id, e.by_task_id) <"], 1],
+        [["SELECT MIN(u.id)"], 2],
+        [["tasks WHERE storage_id"], 0],
+        [["WITH targets(answer_id)"], 1],
+      ]);
 
       expect(
-        await submit(server, {
-          ...alice,
-          body: send("excluded-failed", "Second"),
-        }),
+        await sendAs(server, alice, "excluded-failed", "Second"),
       ).toMatchObject({
         status: 200,
         body: { submissionId: excludedId, settlement: { outcome: "failed" } },
@@ -1056,8 +1058,7 @@ test("an observation reuses the 30s session cache, then ends cleanly before subs
   const clock = spyClock();
   setSessionWebId("recheck", "web-alice");
   const server = await startServer(provider, { observeHeartbeatMs: 150 });
-  const put = (key: string) =>
-    submitReleasing(server, { ...alice, body: send(key) }, settled);
+  const put = (key: string) => settleAs(server, alice, key);
   try {
     await put("first");
     const watching = await observe(server, observer);
@@ -1087,6 +1088,5 @@ test("an observation reuses the 30s session cache, then ends cleanly before subs
     setSessionWebId("recheck");
     await server.close();
   }
-  expect(poolIsIdle()).toBe(true);
-  expect(serveErrors).toEqual([]);
+  expectClean();
 });
