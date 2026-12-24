@@ -406,9 +406,15 @@ export type NetVisualizer = {
   title?: string;
   description?: string;
   /**
+   * The id of the plugin that reads `code` and draws the picture. Without
+   * it the editor does both itself.
+   */
+  plugin?: string;
+  /**
    * Written as a place's `visualizerCode` is, JavaScript with JSX returning
    * one `Visualizer.Svg`, with `places` in scope in place of `tokens`: every
-   * place of the net by name, each with its `count` and its `tokens`.
+   * place of the net by name, each with its `count` and its `tokens`. With
+   * `plugin`, the plugin says what it holds.
    */
   code: string;
 };

@@ -3,6 +3,10 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
+import {
+  useVisualizerPlugin,
+  type VisualizerPlugin,
+} from "../../../../../../plugins/visualizer-plugins";
 import { usePetrinautPresentation } from "../../../../../../presentation/presentation-context";
 import { DeleteItemButton } from "../../delete-item-button";
 import { DescriptionField } from "../../description-field";
@@ -20,6 +24,42 @@ const visualizerColumnStyle = css({
   flex: "[1]",
   minHeight: "[0]",
 });
+
+const drawnByStyle = css({
+  textStyle: "base",
+  color: "neutral.s110",
+});
+
+/** The plugin by the name it goes by, with why it does not draw where it does not. */
+const describeDrawnBy = (
+  pluginId: string,
+  plugin: VisualizerPlugin,
+): string => {
+  switch (plugin.status) {
+    case "running":
+    case "starting":
+      return plugin.name;
+    case "off":
+      return `${plugin.name}, switched off`;
+    case "failed":
+      return `${plugin.name}, stopped on an error`;
+    case "none":
+      return `${plugin.name}, which draws no visualizers`;
+    case "missing":
+      return `${pluginId}, a plugin this editor does not have`;
+  }
+};
+
+/** Which plugin reads the code and draws the picture. */
+const DrawnByField: React.FC<{ pluginId: string }> = ({ pluginId }) => {
+  const plugin = useVisualizerPlugin(pluginId);
+
+  return (
+    <Form.Field label="Drawn by" size="md">
+      <div className={drawnByStyle}>{describeDrawnBy(pluginId, plugin)}</div>
+    </Form.Field>
+  );
+};
 
 export const VisualizerMainContent: React.FC = () => {
   const { visualizer } = useVisualizerPropertiesContext();
@@ -67,6 +107,10 @@ export const VisualizerMainContent: React.FC = () => {
             })
           }
         />
+
+        {visualizer.plugin === undefined ? null : (
+          <DrawnByField pluginId={visualizer.plugin} />
+        )}
       </Form.Section>
 
       {presentation.showSourceCode && <VisualizerCodeField />}

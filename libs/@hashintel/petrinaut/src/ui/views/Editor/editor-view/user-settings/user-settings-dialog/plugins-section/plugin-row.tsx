@@ -221,6 +221,7 @@ const contributionKinds: Record<
   root: { label: "Renders", icon: "layer" },
   assistant: { label: "Assistant", icon: "magic" },
   "text-edit": { label: "Writes", icon: "magic" },
+  visualizer: { label: "Draws", icon: "image" },
 };
 
 const ContributionTag = ({ item }: { item: PluginContributionItem }) => {
