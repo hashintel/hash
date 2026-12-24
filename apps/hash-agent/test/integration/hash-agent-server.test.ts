@@ -1207,7 +1207,7 @@ test("structured context sections render per round, persist words across comment
     quote: "intake",
     text: "Rename to triage",
   } as const;
-  const alice = aliceFor("u4-context-sections");
+  const alice = aliceFor("context-sections");
   const scripted = scriptedProvider();
   scripted.script([
     scripted.step([fauxToolCall("activate_skill", { name: "eliciting" })], {
@@ -1314,7 +1314,7 @@ test("versionLoad advances only on placed entries across queued withdrawal, queu
     records: ["e1"],
     text: "Queued comment",
   } as const;
-  const alice = aliceFor("u4-version-loads");
+  const alice = aliceFor("version-loads");
   const key = keyOf(alice.conversationId);
   const placedLoad = () =>
     readStored(key, (s) => currentPlacedVersionLoad(s, ROOT_CONVERSATION_ID));
@@ -1439,7 +1439,7 @@ test("versionLoad advances only on placed entries across queued withdrawal, queu
         const postCompact = userTextsOf(genReqs[3] ?? []);
         expect(postCompact[0]).toContain("Compacted summary.");
         expect(
-          postCompact.every((t) => !t.includes(versionLoadNote(load1))),
+          postCompact.every((text) => !text.includes(versionLoadNote(load1))),
         ).toBe(true);
       } finally {
         for (const gate of gates) gate.resolve();
@@ -1461,18 +1461,20 @@ test("versionLoad advances only on placed entries across queued withdrawal, queu
       const t5Users = userTextsOf(reopened.requests[0] ?? []);
       expect(t5Users.at(-1)).toBe(`${versionLoadNote(load2)}\n\nsame`);
       expect(
-        t5Users.slice(0, -1).every((t) => !t.includes(versionLoadNote(load2))),
+        t5Users
+          .slice(0, -1)
+          .every((text) => !text.includes(versionLoadNote(load2))),
       ).toBe(true);
       const final = await observedFrame(server, alice);
       expect(final.record.settlements).toContainEqual({
         submissionId: final.record.sendReceipts["vl-5"]?.submissionId,
         outcome: "completed",
       });
-      const snap = await readStored(key, async (s) => ({
-        load: await currentPlacedVersionLoad(s, ROOT_CONVERSATION_ID),
-        all: await s.submissions(ROOT_CONVERSATION_ID),
+      const snap = await readStored(key, async (snapshot) => ({
+        load: await currentPlacedVersionLoad(snapshot, ROOT_CONVERSATION_ID),
+        all: await snapshot.submissions(ROOT_CONVERSATION_ID),
         inputs: (
-          await s.scanSubmissionsDescending(
+          await snapshot.scanSubmissionsDescending(
             {
               conversationId: ROOT_CONVERSATION_ID,
               statuses: ["done", "unanswered"],
@@ -1510,7 +1512,7 @@ test("versionLoad advances only on placed entries across queued withdrawal, queu
 });
 
 test("POST /abort and server.close() cancel held turn-context snapshot reads without post-abort data SQL", async () => {
-  const alice = aliceFor("u4-cancel-reads");
+  const alice = aliceFor("cancel-reads");
   const gated = gatedPool();
   const scripted = scriptedProvider();
   scripted.script([scripted.step("Reply 1."), scripted.step("Reply 2.")]);

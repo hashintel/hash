@@ -764,7 +764,7 @@ test("a stop stored while a crashed conversation's rerun commit is held before i
   expect(await revisionOf(key)).toBe(0);
 });
 
-test("ledger_commit sizes normalized public arguments once while still rejecting oversized normalized args and raw B1 violations", async () => {
+test("ledger_commit sizes normalized public arguments once while still rejecting oversized normalized args and ill-formed strings", async () => {
   const proposal = (padLength: number): JsonObject => ({
     entries: [
       [
@@ -807,7 +807,7 @@ test("ledger_commit sizes normalized public arguments once while still rejecting
               ["entity/create", { name: "Bad\u0000Name", kind: "resource" }],
             ],
           },
-          "c-b1",
+          "c-nul",
         ),
       ],
       { tools: true },
@@ -828,7 +828,7 @@ test("ledger_commit sizes normalized public arguments once while still rejecting
       ).toEqual([
         { toolCallId: "c-fit", isError: false },
         { toolCallId: "c-over", isError: true },
-        { toolCallId: "c-b1", isError: true },
+        { toolCallId: "c-nul", isError: true },
       ]);
 
       const commitRows = done.record.messages.filter((message) =>
@@ -1220,24 +1220,24 @@ test("comment turns resolve Ledger comments without counting as spoken interview
 
   await withServer(
     async (server) => {
-      const s1 = await submit(server, {
+      const firstSubmit = await submit(server, {
         ...alice,
         body: send("k-1", "We start at intake."),
       });
-      expect(s1.status).toBe(200);
+      expect(firstSubmit.status).toBe(200);
       await settledFrame(server, alice, 1);
-      const s2 = await submit(server, {
+      const commentSubmit = await submit(server, {
         ...alice,
         body: {
           clientDeliveryKey: "k-comment",
           input: { comments: [comment] },
         },
       });
-      expect(s2.status).toBe(200);
+      expect(commentSubmit.status).toBe(200);
       const frame = await settledFrame(server, alice, 2);
 
       const commits = await storedCommits(keyOf(alice.conversationId));
-      expect(commits.map((c) => c.details?.output)).toEqual([
+      expect(commits.map((entry) => entry.details?.output)).toEqual([
         expect.objectContaining({ status: "recorded", exchanges: 1 }),
         expect.objectContaining({ status: "recorded", exchanges: 1 }),
       ]);
@@ -1245,10 +1245,10 @@ test("comment turns resolve Ledger comments without counting as spoken interview
       expect(folded.state.comments[0]?.resolvedBy).toBeDefined();
       expect(
         frame.record.messages.some(
-          (m) =>
-            m.role === "user" &&
-            m.parts[0]?.type === "ledgerComments" &&
-            m.parts[0].comments[0]?.id === "n1",
+          (message) =>
+            message.role === "user" &&
+            message.parts[0]?.type === "ledgerComments" &&
+            message.parts[0].comments[0]?.id === "n1",
         ),
       ).toBe(true);
     },

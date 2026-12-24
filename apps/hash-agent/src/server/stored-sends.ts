@@ -32,7 +32,7 @@ export type SubmitReceipt = {
 
 /**
  * The canonical send of an answer that settled several: of the `done` submissions sharing one answer entry, the one
- * placed first, by entry ID. This is this server's attribution (DS1), not an owner Pi Durable records: Pi settles every
+ * placed first, by entry ID. This is this server's attribution, not an owner Pi Durable records: Pi settles every
  * input of a run `done` with the run's answer and names no input as the one answered. Anything that attributes a
  * shared answer to one send, such as the public assistant row, must use this same choice.
  */

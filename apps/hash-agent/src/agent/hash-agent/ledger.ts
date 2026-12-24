@@ -430,7 +430,7 @@ export const assertWellFormedToolArguments = (
 };
 
 /**
- * A call's arguments as the Ledger takes them: raw B1 string/key validation, shared legacy address-kind normalization
+ * A call's arguments as the Ledger takes them: well-formed string/key validation, shared legacy address-kind normalization
  * and schema validation, and a single byte-size check on the normalized public arguments.
  */
 export const prepareLedgerAppend = (args: unknown): LedgerAppend => {

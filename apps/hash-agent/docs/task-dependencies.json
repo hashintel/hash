@@ -39,12 +39,21 @@
       ]
     },
     "start": {
-      "dependsOn": [],
+      "dependsOn": [
+        "@hashintel/brunch-agent#build",
+        "@hashintel/petrinaut-core#build"
+      ],
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "affectedBy": [
+        "petrinaut-optimizer-core"
+      ]
     },
     "test:integration": {
-      "dependsOn": [],
+      "dependsOn": [
+        "@hashintel/brunch-agent#build",
+        "@hashintel/petrinaut-core#build"
+      ],
       "env": [
         "TEST_COVERAGE"
       ],

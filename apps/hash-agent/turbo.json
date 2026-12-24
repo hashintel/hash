@@ -1,11 +1,15 @@
 {
   "extends": ["//"],
   "tasks": {
+    "start": {
+      "dependsOn": ["$TURBO_EXTENDS$", "^build"]
+    },
     // `test/brunch-agent-package.test.ts` runs and types the built package.
     "test:unit": {
       "dependsOn": ["$TURBO_EXTENDS$", "^build"]
     },
     "test:integration": {
+      "dependsOn": ["$TURBO_EXTENDS$", "^build"],
       "passThroughEnv": [
         "HASH_AGENT_POSTGRES_HOST",
         "HASH_AGENT_POSTGRES_PORT",
