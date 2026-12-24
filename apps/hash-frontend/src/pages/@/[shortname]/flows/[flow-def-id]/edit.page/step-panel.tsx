@@ -345,6 +345,12 @@ const SelectedStepPanel = ({
       : undefined;
   const shapes = createStepShapeResolver(flowDefinition);
 
+  const isFlowOutput = (outputName: string) =>
+    flowDefinition.outputs.some(
+      (output) =>
+        output.stepId === step.stepId && output.outputName === outputName,
+    );
+
   /* Which outputs can be flow outputs is checked once per edit, as the editor checks the definition, not per render. */
   const { outputNames, availableToFlow } = useMemo(() => {
     const names = getStepOutputNames(step);
@@ -358,6 +364,14 @@ const SelectedStepPanel = ({
       ),
     };
   }, [flowDefinition, step]);
+
+  /* A path's own output, such as If's Yes, shows under Paths instead, unless it's a flow output, so that it can be
+     unmarked. */
+  const listedOutputNames = outputNames.filter(
+    (outputName) =>
+      isFlowOutput(outputName) ||
+      !paths.some((path) => path.outputName === outputName),
+  );
 
   /* Picking a property sets the step's type arguments, as Read entity's does, and names its output. */
   const propertyInput = actionDefinition?.inputs.find((input) =>
@@ -528,7 +542,7 @@ const SelectedStepPanel = ({
           </Form.Section>
         </PanelSection>
       )}
-      {(outputNames.length > 0 || step.kind === "for-each") && (
+      {(listedOutputNames.length > 0 || step.kind === "for-each") && (
         <PanelSection title="Outputs">
           {step.kind === "for-each" && (
             <Form.Section className={panelFields}>
@@ -542,12 +556,8 @@ const SelectedStepPanel = ({
             </Form.Section>
           )}
           <Form.Section>
-            {outputNames.map((outputName) => {
-              const marked = flowDefinition.outputs.some(
-                (output) =>
-                  output.stepId === step.stepId &&
-                  output.outputName === outputName,
-              );
+            {listedOutputNames.map((outputName) => {
+              const marked = isFlowOutput(outputName);
 
               /* An output whose kind the step gives, such as Read entity's, is named after the property it reads,
                  which doesn't say its kind, so that's shown too. */
