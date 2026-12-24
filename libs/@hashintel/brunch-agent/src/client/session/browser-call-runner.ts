@@ -1,14 +1,13 @@
-import type { BrowserCallOutcome, ConversationBackend } from "./server-adapter";
+import type { ServerAdapter } from "./server-adapter";
 import type { IssuedBrowserCall, StartedCallStatus } from "./transition";
 
 /**
  * Runs a browser call against the page once it is claimed, with the claimed
- * input, and resolves with its output and, apart from it, any metadata
- * fields its tool handed its result.
+ * input, and resolves with its output.
  */
 export type ExecuteBrowserCall = (
   call: IssuedBrowserCall & { readonly signal: AbortSignal },
-) => Promise<BrowserCallOutcome>;
+) => Promise<unknown>;
 
 export type BrowserCallRunner = {
   readonly start: (call: IssuedBrowserCall) => void;
@@ -42,7 +41,7 @@ export const createBrowserCallRunner = ({
   onStatus,
   onError,
 }: {
-  readonly run: ConversationBackend["browserCalls"]["run"];
+  readonly run: ServerAdapter["browserCalls"]["run"];
   readonly execute: ExecuteBrowserCall;
   readonly onStatus: (toolCallId: string, status: StartedCallStatus) => void;
   readonly onError: (error: unknown) => void;

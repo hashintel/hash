@@ -159,6 +159,15 @@ const isOutsideQuestionKinds = (modulePath: string): boolean =>
     "@hashintel/ds-helpers",
   ].some((name) => isPackage(modulePath, name));
 
+/** Packages the standalone chat never imports: it reads assistant-ui state and its props. */
+const standaloneChatForbiddenPackages = [
+  "ai",
+  "@ai-sdk",
+  "@flue",
+  "@local",
+  "@hashintel/petrinaut",
+];
+
 const isInternalSpecifier = (modulePath: string): boolean =>
   modulePath.startsWith(".") ||
   modulePath === "@hashintel/brunch-agent" ||
@@ -199,6 +208,16 @@ const violationsFrom = (edges: readonly ImportEdge[]): string[] =>
       reasons.push("production source imports test code");
     }
     if (
+      isStandaloneChat(libraryModuleOf(edge.source)) &&
+      someTarget(edge, (target) =>
+        standaloneChatForbiddenPackages.some((name) => isPackage(target, name)),
+      )
+    ) {
+      reasons.push(
+        "standalone chat imports the AI SDK, Flue, @local packages or the editor",
+      );
+    }
+    if (
       edge.dependency.couldNotResolve &&
       isInternalSpecifier(edge.dependency.module)
     ) {
@@ -208,64 +227,26 @@ const violationsFrom = (edges: readonly ImportEdge[]): string[] =>
     return reasons.map((reason) => `${reason}: ${describeEdge(edge)}`);
   });
 
-const cruiseModules = async (): Promise<readonly IModule[]> => {
-  const result = await cruise(
-    sourceRoots,
-    {
-      baseDir: repoRoot,
-      doNotFollow: "node_modules",
-      moduleSystems: ["es6"],
-      tsPreCompilationDeps: true,
-    },
-    {
-      alias: packageAliases,
-      conditionNames: ["types", "import", "default"],
-      extensions: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs"],
-    },
-    { tsConfig: extractTSConfig(`${repoRoot}/${appRoot}/tsconfig.json`) },
-  );
+const librarySource = `${libraryRoot}/src/`;
 
-  if (typeof result.output === "string") {
-    throw new TypeError("dependency-cruiser returned formatted output");
-  }
-
-  return (result.output as ICruiseResult).modules;
-};
-
-let cruisePass: Promise<readonly IModule[]> | undefined;
-
-/** One dependency-cruiser pass, shared by every suite that reads the live graph. */
-const cruisedModules = (): Promise<readonly IModule[]> => {
-  cruisePass ??= cruiseModules();
-  return cruisePass;
-};
-
-const librarySourceRoot = `${libraryRoot}/src/`;
-
-type LibraryLayer =
-  | "contracts"
-  | "server"
-  | "headless client"
-  | "UI"
-  | "document"
-  | "test support"
-  | "unclassified";
+type LibraryLayer = "contracts" | "server" | "headless client" | "UI";
 
 interface LibraryModule {
-  readonly layer: LibraryLayer;
-  /** The folder a module belongs to inside its layer, or `entry` for the layer's entry point. */
+  readonly layer: LibraryLayer | "document" | "test support" | "unclassified";
+  /** The folder directly under `src/client/` or `src/client/ui/`, or `entry`. */
   readonly owner?: string;
 }
 
 /**
- * The runtime layer of a module in the library's `src/`, or `undefined` for a
- * module outside it.
+ * Where a module under the library's `src/` sits. Tests, stories, fixtures and
+ * the test helpers are test support, not part of a layer; a Markdown file is a
+ * document (the published guide, read with `?raw`).
  */
 const libraryModuleOf = (modulePath: string): LibraryModule | undefined => {
-  if (!modulePath.startsWith(librarySourceRoot)) {
+  if (!modulePath.startsWith(librarySource)) {
     return undefined;
   }
-  const path = modulePath.slice(librarySourceRoot.length);
+  const path = modulePath.slice(librarySource.length);
 
   if (
     ["testing", "fixtures", "__snapshots__"].some(
@@ -296,19 +277,19 @@ const libraryModuleOf = (modulePath: string): LibraryModule | undefined => {
     /^client\/(session|flue|legacy-use-chat|thread|tools|hosts|voice)\//.exec(
       path,
     )?.[1];
-  if (clientOwner !== undefined || path === "client.ts") {
+  if (path === "client.ts" || clientOwner !== undefined) {
     return { layer: "headless client", owner: clientOwner ?? "entry" };
   }
+
   return { layer: "unclassified" };
 };
 
-type ProductionLayer = Exclude<
-  LibraryLayer,
-  "document" | "test support" | "unclassified"
->;
+/** A production module of the standalone chat (`client/ui/chat/`), not its tests or stories. */
+const isStandaloneChat = (module: LibraryModule | undefined): boolean =>
+  module?.layer === "UI" && module.owner === "chat";
 
 const layersReachableFrom: Readonly<
-  Record<ProductionLayer, readonly LibraryLayer[]>
+  Record<LibraryLayer, readonly LibraryModule["layer"][]>
 > = {
   contracts: ["contracts"],
   server: ["contracts", "server"],
@@ -317,28 +298,14 @@ const layersReachableFrom: Readonly<
 };
 
 /**
- * UI modules the headless client may still import types from, outside its
- * entry point, until those types move into the headless client or contracts.
- * The library's oxlint configuration admits the same modules.
+ * The library's layers, read from resolved imports, type-only ones included,
+ * whether written as a relative path or through one of the package's own
+ * entries. The panel composes the rest of the UI, so nothing else in the UI
+ * imports it or the `./ui` entry that exports it; the standalone chat imports
+ * no UI outside its own folder and `client/ui/shared/`, so neither the cards
+ * nor the editor, through its host or its UI adapter; and the cards never
+ * import the chat's thread.
  */
-const uiTypesBorrowedByHeadlessClient: ReadonlySet<string> = new Set(
-  [
-    "client/ui/panel/panel.tsx",
-    "client/ui/panel/ai-assistant-composer-control.ts",
-    "client/ui/panel/petrinaut.ts",
-    "client/ui/panel/types.ts",
-    "client/ui/panel/use-brunch-assistant.tsx",
-    "client/ui/panel/use-brunch-assistant/use-immutable-replay-baseline.ts",
-    "client/ui/cards/brunch-mutation-approval.tsx",
-  ].map((path) => `${librarySourceRoot}${path}`),
-);
-
-const isBorrowedUiType = (edge: ImportEdge, source: LibraryModule): boolean =>
-  source.layer === "headless client" &&
-  source.owner !== "entry" &&
-  edge.dependency.dependencyTypes.includes("type-only") &&
-  uiTypesBorrowedByHeadlessClient.has(edge.dependency.resolved);
-
 const layerViolationsFrom = (edges: readonly ImportEdge[]): string[] =>
   edges.flatMap((edge) => {
     const source = libraryModuleOf(edge.source);
@@ -347,44 +314,109 @@ const layerViolationsFrom = (edges: readonly ImportEdge[]): string[] =>
       return [];
     }
 
-    const reason = (() => {
-      if (source.layer === "unclassified" || target.layer === "unclassified") {
-        return "library module outside every layer";
-      }
-      if (source.layer === "test support" || source.layer === "document") {
-        return undefined;
-      }
-      if (target.layer === "test support") {
-        return "production source imports test support";
+    const reasons: string[] = [];
+    if (source.layer === "unclassified" || target.layer === "unclassified") {
+      reasons.push("library module outside every layer");
+    } else if (source.layer === "test support" || source.layer === "document") {
+      return [];
+    } else if (target.layer === "test support") {
+      reasons.push("production source imports test support");
+    } else if (!layersReachableFrom[source.layer].includes(target.layer)) {
+      reasons.push(`${source.layer} imports ${target.layer}`);
+    } else if (source.layer === "UI" && target.layer === "UI") {
+      if (
+        (target.owner === "panel" || target.owner === "entry") &&
+        source.owner !== "panel" &&
+        source.owner !== "entry"
+      ) {
+        reasons.push("UI below the panel imports the panel or ./ui");
       }
       if (
-        !layersReachableFrom[source.layer].includes(target.layer) &&
-        !isBorrowedUiType(edge, source)
+        source.owner === "chat" &&
+        (target.owner === "cards" || target.owner === "editor-api")
       ) {
-        return `${source.layer} imports ${target.layer}`;
+        reasons.push("standalone chat imports the cards or the editor API");
+      } else if (source.owner === "chat" && target.owner === "thread-runtime") {
+        reasons.push("standalone chat imports the thread runtime provider");
+      } else if (
+        source.owner === "chat" &&
+        target.owner !== "chat" &&
+        target.owner !== "shared" &&
+        target.owner !== "panel" &&
+        target.owner !== "entry"
+      ) {
+        reasons.push("standalone chat imports UI outside client/ui/shared");
       }
-      return undefined;
-    })();
+      if (
+        source.owner === "cards" &&
+        /^client\/ui\/chat\/thread([./]|$)/.test(
+          edge.dependency.resolved.slice(librarySource.length),
+        )
+      ) {
+        reasons.push("the cards import the chat's thread");
+      }
+    }
+    if (isStandaloneChat(source) && target.layer === "headless client") {
+      if (target.owner === "hosts") {
+        reasons.push("standalone chat imports the editor host");
+      } else if (
+        !edge.dependency.dependencyTypes.includes("type-only") &&
+        edge.dependency.resolved !== `${librarySource}client/thread/reading.ts`
+      ) {
+        reasons.push(
+          "standalone chat imports headless client values outside thread/reading",
+        );
+      }
+    }
 
-    return reason === undefined ? [] : [`${reason}: ${describeEdge(edge)}`];
+    return reasons.map((reason) => `${reason}: ${describeEdge(edge)}`);
   });
 
 /**
- * An edge between two modules of the library's `src/`, written
- * `source -> target`, or `source -> type target` for a type-only import.
+ * An edge between two files under the library's `src/`, written
+ * `source -> target`; `source -> type target` for a type-only import.
  */
 const layerEdge = (witness: string): ImportEdge => {
   const [source = "", written = ""] = witness.split(" -> ");
   const typeOnly = written.startsWith("type ");
-  const target = typeOnly ? written.slice("type ".length) : written;
-
+  const resolved = typeOnly ? written.slice("type ".length) : written;
   return importEdge(
-    `${librarySourceRoot}${source}`,
-    `./${target}`,
-    `${librarySourceRoot}${target}`,
+    `${librarySource}${source}`,
+    resolved,
+    `${librarySource}${resolved}`,
     false,
-    typeOnly ? ["type-only"] : ["local"],
+    typeOnly ? ["type-only"] : [],
   );
+};
+
+const cruiseModules = async (): Promise<readonly IModule[]> => {
+  const result = await cruise(
+    sourceRoots,
+    {
+      baseDir: repoRoot,
+      doNotFollow: "node_modules",
+      moduleSystems: ["es6"],
+      tsPreCompilationDeps: true,
+    },
+    {
+      alias: packageAliases,
+      conditionNames: ["types", "import", "default"],
+      extensions: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs"],
+    },
+    { tsConfig: extractTSConfig(`${repoRoot}/${appRoot}/tsconfig.json`) },
+  );
+
+  if (typeof result.output === "string") {
+    throw new TypeError("dependency-cruiser returned formatted output");
+  }
+
+  return (result.output as ICruiseResult).modules;
+};
+
+let cruised: Promise<readonly IModule[]> | undefined;
+const cruisedModules = (): Promise<readonly IModule[]> => {
+  cruised ??= cruiseModules();
+  return cruised;
 };
 
 describe("Brunch import direction", () => {
@@ -461,6 +493,65 @@ describe("Brunch import direction", () => {
     ]);
   });
 
+  test.each([
+    ["markdown.tsx", "ai", "node_modules/ai/dist/index.mjs"],
+    [
+      "thread/a.tsx",
+      "@ai-sdk/react",
+      "node_modules/@ai-sdk/react/dist/index.mjs",
+    ],
+    ["composer.tsx", "@flue/sdk", "node_modules/@flue/sdk/dist/index.mjs"],
+    [
+      "markdown/a.tsx",
+      "@local/flue-aisdk-transport",
+      "libs/@local/flue-aisdk-transport/src/index.ts",
+    ],
+    [
+      "thread.tsx",
+      "@hashintel/petrinaut/ui",
+      "libs/@hashintel/petrinaut/dist/ui.js",
+    ],
+  ])("refuses standalone chat %s importing %s", (source, module, resolved) => {
+    expect(
+      violationsFrom([
+        importEdge(
+          `${libraryRoot}/src/client/ui/chat/${source}`,
+          module,
+          resolved,
+        ),
+      ]),
+    ).toEqual([
+      expect.stringContaining(
+        "standalone chat imports the AI SDK, Flue, @local packages or the editor:",
+      ),
+    ]);
+  });
+
+  test.each([
+    [
+      "client/ui/chat/markdown.test.tsx",
+      "ai",
+      "node_modules/ai/dist/index.mjs",
+    ],
+    [
+      "client/ui/chat/thread.tsx",
+      "@assistant-ui/react",
+      "node_modules/@assistant-ui/react/dist/index.js",
+    ],
+    [
+      "client/ui/chat/thread.tsx",
+      "@hashintel/petrinaut-core",
+      "libs/@hashintel/petrinaut-core/dist/index.js",
+    ],
+    ["client/ui/panel/a.tsx", "ai", "node_modules/ai/dist/index.mjs"],
+  ])("admits %s importing %s", (source, module, resolved) => {
+    expect(
+      violationsFrom([
+        importEdge(`${libraryRoot}/src/${source}`, module, resolved),
+      ]),
+    ).toEqual([]);
+  });
+
   test("classifies the question-kinds domain importing Flue under both rules", () => {
     expect(
       violationsFrom([
@@ -533,6 +624,11 @@ describe("Brunch library layers", () => {
     ],
     ["server imports UI", "server.ts -> client/ui/panel/a.tsx"],
     [
+      "headless client imports UI",
+      "client/session/a.ts -> client/ui/panel/types.ts",
+    ],
+    ["headless client imports UI", "client/hosts/petrinaut/a.ts -> ui.ts"],
+    [
       "headless client imports server",
       "client/voice/a.ts -> server/voice/b.ts",
     ],
@@ -548,20 +644,92 @@ describe("Brunch library layers", () => {
       "client/ui/chat/thread.tsx -> server/guidance/hash/skills/eliciting/SKILL.md",
     ],
     [
-      "headless client imports UI",
-      "client/session/a.ts -> client/ui/panel/types.ts",
-    ],
-    [
-      "headless client imports UI",
-      "client.ts -> type client/ui/panel/types.ts",
-    ],
-    [
-      "headless client imports UI",
-      "client/session/a.ts -> type client/ui/ledger/pane.tsx",
+      "production source imports test support",
+      "client/ui/panel/a.tsx -> testing/match-media.ts",
     ],
     [
       "production source imports test support",
-      "client/ui/panel/a.tsx -> testing/match-media.ts",
+      "client/ui/chat/thread.tsx -> client/thread/testing/fixed-thread.ts",
+    ],
+    [
+      "UI below the panel imports the panel or ./ui",
+      "client/ui/cards/a.tsx -> client/ui/panel/editor-api-plugin.tsx",
+    ],
+    [
+      "UI below the panel imports the panel or ./ui",
+      "client/ui/thread-runtime.tsx -> client/ui/panel/petrinaut.ts",
+    ],
+    [
+      "UI below the panel imports the panel or ./ui",
+      "client/ui/editor-api.tsx -> client/ui/panel/a.tsx",
+    ],
+    [
+      "UI below the panel imports the panel or ./ui",
+      "client/ui/ledger/a.tsx -> ui.ts",
+    ],
+    [
+      "standalone chat imports the cards or the editor API",
+      "client/ui/chat/markdown.tsx -> client/ui/cards/a.tsx",
+    ],
+    [
+      "standalone chat imports the cards or the editor API",
+      "client/ui/chat/thread/a.tsx -> client/ui/editor-api.tsx",
+    ],
+    [
+      "standalone chat imports the editor host",
+      "client/ui/chat/thread/a.tsx -> client/hosts/petrinaut/a.ts",
+    ],
+    [
+      "standalone chat imports the editor host",
+      "client/ui/chat/composer.tsx -> type client/hosts/petrinaut/composer-control.ts",
+    ],
+    [
+      "standalone chat imports the thread runtime provider",
+      "client/ui/chat/thread.tsx -> client/ui/thread-runtime.tsx",
+    ],
+    [
+      "standalone chat imports the thread runtime provider",
+      "client/ui/chat/thread/a.tsx -> type client/ui/thread-runtime.tsx",
+    ],
+    [
+      "standalone chat imports headless client values outside thread/reading",
+      "client/ui/chat/thread/a.tsx -> client/thread/view.ts",
+    ],
+    [
+      "standalone chat imports headless client values outside thread/reading",
+      "client/ui/chat/thread.tsx -> client/thread/to-thread-messages.ts",
+    ],
+    [
+      "standalone chat imports headless client values outside thread/reading",
+      "client/ui/chat/composer/a/b.tsx -> client/session/store.ts",
+    ],
+    [
+      "standalone chat imports headless client values outside thread/reading",
+      "client/ui/chat/markdown.tsx -> client.ts",
+    ],
+    [
+      "standalone chat imports UI outside client/ui/shared",
+      "client/ui/chat/composer.tsx -> client/ui/voice/use-conversation-words.ts",
+    ],
+    [
+      "standalone chat imports UI outside client/ui/shared",
+      "client/ui/chat/thread/a.tsx -> type client/ui/ledger/a.tsx",
+    ],
+    [
+      "UI below the panel imports the panel or ./ui",
+      "client/ui/cards/a.tsx -> type client/ui/panel/a.ts",
+    ],
+    [
+      "the cards import the chat's thread",
+      "client/ui/cards/a.tsx -> client/ui/chat/thread/work.tsx",
+    ],
+    [
+      "the cards import the chat's thread",
+      "client/ui/cards/a/b.tsx -> type client/ui/chat/thread.tsx",
+    ],
+    [
+      "headless client imports UI",
+      "client.ts -> type client/ui/shared/thread-extras.ts",
     ],
     ["library module outside every layer", "client/ui/a.tsx -> shared/a.ts"],
   ])("refuses '%s' (%s)", (rule, witness) => {
@@ -577,8 +745,21 @@ describe("Brunch library layers", () => {
     "server/guidance/hash.ts -> server/guidance/hash/skills/eliciting/SKILL.md",
     "client/session/a.ts -> index.ts",
     "client/hosts/petrinaut/user-guide.ts -> client/hosts/petrinaut/user-guide.md",
-    "client/session/a.ts -> type client/ui/panel/types.ts",
+    "client/ui/cards/a.tsx -> client/hosts/petrinaut/a.ts",
+    "client/ui/cards/a.tsx -> client/ui/editor-api.tsx",
+    "client/ui/panel/a.tsx -> client/ui/cards/a.tsx",
+    "client/ui/chat/thread/a.tsx -> client/thread/reading.ts",
+    "client/ui/chat/composer.tsx -> client/ui/shared/thread-extras.ts",
+    "client/ui/chat/thread/a.tsx -> client/ui/shared/fold-trigger.ts",
+    "client/ui/cards/a.tsx -> client/ui/shared/message-status.ts",
+    "client/ui/chat/thread/a.tsx -> type client/thread/view.ts",
+    "client/ui/chat/thread.tsx -> type client/thread/to-thread-messages.ts",
+    "client/ui/chat/thread.test.tsx -> client/ui/thread-runtime.tsx",
+    "client/ui/panel/a.tsx -> client/ui/thread-runtime.tsx",
+    "client/ui/panel/a.tsx -> client/thread/to-thread-messages.ts",
     "ui.ts -> client/ui/panel/a.tsx",
+    "client/ui/cards/a.test.tsx -> client/ui/panel/a.tsx",
+    "client/ui/chat/thread.stories.tsx -> client/thread/testing/fixed-thread.ts",
     "contracts/hosts/petrinaut/recorded-net-changes-revision.test.ts -> client/hosts/petrinaut/document-revision.ts",
   ])("admits %s", (witness) => {
     expect(layerViolationsFrom([layerEdge(witness)])).toEqual([]);
@@ -586,48 +767,71 @@ describe("Brunch library layers", () => {
 
   test("keeps the library's layers in order", async () => {
     const modules = await cruisedModules();
-    expect(layerViolationsFrom(importEdgesFrom(modules))).toEqual([]);
-
-    expect(
-      libraryModuleOf(
-        `${librarySourceRoot}client/hosts/petrinaut/user-guide.md`,
-      ),
-    ).toEqual({ layer: "document" });
-    expect(
-      libraryModuleOf(
-        `${librarySourceRoot}server/guidance/hash/skills/eliciting/SKILL.md`,
-      ),
-    ).toEqual({ layer: "server" });
-
-    const layersSeen = new Set(
-      modules.flatMap((module) => {
-        const libraryModule = libraryModuleOf(module.source);
-        return libraryModule === undefined
+    const edges = importEdgesFrom(modules);
+    const placed = new Set(
+      modules.flatMap(({ source }) => {
+        const module = libraryModuleOf(source);
+        return module === undefined
           ? []
-          : [`${libraryModule.layer}/${libraryModule.owner ?? ""}`];
+          : [`${module.layer}/${module.owner ?? ""}`];
       }),
     );
-    const sawLayer = (layer: LibraryLayer, owned: boolean): boolean =>
-      [...layersSeen].some((seen) =>
-        owned
-          ? seen.startsWith(`${layer}/`) && seen !== `${layer}/`
-          : seen === `${layer}/`,
-      );
-
-    expect({
-      contracts: sawLayer("contracts", false),
-      server: sawLayer("server", false),
-      "headless client": sawLayer("headless client", true),
-      UI: sawLayer("UI", true),
-      document: sawLayer("document", false),
-      "test support": sawLayer("test support", false),
-    }).toEqual({
-      contracts: true,
-      server: true,
-      "headless client": true,
-      UI: true,
-      document: true,
-      "test support": true,
+    // The graph reaches every layer and UI owner, and a `.tsx` module counts as UI.
+    expect([...placed]).toEqual(
+      expect.arrayContaining([
+        "contracts/",
+        "server/",
+        "headless client/session",
+        "headless client/flue",
+        "headless client/legacy-use-chat",
+        "headless client/thread",
+        "headless client/hosts",
+        "UI/entry",
+        ...[
+          "panel",
+          "cards",
+          "thread-runtime",
+          "chat",
+          "ledger",
+          "voice",
+          "shared",
+        ].map((owner) => `UI/${owner}`),
+        "document/",
+        "test support/",
+      ]),
+    );
+    const panel = `${librarySource}client/ui/panel/panel.tsx`;
+    expect(modules.map(({ source }) => source)).toContain(panel);
+    expect(libraryModuleOf(panel)).toEqual({ layer: "UI", owner: "panel" });
+    // A contracts test that reads the headless client is test support, not a contract module.
+    const contractsTest = `${librarySource}contracts/hosts/petrinaut/recorded-net-changes-revision.test.ts`;
+    expect(modules.map(({ source }) => source)).toContain(contractsTest);
+    expect(libraryModuleOf(contractsTest)).toEqual({ layer: "test support" });
+    // Resolved imports include type-only ones, the package's own name and the guide's `?raw` read.
+    const typeOnlySelfImport = edges.find(
+      ({ source, dependency }) =>
+        libraryModuleOf(source)?.layer === "headless client" &&
+        dependency.module === "@hashintel/brunch-agent" &&
+        dependency.dependencyTypes.includes("type-only"),
+    );
+    expect(typeOnlySelfImport?.dependency.resolved).toBe(
+      `${librarySource}index.ts`,
+    );
+    const guide = edges.find(
+      ({ source, dependency }) =>
+        source === `${librarySource}client/hosts/petrinaut/user-guide.ts` &&
+        dependency.module.endsWith(".md?raw"),
+    );
+    expect(libraryModuleOf(guide?.dependency.resolved ?? "")).toEqual({
+      layer: "document",
     });
+    expect(
+      libraryModuleOf(
+        `${librarySource}server/guidance/hash/skills/eliciting/SKILL.md`,
+      ),
+    ).toEqual({
+      layer: "server",
+    });
+    expect(layerViolationsFrom(edges)).toEqual([]);
   });
 });

@@ -25,11 +25,8 @@ import {
   definePetrinautAiInteractiveTool,
   type PetrinautAiInteractiveToolWidgetProps,
 } from "../../../tools/ai-interactive-tool";
-import {
-  WithBrunchEditorApi,
-  type BrunchEditorApi,
-} from "../../panel/editor-api-plugin";
-import { ExperimentExecutionCard } from "../../panel/panel";
+import { WithBrunchEditorApi } from "../../editor-api";
+import { ExperimentExecutionCard } from "../experiment-execution-card";
 import { LocalToolCallAuthorityContext } from "../local-tool-call-authority";
 import {
   describeBudget,
@@ -39,12 +36,9 @@ import {
   preparationDiffers,
   summarizeForAgent,
 } from "./describe-draft";
-import {
-  editorDraftsFor,
-  type PreparedExperiment,
-  resetEditorDrafts,
-} from "./drafts";
+import { editorDraftsFor, type PreparedExperiment } from "./drafts";
 
+import type { BrunchEditorApi } from "../../../hosts/petrinaut/editor-api";
 import type { createInBandBrowserCalls } from "../../../tools/in-band-browser-call";
 import type { FlueConversationState } from "@flue/sdk";
 import type {
@@ -148,9 +142,6 @@ const actionsStyle = css({
   justifyContent: "flex-end",
   marginTop: "1",
 });
-
-/** Forget every draft, as a reload would. For tests that share the module. */
-export const resetBrunchEditorDrafts = resetEditorDrafts;
 
 /** Resolve only the history before the exact issued call, never a model-supplied citation. */
 export const resolveDraftAuthorityFromHistory = async (

@@ -60,19 +60,20 @@ import { createTestEditorApi } from "../testing/create-test-editor-api";
 import { TestAssistantPanel } from "../testing/test-assistant-panel";
 import {
   addMappedToolOutput,
-  AiAssistantPanel,
   getVoiceToolCallIds,
   safelyAddToolOutput,
-} from "./panel";
+} from "./legacy-bridge/use-panel-conversation";
+import { BrunchPanel } from "./panel";
 import { REVIEW_CHIPS } from "./select-prompt-chips";
 
-import type { BrunchHostSave } from "../cards/brunch-mutation-approval";
+import type { BrunchHostSave } from "../../hosts/hash/hash-petrinaut-save";
 import type {
-  PetrinautAiComposerControlContext,
-  PetrinautAiVoiceModeContext,
-} from "./ai-assistant-composer-control";
+  PetrinautAiMessage,
+  PetrinautAiTransport,
+} from "../../hosts/petrinaut/chat-message";
+import type { PetrinautAiComposerControlContext } from "../../hosts/petrinaut/composer-control";
+import type { PetrinautAiVoiceModeContext } from "../../voice/session/voice-mode";
 import type { PetrinautAiAssistant } from "./petrinaut";
-import type { PetrinautAiMessage, PetrinautAiTransport } from "./types";
 import type { FlueClient } from "@flue/sdk";
 import type { AddNotificationInput } from "@hashintel/petrinaut/ui/plugin";
 import type { UIMessageChunk } from "ai";
@@ -117,8 +118,8 @@ type ErrorTracker = {
  * named it: open, and the setter its Close called.
  */
 type EditorContextValue = {
-  isAiAssistantOpen: boolean;
-  setAiAssistantOpen: (open: boolean) => void;
+  isPanelOpen: boolean;
+  setPanelOpen: (open: boolean) => void;
 };
 
 beforeAll(() => {
@@ -158,8 +159,8 @@ const nonEmptySDCPN: SDCPN = {
 };
 
 const editorContextValue: EditorContextValue = {
-  isAiAssistantOpen: true,
-  setAiAssistantOpen: () => {},
+  isPanelOpen: true,
+  setPanelOpen: () => {},
 };
 
 const streamChunks = (
@@ -311,10 +312,10 @@ const renderTestPanel = ({
     <NotificationsProvider>
       <ToasterBridge />
       <TestAssistantPanel
-        isOpen={nextEditorContext.isAiAssistantOpen}
-        close={() => nextEditorContext.setAiAssistantOpen(false)}
+        isOpen={nextEditorContext.isPanelOpen}
+        close={() => nextEditorContext.setPanelOpen(false)}
       >
-        <AiAssistantPanel
+        <BrunchPanel
           aiAssistant={{ documentHandle: handle, ...nextAiAssistant }}
           api={api}
           initialMessage={nextInitialMessage}
@@ -349,7 +350,7 @@ afterEach(() => {
   }
 });
 
-describe("AiAssistantPanel composer submissions", () => {
+describe("BrunchPanel composer submissions", () => {
   test("uses the latest host transport without replacing the conversation", async () => {
     const firstSend = vi.fn<PetrinautAiTransport["sendMessages"]>(() =>
       Promise.resolve(streamChunks([...textChunks("first", "First reply")])),
@@ -753,13 +754,13 @@ describe("AiAssistantPanel composer submissions", () => {
 
     mounted.rerenderPanel(config(["baseline", "revision-0"]), {
       ...editorContextValue,
-      isAiAssistantOpen: false,
+      isPanelOpen: false,
     });
     mounted.rerenderPanel(
       config(["baseline", "revision-0", "closed-revision"]),
       {
         ...editorContextValue,
-        isAiAssistantOpen: false,
+        isPanelOpen: false,
       },
     );
     expect(await screen.findByText("1")).not.toBeNull();
@@ -3386,65 +3387,7 @@ describe("AiAssistantPanel composer submissions", () => {
         }),
     );
 
-  test("passes the fields an automatic tool handed its in-band call to the call's metadata, the last handed replacing the first", async () => {
-    const binding = { conversationId: "conversation", documentId: "net" };
-    const brunchFetch = vi.fn<typeof fetch>(async (_url, init) =>
-      init?.method === "POST"
-        ? new Response(null, { status: 200 })
-        : Response.json({
-            capability: "capability",
-            binding: canonicalContent(binding),
-            toolName: "petrinaut_get_net",
-            input: getNetInput,
-          }),
-    );
-    const metadataFor = vi.fn<
-      Parameters<typeof createInBandBrowserCalls>[0]["metadataFor"]
-    >(() => undefined);
-    const calls = createInBandBrowserCalls({
-      client: Promise.resolve({
-        url: "http://brunch.local/agents/hash/instance",
-      } as FlueClient),
-      actorKey: "owner",
-      fetch: brunchFetch,
-      binding,
-      metadataFor,
-      prepareInput: () => {},
-      admit: async () => ({ admitted: true }),
-      acceptsRevision: () => true,
-    });
-    renderTestPanel({
-      aiAssistant: {
-        transport: {
-          reconnectToStream: async () => null,
-          sendMessages: streamingGetNet(),
-        },
-        automaticTools: [
-          {
-            toolName: "petrinaut_get_net",
-            inputParser: { parse: (raw: unknown) => raw },
-            outputParser: { parse: (raw: unknown) => raw },
-            execute: ({ handResultMetadata }) => {
-              handResultMetadata({ run: { format: "first" } });
-              handResultMetadata({ run: { format: "last" } });
-              return { read: true };
-            },
-          },
-        ],
-        inBandBrowserTools: { has: calls.has, run: calls.run },
-      },
-      initialMessage: "Read the net",
-    });
-
-    await waitFor(() => expect(metadataFor).toHaveBeenCalledOnce());
-    expect(metadataFor).toHaveBeenCalledWith(
-      "read-call",
-      { read: true },
-      { run: { format: "last" } },
-    );
-  });
-
-  test("a stopped automatic tool's in-band call settles without the fields it handed", async () => {
+  test("a stopped automatic tool's in-band call settles without an output", async () => {
     const release = Promise.withResolvers<void>();
     const started = vi.fn();
     const settled: unknown[] = [];
@@ -3464,8 +3407,7 @@ describe("AiAssistantPanel composer submissions", () => {
             toolName: "petrinaut_get_net",
             inputParser: { parse: (raw: unknown) => raw },
             outputParser: { parse: (raw: unknown) => raw },
-            execute: async ({ handResultMetadata }) => {
-              handResultMetadata({ run: { format: "test" } });
+            execute: async () => {
               started();
               await release.promise;
               return { read: true };
@@ -3484,7 +3426,7 @@ describe("AiAssistantPanel composer submissions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
     await act(async () => release.resolve());
 
-    await waitFor(() => expect(settled).toEqual([{ output: undefined }]));
+    await waitFor(() => expect(settled).toEqual([undefined]));
   });
 
   /**
@@ -6893,7 +6835,7 @@ describe("AiAssistantPanel composer submissions", () => {
   });
 });
 
-describe("AiAssistantPanel host interactive tools", () => {
+describe("BrunchPanel host interactive tools", () => {
   test("adds one dynamic output and sends one automatic follow-up", async () => {
     const requestMessages: PetrinautAiMessage[][] = [];
     const transport: PetrinautAiTransport = {
@@ -6959,7 +6901,7 @@ describe("AiAssistantPanel host interactive tools", () => {
     try {
       render(
         <TestAssistantPanel>
-          <AiAssistantPanel
+          <BrunchPanel
             aiAssistant={{ interactiveTools: [hostTool], transport }}
             api={api}
             initialMessage="Start the review"
@@ -7060,7 +7002,7 @@ describe("AiAssistantPanel host interactive tools", () => {
     try {
       render(
         <TestAssistantPanel>
-          <AiAssistantPanel
+          <BrunchPanel
             api={api}
             aiAssistant={{
               documentHandle: handle,
@@ -7093,7 +7035,6 @@ describe("AiAssistantPanel host interactive tools", () => {
         readDiagnosticsContext: expect.any(Function) as () => Promise<string>,
         toolCallId: "automatic-call-1",
         signal: expect.any(AbortSignal) as AbortSignal,
-        handResultMetadata: expect.any(Function) as () => void,
       });
       expect(requestMessages[1]?.at(-1)?.parts).toContainEqual(
         expect.objectContaining({
@@ -7236,7 +7177,7 @@ describe("AiAssistantPanel host interactive tools", () => {
     try {
       const mounted = render(
         <TestAssistantPanel>
-          <AiAssistantPanel
+          <BrunchPanel
             api={api}
             aiAssistant={{
               documentHandle: handle,
@@ -7341,6 +7282,11 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
     await waitFor(() => expect(createExperiment).toHaveBeenCalledOnce(), {
       timeout: checkedRunStartTimeout,
     });
+    // A request whose code compiles runs unchanged.
+    expect(createExperiment).toHaveBeenCalledWith(
+      petrinautExperimentRequestSchema.parse(request),
+      expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
+    );
     await waitFor(() =>
       expect(within(card).getByText("3 of 8 runs")).not.toBeNull(),
     );
@@ -7386,28 +7332,6 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
       },
     ],
     metrics: [{ id: "metric-1", name: "Count", code: metricCode }],
-  });
-
-  test("runs a request whose code compiles, unchanged", async () => {
-    const runExperiment = vi.fn<PetrinautExperimentHost["runExperiment"]>(
-      async () => result,
-    );
-    const { transport } = createTransport();
-    renderTestPanel({
-      aiAssistant: { transport },
-      initialMessage: "Run an experiment",
-      petriNetDefinition: measuredNet("return state.places.Queue.count;"),
-      experimentHost: { runExperiment },
-    });
-
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledOnce(), {
-      timeout: checkedRunStartTimeout,
-    });
-    await screen.findByText("Result received");
-    expect(runExperiment).toHaveBeenCalledExactlyOnceWith(
-      petrinautExperimentRequestSchema.parse(request),
-      expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
-    );
   });
 
   test("starts nothing for a request whose metric doesn't compile, and sends the errors as its result", async () => {
@@ -7457,7 +7381,7 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
     const run = vi.fn<
       NonNullable<PetrinautAiAssistant["inBandBrowserTools"]>["run"]
     >(async ({ toolCallId, input }, execute) => {
-      outputs.set(toolCallId, (await execute(input)).output);
+      outputs.set(toolCallId, await execute(input));
     });
     // The response stays open, as it does while the server awaits browser calls.
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
@@ -7514,7 +7438,7 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
     const run = vi.fn<
       NonNullable<PetrinautAiAssistant["inBandBrowserTools"]>["run"]
     >(async ({ toolCallId, input }, execute) => {
-      outputs.set(toolCallId, (await execute(input)).output);
+      outputs.set(toolCallId, await execute(input));
     });
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
       async () =>
@@ -7572,7 +7496,7 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
     const run = vi.fn<
       NonNullable<PetrinautAiAssistant["inBandBrowserTools"]>["run"]
     >(async ({ toolCallId, input }, execute) => {
-      outputs.set(toolCallId, (await execute(input)).output);
+      outputs.set(toolCallId, await execute(input));
     });
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
       async () =>
@@ -7937,7 +7861,7 @@ describe("the composer's draft", () => {
   });
 });
 
-describe("AiAssistantPanel Markdown renderer", () => {
+describe("BrunchPanel Markdown renderer", () => {
   test("starts loading the Markdown renderer when the panel first opens, not while it is closed", () => {
     vi.mocked(preloadMarkdown).mockClear();
     const aiAssistant: PetrinautAiAssistant = {
@@ -7946,7 +7870,7 @@ describe("AiAssistantPanel Markdown renderer", () => {
         sendMessages: vi.fn(),
       },
     };
-    const closed = { ...editorContextValue, isAiAssistantOpen: false };
+    const closed = { ...editorContextValue, isPanelOpen: false };
     const rendered = renderTestPanel({ aiAssistant, editorContext: closed });
     expect(preloadMarkdown).not.toHaveBeenCalled();
 

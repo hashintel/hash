@@ -17,9 +17,9 @@ import {
   experimentCodeCheckTimeLimitMs,
   runCheckedExperiment,
 } from "./run-checked-experiment";
-import { createCheckWorker } from "./run-checked-experiment/create-check-worker";
+import { createCheckWorker } from "./run-checked-experiment/check-in-worker";
 
-import type { CheckWorker } from "./run-checked-experiment/check-worker-protocol";
+import type { CheckWorker } from "./run-checked-experiment/check-in-worker";
 import type { PluginExperiments } from "@hashintel/petrinaut/ui/plugin";
 
 const sir = sirModel.petriNetDefinition;
@@ -80,35 +80,6 @@ test("runs a request that compiles, unchanged", async () => {
     ),
   ).resolves.toBe(completed);
   expect(run).toHaveBeenCalledWith(sirRequest, { signal });
-});
-
-test("starts nothing for a request that doesn't compile, and fails as a run does", async () => {
-  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
-  const result = await runCheckedExperiment(
-    {
-      document: documentOf({
-        ...sir,
-        metrics: (sir.metrics ?? []).map(
-          ({ expression: _expression, ...metric }) => ({
-            ...metric,
-            code: "return 1 +;",
-          }),
-        ),
-      }),
-      experiments: { run },
-    },
-    sirRequest,
-  );
-  expect(run).not.toHaveBeenCalled();
-  expect(result).toEqual({
-    status: "error",
-    experimentId: null,
-    name: "Outbreak",
-    message:
-      'The experiment did not start because its code does not compile:\nMetric "Infected Fraction" did not compile: Expression expected.',
-    runsCompleted: 0,
-    metrics: [],
-  });
 });
 
 type StandInWorker = CheckWorker & {

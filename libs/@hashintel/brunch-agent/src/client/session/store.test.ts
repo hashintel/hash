@@ -1,25 +1,22 @@
 import { expect, test, vi } from "vitest";
 
-import { selectConversationStateView } from "./page-view";
-import { ConversationSendRefusal } from "./send-refusal";
-import { createConversationStore } from "./store";
+import { viewFromSessionState } from "./page-view";
+import { SubmitRefusal } from "./server-adapter";
+import { createSessionStore } from "./store";
 import { sendNotices, stopNotices } from "./transition";
 
 import type { ApprovalOptionKind } from "../thread/view";
-import type { ConversationApprovals } from "./approval-gate";
-import type {
-  ConversationBackend,
-  RunnableBrowserCall,
-} from "./server-adapter";
-import type { ObservedConversation } from "./server-record";
-import type { ConversationEvent, ConversationSend } from "./transition";
+import type { ApprovalGate } from "./approval-gate";
+import type { ServerAdapter, RunnableBrowserCall } from "./server-adapter";
+import type { ObservationSnapshot } from "./server-record";
+import type { SessionEvent, LocalSend } from "./transition";
 
-/** A backend whose observation never changes and whose `submit` and `stop` do what the test says. */
+/** A server adapter whose observation never changes and whose `submit` and `stop` do what the test says. */
 const storeWith = (
-  submit: ConversationBackend["submit"],
-  stop: ConversationBackend["stop"] = async () => "stop-requested",
+  submit: ServerAdapter["submit"],
+  stop: ServerAdapter["stop"] = async () => "stop-requested",
 ) => {
-  const backend: ConversationBackend = {
+  const serverAdapter: ServerAdapter = {
     observe: () => () => {},
     submit: vi.fn(submit),
     stop: vi.fn(stop),
@@ -27,36 +24,36 @@ const storeWith = (
   };
   const restoreDraft = vi.fn<(text: string) => void>();
   const report = vi.fn<(error: unknown) => void>();
-  const events: ConversationEvent[] = [];
-  const store = createConversationStore({
-    backend,
+  const events: SessionEvent[] = [];
+  const store = createSessionStore({
+    serverAdapter,
     tools: { runsInBrowser: () => false },
-    execute: async () => ({ output: undefined }),
+    execute: async () => undefined,
     restoreDraft,
     report,
     onStep: (event) => events.push(event),
   });
   return {
     store,
-    submit: backend.submit,
-    stop: backend.stop,
+    submit: serverAdapter.submit,
+    stop: serverAdapter.stop,
     restoreDraft,
     report,
     events,
   };
 };
 
-/** The first call the store made to the backend's `stop`. */
-const stopCallOf = (stop: ConversationBackend["stop"]) => {
+/** The first call the store made to the server adapter's `stop`. */
+const stopCallOf = (stop: ServerAdapter["stop"]) => {
   const call = vi.mocked(stop).mock.calls[0];
   if (call === undefined)
-    throw new Error("The backend was never asked to stop.");
+    throw new Error("The server adapter was never asked to stop.");
   return call;
 };
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const requested: ConversationEvent = {
+const requested: SessionEvent = {
   type: "sendRequested",
   messageId: "page-1",
   text: "Read the net.",
@@ -87,9 +84,7 @@ test("a rejection that is not a typed refusal counts as unconfirmed and is sent 
     },
   ]);
   expect(
-    vi
-      .mocked(submit)
-      .mock.calls.map(([send]: [ConversationSend]) => send.state),
+    vi.mocked(submit).mock.calls.map(([send]: [LocalSend]) => send.state),
   ).toEqual(["sending", "confirming"]);
   expect(store.getState().sends.map(({ state }) => state)).toEqual([
     "unconfirmed",
@@ -100,7 +95,7 @@ test("a rejection that is not a typed refusal counts as unconfirmed and is sent 
 });
 
 test("a send refused as not admitted reaches the store's restoreDraft and report callbacks", async () => {
-  const refusal = new ConversationSendRefusal("not-admitted");
+  const refusal = new SubmitRefusal("not-admitted");
   const { store, restoreDraft, report } = storeWith(async () => {
     throw refusal;
   });
@@ -114,7 +109,7 @@ test("a send refused as not admitted reaches the store's restoreDraft and report
   store.close();
 });
 
-test("a Stop waits for the send's admission, then asks the backend, still wanted until a settlement clears it", async () => {
+test("a Stop waits for the send's admission, then asks the server adapter, still wanted until a settlement clears it", async () => {
   const admission = Promise.withResolvers<{ submissionId: string }>();
   const { store, stop } = storeWith(() => admission.promise);
   store.dispatch(requested);
@@ -125,8 +120,7 @@ test("a Stop waits for the send's admission, then asks the backend, still wanted
   admission.resolve({ submissionId: "submission-1" });
   await settle();
   expect(stop).toHaveBeenCalledOnce();
-  const [submissionId, { stillWanted }] = stopCallOf(stop);
-  expect(submissionId).toBe("submission-1");
+  const [{ stillWanted }] = stopCallOf(stop);
   expect(stillWanted()).toBe(true);
   expect(store.getState().stop).toMatchObject({ state: "requested" });
 
@@ -164,8 +158,7 @@ test("a leave Stop is no longer wanted once this page sends again", async () => 
   await settle();
   store.dispatch({ type: "pageLeft" });
   expect(stop).toHaveBeenCalledOnce();
-  const [submissionId, { stillWanted }] = stopCallOf(stop);
-  expect(submissionId).toBe("submission-1");
+  const [{ stillWanted }] = stopCallOf(stop);
   expect(stillWanted()).toBe(true);
 
   // The lost send, retried after the leave: the new message wins.
@@ -174,7 +167,7 @@ test("a leave Stop is no longer wanted once this page sends again", async () => 
   store.close();
 });
 
-test("a Stop the backend answers already-settled leaves nothing pending", async () => {
+test("a Stop the server adapter answers already-settled leaves nothing pending", async () => {
   const { store, events } = storeWith(
     async () => ({ submissionId: "submission-1" }),
     async () => "already-settled",
@@ -192,7 +185,7 @@ test("a Stop the backend answers already-settled leaves nothing pending", async 
   store.close();
 });
 
-test("a Stop the backend fails is reported and marked failed", async () => {
+test("a Stop the server adapter fails is reported and marked failed", async () => {
   const failure = new TypeError("The network connection was lost.");
   const { store, report } = storeWith(
     async () => ({ submissionId: "submission-1" }),
@@ -223,8 +216,7 @@ test("a leave Stop waiting for an admission still goes out after the store close
   admission.resolve({ submissionId: "submission-1" });
   await settle();
   expect(stop).toHaveBeenCalledOnce();
-  const [submissionId, { stillWanted }] = stopCallOf(stop);
-  expect(submissionId).toBe("submission-1");
+  const [{ stillWanted }] = stopCallOf(stop);
   expect(stillWanted()).toBe(true);
   expect(listener).not.toHaveBeenCalled();
 
@@ -244,7 +236,6 @@ test("a Stop the person pressed while a send is admitted still goes out after th
   admission.resolve({ submissionId: "submission-1" });
   await settle();
   expect(stop).toHaveBeenCalledOnce();
-  expect(stopCallOf(stop)[0]).toBe("submission-1");
 });
 
 test("closing with no Stop pending sends nothing once an admission lands", async () => {
@@ -291,7 +282,7 @@ test("a failed leave Stop after the store closes still reaches report, and nothi
 
 test("a send refused as not admitted after the store closes, while a Stop waits for it, is still reported", async () => {
   const admission = Promise.withResolvers<{ submissionId: string }>();
-  const refusal = new ConversationSendRefusal("not-admitted");
+  const refusal = new SubmitRefusal("not-admitted");
   const { store, report, restoreDraft } = storeWith(() => admission.promise);
   store.dispatch(requested);
   store.dispatch({ type: "pageLeft" });
@@ -320,7 +311,7 @@ const approvalGate = () => {
     resolveCall(allowed);
     return true;
   };
-  const approvals: ConversationApprovals = {
+  const approvals: ApprovalGate = {
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -359,14 +350,14 @@ const approvalGate = () => {
 };
 
 /**
- * A store whose backend admits `page-1` as `submission-1`, whose observation
+ * A store whose server adapter admits `page-1` as `submission-1`, whose observation
  * the test sets, and whose browser calls ask `approvals` before they run.
  */
 const storeWithApprovals = () => {
   const { approvals, request } = approvalGate();
-  let emit: (observation: ObservedConversation) => void = () => {};
-  const execute = vi.fn(async () => ({ output: { removed: true } }));
-  const backend: ConversationBackend = {
+  let emit: (observation: ObservationSnapshot) => void = () => {};
+  const execute = vi.fn(async () => ({ removed: true }));
+  const serverAdapter: ServerAdapter = {
     observe: (listener) => {
       emit = listener;
       return () => {
@@ -382,8 +373,8 @@ const storeWithApprovals = () => {
       },
     },
   };
-  const store = createConversationStore({
-    backend,
+  const store = createSessionStore({
+    serverAdapter,
     tools: { runsInBrowser: () => true },
     execute,
     restoreDraft: () => {},
@@ -417,7 +408,7 @@ const storeWithApprovals = () => {
       },
       error: undefined,
     });
-  const view = () => selectConversationStateView(store.getState(), approvals);
+  const view = () => viewFromSessionState(store.getState(), approvals);
   return { store, approvals, execute, observeCall, view };
 };
 

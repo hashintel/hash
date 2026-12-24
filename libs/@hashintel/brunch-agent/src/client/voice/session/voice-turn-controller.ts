@@ -3,7 +3,7 @@ import {
   type VoiceErrorCode,
 } from "../../../contracts/voice/voice-diagnostics";
 
-import type { PetrinautAiComposerControlContext } from "../../ui/panel/ai-assistant-composer-control";
+import type { PetrinautAiComposerControlContext } from "../../hosts/petrinaut/composer-control";
 import type { CanonicalSpeechSegment } from "../live/canonical-speech";
 import type {
   OpenAIRealtimeSession,

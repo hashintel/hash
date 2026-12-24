@@ -4,15 +4,41 @@ import {
   netReaderToolNames,
 } from "@hashintel/brunch-agent";
 
-import type {
-  PetrinautAiToolPresentation,
-  PetrinautAiToolPresentationContext,
-  PetrinautAiToolPresentationResolver,
-  PetrinautAiToolPresentationState,
-} from "../panel/petrinaut";
+/** A tool call's lifecycle, as its card shows it. */
+export type PetrinautAiToolPresentationState = "pending" | "success" | "error";
+
+/** A tool card's tone. */
+export type PetrinautAiToolPresentationTone =
+  | "danger"
+  | "info"
+  | "neutral"
+  | "pending"
+  | "success";
+
+/** What a tool presentation resolver reads. */
+export type PetrinautAiToolPresentationContext = {
+  toolName: string;
+  state: PetrinautAiToolPresentationState;
+  input: unknown;
+  output: unknown;
+  error: string | undefined;
+};
+
+/** How a host presents one tool card. */
+export type PetrinautAiToolPresentation = {
+  title: string;
+  detail?: string;
+  tone?: PetrinautAiToolPresentationTone;
+  items?: readonly string[];
+};
+
+/** Resolves a host tool card from its call. */
+export type PetrinautAiToolPresentationResolver = (
+  context: PetrinautAiToolPresentationContext,
+) => PetrinautAiToolPresentation | undefined;
 
 /** Visible Brunch tools whose cards this host titles. */
-export const visibleOrdinaryBrunchToolNames = [
+const visibleOrdinaryBrunchToolNames = [
   brunchTools.task,
   brunchTools.activateSkill,
   brunchTools.readSkillResource,
@@ -230,6 +256,3 @@ export const resolveBrunchToolPresentation: PetrinautAiToolPresentationResolver 
       context.state,
     );
   };
-
-/** Compile-time witness that every visible ordinary name has lifecycle copy. */
-export const brunchToolLifecycleTitles = lifecycleTitles;

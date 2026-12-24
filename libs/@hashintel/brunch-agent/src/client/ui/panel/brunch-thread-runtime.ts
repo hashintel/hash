@@ -11,12 +11,12 @@ import {
 
 import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
 import type { OnInteractiveToolSubmit } from "../cards/tool-call-words";
-import type { ConversationRuntimeProviderProps } from "../thread-runtime";
+import type { ThreadRuntimeProps } from "../thread-runtime";
 
 const noHiddenToolNames: ReadonlySet<string> = new Set();
 
 /**
- * How Brunch's chat reads its tool calls, for `ConversationRuntimeProvider`:
+ * How Brunch's chat reads its tool calls, for `ThreadRuntimeProvider`:
  * the toolkit that draws its cards, where their answers go, the calls it
  * leaves out (the offered answers, which show on the composer, and any tool
  * the host hides), and the calls that wait on the person: a work tool's
@@ -31,7 +31,7 @@ export const useBrunchThreadRuntime = ({
   hiddenToolNames?: ReadonlySet<string>;
   onInteractiveToolSubmit?: OnInteractiveToolSubmit;
 }): Pick<
-  ConversationRuntimeProviderProps,
+  ThreadRuntimeProps,
   "toolkit" | "onAddToolResult" | "hiddenToolNames" | "awaitsPerson"
 > => {
   const toolkit = useInteractiveToolkit(
@@ -48,11 +48,7 @@ export const useBrunchThreadRuntime = ({
   );
   const callAwaitsPerson = useMemo(
     () =>
-      (
-        call: Parameters<
-          NonNullable<ConversationRuntimeProviderProps["awaitsPerson"]>
-        >[0],
-      ) =>
+      (call: Parameters<NonNullable<ThreadRuntimeProps["awaitsPerson"]>>[0]) =>
         awaitsPerson(call, interactiveTools),
     [interactiveTools],
   );

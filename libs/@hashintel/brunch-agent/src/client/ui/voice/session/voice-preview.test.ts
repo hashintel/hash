@@ -15,8 +15,8 @@ import { RealtimeBrunchBridge } from "../../../voice/realtime/realtime-brunch-br
 import { VoiceTurnController } from "../../../voice/session/voice-turn-controller";
 import { submitVoiceInputWithAdmission } from "./voice-interview-control";
 
+import type { PetrinautAiMessage } from "../../../hosts/petrinaut/chat-message";
 import type { CanonicalSpeechSegment } from "../../../voice/live/canonical-speech";
-import type { PetrinautAiMessage } from "../../panel/panel";
 import type { AgentSendResult, FlueClient } from "@flue/sdk";
 
 const origin = "https://petrinaut.test";

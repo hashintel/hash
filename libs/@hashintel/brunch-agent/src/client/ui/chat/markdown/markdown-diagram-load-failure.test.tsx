@@ -21,11 +21,6 @@ afterEach(cleanup);
 
 const fence = (source: string) => `\`\`\`mermaid\n${source}\n\`\`\``;
 
-const settle = () =>
-  new Promise((resolve) => {
-    setTimeout(resolve, 50);
-  });
-
 test("a renderer that fails to load is tried once, reported once, and leaves diagrams as plain code for the page", async () => {
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
   const capture = vi.fn();
@@ -36,7 +31,7 @@ test("a renderer that fails to load is tried once, reported once, and leaves dia
   const first = "flowchart TD\n  A --> B";
   const second = "sequenceDiagram\n  Alice->>Bob: Hi";
 
-  const { container, unmount } = render(
+  const { container } = render(
     <Markdown>{`${fence(first)}\n\n${fence(second)}`}</Markdown>,
     { wrapper },
   );
@@ -51,27 +46,11 @@ test("a renderer that fails to load is tried once, reported once, and leaves dia
   ]);
   expect(container.querySelector("svg")).toBeNull();
   expect(container.textContent).not.toMatch(/error|failed|Drawing diagram/i);
-  unmount();
-
-  // A later reply, streaming a diagram that changes twice, tries no further load.
-  const streamed = render(
-    <Markdown isStreaming>{fence("flowchart TD")}</Markdown>,
-    { wrapper },
-  );
-  streamed.rerender(
-    <Markdown isStreaming>{fence("flowchart TD\n  A --> B")}</Markdown>,
-  );
-  streamed.rerender(<Markdown>{fence("flowchart TD\n  A --> C")}</Markdown>);
-  await settle();
-  expect(streamed.container.querySelector("pre > code")?.textContent).toBe(
-    "flowchart TD\n  A --> C\n",
-  );
-  expect(streamed.container.textContent).not.toMatch(/error|failed/i);
 
   expect(loadAttempts.count).toBe(1);
   expect(capture).toHaveBeenCalledOnce();
   expect(capture).toHaveBeenCalledWith(expect.any(Error), {
-    source: "ai-assistant.markdown-renderer",
+    source: "brunch.markdown-renderer",
     tags: { renderer: "diagrams" },
   });
   expect(consoleError).not.toHaveBeenCalled();

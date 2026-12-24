@@ -12,7 +12,7 @@ import {
 
 import { createTestEditorApi } from "../testing/create-test-editor-api";
 import { TestAssistantPanel } from "../testing/test-assistant-panel";
-import { AiAssistantPanel } from "./panel";
+import { BrunchPanel } from "./panel";
 
 // The stand-in loads inside the factory, which runs before this file's imports.
 vi.mock("@hashintel/petrinaut/ui/plugin", async (importOriginal) => ({
@@ -64,7 +64,7 @@ test("a Markdown renderer that fails to load when the panel opens is reported to
 
   render(
     <TestAssistantPanel>
-      <AiAssistantPanel
+      <BrunchPanel
         aiAssistant={{
           documentHandle: handle,
           transport: {
@@ -80,7 +80,7 @@ test("a Markdown renderer that fails to load when the panel opens is reported to
   await waitFor(() => expect(capture).toHaveBeenCalled());
   expect(capture).toHaveBeenCalledOnce();
   expect(capture).toHaveBeenCalledWith(expect.any(Error), {
-    source: "ai-assistant.markdown-renderer",
+    source: "brunch.markdown-renderer",
     tags: { renderer: "streamdown" },
   });
   expect(consoleError).not.toHaveBeenCalled();

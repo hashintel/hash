@@ -12,7 +12,7 @@ import { canonicalPetrinautClientToolNames } from "../tools/brunch-client-tools"
 import type {
   PetrinautAiMessage,
   PetrinautAiMessageMetadata,
-} from "../ui/panel/panel";
+} from "../hosts/petrinaut/chat-message";
 import type {
   FlueAiSdkAdapter,
   FlueAiSdkAdapterConfig,

@@ -8,8 +8,8 @@ import { getPartialJsonObjectMeta } from "assistant-stream/utils";
 import { createContext, type RefObject, use, useMemo, useRef } from "react";
 
 import { getPetrinautAiInteractiveToolDefinition } from "../../../tools/ai-interactive-tool";
-import { isActive } from "../../chat/thread/thread-rules";
-import { FoldTriggerContext } from "../../chat/thread/work";
+import { FoldTriggerContext } from "../../shared/fold-trigger";
+import { isActive } from "../../shared/message-status";
 import { ToolCallRow } from "../tool-call-row";
 import { drawableInteractiveTool, interactiveTools } from "./registry";
 

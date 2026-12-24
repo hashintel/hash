@@ -2,16 +2,12 @@ import { HashIcon, useHashIconPackEnabled } from "@hashintel/ds-icons";
 
 import type { SVGProps } from "react";
 
-type AiAssistantIconProps = SVGProps<SVGSVGElement> & {
+type BrunchIconProps = SVGProps<SVGSVGElement> & {
   size?: number | string;
   title?: string;
 };
 
-export const AiAssistantIcon = ({
-  size = 15,
-  title,
-  ...props
-}: AiAssistantIconProps) => {
+export const BrunchIcon = ({ size = 15, title, ...props }: BrunchIconProps) => {
   const experimentalIcons = useHashIconPackEnabled();
   if (experimentalIcons) {
     return (

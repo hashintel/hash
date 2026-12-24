@@ -58,7 +58,7 @@ test("a diagram that fails to draw for a reason other than its source turns diag
   expect(drawAttempts.count).toBeGreaterThan(0);
   expect(capture).toHaveBeenCalledOnce();
   expect(capture).toHaveBeenCalledWith(expect.any(TypeError), {
-    source: "ai-assistant.markdown-renderer",
+    source: "brunch.markdown-renderer",
     tags: { renderer: "diagrams" },
   });
   expect(consoleError).not.toHaveBeenCalled();

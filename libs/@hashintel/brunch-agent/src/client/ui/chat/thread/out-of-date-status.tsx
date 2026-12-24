@@ -1,4 +1,4 @@
-import { useConversationExtras } from "../../thread-runtime";
+import { useThreadExtras } from "../../shared/thread-extras";
 import { endingNoteStyle } from "./styles";
 
 /**
@@ -6,7 +6,7 @@ import { endingNoteStyle } from "./styles";
  * reconnects. assistant-ui has no connection status, so Brunch draws it.
  */
 export const OutOfDateStatus = () => {
-  const outOfDate = useConversationExtras((extras) => extras.outOfDate);
+  const outOfDate = useThreadExtras((extras) => extras.outOfDate);
   return outOfDate ? (
     <div className={endingNoteStyle} role="status">
       Reconnecting. Showing the last messages received.

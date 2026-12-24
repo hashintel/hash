@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import { canonicalContent } from "@hashintel/brunch-agent";
 
 import { canonicalPetrinautClientToolNames } from "../tools/brunch-client-tools";
-import { createConversationSession } from "./open-session";
+import { openSession } from "./open-session";
 
 import type {
   AgentConversationObservationSnapshot,
@@ -125,10 +125,17 @@ const fakeCoordinator = () => {
 };
 
 /** A session whose requests go through the `fetch` the test holds now. */
-const sessionWith = async (hostFetch: { current: typeof fetch }) => {
+const sessionWith = async (
+  hostFetch: { current: typeof fetch },
+  overrides?: {
+    readonly prepareInput?: () => void;
+    readonly forgetCall?: (toolCallId: string) => void;
+    readonly execute?: (call: { toolName: string }) => Promise<unknown>;
+  },
+) => {
   const coordinators: ReturnType<typeof fakeCoordinator>[] = [];
   const executed: string[] = [];
-  const session = await createConversationSession({
+  const session = await openSession({
     connection: {
       actorKey: "owner",
       chatEndpoint: "http://brunch.test/agents/petrinaut",
@@ -138,12 +145,17 @@ const sessionWith = async (hostFetch: { current: typeof fetch }) => {
     tools: { clientToolNames: canonicalPetrinautClientToolNames },
     editor: {
       metadataFor: () => undefined,
-      prepareInput: () => {},
+      prepareInput: overrides?.prepareInput ?? (() => {}),
       acceptsRevision: () => true,
-      execute: async ({ toolName }) => {
-        executed.push(toolName);
-        return { output: { applied: true } };
-      },
+      ...(overrides?.forgetCall === undefined
+        ? {}
+        : { forgetCall: overrides.forgetCall }),
+      execute:
+        overrides?.execute ??
+        (async ({ toolName }) => {
+          executed.push(toolName);
+          return { applied: true };
+        }),
     },
     approvals: {
       createCoordinator: () => {
@@ -339,4 +351,42 @@ test("a call stopped by the session's end, before anyone answered, shows no refu
   expect(session.source.getView().calls).toStrictEqual({
     "call-remove": { status: "ended" },
   });
+});
+
+test("forgets a prepared browser call when execution fails", async () => {
+  const hostFetch = { current: serverFetch([]) };
+  const prepareInput = vi.fn();
+  const forgetCall = vi.fn();
+  const { session, client } = await sessionWith(hostFetch, {
+    prepareInput,
+    forgetCall,
+    execute: async () => {
+      throw new Error("Editor execution failed.");
+    },
+  });
+
+  session.source.actions.send({ text: "Remove the place." });
+  await vi.waitFor(() =>
+    expect(session.source.getView().messages).toEqual([
+      expect.objectContaining({ sendState: "sending" }),
+    ]),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  client.observe(waitingOnRemoval);
+  await vi.waitFor(() =>
+    expect(session.source.getView().calls["call-remove"]?.status).toBe(
+      "awaiting-consent",
+    ),
+  );
+
+  session.source.actions.respondToApproval({
+    toolCallId: "call-remove",
+    kind: "allow-once",
+  });
+  await vi.waitFor(() => expect(prepareInput).toHaveBeenCalledOnce());
+  await vi.waitFor(() =>
+    expect(forgetCall).toHaveBeenCalledWith("call-remove"),
+  );
+  expect(forgetCall).toHaveBeenCalledOnce();
+  session.end();
 });

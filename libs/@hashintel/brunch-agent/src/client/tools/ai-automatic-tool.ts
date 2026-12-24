@@ -1,4 +1,3 @@
-import type { HostToolResultMetadata } from "../../contracts/hosts/petrinaut/browser-metadata";
 import type { PetrinautDocHandle } from "@hashintel/petrinaut-core";
 import type {
   PluginDocument,
@@ -39,12 +38,6 @@ export type PetrinautAiAutomaticToolExecuteParams<Input = unknown> = {
   readDiagnosticsContext: () => Promise<string>;
   toolCallId: string;
   signal: AbortSignal;
-  /**
-   * Hands `fields` to this call's result metadata, which the model never
-   * reads. A later call replaces the fields an earlier one handed. They are
-   * dropped if the call is stopped.
-   */
-  handResultMetadata: (fields: HostToolResultMetadata) => void;
 };
 
 /**
@@ -103,6 +96,5 @@ export const definePetrinautAiAutomaticTool = <Input, Output>(
       readDiagnosticsContext: params.readDiagnosticsContext,
       toolCallId: params.toolCallId,
       signal: params.signal,
-      handResultMetadata: params.handResultMetadata,
     }),
 });

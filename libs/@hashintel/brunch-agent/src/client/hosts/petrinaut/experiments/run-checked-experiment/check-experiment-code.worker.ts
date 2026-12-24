@@ -6,12 +6,10 @@
  */
 // First, so the globals exist before any import below evaluates.
 import "./define-refresh-globals";
-import { answerCheckRequest } from "./answer-check-request";
+import { answerCheckRequest } from "./check-experiment-code";
 
-import type {
-  CheckWorkerReply,
-  CheckWorkerRequest,
-} from "./check-worker-protocol";
+import type { CheckWorkerRequest } from "./check-experiment-code";
+import type { CheckWorkerReply } from "./check-in-worker";
 
 const reply = (message: CheckWorkerReply) => postMessage(message);
 

@@ -9,8 +9,8 @@ import {
 
 import { editorDraftsFor, type EditorDraft } from "./drafts";
 
-import type { PetrinautAiComposerControlContext } from "../../panel/ai-assistant-composer-control";
-import type { BrunchEditorApi } from "../../panel/editor-api-plugin";
+import type { PetrinautAiComposerControlContext } from "../../../hosts/petrinaut/composer-control";
+import type { BrunchEditorApi } from "../../../hosts/petrinaut/editor-api";
 
 const sendResults = (
   drafts: ReturnType<typeof editorDraftsFor>,

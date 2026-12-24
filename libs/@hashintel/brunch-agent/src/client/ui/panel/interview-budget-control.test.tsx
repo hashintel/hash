@@ -18,7 +18,7 @@ import {
   InterviewBudgetPill,
 } from "./interview-budget-control";
 
-import type { PetrinautAiComposerControlContext } from "./ai-assistant-composer-control";
+import type { PetrinautAiComposerControlContext } from "../../hosts/petrinaut/composer-control";
 
 beforeEach(() => vi.stubGlobal("ResizeObserver", NoopResizeObserver));
 afterEach(() => {

@@ -9,14 +9,15 @@ import {
 import { createRef } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { ConversationRuntimeProvider } from "../thread-runtime";
+import { source } from "../../thread/testing/source";
+import { ThreadRuntimeProvider } from "../thread-runtime";
 import { Composer, type ComposerProps } from "./composer";
 
-import type { ConversationSource, ConversationView } from "../../thread/view";
+import type { ThreadView } from "../../thread/view";
 
 afterEach(cleanup);
 
-const viewOf = (view: Partial<ConversationView> = {}): ConversationView => ({
+const viewOf = (view: Partial<ThreadView> = {}): ThreadView => ({
   messages: [],
   isRunning: false,
   stopPending: false,
@@ -27,45 +28,27 @@ const viewOf = (view: Partial<ConversationView> = {}): ConversationView => ({
   ...view,
 });
 
-const settableSource = (initial: ConversationView) => {
-  let current = initial;
-  const listeners = new Set<() => void>();
-  const source: ConversationSource = {
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    getView: () => current,
-    actions: {
-      send: vi.fn(),
-      stop: vi.fn(),
-      respondToApproval: vi.fn(),
-      retrySend: vi.fn(),
-      dismissNotice: vi.fn(),
-    },
-  };
-  return {
-    source,
-    set: (next: ConversationView) => {
-      act(() => {
-        current = next;
-        for (const listener of listeners) listener();
-      });
-    },
-  };
-};
-
 const renderComposer = (
-  view: ConversationView = viewOf(),
+  view: ThreadView = viewOf(),
   props: Partial<ComposerProps> = {},
 ) => {
-  const fixed = settableSource(view);
+  const settable = source(view, {
+    send: vi.fn(),
+    stop: vi.fn(),
+    respondToApproval: vi.fn(),
+    retrySend: vi.fn(),
+    dismissNotice: vi.fn(),
+  });
   const result = render(
-    <ConversationRuntimeProvider source={fixed.source}>
+    <ThreadRuntimeProvider source={settable}>
       <Composer inputRef={createRef()} isOpen textEntry {...props} />
-    </ConversationRuntimeProvider>,
+    </ThreadRuntimeProvider>,
   );
-  return { ...fixed, ...result };
+  return {
+    ...result,
+    source: settable,
+    set: (next: ThreadView) => act(() => settable.set(next)),
+  };
 };
 
 const textField = () =>

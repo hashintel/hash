@@ -1,6 +1,6 @@
 /**
  * Brunch's chat transcript on assistant-ui's primitives. It reads the thread
- * from assistant-ui's state alone, under `ConversationRuntimeProvider`: a
+ * from assistant-ui's state alone, under `ThreadRuntimeProvider`: a
  * reply's reasoning and tool calls in work folds, its text between them, and
  * a tool's own UI from the runtime's toolkit. It places what the runtime
  * doesn't hold (what earlier Voice turns left, a host's system notes) as
@@ -13,7 +13,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Button, Icon } from "@hashintel/ds-components";
 import { cx } from "@hashintel/ds-helpers/css";
 
-import { AiAssistantIcon } from "./thread/brunch-icon";
+import { BrunchIcon } from "./thread/brunch-icon";
 import { OutOfDateStatus } from "./thread/out-of-date-status";
 import {
   emptyStyle,
@@ -29,8 +29,6 @@ import {
   type ThreadProps,
 } from "./thread/thread-settings";
 
-export { collapsibleContentStyle } from "./thread/collapsible-content-style";
-export { markdownStyle } from "./markdown/markdown-style";
 export { answerStyle } from "./thread/styles";
 export { ThreadSystemNote } from "./thread/thread-messages";
 export type {
@@ -38,11 +36,10 @@ export type {
   ThreadPieceProps,
   ThreadProps,
 } from "./thread/thread-settings";
-export { useElapsedTime } from "./thread/use-elapsed-time";
 
 const EmptyThread = () => (
   <div className={emptyStyle}>
-    <AiAssistantIcon size={28} />
+    <BrunchIcon size={28} />
     <div>Describe your process, or ask about the current model.</div>
   </div>
 );

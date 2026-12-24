@@ -1,13 +1,13 @@
 import { admissionError, admissionOutcome } from "@local/flue-aisdk-transport";
 
-import { ConversationSendRefusal } from "../session/send-refusal";
+import { SubmitRefusal } from "../session/server-adapter";
 import { createInBandBrowserCalls } from "../tools/in-band-browser-call";
-import { observeConversation } from "./observe";
-import { brunchSubmittedUserMessage } from "./submitted-user-message";
+import { observeFlue } from "./observe";
+import { frameUserSubmission } from "./submitted-user-message";
 
-import type { ConversationBackend } from "../session/server-adapter";
-import type { ConversationSend } from "../session/transition";
-import type { ObserveConversationOptions } from "./observe";
+import type { ServerAdapter } from "../session/server-adapter";
+import type { LocalSend } from "../session/transition";
+import type { ObserveFlueOptions } from "./observe";
 import type {
   BrowserContext,
   PetrinautSubmissionContext,
@@ -15,22 +15,25 @@ import type {
 
 type InBandBrowserCallOptions = Parameters<typeof createInBandBrowserCalls>[0];
 
-export type FlueConversationBackendOptions = ObserveConversationOptions &
+export type FlueServerAdapterOptions = ObserveFlueOptions &
   Pick<InBandBrowserCallOptions, "actorKey" | "legacyActorHeader" | "fetch"> & {
     /** The document and conversation this page is bound to, sent with each message. */
     readonly binding: BrowserContext["binding"];
     /** What the in-band browser calls need of the page, as `createInBandBrowserCalls` takes them. */
     readonly browserCalls: Pick<
       InBandBrowserCallOptions,
-      "metadataFor" | "prepareInput" | "admit" | "acceptsRevision"
+      | "metadataFor"
+      | "prepareInput"
+      | "admit"
+      | "acceptsRevision"
+      | "forgetCall"
     >;
   };
 
-/** A conversation backend that also lets go of its observation. */
-export type FlueConversationBackend =
-  ConversationBackend<PetrinautSubmissionContext> & {
-    readonly close: () => void;
-  };
+/** A server adapter that also lets go of its observation. */
+export type FlueServerAdapter = ServerAdapter<PetrinautSubmissionContext> & {
+  readonly close: () => void;
+};
 
 /**
  * A send's delivery key, in the chat transport's format so a send from either
@@ -45,9 +48,9 @@ const deliveryKeyOf = (kind: string, messageId: string): string => {
 };
 
 /** The framed message and its delivery key; a send that cannot be framed is never sent. */
-const deliveryOf = (send: ConversationSend<PetrinautSubmissionContext>) => {
+const deliveryOf = (send: LocalSend<PetrinautSubmissionContext>) => {
   try {
-    const { message } = brunchSubmittedUserMessage(
+    const { message } = frameUserSubmission(
       [
         {
           id: send.messageId,
@@ -62,12 +65,12 @@ const deliveryOf = (send: ConversationSend<PetrinautSubmissionContext>) => {
       message,
     };
   } catch (error) {
-    throw new ConversationSendRefusal("not-admitted", { cause: error });
+    throw new SubmitRefusal("not-admitted", { cause: error });
   }
 };
 
 /**
- * Brunch's conversation backend on Flue: the observed record, a send that
+ * Brunch's server adapter on Flue: the observed record, a send that
  * resolves on admission without following the turn, and the in-band browser
  * calls. A failed send is classified by the chat transport's admission rules:
  * refused as `not-admitted` only when the failure proves the message never
@@ -93,11 +96,11 @@ const deliveryOf = (send: ConversationSend<PetrinautSubmissionContext>) => {
  * is gone. A submission admitted from elsewhere while the abort is in flight
  * may still be stopped with the rest.
  */
-export const createFlueConversationBackend = (
-  options: FlueConversationBackendOptions,
-): FlueConversationBackend => {
+export const createFlueServerAdapter = (
+  options: FlueServerAdapterOptions,
+): FlueServerAdapter => {
   const { client, binding } = options;
-  const observation = observeConversation(options);
+  const observation = observeFlue(options);
   const calls = createInBandBrowserCalls({
     ...options.browserCalls,
     client: Promise.resolve(client),
@@ -121,7 +124,7 @@ export const createFlueConversationBackend = (
       const { failure } = refusal;
       const outcome = admissionOutcome(failure);
       if (outcome !== "admitted" || failure.kind !== "submission-conflict") {
-        throw new ConversationSendRefusal(
+        throw new SubmitRefusal(
           outcome === "not-admitted" ? "not-admitted" : "unconfirmed",
           { cause: refusal },
         );
@@ -145,7 +148,7 @@ export const createFlueConversationBackend = (
       }
       return { submissionId };
     },
-    stop: async (_submissionId, { stillWanted }) => {
+    stop: async ({ stillWanted }) => {
       if (!stillWanted()) return "withdrawn";
       const { aborted } = await client.abort();
       return aborted ? "stop-requested" : "already-settled";

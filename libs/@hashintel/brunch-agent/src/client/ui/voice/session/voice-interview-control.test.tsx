@@ -32,8 +32,8 @@ import type { BrunchPanelAdmissionTarget } from "../../../legacy-use-chat/chat-t
 import type {
   PetrinautAiVoiceModeContext,
   PetrinautAiVoiceModeSessionControls,
-  PetrinautAiVoiceSessionState,
-} from "../../panel/ai-assistant-composer-control";
+} from "../../../voice/session/voice-mode";
+import type { PetrinautAiVoiceSessionState } from "../../../voice/session/voice-session-state";
 import type { AgentSendResult } from "@flue/sdk";
 
 const config = { available: true as const, connectionTimeoutMs: 15_000 };
@@ -52,7 +52,7 @@ const VoiceInterviewHarness = ({
   const [active, setActive] = useState(false);
   const [inputMode, setInputMode] =
     useState<PetrinautAiVoiceModeContext["inputMode"]>("text");
-  const [isAiAssistantOpen, setAiAssistantOpen] = useState(true);
+  const [isPanelOpen, setPanelOpen] = useState(true);
   // Stands in for Petrinaut, which renders every live Voice surface from the
   // state this control reports.
   const [sessionState, setSessionState] =
@@ -61,7 +61,7 @@ const VoiceInterviewHarness = ({
     canAcceptVoiceInput: true,
     conversationId: "voice-control-test",
     inputMode,
-    isAiAssistantOpen,
+    isPanelOpen,
     readSelection: () => ({ items: [], labels: [] }),
     messages: [],
     registerVoiceModeControls: (controls) => {
@@ -97,7 +97,7 @@ const VoiceInterviewHarness = ({
       </button>
       <button
         type="button"
-        onClick={() => setAiAssistantOpen((currentOpen) => !currentOpen)}
+        onClick={() => setPanelOpen((currentOpen) => !currentOpen)}
       >
         Toggle panel
       </button>
@@ -120,7 +120,7 @@ const VoiceInterviewHarness = ({
       </output>
       <output>{active ? "Voice active" : "Voice inactive"}</output>
       <output>{inputMode === "voice" ? "Voice mode" : "Text mode"}</output>
-      <output>{isAiAssistantOpen ? "Panel open" : "Panel closed"}</output>
+      <output>{isPanelOpen ? "Panel open" : "Panel closed"}</output>
       <VoiceInterviewControl
         {...context}
         config={config}

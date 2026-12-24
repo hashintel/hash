@@ -5,7 +5,7 @@ import * as brunchAgent from "@hashintel/brunch-agent";
 import { createHashPetrinautSaveTool } from "./hash-petrinaut-save";
 
 import type { PetrinautAiAutomaticToolExecuteParams } from "../../tools/ai-automatic-tool";
-import type { BrunchHostSave } from "../../ui/cards/brunch-mutation-approval";
+import type { BrunchHostSave } from "./hash-petrinaut-save";
 
 const params = (
   signal: AbortSignal,
@@ -26,7 +26,6 @@ const params = (
     throw new Error("The save adapter must not run experiments");
   },
   readDiagnosticsContext: async () => "",
-  handResultMetadata: () => {},
 });
 
 const hostSaveWith = (save: BrunchHostSave["save"]): BrunchHostSave => ({

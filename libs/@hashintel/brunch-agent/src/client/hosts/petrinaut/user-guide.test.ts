@@ -1,8 +1,5 @@
 import { describe, expect, test } from "vitest";
 
-/**
- * @vitest-environment jsdom
- */
 import { petrinautDocsContent } from "@hashintel/petrinaut/ui";
 
 import { readUserGuidePage } from "./user-guide";

@@ -27,10 +27,10 @@ import { preloadMarkdown } from "../chat/markdown";
 import { showLedgerComments } from "../ledger/comment-messages";
 import { createTestEditorApi } from "../testing/create-test-editor-api";
 import { TestAssistantPanel } from "../testing/test-assistant-panel";
-import { AiAssistantPanel } from "./panel";
+import { BrunchPanel } from "./panel";
 
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 import type { PetrinautAiAssistant } from "./petrinaut";
-import type { PetrinautAiMessage } from "./types";
 import type { UIMessageChunk } from "ai";
 
 // Installed before `react-dom` loads, so React reports each commit to it.
@@ -103,7 +103,7 @@ const replyParts = [
 const markdown = ["Markdown"];
 /** A finished answer's actions, which show whether it is the latest and whether Retry is offered, and its Copy and Retry. */
 const answerActions = ["AnswerActions", "CopyAnswer", "RetryAnswer"];
-const shell = "AiAssistantContents";
+const shell = "PanelContents";
 /** The part of the shell that reads the composer's text, so renders on a keystroke. */
 const composerSide = "DockedComposer";
 /** The reply that streams after the finished conversation. */
@@ -266,7 +266,7 @@ const mountPanel = (aiAssistant: PetrinautAiAssistant) => {
   const panelFor = (assistant: PetrinautAiAssistant) => (
     <NotificationsProvider>
       <TestAssistantPanel>
-        <AiAssistantPanel
+        <BrunchPanel
           aiAssistant={{ documentHandle: handle, ...assistant }}
           api={api}
         />

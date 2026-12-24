@@ -1,14 +1,12 @@
 /** @vitest-environment jsdom */
 /**
  * HASH's `petrinaut_create_experiment` against a real mounted editor: a real
- * experiment runs through the host tool, its output carries the run's
- * summary, and the call's result metadata, built as the page builds it for
- * every browser tool, carries the run's reduced copy. An optimisation runs
+ * experiment runs through the host tool and its output carries the run's
+ * summary. An optimisation runs
  * with a fake optimizer that proposes fixed values through the editor's real
  * trial channel; everything else is the editor's own.
  */
 import { cleanup, render, waitFor } from "@testing-library/react";
-import * as v from "valibot";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { hashProcessEditorId } from "@hashintel/brunch-agent";
@@ -33,7 +31,6 @@ import {
   type PluginApi,
 } from "@hashintel/petrinaut/ui/plugin";
 
-import { browserToolResultSchema } from "../../../contracts/conversation/client-tools/browser-tool-result";
 import {
   InProcessLspWorker,
   NoopResizeObserver,
@@ -45,14 +42,7 @@ import {
 } from "../petrinaut/brunch-petrinaut-tools";
 import { roundTo } from "../petrinaut/experiments/experiment-run-source";
 import { summariseRun } from "../petrinaut/experiments/experiment-run-summary";
-import {
-  expandRun,
-  packRunWithin,
-} from "../petrinaut/experiments/stored-experiment-run";
-import { parseStoredRunMetadata } from "../petrinaut/experiments/stored-run-metadata";
 import { hashPetrinautHostTools } from "./hash-petrinaut-host-tools";
-
-import type { HostToolResultMetadata } from "../../../contracts/hosts/petrinaut/browser-metadata";
 
 await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
@@ -119,9 +109,8 @@ const mountEditor = async (
 
 /**
  * Runs `toolName` with `input` on the mounted editor as the page runs a
- * browser call: its input prepared, the host tool executed, then its result's
- * metadata built. Reads the editor's experiment records in the same turn the
- * tool's result resolves.
+ * browser call: its input prepared, then the host tool executed. Reads the
+ * editor's experiment records in the same turn the tool's result resolves.
  */
 const runHostTool = async (
   { api, handle }: { api: EditorApi; handle: PetrinautDocHandle },
@@ -146,7 +135,6 @@ const runHostTool = async (
     toolCallId,
     toolName,
   });
-  let handed: HostToolResultMetadata | undefined;
   const output = await Promise.resolve(
     tool.execute({
       input: tool.inputParser.parse(issued),
@@ -157,17 +145,9 @@ const runHostTool = async (
       readDiagnosticsContext: async () => "No diagnostics",
       toolCallId,
       signal: new AbortController().signal,
-      handResultMetadata: (fields) => {
-        handed = fields;
-      },
     }),
   );
-  const records = api.experiments.records.get();
-  return {
-    output,
-    metadata: canonical.clientToolResultMetadataFor(toolCallId, output, handed),
-    records,
-  };
+  return { output, records: api.experiments.records.get() };
 };
 
 const sirRun = {
@@ -182,12 +162,12 @@ const sirRun = {
   execution: { mode: "simulate" },
 };
 
-test("a settled SIR run's output carries its summary, and its call's metadata carries the run's reduced copy", async () => {
+test("a settled SIR run's output carries its summary", async () => {
   const editor = await mountEditor(sirModel.petriNetDefinition);
   // Without an optimizer the editor can run only plain experiments.
   expect(editor.api.experiments.optimizationUnavailableReason).not.toBeNull();
 
-  const { output, metadata, records } = await runHostTool(
+  const { output, records } = await runHostTool(
     editor,
     "petrinaut_create_experiment",
     sirRun,
@@ -224,29 +204,6 @@ test("a settled SIR run's output carries its summary, and its call's metadata ca
   expect(summary).toContain(
     `→ ${roundTo(result.metrics[0]?.value ?? Number.NaN, 4)},`,
   );
-
-  // The metadata keeps the revision fields and adds the run's copy.
-  expect(metadata?.documentRevision).toEqual({
-    before: expect.any(String) as unknown,
-  });
-  const stored = parseStoredRunMetadata(metadata);
-  if (!stored || !("run" in stored))
-    throw new Error("The call's metadata holds no copy of the run.");
-  const packed = stored.run;
-  expect(packed.format).toBe("brunch.petrinaut-run/1");
-  expect(packed.reduction.maxPoints).toBe(100);
-  expect(packed.reduction.packedBytes).toBeLessThanOrEqual(64 * 1024);
-  const expanded = expandRun(packed);
-  for (const { id } of record.metricSpecs)
-    expect(
-      expanded.metricFrames.filter(({ metricId }) => metricId === id),
-    ).toHaveLength(100);
-
-  // The result crosses the wire as it is, its added fields included.
-  expect(v.parse(browserToolResultSchema, { output, metadata })).toEqual({
-    output,
-    metadata,
-  });
 }, 60_000);
 
 /**
@@ -383,7 +340,7 @@ test.each([
       runsPerStep,
     } as const;
 
-    const { output, metadata } = await runHostTool(
+    const { output } = await runHostTool(
       editor,
       "petrinaut_create_experiment",
       {
@@ -431,29 +388,6 @@ test.each([
     expect(summary).toContain("the series below are the best point's");
     expect(summary).toContain(`(distribution, ${runCount} runs, t 0–20)`);
     expect(summary).toContain(`→ ${roundTo(objectiveValue, 4)},`);
-
-    // The stored copy is the settled record's.
-    const stored = parseStoredRunMetadata(metadata);
-    if (!stored || !("run" in stored))
-      throw new Error("The call's metadata holds no copy of the run.");
-    expect(stored.run).toEqual(packRunWithin(settled).packed);
-    expect(expandRun(stored.run).sweep).toMatchObject({
-      computing: false,
-      runsCompleted: runCount,
-    });
   },
   120_000,
 );
-
-test("another tool's call gets the metadata it got before", async () => {
-  const editor = await mountEditor(sirModel.petriNetDefinition);
-  const { metadata } = await runHostTool(
-    editor,
-    "petrinaut_get_net",
-    { detail: "structure" },
-    "read-call",
-  );
-  expect(metadata).toEqual({
-    documentRevision: { before: expect.any(String) as unknown },
-  });
-}, 60_000);

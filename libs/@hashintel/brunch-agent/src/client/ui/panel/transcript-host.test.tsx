@@ -10,16 +10,16 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { preloadMarkdown } from "../chat/markdown";
 import { Thread } from "../chat/thread";
-import { ConversationRuntimeProvider } from "../thread-runtime";
+import { ThreadRuntimeProvider } from "../thread-runtime";
 import {
-  conversationViewOf,
-  createConversationSourceStore,
+  threadViewOf,
+  createUseChatSourceStore,
   type BridgeViewInputs,
 } from "./legacy-bridge/use-chat-source";
 import { BrunchTranscriptHost, BrunchTranscriptPiece } from "./transcript-host";
 
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 import type { WorkFold } from "../chat/thread/work";
-import type { PetrinautAiMessage } from "./types";
 
 /** Renders of a reply's work fold, by the reply's message id. */
 const foldRenders = vi.hoisted(() => new Map<string, number>());
@@ -93,7 +93,7 @@ const Harness = ({
   // The source takes its view while this renders, as the panel's bridge does.
   "use no memo";
   const [store] = useState(() =>
-    createConversationSourceStore(
+    createUseChatSourceStore(
       () => ({
         isRunning: () => isRunning,
         refuseBusySend: () => {},
@@ -103,20 +103,20 @@ const Harness = ({
         retrySend: () => {},
         dismissNotice: () => {},
       }),
-      conversationViewOf(inputsOf(messages, isRunning)),
+      threadViewOf(inputsOf(messages, isRunning)),
     ),
   );
-  store.update(conversationViewOf(inputsOf(messages, isRunning)));
+  store.update(threadViewOf(inputsOf(messages, isRunning)));
   useLayoutEffect(() => store.publish());
   return (
-    <ConversationRuntimeProvider source={store.source}>
+    <ThreadRuntimeProvider source={store.source}>
       <BrunchTranscriptHost
         messages={messages}
         renderSystemMessage={renderSystemMessage}
       >
         <Thread HostPiece={BrunchTranscriptPiece} />
       </BrunchTranscriptHost>
-    </ConversationRuntimeProvider>
+    </ThreadRuntimeProvider>
   );
 };
 

@@ -22,7 +22,7 @@ import {
 import { createReadableStore } from "@hashintel/petrinaut-core";
 
 import { approvalOptionsFor } from "../../tools/approval-policy";
-import { AiAssistantContentsUnderRuntime as AiAssistantContents } from "../testing/contents-under-runtime";
+import { PanelContentsUnderRuntime as PanelContents } from "../testing/contents-under-runtime";
 import {
   createTestEditorApi,
   TestEditorApi,
@@ -30,7 +30,7 @@ import {
 import { TestAssistantPanel } from "../testing/test-assistant-panel";
 import { ExperimentCard } from "./experiment-card";
 
-import type { PetrinautAiMessage } from "../panel/types";
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 import type { ExperimentToolCall } from "./experiment-card";
 import type {
   PetrinautExperimentRequest,
@@ -297,7 +297,7 @@ describe("a call whose input is not a complete request", () => {
 
   it("draws no request for input cut off when the reply stopped", async () => {
     renderThread(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -312,9 +312,32 @@ describe("a call whose input is not a complete request", () => {
     expect(within(card).getByRole("status").textContent).toBe("Not running");
   });
 
+  it("draws no request for input still streaming when the reply stopped, even once it reads as a complete request", async () => {
+    renderThread(
+      <PanelContents
+        onStop={noop}
+        onSubmit={noop}
+        status="ready"
+        stopped
+        messages={[
+          {
+            id: "stopped",
+            role: "assistant",
+            parts: [{ ...partialCall, input: request }],
+          },
+        ]}
+      />,
+    );
+    const card = await screen.findByRole("region", {
+      name: "Experiment: Experiment",
+    });
+    expectNoExecution(card);
+    expect(within(card).getByRole("status").textContent).toBe("Not running");
+  });
+
   it("draws no request for input held while another call's approval waits", async () => {
     renderThread(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="streaming"
@@ -361,7 +384,7 @@ describe("a call whose input is not a complete request", () => {
     ["input that is not a request", partialInput as PetrinautExperimentRequest],
   ])("shows the tool error for a rejected call with %s", async (_, input) => {
     renderThread(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -394,7 +417,7 @@ describe("a call whose input is not a complete request", () => {
 
   it("draws a complete request", async () => {
     renderThread(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"

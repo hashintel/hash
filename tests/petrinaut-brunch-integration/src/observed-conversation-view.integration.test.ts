@@ -1,7 +1,7 @@
 /**
  * The conversation view derived from what a page observes of the built Brunch
  * server: Flue's `observe({ live: "sse" })` record plus Brunch's live
- * tool-input channel, through `observeConversation`, `selectConversationView`
+ * tool-input channel, through `observeFlue`, `viewFromObservation`
  * and `toThreadMessages`. No `client.wait`, no chunk stream, no `useChat`, no
  * React. The scripted model is paced so each turn arrives in many small
  * deltas; that pacing is process-wide, so it lives in a file of its own.
@@ -26,14 +26,14 @@ import {
   createInBandBrowserCalls,
 } from "@hashintel/brunch-agent/client";
 import {
-  observeConversation,
-  selectConversationView,
+  observeFlue,
+  viewFromObservation,
   toThreadMessages,
 } from "@hashintel/brunch-agent/testing/conversation-layers";
 import { installFauxProvider } from "@local/pi-faux-providers/install-faux-provider";
 
-import type { ConversationView } from "@hashintel/brunch-agent/client";
-import type { ObservedLiveConversation } from "@hashintel/brunch-agent/testing/conversation-layers";
+import type { ThreadView } from "@hashintel/brunch-agent/client";
+import type { LiveObservationSnapshot } from "@hashintel/brunch-agent/testing/conversation-layers";
 
 process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
 process.env.BRUNCH_CHAT_THINKING = "low";
@@ -59,8 +59,8 @@ type ThreadPart = Exclude<ThreadMessage["content"], string>[number];
 /** One moment of the observation, and what the panel's runtime would be given. */
 type Frame = {
   readonly at: number;
-  readonly observed: ObservedLiveConversation;
-  readonly view: ConversationView;
+  readonly observed: LiveObservationSnapshot;
+  readonly view: ThreadView;
   readonly thread: readonly ThreadMessage[];
 };
 
@@ -101,7 +101,7 @@ const openConversation = async (label: string) => {
     url: `http://brunch.test/agents/petrinaut/${instanceId}`,
   });
   const liveErrors: unknown[] = [];
-  const observation = observeConversation({
+  const observation = observeFlue({
     client,
     liveToolStream: {
       headers,
@@ -113,7 +113,7 @@ const openConversation = async (label: string) => {
   const frames: Frame[] = [];
   const record = () => {
     const observed = observation.getSnapshot();
-    const view = selectConversationView(observed);
+    const view = viewFromObservation(observed);
     frames.push({ at: now(), observed, view, thread: toThreadMessages(view) });
   };
   record();
@@ -454,11 +454,9 @@ test("a browser call waits without a result while the turn runs, then shows its 
       async () => {
         await answer.promise;
         return {
-          output: {
-            title: "Queue",
-            definition: { places: [], transitions: [] },
-            extensions: {},
-          },
+          title: "Queue",
+          definition: { places: [], transitions: [] },
+          extensions: {},
         };
       },
     );

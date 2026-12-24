@@ -1,26 +1,21 @@
-import type { HostToolResultMetadata } from "../../../contracts/hosts/petrinaut/browser-metadata";
+import type { PetrinautAiMutationExecutor } from "../../hosts/petrinaut/apply-petrinaut-ai-mutation";
+import type {
+  PetrinautAiMessage,
+  PetrinautAiTransport,
+} from "../../hosts/petrinaut/chat-message";
+import type {
+  PetrinautAiComposerControlContext,
+  PetrinautAiInputMode,
+} from "../../hosts/petrinaut/composer-control";
+import type { PetrinautAiStopResult } from "../../legacy-use-chat/request-stop";
 import type { PetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
 import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
 import type { BrunchMutationApprovalCoordinator } from "../cards/brunch-mutation-approval";
+import type { PetrinautAiToolPresentationResolver } from "../cards/brunch-tool-presentation";
 import type { PromptChip } from "../chat/prompt-chips";
-import type {
-  PetrinautAiComposerControl,
-  PetrinautAiInputMode,
-  PetrinautAiVoiceMode,
-} from "./ai-assistant-composer-control";
-import type { PetrinautAiMessage, PetrinautAiTransport } from "./panel";
-import type { PetrinautAiMutationExecutor } from "./types";
+import type { PetrinautAiVoiceMode } from "../voice/brunch-voice-mode";
 import type { PetrinautDocHandle } from "@hashintel/petrinaut-core";
 import type { ReactNode } from "react";
-
-/** Sends each request and streams the reply. */
-export type PetrinautAiChatTransport = PetrinautAiTransport;
-
-/** What a durable Stop request reports. */
-export type PetrinautAiStopResult = "already-settled" | "stop-requested";
-
-/** A tool call's lifecycle, as its card shows it. */
-export type PetrinautAiToolPresentationState = "pending" | "success" | "error";
 
 /**
  * A read view of the host's tool approval gate: the calls waiting for a
@@ -34,36 +29,6 @@ export type PetrinautAiToolApprovals = Pick<
   | "refusedByPerson"
   | "resolve"
 >;
-
-/** A tool card's tone. */
-export type PetrinautAiToolPresentationTone =
-  | "danger"
-  | "info"
-  | "neutral"
-  | "pending"
-  | "success";
-
-/** What a tool presentation resolver reads. */
-export type PetrinautAiToolPresentationContext = {
-  toolName: string;
-  state: PetrinautAiToolPresentationState;
-  input: unknown;
-  output: unknown;
-  error: string | undefined;
-};
-
-/** How a host presents one tool card. */
-export type PetrinautAiToolPresentation = {
-  title: string;
-  detail?: string;
-  tone?: PetrinautAiToolPresentationTone;
-  items?: readonly string[];
-};
-
-/** Resolves a host tool card from its call. */
-export type PetrinautAiToolPresentationResolver = (
-  context: PetrinautAiToolPresentationContext,
-) => PetrinautAiToolPresentation | undefined;
 
 /** Brunch's chat configuration: its transport, tools, conversation and host-owned controls. */
 export type PetrinautAiAssistant = {
@@ -124,8 +89,7 @@ export type PetrinautAiAssistant = {
     /**
      * Run one call at its turn in same-document order. The host decides
      * whether it may start, calls `execute` at most once with the input to
-     * run, and reports the resolved output, with the metadata fields the tool
-     * handed its result, or the failure itself. `signal`
+     * run, and reports the resolved output or the failure itself. `signal`
      * aborts on Stop. Later calls wait until this promise settles, except
      * behind an experiment, which yields once it has captured its source.
      */
@@ -136,10 +100,7 @@ export type PetrinautAiAssistant = {
         input: unknown;
         signal: AbortSignal;
       },
-      execute: (input: unknown) => Promise<{
-        readonly output: unknown;
-        readonly metadata?: HostToolResultMetadata;
-      }>,
+      execute: (input: unknown) => Promise<unknown>,
     ) => Promise<void>;
   };
   /** Host-owned dynamic tools executed automatically against the mounted editor. */
@@ -197,3 +158,10 @@ export type PetrinautAiAssistant = {
   renderVoiceMode?: PetrinautAiVoiceMode;
   transport: PetrinautAiTransport;
 };
+
+/**
+ * Render callback for a host-owned control inside the assistant composer.
+ */
+type PetrinautAiComposerControl = (
+  context: PetrinautAiComposerControlContext,
+) => ReactNode;

@@ -23,13 +23,13 @@ import {
   preloadMonaco,
 } from "../../../testing/petrinaut-jsdom";
 import {
-  brunchEvaluationConversationIdFrom,
-  ordinaryConstructionConversationIdFrom,
-} from "../../hosts/petrinaut/brunch-conversation-id";
-import {
   createCanonicalPetrinautHostTools,
   EMPTY_CANONICAL_PETRINAUT_REPLAY,
 } from "../../hosts/petrinaut/brunch-petrinaut-tools";
+import {
+  brunchEvaluationConversationIdFrom,
+  ordinaryConstructionConversationIdFrom,
+} from "../../hosts/petrinaut/document-conversation";
 import { BrunchAssistantContext, brunchPlugin } from "./editor-api-plugin";
 import { useBrunchAssistant } from "./use-brunch-assistant";
 
@@ -288,7 +288,6 @@ test.each(["Dismiss", "Run"] as const)(
       experiments: {} as never,
       readDiagnosticsContext: async () => "",
       signal: new AbortController().signal,
-      handResultMetadata: () => {},
     });
     const readMetadata = host.clientToolResultMetadataFor("read-1", readOutput);
     let history: FlueConversationState = {

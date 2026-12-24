@@ -19,12 +19,11 @@ import { canonicalPetrinautClientToolNames } from "../tools/brunch-client-tools"
 import {
   BrunchPanelConversationTracker,
   createBrunchPanelTransport,
-  createUnavailableBrunchPanelTransport,
 } from "./chat-transport";
 import { createBrunchFlueAdapter } from "./replay-adapter";
 
-import type { PetrinautAiComposerSubmitText } from "../ui/panel/ai-assistant-composer-control";
-import type { PetrinautAiMessage } from "../ui/panel/panel";
+import type { PetrinautAiMessage } from "../hosts/petrinaut/chat-message";
+import type { PetrinautAiComposerSubmitText } from "../hosts/petrinaut/composer-control";
 import type { AgentSendResult, FlueClient } from "@flue/sdk";
 import type { FlueChatAdmissionFailure } from "@local/flue-aisdk-transport";
 
@@ -778,22 +777,6 @@ test("reports each re-attach and the lost turn to the host, and still fails the 
   expect(failure).toBeInstanceOf(FlueChatDisconnectError);
   expect(onReattach).toHaveBeenCalledTimes(3);
   expect(onDisconnect).toHaveBeenCalledExactlyOnceWith(failure);
-});
-
-test("refuses fixture traffic when the mounted Flue route is unavailable", async () => {
-  const transport = createUnavailableBrunchPanelTransport(
-    "Fixture route unavailable.",
-  );
-
-  await expect(
-    transport.sendMessages({
-      trigger: "submit-message",
-      chatId: "conversation-stable",
-      messageId: undefined,
-      messages: [],
-      abortSignal: undefined,
-    }),
-  ).rejects.toThrow("Fixture route unavailable.");
 });
 
 test("publishes a typed admission failure for the exact panel input", async () => {

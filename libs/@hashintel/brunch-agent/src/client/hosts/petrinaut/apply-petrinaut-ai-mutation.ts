@@ -14,7 +14,6 @@ import {
   toPetrinautAiToolOutput,
 } from "./tool-summaries";
 
-import type { PetrinautAiMutationExecutor } from "../../ui/panel/types";
 import type {
   EditResult,
   PluginDocument,
@@ -25,6 +24,17 @@ type PetrinautAiMutationCall = Extract<
   AiToolCall,
   { toolName: PetrinautAiMutationToolName }
 >;
+
+/**
+ * Synchronous host boundary for canonical mutations, not commands or title changes.
+ */
+export type PetrinautAiMutationExecutor = (
+  mutation: Extract<AiToolCall, { toolName: PetrinautAiMutationToolName }> & {
+    toolCallId: string;
+    /** May be called once, only before the executor returns. */
+    execute: () => AiToolOutput;
+  },
+) => AiToolOutput;
 
 /**
  * Why a create may not take the ID it was given: the elements of the net that

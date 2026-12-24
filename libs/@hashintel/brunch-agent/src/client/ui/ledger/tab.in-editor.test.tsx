@@ -18,18 +18,19 @@ import {
   InProcessLspWorker,
   NoopResizeObserver,
 } from "../../../testing/petrinaut-jsdom";
+import { WithBrunchEditorApi } from "../editor-api";
 import {
   brunchPlugin,
   BrunchAssistantContext,
-  type BrunchEditorApi,
-  WithBrunchEditorApi,
 } from "../panel/editor-api-plugin";
 import { fixedBrunchAssistant } from "../testing/fixed-brunch-assistant";
 import { pendingCommentsFor } from "./comments";
 import { BrunchLedgerCommentsBar } from "./comments-bar";
+import { foldBrunchLedgerHistory } from "./history";
 import { BrunchLedgerTab } from "./tab";
 import { reflectionsSwitchLabel } from "./wording";
 
+import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
 import type { PetrinautAiAssistant } from "../panel/petrinaut";
 import type { LedgerHistoryMessage } from "@hashintel/brunch-agent";
 import type { UIMessageChunk } from "ai";
@@ -120,7 +121,10 @@ test("a reflection's net elements become the editor's selection, which the Ledge
     additionalTab: {
       label: "Ledger",
       content: (
-        <BrunchLedgerTab conversationId="conversation" messages={messages} />
+        <BrunchLedgerTab
+          conversationId="conversation"
+          history={foldBrunchLedgerHistory(messages)}
+        />
       ),
     },
   };
@@ -220,7 +224,7 @@ test("after a version load, the Ledger marks the reflection on an element the op
       content: (
         <BrunchLedgerTab
           conversationId="conversation"
-          messages={[...messages, overflowReflection]}
+          history={foldBrunchLedgerHistory([...messages, overflowReflection])}
           versionLoaded
         />
       ),
@@ -329,7 +333,10 @@ test("the Ledger reviews without the chat composer, keeping its comments, Stop a
     additionalTab: {
       label: "Ledger",
       content: (
-        <BrunchLedgerTab conversationId="conversation" messages={messages} />
+        <BrunchLedgerTab
+          conversationId="conversation"
+          history={foldBrunchLedgerHistory(messages)}
+        />
       ),
     },
   };
@@ -476,7 +483,7 @@ test("the Ledger marks the latest turn's changes as they are accepted, and keeps
           content: (
             <BrunchLedgerTab
               conversationId="conversation"
-              messages={history}
+              history={foldBrunchLedgerHistory(history)}
               highlightChanges={highlightChanges}
             />
           ),
