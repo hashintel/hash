@@ -161,9 +161,13 @@ export {
   petrinautUserMessageText,
   type SubmissionContext,
 } from "./petrinaut/contextual-user-message";
-export { type InterviewBudget } from "./petrinaut/interview-budget";
+export {
+  interviewBudgetSchema,
+  type InterviewBudget,
+} from "./petrinaut/interview-budget";
 export {
   type EditorSelection,
+  isSelectionItem,
   listedSelection,
   newestNonEmptySelection,
   parseSelection,
@@ -172,11 +176,13 @@ export {
   shortenedSelectionLabel,
 } from "./petrinaut/selection";
 export {
+  parseVersionLoad,
   petrinautSubmissionContext,
   readPetrinautSubmissionContext,
   type PetrinautSubmissionContext,
   type VersionLoad,
 } from "./petrinaut/submission-context";
+export { validatePetrinautWordSpellings } from "./petrinaut/words";
 export {
   noNetViewRefusalNaming,
   petrinautNoNetViewRefusal,

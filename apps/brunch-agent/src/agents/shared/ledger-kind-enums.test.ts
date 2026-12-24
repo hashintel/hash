@@ -20,6 +20,7 @@ import {
   renderLedgerMarkdown,
   claimSchema,
   droppedAddressKinds,
+  droppedKindsNote,
   entitySchema,
   entityKindSchema,
   ledgerAppendSchema,
@@ -39,7 +40,6 @@ import {
   createLedgerCommitTool,
   createLedgerCompileTool,
   createLedgerTools,
-  droppedKindsNote,
   ledgerCommitInputSchemaWith,
 } from "./ledger-tools.ts";
 

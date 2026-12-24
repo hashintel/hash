@@ -7,7 +7,7 @@ import {
 /** The host's submission-context key for the editor's selection. */
 export const selectionContextKey = "selection";
 
-const isSelectionItem = (value: unknown): value is SelectionItem => {
+export const isSelectionItem = (value: unknown): value is SelectionItem => {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return false;
   const { type, id } = value as Record<string, unknown>;
