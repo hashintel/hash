@@ -27,7 +27,7 @@ const heading = css({
   color: "fg.heading",
 });
 
-const section = css({ display: "flex", flexDirection: "column", gap: "2" });
+const section = css({ display: "flex", flexDirection: "column", gap: "3" });
 
 /** The panel beside the canvas for what's selected on it, e.g. a step in the editor or in a run. */
 export const SidePanel = ({

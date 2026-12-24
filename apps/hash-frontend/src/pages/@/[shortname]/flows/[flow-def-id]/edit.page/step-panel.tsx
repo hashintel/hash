@@ -145,13 +145,7 @@ const derivedDescription = css({
   "& input::placeholder": { color: "[inherit]" },
 });
 const empty = css({ textStyle: "sm", color: "fg.subtle" });
-/* The margin adds to the section's gap, so the rows start 12px under the heading. */
-const inputList = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: "2",
-  marginTop: "1",
-});
+const inputList = css({ display: "flex", flexDirection: "column", gap: "2" });
 /* Pulled out by the button's padding and the space around its icon, so the plus starts at the panel's edge, as its headings do. */
 const edgeButton = css({ marginLeft: "-2.5" });
 const addInputButton = css({ marginTop: "1" });
