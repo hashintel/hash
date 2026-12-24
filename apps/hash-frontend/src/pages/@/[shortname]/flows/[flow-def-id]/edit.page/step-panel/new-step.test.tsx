@@ -52,6 +52,9 @@ const renderSendEmail = ({ isNewStep }: { isNewStep: boolean }) =>
     />,
   );
 
+const focusText = (name: string | RegExp) =>
+  act(() => screen.getByRole("textbox", { name }).focus());
+
 const focusField = (name: string) =>
   act(() =>
     screen.getByRole("button", { name: `${name}: no value, required` }).focus(),
@@ -70,10 +73,10 @@ it("says what a new step's field is missing once the field is left", () => {
   focusField("To");
   expect(screen.queryAllByText("Required")).toHaveLength(0);
 
-  focusField("Subject");
+  focusText(/^Subject/);
   expect(screen.getAllByText("Required")).toHaveLength(1);
 
-  act(() => screen.getByRole("textbox", { name: "Description" }).focus());
+  focusText("Description");
   expect(screen.getAllByText("Required")).toHaveLength(2);
 });
 
@@ -81,11 +84,9 @@ it("counts a field as left when the next one's menu takes focus", async () => {
   renderSendEmail({ isNewStep: true });
   focusField("To");
 
-  const subject = screen.getByRole("button", {
-    name: "Subject: no value, required",
-  });
-  fireEvent.pointerDown(subject, { button: 0, pointerType: "mouse" });
-  fireEvent.click(subject);
+  const replyTo = screen.getByRole("button", { name: "Reply to: no value" });
+  fireEvent.pointerDown(replyTo, { button: 0, pointerType: "mouse" });
+  fireEvent.click(replyTo);
   const menu = await screen.findByRole("menu");
   expect(menu.closest("aside")).toBeNull();
   act(() => menu.focus());
