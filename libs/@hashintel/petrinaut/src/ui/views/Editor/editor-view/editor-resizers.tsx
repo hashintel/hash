@@ -1,5 +1,9 @@
 import { css } from "@hashintel/ds-helpers/css";
 
+import {
+  listsDefinitions,
+  useEditorState,
+} from "../../../../react/state/editor-context";
 import { usePanelPresence } from "../../../../react/state/panel-presence-context";
 import { usePanelSizes } from "../../../../react/state/panel-sizes-context";
 import { useUserSettings } from "../../../../react/state/user-settings-context";
@@ -9,7 +13,7 @@ import {
   MAX_AI_ASSISTANT_WIDTH,
   MIN_AI_ASSISTANT_WIDTH,
 } from "../../../shared/ui-constants";
-import { docks, type DockName } from "../shared/docks";
+import { definitionsSidebarDock, docks, type DockName } from "../shared/docks";
 
 import type { ReactNode } from "react";
 
@@ -45,7 +49,16 @@ const DockResizer = ({
   const dock = docks[panel];
   const size = usePanelSizes()[dock.size];
   const shown = usePanelPresence().shown[panel];
-  const saveSize = useUserSettings((settings) => settings[dock.saveSize]);
+  const sidebarListsDefinitions = useEditorState(listsDefinitions);
+  // The left sidebar has a width of its own while it lists definitions.
+  const {
+    saveSize: saveSizeName,
+    minSize,
+    maxSize,
+  } = panel === "leftSidebar" && sidebarListsDefinitions
+    ? definitionsSidebarDock
+    : dock;
+  const saveSize = useUserSettings((settings) => settings[saveSizeName]);
   // A panel that slides is not where its stand-in is.
   const isInPlace = useReading(() => shown.get() === 1);
 
@@ -54,8 +67,8 @@ const DockResizer = ({
       edge={dock.edge}
       size={size}
       isInPlace={isInPlace}
-      minSize={dock.minSize}
-      maxSize={dock.maxSize}
+      minSize={minSize}
+      maxSize={maxSize}
       label={dock.label}
       paintsBorder
       onCommit={saveSize}

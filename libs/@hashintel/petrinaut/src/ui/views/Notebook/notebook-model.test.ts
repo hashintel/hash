@@ -4,12 +4,9 @@ import {
   buildConnectionIndex,
   buildDependentCounts,
   buildNetGraph,
-  buildNodeNeighbourhood,
-  fuzzyMatchName,
 } from "./notebook-model";
 
 import type { ActiveNetDefinition } from "../../../react/document/active-net-context";
-import type { NodeRef } from "./notebook-model";
 
 const emptyNet: ActiveNetDefinition = {
   places: [],
@@ -209,44 +206,6 @@ describe("buildConnectionIndex", () => {
   });
 });
 
-describe("buildNodeNeighbourhood", () => {
-  const ref = (
-    type: "place" | "transition" | "parameter",
-    id: string,
-  ): NodeRef => ({ type, id, name: id });
-
-  it("keeps only places and transitions", () => {
-    const neighbourhood = buildNodeNeighbourhood({
-      upstream: [ref("place", "Source"), ref("parameter", "rate")],
-      downstream: [ref("transition", "Move")],
-    });
-
-    expect(names(neighbourhood.dependencies)).toEqual(["Source"]);
-    expect(names(neighbourhood.dependents)).toEqual(["Move"]);
-    expect(neighbourhood.bidirectional).toEqual([]);
-  });
-
-  it("moves a neighbour reachable both ways into the bidirectional bucket", () => {
-    const neighbourhood = buildNodeNeighbourhood({
-      upstream: [ref("place", "Pool"), ref("place", "Source")],
-      downstream: [ref("place", "Pool"), ref("place", "Sink")],
-    });
-
-    expect(names(neighbourhood.bidirectional)).toEqual(["Pool"]);
-    expect(names(neighbourhood.dependencies)).toEqual(["Source"]);
-    expect(names(neighbourhood.dependents)).toEqual(["Sink"]);
-  });
-
-  it("deduplicates repeated refs", () => {
-    const neighbourhood = buildNodeNeighbourhood({
-      upstream: [ref("place", "Source"), ref("place", "Source")],
-      downstream: [],
-    });
-
-    expect(neighbourhood.dependencies).toHaveLength(1);
-  });
-});
-
 describe("buildNetGraph", () => {
   it("turns input arcs into place -> transition and output arcs into transition -> place", () => {
     const net: ActiveNetDefinition = {
@@ -354,21 +313,5 @@ describe("buildDependentCounts", () => {
 
     // The type is used by the place and the equation directly.
     expect(counts.get("colour")).toEqual({ direct: 2, transitive: 2 });
-  });
-});
-
-describe("fuzzyMatchName", () => {
-  it.each([
-    ["a subsequence, whatever its case", "rwm", "RawMaterial", [0, 2, 3]],
-    ["past query whitespace", "raw mat", "RawMaterial", [0, 1, 2, 3, 4, 5]],
-    ["nothing out of order", "lam", "Material", null],
-    // "İ".toLowerCase() is two code units; the indices must still point
-    // into the original string.
-    ["by indices into the original string", "stan", "İstanbul", [1, 2, 3, 4]],
-    // Lowercasing the whole query up front would split "İ" into "i" + a
-    // combining dot and fail on the second step.
-    ["a query character whose lowercase expands", "İst", "İstanbul", [0, 1, 2]],
-  ])("matches %s", (_title, query, name, indices) => {
-    expect(fuzzyMatchName(query, name)).toEqual(indices);
   });
 });

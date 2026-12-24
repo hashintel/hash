@@ -7,8 +7,6 @@ import { Activity, useState } from "react";
 
 import { css } from "@hashintel/ds-helpers/css";
 
-import { useComposesOnly } from "../../../react/document/use-composes-only";
-import { useDocumentId } from "../../../react/document/use-document";
 import {
   useEditorActions,
   useEditorMode,
@@ -18,13 +16,11 @@ import { useAssistantChoice } from "../../plugins/plugin-assistant";
 import { useCanvasRegistration } from "../../plugins/plugin-editor";
 import { PluginRoots } from "../../plugins/plugin-outlets";
 import { Stack } from "../../shared/stack";
-import { NotebookView } from "../Notebook/notebook-view";
 import { SDCPNView } from "../SDCPN/sdcpn-view";
 import { PetrinautIconProvider } from "../shared/icon-provider";
 import { BottomBar } from "./components/BottomBar/bottom-bar";
 import { TopBar } from "./components/TopBar/top-bar";
 import { CodeNavigationProvider } from "./editor-view/code-navigation-provider";
-import { EditViewSelector } from "./editor-view/edit-view-selector";
 import {
   AssistantCommands,
   EditorAssistantPanel,
@@ -63,22 +59,6 @@ const canvasContainerStyle = css({
   flex: "[1]",
 });
 
-const workspaceStyle = css({
-  position: "relative",
-  // The room the selector takes: what the Definitions toolbar keeps free for it.
-  "--edit-view-selector-width": "[146px]",
-  display: "flex",
-  flexDirection: "column",
-  flex: "[1]",
-  minWidth: "[0]",
-  minHeight: "[0]",
-});
-
-const editViewSelectorSpaceStyle = css({
-  width: "[var(--edit-view-selector-width)]",
-  flexShrink: "0",
-});
-
 /**
  * Drops what was deleted from the selection. A leaf, because it reads the
  * selection and the hover, which the view does not.
@@ -94,14 +74,12 @@ const EditorViewContent = ({
 }: {
   hideNetManagementControls?: "all" | "except-title";
 }) => {
-  const petriNetId = useDocumentId();
   const { registerController } = useCanvasRegistration();
 
-  // Not by part: the mode shows and hides each `Activity`, and that has to
-  // happen in the commit that changes the contexts their parts read.
-  const { globalMode, editViewMode } = useEditorMode();
+  // Not by part: the mode shows and hides the `Activity`, and that has to
+  // happen in the commit that changes the contexts its parts read.
+  const { globalMode } = useEditorMode();
   const { toggleAiAssistant } = useEditorActions();
-  const composesOnly = useComposesOnly();
   // Not the running plugin itself, which a streaming chat republishes for
   // every token.
   const hasAssistant = useAssistantChoice().shownId !== undefined;
@@ -109,21 +87,8 @@ const EditorViewContent = ({
   const [isEmptyNetPromptDismissed, setEmptyNetPromptDismissed] =
     useState(false);
 
-  // The Definitions view of a net mounts when it first shows, and stays in a
-  // hidden `Activity` from then on. A session that never opens it does not
-  // pay for a cell per entity at load.
-  const netKey = petriNetId ?? "no-net";
-  const showsDefinitions =
-    globalMode === "edit" && editViewMode === "definitions";
-  const canvasShows =
-    globalMode === "actual" ||
-    (globalMode === "edit" && editViewMode === "canvas");
-  const [netWithDefinitions, setNetWithDefinitions] = useState<string | null>(
-    null,
-  );
-  if (showsDefinitions && netWithDefinitions !== netKey) {
-    setNetWithDefinitions(netKey);
-  }
+  // Edit and Actual show the canvas and the panels docked around it.
+  const canvasShows = globalMode !== "simulate";
 
   return (
     <>
@@ -144,32 +109,16 @@ const EditorViewContent = ({
           {globalMode === "simulate" ? (
             <SimulateView />
           ) : (
-            <div className={workspaceStyle}>
-              {globalMode === "edit" && !composesOnly && <EditViewSelector />}
-              <Activity mode={canvasShows ? "visible" : "hidden"}>
-                <div className={canvasContainerStyle}>
-                  <LeftSideBar />
-                  <PropertiesPanel />
-                  <SDCPNView onControllerChange={registerController} />
-                  {!isEmptyNetPromptDismissed && (
-                    <EmptyNetPrompt
-                      onDismiss={() => setEmptyNetPromptDismissed(true)}
-                    />
-                  )}
-                  <BottomPanel />
-                </div>
-              </Activity>
-              {/* An editor that only composes has no Definitions view. */}
-              {!composesOnly && netWithDefinitions === netKey && (
-                <Activity mode={showsDefinitions ? "visible" : "hidden"}>
-                  <NotebookView
-                    key={netKey}
-                    toolbarStart={
-                      <div aria-hidden className={editViewSelectorSpaceStyle} />
-                    }
-                  />
-                </Activity>
+            <div className={canvasContainerStyle}>
+              <LeftSideBar />
+              <PropertiesPanel />
+              <SDCPNView onControllerChange={registerController} />
+              {!isEmptyNetPromptDismissed && (
+                <EmptyNetPrompt
+                  onDismiss={() => setEmptyNetPromptDismissed(true)}
+                />
               )}
+              <BottomPanel />
             </div>
           )}
           <Activity mode={canvasShows ? "visible" : "hidden"}>

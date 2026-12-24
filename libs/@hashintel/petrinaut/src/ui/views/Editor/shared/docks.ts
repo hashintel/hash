@@ -1,8 +1,10 @@
 import {
   MAX_BOTTOM_PANEL_HEIGHT,
+  MAX_DEFINITIONS_SIDEBAR_WIDTH,
   MAX_LEFT_SIDEBAR_WIDTH,
   MAX_PROPERTIES_PANEL_WIDTH,
   MIN_BOTTOM_PANEL_HEIGHT,
+  MIN_DEFINITIONS_SIDEBAR_WIDTH,
   MIN_LEFT_SIDEBAR_WIDTH,
   MIN_PROPERTIES_PANEL_WIDTH,
 } from "../../../shared/ui-constants";
@@ -40,3 +42,13 @@ export const docks = {
 } as const;
 
 export type DockName = keyof typeof docks;
+
+/**
+ * What the left sidebar's dock takes in place of its own while the sidebar
+ * lists definitions: a width saved apart from the tree's, within wider limits.
+ */
+export const definitionsSidebarDock = {
+  saveSize: "setDefinitionsSidebarWidth",
+  minSize: MIN_DEFINITIONS_SIDEBAR_WIDTH,
+  maxSize: MAX_DEFINITIONS_SIDEBAR_WIDTH,
+} as const;

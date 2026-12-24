@@ -14,7 +14,6 @@ vi.mock("./panels/SimulateView/simulate-view", () => ({
   SimulateViewTabs: () => <nav aria-label="Simulation views" />,
   SimulateView: () => <section aria-label="Experiments" />,
 }));
-vi.mock("../Notebook/notebook-view", () => ({ NotebookView: () => null }));
 vi.mock("../SDCPN/sdcpn-view", () => ({ SDCPNView: () => null }));
 vi.mock("./panels/LeftSideBar/panel", () => ({ LeftSideBar: () => null }));
 vi.mock("./panels/PropertiesPanel/panel", () => ({

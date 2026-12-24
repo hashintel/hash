@@ -25,7 +25,7 @@ export const EdgeSeparator = ({
   className,
 }: {
   /** Where the border of the panel it resizes lies: see `edgeSeparatorStyle`. */
-  edge: "left" | "right" | "bottom" | "top";
+  edge: "left" | "right" | "bottom";
   /** The separator's accessible name. */
   label: string;
   /** Whether a drag paints the panel's border, which lies under the strip. */

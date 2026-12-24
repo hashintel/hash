@@ -26,6 +26,12 @@ export const defaultPanelSizes: Readonly<Record<PanelSizeName, number>> = {
   aiAssistantWidth: 420,
 };
 
+/**
+ * How wide the left sidebar starts while it lists definitions. A cell opens
+ * into fields and code editors, which need more room than a row of the tree.
+ */
+export const defaultDefinitionsSidebarWidth = 560;
+
 export const createPanelSizes = (
   initial: Partial<Record<PanelSizeName, number>> = {},
 ): PanelSizes => {

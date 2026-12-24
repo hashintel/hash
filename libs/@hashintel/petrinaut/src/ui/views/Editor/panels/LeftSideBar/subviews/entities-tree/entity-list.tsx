@@ -19,6 +19,7 @@ import { useFocusStops } from "../../../../../../worksheet/use-focus-stops";
 import { entitiesMountedFirst, selectionItemOf } from "./entity-groups";
 import { EmptyGroupRow, EntityRow, GroupRow } from "./entity-rows";
 
+import type { EntityMatches } from "../../../../../../shared/entity-matches";
 import type { FocusStop } from "../../../../../../worksheet/use-focus-stops";
 import type { EntityGroup, EntityItem } from "./entity-groups";
 import type { SelectionMap } from "@hashintel/petrinaut-core";
@@ -81,18 +82,31 @@ const menuRowsAfter = (
  * finds the row by its element, so a row renders only for what it shows. A
  * row only reports that the pointer or the focus reached it, which tells the
  * list whose menu to mount.
+ *
+ * While a search filters the list, `groups` holds what it matched and
+ * `matches` the letters to mark in each row. Every group is then open,
+ * whatever was collapsed: a match in a collapsed group would be out of sight.
  */
-export const EntityList: React.FC<{ groups: EntityGroup[] }> = ({ groups }) => {
+export const EntityList: React.FC<{
+  groups: EntityGroup[];
+  matches?: EntityMatches | null;
+}> = ({ groups, matches = null }) => {
   const { selectItem, toggleItem, clearSelection, setSelection } =
     useEditorActions();
   // Row elements are found by id, which this prefix keeps apart from the ids
   // of any other list.
   const listId = useId();
   // Kept while the sidebar is closed, which unmounts the list.
-  const [collapsedGroups, setCollapsedGroups] = useKeptState<
+  const [keptCollapsedGroups, setCollapsedGroups] = useKeptState<
     ReadonlySet<string>
   >("collapsed-entity-groups", noGroups);
-  const toggleGroup = (groupId: string) =>
+  const isFiltered = matches !== null;
+  const collapsedGroups = isFiltered ? noGroups : keptCollapsedGroups;
+  const toggleGroup = (groupId: string) => {
+    // A filtered list keeps every group open.
+    if (isFiltered) {
+      return;
+    }
     setCollapsedGroups((previous) => {
       const next = new Set(previous);
       if (!next.delete(groupId)) {
@@ -100,6 +114,7 @@ export const EntityList: React.FC<{ groups: EntityGroup[] }> = ({ groups }) => {
       }
       return next;
     });
+  };
   const [menuRows, showMenu] = useReducer(menuRowsAfter, {
     pointed: null,
     focused: null,
@@ -308,6 +323,7 @@ export const EntityList: React.FC<{ groups: EntityGroup[] }> = ({ groups }) => {
                     key={entity.id}
                     elementId={listId + entity.id}
                     {...entity}
+                    match={matches?.get(entity.id)}
                     tabIndex={tabIndexFor({ stopId: entity.id, column: 0 })}
                     menuMounted={
                       menuRows.pointed === entity.id ||
