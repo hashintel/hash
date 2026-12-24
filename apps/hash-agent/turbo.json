@@ -1,0 +1,25 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    // `test/brunch-agent-package.test.ts` runs and types the built package.
+    "test:unit": {
+      "dependsOn": ["$TURBO_EXTENDS$", "^build"]
+    },
+    "test:integration": {
+      "passThroughEnv": [
+        "HASH_AGENT_POSTGRES_HOST",
+        "HASH_AGENT_POSTGRES_PORT",
+        "HASH_AGENT_POSTGRES_DATABASE",
+        "HASH_AGENT_POSTGRES_USER",
+        "HASH_AGENT_POSTGRES_AUTH_MODE",
+        "HASH_AGENT_POSTGRES_PASSWORD",
+        "HASH_AGENT_POSTGRES_AWS_REGION",
+        "HASH_AGENT_POSTGRES_TLS_CA_PATH",
+        "HASH_AGENT_POSTGRES_SCHEMA",
+        "POSTGRES_PORT",
+        "POSTGRES_USER",
+        "POSTGRES_PASSWORD"
+      ]
+    }
+  }
+}

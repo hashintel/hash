@@ -1,0 +1,41 @@
+{
+  "name": "@apps/hash-agent",
+  "version": "0.0.0-private",
+  "private": true,
+  "description": "The HASH agent server: HASH's agent conversations, on Pi Durable.",
+  "license": "AGPL-3.0",
+  "type": "module",
+  "scripts": {
+    "fix:eslint": "oxlint --fix --type-aware --type-check --report-unused-disable-directives-severity=error .",
+    "lint:eslint": "oxlint --type-aware --type-check --report-unused-disable-directives-severity=error .",
+    "lint:tsc": "tsc --noEmit",
+    "migrate": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/migrate.ts",
+    "start": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/main.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@aws-sdk/rds-signer": "3.1117.0",
+    "@earendil-works/chord": "1.10.0",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-durable": "1.10.0",
+    "@hashintel/brunch-agent": "workspace:*",
+    "@hashintel/petrinaut-core": "workspace:*",
+    "@valibot/to-json-schema": "1.7.1",
+    "pg": "8.23.0",
+    "valibot": "1.4.2"
+  },
+  "devDependencies": {
+    "@local/tsconfig": "workspace:*",
+    "@tsconfig/bases": "catalog:",
+    "@types/node": "catalog:",
+    "@types/pg": "8.23.1",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "installConfig": {
+    "hoistingLimits": "workspaces"
+  }
+}
