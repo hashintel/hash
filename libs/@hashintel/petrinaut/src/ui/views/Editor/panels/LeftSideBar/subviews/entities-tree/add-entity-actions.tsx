@@ -3,6 +3,7 @@ import { use } from "react";
 import { Button } from "@hashintel/ds-components";
 import {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
+  DEFAULT_NET_VISUALIZER_CODE,
   generatePetrinautId,
 } from "@hashintel/petrinaut-core";
 
@@ -183,6 +184,28 @@ export const AddConstraintAction: React.FC = () => {
           expression: "",
         });
         selectItem({ type: "constraint", id });
+      }}
+    />
+  );
+};
+
+/** Adds a visualizer to the open net from the tree's Visualizers group header. */
+export const AddVisualizerAction: React.FC = () => {
+  const { addNetVisualizer } = usePetrinautMutations();
+  const names = useEntityNames();
+  const { selectItem } = useEditorActions();
+
+  return (
+    <AddEntityButton
+      label="Add visualizer"
+      onClick={() => {
+        const id = generatePetrinautId();
+        addNetVisualizer({
+          id,
+          name: names.next({ kind: "visualizer" }),
+          code: DEFAULT_NET_VISUALIZER_CODE,
+        });
+        selectItem({ type: "visualizer", id });
       }}
     />
   );

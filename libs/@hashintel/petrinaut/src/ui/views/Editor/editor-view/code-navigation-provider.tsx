@@ -17,6 +17,7 @@ import {
   useEditorActions,
   useIsSelected,
 } from "../../../../react/state/editor-context";
+import { useOpenNetVisualizerList } from "../../../../react/state/use-open-net-visualizers";
 import { useUserSettingsFields } from "../../../../react/state/user-settings-context";
 import { CodeNavigationContext } from "../../../monaco/code-navigation-context";
 import { usePetrinautPresentation } from "../../../presentation/presentation-context";
@@ -48,6 +49,7 @@ export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
   );
   const extensions = useSDCPNState((document) => document.extensions);
   const { libraries } = use(CompositionContext);
+  const visualizers = useOpenNetVisualizerList();
   const { selectItem } = useEditorActions();
   const { subViewPanels, updateSubViewSection } = useUserSettingsFields(
     "subViewPanels",
@@ -130,6 +132,15 @@ export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
         panel: "metric-properties",
         section: "metric-main-content",
       })),
+    ...(extensions.colors
+      ? visualizers.map((visualizer): CodeEntry => ({
+          path: getDocumentUri("net-visualizer", visualizer.id),
+          label: "Visualizer",
+          selection: { type: "visualizer", id: visualizer.id },
+          panel: "visualizer-properties",
+          section: "visualizer-main-content",
+        }))
+      : []),
   ];
 
   // The request line belongs to the entity it was opened on. Once that

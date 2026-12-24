@@ -33,6 +33,7 @@ export const revealOfEntityNameProblem = (
     case "parameter":
     case "metric":
     case "constraint":
+    case "visualizer":
       return {
         componentId,
         selection: { type: problem.entityKind, id: problem.id },
