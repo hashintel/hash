@@ -9,7 +9,9 @@
  *
  * The tree is pure, non-recursive and loop-free, so evaluation always
  * terminates; `range(...)` is the one unbounded allocation and carries the
- * `MAX_RANGE_LENGTH` ceiling. Records are built without a prototype because
+ * `MAX_RANGE_LENGTH` ceiling. Terminating is not finishing soon: nested
+ * `.map(...)` calls multiply, so a caller that draws code it did not write
+ * gives a `HirInterpretBudget`. Records are built without a prototype because
  * their keys are user-authored (see `validation/record-keys.ts`).
  *
  * The view HIR evaluates a visualizer's expressions through
@@ -60,11 +62,35 @@ type Env = ReadonlyMap<string, HirValue>;
  */
 export type HirInterpretOptions = {
   outOfRangeIndex?: "error" | "null";
+  /** What the evaluation may spend. No limit where none is given. */
+  budget?: HirInterpretBudget;
 };
+
+/**
+ * The steps left to an evaluation. Several evaluations given one budget
+ * share it, so a picture made of many expressions is bounded as a whole.
+ */
+export class HirInterpretBudget {
+  constructor(private steps: number) {}
+
+  /** Takes `steps` off the budget, and ends the evaluation where it has fewer. */
+  spend(steps: number, span: Span): void {
+    this.steps -= steps;
+    if (this.steps < 0) {
+      throw new HirInterpretError("This code takes too many steps.", span);
+    }
+  }
+
+  /** Takes off what holding or reading `text` costs: a step per 64 characters. */
+  spendText(text: string, span: Span): void {
+    this.spend(text.length / 64, span);
+  }
+}
 
 type Evaluation = {
   bindings: HirInterpretBindings;
   outOfRangeIndex: "error" | "null";
+  budget: HirInterpretBudget | undefined;
 };
 
 const CONSTANT_VALUES = {
@@ -112,8 +138,15 @@ function isRecord(value: HirValue): value is { [key: string]: HirValue } {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** A copy of `env` to bind names in. Copying takes a step per name it holds. */
+function scopeWithin(env: Env, { budget }: Evaluation, span: Span) {
+  budget?.spend(env.size, span);
+  return new Map(env);
+}
+
 function evalExpr(expr: HirExpr, env: Env, evaluation: Evaluation): HirValue {
-  const { bindings } = evaluation;
+  const { bindings, budget } = evaluation;
+  budget?.spend(1, expr.span);
   switch (expr.kind) {
     case "numberLit":
       return expr.value;
@@ -230,11 +263,16 @@ function evalExpr(expr: HirExpr, env: Env, evaluation: Evaluation): HirValue {
         return truthy(left) ? left : evalExpr(expr.right, env, evaluation);
       }
       const right = evalExpr(expr.right, env, evaluation);
-      if (expr.op === "==") {
-        return left === right;
-      }
-      if (expr.op === "!=") {
-        return left !== right;
+      if (expr.op === "==" || expr.op === "!=") {
+        // Two texts of one length are read until they differ.
+        if (
+          typeof left === "string" &&
+          typeof right === "string" &&
+          left.length === right.length
+        ) {
+          budget?.spendText(left, expr.span);
+        }
+        return (left === right) === (expr.op === "==");
       }
       // String concatenation, as JavaScript's `+` does when either side is
       // a string. The type checker admits it on the visualizer surface only.
@@ -242,7 +280,10 @@ function evalExpr(expr: HirExpr, env: Env, evaluation: Evaluation): HirValue {
         expr.op === "+" &&
         (typeof left === "string" || typeof right === "string")
       ) {
-        return asText(left, expr.left.span) + asText(right, expr.right.span);
+        const text =
+          asText(left, expr.left.span) + asText(right, expr.right.span);
+        budget?.spendText(text, expr.span);
+        return text;
       }
       const leftNumber = asNumber(
         left,
@@ -282,7 +323,7 @@ function evalExpr(expr: HirExpr, env: Env, evaluation: Evaluation): HirValue {
         ? evalExpr(expr.thenBranch, env, evaluation)
         : evalExpr(expr.elseBranch, env, evaluation);
     case "let": {
-      const scoped = new Map(env);
+      const scoped = scopeWithin(env, evaluation, expr.span);
       for (const binding of expr.bindings) {
         scoped.set(binding.name, evalExpr(binding.value, scoped, evaluation));
       }
@@ -308,14 +349,17 @@ function evalExpr(expr: HirExpr, env: Env, evaluation: Evaluation): HirValue {
           "`range(...)` arguments",
         ),
       );
+      let values: number[];
       try {
-        return range(args[0]!, args[1], args[2]);
+        values = range(args[0]!, args[1], args[2]);
       } catch (error) {
         throw new HirInterpretError(
           error instanceof Error ? error.message : String(error),
           expr.span,
         );
       }
+      budget?.spend(values.length, expr.span);
+      return values;
     }
     case "recordLit": {
       const record = createUserKeyedRecord<HirValue>();
@@ -335,7 +379,7 @@ function evalExpr(expr: HirExpr, env: Env, evaluation: Evaluation): HirValue {
         );
       }
       return target.map((element, index) => {
-        const scoped = new Map(env);
+        const scoped = scopeWithin(env, evaluation, expr.span);
         scoped.set(expr.param.name, element);
         if (expr.indexParam) {
           scoped.set(expr.indexParam.name, index);
@@ -353,7 +397,7 @@ function evalExpr(expr: HirExpr, env: Env, evaluation: Evaluation): HirValue {
       }
       let accumulator = evalExpr(expr.initial, env, evaluation);
       for (const [index, element] of target.entries()) {
-        const scoped = new Map(env);
+        const scoped = scopeWithin(env, evaluation, expr.span);
         scoped.set(expr.accParam.name, accumulator);
         scoped.set(expr.param.name, element);
         if (expr.indexParam) {
@@ -372,6 +416,7 @@ function evalExpr(expr: HirExpr, env: Env, evaluation: Evaluation): HirValue {
           expr.span,
         );
       }
+      budget?.spend(left.length + right.length, expr.span);
       return [...left, ...right];
     }
     case "stringCall": {
@@ -383,6 +428,7 @@ function evalExpr(expr: HirExpr, env: Env, evaluation: Evaluation): HirValue {
           expr.span,
         );
       }
+      budget?.spendText(target, expr.span);
       return target[expr.fn](argument);
     }
     case "uuidGenerate":
@@ -401,6 +447,7 @@ function evalExpr(expr: HirExpr, env: Env, evaluation: Evaluation): HirValue {
         text +=
           asText(evalExpr(expression, env, evaluation), expression.span) +
           (expr.quasis[index + 1] ?? "");
+        budget?.spendText(text, expr.span);
       }
       return text;
     }
@@ -420,7 +467,9 @@ function evalExpr(expr: HirExpr, env: Env, evaluation: Evaluation): HirValue {
               argument.span,
               "`.slice(...)` arguments",
             );
-      return target.slice(bound(expr.start), bound(expr.end));
+      const sliced = target.slice(bound(expr.start), bound(expr.end));
+      budget?.spend(sliced.length, expr.span);
+      return sliced;
     }
     case "arrayFilter": {
       const target = evalExpr(expr.target, env, evaluation);
@@ -431,7 +480,7 @@ function evalExpr(expr: HirExpr, env: Env, evaluation: Evaluation): HirValue {
         );
       }
       return target.filter((element, index) => {
-        const scoped = new Map(env);
+        const scoped = scopeWithin(env, evaluation, expr.span);
         scoped.set(expr.param.name, element);
         if (expr.indexParam) {
           scoped.set(expr.indexParam.name, index);
@@ -479,6 +528,7 @@ export function interpretHirExpr(
   return evalExpr(expr, locals, {
     bindings,
     outOfRangeIndex: options.outOfRangeIndex ?? "error",
+    budget: options.budget,
   });
 }
 
@@ -493,5 +543,9 @@ export function interpretHir(
   fn: HirFunction,
   bindings: HirInterpretBindings,
 ): HirValue {
-  return evalExpr(fn.body, new Map(), { bindings, outOfRangeIndex: "error" });
+  return evalExpr(fn.body, new Map(), {
+    bindings,
+    outOfRangeIndex: "error",
+    budget: undefined,
+  });
 }

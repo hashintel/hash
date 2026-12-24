@@ -128,6 +128,7 @@ export {
   buildLambdaContext,
   buildMetricContext,
   buildScenarioCodeContext,
+  buildNetVisualizerContext,
   buildScenarioExpressionContext,
   buildVisualizerContext,
   type HirDynamicsContext,
@@ -143,8 +144,11 @@ export {
   type HirScenarioParameterInfo,
   type HirScenarioPlaceInfo,
   type HirSurfaceContext,
+  type HirNetVisualizerContext,
+  type HirPlaceVisualizerContext,
   type HirTokenElementInfo,
   type HirVisualizerContext,
+  type HirVisualizerPlaceInfo,
 } from "./hir/surface-context";
 export {
   createHirExpressionChecker,

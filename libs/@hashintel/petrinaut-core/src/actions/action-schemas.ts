@@ -14,6 +14,7 @@ import {
   fusionSchema,
   idSchema,
   inputArcSchema,
+  netVisualizerSchema,
   nodePositionCommitSchema,
   parameterObjectSchema,
   parameterSchema,
@@ -39,6 +40,7 @@ export {
   differentialEquationSchema,
   fusionSchema,
   idSchema,
+  netVisualizerSchema,
   nodePositionCommitSchema,
   parameterSchema,
   placeSchema,
@@ -120,6 +122,14 @@ export const scenarioUpdateSchema = simulationScenarioSchema
       "Fields to assign to an existing scenario. Omitted fields are left unchanged.",
   });
 
+export const netVisualizerUpdateSchema = netVisualizerSchema
+  .omit({ id: true })
+  .partial()
+  .meta({
+    description:
+      "Fields to assign to an existing visualizer of a net. Omitted fields are left unchanged.",
+  });
+
 /**
  * What a metric computes, as an action takes it: the text of an expression.
  * An action writes no TypeScript: a metric that holds some keeps it until an
@@ -183,6 +193,7 @@ export const componentUpdateSchema = componentSchema
     parameters: true,
     componentInstances: true,
     fusions: true,
+    visualizers: true,
   })
   .partial()
   .extend({
@@ -285,6 +296,7 @@ export const itemTypeAndIdSchema = z
     z.strictObject({ type: z.literal("parameter"), id: idSchema }),
     z.strictObject({ type: z.literal("metric"), id: idSchema }),
     z.strictObject({ type: z.literal("constraint"), id: idSchema }),
+    z.strictObject({ type: z.literal("visualizer"), id: idSchema }),
   ])
   .meta({
     description:
@@ -668,6 +680,25 @@ export const mutationActionInputSchemas = {
       description:
         "Set or clear the document's default implementation for an interface.",
     }),
+  addNetVisualizer: netVisualizerSchema
+    .extend({ targetComponentId: targetComponentIdSchema })
+    .meta({
+      description:
+        "Add a visualizer to a net, a picture of its whole state: the root net's, or a component's. It goes last in the net's list.",
+    }),
+  updateNetVisualizer: z
+    .strictObject({
+      visualizerId: idSchema,
+      update: netVisualizerUpdateSchema,
+      targetComponentId: targetComponentIdSchema,
+    })
+    .meta({ description: "Update fields on an existing visualizer of a net." }),
+  removeNetVisualizer: z
+    .strictObject({
+      visualizerId: idSchema,
+      targetComponentId: targetComponentIdSchema,
+    })
+    .meta({ description: "Remove a visualizer from a net." }),
   deleteItemsByIds: z
     .strictObject({
       items: z.array(itemTypeAndIdSchema).meta({
