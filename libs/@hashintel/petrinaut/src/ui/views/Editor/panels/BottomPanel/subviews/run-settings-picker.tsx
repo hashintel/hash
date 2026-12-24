@@ -1,15 +1,16 @@
 import { use, useRef, useState } from "react";
 
-import { Icon, Popover } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
+import { Icon } from "@hashintel/ds-components";
+import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { SimulationContext } from "../../../../../../react/simulation/context";
 import {
   findSimulator,
   SimulatorsContext,
 } from "../../../../../../react/simulators/context";
+import { ExpandingPanel } from "./run-settings-picker/expanding-panel";
 import { MODE_LABELS } from "./run-settings-picker/mode-labels";
-import { RunSettingsPopoverContent } from "./run-settings-picker/popover-content";
+import { RunSettingsPanelContent } from "./run-settings-picker/panel-content";
 import { summarizeRunSettings } from "./run-settings-picker/summary";
 
 // One outlined button, so that what Play computes reads as a control in the
@@ -55,6 +56,20 @@ const triggerStyle = css({
   },
 });
 
+// The same line as the panel's own row, drawn over the trigger at its size.
+const anchorRowStyle = css({
+  "&&": {
+    width: "full",
+    height: "full",
+    marginLeft: "0",
+    borderStyle: "none",
+    borderRadius: "[0]",
+  },
+  backgroundColor: "[transparent]",
+  _hover: { backgroundColor: "neutral.s10" },
+  "&[data-state=open]": { backgroundColor: "[transparent]" },
+});
+
 // The mode, the simulator and its values on one line, which fades out at
 // the button's edge in place of an ellipsis.
 const summaryStyle = css({
@@ -85,15 +100,18 @@ const chevronStyle = css({
   "[data-state=open] > &": { transform: "rotate(180deg)" },
 });
 
+/** The least width the open panel takes; the trigger's width if that is more. */
+const PANEL_WIDTH = 400;
+
 /** What the trigger reads in place of a simulator while the run counts steps. */
 const STEP_BY_STEP = "Step by step";
 
 /**
  * What Play computes and with what, on one line that keeps its width: the
- * mode, and the simulator with the values it runs at. It opens a popover
- * over the panel to switch the mode, pick another simulator and edit its
- * parameters, so nothing in the panel moves. While a simulation exists the
- * popover is read, not edited.
+ * mode, and the simulator with the values it runs at. It opens into a panel
+ * that grows out of the line, to switch the mode, pick another simulator and
+ * edit its parameters, so nothing in the bottom panel moves. While a
+ * simulation exists the panel is read, not edited.
  *
  * An untimed net is stepped, not simulated over time. A single run of one
  * uses no simulator, so the trigger says Step by step in its place. A
@@ -128,6 +146,20 @@ export const RunSettingsPicker: React.FC<{ locked: boolean }> = ({
 
   const reading = [MODE_LABELS[mode], simulatorName, details].filter(Boolean);
 
+  const summary = (
+    <>
+      <span className={summaryStyle}>
+        <span className={modeStyle}>{MODE_LABELS[mode]}</span>
+        <span className={separatorStyle} aria-hidden>
+          /
+        </span>
+        {simulatorName}
+        {details ? <span className={detailsStyle}>{details}</span> : null}
+      </span>
+      <Icon name="chevronDown" size="xxs" className={chevronStyle} />
+    </>
+  );
+
   return (
     <>
       <button
@@ -140,31 +172,34 @@ export const RunSettingsPicker: React.FC<{ locked: boolean }> = ({
         aria-expanded={open}
         aria-label={`Run settings: ${reading.join(", ")}`}
         title={reading.join(" · ")}
-        onClick={() => setOpen((wasOpen) => !wasOpen)}
+        onClick={() => setOpen(true)}
       >
-        <span className={summaryStyle}>
-          <span className={modeStyle}>{MODE_LABELS[mode]}</span>
-          <span className={separatorStyle} aria-hidden>
-            /
-          </span>
-          {simulatorName}
-          {details ? <span className={detailsStyle}>{details}</span> : null}
-        </span>
-        <Icon name="chevronDown" size="xxs" className={chevronStyle} />
+        {summary}
       </button>
       {open ? (
-        <Popover
-          triggerRef={triggerRef}
-          position="bottom-end"
+        <ExpandingPanel
+          anchorRef={triggerRef}
+          label="Run settings"
+          minWidth={PANEL_WIDTH}
           onClose={() => setOpen(false)}
           // Focus opens on the picked simulator, where the arrow keys start.
           initialFocusRef={pickedSimulatorRef}
+          anchorRow={
+            <button
+              type="button"
+              className={cx(triggerStyle, anchorRowStyle)}
+              data-state="open"
+              aria-label="Close run settings"
+            >
+              {summary}
+            </button>
+          }
         >
-          <RunSettingsPopoverContent
+          <RunSettingsPanelContent
             locked={locked}
             pickedSimulatorRef={pickedSimulatorRef}
           />
-        </Popover>
+        </ExpandingPanel>
       ) : null}
     </>
   );

@@ -4,7 +4,7 @@ import { visibleSimulatorParameters } from "../../../../shared/simulator-paramet
 import type { SimulationMode } from "../../../../../../../react/simulators/context";
 /**
  * The one-line reading of what Play computes, for the run settings picker:
- * the values a user set, in the order the popover lists them.
+ * the values a user set, in the order the panel lists them.
  */
 import type {
   RunClock,
