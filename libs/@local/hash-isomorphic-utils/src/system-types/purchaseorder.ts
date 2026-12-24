@@ -1114,7 +1114,7 @@ export type HasVendorPropertiesWithMetadata = LinkPropertiesWithMetadata & {
  * A commitment to purchase goods or services from a vendor on agreed terms.
  */
 export type PurchaseOrder = {
-  entityTypeIds: ["https://hash.ai/@h/types/entity-type/purchase-order/v/2"];
+  entityTypeIds: ["https://hash.ai/@h/types/entity-type/purchase-order/v/3"];
   properties: PurchaseOrderProperties;
   propertiesWithMetadata: PurchaseOrderPropertiesWithMetadata;
 };

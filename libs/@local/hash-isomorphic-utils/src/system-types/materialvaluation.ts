@@ -1170,7 +1170,7 @@ export type LastPriceChangeDatePropertyValueWithMetadata =
  */
 export type MaterialValuation = {
   entityTypeIds: [
-    "https://hash.ai/@h/types/entity-type/material-valuation/v/2",
+    "https://hash.ai/@h/types/entity-type/material-valuation/v/3",
   ];
   properties: MaterialValuationProperties;
   propertiesWithMetadata: MaterialValuationPropertiesWithMetadata;
