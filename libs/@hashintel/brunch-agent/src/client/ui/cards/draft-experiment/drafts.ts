@@ -88,16 +88,24 @@ const createEditorDrafts = () => {
 // Weak keys release drafts when that editor is disposed rather than retaining
 // every model and run in a tab-wide singleton. Callers pass the Brunch
 // plugin's `api.document.net`: the card and the follow-up control read the
-// same `api`, whose families Petrinaut builds once per editor. Drafts outlive
-// a `readonly` toggle, which rebuilds those families, only because `net` is
-// the core instance's own definition store; if Petrinaut ever wraps it, they
-// reset on that toggle.
-let editors = new WeakMap<object, ReturnType<typeof createEditorDrafts>>();
-export const editorDraftsFor = (definitionStore: object) => {
-  let drafts = editors.get(definitionStore);
+// same `api`, whose families Petrinaut builds once per editor.
+//
+// Within an editor, drafts belong to the owner their call was issued to: the
+// actor, endpoint and conversation (`hostTurnOwnerOf`). A tool call id is
+// only unique within its conversation, so each owner keeps its own drafts,
+// current draft and follow-up state.
+type EditorDrafts = ReturnType<typeof createEditorDrafts>;
+let editors = new WeakMap<object, Map<string, EditorDrafts>>();
+export const editorDraftsFor = (definitionStore: object, owner: string) => {
+  let owners = editors.get(definitionStore);
+  if (!owners) {
+    owners = new Map();
+    editors.set(definitionStore, owners);
+  }
+  let drafts = owners.get(owner);
   if (!drafts) {
     drafts = createEditorDrafts();
-    editors.set(definitionStore, drafts);
+    owners.set(owner, drafts);
   }
   return drafts;
 };

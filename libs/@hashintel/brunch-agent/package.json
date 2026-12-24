@@ -74,7 +74,6 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
-    "@ai-sdk/react": "3.0.289",
     "@ark-ui/react": "5.40.0",
     "@assistant-ui/core": "0.3.38",
     "@assistant-ui/react": "0.15.38",

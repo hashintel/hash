@@ -4,30 +4,29 @@ import {
   fauxToolCall,
 } from "@earendil-works/pi-ai";
 import { createFlueClient } from "@flue/sdk";
-import { getToolName, isToolUIPart, readUIMessageStream } from "ai";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { getToolName, isToolUIPart } from "ai";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 import { loadBuiltBrunchApplication } from "@apps/brunch-agent/testing/load-built-application";
 import {
   agentOwnershipHeaders,
   flueConversationIdWeb,
 } from "@hashintel/brunch-agent";
+import { openSession, type ThreadView } from "@hashintel/brunch-agent/client";
 import {
-  createBrunchFlueAdapter,
-  BrunchPanelConversationTracker,
-  createBrunchPanelTransport,
-} from "@hashintel/brunch-agent/client";
+  approvalOptionsFor,
+  createBrunchMutationApprovalCoordinator,
+} from "@hashintel/brunch-agent/ui";
 import { installFauxProvider } from "@local/pi-faux-providers/install-faux-provider";
 import {
   createNativeOpenaiToolStall,
   nativeOpenaiProvider,
 } from "@local/pi-faux-providers/native-openai-provider";
 
-import type { PetrinautAiMessage } from "@hashintel/brunch-agent/ui";
-
 const originalFetch = globalThis.fetch;
 
 beforeAll(() => {
+  vi.stubGlobal("window", { location: { origin: "http://brunch.test" } });
   globalThis.fetch = () =>
     Promise.reject(
       new Error("External fetch is forbidden in the native OpenAI fixture."),
@@ -35,6 +34,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
+  vi.unstubAllGlobals();
   globalThis.fetch = originalFetch;
 });
 
@@ -86,40 +86,97 @@ test("bounds a native OpenAI tool row without replaying completed tool work", as
     headers,
     url: `http://brunch.test/agents/petrinaut/${instanceId}`,
   });
-  const tracker = new BrunchPanelConversationTracker();
-  const liveErrors: unknown[] = [];
-  const transport = createBrunchPanelTransport(
-    Promise.resolve(client),
-    tracker,
-    {
-      adapter: createBrunchFlueAdapter({ clientToolNames: new Set() }),
-      liveToolStream: {
-        fetch: fetchApplication,
-        headers,
-        onError: (error) => liveErrors.push(error),
+  let admittedSubmissionId: string | undefined;
+  const sessionErrors: unknown[] = [];
+  const session = await openSession({
+    connection: {
+      actorKey: identity.actorKey,
+      chatEndpoint: "http://brunch.test/agents/petrinaut",
+      fetch: () => fetchApplication,
+    },
+    binding: {
+      conversationId: identity.conversationId,
+      documentId: "live-pending-doc",
+    },
+    tools: { clientToolNames: new Set() },
+    editor: {
+      metadataFor: () => undefined,
+      prepareInput: () => {},
+      acceptsRevision: () => true,
+      execute: async () => ({ applied: false }),
+    },
+    approvals: {
+      createCoordinator: createBrunchMutationApprovalCoordinator,
+      optionsFor: approvalOptionsFor,
+      admissionFor: () => async () => ({ admitted: true }),
+    },
+    sends: {
+      onAdmitted: ({ submissionId }) => {
+        admittedSubmissionId = submissionId;
       },
     },
-  );
+    restoreDraft: () => {},
+    report: (error) => {
+      sessionErrors.push(error);
+    },
+  });
 
   try {
-    const abort = new AbortController();
-    const stream = await transport.sendMessages({
-      abortSignal: abort.signal,
-      chatId: identity.conversationId,
-      messageId: undefined,
-      messages: [
-        {
-          id: "user-live-pending",
-          parts: [{ type: "text", text: "Read the empty ledger." }],
-          role: "user",
-        },
-      ],
-      trigger: "submit-message",
+    const pendingToolCallIds = new Set<string>();
+    const pendingFirst = Promise.withResolvers<string>();
+    const pendingRetry = Promise.withResolvers<string>();
+    const settledView = Promise.withResolvers<ThreadView>();
+    let firstToolCallId: string | undefined;
+    let sawRunning = false;
+
+    const inspectView = () => {
+      const view = session.source.getView();
+      if (view.isRunning) sawRunning = true;
+      for (const message of view.messages) {
+        if (message.role !== "assistant") continue;
+        for (const part of message.parts) {
+          if (
+            !isToolUIPart(part) ||
+            getToolName(part) !== "ledger_commit" ||
+            part.state !== "input-streaming"
+          ) {
+            continue;
+          }
+          pendingToolCallIds.add(part.toolCallId);
+          if (firstToolCallId !== undefined) {
+            if (part.toolCallId === firstToolCallId) {
+              pendingFirst.resolve(part.toolCallId);
+            } else {
+              pendingRetry.resolve(part.toolCallId);
+            }
+          }
+        }
+      }
+      if (
+        sawRunning &&
+        !view.isRunning &&
+        view.messages.some(
+          (message) =>
+            message.role === "assistant" &&
+            message.status.type === "incomplete" &&
+            message.status.reason === "error",
+        )
+      ) {
+        settledView.resolve(view);
+      }
+    };
+    const unsubscribe = session.source.subscribe(inspectView);
+
+    const sendOutcome = await session.send({
+      messageId: "user-live-pending",
+      text: "Read the empty ledger.",
     });
-    const submissionId = tracker.submissionForInput("user-live-pending");
-    if (submissionId === undefined) {
+    expect(sendOutcome).toBe("admitted");
+    if (admittedSubmissionId === undefined) {
       throw new Error("The submitted message has no Flue submission id.");
     }
+    const submissionId = admittedSubmissionId;
+
     const firstAttempt = await Promise.race([
       stall.reached,
       new Promise<never>((_resolve, reject) => {
@@ -129,35 +186,11 @@ test("bounds a native OpenAI tool row without replaying completed tool work", as
         );
       }),
     ]);
-    const pendingMessage = Promise.withResolvers<PetrinautAiMessage>();
-    const retryPendingMessage = Promise.withResolvers<PetrinautAiMessage>();
-    const observedMessages: PetrinautAiMessage[] = [];
-    const consumed = (async () => {
-      for await (const message of readUIMessageStream<PetrinautAiMessage>({
-        stream,
-      })) {
-        observedMessages.push(structuredClone(message));
-        const pendingPart = message.parts.find(
-          (part) =>
-            isToolUIPart(part) &&
-            getToolName(part) === "ledger_commit" &&
-            part.state === "input-streaming",
-        );
-        if (pendingPart === undefined || !isToolUIPart(pendingPart)) continue;
-        if (pendingPart.toolCallId === firstAttempt.toolCallId) {
-          pendingMessage.resolve(structuredClone(message));
-        } else {
-          retryPendingMessage.resolve(structuredClone(message));
-        }
-      }
-    })();
+    firstToolCallId = firstAttempt.toolCallId;
+    inspectView();
 
-    void consumed.catch(() => {});
     await Promise.race([
-      pendingMessage.promise,
-      consumed.then(() => {
-        throw new Error("The UI stream settled before the pending row.");
-      }),
+      pendingFirst.promise,
       new Promise<never>((_resolve, reject) => {
         setTimeout(
           () => reject(new Error("Pending row was not rendered.")),
@@ -165,7 +198,7 @@ test("bounds a native OpenAI tool row without replaying completed tool work", as
         );
       }),
     ]);
-    expect(liveErrors).toEqual([]);
+    expect(sessionErrors).toEqual([]);
     const beforeAdmission = await client.history();
     expect(
       beforeAdmission.messages.some((historyMessage) =>
@@ -180,10 +213,7 @@ test("bounds a native OpenAI tool row without replaying completed tool work", as
     expect(requests).toHaveLength(2);
 
     await Promise.race([
-      retryPendingMessage.promise,
-      consumed.then(() => {
-        throw new Error("The UI stream settled before showing the retry.");
-      }),
+      pendingRetry.promise,
       new Promise<never>((_resolve, reject) => {
         setTimeout(
           () => reject(new Error("The retry row was not rendered.")),
@@ -210,26 +240,25 @@ test("bounds a native OpenAI tool row without replaying completed tool work", as
     expect(requests.at(2)?.model).toBe(requests.at(1)?.model);
     expect(requests.at(2)?.reasoning).toEqual(requests.at(1)?.reasoning);
     await Promise.all(attempts.map((attempt) => attempt.cancelled));
-    await consumed.catch(() => {});
-    const retryToolCallId = attempts.at(1)?.toolCallId;
-    const terminalMessage = observedMessages.findLast((message) =>
-      message.parts.some(
-        (part) => isToolUIPart(part) && part.toolCallId === retryToolCallId,
-      ),
-    );
-    const terminalPart = terminalMessage?.parts.find(
-      (part) => isToolUIPart(part) && part.toolCallId === retryToolCallId,
-    );
-    expect(terminalPart).toMatchObject({
-      state: "output-error",
-      errorText: "This tool proposal was not executed.",
-    });
+
+    const finalView = await Promise.race([
+      settledView.promise,
+      new Promise<never>((_resolve, reject) => {
+        setTimeout(
+          () => reject(new Error("The session view did not settle as failed.")),
+          5_000,
+        );
+      }),
+    ]);
+    unsubscribe();
     expect(
-      terminalMessage?.parts
+      finalView.messages
+        .flatMap((message) =>
+          message.role === "assistant" ? message.parts : [],
+        )
         .filter(isToolUIPart)
-        .filter((part) => getToolName(part) === "ledger_commit")
-        .map((part) => part.state),
-    ).toEqual(["output-error", "output-error"]);
+        .filter((part) => getToolName(part) === "ledger_commit"),
+    ).toEqual([]);
     expect(stall.chronology()).toEqual([
       { kind: "started", toolCallId: attempts.at(0)?.toolCallId },
       { kind: "cancelled", toolCallId: attempts.at(0)?.toolCallId },
@@ -251,6 +280,7 @@ test("bounds a native OpenAI tool row without replaying completed tool work", as
       canonicalTools.some((part) => part.toolName === "ledger_commit"),
     ).toBe(false);
   } finally {
+    session.end();
     await client.abort().catch(() => undefined);
     await Promise.race([
       stall.cancelled,

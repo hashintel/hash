@@ -15,15 +15,17 @@ import {
   useBrunchAssistant,
   type BrunchAssistant,
   type BrunchSessionAssistant,
+  type SessionEditor,
 } from "./use-brunch-assistant";
 
 /**
  * What an app passes Brunch for one session: `useBrunchAssistant`'s input
- * without `selected`, which the provider decides from the editor.
+ * without `selected` and `pluginEditor`, which the provider decides from the
+ * editor.
  */
 export type BrunchProviderSession = Omit<
   Parameters<typeof useBrunchAssistant>[0],
-  "selected"
+  "selected" | "pluginEditor"
 >;
 
 /** What an app reads from Brunch while it renders the editor. */
@@ -66,7 +68,8 @@ const BrunchSession = memo(
 
 /** Where Brunch's panel content says it is mounted. */
 interface BrunchShownOn {
-  readonly handleId: string;
+  /** The editor the content is mounted in. */
+  readonly editor: SessionEditor;
   /**
    * The document of the last session whose editor the content was seen on,
    * kept when the handle changes or the session goes; `null` until the
@@ -98,33 +101,29 @@ export const BrunchProvider = ({
   }, [documentId, handleId]);
 
   const [shownOn, setShownOn] = useState<BrunchShownOn | null>(null);
-  const show = useCallback((contentHandleId: string) => {
+  const show = useCallback((editor: SessionEditor) => {
     const openOn = openOnRef.current;
     setShownOn({
-      handleId: contentHandleId,
+      editor,
       documentId:
-        openOn.handleId === contentHandleId ? openOn.documentId : null,
+        openOn.handleId === editor.api.document.id ? openOn.documentId : null,
     });
     return () =>
-      setShownOn((current) =>
-        current?.handleId === contentHandleId ? null : current,
-      );
+      setShownOn((current) => (current?.editor === editor ? null : current));
   }, []);
   // Content on the session's editor belongs to the session's document, even
   // when it mounted before the session or for another document on that handle.
   if (
     shownOn !== null &&
     handleId !== null &&
-    shownOn.handleId === handleId &&
+    shownOn.editor.api.document.id === handleId &&
     shownOn.documentId !== documentId
   ) {
-    setShownOn({ handleId, documentId });
+    setShownOn({ editor: shownOn.editor, documentId });
   }
   // Brunch is shown for the document the content belongs to, not for the
-  // editor handle: a version load replaces the handle but keeps the document,
-  // and its new content marks itself shown only after that render, so keying
-  // on the handle would drop `selected` for a render and rebuild the session,
-  // losing the turn in progress.
+  // editor handle: a version load replaces the handle but keeps the document.
+  // The session itself is keyed on the actual editor the content is in.
   const shown =
     shownOn !== null &&
     documentId !== null &&
@@ -154,6 +153,7 @@ export const BrunchProvider = ({
           key={brunchSessionScopeKeyOf(session)}
           {...session}
           selected={shown}
+          pluginEditor={shown ? shownOn.editor : null}
           onChange={setPublished}
         />
       )}

@@ -7,6 +7,8 @@ import type { ObservationSnapshot } from "./server-record";
 /** Which tools this page's browser runs on its own when the server issues a call. */
 export type BrowserToolPolicy = {
   readonly runsInBrowser: (toolName: string) => boolean;
+  /** Whether a tool releases the document lane once it starts executing. */
+  readonly releasesDocumentLane?: (toolName: string) => boolean;
 };
 
 /**
@@ -33,7 +35,22 @@ export type LocalSend<Context = unknown> = {
   readonly retried?: true;
   /** Set by the admission; the record ties its message to the send only by it. */
   readonly submissionId?: string;
+  /**
+   * Set when a host sent it beside the composer (Ledger comments, an
+   * experiment's results): it never owned the composer's draft, so a refusal
+   * restores none, and its sender hears how it ended (`receipt`).
+   */
+  readonly host?: true;
+  /** Set when the text is a batch of Ledger comments, which the backend frames as their own turn. */
+  readonly ledgerComments?: true;
 };
+
+/**
+ * How a host turn ended for its sender: `admitted` once the server admitted
+ * it (not once its reply finished), `not-admitted` when it is known never to
+ * have reached the conversation, `unconfirmed` when it may have.
+ */
+export type SendOutcome = "admitted" | SendRefusalReason;
 
 /** A browser call's status as its runner last reported it. */
 export type StartedCallStatus = Exclude<
@@ -133,6 +150,9 @@ export type SessionEvent<Context = unknown> =
       readonly messageId: string;
       readonly text: string;
       readonly context?: Context;
+      /** A host's turn: see `LocalSend.host`. */
+      readonly host?: true;
+      readonly ledgerComments?: true;
     }
   | {
       readonly type: "sendAdmitted";
@@ -179,6 +199,12 @@ export type IssuedBrowserCall = {
 
 export type SessionCommand<Context = unknown> =
   | { readonly type: "submit"; readonly send: LocalSend<Context> }
+  /** Tells a host turn's sender how it ended; emitted once per send, for host turns only. */
+  | {
+      readonly type: "receipt";
+      readonly messageId: string;
+      readonly outcome: SendOutcome;
+    }
   | { readonly type: "startCall"; readonly call: IssuedBrowserCall }
   | {
       readonly type: "abortCall";
@@ -232,6 +258,11 @@ export const sendNotices = {
   mayNotBeSent: {
     source: "send",
     message: "The message may not have been sent. Retry it to make sure.",
+  },
+  /** A host turn's refusal: the composer's draft was never its own. */
+  notSent: {
+    source: "send",
+    message: "The message was not sent.",
   },
 } as const satisfies Record<string, SessionNotice>;
 
@@ -404,10 +435,15 @@ const reconcileCalls = <Context>(
     : { state, commands };
 };
 
-/** Drops each send the record shows, matched by the page's id or by its submission, never by text. */
+/**
+ * Drops each send the record shows, matched by the page's id or by its
+ * submission, never by text. A host turn the record shows before an
+ * admission answered it, while it is on its way or once unconfirmed, has
+ * arrived: its sender hears so here.
+ */
 const dropRecordedSends = <Context>(
   state: SessionState<Context>,
-): SessionState<Context> => {
+): SessionStep<Context> => {
   const messages = state.observation.record?.messages ?? [];
   const ids = new Set(messages.map(({ id }) => id));
   const submissions = new Set(
@@ -420,8 +456,35 @@ const dropRecordedSends = <Context>(
       !ids.has(send.messageId) &&
       (send.submissionId === undefined || !submissions.has(send.submissionId)),
   );
-  return sends.length === state.sends.length ? state : { ...state, sends };
+  if (sends.length === state.sends.length) return { state, commands: [] };
+  const commands = state.sends.flatMap((send): SessionCommand<Context>[] =>
+    send.host === true && send.state !== "admitted" && !sends.includes(send)
+      ? [{ type: "receipt", messageId: send.messageId, outcome: "admitted" }]
+      : [],
+  );
+  return { state: { ...state, sends }, commands };
 };
+
+/** `step` followed by `next`, the commands of both in order. */
+const thenStep = <Context>(
+  step: SessionStep<Context>,
+  next: (state: SessionState<Context>) => SessionStep<Context>,
+): SessionStep<Context> => {
+  const after = next(step.state);
+  return {
+    state: after.state,
+    commands: [...step.commands, ...after.commands],
+  };
+};
+
+/** The receipt a host turn's sender hears; none for a composer send. */
+const receiptFor = <Context>(
+  send: Pick<LocalSend, "messageId" | "host">,
+  outcome: SendOutcome,
+): SessionCommand<Context>[] =>
+  send.host === true
+    ? [{ type: "receipt", messageId: send.messageId, outcome }]
+    : [];
 
 /** The submissions the record shows settled. */
 const settledSubmissionsOf = (state: SessionState<unknown>) =>
@@ -768,21 +831,26 @@ const reduceEvent = <Context>(
 ): SessionStep<Context> => {
   switch (event.type) {
     case "observed": {
-      const next = dropRecordedSends({
+      const dropped = dropRecordedSends({
         ...state,
         observation: event.observation,
       });
       // However a submission settled, the record now says how it ended.
-      return reconcileCalls(
-        stopsWithoutSettled(withoutSettledAnswered(next)),
-        tools,
+      return thenStep(dropped, (next) =>
+        reconcileCalls(
+          stopsWithoutSettled(withoutSettledAnswered(next)),
+          tools,
+        ),
       );
     }
     case "sendRequested": {
       if (replyRunning(state)) {
         return {
           state: { ...state, notice: noticeFor(sendNotices.replyRunning) },
-          commands: [{ type: "restoreDraft", text: event.text }],
+          commands:
+            event.host === true
+              ? receiptFor(event, "not-admitted")
+              : [{ type: "restoreDraft", text: event.text }],
         };
       }
       const send: LocalSend<Context> = {
@@ -790,6 +858,8 @@ const reduceEvent = <Context>(
         text: event.text,
         context: event.context,
         state: "sending",
+        ...(event.host === true ? { host: true } : {}),
+        ...(event.ledgerComments === true ? { ledgerComments: true } : {}),
       };
       return {
         state: withoutLeaveStop({ ...state, sends: [...state.sends, send] }),
@@ -799,9 +869,10 @@ const reduceEvent = <Context>(
     case "sendAdmitted": {
       const submissionsStartedHere = new Set(state.submissionsStartedHere);
       submissionsStartedHere.add(event.submissionId);
-      const wasRetried = state.sends.some(
-        (send) => send.messageId === event.messageId && send.retried === true,
+      const admittedSend = state.sends.find(
+        (send) => send.messageId === event.messageId,
       );
+      const wasRetried = admittedSend?.retried === true;
       const admitted = withSend(state, event.messageId, (send) => ({
         ...send,
         state: "admitted",
@@ -821,8 +892,17 @@ const reduceEvent = <Context>(
         event.messageId,
         event.submissionId,
       );
-      // The record can show the submission, and its calls, before the admission arrives.
-      return reconcileCalls(dropRecordedSends(stopped), tools);
+      // The record can show the submission, and its calls, before the
+      // admission arrives, and so drop the send in this same step.
+      const receipt =
+        admittedSend !== undefined && isBeingAdmitted(admittedSend)
+          ? receiptFor<Context>(admittedSend, "admitted")
+          : [];
+      return thenStep({ state: stopped, commands: receipt }, (next) =>
+        thenStep(dropRecordedSends(next), (dropped) =>
+          reconcileCalls(dropped, tools),
+        ),
+      );
     }
     case "sendRefused": {
       const send = state.sends.find(
@@ -840,15 +920,28 @@ const reduceEvent = <Context>(
         send.state === "sending" &&
         send.retried !== true
       ) {
+        // A host turn's text was never in the composer: its sender keeps it.
         return {
           state: {
             ...state,
             sends: state.sends.filter((entry) => entry !== send),
-            notice: noticeFor(sendNotices.notAdmitted),
+            notice: noticeFor(
+              send.host === true
+                ? sendNotices.notSent
+                : sendNotices.notAdmitted,
+            ),
           },
           commands: [
-            { type: "restoreDraft", text: send.text },
+            ...(send.host === true
+              ? []
+              : [
+                  {
+                    type: "restoreDraft" as const,
+                    text: send.text,
+                  },
+                ]),
             { type: "report", error: event.error },
+            ...receiptFor<Context>(send, "not-admitted"),
           ],
         };
       }
@@ -883,7 +976,11 @@ const reduceEvent = <Context>(
               ? noticeFor(sendNotices.mayNotBeSent)
               : state.notice,
         },
-        commands: [...stopped.commands, { type: "report", error: event.error }],
+        commands: [
+          ...stopped.commands,
+          { type: "report", error: event.error },
+          ...receiptFor<Context>(send, "unconfirmed"),
+        ],
       };
     }
     case "sendRetried": {

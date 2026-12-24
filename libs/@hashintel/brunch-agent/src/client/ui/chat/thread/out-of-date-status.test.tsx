@@ -64,7 +64,7 @@ test("going out of date and back draws no finished message again", () => {
   expect(renders.rendersOf("AnswerText", "a1")).toBeGreaterThan(0);
 
   renders.reset();
-  setView({ ...answered, outOfDate: true });
+  setView({ ...answered, outOfDate: "reconnecting" });
   expect(screen.getByRole("status")).not.toBeNull();
   setView(answered);
   expect(screen.queryByRole("status")).toBeNull();
@@ -76,4 +76,24 @@ test("going out of date and back draws no finished message again", () => {
   ] as const) {
     expect(renders.rendersOf(component, id), `${component} of ${id}`).toBe(0);
   }
+});
+
+test("says it is reconnecting while it reconnects, that it can no longer follow the conversation once that failed, and nothing once current", () => {
+  const settable = source(answered);
+  const setView = (next: ThreadView) => act(() => settable.set(next));
+  render(
+    <ThreadRuntimeProvider source={settable}>
+      <Thread />
+    </ThreadRuntimeProvider>,
+  );
+  const shown = () => screen.queryByRole("status")?.textContent;
+
+  setView({ ...answered, outOfDate: "reconnecting" });
+  expect(shown()).toBe("Reconnecting. Showing the last messages received.");
+  setView({ ...answered, outOfDate: "failed" });
+  expect(shown()).toBe(
+    "Brunch can no longer follow this conversation. Showing the last messages received.",
+  );
+  setView(answered);
+  expect(shown()).toBeUndefined();
 });

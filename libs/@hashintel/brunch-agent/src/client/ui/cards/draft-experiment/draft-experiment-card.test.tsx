@@ -1,7 +1,6 @@
 /**
  * @vitest-environment jsdom
  */
-import { Chat } from "@ai-sdk/react";
 import {
   act,
   cleanup,
@@ -9,6 +8,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,13 +21,10 @@ import {
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
 import { prepareExperiment } from "@hashintel/petrinaut/react";
-import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
+import { createFlueServerAdapter } from "../../../flue/server-adapter";
 import { documentRevisionOf } from "../../../hosts/petrinaut/document-revision";
-import {
-  BrunchPanelConversationTracker,
-  createBrunchPanelTransport,
-} from "../../../legacy-use-chat/chat-transport";
+import { createSessionStore } from "../../../session/store";
 import {
   LocalToolCallAuthorityContext,
   type LocalToolCallAuthority,
@@ -59,7 +56,7 @@ vi.hoisted(() => {
   });
 });
 
-import type { PetrinautAiMessage } from "../../../hosts/petrinaut/chat-message";
+import type { HostSend } from "../../../flue/open-session";
 import type { PetrinautAiComposerControlContext } from "../../../hosts/petrinaut/composer-control";
 import type { PetrinautAiInteractiveToolWidgetProps } from "../../../tools/ai-interactive-tool";
 import type { FlueClient } from "@flue/sdk";
@@ -78,7 +75,6 @@ import type {
   SDCPN,
 } from "@hashintel/petrinaut-core";
 import type { ExperimentRecord } from "@hashintel/petrinaut/react";
-import type { FlueChatAdmissionFailure } from "@local/flue-aisdk-transport";
 
 type WidgetState = Pick<
   PetrinautAiInteractiveToolWidgetProps<
@@ -206,6 +202,7 @@ const renderWidget = ({
   readDraftAuthority,
   instance: suppliedInstance,
   authority,
+  owner = "conversation",
 }: {
   input: DraftPetrinautExperimentInput;
   toolCallId: string;
@@ -218,6 +215,8 @@ const renderWidget = ({
   readDraftAuthority?: (toolCallId: string) => Promise<string>;
   instance?: Petrinaut;
   authority?: LocalToolCallAuthority;
+  /** Whom the call was issued to. */
+  owner?: string;
 }) => {
   const submit = vi.fn(submitOutput);
   const claimAndSubmit = async (
@@ -249,6 +248,7 @@ const renderWidget = ({
   };
   const widgetIn = (widgetState: WidgetState) => (
     <BrunchDraftExperimentWidget
+      owner={owner}
       {...widgetState}
       api={api}
       args={input}
@@ -398,6 +398,7 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
     // does not report again.
     rerender(
       <BrunchDraftExperimentWidget
+        owner="conversation"
         {...submitted}
         api={api}
         args={makeInput()}
@@ -1136,8 +1137,14 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
       stop: async () => {},
       reportExperimentRunning,
     };
+    const send = vi.fn<HostSend>();
     const followUp = render(
-      <BrunchExperimentFollowUp net={net} context={context} />,
+      <BrunchExperimentFollowUp
+        owner="conversation"
+        net={net}
+        context={context}
+        send={send}
+      />,
     );
     expect(reportExperimentRunning).toHaveBeenLastCalledWith(false);
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
@@ -1147,12 +1154,21 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
     );
     followUp.rerender(
       <BrunchExperimentFollowUp
+        owner="conversation"
         net={net}
         context={{ ...context, messages: [] }}
+        send={send}
       />,
     );
     expect(reportExperimentRunning).toHaveBeenLastCalledWith(false);
-    followUp.rerender(<BrunchExperimentFollowUp net={net} context={context} />);
+    followUp.rerender(
+      <BrunchExperimentFollowUp
+        owner="conversation"
+        net={net}
+        context={context}
+        send={send}
+      />,
+    );
     expect(reportExperimentRunning).toHaveBeenLastCalledWith(true);
     clearRunning.mockClear();
     followUp.unmount();
@@ -1181,37 +1197,52 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
       .mockRejectedValueOnce(
         new TypeError("Connection lost after request write"),
       )
+      .mockRejectedValueOnce(
+        new TypeError("Connection lost after request write"),
+      )
       .mockResolvedValue({
         submissionId: "result-submission",
         uid: "result-uid",
         offset: "result-offset",
         streamUrl: "http://brunch.test/stream",
       });
-    const wait = vi.fn<FlueClient["wait"]>(async () => {
-      throw new Error("Response failed after admission");
+    const observe = vi.fn<FlueClient["observe"]>(() => ({
+      close: () => {},
+      getSnapshot: () => ({
+        phase: "absent",
+        conversation: undefined,
+        error: undefined,
+        offset: undefined,
+      }),
+      refresh: () => {},
+      subscribe: () => () => {},
+    }));
+    const serverAdapter = createFlueServerAdapter({
+      client: {
+        url: "http://brunch.test/agents/petrinaut/original",
+        send,
+        observe,
+        abort: vi.fn(async () => ({ aborted: false })),
+      } as unknown as FlueClient,
+      liveToolStream: { fetch: vi.fn(), headers: {} },
+      tools: { clientToolNames: new Set() },
+      actorKey: "test-actor",
+      binding: { conversationId: "original", documentId: "doc-1" },
+      browserCalls: {
+        metadataFor: () => undefined,
+        prepareInput: () => {},
+        acceptsRevision: () => true,
+        admit: async () => ({ admitted: true }),
+      },
     });
-    const tracker = new BrunchPanelConversationTracker();
-    const onSubmission = vi.fn<(messageId: string) => void>();
-    const chat = new Chat<PetrinautAiMessage>({
-      transport: createBrunchPanelTransport(
-        Promise.resolve({ send, wait } as unknown as FlueClient),
-        tracker,
-        { onSubmission },
-      ),
+    const store = createSessionStore({
+      serverAdapter,
+      tools: { runsInBrowser: () => false, releasesDocumentLane: () => false },
+      execute: async () => ({ applied: false }),
+      restoreDraft: () => {},
+      report: () => {},
     });
-    const rawSubmitText: PetrinautAiComposerControlContext["submitText"] =
-      async ({ id, text }) => {
-        if (id === undefined) throw new Error("Missing delivery identity");
-        await chat.sendMessage({
-          id,
-          role: "user",
-          parts: [{ type: "text", text }],
-        });
-        return { kind: "message", messageId: id };
-      };
-    const submitText = vi.fn<PetrinautAiComposerControlContext["submitText"]>(
-      (input) => tracker.submitTextWithAdmission(rawSubmitText, input),
-    );
+    const hostSend = vi.fn<HostSend>((turn) => store.sendFromHost(turn));
     const context = {
       conversationId: "original",
       messages: [
@@ -1231,78 +1262,86 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
         },
       ],
       status: "streaming" as const,
-      submitText,
-      stop: async () => {},
     };
     const followUp = render(
-      <BrunchExperimentFollowUp net={net} context={context} />,
+      <BrunchExperimentFollowUp
+        owner="conversation"
+        net={net}
+        context={context}
+        send={hostSend}
+      />,
     );
-    expect(submitText).not.toHaveBeenCalled();
+    expect(hostSend).not.toHaveBeenCalled();
     followUp.rerender(
       <BrunchExperimentFollowUp
+        owner="conversation"
         net={net}
         context={{ ...context, status: "ready", messages: [] }}
+        send={hostSend}
       />,
     );
-    expect(submitText).not.toHaveBeenCalled();
+    expect(hostSend).not.toHaveBeenCalled();
     followUp.rerender(
       <BrunchExperimentFollowUp
+        owner="conversation"
         net={net}
         context={{ ...context, status: "ready", stopped: true }}
+        send={hostSend}
       />,
     );
-    expect(submitText).not.toHaveBeenCalled();
+    expect(hostSend).not.toHaveBeenCalled();
     followUp.rerender(
       <BrunchExperimentFollowUp
+        owner="conversation"
         net={net}
         context={{ ...context, status: "ready" }}
+        send={hostSend}
       />,
     );
-    await waitFor(() => expect(submitText).toHaveBeenCalledOnce());
-    const submission = submitText.mock.calls[0]?.[0];
-    expect(submission).toMatchObject({
-      target: "message",
-      preserveDraft: true,
-    });
+    await waitFor(() => expect(hostSend).toHaveBeenCalledOnce());
+    const submission = hostSend.mock.calls[0]?.[0];
     expect(submission?.text).toContain(JSON.stringify(finishedResult));
     await screen.findByRole("button", { name: "Retry result summary" });
     followUp.rerender(
       <BrunchExperimentFollowUp
+        owner="conversation"
         net={net}
         context={{ ...context, status: "error", stopped: true }}
+        send={hostSend}
       />,
     );
-    expect(submitText).toHaveBeenCalledOnce();
+    expect(hostSend).toHaveBeenCalledOnce();
     fireEvent.click(
       screen.getByRole("button", { name: "Retry result summary" }),
     );
-    await waitFor(() => expect(submitText).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(hostSend).toHaveBeenCalledTimes(2));
     await waitFor(() =>
-      expect(editorDraftsFor(net).get().drafts.get("follow-up")?.followUp).toBe(
-        "sent",
-      ),
+      expect(
+        editorDraftsFor(net, "conversation").get().drafts.get("follow-up")
+          ?.followUp,
+      ).toBe("sent"),
     );
-    await waitFor(() =>
-      expect(chat.error?.message).toBe("Response failed after admission"),
-    );
-    expect(send).toHaveBeenCalledTimes(2);
+    // First attempt failed ambiguously (initial + 1 automatic retry); manual retry succeeded.
+    expect(send).toHaveBeenCalledTimes(3);
     expect(send.mock.calls[0]?.[0].idempotencyKey).toBe(
-      send.mock.calls[1]?.[0].idempotencyKey,
+      send.mock.calls[2]?.[0].idempotencyKey,
     );
     expect(send.mock.calls[0]?.[0].message).toEqual(
-      send.mock.calls[1]?.[0].message,
+      send.mock.calls[2]?.[0].message,
     );
-    // Retrying the delivery is not the user's next turn.
-    expect(onSubmission.mock.calls).toEqual([[submission?.id]]);
     followUp.unmount();
     render(
       <BrunchExperimentFollowUp
+        owner="conversation"
         net={net}
         context={{ ...context, status: "ready" }}
+        send={hostSend}
       />,
     );
-    expect(submitText).toHaveBeenCalledTimes(2);
+    expect(hostSend).toHaveBeenCalledTimes(2);
     expect(submit).toHaveBeenCalledOnce();
+    store.close();
+    serverAdapter.close();
   });
 
   it("shows model review when retrying a failed run against a changed model", async () => {
@@ -1418,7 +1457,7 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
 
   it("sends a later completed result after an earlier summary fails", async () => {
     const definition = createReadableStore(makeDefinition());
-    const drafts = editorDraftsFor(definition);
+    const drafts = editorDraftsFor(definition, "conversation");
     for (const toolCallId of ["earlier", "later"]) {
       drafts.register({
         toolCallId,
@@ -1431,9 +1470,7 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
       });
     }
     drafts.update("earlier", { followUp: "failed" });
-    const submitText = vi
-      .fn<PetrinautAiComposerControlContext["submitText"]>()
-      .mockResolvedValue({ kind: "message", messageId: "completion" });
+    const submitText = vi.fn<HostSend>().mockResolvedValue("admitted");
     const toolPart = (toolCallId: string) => ({
       type: "dynamic-tool" as const,
       toolCallId,
@@ -1444,9 +1481,9 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
     });
     render(
       <BrunchExperimentFollowUp
+        owner="conversation"
         net={definition}
         context={{
-          conversationId: "original",
           messages: [
             {
               id: "drafts",
@@ -1455,9 +1492,8 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
             },
           ],
           status: "ready",
-          submitText,
-          stop: async () => {},
         }}
+        send={submitText}
       />,
     );
 
@@ -1471,18 +1507,14 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
     ).toBeTruthy();
   });
 
-  // A submission conflict never arrives here: the transport records it as
-  // the message's admission.
-  it.each<[FlueChatAdmissionFailure, "failed" | "unconfirmed"]>([
-    [{ kind: "rejected", status: 403 }, "failed"],
-    [{ kind: "aborted", requestSent: false }, "failed"],
-    [{ kind: "aborted", requestSent: true }, "unconfirmed"],
-    [{ kind: "ambiguous" }, "unconfirmed"],
-  ])(
-    "marks a summary whose send fails with %o as %s",
-    async (failure, followUp) => {
+  it.each([
+    ["not-admitted", "failed"],
+    ["unconfirmed", "unconfirmed"],
+  ] as const)(
+    "marks a summary whose send answers %s as %s",
+    async (outcome, followUp) => {
       const definition = createReadableStore(makeDefinition());
-      const drafts = editorDraftsFor(definition);
+      const drafts = editorDraftsFor(definition, "conversation");
       drafts.register({
         toolCallId: "summary",
         input: makeInput(),
@@ -1494,9 +1526,9 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
       });
       render(
         <BrunchExperimentFollowUp
+          owner="conversation"
           net={definition}
           context={{
-            conversationId: "original",
             messages: [
               {
                 id: "drafts",
@@ -1514,10 +1546,8 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
               },
             ],
             status: "ready",
-            submitText: () =>
-              Promise.reject(new FlueChatAdmissionError(failure)),
-            stop: async () => {},
           }}
+          send={async () => outcome}
         />,
       );
 
@@ -1528,11 +1558,11 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
   );
 
   // The refusal answers only the retry: the first attempt may have arrived.
-  it.each([429, 401])(
-    "keeps a summary unconfirmed when its retry is refused (%i)",
-    async (status) => {
+  it.each(["not-admitted", "unconfirmed"] as const)(
+    "keeps a summary unconfirmed when its retry answers %s",
+    async (outcome) => {
       const definition = createReadableStore(makeDefinition());
-      const drafts = editorDraftsFor(definition);
+      const drafts = editorDraftsFor(definition, "conversation");
       drafts.register({
         toolCallId: "summary",
         input: makeInput(),
@@ -1543,18 +1573,14 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
         run: { phase: "finished", result: finishedResult },
       });
       const submitText = vi
-        .fn<PetrinautAiComposerControlContext["submitText"]>()
-        .mockRejectedValueOnce(
-          new FlueChatAdmissionError({ kind: "ambiguous" }),
-        )
-        .mockRejectedValueOnce(
-          new FlueChatAdmissionError({ kind: "rejected", status }),
-        );
+        .fn<HostSend>()
+        .mockResolvedValueOnce("unconfirmed")
+        .mockResolvedValueOnce(outcome);
       render(
         <BrunchExperimentFollowUp
+          owner="conversation"
           net={definition}
           context={{
-            conversationId: "original",
             messages: [
               {
                 id: "drafts",
@@ -1572,9 +1598,8 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
               },
             ],
             status: "ready",
-            submitText,
-            stop: async () => {},
           }}
+          send={submitText}
         />,
       );
 
@@ -1593,15 +1618,15 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
         ),
       );
       expect(drafts.get().drafts.get("summary")?.followUp).toBe("unconfirmed");
-      expect(submitText.mock.calls[1]?.[0].id).toBe(
-        submitText.mock.calls[0]?.[0].id,
+      expect(submitText.mock.calls[1]?.[0].messageId).toBe(
+        submitText.mock.calls[0]?.[0].messageId,
       );
     },
   );
 
-  it("keeps a summary unconfirmed when its retry fails with a plain error", async () => {
+  it("keeps a summary unconfirmed when a retry after a remount answers not admitted", async () => {
     const definition = createReadableStore(makeDefinition());
-    const drafts = editorDraftsFor(definition);
+    const drafts = editorDraftsFor(definition, "conversation");
     drafts.register({
       toolCallId: "summary",
       input: makeInput(),
@@ -1612,14 +1637,14 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
       run: { phase: "finished", result: finishedResult },
     });
     const submitText = vi
-      .fn<PetrinautAiComposerControlContext["submitText"]>()
-      .mockRejectedValueOnce(new FlueChatAdmissionError({ kind: "ambiguous" }))
-      .mockRejectedValueOnce(new Error("The network was down."));
-    render(
+      .fn<HostSend>()
+      .mockResolvedValueOnce("unconfirmed")
+      .mockResolvedValueOnce("not-admitted");
+    const followUp = (
       <BrunchExperimentFollowUp
+        owner="conversation"
         net={definition}
         context={{
-          conversationId: "original",
           messages: [
             {
               id: "drafts",
@@ -1637,15 +1662,18 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
             },
           ],
           status: "ready",
-          submitText,
-          stop: async () => {},
         }}
-      />,
+        send={submitText}
+      />
     );
+    const first = render(followUp);
 
     await waitFor(() =>
       expect(drafts.get().drafts.get("summary")?.followUp).toBe("unconfirmed"),
     );
+    // The editor's drafts outlive a remounted follow-up.
+    first.unmount();
+    render(followUp);
     fireEvent.click(
       screen.getByRole("button", { name: "Retry result summary" }),
     );
@@ -1654,8 +1682,214 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
       expect(drafts.get().drafts.get("summary")?.followUp).not.toBe("pending"),
     );
     expect(drafts.get().drafts.get("summary")?.followUp).toBe("unconfirmed");
-    expect(submitText.mock.calls[1]?.[0].id).toBe(
-      submitText.mock.calls[0]?.[0].id,
+    expect(submitText.mock.calls[1]?.[0].messageId).toBe(
+      submitText.mock.calls[0]?.[0].messageId,
+    );
+  });
+
+  it("leaves another owner's unconfirmed summary alone, and resends it to its owner under the same messageId", async () => {
+    const definition = createReadableStore(makeDefinition());
+    const ownerA = JSON.stringify(["actor-a", false, "/a", "conversation"]);
+    const drafts = editorDraftsFor(definition, ownerA);
+    const draft = {
+      input: makeInput(),
+      definition: makeDefinition(),
+      prepared: null,
+      invalid: null,
+      dismissed: false,
+      run: { phase: "finished" as const, result: finishedResult },
+    };
+    drafts.register({ ...draft, toolCallId: "summary" });
+    const sendA = vi.fn<HostSend>().mockResolvedValue("unconfirmed");
+    const toolPart = (toolCallId: string) => ({
+      type: "dynamic-tool" as const,
+      toolCallId,
+      toolName: "draft_petrinaut_experiment",
+      state: "output-available" as const,
+      input: {},
+      output: {},
+    });
+    const messages = [
+      {
+        id: "drafts",
+        role: "assistant" as const,
+        parts: [toolPart("summary")],
+      },
+    ];
+    const followUpOf = (owner: string, send: HostSend) => (
+      <BrunchExperimentFollowUp
+        owner={owner}
+        net={definition}
+        context={{ messages, status: "ready" }}
+        send={send}
+      />
+    );
+    const first = render(followUpOf(ownerA, sendA));
+    await waitFor(() =>
+      expect(drafts.get().drafts.get("summary")?.followUp).toBe("unconfirmed"),
+    );
+    first.unmount();
+
+    // Each other owner of this editor, with the same tool call id in view,
+    // neither sends A's results nor offers to retry them.
+    for (const ownerB of [
+      JSON.stringify(["actor-b", false, "/a", "conversation"]),
+      JSON.stringify(["actor-a", true, "/a", "conversation"]),
+      JSON.stringify(["actor-a", false, "/b", "conversation"]),
+    ]) {
+      const sendB = vi.fn<HostSend>().mockResolvedValue("admitted");
+      const other = render(followUpOf(ownerB, sendB));
+      expect(
+        screen.queryByRole("button", { name: "Retry result summary" }),
+      ).toBeNull();
+      expect(sendB).not.toHaveBeenCalled();
+      other.unmount();
+    }
+
+    // B's own finished run, under the same call id, sends under B's own id
+    // and nothing of A's.
+    const ownerB = JSON.stringify(["actor-b", false, "/a", "conversation"]);
+    editorDraftsFor(definition, ownerB).register({
+      ...draft,
+      toolCallId: "summary",
+    });
+    const sendB = vi.fn<HostSend>().mockResolvedValue("admitted");
+    const other = render(followUpOf(ownerB, sendB));
+    await waitFor(() => expect(sendB).toHaveBeenCalledOnce());
+    expect(sendB.mock.calls[0]?.[0].messageId).not.toBe(
+      sendA.mock.calls[0]?.[0].messageId,
+    );
+    other.unmount();
+
+    // A returns: its retry resends under the same messageId and text.
+    const sendAgainA = vi.fn<HostSend>().mockResolvedValue("admitted");
+    render(followUpOf(ownerA, sendAgainA));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry result summary" }),
+    );
+    await waitFor(() => expect(sendAgainA).toHaveBeenCalledOnce());
+    expect(sendAgainA.mock.calls[0]?.[0]).toMatchObject({
+      messageId: sendA.mock.calls[0]?.[0].messageId,
+      text: sendA.mock.calls[0]?.[0].text,
+    });
+    await waitFor(() =>
+      expect(drafts.get().drafts.get("summary")?.followUp).toBe("sent"),
+    );
+  });
+
+  it("keeps two conversations' drafts of one call id apart through draft, Run and results, and the first's pending retry unchanged", async () => {
+    const definition = createReadableStore(makeDefinition());
+    const ownerA = JSON.stringify(["actor", false, "/chat", "first"]);
+    const ownerB = JSON.stringify(["actor", false, "/chat", "second"]);
+    const resultB: PetrinautExperimentResult = {
+      ...finishedResult,
+      experimentId: "experiment_2",
+      runsCompleted: 7,
+    };
+    const messages = [
+      {
+        id: "drafts",
+        role: "assistant" as const,
+        parts: [
+          {
+            type: "dynamic-tool" as const,
+            toolCallId: "draft",
+            toolName: "draft_petrinaut_experiment",
+            state: "output-available" as const,
+            input: {},
+            output: {},
+          },
+        ],
+      },
+    ];
+    const followUpFor = (owner: string, send: HostSend) => (
+      <BrunchExperimentFollowUp
+        owner={owner}
+        net={definition}
+        context={{ messages, status: "ready" }}
+        send={send}
+      />
+    );
+
+    // The first conversation drafts, runs, and its results stay unconfirmed.
+    const first = renderWidget({
+      input: makeInput(),
+      toolCallId: "draft",
+      state: awaiting,
+      definition,
+      runExperiment: vi.fn().mockResolvedValue(finishedResult),
+      owner: ownerA,
+    });
+    await waitFor(() => expect(first.submit).toHaveBeenCalledOnce());
+    fireEvent.click(
+      within(first.container).getByRole("button", { name: "Run" }),
+    );
+    await within(first.container).findByText(
+      "Finished",
+      {},
+      { timeout: checkedRunStartTimeout },
+    );
+    const sendA = vi.fn<HostSend>().mockResolvedValue("unconfirmed");
+    const followUpA = render(followUpFor(ownerA, sendA));
+    await within(followUpA.container).findByRole("button", {
+      name: "Retry result summary",
+    });
+    expect(sendA).toHaveBeenCalledOnce();
+    followUpA.unmount();
+    first.unmount();
+
+    // The second conversation issues the same call id: its own draft, run
+    // and results, under its own delivery identity.
+    const runB = vi.fn().mockResolvedValue(resultB);
+    const second = renderWidget({
+      input: makeInput(),
+      toolCallId: "draft",
+      state: awaiting,
+      definition,
+      runExperiment: runB,
+      owner: ownerB,
+    });
+    await waitFor(() => expect(second.submit).toHaveBeenCalledOnce());
+    expect(second.submit.mock.calls[0]?.[0]).toMatchObject({
+      status: "drafted",
+    });
+    fireEvent.click(
+      within(second.container).getByRole("button", { name: "Run" }),
+    );
+    await within(second.container).findByText(
+      "Finished",
+      {},
+      { timeout: checkedRunStartTimeout },
+    );
+    expect(runB).toHaveBeenCalledOnce();
+    const sendB = vi.fn<HostSend>().mockResolvedValue("admitted");
+    const followUpB = render(followUpFor(ownerB, sendB));
+    await waitFor(() => expect(sendB).toHaveBeenCalledOnce());
+    expect(sendB.mock.calls[0]?.[0].text).toContain(JSON.stringify(resultB));
+    expect(sendB.mock.calls[0]?.[0].messageId).not.toBe(
+      sendA.mock.calls[0]?.[0].messageId,
+    );
+    expect(
+      within(followUpB.container).queryByRole("button", {
+        name: "Retry result summary",
+      }),
+    ).toBeNull();
+    followUpB.unmount();
+    second.unmount();
+
+    // Back in the first conversation, its retry is as it was.
+    const sendAgainA = vi.fn<HostSend>().mockResolvedValue("admitted");
+    render(followUpFor(ownerA, sendAgainA));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Retry result summary" }),
+    );
+    await waitFor(() => expect(sendAgainA).toHaveBeenCalledOnce());
+    expect(sendAgainA.mock.calls[0]?.[0]).toMatchObject({
+      messageId: sendA.mock.calls[0]?.[0].messageId,
+      text: sendA.mock.calls[0]?.[0].text,
+    });
+    expect(sendAgainA.mock.calls[0]?.[0].text).toContain(
+      JSON.stringify(finishedResult),
     );
   });
 

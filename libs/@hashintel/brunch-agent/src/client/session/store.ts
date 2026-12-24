@@ -14,8 +14,22 @@ import type {
   SessionCommand,
   SessionEvent,
   SessionState,
+  SendOutcome,
   BrowserToolPolicy,
+  LocalSend,
 } from "./transition";
+
+/**
+ * A turn a host sends beside the composer, such as a batch of Ledger
+ * comments or an experiment's results. The host names it, so sending it
+ * again under the same `messageId` is the same send.
+ */
+export type HostTurn = {
+  readonly messageId: string;
+  readonly text: string;
+  /** The text is a batch of Ledger comments, sent as their own turn. */
+  readonly ledgerComments?: true;
+};
 
 export type SessionStoreOptions<Context> = {
   readonly serverAdapter: ServerAdapter<Context>;
@@ -50,6 +64,29 @@ export type SessionStore<Context = unknown> = {
   readonly subscribe: (listener: () => void) => () => void;
   readonly dispatch: (event: SessionEvent<Context>) => void;
   /**
+   * Sends a host's turn as the composer's sends go, under the same rules,
+   * and resolves with how it ended: `admitted` once the server admitted it,
+   * whether or not its reply has finished; `not-admitted` when it never
+   * reached the conversation, refused while a reply runs included; and
+   * `unconfirmed` when it may have, its automatic repeat lost too. It never
+   * touches the composer's draft.
+   *
+   * The store keeps each host turn, by its `messageId`, for as long as it
+   * lives, longer than the turn's row in the thread. The first send of it
+   * reads `contextFor` once, and the store pins that context with the text:
+   * every later send of it goes out as the first did, whatever the call
+   * carries. Sending it again while it is on its way waits for the same
+   * answer; once admitted, it answers `admitted`, even after the record
+   * replaced its row; otherwise it is sent once more. After `close` no send
+   * of it starts, and its context is not read: a send answers what is known
+   * of the turn, `admitted`, `unconfirmed` if it may have gone out, and
+   * `not-admitted` otherwise.
+   */
+  readonly sendFromHost: (
+    turn: HostTurn,
+    contextFor?: () => Context | undefined,
+  ) => Promise<SendOutcome>;
+  /**
    * Passes the person's answer for a call awaiting consent to the approval
    * gate. An answer for a call the gate no longer holds (ended by a Stop, by
    * leaving, or by the record) changes nothing.
@@ -59,7 +96,9 @@ export type SessionStore<Context = unknown> = {
     readonly kind: ApprovalOptionKind;
   }) => void;
   /**
-   * Stops observing, notifying and starting anything new. Browser calls
+   * Stops observing, notifying and starting anything new: a send or retry
+   * asked for but not yet taken in, as a listener may ask while the store
+   * closes, never goes out. Browser calls
    * already running are not aborted here, and the reply is not stopped:
    * dispatch `pageLeft` for that first. A Stop already requested, by leaving
    * or by the person (and, beside the person's, the leave's own for this
@@ -100,6 +139,73 @@ export const createSessionStore = <Context>({
   let dispatching = false;
   let closed = false;
 
+  /**
+   * Each host turn this store sent, by its id: its pinned text and context,
+   * what its sender last heard, and the senders still waiting for an answer.
+   * A turn may have gone out once a submit of it was emitted, unless the
+   * server has since refused it outright.
+   */
+  const hostTurns = new Map<
+    string,
+    {
+      readonly send: Pick<
+        LocalSend<Context>,
+        "text" | "context" | "ledgerComments"
+      >;
+      admitted: boolean;
+      mayHaveArrived: boolean;
+      readonly waiting: Array<(outcome: SendOutcome) => void>;
+    }
+  >();
+  type HostTurnEntry = NonNullable<ReturnType<typeof hostTurns.get>>;
+  const answerHost = (entry: HostTurnEntry, outcome: SendOutcome) => {
+    for (const answer of entry.waiting.splice(0)) answer(outcome);
+  };
+  /** What is known of a turn when no request of it is on its way. */
+  const knownOutcomeOf = (entry: HostTurnEntry): SendOutcome =>
+    entry.admitted
+      ? "admitted"
+      : entry.mayHaveArrived
+        ? "unconfirmed"
+        : "not-admitted";
+  /**
+   * Takes in what a step emitted for host turns before anyone hears of the
+   * step: a listener that closes the store or sends the turn again sees its
+   * submit and answer already counted.
+   */
+  const followHostTurns = (commands: readonly SessionCommand<Context>[]) => {
+    for (const command of commands) {
+      if (command.type === "submit") {
+        const entry = hostTurns.get(command.send.messageId);
+        if (entry !== undefined) entry.mayHaveArrived = true;
+      } else if (command.type === "receipt") {
+        const entry = hostTurns.get(command.messageId);
+        if (entry === undefined || entry.admitted) continue;
+        if (command.outcome === "admitted") entry.admitted = true;
+        else entry.mayHaveArrived = command.outcome === "unconfirmed";
+        answerHost(entry, command.outcome);
+      }
+    }
+  };
+  const isOnItsWay = (messageId: string) =>
+    state.sends.some(
+      (send) =>
+        send.messageId === messageId &&
+        (send.state === "sending" || send.state === "confirming"),
+    );
+  /**
+   * Once the queue is empty, a sender still waiting for a turn none of whose
+   * requests is on its way hears what is known of it: a send of it found
+   * nothing left to send, its row gone or no longer retried.
+   */
+  const answerSettledHostTurns = () => {
+    for (const [messageId, entry] of hostTurns) {
+      if (entry.waiting.length > 0 && !isOnItsWay(messageId)) {
+        answerHost(entry, knownOutcomeOf(entry));
+      }
+    }
+  };
+
   // After `close`, only the answers to a send a pending Stop awaits (one of
   // its cohort, with its automatic repeat) are taken in, and the failure of
   // another pending Stop's abort while one still awaits a send, as leaving
@@ -131,6 +237,9 @@ export const createSessionStore = <Context>({
   const runner = createBrowserCallRunner({
     run: serverAdapter.browserCalls.run,
     execute,
+    ...(tools.releasesDocumentLane === undefined
+      ? {}
+      : { releasesDocumentLane: tools.releasesDocumentLane }),
     onStatus: (toolCallId, status) =>
       dispatch({ type: "callStatusChanged", toolCallId, status }),
     onError: report,
@@ -190,6 +299,10 @@ export const createSessionStore = <Context>({
         return;
       case "report":
         report(command.error);
+        return;
+      case "receipt":
+        // Taken in before the step's listeners heard of it (`followHostTurns`).
+        return;
     }
   };
 
@@ -209,6 +322,7 @@ export const createSessionStore = <Context>({
       while (next !== undefined) {
         const step = reduceSession(state, next, tools);
         onStep?.(next, step.commands);
+        followHostTurns(step.commands);
         if (step.state !== state) {
           state = step.state;
           notify();
@@ -218,6 +332,7 @@ export const createSessionStore = <Context>({
         }
         next = queue.shift();
       }
+      answerSettledHostTurns();
     } finally {
       dispatching = false;
     }
@@ -238,12 +353,65 @@ export const createSessionStore = <Context>({
       };
     },
     dispatch,
+    sendFromHost: ({ messageId, text, ledgerComments }, contextFor) => {
+      const known = hostTurns.get(messageId);
+      if (closed) {
+        return Promise.resolve(
+          known === undefined ? "not-admitted" : knownOutcomeOf(known),
+        );
+      }
+      if (known?.admitted === true) return Promise.resolve("admitted");
+      const entry: HostTurnEntry = known ?? {
+        send: {
+          text,
+          context: contextFor?.(),
+          ...(ledgerComments === true ? { ledgerComments: true } : {}),
+        },
+        admitted: false,
+        mayHaveArrived: false,
+        waiting: [],
+      };
+      hostTurns.set(messageId, entry);
+      const onItsWay = entry.waiting.length > 0 || isOnItsWay(messageId);
+      const answer = new Promise<SendOutcome>((resolve) => {
+        entry.waiting.push(resolve);
+      });
+      // On its way: the answer it waits for is this one's too.
+      if (onItsWay) return answer;
+      if (state.sends.some((send) => send.messageId === messageId)) {
+        dispatch({ type: "sendRetried", messageId });
+      } else {
+        const { send } = entry;
+        dispatch({
+          type: "sendRequested",
+          messageId,
+          text: send.text,
+          ...(send.context === undefined ? {} : { context: send.context }),
+          host: true,
+          ...(send.ledgerComments === true ? { ledgerComments: true } : {}),
+        });
+      }
+      return answer;
+    },
     respondToApproval: ({ toolCallId, kind }) => {
       if (closed) return;
       approvals?.resolve(toolCallId, kind);
     },
     close: () => {
       closed = true;
+      // Nothing new goes out after this: a send or retry still queued, the
+      // composer's, the thread's or a host's, is dropped. What a step
+      // already emitted runs on, with its automatic repeat and the Stop a
+      // leave owes. A host's sender hears what is known of its turn.
+      for (let index = queue.length - 1; index >= 0; index -= 1) {
+        const event = queue[index];
+        if (event?.type === "sendRequested" || event?.type === "sendRetried") {
+          queue.splice(index, 1);
+        }
+      }
+      for (const entry of hostTurns.values()) {
+        answerHost(entry, knownOutcomeOf(entry));
+      }
       unobserve();
       unfollowApprovals?.();
       listeners.clear();

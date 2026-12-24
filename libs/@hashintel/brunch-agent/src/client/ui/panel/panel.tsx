@@ -10,12 +10,12 @@
 
 import { useAui } from "@assistant-ui/react";
 import {
+  useCallback,
   useEffect,
-  useImperativeHandle,
   useMemo,
   useRef,
   useState,
-  type Ref,
+  useSyncExternalStore,
 } from "react";
 
 import {
@@ -33,21 +33,28 @@ import { suggestionOf } from "../chat/prompt-chips";
 import { EditorApiContext } from "../editor-api";
 import { ThreadRuntimeProvider } from "../thread-runtime";
 import { useBrunchThreadRuntime } from "./brunch-thread-runtime";
-import {
-  usePanelConversation,
-  type ComposerHandle,
-} from "./legacy-bridge/use-panel-conversation";
 import { PanelContents, getTranscriptLabel } from "./panel-contents";
 import { selectPromptChips } from "./select-prompt-chips";
 
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
+import type {
+  PetrinautAiComposerControlContext,
+  PetrinautAiComposerStatus,
+} from "../../hosts/petrinaut/composer-control";
 import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
+import type {
+  ThreadSource,
+  ViewMessage,
+  ViewMessagePart,
+  ViewUserPart,
+} from "../../thread/view";
 import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
-import type { PetrinautAiAssistant } from "./petrinaut";
+import type { BrunchPanelConfig, BrunchPanelSession } from "./petrinaut";
 
 const noInteractiveTools: readonly PetrinautAiInteractiveTool[] = [];
 
 interface BrunchPanelProps {
-  aiAssistant: PetrinautAiAssistant;
+  config: BrunchPanelConfig;
   /** The Brunch plugin's `api`: the chat's only way into the editor. */
   api: BrunchEditorApi;
   /** Text from the empty-net prompt, sent as a typed message. */
@@ -55,45 +62,290 @@ interface BrunchPanelProps {
   onInitialMessageConsumed?: () => void;
 }
 
+/** Each view message as the chat's controls read it, kept while the view keeps the message. */
+const chatMessages = new WeakMap<ViewMessage, PetrinautAiMessage>();
+/** The view message each of those was made from. */
+const viewMessagesOfChat = new WeakMap<PetrinautAiMessage, ViewMessage>();
+
 /**
- * Gives the bridge, which runs above the provider, the composer's text. It
- * binds for the provider's whole life, so a write is dropped only before the
- * provider's first commit or after it unmounts.
+ * A view message as an AI SDK message: a stopped or failed reply says so in
+ * its metadata, as the controls and the Ledger read it.
  */
-const ComposerHandleBinder = ({ ref }: { ref: Ref<ComposerHandle> }) => {
+const chatMessageOf = (message: ViewMessage): PetrinautAiMessage => {
+  const cached = chatMessages.get(message);
+  if (cached !== undefined) return cached;
+  const ending =
+    message.role === "assistant" && message.status.type === "incomplete"
+      ? message.status.reason === "cancelled"
+        ? { stopped: true }
+        : { failed: true }
+      : undefined;
+  const metadata =
+    ending === undefined
+      ? message.metadata
+      : { ...message.metadata, ...ending };
+  const chatMessage: PetrinautAiMessage = {
+    id: message.id,
+    role: message.role,
+    parts: [...message.parts],
+    ...(metadata === undefined ? {} : { metadata }),
+  };
+  chatMessages.set(message, chatMessage);
+  viewMessagesOfChat.set(chatMessage, message);
+  return chatMessage;
+};
+
+/** Each view's messages, kept while the view keeps its messages. */
+const chatMessageLists = new WeakMap<
+  readonly ViewMessage[],
+  PetrinautAiMessage[]
+>();
+const chatMessagesOf = (messages: readonly ViewMessage[]) => {
+  const cached = chatMessageLists.get(messages);
+  if (cached !== undefined) return cached;
+  const list = messages.map(chatMessageOf);
+  chatMessageLists.set(messages, list);
+  return list;
+};
+
+/** The parts a user message may carry in the view. */
+const isUserPart = (part: ViewMessagePart): part is ViewUserPart =>
+  part.type === "text" || part.type === "file" || part.type.startsWith("data-");
+
+/** Each message of the host's display as the thread draws it, with the view message it stands for. */
+const shownMessages = new WeakMap<
+  PetrinautAiMessage,
+  { readonly from: ViewMessage | undefined; readonly shown: ViewMessage }
+>();
+
+/**
+ * A message of the host's display (`mapMessagesForDisplay`) as the thread
+ * draws it. One the display left alone is the view's own message. One it
+ * changed shows the display's parts and metadata with the view message's send
+ * state or ending, under the same id. One it added, such as a note or a
+ * spoken line, is shown finished: it is never the session's reply. Each keeps
+ * its object while the display keeps its message and the view keeps the
+ * message it stands for.
+ */
+const shownMessageOf = (
+  message: PetrinautAiMessage,
+  viewMessagesById: ReadonlyMap<string, ViewMessage>,
+): ViewMessage => {
+  const own = viewMessagesOfChat.get(message);
+  if (own !== undefined) return own;
+  const from = viewMessagesById.get(message.id);
+  const cached = shownMessages.get(message);
+  if (cached !== undefined && cached.from === from) return cached.shown;
+  const {
+    stopped: _stopped,
+    failed: _failed,
+    ...metadata
+  } = message.metadata ?? {};
+  const base = {
+    id: message.id,
+    ...(message.metadata === undefined ? {} : { metadata }),
+  };
+  const shown: ViewMessage =
+    message.role === "system"
+      ? { ...base, role: "system", parts: message.parts }
+      : message.role === "user"
+        ? {
+            ...base,
+            role: "user",
+            parts: message.parts.filter(isUserPart),
+            ...(from?.role === "user" && from.sendState !== undefined
+              ? { sendState: from.sendState }
+              : {}),
+          }
+        : {
+            ...base,
+            role: "assistant",
+            parts: message.parts,
+            status:
+              from?.role === "assistant" ? from.status : { type: "complete" },
+          };
+  shownMessages.set(message, { from, shown });
+  return shown;
+};
+
+/** The host's display of the view's messages as the thread draws them. */
+const shownMessagesOf = (
+  display: readonly PetrinautAiMessage[],
+  viewMessages: readonly ViewMessage[],
+): readonly ViewMessage[] => {
+  const viewMessagesById = new Map(
+    viewMessages.map((message) => [message.id, message]),
+  );
+  const shown = display.map((message) =>
+    shownMessageOf(message, viewMessagesById),
+  );
+  return shown.length === viewMessages.length &&
+    shown.every((message, index) => message === viewMessages[index])
+    ? viewMessages
+    : shown;
+};
+
+/**
+ * Gives the session, which runs above the provider, the composer's text, for
+ * as long as the provider and the session both last.
+ */
+const ComposerHandleBinder = ({ session }: { session: BrunchPanelSession }) => {
   const aui = useAui();
-  useImperativeHandle(
-    ref,
-    () => ({
-      getText: () => aui.composer().getState().text,
-      setText: (text) => aui.composer().setText(text),
-    }),
-    [aui],
+  useEffect(
+    () =>
+      session.registerComposer({
+        getText: () => aui.composer().getState().text,
+        setText: (text) => aui.composer().setText(text),
+      }),
+    [aui, session],
   );
   return null;
 };
 
 const ConversationBrunchPanel = ({
-  aiAssistant,
+  config,
   api,
   initialMessage,
   onInitialMessageConsumed,
 }: BrunchPanelProps) => {
-  // The panel opts out of the React Compiler until the conversation model
-  // replaces its controller.
-  "use no memo";
-
-  // The panel owns open state. Voice runs inside the open panel; the plugin
-  // panel has no compact dock (FE-2046).
+  // The panel owns open state. The plugin panel has no compact dock (FE-2046).
   const { isOpen: isPanelOpen } = useAssistantPanel();
-  const { source, composerHandleRef, panel } = usePanelConversation({
-    aiAssistant,
-    api,
-    initialMessage,
-    onInitialMessageConsumed,
-    isOpen: isPanelOpen,
-  });
-  const { messages, status, inputMode: interactionMode } = panel;
+  const { session } = config;
+  const { source } = session;
+  const view = useSyncExternalStore(source.subscribe, source.getView);
+  const messages = chatMessagesOf(view.messages);
+  const { mapMessagesForDisplay } = config;
+  const displayMessages = useMemo(
+    () => mapMessagesForDisplay?.(messages) ?? messages,
+    [mapMessagesForDisplay, messages],
+  );
+  // The thread draws the host's display of the session's messages; the
+  // session's own view stays what the controls, the Ledger and the server see.
+  const threadMessages = useMemo(
+    () => shownMessagesOf(displayMessages, view.messages),
+    [displayMessages, view.messages],
+  );
+  const status: PetrinautAiComposerStatus = view.isRunning
+    ? "streaming"
+    : "ready";
+  const lastReply = messages.findLast(
+    (message) => message.role === "assistant",
+  );
+  const stopped =
+    !view.isRunning &&
+    lastReply !== undefined &&
+    lastReply === messages.at(-1) &&
+    lastReply.metadata?.stopped === true;
+  // Typed text is the only input while Voice is suspended.
+  const interactionMode = "text";
+  const experimentStates = useSyncExternalStore(
+    session.experiments.subscribe,
+    session.experiments.getSnapshot,
+  );
+  const ownCalls = useSyncExternalStore(
+    session.ownCalls.subscribe,
+    session.ownCalls.getSnapshot,
+  );
+  const toolCallAuthority = useMemo(
+    () => ({
+      deliveredHere: (toolCallId: string) => ownCalls.has(toolCallId),
+      deliveries: ownCalls.size,
+    }),
+    [ownCalls],
+  );
+  // How many sends this page's person made, so the thread follows each: the
+  // composer's Send, a prompt chip and Retry go through the thread runtime's
+  // source, the answer dock and the empty-net prompt through `sendText`, and
+  // every one of them counts.
+  const [sendCount, setSendCount] = useState(0);
+  const countedSource = useMemo(
+    (): ThreadSource => ({
+      subscribe: source.subscribe,
+      getView: source.getView,
+      actions: {
+        send: (message) => {
+          setSendCount((count) => count + 1);
+          source.actions.send(message);
+        },
+        stop: () => source.actions.stop(),
+        respondToApproval: (response) =>
+          source.actions.respondToApproval(response),
+        retrySend: (messageId) => source.actions.retrySend(messageId),
+        dismissNotice: () => source.actions.dismissNotice(),
+      },
+    }),
+    [source],
+  );
+  const sendText = useCallback(
+    (text: string) => countedSource.actions.send({ text }),
+    [countedSource],
+  );
+  // The empty-net prompt's text goes out once, as a typed message, while the
+  // panel is open: the host clears it only after this render, so the same
+  // text seen again is the one already sent.
+  const sentInitialMessage = useRef<string | null>(null);
+  useEffect(() => {
+    const text = initialMessage?.trim();
+    if (!text) {
+      sentInitialMessage.current = null;
+      return;
+    }
+    if (!isPanelOpen || sentInitialMessage.current === text) return;
+    sentInitialMessage.current = text;
+    onInitialMessageConsumed?.();
+    sendText(text);
+  }, [initialMessage, isPanelOpen, onInitialMessageConsumed, sendText]);
+  // Host controls that run an experiment report it, so the composer waits.
+  const [experimentReports, setExperimentReports] = useState<
+    ReadonlySet<object>
+  >(() => new Set());
+  const reportExperimentRunning = useCallback((running: boolean) => {
+    if (!running) return () => {};
+    const report = {};
+    setExperimentReports((reports) => new Set(reports).add(report));
+    return () =>
+      setExperimentReports((reports) => {
+        const remaining = new Set(reports);
+        remaining.delete(report);
+        return remaining;
+      });
+  }, []);
+  const composerContext = useMemo(
+    (): PetrinautAiComposerControlContext => ({
+      conversationId: config.conversationId ?? "",
+      inputMode: interactionMode,
+      messages,
+      status,
+      stopped,
+      stop: async () => source.actions.stop(),
+      // A host control's text goes out as a host turn of the session; the
+      // session reads the editor's selection when it sends.
+      submitText: async ({ id, text, ledgerComments }) => {
+        const messageId = id ?? crypto.randomUUID();
+        const outcome = await session.send({
+          messageId,
+          text,
+          ...(ledgerComments === undefined ? {} : { ledgerComments }),
+        });
+        if (outcome !== "admitted") {
+          throw new Error(`Brunch did not take the message: ${outcome}`);
+        }
+        return { kind: "message", messageId };
+      },
+      reportExperimentRunning,
+    }),
+    [
+      config.conversationId,
+      messages,
+      reportExperimentRunning,
+      session,
+      source,
+      status,
+      stopped,
+    ],
+  );
+  const composerControl = config.renderComposerControl?.(composerContext);
+  const composerStatus = config.renderComposerStatus?.(composerContext);
 
   // Replies need Streamdown, which loads on demand: start it when the panel
   // first opens, not while the editor keeps it closed. It loads once a page;
@@ -120,7 +372,7 @@ const ConversationBrunchPanel = ({
   const [attentionAnnouncement, setAttentionAnnouncement] = useState("");
   const seenHostActivityRef = useRef<Set<string> | undefined>(undefined);
   const conversationWasBusyRef = useRef(false);
-  const hostActivityIdentities = aiAssistant.additionalTab?.activityIdentities;
+  const hostActivityIdentities = config.additionalTab?.activityIdentities;
 
   useEffect(() => {
     if (hostActivityIdentities === undefined) {
@@ -150,10 +402,10 @@ const ConversationBrunchPanel = ({
     const nextAttentionCount = hostAttentionCount + additions;
     setHostAttentionCount(nextAttentionCount);
     setAttentionAnnouncement(
-      `${nextAttentionCount} unseen ${aiAssistant.additionalTab?.label ?? "tab"} update${nextAttentionCount === 1 ? "" : "s"}`,
+      `${nextAttentionCount} unseen ${config.additionalTab?.label ?? "tab"} update${nextAttentionCount === 1 ? "" : "s"}`,
     );
   }, [
-    aiAssistant.additionalTab?.label,
+    config.additionalTab?.label,
     hostActivityIdentities,
     hostAttentionCount,
     hostTabSelected,
@@ -176,7 +428,7 @@ const ConversationBrunchPanel = ({
   }
 
   useEffect(() => {
-    const isBusy = status === "submitted" || status === "streaming";
+    const isBusy = view.isRunning;
     if (
       conversationWasBusyRef.current &&
       !isBusy &&
@@ -185,16 +437,16 @@ const ConversationBrunchPanel = ({
     ) {
       setPrimaryAttention(true);
       setAttentionAnnouncement(
-        `${getTranscriptLabel(aiAssistant.primaryLabel, interactionMode)} needs your attention`,
+        `${getTranscriptLabel(config.primaryLabel, interactionMode)} needs your attention`,
       );
     }
     conversationWasBusyRef.current = isBusy;
   }, [
-    aiAssistant.primaryLabel,
+    config.primaryLabel,
     hostTabSelected,
     interactionMode,
     isPanelOpen,
-    status,
+    view.isRunning,
   ]);
 
   useEffect(() => {
@@ -212,7 +464,7 @@ const ConversationBrunchPanel = ({
   const promptChips = selectPromptChips({
     hasConversation,
     isNetEmpty,
-    starterChips: aiAssistant.starterChips,
+    starterChips: config.starterChips,
   });
   const suggestions = useMemo(
     () => promptChips.map(suggestionOf),
@@ -221,7 +473,7 @@ const ConversationBrunchPanel = ({
 
   // The thread converts a finished message again when this set changes, so it
   // changes only with the tools: not on a keystroke or a streamed chunk.
-  const { automaticTools } = aiAssistant;
+  const { automaticTools } = config;
   const hiddenAutomaticToolNames = useMemo(
     () =>
       new Set(
@@ -232,72 +484,61 @@ const ConversationBrunchPanel = ({
     [automaticTools],
   );
   const threadRuntime = useBrunchThreadRuntime({
-    interactiveTools: aiAssistant.interactiveTools ?? noInteractiveTools,
+    interactiveTools: config.interactiveTools ?? noInteractiveTools,
     hiddenToolNames: hiddenAutomaticToolNames,
-    onInteractiveToolSubmit: panel.onInteractiveToolSubmit,
   });
 
   // The composer's Send and Stop, a prompt chip and Retry go through the
-  // conversation runtime; every other send goes to the controller directly.
+  // thread runtime; the answer dock and the empty-net prompt send here, on
+  // the same source.
   const contents = (
     <PanelContents
-      additionalTab={aiAssistant.additionalTab}
-      headerActions={aiAssistant.headerActions}
-      actionsInputMode={aiAssistant.actionsInputMode}
+      additionalTab={config.additionalTab}
+      headerActions={config.headerActions}
+      actionsInputMode={config.actionsInputMode}
       attentionAnnouncement={attentionAnnouncement}
-      clearMessagesDisabled={
-        panel.voiceActive || aiAssistant.canClearMessages === false
-      }
-      composerFocusRequest={panel.composerFocusRequest}
-      sendCount={panel.sendCount}
-      composerControl={panel.composerControl}
-      composerStatus={panel.composerStatus}
-      experimentStates={panel.experimentStates}
-      hostExperimentRunning={panel.hostExperimentRunning}
-      onCancelExperiment={panel.onCancelExperiment}
-      interactiveTools={aiAssistant.interactiveTools}
+      clearMessagesDisabled={config.canClearMessages === false}
+      sendCount={sendCount}
+      composerControl={composerControl}
+      composerStatus={composerStatus}
+      experimentStates={experimentStates}
+      hostExperimentRunning={experimentReports.size > 0}
+      onCancelExperiment={session.experiments.cancel}
+      interactiveTools={config.interactiveTools}
       isOpen={isPanelOpen}
       hostAttentionCount={hostAttentionCount}
       hostTabSelected={hostTabSelected}
-      messages={panel.displayMessages}
-      renderSystemMessage={aiAssistant.renderSystemMessage}
-      onClearMessages={panel.onClearMessages}
+      messages={displayMessages}
+      renderSystemMessage={config.renderSystemMessage}
+      onClearMessages={config.onClearMessages}
       onHostTabSelectedChange={setHostTabSelected}
       onSelectToolTarget={revealInEditor}
-      onSendAnswer={(answer) => {
-        panel.submitUserText(answer, "message");
-      }}
+      onSendAnswer={sendText}
       primaryAttention={primaryAttention}
-      primaryLabel={aiAssistant.primaryLabel}
+      primaryLabel={config.primaryLabel}
       status={status}
-      stopped={panel.stopped}
-      typedTextAnswersTool={panel.typedTextAnswersTool}
-      resolveToolPresentation={aiAssistant.resolveToolPresentation}
-      workingLabel={aiAssistant.workingLabel}
+      stopped={stopped}
+      resolveToolPresentation={config.resolveToolPresentation}
+      workingLabel={config.workingLabel}
       netElements={netElements}
-      lookupEntities={aiAssistant.lookupEntities}
+      lookupEntities={config.lookupEntities}
     />
   );
   return (
-    <LocalToolCallAuthorityContext
-      value={{
-        deliveredHere: panel.deliveredHere,
-        deliveries: panel.toolCallDeliveries,
-      }}
-    >
+    <LocalToolCallAuthorityContext value={toolCallAuthority}>
       <ThreadRuntimeProvider
-        source={source}
-        // Retry sends the answer's prompt as a new message and keeps the draft.
-        resendPrompt={({ text }) => {
-          panel.submitUserText(text, "message", true);
-        }}
+        source={countedSource}
+        messages={threadMessages}
+        // Retry of a failed answer sends its prompt as a new message and keeps
+        // the draft; an unconfirmed send retries itself under its own id.
+        resendPrompt={({ text }) => sendText(text)}
         suggestions={suggestions}
         {...threadRuntime}
       >
-        <ComposerHandleBinder ref={composerHandleRef} />
+        <ComposerHandleBinder session={session} />
         <MarkdownErrorTrackerContext value={api.errors}>
           <MarkdownCodeHighlightingContext
-            value={aiAssistant.highlightCode ?? false}
+            value={config.highlightCode ?? false}
           >
             {contents}
           </MarkdownCodeHighlightingContext>
@@ -315,7 +556,7 @@ const ConversationBrunchPanel = ({
 export const BrunchPanel = (props: BrunchPanelProps) => (
   <EditorApiContext value={props.api}>
     <ConversationBrunchPanel
-      key={props.aiAssistant.conversationId ?? "generated-conversation"}
+      key={props.config.conversationId ?? "generated-conversation"}
       {...props}
     />
   </EditorApiContext>

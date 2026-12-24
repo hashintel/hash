@@ -17,6 +17,7 @@ import {
   agentOwnershipHeaders,
   brunchRoutes,
   flueConversationIdWeb,
+  foldCommits,
   netReaderToolNames,
 } from "@hashintel/brunch-agent";
 import {
@@ -25,6 +26,10 @@ import {
   createInBandBrowserCalls,
 } from "@hashintel/brunch-agent/client";
 import { toThreadMessages } from "@hashintel/brunch-agent/testing/conversation-layers";
+import {
+  hostTurnOwnerOf,
+  pendingCommentsFor,
+} from "@hashintel/brunch-agent/testing/host-turns";
 import {
   approvalOptionsFor,
   createBrunchMutationAdmission,
@@ -37,7 +42,10 @@ import type {
   FlueConversationMessage,
   FlueConversationPart,
 } from "@flue/sdk";
-import type { BrowserContext } from "@hashintel/brunch-agent";
+import type {
+  BrowserContext,
+  PetrinautSubmissionContext,
+} from "@hashintel/brunch-agent";
 import type { ThreadView } from "@hashintel/brunch-agent/client";
 
 process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
@@ -780,10 +788,12 @@ const sessionFor = async (
   {
     fetch = conversation.fetch,
     execute = async () => outline,
+    contextFor,
   }: {
     /** Carries every request the session makes. */
     readonly fetch?: typeof globalThis.fetch;
     readonly execute?: ExecuteCall;
+    readonly contextFor?: () => PetrinautSubmissionContext | undefined;
   } = {},
 ) => {
   const restored: string[] = [];
@@ -831,6 +841,7 @@ const sessionFor = async (
           forgetModelChange: () => {},
         }),
     },
+    ...(contextFor === undefined ? {} : { contextFor }),
     restoreDraft: (text) => restored.push(text),
     report: (error) => reported.push(error),
   });
@@ -912,6 +923,149 @@ const expectStopPendingUntilSettled = (
     status: { type: "incomplete", reason: "cancelled" },
   });
 };
+
+test("a session's committed read gives the Ledger the accepted commit once, as recorded, from the session's own observation", async () => {
+  const conversation = await conversationFor("store-committed");
+  faux.setResponses([
+    fauxAssistantMessage(
+      [
+        fauxToolCall(
+          "ledger_commit",
+          {
+            entries: [
+              [
+                "entity/create",
+                {
+                  name: "The reservoir",
+                  kind: "resource",
+                  origin: "stated",
+                  status: "confirmed",
+                },
+              ],
+            ],
+          },
+          { id: "c3b2-commit" },
+        ),
+      ],
+      { stopReason: "toolUse" },
+    ),
+    fauxAssistantMessage([fauxText("Recorded the reservoir.")]),
+  ]);
+  const historyReads: string[] = [];
+  const session = await sessionFor(conversation, {
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      if (url.searchParams.get("view") === "history") {
+        historyReads.push(url.pathname);
+      }
+      return conversation.fetch(request);
+    },
+  });
+  type CommittedSnap = ReturnType<typeof session.committed.getSnapshot>;
+  const committed: CommittedSnap[] = [session.committed.getSnapshot()];
+  const unsubscribe = session.committed.subscribe(() => {
+    committed.push(session.committed.getSnapshot());
+  });
+  try {
+    session.source.actions.send({ text: "The reservoir is a resource." });
+    await vi.waitFor(
+      () =>
+        expect(
+          session.source.getView().messages.map(({ role }) => role),
+        ).toEqual(["user", "assistant"]),
+      { timeout: 20_000, interval: 10 },
+    );
+    const settlement = await lastSettlement(conversation);
+    expect(settlement.outcome).toBe("completed");
+    await vi.waitFor(
+      () =>
+        expect(session.committed.getSnapshot().settlements).toContainEqual(
+          expect.objectContaining({ submissionId: settlement.submissionId }),
+        ),
+      { timeout: 5_000, interval: 10 },
+    );
+
+    // Unknown before the first read answers, then known absent, then the record.
+    expect(committed.slice(0, 2)).toMatchObject([
+      { phase: "loading", messages: undefined },
+      { phase: "absent", messages: undefined },
+    ]);
+    expect(committed.at(-1)?.phase).toBe("live");
+
+    // Each read the Ledger folds holds the commit only once the server recorded it, and once.
+    const commitPartOf = (snapshot: CommittedSnap) =>
+      snapshot.messages
+        ?.flatMap(({ parts }) => parts)
+        .find(
+          (part) =>
+            part.type === "dynamic-tool" && part.toolCallId === "c3b2-commit",
+        );
+    const folded = committed.map((snapshot) => ({
+      part: commitPartOf(snapshot),
+      commits: foldCommits({
+        messages: snapshot.messages ?? [],
+      }).commits.map(({ commitId }) => commitId),
+    }));
+    // The thread showed the commit's input while the model wrote it; the
+    // committed read never held it before the server recorded the call.
+    expect(
+      session.views.some(({ view }) =>
+        view.messages.some(({ parts }) =>
+          parts.some(
+            (part) =>
+              "toolCallId" in part &&
+              part.toolCallId === "c3b2-commit" &&
+              part.state === "input-streaming",
+          ),
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      new Set(
+        folded.map(({ part }) =>
+          part?.type === "dynamic-tool" ? part.state : undefined,
+        ),
+      ),
+    ).toEqual(new Set([undefined, "input-available", "output-available"]));
+    for (const { part, commits } of folded) {
+      expect(commits).toEqual(
+        part?.type === "dynamic-tool" && part.state === "output-available"
+          ? ["c3b2-commit"]
+          : [],
+      );
+    }
+    expect(folded.at(-1)?.commits).toEqual(["c3b2-commit"]);
+    // As recorded: a tool part of Flue's own shape, which the view renames.
+    expect(commitPartOf(session.committed.getSnapshot())).toMatchObject({
+      type: "dynamic-tool",
+      toolName: "ledger_commit",
+      state: "output-available",
+      output: { status: "recorded", commitId: "c3b2-commit" },
+    });
+    expect(
+      session.source
+        .getView()
+        .messages.flatMap(({ parts }) => parts)
+        .find(
+          (part) => "toolCallId" in part && part.toolCallId === "c3b2-commit",
+        )?.type,
+    ).toBe("tool-ledger_commit");
+    // The session's one observation read the conversation twice: absent at
+    // first, then again once the send was admitted. Nothing else read it.
+    expect(historyReads).toHaveLength(2);
+
+    const before = committed.length;
+    session.end();
+    expect(committed.slice(before).map(({ phase }) => phase)).toEqual([
+      "closed",
+    ]);
+    expect(session.reported).toEqual([]);
+  } finally {
+    unsubscribe();
+    session.end();
+  }
+}, 30_000);
 
 test("a session carries one send and one browser call to a settled turn", async () => {
   const conversation = await conversationFor("store");
@@ -1162,6 +1316,491 @@ test("a send whose answer is lost is repeated once under the same delivery key a
     expect(session.reported).toEqual([]);
   } finally {
     session.end();
+  }
+}, 30_000);
+
+const versionLoadAt = (id: string) => ({
+  id,
+  decisionTime: "2026-12-22T10:00:00.000Z",
+});
+
+/** The recorded comment signals, as Flue holds them. */
+const commentSignals = (conversation: Conversation) =>
+  (conversation.latest().conversation?.messages ?? []).filter(
+    ({ signal }) => signal?.tagName === "brunch.ledger-comments",
+  );
+
+/** The settlement of the last comment signal the record holds, refreshing until it shows one. */
+const commentsSettlement = async (conversation: Conversation) => {
+  const submissionId = await vi.waitFor(
+    () => {
+      if (conversation.latest().phase === "absent") {
+        conversation.observation.refresh();
+      }
+      const last = commentSignals(conversation).at(-1)?.submissionId;
+      if (last === undefined) {
+        throw new Error("The record shows no comment signal yet.");
+      }
+      return last;
+    },
+    { timeout: 10_000, interval: 50 },
+  );
+  return settled(conversation, submissionId);
+};
+
+test("the Ledger's comments go through the session's sender as the comment signal, answered on admission while the reply runs", async () => {
+  const conversation = await conversationFor("host-comments");
+  const reply = Promise.withResolvers<void>();
+  faux.setResponses([
+    async () => {
+      await reply.promise;
+      return fauxAssistantMessage([fauxText("Noted.")]);
+    },
+  ]);
+  const session = await sessionFor(conversation, {
+    contextFor: () => ({ versionLoad: versionLoadAt("load-1") }),
+  });
+  const comments = pendingCommentsFor({}, conversation.identity.conversationId);
+  try {
+    const first = comments.add({ records: ["e1"], text: "Two crews." });
+    comments.send(session.send);
+    expect(comments.get().sending).toBe("pending");
+    const later = comments.add({ records: ["e2"], text: "Only in winter." });
+    // Admitted while the reply is still held open: only the sent batch goes.
+    await vi.waitFor(() => expect(comments.get().sending).toBe("idle"), {
+      timeout: 10_000,
+      interval: 10,
+    });
+    expect(comments.get().comments).toEqual([later]);
+    expect(session.source.getView().isRunning).toBe(true);
+    conversation.observation.refresh();
+    const [signal] = await vi.waitFor(
+      () => {
+        const signals = commentSignals(conversation);
+        expect(signals).toHaveLength(1);
+        return signals;
+      },
+      { timeout: 10_000, interval: 10 },
+    );
+    expect(signal).toMatchObject({
+      role: "system",
+      signal: {
+        tagName: "brunch.ledger-comments",
+        attributes: {
+          "version-load-id": "load-1",
+          "version-load-decision-time": "2026-12-22T10:00:00.000Z",
+        },
+      },
+    });
+    expect(
+      signal?.parts.flatMap((part) =>
+        part.type === "text" ? [JSON.parse(part.text) as unknown] : [],
+      ),
+    ).toEqual([{ comments: [first] }]);
+    // The session shows the recorded signal as the person's comments.
+    expect(
+      session.source.getView().messages.find(({ role }) => role === "user"),
+    ).toMatchObject({ metadata: { ledgerComments: true } });
+
+    reply.resolve();
+    const settlement = await commentsSettlement(conversation);
+    expect(settlement.outcome).toBe("completed");
+    expect(session.restored).toEqual([]);
+    expect(session.reported).toEqual([]);
+  } finally {
+    reply.resolve();
+    session.end();
+  }
+}, 30_000);
+
+test("the Ledger's unconfirmed comments are retried under the same key, payload and version load after a host update, and admitted once", async () => {
+  const conversation = await conversationFor("host-comments-unconfirmed");
+  faux.setResponses([fauxAssistantMessage([fauxText("Noted once.")])]);
+  const sendPath = new URL(conversation.client.url).pathname;
+  const attempts: unknown[] = [];
+  const answers: unknown[] = [];
+  let versionLoad = versionLoadAt("load-1");
+  // Both the send and its automatic repeat reach the server, and both answers are lost.
+  const session = await sessionFor(conversation, {
+    contextFor: () => ({ versionLoad }),
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      if (
+        request.method !== "POST" ||
+        new URL(request.url).pathname !== sendPath
+      ) {
+        return conversation.fetch(request);
+      }
+      attempts.push(await request.clone().json());
+      const response = await conversation.fetch(request);
+      if (attempts.length <= 2) {
+        await response.body?.cancel();
+        throw new TypeError(
+          "The network connection was lost after the server answered.",
+        );
+      }
+      answers.push(await response.clone().json());
+      return response;
+    },
+  });
+  const comments = pendingCommentsFor({}, conversation.identity.conversationId);
+  try {
+    const first = comments.add({ records: ["e1"], text: "Two crews." });
+    comments.send(session.send);
+    await vi.waitFor(() => expect(comments.get().sending).toBe("uncertain"), {
+      timeout: 10_000,
+      interval: 10,
+    });
+    expect(attempts).toHaveLength(2);
+    expect(session.restored).toEqual([]);
+
+    // The host moves on: another version load, another comment.
+    versionLoad = versionLoadAt("load-2");
+    const later = comments.add({ records: ["e2"], text: "Only in winter." });
+    expect((await commentsSettlement(conversation)).outcome).toBe("completed");
+    comments.send(session.send);
+    await vi.waitFor(() => expect(comments.get().sending).toBe("idle"), {
+      timeout: 10_000,
+      interval: 10,
+    });
+    expect(comments.get().comments).toEqual([later]);
+    expect(attempts).toHaveLength(3);
+    expect(attempts[1]).toEqual(attempts[0]);
+    expect(attempts[2]).toEqual(attempts[0]);
+    // The first send's payload and version load, though the host has moved on.
+    expect(
+      (attempts[0] as { readonly idempotencyKey: string }).idempotencyKey,
+    ).toMatch(/^ai-sdk:signal:/);
+    expect(attempts[0]).toMatchObject({
+      kind: "signal",
+      tagName: "brunch.ledger-comments",
+      attributes: { "version-load-id": "load-1" },
+    });
+    expect(JSON.parse((attempts[0] as { readonly body: string }).body)).toEqual(
+      { comments: [first] },
+    );
+    expect(answers).toEqual([expect.objectContaining({ deduplicated: true })]);
+    conversation.observation.refresh();
+    await vi.waitFor(
+      () => expect(commentSignals(conversation)).toHaveLength(1),
+      { timeout: 10_000, interval: 10 },
+    );
+  } finally {
+    session.end();
+  }
+}, 30_000);
+
+test("an experiment's results refused outright are sent again under the first payload and version load, and a later send of them is answered without a request", async () => {
+  const conversation = await conversationFor("host-results-refused");
+  faux.setResponses([fauxAssistantMessage([fauxText("Interpreted.")])]);
+  const sendPath = new URL(conversation.client.url).pathname;
+  const attempts: unknown[] = [];
+  let reads = 0;
+  const contextFor = () => {
+    reads += 1;
+    return { versionLoad: versionLoadAt(`load-${reads}`) };
+  };
+  // The server refuses the first two sends outright, before admitting anything.
+  const session = await sessionFor(conversation, {
+    contextFor,
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      if (
+        request.method !== "POST" ||
+        new URL(request.url).pathname !== sendPath
+      ) {
+        return conversation.fetch(request);
+      }
+      attempts.push(await request.clone().json());
+      if (attempts.length <= 2) {
+        return Response.json({ error: "Refused." }, { status: 400 });
+      }
+      return conversation.fetch(request);
+    },
+  });
+  const results = { messageId: "result-summary", text: "Results" } as const;
+  try {
+    await expect(session.send(results)).resolves.toBe("not-admitted");
+    await expect(
+      session.send({ ...results, text: "Results, changed" }),
+    ).resolves.toBe("not-admitted");
+    await expect(session.send(results)).resolves.toBe("admitted");
+    expect(attempts).toHaveLength(3);
+    expect(attempts[0]).toMatchObject({
+      idempotencyKey: "ai-sdk:user:result-summary",
+    });
+    expect(attempts[1]).toEqual(attempts[0]);
+    expect(attempts[2]).toEqual(attempts[0]);
+    expect(JSON.stringify(attempts[0])).toContain("load-1");
+    expect(reads).toBe(1);
+    expect((await lastSettlement(conversation)).outcome).toBe("completed");
+  } finally {
+    session.end();
+  }
+  // The ended session sends nothing more and reads no context.
+  await expect(session.send(results)).resolves.toBe("admitted");
+  await expect(
+    session.send({ ...results, messageId: "result-summary-2" }),
+  ).resolves.toBe("not-admitted");
+  expect(attempts).toHaveLength(3);
+  expect(reads).toBe(1);
+}, 30_000);
+
+test("a host turn whose session ends as its row appears is answered unconfirmed when its request goes out", async () => {
+  const conversation = await conversationFor("host-results-ended");
+  faux.setResponses([fauxAssistantMessage([fauxText("Interpreted.")])]);
+  const sendPath = new URL(conversation.client.url).pathname;
+  const posts: Request[] = [];
+  const session = await sessionFor(conversation, {
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      if (
+        request.method === "POST" &&
+        new URL(request.url).pathname === sendPath
+      ) {
+        posts.push(request);
+      }
+      return conversation.fetch(request);
+    },
+  });
+  const unsubscribe = session.source.subscribe(() => {
+    const shown = session.source
+      .getView()
+      .messages.some(({ id }) => id === "result-summary");
+    if (!shown) return;
+    unsubscribe();
+    session.end();
+  });
+  const outcome = await session.send({
+    messageId: "result-summary",
+    text: "Results",
+  });
+  await vi.waitFor(() => expect(posts.length).toBeGreaterThan(0), {
+    timeout: 10_000,
+    interval: 10,
+  });
+  expect(outcome).toBe("unconfirmed");
+}, 30_000);
+
+test("a thread retry of unconfirmed comments asked for as the session ends never goes out", async () => {
+  const conversation = await conversationFor("host-comments-retry-ended");
+  faux.setResponses([fauxAssistantMessage([fauxText("Noted.")])]);
+  const sendPath = new URL(conversation.client.url).pathname;
+  const posts: string[] = [];
+  let ended = false;
+  const session = await sessionFor(conversation, {
+    contextFor: () => ({ versionLoad: versionLoadAt("load-1") }),
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      if (
+        request.method !== "POST" ||
+        new URL(request.url).pathname !== sendPath
+      ) {
+        return conversation.fetch(request);
+      }
+      posts.push(ended ? "ended" : "active");
+      const response = await conversation.fetch(request);
+      await response.body?.cancel();
+      throw new TypeError(
+        "The network connection was lost after the server answered.",
+      );
+    },
+  });
+  const comments = pendingCommentsFor({}, conversation.identity.conversationId);
+  comments.add({ records: ["e1"], text: "Two crews." });
+  const unsubscribe = session.source.subscribe(() => {
+    const batch = session.source
+      .getView()
+      .messages.find(
+        (message) =>
+          message.role === "user" && message.sendState === "unconfirmed",
+      );
+    if (batch === undefined) return;
+    unsubscribe();
+    session.source.actions.retrySend(batch.id);
+    session.end();
+    ended = true;
+  });
+  comments.send(session.send);
+  await vi.waitFor(() => expect(comments.get().sending).toBe("uncertain"), {
+    timeout: 10_000,
+    interval: 10,
+  });
+  expect(ended).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(posts).toEqual(["active", "active"]);
+}, 30_000);
+
+/**
+ * Records every send this session's POSTs carry. While `lost()` holds, the
+ * POST never reaches the server and its answer is lost, so nothing is
+ * admitted and the session cannot tell whether it arrived.
+ */
+const recordedSends = (
+  conversation: Conversation,
+  posts: unknown[],
+  lost: () => boolean,
+): typeof globalThis.fetch => {
+  const sendPath = new URL(conversation.client.url).pathname;
+  return async (input, init) => {
+    const request = new Request(input, init);
+    if (
+      request.method !== "POST" ||
+      new URL(request.url).pathname !== sendPath
+    ) {
+      return conversation.fetch(request);
+    }
+    posts.push(await request.clone().json());
+    if (lost()) {
+      throw new TypeError("The network connection was lost.");
+    }
+    return conversation.fetch(request);
+  };
+};
+
+/** Counts the host context reads, each returning the version load it is given. */
+const countedContext = (id: string) => {
+  const counted = {
+    reads: 0,
+    contextFor: () => {
+      counted.reads += 1;
+      return { versionLoad: versionLoadAt(id) };
+    },
+  };
+  return counted;
+};
+
+test("the Ledger's comments an ended session could not confirm are resent by their owner's next session under the same key, and no other owner sees or sends them", async () => {
+  const conversation = await conversationFor("host-comments-owner");
+  faux.setResponses([
+    fauxAssistantMessage([fauxText("Noted the other owner's comment.")]),
+    fauxAssistantMessage([fauxText("Noted once.")]),
+  ]);
+  const { conversationId, actorKey } = conversation.identity;
+  const chatEndpoint = "http://brunch.test/agents/petrinaut";
+  const owner = hostTurnOwnerOf({ actorKey, chatEndpoint }, conversationId);
+  // The editor, by its object: another editor of the same net is another.
+  const editor = {};
+
+  // A's session sends the batch; neither POST reaches the server.
+  const firstPosts: unknown[] = [];
+  const firstContext = countedContext("load-1");
+  const first = await sessionFor(conversation, {
+    contextFor: firstContext.contextFor,
+    fetch: recordedSends(conversation, firstPosts, () => true),
+  });
+  const comments = pendingCommentsFor(editor, owner);
+  const comment = comments.add({ records: ["e1"], text: "Two crews." });
+  try {
+    comments.send(first.send);
+    await vi.waitFor(() => expect(comments.get().sending).toBe("uncertain"), {
+      timeout: 10_000,
+      interval: 10,
+    });
+  } finally {
+    first.end();
+  }
+  expect(firstPosts).toHaveLength(2);
+  expect(firstPosts[1]).toEqual(firstPosts[0]);
+  expect(firstContext.reads).toBe(1);
+
+  // No other owner, nor another editor, sees A's batch or can send it.
+  const others = [
+    hostTurnOwnerOf(
+      { actorKey: "another-actor", chatEndpoint },
+      conversationId,
+    ),
+    hostTurnOwnerOf(
+      { actorKey, legacyActorHeader: true, chatEndpoint },
+      conversationId,
+    ),
+    hostTurnOwnerOf(
+      { actorKey, chatEndpoint: "http://elsewhere.test/agents/petrinaut" },
+      conversationId,
+    ),
+    hostTurnOwnerOf({ actorKey, chatEndpoint }, `${conversationId}:cleared`),
+  ];
+  for (const other of others) {
+    expect(pendingCommentsFor(editor, other).get()).toEqual({
+      comments: [],
+      sending: "idle",
+    });
+  }
+  expect(pendingCommentsFor({}, owner).get()).toEqual({
+    comments: [],
+    sending: "idle",
+  });
+
+  // Another owner's own comment goes as a turn of its own, under its own key
+  // and the host's current version load, carrying nothing of A's.
+  const otherPosts: unknown[] = [];
+  const otherContext = countedContext("load-2");
+  const otherSession = await sessionFor(conversation, {
+    contextFor: otherContext.contextFor,
+    fetch: recordedSends(conversation, otherPosts, () => false),
+  });
+  const theirs = pendingCommentsFor(editor, others[0] ?? "");
+  try {
+    const theirComment = theirs.add({ records: ["e2"], text: "One crew." });
+    theirs.send(otherSession.send);
+    await vi.waitFor(() => expect(theirs.get().sending).toBe("idle"), {
+      timeout: 10_000,
+      interval: 10,
+    });
+    expect((await commentsSettlement(conversation)).outcome).toBe("completed");
+    expect(otherPosts).toHaveLength(1);
+    expect(otherPosts[0]).toMatchObject({
+      kind: "signal",
+      attributes: { "version-load-id": "load-2" },
+    });
+    expect(
+      (otherPosts[0] as { readonly idempotencyKey: string }).idempotencyKey,
+    ).not.toBe(
+      (firstPosts[0] as { readonly idempotencyKey: string }).idempotencyKey,
+    );
+    expect(
+      JSON.parse((otherPosts[0] as { readonly body: string }).body),
+    ).toEqual({ comments: [theirComment] });
+    expect(otherContext.reads).toBe(1);
+    expect(otherSession.restored).toEqual([]);
+  } finally {
+    otherSession.end();
+  }
+
+  // A returns: its next session sends the batch under the same idempotency key
+  // with the host's current version load.
+  const againPosts: unknown[] = [];
+  const againContext = countedContext("load-3");
+  const again = await sessionFor(conversation, {
+    contextFor: againContext.contextFor,
+    fetch: recordedSends(conversation, againPosts, () => false),
+  });
+  try {
+    pendingCommentsFor(editor, owner).send(again.send);
+    await vi.waitFor(() => expect(comments.get().sending).toBe("idle"), {
+      timeout: 10_000,
+      interval: 10,
+    });
+    expect(comments.get().comments).toEqual([]);
+    expect(againPosts).toHaveLength(1);
+    expect(againPosts[0]).toMatchObject({
+      kind: "signal",
+      tagName: "brunch.ledger-comments",
+      idempotencyKey: (firstPosts[0] as { readonly idempotencyKey: string })
+        .idempotencyKey,
+      body: (firstPosts[0] as { readonly body: string }).body,
+      attributes: { "version-load-id": "load-3" },
+    });
+    expect(
+      JSON.parse((firstPosts[0] as { readonly body: string }).body),
+    ).toEqual({ comments: [comment] });
+    expect(againContext.reads).toBe(1);
+    expect((await commentsSettlement(conversation)).outcome).toBe("completed");
+    expect(commentSignals(conversation)).toHaveLength(2);
+    expect(again.restored).toEqual([]);
+    expect(first.restored).toEqual([]);
+  } finally {
+    again.end();
   }
 }, 30_000);
 
@@ -2036,7 +2675,7 @@ test("the view is out of date while its observation reconnects, keeps the last r
     for (const body of openBodies) body.error(new TypeError("terminated"));
     openBodies.clear();
     await vi.waitFor(
-      () => expect(session.source.getView().outOfDate).toBe(true),
+      () => expect(session.source.getView().outOfDate).toBe("reconnecting"),
       { timeout: 10_000, interval: 5 },
     );
     const outOfDate = session.source.getView();
@@ -2084,7 +2723,10 @@ test("the view is out of date while its observation reconnects, keeps the last r
       .filter(({ at }) => at >= cutAt)
       .map(({ view: { outOfDate: stale } }) => stale)
       .filter((stale, index, all) => stale !== all[index - 1]);
-    expect(staleness.slice(staleness.indexOf(true))).toEqual([true, false]);
+    expect(staleness.slice(staleness.indexOf("reconnecting"))).toEqual([
+      "reconnecting",
+      false,
+    ]);
     expect(session.restored).toEqual([]);
     expect(session.reported).toEqual([]);
   } finally {

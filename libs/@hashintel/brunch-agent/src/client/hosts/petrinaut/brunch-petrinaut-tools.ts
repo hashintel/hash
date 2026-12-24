@@ -30,8 +30,8 @@ import {
 } from "./document-revision";
 import { summarizeApplyAutoLayout } from "./tool-summaries";
 
+import type { CommittedMessage } from "../../session/server-record";
 import type { PetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
-import type { FlueConversationState } from "@flue/sdk";
 
 type RetainedCall = Pick<ClientToolHistoryResult, "toolName"> &
   Partial<Pick<ClientToolHistoryResult, "output">> & {
@@ -59,7 +59,7 @@ export const EMPTY_CANONICAL_PETRINAUT_REPLAY: CanonicalPetrinautReplay = {
 export const issuedCanonicalCallsFromHistory = async ({
   snapshot,
 }: {
-  readonly snapshot: Pick<FlueConversationState, "messages">;
+  readonly snapshot: { readonly messages: readonly CommittedMessage[] };
 }): Promise<CanonicalPetrinautReplay> => {
   const calls = new Map<string, RetainedCall>();
   for (const message of snapshot.messages) {

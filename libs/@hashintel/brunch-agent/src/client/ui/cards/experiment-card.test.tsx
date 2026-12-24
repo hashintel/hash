@@ -341,15 +341,10 @@ describe("a call whose input is not a complete request", () => {
         onStop={noop}
         onSubmit={noop}
         status="streaming"
-        browserCalls={{
-          isBrowserTool: (toolName) => toolName === "removePlace",
-          waiting: new Set(),
-          deliveredHere: () => true,
-          approvals: {
-            pending: new Set(["removal"]),
-            optionsFor: approvalOptionsFor,
-            approvalState: () => "awaiting",
-            refusedByPerson: () => false,
+        calls={{
+          removal: {
+            status: "awaiting-consent",
+            approval: { options: approvalOptionsFor("removePlace") },
           },
         }}
         messages={[

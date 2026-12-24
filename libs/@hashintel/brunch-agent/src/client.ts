@@ -1,16 +1,12 @@
 /**
  * `@hashintel/brunch-agent/client`: Brunch's browser runtime, with no React
- * value imports. Exports the Flue adapter, the panel transport and its
- * conversation tracker, conversation IDs, the client tool-name sets, the
+ * value imports. Exports conversation IDs, the client tool-name sets, the
  * in-band browser-call runner, canonical speech selection, the OpenAI
  * Realtime session, the Realtime bridge, and the page session (`openSession`)
  * with the thread source and view it gives a host; the rest of `src/client/` is
  * internal. Imports the contracts root by package name, its own entry, and
  * `src/contracts/` by relative path, and never imports `src/client/ui/`.
  */
-
-export * from "./client/legacy-use-chat/replay-adapter";
-export * from "./client/legacy-use-chat/chat-transport";
 export {
   brunchEvaluationConversationIdFrom,
   getOrCreateBrunchConversationId,

@@ -103,7 +103,7 @@ type ErasedInteractiveToolDefinition = {
 const interactiveToolDefinition = Symbol("PetrinautAiInteractiveTool");
 
 /**
- * Opaque, type-safe registration accepted by `aiAssistant.interactiveTools`.
+ * Opaque, type-safe registration accepted by `BrunchPanelConfig["interactiveTools"]`.
  */
 export type PetrinautAiInteractiveTool = {
   readonly toolName: string;

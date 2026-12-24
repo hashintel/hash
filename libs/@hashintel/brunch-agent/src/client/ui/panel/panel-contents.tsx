@@ -49,7 +49,7 @@ import type { AiToolTarget } from "../../hosts/petrinaut/tool-summaries";
 import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
 import type { OnInteractiveToolSubmit } from "../cards/tool-call-words";
 import type { ComposerFieldHandle } from "../chat/composer/rich-text-field";
-import type { PetrinautAiAssistant } from "./petrinaut";
+import type { BrunchPanelConfig } from "./petrinaut";
 import type { TriggerAdapter } from "@assistant-ui/react";
 import type { ChatStatus } from "ai";
 
@@ -64,23 +64,20 @@ const errorNotification = (
   detail?: string,
 ): AddNotificationInput => ({ detail, message, tone: "error" });
 
-export type PanelContentsProps = Pick<
-  PetrinautAiAssistant,
-  "lookupEntities"
-> & {
+export type PanelContentsProps = Pick<BrunchPanelConfig, "lookupEntities"> & {
   /** The composer's `$`: the net's named elements. */
   netElements?: TriggerAdapter;
-  additionalTab?: PetrinautAiAssistant["additionalTab"];
-  headerActions?: PetrinautAiAssistant["headerActions"];
-  actionsInputMode?: PetrinautAiAssistant["actionsInputMode"];
+  additionalTab?: BrunchPanelConfig["additionalTab"];
+  headerActions?: BrunchPanelConfig["headerActions"];
+  actionsInputMode?: BrunchPanelConfig["actionsInputMode"];
   attentionAnnouncement?: string;
   hostAttentionCount?: number;
   hostTabSelected?: boolean;
   onHostTabSelectedChange?: (selected: boolean) => void;
   primaryAttention?: boolean;
   primaryLabel?: string;
-  resolveToolPresentation?: PetrinautAiAssistant["resolveToolPresentation"];
-  renderSystemMessage?: PetrinautAiAssistant["renderSystemMessage"];
+  resolveToolPresentation?: BrunchPanelConfig["resolveToolPresentation"];
+  renderSystemMessage?: BrunchPanelConfig["renderSystemMessage"];
   workingLabel?: string;
   /** Goes up each time this page's person sends; see `ThreadProps`. */
   sendCount?: number;

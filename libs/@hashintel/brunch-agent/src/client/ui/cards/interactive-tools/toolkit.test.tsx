@@ -33,6 +33,7 @@ import {
 import { useInteractiveToolResults } from "./toolkit";
 
 import type { PetrinautAiMessage } from "../../../hosts/petrinaut/chat-message";
+import type { ThreadView } from "../../../thread/view";
 import type { AddToolResultOptions } from "@assistant-ui/react";
 import type { ReactNode } from "react";
 
@@ -93,18 +94,17 @@ const draftTool = definePetrinautAiInteractiveTool({
   component: () => <p>Draft card</p>,
 });
 
-/** The gate holds each of these calls; `removeScenario` is a browser tool. */
-const gateHolding = (pending: readonly string[]) => ({
-  isBrowserTool: (toolName: string) => toolName === "removeScenario",
-  waiting: new Set<string>(),
-  deliveredHere: () => true,
-  approvals: {
-    pending: new Set(pending),
-    optionsFor: approvalOptionsFor,
-    approvalState: () => "awaiting" as const,
-    refusedByPerson: () => false,
-  },
-});
+/** The gate holds each of these `removeScenario` calls for consent. */
+const gateHolding = (pending: readonly string[]): ThreadView["calls"] =>
+  Object.fromEntries(
+    pending.map((toolCallId) => [
+      toolCallId,
+      {
+        status: "awaiting-consent",
+        approval: { options: approvalOptionsFor("removeScenario") },
+      },
+    ]),
+  );
 
 const turnWith = (parts: PetrinautAiMessage["parts"]): PetrinautAiMessage[] => [
   {
@@ -141,7 +141,7 @@ describe("an interactive call whose input is still streaming", () => {
         onSubmit={noop}
         status="streaming"
         interactiveTools={approvalTools}
-        browserCalls={gateHolding(["remove-scenario-call"])}
+        calls={gateHolding(["remove-scenario-call"])}
         messages={turnWith(parts)}
       />
     );
@@ -178,7 +178,7 @@ describe("an interactive call whose input is still streaming", () => {
         onSubmit={noop}
         status="streaming"
         interactiveTools={[...approvalTools, draftTool]}
-        browserCalls={gateHolding(["remove-scenario-call"])}
+        calls={gateHolding(["remove-scenario-call"])}
         messages={turnWith([
           {
             type: "dynamic-tool",

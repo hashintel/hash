@@ -4,7 +4,7 @@ import {
   type LedgerState,
 } from "@hashintel/brunch-agent";
 
-export type BrunchLedgerHistory = {
+export type FoldedLedgerHistory = {
   /** The conversation history the Ledger was folded from. */
   readonly messages: readonly LedgerHistoryMessage[];
   /** Accepted commits, for the tab's activity badge: each is something new to read. */
@@ -14,9 +14,9 @@ export type BrunchLedgerHistory = {
 };
 
 /** Folds only accepted commits; refused, failed, pending and unbound calls never appear. */
-export const foldBrunchLedgerHistory = (
+export const foldLedgerHistory = (
   messages: readonly LedgerHistoryMessage[],
-): BrunchLedgerHistory => {
+): FoldedLedgerHistory => {
   const { commits, state } = foldCommits({ messages });
   return {
     messages,
@@ -26,7 +26,7 @@ export const foldBrunchLedgerHistory = (
 };
 
 /** The history before any message has loaded. */
-export const emptyBrunchLedgerHistory: BrunchLedgerHistory = {
+export const emptyLedgerHistory: FoldedLedgerHistory = {
   messages: [],
   activityIdentities: [],
   ledger: undefined,

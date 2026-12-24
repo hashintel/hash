@@ -4,19 +4,51 @@ import {
 } from "./session/voice-interview-control";
 
 import type { VoiceWord } from "../../../contracts/voice/voice-words";
-import type {
-  BrunchPanelAdmissionTarget,
-  BrunchPanelConversationTracker,
-} from "../../legacy-use-chat/chat-transport";
 import type { ToolApprovalState } from "../../tools/approval-policy";
 import type { VoiceMediationHistory } from "../../voice/history/voice-mediation-history";
+import type { VoiceAdmissionTarget } from "../../voice/realtime/realtime-brunch-bridge";
 import type { PetrinautAiVoiceModeContext } from "../../voice/session/voice-mode";
 import type {
+  AgentSendResult,
   FlueConversationSettlement,
   FlueConversationState,
 } from "@flue/sdk";
 import type { InterviewBudgetLevel } from "@hashintel/brunch-agent";
+import type {
+  FlueChatAdmissionError,
+  FlueChatResponseMessageCompletedEvent,
+  FlueChatResponseMessageStartedEvent,
+} from "@local/flue-aisdk-transport";
 import type { ReactNode } from "react";
+
+/**
+ * The submission and response hooks Voice reads from its host conversation.
+ */
+export type VoiceConversationObserver = {
+  submissionForInput(
+    messageId: string,
+  ): AgentSendResult["submissionId"] | undefined;
+  submissionsForResponse(
+    messageId: string,
+  ): readonly AgentSendResult["submissionId"][] | undefined;
+  subscribeToResponseMessageCompleted(
+    listener: (event: FlueChatResponseMessageCompletedEvent) => void,
+  ): () => void;
+  subscribeToResponseMessageStarted(
+    listener: (event: FlueChatResponseMessageStartedEvent) => void,
+  ): () => void;
+  subscribeToStopRequested(listener: () => void): () => void;
+  subscribeToAdmission(
+    target: VoiceAdmissionTarget,
+    listener: (admission: {
+      readonly admission: Pick<AgentSendResult, "submissionId">;
+    }) => void,
+  ): () => void;
+  subscribeToAdmissionFailure(
+    target: VoiceAdmissionTarget,
+    listener: (error: FlueChatAdmissionError) => void,
+  ): () => void;
+};
 
 /**
  * Render callback for a persistent host-owned Voice mode.
@@ -26,13 +58,13 @@ export type PetrinautAiVoiceMode = (
 ) => ReactNode;
 
 /**
- * Binds the Voice interview control to one Brunch conversation: the tracker's
+ * Binds the Voice interview control to one Brunch conversation: the observer's
  * submission and admission methods become the control's props. `undefined`
  * without a voice configuration, which hides Voice mode.
  */
 export const getBrunchVoiceMode = (
   config: OpenAIVoiceConfig | null | undefined,
-  tracker?: BrunchPanelConversationTracker,
+  tracker?: VoiceConversationObserver,
   settlements?: readonly FlueConversationSettlement[],
   snapshot?: FlueConversationState,
   mediationHistory?: VoiceMediationHistory,
@@ -54,7 +86,7 @@ export const getBrunchVoiceMode = (
   const subscribeToAdmission =
     tracker === undefined
       ? undefined
-      : (target: BrunchPanelAdmissionTarget, listener: (id: string) => void) =>
+      : (target: VoiceAdmissionTarget, listener: (id: string) => void) =>
           tracker.subscribeToAdmission(target, ({ admission }) =>
             listener(admission.submissionId),
           );

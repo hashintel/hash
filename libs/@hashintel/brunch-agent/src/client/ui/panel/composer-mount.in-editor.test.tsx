@@ -1,30 +1,23 @@
 /** @vitest-environment jsdom */
 /**
- * The rich composer mounted in Brunch's chat in the editor's real panel: the
- * net open in the editor feeds `$`, the host's lookup feeds `#`, and a chosen
- * reference reaches the transport as the directive the composer wrote, then
- * reads as its name in the thread.
+ * The rich composer mounted in Brunch's chat in the editor's real panel,
+ * through Brunch's provider and plugin on an in-memory Flue server: the net
+ * open in the editor feeds `$`, the host's lookup feeds `#`, and a chosen
+ * reference reaches Flue as the directive the composer wrote, then reads as
+ * its name in the thread.
  */
+import { FlueApiError } from "@flue/sdk";
 import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import { useState, useSyncExternalStore } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { brunchTools } from "@hashintel/brunch-agent";
-import { createJsonDocHandle } from "@hashintel/petrinaut-core";
-import { Petrinaut } from "@hashintel/petrinaut/ui";
-import {
-  definePetrinautPlugin,
-  type PetrinautPlugin,
-  type PluginHook,
-} from "@hashintel/petrinaut/ui/plugin";
 
 import {
   composerField,
@@ -36,21 +29,30 @@ import {
   NoopResizeObserver,
   preloadLanguageServer,
 } from "../../../testing/petrinaut-jsdom";
-import { BrunchPanel } from "./panel";
+import {
+  openBrunch,
+  renderBrunchPage,
+  reply,
+  sentBody,
+  sentMessageId,
+  userTurn,
+} from "../testing/render-brunch-page";
 
-import type {
-  PetrinautAiMessage,
-  PetrinautAiTransport,
-} from "../../hosts/petrinaut/chat-message";
-import type { EntityLookup, PetrinautAiAssistant } from "./petrinaut";
+import type { EntityLookup } from "./petrinaut";
 import type { TriggerItem } from "@assistant-ui/react";
-import type { UIMessageChunk } from "ai";
 
-await vi.hoisted(async () => {
+const server = await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
     await import("../../../testing/petrinaut-jsdom");
   installPetrinautDomShims();
+  const { createFakeFlueServer } = await import("../testing/fake-flue-server");
+  return createFakeFlueServer();
 });
+vi.mock("@flue/sdk", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@flue/sdk")>()),
+  createFlueClient: (options: { url: string; fetch?: typeof fetch }) =>
+    server.createFlueClient(options),
+}));
 
 beforeAll(async () => {
   vi.stubGlobal("ResizeObserver", NoopResizeObserver);
@@ -58,7 +60,11 @@ beforeAll(async () => {
   await preloadLanguageServer();
 }, 30_000);
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  server.reset();
+  localStorage.clear();
+});
 
 // The place's stored id: a Petrinaut id, not its name.
 const queueId = "4f0c7c9e-0000-4000-8000-00000000a001";
@@ -84,86 +90,15 @@ const net = {
   transitions: [],
 };
 
-const streamChunks = (chunks: UIMessageChunk[]) =>
-  new ReadableStream<UIMessageChunk>({
-    start(controller) {
-      for (const chunk of chunks) controller.enqueue(chunk);
-      controller.close();
-    },
-  });
-
-const textReply = (id: string, text: string): UIMessageChunk[] => [
-  { type: "start" },
-  { type: "start-step" },
-  { type: "text-start", id },
-  { type: "text-delta", id, delta: text },
-  { type: "text-end", id },
-  { type: "finish-step" },
-  { type: "finish" },
-];
-
-/** A reply that asks one question with two options, for the answer dock. */
-const questionReply = (id: string): UIMessageChunk[] => [
-  { type: "start" },
-  { type: "start-step" },
-  {
-    type: "tool-input-available",
-    providerExecuted: true,
-    toolCallId: id,
-    toolName: brunchTools.offerAnswers,
-    input: {
-      questions: [
-        {
-          kind: "choose",
-          label: "Arrivals",
-          text: "How do jobs arrive?",
-          options: [{ label: "In batches" }, { label: "One at a time" }],
-        },
-      ],
-    },
-  },
-  {
-    type: "tool-output-available",
-    providerExecuted: true,
-    toolCallId: id,
-    output: { offered: 1 },
-  },
-  { type: "finish-step" },
-  { type: "finish" },
-];
-
-/**
- * A transport that answers each request with the next of `replies`; a
- * missing reply streams until the test ends, so the chat stays running.
- */
-const transportOf = (replies: UIMessageChunk[][]) => {
-  const requests: PetrinautAiMessage[][] = [];
-  const transport: PetrinautAiTransport = {
-    reconnectToStream: () => Promise.resolve(null),
-    sendMessages: ({ messages }) => {
-      requests.push(structuredClone(messages));
-      const reply = replies[requests.length - 1];
-      return Promise.resolve(
-        reply === undefined
-          ? new ReadableStream<UIMessageChunk>({
-              start(controller) {
-                controller.enqueue({ type: "start" });
-                controller.enqueue({ type: "start-step" });
-              },
-            })
-          : streamChunks(reply),
-      );
-    },
-  };
-  return { transport, requests };
+/** The text the person typed in the `index`th send, as Flue received it. */
+const sentText = (index: number) => {
+  const body = sentBody(server, index);
+  return body.kind === "invalid-contextual" ? undefined : body.userText;
 };
 
-const userTexts = (messages: PetrinautAiMessage[] | undefined) =>
-  (messages ?? [])
-    .filter(({ role }) => role === "user")
-    .flatMap(({ parts }) =>
-      parts.flatMap((part) => (part.type === "text" ? [part.text] : [])),
-    );
+/** Waits for `count` sends to have reached Flue. */
+const sends = (count: number) =>
+  waitFor(() => expect(server.sends).toHaveLength(count));
 
 /** A host's `#` lookup answered by hand, one request at a time. */
 const scriptedLookup = () => {
@@ -189,71 +124,21 @@ const scriptedLookup = () => {
   return { lookup, requests };
 };
 
-/** The assistant the test plugin shows, replaceable as a host replaces it. */
-const assistantStore = (initial: PetrinautAiAssistant) => {
-  let current = initial;
-  const listeners = new Set<() => void>();
-  return {
-    get: () => current,
-    set: (next: PetrinautAiAssistant) => {
-      current = next;
-      for (const listener of listeners) listener();
-    },
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-  };
-};
-
-const ChatTestPlugin = definePetrinautPlugin({
-  id: "test.brunch-chat",
-  name: "Brunch chat test",
-  description: "Renders Brunch's chat as its assistant content.",
-  author: "HASH",
-  access: { document: "write", experiments: "write", editor: "write" },
-  assistant: true,
-});
-
-const chatPlugin = (
-  store: ReturnType<typeof assistantStore>,
-): PetrinautPlugin => {
-  const useChatPlugin: PluginHook<typeof ChatTestPlugin> = (api) => {
-    const assistant = useSyncExternalStore(store.subscribe, store.get);
-    const [promptText, setPromptText] = useState<string | null>(null);
-    return {
-      assistant: {
-        content: (
-          <BrunchPanel
-            aiAssistant={assistant}
-            api={api}
-            initialMessage={promptText}
-            onInitialMessageConsumed={() => setPromptText(null)}
-          />
-        ),
-        onPrompt: setPromptText,
-      },
-    };
-  };
-  return ChatTestPlugin(useChatPlugin);
-};
-
-/** Renders the editor with Brunch's chat open, its field focused by the panel. */
-const renderChat = async (assistant: PetrinautAiAssistant) => {
-  const store = assistantStore(assistant);
-  render(
-    <Petrinaut
-      handle={createJsonDocHandle({ initial: net })}
-      plugins={[chatPlugin(store)]}
-    />,
-  );
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Show AI assistant" }),
-  );
+/**
+ * Renders the editor with Brunch's chat open through Brunch's provider, its
+ * field focused by the panel.
+ */
+const renderChat = async (lookupEntities?: EntityLookup) => {
+  const page = renderBrunchPage({
+    server,
+    initial: net,
+    session: lookupEntities === undefined ? {} : { lookupEntities },
+  });
+  await openBrunch();
   const panel = screen.getByRole("complementary", { name: "AI assistant" });
   const field = composerField(panel);
   await waitFor(() => expect(document.activeElement).toBe(field));
-  return { store, panel, field };
+  return { page, panel, field };
 };
 
 /** The composer's open reference list, if any; the editor has lists of its own. */
@@ -271,14 +156,13 @@ const options = () => {
         .map((option) => option.textContent);
 };
 
-test("$ offers the open net's elements; the pick reaches the transport as its directive and reads as its name in the thread", async () => {
-  const { transport, requests } = transportOf([textReply("r1", "Noted.")]);
-  const { field, panel } = await renderChat({ transport });
+test("$ offers the open net's elements; the pick reaches Flue as its directive and reads as its name in the thread", async () => {
+  const { field, panel } = await renderChat();
 
   await type(field, "Why is $Qu");
   await waitFor(() => expect(options()).toEqual(["Queueplace"]));
   await press(field, "Enter");
-  expect(requests).toHaveLength(0);
+  expect(server.sends).toHaveLength(0);
   expect(field.querySelector("[data-reference-chip]")?.textContent).toBe(
     "Queue",
   );
@@ -286,22 +170,22 @@ test("$ offers the open net's elements; the pick reaches the transport as its di
   await type(field, "slow?");
   await press(field, "Enter");
 
-  await screen.findByText("Noted.", {}, { timeout: 4_000 });
-  expect(userTexts(requests[0])).toEqual([`Why is ${queueDirective} slow?`]);
-  const bubble = panel.querySelector<HTMLElement>("[data-user-bubble]");
-  expect(bubble?.textContent).toBe("Why is Queue slow?");
-  expect(bubble?.querySelector('[data-reference="place"]')?.textContent).toBe(
+  await sends(1);
+  expect(sentText(0)).toBe(`Why is ${queueDirective} slow?`);
+  const bubble = await waitFor(() => {
+    const shown = panel.querySelector<HTMLElement>("[data-user-bubble]");
+    expect(shown).not.toBeNull();
+    return shown!;
+  });
+  expect(bubble.textContent).toBe("Why is Queue slow?");
+  expect(bubble.querySelector('[data-reference="place"]')?.textContent).toBe(
     "Queue",
   );
 });
 
 test("# asks the host for what follows it, offers only the current query's answer, and sends the entity's full id", async () => {
   const { lookup, requests: lookups } = scriptedLookup();
-  const { transport, requests } = transportOf([textReply("r1", "Noted.")]);
-  const { field, panel } = await renderChat({
-    transport,
-    lookupEntities: lookup,
-  });
+  const { field, panel } = await renderChat(lookup);
 
   await type(field, "#");
   await waitFor(() => expect(lookups.map(({ query }) => query)).toEqual([""]));
@@ -320,26 +204,27 @@ test("# asks the host for what follows it, offers only the current query's answe
   await press(field, "Enter");
   await press(field, "Enter");
 
-  await screen.findByText("Noted.", {}, { timeout: 4_000 });
-  expect(userTexts(requests[0])).toEqual([quickSyncDirective]);
-  expect(
-    panel.querySelector('[data-user-bubble] [data-reference="entity"]')
-      ?.textContent,
-  ).toBe("Quick Sync");
+  await sends(1);
+  // The pick leaves a space after the reference; the composer's send goes
+  // out trimmed.
+  expect(sentText(0)).toBe(quickSyncDirective);
+  await waitFor(() =>
+    expect(
+      panel.querySelector('[data-user-bubble] [data-reference="entity"]')
+        ?.textContent,
+    ).toBe("Quick Sync"),
+  );
 });
 
 test("a host's replaced lookup cancels the pending request, and its answer is never offered", async () => {
   const first = scriptedLookup();
   const second = scriptedLookup();
-  const { transport } = transportOf([]);
-  const { field, store } = await renderChat({
-    transport,
-    lookupEntities: first.lookup,
-  });
+  const { field, page } = await renderChat(first.lookup);
+  const clients = server.clients.length;
 
   await type(field, "#Qu");
   await waitFor(() => expect(first.requests.at(-1)?.query).toBe("Qu"));
-  act(() => store.set({ transport, lookupEntities: second.lookup }));
+  act(() => page.rerender({ session: { lookupEntities: second.lookup } }));
   await waitFor(() => expect(second.requests.at(-1)?.query).toBe("Qu"));
   expect(first.requests.every(({ signal }) => signal.aborted)).toBe(true);
   await first.requests.at(-1)?.answer([quickSync]);
@@ -348,22 +233,36 @@ test("a host's replaced lookup cancels the pending request, and its answer is ne
     .at(-1)
     ?.answer([{ id: "web-2~entity-9", type: "entity", label: "Quick Max" }]);
   await waitFor(() => expect(options()).toEqual(["Quick Maxentity"]));
+  // A new lookup changes the panel's configuration, not its session.
+  expect(server.clients).toHaveLength(clients);
 });
 
 test("without the host's lookup, # is plain text", async () => {
-  const { transport, requests } = transportOf([textReply("r1", "Noted.")]);
-  const { field } = await renderChat({ transport });
+  const { field } = await renderChat();
 
   await type(field, "Step #3");
   expect(referenceList()).toBeNull();
   await press(field, "Enter");
-  await screen.findByText("Noted.", {}, { timeout: 4_000 });
-  expect(userTexts(requests[0])).toEqual(["Step #3"]);
+  await sends(1);
+  expect(sentText(0)).toBe("Step #3");
+});
+
+test("sends the composer's text trimmed, and a refusal puts the trimmed text back", async () => {
+  const { field } = await renderChat();
+
+  server.failNextSend({
+    kind: "refuse",
+    error: new FlueApiError(403, "Refused"),
+  });
+  await type(field, "Step #3 ");
+  await press(field, "Enter");
+  await sends(1);
+  expect(sentText(0)).toBe("Step #3");
+  await waitFor(() => expect(field.textContent).toBe("Step #3"));
 });
 
 test("while a reply runs, Enter sends nothing and adds no line, picks from an open popover, and Shift+Enter and IME keep theirs", async () => {
-  const { transport, requests } = transportOf([]);
-  const { field } = await renderChat({ transport });
+  const { field } = await renderChat();
 
   await type(field, "First");
   await press(field, "Enter");
@@ -372,7 +271,7 @@ test("while a reply runs, Enter sends nothing and adds no line, picks from an op
       screen.getByRole("button", { name: "Stop AI response" }),
     ).toBeTruthy(),
   );
-  expect(requests).toHaveLength(1);
+  expect(server.sends).toHaveLength(1);
 
   await type(field, "Next");
   expect(await press(field, "Enter")).toBe(true);
@@ -394,15 +293,50 @@ test("while a reply runs, Enter sends nothing and adds no line, picks from an op
   expect(field.querySelector("[data-reference-chip]")?.textContent).toBe(
     "Queue",
   );
-  expect(requests).toHaveLength(1);
+  expect(server.sends).toHaveLength(1);
 });
 
 test("an answer-dock option writes the composer and puts the caret after it", async () => {
-  const { transport } = transportOf([questionReply("q1")]);
-  const { field, panel } = await renderChat({ transport });
+  const { field, panel, page } = await renderChat();
 
   await type(field, "Ask me");
   await press(field, "Enter");
+  await sends(1);
+  // The reply asks one question with two options, and closes its turn.
+  await page.publish({
+    messages: [
+      userTurn(sentMessageId(server, 0), "submission-1", "Ask me"),
+      reply("reply-1", "submission-1", [
+        { type: "text", text: "One question.", state: "done" },
+        {
+          type: "dynamic-tool",
+          toolCallId: "q1",
+          toolName: brunchTools.offerAnswers,
+          state: "output-available",
+          input: {
+            questions: [
+              {
+                kind: "choose",
+                label: "Arrivals",
+                text: "How do jobs arrive?",
+                options: [{ label: "In batches" }, { label: "One at a time" }],
+              },
+            ],
+          },
+          output: { offered: 1 },
+        },
+        {
+          type: "dynamic-tool",
+          toolCallId: "commit-1",
+          toolName: brunchTools.ledgerCommit,
+          state: "output-available",
+          input: { entries: [], endTurn: true },
+          output: { status: "recorded", commitId: "commit-1", revision: 1 },
+        },
+      ] as Parameters<typeof reply>[2]),
+    ],
+    settlements: [{ submissionId: "submission-1", outcome: "completed" }],
+  });
   const option = await within(panel).findByRole(
     "button",
     { name: /In batches/ },

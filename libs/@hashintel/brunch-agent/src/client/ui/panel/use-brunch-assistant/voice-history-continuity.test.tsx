@@ -14,14 +14,14 @@ import { createJsonDocHandle } from "@hashintel/petrinaut-core";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
 
 import { replaceComposerText } from "../../../../testing/composer-field";
-import { createBrunchFlueAdapter } from "../../../legacy-use-chat/replay-adapter";
+import { createFlueServerAdapter } from "../../../flue/server-adapter";
+import { createSessionStore } from "../../../session/store";
+import { sourceFromStore } from "../../../session/store-source";
 import { definePetrinautAiInteractiveTool } from "../../../tools/ai-interactive-tool";
 import { fixedBrunchAssistant } from "../../testing/fixed-brunch-assistant";
 import { brunchPlugin, BrunchAssistantContext } from "../editor-api-plugin";
-import { useFlueChatHistory } from "./use-flue-chat-history";
 
-import type { PetrinautAiTransport } from "../../../hosts/petrinaut/chat-message";
-import type { PetrinautAiVoiceModeContext } from "../../../voice/session/voice-mode";
+import type { BrunchPanelSession } from "../petrinaut";
 import type {
   AgentConversationObservation,
   AgentConversationObservationSnapshot,
@@ -43,9 +43,6 @@ beforeAll(async () => {
 
 const conversationId = "voice-continuity";
 const voiceAnswerToolName = "answerQuestion";
-const voiceAdapter = createBrunchFlueAdapter({
-  clientToolNames: new Set([voiceAnswerToolName]),
-});
 const voiceAnswerTool = definePetrinautAiInteractiveTool({
   component: ({ result, toolCallId }) => (
     <span>{`${toolCallId}: ${result?.answer}`}</span>
@@ -72,8 +69,10 @@ const inertWorker = () => ({
   terminate() {},
 });
 
-const createObservationHarness = (
+const createConversationHarness = (
   initialSnapshot: AgentConversationObservationSnapshot,
+  onSend: () => void,
+  onAbort: () => void,
 ) => {
   let snapshot = initialSnapshot;
   const activeListeners = new Set<Set<() => void>>();
@@ -90,11 +89,30 @@ const createObservationHarness = (
       },
     };
   });
-  return {
-    clientPromise: Promise.resolve({
-      observe,
-    } as Pick<FlueClient, "observe"> as FlueClient),
+  const send = vi.fn<FlueClient["send"]>(async () => {
+    onSend();
+    return {
+      offset: "after-send",
+      streamUrl: "http://brunch.test/stream",
+      submissionId: "stop-submission",
+      uid: "stop-uid",
+    };
+  });
+  const abort = vi.fn<FlueClient["abort"]>(async () => {
+    onAbort();
+    return { aborted: true };
+  });
+  const client = {
+    url: `http://brunch.test/agents/petrinaut/${conversationId}`,
     observe,
+    send,
+    abort,
+  } as unknown as FlueClient;
+  return {
+    client,
+    observe,
+    send,
+    abort,
     publish(nextSnapshot: AgentConversationObservationSnapshot) {
       snapshot = nextSnapshot;
       for (const listeners of activeListeners) {
@@ -104,55 +122,12 @@ const createObservationHarness = (
   };
 };
 
-const VoiceMode = ({
-  context,
-  endVoice,
-}: {
-  context: PetrinautAiVoiceModeContext;
-  endVoice: () => Promise<void>;
-}) => {
-  const {
-    inputMode,
-    registerVoiceModeControls,
-    reportVoiceSessionState,
-    setVoiceActive,
-  } = context;
-  useEffect(
-    () =>
-      registerVoiceModeControls({
-        end: endVoice,
-        pause: vi.fn(),
-        reconnect: vi.fn(),
-        resume: vi.fn(),
-        setMicrophoneMuted: vi.fn(),
-      }),
-    [endVoice, registerVoiceModeControls],
-  );
-  useEffect(() => {
-    if (inputMode !== "voice") return;
-    setVoiceActive(true);
-    reportVoiceSessionState({
-      errorMessage: null,
-      microphoneLevel: 0,
-      microphoneMuted: false,
-      phase: "listening",
-    });
-  }, [inputMode, reportVoiceSessionState, setVoiceActive]);
-  return null;
-};
-
 const ContinuityPanel = ({
-  clientPromise,
-  endVoice,
+  client,
   handleId,
-  requestStop,
-  transport,
 }: {
-  clientPromise: Promise<FlueClient>;
-  endVoice: () => Promise<void>;
+  client: FlueClient;
   handleId: string;
-  requestStop: () => Promise<"already-settled" | "stop-requested">;
-  transport: PetrinautAiTransport;
 }) => {
   const [handle] = useState(() =>
     createJsonDocHandle({
@@ -160,24 +135,67 @@ const ContinuityPanel = ({
       initial: emptyDefinition,
     }),
   );
-  const history = useFlueChatHistory(
-    clientPromise,
-    conversationId,
-    voiceAdapter,
-  );
-  if (!history.ready || history.messages === undefined) return null;
-  // Brunch's chat, through its plugin, as the demo shell bridges it.
+  const [session] = useState(() => {
+    const serverAdapter = createFlueServerAdapter({
+      client,
+      liveToolStream: {
+        fetch: async () =>
+          new Response(new ReadableStream({ start: (c) => c.close() }), {
+            headers: { "content-type": "text/event-stream" },
+          }),
+        headers: {},
+      },
+      tools: { clientToolNames: new Set([voiceAnswerToolName]) },
+      actorKey: "voice-continuity-owner",
+      binding: { conversationId, documentId: handleId },
+      browserCalls: {
+        metadataFor: () => undefined,
+        prepareInput: () => {},
+        acceptsRevision: () => true,
+        admit: async () => ({ admitted: true }),
+      },
+    });
+    const tools = {
+      runsInBrowser: () => false,
+      releasesDocumentLane: () => false,
+    };
+    const store = createSessionStore({
+      serverAdapter,
+      tools,
+      execute: async () => ({ applied: false }),
+      restoreDraft: () => {},
+      report: () => {},
+    });
+    const source = sourceFromStore(store, { tools });
+    const noCalls = new Set<string>();
+    const noExperiments = {};
+    const ignore = () => {};
+    const panelSession: BrunchPanelSession = {
+      source,
+      ownCalls: { subscribe: () => ignore, getSnapshot: () => noCalls },
+      experiments: {
+        subscribe: () => ignore,
+        getSnapshot: () => noExperiments,
+        cancel: ignore,
+      },
+      send: (turn) => store.sendFromHost(turn),
+      registerComposer: () => ignore,
+    };
+    return {
+      panelSession,
+      close: () => {
+        store.close();
+        serverAdapter.close();
+      },
+    };
+  });
+  useEffect(() => () => session.close(), [session]);
+
   return (
     <BrunchAssistantContext
       value={fixedBrunchAssistant({
-        conversationId,
         interactiveTools: [voiceAnswerTool],
-        messages: history.messages,
-        requestStop,
-        renderVoiceMode: (context) => (
-          <VoiceMode context={context} endVoice={endVoice} />
-        ),
-        transport,
+        session: session.panelSession,
       })}
     >
       <Petrinaut
@@ -195,7 +213,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("projects typed, in-band tool, and stopped fixture history after remount", async () => {
+test("projects typed, in-band tool, and stopped committed history after remount without mounting Voice", async () => {
   const storageEntries = new Map<string, string>();
   vi.stubGlobal("localStorage", {
     get length() {
@@ -228,6 +246,16 @@ test("projects typed, in-band tool, and stopped fixture history after remount", 
           role: "user",
         },
         {
+          display: "hidden",
+          id: "hidden-internal",
+          parts: [
+            { state: "done", text: "Internal hidden note", type: "text" },
+          ],
+          purpose: "assistant",
+          role: "assistant",
+          submissionId: "voice-submission",
+        },
+        {
           display: "visible",
           id: "voice-tool-response",
           parts: [
@@ -254,6 +282,46 @@ test("projects typed, in-band tool, and stopped fixture history after remount", 
     offset: "before-stop",
     phase: "live",
   };
+  const runningSnapshot: AgentConversationObservationSnapshot = {
+    conversation: {
+      conversationId,
+      messages: [
+        ...initialSnapshot.conversation!.messages,
+        {
+          display: "visible",
+          id: "stop-user",
+          parts: [
+            {
+              state: "done",
+              text: "Start a stoppable response",
+              type: "text",
+            },
+          ],
+          purpose: "user",
+          role: "user",
+          submissionId: "stop-submission",
+        },
+        {
+          display: "visible",
+          id: "stopped-response",
+          parts: [
+            {
+              state: "streaming",
+              text: "Durably interrupted response",
+              type: "text",
+            },
+          ],
+          purpose: "assistant",
+          role: "assistant",
+          submissionId: "stop-submission",
+        },
+      ],
+      settlements: [...initialSnapshot.conversation!.settlements],
+    },
+    error: undefined,
+    offset: "during-stop",
+    phase: "live",
+  };
   const stoppedSnapshot: AgentConversationObservationSnapshot = {
     conversation: {
       conversationId,
@@ -271,6 +339,7 @@ test("projects typed, in-band tool, and stopped fixture history after remount", 
           ],
           purpose: "user",
           role: "user",
+          submissionId: "stop-submission",
         },
         {
           display: "visible",
@@ -296,45 +365,23 @@ test("projects typed, in-band tool, and stopped fixture history after remount", 
     offset: "after-stop",
     phase: "live",
   };
-  const observation = createObservationHarness(initialSnapshot);
-  const endVoice = vi.fn(async () => undefined);
-  const transport: PetrinautAiTransport = {
-    reconnectToStream: () => Promise.resolve(null),
-    sendMessages: vi.fn(() =>
-      Promise.resolve(
-        new ReadableStream({
-          start(controller) {
-            controller.enqueue({ type: "start-step" });
-            controller.enqueue({ id: "partial", type: "text-start" });
-            controller.enqueue({
-              delta: "Durably interrupted response",
-              id: "partial",
-              type: "text-delta",
-            });
-          },
-          cancel() {},
-        }),
-      ),
-    ),
-  };
-  const requestStop = vi.fn(async () => {
-    observation.publish(stoppedSnapshot);
-    return "stop-requested" as const;
-  });
+  const harness = createConversationHarness(
+    initialSnapshot,
+    () => harness.publish(runningSnapshot),
+    () => harness.publish(stoppedSnapshot),
+  );
 
   const firstMount = render(
     <ContinuityPanel
-      clientPromise={observation.clientPromise}
-      endVoice={endVoice}
+      client={harness.client}
       handleId="voice-continuity-mount-a"
-      requestStop={requestStop}
-      transport={transport}
     />,
   );
   const showFirstPanel = await screen.findByRole("button", {
     name: "Show AI assistant",
   });
   await act(async () => fireEvent.click(showFirstPanel));
+  expect(screen.queryByRole("button", { name: /voice/i })).toBeNull();
   const composer = await screen.findByRole("textbox", {
     name: "Message AI assistant",
   });
@@ -344,16 +391,13 @@ test("projects typed, in-band tool, and stopped fixture history after remount", 
   await act(async () =>
     fireEvent.click(screen.getByRole("button", { name: "Stop AI response" })),
   );
-  await waitFor(() => expect(requestStop).toHaveBeenCalledOnce());
+  await waitFor(() => expect(harness.abort).toHaveBeenCalledOnce());
   firstMount.unmount();
 
   render(
     <ContinuityPanel
-      clientPromise={observation.clientPromise}
-      endVoice={endVoice}
+      client={harness.client}
       handleId="voice-continuity-mount-b"
-      requestStop={requestStop}
-      transport={transport}
     />,
   );
   const showSecondPanel = await screen.findByRole("button", {
@@ -361,8 +405,9 @@ test("projects typed, in-band tool, and stopped fixture history after remount", 
   });
   await act(async () => fireEvent.click(showSecondPanel));
   await screen.findByText("Typed planning note");
-  expect(observation.observe).toHaveBeenCalledTimes(2);
+  expect(harness.observe).toHaveBeenCalledTimes(2);
   expect(screen.getByText("voice-tool-1: The supervisor")).not.toBeNull();
   expect(screen.getByText("Durably interrupted response")).not.toBeNull();
   expect(screen.getByText("Response stopped")).not.toBeNull();
+  expect(screen.queryByText("Internal hidden note")).toBeNull();
 });
