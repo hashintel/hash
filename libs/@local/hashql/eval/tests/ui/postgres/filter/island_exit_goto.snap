@@ -39,13 +39,13 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> ? {
         ARRAY[8]::int4 [],
         ARRAY[
             JSONB_BUILD_OBJECT(
-                ($1::text),
+                ($4::text),
                 JSONB_BUILD_OBJECT(
-                    ($2::text),
+                    ($1::text),
                     "entity_temporal_metadata_0_0_0"."web_id",
-                    ($3::text),
+                    ($2::text),
                     "entity_temporal_metadata_0_0_0"."entity_uuid",
-                    ($4::text),
+                    ($3::text),
                     "entity_temporal_metadata_0_0_0"."draft_id"
                 ),
                 ($5::text),

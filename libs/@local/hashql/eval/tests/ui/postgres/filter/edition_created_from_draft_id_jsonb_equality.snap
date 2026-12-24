@@ -22,14 +22,8 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
 (
     ROW(
         COALESCE(
-            (
-                (
-                    TO_JSONB(
-                        "entity_editions_0_0_1"."provenance" -> 'createdFromDraftId'
-                    )
-                    = TO_JSONB(($1::jsonb))
-                )::bool
-            ),
+            "entity_editions_0_0_1"."provenance" -> 'createdFromDraftId'
+            = ($1::jsonb),
             FALSE
         ),
         NULL,

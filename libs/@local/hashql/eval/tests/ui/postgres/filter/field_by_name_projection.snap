@@ -20,14 +20,17 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Integer {
 (
     ROW(
         COALESCE(
-            (
-                (
-                    JSONB_EXTRACT_PATH(
-                        JSONB_BUILD_OBJECT(($1::text), 10, ($2::text), 20),
-                        ((($1::text))::text)
+            CASE
+                WHEN
+                    JSONB_TYPEOF(
+                        JSONB_EXTRACT_PATH(JSONB_BUILD_OBJECT(($1::text), 10, ($2::text), 20), ($1::text))
                     )
-                )::bool
-            ),
+                    = 'boolean'::text
+                    THEN
+                        (
+                            JSONB_EXTRACT_PATH(JSONB_BUILD_OBJECT(($1::text), 10, ($2::text), 20), ($1::text))::bool
+                        )
+            END,
             FALSE
         ),
         NULL,
