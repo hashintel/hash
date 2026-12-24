@@ -8,10 +8,12 @@ import { createJsonDocHandle } from "../handle/json-doc-handle/create-json-doc-h
 import { getDocumentUri } from "../lsp/document-uris";
 import { createSDCPN } from "../lsp/language-service/create-sdcpn.test-helpers";
 import { createInProcessLanguageServer } from "../lsp/worker/in-process-language-server";
+import { createReadableStore } from "../store";
 import { createPetrinaut } from "./instance";
 
 import type { Library } from "../composition/libraries";
 import type { WorkerLike } from "../environment/environment";
+import type { DocHandleState } from "../handle";
 import type { ClientMessage, ServerMessage } from "../lsp/worker/protocol";
 import type { SDCPN } from "../types/sdcpn";
 
@@ -201,6 +203,83 @@ describe("the language service of an instance", () => {
 
       await expect(instance.language.diagnose()).rejects.toThrow(
         "The language server did not start: Worker is not defined",
+      );
+    });
+
+    it("waits for a document that is still loading", async () => {
+      const loaded = documentOf(net());
+      let load: () => void = () => {};
+      const loading = new Promise<void>((resolve) => {
+        load = resolve;
+      });
+      const state = createReadableStore<DocHandleState>("loading");
+      const server = recordingServer();
+      const instance = createPetrinaut({
+        document: {
+          ...loaded,
+          state,
+          whenReady: () => loading,
+          doc: () => (state.get() === "ready" ? loaded.doc() : undefined),
+        },
+        languageServer: server.createWorker,
+      });
+
+      unanswered(instance.language.diagnose());
+      await settled();
+      expect(server.posted).toEqual([]);
+
+      state.set("ready");
+      load();
+      await settled();
+
+      expect(server.posted).toMatchObject([
+        { method: "sdcpn/diagnostics", params: { sdcpn: loaded.doc() } },
+      ]);
+      instance.dispose();
+    });
+
+    it("waits for an import that is still resolving", async () => {
+      let resolveLibrary: (library: Library) => void = () => {};
+      const server = recordingServer();
+      const instance = createPetrinaut({
+        document: documentOf(composedNet()),
+        resolveImport: () =>
+          new Promise<Library>((resolve) => {
+            resolveLibrary = resolve;
+          }),
+        languageServer: server.createWorker,
+      });
+
+      unanswered(instance.language.diagnose());
+      await settled();
+      expect(server.posted).toEqual([]);
+
+      resolveLibrary(logistics);
+      await settled();
+
+      const inlined = inlineImports(
+        instance.definition.get(),
+        resolvedLibraries(instance.imports.get()),
+      );
+      expect(inlined.components?.map(({ name }) => name)).toEqual(["Belt"]);
+      expect(server.posted).toMatchObject([
+        { method: "sdcpn/diagnostics", params: { sdcpn: inlined } },
+      ]);
+      instance.dispose();
+    });
+
+    it("rejects a check that waits when the instance is disposed", async () => {
+      const instance = createPetrinaut({
+        document: documentOf(composedNet()),
+        resolveImport: () => new Promise<Library>(() => {}),
+        languageServer: recordingServer().createWorker,
+      });
+
+      const checking = instance.language.diagnose();
+      instance.dispose();
+
+      await expect(checking).rejects.toThrow(
+        "The instance was disposed before the check.",
       );
     });
   });

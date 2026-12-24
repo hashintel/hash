@@ -3,7 +3,11 @@
  * told of the instance's document, so what it answers is about the net the
  * document holds.
  */
-import { resolvedLibraries, type ImportStates } from "../composition/imports";
+import {
+  isResolvingImports,
+  resolvedLibraries,
+  type ImportStates,
+} from "../composition/imports";
 import { inlineImports } from "../composition/inline-imports";
 import {
   createLanguageClient,
@@ -13,6 +17,7 @@ import {
 
 import type { ResolvedLibraries } from "../composition/libraries";
 import type { PetrinautExtensionSettings } from "../extensions/extensions";
+import type { PetrinautDocHandle } from "../handle";
 import type { LspWorkerFactory } from "../lsp/transport";
 import type { NetAnalysis } from "../lsp/worker/protocol";
 import type { ReadableStore } from "../store";
@@ -46,7 +51,8 @@ export type PetrinautLanguage = Omit<
   /**
    * Checks the document as it stands, and resolves to what the check found
    * and the document it checked. It reads no store and needs no subscriber:
-   * the call to make for one answer.
+   * the call to make for one answer. A document that is still loading, or has
+   * an import still resolving, is checked once it has settled.
    */
   diagnose(this: void): Promise<DocumentDiagnostics>;
   /**
@@ -64,11 +70,13 @@ export type PetrinautLanguage = Omit<
 };
 
 export const createPetrinautLanguage = ({
+  document,
   definition,
   imports,
   extensions,
   languageServer,
 }: {
+  document: Pick<PetrinautDocHandle, "state" | "whenReady">;
   definition: ReadableStore<SDCPN>;
   imports: ReadableStore<ImportStates>;
   extensions: PetrinautExtensionSettings;
@@ -76,6 +84,39 @@ export const createPetrinautLanguage = ({
 }): { language: PetrinautLanguage; dispose: () => void } => {
   const client = createLanguageClient({ createWorker: languageServer });
   let disposed = false;
+  let endWaits: (reason: Error) => void = () => {};
+  /** Rejects when the instance is disposed, so that no wait outlives it. */
+  const whenDisposed = new Promise<never>((_resolve, reject) => {
+    endWaits = reject;
+  });
+  whenDisposed.catch(() => {});
+
+  const isLoading = (): boolean => document.state.get() === "loading";
+  const isResolving = (): boolean =>
+    isResolvingImports(definition.get(), imports.get());
+  /** Resolves once the document is loaded and none of its imports is resolving. */
+  const whenSettled = async (): Promise<void> => {
+    if (isLoading()) {
+      await document.whenReady();
+    }
+    await new Promise<void>((resolve) => {
+      if (!isResolving()) {
+        resolve();
+        return;
+      }
+      // The document too: it can drop the import that is resolving.
+      const stops = [definition, imports].map((store) =>
+        store.subscribe(() => {
+          if (!isResolving()) {
+            for (const stop of stops) {
+              stop();
+            }
+            resolve();
+          }
+        }),
+      );
+    });
+  };
 
   let inlined:
     | { definition: SDCPN; libraries: ResolvedLibraries; net: SDCPN }
@@ -182,6 +223,9 @@ export const createPetrinautLanguage = ({
       netAnalysis: followedWhileWatched(client.netAnalysis),
 
       async diagnose() {
+        if (isLoading() || isResolving()) {
+          await Promise.race([whenSettled(), whenDisposed]);
+        }
         const net = definition.get();
         const checked = await client.requestDiagnostics(
           executable(),
@@ -219,6 +263,7 @@ export const createPetrinautLanguage = ({
       disposed = true;
       stopFollowing?.();
       stopFollowing = undefined;
+      endWaits(new Error("The instance was disposed before the check."));
       client.dispose();
     },
   };

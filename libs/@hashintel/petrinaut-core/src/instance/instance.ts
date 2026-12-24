@@ -317,6 +317,7 @@ export function createPetrinaut(config: CreatePetrinautConfig): Petrinaut {
   const imports = importsResource.store;
   const languageResource = languageServer
     ? createPetrinautLanguage({
+        document: handle,
         definition,
         imports,
         extensions: capabilities.extensions,

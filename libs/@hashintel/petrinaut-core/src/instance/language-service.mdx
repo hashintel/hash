@@ -100,8 +100,8 @@ const languageServer = () => {
 One check, by the arrows of the diagram:
 
 1. The caller **calls** `diagnose()`.
-2. The service **reads** the document and inlines the components of its
-   imports.
+2. The service **reads** the document, once it is loaded and none of its
+   imports is still resolving, and inlines the components of its imports.
 3. It **sends the net that runs**, as the `sdcpn/diagnostics` request of
    [snapshot diagnostics](doc:core.lsp/snapshot-diagnostics). The first
    message creates the server.
@@ -119,6 +119,11 @@ diagnostics to the store.
   is a place only once the component is inlined, so code that reads it checks
   against that net alone. Held by "checks the net as it runs, with the
   components of its imports inlined" in `language.test.ts`.
+- **A check is of the whole document.** A handle that is still loading reads
+  as an empty net, and an import that is still resolving leaves its
+  components out, so a check made then would report a document without
+  errors. `diagnose()` waits for both. Held by "waits for a document that is
+  still loading" and "waits for an import that is still resolving".
 - **Creating an instance starts nothing.** The server starts with the first
   call or the first subscriber, so an instance can be created during a render
   and thrown away. Held by "starts no server until it is used".
