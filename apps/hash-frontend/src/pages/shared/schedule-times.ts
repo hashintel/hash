@@ -1,6 +1,6 @@
-import { getTimeZoneCity, parseCronFields } from "../../shared/schedule-repeat";
+import { getTimeZoneCity, parseCronFields } from "./schedule-repeat";
 
-import type { CalendarDate } from "../../shared/schedule-repeat";
+import type { CalendarDate } from "./schedule-repeat";
 import type { ScheduleSpec } from "@local/hash-isomorphic-utils/flows/schedule-types";
 
 /** How far ahead to look for a cron expression's runs, so that one that never matches, e.g. 30 February, ends. */

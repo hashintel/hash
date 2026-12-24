@@ -1276,6 +1276,7 @@ const aiFlowActionDefinitionsAsConst = {
         required: true,
         array: false,
         size: "medium",
+        typedFirst: true,
       },
       {
         oneOfPayloadKinds: ["Text"],
@@ -1392,6 +1393,7 @@ const aiFlowActionDefinitionsAsConst = {
         required: false,
         array: false,
         size: "medium",
+        typedFirst: true,
       },
     ],
     outputs: [
@@ -1441,6 +1443,7 @@ const aiFlowActionDefinitionsAsConst = {
         required: true,
         array: false,
         size: "short",
+        typedFirst: true,
       },
       {
         oneOfPayloadKinds: ["Text"],
@@ -1449,6 +1452,7 @@ const aiFlowActionDefinitionsAsConst = {
           "The email's body, in plain text with line breaks: HTML and Markdown are sent as written, not formatted.",
         required: true,
         array: false,
+        typedFirst: true,
       },
       {
         oneOfPayloadKinds: ["Text"],
@@ -1558,6 +1562,7 @@ const integrationFlowActionDefinitionsAsConst = {
         required: true,
         array: false,
         size: "medium",
+        typedFirst: true,
       },
       {
         oneOfPayloadKinds: ["Text"],

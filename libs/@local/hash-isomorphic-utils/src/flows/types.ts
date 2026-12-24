@@ -540,6 +540,11 @@ export type InputDefinition = {
    * Only the editor reads it.
    */
   size?: InputSize;
+  /**
+   * Set on text its author usually writes, such as an email's body: the editor shows it as a text field from the start,
+   * not as a menu of values. Only the editor reads it.
+   */
+  typedFirst?: boolean;
 } & ({ oneOfPayloadKinds: readonly PayloadKind[] } | KindFrom);
 
 /**

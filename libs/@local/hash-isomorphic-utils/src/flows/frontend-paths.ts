@@ -50,12 +50,20 @@ export const flowTriggersFlowFilterParam = "flow";
 /** Present to open the form for adding a trigger, filled in with the flow. */
 export const flowTriggersAddParam = "add";
 
-/** The Triggers page, filtered to one flow's triggers, and with `add`, with the form for adding one open. */
+/** The trigger to open the form for editing. */
+export const flowTriggersEditParam = "edit";
+
+/**
+ * The Triggers page, filtered to one flow's triggers. The form for adding one is open with `add`, or for editing one
+ * with `editTriggerEntityId`.
+ */
 export const generateFlowTriggersPath = ({
   flowDefinitionEntityId,
   add = false,
+  editTriggerEntityId,
 }: {
   flowDefinitionEntityId: EntityId;
   add?: boolean;
+  editTriggerEntityId?: EntityId;
 }) =>
-  `/flows/triggers?${flowTriggersFlowFilterParam}=${encodeURIComponent(flowDefinitionEntityId)}${add ? `&${flowTriggersAddParam}` : ""}`;
+  `/flows/triggers?${flowTriggersFlowFilterParam}=${encodeURIComponent(flowDefinitionEntityId)}${add ? `&${flowTriggersAddParam}` : ""}${editTriggerEntityId ? `&${flowTriggersEditParam}=${encodeURIComponent(editTriggerEntityId)}` : ""}`;

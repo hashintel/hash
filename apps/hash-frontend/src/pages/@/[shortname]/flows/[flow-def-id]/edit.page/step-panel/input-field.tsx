@@ -53,7 +53,7 @@ import type {
   StepInputSource,
 } from "@local/hash-isomorphic-utils/flows/types";
 import type { FlowDefinitionDiagnosticWithStepId } from "@local/hash-isomorphic-utils/flows/validate-flow-definition";
-import type { FocusEvent } from "react";
+import type { FocusEvent, ReactElement } from "react";
 
 /** Values shown before Show more. */
 const shownOptionCount = 4;
@@ -86,6 +86,17 @@ const optionValue = css({
   whiteSpace: "nowrap",
 });
 const optionSeparator = css({ px: "1.5" });
+/* The @ menu opens under a text's first line, where its caret is while it's empty. */
+const typedText = css({ position: "relative", width: "full" });
+const typedTextMenuTrigger = css({
+  position: "absolute",
+  top: "0",
+  left: "0",
+  width: "[1px]",
+  height: "8",
+  opacity: "[0]",
+  pointerEvents: "none",
+});
 const missingChoice = css({
   display: "flex",
   flexDirection: "column",
@@ -114,6 +125,7 @@ export const SourceMenu = ({
   brokenReason,
   invalid,
   required = false,
+  autoFocus = false,
   newFlowInputLabel,
   typeLabel,
   typeChoices,
@@ -121,6 +133,8 @@ export const SourceMenu = ({
   onAddFlowInput,
   onType,
   onClear,
+  onOpenChange,
+  trigger: ownTrigger,
 }: {
   label: string;
   /** Shown while nothing is picked. */
@@ -132,6 +146,8 @@ export const SourceMenu = ({
   brokenReason: string | undefined;
   invalid: boolean;
   required?: boolean;
+  /** Of the button showing the picked value. */
+  autoFocus?: boolean;
   /** Offered only when no value fits. */
   newFlowInputLabel: string | null;
   typeLabel: string | null;
@@ -146,6 +162,9 @@ export const SourceMenu = ({
   onAddFlowInput: () => void;
   onType: () => void;
   onClear: () => void;
+  onOpenChange?: (open: boolean) => void;
+  /** Opens the menu in place of the button showing the picked value. */
+  trigger?: ReactElement;
 }) => {
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
@@ -265,24 +284,28 @@ export const SourceMenu = ({
         />
       }
       onOpen={(open) => {
+        onOpenChange?.(open);
         if (!open) {
           setQuery("");
           setShowAll(false);
         }
       }}
       trigger={
-        <Button
-          size="sm"
-          variant="subtle"
-          tone={invalid ? "error" : "neutral"}
-          aria-label={`${label}: ${pickedLabel ?? (required ? "no value, required" : "no value")}`}
-          className={trigger}
-        >
-          <span className={triggerContent}>
-            <span className={triggerValue}>{value}</span>
-            <Icon name="chevronDown" size="sm" />
-          </span>
-        </Button>
+        ownTrigger ?? (
+          <Button
+            size="sm"
+            variant="subtle"
+            tone={invalid ? "error" : "neutral"}
+            aria-label={`${label}: ${pickedLabel ?? (required ? "no value, required" : "no value")}`}
+            autoFocus={autoFocus}
+            className={trigger}
+          >
+            <span className={triggerContent}>
+              <span className={triggerValue}>{value}</span>
+              <Icon name="chevronDown" size="sm" />
+            </span>
+          </Button>
+        )
       }
     />
   );
@@ -290,7 +313,8 @@ export const SourceMenu = ({
 
 /**
  * A step input's field: a menu to pick its value, or a text field once a value is typed, sized by the input (see
- * `getInputSize`). Its problems show beneath it; a value whose source is gone shows as a red chip.
+ * `getInputSize`). An input that's `typedFirst` starts as the text field, where typing @ opens the menu. Its problems
+ * show beneath it; a value whose source is gone shows as a red chip.
  */
 export const InputField = ({
   editor,
@@ -319,7 +343,13 @@ export const InputField = ({
   const [expanded, setExpanded] = useState(false);
   /* Set from picking Use another value until a fallback is picked, or Skip this step is. */
   const [choosingFallback, setChoosingFallback] = useState(false);
+  /* Whether the picked value was picked from the text field, whose focus its button then takes over. */
+  const [pickedFromText, setPickedFromText] = useState(false);
+  /* Focus is in the menu while it's open, which doesn't leave the text field. */
+  const textMenuOpen = useRef(false);
+  const textInput = useRef<HTMLInputElement>(null);
   const textArea = useRef<HTMLTextAreaElement>(null);
+  const valueMenuTrigger = useRef<HTMLButtonElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
   const getItemName = useItemNames(flowDefinition);
   const propertyTitles = useFlowPropertyTitles(flowDefinition);
@@ -352,8 +382,45 @@ export const InputField = ({
     editor.setInputSource(stepId, input.name, next);
   };
 
+  const context = { flowDefinition, stepId, getItemName, propertyTitles };
+  /* What the input can take its value from, and what picking one does. */
+  const getValueMenu = () => {
+    const sources = getSourceOptions({ ...context, target });
+    const { item, flowInputs, earlierSteps } = sources;
+    const newFlowInput = getNewFlowInput({
+      flowDefinition,
+      inputName: input.name,
+      target,
+    });
+
+    return {
+      sources,
+      menu: {
+        label,
+        options: [...(item ? [item] : []), ...flowInputs, ...earlierSteps],
+        newFlowInputLabel:
+          newFlowInput &&
+          `Add ${withArticle(getKindLabel(newFlowInput))} input on Start`,
+        onPick: (option: SourceOption) => setSource(option.source),
+        onAddFlowInput: () => {
+          if (!newFlowInput) {
+            return;
+          }
+
+          editor.addFlowInput(newFlowInput);
+          setSource({ kind: "flow-input", inputName: newFlowInput.name });
+          onSelectStart();
+        },
+      },
+    };
+  };
+
+  const typedFirst = !!input.typedFirst && typedKind === "Text";
   const typedInKind: PayloadKind | null =
-    typedConstant?.kind ?? (input.constantOnly || typing ? typedKind : null);
+    typedConstant?.kind ??
+    (input.constantOnly || typing || (typedFirst && !source)
+      ? typedKind
+      : null);
 
   if (typedInKind !== null) {
     /* Typing keeps the field until it's left, even while what's typed isn't a value yet, such as "-". */
@@ -375,11 +442,25 @@ export const InputField = ({
           (relatedTarget === textArea.current ||
             relatedTarget === expandButton.current);
 
-        if (!staysInField) {
+        if (!staysInField && !textMenuOpen.current) {
           setTyping(false);
         }
       },
     };
+    /* The DS `Menu` only opens from its own trigger, so an @ typed first clicks one that's out of sight. */
+    const setText = (value: string) => {
+      if (typedFirst && !typedConstant && value === "@") {
+        valueMenuTrigger.current?.click();
+      } else {
+        setTypedValue(value);
+      }
+    };
+    const focusText = () => (textInput.current ?? textArea.current)?.focus();
+    const textMenu =
+      typedFirst && !typedConstant ? getValueMenu().menu : undefined;
+    const textPlaceholder = typedFirst
+      ? "Type, or @ to use a value"
+      : undefined;
     const clearable = {
       onClear: () => {
         setTyping(false);
@@ -424,44 +505,94 @@ export const InputField = ({
          * Widths are Salt's presets. A number takes the narrowest, as steps take counts of a few digits. Text keeps the
          * full width, as the menu it replaces had: the panel's column is narrower than Salt's other presets anyway.
          */}
-        {typedInKind === "Number" ? (
-          <NumberInput
-            size="sm"
-            {...fieldProps}
-            width="xs"
-            clearable={clearable}
-            value={typedConstant ? Number(typedConstant.text) : null}
-            min={-Number.MAX_VALUE}
-            max={Number.MAX_VALUE}
-            step="any"
-            onChange={setTypedValue}
-          />
-        ) : size === "short" ? (
-          <TextInput
-            size="sm"
-            {...fieldProps}
-            clearable={clearable}
-            type={typedInKind === "Date" ? "date" : "text"}
-            value={typedConstant?.text ?? ""}
-            onChange={setTypedValue}
-          />
-        ) : (
-          <TextArea
-            size="sm"
-            {...fieldProps}
-            inputRef={textArea}
-            rows={ownLine ? ownLineRows : besideLabelRows}
-            value={typedConstant?.text ?? ""}
-            onChange={setTypedValue}
-          />
-        )}
+        <div className={typedText}>
+          {typedInKind === "Number" ? (
+            <NumberInput
+              size="sm"
+              {...fieldProps}
+              width="xs"
+              clearable={clearable}
+              value={typedConstant ? Number(typedConstant.text) : null}
+              min={-Number.MAX_VALUE}
+              max={Number.MAX_VALUE}
+              step="any"
+              onChange={setTypedValue}
+            />
+          ) : size === "short" ? (
+            <TextInput
+              size="sm"
+              {...fieldProps}
+              inputRef={textInput}
+              placeholder={textPlaceholder}
+              clearable={clearable}
+              type={typedInKind === "Date" ? "date" : "text"}
+              value={typedConstant?.text ?? ""}
+              onChange={setText}
+            />
+          ) : (
+            <TextArea
+              size="sm"
+              {...fieldProps}
+              inputRef={textArea}
+              placeholder={textPlaceholder}
+              rows={ownLine ? ownLineRows : besideLabelRows}
+              value={typedConstant?.text ?? ""}
+              onChange={setText}
+            />
+          )}
+          {textMenu && (
+            <SourceMenu
+              {...textMenu}
+              pickedKey={undefined}
+              pickedLabel={undefined}
+              brokenReason={undefined}
+              invalid={false}
+              typeLabel={null}
+              onPick={(option) => {
+                textMenuOpen.current = false;
+                setTyping(false);
+                setPickedFromText(true);
+                textMenu.onPick(option);
+              }}
+              onAddFlowInput={() => {
+                textMenuOpen.current = false;
+                setTyping(false);
+                textMenu.onAddFlowInput();
+              }}
+              onType={() => {}}
+              onClear={() => {}}
+              onOpenChange={(open) => {
+                textMenuOpen.current = open;
+                /* Closed with nothing picked, which keeps a value picked earlier. */
+                if (!open && source) {
+                  setTyping(false);
+                }
+              }}
+              trigger={
+                <button
+                  ref={valueMenuTrigger}
+                  type="button"
+                  tabIndex={-1}
+                  /* The menu gives focus back as Escape closes it, so the @ was meant as text. A press elsewhere takes focus there. */
+                  onFocus={() => {
+                    if (!textMenuOpen.current) {
+                      setTypedValue("@");
+                      focusText();
+                    }
+                  }}
+                  /* Typing @ is how it's reached, which the text's placeholder says. */
+                  aria-hidden
+                  className={typedTextMenuTrigger}
+                />
+              }
+            />
+          )}
+        </div>
       </Form.Field>
     );
   }
 
-  const context = { flowDefinition, stepId, getItemName, propertyTitles };
-  const sources = getSourceOptions({ ...context, target });
-  const { item, flowInputs, earlierSteps } = sources;
+  const { sources, menu } = getValueMenu();
   const scope = getForEachScope(flowDefinition.steps, stepId) ?? [];
   const forEachStepId = scope.at(-1);
   const pickedLabel =
@@ -474,12 +605,6 @@ export const InputField = ({
         : undefined,
       propertyTitles,
     );
-  const newFlowInput = getNewFlowInput({
-    flowDefinition,
-    inputName: input.name,
-    target,
-  });
-  const options = [...(item ? [item] : []), ...flowInputs, ...earlierSteps];
   const missable = target.required ? getMissableValue(source) : undefined;
   const shapes = missable && createStepShapeResolver(flowDefinition);
   const missableShape = missable && shapes?.getSourceShape(missable, scope);
@@ -530,8 +655,7 @@ export const InputField = ({
       errors={valueErrors.length > 0 ? valueErrors : undefined}
     >
       <SourceMenu
-        label={label}
-        options={options}
+        {...menu}
         pickedKey={source && getSourceKey(source)}
         pickedLabel={pickedLabel}
         brokenReason={
@@ -542,28 +666,21 @@ export const InputField = ({
         }
         invalid={valueErrors.length > 0}
         required={required}
-        newFlowInputLabel={
-          newFlowInput &&
-          `Add ${withArticle(getKindLabel(newFlowInput))} input on Start`
-        }
+        autoFocus={pickedFromText}
         typeLabel={
           typedKind &&
           (typedKind === "Text"
             ? "Type a value"
             : `Type ${withArticle(getKindLabel({ payloadKind: typedKind, array: false }))}`)
         }
-        onPick={(option) => setSource(option.source)}
-        onAddFlowInput={() => {
-          if (!newFlowInput) {
-            return;
-          }
-
-          editor.addFlowInput(newFlowInput);
-          setSource({ kind: "flow-input", inputName: newFlowInput.name });
-          onSelectStart();
+        onType={() => {
+          setPickedFromText(false);
+          setTyping(true);
         }}
-        onType={() => setTyping(true)}
-        onClear={() => setSource(null)}
+        onClear={() => {
+          setTyping(typedFirst);
+          setSource(null);
+        }}
       />
     </Form.Field>
   );

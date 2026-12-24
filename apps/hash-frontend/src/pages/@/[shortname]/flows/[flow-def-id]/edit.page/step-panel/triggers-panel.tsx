@@ -11,15 +11,16 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { ShowAllButton } from "../run-view/shared/show-all-button";
 import { filterTriggerRows } from "../shared/flow-triggers";
+import { triggerIcon } from "./triggers-panel/shared/trigger-icon";
+import { TriggerRows } from "./triggers-panel/trigger-rows";
 
-import type {
-  FlowSchedules,
-  TriggerRow,
-  TriggerState,
-} from "../shared/flow-triggers";
+import type { FlowSchedules, TriggerState } from "../shared/flow-triggers";
+import type { EntityId } from "@blockprotocol/type-system";
 
 /** How many of a kind's triggers the panel lists, unless searching, before "Show all N". */
 const shownPerKind = 4;
+
+const manualRuns = "Manual runs";
 
 const block = css({ display: "flex", flexDirection: "column" });
 const sheetContent = css({
@@ -27,13 +28,15 @@ const sheetContent = css({
   flexDirection: "column",
   outline: "none",
 });
-const manualRow = css({ display: "flex", alignItems: "center", gap: "3" });
-const manualText = css({
+const manualRow = css({
   display: "flex",
-  flexDirection: "column",
-  flex: "1",
-  gap: "0.5",
+  alignItems: "center",
+  gap: "3",
+  minHeight: "10",
+  textStyle: "sm",
+  color: "fg.heading",
 });
+const manualText = css({ flex: "1" });
 const triggersRow = css({
   display: "flex",
   alignItems: "center",
@@ -42,40 +45,25 @@ const triggersRow = css({
   minHeight: "8",
 });
 const searchField = css({ flex: "1" });
-const heading = css({ textStyle: "sm", color: "fg.heading" });
 const muted = css({ textStyle: "sm", color: "fg.muted" });
-const groupLabel = css({ textStyle: "sm", color: "fg.muted", py: "2" });
-const row = css({
-  display: "flex",
-  alignItems: "center",
-  gap: "3",
-  minHeight: "10",
+const groupLabel = css({
   textStyle: "sm",
-  color: "fg.heading",
+  color: "fg.muted",
+  pt: "3.5",
+  pb: "2.5",
 });
-const rowIcon = css({ display: "flex", color: "fg.muted" });
-const rowText = css({ flex: "1", minWidth: "0", truncate: true });
-
-const TriggerRows = ({ rows }: { rows: TriggerRow[] }) =>
-  rows.map(({ entityId, text, on }) => (
-    <div key={entityId} className={row}>
-      <span className={rowIcon}>
-        <Icon name="calendarClock" size="sm" />
-      </span>
-      <span className={rowText}>{text}</span>
-      <span className={muted}>{on ? "On" : "Off"}</span>
-    </div>
-  ));
 
 /**
  * What can start the flow, read-only: manual runs, then its schedules, which can be filtered by state and searched.
- * A kind with more triggers than fit lists them all in a sheet beside the panel.
+ * Each opens to show its details. A kind with more triggers than fit lists them all in a sheet beside the panel.
  */
 export const TriggersPanelBody = ({
+  flowDefinitionEntityId,
   schedules,
   sheetOpen,
   onSheetOpenChange: setSheetOpen,
 }: {
+  flowDefinitionEntityId: EntityId;
   schedules: FlowSchedules;
   sheetOpen: boolean;
   onSheetOpenChange: (open: boolean) => void;
@@ -93,17 +81,15 @@ export const TriggersPanelBody = ({
     { state, search },
   );
   const searchTerm = search.trim();
+  /* Always on, so filtered as a trigger that is. */
+  const manualShown =
+    state !== "off" &&
+    manualRuns.toLowerCase().includes(searchTerm.toLowerCase());
+  const matchCount = shown.length + (manualShown ? 1 : 0);
   const groupTitle = `Schedules · ${shown.length}`;
 
   return (
     <>
-      <div className={manualRow}>
-        <div className={manualText}>
-          <span className={heading}>Manual runs</span>
-          <span className={muted}>Show a Run button on this flow</span>
-        </div>
-        <span className={muted}>On</span>
-      </div>
       <div className={block}>
         <div className={triggersRow}>
           {searching ? (
@@ -118,9 +104,9 @@ export const TriggersPanelBody = ({
                 aria-label="Search triggers"
                 autoFocus
               />
-              {searchTerm !== "" && (
+              {searchTerm !== "" && Array.isArray(schedules) && (
                 <span className={muted}>
-                  {shown.length} {shown.length === 1 ? "match" : "matches"}
+                  {matchCount} {matchCount === 1 ? "match" : "matches"}
                 </span>
               )}
               <Button
@@ -159,18 +145,31 @@ export const TriggersPanelBody = ({
             </>
           )}
         </div>
+        {manualShown && (
+          <>
+            <span className={groupLabel}>Manual</span>
+            <div className={manualRow}>
+              <span className={triggerIcon}>
+                <Icon name="user" size="sm" />
+              </span>
+              <span className={manualText}>{manualRuns}</span>
+              <span className={muted}>On</span>
+            </div>
+          </>
+        )}
         {schedules === "loading" ? (
           <span className={groupLabel}>Loading schedules…</span>
         ) : schedules === "unavailable" ? (
           <span className={groupLabel}>Couldn't load the schedules</span>
-        ) : shown.length === 0 ? (
-          <span className={groupLabel}>
-            {schedules.length === 0 ? "No schedules" : "No triggers match"}
-          </span>
-        ) : (
+        ) : schedules.length === 0 && manualShown && searchTerm === "" ? (
+          <span className={groupLabel}>No schedules</span>
+        ) : matchCount === 0 ? (
+          <span className={groupLabel}>No triggers match</span>
+        ) : shown.length === 0 ? null : (
           <>
             <span className={groupLabel}>{groupTitle}</span>
             <TriggerRows
+              flowDefinitionEntityId={flowDefinitionEntityId}
               rows={searchTerm === "" ? shown.slice(0, shownPerKind) : shown}
             />
             {searchTerm === "" && shown.length > shownPerKind && (
@@ -217,7 +216,10 @@ export const TriggersPanelBody = ({
           />
           <Drawer.Body>
             <div ref={sheetContentRef} tabIndex={-1} className={sheetContent}>
-              <TriggerRows rows={shown} />
+              <TriggerRows
+                flowDefinitionEntityId={flowDefinitionEntityId}
+                rows={shown}
+              />
             </div>
           </Drawer.Body>
         </Drawer>

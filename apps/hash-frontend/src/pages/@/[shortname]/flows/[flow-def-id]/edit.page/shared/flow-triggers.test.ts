@@ -40,6 +40,7 @@ const row = (text: string, on: boolean): TriggerRow => ({
   entityId,
   text,
   on,
+  scheduleSpec: { type: "interval", intervalMs: 600_000 },
 });
 
 describe("toScheduleTriggerRow", () => {
@@ -56,6 +57,7 @@ describe("toScheduleTriggerRow", () => {
       entityId,
       text: "Weekly supplier check",
       on: true,
+      scheduleSpec: { type: "interval", intervalMs: 600_000 },
     });
   });
 
@@ -124,6 +126,7 @@ describe("getRunTrigger", () => {
       "0b5a5c4c-6d4d-4cd8-9d5e-2f2b0f7a6a11~11111111-2222-4333-8444-555555555555" as EntityId,
     text: "Weekly digest",
     on: true,
+    scheduleSpec: { type: "interval", intervalMs: 600_000 },
   };
 
   it("names a run started by hand Manual, with nothing to say who started it", () => {
