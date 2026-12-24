@@ -224,8 +224,12 @@ rest.
 ## Lifecycle
 
 `createLanguageClient` takes a worker factory or a transport.
-`createWorkerLspTransport` in `../transport.ts` queues the messages sent
-before the worker has booted, so a client is usable as soon as it is created.
+`createWorkerLspTransport` in `../transport.ts` creates the worker a turn
+after the first message, and queues the messages sent before the worker has
+booted. So a client is usable as soon as it is created, and one that sends
+nothing, or is disposed in the turn of its first message, starts no worker.
+When the worker cannot be created, each request is answered with the reason
+as its error.
 
 Before the first net the worker holds no language service. It answers a
 completion with an empty list and a hover or signature help with `null`,
@@ -239,6 +243,14 @@ A second `initialize` creates the language services anew.
 `dispose()` rejects every pending request and terminates the transport. It is
 safe to call twice. A notification sent after it is dropped.
 
-The worker is created by `createLanguageServerWorker` in
-`create-language-server-worker.ts`, which the package publishes as
-`@hashintel/petrinaut-core/workers/lsp`.
+The server is `attachLanguageServer` in `language-server.ts`. It takes the
+runtime of the thread it runs on, and keeps its state in its closure, so one
+process can run several. `language-server.worker.ts` attaches it to a worker
+thread, and `createLanguageServerWorker` in `create-language-server-worker.ts`
+starts that worker: the package publishes it as
+`@hashintel/petrinaut-core/workers/lsp`. `createInProcessLanguageServer` in
+`in-process-language-server.ts` runs the same server in the caller's thread,
+for a host with no worker. The package publishes it, and
+`attachLanguageServer`, as `@hashintel/petrinaut-core/language-server`.
+[The language service of an instance](doc:core.instance/language-service)
+says which a host passes where.

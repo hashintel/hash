@@ -24,10 +24,12 @@ order it nests.
    user settings, the imports and the document. It starts no worker.
 2. `PetrinautNavigationProvider` publishes the location. It is keyed by the
    handle's id, so a switch of net resets the location and every worker
-   below it.
+   the providers below it start.
 3. `PetrinautRuntimeProvider` nests the providers that start a worker or keep
    a run: the language client, notifications, the simulators, the
-   simulation, experiments, optimizations and the experiment host.
+   simulation, experiments, optimizations and the experiment host. The
+   language client starts no worker of its own: it has the language server
+   of the instance follow the document.
 4. `PetrinautCanvasProvider` publishes what the canvas and the panels need:
    the saved viewport, playback, the active net, the panel sizes, the editor
    state, the read-only reason, how far each panel is in view and the frame

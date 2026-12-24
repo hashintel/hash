@@ -74,7 +74,7 @@ Per member, on the current code:
 | `subscribe`    | Two internal subscribers: the definition store (re-render pipeline) and the patch stream (`instance.patches`). Events without `patches` are dropped from the patch stream. |
 | `change(fn)`   | The single write path. Every mutation and command in the editor funnels through it; commands capture return values inside `fn`.                                            |
 | `capabilities` | Resolved once at instance creation and merged with the `readonly` prop. Drives extension sanitization and the readonly check.                                              |
-| `id`           | Keys per-net worker state: the simulation and language-server providers remount when it changes. Also shown to the UI as the net id.                                       |
+| `id`           | Keys per-net worker state: the simulation providers remount when it changes. Also shown to the UI as the net id.                                                           |
 | `history`      | Adapted to the undo/redo UI (buttons, Cmd/Ctrl+Z, version-history menu). When absent, that UI disappears and the shortcuts are inert.                                      |
 | `state`        | Not consumed by the editor today. `useDocumentState()` / `useIsDocumentReady()` are exported for hosts.                                                                    |
 | `whenReady()`  | Never called by the editor today.                                                                                                                                          |
@@ -109,8 +109,8 @@ proper.
   an edit. `createJsonDocHandle` sets it. A handle without `history` never
   does.
 - **`id` is unique per document and immutable for the handle's lifetime.**
-  Reusing one id across documents leaks simulation and language-server state
-  between them; deriving it from mutable state resets that state mid-session.
+  Reusing one id across documents leaks simulation state between them;
+  deriving it from mutable state resets that state mid-session.
 - **`id` is a lowercase UUID.** Derive one from a legacy key with
   `toPetrinautId`, which maps the same key to the same UUID every time, or
   mint one with `generatePetrinautId`. `createJsonDocHandle` converts any other
