@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Filter, Form, LoadingSpinner } from "@hashintel/ds-components";
+import { Button, Filter, Form, LoadingSpinner } from "@hashintel/ds-components";
 import {
   isIsoDate,
   parseDateTime,
@@ -17,6 +17,7 @@ import {
   toFilterCondition,
 } from "./condition-field/condition-form";
 import { InputField } from "./input-field";
+import { addButton } from "./shared/add-button";
 import {
   AddFilterMenu,
   ConditionRows,
@@ -41,14 +42,26 @@ import type {
 import type { FlowActionDefinitionId } from "@local/hash-isomorphic-utils/flows/types";
 import type { ComponentProps } from "react";
 
-/** By action: the input its condition checks, what one value of it is called, and what to pick first. */
+/**
+ * By action: the input its condition checks, what one value of it is called, what to pick first, and what its add
+ * button says if not "Add filter".
+ */
 const conditionSubjects: Partial<
-  Record<string, { kindFrom: string; valueLabel: string; pickFirst: string }>
+  Record<
+    string,
+    {
+      kindFrom: string;
+      valueLabel: string;
+      pickFirst: string;
+      addLabel?: string;
+    }
+  >
 > = {
   if: {
     kindFrom: "value",
     valueLabel: "Value",
     pickFirst: "Choose the value to check first",
+    addLabel: "Add condition",
   },
   filterList: {
     kindFrom: "items",
@@ -256,12 +269,7 @@ export const ConditionField = (props: ComponentProps<typeof InputField>) => {
 
   if (!conditionTargets) {
     return (
-      <Form.Field
-        size="sm"
-        layout="inline"
-        label="Where"
-        required={input.required}
-      >
+      <Form.Field size="sm" as="legend" label="Where" required={input.required}>
         <LoadingSpinner size="sm" />
       </Form.Field>
     );
@@ -375,6 +383,19 @@ export const ConditionField = (props: ComponentProps<typeof InputField>) => {
                 : "entity" in payloadKindTraits[kind]
                   ? "These entities have no properties to check"
                   : "Conditions can't check these values yet"
+            }
+            trigger={
+              subject?.addLabel === undefined ? undefined : (
+                <Button
+                  variant="ghost"
+                  tone="neutral"
+                  size="sm"
+                  iconName="plus"
+                  className={addButton}
+                >
+                  {subject.addLabel}
+                </Button>
+              )
             }
             onPick={setNewTarget}
           />
