@@ -152,9 +152,10 @@ const renderPage = ({
     handle,
     /** The editor's plugin api as it is now. */
     api: () => {
-      const api = apis.at(-1);
-      if (api === undefined) throw new Error("The editor gave no api yet.");
-      return api;
+      const editorApi = apis.at(-1);
+      if (editorApi === undefined)
+        throw new Error("The editor gave no api yet.");
+      return editorApi;
     },
     /** The editor's read-only reason as it last rendered. */
     readOnlyReason: () => readOnlyReasons.at(-1),

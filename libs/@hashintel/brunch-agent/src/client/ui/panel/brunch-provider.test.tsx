@@ -395,9 +395,7 @@ describe("a change that replaces the session publishes none of the previous assi
 
     expect(pointer.replace).toHaveBeenCalledOnce();
     const [nextId] = pointer.replace.mock.calls[0] ?? [];
-    expect(nextId).toMatch(
-      new RegExp(`^${firstConversationOf("net-1")}:`, "u"),
-    );
+    expect(nextId).toMatch(/^brunch-construction-v1:net-1:/u);
     expect(page.assistant()?.conversationId).toBe(
       brunchEvaluationConversationIdFrom(nextId ?? ""),
     );
