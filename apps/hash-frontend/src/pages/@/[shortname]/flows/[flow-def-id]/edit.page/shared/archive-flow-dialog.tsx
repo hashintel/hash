@@ -43,8 +43,8 @@ export const ArchiveFlowDialog = ({
       <Dialog.Header title="Archive flow" />
       <Dialog.Body>
         <p className={dialogText}>
-          “{name}” will no longer be listed, and its schedules will be paused.
-          Its past runs stay readable.
+          “{name}” will no longer be listed, and its schedules will be turned
+          off. Its past runs stay readable.
           {editsRefused &&
             " Its latest edits can't be saved, so they'll be dropped."}
         </p>

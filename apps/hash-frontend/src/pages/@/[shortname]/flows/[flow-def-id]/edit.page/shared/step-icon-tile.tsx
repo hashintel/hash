@@ -34,7 +34,7 @@ const tileSizes = {
 };
 const iconSizes = {
   small: "xxs",
-  stack: "xxs",
+  stack: "xs",
   row: "xs",
   large: "xs",
   list: "sm",

@@ -58,7 +58,7 @@ import type { FocusEvent } from "react";
 /** Values shown before Show more. */
 const shownOptionCount = 4;
 
-/** Rows of a medium text beside its label, and of a long or expanded one, which then grows with its text. */
+/** Rows of a medium text beside its label, and of a long or expanded one. */
 const besideLabelRows = 2;
 const ownLineRows = 6;
 
@@ -113,6 +113,7 @@ export const SourceMenu = ({
   pickedLabel,
   brokenReason,
   invalid,
+  required = false,
   newFlowInputLabel,
   typeLabel,
   typeChoices,
@@ -130,6 +131,7 @@ export const SourceMenu = ({
   pickedLabel: string | undefined;
   brokenReason: string | undefined;
   invalid: boolean;
+  required?: boolean;
   /** Offered only when no value fits. */
   newFlowInputLabel: string | null;
   typeLabel: string | null;
@@ -270,9 +272,10 @@ export const SourceMenu = ({
       }}
       trigger={
         <Button
+          size="sm"
           variant="subtle"
           tone={invalid ? "error" : "neutral"}
-          aria-label={`${label}: ${pickedLabel ?? "no value"}`}
+          aria-label={`${label}: ${pickedLabel ?? (required ? "no value, required" : "no value")}`}
           className={trigger}
         >
           <span className={triggerContent}>
@@ -322,6 +325,8 @@ export const InputField = ({
   const propertyTitles = useFlowPropertyTitles(flowDefinition);
 
   const label = getNameLabel(input.name);
+  /* One with a default can be left empty. */
+  const required = input.required && !input.default;
   const target = getInputTarget({
     flowDefinition,
     stepId,
@@ -388,8 +393,10 @@ export const InputField = ({
 
     return (
       <Form.Field
+        size="sm"
         layout={ownLine ? "block" : "inline"}
         label={label}
+        required={required}
         descriptionBottom={description}
         errors={errors.length > 0 ? errors : undefined}
         labelActions={
@@ -419,6 +426,7 @@ export const InputField = ({
          */}
         {typedInKind === "Number" ? (
           <NumberInput
+            size="sm"
             {...fieldProps}
             width="xs"
             clearable={clearable}
@@ -430,6 +438,7 @@ export const InputField = ({
           />
         ) : size === "short" ? (
           <TextInput
+            size="sm"
             {...fieldProps}
             clearable={clearable}
             type={typedInKind === "Date" ? "date" : "text"}
@@ -438,10 +447,10 @@ export const InputField = ({
           />
         ) : (
           <TextArea
+            size="sm"
             {...fieldProps}
             inputRef={textArea}
             rows={ownLine ? ownLineRows : besideLabelRows}
-            autoResize={ownLine}
             value={typedConstant?.text ?? ""}
             onChange={setTypedValue}
           />
@@ -511,8 +520,10 @@ export const InputField = ({
 
   const valueField = (
     <Form.Field
+      size="sm"
       layout="inline"
       label={label}
+      required={required}
       descriptionBottom={
         choosesWhenMissing ? description : (getSkipNote(source) ?? description)
       }
@@ -530,6 +541,7 @@ export const InputField = ({
             : brokenProblem.message)
         }
         invalid={valueErrors.length > 0}
+        required={required}
         newFlowInputLabel={
           newFlowInput &&
           `Add ${withArticle(getKindLabel(newFlowInput))} input on Start`
@@ -589,6 +601,7 @@ export const InputField = ({
     <>
       {valueField}
       <Form.Field
+        size="sm"
         as="legend"
         label={`If ${label} is missing`}
         descriptionBottom={

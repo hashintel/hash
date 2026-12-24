@@ -10,8 +10,6 @@ export type StepPath = {
   name: string;
   /** Whether the name can be changed; a catch-all path, such as If's No, keeps its name. */
   renamable: boolean;
-  /** When the step takes the path. */
-  help: string;
   /** Whether the step's condition is set on this path: the one taken when it matches. */
   showsCondition?: boolean;
 };
@@ -23,13 +21,11 @@ const actionPaths: Partial<Record<string, StepPath[]>> = {
       outputName: "approved",
       name: "Approved",
       renamable: false,
-      help: "When the reviewer approves",
     },
     {
       outputName: "rejected",
       name: "Rejected",
       renamable: false,
-      help: "When the reviewer rejects",
     },
   ],
   if: [
@@ -37,14 +33,12 @@ const actionPaths: Partial<Record<string, StepPath[]>> = {
       outputName: "true",
       name: "Yes",
       renamable: true,
-      help: "When the condition matches",
       showsCondition: true,
     },
     {
       outputName: "false",
       name: "No",
       renamable: false,
-      help: "When the condition doesn't match",
     },
   ],
 } satisfies Partial<Record<FlowActionDefinitionId, StepPath[]>>;

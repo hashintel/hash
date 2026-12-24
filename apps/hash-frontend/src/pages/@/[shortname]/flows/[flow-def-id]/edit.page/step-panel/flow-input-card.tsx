@@ -2,48 +2,80 @@ import { upperFirst } from "lodash";
 import { useState } from "react";
 
 import {
-  Chip,
   EllipsisMenu,
   Form,
+  Icon,
   Select,
   Toggle,
 } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
+import { css, cva, cx } from "@hashintel/ds-helpers/css";
 
-import { CollapseButton } from "../shared/collapse-button";
 import { RenameInput } from "../shared/rename-input";
-import { getFlowInputLabel, getKindLabel } from "../shared/value-display";
+import {
+  getFlowInputLabel,
+  getKindIcon,
+  getKindLabel,
+} from "../shared/value-display";
 import { flowInputTypes } from "./input-sources";
+import { panelFields } from "./shared/panel-fields";
 import { UsedInButton, UsedInRows } from "./shared/used-in";
 
 import type { ValueUse } from "../shared/value-uses";
 import type { FlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor";
 import type { FlowInputDefinition } from "@local/hash-isomorphic-utils/flows/types";
 
-const card = css({
+const row = css({
   display: "flex",
   flexDirection: "column",
   gap: "2",
-  p: "3",
-  borderWidth: "1px",
-  borderStyle: "solid",
-  borderColor: "bd.subtle",
-  borderRadius: "lg",
+  "& + &": {
+    marginTop: "1",
+    paddingTop: "3",
+    borderTopWidth: "1px",
+    borderTopStyle: "solid",
+    borderTopColor: "bd.subtle",
+  },
 });
+/* The gap leaves the name's frame, which reaches 8px past its text when hovered, clear of the tile. */
 const titleRow = css({
   display: "flex",
   alignItems: "center",
-  gap: "1",
+  gap: "3",
   minWidth: "0",
 });
+/* The neutral step tile, with an icon the size of the one in "Add input". */
+const typeTile = css({
+  display: "flex",
+  flexShrink: "0",
+  alignItems: "center",
+  justifyContent: "center",
+  width: "6",
+  height: "6",
+  borderRadius: "sm",
+  bg: "bg.subtle",
+  color: "fg.muted",
+});
 const spacer = css({ flex: "1" });
-const collapsedType = css({ textStyle: "xs", color: "fg.subtle" });
 /*
- * "Used in" sits under the fields' values, with no label of its own, pulled out by its padding so its words and its
- * rows' tiles line up with the values. The selector outranks the section's rule placing each child across every column.
+ * Shown while the row is hovered or holds focus, always where there is no hover, and while the menu is open, as its
+ * items take focus out of the row.
  */
+const actions = cva({
+  base: {
+    display: "flex",
+    flexShrink: "0",
+    alignItems: "center",
+    opacity: "0",
+    _groupHover: { opacity: "1" },
+    _groupFocusWithin: { opacity: "1" },
+    "@media (hover: none)": { opacity: "1" },
+  },
+  variants: { menuOpen: { true: { opacity: "1" } } },
+});
+/* The tile's width and the gap after it, so the fields start under the name. */
+const fields = css({ paddingLeft: "9" });
+/* Pulled out by the button's padding, so its words start where the fields' labels do. */
 const usedIn = css({
-  '[data-part="form-section"] > &': { gridColumn: "[2 / -1]" },
   display: "flex",
   flexDirection: "column",
   alignItems: "flex-start",
@@ -60,9 +92,8 @@ const getTypeKey = ({ payloadKind, array }: FlowInputType) =>
 const getTypeLabel = (type: FlowInputType) => upperFirst(getKindLabel(type));
 
 /**
- * A flow input on Start, as a card: its label, type and whether it's required, which can all be changed, and the steps
- * that use it. Collapsed, it shows its type beside its label. Renaming changes only the label: steps refer to the input
- * by its name.
+ * A flow input on Start, as a row: its label, type and whether it's required, which can all be changed, and the steps
+ * that use it. Renaming changes only the label: steps refer to the input by its name.
  */
 export const FlowInputCard = ({
   editor,
@@ -78,8 +109,8 @@ export const FlowInputCard = ({
   autoFocus: boolean;
   onSelectStep: (stepId: string) => void;
 }) => {
-  const [collapsed, setCollapsed] = useState(false);
   const [usesOpen, setUsesOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const { name, payloadKind, array, required } = input;
   const label = getFlowInputLabel(input);
@@ -92,84 +123,79 @@ export const FlowInputCard = ({
     : [...flowInputTypes, type];
 
   return (
-    <section className={card} aria-label={label}>
+    <section className={cx("group", row)} aria-label={label}>
       <div className={titleRow}>
-        <CollapseButton
-          collapsed={collapsed}
-          onToggle={() => setCollapsed(!collapsed)}
-        />
+        <span className={typeTile}>
+          <Icon name={getKindIcon(type)} size="sm" />
+        </span>
         <RenameInput
           value={label}
           autoFocus={autoFocus}
           ariaLabel="Input name"
+          editIcon={false}
           onRename={(renamed) =>
             editor.updateFlowInput(name, { label: renamed })
           }
         />
-        {required && <Chip size="xs">Required</Chip>}
         <span className={spacer} />
-        {collapsed && (
-          <span className={collapsedType}>{getTypeLabel(type)}</span>
-        )}
-        <EllipsisMenu
-          variant="ghost"
-          size="xxs"
-          items={[
-            {
-              id: "remove",
-              text: "Remove input",
-              icon: "trash",
-              tone: "error",
-              onClick: () => editor.removeFlowInput(name),
-            },
-          ]}
-        />
+        <span className={actions({ menuOpen })}>
+          <EllipsisMenu
+            variant="ghost"
+            size="xxs"
+            onOpen={setMenuOpen}
+            items={[
+              {
+                id: "remove",
+                text: "Remove input",
+                icon: "trash",
+                tone: "error",
+                onClick: () => editor.removeFlowInput(name),
+              },
+            ]}
+          />
+        </span>
       </div>
-      {!collapsed && (
-        <Form.Section>
-          <Form.Field layout="inline" label="Type">
-            <Select
-              size="sm"
-              required
-              items={types.map((option) => ({
-                value: getTypeKey(option),
-                text: getTypeLabel(option),
-              }))}
-              value={getTypeKey(type)}
-              onChange={(key) => {
-                const picked = types.find(
-                  (option) => getTypeKey(option) === key,
-                );
+      <Form.Section className={cx(panelFields, fields)}>
+        <Form.Field layout="inline" label="Type" size="sm">
+          <Select
+            size="sm"
+            required
+            items={types.map((option) => ({
+              value: getTypeKey(option),
+              text: getTypeLabel(option),
+            }))}
+            value={getTypeKey(type)}
+            onChange={(key) => {
+              const picked = types.find((option) => getTypeKey(option) === key);
 
-                if (picked) {
-                  editor.updateFlowInput(name, picked);
-                }
-              }}
-            />
-          </Form.Field>
-          <Form.Field layout="inline" label="Required">
-            <Toggle
-              size="sm"
-              value={required}
-              onChange={(checked) =>
-                editor.updateFlowInput(name, { required: checked })
+              if (picked) {
+                editor.updateFlowInput(name, picked);
               }
+            }}
+          />
+        </Form.Field>
+        <Form.Field layout="inline" label="Required" size="sm">
+          <Toggle
+            size="sm"
+            value={required}
+            onChange={(checked) =>
+              editor.updateFlowInput(name, { required: checked })
+            }
+          />
+        </Form.Field>
+        {valueUses.length > 0 && (
+          <div className={usedIn}>
+            <UsedInButton
+              valueUses={valueUses}
+              open={usesOpen}
+              onToggle={() => setUsesOpen(!usesOpen)}
             />
-          </Form.Field>
-          {valueUses.length > 0 && (
-            <div className={usedIn}>
-              <UsedInButton
-                valueUses={valueUses}
-                open={usesOpen}
-                onToggle={() => setUsesOpen(!usesOpen)}
-              />
-              {usesOpen && (
-                <UsedInRows valueUses={valueUses} onSelectStep={onSelectStep} />
-              )}
-            </div>
-          )}
-        </Form.Section>
-      )}
+            {usesOpen && (
+              <UsedInRows valueUses={valueUses} onSelectStep={onSelectStep} />
+            )}
+          </div>
+        )}
+      </Form.Section>
     </section>
   );
 };

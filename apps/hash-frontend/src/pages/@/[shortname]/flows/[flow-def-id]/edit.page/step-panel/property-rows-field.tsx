@@ -32,6 +32,7 @@ import {
   getLatestSettableProperties,
   getSettableProperties,
 } from "./property-rows-field/settable-properties";
+import { addButton } from "./shared/add-button";
 import { isValueOfKind } from "./shared/condition-properties";
 import { AddFilterMenu, UnreadableCondition } from "./shared/condition-rows";
 import { readEntityTypeIds } from "./shared/entity-types";
@@ -70,7 +71,6 @@ const rowControl = css({
   minWidth: "0",
 });
 const valueBox = css({ width: "full", minWidth: "0" });
-const addButton = css({ alignSelf: "flex-start" });
 
 const getIcon = ({ valueKind }: EntityProperty): IconName =>
   valueKind.kind === "Text" && valueKind.options
@@ -191,7 +191,12 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
 
   if (!allProperties) {
     return (
-      <Form.Field layout="inline" label={label}>
+      <Form.Field
+        size="sm"
+        layout="inline"
+        label={label}
+        required={input.required}
+      >
         <LoadingSpinner size="sm" />
       </Form.Field>
     );
@@ -418,6 +423,7 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
 
         return (
           <Form.Field
+            size="sm"
             key={baseUrl}
             layout="inline"
             as="legend"
@@ -438,6 +444,7 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
             {patches ? (
               <div className={rowControl}>
                 <Select<RowOp>
+                  size="sm"
                   required
                   disabled={!property}
                   width="fitContent"
@@ -467,9 +474,11 @@ export const PropertyRowsField = (props: ComponentProps<typeof InputField>) => {
       })}
       {showsAdd && (
         <Form.Field
+          size="sm"
           layout="inline"
           as="legend"
           label={rows.length === 0 ? label : ""}
+          required={input.required && rows.length === 0}
           errors={fieldErrors.length > 0 ? fieldErrors : undefined}
         >
           <AddFilterMenu

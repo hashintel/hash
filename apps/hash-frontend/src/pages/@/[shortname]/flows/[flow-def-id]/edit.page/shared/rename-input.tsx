@@ -1,14 +1,21 @@
 import { useRef, useState } from "react";
 
 import { TextInput } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
+import { cva } from "@hashintel/ds-helpers/css";
 
-const renameInput = css({
-  fontWeight: "medium",
-  minWidth: "0",
-  /* The name grows with its text, so a long one is cut with an ellipsis instead of overflowing its container. */
-  "& *": { maxWidth: "full" },
-  "& input": { textOverflow: "ellipsis" },
+const renameInput = cva({
+  base: {
+    minWidth: "0",
+    /* The name grows with its text, so a long one is cut with an ellipsis instead of overflowing its container. */
+    "& *": { maxWidth: "full" },
+    "& input": { textOverflow: "ellipsis" },
+  },
+  variants: {
+    weight: {
+      normal: { fontWeight: "normal" },
+      medium: { fontWeight: "medium" },
+    },
+  },
 });
 
 /**
@@ -22,6 +29,7 @@ export const RenameInput = ({
   autoFocus = false,
   ariaLabel,
   editIcon = true,
+  weight = "medium",
   onRename,
 }: {
   value: string;
@@ -30,6 +38,8 @@ export const RenameInput = ({
   ariaLabel: string;
   /** Whether a pen shows it can be renamed; without it, only hovering does. */
   editIcon?: boolean;
+  /** `normal` where the name is a field's label. */
+  weight?: "normal" | "medium";
   onRename: (name: string) => void;
 }) => {
   const [editing, setEditing] = useState<{
@@ -48,7 +58,7 @@ export const RenameInput = ({
       autoFocus={autoFocus}
       aria-label={ariaLabel}
       placeholder={placeholder}
-      className={renameInput}
+      className={renameInput({ weight })}
       value={editing?.typed ?? value}
       onFocus={(event) => {
         setEditing({ from: value, typed: value });

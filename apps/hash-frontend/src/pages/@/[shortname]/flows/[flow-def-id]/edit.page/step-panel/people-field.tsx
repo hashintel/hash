@@ -57,6 +57,7 @@ export const PeopleField = ({
   if (directoryUnavailable || !selected || (missingPeople && !loading)) {
     return (
       <Form.Field
+        size="sm"
         layout="inline"
         label="People"
         errors={errors.length ? errors : undefined}
@@ -92,12 +93,14 @@ export const PeopleField = ({
         : "";
   return (
     <Form.Field
+      size="sm"
       layout="inline"
       label="People"
       errors={errors.length ? errors : undefined}
       descriptionBottom={`${hint}This step fails if no one answers within ${expiryDays} days.`}
     >
       <Combobox<EntityId>
+        size="sm"
         multiple
         loading={waitingForPeople}
         disabled={waitingForPeople}

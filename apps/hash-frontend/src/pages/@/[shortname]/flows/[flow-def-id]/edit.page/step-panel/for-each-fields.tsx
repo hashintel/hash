@@ -78,8 +78,10 @@ export const ListField = ({
 
   return (
     <Form.Field
+      size="sm"
       layout="inline"
       label="List"
+      required
       errors={errors.length > 0 ? errors : undefined}
       descriptionBottom={getSkipNote(step.over)}
     >
@@ -96,6 +98,7 @@ export const ListField = ({
             : brokenProblem.message)
         }
         invalid={errors.length > 0}
+        required
         newFlowInputLabel={null}
         typeLabel={null}
         onPick={(option) => editor.setForEachList(step.stepId, option.source)}
@@ -156,11 +159,14 @@ export const CollectField = ({
 
   return (
     <Form.Field
+      size="sm"
       layout="inline"
       label="Collect"
+      required
       errors={errors.length > 0 ? errors : undefined}
     >
       <Select<string>
+        size="sm"
         items={options}
         value={step.collect ? getCollectKey(step.collect) : null}
         placeholder={

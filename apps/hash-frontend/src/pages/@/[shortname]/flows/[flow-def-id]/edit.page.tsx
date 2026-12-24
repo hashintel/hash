@@ -61,6 +61,7 @@ import {
   FlowSaveRefusedError,
   useAutosavedFlowEditor,
 } from "./edit.page/use-autosaved-flow-editor";
+import { useIsNewStep } from "./edit.page/use-is-new-step";
 
 import type {
   ArchiveFlowDefinitionMutation,
@@ -342,6 +343,16 @@ const FlowEditor = ({
       shallow: true,
     });
   };
+  /* Another view closes the step's panel. */
+  const { isNewStep, onRunTried } = useIsNewStep(
+    editor,
+    view === "editor" &&
+      shape === "flow" &&
+      panelSubject !== null &&
+      "stepId" in panelSubject
+      ? panelSubject.stepId
+      : null,
+  );
   /* As a run in Logs opens, so Back returns to the run shown before. It keeps the shape, e.g. to compare runs' nets. */
   const openRun = (runEntityId: EntityId) => {
     void router.push(withAsParam(getRunPath(runEntityId), shape), undefined, {
@@ -453,6 +464,7 @@ const FlowEditor = ({
         flowRuns={flowRuns}
         onViewChange={showView}
         onOpenRun={openRun}
+        onRunTried={onRunTried}
         onRename={editor.setName}
         saveStatus={status}
         saveRefusedReason={saveRefusedReason}
@@ -545,6 +557,7 @@ const FlowEditor = ({
                 editor={editor}
                 flowDefinitionEntityId={flowDefinitionEntityId}
                 subject={panelSubject}
+                isNewStep={isNewStep}
                 schedules={schedules}
                 onSelectStart={selectAndFocusStart}
                 onSelectStep={selectAndFocusStep}

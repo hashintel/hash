@@ -216,7 +216,7 @@ export const QueryField = (props: ComponentProps<typeof InputField>) => {
 
   if (!latestEntityTypes || !conditionProperties || !getPropertiesOfTypes) {
     return (
-      <Form.Field layout="inline" label="Query">
+      <Form.Field size="sm" layout="inline" label="Query">
         <LoadingSpinner size="sm" />
       </Form.Field>
     );
@@ -293,8 +293,9 @@ export const QueryField = (props: ComponentProps<typeof InputField>) => {
   return (
     <>
       {queryErrors.length > 0 && <Form.Field.Errors errors={queryErrors} />}
-      <Form.Field layout="inline" label="Entity type">
+      <Form.Field size="sm" layout="inline" label="Entity type">
         <Select<BaseUrl>
+          size="sm"
           multiple
           searchable={{ hideSelectAllToggle: true }}
           items={typeItems}
@@ -353,8 +354,9 @@ export const QueryField = (props: ComponentProps<typeof InputField>) => {
         errors={[]}
         onJoinChange={(join) => save({ ...form, join })}
       />
-      <Form.Field layout="inline" label="Sort">
+      <Form.Field size="sm" layout="inline" label="Sort">
         <Select<SortOrder>
+          size="sm"
           required
           items={Object.entries(sortOrders).map(([sort, { label }]) => ({
             value: sort as SortOrder,
@@ -366,11 +368,13 @@ export const QueryField = (props: ComponentProps<typeof InputField>) => {
         />
       </Form.Field>
       <Form.Field
+        size="sm"
         layout="inline"
         label="Limit"
         errors={limitErrors.length > 0 ? limitErrors : undefined}
       >
         <NumberInput
+          size="sm"
           width="xs"
           value={form.limit ?? null}
           min={1}
