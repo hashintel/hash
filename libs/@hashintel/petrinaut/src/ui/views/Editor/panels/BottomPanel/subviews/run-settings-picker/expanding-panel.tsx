@@ -18,16 +18,18 @@ const panelStyle = css({
   zIndex: "popover",
   overflow: "hidden",
   pointerEvents: "auto",
+  // The anchor's own outline and fill, so the panel starts as the anchor.
+  borderWidth: "[1px]",
+  borderStyle: "solid",
+  borderColor: "neutral.bd.subtle",
   borderRadius: "md",
-  backgroundColor: "neutral.s25",
-  boxShadow: "[0 0 0 1px transparent, 0 0 0 0 transparent]",
-  transitionProperty: "[width, height, background-color, box-shadow]",
+  backgroundColor: "neutral.s00",
+  boxShadow: "[0 0 0 0 transparent]",
+  transitionProperty: "[width, height, box-shadow]",
   transitionDuration: "[260ms]",
   transitionTimingFunction: "[cubic-bezier(0.3, 0, 0.1, 1)]",
   "&[data-expanded]": {
-    backgroundColor: "neutral.s00",
-    boxShadow:
-      "[0 0 0 1px {colors.neutral.bd.subtle}, 0 8px 24px -6px rgba(0, 0, 0, 0.18)]",
+    boxShadow: "[0 8px 24px -6px rgba(0, 0, 0, 0.18)]",
   },
   "@media (prefers-reduced-motion: reduce)": {
     transitionDuration: "[0ms]",

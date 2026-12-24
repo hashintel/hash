@@ -58,7 +58,13 @@ const triggerStyle = css({
 
 // The same line as the panel's own row, drawn over the trigger at its size.
 const anchorRowStyle = css({
-  "&&": { width: "full", height: "full", marginLeft: "0" },
+  "&&": {
+    width: "full",
+    height: "full",
+    marginLeft: "0",
+    borderStyle: "none",
+    borderRadius: "[0]",
+  },
   backgroundColor: "[transparent]",
   _hover: { backgroundColor: "neutral.s10" },
   "&[data-state=open]": { backgroundColor: "[transparent]" },
