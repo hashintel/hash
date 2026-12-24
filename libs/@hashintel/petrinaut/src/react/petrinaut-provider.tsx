@@ -9,6 +9,7 @@ import {
 
 import type { NetManagement } from "./host/net-management-context";
 import type {
+  Petrinaut,
   PetrinautWithLanguage,
   SimulatorRegistration,
   WorkerFactory,
@@ -67,6 +68,15 @@ export const PetrinautProvider: React.FC<PetrinautProviderProps> = ({
   navigation,
   children,
 }) => {
+  // The prop's type asks for a language service, which a host without types
+  // does not see.
+  const { language } = instance as Petrinaut;
+  if (language === null) {
+    throw new Error(
+      "The instance given to PetrinautProvider has no language service: create it with `languageServer`, for example `createLanguageServerWorker` of `@hashintel/petrinaut-core/workers/lsp`.",
+    );
+  }
+
   return (
     <PetrinautDocumentProvider
       instance={instance}
@@ -80,7 +90,7 @@ export const PetrinautProvider: React.FC<PetrinautProviderProps> = ({
           key={instance.handle.id}
         >
           <PetrinautRuntimeProvider
-            language={instance.language}
+            language={language}
             eventSimulationWorkerFactory={eventSimulationWorkerFactory}
             monteCarloWorkerFactory={monteCarloWorkerFactory}
             simulators={simulators}

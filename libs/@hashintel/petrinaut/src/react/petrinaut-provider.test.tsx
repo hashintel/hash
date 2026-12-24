@@ -4,7 +4,11 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { createJsonDocHandle, createPetrinaut } from "@hashintel/petrinaut-core";
+import {
+  createJsonDocHandle,
+  createPetrinaut,
+  type PetrinautWithLanguage,
+} from "@hashintel/petrinaut-core";
 
 import { ErrorTrackerContext } from "./host/error-tracker-context";
 import { PetrinautProvider } from "./petrinaut-provider";
@@ -23,6 +27,24 @@ const netManagement = {
 
 const emptyDocument = () =>
   createJsonDocHandle({ initial: { places: [], transitions: [] } });
+
+test("names what is missing when its instance has no language service", () => {
+  // React logs the error it rethrows.
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  // What a host without types can pass.
+  const instance = createPetrinaut({
+    document: emptyDocument(),
+  }) as PetrinautWithLanguage;
+
+  expect(() =>
+    render(
+      <PetrinautProvider instance={instance} netManagement={netManagement}>
+        {null}
+      </PetrinautProvider>,
+    ),
+  ).toThrow("The instance given to PetrinautProvider has no language service");
+  instance.dispose();
+});
 
 test("tells the user and the error tracker when the language server cannot start", async () => {
   const captureException = vi.fn();
