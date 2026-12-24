@@ -11,6 +11,8 @@ import {
 } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
+import { addButton } from "./add-button";
+
 import type { IconName, MenuItem } from "@hashintel/ds-components";
 import type { ReactElement, ReactNode } from "react";
 
@@ -109,7 +111,9 @@ export const AddFilterMenu = <Option extends { key: string; title: string }>({
   options,
   getIcon,
   emptyText,
-  trigger = <FilterGroup.AddFilter renderAs="plusLabel" />,
+  trigger = (
+    <FilterGroup.AddFilter renderAs="plusLabel" className={addButton} />
+  ),
   onPick,
 }: {
   options: Option[];

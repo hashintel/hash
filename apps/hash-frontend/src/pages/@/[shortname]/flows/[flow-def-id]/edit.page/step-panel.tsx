@@ -1,7 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { Button, Form, TextInput } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
+import { css, cx } from "@hashintel/ds-helpers/css";
 import { generateFlowTriggersPath } from "@local/hash-isomorphic-utils/flows/frontend-paths";
 import { createStepShapeResolver } from "@local/hash-isomorphic-utils/flows/step-shapes";
 import { getOutputsAvailableToFlow } from "@local/hash-isomorphic-utils/flows/validate-flow-definition";
@@ -46,6 +46,7 @@ import { PersonAttributesField } from "./step-panel/person-attributes-field";
 import { PersonFilterField } from "./step-panel/person-filter-field";
 import { PropertyRowsField } from "./step-panel/property-rows-field";
 import { QueryField } from "./step-panel/query-field";
+import { addButton } from "./step-panel/shared/add-button";
 import { panelFields } from "./step-panel/shared/panel-fields";
 import { SortKeyField } from "./step-panel/sort-key-field";
 import { TextTransformField } from "./step-panel/text-transform-field";
@@ -149,15 +150,8 @@ const inputList = css({
   gap: "2",
   marginTop: "1",
 });
-/* Pulled out by the button's padding and the space around its icon, so the plus starts where the heading does. In the
- * field labels' colour and weight. */
-const addInputButton = css({
-  alignSelf: "flex-start",
-  marginTop: "1",
-  marginLeft: "-2.5",
-  color: "fg.body",
-  fontWeight: "normal",
-});
+/* Pulled out by the button's padding and the space around its icon, so the plus starts where the heading does. */
+const addInputButton = css({ marginTop: "1", marginLeft: "-2.5" });
 const triggerLinks = css({ display: "flex", gap: "2" });
 
 /** The step's tile in its hue, then its type, then "Group · description" with the description given as `children`. */
@@ -227,6 +221,7 @@ const TriggersPanel = ({
           size="sm"
           href={generateFlowTriggersPath({ flowDefinitionEntityId, add: true })}
           iconName="plus"
+          className={addButton}
           disabled={addBlocker !== null}
           tooltip={addBlocker ?? undefined}
         >
@@ -314,7 +309,7 @@ const StartPanel = ({
             tone="neutral"
             size="sm"
             iconName="plus"
-            className={addInputButton}
+            className={cx(addButton, addInputButton)}
             onClick={addInput}
           >
             Add input

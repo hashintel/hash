@@ -32,6 +32,7 @@ import {
   getLatestSettableProperties,
   getSettableProperties,
 } from "./property-rows-field/settable-properties";
+import { addButton } from "./shared/add-button";
 import { isValueOfKind } from "./shared/condition-properties";
 import { AddFilterMenu, UnreadableCondition } from "./shared/condition-rows";
 import { readEntityTypeIds } from "./shared/entity-types";
@@ -70,7 +71,6 @@ const rowControl = css({
   minWidth: "0",
 });
 const valueBox = css({ width: "full", minWidth: "0" });
-const addButton = css({ alignSelf: "flex-start" });
 
 const getIcon = ({ valueKind }: EntityProperty): IconName =>
   valueKind.kind === "Text" && valueKind.options
