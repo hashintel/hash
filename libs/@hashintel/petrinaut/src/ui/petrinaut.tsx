@@ -1,12 +1,6 @@
 import "@fontsource-variable/jetbrains-mono";
 import "./index.css";
-import {
-  type FunctionComponent,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type FunctionComponent, useMemo, useRef, useState } from "react";
 
 import { PortalContainerContext } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
@@ -14,7 +8,6 @@ import {
   createPetrinaut,
   sameRules,
   type PetrinautDocHandle,
-  type Petrinaut as Instance,
   type LspWorkerFactory,
   type WorkerFactory,
   type MinimalNetMetadata,
@@ -27,6 +20,7 @@ import {
 import { useCommandRegistry } from "../react/commands/command-registry";
 import { CommandRegistryProvider } from "../react/commands/command-registry-provider";
 import { PetrinautProvider } from "../react/petrinaut-provider";
+import { createLease, useLeased } from "../react/shared/lease";
 import { MonacoProvider } from "./monaco/provider";
 import { ResolvingOverlay } from "./petrinaut/resolving-overlay";
 import { useHeldNetManagement } from "./petrinaut/use-held-net-management";
@@ -154,9 +148,9 @@ const noRules: PetrinautRules = {};
 const noNets: MinimalNetMetadata[] = [];
 
 /**
- * Handle-driven entry point. Creates a Core {@link Instance} from the given
- * handle, mounts {@link PetrinautProvider} to connect every bridge, and renders
- * the editor.
+ * Handle-driven entry point. Creates a Core instance from the given handle,
+ * mounts {@link PetrinautProvider} to connect every bridge, and renders the
+ * editor.
  *
  * Net-management concerns (title, switching) are passed alongside the handle
  * because they're not part of Core — they live in the host app.
@@ -191,19 +185,20 @@ export const Petrinaut: FunctionComponent<PetrinautProps> = ({
   }
   // `useMemo`: one instance per set of inputs is a requirement, not an
   // optimisation left to the compiler.
-  const instance = useMemo<Instance>(
+  const instanceLease = useMemo(
     () =>
-      createPetrinaut({
-        document: handle,
-        readonly,
-        resolveImport,
-        libraries,
-        rules: heldRules,
-      }),
+      createLease(() =>
+        createPetrinaut({
+          document: handle,
+          readonly,
+          resolveImport,
+          libraries,
+          rules: heldRules,
+        }),
+      ),
     [handle, readonly, resolveImport, libraries, heldRules],
   );
-
-  useEffect(() => () => instance.dispose(), [instance]);
+  const instance = useLeased(instanceLease);
 
   const netManagement = useHeldNetManagement({
     title,
