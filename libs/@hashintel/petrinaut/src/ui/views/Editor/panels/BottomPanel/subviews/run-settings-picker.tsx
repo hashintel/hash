@@ -12,10 +12,11 @@ import { MODE_LABELS } from "./run-settings-picker/mode-labels";
 import { RunSettingsPopoverContent } from "./run-settings-picker/popover-content";
 import { summarizeRunSettings } from "./run-settings-picker/summary";
 
-// One quiet button, so that what Play computes reads as a line in the panel's
-// header: the mode, then the simulator with the values it runs at. It keeps
-// one width whatever it says, and what does not fit fades out. Only a header
-// too narrow for it makes it smaller, before the header's tabs give way.
+// One outlined button, so that what Play computes reads as a control in the
+// panel's header: the mode, then the simulator with the values it runs at.
+// It keeps one width whatever it says, and what does not fit fades out. Only
+// a header too narrow for it makes it smaller, before the header's tabs give
+// way.
 const triggerStyle = css({
   display: "flex",
   alignItems: "center",
@@ -25,22 +26,30 @@ const triggerStyle = css({
   height: "[24px]",
   marginLeft: "auto",
   paddingX: "2",
-  border: "none",
+  borderWidth: "[1px]",
+  borderStyle: "solid",
+  borderColor: "neutral.bd.subtle",
   borderRadius: "md",
-  backgroundColor: "[transparent]",
+  backgroundColor: "neutral.s00",
   color: "neutral.s120",
   textStyle: "xs",
   textAlign: "left",
   cursor: "pointer",
-  transition: "[background-color 0.12s ease]",
-  _hover: { backgroundColor: "neutral.s25" },
+  transition: "[background-color 0.12s ease, border-color 0.12s ease]",
+  _hover: {
+    backgroundColor: "neutral.s10",
+    borderColor: "neutral.bd.subtle.hover",
+  },
   _focusVisible: {
     outlineWidth: "[2px]",
     outlineStyle: "solid",
     outlineColor: "blue.s50",
     outlineOffset: "[1px]",
   },
-  "&[data-state=open]": { backgroundColor: "neutral.s25" },
+  "&[data-state=open]": {
+    backgroundColor: "neutral.s10",
+    borderColor: "neutral.bd.subtle.hover",
+  },
   "@container bottom-panel-header (max-width: 760px)": {
     width: "[220px]",
   },
