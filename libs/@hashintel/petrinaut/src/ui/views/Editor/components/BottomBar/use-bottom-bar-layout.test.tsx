@@ -21,6 +21,13 @@ import {
 import { nextFrame } from "../../../../shared/readings.test-helpers";
 import { useBottomBarLayout } from "./use-bottom-bar-layout";
 
+import type { SelectionMap } from "@hashintel/petrinaut-core";
+
+/** A selection the Properties panel opens for. */
+const onePlace: SelectionMap = new Map([
+  ["place-1", { type: "place", id: "place-1" }],
+]);
+
 const laneRef = createRef<HTMLDivElement>();
 const barRef = createRef<HTMLDivElement>();
 let laneWidth = 2000;
@@ -44,14 +51,21 @@ const liftY = () => 0 - Number(placement()[2]);
 const EditorWith = ({
   editor,
   panelSizes,
+  leftSidebarWidth = defaultPanelSizes.leftSidebarWidth,
   children,
 }: {
   editor: EditorContextValue;
   panelSizes: PanelSizes;
+  /** The saved width, which is the width the sidebar takes. */
+  leftSidebarWidth?: number;
   children: ReactNode;
 }) => (
   <UserSettingsContext
-    value={{ ...defaultUserSettingsContextValue, showAnimations: false }}
+    value={{
+      ...defaultUserSettingsContextValue,
+      showAnimations: false,
+      leftSidebarWidth,
+    }}
   >
     <PanelSizesContext value={panelSizes}>
       <EditorContext value={editor}>
@@ -101,7 +115,7 @@ it("centers in the available main view as sibling panels resize it", async () =>
   );
   expect(result.current.isCollapsed).toBe(false);
 
-  editor = { ...editor, hasSelection: true };
+  editor = { ...editor, hasSelection: true, selection: onePlace };
   laneWidth = 1200;
   rerender();
   await nextFrame();
@@ -140,6 +154,7 @@ it("keeps horizontal placement unchanged when a panel moves a hover-expanded bar
     ...defaults,
     isLeftSidebarOpen: true,
     hasSelection: true,
+    selection: onePlace,
     isBottomPanelOpen: false,
   };
   const panelSizes = createPanelSizes({
@@ -147,7 +162,7 @@ it("keeps horizontal placement unchanged when a panel moves a hover-expanded bar
     propertiesPanelWidth: 600,
   });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <EditorWith editor={editor} panelSizes={panelSizes}>
+    <EditorWith editor={editor} panelSizes={panelSizes} leftSidebarWidth={220}>
       {children}
     </EditorWith>
   );

@@ -11,30 +11,37 @@ It owns no document state and no geometry: the [editor state](layer:react.state)
 
 ## Entry point
 
-`EditorView` in `ui/views/Editor/editor-view.tsx` wraps `EditorViewContent` in the code navigation provider and the icon provider. `EditorViewContent` reads `globalMode` and `editViewMode`, then composes, in this order:
+`EditorView` in `ui/views/Editor/editor-view.tsx` wraps `EditorViewContent` in the code navigation provider and the icon provider. `EditorViewContent` reads `globalMode`, then composes, in this order:
 
 1. Leaves outside the layout. `EditorCommands`, `AssistantCommands` and `SelectionCleanup` render nothing. `PluginRoots` renders the `root` contribution of each running plugin, and `UserSettings` renders `UserSettingsDialog` while that overlay is open.
 2. `TopBar`.
-3. `SimulationWorkspace` with the workspace of the mode: `SimulateViewTabs` and `SimulateView`, or `EditViewSelector`, the canvas workspace and `NotebookView`.
+3. `SimulationWorkspace` with the workspace of the mode: `SimulateViewTabs` and `SimulateView`, or the canvas workspace.
 4. `BottomBar` and `SimulationCreationDrawer`.
 5. `EditorAssistantPanel`, when a [plugin](layer:ui.plugins) contributes an assistant.
 
 ## What mounts when
 
-| Region                             | Mounted                                                                       | Visible                                    |
-| ---------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------ |
-| `TopBar`                           | Always                                                                        | Always                                     |
-| `SimulateViewTabs`, `SimulateView` | `globalMode` is `simulate`                                                    | While mounted                              |
-| Canvas workspace                   | `globalMode` is `edit` or `actual`                                            | `actual`, or `editViewMode` is `canvas`    |
-| `NotebookView`                     | `globalMode` is `edit` or `actual`, once the net's Definitions view has shown | `edit` and `editViewMode` is `definitions` |
-| `BottomBar`                        | Always                                                                        | `actual`, or `edit` on the canvas          |
-| The panel of `LeftSideBar`         | `isLeftSidebarOpen` or `isSearchOpen`, and until it has slid out              | While mounted                              |
-| The panel of `PropertiesPanel`     | `usePanelTarget` returns a kind other than `none`, and until it has slid out  | While mounted                              |
-| The panel of `BottomPanel`         | `isBottomPanelOpen`, and until it has slid out                                | While mounted                              |
+| Region                             | Mounted                                                                           | Visible            |
+| ---------------------------------- | --------------------------------------------------------------------------------- | ------------------ |
+| `TopBar`                           | Always                                                                            | Always             |
+| `SimulateViewTabs`, `SimulateView` | `globalMode` is `simulate`                                                        | While mounted      |
+| Canvas workspace                   | `globalMode` is `edit` or `actual`                                                | While mounted      |
+| `BottomBar`                        | Always                                                                            | `edit` or `actual` |
+| The panel of `LeftSideBar`         | `isLeftSidebarOpen` or `isSearchOpen`, and until it has slid out                  | While mounted      |
+| The panel of `PropertiesPanel`     | `usePropertiesTarget` returns a kind other than `none`, and until it has slid out | While mounted      |
+| The panel of `BottomPanel`         | `isBottomPanelOpen`, and until it has slid out                                    | While mounted      |
 
 A region that is mounted and not visible sits in a hidden `Activity`: React keeps its state and removes its effects.
 
-`NotebookView` renders a cell for every entity of the net, so it mounts when the Definitions view first shows. From then on it stays in its hidden `Activity`, with its scroll offset, its open cells and its search. The test "mounts the Definitions view when it first shows, and keeps it from then on" in `editor-view.test.tsx` holds this.
+## The two modes of the left sidebar
+
+Edit mode has one workspace, the canvas with its panels, and `editViewMode` says what the Entities section of the left sidebar lists: the entities tree for `canvas`, and for `definitions` the [definitions list](layer:ui.views.notebook), a cell of code for every entity. `listsDefinitions` in `react/state/editor-context.ts` is the one rule for it, and it holds in Edit mode alone. Three things read it:
+
+- `leftSidebarSubViews` picks the section. The tree and the definitions are two sub-views with one header, `EntitiesTitle` and `EntitiesHeaderAction`, which hold the switch between the modes and the search.
+- `PanelPresenceProvider` moves the sidebar to the width saved for the mode, and `EditorResizers` saves a resize under that mode. Code needs more room than a tree.
+- `propertiesSelectionOf` in `react/state/use-selection.ts` leaves the Properties panel closed for a selection the list edits in its own cell: a single place, transition, type, differential equation or parameter. An arc, an instance, a metric and a multiple selection have no cell, and open the panel as before.
+
+The search of the sidebar is a filter of that section. While `isSearchOpen`, the header shows the input in place of the switch, `matchEntities` in `ui/shared/entity-matches.ts` matches the text against the names, and the list of the mode shows the matches alone, with the matched letters marked. The tests in `LeftSideBar/panel.test.tsx` hold that for both modes, and the tests under "Edit workspace" in `editor-view.test.tsx` hold that the canvas keeps its state across the two modes.
 
 The three panels are children of the canvas workspace, so they follow its row first. `EditorResizers`, a layer over the editor's row, holds the separators that resize them and the docked assistant: see [Panel geometry outside React state](doc:react.state/panel-sizes).
 
@@ -71,7 +78,7 @@ A user runs the command that toggles the bottom panel:
 
 **A box around the canvas clips with `overflow: clip`, never `overflow: hidden`.** A box that hides its overflow is still a scroll container, and the browser scrolls it to bring a focused element into view. A docked panel slides in from beyond the edge, so focus moving into it while it was out there scrolled the workspace sideways, canvas and panels with it, until the slide ended. `clip` forbids all scrolling of the box. The root in `ui/petrinaut.tsx` and the two boxes of `SimulationWorkspace` clip; the test in `simulation-workspace.test.tsx` holds the workspace.
 
-**What a panel must remember while it is closed lives above its `DockedPanel`.** Closing a panel unmounts its content, and state held inside is gone when it opens again. `LeftSideBar` and `BottomPanel` each put a `KeptState`, from `ui/shared/kept-state.tsx`, around their `DockedPanel`. Below it, `useKeptState` from `ui/shared/use-kept-state.ts` is a `useState` whose value is there again when the component mounts again, and `useKeptScroll` does the same for the scroll offset of an element. They hold the collapsed groups of the entities tree, the collapsed entities of the Diagnostics tab, the zoom of the Timeline with the metric it compiled, and the scroll offset of every section and of the bottom panel's tab. The text searched for is read by two components, so `LeftSideBar` holds it in `SearchQueryProvider`. A section's collapsed state and height are in the user settings, and the bottom panel's tab is in the editor state. `PropertiesPanel` has no `KeptState`: its content belongs to the selection. While it slides out it shows what was selected last, inert, read with `useLastPanelTarget`, so it does not slide out empty; once out of view it unmounts like the others. The tests in `kept-state.test.tsx` and in `LeftSideBar/panel.test.tsx` hold this.
+**What a panel must remember while it is closed lives above its `DockedPanel`.** Closing a panel unmounts its content, and state held inside is gone when it opens again. `LeftSideBar` and `BottomPanel` each put a `KeptState`, from `ui/shared/kept-state.tsx`, around their `DockedPanel`. Below it, `useKeptState` from `ui/shared/use-kept-state.ts` is a `useState` whose value is there again when the component mounts again, and `useKeptScroll` does the same for the scroll offset of an element. They hold the collapsed groups of the entities tree, the open cells of the definitions list, the collapsed entities of the Diagnostics tab, the zoom of the Timeline with the metric it compiled, and the scroll offset of every section and of the bottom panel's tab. The text searched for and the order of the cells are set in the header of the Entities section and read by the list below it, so `LeftSideBar` holds them in `EntitiesListProvider`. A section's collapsed state and height are in the user settings, and the bottom panel's tab is in the editor state. `PropertiesPanel` has no `KeptState`: its content belongs to the selection. While it slides out it shows what was selected last, inert, read with `useLastPropertiesTarget`, so it does not slide out empty; once out of view it unmounts like the others. The tests in `kept-state.test.tsx` and in `LeftSideBar/panel.test.tsx` hold this.
 
 **What a tab of the bottom panel keeps, it keeps while it is the tab.** A tab unmounts when another is picked and starts afresh when it is picked again, and a tab that goes with a run, as the Timeline does, is gone when the run is. `BottomPanel` gives its `KeptState` the tab as `scope`, and a `KeptState` drops what it holds when its scope changes. The form of the Simulation Settings tab keeps nothing of its own: its values are in the simulation's state, and its undo history starts again with each mount.
 
@@ -83,5 +90,5 @@ A user runs the command that toggles the bottom panel:
 
 - Content that a panel shows with a delay must not wait in a deferred render while the panel slides. A component that renders on every frame of a slide, as an open visualizer window does, restarts the deferred render each frame, and the content arrives only when the slide is over. Defer what is out of sight, as the entities tree does.
 - A component rendered inside a hidden `Activity` runs no effect. Code that must run in every mode belongs in a leaf at the top of `EditorViewContent`.
-- `useKeyboardShortcuts` runs in `BottomBar`, whose `Activity` is hidden in Simulate mode and in the Definitions view. Its keys do nothing there.
+- `useKeyboardShortcuts` runs in `BottomBar`, whose `Activity` is hidden in Simulate mode. Its keys do nothing there.
 - `PetrinautIconProvider` sits above the view because it gives every icon a new context value each time it renders.

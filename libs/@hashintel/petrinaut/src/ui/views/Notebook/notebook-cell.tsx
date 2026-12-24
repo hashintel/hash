@@ -1,8 +1,9 @@
-import { Fragment, memo } from "react";
+import { memo } from "react";
 
 import { css, cva } from "@hashintel/ds-helpers/css";
 import { ChevronRightIcon } from "@hashintel/ds-icons";
 
+import { MarkedText } from "../../shared/marked-text";
 import { CELL_KIND_ICONS, CELL_KIND_LABELS } from "./cell-kinds";
 
 import type { CellRef, NotebookCellKind } from "./notebook-model";
@@ -21,10 +22,6 @@ const cellStyle = cva({
       false: {
         _hover: { backgroundColor: "neutral.bg.surface.hover" },
       },
-    },
-    isDimmed: {
-      true: { opacity: "[0.4]" },
-      false: {},
     },
   },
 });
@@ -90,12 +87,6 @@ const nameStyle = css({
   maxWidth: "[40%]",
 });
 
-const nameMarkStyle = css({
-  backgroundColor: "yellow.s40",
-  color: "[inherit]",
-  borderRadius: "xs",
-});
-
 const countStyle = css({
   flexShrink: 0,
   textStyle: "xxs",
@@ -125,39 +116,6 @@ const bodyStyle = css({
   paddingBottom: "3",
 });
 
-const HighlightedName: React.FC<{
-  name: string;
-  matchIndices: number[] | null;
-}> = ({ name, matchIndices }) => {
-  if (matchIndices === null || matchIndices.length === 0) {
-    return name;
-  }
-  const matched = new Set(matchIndices);
-
-  const segments: { start: number; text: string; isMatch: boolean }[] = [];
-  let runStart = 0;
-  for (let index = 1; index <= name.length; index++) {
-    if (index === name.length || matched.has(index) !== matched.has(runStart)) {
-      segments.push({
-        start: runStart,
-        text: name.slice(runStart, index),
-        isMatch: matched.has(runStart),
-      });
-      runStart = index;
-    }
-  }
-
-  return segments.map((segment) =>
-    segment.isMatch ? (
-      <mark key={segment.start} className={nameMarkStyle}>
-        {segment.text}
-      </mark>
-    ) : (
-      <Fragment key={segment.start}>{segment.text}</Fragment>
-    ),
-  );
-};
-
 const CELL_ICON_SIZE = 12;
 
 /** What a row asks of its list. A row reads it in its event handlers only. */
@@ -179,10 +137,8 @@ interface NotebookCellProps {
   summary: string;
   isSelected: boolean;
   isExpanded: boolean;
-  /** Row is faded because a search is active and this cell doesn't match. */
-  isDimmed: boolean;
-  /** Matched character indices in the name while searching, or null. */
-  nameMatchIndices: number[] | null;
+  /** The letters of the name a search matched, while one filters the list. */
+  nameMatch: readonly number[] | null;
   /** How much depends on this cell, shown at the end of the row. */
   directDependents: number;
   transitiveDependents: number;
@@ -201,8 +157,7 @@ const Cell: React.FC<NotebookCellProps> = ({
   summary,
   isSelected,
   isExpanded,
-  isDimmed,
-  nameMatchIndices,
+  nameMatch,
   directDependents,
   transitiveDependents,
   tabIndex,
@@ -213,7 +168,7 @@ const Cell: React.FC<NotebookCellProps> = ({
   const kindLabel = CELL_KIND_LABELS[kind];
 
   return (
-    <div data-cell-id={cellId} className={cellStyle({ isSelected, isDimmed })}>
+    <div data-cell-id={cellId} className={cellStyle({ isSelected })}>
       <div
         data-cell-row={cellId}
         className={rowStyle}
@@ -270,7 +225,7 @@ const Cell: React.FC<NotebookCellProps> = ({
         </span>
         <span className={kindStyle}>{kindLabel}</span>
         <span className={nameStyle}>
-          <HighlightedName name={name} matchIndices={nameMatchIndices} />
+          <MarkedText text={name} positions={nameMatch} />
         </span>
         <span className={summaryStyle}>{summary}</span>
         {transitiveDependents > 0 && (

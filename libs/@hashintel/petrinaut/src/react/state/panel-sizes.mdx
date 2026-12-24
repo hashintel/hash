@@ -198,9 +198,8 @@ the Properties panel beside the canvas.
 - **A separator has no thickness.** The stand-in is then exactly as large as
   the panel. The strip a pointer grabs and the strip that shows are the
   separator's pseudo-elements. `EdgeSeparator` in `ui/resize` is that
-  separator, also where a split is a group of the library itself, as in the
-  Definitions view. Its group takes `grabSize` as `resizeTargetMinimumSize`,
-  so that the library takes a press anywhere on the strip.
+  separator. Its group takes `grabSize` as `resizeTargetMinimumSize`, so that
+  the library takes a press anywhere on the strip.
 - **A separator takes no keyboard focus.** The library focuses a separator
   that is pressed and puts each in the Tab order. A press would then take the
   focus from the field the user was in, and each view would gain Tab stops
@@ -294,3 +293,9 @@ bottom panel saves the size to the user settings when it ends.
 Saving renders the readers of that setting and writes local storage.
 `PanelSizesProvider` restores the three sizes. The assistant's width is not
 saved.
+
+The left sidebar has a saved width for each of its two modes, since a list
+of definitions needs more room than a tree. Its one Motion value holds the
+width of the mode that shows: `DockResizer` saves a drag under that mode, and
+`PanelPresenceProvider` moves the value to the other width when the mode
+changes, animated as a slide is.

@@ -1,13 +1,19 @@
 import { animateValue, cancelFrame, frame, type MotionValue } from "motion";
 import { useLayoutEffect, useState } from "react";
 
-import { useEditorFields } from "./editor-context";
+import {
+  listsDefinitions,
+  useEditorFields,
+  useEditorState,
+} from "./editor-context";
 import {
   assistantWantsRoom,
   createPanelPresence,
   type PanelPlacement,
 } from "./panel-presence";
 import { PanelPresenceContext } from "./panel-presence-context";
+import { usePanelSizes } from "./panel-sizes-context";
+import { propertiesSelectionOf } from "./use-selection";
 import { useUserSettings } from "./user-settings-context";
 
 /** How a panel slides in and out. The duration is in milliseconds. */
@@ -67,7 +73,8 @@ const useAnimatedTo = (
 
 /**
  * Owns the panels' presence: starts the values where the editor's state puts
- * the panels, and has Motion animate them whenever that state changes.
+ * the panels, and has Motion animate them whenever that state changes. The
+ * left sidebar's width changes with its mode the same way.
  */
 export const PanelPresenceProvider: React.FC<React.PropsWithChildren> = ({
   children,
@@ -75,26 +82,35 @@ export const PanelPresenceProvider: React.FC<React.PropsWithChildren> = ({
   const {
     isLeftSidebarOpen,
     isSearchOpen,
-    hasSelection,
     isBottomPanelOpen,
     isAiAssistantOpen,
     assistantPlacement,
   } = useEditorFields(
     "isLeftSidebarOpen",
     "isSearchOpen",
-    "hasSelection",
     "isBottomPanelOpen",
     "isAiAssistantOpen",
     "assistantPlacement",
   );
+  const showsProperties = useEditorState(
+    (editor) => propertiesSelectionOf(editor).size > 0,
+  );
+  const sidebarListsDefinitions = useEditorState(listsDefinitions);
   const showAnimations = useUserSettings((settings) => settings.showAnimations);
+  // The left sidebar keeps a width for each of its modes.
+  const leftSidebarWidth = useUserSettings((settings) =>
+    sidebarListsDefinitions
+      ? settings.definitionsSidebarWidth
+      : settings.leftSidebarWidth,
+  );
+  const panelSizes = usePanelSizes();
 
   const placement: PanelPlacement = {
     open: {
       // Search opens the sidebar without its toggle.
       leftSidebar: isLeftSidebarOpen || isSearchOpen,
-      // A selection opens the Properties panel.
-      propertiesPanel: hasSelection,
+      // A selection the Properties panel has something to show for opens it.
+      propertiesPanel: showsProperties,
       bottomPanel: isBottomPanelOpen,
       aiAssistant: isAiAssistantOpen,
     },
@@ -106,6 +122,14 @@ export const PanelPresenceProvider: React.FC<React.PropsWithChildren> = ({
   useAnimatedTo(
     shown.leftSidebar,
     placement.open.leftSidebar ? 1 : 0,
+    panelTransition,
+    showAnimations,
+  );
+  // A drag of the sidebar's edge saves the width it ends at, which is then
+  // the width the sidebar has: this moves it only when its mode changes.
+  useAnimatedTo(
+    panelSizes.leftSidebarWidth,
+    leftSidebarWidth,
     panelTransition,
     showAnimations,
   );

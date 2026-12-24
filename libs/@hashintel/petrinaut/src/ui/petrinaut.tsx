@@ -86,7 +86,7 @@ export type PetrinautProps = {
    * What the host lets the editor do: everything, when left out.
    * `{ edit: "compose" }` keeps it to composing the components of
    * `libraries`: the user places instances of them, wires their ports and
-   * arranges the canvas. The tools that draw a net, the Definitions view and
+   * arranges the canvas. The tools that draw a net, the Definitions list and
    * the simulator are not offered, and Core refuses every other change to
    * the document. The rules are read by what they say, so an object written
    * inline is fine.

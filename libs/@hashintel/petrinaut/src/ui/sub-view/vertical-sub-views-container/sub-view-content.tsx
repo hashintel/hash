@@ -27,24 +27,34 @@ const scrollContainerStyle = css({
   flexDirection: "column",
 });
 
-const panelContentStyle = css({
-  overflowY: "auto",
-  scrollbarWidth: "[thin]",
-  flex: "[1]",
-  minHeight: "[0]",
-  display: "flex",
-  flexDirection: "column",
-  // No top padding on the scroll container — it would create a gap above
-  // sticky section headers (which would pin below the gap). The first sticky
-  // header owns its own top spacing. Bottom padding is fine: it scrolls with
-  // the content, so short views keep a clean inset while overflowing views
-  // scroll through the section's full height.
-  "--subview-content-inline-padding": "[16px]",
-  px: "[var(--subview-content-inline-padding)]",
-  pb: "3",
-  // The padding changes at once: a transition on it would resize the code
-  // editor on every frame of a section's animation.
-  "[data-subview-full-width-code] &": { paddingBottom: "0" },
+const panelContentStyle = cva({
+  base: {
+    overflowY: "auto",
+    scrollbarWidth: "[thin]",
+    flex: "[1]",
+    minHeight: "[0]",
+    display: "flex",
+    flexDirection: "column",
+    // No top padding on the scroll container — it would create a gap above
+    // sticky section headers (which would pin below the gap). The first sticky
+    // header owns its own top spacing. Bottom padding is fine: it scrolls with
+    // the content, so short views keep a clean inset while overflowing views
+    // scroll through the section's full height.
+    "--subview-content-inline-padding": "[16px]",
+    px: "[var(--subview-content-inline-padding)]",
+    pb: "3",
+    // The padding changes at once: a transition on it would resize the code
+    // editor on every frame of a section's animation.
+    "[data-subview-full-width-code] &": { paddingBottom: "0" },
+  },
+  variants: {
+    padded: {
+      false: {
+        "--subview-content-inline-padding": "[0px]",
+        pb: "0",
+      },
+    },
+  },
 });
 
 const SHADOW_HEIGHT = 7;
@@ -84,8 +94,9 @@ const scrollShadowStyle = cva({
  */
 const ScrollableContent: React.FC<{
   scrollKey: string;
+  padded: boolean;
   children: React.ReactNode;
-}> = ({ scrollKey, children }) => {
+}> = ({ scrollKey, padded, children }) => {
   const { scrollRef, canScrollUp, canScrollDown, onScroll } =
     useScrollOverflow();
   useAvoidScrollWidthChange(scrollRef);
@@ -99,7 +110,11 @@ const ScrollableContent: React.FC<{
           visible: canScrollUp,
         })}
       />
-      <div ref={scrollRef} className={panelContentStyle} onScroll={onScroll}>
+      <div
+        ref={scrollRef}
+        className={panelContentStyle({ padded })}
+        onScroll={onScroll}
+      >
         <MountsScrolledContext value={mountsScrolled}>
           {children}
         </MountsScrolledContext>
@@ -131,7 +146,10 @@ export const SubViewContent: React.FC<{
       inert={!visible}
       aria-hidden={!visible || undefined}
     >
-      <ScrollableContent scrollKey={`scroll:${subView.id}`}>
+      <ScrollableContent
+        scrollKey={`scroll:${subView.id}`}
+        padded={!subView.noPadding}
+      >
         <Component />
       </ScrollableContent>
     </div>

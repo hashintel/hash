@@ -306,6 +306,17 @@ export const useEditorActions = (): EditorActions =>
 type EditorMode = Pick<EditorState, "globalMode" | "editViewMode">;
 
 /**
+ * Whether the left sidebar lists the net as definitions: cells that open to
+ * edit an entity in place. It does in Edit mode alone, and lists the entities
+ * as a tree in every other mode.
+ */
+export const listsDefinitions = ({
+  globalMode,
+  editViewMode,
+}: EditorMode): boolean =>
+  globalMode === "edit" && editViewMode === "definitions";
+
+/**
  * Where `EditorProvider` gives out the mode. Null where only `EditorContext`
  * is provided, such as under a test.
  */

@@ -9,7 +9,7 @@ monaco: "MonacoProvider\none load of Monaco" {style.fill: "#e8e0ff"; style.strok
 plugins: "PetrinautPluginsProvider\none host per running plugin" {style.fill: "#e8e0ff"; style.stroke: "#7051b5"}
 editor: "EditorView\nbars, panels, modes" {style.fill: "#e8e0ff"; style.stroke: "#7051b5"}
 canvas: "SDCPNView\nthe canvas" {style.fill: "#f7f4ff"; style.stroke: "#7051b5"}
-notebook: "NotebookView\nDefinitions" {style.fill: "#f7f4ff"; style.stroke: "#7051b5"}
+notebook: "DefinitionsList\nthe net as cells" {style.fill: "#f7f4ff"; style.stroke: "#7051b5"}
 simulate: "SimulateView\nruns and experiments" {style.fill: "#f7f4ff"; style.stroke: "#7051b5"}
 preview: "PetrinautPreview\nread-only embed" {style.fill: "#e8e0ff"; style.stroke: "#7051b5"}
 blocks: "Building blocks\nshared pieces, sub-views,\nworksheet, spreadsheet kit" {style.fill: "#ffffff"; style.stroke: "#7051b5"}
@@ -21,7 +21,7 @@ provider -> monaco: "wraps"
 monaco -> plugins: "wraps"
 plugins -> editor: "renders beside the plugin hosts"
 editor -> canvas: "shows in Edit and Actual"
-editor -> notebook: "shows in Edit"
+editor -> notebook: "lists in the left sidebar, in Edit"
 editor -> simulate: "shows in Simulate"
 preview -> canvas: "mounts"
 editor -> blocks: "builds its panels from"
