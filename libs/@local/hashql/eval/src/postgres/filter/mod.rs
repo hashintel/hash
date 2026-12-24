@@ -1,16 +1,17 @@
 //! CFG-to-SQL lowering for graph-read filter bodies.
 //!
 //! [`GraphReadFilterCompiler`] compiles a Postgres-placed filter island ([`IslandNode`]) into a
-//! single SQL [`Expression`] that evaluates MIR control flow and produces a `continuation`
-//! composite value.
+//! [`CompiledFilter`]:
 //!
-//! Statements lower in execution order, mapping each MIR local to a SQL [`Expression`]. Branching
-//! control flow walks basic blocks iteratively with an explicit stack of [`Frame`]s, lowering
-//! [`SwitchInt`] terminators to `CASE` expressions and emitting island-exit continuations when
-//! control transfers back to the interpreter. Unsupported constructs record diagnostics and lower
-//! to `NULL` placeholders so compilation can report multiple issues in one pass.
+//! - Pure-filter islands (every reachable path ends in [`TerminatorKind::Return`] or
+//!   [`TerminatorKind::Unreachable`] with zero exits) lower directly to a boolean SQL
+//!   [`Expression`] ([`CompiledFilter::Predicate`]) inlined into the outer `WHERE` clause.
+//! - Islands with at least one reachable exit to the host interpreter (or an unsupported
+//!   terminator) lower to a composite `ROW(filter, block, locals, values)::continuation` expression
+//!   ([`CompiledFilter::Continuation`]) evaluated inside a `CROSS JOIN LATERAL` subquery.
 //!
-//! [`SwitchInt`]: hashql_mir::body::terminator::SwitchInt
+//! Unsupported constructs record diagnostics and lower to `NULL` placeholders so compilation can
+//! report multiple issues in one pass.
 
 use core::alloc::{Allocator, AllocatorNightly};
 
@@ -35,9 +36,10 @@ use hashql_mir::{
 };
 
 use self::{
-    continuation::{Continuation, Frame, SwitchLowering},
+    continuation::{ContinuationTree, Frame},
     operand::OperandLowering,
     operator::{OperatorLowering, SqlBinOp},
+    switch::SwitchLowering,
 };
 use super::{
     DatabaseContext,
@@ -52,10 +54,13 @@ mod bitwise;
 mod continuation;
 mod operand;
 mod operator;
+mod switch;
 #[cfg(test)]
 mod tests;
 
-/// Compiles a Postgres island of a graph-read filter body into a `continuation` expression.
+pub(crate) use self::continuation::CompiledFilter;
+
+/// Compiles a Postgres island of a graph-read filter body into a [`CompiledFilter`].
 ///
 /// Tracks MIR locals as SQL expressions with snapshot and rollback across branches. Lowers
 /// unsupported constructs to `NULL` and collects diagnostics for [`Self::into_diagnostics`].
@@ -217,11 +222,16 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
         span: SpanId,
         current: BasicBlockId,
         target: &Target<'heap>,
-    ) -> Expression {
+    ) -> ContinuationTree<S>
+    where
+        S: AllocatorNightly + Clone,
+    {
         let live_out = &self.context.live_out[(self.body.id, current)];
 
-        let mut locals = Vec::with_capacity(target.args.len() + live_out.count());
-        let mut values = Vec::with_capacity(target.args.len() + live_out.count());
+        let mut locals =
+            Vec::with_capacity_in(target.args.len() + live_out.count(), self.scratch.clone());
+        let mut values =
+            Vec::with_capacity_in(target.args.len() + live_out.count(), self.scratch.clone());
 
         // block parameters of the jump target precede remaining live-out locals
         let target_block = &self.body.basic_blocks[target.block];
@@ -245,21 +255,23 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
             values.push(Jsonb::coerce(compiled).into_expression());
         }
 
-        Expression::from(Continuation::IslandExit {
+        ContinuationTree::IslandExit {
             block: target.block,
             locals,
             values,
-        })
+        }
     }
 
     fn compile_blocks(
         &mut self,
         db: &mut DatabaseContext<'heap, A>,
         stack: &mut Vec<Frame<'ctx, 'heap>, S>,
-        results: &mut Vec<Expression, S>,
+        results: &mut Vec<ContinuationTree<S>, S>,
         start: BasicBlockId,
         island: &IslandNode,
-    ) {
+    ) where
+        S: AllocatorNightly + Clone,
+    {
         let mut block_id = start;
 
         loop {
@@ -316,18 +328,18 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                 }
                 TerminatorKind::Return(Return { value }) => {
                     let filter = self.operands(db, terminator_span).expression(value);
-                    results.push(Expression::from(Continuation::Return { filter }));
+                    results.push(ContinuationTree::Return { filter });
 
                     break;
                 }
                 TerminatorKind::GraphRead(_) => {
                     self.diagnostics
                         .push(graph_read_terminator(block.terminator.span));
-                    results.push(Expression::from(Continuation::Null));
+                    results.push(ContinuationTree::Null);
                     break;
                 }
                 TerminatorKind::Unreachable => {
-                    results.push(Expression::from(Continuation::reject()));
+                    results.push(ContinuationTree::reject());
 
                     break;
                 }
@@ -339,9 +351,9 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
         &mut self,
         db: &mut DatabaseContext<'heap, A>,
         island: &IslandNode,
-    ) -> Expression
+    ) -> CompiledFilter
     where
-        S: Clone + AllocatorNightly,
+        S: AllocatorNightly + Clone,
     {
         debug_assert_eq!(island.target(), TargetId::Postgres);
 
@@ -379,14 +391,14 @@ impl<'ctx, 'heap, A: Allocator, S: Allocator> GraphReadFilterCompiler<'ctx, 'hea
                 }
 
                 Frame::FinishSwitchInt(switch) => {
-                    switch.finish(&mut results);
+                    switch.finish_in(&mut results, self.scratch.clone());
                 }
             }
         }
 
         let result = results.pop().expect("no result produced");
-        debug_assert_eq!(results, [] as [Expression; 0]);
+        debug_assert!(results.is_empty());
 
-        result
+        result.compile_in(self.scratch.clone())
     }
 }

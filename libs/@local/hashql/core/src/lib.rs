@@ -41,6 +41,7 @@
     generic_atomic,
     get_disjoint_mut_helpers,
     impl_restriction,
+    iter_advance_by,
     iter_intersperse,
     iter_map_windows,
     iter_next_chunk,
@@ -72,6 +73,7 @@ pub mod graph;
 pub mod heap;
 pub mod id;
 pub mod intern;
+pub mod iter;
 mod macros;
 pub mod module;
 pub mod pretty;

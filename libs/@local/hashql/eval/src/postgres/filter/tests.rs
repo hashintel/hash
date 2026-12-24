@@ -9,9 +9,9 @@
 use alloc::alloc::Global;
 use std::path::PathBuf;
 
-use hash_graph_postgres_store::store::postgres::query::Transpile as _;
+use hash_graph_postgres_store::store::postgres::query::{Expression, Transpile as _};
 use hashql_core::{
-    heap::{Heap, Scratch, SymbolAllocator as _},
+    heap::{self, Heap, Scratch, SymbolAllocator as _},
     id::Id as _,
     module::std_lib::graph::types::knowledge::entity as entity_types,
     symbol::sym,
@@ -21,8 +21,13 @@ use hashql_core::{
 use hashql_hir::node::operation::InputOp;
 use hashql_mir::{
     body::{
-        Source, basic_block::BasicBlockId, constant::Constant, local::Local, operand::Operand,
-        terminator::GraphReadBody,
+        Source,
+        basic_block::BasicBlockId,
+        constant::Constant,
+        local::Local,
+        operand::Operand,
+        place::Place,
+        terminator::{GraphRead, GraphReadBody, GraphReadHead, GraphReadTail},
     },
     builder::{BodyBuilder, body},
     def::DefId,
@@ -31,11 +36,11 @@ use hashql_mir::{
 };
 use insta::{Settings, assert_snapshot};
 
-use super::GraphReadFilterCompiler;
+use super::{CompiledFilter, GraphReadFilterCompiler};
 use crate::{
     context::CodeGenerationContext,
     postgres::{
-        DatabaseContext, PostgresCompiler, SIMPLIFIER,
+        DatabaseContext, PostgresCompiler, PreparedQuery, SIMPLIFIER,
         tests::{CompilationFixture, format_body, lint_sql},
     },
 };
@@ -69,6 +74,14 @@ impl core::fmt::Display for FilterReport {
     }
 }
 
+fn compiled_expression(compiled: CompiledFilter) -> Expression {
+    match compiled {
+        CompiledFilter::Predicate(expression) | CompiledFilter::Continuation(expression) => {
+            expression
+        }
+    }
+}
+
 fn compile_filter_islands<'heap>(
     fixture: &CompilationFixture<'heap>,
     heap: &'heap Heap,
@@ -92,7 +105,6 @@ fn compile_filter_islands<'heap>(
 
     let mut island_reports = Vec::new();
 
-    #[expect(clippy::string_slice, reason = "Known to be valid codepoints")]
     for (_, island) in residual
         .islands
         .find(TargetId::Postgres)
@@ -102,7 +114,7 @@ fn compile_filter_islands<'heap>(
         let mut compiler = GraphReadFilterCompiler::new(&context, body, Local::ENV, Global);
         let entry_block = compiler.entry_block(island);
 
-        let expression = compiler.compile_body(&mut db, island);
+        let expression = compiled_expression(compiler.compile_body(&mut db, island));
         let diagnostics = compiler.into_diagnostics();
 
         assert!(
@@ -117,9 +129,12 @@ fn compile_filter_islands<'heap>(
         // Wrap in SELECT so sqruff can parse the expression, then strip the
         // prefix and re-indent.
         let fixed = lint_sql(&format!("SELECT {sql}"));
-        let fixed: String = fixed[7..]
+        let fixed: String = fixed
+            .strip_prefix("SELECT\n")
+            .or_else(|| fixed.strip_prefix("SELECT "))
+            .expect("linted query should start with SELECT")
             .lines()
-            .map(|line| &line[4..])
+            .map(|line| line.strip_prefix("    ").unwrap_or(line))
             .intersperse("\n")
             .collect();
 
@@ -1309,7 +1324,7 @@ fn compile_single_island_sql<'heap>(
 
     let mut db = DatabaseContext::new_in(heap);
     let mut compiler = GraphReadFilterCompiler::new(&context, body, Local::ENV, Global);
-    let expression = compiler.compile_body(&mut db, island);
+    let expression = compiled_expression(compiler.compile_body(&mut db, island));
     let diagnostics = compiler.into_diagnostics();
     assert!(
         diagnostics.is_empty(),
@@ -1621,43 +1636,6 @@ fn switch_int_negative_target() {
 }
 
 #[test]
-fn switch_int_bool_non_binary_targets() {
-    let heap = Heap::new();
-    let interner = Interner::new(&heap);
-    let env = Environment::new(&heap);
-
-    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
-             archived: Bool;
-        @proj v_metadata = vertex.metadata: ?,
-              v_archived = v_metadata.archived: Bool;
-
-        bb0() {
-            archived = load v_archived;
-            switch archived [1 => bb1(), 2 => bb2(), _ => bb3()];
-        },
-        bb1() {
-            return false;
-        },
-        bb2() {
-            return false;
-        },
-        bb3() {
-            return true;
-        }
-    });
-
-    let fixture = CompilationFixture::new(&heap, env, body);
-    let sql = compile_single_island_sql(&fixture, &heap);
-    assert!(
-        sql.contains(r#"(("entity_editions_0_0_1"."archived"::int4)::numeric) = 1"#)
-            && sql.contains("ELSE (ROW(TRUE, NULL, NULL, NULL)::continuation)"),
-        "expected boolean discriminant with non-binary switch target to coerce through \
-         BitwiseNumeric and preserve the otherwise branch, got: {sql}"
-    );
-}
-
-#[test]
 fn terminator_unreachable() {
     let heap = Heap::new();
     let interner = Interner::new(&heap);
@@ -1682,8 +1660,8 @@ fn terminator_unreachable() {
     let fixture = CompilationFixture::new(&heap, env, body);
     let sql = compile_single_island_sql(&fixture, &heap);
     assert!(
-        sql.contains("ELSE (ROW(FALSE, NULL, NULL, NULL)::continuation)"),
-        "expected unreachable terminator to lower to Return(FALSE), got: {sql}"
+        sql.contains("ELSE FALSE") && !sql.contains("::continuation"),
+        "expected unreachable terminator to lower to FALSE in pure-filter predicate, got: {sql}"
     );
 }
 
@@ -1741,5 +1719,641 @@ fn null_literal_json_null() {
     assert!(
         sql.contains("'null'::jsonb"),
         "expected null literal to emit 'null'::jsonb, got: {sql}"
+    );
+}
+
+fn compile_prepared_query<'heap>(
+    fixture: &CompilationFixture<'heap>,
+    heap: &'heap Heap,
+) -> PreparedQuery<'heap, &'heap Heap> {
+    let mut scratch = Scratch::new();
+    let def = fixture.def();
+
+    let mut context = CodeGenerationContext::new_in(
+        &fixture.env,
+        &fixture.interner,
+        &fixture.bodies,
+        &fixture.execution,
+        heap,
+        scratch.as_mut_scope(),
+    );
+
+    let mut filters = heap::Vec::new_in(heap);
+    filters.push(GraphReadBody::Filter(def, Local::ENV));
+
+    let read = GraphRead {
+        head: GraphReadHead::Entity {
+            axis: Operand::Place(Place::local(Local::ENV)),
+        },
+        body: filters,
+        tail: GraphReadTail::Collect,
+        target: BasicBlockId::START,
+    };
+
+    let prepared = {
+        let mut compiler = PostgresCompiler::new_in(&mut context, scratch.as_mut_scope());
+        compiler.compile_graph_read(&read)
+    };
+
+    assert!(
+        context.diagnostics.is_empty(),
+        "unexpected diagnostics from full compilation",
+    );
+
+    prepared
+}
+
+#[test]
+fn pure_filter_where_inlined() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let canonical_uuid = Operand::Constant(Constant::Primitive(value::Primitive::String(
+        value::String::new(heap.alloc_symbol("550e8400-e29b-41d4-a716-446655440000")),
+    )));
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             web_id: String, target: String, result: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_record = v_metadata.record_id: ?,
+              v_entity_id = v_record.entity_id: ?,
+              v_web_id = v_entity_id.web_id: String;
+
+        bb0() {
+            web_id = load v_web_id;
+            target = load canonical_uuid;
+            result = bin.== web_id target;
+            return result;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let prepared = compile_prepared_query(&fixture, &heap);
+    let sql = prepared.transpile().to_string();
+
+    assert!(!prepared.has_continuations());
+    assert!(
+        !sql.contains("LATERAL"),
+        "pure-filter query must not emit CROSS JOIN LATERAL, got: {sql}"
+    );
+    assert!(
+        !sql.contains("::continuation"),
+        "pure-filter query must not emit continuation composites, got: {sql}"
+    );
+    assert!(
+        !sql.contains("COALESCE("),
+        "pure-filter query must not wrap WHERE predicate in COALESCE, got: {sql}"
+    );
+    assert!(
+        sql.contains(r#""entity_temporal_metadata_0_0_0"."web_id" = (($3::text)::uuid)"#),
+        "expected bare SARGable web_id equality in WHERE, got: {sql}"
+    );
+}
+
+#[test]
+fn pruned_island_exit_inlined_to_where() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let callee_id = DefId::new(99);
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             record: ?, condition: Bool, archived: Bool, function: [fn() -> Bool], result: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_record = v_metadata.record_id: ?,
+              v_archived = v_metadata.archived: Bool;
+
+        bb0() {
+            record = load v_record;
+            condition = bin.== 1 1;
+            if condition then bb1() else bb2();
+        },
+        bb1() {
+            archived = load v_archived;
+            return archived;
+        },
+        bb2() {
+            function = load callee_id;
+            result = apply function;
+            return result;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let prepared = compile_prepared_query(&fixture, &heap);
+    let sql = prepared.transpile().to_string();
+
+    assert!(!prepared.has_continuations());
+    assert!(
+        !sql.contains("continuation"),
+        "statically pruned exit arm should collapse to an inlined WHERE predicate without \
+         continuation subquery, got: {sql}"
+    );
+    assert!(
+        sql.contains(r#"AND ("entity_editions_0_0_1"."archived")"#),
+        "expected surviving return arm inlined directly into WHERE, got: {sql}"
+    );
+}
+
+#[test]
+fn switch_int_boolean_disjunction() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let or_body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             archived: Bool, read_only: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_archived = v_metadata.archived: Bool,
+              v_read_only = v_metadata.read_only: Bool;
+
+        bb0() {
+            archived = load v_archived;
+            if archived then bb1() else bb2();
+        },
+        bb1() {
+            return true;
+        },
+        bb2() {
+            read_only = load v_read_only;
+            return read_only;
+        }
+    });
+
+    let or_fixture = CompilationFixture::new(&heap, env, or_body);
+    let or_sql = compile_single_island_sql(&or_fixture, &heap);
+    assert!(
+        or_sql.contains(" OR ") && !or_sql.contains("CASE") && !or_sql.contains("::continuation"),
+        "expected Kleene 3VL OR disjunction without CASE or continuation, got: {or_sql}"
+    );
+}
+
+#[test]
+fn filter_distributive_factoring() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let factored_body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             archived: Bool, read_only: Bool, disjunction: Bool, negated: Bool, result: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_archived = v_metadata.archived: Bool,
+              v_read_only = v_metadata.read_only: Bool;
+
+        bb0() {
+            archived = load v_archived;
+            read_only = load v_read_only;
+            disjunction = bin.| archived read_only;
+            negated = un.~ archived;
+            result = bin.& disjunction negated;
+            return result;
+        }
+    });
+
+    let factored_fixture = CompilationFixture::new(&heap, env, factored_body);
+    let factored_sql = compile_single_island_sql(&factored_fixture, &heap);
+    assert_eq!(
+        factored_sql,
+        r#"("entity_ids_0_0_2"."read_only") AND (NOT("entity_editions_0_0_1"."archived"))"#,
+        "expected (archived OR read_only) AND NOT archived to factor cleanly"
+    );
+}
+
+#[test]
+fn switch_int_null_diamond_negation() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    // Diamond merging a nullable boolean input with `false`, followed by boolean negation at the
+    // join block. Negating a SQL `NULL` operand must stay `NULL` (rejecting in `WHERE`) rather
+    // than coalescing to `FALSE` before negation and flipping to `TRUE`.
+    let diamond_body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             archived: Bool, candidate: Bool, merged: Bool, negated: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_archived = v_metadata.archived: Bool;
+
+        bb0() {
+            archived = load v_archived;
+            if archived then bb1() else bb2();
+        },
+        bb1() {
+            candidate = input.load! "candidate";
+            goto bb3(candidate);
+        },
+        bb2() {
+            goto bb3(false);
+        },
+        bb3(merged) {
+            negated = un.~ merged;
+            return negated;
+        }
+    });
+
+    let diamond_fixture = CompilationFixture::new(&heap, env, diamond_body);
+    let diamond_sql = compile_single_island_sql(&diamond_fixture, &heap);
+    assert!(
+        !diamond_sql.contains("COALESCE("),
+        "diamond negation must preserve 3VL NULL instead of coalescing before NOT, got: \
+         {diamond_sql}"
+    );
+    assert!(
+        diamond_sql.contains(r#"NOT("entity_editions_0_0_1"."archived")"#)
+            && diamond_sql.contains("NOT(CASE WHEN jsonb_typeof(($1::jsonb)) = 'boolean'"),
+        "expected NOT(archived) OR NOT(Bool::coerce($1)), got: {diamond_sql}"
+    );
+}
+
+#[test]
+fn switch_int_null_otherwise_true() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    // Nullable integer `SwitchInt` with an `otherwise => Return(true)` arm guards `IS NULL` to
+    // `FALSE` before `ELSE TRUE` so non-integer or `NULL` inputs do not evaluate to `TRUE`.
+    let integer_switch_body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             selector: Int;
+
+        bb0() {
+            selector = input.load! "selector";
+            switch selector [1 => bb1(), _ => bb2()];
+        },
+        bb1() {
+            return false;
+        },
+        bb2() {
+            return true;
+        }
+    });
+
+    let integer_switch_fixture = CompilationFixture::new(&heap, env, integer_switch_body);
+    let integer_switch_sql = compile_single_island_sql(&integer_switch_fixture, &heap);
+    assert!(
+        integer_switch_sql.contains("IS NULL THEN FALSE")
+            && integer_switch_sql.contains("ELSE TRUE"),
+        "expected explicit IS NULL THEN FALSE guard before ELSE TRUE, got: {integer_switch_sql}"
+    );
+}
+
+#[test]
+fn switch_int_hybrid_bool() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let callee_id = DefId::new(99);
+    let boolean_hybrid_body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             record: ?, temporal: ?, properties: ?, condition: Bool,
+             function: [fn() -> Bool], result: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_record = v_metadata.record_id: ?,
+              v_temporal = v_metadata.temporal_versioning: ?,
+              v_properties = vertex.properties: ?;
+
+        bb0() {
+            record = load v_record;
+            temporal = load v_temporal;
+            properties = load v_properties;
+            condition = input.load! "flag";
+            if condition then bb1() else bb2();
+        },
+        bb1() {
+            return true;
+        },
+        bb2() {
+            function = load callee_id;
+            result = apply function;
+            return result;
+        }
+    });
+
+    let boolean_fixture = CompilationFixture::new(&heap, env, boolean_hybrid_body);
+    let boolean_prepared = compile_prepared_query(&boolean_fixture, &heap);
+    let boolean_sql = boolean_prepared.transpile().to_string();
+
+    assert!(boolean_prepared.has_continuations());
+    assert_eq!(
+        boolean_sql.matches("::continuation").count(),
+        1,
+        "expected a single lifted ROW(...)::continuation outside CASE, got: {boolean_sql}"
+    );
+    assert!(
+        boolean_sql.contains(")::bool) END) THEN 2") && !boolean_sql.contains("ELSE 2"),
+        "expected block exit arm guarded by explicit NOT(condition) without ELSE 2 fallback, got: \
+         {boolean_sql}"
+    );
+    assert!(
+        boolean_sql.contains("THEN TRUE") && boolean_sql.contains("ELSE FALSE"),
+        "expected filter projection to keep TRUE on then-arm and reject NULL/non-boolean \
+         discriminant with ELSE FALSE, got: {boolean_sql}"
+    );
+}
+
+#[test]
+fn switch_int_hybrid_int() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    // Nullable integer `SwitchInt` with an `otherwise` `IslandExit` arm guards `IS NULL` to reject
+    // in Postgres rather than exiting to the interpreter.
+    let callee_id = DefId::new(99);
+    let integer_hybrid_body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             record: ?, temporal: ?, properties: ?, selector: Int,
+             function: [fn() -> Bool], result: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_record = v_metadata.record_id: ?,
+              v_temporal = v_metadata.temporal_versioning: ?,
+              v_properties = vertex.properties: ?;
+
+        bb0() {
+            record = load v_record;
+            temporal = load v_temporal;
+            properties = load v_properties;
+            selector = input.load! "selector";
+            switch selector [1 => bb1(), _ => bb2()];
+        },
+        bb1() {
+            return true;
+        },
+        bb2() {
+            function = load callee_id;
+            result = apply function;
+            return result;
+        }
+    });
+
+    let integer_fixture = CompilationFixture::new(&heap, env, integer_hybrid_body);
+    let integer_prepared = compile_prepared_query(&integer_fixture, &heap);
+    let integer_sql = integer_prepared.transpile().to_string();
+
+    assert!(integer_prepared.has_continuations());
+    assert!(
+        integer_sql.contains("IS NULL THEN FALSE")
+            && integer_sql.contains("IS NULL THEN NULL")
+            && integer_sql.contains("= 1 THEN NULL ELSE 2 END"),
+        "expected nullable integer discriminant with otherwise IslandExit to reject NULL and map \
+         NULL discriminant block to NULL before ELSE 2, got: {integer_sql}"
+    );
+}
+
+#[test]
+fn switch_int_static_null_disjunction() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let null_literal = Operand::Constant(Constant::Primitive(value::Primitive::Null));
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             condition: Bool, archived: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_archived = v_metadata.archived: Bool;
+
+        bb0() {
+            condition = load null_literal;
+            if condition then bb1() else bb2();
+        },
+        bb1() {
+            return true;
+        },
+        bb2() {
+            archived = load v_archived;
+            return archived;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let sql = compile_single_island_sql(&fixture, &heap);
+    assert_eq!(
+        sql, r#"(((NULL::bool)) OR ("entity_editions_0_0_1"."archived"))"#,
+        "expected static NULL boolean discriminant with Return(true) arm to preserve Kleene 3VL OR"
+    );
+}
+
+#[test]
+fn switch_int_static_null_conjunction() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let null_literal = Operand::Constant(Constant::Primitive(value::Primitive::Null));
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             condition: Bool, archived: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_archived = v_metadata.archived: Bool;
+
+        bb0() {
+            condition = load null_literal;
+            if condition then bb1() else bb2();
+        },
+        bb1() {
+            archived = load v_archived;
+            return archived;
+        },
+        bb2() {
+            return false;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let sql = compile_single_island_sql(&fixture, &heap);
+    assert_eq!(
+        sql, r#"((NULL::bool)) AND ("entity_editions_0_0_1"."archived")"#,
+        "expected static NULL boolean discriminant with Return(false) arm to preserve Kleene 3VL \
+         AND"
+    );
+}
+
+#[test]
+fn switch_int_static_null_diamond_negation() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let null_literal = Operand::Constant(Constant::Primitive(value::Primitive::Null));
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             condition: Bool, archived: Bool, merged: Bool, negated: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_archived = v_metadata.archived: Bool;
+
+        bb0() {
+            condition = load null_literal;
+            if condition then bb1() else bb2();
+        },
+        bb1() {
+            archived = load v_archived;
+            goto bb3(archived);
+        },
+        bb2() {
+            goto bb3(false);
+        },
+        bb3(merged) {
+            negated = un.~ merged;
+            return negated;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let sql = compile_single_island_sql(&fixture, &heap);
+    assert_eq!(
+        sql, r#"(((NULL::bool)) OR (NOT("entity_editions_0_0_1"."archived")))"#,
+        "expected negated diamond over static NULL discriminant to match runtime 3VL NULL OR \
+         NOT(archived)"
+    );
+}
+
+#[test]
+fn switch_int_bool_non_boolean_targets() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             archived: Bool, read_only: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_archived = v_metadata.archived: Bool,
+              v_read_only = v_metadata.read_only: Bool;
+
+        bb0() {
+            archived = load v_archived;
+            switch archived [0 => bb1(), 2 => bb2(), _ => bb3()];
+        },
+        bb1() {
+            return true;
+        },
+        bb2() {
+            return false;
+        },
+        bb3() {
+            read_only = load v_read_only;
+            return read_only;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let sql = compile_single_island_sql(&fixture, &heap);
+    assert!(
+        sql.contains(r#"(("entity_editions_0_0_1"."archived"::int4)::numeric) = 0"#)
+            && sql.contains(r#"ELSE "entity_ids_0_0_2"."read_only""#),
+        "expected native Bool discriminant with non-boolean targets to coerce via BitwiseNumeric \
+         rather than collapsing to FALSE, got: {sql}"
+    );
+}
+
+#[test]
+fn switch_int_bool_constant_non_boolean_targets() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             condition: Bool, read_only: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_read_only = v_metadata.read_only: Bool;
+
+        bb0() {
+            condition = load true;
+            switch condition [0 => bb1(), 2 => bb2(), _ => bb3()];
+        },
+        bb1() {
+            return false;
+        },
+        bb2() {
+            return false;
+        },
+        bb3() {
+            read_only = load v_read_only;
+            return read_only;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let sql = compile_single_island_sql(&fixture, &heap);
+    assert_eq!(
+        sql, r#""entity_ids_0_0_1"."read_only""#,
+        "expected constant true discriminant with [0, 2, _] targets to fold directly to otherwise"
+    );
+}
+
+#[test]
+fn switch_int_bool_empty_values_return_true() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             condition: Bool;
+
+        bb0() {
+            condition = input.load! "flag";
+            switch condition [_ => bb1()];
+        },
+        bb1() {
+            return true;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let sql = compile_single_island_sql(&fixture, &heap);
+    assert!(
+        sql.contains("IS NOT NULL THEN TRUE"),
+        "expected 0-value-arm boolean SwitchInt with nullable discriminant to guard IS NOT NULL \
+         before returning TRUE, got: {sql}"
+    );
+}
+
+#[test]
+fn switch_int_bool_empty_values_hybrid() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let callee_id = DefId::new(99);
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             record: ?, condition: Bool, function: [fn() -> Bool], result: Bool;
+        @proj v_metadata = vertex.metadata: ?,
+              v_record = v_metadata.record_id: ?;
+
+        bb0() {
+            record = load v_record;
+            condition = input.load! "flag";
+            switch condition [_ => bb1()];
+        },
+        bb1() {
+            function = load callee_id;
+            result = apply function;
+            return result;
+        }
+    });
+
+    let fixture = CompilationFixture::new(&heap, env, body);
+    let prepared = compile_prepared_query(&fixture, &heap);
+    let sql = prepared.transpile().to_string();
+
+    assert!(prepared.has_continuations());
+    assert!(
+        sql.contains("IS NOT NULL THEN 1") && !sql.contains("ELSE 1"),
+        "expected 0-value-arm boolean SwitchInt with nullable discriminant to guard IslandExit \
+         with IS NOT NULL rather than unconditional block 1, got: {sql}"
+    );
+    assert!(
+        sql.contains("IS NOT NULL THEN (NULL::bool) ELSE FALSE"),
+        "expected NULL/non-boolean discriminant to reject with ELSE FALSE, got: {sql}"
     );
 }
