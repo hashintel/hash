@@ -8,7 +8,6 @@ import type { ScheduledFlow } from "../../shared/use-flow-schedules";
 import type { EntityId, WebId } from "@blockprotocol/type-system";
 import type { SortDirection } from "@hashintel/ds-components";
 import type { HashEntity } from "@local/hash-graph-sdk/entity";
-import type { ScheduleSpec } from "@local/hash-isomorphic-utils/flows/schedule-types";
 import type { Simplified } from "@local/hash-isomorphic-utils/simplify-properties";
 import type { FlowSchedule } from "@local/hash-isomorphic-utils/system-types/flowschedule";
 
@@ -34,21 +33,18 @@ export const toFlowTriggerRow = ({
   flow: ScheduledFlow | undefined;
   webName: string;
 }): FlowTriggerRow => {
-  const { name, scheduleSpec, schedulePauseState } = schedule.properties;
-  const { entityId, text, on } = toScheduleTriggerRow(schedule);
+  const { name, schedulePauseState } = schedule.properties;
+  const triggerRow = toScheduleTriggerRow(schedule);
+  const { entityId, on } = triggerRow;
   const pauseNote =
     schedulePauseState?.[
       "https://hash.ai/@h/types/property-type/explanation/"
     ]?.trim() ?? "";
 
   return {
-    entityId,
-    text,
-    on,
+    ...triggerRow,
     scheduleText:
-      name.trim() === ""
-        ? null
-        : formatScheduleSpec(scheduleSpec as ScheduleSpec),
+      name.trim() === "" ? null : formatScheduleSpec(triggerRow.scheduleSpec),
     pauseNote: !on && pauseNote !== "" ? pauseNote : null,
     flowEntityId: flow?.entityId ?? null,
     flowName: flow?.name ?? null,
@@ -95,7 +91,7 @@ const compareBy: Record<
     (left.flowName ?? "").localeCompare(right.flowName ?? ""),
   trigger: (left, right) => left.text.localeCompare(right.text),
   web: (left, right) => left.webName.localeCompare(right.webName),
-  /* On before Paused, ascending. */
+  /* On before Off, ascending. */
   status: (left, right) => Number(right.on) - Number(left.on),
 };
 

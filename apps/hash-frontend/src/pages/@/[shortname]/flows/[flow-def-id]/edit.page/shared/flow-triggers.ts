@@ -21,20 +21,20 @@ export type TriggerRow = {
   text: string;
   /** Whether it's on, rather than off. */
   on: boolean;
+  scheduleSpec: ScheduleSpec;
 };
 
 export const toScheduleTriggerRow = (
   schedule: Simplified<HashEntity<FlowSchedule>>,
 ): TriggerRow => {
-  const { name, scheduleSpec, scheduleStatus } = schedule.properties;
+  const { name, scheduleStatus } = schedule.properties;
+  const scheduleSpec = schedule.properties.scheduleSpec as ScheduleSpec;
 
   return {
     entityId: schedule.metadata.recordId.entityId,
-    text:
-      name.trim() === ""
-        ? formatScheduleSpec(scheduleSpec as ScheduleSpec)
-        : name,
+    text: name.trim() === "" ? formatScheduleSpec(scheduleSpec) : name,
     on: scheduleStatus === "active",
+    scheduleSpec,
   };
 };
 

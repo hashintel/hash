@@ -1,5 +1,5 @@
 import { useMutation } from "@apollo/client";
-import { useRouter } from "next/router";
+import Router, { useRouter } from "next/router";
 import { useMemo, useState } from "react";
 
 import { extractEntityUuidFromEntityId } from "@blockprotocol/type-system";
@@ -14,6 +14,7 @@ import {
 import { css } from "@hashintel/ds-helpers/css";
 import {
   flowTriggersAddParam,
+  flowTriggersEditParam,
   flowTriggersFlowFilterParam,
 } from "@local/hash-isomorphic-utils/flows/frontend-paths";
 
@@ -132,9 +133,9 @@ const TriggersPage: NextPageWithLayout = () => {
     null,
   );
 
-  /** Sets or removes query parameters, keeping the others. */
+  /** Sets or removes query parameters, keeping the others as they are now, e.g. once a save that began earlier is done. */
   const replaceQuery = (changes: Record<string, string | null>) => {
-    const query = { ...router.query };
+    const query = { ...Router.query };
 
     for (const [param, value] of Object.entries(changes)) {
       if (value === null) {
@@ -159,21 +160,28 @@ const TriggersPage: NextPageWithLayout = () => {
     replaceQuery({ [flowTriggersFlowFilterParam]: nextFlowEntityId });
 
   /*
-   * Whether the form for adding a trigger is open: in the URL too, so the editor's "Add trigger" can open it. Only one
-   * form is open at a time, so opening it closes the trigger being edited.
+   * Whether the form for adding a trigger is open, and the trigger being edited: in the URL too, so the editor can link
+   * to either. Only one form is open at a time, so opening one closes the other.
    */
   const adding = flowTriggersAddParam in router.query;
-  const [editingEntityId, setEditingEntityId] = useState<EntityId | null>(null);
-  const setAdding = (open: boolean) => {
-    setEditingEntityId(null);
-    replaceQuery({ [flowTriggersAddParam]: open ? "" : null });
-  };
-  const edit = (entityId: EntityId) => {
-    if (adding) {
-      replaceQuery({ [flowTriggersAddParam]: null });
+  const editParam = router.query[flowTriggersEditParam];
+  const editingEntityId =
+    !adding && typeof editParam === "string" && editParam !== ""
+      ? (editParam as EntityId)
+      : null;
+  const openAdd = () =>
+    replaceQuery({ [flowTriggersAddParam]: "", [flowTriggersEditParam]: null });
+  const closeAdd = () => replaceQuery({ [flowTriggersAddParam]: null });
+  const openEdit = (entityId: EntityId) =>
+    replaceQuery({
+      [flowTriggersAddParam]: null,
+      [flowTriggersEditParam]: entityId,
+    });
+  /** Leaves another trigger's form open, if one was opened while this one's change was being saved. */
+  const closeEdit = (entityId: EntityId) => {
+    if (Router.query[flowTriggersEditParam] === entityId) {
+      replaceQuery({ [flowTriggersEditParam]: null });
     }
-
-    setEditingEntityId(entityId);
   };
 
   const [deletingRow, setDeletingRow] = useState<FlowTriggerRow | null>(null);
@@ -237,9 +245,7 @@ const TriggersPage: NextPageWithLayout = () => {
     });
     await refresh();
 
-    if (editingEntityId === row.entityId) {
-      setEditingEntityId(null);
-    }
+    closeEdit(row.entityId);
 
     setDeletingRow(null);
   };
@@ -347,7 +353,7 @@ const TriggersPage: NextPageWithLayout = () => {
       tone="neutral"
       iconName="plus"
       pressed={adding}
-      onClick={() => setAdding(true)}
+      onClick={() => openAdd()}
     >
       Add trigger
     </Button>
@@ -519,9 +525,9 @@ const TriggersPage: NextPageWithLayout = () => {
                       initialFlowEntityId={flowEntityId}
                       onAdded={async () => {
                         await refresh();
-                        setAdding(false);
+                        closeAdd();
                       }}
-                      onCancel={() => setAdding(false)}
+                      onCancel={() => closeAdd()}
                     />
                   ) : null
                 }
@@ -540,16 +546,20 @@ const TriggersPage: NextPageWithLayout = () => {
                             webName={editingRow.webName}
                             onSaved={async () => {
                               await refresh();
-                              setEditingEntityId(null);
+                              closeEdit(editingRow.entityId);
                             }}
-                            onCancel={() => setEditingEntityId(null)}
+                            onCancel={() => closeEdit(editingRow.entityId)}
                           />
                         ),
                       }
                     : null
                 }
-                onEdit={(row) => edit(row.entityId)}
-                onCloseEdit={() => setEditingEntityId(null)}
+                onEdit={(row) => openEdit(row.entityId)}
+                onCloseEdit={() => {
+                  if (editingEntityId !== null) {
+                    closeEdit(editingEntityId);
+                  }
+                }}
                 switchingEntityId={switchingEntityId}
                 onSetOn={(row, on) => {
                   void setOn(row, on);

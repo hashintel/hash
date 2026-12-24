@@ -11,13 +11,13 @@ import {
   getWeekdayName,
   weekdaysFromMonday,
 } from "../../shared/schedule-repeat";
-import { formatScheduleSpec } from "../../shared/use-flow-schedules";
 import {
   formatRunTime,
   getTimeZoneLabel,
   getTimeZones,
   getZonedDate,
-} from "./schedule-times";
+} from "../../shared/schedule-times";
+import { formatScheduleSpec } from "../../shared/use-flow-schedules";
 
 import type { RepeatRule, Weekday } from "../../shared/schedule-repeat";
 import type { ScheduleFormValues } from "./trigger-form-values";

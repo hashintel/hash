@@ -149,7 +149,6 @@ const inputList = css({ display: "flex", flexDirection: "column", gap: "2" });
 /* Pulled out by the button's padding and the space around its icon, so the plus starts at the panel's edge, as its headings do. */
 const edgeButton = css({ marginLeft: "-2.5" });
 const addInputButton = css({ marginTop: "1" });
-const triggerLinks = css({ display: "flex", gap: "2" });
 
 /** The step's tile in its hue, then its type, then "Group · description" with the description given as `children`. */
 const PanelHeader = ({
@@ -207,34 +206,23 @@ const TriggersPanel = ({
         What can start this flow
       </PanelHeader>
       <TriggersPanelBody
+        flowDefinitionEntityId={flowDefinitionEntityId}
         schedules={schedules}
         sheetOpen={sheetOpen}
         onSheetOpenChange={setSheetOpen}
       />
-      <div className={triggerLinks}>
-        <Button
-          variant="ghost"
-          tone="neutral"
-          size="sm"
-          href={generateFlowTriggersPath({ flowDefinitionEntityId, add: true })}
-          iconName="plus"
-          className={cx(addButton, edgeButton)}
-          disabled={addBlocker !== null}
-          tooltip={addBlocker ?? undefined}
-        >
-          Add trigger
-        </Button>
-        <Button
-          variant="subtle"
-          tone="neutral"
-          size="sm"
-          href={generateFlowTriggersPath({ flowDefinitionEntityId })}
-          iconName="arrowRight"
-          iconPosition="right"
-        >
-          Edit flow triggers
-        </Button>
-      </div>
+      <Button
+        variant="ghost"
+        tone="neutral"
+        size="sm"
+        href={generateFlowTriggersPath({ flowDefinitionEntityId, add: true })}
+        iconName="plus"
+        className={cx(addButton, edgeButton)}
+        disabled={addBlocker !== null}
+        tooltip={addBlocker ?? undefined}
+      >
+        Add trigger
+      </Button>
     </SidePanel>
   );
 };
