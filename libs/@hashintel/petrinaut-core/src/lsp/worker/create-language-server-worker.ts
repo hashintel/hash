@@ -6,7 +6,7 @@ export async function createLanguageServerWorker(): Promise<
   WorkerLike<ClientMessage, ServerMessage>
 > {
   const LanguageServerWorker =
-    await import("./language-server.worker.ts?worker&inline");
+    await import("./language-server.ts?worker&inline");
   // eslint-disable-next-line new-cap
   return new LanguageServerWorker.default() as WorkerLike<
     ClientMessage,
