@@ -7,15 +7,16 @@ import {
   commitToolDescription,
   compileToolDescription,
   droppedAddressKinds,
+  droppedKindsNote,
   foldCommits,
   ledgerAppendOutputSchema,
   type LedgerAppend,
   type LedgerHistory,
   prepareAppend,
   projectLedger,
-  readRecordedLedgerAppend,
   renderLedgerMarkdown,
   ledgerAppendSchema,
+  safeParseLedgerAppend,
 } from "@hashintel/brunch-agent";
 
 import { diagnostics } from "../../server/runtime-diagnostics.ts";
@@ -79,57 +80,11 @@ type LedgerCommitInput = {
   };
 };
 
-type Issue = v.BaseIssue<unknown>;
-
-/** What a refusal reports of one issue. */
-type ReportedIssue = {
-  readonly message: string;
-  readonly path?: readonly v.IssuePathItem[];
-};
-
 /** A path key as Standard Schema carries it; Valibot types a key it cannot name as unknown. */
 const pathKey = (key: unknown): PropertyKey =>
   typeof key === "string" || typeof key === "number" || typeof key === "symbol"
     ? key
     : String(key);
-
-/**
- * Reports an entry the route union refused as the tuple for its route would.
- * The union's own issue says only that the entry is not one of its tuples, so
- * the issues of the tuple whose route the entry names take its place, at their
- * full paths. An entry naming no known route gets the route issue of each
- * tuple instead.
- */
-const entryIssuesWith = (appendSchema: typeof ledgerAppendSchema) => {
-  const routes = appendSchema.entries.entries.pipe[0].item.pipe[0].options;
-  return (issue: Issue): ReportedIssue[] => {
-    const entry = issue.input;
-    const path = issue.path;
-    if (
-      issue.type !== "union" ||
-      path?.length !== 2 ||
-      path[0].key !== "entries" ||
-      !Array.isArray(entry)
-    ) {
-      return [issue];
-    }
-    const route: unknown = entry[0];
-    const matched = routes.filter((tuple) => v.is(tuple.items[0], route));
-    const nested: Issue[] =
-      matched.length > 0
-        ? matched.flatMap((tuple) => v.safeParse(tuple, entry).issues ?? [])
-        : (issue.issues ?? []).filter(
-            (routeIssue) =>
-              routeIssue.path?.length === 1 && routeIssue.path[0].key === 0,
-          );
-    return nested.length === 0
-      ? [issue]
-      : nested.map(({ message, path: nestedPath }) => ({
-          message,
-          path: [...path, ...(nestedPath ?? [])],
-        }));
-  };
-};
 
 const ledgerCommitInputs = new WeakMap<
   typeof ledgerAppendSchema,
@@ -162,24 +117,18 @@ export const ledgerCommitInputSchemaWith = ({
   const { $schema: _schema, ...shown } = toJsonSchema(appendSchema, {
     errorMode: "ignore",
   });
-  const entryIssues = entryIssuesWith(appendSchema);
   const input: LedgerCommitInput = {
     "~standard": {
       ...appendSchema["~standard"],
       validate: (value) => {
-        const parsed = v.safeParse(
-          appendSchema,
-          readRecordedLedgerAppend(value),
-        );
+        const parsed = safeParseLedgerAppend(value, appendSchema);
         return parsed.success
           ? { value: parsed.output }
           : {
-              issues: parsed.issues
-                .flatMap(entryIssues)
-                .map(({ message, path }) => ({
-                  message,
-                  path: path?.map(({ key }) => ({ key: pathKey(key) })),
-                })),
+              issues: parsed.issues.map(({ message, path }) => ({
+                message,
+                path: path?.map(({ key }) => ({ key: pathKey(key) })),
+              })),
             };
       },
       jsonSchema: { input: () => shown, output: () => shown },
@@ -188,10 +137,6 @@ export const ledgerCommitInputSchemaWith = ({
   ledgerCommitInputs.set(appendSchema, input);
   return input;
 };
-
-/** The note a receipt carries when the call's addresses carried kinds. */
-export const droppedKindsNote = (count: number) =>
-  `Ignored the kind on ${count} net element ${count === 1 ? "address" : "addresses"}: an address names its element by ID alone, so give only the ID.`;
 
 const recordedCallSchema = v.object({
   toolCallId: v.string(),

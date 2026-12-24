@@ -91,11 +91,15 @@ test("a NodeNext consumer without DOM types the entry from its built declaration
     ),
   );
   // Neither the package's sources, its root entry, a framework nor DOM types.
+  // The one other declaration is the chunk the entry shares with the root
+  // entry for a conversation's identity.
   expect(
     files.filter(
       (file) =>
         file.includes("/libs/@hashintel/brunch-agent/src/") ||
-        /\/brunch-agent\/dist\/(?!server\/http\.d\.ts$)/u.test(file) ||
+        /\/brunch-agent\/dist\/(?!server\/http\.d\.ts$|conversation-identity-[\w-]+\.d\.ts$)/u.test(
+          file,
+        ) ||
         /\/node_modules\/(?:hono|@flue)\//u.test(file) ||
         /\/lib\.dom(?:\.[a-z]+)*\.d\.ts$/u.test(file),
     ),

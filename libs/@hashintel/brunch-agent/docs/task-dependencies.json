@@ -45,7 +45,8 @@
         "@hashintel/petrinaut#build",
         "@hashintel/petrinaut-core#build",
         "@local/eslint#build",
-        "@local/flue-aisdk-transport#build"
+        "@local/flue-aisdk-transport#build",
+        "build"
       ],
       "env": [
         "CHECK_TEMPORARILY_DISABLED_RULES"
@@ -61,7 +62,8 @@
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut#build",
         "@hashintel/petrinaut-core#build",
-        "@local/flue-aisdk-transport#build"
+        "@local/flue-aisdk-transport#build",
+        "build"
       ],
       "affectedBy": [
         "petrinaut-optimizer-core"

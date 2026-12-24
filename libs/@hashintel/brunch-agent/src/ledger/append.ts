@@ -20,26 +20,31 @@ const entityUpdateRouteSchema = v.pipe(
   ),
 );
 
-const ledgerEntrySchemaWith = ({ origin }: { origin: typeof originSchema }) =>
-  v.pipe(
-    v.union([
-      v.strictTuple([v.literal("entity/create"), entitySchemaWith({ origin })]),
-      v.strictTuple([
-        entityUpdateRouteSchema,
-        entityUpdateSchemaWith({ origin }),
-      ]),
-      v.strictTuple([v.literal("claim/create"), claimSchemaWith({ origin })]),
-      v.strictTuple([v.literal("reflection/create"), reflectionSchema]),
-      v.strictTuple([v.literal("obligation/create"), obligationSchema]),
+const ledgerEntryRoutesWith = ({ origin }: { origin: typeof originSchema }) =>
+  [
+    v.strictTuple([v.literal("entity/create"), entitySchemaWith({ origin })]),
+    v.strictTuple([
+      entityUpdateRouteSchema,
+      entityUpdateSchemaWith({ origin }),
     ]),
+    v.strictTuple([v.literal("claim/create"), claimSchemaWith({ origin })]),
+    v.strictTuple([v.literal("reflection/create"), reflectionSchema]),
+    v.strictTuple([v.literal("obligation/create"), obligationSchema]),
+  ] as const;
+
+type LedgerEntryRoutes = ReturnType<typeof ledgerEntryRoutesWith>;
+
+const ledgerEntrySchemaWith = (routes: LedgerEntryRoutes) =>
+  v.pipe(
+    v.union(routes),
     v.description(
       "Exactly two members: [route, payload]. The route names the record type, the operation and, for updates, the target address. Do not add an ID, index or turn member.",
     ),
   );
 
-export const ledgerEntrySchema = ledgerEntrySchemaWith({
-  origin: originSchema,
-});
+export const ledgerEntrySchema = ledgerEntrySchemaWith(
+  ledgerEntryRoutesWith({ origin: originSchema }),
+);
 
 export type LedgerEntry = v.InferOutput<typeof ledgerEntrySchema>;
 
@@ -108,6 +113,8 @@ const localReferenceProblem = (entries: LedgerEntry[]): string | undefined => {
   return undefined;
 };
 
+const appendSchemaRoutes = new WeakMap<object, LedgerEntryRoutes>();
+
 /**
  * A Ledger batch schema whose entries describe origin with `origin`. It
  * accepts exactly the batches {@link ledgerAppendSchema} does; only the
@@ -117,11 +124,12 @@ export const ledgerAppendSchemaWith = ({
   origin,
 }: {
   origin: typeof originSchema;
-}) =>
-  v.pipe(
+}) => {
+  const routes = ledgerEntryRoutesWith({ origin });
+  const schema = v.pipe(
     v.strictObject({
       entries: v.pipe(
-        v.array(ledgerEntrySchemaWith({ origin })),
+        v.array(ledgerEntrySchemaWith(routes)),
         v.rawCheck(({ dataset, addIssue }) => {
           if (!dataset.typed) return;
           const message = localReferenceProblem(dataset.value);
@@ -144,6 +152,9 @@ export const ledgerAppendSchemaWith = ({
       "One append-only Ledger batch. The system supplies new record IDs, turns and change provenance. Address updates by their system-issued ID in the route; use existing IDs or $index references in relationship fields. Every committed batch stays in the Ledger's log; its map shows the current records.",
     ),
   );
+  appendSchemaRoutes.set(schema, routes);
+  return schema;
+};
 
 export const ledgerAppendSchema = ledgerAppendSchemaWith({
   origin: originSchema,
@@ -226,4 +237,76 @@ export const droppedAddressKinds = (input: unknown): number => {
     }
   }
   return count;
+};
+
+/** The note a receipt carries when the call's addresses carried kinds. */
+export const droppedKindsNote = (count: number) =>
+  `Ignored the kind on ${count} net element ${count === 1 ? "address" : "addresses"}: an address names its element by ID alone, so give only the ID.`;
+
+/** What a Ledger batch refusal reports of one issue. */
+export type LedgerAppendIssue = {
+  readonly message: string;
+  readonly path?: readonly v.IssuePathItem[];
+};
+
+const entryIssuesWith =
+  (routes: LedgerEntryRoutes) =>
+  (issue: v.BaseIssue<unknown>): LedgerAppendIssue[] => {
+    const entry = issue.input;
+    const path = issue.path;
+    if (
+      issue.type !== "union" ||
+      path?.length !== 2 ||
+      path[0].key !== "entries" ||
+      !Array.isArray(entry)
+    ) {
+      return [issue];
+    }
+    const route: unknown = entry[0];
+    const matched = routes.filter((tuple) => v.is(tuple.items[0], route));
+    const nested: v.BaseIssue<unknown>[] =
+      matched.length > 0
+        ? matched.flatMap((tuple) => v.safeParse(tuple, entry).issues ?? [])
+        : (issue.issues ?? []).filter(
+            (routeIssue) =>
+              routeIssue.path?.length === 1 && routeIssue.path[0].key === 0,
+          );
+    return nested.length === 0
+      ? [issue]
+      : nested.map(({ message, path: nestedPath }) => ({
+          message,
+          path: [...path, ...(nestedPath ?? [])],
+        }));
+  };
+
+/**
+ * Normalize and validate one Ledger batch against `appendSchema` (defaulting
+ * to {@link ledgerAppendSchema}): legacy net-element address kinds are dropped
+ * before the schema judges the batch, and an entry refused by the route union
+ * is reported by the fields its route's payload got wrong (or each tuple's
+ * route issue when the route is unknown).
+ */
+export const safeParseLedgerAppend = (
+  input: unknown,
+  appendSchema: typeof ledgerAppendSchema = ledgerAppendSchema,
+):
+  | { readonly success: true; readonly output: LedgerAppend }
+  | {
+      readonly success: false;
+      readonly issues: readonly LedgerAppendIssue[];
+    } => {
+  const routes = appendSchemaRoutes.get(appendSchema);
+  if (routes === undefined) {
+    throw new Error(
+      "safeParseLedgerAppend requires a schema created by ledgerAppendSchemaWith.",
+    );
+  }
+  const parsed = v.safeParse(appendSchema, readRecordedLedgerAppend(input));
+  if (parsed.success) {
+    return { success: true, output: parsed.output };
+  }
+  return {
+    success: false,
+    issues: parsed.issues.flatMap(entryIssuesWith(routes)),
+  };
 };

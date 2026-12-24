@@ -43,14 +43,64 @@ const resolvedEdges = async (ident: string) => {
     });
 };
 
+type Edge = { dependent: string; locator: string };
+
+/**
+ * The only edges allowed an unpatched copy, each named exactly: `@apps/hash-agent`
+ * runs its own Pi Durable runtime on the Pi AI release Pi Durable is built
+ * against (`yarn.config.cjs` exempts that one dependency from alignment). They
+ * exist only where the workspace does: a graph pruned to Brunch's packages, as
+ * CI prunes it, has none.
+ */
+const hashAgentWorkspace = "@apps/hash-agent";
+const hashAgentUnpatchedEdges: Record<string, Edge[]> = {
+  "@earendil-works/pi-ai": [
+    {
+      dependent: "@apps/hash-agent@workspace:apps/hash-agent",
+      locator: "@earendil-works/pi-ai@npm:1.10.0",
+    },
+    {
+      dependent: "@earendil-works/pi-durable@npm:1.10.0",
+      locator: "@earendil-works/pi-ai@npm:1.10.0",
+    },
+  ],
+};
+
+/** The workspaces of the checked-out graph, whatever produced it. */
+const workspaceNames = async () => {
+  const { stdout } = await promisify(execFile)(
+    "yarn",
+    ["workspaces", "list", "--json"],
+    { cwd: repositoryRoot },
+  );
+  return new Set(
+    stdout
+      .split("\n")
+      .filter((line) => line.trim() !== "")
+      .map((line) => (JSON.parse(line) as { name: string }).name),
+  );
+};
+
+const byEdge = (left: Edge, right: Edge) =>
+  `${left.dependent} ${left.locator}`.localeCompare(
+    `${right.dependent} ${right.locator}`,
+  );
+
 test.each(patchedPackages)(
   "every dependent of %s resolves its patched copy",
   async (ident) => {
     const edges = await resolvedEdges(ident);
 
     expect(edges.length).toBeGreaterThan(0);
-    expect(
-      edges.filter(({ locator }) => !locator.startsWith(`${ident}@patch:`)),
-    ).toEqual([]);
+    const unpatched = edges.filter(
+      ({ locator }) => !locator.startsWith(`${ident}@patch:`),
+    );
+    const workspaces = await workspaceNames();
+    // A failed or empty workspace listing must not pass as a pruned graph.
+    expect(workspaces.has("@apps/brunch-agent")).toBe(true);
+    const expected = workspaces.has(hashAgentWorkspace)
+      ? (hashAgentUnpatchedEdges[ident] ?? [])
+      : [];
+    expect(unpatched.toSorted(byEdge)).toEqual(expected.toSorted(byEdge));
   },
 );
