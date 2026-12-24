@@ -16,7 +16,7 @@ pub enum SamplingMethod {
     ///
     /// Use when you need true random sampling for statistical analysis.
     Bernoulli {
-        /// Percentage of rows to sample; the valid range is checked by Postgres.
+        /// Percentage of rows to sample.
         percentage: SamplePercentage,
     },
 
@@ -28,32 +28,34 @@ pub enum SamplingMethod {
     /// Use when speed is more important than perfect randomness, or for quick exploration
     /// of large tables.
     System {
-        /// Percentage of blocks to sample; the valid range is checked by Postgres.
+        /// Percentage of blocks to sample.
         percentage: SamplePercentage,
     },
 }
 
-/// A finite `TABLESAMPLE` percentage argument.
+/// A `TABLESAMPLE` percentage argument between 0 and 100.
 ///
-/// Non-finite values would transpile to invalid SQL tokens (`NaN`, `inf`); the value range
-/// itself is left to Postgres.
+/// Every value transpiles to an argument the sampling method accepts.
 #[derive(Debug, Copy, Clone, PartialEq)]
-pub struct SamplePercentage(f64);
+pub struct SamplePercentage(f32);
 
 #[derive(Debug, PartialEq, Eq, derive_more::Display)]
-#[display("the sampling percentage must be finite")]
-pub struct NonFinitePercentage;
+#[display("the sampling percentage must be between 0 and 100")]
+pub struct PercentageOutOfRange;
 
-impl Error for NonFinitePercentage {}
+impl Error for PercentageOutOfRange {}
 
-impl TryFrom<f64> for SamplePercentage {
-    type Error = NonFinitePercentage;
+impl TryFrom<f32> for SamplePercentage {
+    type Error = PercentageOutOfRange;
 
-    fn try_from(percentage: f64) -> Result<Self, Self::Error> {
-        if percentage.is_finite() {
+    fn try_from(percentage: f32) -> Result<Self, Self::Error> {
+        // `TABLESAMPLE` takes the percentage as `real` and errors on a value outside of 0 to 100. A
+        // positive literal below the smallest `real` errors as out of range for the type.
+        // - https://www.postgresql.org/docs/current/sql-select.html#SQL-FROM
+        if (0.0..=100.0).contains(&percentage) {
             Ok(Self(percentage))
         } else {
-            Err(NonFinitePercentage)
+            Err(PercentageOutOfRange)
         }
     }
 }
@@ -128,21 +130,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn percentage_rejects_non_finite_values() {
-        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+    fn percentage_out_of_range() {
+        for value in [
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            -f32::from_bits(1),
+            100.0_f32.next_up(),
+        ] {
             assert_eq!(
-                SamplePercentage::try_from(value)
-                    .expect_err("non-finite percentages should be rejected"),
-                NonFinitePercentage
+                SamplePercentage::try_from(value).expect_err("should be out of range"),
+                PercentageOutOfRange
             );
         }
+    }
+
+    #[test]
+    fn transpile_percentage_bounds() {
+        let transpile = |value: f32| {
+            SamplePercentage::try_from(value)
+                .expect("should be in range")
+                .to_string()
+        };
+
+        assert_eq!(transpile(0.0), "0");
+        assert_eq!(transpile(100.0), "100");
+        // the smallest positive `real`
+        assert_eq!(
+            transpile(f32::from_bits(1)),
+            "0.000000000000000000000000000000000000000000001"
+        );
     }
 
     #[test]
     fn transpile_bernoulli_sampling() {
         let sample = TableSample {
             method: SamplingMethod::Bernoulli {
-                percentage: SamplePercentage::try_from(10.0).expect("finite"),
+                percentage: SamplePercentage::try_from(10.0).expect("should be in range"),
             },
             repeatable_seed: None,
         };
@@ -154,7 +178,7 @@ mod tests {
     fn transpile_system_sampling() {
         let sample = TableSample {
             method: SamplingMethod::System {
-                percentage: SamplePercentage::try_from(5.0).expect("finite"),
+                percentage: SamplePercentage::try_from(5.0).expect("should be in range"),
             },
             repeatable_seed: None,
         };
@@ -166,7 +190,7 @@ mod tests {
     fn transpile_with_repeatable_seed() {
         let sample = TableSample {
             method: SamplingMethod::Bernoulli {
-                percentage: SamplePercentage::try_from(1.0).expect("finite"),
+                percentage: SamplePercentage::try_from(1.0).expect("should be in range"),
             },
             repeatable_seed: Some(42),
         };
@@ -181,7 +205,7 @@ mod tests {
     fn transpile_system_with_seed() {
         let sample = TableSample {
             method: SamplingMethod::System {
-                percentage: SamplePercentage::try_from(2.5).expect("finite"),
+                percentage: SamplePercentage::try_from(2.5).expect("should be in range"),
             },
             repeatable_seed: Some(123),
         };
@@ -196,7 +220,7 @@ mod tests {
     fn transpile_sampling_method_bernoulli() {
         assert_eq!(
             SamplingMethod::Bernoulli {
-                percentage: SamplePercentage::try_from(10.0).expect("finite")
+                percentage: SamplePercentage::try_from(10.0).expect("should be in range")
             }
             .transpile_to_string(),
             "BERNOULLI(10)"
@@ -207,7 +231,7 @@ mod tests {
     fn transpile_sampling_method_system() {
         assert_eq!(
             SamplingMethod::System {
-                percentage: SamplePercentage::try_from(2.5).expect("finite")
+                percentage: SamplePercentage::try_from(2.5).expect("should be in range")
             }
             .transpile_to_string(),
             "SYSTEM(2.5)"

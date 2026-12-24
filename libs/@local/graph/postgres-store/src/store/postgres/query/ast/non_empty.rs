@@ -63,6 +63,12 @@ impl<T> NonEmptyVec<T> {
         self.0.iter()
     }
 
+    /// Applies `map` to every element.
+    #[must_use]
+    pub fn map<U>(self, map: impl FnMut(T) -> U) -> NonEmptyVec<U> {
+        NonEmptyVec(self.0.into_iter().map(map).collect())
+    }
+
     /// Splits this vector into its guaranteed first element and the remaining iterator.
     #[must_use]
     pub fn into_first_and_rest(self) -> (T, IntoIter<T>) {

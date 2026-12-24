@@ -10,7 +10,7 @@
 
 use hash_graph_postgres_store::store::postgres::query::{
     Aliased, Binder, BoundStatement, ColumnName, Correlation, Expression, FromItem, Function,
-    ParameterIndex, PostgresType, SelectList, SelectStatement, SimpleSelect, Table,
+    PostgresType, SelectList, SelectStatement, SimpleSelect, Table,
     table::{DatabaseColumn, EntityEditionCache, EntityTypes, OntologyIds},
 };
 use tokio_postgres::{Row, types::ToSql};
@@ -56,13 +56,11 @@ const EDITION_REQUEST: Correlation<EditionRequest> = Correlation::new("request")
 /// ```sql
 /// unnest(<edition_ids>::uuid[]) AS request(entity_edition_id)
 /// ```
-fn edition_requests(edition_ids: ParameterIndex) -> FromItem<'static> {
-    FromItem::function(Function::Unnest(vec![
-        Expression::from(edition_ids).cast(uuid_array()),
-    ]))
-    .alias(EDITION_REQUEST)
-    .column_aliases(vec![EditionRequest::EntityEditionId.name()])
-    .build()
+fn edition_requests(edition_ids: Expression) -> FromItem<'static> {
+    FromItem::function(Function::Unnest(vec![edition_ids]))
+        .alias(EDITION_REQUEST)
+        .column_aliases(vec![EditionRequest::EntityEditionId.name()])
+        .build()
 }
 
 /// The output columns of the edition-display statement.
@@ -104,14 +102,15 @@ pub(crate) struct EditionDisplayColumns {
 pub(crate) fn edition_display_statement(
     edition_ids: &(impl ToSql + Sync),
 ) -> BoundStatement<'_, EditionDisplayColumns> {
-    const CACHE: Aliased<EntityEditionCache> = Aliased::of(Table::EntityEditionCache, "cache");
+    const CACHE: Aliased<EntityEditionCache> =
+        Aliased::of(Table::EntityEditionCache, "cache").nullable();
     const REPRESENTATIVE_TYPE: Aliased<OntologyIds> =
-        Aliased::of(Table::OntologyIds, "representative_type");
-    const TYPES: Aliased<EntityTypes> = Aliased::of(Table::EntityTypes, "types");
-    const ICON: Correlation<NearestIcon> = Correlation::new("icon");
+        Aliased::of(Table::OntologyIds, "representative_type").nullable();
+    const TYPES: Aliased<EntityTypes> = Aliased::of(Table::EntityTypes, "types").nullable();
+    const ICON: Correlation<NearestIcon> = Correlation::new("icon").nullable();
 
     let mut binder = Binder::default();
-    let edition_ids = binder.bind(edition_ids);
+    let edition_ids = binder.bind(edition_ids, uuid_array());
 
     // SELECT request.entity_edition_id, (cache.labels)[1], representative_type.ontology_id,
     //        icon.value
@@ -140,13 +139,13 @@ pub(crate) fn edition_display_statement(
                         // LEFT JOIN LATERAL (<the nearest declared icon>) AS icon ON TRUE
                         edition_requests(edition_ids)
                             .left_join_on(
-                                CACHE.from_item(),
+                                CACHE,
                                 vec![CACHE.column(&EntityEditionCache::EntityEditionId).equal(
                                     EDITION_REQUEST.column(&EditionRequest::EntityEditionId),
                                 )],
                             )
                             .left_join_on(
-                                REPRESENTATIVE_TYPE.from_item(),
+                                REPRESENTATIVE_TYPE,
                                 vec![
                                     REPRESENTATIVE_TYPE.column(&OntologyIds::BaseUrl).equal(
                                         CACHE
@@ -161,7 +160,7 @@ pub(crate) fn edition_display_statement(
                                 ],
                             )
                             .left_join_on(
-                                TYPES.from_item(),
+                                TYPES,
                                 vec![
                                     TYPES.column(&EntityTypes::OntologyId).equal(
                                         REPRESENTATIVE_TYPE.column(&OntologyIds::OntologyId),
@@ -171,7 +170,8 @@ pub(crate) fn edition_display_statement(
                             .left_join_on(
                                 FromItem::subquery(nearest_declared_icon(TYPES))
                                     .alias(ICON)
-                                    .lateral(true),
+                                    .lateral(true)
+                                    .build(),
                                 Vec::<Expression>::new(),
                             )
                     }),

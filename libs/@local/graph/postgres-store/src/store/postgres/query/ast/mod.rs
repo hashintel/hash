@@ -9,7 +9,7 @@
 mod assembly;
 mod clause;
 mod column_reference;
-mod expression;
+pub(crate) mod expression;
 pub mod fold;
 mod identifier;
 mod non_empty;
@@ -24,20 +24,23 @@ pub use self::{
     clause::{
         CommonTableExpression, FromItem, FromItemFunctionBuilder, FromItemJoinBuilder,
         FromItemSubqueryBuilder, FromItemTableBuilder, GroupByClause, GroupingElement, JoinType,
-        Materialization, NonFinitePercentage, NullsOrder, OrderByClause, SamplePercentage,
-        SamplingMethod, SelectExpression, SortBy, SortDirection, TableSample, WithClause,
+        Materialization, NullPadded, NullsOrder, OrderByClause, PercentageOutOfRange,
+        SamplePercentage, SamplingMethod, SelectExpression, SortBy, SortDirection, TableSample,
+        WithClause,
     },
     column_reference::{ColumnName, ColumnReference},
     expression::{
         BinaryExpression, BinaryOperator, Collation, Constant, EqualityOperator, Expression,
-        ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionType, Function,
-        TextFormat, TextLiteral, UnaryExpression, UnaryOperator, VariadicExpression,
-        VariadicOperator, WindowDefinition,
+        ExpressionCardinality, ExpressionCollation, ExpressionFallibility, ExpressionInfo,
+        ExpressionKind, ExpressionNullability, ExpressionReferences, ExpressionType,
+        ExpressionVolatility, Function, FunctionKind, QuantifiedExpression, QuantifiedOperand,
+        QuantifiedOperator, Quantifier, TextFormat, TextLiteral, UnaryExpression, UnaryOperator,
+        VariadicExpression, VariadicOperator, WindowDefinition,
     },
     fold::Fold,
     identifier::Identifier,
     non_empty::{EmptyVecError, NonEmptyVec},
-    parameter::{ParameterIndex, ZeroParameterIndexError},
+    parameter::{Parameter, ParameterIndex, ZeroParameterIndexError},
     set_quantifier::SetQuantifier,
     statement::{
         OnConflict, SelectClause, SelectQuantifier, SelectStatement, SetOperator, SimpleSelect,

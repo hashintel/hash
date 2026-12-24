@@ -1,27 +1,20 @@
 //! Typed assembly for statements built as AST values.
 //!
-//! A statement here is a value of the statement AST, composed from shared fragments and
-//! rendered to SQL once, when the finished statement leaves through [`BoundStatement`]. The kit
-//! has one piece per agreement that would otherwise hold by convention:
+//! Statements are composed from shared AST fragments and rendered to SQL once when leaving through
+//! [`BoundStatement`]. Each helper enforces one invariant in the type system:
 //!
-//! - [`Binder`] owns the parameter list. A parameter expression exists only as the return value of
-//!   a bind, so a statement cannot cite a parameter the bind list does not carry, and the indices
-//!   cannot drift from the values because one call assigns both.
+//! - [`Binder`] owns the parameter list. Every parameter placeholder is created by
+//!   [`Binder::bind`], keeping indices and bound values synchronized by construction.
 //! - [`SelectList`] owns a statement's output columns. Adding an output expression returns its
-//!   column index, so the decoder that reads the index and the select list that positioned it are
-//!   the same declaration and a reordered select list moves its decoders with it.
-//! - [`Aliased`] binds a base table to the statement-local name it stands under, `meta`, `edition`,
-//!   and to the column vocabulary it can be asked for. The reference is a named constant beside the
-//!   statement that introduces it, so every mention moves in one edit, and qualifying another
-//!   table's column through it fails compilation. Its [`from_item`](Aliased::from_item) is the FROM
-//!   item it introduces, so a join list reads as one [`inner_join_on`]/[`left_join_on`] chain.
-//!   Every constructor carries the table, so a rendered join names the relation it binds and a
-//!   dangling alias cannot be written.
-//! - [`Correlation`] is a derived relation's name - an unnest, subquery, lateral, or CTE output -
-//!   with the same column vocabulary and deliberately no FROM item. A derived FROM item takes it as
-//!   its alias, a CTE declares it through [`CommonTableExpression`] and stands under it through
-//!   [`FromItem::table`], and joining one as if it were a base table fails compilation, which is
-//!   the defect this split removes.
+//!   zero-based column index, keeping row decoders aligned when select items move.
+//! - [`Aliased`] pairs a base table with its statement-local alias (such as `meta` or `edition`)
+//!   and its column vocabulary. Defining it as a module constant keeps every reference in sync,
+//!   prevents qualifying foreign columns through the alias, and converts into the table's `FROM`
+//!   item for [`inner_join_on`] and [`left_join_on`] chains.
+//! - [`Correlation`] names a derived relation (an `UNNEST`, subquery, `LATERAL`, or CTE output)
+//!   with its column vocabulary and no `FROM` item. Derived `FROM` items accept it as an alias and
+//!   CTEs declare it through [`CommonTableExpression`], preventing accidental joins against a bare
+//!   derived name as if it were a base table.
 //!
 //! [`inner_join_on`]: FromItem::inner_join_on
 //! [`left_join_on`]: FromItem::left_join_on
@@ -33,42 +26,42 @@ use tokio_postgres::types::ToSql;
 
 use super::ParameterIndex;
 use crate::store::postgres::query::{
-    ColumnReference, Expression, FromItem, JoinType, SelectExpression, SelectStatement, TableName,
-    TableReference, Transpile as _,
+    Expression, ExpressionNullability, FromItem, NullPadded, Nullability, PostgresType,
+    SelectExpression, SelectStatement, TableName, TableReference, Transpile as _,
     table::{Alias, DatabaseColumn, Table},
 };
 
-/// The parameter list of one statement under construction.
+/// Parameter list of one statement under construction.
 ///
-/// Every parameter enters through [`bind`](Self::bind), which appends the value and returns the
-/// placeholder that cites it. The finished list leaves through
-/// [`into_parameters`](Self::into_parameters) in placeholder order, which is what makes the order
-/// a construction fact rather than a convention shared between the statement and the call site.
+/// Every parameter enters through [`Self::bind`], which appends the value and returns the typed
+/// placeholder citing it. [`Self::into_parameters`] yields the bound values in placeholder order.
 #[derive(Default)]
 pub struct Binder<'params> {
     parameters: Vec<&'params (dyn ToSql + Sync)>,
 }
 
 impl<'params> Binder<'params> {
-    /// Binds `value` as the next parameter and returns its parameter index.
-    pub fn bind(&mut self, value: &'params (dyn ToSql + Sync)) -> ParameterIndex {
+    /// Binds `value` as the next parameter and returns the placeholder declared as `type`.
+    pub fn bind(&mut self, value: &'params (dyn ToSql + Sync), r#type: PostgresType) -> Expression {
         self.parameters.push(value);
 
-        ParameterIndex::new(self.parameters.len())
-            .unwrap_or_else(|| unreachable!("after a push the length is always non-zero"))
+        let index = ParameterIndex::new(self.parameters.len())
+            .unwrap_or_else(|| unreachable!("after a push the length is always non-zero"));
+
+        Expression::parameter(index, r#type, ExpressionNullability::Nullable)
     }
 
-    /// Returns the bound parameters, in placeholder order.
+    /// Consumes the binder, yielding bound parameters in placeholder order.
     #[must_use]
     pub fn into_parameters(self) -> Vec<&'params (dyn ToSql + Sync)> {
         self.parameters
     }
 }
 
-/// A finished statement, carrying its parameters and its output column indices beside the SQL.
+/// Finished statement carrying rendered SQL, bound parameters, and output column indices.
 ///
-/// Everything leaves one builder together, so no caller can issue a statement with another
-/// statement's binds or decode a row through another statement's columns.
+/// Packing all three together keeps each statement paired with its own parameter list and row
+/// decoder indices.
 pub struct BoundStatement<'param, C> {
     /// The rendered statement text.
     pub sql: String,
@@ -89,11 +82,10 @@ impl<'param, C> BoundStatement<'param, C> {
     }
 }
 
-/// The output columns of one statement under construction.
+/// Output columns of one statement under construction.
 ///
-/// Each [`output`](Self::output) call appends one select expression and returns its zero-based
-/// column index for the decoder. The finished list leaves through
-/// [`into_selects`](Self::into_selects) as the statement's select clause.
+/// Each [`Self::output`] call appends one select expression and returns its zero-based column index
+/// for the decoder. [`Self::into_selects`] yields the select expressions in index order.
 #[derive(Default)]
 pub struct SelectList {
     selects: Vec<SelectExpression>,
@@ -108,32 +100,100 @@ impl SelectList {
         index
     }
 
-    /// Returns the select expressions, in index order.
+    /// Consumes the list, yielding select expressions in index order.
     #[must_use]
     pub fn into_selects(self) -> Vec<SelectExpression> {
         self.selects
     }
 }
 
-/// A statement-local table reference, bound to the column vocabulary it can be asked for.
+/// Statement-local table reference bound to its column vocabulary.
 ///
-/// The value names one FROM item inside one statement - a CTE standing under its own name, or
-/// the `meta` in `... AS meta` - and lives as a named constant beside the statement that
-/// introduces it, so every mention moves in one edit. The type parameter is the table's column
-/// vocabulary: [`column`](Self::column) accepts exactly that vocabulary, so qualifying another
-/// table's column through the reference fails compilation.
+/// Names one `FROM` item inside a statement (either a table under its own name or `<table> AS
+/// <name>`) and is designed to live as a `const` beside the query. [`Self::column`] accepts only
+/// `C`, catching mismatched table-column pairs at compile time.
 ///
-/// The constructors are monomorphic on purpose: constant contexts admit no `impl Into`
-/// conversion, and the module-level constants are the whole point. [`table`](Self::table) and
-/// [`of`](Self::of) take the schema vocabulary directly, and a CTE's name arrives as the
-/// string constant that names the CTE.
+/// Declare a relation on the null-padded side of an outer join with [`Self::nullable`].
+/// [`FromItem::left_join_on`] enforces this in debug builds.
+///
+/// Constructors take concrete types instead of `impl Into` to remain `const fn`: [`Self::table`]
+/// and [`Self::of`] accept [`Table`], while [`Self::renaming`] takes a CTE name string.
 #[derive(Debug)]
 pub struct Aliased<C> {
-    /// The name the FROM item stands under: the alias, or the table's own name.
+    /// Name the `FROM` item stands under (the alias, or the table's own name).
     name: &'static str,
-    /// The base table the name renames, for the `... AS <name>` form.
+    /// Base table being renamed in the `... AS <name>` form.
     base: Option<&'static str>,
+    /// Whether an outer join can pad this relation's row with `NULL`.
+    nullability: Nullability,
     columns: PhantomData<fn() -> C>,
+}
+
+impl<C> Aliased<C> {
+    /// Stands a schema table under its own name.
+    #[must_use]
+    pub const fn table(table: Table) -> Self {
+        Self {
+            name: table.as_str(),
+            base: None,
+            nullability: Nullability::NonNull,
+            columns: PhantomData,
+        }
+    }
+
+    /// Aliases a schema table (`<table> AS <name>`).
+    #[must_use]
+    pub const fn of(table: Table, name: &'static str) -> Self {
+        Self::renaming(table.as_str(), name)
+    }
+
+    /// Aliases a named table (`<base> AS <name>`), for renaming a CTE.
+    #[must_use]
+    pub const fn renaming(base: &'static str, name: &'static str) -> Self {
+        Self {
+            name,
+            base: Some(base),
+            nullability: Nullability::NonNull,
+            columns: PhantomData,
+        }
+    }
+
+    /// Declares this relation as null-padded by an outer join.
+    ///
+    /// Every [`Self::column`] of the result is [`ExpressionNullability::Nullable`].
+    #[must_use]
+    pub const fn nullable(self) -> Self {
+        Self {
+            nullability: Nullability::Nullable,
+            ..self
+        }
+    }
+
+    /// Table reference other clauses cite this relation by.
+    #[must_use]
+    pub fn reference(self) -> TableReference<'static> {
+        TableReference {
+            schema: None,
+            name: TableName::from(self.name),
+        }
+    }
+}
+
+impl<C: DatabaseColumn<'static>> Aliased<C> {
+    /// Qualifies `column` with this relation's name.
+    ///
+    /// Carries the column's schema type, nullability, and collation. A [`Self::nullable`] relation
+    /// widens nullability to [`ExpressionNullability::Nullable`].
+    #[must_use]
+    pub fn column(self, column: &C) -> Expression {
+        Expression::column(
+            self.reference(),
+            column.name(),
+            &column.postgres_type(),
+            ExpressionNullability::from(self.nullability).join(column.nullability().into()),
+            column.collation(),
+        )
+    }
 }
 
 impl<C> Clone for Aliased<C> {
@@ -144,94 +204,53 @@ impl<C> Clone for Aliased<C> {
 
 impl<C> Copy for Aliased<C> {}
 
-impl<C> Aliased<C> {
-    /// Stands a schema table under its own name.
-    #[must_use]
-    pub const fn table(table: Table) -> Self {
-        Self {
-            name: table.as_str(),
-            base: None,
-            columns: PhantomData,
-        }
-    }
-
-    /// Aliases a schema table: the `<table> AS <name>` form.
-    #[must_use]
-    pub const fn of(table: Table, name: &'static str) -> Self {
-        Self::renaming(table.as_str(), name)
-    }
-
-    /// Aliases a named table: the `<base> AS <name>` form, for renaming a CTE.
-    #[must_use]
-    pub const fn renaming(base: &'static str, name: &'static str) -> Self {
-        Self {
-            name,
-            base: Some(base),
-            columns: PhantomData,
-        }
-    }
-
-    /// Returns the reference other clauses cite the table by: the standing name.
-    #[must_use]
-    pub fn reference(self) -> TableReference<'static> {
-        TableReference {
-            schema: None,
-            name: TableName::from(self.name),
-        }
-    }
-
-    /// Returns the FROM item this reference introduces.
-    #[expect(
-        clippy::wrong_self_convention,
-        reason = "a FROM item is the SQL grammar term, and the method builds this reference's"
-    )]
-    #[must_use]
-    pub fn from_item(self) -> FromItem<'static> {
-        self.base.map_or_else(
-            || FromItem::table(self.reference()).build(),
+impl<C> From<Aliased<C>> for FromItem<'static> {
+    fn from(relation: Aliased<C>) -> Self {
+        relation.base.map_or_else(
+            || Self::table(relation.reference()).build(),
             |base| {
-                FromItem::table(TableReference {
+                Self::table(TableReference {
                     schema: None,
                     name: TableName::from(base),
                 })
-                .alias(self.name)
+                .alias(relation.name)
                 .build()
             },
         )
     }
 }
 
-impl<C: DatabaseColumn<'static>> Aliased<C> {
-    /// Returns the vocabulary's column, qualified through the standing name.
-    #[must_use]
-    pub fn column(self, column: &C) -> Expression {
-        Expression::from(ColumnReference {
-            correlation: Some(self.reference()),
-            name: column.name(),
-        })
-    }
+impl<C> From<Aliased<C>> for NullPadded<'static> {
+    /// Wraps `relation` for the null-padded side of an outer join.
+    ///
+    /// # Panics
+    ///
+    /// Panics in debug builds if `relation` was not marked with [`Aliased::nullable`].
+    fn from(relation: Aliased<C>) -> Self {
+        debug_assert!(
+            relation.nullability.is_nullable(),
+            "relation `{}` should be declared `nullable()` to stand on the null-padded side of an \
+             outer join",
+            relation.name
+        );
 
-    /// Returns the vocabulary's column like [`column`](Self::column), with the type and the
-    /// nullability that the schema gives it when the relation is read through `join_type`.
-    #[must_use]
-    pub fn typed_column(self, column: &C, join_type: JoinType) -> Expression {
-        Expression::typed_column(self.reference(), column, join_type)
+        Self::from(FromItem::from(relation))
     }
 }
 
-/// A derived relation's statement-local name, bound to its column vocabulary.
+/// Derived relation's statement-local name bound to its column vocabulary.
 ///
-/// The relations this names - an unnest, a subquery, a lateral, a CTE - exist only inside the
-/// statement that derives them, so the name introduces nothing on its own and there is
-/// deliberately no FROM item here. A derived FROM item takes one as its `alias`, a CTE declares
-/// one through [`CommonTableExpression`] and stands under it through
-/// [`FromItem::table`], and a base table travels as [`Aliased`] instead, so joining a bare name
-/// where a base table is required fails compilation.
+/// Names relations that exist only inside the enclosing statement (`UNNEST`, subqueries, `LATERAL`
+/// items, and CTEs) and intentionally provides no `FROM` item. Derived `FROM` items take it as
+/// their alias and CTEs declare it through [`CommonTableExpression`], while base tables use
+/// [`Aliased`].
 ///
 /// [`CommonTableExpression`]: super::CommonTableExpression
 pub struct Correlation<C> {
     /// The name the derived relation stands under.
     name: &'static str,
+    /// Whether an outer join can pad this relation's row with `NULL`.
+    nullability: Nullability,
     columns: PhantomData<fn() -> C>,
 }
 
@@ -241,6 +260,7 @@ impl<C> Correlation<C> {
     pub const fn new(name: &'static str) -> Self {
         Self {
             name,
+            nullability: Nullability::NonNull,
             columns: PhantomData,
         }
     }
@@ -251,16 +271,26 @@ impl<C> Correlation<C> {
         Self::new(table.as_str())
     }
 
-    /// Renames the standing relation: the `<self's name> AS <name>` form, keeping the vocabulary.
+    /// Declares this relation as null-padded by an outer join.
     ///
-    /// The result introduces the renamed relation as a FROM item, which is how a CTE joins under
-    /// a second name.
+    /// Every [`Self::column`] of the result is [`ExpressionNullability::Nullable`].
+    #[must_use]
+    pub const fn nullable(self) -> Self {
+        Self {
+            nullability: Nullability::Nullable,
+            ..self
+        }
+    }
+
+    /// Renames this relation (`<self> AS <name>`) while keeping its column vocabulary.
+    ///
+    /// The result converts into a `FROM` item so a CTE can join under a second name.
     #[must_use]
     pub const fn renames(self, name: &'static str) -> Aliased<C> {
         Aliased::renaming(self.name, name)
     }
 
-    /// Returns the reference other clauses cite the relation by.
+    /// Table reference other clauses cite this relation by.
     #[must_use]
     pub fn reference(self) -> TableReference<'static> {
         TableReference {
@@ -278,26 +308,26 @@ impl<C> Correlation<C> {
         AliasedCorrelation {
             name: self.name,
             alias,
+            nullability: self.nullability,
             columns: PhantomData,
         }
     }
 }
 
 impl<C: DatabaseColumn<'static>> Correlation<C> {
-    /// Returns the vocabulary's column, qualified through the standing name.
+    /// Qualifies `column` with this relation's name.
+    ///
+    /// Carries the column's declared type, nullability, and collation. A [`Self::nullable`]
+    /// relation widens nullability to [`ExpressionNullability::Nullable`].
     #[must_use]
     pub fn column(self, column: &C) -> Expression {
-        Expression::from(ColumnReference {
-            correlation: Some(self.reference()),
-            name: column.name(),
-        })
-    }
-
-    /// Returns the vocabulary's column like [`column`](Self::column), with the type and the
-    /// nullability that the schema gives it when the relation is read through `join_type`.
-    #[must_use]
-    pub fn typed_column(self, column: &C, join_type: JoinType) -> Expression {
-        Expression::typed_column(self.reference(), column, join_type)
+        Expression::column(
+            self.reference(),
+            column.name(),
+            &column.postgres_type(),
+            ExpressionNullability::from(self.nullability).join(column.nullability().into()),
+            column.collation(),
+        )
     }
 }
 
@@ -321,22 +351,33 @@ impl<C> From<Correlation<C>> for TableName<'static> {
     }
 }
 
-/// A derived relation standing under the compiler's alias vocabulary, created by
-/// [`Correlation::at`].
+/// Derived relation standing under an allocator-issued alias from [`Correlation::at`].
 ///
-/// It keeps the correlation's column vocabulary: other clauses cite the relation through
-/// [`reference`](Self::reference) and its columns through [`column`](Self::column), both
-/// rendering the `"name_c_d_n"` form.
+/// Preserves the correlation's column vocabulary while rendering `"name_c_d_n"` through
+/// [`Self::reference`] and [`Self::column`].
 pub struct AliasedCorrelation<C> {
-    /// The name the derived relation stands under, before the alias suffix.
+    /// Base name of the derived relation before the alias suffix.
     name: &'static str,
-    /// The allocator-issued alias the rendered name carries.
+    /// Allocator-issued alias carried by the rendered name.
     alias: Alias,
+    /// Whether an outer join can pad this relation's row with `NULL`.
+    nullability: Nullability,
     columns: PhantomData<fn() -> C>,
 }
 
 impl<C> AliasedCorrelation<C> {
-    /// Returns the reference other clauses cite the relation by.
+    /// Declares this relation as null-padded by an outer join.
+    ///
+    /// Every [`Self::column`] of the result is [`ExpressionNullability::Nullable`].
+    #[must_use]
+    pub const fn nullable(self) -> Self {
+        Self {
+            nullability: Nullability::Nullable,
+            ..self
+        }
+    }
+
+    /// Table reference other clauses cite this relation by.
     #[must_use]
     pub fn reference(&self) -> TableReference<'static> {
         TableReference {
@@ -347,20 +388,19 @@ impl<C> AliasedCorrelation<C> {
 }
 
 impl<C: DatabaseColumn<'static>> AliasedCorrelation<C> {
-    /// Returns the vocabulary's column, qualified through the standing name.
+    /// Qualifies `column` with this relation's name.
+    ///
+    /// Carries the column's declared type, nullability, and collation. A [`Self::nullable`]
+    /// relation widens nullability to [`ExpressionNullability::Nullable`].
     #[must_use]
     pub fn column(&self, column: &C) -> Expression {
-        Expression::from(ColumnReference {
-            correlation: Some(self.reference()),
-            name: column.name(),
-        })
-    }
-
-    /// Returns the vocabulary's column like [`column`](Self::column), with the type and the
-    /// nullability that the schema gives it when the relation is read through `join_type`.
-    #[must_use]
-    pub fn typed_column(&self, column: &C, join_type: JoinType) -> Expression {
-        Expression::typed_column(self.reference(), column, join_type)
+        Expression::column(
+            self.reference(),
+            column.name(),
+            &column.postgres_type(),
+            ExpressionNullability::from(self.nullability).join(column.nullability().into()),
+            column.collation(),
+        )
     }
 }
 
@@ -388,8 +428,8 @@ impl<C> From<AliasedCorrelation<C>> for TableName<'static> {
 mod tests {
     use super::{Aliased, Binder, SelectList};
     use crate::store::postgres::query::{
-        Expression, Transpile as _,
-        table::{EntityEmbeddings, EntityTemporalMetadata, Table},
+        Expression, ExpressionNullability, ExpressionType, FromItem, PostgresType, Transpile as _,
+        table::{EntityEmbeddings, EntityIds, EntityTemporalMetadata, Table},
     };
 
     /// Placeholders number from one in bind order, which is the order the parameter list holds.
@@ -397,11 +437,11 @@ mod tests {
     fn placeholders_number_in_bind_order() {
         let mut binder = Binder::default();
 
-        let first = binder.bind(&1_i32);
-        let second = binder.bind(&2_i32);
+        let first = binder.bind(&1_i32, PostgresType::Int4);
+        let second = binder.bind(&2_i32, PostgresType::Int4);
 
-        assert_eq!(Expression::from(first).transpile_to_string(), "$1");
-        assert_eq!(Expression::from(second).transpile_to_string(), "$2");
+        assert_eq!(first.transpile_to_string(), "($1::int4)");
+        assert_eq!(second.transpile_to_string(), "($2::int4)");
         assert_eq!(binder.into_parameters().len(), 2);
     }
 
@@ -428,9 +468,6 @@ mod tests {
         );
     }
 
-    /// An alias renders quoted and qualifies exactly its own vocabulary's columns, so a
-    /// reserved word cannot corrupt the statement and a foreign column cannot ride through the
-    /// alias.
     #[test]
     fn aliases_render_quoted_and_stay_typed() {
         const META: Aliased<EntityTemporalMetadata> =
@@ -452,5 +489,52 @@ mod tests {
                 .transpile_to_string(),
             "\"embedding\".\"web_id\""
         );
+    }
+
+    #[test]
+    fn column_info() {
+        const IDS: Aliased<EntityIds> = Aliased::table(Table::EntityIds);
+
+        let info = |column: Expression| (column.info.r#type, column.info.nullability);
+
+        assert_eq!(
+            info(IDS.column(&EntityIds::WebId)),
+            (ExpressionType::Uuid, ExpressionNullability::NonNull)
+        );
+        assert_eq!(
+            info(IDS.nullable().column(&EntityIds::WebId)),
+            (ExpressionType::Uuid, ExpressionNullability::Nullable)
+        );
+        assert_eq!(
+            info(Expression::untyped_column(
+                Table::EntityIds.name().into(),
+                "web_id"
+            )),
+            (ExpressionType::Unknown, ExpressionNullability::Nullable)
+        );
+    }
+
+    #[test]
+    fn left_join_nullable() {
+        const IDS: Aliased<EntityIds> = Aliased::table(Table::EntityIds);
+        const META: Aliased<EntityTemporalMetadata> =
+            Aliased::of(Table::EntityTemporalMetadata, "meta").nullable();
+
+        assert_eq!(
+            FromItem::from(IDS)
+                .left_join_on(META, Vec::<Expression>::new())
+                .transpile_to_string(),
+            "\"entity_ids\"\nLEFT OUTER JOIN \"entity_temporal_metadata\" AS \"meta\"\n  ON TRUE"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "should be declared `nullable()`")]
+    fn left_join_non_null() {
+        const IDS: Aliased<EntityIds> = Aliased::table(Table::EntityIds);
+        const META: Aliased<EntityTemporalMetadata> =
+            Aliased::of(Table::EntityTemporalMetadata, "meta");
+
+        let _join = FromItem::from(IDS).left_join_on(META, Vec::<Expression>::new());
     }
 }

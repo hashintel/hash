@@ -8,9 +8,9 @@
 
 use hash_graph_postgres_store::store::postgres::query::{
     Aliased, Binder, BoundStatement, ColumnName, ColumnReference, CommonTableExpression, Constant,
-    Correlation, Expression, ExpressionKind, FromItem, Function, GroupByClause, GroupingElement,
-    NonEmptyVec, ParameterIndex, PostgresType, SelectClause, SelectExpression, SelectList,
-    SelectStatement, SimpleSelect, SortBy, Table, WindowDefinition, WithClause,
+    Correlation, Expression, FromItem, Function, GroupByClause, GroupingElement, NonEmptyVec,
+    PostgresType, SelectClause, SelectExpression, SelectList, SelectStatement, SimpleSelect,
+    SortBy, Table, WindowDefinition, WithClause,
     table::{
         DatabaseColumn, EntityEdge, EntityEditions, EntityEmbeddings, EntityIsOfType,
         EntityTemporalMetadata, OntologyIds,
@@ -44,10 +44,7 @@ use crate::dataset::TemporalAxes;
 ///  AND link_type.base_url = <link_root>
 /// WHERE is_link.entity_edition_id = <edition>
 /// ```
-pub(crate) fn link_typed(
-    edition: impl Into<Expression>,
-    link_root: ParameterIndex,
-) -> SelectStatement {
+pub(crate) fn link_typed(edition: impl Into<Expression>, link_root: Expression) -> SelectStatement {
     const IS_LINK: Aliased<EntityIsOfType> = Aliased::of(Table::EntityIsOfType, "is_link");
     const LINK_TYPE: Aliased<OntologyIds> = Aliased::of(Table::OntologyIds, "link_type");
 
@@ -63,8 +60,8 @@ pub(crate) fn link_typed(
                     // JOIN ontology_ids AS link_type
                     //   ON link_type.ontology_id = is_link.entity_type_ontology_id
                     //  AND link_type.base_url = <link_root>
-                    IS_LINK.from_item().inner_join_on(
-                        LINK_TYPE.from_item(),
+                    FromItem::from(IS_LINK).inner_join_on(
+                        LINK_TYPE,
                         vec![
                             LINK_TYPE
                                 .column(&OntologyIds::OntologyId)
@@ -108,7 +105,7 @@ pub(crate) fn link_typed(
 /// INNER JOIN entity_editions AS edition ON <the edition join>
 /// WHERE embedding.property IS NULL AND NOT EXISTS (<link-typed>)
 /// ```
-pub(crate) fn scope(axes: Axes, link_root: ParameterIndex) -> SelectStatement {
+pub(crate) fn scope(axes: &Axes, link_root: Expression) -> SelectStatement {
     const EMBEDDING: Aliased<EntityEmbeddings> = Aliased::of(Table::EntityEmbeddings, "embedding");
     const META: Aliased<EntityTemporalMetadata> =
         Aliased::of(Table::EntityTemporalMetadata, "meta");
@@ -156,10 +153,9 @@ pub(crate) fn scope(axes: Axes, link_root: ParameterIndex) -> SelectStatement {
                     // JOIN entity_editions AS edition
                     //   ON edition.entity_edition_id = meta.entity_edition_id AND NOT
                     // edition.archived
-                    EMBEDDING
-                        .from_item()
+                    FromItem::from(EMBEDDING)
                         .inner_join_on(
-                            META.from_item(),
+                            META,
                             current_identity_join(
                                 META,
                                 axes,
@@ -168,7 +164,7 @@ pub(crate) fn scope(axes: Axes, link_root: ParameterIndex) -> SelectStatement {
                             ),
                         )
                         .inner_join_on(
-                            EDITION.from_item(),
+                            EDITION,
                             edition_conjunction(
                                 EDITION,
                                 META.column(&EntityTemporalMetadata::EditionId),
@@ -212,7 +208,7 @@ pub(crate) fn scope(axes: Axes, link_root: ParameterIndex) -> SelectStatement {
 /// INNER JOIN entity_editions AS edition ON <the edition join>
 /// WHERE left_edge.kind = <has_left> AND left_edge.direction = <outgoing>
 /// ```
-pub(crate) fn links(axes: Axes, attachments: AttachmentVocabulary) -> SelectStatement {
+pub(crate) fn links(axes: &Axes, attachments: &AttachmentVocabulary) -> SelectStatement {
     const LEFT_EDGE: Aliased<EntityEdge> = Aliased::of(Table::EntityEdge, "left_edge");
     const RIGHT_EDGE: Aliased<EntityEdge> = Aliased::of(Table::EntityEdge, "right_edge");
     const SOURCE: Aliased<Scope> = Aliased::renaming(CorpusTable::Scope.as_str(), "source");
@@ -286,10 +282,9 @@ pub(crate) fn links(axes: Axes, attachments: AttachmentVocabulary) -> SelectStat
                 // JOIN entity_editions AS edition
                 //   ON edition.entity_edition_id = meta.entity_edition_id AND NOT
                 // edition.archived
-                LEFT_EDGE
-                    .from_item()
+                FromItem::from(LEFT_EDGE)
                     .inner_join_on(
-                        RIGHT_EDGE.from_item(),
+                        RIGHT_EDGE,
                         vec![
                             RIGHT_EDGE
                                 .column(&EntityEdge::SourceWebId)
@@ -299,16 +294,16 @@ pub(crate) fn links(axes: Axes, attachments: AttachmentVocabulary) -> SelectStat
                                 .equal(LEFT_EDGE.column(&EntityEdge::SourceEntityUuid)),
                             RIGHT_EDGE
                                 .column(&EntityEdge::Kind)
-                                .equal(attachments.has_right),
+                                .equal(attachments.has_right.clone()),
                             RIGHT_EDGE
                                 .column(&EntityEdge::Direction)
-                                .equal(attachments.outgoing),
+                                .equal(attachments.outgoing.clone()),
                         ],
                     )
-                    .inner_join_on(SOURCE.from_item(), endpoint_join(SOURCE, LEFT_EDGE))
-                    .inner_join_on(TARGET.from_item(), endpoint_join(TARGET, RIGHT_EDGE))
+                    .inner_join_on(SOURCE, endpoint_join(SOURCE, LEFT_EDGE))
+                    .inner_join_on(TARGET, endpoint_join(TARGET, RIGHT_EDGE))
                     .inner_join_on(
-                        META.from_item(),
+                        META,
                         current_identity_join(
                             META,
                             axes,
@@ -317,7 +312,7 @@ pub(crate) fn links(axes: Axes, attachments: AttachmentVocabulary) -> SelectStat
                         ),
                     )
                     .inner_join_on(
-                        EDITION.from_item(),
+                        EDITION,
                         edition_conjunction(
                             EDITION,
                             META.column(&EntityTemporalMetadata::EditionId),
@@ -329,10 +324,10 @@ pub(crate) fn links(axes: Axes, attachments: AttachmentVocabulary) -> SelectStat
                 Expression::all(vec![
                     LEFT_EDGE
                         .column(&EntityEdge::Kind)
-                        .equal(attachments.has_left),
+                        .equal(attachments.has_left.clone()),
                     LEFT_EDGE
                         .column(&EntityEdge::Direction)
-                        .equal(attachments.outgoing),
+                        .equal(attachments.outgoing.clone()),
                 ])
             })
             .build(),
@@ -382,7 +377,7 @@ impl DatabaseColumn<'_> for TypeOrdinals {
 ///   AND is_of_type.entity_edition_id IN (SELECT entity_edition_id FROM <S>)
 /// GROUP BY is_of_type.entity_edition_id
 /// ```
-pub(crate) fn type_rows<S: EditionSource>(types: ParameterIndex) -> SelectStatement {
+pub(crate) fn type_rows<S: EditionSource>(types: Expression) -> SelectStatement {
     const IS_OF_TYPE: Aliased<EntityIsOfType> = Aliased::of(Table::EntityIsOfType, "is_of_type");
     const ORDINALS: Correlation<TypeOrdinals> = Correlation::new("mapping");
 
@@ -447,7 +442,7 @@ pub(crate) fn type_rows<S: EditionSource>(types: ParameterIndex) -> SelectStatem
                     // FROM entity_is_of_type AS is_of_type
                     // JOIN (<ordinals>) AS mapping
                     //   ON mapping.ontology_id = is_of_type.entity_type_ontology_id
-                    IS_OF_TYPE.from_item().inner_join_on(
+                    FromItem::from(IS_OF_TYPE).inner_join_on(
                         FromItem::subquery(ordinals).alias(ORDINALS).build(),
                         vec![
                             ORDINALS
@@ -465,9 +460,7 @@ pub(crate) fn type_rows<S: EditionSource>(types: ParameterIndex) -> SelectStatem
                             .equal(Constant::U32(0)),
                         IS_OF_TYPE
                             .column(&EntityIsOfType::EntityEditionId)
-                            .r#in(Expression::new(ExpressionKind::Select(Box::new(
-                                source_editions,
-                            )))),
+                            .r#in(source_editions),
                     ])
                 })
                 .group_by({
@@ -509,7 +502,7 @@ pub(crate) fn type_table_statement(axes: &TemporalAxes) -> BoundStatement<'_, Ty
 
     let mut binder = Binder::default();
     let axes_points = Axes::bind(&mut binder, axes);
-    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL);
+    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL, PostgresType::Text);
     let attachments = AttachmentVocabulary::bind(&mut binder);
 
     // SELECT entity_edition_id FROM scope UNION ALL SELECT entity_edition_id FROM links
@@ -542,10 +535,10 @@ pub(crate) fn type_table_statement(axes: &TemporalAxes) -> BoundStatement<'_, Ty
             WithClause::builder().common_table_expressions(NonEmptyVec::from_array([
                 CommonTableExpression::builder()
                     .name(CorpusTable::Scope)
-                    .statement(scope(axes_points, link_root)),
+                    .statement(scope(&axes_points, link_root)),
                 CommonTableExpression::builder()
                     .name(CorpusTable::Links)
-                    .statement(links(axes_points, attachments)),
+                    .statement(links(&axes_points, &attachments)),
             ]))
         })
         .select_clause(
@@ -565,7 +558,7 @@ pub(crate) fn type_table_statement(axes: &TemporalAxes) -> BoundStatement<'_, Ty
                         .alias(EDITIONS)
                         .build()
                         .inner_join_on(
-                            IS_OF_TYPE.from_item(),
+                            IS_OF_TYPE,
                             vec![
                                 IS_OF_TYPE
                                     .column(&EntityIsOfType::EntityEditionId)

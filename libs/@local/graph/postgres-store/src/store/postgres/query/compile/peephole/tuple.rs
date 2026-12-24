@@ -3,15 +3,15 @@
 //! An `Any` group whose `All` members each pin one set of plain scalar columns states a row
 //! membership over value tuples. [`ColumnTupleGroup`] gathers those members in canonical column
 //! order and compiles the group to one membership predicate over unnested arrays, binding each
-//! column's values as a single array parameter, so neither the statement text nor the parameter
-//! count changes with the tuple count.
+//! column's values as a single array parameter to keep both the statement text and parameter count
+//! independent of tuple count.
 
 use hash_graph_store::filter::Parameter;
 use postgres_types::ToSql;
 
 use crate::store::postgres::query::{
-    Alias, ColumnName, ColumnReference, Correlation, Expression, ExpressionKind, FromItem,
-    Function, Nullability, PostgresQueryPath, PostgresRecord, SelectCompiler, SelectExpression,
+    Alias, ColumnName, ColumnReference, Correlation, Expression, FromItem, Function, Nullability,
+    PostgresQueryPath, PostgresRecord, SelectCompiler, SelectExpression, SelectStatement,
     SimpleSelect, TableName, Transpile as _, postgres_type::PostgresType, table::DatabaseColumn,
 };
 
@@ -45,8 +45,7 @@ impl DatabaseColumn<'_> for TupleElement {
 /// The unnested tuple rows inside a column-tuple membership predicate.
 const UNNEST_CORRELATION: Correlation<TupleElement> = Correlation::new("unnest");
 
-/// One parallel-array unnest of aligned tuples, standing as `"unnest_c_d_n"("elem_1", …)` at the
-/// arrays' shared width.
+/// Builds a parallel-array `UNNEST` `FROM` item (`"unnest_c_d_n"("elem_1", ...)`).
 fn from_unnest(
     reference: impl Into<TableName<'static>>,
     arrays: Vec<Expression>,
@@ -167,10 +166,145 @@ struct ResolvedEquality<'params, 'filter> {
     parameter: &'params Parameter<'filter>,
 }
 
-/// The bundle for one recognized column set.
+/// Builds a direct conjunction of `column = parameter` equalities from resolved tuple halves.
 ///
-/// The columns stand in canonical order, and each tuple holds one parameter per column,
-/// aligned to that order.
+/// Shapes gathered and excluded by the recognizer (a lone tuple, a repeated column, or columns on
+/// more than one table) compile from the already-resolved halves in canonical column order.
+/// Re-compiling the filter would resolve the same joins a second time and leave the first
+/// resolution orphaned when a join was number-bumped. Because the recognizer excludes hooked,
+/// array-backed, JSON-path, and otherwise rewritten columns, the direct equality matches plain
+/// lowering up to member order and operand orientation.
+fn conjunction<'params, 'filter, 'query, R>(
+    compiler: &mut SelectCompiler<'params, 'query, R>,
+    halves: impl IntoIterator<Item = (ColumnReference<'static>, &'params Parameter<'filter>)>,
+) -> Expression
+where
+    'filter: 'params,
+    'query: 'params,
+    R: PostgresRecord,
+{
+    Expression::all(
+        halves
+            .into_iter()
+            .map(|(column, parameter)| {
+                let (expression, _) = compiler.compile_parameter(parameter);
+
+                Expression::equal(Expression::from(column), expression)
+            })
+            .collect(),
+    )
+}
+
+/// Compiles bundled column-tuple equalities into a row-membership predicate over unnested arrays.
+///
+/// ```sql
+/// ROW(<a>, <b>, ...) = ANY(
+///   SELECT "unnest_c_d_n"."elem_1", "unnest_c_d_n"."elem_2", ...
+///   FROM UNNEST($1::<a>[], $2::<b>[], ...) AS "unnest_c_d_n"("elem_1", "elem_2", ...)
+/// )
+/// ```
+///
+/// Replaces an N-way `BitmapOr` disjunction (whose planning memory grows linearly and planning time
+/// quadratically in N) with a single semi-join over unnested arrays. Duplicate tuples cannot
+/// multiply result rows, the predicate stays inside `WHERE` without adding a join, and statement
+/// text stays constant as tuple count varies. Each array parameter is declared with its column's
+/// stored type. Bundles with mixed parameter variants or variants without a SQL array type fall
+/// back to `UNNEST(ARRAY[$n, ...]::<a>[], ...)`.
+fn membership<'params, 'filter, 'query, R>(
+    compiler: &mut SelectCompiler<'params, 'query, R>,
+    columns: Vec<(ColumnReference<'static>, PostgresType)>,
+    tuples: &[Vec<&'params Parameter<'filter>>],
+    bundle_index: usize,
+) -> Expression
+where
+    'filter: 'params,
+    'query: 'params,
+    R: PostgresRecord,
+{
+    // condition index separates unnest aliases across conditions; bundle index separates them
+    // within one.
+    let unnest = UNNEST_CORRELATION.at(Alias {
+        condition_index: compiler.artifacts.condition_index,
+        chain_depth: 0,
+        number: bundle_index,
+    });
+    let members: Vec<_> = columns
+        .iter()
+        .enumerate()
+        .map(|(index, (_, element_type))| TupleElement {
+            position: index + 1,
+            element_type: element_type.clone(),
+        })
+        .collect();
+
+    let arrays: Option<Vec<Box<dyn ToSql + Sync + Send>>> = (0..members.len())
+        .map(|position| column_array(tuples, position))
+        .collect();
+
+    // UNNEST($n::<a>[], $m::<b>[]) when every column collects into one owned array,
+    // UNNEST(ARRAY[$n, ...]::<a>[], ...) with one parameter per member otherwise.
+    let array_expressions: Vec<Expression> = if let Some(arrays) = arrays {
+        arrays
+            .into_iter()
+            .zip(&members)
+            .map(|(array, member)| {
+                compiler.add_owned_parameter(
+                    array,
+                    PostgresType::Array(Box::new(member.element_type.clone())),
+                )
+            })
+            .collect()
+    } else {
+        let mut elements: Vec<Vec<_>> = vec![Vec::new(); members.len()];
+
+        for tuple in tuples {
+            for (member_elements, parameter) in elements.iter_mut().zip(tuple) {
+                let (expression, _) = compiler.compile_parameter(parameter);
+                member_elements.push(expression);
+            }
+        }
+
+        // unequal member counts would not fail: `UNNEST` pads short arrays with NULLs and returns
+        // wrong rows.
+        debug_assert!(
+            elements
+                .iter()
+                .all(|member_elements| member_elements.len() == tuples.len()),
+            "every tuple member must contribute one element per tuple"
+        );
+
+        elements
+            .into_iter()
+            .zip(&members)
+            .map(|(elements, member)| {
+                Expression::array_literal(elements, member.element_type.clone())
+            })
+            .collect()
+    };
+
+    let columns = Expression::row(
+        columns
+            .into_iter()
+            .map(|(reference, _)| Expression::from(reference)),
+    );
+
+    columns.r#in(SelectStatement::from(
+        SimpleSelect::builder()
+            .selects(
+                members
+                    .iter()
+                    .map(|member| SelectExpression::new(unnest.column(member)))
+                    .collect(),
+            )
+            .from(from_unnest(unnest, array_expressions, &members))
+            .build(),
+    ))
+}
+
+/// Bundle for one recognized column set.
+///
+/// The columns stand in canonical order, and each tuple holds one parameter per column aligned to
+/// that order.
 pub(super) struct ColumnTupleGroup<'params, 'filter> {
     /// The tuple's columns in canonical order, each with its stored type.
     columns: Vec<(ColumnReference<'static>, PostgresType)>,
@@ -178,13 +312,10 @@ pub(super) struct ColumnTupleGroup<'params, 'filter> {
 }
 
 impl<'params, 'filter> ColumnTupleGroup<'params, 'filter> {
-    /// Resolves a recognized tuple's halves into canonical order, then either merges the
-    /// tuple into the bundle keyed on exactly its column set or pushes its direct
-    /// conjunction.
+    /// Resolves a tuple into canonical order and merges it into a bundle or emits a conjunction.
     ///
-    /// Sorting by the column's transpiled identity makes the tuple order canonical, so
-    /// bundles match by plain equality with their parameters already aligned, whatever
-    /// order the group wrote the equalities in.
+    /// Sorting by each column's transpiled identity canonicalizes tuple order: bundles match by
+    /// plain equality with aligned parameters regardless of the original filter order.
     pub(super) fn bundle<'query, R>(
         compiler: &mut SelectCompiler<'params, 'query, R>,
         tuple: Vec<(&'params R::QueryPath<'filter>, &'params Parameter<'filter>)>,
@@ -214,12 +345,10 @@ impl<'params, 'filter> ColumnTupleGroup<'params, 'filter> {
             .collect::<Vec<_>>();
         halves.sort_by(|left, right| left.identity.cmp(&right.identity));
 
-        // A repeated column stays a plain conjunction, and a tuple standing on more than one table
-        // stays direct on purpose, because a cross-table membership is a condition above
-        // the join, which the planner answers by materializing the whole join first
-        // (measured at 14x the disjunction's execution time on a two-table pair). The
-        // boundary is one aliased table, base or joined, since same-table memberships on a
-        // joined alias measured index-driven.
+        // a repeated column stays a plain conjunction, and a tuple spanning more than one table
+        // stays direct because cross-table membership sits above the join and forces full join
+        // materialization (measured at 14x disjunction time on a two-table pair). same-table
+        // memberships on a joined alias remain index-driven.
         let bundleable = halves.array_windows::<2>().all(|[left, right]| {
             left.identity != right.identity && left.column.correlation == right.column.correlation
         });
@@ -244,8 +373,8 @@ impl<'params, 'filter> ColumnTupleGroup<'params, 'filter> {
                 });
             }
         } else {
-            // Excluded shapes build from the resolved halves; see `conjunction` for why they
-            // are never re-compiled.
+            // excluded shapes build from the resolved halves; see `conjunction` for why they are
+            // never re-compiled.
             let conjunction = conjunction(
                 compiler,
                 halves.into_iter().map(|half| (half.column, half.parameter)),
@@ -256,9 +385,8 @@ impl<'params, 'filter> ColumnTupleGroup<'params, 'filter> {
 
     /// Compiles the bundle to its predicate.
     ///
-    /// One tuple gains nothing over its own conjunction, and the direct form lets the columns'
-    /// own indexes serve it without an unnest, so a singleton bundle compiles to the
-    /// conjunction and every wider bundle compiles to the row membership.
+    /// A singleton bundle compiles to a direct conjunction (letting column indexes serve it without
+    /// an unnest), while wider bundles compile to row membership over unnested arrays.
     pub(super) fn compile<'query, R>(
         self,
         compiler: &mut SelectCompiler<'params, 'query, R>,
@@ -283,148 +411,4 @@ impl<'params, 'filter> ColumnTupleGroup<'params, 'filter> {
             membership(compiler, columns, &tuples, bundle_index)
         }
     }
-}
-
-/// Builds the direct conjunction of `column = parameter` equalities from resolved
-/// tuple halves, in the order given (the recognizer's canonical column order).
-///
-/// Shapes the recognizer gathers and then excludes (a lone tuple, a repeated column,
-/// columns on more than one table) compile from the halves already resolved:
-/// re-compiling the filter would resolve the same joins a second time, which leaves
-/// the first resolution orphaned in the FROM clause when a join was number-bumped.
-/// The recognizer admits no hooked, array-backed, JSON-reaching or otherwise rewritten
-/// column, so the direct equality means what the re-compile's expression would have
-/// meant. The match holds up to member order and operand orientation, since this
-/// conjunction is canonical where the plain path keeps the group's own order and
-/// normalizes a reversed `parameter == path`.
-fn conjunction<'params, 'filter, 'query, R>(
-    compiler: &mut SelectCompiler<'params, 'query, R>,
-    halves: impl IntoIterator<Item = (ColumnReference<'static>, &'params Parameter<'filter>)>,
-) -> Expression
-where
-    'filter: 'params,
-    'query: 'params,
-    R: PostgresRecord,
-{
-    Expression::all(
-        halves
-            .into_iter()
-            .map(|(column, parameter)| {
-                let (expression, _) = compiler.compile_parameter(parameter);
-
-                Expression::equal(Expression::from(column), expression)
-            })
-            .collect(),
-    )
-}
-
-/// Compiles column tuple equalities gathered from one `Any` group into a single
-/// row-membership predicate over the unnested tuple arrays.
-///
-/// The N-way disjunction it replaces plans as a `BitmapOr` with one index-scan branch
-/// per tuple, whose planner memory grows linearly and whose planning time grows
-/// quadratically in the tuple count. The membership form binds each column's values as
-/// one owned array parameter and hands the planner one semi-join over the unnested rows
-/// in place of N branches, so a duplicate tuple cannot multiply result rows, it stays a
-/// `WHERE` condition instead of adding a join, and the statement text no longer changes
-/// with the tuple count. Each array's cast names its own column's stored type, so the
-/// values arrive exactly as the direct equality would have bound them. A bundle whose
-/// members mix parameter variants, or carry a variant no SQL array can hold, falls back
-/// to binding every member as its own parameter inside an array literal.
-fn membership<'params, 'filter, 'query, R>(
-    compiler: &mut SelectCompiler<'params, 'query, R>,
-    columns: Vec<(ColumnReference<'static>, PostgresType)>,
-    tuples: &[Vec<&'params Parameter<'filter>>],
-    bundle_index: usize,
-) -> Expression
-where
-    'filter: 'params,
-    'query: 'params,
-    R: PostgresRecord,
-{
-    // The condition index separates unnest aliases across conditions and the bundle index
-    // separates them within one, so two rewrites in one statement render distinct names.
-    let unnest = UNNEST_CORRELATION.at(Alias {
-        condition_index: compiler.artifacts.condition_index,
-        chain_depth: 0,
-        number: bundle_index,
-    });
-    let members: Vec<_> = columns
-        .iter()
-        .enumerate()
-        .map(|(index, (_, element_type))| TupleElement {
-            position: index + 1,
-            element_type: element_type.clone(),
-        })
-        .collect();
-
-    let arrays: Option<Vec<Box<dyn ToSql + Sync + Send>>> = (0..members.len())
-        .map(|position| column_array(tuples, position))
-        .collect();
-
-    // UNNEST($n::<a>[], $m::<b>[]) when every column collects into one owned array,
-    // UNNEST(ARRAY[$n, …]::<a>[], …) with one parameter per member otherwise.
-    let array_expressions: Vec<Expression> = if let Some(arrays) = arrays {
-        arrays
-            .into_iter()
-            .zip(&members)
-            .map(|(array, member)| {
-                compiler
-                    .add_owned_parameter(array)
-                    .into_expr()
-                    .cast(PostgresType::Array(Box::new(member.element_type.clone())))
-            })
-            .collect()
-    } else {
-        let mut elements: Vec<Vec<_>> = vec![Vec::new(); members.len()];
-
-        for tuple in tuples {
-            for (member_elements, parameter) in elements.iter_mut().zip(tuple) {
-                let (expression, _) = compiler.compile_parameter(parameter);
-                member_elements.push(expression.into_expr());
-            }
-        }
-
-        // Unequal member counts would not fail: `UNNEST` pads the short arrays with
-        // NULLs, and the query would silently return wrong rows.
-        debug_assert!(
-            elements
-                .iter()
-                .all(|member_elements| member_elements.len() == tuples.len()),
-            "every tuple member must contribute one element per tuple"
-        );
-
-        elements
-            .into_iter()
-            .zip(&members)
-            .map(|(elements, member)| {
-                Expression::from(Function::ArrayLiteral {
-                    elements,
-                    element_type: member.element_type.clone(),
-                })
-            })
-            .collect()
-    };
-
-    // ROW(<a>, <b>, …) = ANY(SELECT "unnest_c_d_n"."elem_1", …
-    //                        FROM UNNEST(…)
-    //                        AS "unnest_c_d_n"("elem_1", …))
-    Expression::new(ExpressionKind::Row(
-        columns
-            .into_iter()
-            .map(|(reference, _)| Expression::from(reference))
-            .collect(),
-    ))
-    .r#in(Expression::new(ExpressionKind::Select(Box::new(
-        SimpleSelect::builder()
-            .selects(
-                members
-                    .iter()
-                    .map(|member| SelectExpression::new(unnest.column(member)))
-                    .collect(),
-            )
-            .from(from_unnest(unnest, array_expressions, &members))
-            .build()
-            .into(),
-    ))))
 }

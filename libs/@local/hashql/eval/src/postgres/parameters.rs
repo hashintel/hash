@@ -13,7 +13,7 @@ use core::{
 };
 
 use hash_graph_postgres_store::store::postgres::query::{
-    Expression, ExpressionKind, ParameterIndex, PostgresType,
+    Expression, ExpressionNullability, ParameterIndex, PostgresType,
 };
 use hashql_core::{
     collections::{FastHashMap, fast_hash_map_in},
@@ -46,13 +46,7 @@ impl From<ParameterId> for ParameterIndex {
     }
 }
 
-impl From<ParameterId> for Expression {
-    #[inline]
-    fn from(value: ParameterId) -> Self {
-        ParameterIndex::from(value).into_expr()
-    }
-}
-
+/// SQL parameter type category for compiled HashQL queries.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum ParameterKind {
     Value,
@@ -76,6 +70,7 @@ impl From<ParameterKind> for PostgresType {
     }
 }
 
+/// Interned query parameter pairing a [`ParameterId`] with its `ParameterKind`.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct Parameter {
     pub index: ParameterId,
@@ -85,10 +80,11 @@ pub struct Parameter {
 impl Parameter {
     #[must_use]
     pub fn to_expr(self) -> Expression {
-        Expression::new(ExpressionKind::Cast(
-            Box::new(self.index.into()),
+        Expression::parameter(
+            self.index.into(),
             PostgresType::from(self.kind),
-        ))
+            ExpressionNullability::Nullable,
+        )
     }
 }
 
@@ -221,12 +217,12 @@ impl<'heap, A: Allocator> Parameters<'heap, A> {
         self.get_or_insert(ParameterValue::TemporalAxis(axis))
     }
 
-    /// Returns the number of distinct parameters allocated so far.
+    /// Number of distinct parameters allocated so far.
     pub const fn len(&self) -> usize {
         self.reverse.len()
     }
 
-    /// Returns `true` if no parameters have been allocated.
+    /// Whether no parameters have been allocated.
     pub const fn is_empty(&self) -> bool {
         self.reverse.is_empty()
     }
@@ -265,8 +261,7 @@ impl<A: Allocator> fmt::Display for Parameters<'_, A> {
 
 pub(crate) struct Checkpoint(usize);
 
-/// Runtime parameter values for authorization conditions, indexed after
-/// the compiled parameters (`$K+1..`).
+/// Runtime parameters for authorization conditions, indexed after compiled parameters (`$K+1..`).
 #[derive(Debug)]
 pub(crate) struct AuxiliaryParameters<A: Allocator> {
     initial_offset: usize,
@@ -281,8 +276,12 @@ impl<A: Allocator> AuxiliaryParameters<A> {
         }
     }
 
-    /// Pushes a value and returns its 1-based parameter index (`$N`).
-    pub(crate) fn push(&mut self, value: impl ToSql + Sync + 'static) -> ParameterIndex
+    /// Pushes a value and returns its typed parameter expression (`($N::<type>)`).
+    pub(crate) fn push(
+        &mut self,
+        value: impl ToSql + Sync + 'static,
+        r#type: PostgresType,
+    ) -> Expression
     where
         A: Clone,
     {
@@ -293,10 +292,10 @@ impl<A: Allocator> AuxiliaryParameters<A> {
 
         self.parameters.push(Box::new_in(value, alloc));
 
-        index
+        Expression::parameter(index, r#type, ExpressionNullability::Nullable)
     }
 
-    /// Returns the number of auxiliary parameters allocated.
+    /// Number of auxiliary parameters allocated.
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.parameters.len()
