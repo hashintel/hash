@@ -1,0 +1,13 @@
+models:
+  - name: memberships
+    config:
+      meta:
+        hash:
+          kind: link
+          entity_type: https://hash.ai/@h/types/entity-type/affiliated-with/v/1
+          left:
+            entity_type: https://hash.ai/@h/types/entity-type/person/v/1
+            identity: [id]
+          right:
+            entity_type: https://hash.ai/@h/types/entity-type/institution/v/1
+            identity: [team]

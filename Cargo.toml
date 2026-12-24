@@ -184,6 +184,7 @@ deadpool                           = { version = "0.12.3", default-features = fa
 derive-where                       = { version = "1.6.0", default-features = false, features = ["nightly"] }
 derive_more                        = { version = "2.0.1", default-features = false }
 dotenv-flow                        = { version = "0.16.2", default-features = false }
+duckdb                             = { version = "1.20001.0", default-features = false }
 either                             = { version = "1.15.0", default-features = false }
 email_address                      = { version = "0.2.9", default-features = false }
 ena                                = { version = "0.14.3", default-features = false }
@@ -380,6 +381,11 @@ inherits        = "dev"
 # We use LLVM for non-workspace crates, mainly due to the lack of AVX2 support in Cranelift
 [profile.dev.package."*"]
 codegen-backend = "llvm"
+
+# libduckdb-sys maps Cargo's debug info flag to C++ DEBUG. DuckLake ships
+# release extensions; mixing builds aborts in DuckDB's allocator on close.
+[profile.dev.package.libduckdb-sys]
+debug = false
 
 [profile.test]
 codegen-backend = "llvm"

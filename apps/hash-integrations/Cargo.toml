@@ -14,13 +14,23 @@ authors.workspace = true
 
 # Private workspace dependencies
 hash-doc-mermaid = { workspace = true }
+hash-middleware  = { workspace = true }
 hash-telemetry   = { workspace = true, features = ["clap"] }
+type-system      = { workspace = true }
 
 # Private third-party dependencies
 clap          = { workspace = true, features = ["cargo", "derive", "env", "wrap_help"] }
 clap_complete = { workspace = true }
+duckdb        = { workspace = true, features = ["bundled", "json", "parquet"] }
 mimalloc      = { workspace = true }
+reqwest       = { workspace = true }
+serde         = { workspace = true, features = ["derive"] }
+serde_json    = { workspace = true }
 tokio         = { workspace = true, features = ["rt-multi-thread"] }
+uuid          = { workspace = true, features = ["serde"] }
+
+[dev-dependencies]
+uuid = { workspace = true, features = ["v5"] }
 
 [lints]
 workspace = true

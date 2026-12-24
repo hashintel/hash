@@ -1,0 +1,5 @@
+sources:
+  - name: directory
+    schema: "{{ env_var('HASH_DBT_BRONZE_SCHEMA', 'bronze') }}"
+    tables:
+      - name: people

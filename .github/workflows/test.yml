@@ -33,6 +33,7 @@ jobs:
       unit-tests: ${{ steps.packages.outputs.unit-tests }}
       integration-tests: ${{ steps.packages.outputs.integration-tests }}
       publish-rust: ${{ steps.packages.outputs.publish-rust }}
+      dbt: ${{ steps.packages.outputs.dbt }}
     steps:
       - name: Checkout source code
         uses: actions/checkout@v6.0.2
@@ -48,6 +49,10 @@ jobs:
       - name: Determine changed packages
         id: packages
         run: |
+          # dbt projects are not Cargo or Yarn workspace packages.
+          if ! git diff --quiet HEAD^ HEAD -- libs/@local/integrations/dbt .github/workflows/test.yml; then
+            echo 'dbt=true' >> "$GITHUB_OUTPUT"
+          fi
           UNIT_TEST_PACKAGES=$(.github/scripts/affected-packages.sh test:unit)
           INTEGRATION_TEST_PACKAGES=$(.github/scripts/affected-packages.sh test:integration)
 
@@ -85,6 +90,33 @@ jobs:
           echo "unit-tests=$UNIT_TEST_PACKAGES" | tee -a "$GITHUB_OUTPUT"
           echo "integration-tests=$INTEGRATION_TEST_PACKAGES" | tee -a "$GITHUB_OUTPUT"
           echo "publish-rust=$PUBLISH_PACKAGES" | tee -a "$GITHUB_OUTPUT"
+
+  dbt:
+    name: dbt OSS integration mappings
+    needs: setup
+    if: ${{ needs.setup.outputs.dbt == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install uv
+        uses: jdx/mise-action@v4.3.0
+        with:
+          # renovate: datasource=github-releases depName=jdx/mise
+          version: 2026.11.14
+          install_args: --locked uv
+      - name: Check external projects and build the directory fixture
+        run: ./libs/@local/integrations/dbt/ci.sh
+      - name: Upload the tested dbt manifest
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: dbt-mappings
+          path: libs/@local/integrations/dbt/work/directory/target/manifest.json
+          if-no-files-found: error
 
   sccache-credentials:
     name: Sccache credentials
@@ -430,7 +462,14 @@ jobs:
       name: Slack
       deployment: false
     needs:
-      [setup, sccache-credentials, unit-tests, integration-tests, publish-rust]
+      [
+        setup,
+        dbt,
+        sccache-credentials,
+        unit-tests,
+        integration-tests,
+        publish-rust,
+      ]
     if: ${{ always() }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -440,6 +479,12 @@ jobs:
           SETUP_RESULT: ${{ needs.setup.result }}
         run: |
           [[ "$SETUP_RESULT" = success ]]
+      - name: Check dbt projects
+        if: ${{ needs.setup.outputs.dbt == 'true' }}
+        env:
+          DBT_RESULT: ${{ needs.dbt.result }}
+        run: |
+          [[ "$DBT_RESULT" = success ]]
       - name: Check sccache credentials
         env:
           SCCACHE_CREDENTIALS_RESULT: ${{ needs.sccache-credentials.result }}

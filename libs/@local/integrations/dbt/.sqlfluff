@@ -1,0 +1,23 @@
+# The warehouse here is DuckDB, not the Graph's PostgreSQL. Preserve source
+# identifiers and projection order; dbt binds the columns against real inputs.
+[sqlfluff]
+dialect = duckdb
+rules = layout,capitalisation,aliasing.table,ambiguous.join,ambiguous.order_by,structure.unused_cte,convention.not_equal
+
+# SQLFluff's Jinja renderer doesn't have dbt's parse/execute phases. Use
+# stand-ins for relations and projections; CI executes the real macros in dbt.
+[sqlfluff:templater:jinja:context]
+execute = False
+
+[sqlfluff:templater:jinja:macros]
+info_schema = {% macro info_schema(view) %}dbt.{{ view }}{% endmacro %}
+versioned_id_pattern = {% macro versioned_id_pattern(kind) %}https://example.org/.*{% endmacro %}
+env_var = {% macro env_var(name, fallback) %}{{ fallback }}{% endmacro %}
+unit_rows = {% macro unit_rows() %}SELECT * FROM declared_units{% endmacro %}
+integration_instance = {% macro integration_instance() %}example{% endmacro %}
+graph_uuid = {% macro graph_uuid(entity_type, source_id) %}expected_uuid{% endmacro %}
+link_uuid = {% macro link_uuid() %}expected_uuid{% endmacro %}
+link_data = {% macro link_data(left_uuid, right_uuid) %}expected_link_data{% endmacro %}
+projection_contract = {% macro projection_contract(rules) %}violations AS (SELECT * FROM declaration_errors){% endmacro %}
+declared_rules = {% macro declared_rules() %}[]{% endmacro %}
+rule_rows = {% macro rule_rows(rules) %}SELECT * FROM declared_mappings{% endmacro %}

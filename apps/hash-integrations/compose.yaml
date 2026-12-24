@@ -1,0 +1,75 @@
+# One-shot local jobs. Use a distinct workspace and Compose project per instance.
+x-job: &job
+  extra_hosts:
+    - host.docker.internal:host-gateway
+  environment: &storage
+    HASH_MINIO_ENDPOINT: ${HASH_MINIO_ENDPOINT:-host.docker.internal:9000}
+    HASH_DBT_TARGET: ${HASH_DBT_TARGET:-}
+    HASH_S3_ENDPOINT: ${HASH_S3_ENDPOINT:-s3.amazonaws.com}
+    HASH_S3_USE_SSL: ${HASH_S3_USE_SSL:-true}
+    AWS_REGION: ${AWS_REGION:-us-east-1}
+    HASH_S3_BUCKET: ${HASH_S3_BUCKET:-hash-integrations}
+    PGHOST: ${PGHOST:-}
+    PGPORT: ${PGPORT:-5432}
+    PGDATABASE: ${PGDATABASE:-}
+    PGUSER: ${PGUSER:-}
+    PGPASSWORD: ${HASH_DBT_TARGET:+${PGPASSWORD:-}}
+    PGSSLMODE: ${PGSSLMODE:-prefer}
+    DBT_ENV_SECRET_S3_KEY: ${DBT_ENV_SECRET_S3_KEY:?Set S3 access key}
+    DBT_ENV_SECRET_S3_SECRET: ${DBT_ENV_SECRET_S3_SECRET:?Set S3 secret}
+
+services:
+  transform:
+    <<: *job
+    build:
+      context: ../..
+      dockerfile: apps/hash-integrations/Dockerfile
+      target: transform
+    environment:
+      <<: *storage
+      HASH_DBT_BRONZE_SCHEMA: ${HASH_DBT_BRONZE_SCHEMA:-bronze}
+      HASH_DBT_ONTOLOGY: ${HASH_DBT_ONTOLOGY:-}
+    volumes:
+      - type: bind
+        source: ${HASH_DBT_PROJECT:?Set absolute dbt project path}
+        target: /project
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${HASH_DBT_WORKSPACE:?Set absolute workspace path}
+        target: /workspace
+        bind: {create_host_path: false}
+
+  sink:
+    <<: *job
+    profiles: [deliver]
+    build:
+      context: ../..
+      dockerfile: apps/hash-integrations/Dockerfile
+      target: sink
+    depends_on:
+      transform:
+        condition: service_completed_successfully
+    environment:
+      <<: *storage
+      HASH_GRAPH_HTTP_PORT: ${HASH_GRAPH_HTTP_PORT:-4000}
+      HASH_WEB_ID: ${HASH_WEB_ID:-}
+      HASH_ACTOR_ID: ${HASH_ACTOR_ID:-}
+      HASH_SERVICE_SECRET: ${HASH_SERVICE_SECRET:-}
+    volumes:
+      - type: bind
+        source: ${HASH_DBT_WORKSPACE}
+        target: /workspace
+        read_only: true
+        bind: {create_host_path: false}
+    # Keep the CLI loopback-only. Forward within this container, never publish a port.
+    entrypoint:
+      - /bin/bash
+      - -ec
+      - |
+        socat TCP4-LISTEN:4000,bind=127.0.0.1,reuseaddr,fork TCP4:host.docker.internal:$$HASH_GRAPH_HTTP_PORT &
+        catalog=/workspace/graph.ducklake
+        if [[ $$HASH_DBT_TARGET == shared ]]; then catalog=postgres:; fi
+        exec hash-integrations deliver --port 4000 --catalog "$$catalog" --publication /workspace/published.json "$$@"
+      - sink
+    command: [--instance, "${HASH_INSTANCE:-}"]

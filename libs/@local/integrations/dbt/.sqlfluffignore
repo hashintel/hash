@@ -1,0 +1,11 @@
+# These checks call package-qualified Jinja macros, which SQLFluff's standalone
+# renderer cannot import. ci.sh executes them (including six rejection cases).
+packages/hash_checks/checks/*.sql
+# Macro-only wrappers; the SQL is linted in graph/packages/hash_projection.
+examples/directory/models/outputs/*.sql
+examples/directory/models/projection/*.sql
+# No rendered models, local catalogs, generated docs or isolated test projects.
+**/dbt_packages/
+**/target/
+**/work/
+**/logs/

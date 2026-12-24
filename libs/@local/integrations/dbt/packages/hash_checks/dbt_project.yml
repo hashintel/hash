@@ -1,0 +1,4 @@
+name: hash_checks
+version: "1.0.0"
+info_schema:
+  version: 1
