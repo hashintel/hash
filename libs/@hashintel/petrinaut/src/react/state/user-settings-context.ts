@@ -52,6 +52,12 @@ export type UserSettings = {
    * Off, the canvas answers only to the selection.
    */
   highlightOnHover: boolean;
+  /**
+   * Whether the canvas centres on what is selected, with the nodes one arc
+   * away in view. Off, a selection moves the canvas only as far as it takes
+   * to show it.
+   */
+  followSelection: boolean;
   partialSelection: boolean;
   enableNetComponents: boolean;
   /**
@@ -94,6 +100,7 @@ const plainSettingKeys = [
   "showMinimap",
   "snapToGrid",
   "highlightOnHover",
+  "followSelection",
   "partialSelection",
   "enableNetComponents",
   "showCompilationOutput",
@@ -149,6 +156,7 @@ export const defaultUserSettings: UserSettings = {
   showMinimap: true,
   snapToGrid: true,
   highlightOnHover: true,
+  followSelection: false,
   partialSelection: true,
   enableNetComponents: false,
   showCompilationOutput: false,
