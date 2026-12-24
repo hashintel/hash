@@ -35,4 +35,4 @@ Changes apply automatically to the model. Simulation modes keep model functions 
 
 Visualizer edits are saved immediately. The preview and diagnostics update after a brief pause while typing, with periodic updates during longer bursts. Clicking elsewhere or leaving the editor applies the latest preview update.
 
-The Properties Panel and Definitions show the same saved code. Switching between them keeps your latest edits.
+The Properties panel and the Definitions list of the left sidebar show the same saved code. Moving between them keeps your latest edits.

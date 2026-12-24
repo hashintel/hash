@@ -5,10 +5,9 @@
 The editor is organized around a central canvas where you build your net:
 
 - **Top bar** -- net management menu, optional title field, **Edit / Simulate / Actual** mode switcher, active-experiments indicator, recent-changes history. See [Top bar](#top-bar).
-- **Canvas / Definitions** -- a compact selector floating over Canvas, or beside search in the Definitions toolbar.
 - **Canvas** (center) -- the main workspace where places and transitions are displayed and connected.
-- **Viewport controls** (bottom right of the canvas) -- zoom, fit and viewport settings buttons. Plugins may add buttons below them; see [Plugins](visual-settings.md#plugins).
-- **Left sidebar** -- the Entities tree: every node, token type, differential equation and parameter in the net, in one hierarchy. See [Left sidebar](#left-sidebar).
+- **Viewport controls** (bottom right of the canvas) -- zoom, fit, follow selection and viewport settings buttons. Plugins may add buttons below them; see [Plugins](visual-settings.md#plugins).
+- **Left sidebar** -- everything in the net, as the **Entities** tree or as **Definitions** you open and edit in place. See [Left sidebar](#left-sidebar).
 - **Properties panel** (right) -- opens when you select an entity, showing its configurable properties.
 - **Bottom panel** -- tabs for Diagnostics (code errors), Simulation Settings, and Timeline (during simulation).
 - **Bottom toolbar** -- editing mode buttons, simulation controls, the AI assistant toggle, and a show/hide button for the bottom panel.
@@ -85,11 +84,11 @@ Spans the full editor width and has three sections.
 
 Petrinaut global modes are switched via the centre control in the top bar.
 
-| Mode         | Workspace                                                                                                                                                              |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Edit**     | Canvas or Definitions. Draw and connect nodes on Canvas, or edit the same net as expandable cells in Definitions. Canvas also provides single-run simulation controls. |
-| **Simulate** | Replaces the workspace with the [Scenarios](scenarios.md) and [Experiments](experiments.md) management views.                                                          |
-| **Actual**   | Shows a host-provided live execution source. It is disabled unless the host provides Actual-mode data. See [Actual Mode](actual-mode.md).                              |
+| Mode         | Workspace                                                                                                                                                                                              |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Edit**     | The canvas and its panels. Draw and connect nodes on the canvas, and edit them in the Properties panel or as expandable definitions in the left sidebar. Also provides single-run simulation controls. |
+| **Simulate** | Replaces the workspace with the [Scenarios](scenarios.md) and [Experiments](experiments.md) management views.                                                                                          |
+| **Actual**   | Shows a host-provided live execution source. It is disabled unless the host provides Actual-mode data. See [Actual Mode](actual-mode.md).                                                              |
 
 In Simulate mode the net structure becomes read-only -- you can still manage scenarios and experiments. You cannot change places, transitions, arcs, types, or parameters. Switch back to Edit mode to modify the net.
 
@@ -99,33 +98,33 @@ Dragging a node in Select mode or using an editing shortcut on a read-only net s
 
 Switching modes does not stop background experiments. The active-experiments indicator remains visible in the top bar from any mode.
 
-## Canvas and Definitions
+## Entities and Definitions
 
-In **Edit**, use **Canvas / Definitions** to switch views. On Canvas, the selector
-floats below the main header, beside the Entities sidebar when it is open. Its
-outlined background has a light translucent tint and blurs the canvas behind it.
-The selected tab has a stronger fill to distinguish it from the other view.
-The selector follows manual sidebar resizing immediately and moves smoothly when
-the sidebar opens or closes, if animations are enabled.
-In Definitions, it shares the search and filter toolbar. The controls
-become fully opaque when hovered or focused. Both views work on
-the same net and share the selected entity.
-Switching between them keeps the canvas position and zoom, and the Definitions view’s
-scroll position, expanded cells, search, and filters.
+In **Edit**, the left sidebar lists the net in one of two ways. Switch with
+**Entities / Definitions** at the top of the sidebar. The canvas stays where it
+is either way, and both lists share the selection and the [search](#search).
 
-**Canvas** shows the diagram, sidebars, Properties Panel, and simulation
-controls. Use it to add or remove nodes and arcs and to arrange the net.
+**Entities** is the tree described under [Left sidebar](#left-sidebar). Selecting
+a row opens the Properties panel on the right.
 
 **Definitions** lists places, transitions, types, differential equations, and
-parameters as expandable cells. Open a cell to edit its name, fields, arc
-weights, type assignments, or code. Use the search and kind filters to narrow
-the list, or switch its order between document and dependency order. The graph
-on the right shows how the selected entity connects to the rest of the net.
+parameters as expandable cells. Click a cell to select it: the canvas highlights
+it and brings it into view, and lines in the margins of the list join it to the
+cells it depends on and the cells that use it. The numbers at the end of a row
+count both. Open a cell with the arrow at its left to edit its name, fields, arc
+weights, type assignments, or code in place. The Properties panel stays closed
+for these, since the cell holds the same fields. It still opens for what has no
+cell: an arc, a component instance, a metric, a constraint, or several items
+selected together. **Order by token flow**, beside the search button, lists the
+cells along the arcs, each declaration before the first cell that uses it.
 
-On the website, the URL
-records the selected view; Back and Forward switch views, and reloading a
-Definitions link opens Definitions again. Simulate and Actual keep their own
-workspaces.
+Code needs more room than a tree, so the sidebar is wider in Definitions. Each
+of the two keeps the width you drag it to. Add or remove nodes and arcs on the
+canvas, in either.
+
+On the website, the URL records which of the two the sidebar shows; Back and
+Forward switch between them, and reloading a Definitions link opens Definitions
+again. In Simulate and Actual the sidebar lists the tree.
 
 ## Adding places and transitions
 
@@ -224,7 +223,9 @@ The editor has two cursor modes, toggled from the bottom toolbar dropdown:
 
 The canvas remembers where you left each net. Switching to another net and back, or reloading the app, brings back the same position and zoom; a net you open for the first time is fitted to the screen. Camera movement is view state: panning, zooming, and fitting the net do not create a document change or an undo/redo entry.
 
-When a panel opens or resizes, the canvas glides just far enough to keep the selection in view. Selecting a single item elsewhere, such as in the Entities tree, Search or Diagnostics, brings it into view the same way. Panning or zooming yourself stops the glide.
+When a panel opens or resizes, the canvas glides just far enough to keep the selection in view. Selecting a single item elsewhere, such as in the left sidebar or Diagnostics, brings it into view the same way. Panning or zooming yourself stops the glide.
+
+Turn on **Follow selection** in the viewport controls to have the canvas centre on what you select instead, at a zoom that shows the nodes one arc away and at which names can be read. It suits working down the Definitions list: each cell you select puts its node and its neighbours in the middle of the canvas. The button stays pressed while it is on, and the choice is remembered.
 
 Hold **Shift** and drag to draw a selection box in either mode. Hold **Cmd** (Ctrl on Windows/Linux) and click a node to add it to the selection, or click a selected node to remove it. A selection box drawn with Cmd held adds the nodes inside it to the selection instead of replacing it. Both work with Shift held as well, whichever key you press first.
 
@@ -259,7 +260,7 @@ A selected node stays ringed while you point at something else. If you would rat
 
 ## Left sidebar
 
-The left sidebar holds **Entities**, one tree of everything in the net, in these groups:
+The left sidebar holds **Entities**, one tree of everything in the net, in the groups below. In Edit mode it can list the net as [definitions](#entities-and-definitions) instead.
 
 | Group                      | Contents                                                             |
 | -------------------------- | -------------------------------------------------------------------- |
@@ -282,9 +283,9 @@ The tree is a single Tab stop. Arrow keys move through the rows and select as th
 
 ## Search
 
-Press **Cmd+F** / **Ctrl+F** to open a search bar. Type to filter entities by name or by title. A result with a title shows it above the name. Press **Escape** to close.
+Press **Cmd+F** / **Ctrl+F**, or click the magnifying glass at the top of the left sidebar, to search. The search field takes the place of the sidebar's header and filters the list below it as you type, by name or by title: the Entities tree keeps its groups and shows the matching rows, and the Definitions list shows the matching cells. The matched letters are marked. Press **Escape**, or click the cross, to close the search and see the whole list again; the text is still there when you search again.
 
-ArrowDown moves from the search input into the results; arrows then walk the results and select as they move, and ArrowUp from the first result returns to the input.
+ArrowDown moves from the search field into the list; arrows then walk the rows and select as they move, and ArrowUp from the first row returns to the field.
 
 ## Browser Back and Forward
 
