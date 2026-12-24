@@ -33,6 +33,6 @@ Drag the panel’s left edge to change its width. After returning to the other p
 
 Changes apply automatically to the model. Simulation modes keep model functions read-only, but visualizer code remains editable during a run because it only changes the picture. Read-only files keep all code read-only. Selecting another item or changing the file or active component restores the usual section layout.
 
-Visualizer edits are saved immediately. The preview and diagnostics update after a brief pause while typing, with periodic updates during longer bursts. Clicking elsewhere or leaving the editor applies the latest preview update.
+Visualizer edits are saved immediately, and their diagnostics update as you type. The preview updates after a brief pause while typing, with periodic updates during longer bursts. Clicking elsewhere or leaving the editor applies the latest preview update.
 
 The Properties Panel and Definitions show the same saved code. Switching between them keeps your latest edits.
