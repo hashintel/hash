@@ -361,11 +361,19 @@ export const startHashAgentServer = async ({
         }
         return;
       }
+      const stillAdmitted = async () => {
+        const session = await untilAborted(entry.actorOf(request), signal);
+        return (
+          !signal.aborted &&
+          session?.kind === "actor" &&
+          session.actor.actorKey === admitted.binding.actorKey
+        );
+      };
       response.writeHead(200, {
         "Content-Type": "text/event-stream; charset=utf-8",
       });
-      while (next.done !== true) {
-        if (!response.write(next.value)) {
+      for (let frame: string | undefined = next.value; frame !== undefined;) {
+        if (!response.write(frame)) {
           try {
             // oxlint-disable-next-line eslint/no-await-in-loop -- The next frame is pulled once this one is taken.
             await once(response, "drain", { signal });
@@ -375,12 +383,21 @@ export const startHashAgentServer = async ({
             }
             throw error;
           }
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Re-check after backpressure before pulling again.
+          if (!(await stillAdmitted())) {
+            break;
+          }
         }
         if (signal.aborted) {
           break;
         }
         // oxlint-disable-next-line eslint/no-await-in-loop -- Pull-paced: one frame at a time.
-        next = await frames.next();
+        const pulled = await frames.next();
+        frame =
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Re-check before each subsequent data or heartbeat write.
+          pulled.done !== true && (await stillAdmitted())
+            ? pulled.value
+            : undefined;
       }
       if (signal.aborted && response.writableNeedDrain) {
         // Ended while the client is not taking what was written: it would never take the end either.

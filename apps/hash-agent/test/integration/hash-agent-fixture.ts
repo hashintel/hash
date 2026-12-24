@@ -83,6 +83,9 @@ const sessions = new Map([
 ]);
 export const actorKeyOf = (session: string) => `hash:${sessions.get(session)}`;
 
+export const setSessionWebId = (token: string, webId?: string) =>
+  webId === undefined ? sessions.delete(token) : sessions.set(token, webId);
+
 let dbFixture: ReturnType<typeof useTestDatabase> | undefined;
 let hashApi: Server | undefined;
 let apiOrigin = "";

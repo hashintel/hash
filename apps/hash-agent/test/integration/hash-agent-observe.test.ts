@@ -7,7 +7,7 @@ import { request as httpRequest } from "node:http";
 
 import { fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { createRegistry, Harness } from "@earendil-works/pi-durable";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { hashAgent } from "../../src/agent/hash-agent.ts";
 import { frameBudgetBytes } from "../../src/server/public-conversation.ts";
@@ -32,6 +32,7 @@ import {
   send,
   serveErrors,
   sessionCheckCount,
+  setSessionWebId,
   settled,
   settledFrame,
   setUpHashAgentFixture,
@@ -52,10 +53,21 @@ setUpHashAgentFixture();
 const aliceIn = (conversationId: string) =>
   aliceFor(conversationId, "web-target");
 
-const delay = (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const spyClock = () => {
+  const realNow = Date.now;
+  let offset = 0;
+  const spy = vi
+    .spyOn(Date, "now")
+    .mockImplementation(() => realNow() + offset);
+  return {
+    advance: (ms: number) => {
+      offset += ms;
+    },
+    restore: () => spy.mockRestore(),
+  };
+};
 
 /** Whether `promise` settles within `ms`. */
 const settlesWithin = (promise: Promise<unknown>, ms: number) =>
@@ -85,36 +97,23 @@ const pendingObserve = (
       incoming.resume();
       resolve(incoming.statusCode);
     });
-    outgoing.on("error", () => {
-      resolve(undefined);
-    });
-    outgoing.on("close", () => {
-      resolve(undefined);
-    });
+    outgoing.on("error", () => resolve(undefined));
+    outgoing.on("close", () => resolve(undefined));
   });
   outgoing.end();
-  return {
-    answered,
-    leave: () => {
-      outgoing.destroy();
-    },
-  };
+  return { answered, leave: () => outgoing.destroy() };
 };
 
 /** Stores Alice's first send to `conversationId`, settled, through a server of its own, closed after. */
-const stored = async (conversationId: string) => {
-  await withServer(async (setup) => {
-    expect(
-      (
-        await submitReleasing(
-          setup,
-          { ...aliceIn(conversationId), body: send("first") },
-          settled,
-        )
-      ).body.settlement,
-    ).toEqual({ outcome: "completed" });
+const stored = (conversationId: string) =>
+  withServer(async (setup) => {
+    const answer = await submitReleasing(
+      setup,
+      { ...aliceIn(conversationId), body: send("first") },
+      settled,
+    );
+    expect(answer.body.settlement).toEqual({ outcome: "completed" });
   });
-};
 
 test("an unpublished conversation is one absent frame that writes nothing; a send whose answer was lost is recovered by reconnecting", async () => {
   const alice = aliceIn("absent-first");
@@ -356,15 +355,14 @@ test("a consumer that stops reading stops its observation's reads, and is sent t
       );
       keys.push(clientDeliveryKey);
       // oxlint-disable-next-line eslint/no-await-in-loop -- Lets a woken observation start its read.
-      await new Promise((resolve) => {
-        setTimeout(resolve, 20);
-      });
+      await delay(20);
       const reads = gated.reads("status = ANY(");
       quietCommits = reads === readsBefore ? quietCommits + 1 : 0;
       readsBefore = reads;
     }
     return { stalled: quietCommits >= 10, keys };
   };
+  const clock = spyClock();
   try {
     for (let turn = 0; turn < 8; turn += 1) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Fill 8 x 32 KiB turns to reach ~256 KiB per frame.
@@ -428,22 +426,34 @@ test("a consumer that stops reading stops its observation's reads, and is sent t
       async () => (await observedFrame(server, alice)).record.state === "idle",
     );
 
-    // Two consumers stop reading until their observations stall: one leaves, then the server closes on the other.
+    // Three consumers stall: one leaves, one's session expires before drain, then the server closes on the third.
+    setSessionWebId("drain", "web-alice");
     const leaving = await observe(server, alice);
+    const revoked = await observe(server, { ...alice, session: "drain" });
     await leaving.frameWhen(() => true, 0);
+    await revoked.frameWhen(() => true, 0);
     leaving.pause();
+    revoked.pause();
     watching.pause();
     expect((await sendUntilReadsStall()).stalled).toBe(true);
-    expect(server.observing).toBe(2);
+    expect(server.observing).toBe(3);
     leaving.leave();
+    await waitFor(() => server.observing === 2);
+    setSessionWebId("drain");
+    clock.advance(31_000);
+    const readsBefore = gated.reads("status = ANY(");
+    revoked.resume();
+    await revoked.ended;
     await waitFor(() => server.observing === 1);
+    expect(gated.reads("status = ANY(")).toBe(readsBefore);
     answering.unblock();
     await server.close();
     expect(server.observing).toBe(0);
-    // Its connection was closed under it: it finds the end once it reads.
     watching.resume();
     await watching.ended;
   } finally {
+    clock.restore();
+    setSessionWebId("drain");
     answering.unblock();
     await server.close();
   }
@@ -550,30 +560,25 @@ test("an observation ends when its client leaves, before its first frame, while 
   });
   let closed = false;
   try {
+    const startedBefore = provider.started;
     expect(
       (await submit(server, { ...alice, body: send("first") })).status,
     ).toBe(200);
+    // Let the background turn's own snapshot reads finish and park in the provider before arming `gated.hold()`.
+    await waitFor(() => provider.started > startedBefore);
+    await waitFor(poolIsIdle);
 
     // Before its first frame: the client leaves while the snapshot is read.
     const holding = gated.hold();
-    const early = httpRequest(`${server.url}/conversations/ending/observe`, {
-      agent: false,
-      headers: {
-        origin: pageOrigin,
-        cookie: "ory_kratos_session=alice-session",
-        "x-hash-web-id": "web-target",
-      },
-    });
-    early.on("error", () => {});
-    early.end();
+    const early = pendingObserve(server, "ending");
     await holding;
     expect(server.observing).toBe(1);
-    early.destroy();
-    // The observation stops waiting for its read, then waits only for the statement in flight to release its client.
-    await new Promise((resolve) => {
-      setTimeout(resolve, 100);
-    });
+    expect(poolIsIdle()).toBe(false);
+    early.leave();
+    await early.answered;
+    // The observation stays tracked until the statement in flight finishes and releases its client.
     expect(server.observing).toBe(1);
+    expect(poolIsIdle()).toBe(false);
     gated.release();
     await waitFor(() => server.observing === 0);
     await waitFor(poolIsIdle);
@@ -633,6 +638,7 @@ test("an observation left, or whose server closes, while its session is checked 
         // Another observer of the same session shares the check in flight, which the one that left did not cancel.
         const checksBefore = sessionCheckCount();
         const staying = observe(server, alice);
+        await waitFor(() => server.observing === 1);
         await delay(100);
         expect(sessionCheckCount()).toBe(checksBefore);
         checks.release();
@@ -694,6 +700,7 @@ test("an observation left during a statement of its snapshot starts no statement
         const checkout = await holding;
         const issued = gated.statementsOf(checkout).length;
         leaving.leave();
+        await leaving.answered;
         await delay(100);
         gated.release();
         await waitFor(() => server.observing === 0);
@@ -1041,4 +1048,45 @@ test("GET /observe keyset-pages >32 committed tool calls in bounded PG queries, 
     },
     { provider: scriptedProvider(2_000_000), pool: gated.pool },
   );
+});
+
+test("an observation reuses the 30s session cache, then ends cleanly before subsequent frames or heartbeats when revoked or actor changes", async () => {
+  const alice = aliceIn("recheck");
+  const observer = { ...alice, session: "recheck" };
+  const clock = spyClock();
+  setSessionWebId("recheck", "web-alice");
+  const server = await startServer(provider, { observeHeartbeatMs: 150 });
+  const put = (key: string) =>
+    submitReleasing(server, { ...alice, body: send(key) }, settled);
+  try {
+    await put("first");
+    const watching = await observe(server, observer);
+    await watching.frameWhen(({ sendReceipts }) => "first" in sendReceipts, 0);
+    clock.advance(10_000);
+    const checks = sessionCheckCount();
+    await put("cached");
+    await watching.frameWhen(({ sendReceipts }) => "cached" in sendReceipts);
+    expect(sessionCheckCount()).toBe(checks);
+    setSessionWebId("recheck");
+    clock.advance(31_000);
+    await put("revoked");
+    await watching.ended;
+    expect(watching.received()).not.toContain('"revoked"');
+    await waitFor(() => server.observing === 0);
+    setSessionWebId("recheck", "web-alice");
+    const hb = await observe(server, observer);
+    await waitFor(() => hb.heartbeats() >= 1);
+    setSessionWebId("recheck", "web-bob");
+    clock.advance(31_000);
+    const hbBefore = hb.heartbeats();
+    await hb.ended;
+    expect(hb.heartbeats()).toBe(hbBefore);
+    await waitFor(() => server.observing === 0);
+  } finally {
+    clock.restore();
+    setSessionWebId("recheck");
+    await server.close();
+  }
+  expect(poolIsIdle()).toBe(true);
+  expect(serveErrors).toEqual([]);
 });
