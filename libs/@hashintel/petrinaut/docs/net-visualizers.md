@@ -57,7 +57,7 @@ A [plugin](visual-settings.md#plugins) can draw a net's visualizers in a picture
 - While such a plugin runs, the **+** of the **Visualizers** group opens a menu: **Drawn by the editor**, then one entry per plugin. A visualizer added from a plugin's entry starts with no code.
 - The properties panel shows the plugin under **Drawn by**. The code is written in the plugin's language.
 - The plugin reads the code. What it finds wrong is underlined in the editor, and the first problem shows over the picture, which keeps the last code that read. These problems are not listed in the Diagnostics tab.
-- During a simulation the plugin is given each firing as play passes it or as you step to it, so it can animate from one state to the next. A scrub, a pause, a move back and the fastest speed show the state at once. So does every move while **Animations** is off in [User settings](visual-settings.md), or while your system asks for reduced motion.
+- During playback, the plugin can animate each firing. While paused, **Next event** can still animate the move even though the clock stays at the selected time. **Previous event**, pausing and scrubbing show the selected state immediately. At the fastest speed, with **Animations** off in [User settings](visual-settings.md) or with reduced motion on, every change appears immediately.
 - A plugin that is switched off, stopped on an error or absent from the editor draws nothing: the picture says which plugin is missing. The visualizer and its code stay in the file.
 
 A saved file keeps the plugin's identifier with the visualizer, under `plugin`. Another editor without that plugin opens the file and shows the visualizer's name and code.
@@ -136,7 +136,8 @@ Four attributes say how an element moves:
 - **`duration` and `delay` are seconds of the run.** A move takes as long on the timeline at every playback speed. Without `move`, an element with a key takes 0.6 seconds.
 - **`ease`** is `"linear"`, `"in"`, `"out"` or `"inOut"`, the default. **`arc`** raises the middle of the way by that many units, 0 by default.
 - **`on` gives other values for one transition.** Put `on` inside `move`, `enter` or `exit`. For example, `move={{ duration: 0.8, on: { Load: { delay: 0.2 } } }}` adds a delay only when `Load` fires. The transition name must exist in the net.
-- **An element told to move again before it arrived** finishes each move in turn, and hurries while moves wait.
+- **An element told to move again before it arrives** heads straight to the new destination from its current position. It can skip intermediate stops during fast playback.
+- **Only firings start entry and exit animations.** When a resize or continuous change adds or removes an element, the picture updates immediately. An exit already in progress finishes unless the element returns.
 - **Every number, vector and colour of an element changes on the way**: its position, rotation, scale, size, colour and opacity.
 - **An element with no key is drawn as written.** `move`, `enter` and `exit` do nothing on it, and the editor underlines them.
 
