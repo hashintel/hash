@@ -64,9 +64,21 @@ A saved file keeps the plugin's identifier with the visualizer, under `plugin`. 
 
 ## Animated 3D scenes
 
-The **Animated 3D scene** plugin draws a net's visualizer as a 3D scene whose elements move when a transition fires. An editor has it when its host passes it, as the Petrinaut website does: the **+** of the **Visualizers** group then offers **Animated 3D scene**.
+The **Animated 3D scene** plugin draws a net in 3D. On the Petrinaut website, open an editable net or choose **Make a local copy** on a public example. In **Edit**, hover over **Visualizers** in the **Entities** sidebar, click **+** and choose **Drawn by Animated 3D scene**. Other editors offer this choice only if they include the plugin.
 
-The code reads the same values as any net visualizer and returns one `<Animated.Scene>`:
+To try the camera on any net, paste this into **Code**:
+
+```tsx
+return (
+  <Animated.Scene navigation="orbit">
+    <box color="#2563eb" />
+  </Animated.Scene>
+);
+```
+
+Drag the blue box to turn the view, scroll to zoom and double-click to reset it.
+
+To animate a part, use a net with places named `Dock` and `Truck` and a transition named `Load` that moves a part between them. Both places need a token type with a **UUID** dimension named `id`. Have `Load` pass that `id` through unchanged so the scene can follow the same part. Replace the code with:
 
 ```jsx
 return (
@@ -95,9 +107,9 @@ return (
 );
 ```
 
-Here a part delivered to `Dock` fades in from the left. When a transition moves its token to `Truck`, the same box travels to the other row over 0.8 seconds, lifted on the way, and turns blue. When a transition consumes the token, the box slides out to the right and fades.
+During playback, a new part delivered to `Dock` fades in from the left. When `Load` fires, the box waits 0.2 seconds, then arcs to the other row over 0.8 seconds and turns blue. When a transition consumes the part from `Truck`, the box slides out to the right and fades.
 
-A scene has no pixels. Positions are `[x, y, z]` in units of your choosing, with `y` pointing up. Rotations are `[x, y, z]` in radians. Each element is centred on its position.
+Positions are `[x, y, z]` in units of your choosing, with `y` pointing up. Rotations are `[x, y, z]` in radians. Each solid is centred on its position.
 
 | Element                | Draws                                                    | Its own attributes                                      |
 | ---------------------- | -------------------------------------------------------- | ------------------------------------------------------- |
@@ -108,7 +120,7 @@ A scene has no pixels. Positions are `[x, y, z]` in units of your choosing, with
 | `<model>`              | A model the scene declares under `models`                | `name`, and `size`                                      |
 | `<label>`              | Text at a point, facing the viewer                       | `fontSize` in pixels, default 12. Its children are text |
 
-Solids, groups and models take `position`, `rotation` and `scale`, a number or `[x, y, z]`. Solids and labels take `color`, any CSS colour. Solids take `opacity`, from 0 to 1. A label takes `position` and is drawn over the scene, in front of everything.
+Solids, groups and models take `position` and `rotation` as three numbers in an array. Use `scale` with one number for uniform scaling or `[x, y, z]` to scale each axis separately. Solids and labels take `color`, any CSS colour. Solids take `opacity`, from 0 to 1. A label takes `position` and is drawn over the scene, in front of everything.
 
 Four attributes say how an element moves:
 
@@ -123,7 +135,7 @@ Four attributes say how an element moves:
 - **A key names one element in the whole scene.** An element keeps its key wherever the code draws it, under any group. A second element with the same key is drawn where the code puts it, without moving, and the picture says which key it is.
 - **`duration` and `delay` are seconds of the run.** A move takes as long on the timeline at every playback speed. Without `move`, an element with a key takes 0.6 seconds.
 - **`ease`** is `"linear"`, `"in"`, `"out"` or `"inOut"`, the default. **`arc`** raises the middle of the way by that many units, 0 by default.
-- **`on` gives other values for one transition.** Under `move`, `enter` or `exit`, the fields under a transition's name replace the ones outside when that transition fired: `on={{ Load: { delay: 0.2 } }}`. A name that is no transition of the net is an error.
+- **`on` gives other values for one transition.** Put `on` inside `move`, `enter` or `exit`. For example, `move={{ duration: 0.8, on: { Load: { delay: 0.2 } } }}` adds a delay only when `Load` fires. The transition name must exist in the net.
 - **An element told to move again before it arrived** finishes each move in turn, and hurries while moves wait.
 - **Every number, vector and colour of an element changes on the way**: its position, rotation, scale, size, colour and opacity.
 - **An element with no key is drawn as written.** `move`, `enter` and `exit` do nothing on it, and the editor underlines them.
