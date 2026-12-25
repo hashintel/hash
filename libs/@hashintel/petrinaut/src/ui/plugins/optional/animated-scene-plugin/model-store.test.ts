@@ -9,7 +9,7 @@ import {
   Texture,
   Vector3,
 } from "three";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   exceedsModelBudget,
@@ -22,10 +22,10 @@ import type { ModelDraw } from "./draw-list";
 import type { LoadedModel, ModelStates } from "./model-store";
 
 const { fetchFile, parseFile } = vi.hoisted(() => ({
-  fetchFile: vi.fn(),
+  fetchFile: vi.fn<typeof import("./read-glb").fetchGlb>(),
   parseFile: vi.fn(),
 }));
-vi.mock("./read-glb", () => ({ fetchGlb: fetchFile }));
+vi.mock("./read-glb", () => ({ fetchGlb: fetchFile, maxDecodedBytes: 100 }));
 vi.mock("three/addons/loaders/GLTFLoader.js", () => ({
   GLTFLoader: class {
     parseAsync = parseFile;
@@ -33,7 +33,65 @@ vi.mock("three/addons/loaders/GLTFLoader.js", () => ({
 }));
 
 describe("modelStore", () => {
+  beforeEach(() => {
+    fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 1 });
+  });
   afterEach(() => vi.resetAllMocks());
+
+  it("reserves space through parsing and sharing, releasing it with the last picture", async () => {
+    const first = new AbortController();
+    const second = new AbortController();
+    const pending = Promise.withResolvers<{ scene: Mesh }>();
+    fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 51 });
+    parseFile
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue({ scene: new Mesh() });
+    const edit = modelStore.subscribe(vi.fn(), second.signal);
+    const status = (url: string) => modelStore.getStates().get(url)?.status;
+    try {
+      modelStore.subscribe(vi.fn(), first.signal)(["/one"]);
+      edit(["/one", "/two"]);
+      await vi.waitFor(() => expect(status("/two")).toBe("failed"));
+      expect(parseFile).toHaveBeenCalledOnce();
+      pending.resolve({ scene: new Mesh() });
+      await vi.waitFor(() => expect(status("/one")).toBe("ready"));
+      first.abort();
+      edit(["/one", "/three"]);
+      await vi.waitFor(() => expect(status("/three")).toBe("failed"));
+      expect(parseFile).toHaveBeenCalledOnce();
+      edit(["/four"]);
+      await vi.waitFor(() => expect(status("/four")).toBe("ready"));
+    } finally {
+      pending.resolve({ scene: new Mesh() });
+      first.abort();
+      second.abort();
+    }
+  });
+
+  it("bounds concurrent loads and skips abandoned queued files", async () => {
+    const picture = new AbortController();
+    const edit = modelStore.subscribe(vi.fn(), picture.signal);
+    const pending = Promise.withResolvers<{ scene: Mesh }>();
+    fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 50 });
+    parseFile.mockReturnValue(pending.promise);
+    try {
+      edit(["/a", "/b", "/c", "/d"]);
+      await vi.waitFor(() =>
+        expect(parseFile.mock.calls.length).toBeGreaterThan(0),
+      );
+      expect(fetchFile).toHaveBeenCalledTimes(2);
+      edit(["/b", "/d"]);
+      pending.reject(new Error("Invalid model"));
+      await vi.waitFor(() =>
+        expect(modelStore.getStates().get("/d")?.status).toBe("failed"),
+      );
+      expect(fetchFile).toHaveBeenCalledTimes(3);
+      expect(parseFile).toHaveBeenCalledTimes(3);
+    } finally {
+      pending.resolve({ scene: new Mesh() });
+      picture.abort();
+    }
+  });
 
   it("holds back a file on another host until the person allows that host", () => {
     const url = "https://models.example.com/held-back.glb";
@@ -95,24 +153,29 @@ describe("modelStore", () => {
     const picture = new AbortController();
     const edit = modelStore.subscribe(vi.fn(), picture.signal);
     const late = Promise.withResolvers<{ scene: Mesh }>();
-    parseFile.mockReturnValueOnce(late.promise);
+    fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 100 });
+    parseFile
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValue({ scene: new Mesh() });
     const mesh = new Mesh();
     const dispose = vi.spyOn(mesh.geometry, "dispose");
     edit([url]);
     await vi.waitFor(() => expect(parseFile).toHaveBeenCalledOnce());
     edit([]);
-    expect(fetchFile.mock.calls[0]?.[1].aborted).toBe(true);
-    fetchFile.mockRejectedValueOnce(new Error("New request failed"));
+    expect(fetchFile.mock.calls[0]?.[1]?.aborted).toBe(true);
     edit([url]);
     await vi.waitFor(() =>
       expect(modelStore.getStates().get(url)?.status).toBe("failed"),
     );
+    expect(parseFile).toHaveBeenCalledOnce();
     late.resolve({ scene: mesh });
     await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce());
-    expect(modelStore.getStates().get(url)).toEqual({
-      status: "failed",
-      message: "New request failed",
-    });
+    expect(modelStore.getStates().get(url)?.status).toBe("failed");
+    edit([]);
+    edit([url]);
+    await vi.waitFor(() =>
+      expect(modelStore.getStates().get(url)?.status).toBe("ready"),
+    );
     picture.abort();
   });
 });
@@ -165,6 +228,7 @@ describe("exceedsModelBudget", () => {
         "/truck.glb",
         {
           status: "ready",
+          bytes: 1,
           model: {
             primitives: Array.from({ length: meshes }, () => primitive),
             vertexCount,

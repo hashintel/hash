@@ -23,6 +23,7 @@ import type {
   VisualizerSurface,
 } from "../../plugin-visualizer";
 import type { AnimatedSceneProgram } from "./compile";
+import type { SceneModels, SceneNode } from "./scene";
 import type { SceneKey, SceneState } from "./scene-motion";
 
 /**
@@ -44,9 +45,7 @@ const describeDuplicates = (keys: readonly SceneKey[]): string | null => {
 };
 
 /** What there is to say about the files of a scene's models. */
-const describeModels = ({
-  models,
-}: AnimatedSceneProgram): VisualizerNotice[] => {
+const describeModels = (models: SceneModels): VisualizerNotice[] => {
   const { blockedHosts, failures } = modelNotices(
     models,
     modelStore.getStates(),
@@ -90,12 +89,12 @@ export const mountAnimatedScene = ({
   /** What was last told, to tell it again only when it changes. */
   let told = "";
 
-  const tell = (compiled: AnimatedSceneProgram) => {
+  const tell = (models: SceneModels) => {
     const notices = [
       ...[unread, describeDuplicates(duplicateKeys), undrawn]
         .filter((message) => message !== null)
         .map((message): VisualizerNotice => ({ message })),
-      ...describeModels(compiled),
+      ...describeModels(models),
     ];
     const telling = notices.map(({ message }) => message).join("\n");
     if (telling !== told) {
@@ -212,9 +211,6 @@ export const mountAnimatedScene = ({
 
   return (frame) => {
     const { compiled, size, state, firings, animate, speed } = frame;
-    if (compiled !== last?.compiled) {
-      requestModels(compiled.models.values());
-    }
 
     // A later firing or resize in this draw must not hide a failed exit.
     let exitError: string | null = null;
@@ -289,17 +285,36 @@ export const mountAnimatedScene = ({
     if (!dragged) {
       style.cursor = navigable() ? "grab" : "";
     }
+    // Read the displayed frame, including departing models until their exit ends.
+    const scene = motion.scene();
+    const models = new Map<string, string>();
+    const collect = (nodes: readonly SceneNode[]) => {
+      for (const node of nodes) {
+        if (node.kind === "group") {
+          collect(node.children);
+        } else if (node.kind === "model") {
+          const url = compiled.models.get(node.name);
+          if (url !== undefined) {
+            models.set(node.name, url);
+          }
+        }
+      }
+    };
+    if (compiled.models.size > 0) {
+      collect(scene.nodes);
+    }
+    requestModels(models.values());
     undrawn = drawScene(canvas, {
-      scene: motion.scene(),
+      scene,
       // A viewer the code does not place stands back for what stays, so the
       // view holds still while the rest moves.
       fitTo: motion.fixed,
-      models: compiled.models,
+      models,
       modelStates: modelStore.getStates(),
       orbit,
       pixelRatio: size.pixelRatio,
     });
-    tell(compiled);
+    tell(models);
 
     movedAt = motion.moving ? now : null;
     if (motion.moving) {

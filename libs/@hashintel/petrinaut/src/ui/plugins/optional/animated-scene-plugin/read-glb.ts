@@ -11,6 +11,9 @@
 /** The largest file a scene loads. */
 export const maxModelBytes = 16 * 1024 * 1024;
 
+/** Shared by all files being parsed or held by open pictures. */
+export const maxDecodedBytes = 64 * 1024 * 1024;
+
 /**
  * The most meshes one file places. A file can place one small mesh any
  * number of times, so its size alone does not bound them.
@@ -36,7 +39,18 @@ const unsupportedExtensions: Readonly<Record<string, string>> = {
 };
 
 type GltfJson = {
-  accessors?: { bufferView?: unknown; count?: unknown; sparse?: unknown }[];
+  bufferViews?: {
+    byteLength: number;
+    byteOffset?: number;
+    byteStride?: number;
+  }[];
+  accessors?: {
+    bufferView?: number;
+    count: number;
+    sparse?: { count: number };
+    componentType: number;
+    type: string;
+  }[];
   meshes?: { primitives?: unknown[] }[];
   nodes?: { mesh?: unknown; extensions?: Record<string, unknown> }[];
   extensionsUsed?: unknown[];
@@ -64,20 +78,75 @@ const countMeshes = ({ meshes = [], nodes = [] }: GltfJson): number => {
   return count;
 };
 
-/** The values the file declares and does not hold, or holds in part. */
-const countDeclaredValues = ({ accessors = [] }: GltfJson): number => {
-  let values = 0;
-  for (const { bufferView, count, sparse } of accessors) {
-    if (bufferView === undefined || sparse !== undefined) {
-      // A negative count must not make room for another.
-      values += Math.abs(Number(count ?? 0));
+const components = new Map([
+  ["SCALAR", 1],
+  ["VEC2", 2],
+  ["VEC3", 3],
+  ["VEC4", 4],
+  ["MAT2", 4],
+  ["MAT3", 9],
+  ["MAT4", 16],
+]);
+const componentBytes = new Map([
+  [5120, 1],
+  [5121, 1],
+  [5122, 2],
+  [5123, 2],
+  [5125, 4],
+  [5126, 4],
+]);
+
+/** The loader slices each buffer view. Charge each accessor at full width too:
+ * a missing view allocates zeroes and a sparse patch copies the entire array. */
+const decodedBytes = ({
+  accessors = [],
+  bufferViews = [],
+}: GltfJson): number => {
+  let bytes = 0;
+  for (const { byteLength, byteOffset = 0, byteStride = 0 } of bufferViews) {
+    if (
+      !Number.isSafeInteger(byteLength) ||
+      byteLength < 0 ||
+      !Number.isSafeInteger(byteOffset) ||
+      byteOffset < 0 ||
+      !Number.isSafeInteger(byteStride) ||
+      byteStride < 0
+    ) {
+      throw new Error("The file has an invalid buffer view.");
     }
+    bytes += byteLength;
   }
-  return values;
+  let values = 0;
+  for (const { bufferView, count, sparse, type, componentType } of accessors) {
+    if (bufferView === undefined || sparse !== undefined) {
+      values += count;
+      if (values > maxDeclaredValues) {
+        throw new Error("The file declares more values than it holds.");
+      }
+    }
+    const width = components.get(type);
+    const size = componentBytes.get(componentType);
+    if (
+      !width ||
+      !size ||
+      !Number.isSafeInteger(count) ||
+      count < 1 ||
+      (sparse !== undefined &&
+        (!Number.isSafeInteger(sparse.count) ||
+          sparse.count < 1 ||
+          sparse.count > count))
+    ) {
+      throw new Error("The file has an invalid accessor.");
+    }
+    const stride =
+      bufferView === undefined ? 0 : (bufferViews[bufferView]?.byteStride ?? 0);
+    bytes += count * Math.max(width * size, stride);
+  }
+  return bytes;
 };
 
-/** Throws, with a message for the person looking at the scene, unless `data` is a self-contained binary glTF. */
-export const checkGlb = (data: ArrayBuffer): void => {
+/** Check the file and return the bytes to reserve before handing it to Three.js. */
+export const checkGlb = (data: ArrayBuffer): number => {
   if (data.byteLength > maxModelBytes) {
     throw tooLarge();
   }
@@ -149,9 +218,6 @@ export const checkGlb = (data: ArrayBuffer): void => {
       `The file places more than ${maxModelMeshes.toLocaleString("en-US")} meshes, the most a model can have.`,
     );
   }
-  if (!(countDeclaredValues(json) <= maxDeclaredValues)) {
-    throw new Error("The file declares more values than it holds.");
-  }
   for (const extension of json.extensionsRequired ?? []) {
     const compression =
       typeof extension === "string"
@@ -163,6 +229,7 @@ export const checkGlb = (data: ArrayBuffer): void => {
       );
     }
   }
+  return data.byteLength + decodedBytes(json);
 };
 
 /**
@@ -191,7 +258,7 @@ const readBody = async (response: Response): Promise<ArrayBuffer> => {
 export const fetchGlb = async (
   url: string,
   signal?: AbortSignal,
-): Promise<ArrayBuffer> => {
+): Promise<{ data: ArrayBuffer; bytes: number }> => {
   let response: Response;
   try {
     response = await fetch(url, {
@@ -209,6 +276,5 @@ export const fetchGlb = async (
     throw new Error(`The host answered ${response.status}.`);
   }
   const data = await readBody(response);
-  checkGlb(data);
-  return data;
+  return { data, bytes: checkGlb(data) };
 };

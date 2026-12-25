@@ -18,6 +18,39 @@ const glbOf = (json: unknown): ArrayBuffer => {
 };
 
 describe("checkGlb", () => {
+  it("charges the file, buffer views, zero-filled and sparse accessors before parsing", () => {
+    const file = glbOf({
+      bufferViews: [{ byteLength: 32 }],
+      accessors: [
+        { type: "VEC3", componentType: 5126, count: 3 },
+        { type: "MAT4", componentType: 5126, count: 1 },
+        {
+          type: "VEC2",
+          componentType: 5123,
+          count: 5,
+          bufferView: 0,
+          sparse: { count: 1 },
+        },
+      ],
+    });
+    expect(checkGlb(file)).toBe(file.byteLength + 32 + 36 + 64 + 20);
+  });
+
+  it.each([-1, 1.5, "2", null])(
+    "rejects invalid backed accessor counts: %j",
+    (count) => {
+      expect(() =>
+        checkGlb(
+          glbOf({
+            accessors: [
+              { type: "SCALAR", componentType: 5121, bufferView: 0, count },
+            ],
+          }),
+        ),
+      ).toThrow();
+    },
+  );
+
   it("allows binary data after the scene but refuses a second scene description", () => {
     const scene = glbOf({ asset: { version: "2.0" } });
     const file = new ArrayBuffer(scene.byteLength + 12);
@@ -150,7 +183,9 @@ describe("fetchGlb", () => {
     const file = new Uint8Array(glbOf({ asset: { version: "2.0" } }));
     answerWith(file, 1);
 
-    expect(new Uint8Array(await fetchGlb("model.glb"))).toEqual(file);
+    const { data, bytes } = await fetchGlb("model.glb");
+    expect(new Uint8Array(data)).toEqual(file);
+    expect(bytes).toBe(file.byteLength);
   });
 
   it("stops reading a file that says no length once it is too large", async () => {

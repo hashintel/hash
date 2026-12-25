@@ -11,7 +11,7 @@
 import { Box3, LoadingManager, Matrix4, Texture, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-import { fetchGlb } from "./read-glb";
+import { fetchGlb, maxDecodedBytes } from "./read-glb";
 
 import type { ModelDraw } from "./draw-list";
 import type { SceneModels } from "./scene";
@@ -45,7 +45,7 @@ export type ModelState =
   | { status: "loading" }
   | { status: "blocked"; host: string }
   | { status: "failed"; message: string }
-  | { status: "ready"; model: LoadedModel };
+  | { status: "ready"; model: LoadedModel; bytes: number };
 
 /** The state of every file asked for, by its URL as the scene wrote it. */
 export type ModelStates = ReadonlyMap<string, ModelState>;
@@ -54,6 +54,10 @@ const states = new Map<string, ModelState>();
 const consumers = new Map<string, Set<() => void>>();
 const pending = new Map<string, AbortController>();
 const allowedHosts = new Set<string>();
+const queued = new Set<string>();
+const maxConcurrentLoads = 2;
+let activeLoads = 0;
+let reservedBytes = 0;
 
 const setState = (url: string, state: ModelState): void => {
   states.set(url, state);
@@ -134,16 +138,29 @@ const load = async (url: string): Promise<void> => {
   const controller = new AbortController();
   pending.set(url, controller);
   const { signal } = controller;
-  setState(url, { status: "loading" });
+  let reservation = 0;
   try {
-    const data = await fetchGlb(new URL(url, document.baseURI).href, signal);
+    const { data, bytes } = await fetchGlb(
+      new URL(url, document.baseURI).href,
+      signal,
+    );
     signal.throwIfAborted();
+    if (bytes > maxDecodedBytes - reservedBytes) {
+      throw new Error(
+        "The open scenes need too much memory for their models. Close another scene or use a smaller model.",
+      );
+    }
+    // Parsing cannot be cancelled. Even an abandoned parse owns its space
+    // until it settles, independently of a new request for the same URL.
+    reservedBytes += bytes;
+    reservation = bytes;
     const model = await parseModel(data);
     if (signal.aborted) {
       disposeModel(model);
       return;
     }
-    setState(url, { status: "ready", model });
+    reservation = 0; // The last consumer now releases the reservation.
+    setState(url, { status: "ready", model, bytes });
   } catch (error) {
     if (signal.aborted) {
       return;
@@ -154,10 +171,30 @@ const load = async (url: string): Promise<void> => {
         error instanceof Error ? error.message : "The file could not be read.",
     });
   } finally {
+    reservedBytes -= reservation;
     if (pending.get(url) === controller) {
       pending.delete(url);
     }
   }
+};
+
+const startNext = (): void => {
+  const next = queued.values().next();
+  if (next.done || activeLoads >= maxConcurrentLoads) {
+    return;
+  }
+  queued.delete(next.value);
+  activeLoads += 1;
+  void load(next.value).finally(() => {
+    activeLoads -= 1;
+    startNext();
+  });
+};
+
+const enqueue = (url: string): void => {
+  queued.add(url);
+  setState(url, { status: "loading" });
+  startNext();
 };
 
 /** The host the person must allow before `url` is fetched, or `null` when it loads freely. */
@@ -188,11 +225,13 @@ export const modelStore = {
         users?.delete(listener);
         if (users?.size === 0) {
           consumers.delete(url);
+          queued.delete(url);
           pending.get(url)?.abort();
           pending.delete(url);
           const state = states.get(url);
           states.delete(url);
           if (state?.status === "ready") {
+            reservedBytes -= state.bytes;
             disposeModel(state.model);
           }
         }
@@ -207,7 +246,7 @@ export const modelStore = {
         consumers.set(url, new Set([listener]));
         const host = hostToAllow(url);
         if (host === null) {
-          void load(url);
+          enqueue(url);
         } else {
           setState(url, { status: "blocked", host });
         }
@@ -227,7 +266,7 @@ export const modelStore = {
     allowedHosts.add(host);
     for (const [url, state] of states) {
       if (state.status === "blocked" && state.host === host) {
-        void load(url);
+        enqueue(url);
       }
     }
   },

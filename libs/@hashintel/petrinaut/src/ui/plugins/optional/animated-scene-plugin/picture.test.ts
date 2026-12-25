@@ -308,11 +308,11 @@ describe("the picture of an animated scene", () => {
     ]);
   });
 
-  it("asks before it loads a model from another host", async () => {
-    const { notify } = await mount(
+  it("requests only the models the current frame uses, including inside groups", async () => {
+    const { notify, draw } = await mount(
       `return (
-        <Animated.Scene models={{ Crate: "https://models.example/crate.glb" }}>
-          <model key="a" name="Crate" />
+        <Animated.Scene models={{ Crate: "https://models.example/crate.glb", Spare: "https://other.example/spare.glb" }}>
+          <group><model name={places.Dock.count ? "Spare" : "Crate"} /></group>
         </Animated.Scene>
       );`,
       holding({}),
@@ -330,6 +330,13 @@ describe("the picture of an animated scene", () => {
         },
       },
     ]);
+    draw(16, { state: holding({ Dock: [7n] }), animate: false });
+    expect(modelStore.getStates().has("https://models.example/crate.glb")).toBe(
+      false,
+    );
+    expect(
+      modelStore.getStates().get("https://other.example/spare.glb")?.status,
+    ).toBe("blocked");
   });
 
   it("turns the view with a drag and the wheel, and goes back on a double click", async () => {
