@@ -1,0 +1,342 @@
+/**
+ * The models scenes draw, loaded once per URL and shared by every scene.
+ *
+ * A model's file is on another host more often than not, and fetching it
+ * tells that host that someone opened this document. So a file on the host
+ * that serves the editor, or inside a `data:` URL, loads at once, and any
+ * other waits until the person allows its host, once for the session.
+ *
+ * Only the permission outlives the last picture using a file.
+ */
+import { Box3, LoadingManager, Matrix4, Texture, Vector3 } from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+import { fetchGlb, maxDecodedBytes } from "./read-glb";
+
+import type { ModelDraw } from "./draw-list";
+import type { SceneModels } from "./scene";
+import type { BufferGeometry, Material, Mesh, Object3D } from "three";
+
+/** One mesh of a model, with the matrix that places it in the model. */
+export type ModelPrimitive = {
+  geometry: BufferGeometry;
+  material: Material | Material[];
+  matrix: Matrix4;
+};
+
+/**
+ * A model as it is drawn: its meshes flattened out of the file's own tree,
+ * so that many copies of the model are a few instanced draws.
+ */
+export type LoadedModel = {
+  primitives: readonly ModelPrimitive[];
+  /** The corners the graphics card goes through to draw the model once. */
+  vertexCount: number;
+  box: Box3;
+};
+
+/** The most meshes the models of one scene are drawn with, copies included. */
+const maxDrawnMeshes = 50_000;
+
+/** The most vertices the models of one scene are drawn with, copies included. */
+const maxDrawnVertices = 50_000_000;
+
+export type ModelState =
+  | { status: "loading" }
+  | { status: "blocked"; host: string }
+  | { status: "failed"; message: string }
+  | { status: "ready"; model: LoadedModel; bytes: number };
+
+/** The state of every file asked for, by its URL as the scene wrote it. */
+export type ModelStates = ReadonlyMap<string, ModelState>;
+
+const states = new Map<string, ModelState>();
+const consumers = new Map<string, Set<() => void>>();
+const pending = new Map<string, AbortController>();
+const allowedHosts = new Set<string>();
+const queued = new Set<string>();
+const maxConcurrentLoads = 2;
+let activeLoads = 0;
+let reservedBytes = 0;
+
+const setState = (url: string, state: ModelState): void => {
+  states.set(url, state);
+  for (const listener of consumers.get(url) ?? []) {
+    listener();
+  }
+};
+
+// A file was checked to hold its own buffers and textures, which the loader
+// reads through `blob:` URLs. Anything else it asks for is answered empty.
+const manager = new LoadingManager().setURLModifier((url) =>
+  /^(?:blob|data):/iu.test(url) ? url : "data:,",
+);
+const loader = new GLTFLoader(manager);
+
+const isMesh = (object: Object3D): object is Mesh =>
+  (object as Partial<Mesh>).isMesh === true;
+
+const parseModel = async (data: ArrayBuffer): Promise<LoadedModel> => {
+  const { scene } = await loader.parseAsync(data, "");
+  scene.updateMatrixWorld(true);
+  const primitives: ModelPrimitive[] = [];
+  let vertexCount = 0;
+  scene.traverse((object) => {
+    if (isMesh(object)) {
+      const { index, attributes } = object.geometry;
+      vertexCount += (index ?? attributes.position)?.count ?? 0;
+      primitives.push({
+        geometry: object.geometry,
+        material: object.material,
+        matrix: object.matrixWorld.clone(),
+      });
+    }
+  });
+  if (primitives.length === 0) {
+    throw new Error("The file holds no mesh.");
+  }
+  return { primitives, vertexCount, box: new Box3().setFromObject(scene) };
+};
+
+const disposeModel = ({ primitives }: LoadedModel): void => {
+  const geometries = new Set<BufferGeometry>();
+  const materials = new Set<Material>();
+  const textures = new Set<Texture>();
+  const images = new Set<ImageBitmap>();
+  for (const { geometry, material } of primitives) {
+    geometries.add(geometry);
+    for (const part of Array.isArray(material) ? material : [material]) {
+      materials.add(part);
+    }
+  }
+  for (const geometry of geometries) {
+    geometry.dispose();
+  }
+  for (const material of materials) {
+    for (const value of Object.values(material)) {
+      if (value instanceof Texture) {
+        textures.add(value);
+      }
+    }
+    material.dispose();
+  }
+  for (const texture of textures) {
+    if (
+      typeof ImageBitmap !== "undefined" &&
+      texture.image instanceof ImageBitmap
+    ) {
+      images.add(texture.image);
+    }
+    texture.dispose();
+  }
+  for (const image of images) {
+    image.close();
+  }
+};
+
+const load = async (url: string): Promise<void> => {
+  const controller = new AbortController();
+  pending.set(url, controller);
+  const { signal } = controller;
+  let reservation = 0;
+  try {
+    const { data, bytes } = await fetchGlb(
+      new URL(url, document.baseURI).href,
+      signal,
+    );
+    signal.throwIfAborted();
+    if (bytes > maxDecodedBytes - reservedBytes) {
+      throw new Error(
+        "The open scenes need too much memory for their models. Close another scene or use a smaller model.",
+      );
+    }
+    // Parsing cannot be cancelled. Even an abandoned parse owns its space
+    // until it settles, independently of a new request for the same URL.
+    reservedBytes += bytes;
+    reservation = bytes;
+    const model = await parseModel(data);
+    if (signal.aborted) {
+      disposeModel(model);
+      return;
+    }
+    reservation = 0; // The last consumer now releases the reservation.
+    setState(url, { status: "ready", model, bytes });
+  } catch (error) {
+    if (signal.aborted) {
+      return;
+    }
+    setState(url, {
+      status: "failed",
+      message:
+        error instanceof Error ? error.message : "The file could not be read.",
+    });
+  } finally {
+    reservedBytes -= reservation;
+    if (pending.get(url) === controller) {
+      pending.delete(url);
+    }
+  }
+};
+
+const startNext = (): void => {
+  const next = queued.values().next();
+  if (next.done || activeLoads >= maxConcurrentLoads) {
+    return;
+  }
+  queued.delete(next.value);
+  activeLoads += 1;
+  void load(next.value).finally(() => {
+    activeLoads -= 1;
+    startNext();
+  });
+};
+
+const enqueue = (url: string): void => {
+  queued.add(url);
+  setState(url, { status: "loading" });
+  startNext();
+};
+
+/** The host the person must allow before `url` is fetched, or `null` when it loads freely. */
+const hostToAllow = (url: string): string | null => {
+  const resolved = new URL(url, document.baseURI);
+  if (
+    resolved.protocol === "data:" ||
+    resolved.origin === window.location.origin ||
+    allowedHosts.has(resolved.host)
+  ) {
+    return null;
+  }
+  return resolved.host;
+};
+
+export const modelStore = {
+  /** Replace the files used by this picture on each edit, releasing them on unmount. */
+  subscribe: (redraw: () => void, signal: AbortSignal) => {
+    const listener = () => redraw();
+    let current = new Set<string>();
+    const update = (urls: Iterable<string>) => {
+      const next = new Set(urls);
+      for (const url of current) {
+        if (next.has(url)) {
+          continue;
+        }
+        const users = consumers.get(url);
+        users?.delete(listener);
+        if (users?.size === 0) {
+          consumers.delete(url);
+          queued.delete(url);
+          pending.get(url)?.abort();
+          pending.delete(url);
+          const state = states.get(url);
+          states.delete(url);
+          if (state?.status === "ready") {
+            reservedBytes -= state.bytes;
+            disposeModel(state.model);
+          }
+        }
+      }
+      current = next;
+      for (const url of next) {
+        const users = consumers.get(url);
+        if (users) {
+          users.add(listener);
+          continue;
+        }
+        consumers.set(url, new Set([listener]));
+        const host = hostToAllow(url);
+        if (host === null) {
+          enqueue(url);
+        } else {
+          setState(url, { status: "blocked", host });
+        }
+      }
+    };
+    signal.addEventListener("abort", () => update([]), { once: true });
+    return (urls: Iterable<string>) => {
+      if (!signal.aborted) {
+        update(urls);
+      }
+    };
+  },
+  /** What is known now. It changes with the store: read it for each frame. */
+  getStates: (): ModelStates => states,
+  /** Lets every file on `host` load, for as long as the page is open. */
+  allowHost: (host: string): void => {
+    allowedHosts.add(host);
+    for (const [url, state] of states) {
+      if (state.status === "blocked" && state.host === host) {
+        enqueue(url);
+      }
+    }
+  },
+};
+
+/** What a scene tells the person about its models: the hosts to allow, and the files that failed. */
+export type ModelNotices = {
+  blockedHosts: string[];
+  failures: { name: string; message: string }[];
+};
+
+export const modelNotices = (
+  models: SceneModels,
+  modelStates: ModelStates,
+): ModelNotices => {
+  const blockedHosts = new Set<string>();
+  const failures: ModelNotices["failures"] = [];
+  for (const [name, url] of models) {
+    const state = modelStates.get(url);
+    if (state?.status === "blocked") {
+      blockedHosts.add(state.host);
+    } else if (state?.status === "failed") {
+      failures.push({ name, message: state.message });
+    }
+  }
+  return { blockedHosts: [...blockedHosts], failures };
+};
+
+/**
+ * Whether the models of a scene take more to draw than a frame has room
+ * for. A small file and a few lines of code can ask for any number of
+ * copies, so it is counted before any of them is placed.
+ */
+export const exceedsModelBudget = (
+  draws: readonly ModelDraw[],
+  models: SceneModels,
+  modelStates: ModelStates,
+): boolean => {
+  let meshes = 0;
+  let vertices = 0;
+  for (const { name } of draws) {
+    const state = modelStates.get(models.get(name) ?? "");
+    if (state?.status === "ready") {
+      meshes += state.model.primitives.length;
+      vertices += state.model.vertexCount;
+    }
+  }
+  return meshes > maxDrawnMeshes || vertices > maxDrawnVertices;
+};
+
+/**
+ * The matrix that fits a model to `size`: its longest side that long, its
+ * middle over the origin and its base on the ground. With no size the model
+ * keeps the units and the origin of its file.
+ */
+export const modelFit = (model: LoadedModel, size: number | null): Matrix4 => {
+  const fit = new Matrix4();
+  if (size === null || model.box.isEmpty()) {
+    return fit;
+  }
+  const extent = model.box.getSize(new Vector3());
+  const longest = Math.max(extent.x, extent.y, extent.z);
+  if (longest === 0) {
+    return fit;
+  }
+  const center = model.box.getCenter(new Vector3());
+  const scale = size / longest;
+  return fit
+    .makeScale(scale, scale, scale)
+    .multiply(
+      new Matrix4().makeTranslation(-center.x, -model.box.min.y, -center.z),
+    );
+};
