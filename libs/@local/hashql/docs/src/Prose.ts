@@ -12,6 +12,7 @@ import {
 } from "effect";
 
 import * as LinkLookup from "./internal/link-lookup.js";
+import * as ProseChunk from "./internal/prose-chunk.js";
 
 import type * as AST from "./AST/index.js";
 import type * as Tree from "./Tree/index.js";
@@ -302,7 +303,7 @@ export const trim = (content: readonly Phrasing[]): Phrasing[] => {
   );
 };
 
-/** The paragraphs and fenced code of a section, without its empty paragraphs. */
+/** The paragraphs, lists and code blocks of a section, without its empty paragraphs. */
 export const blocks: {
   (
     context: Context,
@@ -332,20 +333,19 @@ export const blocks: {
               },
             ]),
           [DocNodeKind.Paragraph]: (node) =>
-            phrasing(node.nodes, context).pipe(
-              Result.map(trim),
-              Result.map((children): Block[] =>
-                children.length === 0
-                  ? []
-                  : [{ type: "paragraph", children, origin: node }],
-              ),
-            ),
+            ProseChunk.chunk({
+              origin: node,
+              nodes: Array.filter(node.nodes, isNode),
+              phrasing: (nodes) => phrasing(nodes, context),
+              trim,
+            }),
         }),
         Match.orElse(() => Result.succeed([])),
       ),
     ),
     Result.all,
     Result.map(Array.flatten),
+    Result.map(ProseChunk.merge),
   ),
 );
 
