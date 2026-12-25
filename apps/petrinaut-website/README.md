@@ -94,6 +94,42 @@ from the same `website.local-copy` plugin as on example pages, saves it at its o
 events, transactions, spans and breadcrumbs have the fragment stripped before
 sending.
 
+## PET labeller outage
+
+Open `/examples/pet-labeller-outage`, select **PET production cell** and start
+the simulation. The line begins with 120 bottles on an 800-position table.
+After 18 seconds the labeller stops. The filler adds 24,000 bottles/hour until
+the table fills. Each missed pitch then increments `Missed`. After repair,
+the labeller takes 32,000 bottles/hour until it clears the backlog.
+
+Make a local copy to change `outage_seconds` (1–120 s) or `inflow_bph`
+(21,600–24,000 bottles/hour). These are supported ranges, not input restrictions.
+At 24,000 bottles/hour the labeller clears all 680 extra bottles in 306 seconds.
+Use a fixed 10, 20 or 50 ms step. The first step loads the line. These times
+are relative to that step and assume the default rate:
+
+| Stop (s)      | Stock at repair | Missed pitches | Filler blocked (s) |
+| ------------- | --------------- | -------------- | ------------------ |
+| 60            | 520             | 0              | 0                  |
+| 102           | 800             | 0              | 0                  |
+| 120 (default) | 800             | 120            | 18                 |
+
+This illustrative example accepts every bottle. It models neither rejects nor
+optimisation. A bottle keeps its identity through the four queues. The table
+shows inventory in fixed slots, not individual paths across the deck. The
+discharge train advances in discrete steps so two simultaneous arrivals cannot
+overlap. The wheels rotate between steps. With the default 10 ms step, Quick
+mode shows 462.020 s: one loading step, 18 s running, 120 s stopped, 324 s
+after repair and one final step to detect completion. The rates and geometry
+are illustrative, not a validated machine specification.
+
+Edit `scripts/generate-pet-labeller-outage.ts` and its `cell-scene.ts`, then run
+`yarn workspace @apps/petrinaut-website examples:pet-labeller-outage` to rebuild
+the checked-in model and `yarn workspace @apps/petrinaut-website examples:generate`
+to refresh the runtime. The scene reuses the eight filler meshes under
+`public/models/pet-bottling-line` and loads the remaining parts from
+`public/models/pet-labeller-outage`. Keep filename case intact.
+
 ## Example embeds and oEmbed
 
 Canonical example pages live below `/examples`. The JSON oEmbed endpoint at

@@ -9,6 +9,8 @@
     "codegen": "node --experimental-strip-types scripts/generate-route-tree.ts",
     "dev": "bash scripts/dev.sh",
     "examples:generate": "node --experimental-strip-types scripts/generate-example-artifacts.ts",
+    "examples:pet-bottling-line": "node --experimental-strip-types scripts/generate-pet-bottling-line.ts",
+    "examples:pet-labeller-outage": "node --experimental-strip-types scripts/generate-pet-labeller-outage.ts",
     "fix:eslint": "oxlint --fix --type-aware --report-unused-disable-directives-severity=error .",
     "generate:icons": "node scripts/generate-favicons.mjs",
     "lint:eslint": "oxlint --type-aware --report-unused-disable-directives-severity=error .",
