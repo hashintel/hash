@@ -7061,6 +7061,7 @@ __metadata:
     "@dnd-kit/core": "npm:6.3.1"
     "@dnd-kit/sortable": "npm:7.0.2"
     "@dnd-kit/utilities": "npm:3.2.2"
+    "@faker-js/faker": "npm:10.5.0"
     "@hashintel/ds-helpers": "workspace:^"
     "@loaders.gl/core": "npm:4.4.4"
     "@local/brand-fonts": "workspace:*"
