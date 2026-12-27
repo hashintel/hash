@@ -53,7 +53,6 @@ import {
 } from "./filter-bar";
 import { QueryCount } from "./query-count";
 import { useSlideStack } from "./slide-stack";
-import { sortMenuTriggerChrome } from "./sort-menu-chrome";
 import { TableHeaderToggle } from "./table-header-toggle";
 import { createRenderTextIconCell } from "./text-icon-cell";
 import { TOP_CONTEXT_BAR_HEIGHT } from "./top-context-bar";
@@ -1177,8 +1176,6 @@ export const TypesTable: FunctionComponent<
           view === "Table" ? (
             <DsComponentsScope>
               <SortMenu<TypesTableColumnId>
-                size="xs"
-                className={sortMenuTriggerChrome}
                 position="bottom-end"
                 items={sorters}
                 value={{

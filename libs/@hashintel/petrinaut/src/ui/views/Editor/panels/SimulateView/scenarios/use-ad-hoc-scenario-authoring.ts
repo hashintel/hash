@@ -5,12 +5,12 @@ import {
   EMPTY_AD_HOC_STATE,
   scenarioSchema,
   synthesizeAdHocScenario,
+  validateEntityNameAt,
 } from "@hashintel/petrinaut-core";
 
 import { SDCPNContext } from "../../../../../../react/document/sdcpn-context";
 import { LanguageClientContext } from "../../../../../../react/lsp/context";
 import { summarizeAdHocLspErrors } from "./ad-hoc-scenario-authoring/ad-hoc-lsp-errors";
-import { validateScenarioName } from "./ad-hoc-scenario-authoring/validate-scenario-name";
 
 import type {
   AdHocScenarioState,
@@ -22,6 +22,8 @@ import type {
 
 interface AdHocScenarioDraft {
   name: string;
+  /** Empty for a scenario without a title. */
+  title: string;
   description: string;
   state: AdHocScenarioState;
 }
@@ -55,12 +57,11 @@ const missingCodeParameterErrors = (
           (variable) =>
             variable.exposed === true &&
             variable.type === parameter.type &&
-            adHocExposedParameterIdentifier(variable.name) ===
-              parameter.identifier,
+            adHocExposedParameterIdentifier(variable.name) === parameter.name,
         ),
     )
     .map(
-      ({ identifier }) =>
+      ({ name: identifier }) =>
         `Variable "${identifier}" is read by the scenario's code as scenario.${identifier}; keep it exposed with that name and type.`,
     );
 
@@ -107,6 +108,7 @@ export const useAdHocScenarioAuthoring = ({
   const { diagnosticsByUri } = use(LanguageClientContext);
 
   const [name, setName] = useState(initial?.name ?? "");
+  const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [state, setState] = useState<AdHocScenarioState>(
     initial?.state ?? EMPTY_AD_HOC_STATE,
@@ -119,13 +121,14 @@ export const useAdHocScenarioAuthoring = ({
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const context = scenarioFormContext(extensions, petriNetDefinition);
-  const otherScenarioNames = new Set(
-    (petriNetDefinition.scenarios ?? [])
-      .filter((other) => other.id !== scenarioId)
-      .map((other) => other.name),
+  // The scenario being edited may keep its own name.
+  const nameValidation = validateEntityNameAt(
+    petriNetDefinition,
+    { kind: "scenario" },
+    name,
+    scenarioId,
   );
-
-  const nameError = validateScenarioName(name, otherScenarioNames);
+  const nameError = nameValidation.valid ? undefined : nameValidation.error;
   const synthesized = synthesizeAdHocScenario(state, context);
   const synthesisErrors = synthesized.ok ? [] : synthesized.errors;
   const codeParameterErrors = code
@@ -156,6 +159,7 @@ export const useAdHocScenarioAuthoring = ({
     const result = scenarioSchema.safeParse({
       id,
       name: name.trim(),
+      title: title.trim() === "" ? undefined : title.trim(),
       description: description.trim() === "" ? undefined : description.trim(),
       // Derived from the form state; the state itself stays the authoring
       // source of truth and round-trips through the edit drawer.
@@ -178,6 +182,8 @@ export const useAdHocScenarioAuthoring = ({
   return {
     name,
     setName,
+    title,
+    setTitle,
     description,
     setDescription,
     state,

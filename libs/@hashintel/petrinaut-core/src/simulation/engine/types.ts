@@ -96,6 +96,9 @@ export type CompiledTransition = {
   /** Buffer-ABI kernel writing into `kernelStaging`, or null when the
    * transition has no colored output places. */
   kernelFn: HirCompiledBufferKernel | null;
+  /** Whether the lambda or the kernel reads a metric of the model, and so
+   * the frame's per-place counts and offsets. */
+  readsMetrics: boolean;
   /** Reusable scratch (single-threaded per instance): one base BYTE offset
    * per colored non-inhibitor input arc, in arc order. */
   placeBases: Int32Array;

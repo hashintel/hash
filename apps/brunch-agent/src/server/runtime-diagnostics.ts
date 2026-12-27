@@ -24,6 +24,8 @@ export type DiagnosticStage =
   | "flue.recovery"
   | "flue.log"
   | "why.explain"
+  | "ledger.turn-end-check"
+  | "ledger.commit-receipt"
   | "http.admission-body"
   | "provider.accounting"
   | "provider.timeout"

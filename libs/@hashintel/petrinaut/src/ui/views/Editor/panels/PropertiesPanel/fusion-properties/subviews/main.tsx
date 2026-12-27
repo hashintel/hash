@@ -1,15 +1,15 @@
 import { use } from "react";
 
-import { Button, Form, Icon, Tooltip } from "@hashintel/ds-components";
+import { Button, Icon, Tooltip } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 import {
   checkFusion,
   describeFusionMember,
   describePortDirection,
   effectivePortDirection,
+  fusionLabel,
   getArcEndpointKey,
   resolveFusionMember,
-  validateDisplayName,
 } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
@@ -23,9 +23,7 @@ import { Section, SectionList } from "../../../../../../shared/section";
 import { hintTextStyle } from "../../../../shared/hint-text";
 import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { DeleteItemButton } from "../../delete-item-button";
-import { DescriptionField } from "../../description-field";
-import { DraftFieldInput } from "../../draft-field-input";
-import { fieldsSectionStyle, itemTitleStyle } from "../../styles";
+import { itemTitleStyle } from "../../styles";
 import { useFusion } from "../context";
 
 import type { FusionMember } from "@hashintel/petrinaut-core";
@@ -43,7 +41,7 @@ const memberRowStyle = css({
   minHeight: "8",
   paddingX: "1",
   borderRadius: "md",
-  fontSize: "sm",
+  textStyle: "sm",
   _hover: { backgroundColor: "neutral.bg.surface.hover" },
 });
 
@@ -60,14 +58,13 @@ const memberButtonStyle = css({
   width: "full",
   // The tooltip's wrapper sets no line height, and the name's
   // `overflow: hidden` would clip descenders at the inherited one.
-  lineHeight: "[1.5]",
   padding: "0",
   border: "none",
   background: "[transparent]",
   cursor: "pointer",
   textAlign: "left",
   color: "neutral.s115",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
 });
 
@@ -82,8 +79,7 @@ const memberKindStyle = css({
 });
 
 const problemStyle = css({
-  fontSize: "xs",
-  lineHeight: "[1.4]",
+  textStyle: "xs",
   paddingY: "1",
 });
 
@@ -140,7 +136,7 @@ const MemberRow = ({ member }: { member: FusionMember }) => {
       </Tooltip>
       <Button
         aria-label={`Remove ${label} from the fusion`}
-        size="xxs"
+        size="xs"
         variant="ghost"
         iconName="close"
         disabled={isReadOnly}
@@ -155,7 +151,6 @@ export const FusionMainContent: React.FC = () => {
   const fusion = useFusion();
   const { petriNetDefinition } = use(SDCPNContext);
   const { activeNet, activeComponentId } = use(ActiveNetContext);
-  const { updateFusion } = usePetrinautMutations();
   const isDisabled = useIsReadOnly();
   const { libraries } = use(CompositionContext);
   const problems = checkFusion(
@@ -168,24 +163,6 @@ export const FusionMainContent: React.FC = () => {
 
   return (
     <SectionList>
-      <Form.Section className={fieldsSectionStyle}>
-        <DraftFieldInput
-          label="Name"
-          sourceId={fusion.id}
-          sourceValue={fusion.name}
-          validate={validateDisplayName}
-          onCommit={(name) =>
-            updateFusion({ fusionId: fusion.id, update: { name } })
-          }
-        />
-        <DescriptionField
-          sourceId={fusion.id}
-          sourceValue={fusion.description}
-          onCommit={(description) =>
-            updateFusion({ fusionId: fusion.id, update: { description } })
-          }
-        />
-      </Form.Section>
       <Section title="Fused places">
         <div className={memberListStyle}>
           {fusion.members.map((member) => (
@@ -218,9 +195,19 @@ export const FusionMainContent: React.FC = () => {
   );
 };
 
+/** A fusion carries no name of its own: it is titled by the place that leads it. */
 export const FusionTitle: React.FC = () => {
   const fusion = useFusion();
-  return <span className={itemTitleStyle}>{fusion.name}</span>;
+  const { petriNetDefinition } = use(SDCPNContext);
+  const { activeNet } = use(ActiveNetContext);
+  const { libraries } = use(CompositionContext);
+
+  return (
+    <span className={itemTitleStyle}>
+      {fusionLabel(petriNetDefinition, activeNet, fusion, libraries) ??
+        "Fusion"}
+    </span>
+  );
 };
 
 export const DeleteFusionAction: React.FC = () => {

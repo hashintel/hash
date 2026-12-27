@@ -143,6 +143,11 @@ function evalExpr(expr: HirExpr, env: Env, evaluation: Evaluation): HirValue {
       }
       return value;
     }
+    case "metricRef":
+      throw new HirInterpretError(
+        `Metric \`${expr.name}\` cannot be read here.`,
+        expr.span,
+      );
     case "scenarioRef": {
       const value = getOwn(bindings.scenario, expr.name);
       if (value === undefined) {

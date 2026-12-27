@@ -2671,6 +2671,12 @@
               }
             }
           },
+          "400": {
+            "description": "Entity types in a requested set have incompatible property definitions"
+          },
+          "404": {
+            "description": "An entity type does not exist at the requested temporal axes"
+          },
           "422": {
             "description": "Provided query is invalid"
           },

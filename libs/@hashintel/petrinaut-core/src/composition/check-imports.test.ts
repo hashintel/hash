@@ -103,7 +103,6 @@ describe("checkComposition with imports", () => {
     fusions: [
       {
         id: "feed",
-        name: "Feed",
         members: [
           { kind: "place", placeId: "stock" },
           {
@@ -322,7 +321,6 @@ describe("checkComposition with imports", () => {
       fusions: [
         {
           id: "feed",
-          name: "Feed",
           members: [
             { kind: "place", placeId: "stock" },
             {
@@ -412,8 +410,8 @@ describe("implementationsOf across libraries", () => {
     parameters: [
       {
         id: "fitting-rate",
-        name: "Rate",
-        variableName: "rate",
+        name: "rate",
+        title: "Rate",
         type: "real",
         defaultValue: "2",
       },

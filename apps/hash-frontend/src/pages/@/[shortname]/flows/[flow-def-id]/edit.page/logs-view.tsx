@@ -1,4 +1,4 @@
-import { Banner, Button, LoadingSpinner } from "@hashintel/ds-components";
+import { Banner, LoadingSpinner } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { useAuthenticatedUser } from "../../../../../shared/auth-info-context";
@@ -41,7 +41,11 @@ const centered = css({
   height: "full",
   textAlign: "center",
 });
-const emptyTitle = css({ fontWeight: "medium", color: "fg.heading" });
+const emptyTitle = css({
+  textStyle: "base",
+  fontWeight: "medium",
+  color: "fg.heading",
+});
 const emptyText = css({ textStyle: "sm", color: "fg.muted" });
 const failure = css({ maxWidth: "[560px]", mx: "auto" });
 
@@ -99,9 +103,11 @@ export const LogsView = ({
           <Banner tone="error">
             <Banner.Title>Couldn't load this flow's runs</Banner.Title>
             <Banner.Description>{flowRuns.message}</Banner.Description>
-            <Button size="sm" variant="subtle" onClick={onRetry}>
-              Try again
-            </Button>
+            <Banner.Actions>
+              <Banner.ActionButton onClick={onRetry}>
+                Try again
+              </Banner.ActionButton>
+            </Banner.Actions>
           </Banner>
         </div>
       </LogsPage>

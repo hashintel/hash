@@ -32,9 +32,9 @@ const makeBaseSDCPN = (): SDCPN => ({
       iconSlug: "circle",
       displayColor: "#34a0fa",
       elements: [
-        { elementId: "element-1", name: "mass", type: "real" },
-        { elementId: "element-2", name: "count", type: "integer" },
-        { elementId: "element-3", name: "label", type: "string" },
+        { id: "element-1", name: "mass", type: "real" },
+        { id: "element-2", name: "count", type: "integer" },
+        { id: "element-3", name: "label", type: "string" },
       ],
     },
   ],
@@ -137,7 +137,7 @@ describe("migrateScenarioRowsForTypeEdit", () => {
     scenario.initialState.content["place-1"] = [[1.5]];
 
     sdcpn.types[0]!.elements.push({
-      elementId: "element-4",
+      id: "element-4",
       name: "id",
       type: "uuid",
     });
@@ -170,7 +170,7 @@ describe("scenario row migration through actions", () => {
 
     instance.mutations.addTypeElement({
       typeId: "type-1",
-      element: { elementId: "element-4", name: "id", type: "uuid" },
+      element: { id: "element-4", name: "id", type: "uuid" },
     });
 
     const definition = instance.definition.get();
@@ -211,7 +211,7 @@ describe("scenario row migration through actions", () => {
     });
 
     const definition = instance.definition.get();
-    expect(definition.types[0]!.elements.map((el) => el.elementId)).toEqual([
+    expect(definition.types[0]!.elements.map((el) => el.id)).toEqual([
       idOf("element-2"),
       idOf("element-3"),
       idOf("element-1"),
@@ -304,7 +304,7 @@ describe("scenario row migration through actions", () => {
 
     instance.mutations.addTypeElement({
       typeId: "type-1",
-      element: { elementId: "element-4", name: "active", type: "boolean" },
+      element: { id: "element-4", name: "active", type: "boolean" },
     });
     instance.mutations.removeTypeElement({
       typeId: "type-1",

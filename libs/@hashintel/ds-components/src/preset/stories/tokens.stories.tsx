@@ -5,9 +5,11 @@ import { ColorVariantsDemo } from "./tokens.color-variants.story";
 import { RadiiDemo } from "./tokens.radii.story";
 import { ShadowsDemo } from "./tokens.shadows.story";
 import { SpacingDemo } from "./tokens.spacing.story";
+import { TypographyPairingsDemo } from "./tokens.typography-pairings.story";
 import { TypographyDemo } from "./tokens.typography.story";
 
 import type { Leading, Roundness } from "./_types";
+import type { TitleWeightChoice } from "./tokens.typography-pairings.story";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 const meta = {
@@ -76,3 +78,16 @@ export const Typography: StoryObj<{ leadingFactor: Leading }> = {
   args: { leadingFactor: "normal" },
   render: (args) => <TypographyDemo leadingFactor={args.leadingFactor} />,
 };
+
+export const TypographyPairings: StoryObj<{ titleWeight: TitleWeightChoice }> =
+  {
+    name: "Typography Pairings",
+    argTypes: {
+      titleWeight: {
+        options: ["default", "medium", "semibold"],
+        control: { type: "select" },
+      },
+    },
+    args: { titleWeight: "default" },
+    render: (args) => <TypographyPairingsDemo titleWeight={args.titleWeight} />,
+  };

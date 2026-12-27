@@ -52,11 +52,11 @@ const transition = (
 
 const parameter = (
   id: string,
-  variableName: string,
+  name: string,
 ): ActiveNetDefinition["parameters"][number] => ({
   id,
-  name: id,
-  variableName,
+  name,
+  title: id,
   type: "real",
   defaultValue: "1",
 });

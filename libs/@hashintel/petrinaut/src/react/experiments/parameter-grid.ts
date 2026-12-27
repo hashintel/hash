@@ -162,27 +162,27 @@ function normalizeRangeValue(value: number): number {
  * `SWEEP_AXIS_STEPS`, so every position is a distinct integer.
  */
 export function buildParameterAxis(
-  parameter: Pick<ScenarioParameter, "identifier" | "type">,
+  parameter: Pick<ScenarioParameter, "name" | "type">,
   range: Pick<ExperimentParameterRangeInput, "min" | "max">,
 ): BuildAxisOutcome {
-  const { identifier, type } = parameter;
+  const { name, type } = parameter;
 
   if (type === "boolean") {
     return {
       ok: false,
-      error: `${identifier}: boolean parameters do not support ranges`,
+      error: `${name}: boolean parameters do not support ranges`,
     };
   }
   if (!Number.isFinite(range.min) || !Number.isFinite(range.max)) {
     return {
       ok: false,
-      error: `${identifier}: range min and max must be finite numbers`,
+      error: `${name}: range min and max must be finite numbers`,
     };
   }
   if (type === "ratio" && (range.min < 0 || range.max > 1)) {
     return {
       ok: false,
-      error: `${identifier}: ratio ranges must stay between 0 and 1`,
+      error: `${name}: ratio ranges must stay between 0 and 1`,
     };
   }
 
@@ -191,14 +191,14 @@ export function buildParameterAxis(
   if (max <= min) {
     return {
       ok: false,
-      error: `${identifier}: range max must be greater than min`,
+      error: `${name}: range max must be greater than min`,
     };
   }
 
   return {
     ok: true,
     axis: {
-      identifier,
+      identifier: name,
       min,
       max,
       stepCount:
@@ -234,7 +234,7 @@ export function buildAdHocSweepAxes(
     }
     const outcome = buildParameterAxis(
       {
-        identifier: field.parameterName,
+        name: field.parameterName,
         type: field.domain.kind === "integer" ? "integer" : "real",
       },
       { min: field.domain.minimum, max: field.domain.maximum },

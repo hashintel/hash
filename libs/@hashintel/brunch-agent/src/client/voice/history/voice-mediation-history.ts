@@ -38,6 +38,17 @@ export class VoiceMediationHistory {
   readonly #streamingInputs = new Set<string>();
   readonly #listeners = new Set<() => void>();
   #projection = (messages: PetrinautAiMessage[]) => this.project(messages);
+  /**
+   * What `project` made since the last change to the turns, so an unchanged
+   * message keeps one reference across projections and the transcript's
+   * per-message caches hold for it. Every change publishes, which empties
+   * them. A voiced message is keyed by the message it was projected from,
+   * a line Voice adds by its kind and id.
+   */
+  #voiced = new WeakMap<PetrinautAiMessage, PetrinautAiMessage>();
+  // Correct only while every change to the turns that a projection reads goes
+  // through `#publish`, which empties these caches.
+  #lines = new Map<string, PetrinautAiMessage>();
 
   public constructor(
     conversationId: string,
@@ -71,6 +82,8 @@ export class VoiceMediationHistory {
 
   #publish(): void {
     this.#projection = (messages) => this.project(messages);
+    this.#voiced = new WeakMap();
+    this.#lines = new Map();
     try {
       this.#storage?.setItem(
         this.#key,
@@ -199,6 +212,49 @@ export class VoiceMediationHistory {
     if (changed) this.#publish();
   }
 
+  #line(key: string, build: () => PetrinautAiMessage): PetrinautAiMessage {
+    const cached = this.#lines.get(key);
+    if (cached !== undefined) return cached;
+    const line = build();
+    this.#lines.set(key, line);
+    return line;
+  }
+
+  /** A user message spoken in Voice, shown with the words spoken and its brief. */
+  #voice(message: PetrinautAiMessage, turn: Turn): PetrinautAiMessage {
+    const cached = this.#voiced.get(message);
+    if (cached !== undefined) return cached;
+    const voiced: PetrinautAiMessage = {
+      ...message,
+      metadata: { ...message.metadata, source: "voice" },
+      parts: [
+        {
+          type: "text",
+          text: turn.text,
+          ...(this.#streamingInputs.has(turn.id)
+            ? { state: "streaming" as const }
+            : {}),
+        },
+        ...(turn.fields && (this.#pending.has(turn.id) || turn.submissionId)
+          ? [
+              {
+                type: "data-brief" as const,
+                data: {
+                  fields: turn.fields,
+                  state: turn.submissionId ? "done" : "streaming",
+                  ...(turn.preparationFailed
+                    ? { preparationFailed: true }
+                    : {}),
+                },
+              },
+            ]
+          : []),
+      ],
+    };
+    this.#voiced.set(message, voiced);
+    return voiced;
+  }
+
   public project = (messages: PetrinautAiMessage[]): PetrinautAiMessage[] => {
     const turns = [...this.#turns.values()];
     const inputIds = new Set(messages.map((message) => message.id));
@@ -209,28 +265,30 @@ export class VoiceMediationHistory {
           !inputIds.has(turn.id) &&
           !(turn.canonicalId && inputIds.has(turn.canonicalId)),
       )
-      .map((turn) => ({
-        id: turn.id,
-        role: "user",
-        parts: [{ type: "text", text: turn.text }],
-      }));
+      .map((turn) =>
+        this.#line(`pending:${turn.id}`, () => ({
+          id: turn.id,
+          role: "user",
+          parts: [{ type: "text", text: turn.text }],
+        })),
+      );
     const canonical = [...messages, ...pending];
     const result: PetrinautAiMessage[] = [];
-    const spoken = (
-      turn: Turn,
-      kind: "reply" | "wrapUp",
-    ): PetrinautAiMessage => ({
-      id: `voice-${kind === "reply" ? "reply" : "wrap-up"}:${turn.id}`,
-      role: "assistant",
-      metadata: { source: "voice" },
-      parts: [
-        {
-          type:
-            kind === "reply" ? "data-voiceAgentReply" : "data-voiceAgentWrapUp",
-          data: turn[kind],
-        },
-      ],
-    });
+    const spoken = (turn: Turn, kind: "reply" | "wrapUp"): PetrinautAiMessage =>
+      this.#line(`${kind}:${turn.id}`, () => ({
+        id: `voice-${kind === "reply" ? "reply" : "wrap-up"}:${turn.id}`,
+        role: "assistant",
+        metadata: { source: "voice" },
+        parts: [
+          {
+            type:
+              kind === "reply"
+                ? "data-voiceAgentReply"
+                : "data-voiceAgentWrapUp",
+            data: turn[kind],
+          },
+        ],
+      }));
     const pushUnsentAfter = (anchor: string | undefined) => {
       for (const [id, after] of this.#unsent) {
         const turn = this.#turns.get(id);
@@ -242,12 +300,14 @@ export class VoiceMediationHistory {
               (after === anchor ||
                 this.#turns.get(after)?.canonicalId === anchor);
         if (anchored)
-          result.push({
-            id: turn.id,
-            role: "user",
-            metadata: { source: "voice" },
-            parts: [{ type: "text", text: turn.text }],
-          });
+          result.push(
+            this.#line(`unsent:${turn.id}`, () => ({
+              id: turn.id,
+              role: "user",
+              metadata: { source: "voice" },
+              parts: [{ type: "text", text: turn.text }],
+            })),
+          );
       }
     };
     pushUnsentAfter(undefined);
@@ -261,33 +321,7 @@ export class VoiceMediationHistory {
             )
           : undefined;
       if (turn) {
-        result.push({
-          ...message,
-          metadata: { ...message.metadata, source: "voice" },
-          parts: [
-            {
-              type: "text",
-              text: turn.text,
-              ...(this.#streamingInputs.has(turn.id)
-                ? { state: "streaming" as const }
-                : {}),
-            },
-            ...(turn.fields && (this.#pending.has(turn.id) || turn.submissionId)
-              ? [
-                  {
-                    type: "data-brief" as const,
-                    data: {
-                      fields: turn.fields,
-                      state: turn.submissionId ? "done" : "streaming",
-                      ...(turn.preparationFailed
-                        ? { preparationFailed: true }
-                        : {}),
-                    },
-                  },
-                ]
-              : []),
-          ],
-        });
+        result.push(this.#voice(message, turn));
         if (turn.reply?.text) result.push(spoken(turn, "reply"));
       } else result.push(message);
       for (const candidate of turns) {

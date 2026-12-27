@@ -3,6 +3,7 @@
   "dependencies": [
     "error-stack",
     "hash-doc-mermaid",
+    "hash-graph-audit",
     "hash-graph-authorization",
     "hash-graph-store",
     "hash-graph-temporal-versioning",

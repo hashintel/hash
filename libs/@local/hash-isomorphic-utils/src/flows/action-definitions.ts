@@ -18,9 +18,17 @@ import {
   maxDraftMessageEntities,
   maxEntitiesPerStep,
 } from "./limits.js";
+import { checkUpdatePersonStep } from "./person-attributes.js";
+import {
+  checkFindPeopleStep,
+  defaultPeopleLimit,
+  maxPeopleLimit,
+  minPeopleLimit,
+} from "./person-filter.js";
 import { readEntityKinds } from "./read-entity.js";
 import { checkSortKeyInput } from "./sort-key.js";
 import { checkTakeCountInput } from "./take-count.js";
+import { checkTextTransformInput } from "./text-transform.js";
 import { allPayloadKinds } from "./types.js";
 
 import type { InferenceModelName } from "../ai-inference-types.js";
@@ -68,6 +76,7 @@ export type AiFlowActionDefinitionId =
   | "researchEntities"
   | "sendEmail"
   | "takeFirst"
+  | "transformText"
   | "updateEntity"
   | "webSearch"
   | "writeGoogleSheet";
@@ -76,12 +85,16 @@ export type AiFlowActionDefinitionId =
  * Activities that are registered to the 'integration' temporal task queue.
  */
 export type IntegrationFlowActionDefinitionId =
+  | "askAPerson"
   | "enrichCompany"
   | "enrichPerson"
+  | "findPeople"
   | "getHistoricalFlightArrivals"
   | "getLiveFlightPositions"
+  | "getPerson"
   | "getScheduledFlights"
-  | "persistIntegrationEntities";
+  | "persistIntegrationEntities"
+  | "updatePerson";
 
 /* How each action's activity is run (see `ActionActivitySettings`). */
 
@@ -1490,12 +1503,117 @@ const aiFlowActionDefinitionsAsConst = {
     ],
     check: checkTakeCountInput,
   },
+  transformText: {
+    actionDefinitionId: "transformText",
+    activitySettings: defaultActivitySettings,
+    name: "Transform Text",
+    description:
+      "Get the domain of an email address, keep the first or last part of a text around a separator, trim its surrounding whitespace, or change its case.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "text",
+        required: true,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["TextTransform"],
+        name: "transform",
+        required: true,
+        array: false,
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Text",
+        name: "result",
+        description:
+          "The transformed text. Missing if it would be empty, or if the text to get a domain from isn't one email address.",
+        array: false,
+        required: false,
+      },
+    ],
+    check: checkTextTransformInput,
+  },
 } as const satisfies Record<
   AiFlowActionDefinitionId,
   DeepReadOnly<ActionDefinition<AiFlowActionDefinitionId>>
 >;
 
 const integrationFlowActionDefinitionsAsConst = {
+  askAPerson: {
+    actionDefinitionId: "askAPerson",
+    activitySettings: defaultActivitySettings,
+    name: "Ask a Person",
+    description:
+      "Ask people to approve or reject, and wait for the first of them to answer. The step fails if no one answers within 7 days.",
+    kind: "action",
+    awaitsDecision: { expiresAfterSeconds: 7 * 24 * 60 * 60 },
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "question",
+        description: "What to ask, e.g. 'Send this email?'",
+        required: true,
+        array: false,
+        size: "medium",
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "context",
+        description:
+          "What the people asked need to know to answer, shown below the question, e.g. the email's text.",
+        required: false,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["EntityId"],
+        name: "entities",
+        description: "Entities to show the people asked, to look at first.",
+        required: false,
+        array: true,
+      },
+      {
+        oneOfPayloadKinds: ["EntityId"],
+        name: "assignees",
+        description:
+          "The users to ask, any one of whom can answer. If none are given, it asks the user the flow runs as.",
+        required: false,
+        array: true,
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Text",
+        name: "approved",
+        description: "The answer's label, if they approved.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "rejected",
+        description: "The answer's label, if they rejected.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "comment",
+        description: "The comment given with the answer, if any.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "EntityId",
+        name: "reviewer",
+        description: "The user who answered.",
+        array: false,
+        required: true,
+      },
+    ],
+  },
   enrichCompany: {
     actionDefinitionId: "enrichCompany",
     activitySettings: slowlyHeartbeatingActivitySettings,
@@ -1601,7 +1719,7 @@ const integrationFlowActionDefinitionsAsConst = {
         oneOfPayloadKinds: ["Text"],
         name: "email",
         description:
-          "The person's email address. Give this, the LinkedIn URL, or both.",
+          "The person's email address. Give this, the LinkedIn URL, or both. A LinkedIn URL finds people more reliably: personal and small-company addresses often match nobody.",
         required: false,
         array: false,
         size: "short",
@@ -1673,6 +1791,163 @@ const integrationFlowActionDefinitionsAsConst = {
       },
     ],
     check: checkEnrichPersonStep,
+  },
+  findPeople: {
+    actionDefinitionId: "findPeople",
+    activitySettings: defaultActivitySettings,
+    name: "Find People",
+    description:
+      "Search the Customer.io workspace of the user the flow runs as for the people who match all or any of the conditions given, and return their Customer.io IDs.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["PersonFilter"],
+        name: "filter",
+        description:
+          "The conditions, in one group a person matches all or any of: on an attribute, which equals or doesn't equal a text, or exists or doesn't, or on being in a saved segment or not. Use a segment for event or page visit rules.",
+        constantOnly: true,
+        required: true,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["Number"],
+        name: "limit",
+        description: `How many people to return at most: a whole number from ${minPeopleLimit} to ${maxPeopleLimit.toLocaleString("en")}.`,
+        required: true,
+        array: false,
+        default: { kind: "Number", value: defaultPeopleLimit },
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Text",
+        name: "people",
+        description:
+          "The Customer.io ID (cio_id) of each matching person, up to the limit. Empty if no one matches.",
+        array: true,
+        required: true,
+      },
+      {
+        payloadKind: "Boolean",
+        name: "hasMore",
+        description: "Whether more people match than were returned.",
+        array: false,
+        required: true,
+      },
+    ],
+    check: checkFindPeopleStep,
+  },
+  getPerson: {
+    actionDefinitionId: "getPerson",
+    activitySettings: defaultActivitySettings,
+    name: "Get Person",
+    description:
+      "Read a person from the Customer.io workspace of the user the flow runs as, by their Customer.io ID. A person who doesn't exist succeeds with found false.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "person",
+        description:
+          "The person's Customer.io ID (cio_id), e.g. from Find people.",
+        required: true,
+        array: false,
+        size: "short",
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "attributes",
+        description:
+          "The names of the attributes to return, e.g. 'title' or 'demo_offered_at'.",
+        constantOnly: true,
+        required: false,
+        array: true,
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Boolean",
+        name: "found",
+        description:
+          "Whether the person exists. If not, the step still succeeds and no other output is set.",
+        array: false,
+        required: true,
+      },
+      {
+        payloadKind: "Text",
+        name: "email",
+        description: "The person's email address, if they have one.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Boolean",
+        name: "unsubscribed",
+        description: "Whether the person unsubscribed, if Customer.io says.",
+        array: false,
+        required: false,
+      },
+      {
+        payloadKind: "Text",
+        name: "attributes",
+        description:
+          "Each attribute asked for that the person has, as 'name: value', one per line. Empty if they have none of them.",
+        array: false,
+        required: false,
+      },
+    ],
+  },
+  updatePerson: {
+    actionDefinitionId: "updatePerson",
+    activitySettings: {
+      ...defaultActivitySettings,
+      heartbeatTimeoutSeconds: 10,
+      handlesCancellation: true,
+    },
+    name: "Update Person",
+    description:
+      "Save attributes to an existing person in the Customer.io workspace of the user the flow runs as, by their Customer.io ID, leaving their other attributes as they are. Never creates a person.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "person",
+        description:
+          "The person's Customer.io ID (cio_id), e.g. from Find people.",
+        required: true,
+        array: false,
+        size: "short",
+      },
+      {
+        oneOfPayloadKinds: ["PersonAttributes"],
+        name: "attributes",
+        description:
+          "The attributes to save, by name, each a text, number or boolean. One that's missing, or is empty text, is left out and the others are still saved, as empty text would delete the attribute. Identity, subscription and reserved attributes can't be saved: id, email, created_at, unsubscribed, and names starting with cio_ or _.",
+        required: false,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "stamp",
+        description:
+          "An attribute to set to the time of the update, in Unix seconds, e.g. 'enriched_at' after a lookup found the person or 'processed_at' after it found no match. Set even if no other attribute is saved.",
+        constantOnly: true,
+        required: false,
+        array: false,
+        size: "short",
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Text",
+        name: "person",
+        description:
+          "The Customer.io ID given. Customer.io accepts an update without saying whether the person exists, and never creates one, so an update to a person who doesn't exist saves nothing.",
+        array: false,
+        required: true,
+      },
+    ],
+    check: checkUpdatePersonStep,
   },
   getHistoricalFlightArrivals: {
     actionDefinitionId: "getHistoricalFlightArrivals",

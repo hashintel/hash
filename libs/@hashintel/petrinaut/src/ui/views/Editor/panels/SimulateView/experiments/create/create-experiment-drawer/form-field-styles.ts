@@ -11,7 +11,7 @@ export const fieldStyle = css({
 });
 
 export const labelStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.s120",
 });

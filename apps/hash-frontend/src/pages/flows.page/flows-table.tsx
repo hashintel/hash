@@ -115,7 +115,7 @@ const menu = css({ display: "flex", justifyContent: "flex-end" });
 const lastRunColumn = css({ width: "[272px]" });
 const runsColumn = css({ width: "[96px]" });
 const lastEditedColumn = css({ width: "[200px]" });
-const menuColumn = css({ width: "[56px]" });
+const menuColumn = css({ width: "[58px]" });
 
 /** When a flow was last edited: the time if that was today, and otherwise only the day. */
 const formatEditTime = (date: Date, now: Date) => {
@@ -149,7 +149,7 @@ const FlowMenu = ({ flow }: { flow: FlowRow }) => {
       <EllipsisMenu
         iconName="ellipsis"
         variant="ghost"
-        size="xs"
+        size="sm"
         items={[
           {
             id: "archive",

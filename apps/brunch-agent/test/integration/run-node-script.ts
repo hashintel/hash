@@ -10,7 +10,7 @@ export interface NodeScriptResult {
 export const runNodeScript = async (
   scriptPath: string,
   cwd: string,
-  env: Readonly<Record<string, string>> = {},
+  env: Readonly<Record<string, string | undefined>> = {},
 ): Promise<NodeScriptResult> =>
   new Promise((resolve, reject) => {
     const child = spawn(

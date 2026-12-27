@@ -443,7 +443,7 @@ async fn resolve_refresh_diagnostic() {
     // wording is outside the resolver contract. This case obtains a control connection failure from
     // an identically configured pool and verifies the text that the diagnostic must retain.
     let control = self::pool();
-    let refused = timeout(BUDGET, control.acquire(None))
+    let refused = timeout(BUDGET, control.acquire())
         .await
         .expect("the unconnectable pool should refuse within the budget");
     let Err(refused) = refused else {

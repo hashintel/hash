@@ -212,7 +212,6 @@ describe("buildCanvasScene", () => {
     });
     const fusionWith = (instanceId: string) => ({
       id: `fusion-${instanceId}`,
-      name: `Belt ${instanceId}`,
       members: [
         { kind: "place" as const, placeId: "p1" },
         {
@@ -245,11 +244,13 @@ describe("buildCanvasScene", () => {
     const { fusions } = build();
 
     expect(fusions).toHaveLength(2);
-    // A link wears its fusion's name and worst problem, and no problem
-    // without a status.
-    expect(fusions.map(({ name, severity }) => [name, severity])).toEqual([
-      ["Belt left", "warning"],
-      ["Belt right", null],
+    // A link wears its fusion's worst problem, and no problem without a
+    // status.
+    expect(
+      fusions.map(({ fusionId, severity }) => [fusionId, severity]),
+    ).toEqual([
+      ["fusion-left", "warning"],
+      ["fusion-right", null],
     ]);
     // An instance dragged across the hub swaps the ends of its link.
     expect(
@@ -301,7 +302,7 @@ describe("buildCanvasScene", () => {
       name: "Tok",
       iconSlug: "circle",
       displayColor: "#ff0000",
-      elements: [{ elementId: "v", name: "v", type: "real" as const }],
+      elements: [{ id: "v", name: "v", type: "real" as const }],
     };
     const iface: Component = {
       id: "iface",
@@ -387,6 +388,46 @@ describe("buildCanvasScene", () => {
       });
       expect(nodes.find((node) => node.id === "p1")).toMatchObject({
         portDirection: null,
+      });
+    });
+
+    it("calls each object by its title where it has one, and by its name otherwise", () => {
+      const titled: SDCPN = {
+        ...composed,
+        places: [
+          { ...place("p1", 0, 0), name: "PendingGet", title: "Pending: get" },
+          place("p2", 600, 0),
+        ],
+        transitions: [
+          { ...transition("t1", ["p1"], ["p2"]), title: "Start: get" },
+        ],
+        components: [
+          {
+            ...iface,
+            title: "Stage of the line",
+            places: [{ ...iface.places[0]!, name: "Url", title: "url" }],
+          },
+          { ...fast, title: "Fast stage" },
+        ],
+        componentInstances: [
+          { ...instance("bound", "iface"), title: "First stage" },
+        ],
+      };
+      const { nodes } = buildCanvasScene({
+        ...input,
+        sdcpn: titled,
+        net: activeNet(titled),
+      });
+      const labelled = (id: string) => nodes.find((node) => node.id === id);
+
+      expect(labelled("p1")).toMatchObject({ label: "Pending: get" });
+      expect(labelled("p2")).toMatchObject({ label: "p2" });
+      expect(labelled("t1")).toMatchObject({ label: "Start: get" });
+      expect(labelled("bound")).toMatchObject({
+        label: "First stage",
+        componentName: "Stage of the line",
+        binding: { kind: "interface", implementationName: "Fast stage" },
+        ports: [{ id: "in", name: "url" }],
       });
     });
 

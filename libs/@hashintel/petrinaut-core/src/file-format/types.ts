@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { getParameterValueError } from "../document/parameter-values";
+import { modelConstraintSchema as currentConstraintSchema } from "../schemas/constraint-schema";
 import {
   colorElementSchema as currentColorElementSchema,
   colorSchema as currentColorSchema,
@@ -18,7 +19,7 @@ import {
   placeSchema as currentPlaceSchema,
   transitionSchema as currentTransitionSchema,
 } from "../schemas/entity-schemas";
-import { metricSchema as currentMetricSchema } from "../schemas/metric-schema";
+import { metricFieldsSchema as currentMetricFieldsSchema } from "../schemas/metric-schema";
 import {
   scenarioParameterSchema as currentScenarioParameterSchema,
   scenarioSchema as currentScenarioSchema,
@@ -83,7 +84,7 @@ const transitionSchema = z.object({
 
 const colorElementSchema = z.object({
   ...currentColorElementSchema.shape,
-  elementId: z.string(),
+  id: z.string(),
   name: z.string(),
 });
 
@@ -100,7 +101,8 @@ const differentialEquationSchema = z.object({
   ...currentDifferentialEquationSchema.shape,
   id: z.string(),
   name: z.string(),
-  colorId: z.string().nullable(),
+  // A file that names its objects leaves the key out for no type.
+  colorId: z.string().nullable().optional().default(null),
   /**
    * Files written before equations had an arity hold whole-place
    * `tokens.map(...)` code; they import as one-token equations, and the
@@ -132,7 +134,8 @@ const parameterSchema = z
 
 const scenarioParameterSchema = z.object({
   ...currentScenarioParameterSchema.shape,
-  identifier: z.string(),
+  id: z.string(),
+  name: z.string(),
 });
 
 const scenarioSchema = z.object({
@@ -147,11 +150,28 @@ const scenarioSchema = z.object({
   }),
 });
 
-const metricSchema = z.object({
-  ...currentMetricSchema.shape,
+// A metric holds an expression, or the TypeScript of a file written before
+// metrics were expressions. One with both is read as its expression, and one
+// with neither as an expression not written yet.
+const metricSchema = z
+  .object({
+    ...currentMetricFieldsSchema.shape,
+    id: z.string(),
+    name: z.string(),
+    expression: z.string().optional(),
+    code: z.string().optional(),
+  })
+  .transform(({ expression, code, ...fields }) =>
+    expression === undefined && code !== undefined
+      ? { ...fields, code }
+      : { ...fields, expression: expression ?? "" },
+  );
+
+const constraintSchema = z.object({
+  ...currentConstraintSchema.shape,
   id: z.string(),
   name: z.string(),
-  code: z.string().default(""),
+  expression: z.string().default(""),
 });
 
 const componentInstanceSchema = z.object({
@@ -178,6 +198,7 @@ const componentSchema = z
   .object({
     id: z.string(),
     name: z.string(),
+    title: currentComponentSchema.shape.title,
     description: descriptionSchema,
     metadata: metadataSchema,
     interface: z.boolean().optional(),
@@ -207,6 +228,8 @@ export const sdcpnSchema = z.object({
   parameters: z.array(parameterSchema).default([]),
   scenarios: z.array(scenarioSchema).default([]),
   metrics: z.array(metricSchema).default([]),
+  // Absent in a net without constraints, as `fusions` is.
+  constraints: z.array(constraintSchema).optional(),
   // Absent in a net that imports nothing, as `fusions` is.
   imports: z.array(importSchema).optional(),
   components: z.array(componentSchema).default([]),

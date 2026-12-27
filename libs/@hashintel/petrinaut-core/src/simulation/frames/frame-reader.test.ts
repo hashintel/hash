@@ -15,8 +15,8 @@ const color: Color = {
   iconSlug: "circle",
   displayColor: "#000000",
   elements: [
-    { elementId: "x", name: "x", type: "real" },
-    { elementId: "y", name: "y", type: "real" },
+    { id: "x", name: "x", type: "real" },
+    { id: "y", name: "y", type: "real" },
   ],
 };
 
@@ -116,8 +116,8 @@ describe("SimulationFrameReader", () => {
       iconSlug: "circle",
       displayColor: "#000000",
       elements: [
-        { elementId: "label", name: "label", type: "string" },
-        { elementId: "x", name: "x", type: "real" },
+        { id: "label", name: "label", type: "string" },
+        { id: "x", name: "x", type: "real" },
       ],
     };
     const stringPlace: Place = {

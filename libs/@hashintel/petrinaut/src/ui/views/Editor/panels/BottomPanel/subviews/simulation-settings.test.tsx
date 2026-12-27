@@ -83,7 +83,9 @@ afterEach(cleanup);
 const perPlaceScenario: Scenario = {
   id: "scenario-1",
   name: "Morning rush",
-  scenarioParameters: [{ type: "real", identifier: "rate", default: 10 }],
+  scenarioParameters: [
+    { id: "scenario-parameter-rate", type: "real", name: "rate", default: 10 },
+  ],
   parameterOverrides: {},
   initialState: {
     type: "per_place",
@@ -107,8 +109,8 @@ const sdcpn: SDCPN = {
   parameters: [
     {
       id: "param-rate",
-      name: "Arrival rate",
-      variableName: "arrival_rate",
+      title: "Arrival rate",
+      name: "arrival_rate",
       type: "real",
       defaultValue: "1.5",
     },

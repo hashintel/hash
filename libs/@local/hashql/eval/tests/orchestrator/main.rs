@@ -13,7 +13,10 @@ use std::{
 };
 
 use error_stack::{Report, ResultExt as _};
-use hash_graph_postgres_store::store::{AsClient as _, PostgresStore, PostgresStoreSettings};
+use hash_graph_audit::{Internal, StoreContext};
+use hash_graph_postgres_store::store::{
+    AsClient as _, NoTransaction, PostgresStore, PostgresStoreSettings,
+};
 use hashql_compiletest::pipeline::Pipeline;
 use hashql_core::heap::Heap;
 use testcontainers::{ImageExt as _, ReuseDirective, runners::AsyncRunner as _};
@@ -49,7 +52,7 @@ const SETUP_LOCK: i64 = 0x6F72_6368;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(120);
 
 struct TestContext {
-    store: Arc<PostgresStore<Client>>,
+    store: Arc<PostgresStore<Client, NoTransaction, StoreContext<(), Internal>>>,
     entities: SeededEntities,
 }
 
@@ -187,7 +190,15 @@ async fn setup() -> Result<TestContext, Report<SetupError>> {
     }
 
     let client = connect(&host, port, &database).await?;
-    let mut store = PostgresStore::new(client, None, Arc::new(PostgresStoreSettings::default()));
+    let mut store = PostgresStore::new(
+        client,
+        None,
+        Arc::new(PostgresStoreSettings::default()),
+        Arc::new(StoreContext {
+            actor: (),
+            origin: Internal,
+        }),
+    );
 
     let entities = if seeded {
         seed::load(&store).await?

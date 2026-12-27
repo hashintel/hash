@@ -14,8 +14,8 @@ function sdcpnWithParameter(): SDCPN {
     parameters: [
       {
         id: "param_1",
-        name: "Weight",
-        variableName: "weight",
+        name: "weight",
+        title: "Weight",
         type: "real",
         defaultValue: "2",
       },

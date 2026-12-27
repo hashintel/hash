@@ -39,9 +39,12 @@ const initialPlace: Place = {
 const Harness = ({
   readOnly = false,
   selectItem = vi.fn(),
+  onUpdate,
 }: {
   readOnly?: boolean;
   selectItem?: (item: SelectionItem) => void;
+  /** Told each update the panel asks for. */
+  onUpdate?: (update: Partial<Place>) => void;
 }) => {
   const sdcpnDefaults = use(SDCPNContext);
   const editorDefaults = use(EditorContext);
@@ -88,11 +91,13 @@ const Harness = ({
             value={
               {
                 mutations: {
-                  updatePlace: ({ update }: { update: Partial<Place> }) =>
+                  updatePlace: ({ update }: { update: Partial<Place> }) => {
+                    onUpdate?.(update);
                     setPlace((currentPlace) => ({
                       ...currentPlace,
                       ...update,
-                    })),
+                    }));
+                  },
                 },
                 mutationRefusal: () => null,
               } as unknown as Petrinaut
@@ -109,6 +114,23 @@ const Harness = ({
 };
 
 describe("Place properties", () => {
+  it("saves a title when focus leaves the field, and removes it when the field is emptied", () => {
+    const onUpdate = vi.fn();
+    render(<Harness onUpdate={onUpdate} />);
+    const title = screen.getByLabelText<HTMLInputElement>("Title");
+    expect(title.value).toBe("");
+
+    fireEvent.change(title, { target: { value: "  Open orders " } });
+    fireEvent.blur(title);
+    expect(onUpdate).toHaveBeenLastCalledWith({ title: "Open orders" });
+    expect(title.value).toBe("Open orders");
+
+    fireEvent.change(title, { target: { value: " " } });
+    fireEvent.blur(title);
+    expect(onUpdate).toHaveBeenLastCalledWith({ title: undefined });
+    expect(onUpdate).toHaveBeenCalledTimes(2);
+  });
+
   it.each(["Component port", "Token capacity", "Default starting place"])(
     "toggles %s by clicking its visible label",
     async (label) => {

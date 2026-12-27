@@ -48,7 +48,7 @@ const transitionSchema = z.object({
 
 const colorElementSchema = z.object({
   ...currentColorElementSchema.shape,
-  elementId: z.string(),
+  id: z.string(),
   name: z.string(),
 });
 

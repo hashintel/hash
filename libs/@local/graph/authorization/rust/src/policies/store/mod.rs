@@ -8,6 +8,7 @@ use std::collections::{
 };
 
 use error_stack::{Report, bail, ensure};
+use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual, OriginAttribution};
 use type_system::{
     knowledge::{entity::id::EntityEditionId, property::PropertyObjectWithMetadata},
     ontology::VersionedUrl,
@@ -168,7 +169,7 @@ pub enum PolicyUpdateOperation {
 }
 
 #[trait_variant::make(Send)]
-pub trait PolicyStore {
+pub trait PolicyStore: Contextual {
     /// Creates a new policy in the backing store.
     ///
     /// Inserts the [`Policy`] as specified in the [`PolicyCreationParams`] and returns its
@@ -190,9 +191,10 @@ pub trait PolicyStore {
     /// [`StoreError`]: CreatePolicyError::StoreError
     async fn create_policy(
         &mut self,
-        authenticated_actor: ActorId,
         policy: PolicyCreationParams,
-    ) -> Result<PolicyId, Report<CreatePolicyError>>;
+    ) -> Result<PolicyId, Report<CreatePolicyError>>
+    where
+        Self::Context: CallerAttribution;
 
     /// Retrieves a policy by its ID.
     ///
@@ -203,9 +205,10 @@ pub trait PolicyStore {
     /// [`StoreError`]: GetPoliciesError::StoreError
     async fn get_policy_by_id(
         &self,
-        authenticated_actor: ActorId,
         id: PolicyId,
-    ) -> Result<Option<Policy>, Report<GetPoliciesError>>;
+    ) -> Result<Option<Policy>, Report<GetPoliciesError>>
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Queries for policies in the local store that match the provided filter.
     ///
@@ -226,9 +229,10 @@ pub trait PolicyStore {
     /// [`StoreError`]: GetPoliciesError::StoreError
     async fn query_policies(
         &self,
-        authenticated_actor: ActorId,
         filter: &PolicyFilter,
-    ) -> Result<Vec<Policy>, Report<GetPoliciesError>>;
+    ) -> Result<Vec<Policy>, Report<GetPoliciesError>>
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Resolves all policies that apply to the given actor, including both direct and indirect
     /// associations.
@@ -273,10 +277,11 @@ pub trait PolicyStore {
     /// [`StoreError`]: UpdatePolicyError::StoreError
     async fn update_policy_by_id(
         &mut self,
-        authenticated_actor: ActorId,
         policy_id: PolicyId,
         operations: &[PolicyUpdateOperation],
-    ) -> Result<Policy, Report<UpdatePolicyError>>;
+    ) -> Result<Policy, Report<UpdatePolicyError>>
+    where
+        Self::Context: CallerAttribution;
 
     /// Archives the policy specified by its ID.
     ///
@@ -289,9 +294,10 @@ pub trait PolicyStore {
     /// [`StoreError`]: RemovePolicyError::StoreError
     async fn archive_policy_by_id(
         &mut self,
-        authenticated_actor: ActorId,
         policy_id: PolicyId,
-    ) -> Result<(), Report<RemovePolicyError>>;
+    ) -> Result<(), Report<RemovePolicyError>>
+    where
+        Self::Context: CallerAttribution;
 
     /// Permanently removes the policy specified by its ID.
     ///
@@ -310,9 +316,10 @@ pub trait PolicyStore {
     /// [`StoreError`]: RemovePolicyError::StoreError
     async fn delete_policy_by_id(
         &mut self,
-        authenticated_actor: ActorId,
         policy_id: PolicyId,
-    ) -> Result<(), Report<RemovePolicyError>>;
+    ) -> Result<(), Report<RemovePolicyError>>
+    where
+        Self::Context: CallerAttribution;
 
     /// Ensures that the system actor policies are present.
     ///
@@ -333,7 +340,9 @@ pub trait PolicyStore {
     /// [`ReadPoliciesFailed`]: EnsureSystemPoliciesError::ReadPoliciesFailed
     /// [`AddRequiredPoliciesFailed`]: EnsureSystemPoliciesError::AddRequiredPoliciesFailed
     /// [`RemoveOldPolicyFailed`]: EnsureSystemPoliciesError::RemoveOldPolicyFailed
-    async fn seed_system_policies(&mut self) -> Result<(), Report<EnsureSystemPoliciesError>>;
+    async fn seed_system_policies(&mut self) -> Result<(), Report<EnsureSystemPoliciesError>>
+    where
+        Self::Context: OriginAttribution;
 
     /// Builds a context used to evaluate policies for a set of entity types.
     ///
@@ -384,7 +393,7 @@ pub trait PolicyStore {
 }
 
 #[trait_variant::make(Send)]
-pub trait PrincipalStore {
+pub trait PrincipalStore: Contextual {
     /// Searches for the system account and returns its ID.
     ///
     /// If the system account does not exist, it is created. Calling this function
@@ -399,7 +408,9 @@ pub trait PrincipalStore {
     async fn get_or_create_system_machine(
         &mut self,
         identifier: &str,
-    ) -> Result<MachineId, Report<GetSystemAccountError>>;
+    ) -> Result<MachineId, Report<GetSystemAccountError>>
+    where
+        Self::Context: OriginAttribution;
 
     /// Creates a new web and returns its ID.
     ///
@@ -412,9 +423,10 @@ pub trait PrincipalStore {
     /// [`StoreError`]: WebCreationError::StoreError
     async fn create_web(
         &mut self,
-        actor: ActorId,
         parameter: CreateWebParameter,
-    ) -> Result<CreateWebResponse, Report<WebCreationError>>;
+    ) -> Result<CreateWebResponse, Report<WebCreationError>>
+    where
+        Self::Context: CallerAttribution;
 
     /// Returns all roles assigned to the given web.
     ///
@@ -427,9 +439,10 @@ pub trait PrincipalStore {
     /// [`StoreError`]: WebRoleError::StoreError
     async fn get_web_roles(
         &mut self,
-        actor: ActorId,
         web_id: WebId,
-    ) -> Result<HashMap<WebRoleId, WebRole>, Report<WebRoleError>>;
+    ) -> Result<HashMap<WebRoleId, WebRole>, Report<WebRoleError>>
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Returns all roles assigned to the given team.
     ///
@@ -442,9 +455,10 @@ pub trait PrincipalStore {
     /// [`StoreError`]: TeamRoleError::StoreError
     async fn get_team_roles(
         &mut self,
-        actor: ActorId,
         team_id: TeamId,
-    ) -> Result<HashMap<TeamRoleId, TeamRole>, Report<TeamRoleError>>;
+    ) -> Result<HashMap<TeamRoleId, TeamRole>, Report<TeamRoleError>>
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Assigns an actor to a role.
     ///
@@ -459,11 +473,12 @@ pub trait PrincipalStore {
     /// [`StoreError`]: RoleAssignmentError::StoreError
     async fn assign_role(
         &mut self,
-        actor_id: ActorId,
         actor_to_assign: ActorEntityUuid,
         actor_group_id: ActorGroupEntityUuid,
         name: RoleName,
-    ) -> Result<RoleAssignmentStatus, Report<RoleAssignmentError>>;
+    ) -> Result<RoleAssignmentStatus, Report<RoleAssignmentError>>
+    where
+        Self::Context: CallerAttribution;
 
     /// Checks if the actor is assigned to a role within the specified actor group.
     ///
@@ -482,7 +497,9 @@ pub trait PrincipalStore {
         &mut self,
         actor_id: ActorEntityUuid,
         actor_group_id: ActorGroupEntityUuid,
-    ) -> Result<Option<RoleName>, Report<RoleAssignmentError>>;
+    ) -> Result<Option<RoleName>, Report<RoleAssignmentError>>
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Returns the actors assigned to the given role within the specified actor group.
     ///
@@ -497,7 +514,9 @@ pub trait PrincipalStore {
         &mut self,
         actor_group_id: ActorGroupEntityUuid,
         role: RoleName,
-    ) -> Result<Vec<ActorEntityUuid>, Report<RoleAssignmentError>>;
+    ) -> Result<Vec<ActorEntityUuid>, Report<RoleAssignmentError>>
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Unassigns an actor from a role.
     ///
@@ -512,11 +531,12 @@ pub trait PrincipalStore {
     /// [`StoreError`]: RoleAssignmentError::StoreError
     async fn unassign_role(
         &mut self,
-        actor_id: ActorId,
         actor_to_unassign: ActorEntityUuid,
         actor_group_id: ActorGroupEntityUuid,
         name: RoleName,
-    ) -> Result<RoleUnassignmentStatus, Report<RoleAssignmentError>>;
+    ) -> Result<RoleUnassignmentStatus, Report<RoleAssignmentError>>
+    where
+        Self::Context: CallerAttribution;
 
     /// Determines the type of an actor by its ID.
     ///

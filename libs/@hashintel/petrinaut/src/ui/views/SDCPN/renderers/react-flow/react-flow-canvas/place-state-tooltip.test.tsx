@@ -94,7 +94,7 @@ const Harness = ({
                   name: "Type",
                   iconSlug: "circle",
                   displayColor: "#3366ff",
-                  elements: [{ elementId: "x", name: "x", type: "real" }],
+                  elements: [{ id: "x", name: "x", type: "real" }],
                 },
               ]
             : [],

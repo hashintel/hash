@@ -3,6 +3,7 @@ import { use } from "react";
 import { css } from "@hashintel/ds-helpers/css";
 import {
   adHocStateFromScenario,
+  entityLabel,
   type Scenario,
 } from "@hashintel/petrinaut-core";
 
@@ -22,7 +23,7 @@ import {
 } from "./use-ad-hoc-scenario-authoring";
 
 const migrationNoteStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s90",
   margin: "[0]",
 });
@@ -59,6 +60,7 @@ const ViewScenarioContent = ({
   const authoring = useAdHocScenarioAuthoring({
     initial: {
       name: scenario.name,
+      title: scenario.title ?? "",
       description: scenario.description ?? "",
       state: source.state,
     },
@@ -82,6 +84,7 @@ const ViewScenarioContent = ({
       scenarioId: scenario.id,
       update: {
         name: updated.name,
+        title: updated.title,
         description: updated.description,
         scenarioParameters: updated.scenarioParameters,
         parameterOverrides: updated.parameterOverrides,
@@ -122,7 +125,7 @@ export const ViewScenarioDrawer = ({
   return (
     <SimulationPanelPresence>
       {scenario ? (
-        <SimulationPanel title={scenario.name} onClose={onClose}>
+        <SimulationPanel title={entityLabel(scenario)} onClose={onClose}>
           <SimulationPanel.Header />
           <ViewScenarioContent
             key={scenario.id}

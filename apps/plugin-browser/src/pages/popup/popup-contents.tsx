@@ -49,10 +49,7 @@ const Popup = () => {
 
   const loading = userLoading || !popupTabLoaded;
 
-  const userButNotEnabled =
-    user &&
-    !user.enabledFeatureFlags.includes("ai") &&
-    !user.enabledFeatureFlags.includes("notes");
+  const userButNotEnabled = user && !user.enabledFeatureFlags.includes("ai");
 
   return (
     <ThemeProvider theme={theme}>

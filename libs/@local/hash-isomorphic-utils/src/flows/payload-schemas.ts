@@ -8,6 +8,11 @@ import {
 
 import { isIsoDate, parseDateTime } from "./datetime.js";
 import {
+  getOversizedPersonAttributes,
+  maxPersonAttributeValueBytes,
+  validatePersonAttributeName,
+} from "./person-attributes.js";
+import {
   allPayloadKinds,
   isStoredPayloadRef,
   storedArrayPayloadKinds,
@@ -53,6 +58,11 @@ const versionedUrlSchema = typed<VersionedUrl>(
     message: "Expected a versioned URL",
   }),
 );
+
+/** Text with more than space in it. */
+const nonBlankSchema = z.string().refine((value) => value.trim() !== "", {
+  message: "Expected text that isn't empty",
+});
 
 /** A JSON object whose contents aren't checked here. */
 const objectSchema = z.record(z.string(), z.unknown());
@@ -268,6 +278,51 @@ export const payloadKindSchemas = {
     entityId: entityIdSchema,
     operation: entityOperationSchema,
   }),
+  PersonAttributes: z
+    .record(
+      z.string().superRefine((name, context) => {
+        const problem = validatePersonAttributeName(name);
+
+        if (problem) {
+          context.addIssue({ code: "custom", message: problem });
+        }
+      }),
+      z.union([z.string(), z.number(), z.boolean(), z.null()]),
+    )
+    .superRefine((attributes, context) => {
+      for (const name of getOversizedPersonAttributes(attributes)) {
+        context.addIssue({
+          code: "custom",
+          path: [name],
+          message: `Longer than Customer.io's ${maxPersonAttributeValueBytes.toLocaleString("en")} bytes`,
+        });
+      }
+    }),
+  PersonFilter: z.object({
+    match: z.enum(["all", "any"]),
+    conditions: z
+      .array(
+        z.union([
+          z.object({
+            kind: z.literal("attribute"),
+            attribute: nonBlankSchema,
+            operator: z.enum(["equals", "notEquals"]),
+            value: z.string(),
+          }),
+          z.object({
+            kind: z.literal("attribute"),
+            attribute: nonBlankSchema,
+            operator: z.enum(["exists", "notExists"]),
+          }),
+          z.object({
+            kind: z.literal("segment"),
+            segmentId: z.int().positive(),
+            operator: z.enum(["inSegment", "notInSegment"]),
+          }),
+        ]),
+      )
+      .min(1),
+  }),
   PropertyObjectWithMetadata: z.object({
     value: z.record(baseUrlSchema, graphObject<PropertyWithMetadata>()),
     metadata:
@@ -295,6 +350,21 @@ export const payloadKindSchemas = {
     direction: z.enum(["ascending", "descending"]),
   }),
   Text: z.string(),
+  TextTransform: z.discriminatedUnion("operation", [
+    z.object({
+      operation: z.enum([
+        "extractEmailDomain",
+        "trim",
+        "lowercase",
+        "uppercase",
+      ]),
+    }),
+    z.object({
+      operation: z.literal("split"),
+      separator: z.string(),
+      part: z.enum(["first", "last"]),
+    }),
+  ]),
   VersionedUrl: versionedUrlSchema,
   WebPage: z.object({
     url: urlSchema,

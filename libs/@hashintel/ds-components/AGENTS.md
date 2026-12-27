@@ -85,6 +85,7 @@ With `strictTokens: true`, you must use the exact token names:
 | Radii            | `radius.2`, `md.2`       | `sm`, `md`, `lg`, `xl`, `full`               |
 | FontSize         | `size.textsm`            | `xxs`, `xs`, `sm`, `base`, `lg`, `xl`, `2xl` |
 | LineHeight       | `leading.none.textsm`    | `none.text-sm`, `normal.text-base`           |
+| LetterSpacing    | `wide`, `0.04em`         | `smallCaps` (for text set in capitals)       |
 | Arbitrary values | `64px`                   | `[64px]`                                     |
 
 Spacing is the standard Panda scale, runtime-scaled via `--density-factor`. Radii are scaled via `--roundness-factor` and use the Panda names with their own values (see `src/preset/tokens.ts`): `xs` 2px, `sm` 4px, `md` 6px, `lg` 8px, `xl` 10px, `2xl` 12px, `3xl` 16px, `4xl` 24px, `full`. From `xl` up each name is one step smaller than Panda's, and the Figma radius collection names the same values differently (`lg-xl` 10px, `xl` 12px, `2xl` 16px, `3xl` 24px).
@@ -188,6 +189,12 @@ css({
 ```
 elevation.{drop,lift,raise,float}.{macro,micro}
 ```
+
+## Fonts
+
+The font tokens in `src/preset/tokens.ts` default to the system fonts and read `--salt-font-body` and `--salt-font-mono`, which a host sets to use its own fonts. The README's "Fonts" section is the consumer-facing description.
+
+HASH's brand typefaces, HASH Sans and HASH Mono, live in `libs/@local/brand-fonts`, and their license forbids redistributing them. Storybook loads them in `.storybook/preview.tsx`. Never import them from `src/**` or `docs/**`, and never copy their files into this package: anything there can end up in `dist`. `build:pack` runs that package's `check-package-fonts.mjs`, which fails the pack when a brand font is in the files about to be published.
 
 ## Component Patterns
 

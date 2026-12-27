@@ -34,8 +34,8 @@ export function snapshotTypeElements(sdcpn: SDCPN): TypeElementsSnapshot {
   for (const type of collectAllTypes(sdcpn)) {
     snapshot.set(
       type.id,
-      type.elements.map(({ elementId, name, type: elementType }) => ({
-        elementId,
+      type.elements.map(({ id, name, type: elementType }) => ({
+        id,
         name,
         type: elementType,
       })),
@@ -54,10 +54,10 @@ const typeElementsNeedMigration = (
   nextElements: readonly ColorElement[],
 ): boolean => {
   const nextById = new Map(
-    nextElements.map((element) => [element.elementId, element]),
+    nextElements.map((element) => [element.id, element]),
   );
   for (const previous of previousElements) {
-    const next = nextById.get(previous.elementId);
+    const next = nextById.get(previous.id);
     if (!next || next.name !== previous.name || next.type !== previous.type) {
       return true;
     }
@@ -97,7 +97,7 @@ const migrateTokenRecord = (
   // session state: no prototype, own-property reads only.
   const migrated: TokenRecord = createUserKeyedRecord();
   for (const element of nextElements) {
-    const previous = previousById.get(element.elementId);
+    const previous = previousById.get(element.id);
     if (!previous) {
       // Added element: carry over an existing value if one is already
       // present under the new name, otherwise leave it absent.
@@ -154,7 +154,7 @@ export function migrateInitialMarkingForTypeChanges({
       continue;
     }
     const previousById = new Map(
-      previousElements.map((element) => [element.elementId, element]),
+      previousElements.map((element) => [element.id, element]),
     );
 
     for (const place of allPlaces) {

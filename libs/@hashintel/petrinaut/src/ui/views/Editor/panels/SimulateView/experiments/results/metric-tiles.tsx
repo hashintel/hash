@@ -87,7 +87,7 @@ const MetricTileCard = ({
           <Button
             iconName={large ? "collapse" : "expand"}
             variant="ghost"
-            size="xs"
+            size="sm"
             aria-pressed={large}
             aria-label={sizeLabel}
             tooltip={sizeLabel}

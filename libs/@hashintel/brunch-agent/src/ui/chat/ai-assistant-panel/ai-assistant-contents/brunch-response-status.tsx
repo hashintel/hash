@@ -28,7 +28,7 @@ export const BrunchResponseStatus = ({
           minWidth: "[0]",
           paddingX: "3",
           color: "neutral.s90",
-          fontSize: "xs",
+          textStyle: "xs",
         }),
         className,
       )}

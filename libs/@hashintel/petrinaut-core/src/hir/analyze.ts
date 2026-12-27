@@ -280,6 +280,7 @@ export function foldHir(expr: HirExpr): HirExpr {
     case "localRef":
     case "paramRef":
     case "scenarioRef":
+    case "metricRef":
       return expr;
     case "rangeCall":
       return { ...expr, args: expr.args.map((argument) => foldHir(argument)) };
@@ -536,6 +537,7 @@ class Analyzer {
         this.recordParameter(expr.name);
         return SCALAR;
       case "scenarioRef":
+      case "metricRef":
         return SCALAR;
       case "rangeCall": {
         for (const argument of expr.args) {

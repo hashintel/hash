@@ -10,8 +10,8 @@ use hash_graph_authorization::policies::{
 use hash_graph_postgres_store::store::AsClient as _;
 use hash_graph_store::{
     entity::{
-        CreateEntityParams, EntityQuerySorting, EntityStore as _, PatchEntityParams,
-        QueryEntitiesParams, SummarizeEntitiesParams,
+        CreateEntityParams, EntityQuerySorting, PatchEntityParams, QueryEntitiesParams,
+        SummarizeEntitiesParams,
     },
     error::EntityCreationError,
     filter::Filter,

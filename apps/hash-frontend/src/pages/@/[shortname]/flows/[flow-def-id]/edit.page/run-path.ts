@@ -12,16 +12,20 @@ import type { EntityId, EntityUuid } from "@blockprotocol/type-system";
 /**
  * The editor's path showing one of the flow's runs, in its Logs view. The `run` parameter is the uuid of the run's
  * entity when the run is in the flow's web, as runs started from the editor are, and its whole entity id otherwise.
+ * A `step` parameter selects one of its steps, e.g. one waiting on a person.
  */
 export const generateRunViewPath = ({
   shortname,
   flowDefinitionEntityId,
   flowRunEntityId,
+  stepId,
 }: {
   /** The shortname of the web the flow is in. */
   shortname: string;
   flowDefinitionEntityId: EntityId;
   flowRunEntityId: EntityId;
+  /** The id of the step to select, in the flow's definition. */
+  stepId?: string;
 }) => {
   const runParam =
     extractWebIdFromEntityId(flowRunEntityId) ===
@@ -29,7 +33,9 @@ export const generateRunViewPath = ({
       ? extractEntityUuidFromEntityId(flowRunEntityId)
       : flowRunEntityId;
 
-  return `${generateFlowEditorPath({ shortname, flowDefinitionEntityId })}?view=logs&run=${encodeURIComponent(runParam)}`;
+  const path = `${generateFlowEditorPath({ shortname, flowDefinitionEntityId })}?view=logs&run=${encodeURIComponent(runParam)}`;
+
+  return stepId ? `${path}&step=${encodeURIComponent(stepId)}` : path;
 };
 
 /** The run a `run` parameter of {@link generateRunViewPath} names, or `null` if it doesn't name one. */

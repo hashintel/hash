@@ -37,10 +37,15 @@ export type ClientToolResult = Readonly<
 };
 
 /** How the server records a settled browser result as the tool's output in history. */
-export type BrowserToolEnvelope = Pick<
+export type BrowserToolEnvelope<Output = ClientToolResult["output"]> = Pick<
   ClientToolResult,
-  "output" | "metadata"
-> & { readonly brunchBrowserResult: true };
+  "metadata"
+> & { readonly output: Output; readonly brunchBrowserResult: true };
+
+/** A browser tool's output as a message records it: the tool's own, or the server's envelope around it. */
+export type RecordedBrowserOutput<Output> =
+  | Output
+  | BrowserToolEnvelope<Output>;
 
 /** The settled browser-tool envelope a recorded tool output holds, if it is one. */
 export const browserToolEnvelopeOf = (
@@ -66,7 +71,10 @@ export const browserToolEnvelopeOf = (
  * The browser's own output inside a settled browser-tool envelope; any other
  * tool output is returned unchanged.
  */
-export const browserToolOutput = (output: unknown): unknown => {
+export const browserToolOutput = <Output>(
+  output: RecordedBrowserOutput<Output>,
+): Output => {
   const envelope = browserToolEnvelopeOf(output);
-  return envelope ? envelope.output : output;
+  // The server envelopes the output the tool gave, unchanged.
+  return envelope ? (envelope.output as Output) : (output as Output);
 };

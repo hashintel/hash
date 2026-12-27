@@ -1,3 +1,5 @@
+import { entityLabel } from "@hashintel/petrinaut-core";
+
 import type { SelectItem } from "@hashintel/ds-components";
 import type { SDCPN } from "@hashintel/petrinaut-core";
 
@@ -29,7 +31,7 @@ export const createMetricKindGroups = (sdcpn: SDCPN): MetricKindGroup[] => {
       label: "Model metrics",
       items: modelMetrics.map((metric) => ({
         value: `${MODEL_METRIC_VALUE_PREFIX}${metric.id}`,
-        text: metric.name,
+        text: entityLabel(metric),
       })),
     });
   }

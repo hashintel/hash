@@ -18,7 +18,7 @@ import {
 import { getInstanceAdminsTeam } from "@local/hash-graph-sdk/principal/hash-instance-admins";
 import {
   type FeatureFlag,
-  featureFlags,
+  isFeatureFlag,
 } from "@local/hash-isomorphic-utils/feature-flags";
 import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
 import { normalizeEmail } from "@local/hash-isomorphic-utils/normalize";
@@ -185,10 +185,7 @@ export const getUserFromEntity: PureGraphFunction<
 
   const isAccountSignupComplete = !!shortname && !!displayName;
 
-  const enabledFeatureFlags =
-    maybeFeatureFlags?.filter((flag): flag is FeatureFlag =>
-      featureFlags.includes(flag as FeatureFlag),
-    ) ?? [];
+  const enabledFeatureFlags = maybeFeatureFlags?.filter(isFeatureFlag) ?? [];
 
   return {
     accountId: extractWebIdFromEntityId(

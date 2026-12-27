@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   flattenComponentInstancesForSimulation,
   getArcPlaceNameOverrideKey,
+  maxFlattenedEntries,
 } from "./flatten-component-instances";
 
 import type { InitialMarking } from "../simulation/api";
@@ -49,8 +50,8 @@ const parameter = (
   overrides: Partial<Parameter> = {},
 ): Parameter => ({
   id,
+  title: id,
   name: id,
-  variableName: id,
   type: "real",
   defaultValue: "0",
   ...overrides,
@@ -141,7 +142,7 @@ describe("flattenComponentInstancesForSimulation", () => {
       name: "Token",
       iconSlug: "circle",
       displayColor: "#ff0000",
-      elements: [{ elementId: "x", name: "x", type: "real" as const }],
+      elements: [{ id: "x", name: "x", type: "real" as const }],
     };
     const equation: DifferentialEquation = {
       id: "flow",
@@ -262,11 +263,11 @@ describe("flattenComponentInstancesForSimulation", () => {
           transitions: [transition("tick")],
           parameters: [
             parameter("rate", {
-              variableName: "rate",
+              name: "rate",
               defaultValue: "3",
             }),
             parameter("enabled", {
-              variableName: "enabled",
+              name: "enabled",
               type: "boolean",
               defaultValue: "true",
             }),
@@ -434,6 +435,81 @@ describe("flattenComponentInstancesForSimulation", () => {
     );
   });
 
+  /** A chain of `depth` components, each holding one place and two instances of the next. */
+  const doubling = (depth: number): SDCPN =>
+    sdcpn({
+      componentInstances: [componentInstance("top", "level0")],
+      components: Array.from({ length: depth }, (_, index) =>
+        component(`level${index}`, {
+          places: [place(`place${index}`)],
+          componentInstances:
+            index + 1 < depth
+              ? ["left", "right"].map((side) =>
+                  componentInstance(`${side}${index}`, `level${index + 1}`),
+                )
+              : [],
+        }),
+      ),
+    });
+
+  it("flattens components that each hold two instances of the next, within the limit", () => {
+    // One place for each instance: 1 + 2 + 4 + 8.
+    expect(flatten({ definition: doubling(4) }).sdcpn.places).toHaveLength(15);
+  });
+
+  it("throws before copying anything when the instances expand past the limit", () => {
+    const definition = doubling(25);
+
+    const started = Date.now();
+    expect(() => flatten({ definition })).toThrow(
+      `The component instances of this net expand to more than ${maxFlattenedEntries} places, transitions and other entries, the most a net may flatten to.`,
+    );
+    // Copying the 2^25 places takes gigabytes; counting them reads each
+    // component once.
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
+  it("throws for instances that expand past the limit before they reach a cycle", () => {
+    // The last component holds itself, under 2^24 instances of it.
+    const definition = doubling(25);
+    definition.components
+      ?.at(-1)
+      ?.componentInstances?.push(componentInstance("again", "level24"));
+
+    expect(() => flatten({ definition })).toThrow(
+      `more than ${maxFlattenedEntries} places`,
+    );
+  });
+
+  it("counts the elements of a type each instance copies", () => {
+    const definition = sdcpn({
+      componentInstances: Array.from({ length: 500 }, (_, index) =>
+        componentInstance(`worker${index}`, "worker-component"),
+      ),
+      components: [
+        component("worker-component", {
+          types: [
+            {
+              id: "wide",
+              name: "Wide",
+              iconSlug: "circle",
+              displayColor: "#000",
+              elements: Array.from({ length: 1000 }, (_, index) => ({
+                id: `d${index}`,
+                name: `d${index}`,
+                type: "real" as const,
+              })),
+            },
+          ],
+        }),
+      ],
+    });
+
+    expect(() => flatten({ definition })).toThrow(
+      `more than ${maxFlattenedEntries} places`,
+    );
+  });
+
   it("throws when IDs contain the component scope separator", () => {
     const definition = sdcpn({
       componentInstances: [
@@ -475,7 +551,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       ],
     });
 
-  it("fuses a root place with an instance port, keeping the root place's id under the fusion's name", () => {
+  it("fuses a root place with an instance port, keeping the root place's id and name", () => {
     const definition = sdcpn({
       places: [place("buffer", { name: "Buffer" })],
       transitions: [
@@ -488,7 +564,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       fusions: [
         {
           id: "f1",
-          name: "Belt",
           members: [
             { kind: "place", placeId: "buffer" },
             {
@@ -504,7 +579,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
     const result = flatten({ definition, initialMarking: { buffer: 2 } });
 
     expect(result.sdcpn.places.map(({ id, name }) => [id, name])).toEqual([
-      ["buffer", "Belt"],
+      ["buffer", "Buffer"],
       ["m1::out", "Out"],
     ]);
     expect(
@@ -522,7 +597,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [
             { kind: "place", placeId: "buffer" },
             {
@@ -553,7 +627,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       fusions: [
         {
           id: "f1",
-          name: "Conveyor",
           members: [
             {
               kind: "componentPort",
@@ -574,7 +647,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
 
     expect(result.sdcpn.places.map(({ id, name }) => [id, name])).toEqual([
       ["m1::in", "In"],
-      ["m1::out", "Conveyor"],
+      ["m1::out", "Out"],
       ["m2::out", "Out"],
     ]);
     expect(
@@ -593,7 +666,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
           fusions: [
             {
               id: "f1",
-              name: "F1",
               members: [
                 { kind: "place", placeId: "feed" },
                 {
@@ -630,7 +702,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [
             { kind: "place", placeId: "buffer" },
             {
@@ -644,7 +715,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
     });
 
     expect(() => flatten({ definition })).toThrow(
-      /Fusion `F1` references component place `hidden`, but only places marked `isPort`/,
+      /The fusion of `buffer` references component place `hidden`, but only places marked `isPort`/,
     );
   });
 
@@ -654,7 +725,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [
             { kind: "place", placeId: "first" },
             { kind: "place", placeId: "second" },
@@ -667,7 +737,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
     });
 
     expect(() => flatten({ definition })).toThrow(
-      /Fusion `F1` holds more than one place of its net/,
+      /The fusion of `first` holds more than one place of its net/,
     );
   });
 
@@ -677,7 +747,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [
             { kind: "place", placeId: "first" },
             { kind: "place", placeId: "second" },
@@ -687,7 +756,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
     });
 
     expect(() => flatten({ definition })).toThrow(
-      /Fusion `F1` holds more than one place of its net/,
+      /The fusion of `first` holds more than one place of its net/,
     );
   });
 
@@ -704,23 +773,21 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [{ kind: "place", placeId: "first" }, port],
         },
         {
           id: "f2",
-          name: "F2",
           members: [{ kind: "place", placeId: "second" }, port],
         },
       ],
     });
 
     expect(() => flatten({ definition })).toThrow(
-      /Fusion `F2` shares a member with another fusion of its net/,
+      /The fusion of `second` shares a member with another fusion of its net/,
     );
   });
 
-  it("names an anchor inside a component after its fusion", () => {
+  it("keeps the name of an anchor inside a component", () => {
     const definition = sdcpn({
       componentInstances: [componentInstance("line", "line")],
       components: [
@@ -731,7 +798,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
           fusions: [
             {
               id: "f1",
-              name: "Belt",
               members: [
                 { kind: "place", placeId: "feed" },
                 {
@@ -750,7 +816,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
 
     expect(
       result.sdcpn.places.find(({ id }) => id === "line::feed"),
-    ).toMatchObject({ name: "Belt" });
+    ).toMatchObject({ name: "Feed" });
   });
 
   describe("dynamics on a fused port", () => {
@@ -763,7 +829,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
             name: "Part",
             iconSlug: "circle",
             displayColor: "#000",
-            elements: [{ elementId: "t", name: "temperature", type: "real" }],
+            elements: [{ id: "t", name: "temperature", type: "real" }],
           },
         ],
         differentialEquations: [
@@ -794,7 +860,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
             name: "Part",
             iconSlug: "circle",
             displayColor: "#000",
-            elements: [{ elementId: "t", name: "temperature", type: "real" }],
+            elements: [{ id: "t", name: "temperature", type: "real" }],
           },
         ],
         places: [place("tank", { name: "Tank", colorId: "part" })],
@@ -805,7 +871,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
         fusions: [
           {
             id: "f1",
-            name: "F1",
             members: [{ kind: "place", placeId: "tank" }, poolOf("b1")],
           },
         ],
@@ -832,9 +897,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
           componentInstance("b2", "bath"),
         ],
         components: [bath()],
-        fusions: [
-          { id: "f1", name: "F1", members: [poolOf("b1"), poolOf("b2")] },
-        ],
+        fusions: [{ id: "f1", members: [poolOf("b1"), poolOf("b2")] }],
       });
 
       const result = flatten({ definition });
@@ -865,13 +928,11 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
           componentInstance("k1", "kiln"),
         ],
         components: [bath(), kiln],
-        fusions: [
-          { id: "f1", name: "F1", members: [poolOf("b1"), poolOf("k1")] },
-        ],
+        fusions: [{ id: "f1", members: [poolOf("b1"), poolOf("k1")] }],
       });
 
       expect(() => flatten({ definition })).toThrow(
-        /Fusion `F1` joins places `Pool` and `Pool` that run different differential equations/,
+        /The fusion of `b1.Pool` joins places `Pool` and `Pool` that run different differential equations/,
       );
     });
 
@@ -900,14 +961,13 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
         fusions: [
           {
             id: "f1",
-            name: "F1",
             members: [{ kind: "place", placeId: "tank" }, poolOf("b1")],
           },
         ],
       });
 
       expect(() => flatten({ definition })).toThrow(
-        /Fusion `F1` joins places `Tank` and `Pool` that run different differential equations/,
+        /The fusion of `Tank` joins places `Tank` and `Pool` that run different differential equations/,
       );
     });
   });
@@ -920,7 +980,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
         place("stage_in", { name: "In", isPort: true, portDirection: "in" }),
         place("stage_out", { name: "Out", isPort: true, portDirection: "out" }),
       ],
-      parameters: [parameter("stage_rate", { variableName: "rate" })],
+      parameters: [parameter("stage_rate", { name: "rate" })],
     });
 
     /** An implementation of the stage, its ports and parameter under its own ids. */
@@ -938,7 +998,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
           }),
         ],
         parameters: [
-          parameter(`${id}_rate`, { variableName: "rate", defaultValue: "1" }),
+          parameter(`${id}_rate`, { name: "rate", defaultValue: "1" }),
         ],
       });
 
@@ -1021,7 +1081,6 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
         fusions: [
           {
             id: "f1",
-            name: "F1",
             members: [
               { kind: "place", placeId: "buffer" },
               {
@@ -1045,7 +1104,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
       ).toEqual([{ placeId: "buffer", weight: 1, type: "standard" }]);
     });
 
-    it("maps the interface's parameters onto the implementation's by variable name", () => {
+    it("maps the interface's parameters onto the implementation's by name", () => {
       const definition = sdcpn({
         componentInstances: [
           componentInstance("s1", "stage", {
@@ -1076,7 +1135,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
             ...stage,
             parameters: [
               parameter("stage_rate", {
-                variableName: "rate",
+                name: "rate",
                 defaultValue: "5",
               }),
             ],
@@ -1099,7 +1158,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
         name: id,
         iconSlug: "circle",
         displayColor: "#000",
-        elements: [{ elementId: `${id}_x`, name: "x", type }],
+        elements: [{ id: `${id}_x`, name: "x", type }],
       });
       const typed = (
         base: Component,
@@ -1286,7 +1345,7 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
 
     it("reads an interface's token types once, however many instances of it run", () => {
       const size = 10_000;
-      const weight = { elementId: "w", name: "weight", type: "real" } as const;
+      const weight = { id: "w", name: "weight", type: "real" } as const;
       const color = (id: string): Color => ({
         id,
         name: id,

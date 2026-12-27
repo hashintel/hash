@@ -1,19 +1,22 @@
 import * as v from "valibot";
 
-import { brunchSignals, brunchTools } from "../constants";
-import { petrinautUserMessageText } from "../petrinaut/contextual-user-message";
+import { brunchTools } from "../constants";
 import {
   ledgerAppendSchema,
   readRecordedLedgerAppend,
   type LedgerAppend,
 } from "./append";
-import { parseLedgerComments, type LedgerComment } from "./comments";
+import {
+  receiptUnexplainedChanges,
+  unexplainedChangesSchema,
+} from "./net-change-coverage";
 import {
   openComments,
   owedObligations,
   projectLedger,
 } from "./projection/project-ledger";
 import { questionStatuses, type Origin } from "./shared/epistemics";
+import { turnOpening, type TurnOpening } from "./turns";
 
 import type {
   ClaimRecord,
@@ -62,61 +65,6 @@ interface LedgerCall {
 }
 
 const isSettled = (part: ToolPart) => part.state.startsWith("output-");
-
-const textPartSchema = v.object({ type: v.literal("text"), text: v.string() });
-
-const messageText = (message: LedgerHistoryMessage): string =>
-  message.parts
-    .flatMap((part) => {
-      const parsed = v.safeParse(textPartSchema, part);
-      return parsed.success ? [parsed.output.text] : [];
-    })
-    .join(" ");
-
-const turnExcerptLength = 240;
-
-/** The opening of the user's words, enough to recognise the turn by. */
-const turnExcerpt = (words: string): string => {
-  const text = words.replace(/\s+/g, " ").trim();
-  const characters = Array.from(text);
-  return characters.length > turnExcerptLength
-    ? `${characters.slice(0, turnExcerptLength - 1).join("")}…`
-    : text;
-};
-
-/** A message the user opens a turn with: their words, or comments on the Ledger. */
-interface TurnOpening {
-  readonly turn: Turn;
-  readonly comments: readonly LedgerComment[];
-}
-
-const turnOpening = (
-  message: LedgerHistoryMessage,
-): TurnOpening | undefined => {
-  if (message.role === "user" && (message.purpose ?? "user") === "user")
-    return {
-      turn: {
-        id: message.id,
-        // A turn sent with host context is stored as a contextual envelope.
-        excerpt: turnExcerpt(petrinautUserMessageText(messageText(message))),
-      },
-      comments: [],
-    };
-  if (
-    message.role !== "system" ||
-    message.signal?.tagName !== brunchSignals.ledgerComments
-  )
-    return undefined;
-  const comments = parseLedgerComments(messageText(message));
-  if (comments === undefined) return undefined;
-  return {
-    turn: {
-      id: message.id,
-      excerpt: turnExcerpt(comments.map(({ text }) => text).join(" ")),
-    },
-    comments,
-  };
-};
 
 /** The message that opened the latest turn; absent while no turn has opened. */
 export const latestLedgerTurnId = (
@@ -183,26 +131,37 @@ export const ledgerAppendRefusalCodes = [
   "ambiguous-comment",
 ] as const;
 
+const ledgerAppendRecordedOutputSchema = v.object({
+  status: v.literal("recorded"),
+  commitId: v.string(),
+  revision: v.number(),
+  /** System-assigned record IDs, aligned with the submitted entries queue. */
+  ids: v.array(v.string()),
+  /** USER turns of their own words so far, through the turn this commit follows; comment turns are not counted. */
+  exchanges: v.optional(v.number()),
+  /** Current open and conflicted claims after this commit. */
+  openQuestions: v.optional(v.number()),
+  /** Obligations no reflection has discharged yet; absent when none are owed. */
+  owed: v.optional(v.array(v.object({ id: v.string(), text: v.string() }))),
+  /** Net elements this turn changed that no reflection names; absent when there are none. */
+  unexplainedChanges: v.optional(unexplainedChangesSchema),
+  /** The USER's comments no entry has resolved yet; absent when none are open. */
+  openComments: v.optional(
+    v.array(v.object({ id: v.string(), text: v.string() })),
+  ),
+  /** Consequences of this commit the model should weigh; absent when there are none. */
+  notes: v.optional(v.array(v.string())),
+});
+
+/** What the fold reads from a recorded receipt, whatever else it holds. */
+const foldedReceiptSchema = v.pick(ledgerAppendRecordedOutputSchema, [
+  "status",
+  "commitId",
+  "ids",
+]);
+
 export const ledgerAppendOutputSchema = v.variant("status", [
-  v.object({
-    status: v.literal("recorded"),
-    commitId: v.string(),
-    revision: v.number(),
-    /** System-assigned record IDs, aligned with the submitted entries queue. */
-    ids: v.array(v.string()),
-    /** USER turns of their own words so far, through the turn this commit follows; comment turns are not counted. */
-    exchanges: v.optional(v.number()),
-    /** Current open and conflicted claims after this commit. */
-    openQuestions: v.optional(v.number()),
-    /** Obligations no reflection has discharged yet; absent when none are owed. */
-    owed: v.optional(v.array(v.object({ id: v.string(), text: v.string() }))),
-    /** The USER's comments no entry has resolved yet; absent when none are open. */
-    openComments: v.optional(
-      v.array(v.object({ id: v.string(), text: v.string() })),
-    ),
-    /** Consequences of this commit the model should weigh; absent when there are none. */
-    notes: v.optional(v.array(v.string())),
-  }),
+  ledgerAppendRecordedOutputSchema,
   v.object({
     status: v.literal("refused"),
     /** Hosts mark a result with `applied: false` as having written nothing. */
@@ -556,14 +515,10 @@ const foldWithReservations = (
     const call = event;
     if (call.part.toolCallId === before) break;
     if (call.part.state !== "output-available") continue;
-    const output = v.safeParse(ledgerAppendOutputSchema, call.part.output);
+    const output = v.safeParse(foldedReceiptSchema, call.part.output);
     if (!output.success) continue;
     const recorded = output.output;
-    if (
-      recorded.status !== "recorded" ||
-      recorded.commitId !== call.part.toolCallId
-    )
-      continue;
+    if (recorded.commitId !== call.part.toolCallId) continue;
     const input = v.safeParse(
       ledgerAppendSchema,
       readRecordedLedgerAppend(call.part.input),
@@ -616,11 +571,17 @@ export const foldCommits = (
   return { state, commits, revision, rejected };
 };
 
+/** The receipt's note when its list of unexplained changes could not be derived. */
+export const uncheckedChangesNote =
+  "This turn's net changes could not be checked for ones no reflection names.";
+
 /** Record one batch, or refuse it; deterministic over the same history. */
 export const prepareAppend = (call: {
   readonly history: LedgerHistory;
   readonly toolCallId: string;
   readonly entries: LedgerAppend["entries"];
+  /** Told why a recorded commit's list of unexplained changes is missing. */
+  readonly reportUnexplainedChangesFailure?: (error: unknown) => void;
 }): LedgerAppendOutput => {
   const own = ledgerCalls(call.history).find(
     (candidate) => candidate.part.toolCallId === call.toolCallId,
@@ -679,11 +640,26 @@ export const prepareAppend = (call: {
     id: address,
     text,
   }));
+  const notes = accountDisplacements(derived.state, derived.ids);
+  let unexplainedChanges: ReturnType<typeof receiptUnexplainedChanges> = [];
+  try {
+    unexplainedChanges = receiptUnexplainedChanges({
+      history: call.history,
+      toolCallId: call.toolCallId,
+      reflections: derived.state.reflections,
+      turnId: own.turn?.id,
+    });
+  } catch (error) {
+    // The list is a report that requires nothing: a history it cannot be
+    // derived from never changes, so failing the commit would fail every
+    // later one and leave the Ledger unwritable.
+    call.reportUnexplainedChangesFailure?.(error);
+    notes.push(uncheckedChangesNote);
+  }
   const stillOpen = openComments(derived.state).map(({ id, text }) => ({
     id,
     text,
   }));
-  const notes = accountDisplacements(derived.state, derived.ids);
   return {
     status: "recorded",
     commitId: call.toolCallId,
@@ -692,6 +668,7 @@ export const prepareAppend = (call: {
     exchanges: exchangesThrough(call.history, own.turn?.id),
     openQuestions: projectLedger(derived.state).questions.length,
     ...(owed.length > 0 ? { owed } : {}),
+    ...(unexplainedChanges.length > 0 ? { unexplainedChanges } : {}),
     ...(stillOpen.length > 0 ? { openComments: stillOpen } : {}),
     ...(notes.length > 0 ? { notes } : {}),
   };

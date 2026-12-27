@@ -36,7 +36,7 @@ const sectionInnerStyle = css({
 });
 
 const sectionLabelStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s100",
   paddingX: "2",
@@ -54,7 +54,7 @@ const menuItemStyle = cva({
     height: "[28px]",
     paddingX: "2",
     borderRadius: "lg",
-    fontSize: "sm",
+    textStyle: "sm",
     fontWeight: "medium",
     color: "neutral.s120",
     backgroundColor: "[transparent]",
@@ -87,7 +87,7 @@ const menuItemStyle = cva({
 });
 
 const menuItemIconStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s100",
   flexShrink: 0,
 });
@@ -119,7 +119,7 @@ const speedButtonStyle = cva({
     justifyContent: "center",
     padding: "2",
     minWidth: "0",
-    fontSize: "sm",
+    textStyle: "sm",
     fontWeight: "medium",
     color: "neutral.s120",
     backgroundColor: "[transparent]",

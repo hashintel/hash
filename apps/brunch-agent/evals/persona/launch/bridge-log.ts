@@ -31,6 +31,8 @@ export const appendAdmittedUtterance = (
     readonly message: string;
     readonly submissionId: string;
     readonly personaDriver: PersonaDriver;
+    /** `pick` labels that named no option of any docked question. */
+    readonly unmatchedPicks?: readonly string[];
   },
 ) => appendBridgeRecord(run, { event: "admitted", ...entry });
 

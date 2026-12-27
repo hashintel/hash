@@ -69,7 +69,7 @@ const placeNameButtonStyle = css({
   marginLeft: "[-24px]",
   minWidth: "[0]",
   borderRadius: "xs",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s120",
   cursor: "pointer",
@@ -116,7 +116,7 @@ const summaryStyle = css({
   marginLeft: "auto",
   flexShrink: "0",
   fontFamily: "mono",
-  fontSize: "[10px]",
+  textStyle: "xxs",
   color: "neutral.s80",
   whiteSpace: "nowrap",
 });
@@ -153,7 +153,7 @@ const placeNameStyle = css({
   alignItems: "center",
   gap: "1",
   padding: "[2px 0]",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s120",
 });

@@ -134,12 +134,12 @@ return {
         displayColor: "#1E90FF",
         elements: [
           {
-            elementId: "element__battery",
+            id: "element__battery",
             name: "battery",
             type: "real",
           },
           {
-            elementId: "element__altitude",
+            id: "element__altitude",
             name: "altitude",
             type: "real",
           },
@@ -150,7 +150,8 @@ return {
       {
         id: "de__flight_battery_drain",
         colorId: "type__drone",
-        name: "Flight Battery Drain",
+        name: "FlightBatteryDrain",
+        title: "Flight Battery Drain",
         arity: 1,
         code: `// Airborne drones drain charge at a constant rate; cruise altitude holds.
 return {
@@ -162,22 +163,22 @@ return {
     parameters: [
       {
         id: "param__launch_rate",
-        name: "Launch Rate",
-        variableName: "launch_rate",
+        name: "launch_rate",
+        title: "Launch Rate",
         type: "real",
         defaultValue: "0.6",
       },
       {
         id: "param__return_rate",
-        name: "Return Rate",
-        variableName: "return_rate",
+        name: "return_rate",
+        title: "Return Rate",
         type: "real",
         defaultValue: "0.3",
       },
       {
         id: "param__drain_rate",
-        name: "Drain Rate",
-        variableName: "drain_rate",
+        name: "drain_rate",
+        title: "Drain Rate",
         type: "real",
         defaultValue: "2.5",
       },
@@ -185,12 +186,23 @@ return {
     scenarios: [
       {
         id: "scenario__standard_patrol",
-        name: "Standard Patrol",
+        name: "StandardPatrol",
+        title: "Standard Patrol",
         description:
           "Ten fully-charged drones start in the hangar. Sweep launch_rate and drain_rate to trade patrol coverage against battery wear.",
         scenarioParameters: [
-          { type: "real", identifier: "launch_rate", default: 0.6 },
-          { type: "real", identifier: "drain_rate", default: 2.5 },
+          {
+            id: "scenario__standard_patrol__param__launch_rate",
+            type: "real",
+            name: "launch_rate",
+            default: 0.6,
+          },
+          {
+            id: "scenario__standard_patrol__param__drain_rate",
+            type: "real",
+            name: "drain_rate",
+            default: 2.5,
+          },
         ],
         parameterOverrides: {
           param__launch_rate: "scenario.launch_rate",

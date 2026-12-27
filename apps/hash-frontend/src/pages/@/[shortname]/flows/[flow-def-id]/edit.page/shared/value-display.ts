@@ -44,6 +44,8 @@ const kindDisplays: Record<
   GoogleSheet: { label: "Google Sheet", icon: "fileSpreadsheet" },
   Number: { label: "number", icon: "oneHundred" },
   PersistedEntityMetadata: { label: "saved entity", icon: "asterisk" },
+  PersonAttributes: { label: "person attributes", icon: "user" },
+  PersonFilter: { label: "person filter", icon: "filter" },
   PropertyObjectWithMetadata: {
     label: "entity properties",
     icon: "bracketsCurly",
@@ -56,6 +58,7 @@ const kindDisplays: Record<
   },
   SortKey: { label: "sort order", icon: "sortDown" },
   Text: { label: "text", icon: "text" },
+  TextTransform: { label: "text transform", icon: "text" },
   VersionedUrl: { label: "type", icon: "shapes" },
   WebPage: { label: "web page", icon: "file" },
   WebSearchResult: { label: "web search result", icon: "search" },

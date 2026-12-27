@@ -2,7 +2,7 @@ import { use } from "react";
 
 import { type MenuItem, Menu } from "@hashintel/ds-components";
 import { AddPlaceIcon, AddTransitionIcon } from "@hashintel/ds-icons";
-import { sameComponent } from "@hashintel/petrinaut-core";
+import { entityLabel, sameComponent } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../react/document/active-net-context";
 import { useComposesOnly } from "../../../../../react/document/use-composes-only";
@@ -30,7 +30,7 @@ const ComponentDropdown = () => {
   const items: MenuItem[] = (components ?? []).map((component) => ({
     id: component.id,
     icon: "cube",
-    text: component.name,
+    text: entityLabel(component),
     selected:
       editionMode === "add-component" &&
       componentToAdd !== null &&

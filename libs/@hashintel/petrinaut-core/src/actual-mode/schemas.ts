@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import { petrinautIdSchema } from "../document/petrinaut-id";
+import { migrateLegacyComponentKeys } from "../file-format/legacy/migrate-legacy-component-keys";
+import { migrateLegacyNameKeys } from "../file-format/legacy/migrate-legacy-name-keys";
 import { sdcpnSchema } from "../file-format/types";
 import { ACTUAL_MODE_RECORDING_VERSION } from "./constants";
 
@@ -68,8 +70,17 @@ export const actualModeSourceSchema = z
   })
   .strict() satisfies z.ZodType<ActualModeSource>;
 
+/**
+ * The definition as it was recorded, which can be older than the schema: the
+ * keys a document had before are brought to the ones it has now first, as a
+ * file's are when it is read. `parseActualModeRecording` gives the document
+ * its current form.
+ */
 const actualModeRecordingDefinitionSchema = z.custom<SDCPN>(
-  (value) => sdcpnSchema.safeParse(value).success,
+  (value) =>
+    sdcpnSchema.safeParse(
+      migrateLegacyNameKeys(migrateLegacyComponentKeys(value)),
+    ).success,
   { message: "Invalid SDCPN definition" },
 );
 

@@ -1,6 +1,5 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { useLayoutEffect } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { createJsonDocHandle } from "@hashintel/petrinaut-core";
@@ -35,16 +34,6 @@ await vi.hoisted(async () => {
 
 beforeAll(preloadMonaco, 30_000);
 
-const VoiceObserver = ({
-  current,
-  onUpdate,
-}: {
-  current: PetrinautAiVoiceModeContext;
-  onUpdate: (context: PetrinautAiVoiceModeContext) => void;
-}) => {
-  useLayoutEffect(() => onUpdate(current), [current, onUpdate]);
-  return null;
-};
 type LspWorker = Awaited<ReturnType<LspWorkerFactory>>;
 type LspWorkerMessage = Parameters<LspWorker["postMessage"]>[0];
 type LspWorkerListener = Parameters<LspWorker["addEventListener"]>[1];
@@ -237,9 +226,12 @@ test.each([
             Promise.resolve(client),
             tracker,
           ),
-          renderVoiceMode: (current) => (
-            <VoiceObserver current={current} onUpdate={updateVoice} />
-          ),
+          // The panel draws no Voice-mode slot, so the context is read from
+          // the hook's call on each render.
+          renderVoiceMode: (current) => {
+            updateVoice(current);
+            return null;
+          },
         })}
       >
         <Petrinaut

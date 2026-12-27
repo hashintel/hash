@@ -37,3 +37,32 @@ test("shows a turn marked as Ledger comments as the comments, and leaves other m
   expect(plain).toBe(messages[1]);
   expect(typed).toBe(messages[2]);
 });
+
+test("shows an unchanged turn of comments as the same message every time, and a changed one afresh", () => {
+  const comments: PetrinautAiMessage = {
+    id: "comments",
+    role: "user",
+    metadata: { ledgerComments: true },
+    parts: [{ type: "text", text: body }],
+  };
+  const [first] = showLedgerComments([comments]);
+  const [again] = showLedgerComments([comments]);
+  expect(again).toBe(first);
+
+  const changed: PetrinautAiMessage = {
+    ...comments,
+    parts: [
+      {
+        type: "text",
+        text: ledgerCommentsMessage([
+          { id: "n3", records: ["e2"], text: "Three crews now." },
+        ]).body,
+      },
+    ],
+  };
+  const [shownChange] = showLedgerComments([changed]);
+  expect(shownChange).not.toBe(first);
+  expect(shownChange?.parts).toEqual([
+    { type: "text", text: "Comments on the Ledger\nThree crews now." },
+  ]);
+});

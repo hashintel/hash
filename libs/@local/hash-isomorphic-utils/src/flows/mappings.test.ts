@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { validateFlowDefinitionEntity } from "./mappings.js";
+import {
+  mapInputsPropertyToFlowInputValues,
+  validateFlowDefinitionEntity,
+} from "./mappings.js";
 
 import type { FlowDefinition as FlowDefinitionEntity } from "../system-types/flowdefinition.js";
 import type { FlowDefinition } from "./types.js";
@@ -39,6 +42,19 @@ const question = {
   array: false,
   required: true,
 } as const;
+
+describe("mapInputsPropertyToFlowInputValues", () => {
+  it("keeps named payloads and skips malformed entries", () => {
+    const payload = { kind: "Text", value: "answer" };
+    expect(
+      mapInputsPropertyToFlowInputValues([
+        { inputName: {}, payload },
+        { inputName: "missing payload" },
+        { inputName: "question", payload },
+      ]),
+    ).toStrictEqual({ question: payload });
+  });
+});
 
 describe("validateFlowDefinitionEntity", () => {
   it("reads a definition that isn't valid, with its problems but without the definition", () => {

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
+  scenarioParameterIdFromName,
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
@@ -74,9 +75,15 @@ beforeEach(() => {
 
 const adHocScenario: Scenario = {
   id: "scenario-adhoc",
-  name: "Inline rush",
+  name: "InlineRush",
+  title: "Inline rush",
   scenarioParameters: [
-    { type: "integer", identifier: "base_load", default: 6 },
+    {
+      id: "scenario-parameter-base_load",
+      type: "integer",
+      name: "base_load",
+      default: 6,
+    },
   ],
   parameterOverrides: {},
   initialState: {
@@ -106,7 +113,8 @@ const adHocScenario: Scenario = {
 // longer has; the form has no row to clear it, so it must be dropped on open.
 const staleOverrideScenario: Scenario = {
   id: "scenario-stale",
-  name: "Stale override",
+  name: "StaleOverride",
+  title: "Stale override",
   scenarioParameters: [],
   parameterOverrides: { "param-gone": "3" },
   initialState: {
@@ -128,8 +136,11 @@ const staleOverrideScenario: Scenario = {
 
 const perPlaceScenario: Scenario = {
   id: "scenario-per-place",
-  name: "Morning rush",
-  scenarioParameters: [{ type: "real", identifier: "rate", default: 10 }],
+  name: "MorningRush",
+  title: "Morning rush",
+  scenarioParameters: [
+    { id: "scenario-parameter-rate", type: "real", name: "rate", default: 10 },
+  ],
   // "param-gone" names a parameter the net no longer has: it ran fine
   // (compilation skips it) and must neither block Save nor survive it.
   parameterOverrides: {
@@ -147,10 +158,16 @@ const codeBody =
 
 const codeScenario: Scenario = {
   id: "scenario-code",
-  name: "Pre-deployed",
+  name: "PreDeployed",
+  title: "Pre-deployed",
   description: "Satellites already in orbit",
   scenarioParameters: [
-    { type: "integer", identifier: "number_of_satellites", default: 8 },
+    {
+      id: "scenario-parameter-number_of_satellites",
+      type: "integer",
+      name: "number_of_satellites",
+      default: 8,
+    },
   ],
   parameterOverrides: {},
   initialState: { type: "code", content: codeBody },
@@ -172,8 +189,8 @@ const sdcpn: SDCPN = {
   parameters: [
     {
       id: "param-rate",
-      name: "Arrival rate",
-      variableName: "arrival_rate",
+      title: "Arrival rate",
+      name: "arrival_rate",
       type: "real",
       defaultValue: "1.5",
     },
@@ -247,7 +264,7 @@ describe("CreateScenarioDrawer", () => {
     renderCreateDrawer();
 
     expect(screen.getByText("Create a scenario")).toBeTruthy();
-    expect(screen.getByLabelText("Scenario name")).toBeTruthy();
+    expect(screen.getByLabelText("Name")).toBeTruthy();
     expect(screen.getByLabelText("Description")).toBeTruthy();
     expect(screen.getByText("Variables")).toBeTruthy();
     expect(screen.getByText("Parameters")).toBeTruthy();
@@ -274,18 +291,18 @@ describe("CreateScenarioDrawer", () => {
 
     expect(createButton().disabled).toBe(true);
 
-    fireEvent.change(screen.getByLabelText("Scenario name"), {
-      target: { value: "Morning rush" },
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "MorningRush" },
     });
     expect(createButton().disabled).toBe(true);
     expect(
       screen.getAllByText(
-        'A scenario named "Morning rush" already exists. Choose a unique name.',
+        "A scenario of the net is already named `MorningRush`. Every name is unique there.",
       ).length,
     ).toBeGreaterThan(0);
 
-    fireEvent.change(screen.getByLabelText("Scenario name"), {
-      target: { value: "Evening lull" },
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "EveningLull" },
     });
     expect(createButton().disabled).toBe(false);
 
@@ -293,7 +310,7 @@ describe("CreateScenarioDrawer", () => {
 
     expect(mutations.addScenario).toHaveBeenCalledTimes(1);
     const saved = mutations.addScenario.mock.calls[0]?.[0] as Scenario;
-    expect(saved.name).toBe("Evening lull");
+    expect(saved.name).toBe("EveningLull");
     expect(saved.initialState.type).toBe("adhoc");
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -342,7 +359,12 @@ describe("ViewScenarioDrawer", () => {
     expect(scenarioId).toBe(perPlaceScenario.id);
     expect(update.initialState.type).toBe("adhoc");
     expect(update.scenarioParameters).toEqual([
-      { type: "real", identifier: "rate", default: 10 },
+      {
+        id: scenarioParameterIdFromName("rate"),
+        type: "real",
+        name: "rate",
+        default: 10,
+      },
     ]);
     expect(Object.keys(update.parameterOverrides)).toEqual([
       toPetrinautId("param-rate"),
@@ -358,7 +380,7 @@ describe("ViewScenarioDrawer", () => {
     expect(screen.queryByText("Define as code")).toBe(null);
     expect(screen.queryByText("Queue")).toBe(null);
 
-    fireEvent.change(screen.getByLabelText("Scenario name"), {
+    fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Constellation" },
     });
     await editValue("number_of_satellites", "12");
@@ -368,7 +390,12 @@ describe("ViewScenarioDrawer", () => {
     expect(update.name).toBe("Constellation");
     expect(update.description).toBe("Satellites already in orbit");
     expect(update.scenarioParameters).toEqual([
-      { type: "integer", identifier: "number_of_satellites", default: 12 },
+      {
+        id: scenarioParameterIdFromName("number_of_satellites"),
+        type: "integer",
+        name: "number_of_satellites",
+        default: 12,
+      },
     ]);
     expect(update.initialState).toEqual(codeScenario.initialState);
   });
@@ -411,22 +438,25 @@ describe("ViewScenarioDrawer", () => {
 
 it("keeps the panel shell when selecting another scenario and resets only its form", () => {
   const { rerender } = renderDrawer(adHocScenario);
-  const panel = screen.getByRole("region", { name: adHocScenario.name });
-  const header = screen.getByRole("heading", { name: adHocScenario.name });
-  const input = screen.getByRole("textbox", { name: "Scenario name" });
-  fireEvent.change(input, { target: { value: "Unsaved change" } });
+  // The panel is headed by the scenario's title, and its form edits the name.
+  const panel = screen.getByRole("region", { name: adHocScenario.title });
+  const header = screen.getByRole("heading", { name: adHocScenario.title });
+  const input = screen.getByRole("textbox", { name: "Name" });
+  fireEvent.change(input, { target: { value: "UnsavedChange" } });
   rerender(viewPanel(perPlaceScenario));
-  expect(screen.getByRole("region", { name: perPlaceScenario.name })).toBe(
+  expect(screen.getByRole("region", { name: perPlaceScenario.title })).toBe(
     panel,
   );
-  expect(screen.getByRole("heading", { name: perPlaceScenario.name })).toBe(
+  expect(screen.getByRole("heading", { name: perPlaceScenario.title })).toBe(
     header,
   );
-  expect(screen.getByRole("textbox", { name: "Scenario name" })).not.toBe(
-    input,
-  );
-  expect(screen.getByRole("textbox", { name: "Scenario name" })).toHaveProperty(
+  expect(screen.getByRole("textbox", { name: "Name" })).not.toBe(input);
+  expect(screen.getByRole("textbox", { name: "Name" })).toHaveProperty(
     "value",
     perPlaceScenario.name,
+  );
+  expect(screen.getByRole("textbox", { name: "Title" })).toHaveProperty(
+    "value",
+    perPlaceScenario.title,
   );
 });

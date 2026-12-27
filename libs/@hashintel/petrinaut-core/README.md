@@ -11,6 +11,36 @@ unchanged in Node and inside workers. The visual editor package,
 
 Applications using the `hir`, `compiled-model`, or `diagnostics` entry points must install the optional `@typescript/typescript6` peer dependency. The main entry does not load the compiler, and the browser language-service worker bundles the compiler with its standard-library declarations.
 
+## Simulation from Node
+
+`compilePetrinautModel`, from the `compiled-model` entry, compiles a net once.
+Its `simulate` then runs the net with a simulator in the calling thread, with
+no worker, and returns the state the run ends in and what the run says of each
+constraint of the net:
+
+```ts
+import { compilePetrinautModel } from "@hashintel/petrinaut-core/compiled-model";
+import { bakeryCounter } from "@hashintel/petrinaut-core/examples";
+
+const model = compilePetrinautModel({
+  sdcpn: bakeryCounter.petriNetDefinition,
+});
+const run = model.simulate({ maxTime: 60, seed: 1234 });
+
+run.constraints.TenSold;
+// {
+//   status: "monitored",
+//   verdict: { holds: true, margin: { lo: 41, hi: 41 }, at: 10.445502032330735 },
+//   approximate: false,
+// }
+```
+
+`simulator` names the simulator and its parameter values, and defaults to JS
+adaptive at its default error bound. `initialMarking`, `parameterValues` and
+`metrics` are the ones `run` takes. The same simulator, parameter values and
+seed give the run the editor plays, so a verdict read here is the one the
+editor shows.
+
 ## Handle Creation
 
 Petrinaut reads and writes documents through `PetrinautDocHandle`. Use

@@ -44,8 +44,8 @@ describe("readCurrentDiagnostics", () => {
       ).resolves.toContain("No errors or warnings found in net function code.");
       instance.mutations.addParameter({
         id: "rate",
-        name: "Rate",
-        variableName: "rate",
+        name: "rate",
+        title: "Rate",
         type: "real",
         defaultValue: "2",
       });
@@ -75,8 +75,8 @@ describe("readCurrentDiagnostics", () => {
       );
       instance.mutations.addParameter({
         id: "rate",
-        name: "Rate",
-        variableName: "rate",
+        name: "rate",
+        title: "Rate",
         type: "real",
         defaultValue: "2",
       });

@@ -21,6 +21,7 @@ import { ActiveNetContext } from "../../../react/document/active-net-context";
 import { CompositionContext } from "../../../react/document/composition-context";
 import { SDCPNContext } from "../../../react/document/sdcpn-context";
 import { useComposesOnly } from "../../../react/document/use-composes-only";
+import { useEntityNames } from "../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../react/editing/use-petrinaut-mutations";
 import { useReadOnlyFeedback } from "../../../react/editing/use-read-only-feedback";
@@ -160,39 +161,6 @@ type CanvasActions = {
 
 export type CanvasInteractions = CanvasModes & CanvasActions;
 
-/**
- * Converts a component's free-form display name to a valid PascalCase instance
- * name.
- * Splits on non-alphanumeric boundaries, capitalises each letter-starting word,
- * and appends a trailing numeric suffix if present.
- * "Hospital Ward" → "HospitalWard", "Component 1" → "Component1", "Coal Plant" → "CoalPlant"
- * Falls back to "Instance" when the result would not satisfy PascalCase.
- */
-const toInstanceName = (componentName: string): string => {
-  const words = componentName
-    .trim()
-    .split(/[^a-zA-Z0-9]+/)
-    .filter(Boolean);
-
-  const letterParts: string[] = [];
-  let trailingNumber = "";
-
-  for (const word of words) {
-    if (/^\d+$/.test(word)) {
-      trailingNumber = word;
-    } else {
-      const letters = word.replace(/[^a-zA-Z]/g, "");
-      if (letters) {
-        trailingNumber = "";
-        letterParts.push(letters[0]!.toUpperCase() + letters.slice(1));
-      }
-    }
-  }
-
-  const result = letterParts.join("") + trailingNumber;
-  return /^[A-Z][a-zA-Z]*\d*$/.test(result) ? result : "Instance";
-};
-
 const isCanvasItemType = (type: string) =>
   type === "place" ||
   type === "transition" ||
@@ -256,6 +224,7 @@ export const useCanvasInteractions = (): CanvasInteractions => {
   const snapToGrid = useUserSettings((settings) => settings.snapToGrid);
   const readonly = useIsReadOnly();
   const notifyReadOnly = useReadOnlyFeedback();
+  const names = useEntityNames();
 
   const isAddMode =
     editionMode === "add-place" ||
@@ -399,14 +368,13 @@ export const useCanvasInteractions = (): CanvasInteractions => {
       return;
     }
     const id = generatePetrinautId();
-    const itemNumber = nodeKinds.size + 1;
     const position = snap(rawPosition);
 
     let added: boolean;
     if (kind === "place") {
       added = addPlace({
         id,
-        name: `Place${itemNumber}`,
+        name: names.next({ kind: "place" }),
         colorId: null,
         dynamicsEnabled: false,
         x: position.x,
@@ -415,7 +383,7 @@ export const useCanvasInteractions = (): CanvasInteractions => {
     } else {
       added = addTransition({
         id,
-        name: `Transition${itemNumber}`,
+        name: names.next({ kind: "transition" }),
         inputArcs: [],
         outputArcs: [],
         lambdaType: "predicate",
@@ -446,7 +414,11 @@ export const useCanvasInteractions = (): CanvasInteractions => {
 
     const added = addComponentInstance({
       id,
-      name: component ? toInstanceName(component.name) : "Instance",
+      // Named after its component, in the form an instance's name takes.
+      name: names.unique(
+        { kind: "componentInstance" },
+        component?.name ?? "Instance",
+      ),
       component: reference,
       parameterValues: {},
       x: position.x,

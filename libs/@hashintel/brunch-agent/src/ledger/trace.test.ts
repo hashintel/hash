@@ -79,17 +79,14 @@ const ledger: LedgerState = {
     {
       address: "r1",
       text: "The Queue place holds waiting cases.",
-      netElements: [{ kind: "place", id: "queue" }],
+      netElements: [{ id: "queue" }],
       claims: ["c1"],
       turn: "turn-4",
     },
     {
       address: "r2",
       text: "Clerks are tokens in the Clerks place; the run used two.",
-      netElements: [
-        { kind: "place", id: "clerks" },
-        { kind: "transition", id: "serve" },
-      ],
+      netElements: [{ id: "clerks" }, { id: "serve" }],
       discharges: ["o1"],
       turn: "turn-4",
     },
@@ -103,7 +100,7 @@ const addresses = (records: readonly { address: string }[]) =>
 describe("traceLedger", () => {
   test("walks from a net element to the reflections naming it and back to its turns", () => {
     const trace = traceLedger(ledger, {
-      netElement: ({ kind, id }) => kind === "transition" && id === "serve",
+      netElement: ({ id }) => id === "serve",
     });
     expect(addresses(trace.reflections)).toEqual(["r2"]);
     expect(addresses(trace.obligations)).toEqual(["o1"]);

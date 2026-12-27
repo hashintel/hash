@@ -14,11 +14,20 @@ export const nonblankTextSchema = v.pipe(
 
 export const personaCommandSchema = v.variant("type", [
   v.object({ id: commandId, type: v.literal("open") }),
-  v.object({
-    id: commandId,
-    type: v.literal("prompt"),
-    message: nonblankTextSchema,
-  }),
+  // A `say`: it answers whatever is docked, so `pick` may stand in for the message.
+  v.pipe(
+    v.object({
+      id: commandId,
+      type: v.literal("prompt"),
+      message: v.optional(nonblankTextSchema),
+      /** Option labels to click on the docked questions. */
+      pick: v.optional(v.pipe(v.array(nonblankTextSchema), v.minLength(1))),
+    }),
+    v.check(
+      (command) => command.message !== undefined || command.pick !== undefined,
+      "Expected a message or a pick",
+    ),
+  ),
   // One answer per docked question, in order; a blank one skips its question.
   v.object({
     id: commandId,
@@ -71,7 +80,14 @@ const personaQuestionSchema = v.object({
 export type PersonaQuestion = v.InferOutput<typeof personaQuestionSchema>;
 
 const personaEventSchema = v.variant("type", [
-  v.object({ type: v.literal("turn_start"), message: v.string() }),
+  v.object({
+    type: v.literal("turn_start"),
+    message: v.string(),
+    /** Labels of the docked questions this turn left unanswered. */
+    unanswered: v.optional(v.array(v.string())),
+    /** `pick` labels that named no option of any docked question. */
+    unmatchedPicks: v.optional(v.array(v.string())),
+  }),
   v.object({
     type: v.literal("assistant_message"),
     text: v.string(),

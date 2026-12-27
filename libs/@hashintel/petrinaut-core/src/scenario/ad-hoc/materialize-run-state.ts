@@ -7,9 +7,9 @@
  * the scenario's parameter overrides become read-only parameter entries,
  * and its scenario parameters become the editable exposed Variables.
  *
- * Classic scenario parameter identifiers are used verbatim as the Variable
+ * Classic scenario parameter names are used verbatim as the Variable
  * names, so value pushes never route through the ad-hoc snake_case name
- * mapping — a camelCase identifier must round-trip unchanged.
+ * mapping — a camelCase name must round-trip unchanged.
  */
 
 import type { InitialMarking } from "../../simulation/api";
@@ -110,7 +110,7 @@ export function initialMarkingToAdHocPlaces(
 
 /**
  * The editable half of the pseudo-state: one exposed Variable per scenario
- * parameter, named by the parameter's identifier verbatim, seeded from this
+ * parameter, named by the parameter's name verbatim, seeded from this
  * run's override where one exists (engine values are numeric strings;
  * booleans arrive as "1"/"0" and become literals).
  */
@@ -119,13 +119,13 @@ export function classicRunVariables(
   overrides: Readonly<Record<string, string>>,
 ): AdHocVariable[] {
   return scenario.scenarioParameters
-    .filter((parameter) => parameter.identifier.trim() !== "")
+    .filter((parameter) => parameter.name.trim() !== "")
     .map((parameter) => {
       const override = Object.prototype.hasOwnProperty.call(
         overrides,
-        parameter.identifier,
+        parameter.name,
       )
-        ? overrides[parameter.identifier]
+        ? overrides[parameter.name]
         : undefined;
       const numeric = override ?? String(parameter.default);
       const expression =
@@ -135,7 +135,7 @@ export function classicRunVariables(
             : "true"
           : numeric;
       return {
-        name: parameter.identifier,
+        name: parameter.name,
         type: parameter.type,
         expression,
         exposed: true,
@@ -186,7 +186,7 @@ export function classicRunParameterValues(
   const values: { identifier: string; value: string }[] = [];
   for (const parameter of scenario.scenarioParameters) {
     const variable = state.variables.find(
-      (candidate) => candidate.name === parameter.identifier,
+      (candidate) => candidate.name === parameter.name,
     );
     if (!variable) {
       continue;
@@ -196,13 +196,13 @@ export function classicRunParameterValues(
     // form, so a run takes the neutral too. Ignoring it instead left the
     // previous value running behind a cell that showed `0` / `false`.
     if (text === "") {
-      values.push({ identifier: parameter.identifier, value: "0" });
+      values.push({ identifier: parameter.name, value: "0" });
       continue;
     }
     if (parameter.type === "boolean") {
       if (text === "true" || text === "false") {
         values.push({
-          identifier: parameter.identifier,
+          identifier: parameter.name,
           value: text === "true" ? "1" : "0",
         });
       }
@@ -215,7 +215,7 @@ export function classicRunParameterValues(
     if (parameter.type === "ratio" && (numeric < 0 || numeric > 1)) {
       continue;
     }
-    values.push({ identifier: parameter.identifier, value: text });
+    values.push({ identifier: parameter.name, value: text });
   }
   return values;
 }

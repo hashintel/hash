@@ -29,6 +29,7 @@ import { resolveComponent } from "../composition/interfaces";
  * order, which matches the engine's `CompiledTransition.inputPlaces`.
  */
 import { getArcEndpoint } from "../document/arc-endpoints";
+import { metricBodiesOf } from "../expression/metric-bodies";
 import {
   createArcPlaceResolver,
   DEFAULT_PETRINAUT_EXTENSIONS,
@@ -128,6 +129,12 @@ export type HirLambdaContext = {
   /** Every input-arc place, for `input.<name>.count` (see module doc). */
   inputCounts: HirInputPlaceCount[];
   lambdaType: "predicate" | "stochastic";
+  /**
+   * What `metrics.<name>` reads: the metrics of the model and the root net
+   * they are computed on. Null for a transition of a component, which reads
+   * no metric: a component does not know the model it is used in.
+   */
+  metricContext?: HirMetricContext | null;
 };
 
 export type HirKernelContext = {
@@ -143,6 +150,8 @@ export type HirKernelContext = {
   outputSlots: HirArcSlot[];
   /** Whether the stochasticity extension is enabled (Distribution allowed). */
   stochasticity: boolean;
+  /** What `metrics.<name>` reads. See `HirLambdaContext.metricContext`. */
+  metricContext?: HirMetricContext | null;
 };
 
 /** One root-net place as seen by metric code (`state.places.<name>`). */
@@ -151,6 +160,13 @@ export type HirMetricPlaceInfo = {
   /** Attributes of the place's color; empty for uncolored places (they still
    * expose `count` and an empty-record `tokens` array). */
   elements: HirTokenElementInfo[];
+};
+
+/** A metric of the model, as the code that reads it by its name finds it. */
+export type HirMetricSource = {
+  name: string;
+  /** The metric's own code, compiled where a read of it is resolved. */
+  code: string;
 };
 
 export type HirMetricContext = {
@@ -167,6 +183,11 @@ export type HirMetricContext = {
    * boolean (a state constraint — a metric-shaped condition).
    */
   expected?: "real" | "boolean";
+  /**
+   * Every metric of the model, read as `metrics.<name>` (last name wins for
+   * duplicates). Absent where the model's metrics are not known.
+   */
+  metrics?: HirMetricSource[];
 };
 
 /** One scenario parameter, read in scenario code as `scenario.<identifier>`. */
@@ -240,7 +261,7 @@ const SCOPE_SEPARATOR = "::";
 
 function toParameterInfos(parameters: Parameter[]): HirParameterInfo[] {
   return parameters.map((parameter) => ({
-    name: parameter.variableName,
+    name: parameter.name,
     type: parameter.type,
   }));
 }
@@ -439,6 +460,82 @@ export function buildVisualizerContext(
 }
 
 /**
+ * Each metric of a net with the body it is compiled from: the TypeScript its
+ * expression lowers to, or the code of one written in TypeScript.
+ */
+const metricSourcesOf = (sdcpn: SDCPN): HirMetricSource[] => {
+  const bodies = metricBodiesOf(sdcpn);
+  return (sdcpn.metrics ?? []).map(({ name }, index) => ({
+    name,
+    code: bodies[index] ?? "",
+  }));
+};
+
+/**
+ * Builds the context for a metric: every place of the root net by its name.
+ * Uncolored places (and places whose color has no elements) expose
+ * `count` plus an empty-record `tokens` array. Root-net parameters are
+ * exposed as ambient `parameters.<name>` reads (gated by the parameters
+ * extension); scenario parameters are not available to metrics.
+ */
+export function buildMetricContext(
+  sdcpn: SDCPN,
+  extensions: PetrinautExtensionSettings = DEFAULT_PETRINAUT_EXTENSIONS,
+  expected: "real" | "boolean" = "real",
+): HirMetricContext {
+  const colorById = collectColors(sdcpn, extensions);
+  const placesByName = new Map<string, HirMetricPlaceInfo>();
+  for (const place of sdcpn.places) {
+    const color = place.colorId ? colorById.get(place.colorId) : undefined;
+    placesByName.set(place.name, {
+      name: place.name,
+      elements: (color?.elements ?? []).map((element) => ({
+        name: element.name,
+        type: element.type,
+      })),
+    });
+  }
+  return {
+    surface: "metric",
+    parameters: toParameterInfos(extensions.parameters ? sdcpn.parameters : []),
+    places: [...placesByName.values()],
+    expected,
+    metrics: metricSourcesOf(sdcpn),
+  };
+}
+
+const metricContexts = new WeakMap<
+  SDCPN,
+  WeakMap<PetrinautExtensionSettings, HirMetricContext>
+>();
+
+/**
+ * The metric context a transition of `net` reads `metrics.<name>` in: the
+ * root net's, one object per model and settings so what is resolved for one
+ * transition serves the next. Null for a transition of a component.
+ */
+const rootMetricContextOf = (
+  sdcpn: SDCPN,
+  extensions: PetrinautExtensionSettings,
+  net: HirNetScope,
+): HirMetricContext | null => {
+  if (net !== sdcpn) {
+    return null;
+  }
+  let bySettings = metricContexts.get(sdcpn);
+  if (!bySettings) {
+    bySettings = new WeakMap();
+    metricContexts.set(sdcpn, bySettings);
+  }
+  let context = bySettings.get(extensions);
+  if (!context) {
+    context = buildMetricContext(sdcpn, extensions);
+    bySettings.set(extensions, context);
+  }
+  return context;
+};
+
+/**
  * Builds the context for a transition's lambda. Pass `net` when the
  * transition belongs to a component.
  */
@@ -474,38 +571,7 @@ export function buildLambdaContext(
       extensions,
     ),
     lambdaType: getEffectiveTransitionLambdaType(transition, availability),
-  };
-}
-
-/**
- * Builds the context for a metric: every place of the root net by display
- * name. Uncolored places (and places whose color has no elements) expose
- * `count` plus an empty-record `tokens` array. Root-net parameters are
- * exposed as ambient `parameters.<name>` reads (gated by the parameters
- * extension); scenario parameters are not available to metrics.
- */
-export function buildMetricContext(
-  sdcpn: SDCPN,
-  extensions: PetrinautExtensionSettings = DEFAULT_PETRINAUT_EXTENSIONS,
-  expected: "real" | "boolean" = "real",
-): HirMetricContext {
-  const colorById = collectColors(sdcpn, extensions);
-  const placesByName = new Map<string, HirMetricPlaceInfo>();
-  for (const place of sdcpn.places) {
-    const color = place.colorId ? colorById.get(place.colorId) : undefined;
-    placesByName.set(place.name, {
-      name: place.name,
-      elements: (color?.elements ?? []).map((element) => ({
-        name: element.name,
-        type: element.type,
-      })),
-    });
-  }
-  return {
-    surface: "metric",
-    parameters: toParameterInfos(extensions.parameters ? sdcpn.parameters : []),
-    places: [...placesByName.values()],
-    expected,
+    metricContext: rootMetricContextOf(sdcpn, extensions, net),
   };
 }
 
@@ -513,9 +579,9 @@ function toScenarioParameterInfos(
   scenarioParameters: readonly ScenarioParameter[],
 ): HirScenarioParameterInfo[] {
   return scenarioParameters
-    .filter((parameter) => parameter.identifier.trim() !== "")
+    .filter((parameter) => parameter.name.trim() !== "")
     .map((parameter) => ({
-      name: parameter.identifier,
+      name: parameter.name,
       type: parameter.type,
     }));
 }
@@ -613,5 +679,6 @@ export function buildKernelContext(
     outputPlaces: outputs.bindings,
     outputSlots: outputs.slots,
     stochasticity: extensions.stochasticity,
+    metricContext: rootMetricContextOf(sdcpn, extensions, net),
   };
 }

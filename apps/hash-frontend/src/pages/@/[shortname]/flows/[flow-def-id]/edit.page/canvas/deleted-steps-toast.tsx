@@ -17,8 +17,8 @@ const toastArea = css({
   position: "absolute",
   top: "0",
   left: "0",
-  /* Clears the canvas toolbar (15px from the bottom, 38px tall) by the 28px gap in the design, less the DS's 16px. */
-  bottom: "[68px]",
+  /* Clears the canvas toolbar (15px from the bottom, 40px tall) by the 28px gap in the design, less the DS's 16px. */
+  bottom: "[67px]",
   contain: "layout",
   pointerEvents: "none",
   zIndex: "docked",

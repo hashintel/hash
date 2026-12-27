@@ -71,7 +71,7 @@ export const scenarioStartState = (
     ok: true,
     places: materialized.state.places,
     netParameters: net.netParameters.flatMap((parameter) => {
-      const resolved = outcome.result.parameterValues[parameter.variableName];
+      const resolved = outcome.result.parameterValues[parameter.name];
       return resolved === undefined
         ? []
         : [

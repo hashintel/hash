@@ -1,5 +1,5 @@
 /**
- * The authoring surface of the scenario drawers: name + description above
+ * The authoring surface of the scenario drawers: name, title + description above
  * the Initial State + Parameters form in expose mode — each top-level
  * Variable offers a "Scenario Parameter" toggle, and the exposed Variables
  * become the saved scenario's tunable parameters. The same body edits a
@@ -32,11 +32,19 @@ const fieldsStyle = css({
   display: "flex",
   flexDirection: "column",
   gap: "4",
+  paddingTop: "4",
   marginBottom: "5",
 });
 
+/** A name is what code reads, so it is set as code is. */
+const nameInputStyle = css({
+  "& input": {
+    fontFamily: "mono",
+  },
+});
+
 const codeNoteStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s90",
   margin: "[0]",
   marginBottom: "3",
@@ -52,7 +60,7 @@ const codeScenarioNotice =
   "This scenario defines its initial state as code, shown here read-only. Only Variables marked Scenario Parameter are kept with it, each as its computed default. Edit the code from the AI assistant or the net file, or recreate the scenario from the form (a Dynamic row builds many tokens from one count).";
 
 /**
- * The drawer body: name, description, an optional note beneath them, and
+ * The drawer body: name, title, description, an optional note beneath them, and
  * the expose-mode form. A draft carrying code lays the form out itself:
  * Variables and Parameters as sections, the code read-only where the
  * Initial state blocks would sit.
@@ -71,8 +79,8 @@ export const AdHocScenarioAuthoringBody: React.FC<{
       <OverlayScrollArea viewportClassName={overlayScrollDrawerViewportStyle}>
         <div className={fieldsStyle}>
           <Form.Field
-            label="Scenario name"
-            size="sm"
+            label="Name"
+            size="md"
             errors={
               authoring.nameError && authoring.name !== ""
                 ? [authoring.nameError]
@@ -80,7 +88,8 @@ export const AdHocScenarioAuthoringBody: React.FC<{
             }
           >
             <TextInput
-              size="sm"
+              size="md"
+              className={nameInputStyle}
               value={authoring.name}
               onChange={authoring.setName}
               invalid={
@@ -88,10 +97,17 @@ export const AdHocScenarioAuthoringBody: React.FC<{
               }
             />
           </Form.Field>
-          <Form.Field label="Description" size="sm">
+          <Form.Field label="Title" size="md">
+            <TextInput
+              size="md"
+              value={authoring.title}
+              onChange={authoring.setTitle}
+            />
+          </Form.Field>
+          <Form.Field label="Description" size="md">
             <TextArea
               className={css({ minHeight: "[80px]" })}
-              size="sm"
+              size="md"
               value={authoring.description}
               onChange={authoring.setDescription}
             />
@@ -156,13 +172,13 @@ export const AdHocScenarioAuthoringFooter = ({
     }
     actions={
       <>
-        <Button variant="subtle" tone="neutral" size="sm" onClick={onClose}>
+        <Button variant="subtle" tone="neutral" size="md" onClick={onClose}>
           {closeLabel}
         </Button>
         <Button
           variant="solid"
           tone="neutral"
-          size="sm"
+          size="md"
           disabled={!authoring.canSave}
           tooltip={authoring.firstError}
           onClick={onSave}

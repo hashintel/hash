@@ -1,6 +1,7 @@
 import { ApolloError, useMutation } from "@apollo/client";
 import { useRouter } from "next/router";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -80,31 +81,20 @@ import type { FlowEditorView } from "./edit.page/top-bar";
 import type { JsonObject } from "@blockprotocol/core";
 import type { EntityId, EntityUuid } from "@blockprotocol/type-system";
 import type { FlowInputValues } from "@local/hash-isomorphic-utils/flows/types";
+import type { Viewport } from "@xyflow/react";
 
 const editorHeight = `calc(100vh - ${HEADER_HEIGHT}px)`;
 
 const editorBody = css({ display: "flex", flex: "1", minHeight: "0" });
 const canvasArea = css({ position: "relative", flex: "1" });
 
-/**
- * Collapses the app sidebar while the editor is open, and opens it again on leaving if it was open before. The
- * sidebar's state outlives the page, and its open and close functions change whenever it does.
- */
+/** Leave the viewer's saved sidebar preference intact when the editor closes. */
 const useCollapsedSidebar = () => {
-  const sidebar = useSidebarContext();
-  const sidebarRef = useRef(sidebar);
-  sidebarRef.current = sidebar;
-
+  const { setTemporaryOpen } = useSidebarContext();
   useEffect(() => {
-    const wasOpen = sidebarRef.current.sidebarOpen;
-    sidebarRef.current.closeSidebar();
-
-    return () => {
-      if (wasOpen) {
-        sidebarRef.current.openSidebar();
-      }
-    };
-  }, []);
+    setTemporaryOpen(false);
+    return () => setTemporaryOpen(undefined);
+  }, [setTemporaryOpen]);
 };
 
 const isConflictError = (error: unknown) =>
@@ -231,6 +221,7 @@ const FlowEditor = ({
     key: number;
     selection: CanvasSelection;
     focusRequest: FocusRequest | null;
+    viewport?: Viewport;
   }>({ editor, key: 0, selection: noSelection, focusRequest: null });
 
   if (session.editor !== editor) {
@@ -244,6 +235,16 @@ const FlowEditor = ({
 
   const { selection, focusRequest } = session;
   const canvasRef = useRef<CanvasHandle>(null);
+  const rememberViewport = useCallback(
+    (viewport: Viewport) => {
+      setSession((current) =>
+        current.editor === editor
+          ? { ...current, viewport, focusRequest: null }
+          : current,
+      );
+    },
+    [editor],
+  );
   const setSelection = (nextSelection: CanvasSelection) =>
     setSession((current) => ({ ...current, selection: nextSelection }));
 
@@ -312,8 +313,13 @@ const FlowEditor = ({
 
   /* The web the flow is in, which the editor's path names. */
   const webId = extractWebIdFromEntityId(flowDefinitionEntityId);
-  const getRunPath = (flowRunEntityId: EntityId) =>
-    generateRunViewPath({ shortname, flowDefinitionEntityId, flowRunEntityId });
+  const getRunPath = (flowRunEntityId: EntityId, stepId?: string) =>
+    generateRunViewPath({
+      shortname,
+      flowDefinitionEntityId,
+      flowRunEntityId,
+      stepId,
+    });
 
   /* In the URL, so a view or a run can be linked to and Back returns to the one before. */
   const view: FlowEditorView = router.query.view === "logs" ? "logs" : "editor";
@@ -321,11 +327,15 @@ const FlowEditor = ({
     view === "logs"
       ? parseRunParam(router.query.run, flowDefinitionEntityId)
       : null;
+  const linkedStepId =
+    flowRunEntityId && typeof router.query.step === "string"
+      ? router.query.step
+      : null;
   /* The flow's steps or its net. Going between Editor and Logs shows the steps. */
   const shape = parseAsParam(router.query.as);
   const showShape = (nextShape: FlowShape) => {
     const path = flowRunEntityId
-      ? getRunPath(flowRunEntityId)
+      ? getRunPath(flowRunEntityId, linkedStepId ?? undefined)
       : generateFlowEditorPath({ shortname, flowDefinitionEntityId });
 
     void router.push(withAsParam(path, nextShape), undefined, {
@@ -457,7 +467,8 @@ const FlowEditor = ({
       {view === "logs" ? (
         flowRunEntityId ? (
           <RunView
-            key={flowRunEntityId}
+            /* A link to another step of this run must reset its selection too. */
+            key={`${flowRunEntityId}:${linkedStepId ?? ""}`}
             flowRunEntityId={flowRunEntityId}
             flowDefinitionEntityId={flowDefinitionEntityId}
             currentDefinition={flowDefinition}
@@ -465,6 +476,7 @@ const FlowEditor = ({
             shape={shape}
             onShapeChange={showShape}
             notices={saveBanners}
+            linkedStepId={linkedStepId}
             onBackToLogs={() => showView("logs")}
           />
         ) : (
@@ -515,6 +527,8 @@ const FlowEditor = ({
               key={session.key}
               ref={canvasRef}
               editor={editor}
+              initialViewport={session.viewport}
+              onLeaveCanvas={rememberViewport}
               selectedStepIds={selection.stepIds}
               startSelected={selection.start}
               selectedTrigger={selection.trigger}

@@ -15,8 +15,8 @@ use hash_graph_postgres_store::store::PostgresStoreSettings;
 use hash_graph_store::{
     entity::{
         CreateEntityParams, EntityQueryPath, EntityQuerySorting, EntityQuerySortingRecord,
-        EntityStore as _, EntityTableFilter, EntityTablePropertyFilter, EntityTablePropertyValue,
-        EntityTableSorting, EntityTableWebScope, QueryEntitiesParams, QueryEntitiesTableParams,
+        EntityTableFilter, EntityTablePropertyFilter, EntityTablePropertyValue, EntityTableSorting,
+        EntityTableWebScope, QueryEntitiesParams, QueryEntitiesTableParams,
         QueryEntitySubgraphParams, SummarizeEntitiesParams,
     },
     filter::{
@@ -389,7 +389,7 @@ impl DatabaseApi<'_> {
         .entities
     }
 
-    async fn count(&self, filter: Filter<'_, Entity>) -> usize {
+    async fn count(&mut self, filter: Filter<'_, Entity>) -> usize {
         self.summarize_entities(
             self.account_id,
             SummarizeEntitiesParams {

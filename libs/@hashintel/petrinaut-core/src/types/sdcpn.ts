@@ -6,6 +6,12 @@
 /**
  * An entity id: a lowercase UUID (see `isPetrinautId`). Documents written
  * with other ids are converted when they load (see `canonicalizePetrinautIds`).
+ *
+ * An object of a net carries three fields that say what it is. Its `id`
+ * never changes: arcs, references, selection and actions use it. Its `name`
+ * is what code and exported files call it, in the form its kind takes (see
+ * `validation/entity-name.ts`) and unique in its scope. Its `title` is
+ * optional free text for readers, which no code reads.
  */
 export type ID = string;
 
@@ -70,14 +76,11 @@ export type FusionMember = ArcEndpoint;
  *
  * At most one member is a place of the net itself, the anchor, which gives
  * the fused place its id, initial marking and visualizer; the others are
- * ports of the net's component instances. The fused place goes by the
- * fusion's name. Members agree on their token type, capacity and dynamics,
- * which `checkFusions` verifies.
+ * ports of the net's component instances. Members agree on their token type,
+ * capacity and dynamics, which `checkFusions` verifies.
  */
 export type Fusion = {
   id: ID;
-  name: string;
-  description?: string;
   members: FusionMember[];
 };
 
@@ -103,6 +106,7 @@ export type OutputArc = ArcEndpointReference & {
 export type Transition = {
   id: ID;
   name: string;
+  title?: string;
   description?: string;
   /** Host-defined data, opaque to Petrinaut. */
   metadata?: Record<string, JsonValue>;
@@ -124,6 +128,7 @@ export type PlaceDynamicsTerm = {
 export type Place = {
   id: ID;
   name: string;
+  title?: string;
   description?: string;
   colorId: null | ID;
   /** Whether the place's `dynamics` run; the list is kept while off. */
@@ -170,11 +175,13 @@ export type Place = {
 export type Color = {
   id: ID;
   name: string;
+  title?: string;
   description?: string;
   iconSlug: string; // e.g., "circle", "square"
   displayColor: string; // e.g., "#FF0000"
   elements: {
-    elementId: string;
+    id: ID;
+    /** What code reads the attribute by, in snake_case and unique in its type. */
     name: string;
     type: ColorElementType;
   }[];
@@ -182,8 +189,9 @@ export type Color = {
 
 export type Parameter = {
   id: ID;
+  /** What code reads the parameter by, as `parameters.<name>`, in snake_case. */
   name: string;
-  variableName: string;
+  title?: string;
   type: "real" | "integer" | "boolean";
   defaultValue: string;
 };
@@ -191,6 +199,7 @@ export type Parameter = {
 export type DifferentialEquation = {
   id: ID;
   name: string;
+  title?: string;
   colorId: ID | null;
   code: string;
   /**
@@ -324,8 +333,10 @@ export type AdHocScenarioState = {
  * A parameter scoped to a specific scenario (distinct from net-level Parameters).
  */
 export type ScenarioParameter = {
+  id: ID;
+  /** What code reads it by, as `scenario.<name>`, in snake_case and unique in its scenario. */
+  name: string;
   type: "real" | "integer" | "boolean" | "ratio";
-  identifier: string;
   default: number;
 };
 
@@ -338,6 +349,7 @@ export type ScenarioParameter = {
 export type Scenario = {
   id: ID;
   name: string;
+  title?: string;
   description?: string;
   /** Parameters that only exist within this scenario. */
   scenarioParameters: ScenarioParameter[];
@@ -383,21 +395,60 @@ export type Scenario = {
       };
 };
 
-/**
- * A metric is a user-authored function that takes the current simulation state
- * (places with token counts and, for colored places, named token attributes)
- * and returns a single number to be plotted over time on the timeline chart.
- */
-export type Metric = {
+/** What every metric has, whatever it is written in. */
+type MetricFields = {
   id: ID;
   name: string;
+  title?: string;
   description?: string;
+};
+
+/**
+ * A metric written in the expression language: one formula over the places,
+ * parameters and other metrics of the root net that gives a number at one
+ * instant of a run.
+ */
+export type ExpressionMetric = MetricFields & {
+  /** The formula, as text of the expression language. Empty until one is written. */
+  expression: string;
+  code?: never;
+};
+
+/**
+ * A metric written in TypeScript, as nets held them before metrics were
+ * expressions. It runs like any other and is read by its name. The editor
+ * shows it and writes none.
+ */
+export type TypeScriptMetric = MetricFields & {
   /**
    * Function body invoked with `state` in scope. Must `return` a number.
    * `state.places.<Name>` exposes `count` and a typed `tokens` array per
    * place; the body is compiled through the HIR (`buildMetricContext`).
    */
   code: string;
+  expression?: never;
+};
+
+/**
+ * A metric gives one number from the state of a run, plotted over time on
+ * the timeline chart. It holds an expression, or TypeScript where the net was
+ * written before metrics were expressions.
+ */
+export type Metric = ExpressionMetric | TypeScriptMetric;
+
+/**
+ * A constraint is a condition the model is meant to keep, written in the
+ * expression language over the places, parameters and metrics of the root
+ * net. It holds at one instant, or reads a whole run through `ALWAYS` and
+ * `EVENTUALLY`.
+ */
+export type ModelConstraint = {
+  id: ID;
+  name: string;
+  title?: string;
+  description?: string;
+  /** The condition, as text of the expression language. */
+  expression: string;
 };
 
 /**
@@ -426,8 +477,8 @@ export type DefaultImplementation = {
 /** An instance of a component placed inside a net. */
 export type ComponentInstance = {
   id: ID;
-  /** Display name for this instance. */
   name: string;
+  title?: string;
   description?: string;
   /** Host-defined data, opaque to Petrinaut. */
   metadata?: Record<string, JsonValue>;
@@ -452,6 +503,7 @@ export type Component = {
   /** Component id, a lowercase UUID (see `isPetrinautId`). */
   id: ID;
   name: string;
+  title?: string;
   description?: string;
   /** Host-defined data, opaque to Petrinaut. */
   metadata?: Record<string, JsonValue>;
@@ -471,7 +523,7 @@ export type Component = {
   interface?: true;
   /**
    * The interfaces this component implements. For each, it has a port of the
-   * same name and token type and a parameter of each variable name.
+   * same name and token type and a parameter of each name.
    */
   implements?: ID[];
   places: Place[];
@@ -495,6 +547,11 @@ export type SDCPN = {
   parameters: Parameter[];
   scenarios?: Scenario[];
   metrics?: Metric[];
+  /**
+   * Conditions the model is meant to keep. Absent in a net that never had
+   * one, and an empty list in a net whose last one was removed.
+   */
+  constraints?: ModelConstraint[];
   /** The libraries the document's instances and bindings take components from. */
   imports?: Import[];
   components?: Component[];

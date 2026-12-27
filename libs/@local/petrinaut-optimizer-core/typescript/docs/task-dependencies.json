@@ -7,6 +7,12 @@
       "affectedBy": [
         "petrinaut-optimizer-core"
       ]
+    },
+    "build:pyodide": {
+      "dependsOn": [],
+      "affectedBy": [
+        "petrinaut-optimizer-core"
+      ]
     }
   }
 }

@@ -4,10 +4,12 @@ import { Tooltip } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
 import { CODE_FONT_FAMILY } from "../shared/ui-constants";
+import { AssistantPrompt } from "./code-editor/assistant-prompt";
 import { FocusOnRequest } from "./code-editor/focus-on-request";
 import { MonacoContext } from "./context";
 import { releaseReplacedModels } from "./release-replaced-models";
 
+import type { CodeAssistant } from "./code-assistant";
 import type { MonacoContextValue } from "./context";
 import type { EditorProps, Monaco } from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
@@ -23,6 +25,10 @@ const SINGLE_LINE_TOTAL_HEIGHT = SINGLE_LINE_HEIGHT + SINGLE_LINE_PADDING_Y * 2;
 const multiLineContainerStyle = cva({
   base: {
     position: "relative",
+    // A column, so that the request line of the assistant takes its height
+    // from the code and not from below the box.
+    display: "flex",
+    flexDirection: "column",
     borderWidth: "[1px]",
     borderStyle: "solid",
     borderColor: "neutral.bd.subtle",
@@ -130,7 +136,7 @@ const loadingStyle = css({
   width: "full",
   color: "fg.muted",
   bg: "bg.subtle",
-  fontSize: "base",
+  textStyle: "base",
   opacity: "[0.3]",
 });
 
@@ -144,9 +150,14 @@ const singleLineLoadingStyle = css({
   width: "full",
   paddingLeft: "[12px]",
   color: "neutral.s80",
-  fontSize: "sm",
+  textStyle: "sm",
   opacity: "[0.3]",
 });
+
+// The element Monaco mounts in, as the part of the column that is left.
+const multiLineWrapperProps = {
+  className: css({ flex: "1", minHeight: "[0]" }),
+};
 
 const placeholderStyle = css({
   position: "absolute",
@@ -193,6 +204,12 @@ export type CodeEditorProps = Omit<
    * value sync.
    */
   mountSelection?: "all" | "end";
+  /**
+   * Who writes this code from a request in words, and what the code is.
+   * With it, a multi-line editor with a `path` shows a request line above
+   * the code when code navigation opens that path with `prompt`.
+   */
+  assistant?: CodeAssistant;
 };
 
 // -- Inner component ----------------------------------------------------------
@@ -213,6 +230,7 @@ const CodeEditorInner: React.FC<
   onChange,
   mountSelection,
   path,
+  assistant,
   ...props
 }) => {
   const { Editor } = environment;
@@ -406,11 +424,22 @@ const CodeEditorInner: React.FC<
       {path !== undefined && (
         <FocusOnRequest path={path} editorInstance={mountedEditor} />
       )}
+      {assistant &&
+        path !== undefined &&
+        !singleLine &&
+        options?.readOnly !== true && (
+          <AssistantPrompt
+            path={path}
+            editorInstance={mountedEditor}
+            assistant={assistant}
+          />
+        )}
       <Editor
         theme="petrinaut-light"
         saveViewState={false}
         path={path}
         height={singleLine ? SINGLE_LINE_TOTAL_HEIGHT : "100%"}
+        wrapperProps={singleLine ? undefined : multiLineWrapperProps}
         options={editorOptions}
         onMount={(editorInstance, monacoInstance) =>
           handleMountRef.current(editorInstance, monacoInstance)

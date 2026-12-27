@@ -16,21 +16,21 @@ const column = css({
 });
 
 const label = css({
-  textStyle: "sm",
+  textStyle: "base",
   fontWeight: "medium",
   color: "fg.muted",
   marginBottom: "1.5",
 });
 
 const rowName = css({
-  textStyle: "sm",
+  textStyle: "base",
   fontWeight: "medium",
   color: "fg.body",
   flexGrow: "1",
 });
 
 const rowType = css({
-  textStyle: "sm",
+  textStyle: "base",
   color: "fg.subtle",
 });
 
@@ -38,7 +38,7 @@ const staticRow = css({
   display: "flex",
   alignItems: "center",
   paddingX: "2",
-  textStyle: "xs",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "fg.subtle",
 });

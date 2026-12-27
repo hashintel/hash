@@ -1,15 +1,14 @@
 //! Web routes for CRUD operations on permissions.
 
-use alloc::sync::Arc;
 use std::collections::HashMap;
 
 use axum::{
-    Extension, Router,
+    Router,
     extract::Path,
     routing::{get, post, put},
 };
 use hash_graph_authorization::policies::store::{
-    CreateWebResponse, PrincipalStore, RoleAssignmentStatus, RoleUnassignmentStatus,
+    CreateWebResponse, PrincipalStore as _, RoleAssignmentStatus, RoleUnassignmentStatus,
 };
 use hash_graph_store::{
     account::{
@@ -18,7 +17,6 @@ use hash_graph_store::{
     },
     pool::StorePool,
 };
-use hash_temporal_client::TemporalClient;
 use type_system::principal::{
     actor::{ActorEntityUuid, ActorId, ActorType, Ai, AiId, Machine, MachineId, UserId},
     actor_group::{ActorGroupEntityUuid, ActorGroupId, Team, TeamId, Web, WebId},
@@ -27,7 +25,10 @@ use type_system::principal::{
 use utoipa::OpenApi;
 
 use super::status::BoxedResponse;
-use crate::rest::legacy::{AuthenticatedActorId, json::Json, status::report_to_response};
+use crate::rest::{
+    legacy::{AuthenticatedActorId, json::Json, status::report_to_response},
+    stores::{RequestStores, StoreAccess},
+};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -85,10 +86,9 @@ pub(crate) struct PrincipalResource;
 
 impl PrincipalResource {
     /// Create routes for interacting with actors.
-    pub(crate) fn routes<S>() -> Router
+    pub(crate) fn routes<S>() -> Router<StoreAccess<S>>
     where
         S: StorePool + Send + Sync + 'static,
-        for<'p> S::Store<'p>: PrincipalStore,
     {
         // TODO: The URL format here is preliminary and will have to change.
         Router::new()
@@ -181,15 +181,13 @@ impl PrincipalResource {
 )]
 async fn get_or_create_system_machine<S>(
     Path(identifier): Path<String>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
 ) -> Result<Json<MachineId>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
         .await
         .map_err(report_to_response)?
         .get_or_create_system_machine(&identifier)
@@ -215,18 +213,17 @@ where
 async fn get_machine_by_identifier<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
     Path(identifier): Path<String>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
 ) -> Result<Json<Option<Machine>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
-        .get_machine_by_identifier(actor_id, &identifier)
+        .get_machine_by_identifier(&identifier)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -248,18 +245,18 @@ where
 )]
 async fn create_user_actor<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
     Json(params): Json<CreateUserActorParams>,
 ) -> Result<Json<CreateUserActorResponse>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
-        .create_user_actor(actor_id, params)
+        .create_user_actor(params)
         .await
         .map(Json)
         .map_err(report_to_response)
@@ -281,18 +278,18 @@ where
 )]
 async fn create_ai_actor<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
     Json(params): Json<CreateAiActorParams>,
 ) -> Result<Json<AiId>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
-        .create_ai_actor(actor_id, params)
+        .create_ai_actor(params)
         .await
         .map(Json)
         .map_err(report_to_response)
@@ -315,18 +312,17 @@ where
 async fn get_ai_by_identifier<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
     Path(identifier): Path<String>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
 ) -> Result<Json<Option<Ai>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
-        .get_ai_by_identifier(actor_id, &identifier)
+        .get_ai_by_identifier(&identifier)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -348,21 +344,20 @@ where
 )]
 async fn create_org_web<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
     Json(params): Json<CreateOrgWebParams>,
 ) -> Result<Json<CreateWebResponse>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     store
-        .create_org_web(actor_id, params)
+        .create_org_web(params)
         .await
         .map(Json)
         .map_err(report_to_response)
@@ -385,18 +380,17 @@ where
 async fn get_web_by_id<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
     Path(web_id): Path<WebId>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
 ) -> Result<Json<Option<Web>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
-        .get_web_by_id(actor_id, web_id)
+        .get_web_by_id(web_id)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -426,19 +420,18 @@ struct UpdateWebShortnameParams {
 async fn update_web_shortname<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
     Path(web_id): Path<WebId>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
     Json(params): Json<UpdateWebShortnameParams>,
 ) -> Result<(), BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
-        .update_web_shortname(actor_id, web_id, &params.shortname)
+        .update_web_shortname(web_id, &params.shortname)
         .await
         .map_err(report_to_response)
 }
@@ -460,18 +453,17 @@ where
 async fn get_web_by_shortname<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
     Path(shortname): Path<String>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
 ) -> Result<Json<Option<Web>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
-        .get_web_by_shortname(actor_id, &shortname)
+        .get_web_by_shortname(&shortname)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -494,18 +486,17 @@ where
 async fn get_web_roles<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
     Path(web_id): Path<WebId>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
 ) -> Result<Json<HashMap<WebRoleId, WebRole>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
-        .get_web_roles(actor_id, web_id)
+        .get_web_roles(web_id)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -528,18 +519,17 @@ where
 async fn get_team_by_name<S>(
     AuthenticatedActorId(actor): AuthenticatedActorId,
     Path(name): Path<String>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
 ) -> Result<Json<Option<Team>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor)
         .await
         .map_err(report_to_response)?
-        .get_team_by_name(actor, &name)
+        .get_team_by_name(&name)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -562,18 +552,17 @@ where
 async fn get_team_roles<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
     Path(team_id): Path<TeamId>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
 ) -> Result<Json<HashMap<TeamRoleId, TeamRole>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
-        .get_team_roles(actor_id, team_id)
+        .get_team_roles(team_id)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -596,17 +585,16 @@ where
     )
 )]
 async fn get_actor_group_role_assignments<S>(
-    AuthenticatedActorId(_actor): AuthenticatedActorId,
+    AuthenticatedActorId(actor): AuthenticatedActorId,
     Path((actor_group_id, role_name)): Path<(ActorGroupEntityUuid, RoleName)>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
 ) -> Result<Json<Vec<ActorEntityUuid>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor)
         .await
         .map_err(report_to_response)?;
 
@@ -634,17 +622,16 @@ where
     )
 )]
 async fn get_actor_group_role<S>(
-    AuthenticatedActorId(_actor): AuthenticatedActorId,
+    AuthenticatedActorId(actor): AuthenticatedActorId,
     Path((actor_group_id, actor_id)): Path<(ActorGroupEntityUuid, ActorEntityUuid)>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
 ) -> Result<Json<Option<RoleName>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor)
         .await
         .map_err(report_to_response)?;
 
@@ -679,18 +666,17 @@ async fn assign_actor_group_role<S>(
         RoleName,
         ActorEntityUuid,
     )>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
 ) -> Result<Json<RoleAssignmentStatus>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor)
         .await
         .map_err(report_to_response)?
-        .assign_role(actor, actor_id, actor_group_id, role_name)
+        .assign_role(actor_id, actor_group_id, role_name)
         .await
         .map(Json)
         .map_err(report_to_response)
@@ -720,18 +706,17 @@ async fn unassign_actor_group_role<S>(
         RoleName,
         ActorEntityUuid,
     )>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
 ) -> Result<Json<RoleUnassignmentStatus>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor)
         .await
         .map_err(report_to_response)?
-        .unassign_role(actor, actor_id, actor_group_id, role_name)
+        .unassign_role(actor_id, actor_group_id, role_name)
         .await
         .map(Json)
         .map_err(report_to_response)

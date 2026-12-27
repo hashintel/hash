@@ -53,12 +53,11 @@ const transition = (
 
 const parameter = (
   id: string,
-  variableName: string,
+  name: string,
   type: Parameter["type"] = "real",
 ): Parameter => ({
   id,
-  name: variableName,
-  variableName,
+  name,
   type,
   defaultValue: "1",
 });
@@ -159,9 +158,7 @@ describe("checkInterfaces", () => {
   it("reports a missing port, a different token type, a direction against the declaration and a missing parameter", () => {
     const partial = component("partial", {
       implements: ["stage"],
-      types: [
-        color("part", [{ elementId: "w", name: "weight", type: "real" }]),
-      ],
+      types: [color("part", [{ id: "w", name: "weight", type: "real" }])],
       places: [place("p_in", { name: "In", isPort: true, colorId: "part" })],
       transitions: [transition("loop", ["p_in"], ["p_in"])],
     });
@@ -488,7 +485,7 @@ describe("an implementation with many ports, token types and parameters", () => 
     component(id, {
       types: names.map((name) =>
         color(`${id}_type_${name}`, [
-          { elementId: "w", name: "weight", type: "real" },
+          { id: "w", name: "weight", type: "real" },
         ]),
       ),
       places: names.map((name) =>
@@ -524,15 +521,15 @@ describe("an implementation with many ports, token types and parameters", () => 
     const twice = <Item>(items: Item[]): Item[] => [...items, ...items];
     const typed = component("typed", {
       interface: true,
-      types: [color("t", [{ elementId: "w", name: "weight", type: "real" }])],
+      types: [color("t", [{ id: "w", name: "weight", type: "real" }])],
       places: [place("typed_in", { name: "In", isPort: true, colorId: "t" })],
       parameters: [parameter("typed_rate", "rate")],
     });
     const doubled = component("doubled", {
       implements: ["typed"],
       types: [
-        color("t", [{ elementId: "w", name: "weight", type: "real" }]),
-        color("t", [{ elementId: "n", name: "count", type: "integer" }]),
+        color("t", [{ id: "w", name: "weight", type: "real" }]),
+        color("t", [{ id: "n", name: "count", type: "integer" }]),
       ],
       places: twice([
         place("doubled_in", { name: "In", isPort: true, colorId: "t" }),
@@ -553,9 +550,7 @@ describe("an interface with many token types and places that are not ports", () 
     const typed = component("typed", {
       interface: true,
       types: Array.from({ length: size }, (_, index) =>
-        color(`type-${index}`, [
-          { elementId: "w", name: "weight", type: "real" },
-        ]),
+        color(`type-${index}`, [{ id: "w", name: "weight", type: "real" }]),
       ),
       places: [
         ...Array.from({ length: size }, (_, index) => place(`note-${index}`)),
@@ -569,7 +564,7 @@ describe("an interface with many token types and places that are not ports", () 
     const implementations = Array.from({ length: 5_000 }, (_, index) =>
       component(`impl${index}`, {
         implements: ["typed"],
-        types: [color("t", [{ elementId: "w", name: "weight", type: "real" }])],
+        types: [color("t", [{ id: "w", name: "weight", type: "real" }])],
         places: [
           place(`impl${index}_in`, { name: "In", isPort: true, colorId: "t" }),
         ],
@@ -760,7 +755,6 @@ describe("a fusion on a port of an interface", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: [
             { kind: "place", placeId: "buffer" },
             {
@@ -811,7 +805,6 @@ describe("a fusion on a port of an interface", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: instances.flatMap((componentInstanceId) =>
             names.map((name) => ({
               kind: "componentPort" as const,
@@ -857,7 +850,6 @@ describe("a fusion on a port of an interface", () => {
       fusions: [
         {
           id: "f1",
-          name: "F1",
           members: interfaces.map(({ id }, index) => ({
             kind: "componentPort" as const,
             componentInstanceId: `s${index}`,

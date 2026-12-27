@@ -19,7 +19,7 @@ import type { PayloadKind } from "@local/hash-isomorphic-utils/flows/types";
  */
 
 const element = (name: string, type: ColorElementType) => ({
-  elementId: name,
+  id: name,
   name,
   type,
 });
@@ -76,6 +76,9 @@ const payloadKindDisplayColors: Record<PayloadKind, string> = {
   Aggregation: "#9D174D",
   EntityProperty: "#EC4899",
   Category: "#831843",
+  TextTransform: "#BE123C",
+  PersonFilter: "#0F766E",
+  PersonAttributes: "#115E59",
   GoogleAccountId: "#65A30D",
   GoogleSheet: "#4D7C0F",
 };

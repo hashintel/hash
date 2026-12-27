@@ -3,9 +3,7 @@ import { useState } from "react";
 import { css } from "@hashintel/ds-helpers/css";
 
 const wrap = css({ display: "flex", flexWrap: "wrap", gap: "1" });
-// Kept as a tunable token chip rather than ds `Badge`: the ds gray badge is a
-// fixed 9px with no `className`, which read as too faint in these dense lists.
-// `fg.muted` text on `bg.subtle` keeps it legible at xxs.
+// `fg.muted` text on `bg.subtle` keeps the chip legible at xxs in these dense lists.
 const chip = css({
   textStyle: "xxs",
   fontWeight: "medium",

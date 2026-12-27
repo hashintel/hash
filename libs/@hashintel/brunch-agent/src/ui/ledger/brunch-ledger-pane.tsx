@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -8,9 +9,14 @@ import {
 
 import {
   latestTurnChanges,
+  netElementLookupOf,
   projectLedger,
+  recordedNetChanges,
+  recordedNetChangesInputKey,
+  turnIdsOf,
+  type LedgerHistory,
   type LedgerHistoryMessage,
-  type LedgerTrace,
+  type RecordedNetChange,
 } from "@hashintel/brunch-agent";
 import { Button, TextArea, Toggle } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -21,9 +27,16 @@ import { BrunchLedgerDocument } from "./brunch-ledger-document";
 import { foldBrunchLedgerHistory } from "./brunch-ledger-history";
 import { reflectionsNotInNet } from "./brunch-ledger-open-net";
 import {
-  traceCanvasSelection,
+  canvasSelectionBasis,
   tracedAddresses,
+  type CanvasSelectionBasis,
 } from "./brunch-ledger-selection";
+import {
+  changedAgainWithoutReasoning,
+  changedWithoutReasoning,
+  namedThroughNote,
+  reflectionsSwitchLabel,
+} from "./brunch-ledger-wording";
 
 import type {
   PendingComments,
@@ -33,9 +46,11 @@ import type { SDCPN, SelectionItem } from "@hashintel/petrinaut-core";
 
 const noticeStyle = css({
   color: "neutral.s90",
-  fontSize: "xs",
+  textStyle: "xs",
   marginBottom: "3",
 });
+
+const throughStyle = css({ color: "neutral.s90" });
 
 const basisStyle = css({
   fontSize: "sm",
@@ -52,21 +67,54 @@ const basisStyle = css({
   "& blockquote": { color: "neutral.s100", fontStyle: "italic" },
 });
 
-/** Why the selected net elements are modelled as they are, from the Ledger. */
-const SelectionBasis = ({ trace }: { trace: LedgerTrace }) => {
-  if (trace.reflections.length === 0)
+/**
+ * Why the selected net elements are modelled as they are, from the Ledger:
+ * the reflections behind them, then the turns that changed those no
+ * reflection names.
+ */
+const SelectionBasis = ({
+  basis: { trace, namedThrough, changedIn, changedAgainIn },
+}: {
+  basis: CanvasSelectionBasis;
+}) => {
+  const changedLines = [
+    ...changedAgainIn.map((turn) => (
+      <p key={`again-${turn.id}`}>
+        {changedAgainWithoutReasoning(turn.excerpt)}
+      </p>
+    )),
+    ...changedIn.map((turn) => (
+      <p key={turn.id}>{changedWithoutReasoning(turn.excerpt)}</p>
+    )),
+  ];
+  if (trace === undefined || trace.reflections.length === 0)
     return (
       <aside className={basisStyle} aria-label="Basis of the selection">
-        <p>Brunch recorded no reasoning for the selected net elements.</p>
+        {changedLines.length > 0 ? (
+          changedLines
+        ) : (
+          <p>Brunch recorded no reasoning for the selected net elements.</p>
+        )}
       </aside>
     );
   return (
     <aside className={basisStyle} aria-label="Basis of the selection">
       <h2>Why the selection is modelled this way</h2>
       <ul>
-        {trace.reflections.map((reflection) => (
-          <li key={reflection.address}>{reflection.text}</li>
-        ))}
+        {trace.reflections.map((reflection) => {
+          const parent = namedThrough.get(reflection.address);
+          return (
+            <li key={reflection.address}>
+              {reflection.text}
+              {parent !== undefined && (
+                <span className={throughStyle}>
+                  {" "}
+                  {namedThroughNote(parent)}
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ul>
       {trace.claims.length > 0 && (
         <>
@@ -89,6 +137,9 @@ const SelectionBasis = ({ trace }: { trace: LedgerTrace }) => {
             <blockquote key={turn.id}>“{turn.excerpt}”</blockquote>
           ))}
         </>
+      )}
+      {changedLines.length > 0 && (
+        <div className={css({ marginTop: "2" })}>{changedLines}</div>
       )}
     </aside>
   );
@@ -126,6 +177,34 @@ const formStyle = css({
 const noPending: PendingCommentsState = { comments: [], sending: "idle" };
 const subscribeToNothing = () => () => {};
 const readNoPending = () => noPending;
+
+/**
+ * `recordedNetChanges` that derives again only when what it reads changes:
+ * history is a new array on every streamed delta of a reply, which changes
+ * nothing it reads.
+ */
+const keptRecordedNetChanges = () => {
+  let kept:
+    | { key: string; changes: RecordedNetChange[]; turns: string[] }
+    | undefined;
+  const derive = (history: LedgerHistory) => {
+    try {
+      return recordedNetChanges(history);
+    } catch (error) {
+      // The recorded changes only add to the basis of a selection, so the
+      // Ledger still shows without them.
+      // oxlint-disable-next-line no-console -- the pane has no other place to report the failure.
+      console.error(error);
+      return [];
+    }
+  };
+  return (history: LedgerHistory) => {
+    const key = recordedNetChangesInputKey(history);
+    if (kept?.key !== key)
+      kept = { key, changes: derive(history), turns: turnIdsOf(history) };
+    return kept;
+  };
+};
 
 const CommentForm = ({
   target,
@@ -203,30 +282,38 @@ const commentTargetOf = (
 };
 
 /**
- * The Ledger compiled from conversation history, read as a document. With a
- * canvas selection, it shows why the selection is modelled as it is and marks
- * the records behind it. With `comments`, the user can select text and comment
- * on the records it touches. With `loadedVersionNet`, it marks reflections on
- * elements that net lacks as not in this version.
+ * The canvas the pane sits beside: the net open on it, its selection, and how
+ * to set that selection.
+ */
+export interface LedgerCanvas {
+  readonly net: SDCPN;
+  readonly selection: readonly SelectionItem[];
+  readonly select: (items: SelectionItem[]) => void;
+}
+
+/**
+ * The Ledger compiled from conversation history, read as a document beside
+ * the canvas. With a canvas selection, it shows why the selection is modelled
+ * as it is and marks the records behind it, and a reflection's net elements
+ * can be selected on the canvas. With `comments`, the user can select text and
+ * comment on the records it touches. Once `versionLoaded`, reflections on
+ * elements the open net lacks are marked as not in this version.
  */
 export const BrunchLedgerPane = ({
   messages,
-  selection = [],
-  onSelectNetElements,
+  canvas,
   comments,
   highlightChanges = true,
-  loadedVersionNet,
+  versionLoaded = false,
 }: {
   messages: readonly LedgerHistoryMessage[];
-  /** The editor's selection, when the pane sits beside a canvas. */
-  selection?: readonly SelectionItem[];
-  onSelectNetElements?: (items: SelectionItem[]) => void;
+  canvas: LedgerCanvas;
   /** The editor's pending comments, which the composer sends to Brunch. */
   comments?: PendingComments;
   /** Mark what the latest turn changed; off once the user has moved past it. */
   highlightChanges?: boolean;
-  /** The open net, once the host has loaded another saved version of it. */
-  loadedVersionNet?: SDCPN;
+  /** The host has loaded another saved version of the net, which the open net builds on. */
+  versionLoaded?: boolean;
 }) => {
   const id = useId();
   const paneRef = useRef<HTMLElement>(null);
@@ -238,15 +325,40 @@ export const BrunchLedgerPane = ({
     comments?.subscribe ?? subscribeToNothing,
     comments?.get ?? readNoPending,
   );
-  const { ledger } = foldBrunchLedgerHistory(messages);
+  const { ledger } = useMemo(
+    () => foldBrunchLedgerHistory(messages),
+    [messages],
+  );
   const changed =
     highlightChanges && ledger
       ? latestTurnChanges({ messages }, ledger)
       : undefined;
-  const trace = ledger && traceCanvasSelection(ledger, selection);
+  const [readRecordedChanges] = useState(keptRecordedNetChanges);
+  const { changes, turns } = readRecordedChanges({ messages });
+  const openNetElements = netElementLookupOf(canvas.net);
+  const basis = useMemo(
+    () =>
+      canvasSelectionBasis({
+        ledger,
+        selection: canvas.selection,
+        changes,
+        turns,
+        net: canvas.net,
+      }),
+    [ledger, canvas.selection, changes, turns, canvas.net],
+  );
   const projection = ledger && projectLedger(ledger);
+  const reflectionCount = {
+    held: ledger?.reflections.length ?? 0,
+    added:
+      ledger?.reflections.filter(
+        ({ address }) => changed?.get(address) === "added",
+      ).length ?? 0,
+  };
   const notInThisVersion =
-    ledger && loadedVersionNet && reflectionsNotInNet(ledger, loadedVersionNet);
+    ledger && versionLoaded
+      ? reflectionsNotInNet(ledger, openNetElements)
+      : undefined;
 
   useEffect(() => {
     if (!comments) return;
@@ -285,7 +397,10 @@ export const BrunchLedgerPane = ({
       })}
     >
       {projection === undefined ? (
-        <p className={noticeStyle}>Nothing is recorded in the Ledger yet.</p>
+        <>
+          {basis && <SelectionBasis basis={basis} />}
+          <p className={noticeStyle}>Nothing is recorded in the Ledger yet.</p>
+        </>
       ) : (
         <>
           <div
@@ -300,22 +415,25 @@ export const BrunchLedgerPane = ({
           >
             <Toggle
               aria-labelledby={`${id}-reflections`}
-              size="sm"
+              size="xs"
               value={showReflections}
               onChange={setShowReflections}
             />
-            <span id={`${id}-reflections`}>Show Brunch’s reflections</span>
+            <span id={`${id}-reflections`}>
+              {reflectionsSwitchLabel(reflectionCount)}
+            </span>
           </div>
-          {trace && <SelectionBasis trace={trace} />}
+          {basis && <SelectionBasis basis={basis} />}
           <div ref={documentRef}>
             <BrunchLedgerDocument
               projection={projection}
               options={{
-                traced: tracedAddresses(trace),
+                traced: tracedAddresses(basis?.trace),
                 changed: changed ?? new Map(),
                 showReflections,
                 ...(notInThisVersion ? { notInThisVersion } : {}),
-                ...(onSelectNetElements ? { onSelectNetElements } : {}),
+                openNetElements,
+                onSelectNetElements: canvas.select,
                 comments: {
                   pending: pending.comments,
                   open: projection.openComments,

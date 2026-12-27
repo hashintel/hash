@@ -23,6 +23,10 @@ import {
 import { personaTurnsOf } from "./shared/persona-turns.ts";
 
 import type { PersonaQuestion } from "./rpc-protocol.ts";
+import type {
+  DockedAnswer,
+  PersonaSubmission,
+} from "./shared/docked-answers.ts";
 import type { ConversationIdentity } from "@hashintel/brunch-agent";
 
 /** A failed persona turn that still carries the admitted conversation's history. */
@@ -123,67 +127,64 @@ export const allowDestructiveEdits = async (
 };
 
 /**
- * The questions a settled turn docked on the composer: every question the
- * offers of its whole turn named, continuations included, merged as the
- * panel merges them.
+ * The questions docked on the composer now: those the conversation's latest
+ * turn offered, once all of it completed. Read from the conversation each
+ * time, so nothing holds a copy that a resume would start without.
  */
-export const offeredQuestionsOf = (
+export const dockedQuestionsOf = (
   snapshot: FlueConversationSnapshot,
-  submissionIds: readonly string[],
-): PersonaQuestion[] =>
-  personaTurnsOf(snapshot)
-    .filter(({ messages }) =>
-      messages.some(
-        ({ submissionId }) =>
-          submissionId !== undefined && submissionIds.includes(submissionId),
-      ),
-    )
-    .flatMap(({ questions }) => questions);
+): readonly PersonaQuestion[] =>
+  personaTurnsOf(snapshot).at(-1)?.questions ?? [];
+
+const dockOf = (page: Page) =>
+  page.getByRole("region", { name: "Brunch's questions", exact: true });
 
 /**
  * Give each docked question its answer the way a person would: a click on
- * the option an answer names, typing otherwise, and Send between questions.
- * The last answer is left in the composer for the caller to send.
+ * the option a pick names, typing otherwise, and Send between questions.
+ * The answers are already resolved against the questions; nothing is matched
+ * here. The last answer is left in the composer for the caller to send.
  */
-const fillDockedAnswers = async (page: Page, answers: readonly string[]) => {
-  const dock = page.getByRole("region", {
-    name: "Brunch's questions",
-    exact: true,
-  });
+const fillDockedAnswers = async (
+  page: Page,
+  answers: readonly DockedAnswer[],
+) => {
+  const dock = dockOf(page);
   const docked = (await dock.isVisible())
     ? Number(await dock.getAttribute("data-question-count"))
     : 0;
+  // The answers were resolved from the conversation; the panel must agree.
   assert.equal(
     answers.length,
     docked,
-    docked === 0
-      ? "Brunch has no questions on the message box; reply with `say`."
-      : `Brunch has ${docked} question(s) on the message box; give exactly that many answers, "" to skip one.`,
+    `The conversation has ${answers.length} question(s) docked, but the message box shows ${docked}`,
   );
   const composer = page.getByRole("textbox", {
     name: "Message AI assistant",
     exact: true,
   });
   for (const [index, answer] of answers.entries()) {
-    const text = answer.trim();
-    if (text) {
+    if (answer.kind === "pick") {
       const option = dock
         .getByRole("group")
-        .getByRole("button", { name: text, exact: true });
+        .getByRole("button")
+        .nth(answer.option);
       // eslint-disable-next-line no-await-in-loop -- The dock shows one question at a time.
-      if ((await option.count()) === 1) {
-        // eslint-disable-next-line no-await-in-loop -- As above.
-        await option.click();
-        // A pick that wrote nothing would send an unanswered question.
-        // eslint-disable-next-line no-await-in-loop -- As above.
-        await expect(
-          composer,
-          `Picking "${text}" wrote no answer into the composer`,
-        ).not.toHaveValue("", { timeout: 5_000 });
-      }
+      await expect(
+        option,
+        `Option ${answer.option + 1} of question ${index + 1} is not "${answer.label}"`,
+      ).toHaveAccessibleName(answer.label, { timeout: 5_000 });
       // eslint-disable-next-line no-await-in-loop -- As above.
-      else await composer.fill(text);
+      await option.click();
+      // A pick that wrote nothing would send an unanswered question.
+      // eslint-disable-next-line no-await-in-loop -- As above.
+      await expect(
+        composer,
+        `Picking "${answer.label}" wrote no answer into the composer`,
+      ).not.toHaveValue("", { timeout: 5_000 });
     }
+    // eslint-disable-next-line no-await-in-loop -- As above.
+    else if (answer.kind === "text") await composer.fill(answer.text);
     if (index < answers.length - 1) {
       // Send moves on, whether or not this question was answered.
       // eslint-disable-next-line no-await-in-loop -- As above.
@@ -202,12 +203,12 @@ const fillDockedAnswers = async (page: Page, answers: readonly string[]) => {
 
 /**
  * Submit text, not tools. Only the ordinary panel executes and continues
- * browser work. `utterance` is one typed message, or one answer for each
- * question docked on the composer.
+ * browser work. `utterance` is one typed message, or one resolved answer for
+ * each question docked on the composer.
  */
 export const submitPersonaBrowserTurn = async (
   page: Page,
-  utterance: string | readonly string[],
+  utterance: PersonaSubmission,
   options: {
     session?: PersonaBrowserSession;
     signal?: AbortSignal;
@@ -224,9 +225,9 @@ export const submitPersonaBrowserTurn = async (
   signal?.throwIfAborted();
   const typed = typeof utterance === "string" ? utterance : undefined;
   assert(
-    (typeof utterance === "string" ? [utterance] : utterance).some((text) =>
-      text.trim(),
-    ),
+    typeof utterance === "string"
+      ? utterance.trim()
+      : utterance.some((answer) => answer.kind !== "skip"),
     "Persona message must not be empty",
   );
   const composer = page.getByRole("textbox", {
@@ -269,14 +270,10 @@ export const submitPersonaBrowserTurn = async (
   try {
     if (typeof utterance !== "string") await fillDockedAnswers(page, utterance);
     else {
-      // With several questions docked, Send would only move to the next one.
-      const steps = page.getByRole("button", {
-        name: "Next question",
-        exact: true,
-      });
+      // The message was resolved with nothing docked; the panel must agree.
       assert(
-        !(await steps.isVisible()),
-        "Brunch has several questions on the message box; answer them together with `answer`.",
+        !(await dockOf(page).isVisible()),
+        "The conversation has no questions docked, but the message box shows some",
       );
       await composer.fill(utterance);
     }

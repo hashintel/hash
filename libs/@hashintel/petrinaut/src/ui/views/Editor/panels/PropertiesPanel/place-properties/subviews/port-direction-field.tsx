@@ -41,6 +41,8 @@ export const PortDirectionField = ({
     <Form.Field
       label="Direction"
       size="sm"
+      layout="inline"
+      inputAlign="end"
       className={className}
       labelTooltip="What the component promises about the port: input ports are only consumed by its transitions, output ports only produced into. Inferred from the arcs unless set."
     >

@@ -90,9 +90,9 @@ export const InterviewBudgetControl = ({
         shape="round"
         className={css({
           position: "relative",
-          width: "[28px]",
-          height: "[28px]",
-          minWidth: "[28px !important]",
+          width: "[26px]",
+          height: "[26px]",
+          minWidth: "[26px !important]",
           padding: "[0 !important]",
           // The library and host compile separate CSS layers.
           border: "[0 !important]",
@@ -159,7 +159,7 @@ export const InterviewBudgetControl = ({
             >
               <span
                 className={css({
-                  fontSize: "xs",
+                  textStyle: "xs",
                   fontWeight: "semibold",
                   letterSpacing: "[0.02em]",
                   textTransform: "uppercase",
@@ -170,7 +170,7 @@ export const InterviewBudgetControl = ({
               </span>
               <span
                 className={css({
-                  fontSize: "[13px]",
+                  fontSize: "sm",
                   fontWeight: "semibold",
                   color: "var(--budget-color)",
                   whiteSpace: "nowrap",
@@ -180,7 +180,7 @@ export const InterviewBudgetControl = ({
                 <small
                   className={css({
                     color: "neutral.s80",
-                    fontSize: "xs",
+                    textStyle: "xs",
                     fontWeight: "medium",
                     marginLeft: "[5px]",
                   })}
@@ -362,7 +362,7 @@ export const InterviewBudgetControl = ({
                     transform: "[translateX(-50%)]",
                     padding: "[0 4px]",
                     cursor: "pointer",
-                    fontSize: "[11.5px]",
+                    fontSize: "xs",
                     fontWeight: "medium",
                     color: "neutral.s80",
                     whiteSpace: "nowrap",
@@ -414,7 +414,7 @@ export const InterviewBudgetNote = ({
   const config = interviewBudgetLevelsConfig[level];
   return (
     <div
-      className={`${levelTheme[level]} ${css({ display: "flex", alignItems: "center", gap: "2", paddingX: "3", paddingY: "0.5", fontSize: "[11px]", lineHeight: "[16px]", color: "var(--budget-color)" })}`}
+      className={`${levelTheme[level]} ${css({ display: "flex", alignItems: "center", gap: "2", paddingX: "3", paddingY: "0.5", fontSize: "xxs", lineHeight: "[16px]", color: "var(--budget-color)" })}`}
     >
       <CurrentIcon
         size={12}
@@ -455,7 +455,7 @@ export const InterviewBudgetPill = ({
       <div
         aria-hidden="true"
         data-budget-placeholder
-        className={css({ height: "[26.5px]", flexShrink: 0 })}
+        className={css({ height: "[26px]", flexShrink: 0 })}
       />
     );
   const config = interviewBudgetLevelsConfig[level];
@@ -497,9 +497,8 @@ export const InterviewBudgetPill = ({
               borderRadius: "[10px]",
               backgroundColor: "neutral.s120",
               color: "neutral.s30",
-              fontSize: "[11.5px]",
+              textStyle: "sm",
               fontWeight: "medium",
-              lineHeight: "[1.5]",
             })}
           >
             <p className={css({ margin: "0" })}>
@@ -536,9 +535,9 @@ export const InterviewBudgetPill = ({
             display: "inline-flex",
             justifyContent: "flex-end",
             minWidth: "[132px]",
-            fontSize: "[11px]",
+            fontSize: "xxs",
             fontWeight: "semibold",
-            lineHeight: "[1.5]",
+            lineHeight: "[16px]",
             fontVariantNumeric: "tabular-nums",
             whiteSpace: "nowrap",
             color: "neutral.s80",

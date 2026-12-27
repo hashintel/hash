@@ -21,6 +21,8 @@ const joinWords: Record<Join, string> = { all: "and", any: "or" };
 /* Each box around a chip can shrink, so a long chip truncates inside the panel. */
 const chipGroup = css({ flex: "1", minWidth: "0" });
 const chipLine = css({ width: "full", minWidth: "0" });
+/* Closer than fields are, as the chips are a size smaller. `&&&&` outranks the section's own spacing. */
+const laterRow = css({ "&&&& > *:first-child": { marginTop: "2" } });
 const note = css({ textStyle: "sm", color: "fg.subtle" });
 const unreadable = css({
   display: "flex",
@@ -73,6 +75,7 @@ export const ConditionRows = ({
           key={row.key}
           layout="inline"
           as="legend"
+          className={index === 0 ? undefined : laterRow}
           label={index === 0 ? "Where" : joinLabel}
           errors={
             add === null && index === rows.length - 1 ? fieldErrors : undefined
@@ -88,6 +91,7 @@ export const ConditionRows = ({
         <Form.Field
           layout="inline"
           as="legend"
+          className={rows.length === 0 ? undefined : laterRow}
           label={rows.length === 0 ? "Where" : ""}
           errors={fieldErrors}
         >

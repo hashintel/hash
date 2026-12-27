@@ -27,7 +27,11 @@ const content = css({
   maxWidth: "[480px]",
   m: "auto",
 });
-const title = css({ fontWeight: "medium", color: "fg.heading" });
+const title = css({
+  textStyle: "base",
+  fontWeight: "medium",
+  color: "fg.heading",
+});
 const text = css({ textStyle: "sm", color: "fg.muted" });
 const problem = css({
   display: "flex",
@@ -40,7 +44,7 @@ const problem = css({
 const indicator = css({
   display: "flex",
   flexShrink: "0",
-  mt: "0.5",
+  mt: "[1px]",
   color: "status.error.fg.muted",
 });
 const problemText = css({ flex: "1" });
@@ -79,6 +83,13 @@ export const EditorNetView = ({
           flowDefinition={flowDefinition as FlowDefinition}
           flowDefinitionEntityId={flowDefinitionEntityId}
           framed={false}
+          renderControls={(netControls) => (
+            <NetSwitch
+              shape="net"
+              onShapeChange={onShapeChange}
+              netControls={netControls}
+            />
+          )}
         />
       ) : (
         <div className={centered}>
@@ -126,12 +137,9 @@ export const EditorNetView = ({
           </div>
         </div>
       )}
-      <CanvasNotices overNet={compilable}>{notices}</CanvasNotices>
-      <NetSwitch
-        shape="net"
-        overNet={compilable}
-        onShapeChange={onShapeChange}
-      />
+      <CanvasNotices>{notices}</CanvasNotices>
+      {/* Over the net, the net draws it, with the way between its subnets. */}
+      {!compilable && <NetSwitch shape="net" onShapeChange={onShapeChange} />}
     </NetSwitchHost>
   );
 };

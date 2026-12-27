@@ -60,43 +60,39 @@ async fn published_entity() {
 
     let entity = api
         .store
-        .create_entity(
-            api.account_id,
-            CreateEntityParams {
-                web_id: WebId::new(api.account_id),
-                entity_uuid: None,
-                decision_time: None,
-                entity_type_ids: HashSet::from([person_type_id()]),
-                properties: PropertyObjectWithMetadata::from_parts(alice(), None)
-                    .expect("could not create property with metadata object"),
-                confidence: None,
-                link_data: None,
-                draft: false,
-                policies: Vec::new(),
-                provenance: provenance(),
-                read_only: false,
-            },
-        )
+        .acting_as(api.account_id)
+        .create_entity(CreateEntityParams {
+            web_id: WebId::new(api.account_id),
+            entity_uuid: None,
+            decision_time: None,
+            entity_type_ids: HashSet::from([person_type_id()]),
+            properties: PropertyObjectWithMetadata::from_parts(alice(), None)
+                .expect("could not create property with metadata object"),
+            confidence: None,
+            link_data: None,
+            draft: false,
+            policies: Vec::new(),
+            provenance: provenance(),
+            read_only: false,
+        })
         .await
         .expect("could not create entity");
 
     let entity_id = entity.metadata.record_id.entity_id;
-    assert_eq!(count_entities(&api, entity_id, false).await, 1);
+    assert_eq!(count_entities(&mut api, entity_id, false).await, 1);
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("could not delete entity");
 
@@ -108,7 +104,7 @@ async fn published_entity() {
             links_archived: 0,
         }
     );
-    assert_eq!(count_entities(&api, entity_id, false).await, 0);
+    assert_eq!(count_entities(&mut api, entity_id, false).await, 0);
 }
 
 /// Purges an entity that was updated, producing 2 temporal editions.
@@ -124,51 +120,47 @@ async fn published_entity_with_history() {
 
     let entity = api
         .store
-        .create_entity(
-            api.account_id,
-            CreateEntityParams {
-                web_id: WebId::new(api.account_id),
-                entity_uuid: None,
-                decision_time: None,
-                entity_type_ids: HashSet::from([person_type_id()]),
-                properties: PropertyObjectWithMetadata::from_parts(alice(), None)
-                    .expect("could not create property with metadata object"),
-                confidence: None,
-                link_data: None,
-                draft: false,
-                policies: Vec::new(),
-                provenance: provenance(),
-                read_only: false,
-            },
-        )
+        .acting_as(api.account_id)
+        .create_entity(CreateEntityParams {
+            web_id: WebId::new(api.account_id),
+            entity_uuid: None,
+            decision_time: None,
+            entity_type_ids: HashSet::from([person_type_id()]),
+            properties: PropertyObjectWithMetadata::from_parts(alice(), None)
+                .expect("could not create property with metadata object"),
+            confidence: None,
+            link_data: None,
+            draft: false,
+            policies: Vec::new(),
+            provenance: provenance(),
+            read_only: false,
+        })
         .await
         .expect("could not create entity");
 
     let entity_id = entity.metadata.record_id.entity_id;
 
     api.store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id,
-                properties: vec![PropertyPatchOperation::Replace {
-                    path: PropertyPath::default(),
-                    property: PropertyWithMetadata::from_parts(Property::Object(bob()), None)
-                        .expect("could not create property with metadata"),
-                }],
-                entity_type_ids: HashSet::new(),
-                archived: None,
-                draft: None,
-                decision_time: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id,
+            properties: vec![PropertyPatchOperation::Replace {
+                path: PropertyPath::default(),
+                property: PropertyWithMetadata::from_parts(Property::Object(bob()), None)
+                    .expect("could not create property with metadata"),
+            }],
+            entity_type_ids: HashSet::new(),
+            archived: None,
+            draft: None,
+            decision_time: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not update entity");
 
     // Unbounded temporal query shows both editions
-    assert_eq!(count_entities(&api, entity_id, false).await, 2);
+    assert_eq!(count_entities(&mut api, entity_id, false).await, 2);
 
     let web_id = entity_id.web_id;
     let entity_uuid = entity_id.entity_uuid;
@@ -179,18 +171,16 @@ async fn published_entity_with_history() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("could not delete entity");
 
@@ -203,7 +193,7 @@ async fn published_entity_with_history() {
         }
     );
     // All history gone — both via read path and raw table count
-    assert_eq!(count_entities(&api, entity_id, false).await, 0);
+    assert_eq!(count_entities(&mut api, entity_id, false).await, 0);
     assert_eq!(
         raw_count(&api, "entity_temporal_metadata", web_id, entity_uuid).await,
         0,
@@ -229,18 +219,16 @@ async fn no_match_is_noop() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(nonexistent_id),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(nonexistent_id),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("deletion of nonexistent entity should not fail");
 
@@ -272,35 +260,31 @@ async fn include_drafts_irrelevant_for_published() {
 
     let summary_a = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_a),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_a),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("could not delete entity A");
 
     let summary_b = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_b),
-                include_drafts: true,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_b),
+            include_drafts: true,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("could not delete entity B");
 
@@ -311,8 +295,8 @@ async fn include_drafts_irrelevant_for_published() {
     };
     assert_eq!(summary_a, expected);
     assert_eq!(summary_b, expected);
-    assert_eq!(count_entities(&api, id_a, false).await, 0);
-    assert_eq!(count_entities(&api, id_b, false).await, 0);
+    assert_eq!(count_entities(&mut api, id_a, false).await, 0);
+    assert_eq!(count_entities(&mut api, id_b, false).await, 0);
 }
 
 /// `Purge` with [`LinkDeletionBehavior::Error`] succeeds when no incoming links exist.
@@ -331,18 +315,16 @@ async fn purge_error_succeeds_without_incoming_links() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Error,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Error,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge with Error behavior should succeed when no incoming links exist");
 
@@ -354,7 +336,7 @@ async fn purge_error_succeeds_without_incoming_links() {
             links_archived: 0,
         }
     );
-    assert_eq!(count_entities(&api, entity_id, false).await, 0);
+    assert_eq!(count_entities(&mut api, entity_id, false).await, 0);
     assert!(raw_entity_ids_exists(&api, entity_id.web_id, entity_id.entity_uuid).await);
 }
 
@@ -373,10 +355,8 @@ async fn tombstone_has_deletion_provenance() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            purge_params(Filter::for_entity_by_entity_id(entity_id)),
-        )
+        .acting_as(api.account_id)
+        .delete_entities(purge_params(Filter::for_entity_by_entity_id(entity_id)))
         .await
         .expect("could not delete entity");
 
@@ -419,10 +399,8 @@ async fn satellite_tables_cleaned() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            purge_params(Filter::for_entity_by_entity_id(entity_id)),
-        )
+        .acting_as(api.account_id)
+        .delete_entities(purge_params(Filter::for_entity_by_entity_id(entity_id)))
         .await
         .expect("could not delete entity");
 
@@ -474,10 +452,8 @@ async fn double_deletion_is_noop() {
 
     let summary1 = api
         .store
-        .delete_entities(
-            api.account_id,
-            purge_params(Filter::for_entity_by_entity_id(entity_id)),
-        )
+        .acting_as(api.account_id)
+        .delete_entities(purge_params(Filter::for_entity_by_entity_id(entity_id)))
         .await
         .expect("first purge failed");
 
@@ -496,10 +472,8 @@ async fn double_deletion_is_noop() {
 
     let summary2 = api
         .store
-        .delete_entities(
-            api.account_id,
-            purge_params(Filter::for_entity_by_entity_id(entity_id)),
-        )
+        .acting_as(api.account_id)
+        .delete_entities(purge_params(Filter::for_entity_by_entity_id(entity_id)))
         .await
         .expect("second purge should not fail");
 
@@ -543,7 +517,8 @@ async fn multiple_entities_in_batch() {
 
     let summary = api
         .store
-        .delete_entities(api.account_id, purge_params(filter))
+        .acting_as(api.account_id)
+        .delete_entities(purge_params(filter))
         .await
         .expect("could not delete entities");
 
@@ -555,8 +530,8 @@ async fn multiple_entities_in_batch() {
             links_archived: 0,
         }
     );
-    assert_eq!(count_entities(&api, id_a, false).await, 0);
-    assert_eq!(count_entities(&api, id_b, false).await, 0);
+    assert_eq!(count_entities(&mut api, id_a, false).await, 0);
+    assert_eq!(count_entities(&mut api, id_b, false).await, 0);
 
     // Both tombstoned
     assert!(raw_entity_ids_exists(&api, id_a.web_id, id_a.entity_uuid).await);
@@ -579,10 +554,8 @@ async fn other_entity_unaffected() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            purge_params(Filter::for_entity_by_entity_id(id_a)),
-        )
+        .acting_as(api.account_id)
+        .delete_entities(purge_params(Filter::for_entity_by_entity_id(id_a)))
         .await
         .expect("could not delete entity A");
 
@@ -595,8 +568,8 @@ async fn other_entity_unaffected() {
         }
     );
 
-    assert_eq!(count_entities(&api, id_a, false).await, 0);
-    assert_eq!(count_entities(&api, id_b, false).await, 1);
+    assert_eq!(count_entities(&mut api, id_a, false).await, 0);
+    assert_eq!(count_entities(&mut api, id_b, false).await, 1);
 
     // B's satellite data intact
     let web_b = id_b.web_id;
@@ -637,18 +610,16 @@ async fn batch_with_mixed_entity_states() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter,
-                include_drafts: true,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter,
+            include_drafts: true,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("could not delete mixed batch");
 
@@ -662,10 +633,10 @@ async fn batch_with_mixed_entity_states() {
         }
     );
 
-    assert_eq!(count_entities(&api, id_a, false).await, 0);
-    assert_eq!(count_entities(&api, id_b, false).await, 0);
-    assert_eq!(count_entities(&api, id_link, false).await, 0);
-    assert_eq!(count_entities(&api, id_draft, true).await, 0);
+    assert_eq!(count_entities(&mut api, id_a, false).await, 0);
+    assert_eq!(count_entities(&mut api, id_b, false).await, 0);
+    assert_eq!(count_entities(&mut api, id_link, false).await, 0);
+    assert_eq!(count_entities(&mut api, id_draft, true).await, 0);
 
     // All tombstoned
     assert!(raw_entity_ids_exists(&api, id_a.web_id, id_a.entity_uuid).await);
@@ -690,23 +661,21 @@ async fn cross_web_batch() {
     let second_user: ActorId = create_second_user(&mut api).await.into();
     let entity_b = api
         .store
-        .create_entity(
-            second_user,
-            CreateEntityParams {
-                web_id: WebId::new(second_user),
-                entity_uuid: None,
-                decision_time: None,
-                entity_type_ids: HashSet::from([person_type_id()]),
-                properties: PropertyObjectWithMetadata::from_parts(bob(), None)
-                    .expect("could not create property with metadata object"),
-                confidence: None,
-                link_data: None,
-                draft: false,
-                policies: Vec::new(),
-                provenance: provenance(),
-                read_only: false,
-            },
-        )
+        .acting_as(second_user)
+        .create_entity(CreateEntityParams {
+            web_id: WebId::new(second_user),
+            entity_uuid: None,
+            decision_time: None,
+            entity_type_ids: HashSet::from([person_type_id()]),
+            properties: PropertyObjectWithMetadata::from_parts(bob(), None)
+                .expect("could not create property with metadata object"),
+            confidence: None,
+            link_data: None,
+            draft: false,
+            policies: Vec::new(),
+            provenance: provenance(),
+            read_only: false,
+        })
         .await
         .expect("could not create entity B");
 
@@ -723,7 +692,8 @@ async fn cross_web_batch() {
 
     let summary = api
         .store
-        .delete_entities(api.account_id, purge_params(filter))
+        .acting_as(api.account_id)
+        .delete_entities(purge_params(filter))
         .await
         .expect("could not delete cross-web batch");
 
@@ -741,8 +711,8 @@ async fn cross_web_batch() {
     assert!(raw_entity_ids_exists(&api, id_b.web_id, id_b.entity_uuid).await);
 
     // Satellite data gone for both (read path AND raw table)
-    assert_eq!(count_entities(&api, id_a, false).await, 0);
-    assert_eq!(count_entities(&api, id_b, false).await, 0);
+    assert_eq!(count_entities(&mut api, id_a, false).await, 0);
+    assert_eq!(count_entities(&mut api, id_b, false).await, 0);
     assert_eq!(
         raw_count(
             &api,
@@ -783,20 +753,19 @@ async fn query_after_purge_returns_empty() {
     let entity_id = entity.metadata.record_id.entity_id;
 
     api.store
-        .delete_entities(
-            api.account_id,
-            purge_params(Filter::for_entity_by_entity_id(entity_id)),
-        )
+        .acting_as(api.account_id)
+        .delete_entities(purge_params(Filter::for_entity_by_entity_id(entity_id)))
         .await
         .expect("could not delete entity");
 
     // count_entity exercises the full read path (SelectCompiler → SQL)
     // If the tombstone caused a read error, this would panic instead of returning 0
-    assert_eq!(count_entities(&api, entity_id, false).await, 0);
-    assert_eq!(count_entities(&api, entity_id, true).await, 0);
+    assert_eq!(count_entities(&mut api, entity_id, false).await, 0);
+    assert_eq!(count_entities(&mut api, entity_id, true).await, 0);
     assert!(
         api.store
-            .get_entity_by_id(Some(api.account_id), entity_id, None, None)
+            .acting_as(Some(api.account_id))
+            .get_entity_by_id(entity_id, None, None)
             .await
             .expect("should read a purged entity without an error")
             .is_none(),
@@ -807,7 +776,7 @@ async fn query_after_purge_returns_empty() {
 /// Verifies provenance records the deleting actor, not the creating actor.
 ///
 /// Actor A creates the entity, Actor B deletes it. `update_entity_ids_provenance` receives the
-/// `actor_id` from the `delete_entities` caller and stores it in the `deleted_by_id` column.
+/// actor of the store `delete_entities` runs on and stores it in the `deleted_by_id` column.
 /// The tombstone's `deleted_by_id` must be Actor B's ID, not A's.
 #[tokio::test]
 async fn different_actor_deleting() {
@@ -822,10 +791,8 @@ async fn different_actor_deleting() {
     let actor_b: ActorId = create_second_user(&mut api).await.into();
     let summary = api
         .store
-        .delete_entities(
-            actor_b,
-            purge_params(Filter::for_entity_by_entity_id(entity_id)),
-        )
+        .acting_as(actor_b)
+        .delete_entities(purge_params(Filter::for_entity_by_entity_id(entity_id)))
         .await
         .expect("could not delete entity as actor B");
 
@@ -865,19 +832,17 @@ async fn entity_with_embeddings() {
     // Add embeddings
     let now_tt = Timestamp::<TransactionTime>::now();
     api.store
-        .update_entity_embeddings(
-            api.account_id,
-            UpdateEntityEmbeddingsParams {
-                entity_id,
-                embeddings: vec![EntityEmbedding {
-                    property: None,
-                    embedding: Embedding::from(vec![0.0_f32; Embedding::DIM]),
-                }],
-                updated_at_transaction_time: now_tt,
-                updated_at_decision_time: now_tt.cast(),
-                reset: true,
-            },
-        )
+        .acting_as(api.account_id)
+        .update_entity_embeddings(UpdateEntityEmbeddingsParams {
+            entity_id,
+            embeddings: vec![EntityEmbedding {
+                property: None,
+                embedding: Embedding::from(vec![0.0_f32; Embedding::DIM]),
+            }],
+            updated_at_transaction_time: now_tt,
+            updated_at_decision_time: now_tt.cast(),
+            reset: true,
+        })
         .await
         .expect("could not add embeddings");
 
@@ -891,10 +856,8 @@ async fn entity_with_embeddings() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            purge_params(Filter::for_entity_by_entity_id(entity_id)),
-        )
+        .acting_as(api.account_id)
+        .delete_entities(purge_params(Filter::for_entity_by_entity_id(entity_id)))
         .await
         .expect("could not delete entity with embeddings");
 
@@ -937,7 +900,8 @@ async fn large_batch() {
 
     let summary = api
         .store
-        .delete_entities(api.account_id, purge_params(filter))
+        .acting_as(api.account_id)
+        .delete_entities(purge_params(filter))
         .await
         .expect("could not delete large batch");
 
@@ -951,7 +915,7 @@ async fn large_batch() {
     );
 
     for id in &ids {
-        assert_eq!(count_entities(&api, *id, false).await, 0);
+        assert_eq!(count_entities(&mut api, *id, false).await, 0);
     }
 }
 
@@ -979,18 +943,16 @@ async fn filter_by_entity_type() {
     let person_type = person_type_id();
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_type_id(&person_type),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_type_id(&person_type),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("could not delete by entity type");
 
@@ -1004,11 +966,11 @@ async fn filter_by_entity_type() {
     );
 
     // Both persons deleted
-    assert_eq!(count_entities(&api, id_a, false).await, 0);
-    assert_eq!(count_entities(&api, id_b, false).await, 0);
+    assert_eq!(count_entities(&mut api, id_a, false).await, 0);
+    assert_eq!(count_entities(&mut api, id_b, false).await, 0);
 
     // Link entity survives (different type)
-    assert!(count_entities(&api, id_link, false).await >= 1);
+    assert!(count_entities(&mut api, id_link, false).await >= 1);
 }
 
 /// Purges an entity that was previously archived.
@@ -1027,28 +989,24 @@ async fn archived_entity() {
 
     // Archive the entity
     api.store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id,
-                properties: vec![],
-                entity_type_ids: HashSet::new(),
-                archived: Some(true),
-                draft: None,
-                decision_time: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id,
+            properties: vec![],
+            entity_type_ids: HashSet::new(),
+            archived: Some(true),
+            draft: None,
+            decision_time: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not archive entity");
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            purge_params(Filter::for_entity_by_entity_id(entity_id)),
-        )
+        .acting_as(api.account_id)
+        .delete_entities(purge_params(Filter::for_entity_by_entity_id(entity_id)))
         .await
         .expect("could not purge archived entity");
 
@@ -1061,7 +1019,7 @@ async fn archived_entity() {
         }
     );
 
-    assert_eq!(count_entities(&api, entity_id, false).await, 0);
+    assert_eq!(count_entities(&mut api, entity_id, false).await, 0);
     assert!(raw_entity_ids_exists(&api, entity_id.web_id, entity_id.entity_uuid).await);
 }
 
@@ -1079,10 +1037,8 @@ async fn provenance_touches_only_deletion_columns() {
     let entity_id = entity.metadata.record_id.entity_id;
 
     api.store
-        .delete_entities(
-            api.account_id,
-            purge_params(Filter::for_entity_by_entity_id(entity_id)),
-        )
+        .acting_as(api.account_id)
+        .delete_entities(purge_params(Filter::for_entity_by_entity_id(entity_id)))
         .await
         .expect("could not delete entity");
 
@@ -1123,25 +1079,21 @@ async fn erase_after_purge_is_noop() {
     let entity_id = entity.metadata.record_id.entity_id;
 
     api.store
-        .delete_entities(
-            api.account_id,
-            purge_params(Filter::for_entity_by_entity_id(entity_id)),
-        )
+        .acting_as(api.account_id)
+        .delete_entities(purge_params(Filter::for_entity_by_entity_id(entity_id)))
         .await
         .expect("purge failed");
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                include_drafts: false,
-                scope: DeletionScope::Erase,
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
-            },
-        )
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            include_drafts: false,
+            scope: DeletionScope::Erase,
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("erase after purge should not fail");
 

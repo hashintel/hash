@@ -1,6 +1,29 @@
 import { expect, test } from "vitest";
 
-import { newestNonEmptySelection, parseSelection } from "./selection";
+import {
+  listedSelection,
+  newestNonEmptySelection,
+  parseSelection,
+  shortenedSelectionLabel,
+} from "./selection";
+
+test("lists the first 50 items of a selection and counts the rest", () => {
+  const items = Array.from({ length: 60 }, (_, index) => index);
+
+  expect(listedSelection(items)).toEqual({
+    listed: items.slice(0, 50),
+    unlisted: 10,
+  });
+  expect(listedSelection([1, 2])).toEqual({ listed: [1, 2], unlisted: 0 });
+});
+
+test("shortens a label of more than 80 characters with an ellipsis", () => {
+  const long = `place: ${"X".repeat(100)}`;
+
+  expect(shortenedSelectionLabel(long)).toBe(`${long.slice(0, 79)}…`);
+  expect(shortenedSelectionLabel(long)).toHaveLength(80);
+  expect(shortenedSelectionLabel("place: Queue")).toBe("place: Queue");
+});
 
 test("reads a selection in Petrinaut's order, without extra fields", () => {
   expect(

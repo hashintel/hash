@@ -99,7 +99,6 @@ const placesVisibilityStyle = css({
   paddingY: "1",
   flexShrink: "0",
   whiteSpace: "nowrap",
-  "& [data-part='label']": { fontSize: "[11px]" },
   "& [data-part='control']": {
     "--toggle-width": "22px",
     "--toggle-height": "12px",
@@ -375,7 +374,7 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
       {visiblePlaces.length === 0 ? (
         <p
           className={css({
-            fontSize: "xs",
+            textStyle: "xs",
             color: "neutral.s90",
             paddingY: "2",
           })}

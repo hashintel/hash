@@ -1,0 +1,54 @@
+{
+  "stepRuns": [
+    {
+      "stepId": "research",
+      "stepType": "researchEntitiesAction",
+      "startedAt": "2026-12-14T08:54:46.536Z",
+      "scheduledAt": "2026-12-14T08:54:46.523Z",
+      "closedAt": "2026-12-14T08:54:46.578Z",
+      "inputs": [
+        {
+          "inputName": "prompt",
+          "payload": {
+            "kind": "Text",
+            "value": "Who makes HASH?"
+          }
+        }
+      ],
+      "logs": [],
+      "status": "COMPLETED",
+      "attempt": 1,
+      "outputs": [
+        {
+          "outputName": "proposedEntities",
+          "payload": {
+            "kind": "ProposedEntity",
+            "value": []
+          }
+        },
+        {
+          "outputName": "highlightedEntities",
+          "payload": {
+            "kind": "EntityId",
+            "value": []
+          }
+        }
+      ],
+      "outputsMessage": "The company"
+    }
+  ],
+  "inputRequests": [
+    {
+      "requestId": "01a273c2-f51d-713c-9d2e-109bdabf70bd",
+      "stepId": "research",
+      "type": "human-input",
+      "data": {
+        "questions": ["Which HASH do you mean?"]
+      },
+      "raisedAt": "2026-12-14T08:54:46.541Z",
+      "answers": ["The company"],
+      "resolvedAt": "2026-12-14T08:54:46.544Z",
+      "resolvedBy": "00000000-0000-4000-8000-0000000000a1"
+    }
+  ]
+}

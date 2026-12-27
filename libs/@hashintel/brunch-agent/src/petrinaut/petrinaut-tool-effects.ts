@@ -8,19 +8,10 @@ export const netElementKinds = [
   // Kinds Petrinaut has no selection for.
   "typeElement",
   "scenario",
-  "metric",
   "component",
 ] as const;
 
 export type NetElementKind = (typeof netElementKinds)[number];
-
-/**
- * A net element kind as a conversation recorded it, under the name the kind
- * has today: a component was recorded as a `subnet`. Any other value is
- * returned as it is.
- */
-export const readRecordedNetElementKind = (kind: unknown): unknown =>
-  kind === "subnet" ? ("component" satisfies NetElementKind) : kind;
 
 /**
  * A read or experiment leaves the bound document unchanged; a mutation or
@@ -92,6 +83,9 @@ export const petrinautToolEffects = {
   addMetric: mutation("metric"),
   updateMetric: mutation("metric"),
   removeMetric: removal("metric"),
+  addConstraint: mutation("constraint"),
+  updateConstraint: mutation("constraint"),
+  removeConstraint: removal("constraint"),
   addComponent: mutation("component"),
   updateComponent: mutation("component"),
   removeComponent: removal("component"),
@@ -100,7 +94,6 @@ export const petrinautToolEffects = {
   updateComponentInstancePosition: layout,
   removeComponentInstance: removal("componentInstance"),
   addFusion: mutation("fusion"),
-  updateFusion: mutation("fusion"),
   removeFusion: removal("fusion"),
   addFusionMember: mutation("fusion"),
   removeFusionMember: removal("fusion"),

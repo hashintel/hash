@@ -15,6 +15,7 @@ use std::collections::{HashMap, HashSet};
 
 use error_stack::{Report, ResultExt as _};
 use futures::TryStreamExt as _;
+use hash_graph_audit::{ActorAttribution, Contextual as _};
 use hash_graph_authorization::policies::{MergePolicies, PolicyComponents, action::ActionName};
 use hash_graph_store::{
     entity::{
@@ -347,18 +348,20 @@ fn sorting_records(sort: EntityTableSorting) -> Vec<EntityQuerySortingRecord<'st
 /// columns from different editions.
 const INCLUDE_DRAFTS: bool = false;
 
-impl<C> PostgresStore<C, InTransaction>
+impl<C, A: Send + Sync> PostgresStore<C, InTransaction, A>
 where
     C: AsClient,
 {
     #[expect(clippy::too_many_lines)]
-    #[tracing::instrument(level = "info", skip(self, params))]
+    #[tracing::instrument(level = "info", skip(self, params), fields(actor_id = ?self.context().actor()))]
     pub(crate) async fn query_entities_table_impl(
         &self,
-        actor_id: ActorId,
         params: QueryEntitiesTableParams,
-    ) -> Result<QueryEntitiesTableResponse, Report<QueryError>> {
-        let policy_components = PolicyComponents::builder(self, Some(actor_id))
+    ) -> Result<QueryEntitiesTableResponse, Report<QueryError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
+        let policy_components = PolicyComponents::builder(self, Some(self.context().actor()))
             .with_action(ActionName::ViewEntity, MergePolicies::Yes)
             .await
             .change_context(QueryError)?;
@@ -631,7 +634,6 @@ where
             };
             Some(
                 self.get_closed_multi_entity_types(
-                    Some(actor_id),
                     rows.iter()
                         .map(|row| row.entity_type_ids.clone())
                         .chain(
@@ -678,7 +680,6 @@ where
                     .collect::<Vec<_>>();
                 Some(
                     self.get_entity_type_resolve_definitions(
-                        Some(actor_id),
                         &entity_type_uuids,
                         params.include_entity_types
                             == Some(IncludeEntityTypeOption::ResolvedWithDataTypeChildren),

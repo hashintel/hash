@@ -30,7 +30,6 @@ const renderHook: typeof renderBareHook = (callback, options) =>
 
 const linkBase = {
   fusionId: "belt",
-  name: "Belt",
   sourceId: "place",
   targetId: "component",
   sourcePortId: null,

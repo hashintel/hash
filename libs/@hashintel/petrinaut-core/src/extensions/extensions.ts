@@ -570,6 +570,10 @@ const cloneComponent = (
 
   // Only set optional keys that are present on the source — see
   // `sanitizeSDCPNForExtensions` below for why absent must stay absent.
+  if (component.title !== undefined) {
+    next.title = component.title;
+  }
+
   if (component.description !== undefined) {
     next.description = component.description;
   }
@@ -677,6 +681,12 @@ export const sanitizeSDCPNForExtensions = (
 
   if (sdcpn.metrics) {
     next.metrics = sdcpn.metrics.map((metric) => ({ ...metric }));
+  }
+
+  if (sdcpn.constraints) {
+    next.constraints = sdcpn.constraints.map((constraint) => ({
+      ...constraint,
+    }));
   }
 
   if (sdcpn.imports) {

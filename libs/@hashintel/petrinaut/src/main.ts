@@ -46,6 +46,7 @@ export {
   createWorkerTransport,
   inlineImports,
   isSDCPNEqual,
+  migrateSDCPN,
   normalizeSDCPN,
   resolvedLibraries,
   type Color,
@@ -58,6 +59,8 @@ export {
   type DocChangeEvent,
   type DocHandleState,
   type DocumentId,
+  type EntityNameChange,
+  type EntityNameChanges,
   type EventStream,
   type HistoryEntry,
   type ImportState,
@@ -90,6 +93,7 @@ export {
   type SimulationState,
   type SimulationTransport,
   type Transition,
+  type UnrewrittenCode,
   type WorkerFactory,
 } from "@hashintel/petrinaut-core";
 export { Petrinaut } from "./ui/petrinaut";

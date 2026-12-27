@@ -15,7 +15,7 @@ const meta = {
   title: "Components/Filter",
   component: Filter,
   args: {
-    size: "sm",
+    size: "md",
     disabled: false,
     autoFocus: false,
   },
@@ -817,8 +817,9 @@ const GroupDemo = ({
             />
           ),
         )}
-        <FilterGroup.AddFilter onClick={addFilter} />
+        <FilterGroup.AddFilter size={filterProps.size} onClick={addFilter} />
         <FilterGroup.ClearFilters
+          size={filterProps.size}
           disabled={filters.length === 0}
           onClick={() => setFilters([])}
         />
@@ -833,9 +834,17 @@ export const Group: Story = {
       <GroupDemo {...args} />
       <span style={stateLabelStyle}>add button contents</span>
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <FilterGroup.AddFilter onClick={noop} />
-        <FilterGroup.AddFilter renderAs="plusLabel" onClick={noop} />
-        <FilterGroup.AddFilter renderAs="filterIcon" onClick={noop} />
+        <FilterGroup.AddFilter size={args.size} onClick={noop} />
+        <FilterGroup.AddFilter
+          size={args.size}
+          renderAs="plusLabel"
+          onClick={noop}
+        />
+        <FilterGroup.AddFilter
+          size={args.size}
+          renderAs="filterIcon"
+          onClick={noop}
+        />
       </div>
       <span style={stateLabelStyle}>
         dismissAbandoned: the group below sets `dismissAbandoned`. Leave a chip

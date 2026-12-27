@@ -45,6 +45,9 @@ export const parseAssistantSelection = (
  */
 export const stockChatEndpoint = "/api/chat";
 
+/** Where the stock assistant writes the text of one of the editor's inputs. */
+export const stockEditEndpoint = "/api/edit";
+
 export const readAssistantSelection = (): AssistantSelection =>
   parseAssistantSelection(
     readBrowserStorage(localStorage, assistantSelectionStorageKey),

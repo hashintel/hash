@@ -6,6 +6,7 @@ import {
   groupedItems,
   itemsWithSubActions,
 } from "../../primitives/SelectableList/selectable-list.fixtures";
+import { type FormInputSize, formInputSizes } from "../../util/form-shared";
 import { Button } from "../Button/button";
 import { EllipsisMenu as EllipsisMenuComponent } from "./ellipsis-menu";
 import { Menu, type MenuItem } from "./menu";
@@ -112,7 +113,10 @@ export default meta;
 
 type Story = StoryObj<MenuProps>;
 
-const DefaultDemo = (args: MenuProps) => {
+const DefaultDemo = ({
+  triggerSize,
+  ...args
+}: MenuProps & { triggerSize?: FormInputSize }) => {
   const { selected, toggle } = useToggleSelection();
   const items = useMemo(
     () => groupedItems.map((entry) => withSelection(entry, selected, toggle)),
@@ -121,7 +125,11 @@ const DefaultDemo = (args: MenuProps) => {
   return (
     <Menu
       {...args}
-      trigger={<Button variant="solid">Open menu</Button>}
+      trigger={
+        <Button variant="solid" size={triggerSize}>
+          Open menu
+        </Button>
+      }
       items={items}
     />
   );
@@ -216,16 +224,16 @@ const LabeledDemo = ({
   </div>
 );
 
+const demoRowStyle: React.CSSProperties = {
+  display: "flex",
+  gap: 32,
+  alignItems: "flex-start",
+  flexWrap: "wrap",
+};
+
 export const Default: Story = {
   render: (args) => (
-    <div
-      style={{
-        display: "flex",
-        gap: 32,
-        alignItems: "flex-start",
-        flexWrap: "wrap",
-      }}
-    >
+    <div style={demoRowStyle}>
       <LabeledDemo label="Default">
         <DefaultDemo {...args} />
       </LabeledDemo>
@@ -238,6 +246,18 @@ export const Default: Story = {
       <LabeledDemo label="Long header and footer">
         <LongHeaderAndFooterDemo {...args} />
       </LabeledDemo>
+    </div>
+  ),
+};
+
+export const Sizes: Story = {
+  render: (args) => (
+    <div style={demoRowStyle}>
+      {formInputSizes.map((size) => (
+        <LabeledDemo key={size} label={size}>
+          <DefaultDemo {...args} triggerSize={size} />
+        </LabeledDemo>
+      ))}
     </div>
   ),
 };

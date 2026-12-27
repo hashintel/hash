@@ -66,7 +66,7 @@ export const InitialStateEditor: React.FC<InitialStateEditorProps> = ({
   const { currentFrameReader, totalFrames } = use(ExecutionFrameSourceContext);
 
   const columns: SpreadsheetColumn[] = placeType.elements.map((element) => ({
-    id: element.elementId,
+    id: element.id,
     name: element.name,
     type: element.type,
   }));

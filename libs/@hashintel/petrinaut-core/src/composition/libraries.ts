@@ -226,7 +226,7 @@ const declaredTypes = (
         iconSlug: "circle",
         displayColor: tokenType.displayColor,
         elements: tokenType.elements.map((element, index) => ({
-          elementId: toPetrinautId(`${seed}/${index}`),
+          id: toPetrinautId(`${seed}/${index}`),
           ...element,
         })),
       },
@@ -325,7 +325,7 @@ const withOwnIds = (body: Component, libraryId: string): Component => {
       id: own(type.id),
       elements: type.elements.map((element) => ({
         ...element,
-        elementId: own(element.elementId),
+        id: own(element.id),
       })),
     })),
     differentialEquations: body.differentialEquations.map((equation) => ({

@@ -7,7 +7,10 @@ import {
   type PluginHook,
 } from "../plugins/define-petrinaut-plugin";
 import { describeRefusal } from "../plugins/plugin-access";
+import { textEditScope, writeUntilChecked } from "../plugins/text-edit";
 import { EchoChat, PlaceCount } from "./story-plugin-parts";
+
+import type { TextEditReply, TextEditRequest } from "../plugins/text-edit";
 
 const CounterPlugin = definePetrinautPlugin({
   id: "story.counter",
@@ -92,6 +95,54 @@ const EchoAssistantPlugin = definePetrinautPlugin({
   assistant: true,
 });
 
+const WritingAssistantPlugin = definePetrinautPlugin({
+  id: "storybook.writing-assistant",
+  name: "Writing assistant",
+  description:
+    "Writes code back under the request as a comment, after one text that fails the check.",
+  assistant: true,
+  textEdit: true,
+});
+
+/** Long enough to read what the row says of the text that failed. */
+const pause = (signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, 1800);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(new Error("Stopped."));
+    });
+  });
+
+/**
+ * A scripted `edit`: the first text it writes names something that does not
+ * exist, the check of the request says so, and the second is the code it
+ * was given under the request as a comment.
+ */
+const writeBack = async (request: TextEditRequest): Promise<TextEditReply> => {
+  const { instruction, target, signal } = request;
+  if (target.language === "petrinaut-expression") {
+    await pause(signal);
+    return {
+      kind: "declined",
+      note: "The assistant of this story writes code only.",
+    };
+  }
+  return writeUntilChecked({
+    request,
+    write: async ({ previous }) => {
+      await pause(signal);
+      return previous.length === 0
+        ? { kind: "edit", text: "return notDefined;", note: "" }
+        : {
+            kind: "edit",
+            text: `// ${instruction}\n${textEditScope(request)}`,
+            note: "The same code, under the request as a comment.",
+          };
+    },
+  });
+};
+
 /** A top-bar counter, and a place count with a setting and a layout button. */
 export const contributingPlugins = [
   CounterPlugin(useCounterPlugin),
@@ -106,4 +157,9 @@ export const pluginsWithOneBroken = [
 
 export const echoAssistantPlugin = EchoAssistantPlugin({
   assistant: { content: <EchoChat /> },
+});
+
+export const writingAssistantPlugin = WritingAssistantPlugin({
+  assistant: { content: <EchoChat /> },
+  textEdit: { edit: writeBack },
 });

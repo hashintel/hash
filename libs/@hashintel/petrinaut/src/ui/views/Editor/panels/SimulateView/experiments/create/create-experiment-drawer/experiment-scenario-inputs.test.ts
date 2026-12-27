@@ -18,9 +18,19 @@ const scenario: Scenario = {
   id: "scenario",
   name: "Scenario",
   scenarioParameters: [
-    { type: "real", identifier: "load", default: 10 },
-    { type: "integer", identifier: "seed_count", default: 3 },
-    { type: "boolean", identifier: "burst", default: 1 },
+    { id: "scenario-parameter-load", type: "real", name: "load", default: 10 },
+    {
+      id: "scenario-parameter-seed_count",
+      type: "integer",
+      name: "seed_count",
+      default: 3,
+    },
+    {
+      id: "scenario-parameter-burst",
+      type: "boolean",
+      name: "burst",
+      default: 1,
+    },
   ],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },

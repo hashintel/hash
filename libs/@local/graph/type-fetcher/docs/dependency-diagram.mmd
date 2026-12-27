@@ -14,36 +14,38 @@ graph TD
     3[<a href="../hash_codegen/index.html">hash-codegen</a>]
     4[<a href="../hash_doc_mermaid/index.html">hash-doc-mermaid</a>]
     5[<a href="../hash_graph_api/index.html">hash-graph-api</a>]
-    6[<a href="../hash_graph_authorization/index.html">hash-graph-authorization</a>]
-    7[<a href="../hash_graph_store/index.html">hash-graph-store</a>]
-    8[<a href="../hash_graph_temporal_versioning/index.html">hash-graph-temporal-versioning</a>]
-    9[hash-graph-type-fetcher]
-    class 9 root
-    10[<a href="../hash_graph_types/index.html">hash-graph-types</a>]
-    11[<a href="../harpc_types/index.html">harpc-types</a>]
-    12[<a href="../harpc_wire_protocol/index.html">harpc-wire-protocol</a>]
-    13[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
-    14[<a href="../error_stack/index.html">error-stack</a>]
-    15[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
-    16[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
+    6[<a href="../hash_graph_audit/index.html">hash-graph-audit</a>]
+    7[<a href="../hash_graph_authorization/index.html">hash-graph-authorization</a>]
+    8[<a href="../hash_graph_store/index.html">hash-graph-store</a>]
+    9[<a href="../hash_graph_temporal_versioning/index.html">hash-graph-temporal-versioning</a>]
+    10[hash-graph-type-fetcher]
+    class 10 root
+    11[<a href="../hash_graph_types/index.html">hash-graph-types</a>]
+    12[<a href="../harpc_types/index.html">harpc-types</a>]
+    13[<a href="../harpc_wire_protocol/index.html">harpc-wire-protocol</a>]
+    14[<a href="../hash_temporal_client/index.html">hash-temporal-client</a>]
+    15[<a href="../error_stack/index.html">error-stack</a>]
+    16[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
+    17[<a href="../hash_graph_test_data/index.html">hash-graph-test-data</a>]
     0 --> 5
-    1 --> 8
-    1 -.-> 16
+    1 --> 9
+    1 -.-> 17
     2 -.-> 3
-    2 --> 12
+    2 --> 13
     3 --> 4
-    5 --> 9
+    5 --> 10
     6 --> 1
     7 --> 6
-    7 --> 10
-    7 --> 13
-    8 --> 2
-    9 --> 7
-    10 -.-> 16
-    11 --> 4
-    12 -.-> 11
-    12 --> 11
-    12 --> 14
-    13 --> 1
-    15 -.-> 5
-    16 --> 7
+    8 --> 7
+    8 --> 11
+    8 --> 14
+    9 --> 2
+    10 --> 8
+    11 -.-> 17
+    12 --> 4
+    13 -.-> 12
+    13 --> 12
+    13 --> 15
+    14 --> 1
+    16 -.-> 5
+    17 --> 8

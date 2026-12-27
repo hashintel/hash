@@ -72,7 +72,7 @@ const iconStyle = css({
 
 const kindStyle = css({
   flexShrink: 0,
-  fontSize: "xs",
+  textStyle: "xs",
   fontFamily: "mono",
   fontWeight: "medium",
   color: "purple.s100",
@@ -81,7 +81,7 @@ const kindStyle = css({
 
 const nameStyle = css({
   flexShrink: 0,
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.s115",
   whiteSpace: "nowrap",
@@ -98,7 +98,7 @@ const nameMarkStyle = css({
 
 const countStyle = css({
   flexShrink: 0,
-  fontSize: "[10px]",
+  textStyle: "xxs",
   fontFamily: "mono",
   color: "neutral.s90",
   cursor: "default",
@@ -108,7 +108,7 @@ const countStyle = css({
 const summaryStyle = css({
   flex: "[1]",
   minWidth: "[0]",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.subtle",
   fontFamily: "mono",
   whiteSpace: "nowrap",

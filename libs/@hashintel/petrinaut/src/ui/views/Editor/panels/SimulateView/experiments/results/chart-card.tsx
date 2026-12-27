@@ -90,9 +90,8 @@ const titleRowStyle = css({
 });
 
 const titleStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
-  lineHeight: "[20px]",
   color: "neutral.s120",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -102,7 +101,7 @@ const titleStyle = css({
 });
 
 const subtitleStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   lineHeight: "[16px]",
   height: "[16px]",
   color: "neutral.s80",
@@ -151,7 +150,7 @@ const footerStyle = css({
   borderTopWidth: "[1px]",
   borderTopStyle: "solid",
   borderTopColor: "neutral.bd.subtle",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s80",
   boxSizing: "content-box",
 });

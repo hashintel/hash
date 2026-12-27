@@ -68,7 +68,7 @@ Every stage that changes state allocates a new buffer: dynamics, token removal,
 and token insertion each rebuild the frame. A frame is never mutated once it is
 returned, and each step pays for that in allocations. `computeNextFrame`
 appends the frame to `frames` of the instance, and a caller that needs no
-history drops the earlier ones, as `../compiled-model.ts` does.
+history drops the earlier ones, as `run` in `../compiled-model.ts` does.
 
 `advanceRun` in `../monte-carlo/advance-run.ts` is the alternative: two buffers
 swapped per step, and no history. The editor's runs and experiments advance

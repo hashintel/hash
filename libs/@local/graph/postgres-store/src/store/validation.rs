@@ -139,7 +139,7 @@ impl<'a, S> StoreProvider<'a, S> {
     }
 }
 
-impl<C, S> StoreProvider<'_, PostgresStore<C, S>>
+impl<C, S, A: Send + Sync> StoreProvider<'_, PostgresStore<C, S, A>>
 where
     C: AsClient,
     S: TransactionState,
@@ -173,7 +173,7 @@ where
     }
 }
 
-impl<C, S> DataTypeLookup for StoreProvider<'_, PostgresStore<C, S>>
+impl<C, S, A: Send + Sync> DataTypeLookup for StoreProvider<'_, PostgresStore<C, S, A>>
 where
     C: AsClient,
     S: TransactionState,
@@ -367,7 +367,7 @@ where
     }
 }
 
-impl<C, S> StoreProvider<'_, PostgresStore<C, S>>
+impl<C, S, A: Send + Sync> StoreProvider<'_, PostgresStore<C, S, A>>
 where
     C: AsClient,
     S: TransactionState,
@@ -419,7 +419,8 @@ where
     }
 }
 
-impl<C, S> OntologyTypeProvider<PropertyType> for StoreProvider<'_, PostgresStore<C, S>>
+impl<C, S, A: Send + Sync> OntologyTypeProvider<PropertyType>
+    for StoreProvider<'_, PostgresStore<C, S, A>>
 where
     C: AsClient,
     S: TransactionState,
@@ -458,7 +459,7 @@ where
     }
 }
 
-impl<C, S> StoreProvider<'_, PostgresStore<C, S>>
+impl<C, S, A: Send + Sync> StoreProvider<'_, PostgresStore<C, S, A>>
 where
     C: AsClient,
     S: TransactionState,
@@ -508,8 +509,8 @@ where
     }
 }
 
-impl<C, S> OntologyTypeProvider<ClosedEntityTypeWithMetadata>
-    for StoreProvider<'_, PostgresStore<C, S>>
+impl<C, S, A: Send + Sync> OntologyTypeProvider<ClosedEntityTypeWithMetadata>
+    for StoreProvider<'_, PostgresStore<C, S, A>>
 where
     C: AsClient,
     S: TransactionState,
@@ -555,7 +556,8 @@ where
     }
 }
 
-impl<C, S> OntologyTypeProvider<ClosedEntityType> for StoreProvider<'_, PostgresStore<C, S>>
+impl<C, S, A: Send + Sync> OntologyTypeProvider<ClosedEntityType>
+    for StoreProvider<'_, PostgresStore<C, S, A>>
 where
     C: AsClient,
     S: TransactionState,
@@ -589,7 +591,7 @@ where
     }
 }
 
-impl<C, S> EntityProvider for StoreProvider<'_, PostgresStore<C, S>>
+impl<C, S, A: Send + Sync> EntityProvider for StoreProvider<'_, PostgresStore<C, S, A>>
 where
     C: AsClient,
     S: TransactionState,

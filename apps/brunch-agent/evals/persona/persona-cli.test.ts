@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { offeredQuestionsOf } from "./browser-turn.ts";
+import { dockedQuestionsOf } from "./browser-turn.ts";
 import {
   formatPersonaResult,
   personaCommandFromArguments,
@@ -97,7 +97,7 @@ test("answer keeps each argument as one question's answer, and a reply lists the
     [
       "Recorded. Two more things.",
       "",
-      'Brunch asks 3 questions on its message box. Answer them together with `answer`, one quoted argument each in this order, "" to skip one:',
+      'Brunch asks 3 questions on its message box. Answer them together with `answer`, one quoted argument each in this order, "" to skip one; `say` answers only the first:',
       "1. Reorder timing: Reorder timing?",
       "   Pick one by its label, or answer in your own words:",
       "   - At once: We reorder as soon as it is found",
@@ -109,48 +109,61 @@ test("answer keeps each argument as one question's answer, and a reply lists the
   );
 });
 
+test("a say that left docked questions unanswered says which, ahead of Brunch's reply", async () => {
+  const command = await personaCommandFromArguments(["say", "Two shifts."]);
+  expect(
+    formatPersonaResult(command, [
+      { type: "response", command: "prompt", success: true },
+      {
+        type: "turn_start",
+        message: "1. Decision: Two shifts.",
+        unanswered: ["Scope", "Depth"],
+      },
+      { type: "assistant_message", text: "Thanks." },
+      { type: "turn_settled", outcome: "replied", submissionIds: ["sub_2"] },
+    ]),
+  ).toBe("You left unanswered: Scope, Depth.\n\nThanks.");
+});
+
 test("a confirmation offer lists the dock's Yes option in JSON and printed replies", () => {
-  const questions = offeredQuestionsOf(
-    {
-      v: 1,
-      conversationId: "conversation",
-      offset: "1",
-      settlements: [{ submissionId: "sub_3", outcome: "completed" }],
-      messages: [
-        {
-          id: "assistant",
-          role: "assistant",
-          purpose: "assistant",
-          display: "visible",
-          submissionId: "sub_3",
-          parts: [
-            {
-              type: "dynamic-tool",
-              toolCallId: "offer",
-              toolName: "offer_answers",
-              state: "output-available",
-              input: {
-                questions: [
-                  {
-                    kind: "confirm",
-                    label: "Production demand",
-                    text: "Is demand fixed for the week?",
-                  },
-                ],
-              },
-              output: { ok: true },
+  const questions = dockedQuestionsOf({
+    v: 1,
+    conversationId: "conversation",
+    offset: "1",
+    settlements: [{ submissionId: "sub_3", outcome: "completed" }],
+    messages: [
+      {
+        id: "assistant",
+        role: "assistant",
+        purpose: "assistant",
+        display: "visible",
+        submissionId: "sub_3",
+        parts: [
+          {
+            type: "dynamic-tool",
+            toolCallId: "offer",
+            toolName: "offer_answers",
+            state: "output-available",
+            input: {
+              questions: [
+                {
+                  kind: "confirm",
+                  label: "Production demand",
+                  text: "Is demand fixed for the week?",
+                },
+              ],
             },
-          ],
-        },
-      ],
-    },
-    ["sub_3"],
-  );
+            output: { ok: true },
+          },
+        ],
+      },
+    ],
+  });
   const reply = {
-    type: "assistant_message",
+    type: "assistant_message" as const,
     text: "One thing to check.",
-    questions,
-  } as const;
+    questions: [...questions],
+  };
   const printed = formatPersonaResult(
     { type: "prompt", message: "We plan weekly." },
     [
@@ -168,7 +181,7 @@ test("a confirmation offer lists the dock's Yes option in JSON and printed repli
   });
 });
 
-test("a turn's questions include those a continuation recorded under another submission", () => {
+test("the docked questions include those a continuation recorded under another submission", () => {
   const offer = (toolCallId: string, label: string) => ({
     type: "dynamic-tool" as const,
     toolCallId,
@@ -190,25 +203,22 @@ test("a turn's questions include those a continuation recorded under another sub
     submissionId,
     parts,
   });
-  const questions = offeredQuestionsOf(
-    {
-      v: 1,
-      conversationId: "conversation",
-      offset: "1",
-      settlements: [
-        { submissionId: "sub_1", outcome: "completed" },
-        { submissionId: "sub_2", outcome: "completed" },
-      ],
-      messages: [
-        message("user", "user", "sub_1", [
-          { type: "text", text: "We plan weekly." },
-        ]),
-        message("reply", "assistant", "sub_1", [offer("offer-1", "Demand")]),
-        message("continuation", "user", "sub_2", []),
-        message("more", "assistant", "sub_2", [offer("offer-2", "Supply")]),
-      ],
-    } as Parameters<typeof offeredQuestionsOf>[0],
-    ["sub_1"],
-  );
+  const questions = dockedQuestionsOf({
+    v: 1,
+    conversationId: "conversation",
+    offset: "1",
+    settlements: [
+      { submissionId: "sub_1", outcome: "completed" },
+      { submissionId: "sub_2", outcome: "completed" },
+    ],
+    messages: [
+      message("user", "user", "sub_1", [
+        { type: "text", text: "We plan weekly." },
+      ]),
+      message("reply", "assistant", "sub_1", [offer("offer-1", "Demand")]),
+      message("continuation", "user", "sub_2", []),
+      message("more", "assistant", "sub_2", [offer("offer-2", "Supply")]),
+    ],
+  } as Parameters<typeof dockedQuestionsOf>[0]);
   expect(questions.map(({ label }) => label)).toEqual(["Demand", "Supply"]);
 });

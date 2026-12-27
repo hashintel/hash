@@ -3,6 +3,7 @@ use core::error::Error;
 use std::collections::HashMap;
 
 use error_stack::{Report, ResultExt as _, TryReportIteratorExt as _};
+use hash_graph_audit::Internal;
 use hash_graph_authorization::policies::store::PrincipalStore as _;
 use hash_graph_store::{
     entity_type::{
@@ -235,16 +236,6 @@ impl PersistEntityTypesStage {
             all_entity_types.extend_from_slice(entity_types);
         }
 
-        let pool = runner
-            .ensure_db()
-            .await
-            .change_context(EntityTypeError::Persist)?;
-
-        let mut store = pool
-            .acquire(None)
-            .await
-            .change_context(EntityTypeError::Persist)?;
-
         // Build web->user map from provided user resources
         let mut web_actor_by_web: HashMap<WebId, ActorId> = HashMap::new();
         for user_key in &self.inputs.web_to_user {
@@ -258,6 +249,17 @@ impl PersistEntityTypesStage {
                 web_actor_by_web.insert(user.id.into(), user.id.into());
             }
         }
+
+        let pool = runner
+            .ensure_db()
+            .await
+            .change_context(EntityTypeError::Persist)?;
+
+        let mut store = pool
+            .acquire()
+            .origin(Internal)
+            .await
+            .change_context(EntityTypeError::Persist)?;
 
         // Check if we have any entity types to persist
         if all_entity_types.is_empty() {
@@ -294,8 +296,13 @@ impl PersistEntityTypesStage {
             let actor_id = *web_actor_by_web
                 .get(&web_id)
                 .ok_or_else(|| Report::new(EntityTypeError::MissingOwner { web_id }))?;
-            total_created += store
-                .create_entity_types(actor_id, group)
+            total_created += pool
+                .acquire()
+                .actor(actor_id)
+                .origin(Internal)
+                .await
+                .change_context(EntityTypeError::Persist)?
+                .create_entity_types(group)
                 .await
                 .change_context(EntityTypeError::Persist)?
                 .len();
@@ -303,8 +310,13 @@ impl PersistEntityTypesStage {
 
         // Persist remotes as system machine
         if !remote_params.is_empty() {
-            total_created += store
-                .create_entity_types(machine_id.into(), remote_params)
+            total_created += pool
+                .acquire()
+                .actor(ActorId::from(machine_id))
+                .origin(Internal)
+                .await
+                .change_context(EntityTypeError::Persist)?
+                .create_entity_types(remote_params)
                 .await
                 .change_context(EntityTypeError::Persist)?
                 .len();
@@ -557,26 +569,29 @@ impl BuildEntityTypeRegistryStage {
             .change_context(BuildEntityTypeRegistryError::ReadEntityTypes)?;
 
         let store = pool
-            .acquire(None)
+            .acquire()
+            .origin(Internal)
             .await
             .change_context(BuildEntityTypeRegistryError::ReadEntityTypes)?;
 
-        let get_entity_types_response = store
-            .query_entity_types(
-                None,
-                QueryEntityTypesParams {
-                    request: CommonQueryEntityTypesParams {
-                        filter: Filter::for_entity_type_uuids(&all_entity_types),
-                        temporal_axes: QueryTemporalAxesUnresolved::all(),
-                        after: None,
-                        limit: None,
-                        include_count: false,
-                        include_web_ids: false,
-                        include_edition_created_by_ids: false,
-                    },
-                    include_entity_types: Some(IncludeEntityTypeOption::Resolved),
+        let get_entity_types_response = pool
+            .acquire()
+            .actor(None::<ActorId>)
+            .origin(Internal)
+            .await
+            .change_context(BuildEntityTypeRegistryError::ReadEntityTypes)?
+            .query_entity_types(QueryEntityTypesParams {
+                request: CommonQueryEntityTypesParams {
+                    filter: Filter::for_entity_type_uuids(&all_entity_types),
+                    temporal_axes: QueryTemporalAxesUnresolved::all(),
+                    after: None,
+                    limit: None,
+                    include_count: false,
+                    include_web_ids: false,
+                    include_edition_created_by_ids: false,
                 },
-            )
+                include_entity_types: Some(IncludeEntityTypeOption::Resolved),
+            })
             .await
             .change_context(BuildEntityTypeRegistryError::ReadEntityTypes)?;
 

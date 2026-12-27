@@ -15,7 +15,7 @@ const triggerStyle = cva({
     color: "neutral.s110",
     height: "8",
     paddingX: "[6px]",
-    fontSize: "xl",
+    textStyle: "xl",
     "& > *": {
       transition: "[transform 0.2s ease]",
     },

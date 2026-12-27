@@ -40,7 +40,6 @@ import {
 } from "./filter-bar";
 import { QueryCount } from "./query-count";
 import { useSlideStack } from "./slide-stack";
-import { sortMenuTriggerChrome } from "./sort-menu-chrome";
 import { TableHeaderToggle } from "./table-header-toggle";
 import { TOP_CONTEXT_BAR_HEIGHT } from "./top-context-bar";
 import { visualizerViewIcons, visualizerViewLabels } from "./visualizer-views";
@@ -982,8 +981,6 @@ export const EntitiesVisualizer: FunctionComponent<{
           view === "Table" ? (
             <DsComponentsScope>
               <SortMenu<SortableEntitiesTableColumnKey>
-                size="xs"
-                className={sortMenuTriggerChrome}
                 position="bottom-end"
                 items={entitySorters}
                 value={{

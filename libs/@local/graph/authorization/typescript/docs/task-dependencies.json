@@ -18,6 +18,7 @@
         "hash-codec",
         "hash-codegen",
         "hash-doc-mermaid",
+        "hash-graph-audit",
         "hash-graph-authorization",
         "hash-graph-temporal-versioning",
         "type-system"
@@ -35,6 +36,7 @@
         "hash-codec",
         "hash-codegen",
         "hash-doc-mermaid",
+        "hash-graph-audit",
         "hash-graph-authorization",
         "hash-graph-temporal-versioning",
         "type-system"
@@ -53,6 +55,7 @@
         "hash-codec",
         "hash-codegen",
         "hash-doc-mermaid",
+        "hash-graph-audit",
         "hash-graph-authorization",
         "hash-graph-temporal-versioning",
         "type-system"

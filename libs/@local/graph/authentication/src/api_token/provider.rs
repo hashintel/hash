@@ -4,9 +4,10 @@ use alloc::sync::Arc;
 use core::{ops::ControlFlow, str::FromStr as _};
 
 use error_stack::{Report, ResultExt as _};
+use hash_graph_audit::ClientRequest;
 use hash_graph_store::{
     api_token::{
-        ApiTokenAuthenticationError, ApiTokenCredential, ApiTokenId, ApiTokenStore,
+        ApiTokenAuthenticationError, ApiTokenCredential, ApiTokenId, ApiTokenStore as _,
         ApiTokenVerificationError,
     },
     pool::StorePool,
@@ -16,7 +17,7 @@ use hash_middleware::authentication::{
     request::AuthenticationError,
     service_secret::service_credential,
 };
-use http::{HeaderMap, header::AUTHORIZATION};
+use http::{HeaderMap, header::AUTHORIZATION, request::Parts};
 use type_system::principal::actor::{ActorId, UserId};
 
 use super::{ApiTokenIssuer, HashedApiToken, PREFIX};
@@ -61,8 +62,11 @@ fn presented_api_token(headers: &HeaderMap) -> Option<PresentedApiToken<'_>> {
 /// Authenticates API tokens against the tokens a store records.
 ///
 /// Indirection over [`ApiTokenStore::authenticate_api_token`].
+///
+/// [`ApiTokenStore::authenticate_api_token`]: hash_graph_store::api_token::ApiTokenStore::authenticate_api_token
 pub trait AuthenticateApiToken: Send + Sync {
-    /// Authenticates the API token `token_id` and returns the user it acts as.
+    /// Authenticates the API token `token_id`, with `request` as the origin of the store's work,
+    /// and returns the user it acts as.
     ///
     /// # Errors
     ///
@@ -78,6 +82,7 @@ pub trait AuthenticateApiToken: Send + Sync {
     fn authenticate_api_token<F>(
         &self,
         token_id: ApiTokenId,
+        request: &ClientRequest,
         verify: F,
     ) -> impl Future<Output = Result<UserId, Report<ApiTokenAuthenticationError>>> + Send
     where
@@ -99,18 +104,19 @@ impl<S> StorePoolApiTokenAuthenticator<S> {
 impl<S> AuthenticateApiToken for StorePoolApiTokenAuthenticator<S>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: ApiTokenStore,
 {
     async fn authenticate_api_token<F>(
         &self,
         token_id: ApiTokenId,
+        request: &ClientRequest,
         verify: F,
     ) -> Result<UserId, Report<ApiTokenAuthenticationError>>
     where
         F: FnOnce(&ApiTokenCredential) -> Result<(), ApiTokenVerificationError> + Send,
     {
         self.pool
-            .acquire(None)
+            .acquire()
+            .origin(request.clone())
             .await
             .change_context(ApiTokenAuthenticationError::Store)?
             .authenticate_api_token(token_id, verify)
@@ -129,11 +135,15 @@ const fn authentication_error(error: &ApiTokenAuthenticationError) -> Authentica
 
 /// Authenticates requests with the API token in the `Authorization` header.
 ///
-/// Recognizes a credential that starts with `hsh_`. A token sent without the `Bearer` scheme, one
-/// that does not parse, one of an environment other than the issuer's, and every token without an
-/// issuer are rejected without a store lookup. Otherwise the store reads the token, the issuer
-/// verifies it, and the token acts as the user it belongs to. A rejection of a token that parses
-/// carries its token ID.
+/// Recognizes a credential that starts with `hsh_`. A token sent without the `Bearer` scheme is
+/// rejected first. A `Bearer` token on a request without a captured [`ClientRequest`] then fails as
+/// [`ClientNotCaptured`] before it is parsed. A token that does not parse, one of an environment
+/// other than the issuer's, and every token without an issuer are rejected. None of these reaches
+/// the store. Otherwise the store
+/// reads the token, the issuer verifies it, and the token acts as the user it belongs to. A
+/// rejection of a token that parses carries its token ID.
+///
+/// [`ClientNotCaptured`]: hash_middleware::authentication::request::AuthenticationErrorKind::ClientNotCaptured
 pub struct ApiTokenProvider<A> {
     authenticator: A,
     issuer: Option<Arc<ApiTokenIssuer>>,
@@ -153,10 +163,14 @@ impl<A> ApiTokenProvider<A>
 where
     A: AuthenticateApiToken,
 {
-    async fn authenticate_token(&self, token: &str) -> Result<UserId, Report<AuthenticationError>> {
+    async fn authenticate_token(
+        &self,
+        token: &str,
+        request: &ClientRequest,
+    ) -> Result<UserId, Report<AuthenticationError>> {
         let token = HashedApiToken::from_str(token)
             .change_context(AuthenticationError::invalid_api_token())?;
-        self.verify_token(&token)
+        self.verify_token(&token, request)
             .await
             .attach_with(|| format!("API token {}", token.token_id()))
     }
@@ -164,6 +178,7 @@ where
     async fn verify_token(
         &self,
         token: &HashedApiToken,
+        request: &ClientRequest,
     ) -> Result<UserId, Report<AuthenticationError>> {
         let Some(issuer) = &self.issuer else {
             return Err(Report::new(AuthenticationError::unverifiable_api_token())
@@ -176,7 +191,7 @@ where
         }
 
         self.authenticator
-            .authenticate_api_token(token.token_id(), |credential| {
+            .authenticate_api_token(token.token_id(), request, |credential| {
                 issuer.verify(token, credential)
             })
             .await
@@ -194,19 +209,31 @@ where
 {
     async fn authenticate(
         &self,
-        headers: &HeaderMap,
+        request: &Parts,
     ) -> ControlFlow<Result<C, Arc<Report<AuthenticationError>>>> {
-        match presented_api_token(headers) {
+        match presented_api_token(&request.headers) {
             None => ControlFlow::Continue(()),
             Some(PresentedApiToken::NonBearer) => ControlFlow::Break(Err(Arc::new(Report::new(
                 AuthenticationError::non_bearer_api_token(),
             )))),
-            Some(PresentedApiToken::Bearer(token)) => ControlFlow::Break(
-                self.authenticate_token(token)
-                    .await
-                    .map(|user_id| C::from_actor(ActorId::User(user_id)))
-                    .map_err(Arc::new),
-            ),
+            Some(PresentedApiToken::Bearer(token)) => {
+                // The store authenticates the token with the captured request as the origin of its
+                // work.
+                let Some(client) = request.extensions.get::<ClientRequest>() else {
+                    tracing::error!(
+                        "an API token is presented on a route that does not capture the client"
+                    );
+                    return ControlFlow::Break(Err(Arc::new(Report::new(
+                        AuthenticationError::client_not_captured(),
+                    ))));
+                };
+                ControlFlow::Break(
+                    self.authenticate_token(token, client)
+                        .await
+                        .map(|user_id| C::from_actor(ActorId::User(user_id)))
+                        .map_err(Arc::new),
+                )
+            }
         }
     }
 }
@@ -225,8 +252,9 @@ where
 {
     fn authenticate(
         &self,
-        headers: &HeaderMap,
+        request: &Parts,
     ) -> impl Future<Output = ControlFlow<Result<C, Arc<Report<AuthenticationError>>>>> + Send {
+        let headers = &request.headers;
         core::future::ready(match presented_api_token(headers) {
             Some(_) => ControlFlow::Break(Err(Arc::new(Report::new(
                 AuthenticationError::api_token_not_accepted(),
@@ -246,15 +274,16 @@ mod tests {
 
     use error_stack::Report;
     use hash_crypto::Secret;
+    use hash_graph_audit::{ClientRequest, RequestId};
     use hash_graph_store::api_token::{
         ApiTokenAuthenticationError, ApiTokenCredential, ApiTokenEncryptionKeyId, ApiTokenId,
         ApiTokenName, ApiTokenVerificationError,
     };
     use hash_middleware::authentication::{
-        provider::{AuthenticationProvider, expect_rejection},
+        provider::{AuthenticationProvider, expect_rejection, request_parts},
         request::{AuthenticationError, AuthenticationErrorKind},
     };
-    use http::{HeaderMap, HeaderValue, header::AUTHORIZATION};
+    use http::{HeaderMap, HeaderValue, header::AUTHORIZATION, request::Parts};
     use rstest::rstest;
     use type_system::principal::actor::{ActorId, UserId};
     use uuid::Uuid;
@@ -274,6 +303,7 @@ mod tests {
         fn authenticate_api_token<F>(
             &self,
             _token_id: ApiTokenId,
+            _request: &ClientRequest,
             _verify: F,
         ) -> impl Future<Output = Result<UserId, Report<ApiTokenAuthenticationError>>> + Send
         where
@@ -315,20 +345,39 @@ mod tests {
         )])
     }
 
-    /// Authenticates `credentials` with `provider`, and returns the rejection and whether the
-    /// token was looked up.
-    async fn reject(
+    /// A captured request presenting `credentials`.
+    fn captured(credentials: &str) -> Parts {
+        let mut request = request_parts(&authorization(credentials));
+        request.extensions.insert(ClientRequest {
+            id: RequestId::new(Uuid::now_v7()),
+            client_ip: None,
+            user_agent: None,
+        });
+        request
+    }
+
+    /// Authenticates `request` with `provider`, and returns the rejection and whether the token
+    /// was looked up.
+    async fn reject_request(
         provider: &ApiTokenProvider<NoTokens>,
-        credentials: &str,
+        request: &Parts,
     ) -> (Arc<Report<AuthenticationError>>, bool) {
         let report = expect_rejection(
-            AuthenticationProvider::<ActorId>::authenticate(provider, &authorization(credentials))
-                .await,
+            AuthenticationProvider::<ActorId>::authenticate(provider, request).await,
         );
         (
             report,
             provider.authenticator.lookups.load(Ordering::Relaxed) > 0,
         )
+    }
+
+    /// Authenticates `credentials` in a captured request with `provider`, and returns the rejection
+    /// and whether the token was looked up.
+    async fn reject(
+        provider: &ApiTokenProvider<NoTokens>,
+        credentials: &str,
+    ) -> (Arc<Report<AuthenticationError>>, bool) {
+        reject_request(provider, &captured(credentials)).await
     }
 
     /// Whether `report` carries the token ID of `token`.
@@ -432,6 +481,29 @@ mod tests {
         assert!(
             names_token(&report, &token),
             "the rejection should name the token ID"
+        );
+    }
+
+    #[tokio::test]
+    async fn authenticate_uncaptured() {
+        let issuer = issuer(Environment::Local);
+        let provider = ApiTokenProvider::new(NoTokens::default(), Some(Arc::clone(&issuer)));
+        let token = token(&issuer);
+
+        let (report, looked_up) = reject_request(
+            &provider,
+            &request_parts(&authorization(&format!("Bearer {token}"))),
+        )
+        .await;
+
+        assert_eq!(
+            report.current_context().kind(),
+            &AuthenticationErrorKind::ClientNotCaptured,
+            "a token on a route that does not capture the client should fail as such"
+        );
+        assert!(
+            !looked_up,
+            "a token should not be looked up without the client it is used by"
         );
     }
 

@@ -74,7 +74,6 @@ const composing: {
   updateComponentInstancePosition: true,
   removeComponentInstance: true,
   addFusion: true,
-  updateFusion: true,
   removeFusion: true,
   addFusionMember: true,
   removeFusionMember: true,

@@ -5,12 +5,14 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { shortQuote } from "./brunch-ledger-comment-messages";
 import { reflectionSelection } from "./brunch-ledger-selection";
+import { reasoningAboutTheNetHeading } from "./brunch-ledger-wording";
 
 import type {
   CommentRecord,
   LedgerChange,
   LedgerComment,
   LedgerProjection,
+  NetElementLookup,
   ProjectedClaim,
   ProjectedEntity,
   ProjectedObligation,
@@ -25,12 +27,12 @@ const documentStyle = css({
   overflowWrap: "anywhere",
   "& :is(h1, h2, h3)": {
     fontWeight: "semibold",
-    lineHeight: "[1.3]",
     marginTop: "6",
     marginBottom: "3",
   },
-  "& h1": { fontSize: "xl", marginTop: "0" },
-  "& h2": { fontSize: "lg" },
+  "& h1": { textStyle: "xl", marginTop: "0" },
+  "& h2": { textStyle: "lg" },
+  "& h3": { textStyle: "sm" },
   "& ul": { listStyleType: "disc", paddingLeft: "5", marginBottom: "3" },
   "& ul ul": { marginBottom: "0" },
   // While a selection is traced, records outside the trace recede, but only
@@ -57,7 +59,7 @@ const recordStyle = css({
     borderRadius: "sm",
     backgroundColor: "green.s20",
     color: "green.s110",
-    fontSize: "[10px]",
+    fontSize: "xxs",
     fontStyle: "normal",
     fontWeight: "semibold",
     letterSpacing: "[0.02em]",
@@ -87,7 +89,7 @@ const reflectionStyle = css({ color: "neutral.s100", fontStyle: "italic" });
 
 const notInVersionStyle = css({
   color: "neutral.s90",
-  fontSize: "xs",
+  textStyle: "xs",
   borderWidth: "thin",
   borderColor: "neutral.s40",
   borderRadius: "sm",
@@ -101,7 +103,7 @@ const openMarkStyle = css({
   borderRadius: "full",
   backgroundColor: "yellow.s40",
   color: "neutral.s120",
-  fontSize: "[11px]",
+  fontSize: "xxs",
   fontWeight: "medium",
   lineHeight: "[1.5]",
   cursor: "default",
@@ -141,8 +143,10 @@ export interface LedgerDocumentOptions {
   readonly changed: ReadonlyMap<string, LedgerChange>;
   /** Whether to show the agent's reflections under the entities they concern. */
   readonly showReflections: boolean;
-  /** Select a reflection's net elements on the canvas; absent where there is no canvas. */
-  readonly onSelectNetElements?: (items: SelectionItem[]) => void;
+  /** Select a reflection's net elements on the canvas. */
+  readonly onSelectNetElements: (items: SelectionItem[]) => void;
+  /** Finds a reflection's net elements in the net open on the canvas. */
+  readonly openNetElements: NetElementLookup;
   readonly comments?: LedgerCommentMarks;
   /** Reflections on net elements the open version lacks, by address. */
   readonly notInThisVersion?: ReadonlySet<string>;
@@ -202,6 +206,9 @@ const firstShownIn = (
       show(record.address, reflection.address);
   }
   projection.excluded.forEach(showEntity);
+  if (showReflections)
+    for (const reflection of projection.otherReflections)
+      show("other-reflections", reflection.address);
   return first;
 };
 
@@ -404,7 +411,7 @@ const ReflectionItem = ({
   within: string;
   options: DocumentContext;
 }) => {
-  const items = reflectionSelection(reflection);
+  const items = reflectionSelection(reflection, options.openNetElements);
   const { onSelectNetElements } = options;
   return (
     <li>
@@ -421,11 +428,11 @@ const ReflectionItem = ({
           <span className={notInVersionStyle}>not in this version</span>
         </>
       )}
-      {onSelectNetElements && items.length > 0 && (
+      {items.length > 0 && (
         <>
           {" "}
           <Button
-            size="xs"
+            size="xxs"
             variant="ghost"
             onClick={() => onSelectNetElements(items)}
           >
@@ -626,6 +633,21 @@ export const BrunchLedgerDocument = ({
                 entity={entity}
                 options={documentContext}
                 withKind
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+      {options.showReflections && projection.otherReflections.length > 0 && (
+        <section>
+          <h2>{reasoningAboutTheNetHeading}</h2>
+          <ul>
+            {projection.otherReflections.map((reflection) => (
+              <ReflectionItem
+                key={reflection.address}
+                reflection={reflection}
+                within="other-reflections"
+                options={documentContext}
               />
             ))}
           </ul>

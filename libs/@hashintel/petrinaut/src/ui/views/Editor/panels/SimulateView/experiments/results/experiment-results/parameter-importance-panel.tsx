@@ -42,7 +42,7 @@ const headerRowStyle = css({
 });
 
 const headerCellStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s80",
   whiteSpace: "nowrap",
   "&[data-align='right']": { textAlign: "right" },
@@ -64,7 +64,7 @@ const rowStyle = css({
 });
 
 const nameStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s110",
   minWidth: "[0]",
   overflow: "hidden",
@@ -99,7 +99,7 @@ const barFillStyle = css({
 });
 
 const barValueStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s100",
   minWidth: "[2.5rem]",
   textAlign: "right",
@@ -108,7 +108,7 @@ const barValueStyle = css({
 });
 
 const correlationStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s90",
   textAlign: "right",
   whiteSpace: "nowrap",

@@ -153,15 +153,13 @@ pub(crate) async fn seed_db(account_id: ActorId, store_wrapper: &mut StoreWrappe
             .expect("could not create user");
 
         transaction
-            .create_web(
-                ActorId::from(system_account_id),
-                CreateWebParameter {
-                    id: Some(user_id.into()),
-                    administrator: Some(user_id.into()),
-                    shortname: Some("alice".to_owned()),
-                    is_actor_web: true,
-                },
-            )
+            .acting_as(ActorId::from(system_account_id))
+            .create_web(CreateWebParameter {
+                id: Some(user_id.into()),
+                administrator: Some(user_id.into()),
+                shortname: Some("alice".to_owned()),
+                is_actor_web: true,
+            })
             .await
             .expect("could not create web");
     }
@@ -186,8 +184,8 @@ pub(crate) async fn seed_db(account_id: ActorId, store_wrapper: &mut StoreWrappe
         let entity_type_id = entity_type.id;
 
         let uuids = transaction
+            .acting_as(account_id)
             .create_entities(
-                account_id,
                 repeat_n(
                     CreateEntityParams {
                         web_id: WebId::new(account_id),
@@ -224,8 +222,8 @@ pub(crate) async fn seed_db(account_id: ActorId, store_wrapper: &mut StoreWrappe
         let entity_type_id = entity_type.id;
 
         let uuids = transaction
+            .acting_as(account_id)
             .create_entities(
-                account_id,
                 entity_uuids
                     .get(*left_entity_index)
                     .unwrap_or_else(|| {

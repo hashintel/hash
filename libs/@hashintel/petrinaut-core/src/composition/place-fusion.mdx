@@ -34,12 +34,10 @@ place. Petrinaut's version keeps it small on purpose.
   stays the place metrics and scenarios refer to. The other members are
   ports. A fusion without an anchor, two ports joined directly, makes a
   place that exists only inside the composition.
-- A fusion has a name of its own, and goes by no other: the checks'
-  messages, the assistant's approval card and the flattened net say it,
-  whatever its anchor is called. `addFusion` names a
-  fusion that comes without one `Fusion N`, with the lowest number no fusion
-  of its net uses. A file whose fusion has no name does not load, and
-  `updateFusion` renames a fusion but does not take its name away.
+- A fusion has an id and members, and no name. A message of the checks and
+  the assistant's approval card call it by its hub, which `fusionLabel`
+  gives: the anchor, else the first member, as `Buffer` for a place of the
+  net and `Stage1.In` for a port of an instance.
 - Fusions are sets: a member belongs to one fusion, and a connection that
   joins two fusions merges them. `addFusion`, `addFusionMember` and
   `replaceFusionMember` absorb a fusion that already holds one of the
@@ -165,10 +163,11 @@ that runs some, along with the parameter values they read, and drops the
 merged places.
 
 A fusion without an anchor keeps the first port's scoped place as the
-leader. Either way the leader is renamed after its fusion, so the timeline
-shows the fused place under the name the canvas gives the fusion. Where a
-port is fused inside its component and again in the net above, the leader
-takes the name of the outer fusion.
+leader. Either way the leader keeps its own id and name, so a root place
+fused with ports stays the place metrics and scenarios name, and the
+timeline shows the fused place under that name. Where a port is fused inside
+its component and again in the net above, the place that leads the outer
+fusion leads the set.
 
 A component of an import is flattened as a component of the document is: the
 net the flattener is given has each one inlined by `inlineImports`, under ids

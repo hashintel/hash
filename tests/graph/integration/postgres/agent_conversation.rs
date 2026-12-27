@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use error_stack::Report;
 use hash_graph_authorization::policies::store::{CreateWebParameter, PrincipalStore as _};
 use hash_graph_store::{
-    entity::{CreateEntityParams, EntityStore as _, PatchEntityParams},
+    entity::{CreateEntityParams, PatchEntityParams},
     error::UpdateError,
 };
 use hash_graph_test_data::{data_type, entity_type, property_type};
@@ -109,6 +109,27 @@ async fn web_role_id(api: &DatabaseApi<'_>, web_id: WebId, role: RoleName) -> Ro
         .id()
 }
 
+/// Creates a web administrated by `administrator`, as the system machine.
+async fn create_web(api: &mut DatabaseApi<'_>, administrator: UserId) -> WebId {
+    let system_machine = ActorId::Machine(
+        api.store
+            .get_or_create_system_machine("h")
+            .await
+            .expect("could not get system machine"),
+    );
+    api.store
+        .acting_as(system_machine)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(ActorId::User(administrator)),
+            shortname: None,
+            is_actor_web: false,
+        })
+        .await
+        .expect("could not create web")
+        .web_id
+}
+
 async fn setup_with_creator_role(
     database: &mut DatabaseTestWrapper,
     creator_role: RoleName,
@@ -128,31 +149,11 @@ async fn setup_with_creator_role(
         .await
         .expect("could not seed database");
 
-    let system_machine = ActorId::Machine(
-        api.store
-            .get_or_create_system_machine("h")
-            .await
-            .expect("could not get system machine"),
-    );
     let creator = api.store.create_user(None).await.expect("create creator");
     let member = api.store.create_user(None).await.expect("create member");
     let other_author = api.store.create_user(None).await.expect("create author");
     let administrator = api.store.create_user(None).await.expect("create admin");
-
-    let web_id = api
-        .store
-        .create_web(
-            system_machine,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(ActorId::User(administrator)),
-                shortname: None,
-                is_actor_web: false,
-            },
-        )
-        .await
-        .expect("could not create web")
-        .web_id;
+    let web_id = create_web(&mut api, administrator).await;
 
     for (user, role) in [
         (member, RoleName::Member),

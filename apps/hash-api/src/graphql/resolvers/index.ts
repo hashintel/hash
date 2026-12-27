@@ -30,6 +30,7 @@ import {
 } from "./flows/flow-schedule";
 import { getFlowRunByIdResolver } from "./flows/get-flow-run-by-id";
 import { getFlowRunsResolver } from "./flows/get-flow-runs";
+import { getMyOpenInputRequestsResolver } from "./flows/get-my-open-input-requests";
 import { resetFlow } from "./flows/reset-flow";
 import { startFlow } from "./flows/start-flow";
 import { submitExternalInputResponse } from "./flows/submit-external-input-response";
@@ -182,6 +183,9 @@ export const resolvers: Omit<Resolvers, "Query" | "Mutation"> & {
     getEntityDiffs: loggedInAndSignedUpMiddleware(getEntityDiffsResolver),
     getFlowRuns: loggedInAndSignedUpMiddleware(getFlowRunsResolver),
     getFlowRunById: loggedInAndSignedUpMiddleware(getFlowRunByIdResolver),
+    getMyOpenInputRequests: loggedInAndSignedUpMiddleware(
+      getMyOpenInputRequestsResolver,
+    ),
     getEntityAuthorizationRelationships: loggedInAndSignedUpMiddleware(() => {
       throw new Error(
         "`getEntityAuthorizationRelationships` is not implemented",

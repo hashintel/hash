@@ -21,27 +21,50 @@ import {
   petrinautContextualUserMessageBody,
   petrinautSubmissionContext,
   type VersionLoad,
+  versionLoadNote,
 } from "@hashintel/brunch-agent";
 
-import { versionLoadNote } from "./version-load-note.ts";
-
 // Only the Flue build packages skills; the note doesn't depend on their content.
-vi.mock("../skills/eliciting/SKILL.md", () => ({
-  default: { name: "eliciting", description: "Eliciting.", instructions: "." },
-}));
-vi.mock("../skills/modelling/SKILL.md", () => ({
-  default: { name: "modelling", description: "Modelling.", instructions: "." },
-}));
-vi.mock("../skills/petrinaut/SKILL.md", () => ({
-  default: { name: "petrinaut", description: "Petrinaut.", instructions: "." },
-}));
-vi.mock("../skills/hash-graph/SKILL.md", () => ({
-  default: {
-    name: "hash-graph",
-    description: "HASH graph.",
-    instructions: ".",
-  },
-}));
+vi.mock(
+  "@hashintel/brunch-agent/agent/hash-guidance/skills/eliciting/SKILL.md",
+  () => ({
+    default: {
+      name: "eliciting",
+      description: "Eliciting.",
+      instructions: ".",
+    },
+  }),
+);
+vi.mock(
+  "@hashintel/brunch-agent/agent/hash-guidance/skills/modelling/SKILL.md",
+  () => ({
+    default: {
+      name: "modelling",
+      description: "Modelling.",
+      instructions: ".",
+    },
+  }),
+);
+vi.mock(
+  "@hashintel/brunch-agent/agent/hash-guidance/skills/petrinaut/SKILL.md",
+  () => ({
+    default: {
+      name: "petrinaut",
+      description: "Petrinaut.",
+      instructions: ".",
+    },
+  }),
+);
+vi.mock(
+  "@hashintel/brunch-agent/agent/hash-guidance/skills/hash-graph/SKILL.md",
+  () => ({
+    default: {
+      name: "hash-graph",
+      description: "HASH graph.",
+      instructions: ".",
+    },
+  }),
+);
 
 const faux = fauxProvider({ provider: "faux", models: [{ id: "faux-1" }] });
 /** The user turns of each model request, as the model read them. */

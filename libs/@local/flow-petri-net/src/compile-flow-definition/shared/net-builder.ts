@@ -62,7 +62,7 @@ export const createNetBuilder = () => {
     },
     /**
      * Fuses ports of steps' instances with a place of the root net, which anchors the fusion. The fused place takes
-     * the fusion's name, so the fusion is named after its anchor, which kernels address it by.
+     * its anchor's name, which kernels address it by.
      */
     addFusion: (
       anchor: Place,
@@ -70,7 +70,6 @@ export const createNetBuilder = () => {
     ) => {
       fusions.push({
         id: generateFusionKey(anchor.id),
-        name: anchor.name,
         /* Layout links the first member to the rest, so the ports come first to follow their tokens into the anchor. */
         members: [...ports, placeEndpoint(anchor.id)],
       });

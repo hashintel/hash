@@ -8,8 +8,11 @@ import type {
 import type { Aggregation } from "./aggregation.js";
 import type { Category } from "./category.js";
 import type { FilterCondition } from "./filter-condition.js";
+import type { PersonAttributes } from "./person-attributes.js";
+import type { PersonFilter } from "./person-filter.js";
 import type { EntityProperty } from "./read-entity.js";
 import type { SortKey } from "./sort-key.js";
+import type { TextTransform } from "./text-transform.js";
 import type {
   ActorEntityUuid,
   EntityId,
@@ -137,6 +140,9 @@ export type PayloadKindValues = {
   GoogleSheet: GoogleSheet;
   Number: number;
   PersistedEntityMetadata: PersistedEntityMetadata;
+  /** The attributes Update person saves to a Customer.io profile, by name */
+  PersonAttributes: Record<string, PersonAttributes[string] | null>;
+  PersonFilter: PersonFilter;
   /** An entity's properties with their metadata, as the graph takes them to create an entity */
   PropertyObjectWithMetadata: PropertyObjectWithMetadata;
   /** A change to one of an entity's properties, as the graph takes it to update an entity */
@@ -145,6 +151,7 @@ export type PayloadKindValues = {
   ProposedEntityWithResolvedLinks: ProposedEntityWithResolvedLinks;
   SortKey: SortKey;
   Text: string;
+  TextTransform: TextTransform;
   VersionedUrl: VersionedUrl;
   WebPage: WebPage;
   WebSearchResult: WebSearchResult;
@@ -196,6 +203,8 @@ export const payloadKindTraits = {
   GoogleSheet: { primitive: null, fields: true },
   Number: { primitive: "number" },
   PersistedEntityMetadata: { primitive: null, fields: true },
+  PersonAttributes: { primitive: null },
+  PersonFilter: { primitive: null },
   PropertyObjectWithMetadata: { primitive: null },
   PropertyPatch: { primitive: null },
   ProposedEntity: { primitive: null, fields: true, entity: true },
@@ -206,6 +215,7 @@ export const payloadKindTraits = {
   },
   SortKey: { primitive: null },
   Text: { primitive: "text" },
+  TextTransform: { primitive: null },
   VersionedUrl: { primitive: "text" },
   WebPage: { primitive: null, fields: true },
   WebSearchResult: { primitive: null, fields: true },
@@ -648,6 +658,13 @@ export type ActionDefinition<
   outputs: OutputDefinition[];
   /** Run when a flow is validated, for each step of the action. */
   check?: ActionStepCheck;
+  /**
+   * For an action whose activity raises a `decision` request, with the step run's id as its id, and returns no
+   * outputs: the run then waits for the answer, and the step finishes with the outputs the answer gives (see
+   * `getDecisionOutputs`), or fails once the request has gone unanswered for `expiresAfterSeconds`. Each of the
+   * request's choices has the name of one of the action's outputs as its value, as the choice made is the output given.
+   */
+  awaitsDecision?: { expiresAfterSeconds: number };
 };
 
 /**
@@ -675,18 +692,22 @@ export type ConstantPayload = {
   value: unknown;
 };
 
-/**
- * Where one value comes from.
- */
-export type ValueSource =
-  | ({ kind: "flow-input"; inputName: string } & ConnectionOptions)
+/** A value connected from a flow input, a step's output or an item, with `Options` for the connection. */
+type ConnectedSource<Options> =
+  | ({ kind: "flow-input"; inputName: string } & Options)
   | ({
       kind: "step-output";
       stepId: string;
       outputName: string;
-    } & ConnectionOptions)
+    } & Options)
   /** The current item of the nearest enclosing for-each step. */
-  | ({ kind: "item" } & ConnectionOptions)
+  | ({ kind: "item" } & Options);
+
+/**
+ * Where one value comes from.
+ */
+export type ValueSource =
+  | ConnectedSource<ConnectionOptions>
   /** A fixed value, the same in every run. */
   | { kind: "constant"; payload: ConstantPayload };
 
@@ -723,13 +744,46 @@ type PropertyPatchesSource = {
   patches: PropertyPatchSource[];
 };
 
+/**
+ * The attributes Update person saves, each with a source of its own. When the step starts they're built into the
+ * `PersonAttributes` a constant would give. Unlike an entity's properties, a value that's missing then is left out, and
+ * the other attributes are still saved: a lookup that found only some of what it looks for saves what it found.
+ */
+type PersonAttributesSource = {
+  kind: "person-attributes";
+  /** Each attribute's value, in the order they were given: one per attribute name. */
+  values: { attribute: string; from: ValueSource }[];
+};
+
 /** A source that builds one value from several, each with a source of its own (see `built-sources.ts`). */
-export type BuiltSource = PropertiesSource | PropertyPatchesSource;
+export type BuiltSource =
+  | PropertiesSource
+  | PropertyPatchesSource
+  | PersonAttributesSource;
 
 /**
- * Where a step input's value comes from: one value, or several built into one.
+ * One of the values of a `FallbackSource`: connected, as a constant is never missing. It's read, never consumed, so a
+ * step that doesn't need its fallback leaves it, and never skips its step on its own.
  */
-export type StepInputSource = ValueSource | BuiltSource;
+export type FallbackValueSource = ConnectedSource<
+  Omit<ConnectionOptions, "whenMissing" | "access">
+>;
+
+/**
+ * An action input's value from `primary`, or from `fallback` when `primary` is missing: its step finished without it,
+ * or was skipped. A step that failed never gives a value, so nothing falls back from it. The step waits for `primary`
+ * to settle, then for `fallback` if it needs it, and is skipped when both are missing.
+ */
+export type FallbackSource = {
+  kind: "fallback";
+  primary: FallbackValueSource;
+  fallback: FallbackValueSource;
+};
+
+/**
+ * Where a step input's value comes from: one value, several built into one, or one with a fallback.
+ */
+export type StepInputSource = ValueSource | BuiltSource | FallbackSource;
 
 type StepDefinitionBase = {
   stepId: string;
@@ -1207,7 +1261,17 @@ export type StepAttemptFailedSignal = {
   error: { message: string };
 };
 
-type ExternalInputRequestType = "human-input" | "get-urls-html-content";
+type ExternalInputRequestType =
+  | "human-input"
+  | "get-urls-html-content"
+  | "decision";
+
+/** One answer a person can give to a `decision` request. */
+export type DecisionChoice = {
+  /** What the answer records, which stays the same when its label changes. */
+  value: string;
+  label: string;
+};
 
 type ExternalInputRequestDataByType = {
   "human-input": {
@@ -1215,6 +1279,13 @@ type ExternalInputRequestDataByType = {
   };
   "get-urls-html-content": {
     urls: string[];
+  };
+  decision: {
+    question: string;
+    context?: string;
+    /** Entities the person should look at before choosing. */
+    entityIds?: EntityId[];
+    choices: DecisionChoice[];
   };
 };
 
@@ -1226,6 +1297,13 @@ export type ExternalInputRequestSignal<
     stepId: string;
     type: Type;
     data: ExternalInputRequestDataByType[Type];
+    /**
+     * The accounts asked to answer. A `decision` request accepts an answer only from one of them, so one without
+     * assignees accepts none.
+     */
+    assignees?: ActorEntityUuid[];
+    /** When the request stops waiting for an answer, as an ISO 8601 datetime, if it does. */
+    expiresAt?: string;
   };
 }[RequestType];
 
@@ -1236,12 +1314,19 @@ export type ExternalInputResponseByType = {
   "get-urls-html-content": {
     webPages: WebPage[];
   };
+  decision: {
+    /** The `value` of one of the request's choices. */
+    choice: string;
+    comment?: string;
+  };
 };
 
 export type ExternalInputResponseSignal<
   RequestType extends ExternalInputRequestType = ExternalInputRequestType,
 > = {
   [Type in RequestType]: {
+    /** API receipt time in epoch milliseconds. Older signals carry no timestamp. */
+    submittedAt?: number;
     resolvedBy: ActorEntityUuid;
     requestId: string;
     type: Type;
@@ -1251,7 +1336,7 @@ export type ExternalInputResponseSignal<
 
 export type ExternalInputResponseWithoutUser = DistributiveOmit<
   ExternalInputResponseSignal,
-  "resolvedBy"
+  "resolvedBy" | "submittedAt"
 >;
 
 export type ExternalInputRequest<
@@ -1259,10 +1344,14 @@ export type ExternalInputRequest<
 > = ExternalInputRequestSignal<RequestType> & {
   /** The answers given by the human, if it was a request for human input */
   answers?: string[];
+  /** The choice and comment given, if it was a request for a decision */
+  decision?: ExternalInputResponseByType["decision"];
   /** The time at which the request was resolved */
   resolvedAt?: string;
   /** The user that responded to the request (or the user whose device responded to the request) */
   resolvedBy?: ActorEntityUuid;
+  /** When and why the run stopped waiting for an answer, if it did without getting one. */
+  closed?: Pick<ClosedInputRequest, "reason" | "closedAt">;
   /** The time at which the request was made */
   raisedAt: string;
 };
@@ -1281,6 +1370,17 @@ export type SkippedStep = {
   /** The step's action, or `forEach` for a for-each step. */
   stepType: string;
   skippedAt: string;
+};
+
+/**
+ * An input request the run stopped waiting for without an answer: it expired, or its step failed. Nothing signals
+ * that, so the engine records each request it closes in an update of the run's Temporal memo of its own, under
+ * `closedInputRequest`, which the next closure replaces. The run's history holds every closure.
+ */
+export type ClosedInputRequest = {
+  requestId: string;
+  reason: "expired" | "stepFailed";
+  closedAt: string;
 };
 
 /**

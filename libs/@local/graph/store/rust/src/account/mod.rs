@@ -1,4 +1,5 @@
 use error_stack::Report;
+use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual};
 use hash_graph_authorization::policies::store::CreateWebResponse;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -102,7 +103,7 @@ pub struct QueryWebError;
 pub struct AccountDeletionError;
 
 /// Describes the API of a store implementation for accounts.
-pub trait AccountStore {
+pub trait AccountStore: Contextual {
     /// Creates a user actor with the specified [`ActorEntityUuid`] in the database.
     ///
     /// # Errors
@@ -110,9 +111,10 @@ pub trait AccountStore {
     /// - if creation failed, e.g. because the [`ActorEntityUuid`] already exists.
     fn create_user_actor(
         &mut self,
-        actor_id: ActorId,
         params: CreateUserActorParams,
-    ) -> impl Future<Output = Result<CreateUserActorResponse, Report<AccountInsertionError>>> + Send;
+    ) -> impl Future<Output = Result<CreateUserActorResponse, Report<AccountInsertionError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     /// Creates a machine actor with the specified [`ActorEntityUuid`] in the database.
     ///
@@ -121,9 +123,10 @@ pub trait AccountStore {
     /// - if creation failed, e.g. because the [`ActorEntityUuid`] already exists.
     fn create_machine_actor(
         &mut self,
-        actor_id: ActorId,
         params: CreateMachineActorParams,
-    ) -> impl Future<Output = Result<MachineId, Report<AccountInsertionError>>> + Send;
+    ) -> impl Future<Output = Result<MachineId, Report<AccountInsertionError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     /// Returns a [`User`] actor by its [`UserId`].
     ///
@@ -132,9 +135,10 @@ pub trait AccountStore {
     /// - [`GetActorError`] if the actor could not be retrieved.
     fn get_user_by_id(
         &self,
-        actor_id: ActorId,
         id: UserId,
-    ) -> impl Future<Output = Result<Option<User>, Report<GetActorError>>> + Send;
+    ) -> impl Future<Output = Result<Option<User>, Report<GetActorError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Returns the Kratos identity ID for a user, read from their entity properties.
     ///
@@ -144,7 +148,9 @@ pub trait AccountStore {
     fn get_user_kratos_identity_id(
         &self,
         user_id: UserId,
-    ) -> impl Future<Output = Result<Option<String>, Report<GetActorError>>> + Send;
+    ) -> impl Future<Output = Result<Option<String>, Report<GetActorError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Returns a [`Machine`] actor by its [`MachineId`].
     ///
@@ -153,9 +159,10 @@ pub trait AccountStore {
     /// - [`GetActorError`] if the actor could not be retrieved.
     fn get_machine_by_id(
         &self,
-        actor_id: ActorId,
         id: MachineId,
-    ) -> impl Future<Output = Result<Option<Machine>, Report<GetActorError>>> + Send;
+    ) -> impl Future<Output = Result<Option<Machine>, Report<GetActorError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Returns a [`Machine`] actor by its identifier.
     ///
@@ -164,9 +171,10 @@ pub trait AccountStore {
     /// - [`GetActorError`] if the actor could not be retrieved.
     fn get_machine_by_identifier(
         &self,
-        actor_id: ActorId,
         identifier: &str,
-    ) -> impl Future<Output = Result<Option<Machine>, Report<GetActorError>>> + Send;
+    ) -> impl Future<Output = Result<Option<Machine>, Report<GetActorError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Returns a [`Ai`] actor by its [`AiId`].
     ///
@@ -175,9 +183,10 @@ pub trait AccountStore {
     /// - [`GetActorError`] if the actor could not be retrieved.
     fn get_ai_by_id(
         &self,
-        actor_id: ActorId,
         id: AiId,
-    ) -> impl Future<Output = Result<Option<Ai>, Report<GetActorError>>> + Send;
+    ) -> impl Future<Output = Result<Option<Ai>, Report<GetActorError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Returns a [`Ai`] actor by its identifier.
     ///
@@ -186,9 +195,10 @@ pub trait AccountStore {
     /// - [`GetActorError`] if the actor could not be retrieved.
     fn get_ai_by_identifier(
         &self,
-        actor_id: ActorId,
         identifier: &str,
-    ) -> impl Future<Output = Result<Option<Ai>, Report<GetActorError>>> + Send;
+    ) -> impl Future<Output = Result<Option<Ai>, Report<GetActorError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Creates an AI actor with the specified [`ActorEntityUuid`] in the database.
     ///
@@ -197,9 +207,10 @@ pub trait AccountStore {
     /// - if creation failed, e.g. because the [`ActorEntityUuid`] already exists.
     fn create_ai_actor(
         &mut self,
-        actor_id: ActorId,
         params: CreateAiActorParams,
-    ) -> impl Future<Output = Result<AiId, Report<AccountInsertionError>>> + Send;
+    ) -> impl Future<Output = Result<AiId, Report<AccountInsertionError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     /// Retrieves the web as specified by its [`WebId`].
     ///
@@ -208,9 +219,10 @@ pub trait AccountStore {
     /// - If reading the web failed.
     fn get_web_by_id(
         &self,
-        actor_id: ActorId,
         id: WebId,
-    ) -> impl Future<Output = Result<Option<Web>, Report<WebRetrievalError>>> + Send;
+    ) -> impl Future<Output = Result<Option<Web>, Report<WebRetrievalError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Updates the web's shortname.
     ///
@@ -221,10 +233,11 @@ pub trait AccountStore {
     /// - [`WebUpdateError::StoreError`] if the underlying store operation failed.
     fn update_web_shortname(
         &mut self,
-        actor_id: ActorId,
         id: WebId,
         shortname: &str,
-    ) -> impl Future<Output = Result<(), Report<WebUpdateError>>> + Send;
+    ) -> impl Future<Output = Result<(), Report<WebUpdateError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     /// Retrieves the web as specified by the `shortname`.
     ///
@@ -233,9 +246,10 @@ pub trait AccountStore {
     /// - If reading the web failed.
     fn get_web_by_shortname(
         &self,
-        actor_id: ActorId,
         shortname: &str,
-    ) -> impl Future<Output = Result<Option<Web>, Report<WebRetrievalError>>> + Send;
+    ) -> impl Future<Output = Result<Option<Web>, Report<WebRetrievalError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Inserts the specified [`WebId`] into the database.
     ///
@@ -244,9 +258,10 @@ pub trait AccountStore {
     /// - if insertion failed, e.g. because the [`WebId`] already exists.
     fn create_org_web(
         &mut self,
-        actor_id: ActorId,
         params: CreateOrgWebParams,
-    ) -> impl Future<Output = Result<CreateWebResponse, Report<WebInsertionError>>> + Send;
+    ) -> impl Future<Output = Result<CreateWebResponse, Report<WebInsertionError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     /// Inserts the specified [`TeamId`] into the database.
     ///
@@ -255,9 +270,10 @@ pub trait AccountStore {
     /// - if insertion failed, e.g. because the [`TeamId`] already exists.
     fn create_team(
         &mut self,
-        actor_id: ActorId,
         params: CreateTeamParams,
-    ) -> impl Future<Output = Result<TeamId, Report<AccountGroupInsertionError>>> + Send;
+    ) -> impl Future<Output = Result<TeamId, Report<AccountGroupInsertionError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     /// Retrieves the team as specified by the `id`.
     ///
@@ -266,9 +282,10 @@ pub trait AccountStore {
     /// - If reading the team failed.
     fn get_team_by_id(
         &self,
-        actor_id: ActorId,
         id: TeamId,
-    ) -> impl Future<Output = Result<Option<Team>, Report<TeamRetrievalError>>> + Send;
+    ) -> impl Future<Output = Result<Option<Team>, Report<TeamRetrievalError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Retrieves the team as specified by the `name`.
     ///
@@ -277,7 +294,8 @@ pub trait AccountStore {
     /// - If reading the team failed.
     fn get_team_by_name(
         &self,
-        actor_id: ActorId,
         name: &str,
-    ) -> impl Future<Output = Result<Option<Team>, Report<TeamRetrievalError>>> + Send;
+    ) -> impl Future<Output = Result<Option<Team>, Report<TeamRetrievalError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 }

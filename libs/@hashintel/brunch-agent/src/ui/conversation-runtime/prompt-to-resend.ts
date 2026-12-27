@@ -1,0 +1,40 @@
+import { messageTextOf } from "../shared/message-text";
+
+import type { ThreadMessage } from "@assistant-ui/react";
+
+/** Each message's id to the prompt Retry sends for the answer after it. */
+const promptsByMessages = new WeakMap<
+  readonly ThreadMessage[],
+  ReadonlyMap<string, string | undefined>
+>();
+
+const promptsOf = (messages: readonly ThreadMessage[]) => {
+  const cached = promptsByMessages.get(messages);
+  if (cached !== undefined) return cached;
+  const prompts = new Map<string, string | undefined>();
+  let prompt: string | undefined;
+  for (const message of messages) {
+    if (message.role === "user") {
+      const text = messageTextOf(message.content);
+      prompt = text.trim() === "" ? undefined : text;
+    }
+    prompts.set(message.id, prompt);
+  }
+  promptsByMessages.set(messages, prompts);
+  return prompts;
+};
+
+/**
+ * What Retry sends again for the answer that follows `parentId`, the message
+ * before it (assistant-ui's parent of the answer, which can be a system note
+ * or a spoken line): the text of the last user message up to `parentId`, its
+ * text parts a paragraph apart. Undefined when there is no such user message,
+ * or when it has no text a send can use, since a send refuses blank text.
+ * Worked out once per message list, so every answer reads it for the cost of
+ * one pass.
+ */
+export const promptToResend = (
+  messages: readonly ThreadMessage[],
+  parentId: string | null,
+): string | undefined =>
+  parentId === null ? undefined : promptsOf(messages).get(parentId);

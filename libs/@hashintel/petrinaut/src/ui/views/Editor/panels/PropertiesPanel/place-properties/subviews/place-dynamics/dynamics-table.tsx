@@ -65,7 +65,7 @@ const nameButtonStyle = css({
   height: "[28px]",
   border: "none",
   padding: "[4px 8px]",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s110",
   backgroundColor: "[transparent]",
   cursor: "pointer",
@@ -96,7 +96,7 @@ const tokensCellStyle = css({
   alignItems: "center",
   height: "[28px]",
   paddingX: "2",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s80",
   whiteSpace: "nowrap",
 });

@@ -105,7 +105,7 @@ export const colouredTokenFlowNet: SDCPN = {
       name: "Ticket",
       iconSlug: "circle",
       displayColor: "#0f766e",
-      elements: [{ elementId: "ticket_age", name: "age", type: "real" }],
+      elements: [{ id: "ticket_age", name: "age", type: "real" }],
     },
   ],
   parameters: [],
@@ -155,16 +155,15 @@ export const colouredDynamicsNet: SDCPN = {
       name: "Batch",
       iconSlug: "circle",
       displayColor: "#b45309",
-      elements: [
-        { elementId: "temperature", name: "temperature", type: "real" },
-      ],
+      elements: [{ id: "temperature", name: "temperature", type: "real" }],
     },
   ],
   parameters: [],
   differentialEquations: [
     {
       id: "de_heat_up",
-      name: "Heat up",
+      name: "HeatUp",
+      title: "Heat up",
       colorId: "type_batch",
       arity: 1,
       code: `return { temperature: 5 };`,
@@ -307,7 +306,6 @@ export const fusedLineNet: SDCPN = {
   fusions: [
     {
       id: "fuse_parts",
-      name: "Parts",
       members: [
         { kind: "place", placeId: "parts" },
         port("cutter", "stage_in"),
@@ -315,7 +313,6 @@ export const fusedLineNet: SDCPN = {
     },
     {
       id: "fuse_buffer",
-      name: "Buffer",
       members: [
         { kind: "place", placeId: "buffer" },
         port("cutter", "stage_out"),
@@ -324,7 +321,6 @@ export const fusedLineNet: SDCPN = {
     },
     {
       id: "fuse_finished",
-      name: "Finished",
       members: [
         { kind: "place", placeId: "finished" },
         port("drill", "stage_out"),
@@ -355,6 +351,7 @@ const stageInterface: Component = {
 const stageImplementation = (
   id: string,
   name: string,
+  title: string,
   steps: 1 | 2,
 ): Component => {
   const stochastic = {
@@ -366,6 +363,7 @@ const stageImplementation = (
   return {
     id,
     name,
+    title,
     implements: ["stage_interface"],
     places: [
       place(`${id}_in`, "In", 80, 160, { isPort: true, portDirection: "in" }),
@@ -421,8 +419,8 @@ export const interfacedLineNet: SDCPN = {
   ...fusedLineNet,
   components: [
     stageInterface,
-    stageImplementation("fast_stage", "Fast stage", 1),
-    stageImplementation("slow_stage", "Slow stage", 2),
+    stageImplementation("fast_stage", "FastStage", "Fast stage", 1),
+    stageImplementation("slow_stage", "SlowStage", "Slow stage", 2),
   ],
   implementations: [
     { interface: { id: "stage_interface" }, component: { id: "fast_stage" } },
@@ -449,7 +447,6 @@ export const interfacedLineNet: SDCPN = {
   fusions: [
     {
       id: "fuse_parts",
-      name: "Parts",
       members: [
         { kind: "place", placeId: "parts" },
         port("cutter", "iface_in"),
@@ -457,7 +454,6 @@ export const interfacedLineNet: SDCPN = {
     },
     {
       id: "fuse_buffer",
-      name: "Buffer",
       members: [
         { kind: "place", placeId: "buffer" },
         port("cutter", "iface_out"),
@@ -466,7 +462,6 @@ export const interfacedLineNet: SDCPN = {
     },
     {
       id: "fuse_finished",
-      name: "Finished",
       members: [
         { kind: "place", placeId: "finished" },
         port("drill", "iface_out"),
@@ -554,7 +549,8 @@ export const manyPortsNet: SDCPN = {
   transitions: [
     {
       id: "supply_power",
-      name: "Supply power",
+      name: "SupplyPower",
+      title: "Supply power",
       inputArcs: [],
       outputArcs: [{ endpoint: port("cell1", "cell_power"), weight: 1 }],
       lambdaType: "stochastic",

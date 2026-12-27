@@ -57,7 +57,6 @@ const anchorStyle = css({
 const sectionSpacingStyle = css({ marginTop: "3" });
 const titleButtonStyle = css({
   color: "[inherit]",
-  font: "inherit",
   textAlign: "left",
   border: "none",
   padding: "[0]",

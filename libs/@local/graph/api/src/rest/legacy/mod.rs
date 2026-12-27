@@ -32,14 +32,11 @@ use axum::{
 use error_stack::{Report, ResultExt as _};
 use futures::{SinkExt as _, channel::mpsc::Sender};
 use hash_codec::numeric::Real;
-use hash_graph_authorization::policies::store::{PolicyStore, PrincipalStore};
+use hash_graph_audit::CallerAttribution;
 use hash_graph_embeddings::{EmbeddingError, EmbeddingGenerator as _, OpenAiEmbeddingClient};
-use hash_graph_postgres_store::store::{
-    error::VersionedUrlAlreadyExists, postgres::PostgresClient,
-};
+use hash_graph_postgres_store::store::error::VersionedUrlAlreadyExists;
 use hash_graph_store::{
     account::AccountStore,
-    api_token::ApiTokenStore,
     data_type::DataTypeStore,
     entity::{DiffEntityParams, EntityStore},
     entity_type::EntityTypeStore,
@@ -107,6 +104,7 @@ use self::{
         },
     },
 };
+use crate::rest::{request::CallerContext, stores::StoreAccess};
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct PermissionResponse {
@@ -118,10 +116,11 @@ pub trait RestApiStore:
 {
     fn load_external_type(
         &mut self,
-        actor_id: ActorId,
         domain_validator: &DomainValidator,
         reference: OntologyTypeReference<'_>,
-    ) -> impl Future<Output = Result<OntologyTypeMetadata, BoxedResponse>> + Send;
+    ) -> impl Future<Output = Result<OntologyTypeMetadata, BoxedResponse>> + Send
+    where
+        Self::Context: CallerAttribution;
 }
 
 impl<S> RestApiStore for S
@@ -136,10 +135,12 @@ where
 {
     async fn load_external_type(
         &mut self,
-        actor_id: ActorId,
         domain_validator: &DomainValidator,
         reference: OntologyTypeReference<'_>,
-    ) -> Result<OntologyTypeMetadata, BoxedResponse> {
+    ) -> Result<OntologyTypeMetadata, BoxedResponse>
+    where
+        S::Context: CallerAttribution,
+    {
         if domain_validator.validate_url(reference.url().base_url.as_str()) {
             let error = "Ontology type is not external".to_owned();
             tracing::warn!(id = %reference.url(), error);
@@ -150,7 +151,7 @@ where
             )));
         }
 
-        self.insert_external_ontology_type(actor_id, reference)
+        self.insert_external_ontology_type(reference)
             .await
             .attach("Could not insert external type")
             .attach_with(|| reference.url().clone())
@@ -166,11 +167,10 @@ where
 
 static STATIC_SCHEMAS: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/src/rest/legacy/json_schemas");
 
-pub(crate) fn routes<S>() -> Router
+pub(crate) fn routes<S>() -> Router<StoreAccess<S>>
 where
     S: StorePool + Send + Sync + 'static,
-    for<'pool> S::Store<'pool>:
-        RestApiStore + PrincipalStore + PolicyStore + ApiTokenStore + AsRef<PostgresClient>,
+    for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
 {
     [
         data_type::DataTypeResource::routes::<S>(),

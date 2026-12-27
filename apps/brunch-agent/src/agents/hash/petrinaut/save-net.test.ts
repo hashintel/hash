@@ -26,32 +26,58 @@ import {
   brunchTools,
   canonicalContent,
   hashProcessEditorId,
+  hashSaveUnconfirmedNote,
 } from "@hashintel/brunch-agent";
 
+import { installTrailingNetBlock } from "../../../server/trailing-net-block.ts";
 import {
   claimBrowserCall,
   failBrowserCall,
   settleBrowserCall,
 } from "../../../shared/conversation/browser-call-rendezvous.ts";
-import { hashSaveUnconfirmedNote } from "./save-net.ts";
+import { netViews } from "../../../shared/conversation/net-freshness.ts";
 
 // Only the Flue build packages skills; the save doesn't depend on their content.
-vi.mock("../skills/eliciting/SKILL.md", () => ({
-  default: { name: "eliciting", description: "Eliciting.", instructions: "." },
-}));
-vi.mock("../skills/modelling/SKILL.md", () => ({
-  default: { name: "modelling", description: "Modelling.", instructions: "." },
-}));
-vi.mock("../skills/petrinaut/SKILL.md", () => ({
-  default: { name: "petrinaut", description: "Petrinaut.", instructions: "." },
-}));
-vi.mock("../skills/hash-graph/SKILL.md", () => ({
-  default: {
-    name: "hash-graph",
-    description: "HASH graph.",
-    instructions: ".",
-  },
-}));
+vi.mock(
+  "@hashintel/brunch-agent/agent/hash-guidance/skills/eliciting/SKILL.md",
+  () => ({
+    default: {
+      name: "eliciting",
+      description: "Eliciting.",
+      instructions: ".",
+    },
+  }),
+);
+vi.mock(
+  "@hashintel/brunch-agent/agent/hash-guidance/skills/modelling/SKILL.md",
+  () => ({
+    default: {
+      name: "modelling",
+      description: "Modelling.",
+      instructions: ".",
+    },
+  }),
+);
+vi.mock(
+  "@hashintel/brunch-agent/agent/hash-guidance/skills/petrinaut/SKILL.md",
+  () => ({
+    default: {
+      name: "petrinaut",
+      description: "Petrinaut.",
+      instructions: ".",
+    },
+  }),
+);
+vi.mock(
+  "@hashintel/brunch-agent/agent/hash-guidance/skills/hash-graph/SKILL.md",
+  () => ({
+    default: {
+      name: "hash-graph",
+      description: "HASH graph.",
+      instructions: ".",
+    },
+  }),
+);
 
 type Step = (context: TranscriptContext) => AssistantMessage;
 
@@ -82,8 +108,18 @@ beforeAll(async () => {
   vi.stubEnv("BRUNCH_CHAT_THINKING", "");
   const { HashAgent } = await import("../agent.ts");
   hashAgent = HashAgent;
-  const flue = await start({ agents: [HashAgent], providers: [faux.provider] });
-  stopRuntime = () => flue.stop();
+  const { wrap, stop: stopInstrument } = installTrailingNetBlock({
+    agentNames: new Set([HashAgent.agentName]),
+    tracker: netViews,
+  });
+  const flue = await start({
+    agents: [HashAgent],
+    providers: [wrap(faux.provider)],
+  });
+  stopRuntime = async () => {
+    await flue.stop();
+    await stopInstrument();
+  };
 });
 afterAll(async () => {
   await stopRuntime();

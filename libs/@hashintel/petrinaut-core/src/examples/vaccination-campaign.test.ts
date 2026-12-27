@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { metricTextOf } from "../expression/metric-source";
 import { compileHirArtifacts } from "../hir";
 import { lowerScenarioToHir } from "../hir/scenario";
 import { compileScenario } from "../scenario/compile-scenario";
@@ -76,7 +77,7 @@ const meanTotalCost = async (levers: Levers): Promise<number> => {
         id: totalCost.id,
         label: totalCost.name,
         sampleRuns: "all",
-        code: totalCost.code,
+        code: metricTextOf(totalCost),
         artifact: artifacts.metrics[totalCost.id]!,
       },
     ],
@@ -157,7 +158,7 @@ describe("Vaccination Campaign", () => {
           kind: "expression",
           id: totalCost.id,
           label: totalCost.name,
-          code: totalCost.code,
+          code: metricTextOf(totalCost),
           artifact,
         },
       ],

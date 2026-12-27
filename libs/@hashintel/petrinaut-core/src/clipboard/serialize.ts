@@ -1,4 +1,5 @@
 import { getArcEndpointPlaceId } from "../document/arc-endpoints";
+import { migrateLegacyNameKeys } from "../file-format/legacy/migrate-legacy-name-keys";
 import {
   CLIPBOARD_FORMAT_VERSION,
   type ClipboardPayload,
@@ -77,13 +78,22 @@ export function serializeSelection(
 }
 
 /**
+ * A payload copied by a build that named a parameter by its `variableName`
+ * and a token attribute by its `elementId`, under the keys this build reads.
+ */
+const withCurrentNameKeys = (payload: unknown): unknown =>
+  typeof payload === "object" && payload !== null && "data" in payload
+    ? { ...payload, data: migrateLegacyNameKeys(payload.data) }
+    : payload;
+
+/**
  * Try to parse a clipboard string into a ClipboardPayload.
  * Returns null if the string is not a valid petrinaut clipboard payload.
  */
 export function parseClipboardPayload(text: string): ClipboardPayload | null {
   try {
     const json: unknown = JSON.parse(text);
-    const result = clipboardPayloadSchema.safeParse(json);
+    const result = clipboardPayloadSchema.safeParse(withCurrentNameKeys(json));
     return result.success ? result.data : null;
   } catch {
     // Not valid JSON

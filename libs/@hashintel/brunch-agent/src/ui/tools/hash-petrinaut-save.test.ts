@@ -26,6 +26,7 @@ const params = (
     throw new Error("The save adapter must not run experiments");
   },
   readDiagnosticsContext: async () => "",
+  handResultMetadata: () => {},
 });
 
 const hostSaveWith = (save: BrunchHostSave["save"]): BrunchHostSave => ({

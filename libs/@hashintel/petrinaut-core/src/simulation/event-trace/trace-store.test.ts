@@ -31,7 +31,7 @@ const sdcpn: SDCPN = {
       name: "Real",
       iconSlug: "circle",
       displayColor: "#000",
-      elements: [{ elementId: "x", name: "x", type: "real" }],
+      elements: [{ id: "x", name: "x", type: "real" }],
     },
   ],
   differentialEquations: [],

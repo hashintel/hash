@@ -63,7 +63,7 @@ export const RightClickMenu = ({
                   items={items}
                   className={className}
                   selected={selected}
-                  size="sm"
+                  size="md"
                 />
               </ArkMenu.Positioner>
             </Portal>

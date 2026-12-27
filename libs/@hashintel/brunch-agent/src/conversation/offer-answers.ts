@@ -67,6 +67,13 @@ const zOfferedQuestion = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("open"), ...asked }),
 ]);
 
+/** The `offer_answers` tool's description, as every agent that offers it gives it to its model. */
+export const offerAnswersToolDescription = [
+  "Shows the user this turn's questions on their message box, one at a time: each with its text and a button for every answer it offers.",
+  "The user picks or types an answer to each, and their answers arrive together as their next message.",
+  `Returns at once. Beside the closing ${brunchTools.ledgerCommit} with endTurn it ends the turn; on its own it does not.`,
+].join(" ");
+
 /** The wire form of `OfferedQuestions`, as the model sends it. */
 export const zOfferAnswersInput = z.strictObject({
   questions: z

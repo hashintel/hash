@@ -72,7 +72,7 @@ describe("assessGpuEligibility", () => {
   it("derives a capacity for a typed place that declares none", () => {
     const result = assessGpuEligibility(
       net({
-        types: [color("c", [{ elementId: "x", name: "x", type: "real" }])],
+        types: [color("c", [{ id: "x", name: "x", type: "real" }])],
         places: [place("p", { colorId: "c" })],
         transitions: [transition("t", [], [{ placeId: "p", weight: 1 }])],
       }),
@@ -93,8 +93,8 @@ describe("assessGpuEligibility", () => {
       net({
         types: [
           color("c", [
-            { elementId: "x", name: "x", type: "real" },
-            { elementId: "n", name: "n", type: "integer" },
+            { id: "x", name: "x", type: "real" },
+            { id: "n", name: "n", type: "integer" },
           ]),
         ],
         places: [place("p", { colorId: "c", capacity: 4 })],
@@ -115,7 +115,7 @@ describe("assessGpuEligibility", () => {
     (type) => {
       const result = assessGpuEligibility(
         net({
-          types: [color("c", [{ elementId: "s", name: "s", type }])],
+          types: [color("c", [{ id: "s", name: "s", type }])],
           places: [place("p", { colorId: "c", capacity: 2 })],
           transitions: [transition("t", [], [{ placeId: "p", weight: 1 }])],
         }),
@@ -134,7 +134,7 @@ describe("assessGpuEligibility", () => {
     // (`pair-selection.ts`), so the scan keeps the CPU's first-passing choice.
     const result = assessGpuEligibility(
       net({
-        types: [color("c", [{ elementId: "x", name: "x", type: "real" }])],
+        types: [color("c", [{ id: "x", name: "x", type: "real" }])],
         places: [place("p", { colorId: "c", capacity: 8 })],
         transitions: [
           transition("t", [{ placeId: "p", weight: 2, type: "standard" }], []),
@@ -153,7 +153,7 @@ describe("assessGpuEligibility", () => {
     // tokens silently.
     const pairNet = (capacity: number) =>
       net({
-        types: [color("c", [{ elementId: "x", name: "x", type: "real" }])],
+        types: [color("c", [{ id: "x", name: "x", type: "real" }])],
         places: [place("p", { colorId: "c", capacity })],
         transitions: [
           transition("t", [{ placeId: "p", weight: 2, type: "standard" }], []),
@@ -178,7 +178,7 @@ describe("assessGpuEligibility", () => {
     // way to walk combinations in the engine's order.
     const result = assessGpuEligibility(
       net({
-        types: [color("c", [{ elementId: "x", name: "x", type: "real" }])],
+        types: [color("c", [{ id: "x", name: "x", type: "real" }])],
         places: [place("p", { colorId: "c", capacity: 8 })],
         transitions: [
           transition("t", [{ placeId: "p", weight: 3, type: "standard" }], []),
@@ -214,7 +214,7 @@ describe("assessGpuEligibility", () => {
     // An inhibitor consumes nothing, so there is no combination to choose.
     const result = assessGpuEligibility(
       net({
-        types: [color("c", [{ elementId: "x", name: "x", type: "real" }])],
+        types: [color("c", [{ id: "x", name: "x", type: "real" }])],
         places: [place("p", { colorId: "c", capacity: 8 }), place("q")],
         transitions: [
           transition(
@@ -234,7 +234,7 @@ describe("assessGpuEligibility", () => {
     // per run: 100k single-word tokens (400 KB) now pass, 10M do not.
     const accepted = assessGpuEligibility(
       net({
-        types: [color("c", [{ elementId: "x", name: "x", type: "real" }])],
+        types: [color("c", [{ id: "x", name: "x", type: "real" }])],
         places: [place("p", { colorId: "c", capacity: 100_000 })],
         transitions: [transition("t", [], [{ placeId: "p", weight: 1 }])],
       }),
@@ -243,7 +243,7 @@ describe("assessGpuEligibility", () => {
 
     const result = assessGpuEligibility(
       net({
-        types: [color("c", [{ elementId: "x", name: "x", type: "real" }])],
+        types: [color("c", [{ id: "x", name: "x", type: "real" }])],
         places: [place("p", { colorId: "c", capacity: 10_000_000 })],
         transitions: [transition("t", [], [{ placeId: "p", weight: 1 }])],
       }),
@@ -282,9 +282,7 @@ describe("assessGpuEligibility", () => {
 
   it("rejects composed and multi-token dynamics, which the shader does not integrate", () => {
     const base = {
-      types: [
-        color("c", [{ elementId: "x", name: "x", type: "real" as const }]),
-      ],
+      types: [color("c", [{ id: "x", name: "x", type: "real" as const }])],
       differentialEquations: [
         { id: "flow", name: "Flow", colorId: "c", code: "", arity: 1 },
         { id: "pull", name: "Pull", colorId: "c", code: "", arity: 2 },
@@ -354,8 +352,8 @@ describe("assessGpuEligibility", () => {
       net({
         types: [
           color("c", [
-            { elementId: "x", name: "x", type: "string" },
-            { elementId: "y", name: "y", type: "uuid" },
+            { id: "x", name: "x", type: "string" },
+            { id: "y", name: "y", type: "uuid" },
           ]),
         ],
         places: [place("p", { colorId: "c" })],

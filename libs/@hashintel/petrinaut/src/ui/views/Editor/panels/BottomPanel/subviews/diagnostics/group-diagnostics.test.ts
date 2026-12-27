@@ -102,6 +102,41 @@ describe("groupDiagnosticsByEntity", () => {
     ]);
   });
 
+  it("lists a metric and a constraint under its name, as the item a click selects", () => {
+    const metric = getDocumentUri("metric", "m1");
+    const constraint = getDocumentUri("constraint", "c1");
+    const groups = groupDiagnosticsByEntity(
+      new Map([
+        [metric, [diagnostic("first")]],
+        [constraint, [diagnostic("second")]],
+      ]),
+      {
+        ...net,
+        metrics: [{ id: "m1", name: "Backlog" }],
+        constraints: [{ id: "c1", name: "ShortQueue" }],
+      },
+    );
+
+    expect(
+      groups.map((group) => [
+        group.entityType,
+        group.entityId,
+        group.label,
+        group.documents.map((codeDocument) => codeDocument.part),
+      ]),
+    ).toEqual([
+      ["metric", "m1", "Metric: Backlog", [null]],
+      ["constraint", "c1", "Constraint: ShortQueue", [null]],
+    ]);
+
+    // A net with no list of metrics names the metric by its id.
+    const [unnamed] = groupDiagnosticsByEntity(
+      new Map([[metric, [diagnostic("first")]]]),
+      net,
+    );
+    expect(unnamed?.label).toBe("Metric: m1");
+  });
+
   it("falls back to the id of an entity the net does not hold", () => {
     const [group] = groupDiagnosticsByEntity(
       new Map([[getDocumentUri("transition-kernel", "gone"), []]]),

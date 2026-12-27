@@ -92,17 +92,15 @@ const iconStyle = css({
   },
 });
 const kindStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "blue.s100",
-  lineHeight: "[16px]",
   "[data-tone=optimization] &": { color: "purple.s100" },
 });
 const titleStyle = css({
   display: "block",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "semibold",
-  lineHeight: "[20px]",
   color: "neutral.s120",
   overflowWrap: "anywhere",
 });
@@ -126,9 +124,8 @@ const statusStyle = css({
   flexShrink: "0",
   marginTop: "0.5",
   borderRadius: "full",
-  fontSize: "xs",
+  textStyle: "xxs",
   fontWeight: "medium",
-  lineHeight: "[14px]",
   color: "blue.s110",
   backgroundColor: "blue.a10",
   "&[data-status=pending]": {
@@ -159,7 +156,7 @@ const statusDotStyle = css({
   "@media (prefers-reduced-motion: reduce)": { animationName: "[none]" },
 });
 const detailStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s90",
   fontVariantNumeric: "tabular-nums",
   overflowWrap: "anywhere",
@@ -193,14 +190,13 @@ const metricStyle = css({
   flexDirection: "column",
   minWidth: "[0]",
   overflowWrap: "anywhere",
-  "& > dt": { fontSize: "xs", color: "neutral.s90", lineHeight: "[16px]" },
+  "& > dt": { textStyle: "xs", color: "neutral.s90" },
   "& > dd": {
     margin: "0",
     fontSize: "lg",
     lineHeight: "[24px]",
     fontWeight: "semibold",
     fontVariantNumeric: "tabular-nums",
-    letterSpacing: "[-0.02em]",
     color: "neutral.s120",
   },
 });

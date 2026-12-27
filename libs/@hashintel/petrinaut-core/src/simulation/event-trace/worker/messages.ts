@@ -9,6 +9,7 @@ import type { PetrinautExtensionSettings } from "../../../extensions/extensions"
 import type { HirArtifacts } from "../../../hir-runtime";
 import type { SDCPN } from "../../../types/sdcpn";
 import type { InitialMarking } from "../../api";
+import type { ConstraintRunResults } from "../../constraint-results";
 import type { SimulationCompletionReason } from "../../engine/compute-next-frame";
 import type { StepperSelection } from "../../steppers/steppers";
 import type { TraceEvent } from "../trace";
@@ -66,6 +67,16 @@ export type EventSimulationEventsMessage = {
   coveredTime: number;
 };
 
+/**
+ * What the run says of each constraint of its net, as far as the worker has
+ * computed. It follows the events it was judged on, and the last one comes
+ * before `complete`. A net with no constraint to judge sends none.
+ */
+export type EventSimulationConstraintsMessage = {
+  type: "constraints";
+  results: ConstraintRunResults;
+};
+
 export type EventSimulationPausedMessage = { type: "paused"; time: number };
 
 export type EventSimulationCompleteMessage = {
@@ -83,6 +94,7 @@ export type EventSimulationErrorMessage = {
 export type ToEventMainMessage =
   | EventSimulationReadyMessage
   | EventSimulationEventsMessage
+  | EventSimulationConstraintsMessage
   | EventSimulationPausedMessage
   | EventSimulationCompleteMessage
   | EventSimulationErrorMessage;

@@ -1,6 +1,7 @@
-import type {
-  LiveToolEvent,
-  LiveToolEventInput,
+import {
+  liveToolRetainedEvents,
+  type LiveToolEvent,
+  type LiveToolEventInput,
 } from "../shared/live-tool-event";
 
 type Subscription = {
@@ -48,7 +49,7 @@ export type LiveToolBroadcasterOptions = {
 const defaultOptions = {
   maxInstances: 64,
   maxQueuedEvents: 128,
-  maxRetainedEvents: 64,
+  maxRetainedEvents: liveToolRetainedEvents,
   retentionMs: 30_000,
 } as const;
 

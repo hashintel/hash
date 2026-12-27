@@ -1,7 +1,9 @@
+import { isDecisionAnswer, isHumanInputAnswer } from "./input-response-data.js";
 import { parseStepRunId } from "./step-run-id.js";
 
 import type { FlowRunStatus } from "../graphql/api-types.gen.js";
 import type {
+  ClosedInputRequest,
   ExternalInputRequest,
   ExternalInputRequestSignal,
   ExternalInputResponseWithoutUser,
@@ -129,6 +131,13 @@ export type FlowRunEvent = FlowRunEventBase &
         };
       }
     | {
+        /** The run stopped waiting for an answer to a request that had none, which then takes none. */
+        kind: "inputClosed";
+        requestStepRun: FlowRunEventStepRun;
+        requestId: string;
+        reason: ClosedInputRequest["reason"];
+      }
+    | {
         kind: "progressLogged";
         stepRun: FlowRunEventStepRun;
         /** The attempt the log came from, when its signal records it. */
@@ -163,8 +172,9 @@ export const findRunFinishedEvent = (
   );
 
 /**
- * A run's input requests, from its events, latest first. A request takes its data and time from its first signal, and
- * once answered, its answer and time from its first response. An answered request's `stepId` is `"unresolved"`.
+ * A run's input requests, from its events, latest first. A request is as its first signal gave it, and once answered
+ * has its first response's answer, sender and time, or once the run stopped waiting for one, when and why. An answer
+ * the events recorded without the shape its type requires isn't given.
  */
 export const getInputRequests = (
   events: FlowRunEvent[],
@@ -173,7 +183,11 @@ export const getInputRequests = (
   const lastEventIndexByRequestId = new Map<string, number>();
 
   for (const [index, event] of events.entries()) {
-    if (event.kind !== "inputRequested" && event.kind !== "inputResolved") {
+    if (
+      event.kind !== "inputRequested" &&
+      event.kind !== "inputResolved" &&
+      event.kind !== "inputClosed"
+    ) {
       continue;
     }
 
@@ -185,26 +199,39 @@ export const getInputRequests = (
 
     lastEventIndexByRequestId.set(requestId, index);
 
-    if (existingRequest?.resolvedAt) {
+    if (existingRequest?.resolvedAt || existingRequest?.closed) {
       continue;
     }
 
-    if (event.kind === "inputRequested") {
+    if (event.kind === "inputClosed") {
+      if (existingRequest) {
+        inputRequestsById.set(requestId, {
+          ...existingRequest,
+          closed: { reason: event.reason, closedAt: event.occurredAt },
+        });
+      }
+    } else if (event.kind === "inputRequested") {
       inputRequestsById.set(requestId, {
         ...event.request,
         raisedAt: event.occurredAt,
       });
     } else {
-      const { data, type } = event.response;
+      const { resolvedBy, type } = event.response;
+      const data: unknown = event.response.data;
 
       inputRequestsById.set(requestId, {
-        data: (existingRequest?.data ?? {}) as never,
-        answers: "answers" in data ? data.answers : undefined,
-        requestId,
-        stepId: "unresolved",
-        type,
-        raisedAt: existingRequest?.raisedAt ?? "",
+        /* A response whose request isn't in the events has no step, and none of the request's data. */
+        ...(existingRequest ?? {
+          data: {} as never,
+          requestId,
+          stepId: "unresolved",
+          type,
+          raisedAt: "",
+        }),
+        answers: isHumanInputAnswer(data) ? data.answers : undefined,
+        decision: isDecisionAnswer(data) ? data : undefined,
         resolvedAt: event.occurredAt,
+        resolvedBy,
       });
     }
   }
@@ -216,10 +243,12 @@ export const getInputRequests = (
   );
 };
 
-/** A run's input requests that haven't been answered, latest first. A run that has finished has none. */
+/** A run's input requests that are still waiting for an answer, latest first. A run that has finished has none. */
 export const getOpenInputRequests = (
   events: FlowRunEvent[],
 ): ExternalInputRequest[] =>
   findRunFinishedEvent(events)
     ? []
-    : getInputRequests(events).filter(({ resolvedAt }) => !resolvedAt);
+    : getInputRequests(events).filter(
+        ({ resolvedAt, closed }) => !resolvedAt && !closed,
+      );

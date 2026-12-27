@@ -45,8 +45,8 @@ const net = {
   parameters: [
     {
       id: "r1",
-      name: "Rate",
-      variableName: "rate",
+      name: "rate",
+      title: "Rate",
       type: "real" as const,
       defaultValue: "1",
     },
@@ -70,7 +70,7 @@ describe("entityGroups", () => {
     ]);
   });
 
-  it("gives a token type its colour and a parameter its variable name", () => {
+  it("gives a token type its colour and an entity with a title that title", () => {
     const [, types, equations, parameters] = entityGroups(
       net,
       DEFAULT_PETRINAUT_EXTENSIONS,
@@ -83,8 +83,29 @@ describe("entityGroups", () => {
       { id: "e1", type: "differentialEquation", name: "Decay" },
     ]);
     expect(parameters!.children).toEqual([
-      { id: "r1", type: "parameter", name: "Rate", variableName: "rate" },
+      { id: "r1", type: "parameter", name: "rate", title: "Rate" },
     ]);
+  });
+
+  it("lists the document's metrics last, and no Metrics group where none are given", () => {
+    const metrics = [
+      { id: "m1", name: "StockLevel", title: "Stock level", code: "return 0;" },
+      { id: "m2", name: "Throughput", code: "return 1;" },
+    ];
+    const groups = entityGroups(net, DEFAULT_PETRINAUT_EXTENSIONS, metrics);
+
+    expect(groups.at(-1)).toMatchObject({
+      id: "group-metrics",
+      name: "Metrics",
+      children: [
+        { id: "m1", type: "metric", name: "StockLevel", title: "Stock level" },
+        { id: "m2", type: "metric", name: "Throughput" },
+      ],
+    });
+    expect(
+      entityGroups(net, DEFAULT_PETRINAUT_EXTENSIONS, []).at(-1)!.children,
+    ).toEqual([]);
+    expect(groupNames({})).not.toContain("Metrics");
   });
 
   it("leaves out the groups of an extension that is off", () => {

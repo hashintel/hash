@@ -154,21 +154,21 @@ describe("useKeepSelectionInView", () => {
   it("moves a selection in view clear of a panel that opens over it", async () => {
     const { targets, setRightPanel } = setup(["near"]);
     await setRightPanel(500);
-    expect(targets()).toEqual([-18]);
+    expect(targets()).toEqual([-20]);
   });
 
   it("keeps following a panel that outruns the camera", async () => {
     const { targets, setRightPanel } = setup(["near"]);
     await setRightPanel(500);
     await setRightPanel(700);
-    await setRightPanel(800);
-    expect(targets()).toEqual([-18, -218, -318]);
+    await setRightPanel(798);
+    expect(targets()).toEqual([-20, -220, -318]);
   });
 
   it("moves a selection in view clear of a canvas that shrinks over it", () => {
     const { targets, setCanvasWidth } = setup(["near"]);
     setCanvasWidth(700);
-    expect(targets()).toEqual([-18]);
+    expect(targets()).toEqual([-20]);
   });
 
   it("leaves a selection out of view alone when a panel opens", async () => {

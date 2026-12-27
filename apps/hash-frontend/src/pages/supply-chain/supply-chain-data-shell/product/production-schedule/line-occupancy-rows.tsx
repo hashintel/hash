@@ -83,7 +83,6 @@ const tooltip = css({
   display: "grid",
   gap: "1",
   maxW: "[360px]",
-  textStyle: "xs",
 });
 const tooltipTitle = css({ fontWeight: "semibold", color: "fg.heading" });
 const tooltipSectionHeading = css({ display: "block" });

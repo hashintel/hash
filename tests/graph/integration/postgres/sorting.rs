@@ -4,8 +4,7 @@ use std::collections::HashSet;
 use hash_graph_store::{
     entity::{
         CreateEntityParams, EntityQueryPath, EntityQuerySorting, EntityQuerySortingRecord,
-        EntityStore as _, QueryEntitiesParams, QueryEntitySubgraphParams,
-        QueryEntitySubgraphResponse,
+        QueryEntitiesParams, QueryEntitySubgraphParams, QueryEntitySubgraphResponse,
     },
     filter::{Filter, JsonPath, PathToken},
     query::{NullOrdering, Ordering},

@@ -1,6 +1,9 @@
 import { typedKeys } from "@local/advanced-types/typed-entries";
 import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 
+import { getActionPaths } from "./step-paths";
+import { textTransformOperations } from "./text-transform-operations";
+
 import type { TriggerKind } from "./flow-triggers";
 import type { IconName } from "@hashintel/ds-components";
 import type {
@@ -16,6 +19,24 @@ export const getActionDefinition = (actionDefinitionId: string) =>
       Record<string, ActionDefinition<FlowActionDefinitionId>>
     >
   )[actionDefinitionId];
+
+/** A decision's paths only route the run. If's paths also carry the value it tested. */
+export const getStepOutputNames = (step: StepDefinition<string>) => {
+  if (step.kind === "for-each") {
+    return step.collect ? [step.collect.as] : [];
+  }
+
+  const action = getActionDefinition(step.actionDefinitionId);
+  const names = action?.outputs.map(({ name }) => name) ?? [];
+  if (!action?.awaitsDecision) {
+    return names;
+  }
+
+  const paths = getActionPaths(step.actionDefinitionId);
+  return names.filter(
+    (name) => !paths.some(({ outputName }) => name === outputName),
+  );
+};
 
 export const stepNoun = { singular: "step", plural: "steps" } as const;
 
@@ -39,8 +60,11 @@ const actionGroups = {
   documents: { label: "Documents", icon: "download", tone: "orange" },
   /* Shares Documents' hue until Design picks one. */
   research: { label: "Research", icon: "microscope", tone: "orange" },
+  /* Shares People's hue until Design picks one. */
+  contacts: { label: "Contacts", icon: "user", tone: "yellow" },
   entities: { label: "Entities", icon: "asterisk", tone: "green" },
   /* The palette has no hue left for these, so they share Flow control's. */
+  text: { label: "Text", icon: "text", tone: "purple" },
   lists: { label: "Lists", icon: "list", tone: "purple" },
   flowControl: { label: "Flow control", icon: "rotate", tone: "purple" },
 } as const satisfies Record<
@@ -54,10 +78,14 @@ type ActionListing = {
   /** What people call the action, which can differ from its definition's name. */
   label: string;
   description: string;
+  /** What else a search finds the action by, such as the operations it offers. */
+  searchTerms?: string[];
   groupId: ActionGroupId;
   icon: IconName;
   /** Set when the tile's hue isn't its group's: AI steps are pink in any group. */
   tone?: StepTone;
+  /** The service the action uses, shown beside its name and matched by a search. */
+  provider?: string;
 };
 
 export type AddableAction = ActionListing & {
@@ -101,12 +129,11 @@ const forEachListing = {
 } as const satisfies ForEachListing;
 
 /**
- * In the order each group lists them. Ask a person (FE-1987) can be added once it has a definition. Wait (FE-2012) and
- * the definitions kept from before the editor aren't listed.
+ * In the order each group lists them. Wait (FE-2012) and the definitions kept from before the editor aren't listed.
  */
 const listedActions: ListedAction[] = [
   {
-    upcomingId: "askPerson",
+    actionDefinitionId: "askAPerson",
     label: "Ask a person",
     description: "Ask someone to approve or reject",
     groupId: "people",
@@ -140,6 +167,7 @@ const listedActions: ListedAction[] = [
     description: "Look a company up by its domain or LinkedIn URL",
     groupId: "research",
     icon: "microscope",
+    provider: "Clay",
   },
   {
     actionDefinitionId: "enrichPerson",
@@ -147,6 +175,31 @@ const listedActions: ListedAction[] = [
     description: "Look a person up by their email or LinkedIn URL",
     groupId: "research",
     icon: "user",
+    provider: "Clay",
+  },
+  {
+    actionDefinitionId: "findPeople",
+    label: "Find people",
+    description: "Search people by their attributes and segments",
+    groupId: "contacts",
+    icon: "search",
+    provider: "Customer.io",
+  },
+  {
+    actionDefinitionId: "getPerson",
+    label: "Get person",
+    description: "Read a person's email and chosen attributes",
+    groupId: "contacts",
+    icon: "user",
+    provider: "Customer.io",
+  },
+  {
+    actionDefinitionId: "updatePerson",
+    label: "Update person",
+    description: "Save attributes and a time stamp to a person",
+    groupId: "contacts",
+    icon: "pencil",
+    provider: "Customer.io",
   },
   {
     actionDefinitionId: "queryEntities",
@@ -175,6 +228,16 @@ const listedActions: ListedAction[] = [
     description: "Change properties on an existing entity",
     groupId: "entities",
     icon: "pencil",
+  },
+  {
+    actionDefinitionId: "transformText",
+    label: "Transform text",
+    description:
+      "Split, trim or change the case of text, or get an email's domain",
+    /* Format is what other flow builders call a step like this. */
+    searchTerms: [...textTransformOperations.map(({ text }) => text), "Format"],
+    groupId: "text",
+    icon: "text",
   },
   {
     actionDefinitionId: "filterList",
@@ -279,7 +342,9 @@ export const getListedActionGroups = ({
     ),
   }));
 
-/** The listed actions whose name contains `query`, ignoring case, in the order their groups list them. */
+/**
+ * The listed actions whose name, provider or search terms contain `query`, ignoring case, in group order.
+ */
 export const searchListedActions = (
   query: string,
   options: { insideForEach?: boolean } = {},
@@ -288,7 +353,11 @@ export const searchListedActions = (
 
   return getListedActionGroups(options)
     .flatMap(({ actions }) => actions)
-    .filter(({ label }) => label.toLowerCase().includes(needle));
+    .filter(({ label, provider, searchTerms = [] }) =>
+      [label, provider, ...searchTerms].some((term) =>
+        term?.toLowerCase().includes(needle),
+      ),
+    );
 };
 
 export const startDisplay = {

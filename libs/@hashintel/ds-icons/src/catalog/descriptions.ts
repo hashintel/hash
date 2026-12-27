@@ -58,6 +58,10 @@ export const descriptions = {
     "An open folder represents browsing or opening a collection of files.",
   ghost: "A ghost represents a hidden presence or impersonation mode.",
   hardDrive: "A drive enclosure and status lights represent local storage.",
+  rodOfAsclepius:
+    "A single snake coiled around a staff represents medicine and healing.",
+  starOfLife:
+    "A six-armed star bearing the Rod of Asclepius identifies emergency medical services.",
   heartPulse:
     "A heartbeat trace inside a heart represents health or system vitality.",
   imagePlus:

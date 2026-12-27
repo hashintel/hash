@@ -9,7 +9,6 @@ import {
 } from "@local/hash-isomorphic-utils/flows/frontend-paths";
 
 import { useGetOwnerForEntity } from "../components/hooks/use-get-owner-for-entity";
-import { getLayoutWithSidebar } from "../shared/layout";
 import { useActors } from "../shared/use-actors";
 import { FlowsEmptyState } from "./flows.page/flows-empty-state";
 import { FlowsTable } from "./flows.page/flows-table";
@@ -18,6 +17,7 @@ import { useCreateFlow } from "./flows.page/use-create-flow";
 import { DsComponentsScope } from "./shared/ds-components-scope";
 import { useFlowDefinitionsContext } from "./shared/flow-definitions-context";
 import { FlowDefinitionsContextProvider } from "./shared/flow-definitions-context-provider";
+import { getProcessesLayout } from "./shared/processes-layout";
 
 import type { NextPageWithLayout } from "../shared/layout";
 import type { FlowRow } from "./flows.page/flows-table";
@@ -40,9 +40,7 @@ const titles = css({
   flex: "1",
 });
 const title = css({
-  /* The design system's page title, between its 2xl and 3xl text styles. */
-  fontSize: "[28px]",
-  lineHeight: "[32px]",
+  textStyle: "2xl",
   fontWeight: "semibold",
   color: "fg.heading",
 });
@@ -51,7 +49,7 @@ const actions = css({
   display: "flex",
   alignItems: "center",
   gap: "2",
-  mt: "1",
+  mt: "[3px]",
 });
 const searchInput = css({ width: "[240px]" });
 const loading = css({ display: "flex", justifyContent: "center", py: "24" });
@@ -183,9 +181,6 @@ const FlowsPage: NextPageWithLayout = () => {
   );
 };
 
-FlowsPage.getLayout = (page) =>
-  getLayoutWithSidebar(page, {
-    fullWidth: true,
-  });
+FlowsPage.getLayout = (page) => getProcessesLayout(page, "Flows");
 
 export default FlowsPage;

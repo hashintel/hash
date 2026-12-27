@@ -1,7 +1,6 @@
 import { useQuery } from "@apollo/client";
 import { useEffect, useMemo, useState } from "react";
 
-import { getOpenInputRequests } from "@local/hash-isomorphic-utils/flows/run-events";
 import { getStepRunsFromEvents } from "@local/hash-isomorphic-utils/flows/step-runs";
 import { getFlowRunById } from "@local/hash-isomorphic-utils/graphql/queries/flow.queries";
 
@@ -9,6 +8,7 @@ import { useFlowDefinitionAtTime } from "../../../../../../shared/use-flow-defin
 import { useFlowRunEvents } from "../../../../../../shared/use-flow-run-events";
 import { isRunGoing } from "../shared/run-state";
 import { getStepRunMarks } from "../shared/step-states";
+import { getRunRequests } from "./run-requests";
 
 import type {
   GetFlowRunByIdQuery,
@@ -16,6 +16,7 @@ import type {
 } from "../../../../../../../graphql/api-types.gen";
 import type { FlowRunEvents } from "../../../../../../shared/use-flow-run-events";
 import type { StepRunMark } from "../shared/step-states";
+import type { RunRequest } from "./run-requests";
 import type { ApolloError } from "@apollo/client";
 import type {
   EntityId,
@@ -46,8 +47,8 @@ export type Run =
       marks: Map<string, StepRunMark>;
       /** The runs of its steps by step run id: a step's id, or for a step inside a for-each step, one per item. */
       stepRuns: Map<string, FlowRunStepRunState>;
-      /** When each step run waiting on a person to answer its questions asked them, by step run id. */
-      waitingOnPerson: Map<string, string>;
+      /** Its requests to people, in the order they were asked. */
+      requests: RunRequest[];
       /** Its events, read for its steps' runs, and for its tokens on the flow's net. */
       events: Extract<FlowRunEvents, { status: "loaded" }>;
       /** Whether it's still going, so more of its steps will run. */
@@ -155,13 +156,7 @@ export const useRun = ({
           live,
         }),
         stepRuns: new Map(stepRuns.map((stepRun) => [stepRun.stepId, stepRun])),
-        /* Requests for web pages are answered by the browser plugin, not a person. */
-        waitingOnPerson: new Map(
-          getOpenInputRequests(events.events).flatMap(
-            ({ stepId, type, raisedAt }) =>
-              type === "human-input" ? [[stepId, raisedAt] as const] : [],
-          ),
-        ),
+        requests: getRunRequests(events.events),
       };
     } catch (stepRunsError) {
       /* Events that don't add up are reported, rather than thrown. */
@@ -213,7 +208,7 @@ export const useRun = ({
     ranDefinition,
     marks: steps.marks,
     stepRuns: steps.stepRuns,
-    waitingOnPerson: steps.waitingOnPerson,
+    requests: steps.requests,
     events,
     live,
     checkFailure: events.checkFailure ?? null,

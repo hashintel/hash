@@ -1,6 +1,11 @@
 import { canonicalizePetrinautIds } from "../document/petrinaut-id";
 import { migrateLegacyComponentKeys } from "./legacy/migrate-legacy-component-keys";
 import { migrateLegacyDynamics } from "./legacy/migrate-legacy-dynamics";
+import { migrateLegacyNameKeys } from "./legacy/migrate-legacy-name-keys";
+import {
+  normalizeEntityNames,
+  type EntityNameChanges,
+} from "./normalize-entity-names";
 
 import type {
   ArcEndpoint,
@@ -15,6 +20,7 @@ import type {
   InputArc,
   InputArcType,
   Metric,
+  ModelConstraint,
   OutputArc,
   Parameter,
   Place,
@@ -55,6 +61,7 @@ export type SDCPNInput = {
   scenarios?: Scenario[];
   metrics?: Metric[];
   imports?: Import[];
+  constraints?: ModelConstraint[];
   components?: Component[];
   componentInstances?: ComponentInstance[];
   fusions?: Fusion[];
@@ -64,6 +71,7 @@ export type SDCPNInput = {
 export type SDCPNPlaceInput = {
   id: ID;
   name: string;
+  title?: string;
   description?: string;
   x: number;
   y: number;
@@ -109,6 +117,7 @@ export type SDCPNOutputArcInput = SDCPNArcEndpointInput & {
 export type SDCPNTransitionInput = {
   id: ID;
   name: string;
+  title?: string;
   description?: string;
   metadata?: Transition["metadata"];
   inputArcs: SDCPNInputArcInput[];
@@ -144,7 +153,7 @@ function arcEndpointFields(arc: SDCPNArcEndpointInput): SDCPNArcEndpointInput {
  * equivalent value.
  *
  * Optional output fields (`dynamics`, `capacity`, `isPort`, `portDirection`, `visualizerCode`,
- * `showAsInitialState`, arc `placeId`/`endpoint`, `scenarios`, `metrics`, `components`,
+ * `showAsInitialState`, arc `placeId`/`endpoint`, `scenarios`, `metrics`, `constraints`, `components`,
  * `componentInstances`, `fusions`, `implementations`, `imports`) are only set when present on the input, so the result
  * matches the shape the editor itself produces (relevant for structural
  * dirty-tracking via `isSDCPNEqual`). Entity ids and the references to them
@@ -154,15 +163,28 @@ function arcEndpointFields(arc: SDCPNArcEndpointInput): SDCPNArcEndpointInput {
  * current shape first ({@link migrateLegacyDynamics}): stored data may still
  * link an equation from the place and omit the equation's arity. So is one
  * saved before its components went by that name
- * ({@link migrateLegacyComponentKeys}).
+ * ({@link migrateLegacyComponentKeys}), and one saved before a parameter's
+ * `variableName` was its `name` ({@link migrateLegacyNameKeys}).
+ *
+ * Last, every name is brought to the rule of its kind and made the only one
+ * of its namespace ({@link normalizeEntityNames}). No id changes, so what a
+ * host stored against an id still finds its entity. `nameChanges` lists the
+ * entities that took another name and the code that could not follow, and
+ * is null where every name stood.
  */
-export function normalizeSDCPN(rawInput: SDCPNInput): SDCPN {
-  const input = migrateLegacyDynamics(migrateLegacyComponentKeys(rawInput));
+export function migrateSDCPN(rawInput: SDCPNInput): {
+  sdcpn: SDCPN;
+  nameChanges: EntityNameChanges | null;
+} {
+  const input = migrateLegacyDynamics(
+    migrateLegacyNameKeys(migrateLegacyComponentKeys(rawInput)),
+  );
   const result: SDCPN = {
     places: input.places.map((place) => {
       const normalized: SDCPN["places"][number] = {
         id: place.id,
         name: place.name,
+        ...(place.title === undefined ? {} : { title: place.title }),
         colorId: place.colorId ?? null,
         dynamicsEnabled: place.dynamicsEnabled ?? false,
         x: place.x,
@@ -195,6 +217,7 @@ export function normalizeSDCPN(rawInput: SDCPNInput): SDCPN {
       const normalized: SDCPN["transitions"][number] = {
         id: transition.id,
         name: transition.name,
+        ...(transition.title === undefined ? {} : { title: transition.title }),
         inputArcs: transition.inputArcs.map((arc): InputArc => ({
           ...arcEndpointFields(arc),
           weight: arc.weight ?? 1,
@@ -235,6 +258,9 @@ export function normalizeSDCPN(rawInput: SDCPNInput): SDCPN {
   if (input.metrics !== undefined) {
     result.metrics = input.metrics;
   }
+  if (input.constraints !== undefined) {
+    result.constraints = input.constraints;
+  }
   if (input.imports !== undefined) {
     result.imports = input.imports;
   }
@@ -251,5 +277,12 @@ export function normalizeSDCPN(rawInput: SDCPNInput): SDCPN {
     result.implementations = input.implementations;
   }
 
-  return canonicalizePetrinautIds(result);
+  return normalizeEntityNames(canonicalizePetrinautIds(result));
 }
+
+/**
+ * The document {@link migrateSDCPN} gives, for a caller that has no use for
+ * what happened to the names.
+ */
+export const normalizeSDCPN = (input: SDCPNInput): SDCPN =>
+  migrateSDCPN(input).sdcpn;

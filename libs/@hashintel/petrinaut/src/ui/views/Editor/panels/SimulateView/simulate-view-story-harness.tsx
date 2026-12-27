@@ -10,6 +10,7 @@ import { PortalContainerContext } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
+  entityLabel,
   type PetrinautOptimizationDirection,
   type SDCPN,
 } from "@hashintel/petrinaut-core";
@@ -19,6 +20,7 @@ import {
   type SDCPNContextValue,
   useSDCPNState,
 } from "../../../../../react/document/sdcpn-context";
+import { modelMetricCode } from "../../../../../react/experiments/model-metric-code";
 import { ExperimentsProvider } from "../../../../../react/experiments/provider";
 import {
   NetManagementContext,
@@ -246,7 +248,7 @@ const buildAutoSweepExperimentInput = (
     study.objective.metricName,
   );
   const identifiers = scenario.scenarioParameters.map(
-    (parameter) => parameter.identifier,
+    (parameter) => parameter.name,
   );
   for (const identifier of Object.keys(study.sweep)) {
     if (!identifiers.includes(identifier)) {
@@ -260,9 +262,9 @@ const buildAutoSweepExperimentInput = (
     scenarioId: scenario.id,
     scenarioParameterValues: Object.fromEntries(
       scenario.scenarioParameters.map((parameter) => {
-        const range = study.sweep[parameter.identifier];
+        const range = study.sweep[parameter.name];
         return [
-          parameter.identifier,
+          parameter.name,
           range === undefined
             ? { mode: "fixed", value: String(parameter.default) }
             : { mode: "range", min: range.min, max: range.max },
@@ -277,8 +279,8 @@ const buildAutoSweepExperimentInput = (
       {
         kind: "expression",
         id: AUTO_SWEEP_OBJECTIVE_ID,
-        label: metric.name,
-        code: metric.code,
+        label: entityLabel(metric),
+        code: modelMetricCode(petriNetDefinition, metric.id),
         sampleRuns: "all",
         runOutput: { type: "distribution" },
       },

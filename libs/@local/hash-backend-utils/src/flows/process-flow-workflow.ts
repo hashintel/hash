@@ -2,6 +2,7 @@ import {
   ApplicationFailure,
   CancellationScope,
   isCancellation,
+  patched,
   proxyActivities,
   sleep,
   TemporalFailure,
@@ -11,6 +12,7 @@ import {
 
 import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { isBuiltSource } from "@local/hash-isomorphic-utils/flows/built-sources";
+import { getDecisionExpiredMessage } from "@local/hash-isomorphic-utils/flows/decision-request";
 import { getFlowType } from "@local/hash-isomorphic-utils/flows/get-flow-type";
 import { toStepErrors } from "@local/hash-isomorphic-utils/flows/run-events";
 import {
@@ -28,7 +30,13 @@ import { stringifyError } from "@local/hash-isomorphic-utils/stringify-error";
 import { StatusCode } from "@local/status";
 
 import { getActionActivityOptions } from "./action-activity-options.js";
-import { getMissingInputParts } from "./process-flow-workflow/build-inputs.js";
+import {
+  buildInputsWithoutMissingParts,
+  chooseFallbackInputs,
+  getFallbackParts,
+  getHeldInputPart,
+  getMissingInputParts,
+} from "./process-flow-workflow/build-inputs.js";
 import { getStepsInFlowById } from "./process-flow-workflow/get-all-steps-in-flow.js";
 import { getStepDefinitionFromFlowDefinition } from "./process-flow-workflow/get-step-definition-from-flow.js";
 import {
@@ -36,23 +44,28 @@ import {
   initializeFlow,
   initializeForEachStep,
 } from "./process-flow-workflow/initialize-flow.js";
+import { setInputRequestHandlers } from "./process-flow-workflow/input-requests.js";
 import {
   collectSkippedBranchStep,
   completeForEachStep,
   passOutputsToUnprocessedSteps,
 } from "./process-flow-workflow/pass-outputs-to-unprocessed-steps.js";
+import { createStepsToCheck } from "./process-flow-workflow/steps-to-check.js";
 import { toRunFailure } from "./process-flow-workflow/to-run-failure.js";
 
 import type { ActionName, FlowActionActivity } from "./action-types.js";
 import type { createCommonFlowActivities } from "./process-flow-workflow/common-activities.js";
+import type { InputRequests } from "./process-flow-workflow/input-requests.js";
 import type { EntityId, Timestamp } from "@blockprotocol/type-system";
-import type { FlowActionStepOutput } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import type {
   BaseRunFlowWorkflowParams,
   FlowRunEnding,
   RunFlowWorkflowResponse,
 } from "@local/hash-isomorphic-utils/flows/temporal-types";
 import type {
+  ActionStep,
+  FallbackSource,
+  FallbackValueSource,
   FlowActionDefinitionId,
   FlowDefinition,
   FlowInputValues,
@@ -147,9 +160,15 @@ export const getStepReadiness = (
   const getMissingValueReadiness = ({
     source,
     required,
+    waitsOnFailure = false,
   }: {
     source: ValueSource;
     required: boolean;
+    /**
+     * Whether a value that isn't required still never arrives from a producer that failed, rather than being missing:
+     * so that a part left out when missing isn't left out because its lookup failed.
+     */
+    waitsOnFailure?: boolean;
   }): StepReadiness => {
     if (source.kind !== "step-output") {
       /*
@@ -181,7 +200,9 @@ export const getStepReadiness = (
     }
 
     if (!required) {
-      return "ready";
+      return waitsOnFailure && failedStepIds.has(producerStepId)
+        ? "waiting"
+        : "ready";
     }
 
     /*
@@ -191,6 +212,72 @@ export const getStepReadiness = (
     return source.whenMissing === "skip" && !failedStepIds.has(producerStepId)
       ? "skip"
       : "waiting";
+  };
+
+  /**
+   * Whether one value of an input with a fallback has arrived, may still arrive, or never will: because it's missing
+   * (its step finished without it or was skipped, or it's a flow input that wasn't given), or because its step failed.
+   */
+  const getFallbackValueState = (
+    source: FallbackValueSource,
+    held: boolean,
+  ): "present" | "pending" | "missing" | "failed" => {
+    if (held) {
+      return "present";
+    }
+
+    /* Flow inputs and items are provided when the step is initialized. */
+    if (source.kind !== "step-output") {
+      return "missing";
+    }
+
+    const producerStepId = getProducerRunStepId({
+      stepsById,
+      consumerStepId: step.stepId,
+      producerStepId: source.stepId,
+    });
+
+    if (skippedStepIds.has(producerStepId)) {
+      return "missing";
+    }
+
+    if (!hasFinished(producerStepId)) {
+      return "pending";
+    }
+
+    return failedStepIds.has(producerStepId) ? "failed" : "missing";
+  };
+
+  /**
+   * The readiness of an input with a fallback the step doesn't have a value for yet. It waits for its value to settle,
+   * and only then for the fallback. A value whose step failed never settles, so the step never becomes ready, and the
+   * run fails: the fallback stands in for a missing value, not a failure.
+   */
+  const getFallbackReadiness = (
+    actionStep: ActionStep,
+    inputName: string,
+    source: FallbackSource,
+  ): StepReadiness => {
+    const [primary, fallback] = getFallbackParts(source).map(({ key, from }) =>
+      getFallbackValueState(
+        from,
+        getHeldInputPart(actionStep, inputName, key) !== undefined,
+      ),
+    );
+
+    if (primary === "present") {
+      return "ready";
+    }
+
+    if (primary !== "missing") {
+      return "waiting";
+    }
+
+    if (fallback === "present") {
+      return "ready";
+    }
+
+    return fallback === "missing" ? "skip" : "waiting";
   };
 
   /**
@@ -277,12 +364,19 @@ export const getStepReadiness = (
 
   const actionDefinition = actionDefinitions[step.actionDefinitionId];
 
-  /* An input built from several values needs every one of them, whether or not the input itself is required. */
+  /*
+   * An input built from several values needs every one of them that isn't optional, whether or not the input itself is
+   * required. An optional one is waited for until it's known whether it comes, and left out if it doesn't.
+   */
   const readinessOfInputParts = getMissingInputParts({
     step,
     stepDefinition,
   }).map(({ part }) =>
-    getMissingValueReadiness({ source: part.from, required: true }),
+    getMissingValueReadiness({
+      source: part.from,
+      required: !part.optional,
+      waitsOnFailure: true,
+    }),
   );
 
   const readinessOfInputs = Object.entries(stepDefinition.inputs).map(
@@ -311,6 +405,10 @@ export const getStepReadiness = (
         isBuiltSource(source)
       ) {
         return "ready";
+      }
+
+      if (source.kind === "fallback") {
+        return getFallbackReadiness(step, inputName, source);
       }
 
       return getMissingValueReadiness({
@@ -470,6 +568,7 @@ const processFlow = async (
       flowInputs: FlowInputValues;
     }) => Promise<string>;
   },
+  inputRequests: InputRequests,
 ): Promise<RunFlowWorkflowResponse> => {
   const {
     flowDefinitionEntityId,
@@ -480,6 +579,14 @@ const processFlow = async (
     webId,
     generateFlowRunName,
   } = params;
+
+  /*
+   * Whether each step starts as soon as it's ready (`processStepsWhenReady`), rather than with the batch of steps ready
+   * when the last batch finished (`processSteps`). That changes the order of the run's commands, so a run started on
+   * earlier code keeps processing batches. Read once: `patched` gives true on any call outside replay, so a later call
+   * could switch such a run to the other loop partway through.
+   */
+  const startsStepsWhenReady = patched("start-steps-when-ready");
 
   /*
    * The run executes the definition's edition current when it starts: at the start of its execution chain, which a
@@ -606,6 +713,14 @@ const processFlow = async (
   /** Every step in the run, by id, including a for-each step's items once it starts them. */
   const stepsById = getStepsInFlowById(flow);
   const processedStepIds = new Set<string>();
+  /** The steps `processStepsWhenReady` has to check the readiness of. The loop of batches checks every step. */
+  const stepsToCheck = startsStepsWhenReady
+    ? createStepsToCheck({ flowDefinition, stepsById })
+    : undefined;
+  const markStepProcessed = (stepId: string) => {
+    processedStepIds.add(stepId);
+    stepsToCheck?.stepProcessed(stepId);
+  };
   /** Steps skipped (see `getStepReadiness`); also in `processedStepIds`. */
   const skippedStepIds = new Set<string>();
   const skippedSteps: SkippedStep[] = [];
@@ -624,6 +739,17 @@ const processFlow = async (
         flowDefinition,
       });
 
+      chooseFallbackInputs({
+        step: currentStep,
+        stepDefinition: actionStepDefinition,
+      });
+
+      /* The step is ready, so any part an input still lacks is optional, and won't come. */
+      buildInputsWithoutMissingParts({
+        step: currentStep,
+        stepDefinition: actionStepDefinition,
+      });
+
       const actionActivity = proxyActionActivity({
         actionDefinitionId: currentStep.actionDefinitionId,
         maximumAttempts: actionStepDefinition.retryCount ?? 3,
@@ -636,15 +762,28 @@ const processFlow = async (
         }" action with ${(currentStep.inputs ?? []).length} inputs`,
       );
 
-      let actionResponse: Status<{
-        outputs: FlowActionStepOutput<FlowActionDefinitionId>[];
-      }>;
+      let actionResponse: Status<{ outputs: StepOutput[] }>;
 
       try {
-        actionResponse = await actionActivity({
+        const activityResponse = await actionActivity({
           inputs: currentStep.inputs ?? [],
           typeArguments: actionStepDefinition.typeArguments,
         });
+
+        /*
+         * An output that takes its kind from an input is typed as any kind that input accepts, here, outside the
+         * action, where TypeScript can no longer check that its kind and value match. It checked that in the action,
+         * which is generic over the kind it is given (see `FlowActionActivity`).
+         */
+        actionResponse = {
+          ...activityResponse,
+          contents: activityResponse.contents.map(({ outputs }) => ({
+            outputs: outputs.map(({ outputName, payload }) => ({
+              outputName,
+              payload: asPayload(payload),
+            })),
+          })),
+        };
       } catch (error) {
         log(
           `Step ${currentStepId}: encountered runtime error executing "${
@@ -663,11 +802,33 @@ const processFlow = async (
         processStepErrors[currentStepId] = actionResponse;
       }
 
+      /*
+       * A step that waits for a decision gets its outputs from the answer, and finishes only once it has one: before it
+       * is marked processed, as the steps after it would otherwise go ahead without its outputs. A cancelled run
+       * rejects here, which ends it.
+       */
+      const { awaitsDecision } =
+        actionDefinitions[currentStep.actionDefinitionId];
+
+      if (awaitsDecision && actionResponse.code === StatusCode.Ok) {
+        log(`Step ${currentStepId}: waiting for a decision`);
+
+        actionResponse = await inputRequests.waitForDecision({
+          stepRunId: currentStepId,
+          expiredMessage: getDecisionExpiredMessage(
+            awaitsDecision.expiresAfterSeconds,
+          ),
+        });
+      } else if (awaitsDecision) {
+        /* An attempt may have raised the request before the step failed, and no one can answer it now. */
+        inputRequests.closeRequest(currentStepId, "stepFailed");
+      }
+
       /**
        * Consider the step processed, even if the action failed to prevent
        * an infinite loop of retries.
        */
-      processedStepIds.add(currentStep.stepId);
+      markStepProcessed(currentStep.stepId);
 
       if (actionResponse.code !== StatusCode.Ok) {
         log(
@@ -675,24 +836,19 @@ const processFlow = async (
         );
 
         processStepErrors[currentStepId] = {
-          code: StatusCode.Internal,
+          /* A decision that expired keeps its code, as the step's events report it and the run fails with it. */
+          code:
+            awaitsDecision &&
+            actionResponse.code === StatusCode.DeadlineExceeded
+              ? StatusCode.DeadlineExceeded
+              : StatusCode.Internal,
           message: `Action ${currentStep.actionDefinitionId} failed with status code ${actionResponse.code}: ${actionResponse.message}`,
         };
 
         return;
       }
 
-      /*
-       * An output that takes its kind from an input is typed as any kind that input accepts, here, outside the action,
-       * where TypeScript can no longer check that its kind and value match. It checked that in the action, which is
-       * generic over the kind it is given (see `FlowActionActivity`).
-       */
-      const outputs: StepOutput[] = actionResponse.contents[0]!.outputs.map(
-        ({ outputName, payload }) => ({
-          outputName,
-          payload: asPayload(payload),
-        }),
-      );
+      const { outputs } = actionResponse.contents[0]!;
 
       log(
         `Step ${currentStepId}: obtained ${outputs.length} outputs from "${currentStep.actionDefinitionId}" action`,
@@ -751,7 +907,7 @@ const processFlow = async (
         };
 
         /* A step with an array to iterate over is ready, so it would be processed again on every pass. */
-        processedStepIds.add(currentStep.stepId);
+        markStepProcessed(currentStep.stepId);
 
         return;
       }
@@ -799,7 +955,7 @@ const processFlow = async (
        * We consider the for-each step "processed", even though its child steps may not have finished executing,
        * so that the step is not re-evaluated in a subsequent iteration of `processSteps`.
        */
-      processedStepIds.add(currentStep.stepId);
+      markStepProcessed(currentStep.stepId);
 
       /* With no items, the step is complete now, with an empty collected output. Otherwise its last branch completes it. */
       const status = completeForEachStep({
@@ -818,10 +974,6 @@ const processFlow = async (
     }
   };
 
-  /**
-   * Skips every step that can never run (see `getStepReadiness`), repeating until no more are skipped, since skipping
-   * a step can skip the steps that depend on it or run after it.
-   */
   let skippedStepCountInMemo = 0;
 
   /*
@@ -836,6 +988,58 @@ const processFlow = async (
     failedStepIds: new Set(Object.keys(processStepErrors)),
   });
 
+  /** Skips a step if it can never run (see `getStepReadiness`), and returns whether it did. */
+  const skipStepIfUnrunnable = (
+    step: FlowStep,
+    context: StepReadinessContext,
+  ) => {
+    if (
+      processedStepIds.has(step.stepId) ||
+      getStepReadiness(step, context) !== "skip"
+    ) {
+      return false;
+    }
+
+    log(
+      `Step ${step.stepId}: skipped, as no line into it was followed or a value it needs is missing`,
+    );
+
+    markStepProcessed(step.stepId);
+    skippedStepIds.add(step.stepId);
+    skippedSteps.push({
+      stepId: step.stepId,
+      stepType: step.kind === "action" ? step.actionDefinitionId : "forEach",
+      skippedAt: new Date().toISOString(),
+    });
+
+    const status = collectSkippedBranchStep({
+      stepsById,
+      flowDefinition,
+      stepId: step.stepId,
+      processedStepIds,
+    });
+
+    if (status.code !== StatusCode.Ok) {
+      processStepErrors[step.stepId] = {
+        code: status.code,
+        message: status.message,
+      };
+    }
+
+    return true;
+  };
+
+  const saveSkippedStepsToMemo = () => {
+    if (skippedSteps.length > skippedStepCountInMemo) {
+      upsertMemo({ skippedSteps });
+      skippedStepCountInMemo = skippedSteps.length;
+    }
+  };
+
+  /**
+   * Skips every step that can never run (see `getStepReadiness`), repeating until no more are skipped, since skipping
+   * a step can skip the steps that depend on it or run after it.
+   */
   const skipUnrunnableSteps = () => {
     let skippedAny = true;
 
@@ -845,45 +1049,13 @@ const processFlow = async (
       const context = getReadinessContext();
 
       for (const step of stepsById.values()) {
-        if (
-          !processedStepIds.has(step.stepId) &&
-          getStepReadiness(step, context) === "skip"
-        ) {
-          log(
-            `Step ${step.stepId}: skipped, as no line into it was followed or a value it needs is missing`,
-          );
-
-          processedStepIds.add(step.stepId);
-          skippedStepIds.add(step.stepId);
-          skippedSteps.push({
-            stepId: step.stepId,
-            stepType:
-              step.kind === "action" ? step.actionDefinitionId : "forEach",
-            skippedAt: new Date().toISOString(),
-          });
+        if (skipStepIfUnrunnable(step, context)) {
           skippedAny = true;
-
-          const status = collectSkippedBranchStep({
-            stepsById,
-            flowDefinition,
-            stepId: step.stepId,
-            processedStepIds,
-          });
-
-          if (status.code !== StatusCode.Ok) {
-            processStepErrors[step.stepId] = {
-              code: status.code,
-              message: status.message,
-            };
-          }
         }
       }
     }
 
-    if (skippedSteps.length > skippedStepCountInMemo) {
-      upsertMemo({ skippedSteps });
-      skippedStepCountInMemo = skippedSteps.length;
-    }
+    saveSkippedStepsToMemo();
   };
 
   /** The steps that are ready to process, from a context built once processing the last ones finished. */
@@ -947,7 +1119,88 @@ const processFlow = async (
     await processSteps();
   };
 
-  await processSteps();
+  /**
+   * Starts every step as soon as it's ready, so a slow step holds back only the steps that wait for it, not those in
+   * other branches or other for-each items.
+   *
+   * It doesn't save the run's entity as steps finish. A save writes the run's name, inputs and outputs, which don't
+   * change until every step has, and each one would put the whole run, every step with its inputs and outputs, in the
+   * history.
+   *
+   * What it does when a step settles doesn't grow with the run's steps, as a for-each step can have thousands. It
+   * checks only the steps that one can have made ready or skipped (see `createStepsToCheck`), and waits to be woken
+   * rather than racing the steps in progress, which would add a callback to each of them every time one settled.
+   */
+  const processStepsWhenReady = async (
+    toCheck: ReturnType<typeof createStepsToCheck>,
+  ) => {
+    const startedStepIds = new Set<string>();
+    let runningStepCount = 0;
+    /** What processing a step threw, which fails the run. */
+    const processingErrors: unknown[] = [];
+    let wake = () => {};
+
+    const waitForStepToSettle = () =>
+      new Promise<void>((resolve) => {
+        wake = resolve;
+      });
+
+    const stepProcessed = () => {
+      runningStepCount--;
+      wake();
+    };
+
+    const processingThrew = (error: unknown) => {
+      processingErrors.push(error);
+      wake();
+    };
+
+    const startReadySteps = () => {
+      toCheck.skipUnrunnableSteps(() => {
+        const context = getReadinessContext();
+
+        return (step) => skipStepIfUnrunnable(step, context);
+      });
+      saveSkippedStepsToMemo();
+
+      const context = getReadinessContext();
+
+      /* Found before any is started, as starting a for-each step changes the run's steps. */
+      const readySteps = toCheck
+        .takeStepsToCheck()
+        .filter(
+          (step) =>
+            !processedStepIds.has(step.stepId) &&
+            !startedStepIds.has(step.stepId) &&
+            getStepReadiness(step, context) === "ready",
+        );
+
+      for (const step of readySteps) {
+        startedStepIds.add(step.stepId);
+        runningStepCount++;
+
+        processStep(step).then(stepProcessed, processingThrew);
+      }
+    };
+
+    startReadySteps();
+
+    while (runningStepCount > 0) {
+      await waitForStepToSettle();
+
+      if (processingErrors.length > 0) {
+        throw processingErrors[0];
+      }
+
+      startReadySteps();
+    }
+  };
+
+  if (stepsToCheck) {
+    await processStepsWhenReady(stepsToCheck);
+  } else {
+    await processSteps();
+  }
 
   log("All processable steps have completed processing");
 
@@ -961,6 +1214,27 @@ const processFlow = async (
   const stepErrors = Object.entries(processStepErrors).map(
     ([stepId, status]) => ({ ...status, contents: [{ stepId }] }),
   );
+
+  /*
+   * A decision no one made in time fails the run once its other steps finish, even if no output needs the step and the
+   * steps after it never ran, as the run didn't do what was asked of it.
+   */
+  const expiredDecision = stepErrors.find(
+    ({ code }) => code === StatusCode.DeadlineExceeded,
+  );
+
+  if (expiredDecision) {
+    throw ApplicationFailure.create({
+      message: expiredDecision.message,
+      details: [
+        {
+          code: StatusCode.DeadlineExceeded,
+          message: expiredDecision.message,
+          contents: [{ flow, stepErrors }],
+        },
+      ],
+    });
+  }
 
   /** @todo this is not necessarily an error once there are branches */
   if (processedStepIds.size !== stepsById.size) {
@@ -1046,11 +1320,22 @@ const processFlow = async (
   };
 };
 
-export const processFlowWorkflow: typeof processFlow = async (params) => {
+export const processFlowWorkflow = async (
+  params: Parameters<typeof processFlow>[0],
+): Promise<RunFlowWorkflowResponse> => {
+  /*
+   * Set before the run's first `await`, so a request, an answer or a query finds its handler from the run's first
+   * workflow task on. Setting them later would handle a signal that arrived before then in a later workflow task, which
+   * changes the order of the run's commands, so runs in flight would no longer replay.
+   */
+  const inputRequests = setInputRequestHandlers({
+    userAuthentication: params.userAuthentication,
+  });
+
   let result: RunFlowWorkflowResponse;
 
   try {
-    result = await processFlow(params);
+    result = await processFlow(params, inputRequests);
   } catch (error) {
     const runFailure = toRunFailure(error);
     const ending = getFailedRunEnding(runFailure);

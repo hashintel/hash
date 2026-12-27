@@ -29,7 +29,7 @@ export const PreviewNetNavigation: React.FC = () => {
     <>
       <Button
         ref={triggerRef}
-        size="xs"
+        size="sm"
         variant="ghost"
         prefix={<Icon name="diagramNested" size="xs" />}
         suffix={<Icon name="chevronDown" size="xs" />}

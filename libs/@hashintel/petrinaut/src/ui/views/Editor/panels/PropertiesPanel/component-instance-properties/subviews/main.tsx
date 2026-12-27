@@ -12,36 +12,40 @@ import {
   componentKey,
   defaultImplementation,
   describeUnboundInstance,
+  entityLabel,
   isInterface,
   resolveComponent,
   resolveImplementation,
-  validateEntityName,
 } from "@hashintel/petrinaut-core";
 
 import { CompositionContext } from "../../../../../../../react/document/composition-context";
 import { SDCPNContext } from "../../../../../../../react/document/sdcpn-context";
+import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { useMutationRefusal } from "../../../../../../../react/editing/use-mutation-refusal";
+import { useNameChangeEffects } from "../../../../../../../react/editing/use-name-change-effects";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { Section, SectionList } from "../../../../../../shared/section";
 import { hintTextStyle } from "../../../../shared/hint-text";
 import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { implementationItems } from "../../../shared/implementation-items";
 import { DeleteItemButton } from "../../delete-item-button";
+import { describeRenameEffects } from "../../describe-rename-effects";
 import { DescriptionField } from "../../description-field";
 import { DraftFieldInput } from "../../draft-field-input";
 import { fieldsSectionStyle, itemTitleStyle } from "../../styles";
+import { TitleField } from "../../title-field";
 import { useComponentInstancePropertiesContext } from "../context";
 
 const paramVarNameStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s90",
   fontFamily: "mono",
 });
 
 const paramFieldLabelStyle = css({
   "& :is(label, legend)": {
-    fontSize: "xs",
+    textStyle: "xs",
     fontWeight: "medium",
     color: "neutral.s100",
   },
@@ -67,8 +71,8 @@ const ImplementationField: React.FC = () => {
   const description =
     binding?.kind === "bound"
       ? binding.chosenBy === "instance"
-        ? `Runs ${binding.implementation.name}, chosen for this instance.`
-        : `Runs ${binding.implementation.name}, the document's default.`
+        ? `Runs ${entityLabel(binding.implementation)}, chosen for this instance.`
+        : `Runs ${entityLabel(binding.implementation)}, the document's default.`
       : binding?.kind === "unbound"
         ? describeUnboundInstance(binding, instance.name)
         : undefined;
@@ -94,7 +98,7 @@ const ImplementationField: React.FC = () => {
   return (
     <Form.Field
       label="Implementation"
-      size="sm"
+      size="md"
       descriptionBottom={
         description === undefined ? undefined : (
           <span className={hintTextStyle}>{description}</span>
@@ -107,7 +111,7 @@ const ImplementationField: React.FC = () => {
       >
         <Select
           required
-          size="sm"
+          size="md"
           value={
             instance.implementation
               ? componentKey(instance.implementation)
@@ -148,9 +152,11 @@ const ComponentField: React.FC = () => {
 
   if (from === undefined) {
     return (
-      <Form.Field label="Component" size="sm">
+      <Form.Field label="Component" size="md">
         <div className={hintTextStyle}>
-          {component?.name ?? "The referenced component no longer exists."}
+          {component
+            ? entityLabel(component)
+            : "The referenced component no longer exists."}
         </div>
       </Form.Field>
     );
@@ -160,14 +166,14 @@ const ComponentField: React.FC = () => {
   const library = state?.status === "resolved" ? state.library.name : from;
   let text = `The import ${from} did not resolve.`;
   if (component) {
-    text = `${component.name}, from ${library}`;
+    text = `${entityLabel(component)}, from ${library}`;
   } else if (state?.status === "resolved") {
     text = `${library} has no component ${id}.`;
   } else if (state?.status === "failed") {
     text = `${text} ${state.message}`;
   }
   return (
-    <Form.Field label="Component" size="sm">
+    <Form.Field label="Component" size="md">
       <div className={hintTextStyle}>{text}</div>
     </Form.Field>
   );
@@ -176,6 +182,8 @@ const ComponentField: React.FC = () => {
 export const ComponentInstanceMainContent: React.FC = () => {
   const { instance, component } = useComponentInstancePropertiesContext();
   const { updateComponentInstance } = usePetrinautMutations();
+  const names = useEntityNames();
+  const renameEffects = useNameChangeEffects();
   const componentParameters = component?.parameters ?? [];
   const isDisabled = useIsReadOnly();
   const readOnlyTooltip = isDisabled ? UI_MESSAGES.READ_ONLY_MODE : undefined;
@@ -187,11 +195,36 @@ export const ComponentInstanceMainContent: React.FC = () => {
           label="Name"
           sourceId={instance.id}
           sourceValue={instance.name}
-          validate={validateEntityName}
+          validate={(value) =>
+            names.validate({ kind: "componentInstance" }, value, instance.id)
+          }
           onCommit={(name) =>
             updateComponentInstance({
               instanceId: instance.id,
               update: { name },
+            })
+          }
+          describeDraft={(draft) => {
+            const effects = renameEffects(
+              {
+                kind: "componentInstance",
+                id: instance.id,
+                name: instance.name,
+              },
+              draft,
+            );
+            return effects === null ? null : describeRenameEffects(effects);
+          }}
+          monospace
+        />
+
+        <TitleField
+          sourceId={instance.id}
+          sourceValue={instance.title}
+          onCommit={(title) =>
+            updateComponentInstance({
+              instanceId: instance.id,
+              update: { title },
             })
           }
         />
@@ -218,15 +251,16 @@ export const ComponentInstanceMainContent: React.FC = () => {
             {componentParameters.map((param) => (
               <Form.Field
                 key={param.id}
-                label={param.name}
-                labelTooltip={`Variable: ${param.variableName} (${param.type})`}
-                size="sm"
+                label={entityLabel(param)}
+                labelTooltip={`Name: ${param.name} (${param.type})`}
+                size="md"
                 disabled={isDisabled}
                 className={paramFieldLabelStyle}
                 descriptionBottom={
-                  <span className={paramVarNameStyle}>
-                    {param.variableName}
-                  </span>
+                  // The name under a title: without one the label is the name.
+                  param.title === undefined ? undefined : (
+                    <span className={paramVarNameStyle}>{param.name}</span>
+                  )
                 }
               >
                 <Tooltip
@@ -237,7 +271,7 @@ export const ComponentInstanceMainContent: React.FC = () => {
                     value={
                       instance.parameterValues[param.id] ?? param.defaultValue
                     }
-                    size="sm"
+                    size="md"
                     onChange={(value) =>
                       updateComponentInstance({
                         instanceId: instance.id,
@@ -269,7 +303,7 @@ export const ComponentInstanceTitle: React.FC = () => {
   const { component } = useComponentInstancePropertiesContext();
   return (
     <span className={itemTitleStyle}>
-      {component?.name ?? "Component"} instance
+      {component ? entityLabel(component) : "Component"} instance
     </span>
   );
 };

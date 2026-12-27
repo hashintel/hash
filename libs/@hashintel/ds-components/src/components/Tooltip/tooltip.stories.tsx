@@ -110,9 +110,7 @@ export const Default: Story = {
           </h3>
           <div className={css({ "& > *": { marginX: "3" } })}>
             <Tooltip {...args} content="Button tooltip" variant={variant}>
-              <Button size="sm" onClick={noop}>
-                Hover me
-              </Button>
+              <Button onClick={noop}>Hover me</Button>
             </Tooltip>
 
             <Tooltip {...args} content="More information" variant={variant}>
@@ -136,9 +134,7 @@ export const Default: Story = {
             closeDelay={args.closeDelay}
             content={customTooltipContent}
           >
-            <Button size="sm" onClick={noop}>
-              Hover for custom tooltip
-            </Button>
+            <Button onClick={noop}>Hover for custom tooltip</Button>
           </BaseTooltip>
         </div>
       </div>

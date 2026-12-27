@@ -57,12 +57,25 @@ const flightsFlow: FlowDefinition<string> = {
 };
 
 const aiNotTurnedOn =
-  "AI isn't turned on for your account, so you can't run or schedule flows that use it. Ask an admin to turn it on.";
+  "Running flows needs AI turned on for your account. Ask an admin to turn it on.";
 
 const blockerOf = (flowDefinition: FlowDefinition<string>, canUseAi = true) =>
   getRunBlocker(createFlowEditor(flowDefinition).getState(), { canUseAi });
 
 describe("getRunBlocker", () => {
+  it("blocks a run until an incomplete attribute edit is corrected or removed", () => {
+    const editor = createFlowEditor(flightsFlow);
+    const blocker = () => getRunBlocker(editor.getState(), { canUseAi: true });
+    editor.setAttributeError("flights", "title", "Enter a value");
+    editor.setName("New name");
+    expect(blocker()).toContain('Fix "title" in step "flights"');
+    editor.setAttributeError("flights", "title", undefined);
+    expect(blocker()).toBeNull();
+    editor.setAttributeError("flights", "title", "Enter a value");
+    editor.removeStep("flights");
+    expect(editor.getState().attributeErrorsByStep.size).toBe(0);
+  });
+
   it("lets a valid flow run, even with warnings", () => {
     expect(
       blockerOf(

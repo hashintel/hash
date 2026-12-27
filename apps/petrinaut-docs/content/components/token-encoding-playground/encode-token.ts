@@ -63,7 +63,7 @@ export const encodeToken = (
   }
   const layout = computeTokenSlotLayout(
     dimensions.map((dimension, index) => ({
-      elementId: `dimension-${index}`,
+      id: `dimension-${index}`,
       name: dimension.name,
       type: dimension.type,
     })),

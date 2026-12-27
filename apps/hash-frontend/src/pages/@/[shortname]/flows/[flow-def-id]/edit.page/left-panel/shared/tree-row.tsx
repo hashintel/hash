@@ -18,7 +18,7 @@ const row = css({
   pr: "2",
 });
 const expanderSlot = css({ display: "flex", flexShrink: "0", width: "4" });
-const rowLabel = css({
+const rowLabelStyle = css.raw({
   flex: "1",
   justifyContent: "flex-start",
   textAlign: "left",
@@ -29,6 +29,9 @@ const rowLabel = css({
     whiteSpace: "nowrap",
   },
 });
+const rowLabel = css(rowLabelStyle);
+/* With a secondary label, the name keeps its width, as it says what the row is, and the secondary label truncates. */
+const fullWidthRowLabel = css(rowLabelStyle, { flex: "[1 0 auto]" });
 /* The tooltip's trigger takes the label's place in the row, so the whole row opens it. */
 const rowLabelTooltip = css({ display: "flex", flex: "1", minWidth: "0" });
 const emphasizedRowLabel = css({
@@ -51,6 +54,12 @@ const stepCountLabel = css({
   textStyle: "xs",
   color: "fg.subtle",
 });
+const secondaryText = css({
+  minWidth: "0",
+  textStyle: "xs",
+  color: "fg.subtle",
+  truncate: true,
+});
 
 /** A row of the left panel's lists: a step in the Steps tab, or a group or action in the Add tab. */
 export const TreeRow = ({
@@ -58,6 +67,7 @@ export const TreeRow = ({
   icon,
   tone = "neutral",
   label,
+  secondaryLabel,
   selected = false,
   emphasized = false,
   disabledTooltip,
@@ -70,6 +80,8 @@ export const TreeRow = ({
   icon?: IconName;
   tone?: StepTone;
   label: string;
+  /** Shown at the end of the row, e.g. the service an action uses. */
+  secondaryLabel?: string;
   selected?: boolean;
   emphasized?: boolean;
   /** Disables the row, and says why on hover or focus. */
@@ -92,7 +104,10 @@ export const TreeRow = ({
       size="sm"
       prefix={iconTile}
       pressed={selected}
-      className={cx(rowLabel, emphasized ? emphasizedRowLabel : undefined)}
+      className={cx(
+        secondaryLabel === undefined ? rowLabel : fullWidthRowLabel,
+        emphasized ? emphasizedRowLabel : undefined,
+      )}
       disabled={disabled}
       tooltip={disabledTooltip}
       tooltipOptions={{ position: "right", className: rowLabelTooltip }}
@@ -111,6 +126,9 @@ export const TreeRow = ({
     <div className={row} style={{ paddingLeft: depth * indentPerDepth }}>
       <span className={expanderSlot}>{expander}</span>
       {labelElement}
+      {secondaryLabel !== undefined && (
+        <span className={secondaryText}>{secondaryLabel}</span>
+      )}
       {stepCount !== undefined && (
         <span className={stepCountLabel}>{countSteps(stepCount)}</span>
       )}

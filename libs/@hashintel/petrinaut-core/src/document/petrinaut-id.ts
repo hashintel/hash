@@ -51,6 +51,15 @@ export const toPetrinautId = (id: string): string =>
 /** A fresh random Petrinaut id. */
 export const generatePetrinautId = (): string => uuidv4();
 
+/**
+ * The id of a scenario parameter that was stored or derived without one. The
+ * same name always gives the same id, so a document loaded twice, or an
+ * ad-hoc form saved twice, agrees with itself. Unique in its scenario, as
+ * the name is.
+ */
+export const scenarioParameterIdFromName = (name: string): string =>
+  toPetrinautId(`scenario-parameter:${name}`);
+
 /** An id in any form, converted to a Petrinaut id when parsed. */
 export const petrinautIdSchema = z.string().min(1).overwrite(toPetrinautId);
 
@@ -138,7 +147,7 @@ const canonicalizeColor = (color: Color): Color =>
   assignChanged(color, {
     id: toPetrinautId(color.id),
     elements: mapUnlessUnchanged(color.elements, (element) =>
-      assignChanged(element, { elementId: toPetrinautId(element.elementId) }),
+      assignChanged(element, { id: toPetrinautId(element.id) }),
     ),
   });
 
@@ -209,6 +218,11 @@ const canonicalizeInitialState = (
 const canonicalizeScenario = (scenario: Scenario): Scenario =>
   assignChanged(scenario, {
     id: toPetrinautId(scenario.id),
+    scenarioParameters: mapUnlessUnchanged(
+      scenario.scenarioParameters,
+      (parameter) =>
+        assignChanged(parameter, { id: toPetrinautId(parameter.id) }),
+    ),
     parameterOverrides: rekeyUnlessUnchanged(scenario.parameterOverrides),
     initialState: canonicalizeInitialState(scenario.initialState),
   });
@@ -224,6 +238,7 @@ type PetrinautIdNet = Pick<
       | "componentInstances"
       | "scenarios"
       | "metrics"
+      | "constraints"
       | "components"
       | "fusions"
       | "implementations"
@@ -264,6 +279,9 @@ export const canonicalizePetrinautIds = <Net extends PetrinautIdNet>(
     scenarios: mapOptional(net.scenarios, canonicalizeScenario),
     metrics: mapOptional(net.metrics, (metric) =>
       assignChanged(metric, { id: toPetrinautId(metric.id) }),
+    ),
+    constraints: mapOptional(net.constraints, (constraint) =>
+      assignChanged(constraint, { id: toPetrinautId(constraint.id) }),
     ),
     components: mapOptional(net.components, (component) =>
       assignChanged(canonicalizePetrinautIds(component), {

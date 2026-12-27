@@ -1,8 +1,10 @@
 //! Configuration for the request rate limits.
 
-use core::num::NonZeroU32;
+use core::{net::IpAddr, num::NonZeroU32};
 
 use http::HeaderName;
+
+use super::address::{self, UnreadableAddress};
 
 static X_FORWARDED_FOR: HeaderName = HeaderName::from_static("x-forwarded-for");
 static CF_CONNECTING_IP: HeaderName = HeaderName::from_static("cf-connecting-ip");
@@ -41,6 +43,34 @@ impl ClientIpSource {
             Self::XForwardedFor => Some(&X_FORWARDED_FOR),
             Self::CfConnectingIp => Some(&CF_CONNECTING_IP),
         }
+    }
+
+    /// Returns the whole address of the client that sent `request`, read from this source.
+    ///
+    /// A v4-mapped IPv6 address is returned as the IPv4 address it maps. A header source never
+    /// falls back to the address of the connection, which is the proxy's.
+    ///
+    /// # Errors
+    ///
+    /// - [`HeaderMissing`], [`HeaderNotAscii`] or [`Unparsable`] if the configured header does not
+    ///   hold an address
+    /// - [`NoConnection`] if the source is [`Self::ConnectInfo`] and the router was served without
+    ///   [`ConnectInfo`]
+    ///
+    /// [`HeaderMissing`]: UnreadableAddress::HeaderMissing
+    /// [`HeaderNotAscii`]: UnreadableAddress::HeaderNotAscii
+    /// [`Unparsable`]: UnreadableAddress::Unparsable
+    /// [`NoConnection`]: UnreadableAddress::NoConnection
+    /// [`ConnectInfo`]: axum::extract::ConnectInfo
+    pub fn client_address<B>(
+        self,
+        request: &http::Request<B>,
+    ) -> Result<IpAddr, UnreadableAddress> {
+        let address = match self.header() {
+            Some(header) => address::header_address(request, header)?,
+            None => address::peer_address(request).ok_or(UnreadableAddress::NoConnection)?,
+        };
+        Ok(address.to_canonical())
     }
 }
 

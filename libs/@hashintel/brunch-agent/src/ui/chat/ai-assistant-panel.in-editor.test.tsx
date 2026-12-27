@@ -295,7 +295,7 @@ test("shows the editor's selection on the composer and sends it with the message
   await waitFor(() => expect(screen.queryByText(/Asking about/)).toBeNull());
 });
 
-test("lists at most 50 selected elements on the composer, shortened, and says how many more", async () => {
+test("lists at most 50 selected elements on the composer and says how many more", async () => {
   let editor:
     | Parameters<PluginHook<typeof SelectionTestPlugin>>[0]["editor"]
     | undefined;
@@ -305,7 +305,7 @@ test("lists at most 50 selected elements on the composer, shortened, and says ho
   });
   const places = Array.from({ length: 60 }, (_, index) => ({
     id: `place${index}`,
-    name: `Place${index}${"X".repeat(100)}`,
+    name: `Place${index}`,
     colorId: null,
     dynamicsEnabled: false,
     x: index * 10,
@@ -340,16 +340,12 @@ test("lists at most 50 selected elements on the composer, shortened, and says ho
     })),
   );
   const line = await screen.findByText(/^Asking about 60 elements: /);
-  expect(line.textContent).toMatch(/… and 10 more$/);
+  expect(line.textContent).toMatch(/ and 10 more$/);
   const tooltip = line.getAttribute("title")?.split("\n") ?? [];
   expect(tooltip).toHaveLength(51);
   expect(tooltip.at(-1)).toBe("and 10 more");
   expect(
-    tooltip
-      .slice(0, 50)
-      .every(
-        (label) => label.startsWith("place: Place") && label.length === 80,
-      ),
+    tooltip.slice(0, 50).every((label) => /^place: Place\d+$/.test(label)),
   ).toBe(true);
 });
 
@@ -625,53 +621,25 @@ test("refuses a static mutation on a read-only net before its host boundary runs
   });
 });
 
-test("starts Voice from the composer in the editor's panel and pauses it when the panel closes", async () => {
-  // Controls are spies, not closures over test state: the React Compiler
-  // hoists a closure the component doesn't capture out of the test's scope.
-  const endVoice = vi.fn(async () => {});
-  const pauseVoice = vi.fn();
-  const VoiceMode = ({
-    registerVoiceModeControls,
-    isAiAssistantOpen,
-    inputMode,
-  }: Parameters<NonNullable<PetrinautAiAssistant["renderVoiceMode"]>>[0]) => {
-    useEffect(
-      () =>
-        registerVoiceModeControls({
-          end: endVoice,
-          pause: pauseVoice,
-          reconnect: () => {},
-          resume: () => {},
-          setMicrophoneMuted: () => {},
-        }),
-      [registerVoiceModeControls],
-    );
-    return (
-      <p>{`Voice ${inputMode} ${isAiAssistantOpen ? "open" : "closed"}`}</p>
-    );
-  };
+test("keeps the editor's panel content mounted and inert while it is closed", async () => {
   renderChat(() => ({
     transport: transportOf([]),
-    renderVoiceMode: (context) => <VoiceMode {...context} />,
   }));
 
-  // The empty-net prompt offers text only; Voice starts inside the panel.
   fireEvent.click(
     await screen.findByRole("button", { name: "Show AI assistant" }),
   );
   const panel = await screen.findByRole("complementary", {
     name: "AI assistant",
   });
-  fireEvent.click(
-    within(panel).getByRole("button", { name: "Start voice mode" }),
-  );
-  expect(await screen.findByText("Voice voice open")).toBeTruthy();
-  expect(pauseVoice).not.toHaveBeenCalled();
+  const composer = within(panel).getByRole("textbox", {
+    name: "Message AI assistant",
+  });
 
   act(() => screen.getByRole("button", { name: "Close AI assistant" }).click());
 
   // Closed, the panel leaves the accessibility tree and turns inert; its
-  // content stays mounted and pauses Voice.
+  // content stays mounted.
   await waitFor(() =>
     expect(
       document
@@ -679,9 +647,7 @@ test("starts Voice from the composer in the editor's panel and pauses it when th
         ?.hasAttribute("inert"),
     ).toBe(true),
   );
-  expect(pauseVoice).toHaveBeenCalledOnce();
-  expect(endVoice).not.toHaveBeenCalled();
-  expect(screen.getByText("Voice voice closed")).toBeTruthy();
+  expect(composer.isConnected).toBe(true);
 });
 
 test("a call claimed in one editor never runs in a replacement with identical content, and posts no result (T1)", async () => {

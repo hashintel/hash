@@ -105,6 +105,7 @@ describe("Brunch tool presentation", () => {
       "Look up entity types in HASH",
     );
     expect(pending("hash_query_webs")).toBe("List your HASH webs");
+    expect(pending("hash_count_entities")).toBe("Count entities in HASH");
     expect(pending("app_save_net")).toBe("Save the net");
   });
 
@@ -203,6 +204,34 @@ describe("Brunch tool presentation", () => {
         error: "History unavailable",
       }),
     ).toEqual({ title: "Could not record in the Ledger" });
+  });
+
+  test("titles a recorded commit whose addresses carry a kind as recorded", () => {
+    expect(
+      resolveBrunchToolPresentation({
+        toolName: "ledger_commit",
+        state: "success",
+        input: {
+          entries: [
+            [
+              "reflection/create",
+              {
+                text: "The Queue place holds waiting cases.",
+                netElements: [{ kind: "place", id: "queue" }],
+                claims: ["c1"],
+              },
+            ],
+          ],
+        },
+        output: {
+          status: "recorded",
+          commitId: "ledger-1",
+          revision: 1,
+          ids: ["r1"],
+        },
+        error: undefined,
+      }),
+    ).toEqual({ title: "Recorded in the Ledger" });
   });
 
   test("does not present unknown tools", () => {

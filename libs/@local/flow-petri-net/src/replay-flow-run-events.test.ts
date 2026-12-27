@@ -449,6 +449,97 @@ describe("replayFlowRunEvents", () => {
     expect(replay.skippedStepRuns).toEqual([getStepRun]);
   });
 
+  it("starts a step on its fallback once its value is missing, as the run did", async () => {
+    const sourceCode = (stepId: string) =>
+      ({ kind: "step-output", stepId, outputName: "sourceCode" }) as const;
+    const net = await compileFlowDefinition({
+      name: "Get from a URL or its fallback",
+      description: "",
+      inputs: [
+        { name: "question", payloadKind: "Text", array: false, required: true },
+      ],
+      steps: [
+        ...["person", "email"].map((stepId) => ({
+          kind: "action" as const,
+          stepId,
+          actionDefinitionId: "answerQuestion" as const,
+          description: "",
+          inputs: {
+            question: { kind: "flow-input" as const, inputName: "question" },
+          },
+        })),
+        {
+          kind: "action",
+          stepId: "get",
+          actionDefinitionId: "getFileFromUrl",
+          description: "",
+          inputs: {
+            url: {
+              kind: "fallback",
+              primary: sourceCode("person"),
+              fallback: sourceCode("email"),
+            },
+          },
+        },
+      ],
+      outputs: [],
+    });
+    const answered = (stepId: string, url?: string): UnplacedEvent[] => {
+      const stepRun = { stepId, itemPath: [] };
+
+      return [
+        {
+          kind: "stepStarted",
+          stepRun,
+          stepType: "answerQuestion",
+          inputs: [],
+        },
+        { kind: "attemptStarted", stepRun, attempt: 1 },
+        {
+          kind: "attemptSucceeded",
+          stepRun,
+          attempt: 1,
+          outputs: [
+            {
+              outputName: "explanation",
+              payload: { kind: "Text", value: "" },
+            },
+            ...(url
+              ? [
+                  {
+                    outputName: "sourceCode",
+                    payload: { kind: "Text" as const, value: url },
+                  },
+                ]
+              : []),
+          ],
+        },
+      ];
+    };
+
+    const replay = replayFlowRunEvents(
+      net,
+      placed([
+        {
+          kind: "runStarted",
+          flowInputs: { question: { kind: "Text", value: "Domain?" } },
+        },
+        ...answered("person"),
+        ...answered("email", "https://hash.ai"),
+        getStarted,
+        { kind: "attemptStarted", stepRun: getStepRun, attempt: 1 },
+      ]),
+    );
+
+    expect(replay.problems).toEqual([]);
+    expect(
+      replay.firings
+        .filter(({ stepRun }) => stepRun.stepId === "get")
+        .map(({ role }) => role),
+    ).toEqual(["useFallback", "startStep", "startAttempt"]);
+    expect(replay.held).toEqual(attemptEnds(getStepRun, 1));
+  });
+
   describe("a run of a flow with an if", () => {
     const stepRun = (stepId: string) => ({ stepId, itemPath: [] });
 

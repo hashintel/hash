@@ -1,5 +1,6 @@
 import { getItemFilePath } from "./language-service/file-paths";
 
+import type { SDCPN } from "../types/sdcpn";
 /**
  * Single source of truth for mapping between:
  * - Document URIs (`inmemory://sdcpn/...`) used by Monaco and the LSP protocol
@@ -7,6 +8,18 @@ import { getItemFilePath } from "./language-service/file-paths";
  * - Item types + IDs used by the SDCPN domain model
  */
 import type { ItemType } from "./language-service/checker";
+
+/**
+ * The items whose diagnostics never stop a run: what they describe is drawn
+ * or measured, not simulated. A visualizer that does not type-check draws
+ * nothing, and a metric or a constraint that does not check measures
+ * nothing.
+ */
+export const observingItemTypes: ReadonlySet<ItemType> = new Set<ItemType>([
+  "place-visualizer",
+  "metric",
+  "constraint",
+]);
 
 // ---------------------------------------------------------------------------
 // Scenario item types
@@ -32,6 +45,10 @@ export function getDocumentUri(itemType: ItemType, itemId: string): string {
       return `inmemory://sdcpn/differential-equations/${itemId}.ts`;
     case "place-visualizer":
       return `inmemory://sdcpn/places/${itemId}/visualizer.jsx`;
+    case "metric":
+      return `inmemory://sdcpn/metrics/${itemId}/expression`;
+    case "constraint":
+      return `inmemory://sdcpn/constraints/${itemId}/expression`;
   }
 }
 
@@ -84,6 +101,10 @@ const DE_URI_RE = /^inmemory:\/\/sdcpn\/differential-equations\/([^/]+)\.ts$/;
 const PLACE_VISUALIZER_URI_RE =
   /^inmemory:\/\/sdcpn\/places\/([^/]+)\/visualizer\.jsx$/;
 
+const METRIC_ITEM_URI_RE = /^inmemory:\/\/sdcpn\/metrics\/([^/]+)\/expression$/;
+const CONSTRAINT_ITEM_URI_RE =
+  /^inmemory:\/\/sdcpn\/constraints\/([^/]+)\/expression$/;
+
 const SCENARIO_PARAM_OVERRIDE_URI_RE =
   /^inmemory:\/\/sdcpn\/_temp\/scenarios\/([^/]+)\/param-overrides\/([^/]+)\.ts$/;
 const SCENARIO_INITIAL_STATE_URI_RE =
@@ -107,6 +128,9 @@ const TRANSITION_LAMBDA_PATH_RE = /^\/transitions\/([^/]+)\/lambda\/code\.ts$/;
 const TRANSITION_KERNEL_PATH_RE = /^\/transitions\/([^/]+)\/kernel\/code\.ts$/;
 const DE_PATH_RE = /^\/differential_equations\/([^/]+)\/code\.ts$/;
 const PLACE_VISUALIZER_PATH_RE = /^\/places\/([^/]+)\/visualizer\/code\.jsx$/;
+
+const METRIC_ITEM_PATH_RE = /^\/metrics\/([^/]+)\/expression$/;
+const CONSTRAINT_ITEM_PATH_RE = /^\/constraints\/([^/]+)\/expression$/;
 
 const SCENARIO_PARAM_OVERRIDE_PATH_RE =
   /^\/_temp\/scenarios\/([^/]+)\/param_overrides\/([^/]+)\/code\.ts$/;
@@ -150,7 +174,93 @@ export function parseDocumentUri(
     return { itemType: "place-visualizer", itemId: match[1]! };
   }
 
+  match = METRIC_ITEM_URI_RE.exec(uri);
+  if (match) {
+    return { itemType: "metric", itemId: match[1]! };
+  }
+
+  match = CONSTRAINT_ITEM_URI_RE.exec(uri);
+  if (match) {
+    return { itemType: "constraint", itemId: match[1]! };
+  }
+
   return null;
+}
+
+/** The nets of a document that hold code: the root net, then each component. */
+type CodeNet = Pick<SDCPN, "places" | "transitions" | "differentialEquations">;
+
+/** `net` with `text` as the code `itemType` names of the item `itemId`, or `net` itself where it has no such item. */
+const withItemCode = <Net extends CodeNet>(
+  net: Net,
+  itemType: ItemType,
+  itemId: string,
+  text: string,
+): Net => {
+  switch (itemType) {
+    case "transition-lambda":
+    case "transition-kernel": {
+      if (!net.transitions.some(({ id }) => id === itemId)) {
+        return net;
+      }
+      const field =
+        itemType === "transition-lambda"
+          ? "lambdaCode"
+          : "transitionKernelCode";
+      return {
+        ...net,
+        transitions: net.transitions.map((transition) =>
+          transition.id === itemId
+            ? { ...transition, [field]: text }
+            : transition,
+        ),
+      };
+    }
+    case "differential-equation":
+      return net.differentialEquations.some(({ id }) => id === itemId)
+        ? {
+            ...net,
+            differentialEquations: net.differentialEquations.map((equation) =>
+              equation.id === itemId ? { ...equation, code: text } : equation,
+            ),
+          }
+        : net;
+    case "place-visualizer":
+      return net.places.some(({ id }) => id === itemId)
+        ? {
+            ...net,
+            places: net.places.map((place) =>
+              place.id === itemId ? { ...place, visualizerCode: text } : place,
+            ),
+          }
+        : net;
+    case "metric":
+    case "constraint":
+      return net;
+  }
+};
+
+/**
+ * The document with `text` as the code `uri` names: the firing code or the
+ * kernel of a transition, a differential equation, or a place's visualizer.
+ * Nothing else of the document changes, so the result can be checked in
+ * place of the document to learn what the check would say of `text`.
+ *
+ * Null where the net of the document holds no such code. The code of a
+ * component is not looked for: the check reads the code of the net alone,
+ * and would say nothing of it.
+ */
+export function withDocumentText(
+  sdcpn: SDCPN,
+  uri: string,
+  text: string,
+): SDCPN | null {
+  const item = parseDocumentUri(uri);
+  if (!item) {
+    return null;
+  }
+  const written = withItemCode(sdcpn, item.itemType, item.itemId, text);
+  return written === sdcpn ? null : written;
 }
 
 /** Extract scenario item info from a document URI string. */
@@ -312,6 +422,16 @@ export function filePathToUri(filePath: string): string | null {
   match = PLACE_VISUALIZER_PATH_RE.exec(filePath);
   if (match) {
     return getDocumentUri("place-visualizer", match[1]!);
+  }
+
+  match = METRIC_ITEM_PATH_RE.exec(filePath);
+  if (match) {
+    return getDocumentUri("metric", match[1]!);
+  }
+
+  match = CONSTRAINT_ITEM_PATH_RE.exec(filePath);
+  if (match) {
+    return getDocumentUri("constraint", match[1]!);
   }
 
   // Scenario file paths

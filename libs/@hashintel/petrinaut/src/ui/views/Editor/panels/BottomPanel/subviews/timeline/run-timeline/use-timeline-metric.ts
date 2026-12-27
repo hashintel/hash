@@ -2,6 +2,7 @@ import { use, useEffect } from "react";
 
 import {
   createHirMetricEvaluator,
+  metricTextOf,
   resolveNetParameterValues,
   sanitizeSDCPNForExtensions,
   type Metric,
@@ -13,11 +14,12 @@ import { useSDCPNState } from "../../../../../../../../react/document/sdcpn-cont
 import { LanguageClientContext } from "../../../../../../../../react/lsp/context";
 import { SimulationContext } from "../../../../../../../../react/simulation/context";
 import { useKeptState } from "../../../../../../../shared/use-kept-state";
+import { sdcpnWithMetric } from "../../../../SimulateView/metrics/metric-lsp";
 
 import type { TimelineMetricEvaluator } from "../shared/series-config";
 
 type TimelineMetricState = {
-  /** Identity of the compiled metric (id + code), null when none. */
+  /** Identity of the compiled metric (id + text), null when none. */
   key: string | null;
   evaluate: TimelineMetricEvaluator | null;
   /** How the metric moves over a run, inferred from its code; null until compiled. */
@@ -63,7 +65,7 @@ export function useTimelineMetric(metric: Metric | null): TimelineMetricState {
     extensions,
   );
   const key = metric
-    ? `${compilationFingerprint}\u0000${metric.id}\u0000${metric.code}\u0000${JSON.stringify(netParameterValues)}`
+    ? `${compilationFingerprint}\u0000${metric.id}\u0000${metricTextOf(metric)}\u0000${JSON.stringify(netParameterValues)}`
     : null;
 
   const isCompiled = state.key === key && state.evaluate !== null;
@@ -74,10 +76,7 @@ export function useTimelineMetric(metric: Metric | null): TimelineMetricState {
     }
 
     let cancelled = false;
-    requestHirArtifacts(
-      { ...petriNetDefinition, metrics: [metric] },
-      extensions,
-    )
+    requestHirArtifacts(sdcpnWithMetric(petriNetDefinition, metric), extensions)
       .then(({ artifacts, failures }) => {
         if (cancelled) {
           return;

@@ -797,6 +797,7 @@ export const Overview = ({
           <div className={controlsCol}>
             <div className={controlsBottomRow}>
               <SegmentedControl
+                size="sm"
                 value={viewMode}
                 onChange={(nextViewMode) => {
                   trackSupplyChainInteraction({

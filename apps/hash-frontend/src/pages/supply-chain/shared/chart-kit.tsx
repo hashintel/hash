@@ -80,7 +80,7 @@ export const ClickableMonthTick = ({
         dy={16}
         textAnchor="middle"
         fill={chartTheme.axis.tickStrong}
-        fontSize={10}
+        fontSize={chartTheme.text.tick}
         letterSpacing={0.2}
       >
         {label}

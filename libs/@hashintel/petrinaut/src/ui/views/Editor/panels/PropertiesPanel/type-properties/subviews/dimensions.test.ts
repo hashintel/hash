@@ -2,40 +2,40 @@ import { describe, expect, it } from "vitest";
 
 import {
   dimensionNameError,
+  dimensionNameOf,
   nextDimensionName,
-  slugifyToIdentifier,
 } from "./dimensions";
 
-describe("slugifyToIdentifier", () => {
-  it("lowers, collapses and trims punctuation into one underscore", () => {
-    expect(slugifyToIdentifier("  Position X ")).toBe("position_x");
-    expect(slugifyToIdentifier("a--b__c")).toBe("a_b_c");
-    expect(slugifyToIdentifier("__x__")).toBe("x");
+describe("dimensionNameOf", () => {
+  it("joins the words of a text in lower case with underscores", () => {
+    expect(dimensionNameOf("  Position X ")).toBe("position_x");
+    expect(dimensionNameOf("a--b__c")).toBe("a_b_c");
+    expect(dimensionNameOf("toString")).toBe("to_string");
   });
 
-  it("prefixes a leading digit and keeps empty text empty", () => {
-    expect(slugifyToIdentifier("2d")).toBe("_2d");
-    expect(slugifyToIdentifier("   ")).toBe("");
+  it("keeps a name as it is, puts a word before a digit, and keeps empty text empty", () => {
+    expect(dimensionNameOf("position_x")).toBe("position_x");
+    expect(dimensionNameOf("2d")).toBe("dimension_2d");
+    expect(dimensionNameOf("   ")).toBe("");
   });
 });
 
 describe("nextDimensionName", () => {
-  it("counts past the highest generated name, ignoring other names", () => {
+  it("gives the first generated name the type does not have", () => {
     expect(nextDimensionName([])).toBe("dimension_1");
+    expect(nextDimensionName([{ name: "x" }, { name: "dimension_3" }])).toBe(
+      "dimension_1",
+    );
     expect(
-      nextDimensionName([
-        { name: "x" },
-        { name: "dimension_3" },
-        { name: "dimension_10_extra" },
-      ]),
-    ).toBe("dimension_4");
+      nextDimensionName([{ name: "dimension_1" }, { name: "dimension_2" }]),
+    ).toBe("dimension_3");
   });
 });
 
 describe("dimensionNameError", () => {
   const elements = [
-    { elementId: "a", name: "x" },
-    { elementId: "b", name: "velocity" },
+    { id: "a", name: "x" },
+    { id: "b", name: "velocity" },
   ];
 
   it("refuses an empty name", () => {
@@ -44,19 +44,24 @@ describe("dimensionNameError", () => {
     );
   });
 
-  it("refuses a name the schema reserves", () => {
+  it("refuses a word code reads as something else", () => {
     expect(dimensionNameError(elements, "a", "constructor")).toBe(
-      "constructor is a reserved name",
+      "`constructor` is a word code reads as something else, so no dimension can take it as its name.",
     );
     expect(dimensionNameError(elements, "a", "Prototype")).toBe(
-      "prototype is a reserved name",
+      "`prototype` is a word code reads as something else, so no dimension can take it as its name.",
     );
-    // Lower-cased and trimmed of underscores, these are ordinary names.
+    // As the names they become, these are ordinary names.
     expect(dimensionNameError(elements, "a", "toString")).toBeNull();
     expect(dimensionNameError(elements, "a", "__proto__")).toBeNull();
   });
 
-  it("refuses a name another dimension already has, after slugifying", () => {
+  it("accepts a text longer than a name can be, which is cut", () => {
+    expect(dimensionNameOf("a".repeat(40))).toBe("a".repeat(32));
+    expect(dimensionNameError(elements, "a", "a".repeat(40))).toBeNull();
+  });
+
+  it("refuses a name another dimension already has, as the name the text becomes", () => {
     expect(dimensionNameError(elements, "a", "Velocity")).toBe(
       "Another dimension is already named velocity",
     );

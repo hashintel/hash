@@ -23,10 +23,12 @@ export const personaCliUsage = `Usage: persona <command> [arguments] [--json]
   open                Send the case's opening message and print it with Brunch's
                       reply. Runs once, before any say.
   say <text>          Send one message through the browser and print Brunch's reply.
-                      Reads the message from stdin when no text is given.
+                      Reads the message from stdin when no text is given. With
+                      questions on Brunch's message box, the message answers
+                      the first and the rest are left unanswered.
   answer <a1> <a2>…   Answer the questions Brunch put on its message box: one
                       argument each, in order, "" to skip one. An answer that
-                      is an option's label picks that option.
+                      is an option's label (any case) picks that option.
   state               Print the conversation state as JSON.
   transcript          Print the conversation so far.
   end [reason]        End the conversation and close the run.
@@ -149,9 +151,16 @@ export const formatPersonaResult = (
             : [],
         )
         .join("\n\n");
-      if (command.type !== "open") return reply;
-      // The opening is the persona's own first message; show it as sent.
       const sent = records.find((record) => record.type === "turn_start");
+      if (command.type !== "open") {
+        // Said so the persona knows what it left out; nothing was refused.
+        const unanswered =
+          sent?.type === "turn_start" ? (sent.unanswered ?? []) : [];
+        return unanswered.length > 0
+          ? `You left unanswered: ${unanswered.join(", ")}.\n\n${reply}`
+          : reply;
+      }
+      // The opening is the persona's own first message; show it as sent.
       return `You: ${sent?.type === "turn_start" ? sent.message : ""}\n\nBrunch: ${reply}`;
     }
     case "get_state":

@@ -1,22 +1,16 @@
 /**
  * Hono middleware that limits how many turns each HASH user can start, since
- * every turn costs model spend.
+ * every turn costs model spend, with the per-actor budget of
+ * `@hashintel/brunch-agent/server/http`.
  */
+import {
+  hashTurnBudget,
+  type TurnWindows,
+} from "@hashintel/brunch-agent/server/http";
+
 import type { MiddlewareHandler } from "hono";
 
-/**
- * Turn submissions each actor may make per minute. A person typing messages
- * or answering the agent stays far below it; a runaway script or loop does
- * not.
- */
-export const turnSubmissionsPerMinute = 30;
-
-const windowMs = 60_000;
-
-export type TurnWindows = Map<
-  string,
-  { count: number; readonly resetsAt: number }
->;
+export type { TurnWindows } from "@hashintel/brunch-agent/server/http";
 
 /**
  * Counts each actor's turn submissions in fixed one-minute windows, answering
@@ -35,12 +29,13 @@ export type TurnWindows = Map<
  */
 export const hashTurnLimit = ({
   mountPrefix,
-  windows = new Map(),
+  windows,
 }: {
   /** The agent's mount, with its trailing slash. */
   readonly mountPrefix: string;
   readonly windows?: TurnWindows;
 }): MiddlewareHandler => {
+  const admitTurn = hashTurnBudget({ windows });
   const isTurnSubmission = (method: string, path: string) =>
     method === "POST" &&
     path.startsWith(mountPrefix) &&
@@ -51,23 +46,11 @@ export const hashTurnLimit = ({
       await next();
       return;
     }
-    const actorKey = context.get("hashSessionActorKey");
-    const now = Date.now();
-    let window = windows.get(actorKey);
-    if (window === undefined || window.resetsAt <= now) {
-      for (const [key, entry] of windows)
-        if (entry.resetsAt <= now) windows.delete(key);
-      window = { count: 0, resetsAt: now + windowMs };
-      windows.set(actorKey, window);
-    }
-    if (window.count >= turnSubmissionsPerMinute) {
-      context.header(
-        "retry-after",
-        String(Math.ceil((window.resetsAt - now) / 1000)),
-      );
+    const admission = admitTurn(context.get("hashSessionActorKey"));
+    if (!admission.allowed) {
+      context.header("retry-after", String(admission.retryAfterSeconds));
       return context.json({ error: "too many turns" }, 429);
     }
-    window.count += 1;
     await next();
   };
 };

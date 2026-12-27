@@ -13,6 +13,9 @@ import type { ComponentProps } from "react";
 
 const state = vi.hoisted(() => ({
   path: "/",
+  drafts: 2,
+  approvals: 4,
+  invites: 1,
   flags: {} as Record<FeatureFlag, boolean>,
   variant: "list",
 }));
@@ -34,13 +37,16 @@ vi.mock("../../use-user-preferences", () => ({
   }),
 }));
 vi.mock("../../draft-entities-count-context", () => ({
-  useDraftEntitiesCount: () => ({ count: 2 }),
+  useDraftEntitiesCount: () => ({ count: state.drafts }),
+}));
+vi.mock("../../open-input-requests-count-context", () => ({
+  useOpenInputRequestsCount: () => ({ count: state.approvals }),
 }));
 vi.mock("../../notification-count-context", () => ({
   useNotificationCount: () => ({ numberOfUnreadNotifications: 3 }),
 }));
 vi.mock("../../invites-context", () => ({
-  useInvites: () => ({ pendingInvites: [{}] }),
+  useInvites: () => ({ pendingInvites: Array.from({ length: state.invites }) }),
 }));
 vi.mock("./sidebar-context", () => ({
   useSidebarContext: () => ({ sidebarOpen: true, closeSidebar: vi.fn() }),
@@ -86,6 +92,9 @@ const renderSidebar = () =>
 afterEach(cleanup);
 beforeEach(() => {
   state.path = "/";
+  state.drafts = 2;
+  state.approvals = 4;
+  state.invites = 1;
   state.flags = { workers: true } as Record<FeatureFlag, boolean>;
   state.variant = "list";
 });
@@ -94,7 +103,8 @@ test("keeps core links in order even when entity and type lists are preferred", 
   renderSidebar();
   expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
     "Home",
-    "Inbox6",
+    /* 2 drafts, 4 requests waiting on the viewer, 3 messages and 1 invite. */
+    "Inbox10",
     "Processes",
     "Environments",
     "Entities",
@@ -102,7 +112,7 @@ test("keeps core links in order even when entity and type lists are preferred", 
   ]);
   expect(
     screen.getByRole("link", { name: "Processes" }).getAttribute("href"),
-  ).toBe("/processes");
+  ).toBe("/flows");
   expect(
     screen.getByRole("link", { name: "Environments" }).getAttribute("href"),
   ).toBe("/environments");
@@ -111,7 +121,35 @@ test("keeps core links in order even when entity and type lists are preferred", 
   expect(screen.queryByText("Favorites")).toBeNull();
 });
 
-test("places flagged notes and favorites before the independently flagged apps", () => {
+test("counts invites once under Actions and keeps unread messages separate", () => {
+  state.path = "/actions";
+  renderSidebar();
+  expect(screen.getByText("Actions").closest("a")?.textContent).toBe(
+    "Actions7",
+  );
+  expect(screen.getByText("Messages").closest("a")?.textContent).toBe(
+    "Messages3",
+  );
+  expect(screen.queryByText("Invites")).toBeNull();
+});
+
+test.each([
+  [1, "/actions"],
+  [0, "/messages"],
+] as const)(
+  "links the Inbox to the right page with only unread messages and %i invites",
+  (invites, path) => {
+    state.drafts = 0;
+    state.approvals = 0;
+    state.invites = invites;
+    renderSidebar();
+    expect(screen.getByText("Inbox").closest("a")?.getAttribute("href")).toBe(
+      path,
+    );
+  },
+);
+
+test("keeps Notes hidden for legacy accounts and places Favorites before Apps", () => {
   Object.assign(state.flags, {
     notes: true,
     favorites: true,
@@ -120,7 +158,8 @@ test("places flagged notes and favorites before the independently flagged apps",
   renderSidebar();
   const navigation = screen.getByRole("navigation");
   const content = navigation.textContent;
-  expect(content.indexOf("Notes")).toBeLessThan(content.indexOf("Favorites"));
+  expect(screen.queryByText("Notes")).toBeNull();
+  expect(screen.getByText("Favorites")).toBeTruthy();
   expect(content.indexOf("Favorites")).toBeLessThan(content.indexOf("Apps"));
   expect(
     screen.getByRole("link", { name: "Supply Chain" }).getAttribute("href"),
@@ -135,8 +174,10 @@ test.each([
   ["/types?tab=data", "Types"],
   ["/@alice/types/entity-type/example/v/1", "Types"],
   ["/environments/draft?example=example", "Environments"],
-  ["/processes", "Processes"],
+  ["/flows", "Processes"],
   ["/flows?filter=example", "Processes"],
+  ["/flows/log?flow=example", "Activity Log"],
+  ["/@alice/workers/example", "Activity Log"],
 ])("highlights the owning section for %s", (path, label) => {
   state.path = path;
   renderSidebar();
@@ -168,8 +209,8 @@ test("shows no shortcuts when the user prefers links only", () => {
 });
 
 test.each([
-  ["/notifications", 1],
-  ["/processes", 1],
+  ["/messages", 1],
+  ["/flows", 1],
   ["/entities", 1],
   ["/types", 1],
   ["/", 0],
@@ -210,16 +251,27 @@ test.each([
   ).toBe(current);
 });
 
-test("shows Goals only with both the workers and AI flags", () => {
-  state.path = "/processes";
-  renderSidebar();
-  expect(screen.queryByRole("link", { name: "Goals" })).toBeNull();
-  cleanup();
-
-  state.flags.ai = true;
-  renderSidebar();
-  expect(screen.getByRole("link", { name: "Goals" })).toBeTruthy();
-});
+test.each([true, false])(
+  "opens Flows and shows the remaining Processes links with AI set to %s",
+  (ai) => {
+    state.path = "/flows";
+    state.flags.ai = ai;
+    renderSidebar();
+    expect(
+      screen.getByRole("link", { name: "Processes" }).getAttribute("href"),
+    ).toBe("/flows");
+    expect(screen.queryByRole("link", { name: "Goals" })).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Flows" }).getAttribute("aria-current"),
+    ).toBe("page");
+    expect(
+      screen.getByRole("link", { name: "Triggers" }).getAttribute("href"),
+    ).toBe("/flows/triggers");
+    expect(
+      screen.getByRole("link", { name: "Activity Log" }).getAttribute("href"),
+    ).toBe("/flows/log");
+  },
+);
 
 test("keeps Processes and Environments behind the workers flag", () => {
   state.flags.workers = false;

@@ -23,10 +23,10 @@ import {
   pauseFlowScheduleMutation,
   resumeFlowScheduleMutation,
 } from "../../graphql/queries/knowledge/flow.queries";
-import { getLayoutWithSidebar } from "../../shared/layout";
 import { FlowsEmptyState } from "../flows.page/flows-empty-state";
 import { useAuthenticatedUser } from "../shared/auth-info-context";
 import { DsComponentsScope } from "../shared/ds-components-scope";
+import { getProcessesLayout } from "../shared/processes-layout";
 import { useFlowSchedules } from "../shared/use-flow-schedules";
 import { DeleteTriggerDialog } from "./triggers.page/delete-trigger-dialog";
 import {
@@ -63,7 +63,7 @@ import type { ScheduleSpec } from "@local/hash-isomorphic-utils/flows/schedule-t
 const tabs: { id: TriggerState; label: string }[] = [
   { id: "all", label: "All" },
   { id: "on", label: "On" },
-  { id: "paused", label: "Paused" },
+  { id: "paused", label: "Off" },
 ];
 
 /** The table's columns, in order, each also a choice in Sort. */
@@ -87,9 +87,7 @@ const content = css({
 });
 const titles = css({ display: "flex", flexDirection: "column", gap: "0.5" });
 const title = css({
-  /* The design's page title, between the 2xl and 3xl text styles. */
-  fontSize: "[28px]",
-  lineHeight: "[32px]",
+  textStyle: "2xl",
   fontWeight: "semibold",
   color: "fg.heading",
 });
@@ -221,7 +219,7 @@ const TriggersPage: NextPageWithLayout = () => {
         : pauseFlowSchedule({ variables }));
     } catch (caught) {
       setActionError({
-        title: `“${row.text}” wasn't ${on ? "resumed" : "paused"}`,
+        title: `Couldn't turn ${on ? "on" : "off"} “${row.text}”`,
         message: caught instanceof Error ? caught.message : String(caught),
       });
       setSwitchingEntityId(null);
@@ -573,10 +571,6 @@ const TriggersPage: NextPageWithLayout = () => {
   );
 };
 
-TriggersPage.getLayout = (page) =>
-  getLayoutWithSidebar(page, {
-    fullWidth: true,
-    grayBackground: false,
-  });
+TriggersPage.getLayout = (page) => getProcessesLayout(page, "Triggers");
 
 export default TriggersPage;

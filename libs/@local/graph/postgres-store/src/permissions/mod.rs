@@ -7,12 +7,12 @@ use hash_graph_authorization::policies::{
     action::ActionName,
     store::{RoleAssignmentStatus, RoleUnassignmentStatus},
 };
-use hash_graph_store::account::{AccountStore as _, GetActorError};
+use hash_graph_store::account::GetActorError;
 use tokio_postgres::{GenericClient as _, error::SqlState};
 use tracing::Instrument as _;
 use type_system::principal::{
     PrincipalId, PrincipalType,
-    actor::{Actor, ActorId, AiId, MachineId, UserId},
+    actor::{Actor, ActorId, Ai, AiId, Machine, MachineId, User, UserId},
     actor_group::{ActorGroupEntityUuid, ActorGroupId, TeamId, WebId},
     role::{Role, RoleId, RoleName, TeamRole, TeamRoleId, WebRole, WebRoleId},
 };
@@ -23,7 +23,7 @@ use crate::store::{AsClient, PostgresStore, TransactionState};
 mod error;
 pub use self::error::{ActionError, PolicyError, PrincipalError};
 
-impl<C, S> PostgresStore<C, S>
+impl<C, S, A: Send + Sync> PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,
@@ -188,25 +188,166 @@ where
     /// # Errors
     ///
     /// - [`GetActorError`] if a database error occurs
-    pub async fn get_actor(
-        &self,
-        authenticated_actor: ActorId,
-        id: ActorId,
-    ) -> Result<Option<Actor>, Report<GetActorError>> {
+    pub async fn get_actor(&self, id: ActorId) -> Result<Option<Actor>, Report<GetActorError>> {
         Ok(match id {
-            ActorId::User(id) => self
-                .get_user_by_id(authenticated_actor, id)
-                .await?
-                .map(Actor::User),
-            ActorId::Machine(id) => self
-                .get_machine_by_id(authenticated_actor, id)
-                .await?
-                .map(Actor::Machine),
-            ActorId::Ai(id) => self
-                .get_ai_by_id(authenticated_actor, id)
-                .await?
-                .map(Actor::Ai),
+            ActorId::User(id) => self.read_user(id).await?.map(Actor::User),
+            ActorId::Machine(id) => self.read_machine(id).await?.map(Actor::Machine),
+            ActorId::Ai(id) => self.read_ai(id).await?.map(Actor::Ai),
         })
+    }
+
+    /// Reads the user `id` names, without checking who asks.
+    pub(crate) async fn read_user(
+        &self,
+        id: UserId,
+    ) -> Result<Option<User>, Report<GetActorError>> {
+        Ok(self
+            .as_client()
+            .query_opt(
+                "
+                SELECT
+                    array_remove(array_agg(role.id), NULL),
+                    array_remove(array_agg(role.principal_type), NULL)
+                FROM user_actor
+                LEFT OUTER JOIN actor_role ON user_actor.id = actor_role.actor_id
+                LEFT OUTER JOIN role ON actor_role.role_id = role.id
+                WHERE user_actor.id = $1
+                GROUP BY user_actor.id",
+                &[&id],
+            )
+            .instrument(tracing::info_span!(
+                "SELECT",
+                otel.kind = "client",
+                db.system = "postgresql",
+                peer.service = "Postgres",
+            ))
+            .await
+            .change_context(GetActorError)?
+            .map(|row| {
+                let role_ids = row.get::<_, Vec<Uuid>>(0);
+                let principal_types = row.get::<_, Vec<PrincipalType>>(1);
+                User {
+                    id,
+                    roles: role_ids
+                        .into_iter()
+                        .zip(principal_types)
+                        .map(|(id, principal_type)| match principal_type {
+                            PrincipalType::WebRole => RoleId::Web(WebRoleId::new(id)),
+                            PrincipalType::TeamRole => RoleId::Team(TeamRoleId::new(id)),
+                            PrincipalType::User
+                            | PrincipalType::Machine
+                            | PrincipalType::Ai
+                            | PrincipalType::Web
+                            | PrincipalType::Team => {
+                                unreachable!("Unexpected role type: {principal_type:?}")
+                            }
+                        })
+                        .collect(),
+                }
+            }))
+    }
+
+    /// Reads the machine `id` names, without checking who asks.
+    pub(crate) async fn read_machine(
+        &self,
+        id: MachineId,
+    ) -> Result<Option<Machine>, Report<GetActorError>> {
+        Ok(self
+            .as_client()
+            .query_opt(
+                "
+                SELECT
+                    machine_actor.identifier,
+                    array_remove(array_agg(role.id), NULL),
+                    array_remove(array_agg(role.principal_type), NULL)
+                FROM machine_actor
+                LEFT OUTER JOIN actor_role ON machine_actor.id = actor_role.actor_id
+                LEFT OUTER JOIN role ON actor_role.role_id = role.id
+                WHERE machine_actor.id = $1
+                GROUP BY machine_actor.id, machine_actor.identifier",
+                &[&id],
+            )
+            .instrument(tracing::info_span!(
+                "SELECT",
+                otel.kind = "client",
+                db.system = "postgresql",
+                peer.service = "Postgres",
+            ))
+            .await
+            .change_context(GetActorError)?
+            .map(|row| {
+                let role_ids = row.get::<_, Vec<Uuid>>(1);
+                let principal_types = row.get::<_, Vec<PrincipalType>>(2);
+                Machine {
+                    id,
+                    identifier: row.get(0),
+                    roles: role_ids
+                        .into_iter()
+                        .zip(principal_types)
+                        .map(|(id, principal_type)| match principal_type {
+                            PrincipalType::WebRole => RoleId::Web(WebRoleId::new(id)),
+                            PrincipalType::TeamRole => RoleId::Team(TeamRoleId::new(id)),
+                            PrincipalType::User
+                            | PrincipalType::Machine
+                            | PrincipalType::Ai
+                            | PrincipalType::Web
+                            | PrincipalType::Team => {
+                                unreachable!("Unexpected role type: {principal_type:?}")
+                            }
+                        })
+                        .collect(),
+                }
+            }))
+    }
+
+    /// Reads the ai `id` names, without checking who asks.
+    pub(crate) async fn read_ai(&self, id: AiId) -> Result<Option<Ai>, Report<GetActorError>> {
+        Ok(self
+            .as_client()
+            .query_opt(
+                "
+                SELECT
+                    ai_actor.identifier,
+                    array_remove(array_agg(role.id), NULL),
+                    array_remove(array_agg(role.principal_type), NULL)
+                FROM ai_actor
+                LEFT OUTER JOIN actor_role ON ai_actor.id = actor_role.actor_id
+                LEFT OUTER JOIN role ON actor_role.role_id = role.id
+                WHERE ai_actor.id = $1
+                GROUP BY ai_actor.id, ai_actor.identifier",
+                &[&id],
+            )
+            .instrument(tracing::info_span!(
+                "SELECT",
+                otel.kind = "client",
+                db.system = "postgresql",
+                peer.service = "Postgres",
+            ))
+            .await
+            .change_context(GetActorError)?
+            .map(|row| {
+                let role_ids = row.get::<_, Vec<Uuid>>(1);
+                let principal_types = row.get::<_, Vec<PrincipalType>>(2);
+                Ai {
+                    id,
+                    identifier: row.get(0),
+                    roles: role_ids
+                        .into_iter()
+                        .zip(principal_types)
+                        .map(|(id, principal_type)| match principal_type {
+                            PrincipalType::WebRole => RoleId::Web(WebRoleId::new(id)),
+                            PrincipalType::TeamRole => RoleId::Team(TeamRoleId::new(id)),
+                            PrincipalType::User
+                            | PrincipalType::Machine
+                            | PrincipalType::Ai
+                            | PrincipalType::Web
+                            | PrincipalType::Team => {
+                                unreachable!("Unexpected role type: {principal_type:?}")
+                            }
+                        })
+                        .collect(),
+                }
+            }))
     }
 
     /// Checks if a user with the given ID exists.

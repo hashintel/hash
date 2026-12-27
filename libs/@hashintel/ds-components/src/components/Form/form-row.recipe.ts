@@ -7,6 +7,20 @@ export const styles = sva({
       display: "flex",
       width: "[100%]",
       rowGap: "8",
+      // errors render as the row's next sibling, spaced like the first field's own errors
+      "&:has(+ *)": { marginBottom: "2" },
+      '&:has(+ *):has(> [data-size="xxs"]:first-child)': {
+        marginBottom: "1.5",
+      },
+      '&:has(+ *):has(> [data-size="lg"]:first-child)': {
+        marginBottom: "2.5",
+      },
+      '&:has(+ *):has(> [data-layout="inline"]:first-child)': {
+        marginBottom: "1.5",
+      },
+      '&:has(+ *):has(> [data-layout="inline"][data-size="lg"]:first-child)': {
+        marginBottom: "2",
+      },
 
       "& > *": {
         flex: "[1 1 auto]",
