@@ -40,6 +40,7 @@ export const selectRecipe = sva({
     "connectRight",
     "connectLeft",
     "list",
+    "formMirror",
   ],
   base: {
     wrapper: {
@@ -244,6 +245,18 @@ export const selectRecipe = sva({
         "[max(var(--select-list-reference-width), var(--form-min-width)) !important]",
       "--selectable-list-default-max-width":
         "max(var(--select-list-reference-width), 18rem)",
+    },
+    formMirror: {
+      position: "absolute",
+      width: "[1px]",
+      height: "[1px]",
+      margin: "[-1px]",
+      padding: "0",
+      overflow: "hidden",
+      border: "[0]",
+      clip: "[rect(0 0 0 0)]",
+      whiteSpace: "nowrap",
+      overflowWrap: "[normal]",
     },
   },
   variants: {
@@ -666,7 +679,7 @@ export const selectRecipe = sva({
       hideArrow: true,
       css: {
         select: {
-          "--select-end-inset": "var(--base-input-padding-right)",
+          "--select-end-inset": "var(--base-input-padding-x)",
         },
         trigger: {
           paddingRight: "var(--select-end-inset)",
