@@ -402,6 +402,28 @@
       "artworkLicense": null,
       "artworkAttribution": null,
       "collectionLicenseFiles": ["licenses/integrations-catalog-AGPL.txt"]
+    },
+    "clay-app-light-ff77a6163c45.svg": {
+      "brand": "clay",
+      "slug": "clay",
+      "variant": "app-light",
+      "sha256": "ff77a6163c45763e3aca2b75e9a693e55b538ac0482aae03fd01b421c1baeb1b",
+      "source": "https://assets.clayrun.dev/Clay%20Kiln%20Logos%202025.zip",
+      "sourceCommit": "4fd038fe86b31888151d0fdef56a8e085505d8e7",
+      "artworkLicense": null,
+      "artworkAttribution": null,
+      "collectionLicenseFiles": []
+    },
+    "customer-io-app-light-1060b1ea7c9a.svg": {
+      "brand": "customerIo",
+      "slug": "customer-io",
+      "variant": "app-light",
+      "sha256": "1060b1ea7c9a69fc6e1ecc0f40ae0fe3eced7e7c067717466ae4f047a998fffb",
+      "source": "https://brand.customer.io/docs/assets",
+      "sourceCommit": "5769059c1b4d03ef16cb4860a97c4722e9d9270d",
+      "artworkLicense": null,
+      "artworkAttribution": "Customer.io artwork is a trademark of its owner.",
+      "collectionLicenseFiles": []
     }
   },
   "sourceCommit": "f6a3ac1236510ab0d1411d1c152b53c5e3fa8274"

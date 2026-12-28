@@ -250,6 +250,12 @@ describe("the emitted server bundle", () => {
       expect(bundle).toContain(`"${resource}"`);
   });
 
+  test("packages the HASH agent's own skill natively through Flue", () => {
+    // The Petrinaut agent mounts no `hash-graph`, so this one is the HASH
+    // agent's; its route's turn is tested in `hash-guidance.test.ts`.
+    expect(bundle).toMatch(/"id": "skill:hash-graph:[0-9a-f]+"/u);
+  });
+
   test("carries no model key", () => {
     const modelKey = new RegExp(
       `(?:${"ANTHROPIC"}|${"OPENAI"})_${"API"}_${"KEY"}\\s*[:=]\\s*['"][^'"]+['"]`,
