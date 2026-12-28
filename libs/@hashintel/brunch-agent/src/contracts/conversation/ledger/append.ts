@@ -2,12 +2,17 @@ import * as v from "valibot";
 
 import { obligationSchema } from "./construction/obligations";
 import { reflectionSchema } from "./construction/reflections";
-import { claimSchemaWith } from "./elicitation/claims";
+import { claimEdges, claimSchemaWith } from "./elicitation/claims";
 import {
   entitySchemaWith,
   entityUpdateSchemaWith,
 } from "./elicitation/entities";
-import { originSchema } from "./shared/epistemics";
+import {
+  originSchema,
+  recordedStatusSchema,
+  statusSchema,
+  type EpistemicSchemas,
+} from "./shared/epistemics";
 import { entityIdGrammar } from "./shared/references";
 
 import type { EntityKind } from "./elicitation/entity-kinds";
@@ -22,15 +27,15 @@ const entityUpdateRouteSchema = v.pipe(
   ),
 );
 
-const ledgerEntrySchemaWith = ({ origin }: { origin: typeof originSchema }) =>
+const ledgerEntrySchemaWith = (epistemics: EpistemicSchemas) =>
   v.pipe(
     v.union([
-      v.strictTuple([v.literal("entity/create"), entitySchemaWith({ origin })]),
+      v.strictTuple([v.literal("entity/create"), entitySchemaWith(epistemics)]),
       v.strictTuple([
         entityUpdateRouteSchema,
-        entityUpdateSchemaWith({ origin }),
+        entityUpdateSchemaWith(epistemics),
       ]),
-      v.strictTuple([v.literal("claim/create"), claimSchemaWith({ origin })]),
+      v.strictTuple([v.literal("claim/create"), claimSchemaWith(epistemics)]),
       v.strictTuple([v.literal("reflection/create"), reflectionSchema]),
       v.strictTuple([v.literal("obligation/create"), obligationSchema]),
     ]),
@@ -39,11 +44,7 @@ const ledgerEntrySchemaWith = ({ origin }: { origin: typeof originSchema }) =>
     ),
   );
 
-export const ledgerEntrySchema = ledgerEntrySchemaWith({
-  origin: originSchema,
-});
-
-export type LedgerEntry = v.InferOutput<typeof ledgerEntrySchema>;
+type LedgerEntry = v.InferOutput<ReturnType<typeof ledgerEntrySchemaWith>>;
 
 type RecordType = "entity" | "claim" | "obligation";
 
@@ -82,7 +83,13 @@ const localReferenceProblem = (entries: LedgerEntry[]): string | undefined => {
       route === "claim/create"
         ? [
             [payload.entities, "entity", "entities"],
-            [payload.supersedes, "claim", "supersedes"],
+            ...claimEdges.map(
+              (edge): [string[] | undefined, "claim", string] => [
+                payload[edge],
+                "claim",
+                edge,
+              ],
+            ),
           ]
         : route === "reflection/create"
           ? [
@@ -102,7 +109,9 @@ const localReferenceProblem = (entries: LedgerEntry[]): string | undefined => {
           reference,
           recordType,
           at(field),
-          field === "supersedes" ? index : undefined,
+          route === "claim/create" && recordType === "claim"
+            ? index
+            : undefined,
         );
         if (found !== undefined) return found;
       }
@@ -110,27 +119,18 @@ const localReferenceProblem = (entries: LedgerEntry[]): string | undefined => {
   return undefined;
 };
 
-/**
- * A Ledger batch schema whose entries describe origin with `origin`. It
- * accepts exactly the batches {@link ledgerAppendSchema} does; only the
- * descriptions a model reads differ.
- */
-export const ledgerAppendSchemaWith = ({
-  origin,
-}: {
-  origin: typeof originSchema;
-}) =>
+const appendSchemaWith = (epistemics: EpistemicSchemas) =>
   v.pipe(
     v.strictObject({
       entries: v.pipe(
-        v.array(ledgerEntrySchemaWith({ origin })),
+        v.array(ledgerEntrySchemaWith(epistemics)),
         v.rawCheck(({ dataset, addIssue }) => {
           if (!dataset.typed) return;
           const message = localReferenceProblem(dataset.value);
           if (message !== undefined) addIssue({ message });
         }),
         v.description(
-          "An ordered queue of [route, payload] tuples. $index references the zero-based position in this entire queue, never a per-kind index. References may target any matching entry; supersedes must target an earlier claim. Empty queues are allowed.",
+          "An ordered queue of [route, payload] tuples. $index references the zero-based position in this entire queue, never a per-kind index. References may target any matching entry, but a claim's references to other claims must target earlier ones. Empty queues are allowed.",
         ),
       ),
       endTurn: v.optional(
@@ -147,8 +147,29 @@ export const ledgerAppendSchemaWith = ({
     ),
   );
 
+/**
+ * The schema of a new Ledger batch whose entries describe origin with
+ * `origin`. It accepts exactly the batches {@link ledgerAppendSchema} does;
+ * only the descriptions a model reads differ.
+ */
+export const ledgerAppendSchemaWith = ({
+  origin,
+}: {
+  origin: typeof originSchema;
+}) => appendSchemaWith({ origin, status: statusSchema });
+
 export const ledgerAppendSchema = ledgerAppendSchemaWith({
   origin: originSchema,
+});
+
+/**
+ * What the fold accepts of a recorded batch, once {@link readRecordedLedgerAppend}
+ * has read it: every batch a new call may contain, and the `conflicted`
+ * entries earlier conversations recorded.
+ */
+export const recordedLedgerAppendSchema = appendSchemaWith({
+  origin: originSchema,
+  status: recordedStatusSchema,
 });
 
 export type LedgerAppend = v.InferOutput<typeof ledgerAppendSchema>;
@@ -219,13 +240,18 @@ const retiredKinds: ReadonlyMap<unknown, EntityKind> = new Map([
 ]);
 
 /**
- * A batch as a conversation recorded it, as today's schema would have it
- * written: without net element kinds, and with each retired entity kind under
- * the name that now covers it. Only for recorded calls: a new call that uses a
- * retired kind is refused, so the model learns the current ones.
+ * A batch as a conversation recorded it, as {@link recordedLedgerAppendSchema}
+ * takes it: without net element kinds, with each retired entity kind under the
+ * name that now covers it, and with `stated` for a superseding claim recorded
+ * without an origin. Only for recorded calls: a new call that uses a retired
+ * kind or omits that origin is refused, so the model learns what is current.
  */
 export const readRecordedLedgerAppend = (input: unknown): unknown =>
   mapPayloads(withoutNetElementKinds(input), (route, payload) => {
+    if (route === "claim/create" && isList(payload.supersedes)) {
+      const { supersedes, ...claim } = payload;
+      return supersedes.length === 0 ? claim : { origin: "stated", ...payload };
+    }
     if (route !== "entity/create" && !v.is(entityUpdateRouteSchema, route))
       return payload;
     const kind = retiredKinds.get(payload.kind);

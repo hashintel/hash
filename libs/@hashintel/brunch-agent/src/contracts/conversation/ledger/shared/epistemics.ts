@@ -33,6 +33,7 @@ export const originSchemaWith = ({
 
 export const originSchema = originSchemaWith();
 
+/** The statuses a new entry may have. */
 export const statusSchema = v.pipe(
   v.union([
     v.pipe(
@@ -52,10 +53,6 @@ export const statusSchema = v.pipe(
       ),
     ),
     v.pipe(
-      v.literal("conflicted"),
-      v.description("Accounts disagree and the USER has not said which holds."),
-    ),
-    v.pipe(
       v.literal("out-of-scope"),
       v.description("The USER agreed it stays outside the model."),
     ),
@@ -65,27 +62,29 @@ export const statusSchema = v.pipe(
   ),
 );
 
-export type Origin = v.InferOutput<typeof originSchema>;
-export type Status = v.InferOutput<typeof statusSchema>;
+/** The statuses a recorded entry may have: `conflicted` is no longer offered. */
+export const recordedStatusSchema = v.union([
+  statusSchema,
+  v.literal("conflicted"),
+]);
 
-/** Statuses the map lists as questions, which need no entity to be shown. */
-export const questionStatuses: ReadonlySet<Status> = new Set([
-  "open",
-  "conflicted",
-] satisfies Status[]);
+export type Origin = v.InferOutput<typeof originSchema>;
+export type Status = v.InferOutput<typeof recordedStatusSchema>;
+
+/** What describes and bounds an entry's origin and status. */
+export interface EpistemicSchemas {
+  readonly origin: typeof originSchema;
+  readonly status: v.GenericSchema<Status>;
+}
 
 /**
  * Origin and status fields with the common case left implicit: origin
  * defaults to `stated`, and only a stated entry may leave its status to
  * default to `confirmed`. Pair with {@link resolveStatus} on the object.
  */
-export const epistemicFieldsWith = ({
-  origin,
-}: {
-  origin: typeof originSchema;
-}) => ({
+export const epistemicFieldsWith = ({ origin, status }: EpistemicSchemas) => ({
   origin: v.optional(origin, "stated"),
-  status: v.optional(statusSchema),
+  status: v.optional(status),
 });
 
 /** Fills a stated entry's missing status with `confirmed`; refuses any other entry without one. */

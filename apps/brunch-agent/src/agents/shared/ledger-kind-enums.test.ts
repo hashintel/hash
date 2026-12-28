@@ -576,15 +576,13 @@ test("a claim that only renders under an entity is refused without one", async (
       status: "refused",
       applied: false,
       code: "claim-without-entity",
-      message: `Claim $0 is ${status} but names no entity, so the Ledger map would never show it. Reference the entities it is about, or record an unresolved gap as an open claim.`,
+      message: `Claim $0 is ${status} but names no entity, so the Ledger map has nowhere to show it. Reference the entities it is about, or record an unresolved gap as an open claim.`,
       revision: 0,
     });
-  const recorded = await Promise.all(["open", "conflicted"].map(commitWith));
-  for (const { status, receipt } of recorded)
-    expect(receipt, status).toMatchObject({
-      status: "recorded",
-      ids: ["c1"],
-    });
+  expect((await commitWith("open")).receipt).toMatchObject({
+    status: "recorded",
+    ids: ["c1"],
+  });
 });
 
 test("only a recorded commit that sets endTurn in a turn that has replied ends the turn", async () => {
@@ -971,10 +969,18 @@ test("the receipt counts open questions after the commit", async () => {
       [
         "claim/create",
         {
-          text: "The trend and the operator disagree on the 2 July peak level.",
+          text: "The operator saw the 2 July level peak at 4.1 m.",
           entities: ["$0"],
-          origin: "stated",
-          status: "conflicted",
+        },
+      ],
+      [
+        "claim/create",
+        {
+          text: "The trend shows the 2 July level peaking at 3.8 m.",
+          entities: ["$0"],
+          origin: "evidenced",
+          status: "tentative",
+          contradicts: ["$2"],
         },
       ],
     ]),
@@ -1068,7 +1074,8 @@ test("a claim supersedes only an earlier claim, by literal ID as by $index", asy
     status: "refused",
     applied: false,
     code: "unknown-address",
-    message: "Claim c1 cannot supersede c1; supersedes names an earlier claim.",
+    message:
+      "Claim c1 cannot name c1 in supersedes; supersedes names an earlier claim.",
     revision: 1,
   });
   const forward = toBatch([
@@ -1077,7 +1084,8 @@ test("a claim supersedes only an earlier claim, by literal ID as by $index", asy
   ]);
   expect(await runCommit([account], forward)).toMatchObject({
     status: "refused",
-    message: "Claim c1 cannot supersede c2; supersedes names an earlier claim.",
+    message:
+      "Claim c1 cannot name c2 in supersedes; supersedes names an earlier claim.",
   });
   const backward = toBatch([
     ["claim/create", claim],
@@ -1244,9 +1252,9 @@ test("a restriction's operator, window and unknown timing reach the map in its c
     "Every logger reading stays between 2 and 8 °C throughout the shipment.",
     "A quarantined shipment stays quarantined until QA decides; QA need not decide within the run.",
     "Within 5 minutes of each utility loss, IT load falls below 9.5 MW.",
-    "When the 30 °C limit must hold: unasked, whether any reading above it counts or only a sustained one. \u2014 inferred \u00b7 open `c6`",
   ])
     expect(limits).toContain(text);
+  expect(limits).not.toContain("When the 30 °C limit must hold");
   expect(map.split("## Open questions")[1]).toContain(
     "When the 30 °C limit must hold: unasked",
   );
@@ -1401,8 +1409,18 @@ test("Flue's tool schema carries entity kind, origin and status descriptions", (
                         ],
                       },
                     },
-                    origin: { ...anyOf(originSchema), default: "stated" },
-                    status: anyOf(statusSchema),
+                    origin: {
+                      ...anyOf(originSchema),
+                      description: expect.stringMatching(
+                        /^Where the claim came from.*Omit for stated, unless/,
+                      ) as string,
+                    },
+                    status: {
+                      ...anyOf(statusSchema),
+                      description: expect.stringMatching(
+                        /^Whether the USER has agreed to this claim/,
+                      ) as string,
+                    },
                   },
                   required: ["text", "entities"],
                 },

@@ -16,6 +16,7 @@ import type {
   ProjectedClaim,
   ProjectedEntity,
   ProjectedObligation,
+  ProjectedQuestion,
   ReflectionRecord,
 } from "@hashintel/brunch-agent";
 import type { SelectionItem } from "@hashintel/petrinaut-core";
@@ -158,22 +159,8 @@ interface DocumentContext extends LedgerDocumentOptions {
 }
 
 /**
- * A claim's history with a stable key per entry: a shared ancestor can recur
- * when two superseded branches lead back to it, so the key counts repeats.
- */
-const historyOccurrences = (history: ProjectedClaim["history"]) => {
-  const seen = new Map<string, number>();
-  return history.map((ancestor) => {
-    const repeat = seen.get(ancestor.address) ?? 0;
-    seen.set(ancestor.address, repeat + 1);
-    return { ancestor, key: `${ancestor.address}#${repeat}` };
-  });
-};
-
-/**
  * The first occurrence of each record, in document order. Claims include
- * their entity and history position: an ancestor can appear in several
- * branches, even within one current claim's history.
+ * the path they are shown at: one can appear in the history of several.
  */
 const firstShownIn = (
   projection: LedgerProjection,
@@ -183,22 +170,28 @@ const firstShownIn = (
   const show = (within: string, address: string) => {
     if (!first.has(address)) first.set(address, within);
   };
+  const showClaim = (
+    within: string,
+    { record, history, refinements }: ProjectedClaim,
+  ) => {
+    const path = `${within}/${record.address}`;
+    show(path, record.address);
+    for (const { record: earlier } of history)
+      show(`${path}/${earlier.address}`, earlier.address);
+    for (const claim of refinements) showClaim(path, claim);
+  };
   const showEntity = ({ record, claims, reflections }: ProjectedEntity) => {
     show(record.address, record.address);
-    for (const claim of claims) {
-      const occurrence = `${record.address}/${claim.record.address}`;
-      show(occurrence, claim.record.address);
-      for (const { ancestor, key } of historyOccurrences(claim.history))
-        show(`${occurrence}/${key}`, ancestor.address);
-    }
+    for (const claim of claims) showClaim(record.address, claim);
     if (showReflections)
       for (const reflection of reflections)
         show(record.address, reflection.address);
   };
   for (const section of projection.sections)
     for (const group of section.kinds) group.entities.forEach(showEntity);
-  for (const { claim } of projection.questions)
-    show("questions", claim.address);
+  for (const { claims, candidates } of projection.questions)
+    for (const claim of [...claims, ...candidates])
+      showClaim("questions", claim);
   for (const { record } of projection.owed) show("owed", record.address);
   for (const { record, dischargedBy } of projection.met) {
     show("met", record.address);
@@ -370,37 +363,100 @@ const qualifiers = (...parts: string[]) => (
 );
 
 const ClaimItem = ({
-  claim: { record, history },
+  claim: { record, lead, history, stale, refinements },
   within,
+  context,
   options,
 }: {
   claim: ProjectedClaim;
+  /** What the claim is shown under. */
   within: string;
+  /** A line shown first beneath the claim. */
+  context?: string;
   options: DocumentContext;
-}) => (
-  <li>
-    <RecordMark address={record.address} within={within} options={options}>
-      {record.text}
-      {qualifiers(record.origin, record.status)}
-    </RecordMark>
-    {history.length > 0 && (
-      <ul>
-        {historyOccurrences(history).map(({ ancestor, key }) => (
-          <li key={key}>
-            <RecordMark
-              address={ancestor.address}
-              within={`${within}/${key}`}
+}) => {
+  const path = `${within}/${record.address}`;
+  return (
+    <li>
+      {lead}
+      <RecordMark address={record.address} within={path} options={options}>
+        {record.text}
+        {qualifiers(
+          record.origin,
+          record.status,
+          ...(stale.length > 0 ? ["stale"] : []),
+        )}
+      </RecordMark>
+      {(context !== undefined ||
+        stale.length + history.length + refinements.length > 0) && (
+        <ul>
+          {context !== undefined && (
+            <li className={qualifierStyle}>{context}</li>
+          )}
+          {stale.map(({ rests, on, problem }) => (
+            <li key={`${rests} ${on.address}`} className={qualifierStyle}>
+              It {rests} “{on.text}”, which {problem}.
+            </li>
+          ))}
+          {history.map(({ record: earlier, by }) => (
+            <li key={earlier.address}>
+              <RecordMark
+                address={earlier.address}
+                within={`${path}/${earlier.address}`}
+                options={options}
+              >
+                {by === "superseded" ? <s>{earlier.text}</s> : earlier.text}
+                {qualifiers(by)}
+              </RecordMark>
+            </li>
+          ))}
+          {refinements.map((claim) => (
+            <ClaimItem
+              key={claim.record.address}
+              claim={claim}
+              within={path}
               options={options}
-            >
-              <s>{ancestor.text}</s>
-              {qualifiers("superseded")}
-            </RecordMark>
-          </li>
+            />
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+};
+
+/** One item under Open questions: a conflict with its accounts, or a claim with what is in question about it. */
+const QuestionItem = ({
+  question: { kind, claims, candidates, context },
+  options,
+}: {
+  question: ProjectedQuestion;
+  options: DocumentContext;
+}) =>
+  kind === "conflict" ? (
+    <li>
+      <span className={qualifierStyle}>{context}</span>
+      <ul>
+        {[...claims, ...candidates].map((claim) => (
+          <ClaimItem
+            key={claim.record.address}
+            claim={claim}
+            within="questions"
+            options={options}
+          />
         ))}
       </ul>
-    )}
-  </li>
-);
+    </li>
+  ) : (
+    claims.map((claim) => (
+      <ClaimItem
+        key={claim.record.address}
+        claim={claim}
+        within="questions"
+        context={context}
+        options={options}
+      />
+    ))
+  );
 
 const ReflectionItem = ({
   reflection,
@@ -475,7 +531,7 @@ const EntityItem = ({
             <ClaimItem
               key={claim.record.address}
               claim={claim}
-              within={`${record.address}/${claim.record.address}`}
+              within={record.address}
               options={options}
             />
           ))}
@@ -568,19 +624,12 @@ export const LedgerDocument = ({
         <section>
           <h2>Open questions</h2>
           <ul>
-            {projection.questions.map(({ claim, prompt, context }) => (
-              <li key={claim.address}>
-                <RecordMark
-                  address={claim.address}
-                  within="questions"
-                  options={documentContext}
-                >
-                  {prompt}
-                </RecordMark>
-                <ul>
-                  <li className={qualifierStyle}>{context}</li>
-                </ul>
-              </li>
+            {projection.questions.map((question) => (
+              <QuestionItem
+                key={question.claims[0]?.record.address}
+                question={question}
+                options={documentContext}
+              />
             ))}
           </ul>
         </section>

@@ -303,7 +303,7 @@ test("query_basis marks a claim the basis rests on that a later claim replaced",
       browser,
       query: { kind: "place", name: "Queue" },
     }).basis?.superseded,
-  ).toEqual({ c1: "c2" });
+  ).toEqual({ c1: ["c2"] });
 });
 
 /** An applied change with its read-back, as history records it. */

@@ -1,5 +1,6 @@
-import { code, h1, h2, h3, strikethrough, ul } from "md-pen";
+import { code, h1, h2, h3, ul } from "md-pen";
 
+import type { StaleReason } from "./compile-claims";
 import type {
   LedgerProjection,
   ProjectedClaim,
@@ -12,16 +13,24 @@ type ListItems = (string | ListItems)[];
 
 const tag = (address: string) => ` ${code(address)}`;
 
-const claimLine = ({ record, history }: ProjectedClaim) => {
-  const line = `${record.text} \u2014 ${record.origin} \u00b7 ${record.status}${tag(record.address)}`;
-  if (history.length === 0) return [line];
-  return [
-    line,
-    history.map(
-      (ancestor) =>
-        `${strikethrough(ancestor.text)} \u2014 superseded${tag(ancestor.address)}`,
-    ),
-  ];
+const staleReason = ({ rests, on, problem, see }: StaleReason) => {
+  const now = see.map((address) => code(address)).join(", ");
+  return `It ${rests} ${code(on.address)}, which ${problem}${now && `: see ${now}`}.`;
+};
+
+const claimLine = ({ record, lead, stale }: ProjectedClaim) => {
+  const mark = stale.length > 0 ? " \u00b7 stale" : "";
+  return `${lead}${record.text} \u2014 ${record.origin} \u00b7 ${record.status}${mark}${tag(record.address)}`;
+};
+
+const itemsBeneath = ({ stale, refinements }: ProjectedClaim): ListItems => [
+  ...stale.map(staleReason),
+  ...refinements.flatMap(claimItems),
+];
+
+const claimItems = (claim: ProjectedClaim): ListItems => {
+  const beneath = itemsBeneath(claim);
+  return [claimLine(claim), ...(beneath.length > 0 ? [beneath] : [])];
 };
 
 const entityItems = (entity: ProjectedEntity, withKind = false): ListItems => {
@@ -30,17 +39,24 @@ const entityItems = (entity: ProjectedEntity, withKind = false): ListItems => {
   const externalNote = record.external ? "external \u00b7 " : "";
   const heading = `**${record.name}** \u2014 ${kindNote}${externalNote}${record.origin} \u00b7 ${record.status}${tag(record.address)}`;
   if (claims.length === 0) return [heading];
-  return [heading, claims.flatMap((claim) => claimLine(claim))];
+  return [heading, claims.flatMap(claimItems)];
 };
 
 const questionItems = ({
-  claim,
-  prompt,
+  kind,
+  claims,
+  candidates,
   context,
-}: ProjectedQuestion): ListItems => [
-  `${prompt}${tag(claim.address)}`,
-  [context],
-];
+}: ProjectedQuestion): ListItems => {
+  if (kind === "conflict")
+    return [context, [...claims, ...candidates].flatMap(claimItems)];
+  return claims.flatMap((claim) => [
+    kind === "stale"
+      ? claimLine(claim)
+      : `${claim.record.text}${tag(claim.record.address)}`,
+    [context, ...itemsBeneath(claim)],
+  ]);
+};
 
 const obligationLine = ({ record, concerns }: ProjectedObligation) => {
   const about = concerns.length > 0 ? ` \u2014 ${concerns.join(", ")}` : "";

@@ -1,3 +1,5 @@
+import { compileClaims } from "./projection/compile-claims";
+
 import type { NetElementAddress } from "./construction/reflections";
 import type {
   ClaimRecord,
@@ -25,8 +27,8 @@ export interface LedgerTrace {
   readonly obligations: readonly ObligationRecord[];
   readonly claims: readonly ClaimRecord[];
   readonly entities: readonly EntityRecord[];
-  /** Each traced claim a later claim replaced, with the address of the claim that stands now. */
-  readonly superseded: Readonly<Record<string, string>>;
+  /** Each traced claim that was superseded or reconciled, with the addresses of the claims it now stands under. */
+  readonly superseded: Readonly<Record<string, readonly string[]>>;
   /** The turns the traced records were recorded in, in conversation order. */
   readonly turns: readonly Turn[];
   /** Seed addresses the Ledger does not hold. */
@@ -37,21 +39,18 @@ export interface LedgerTrace {
  * Walk back from the seeds to the records they rest on: a net element to the
  * reflections that name it; a reflection to its claims, entities and the
  * obligations it discharges; an obligation to its claims and entities; a claim
- * to its entities. Every record reached contributes its turn. The walk never
- * runs forward, so an entity does not pull in every claim about it.
+ * to its entities and the claims it reconciles, refines or was derived from,
+ * but not those it supersedes or contradicts. Every record reached contributes
+ * its turn. The walk never runs forward, so an entity does not pull in every
+ * claim about it.
  */
 export const traceLedger = (
   state: LedgerState,
   seeds: LedgerTraceSeeds,
 ): LedgerTrace => {
   const reached = new Set<string>();
-  const pending: string[] = [];
   const reach = (addresses: readonly string[] | undefined) => {
-    for (const address of addresses ?? [])
-      if (!reached.has(address)) {
-        reached.add(address);
-        pending.push(address);
-      }
+    for (const address of addresses ?? []) reached.add(address);
   };
 
   const reflections = new Map(
@@ -81,11 +80,8 @@ export const traceLedger = (
     );
   reach(seeds.records);
 
-  for (
-    let address = pending.shift();
-    address !== undefined;
-    address = pending.shift()
-  ) {
+  // A Set iterates over what is added to it on the way.
+  for (const address of reached) {
     const reflection = reflections.get(address);
     if (reflection) {
       reach(reflection.discharges);
@@ -97,7 +93,13 @@ export const traceLedger = (
       reach(obligation.claims);
       reach(obligation.entities);
     }
-    reach(claims.get(address)?.entities);
+    const claim = claims.get(address);
+    if (claim) {
+      reach(claim.entities);
+      reach(claim.reconciles);
+      reach(claim.refines);
+      reach(claim.derivedFrom);
+    }
   }
 
   const inOrder = <LedgerRecord extends { address: string }>(
@@ -110,18 +112,11 @@ export const traceLedger = (
     entities: inOrder(state.entities),
   };
 
-  const replacedBy = new Map<string, string>();
-  for (const claim of state.claims)
-    for (const earlier of claim.supersedes ?? [])
-      replacedBy.set(earlier, claim.address);
-  // A claim only supersedes earlier claims, so the chain ends.
-  const standing = (address: string): string => {
-    const next = replacedBy.get(address);
-    return next === undefined ? address : standing(next);
-  };
-  const superseded: Record<string, string> = {};
+  const compiled = compileClaims(state.claims);
+  const superseded: Record<string, readonly string[]> = {};
   for (const { address } of traced.claims)
-    if (replacedBy.has(address)) superseded[address] = standing(address);
+    if (compiled.isReplaced(address))
+      superseded[address] = compiled.standsUnder(address);
 
   const turnIds = new Set(
     [

@@ -36,14 +36,16 @@ test("an entity outside the user's control says so beside its origin", () => {
   expect(markdown).not.toContain("external");
 });
 
-test("superseded claims collapse under their successor, struck through", () => {
-  expect(markdown).toContain(
-    "~~About 45 calls an hour arrive during the peak.~~ \u2014 superseded",
-  );
-  const horizons = markdown.slice(markdown.indexOf("### Time spans"));
-  expect(
-    horizons.indexOf("The phone-system export shows about 50 calls"),
-  ).toBeLessThan(horizons.indexOf("~~About 45 calls"));
+test("superseded claims leave the markdown and stay in their successor's history", () => {
+  expect(markdown).not.toContain("About 45 calls an hour arrive");
+  const peak = projection.sections
+    .flatMap(({ kinds }) => kinds)
+    .flatMap(({ entities }) => entities)
+    .find(({ record }) => record.address === "e7");
+  const export50 = peak?.claims.find(({ record }) => record.address === "c5");
+  expect(export50?.history).toMatchObject([
+    { record: { address: "c4" }, by: "superseded" },
+  ]);
 });
 
 test("open and conflicted claims list as plain-markdown questions", () => {

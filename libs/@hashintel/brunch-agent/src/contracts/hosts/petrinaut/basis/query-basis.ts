@@ -198,7 +198,7 @@ export interface BasisTrace {
   readonly obligations: readonly { readonly address: string }[];
   readonly claims: readonly { readonly address: string }[];
   readonly entities: readonly { readonly address: string }[];
-  readonly superseded: Readonly<Record<string, string>>;
+  readonly superseded: Readonly<Record<string, readonly string[]>>;
   readonly turns: readonly unknown[];
 }
 

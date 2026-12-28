@@ -16,5 +16,6 @@ export {
   type ProjectedClaim,
   type ProjectedEntity,
   type ProjectedObligation,
+  type ProjectedQuestion,
 } from "./projection/project-ledger";
 export { renderLedgerMarkdown } from "./projection/render-ledger-markdown";

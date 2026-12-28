@@ -2,20 +2,21 @@ import * as v from "valibot";
 
 import { brunchTools } from "../../constants";
 import {
-  ledgerAppendSchema,
   readRecordedLedgerAppend,
+  recordedLedgerAppendSchema,
   type LedgerAppend,
 } from "./append";
+import { claimEdges, type ClaimEdge } from "./elicitation/claims";
 import {
   receiptUnexplainedChanges,
   unexplainedChangesSchema,
 } from "./net-change-coverage";
+import { compileClaims } from "./projection/compile-claims";
 import {
   openComments,
   owedObligations,
   projectLedger,
 } from "./projection/project-ledger";
-import { questionStatuses, type Origin } from "./shared/epistemics";
 import { turnOpening, type TurnOpening } from "./turns";
 
 import type {
@@ -26,6 +27,7 @@ import type {
   ReflectionRecord,
   Turn,
 } from "./projection/records";
+import type { Origin } from "./shared/epistemics";
 import type { FlueConversationMessage } from "@flue/sdk";
 
 /** A Flue conversation message as the fold reads it: parts stay `unknown` because the fold parses them. */
@@ -129,6 +131,7 @@ export const ledgerAppendRefusalCodes = [
   "concurrent-commit",
   "claim-without-entity",
   "ambiguous-comment",
+  "repeated-claim",
 ] as const;
 
 const ledgerAppendRecordedOutputSchema = v.object({
@@ -139,7 +142,7 @@ const ledgerAppendRecordedOutputSchema = v.object({
   ids: v.array(v.string()),
   /** USER turns of their own words so far, through the turn this commit follows; comment turns are not counted. */
   exchanges: v.optional(v.number()),
-  /** Current open and conflicted claims after this commit. */
+  /** The items the map lists under Open questions after this commit. */
   openQuestions: v.optional(v.number()),
   /** Obligations no reflection has discharged yet; absent when none are owed. */
   owed: v.optional(v.array(v.object({ id: v.string(), text: v.string() }))),
@@ -264,7 +267,18 @@ const reserveAddresses = (
   return next;
 };
 
-/** Why a new claim would never be shown, if one would not. */
+/** The new claim that names an earlier claim twice, by ID or `$index`, if one does. */
+const repeatedClaim = (claims: readonly ClaimRecord[]): string | undefined => {
+  for (const claim of claims) {
+    const named = claimEdges.flatMap((edge) => claim[edge] ?? []);
+    if (new Set(named).size === named.length) continue;
+    const repeated = named.find((target, at) => named.indexOf(target) !== at);
+    return `Claim ${claim.address} names ${repeated} more than once; name each earlier claim once, under the one of ${claimEdges.join(", ")} that fits.`;
+  }
+  return undefined;
+};
+
+/** Why a new claim could not be placed on the map once settled, if one could not. */
 const claimWithoutEntity = (
   entries: LedgerAppend["entries"],
 ): string | undefined => {
@@ -272,9 +286,9 @@ const claimWithoutEntity = (
     if (
       route === "claim/create" &&
       payload.entities.length === 0 &&
-      !questionStatuses.has(payload.status)
+      payload.status !== "open"
     )
-      return `Claim $${index} is ${payload.status} but names no entity, so the Ledger map would never show it. Reference the entities it is about, or record an unresolved gap as an open claim.`;
+      return `Claim $${index} is ${payload.status} but names no entity, so the Ledger map has nowhere to show it. Reference the entities it is about, or record an unresolved gap as an open claim.`;
   return undefined;
 };
 
@@ -368,17 +382,21 @@ const deriveBatch = (
       for (const reference of entities)
         if (!entityKnown(reference))
           return refusal(`Unknown entity ${reference}.`);
-      const supersedes = (payload.supersedes ?? []).map(resolveReference);
-      for (const reference of supersedes) {
-        if (!claimKnown(reference))
-          return refusal(`Unknown claim ${reference}.`);
-        if (
-          !priorClaims.has(reference) &&
-          !newClaims.some((claim) => claim.address === reference)
-        )
-          return refusal(
-            `Claim ${address} cannot supersede ${reference}; supersedes names an earlier claim.`,
-          );
+      const edges: Partial<Record<ClaimEdge, string[]>> = {};
+      for (const edge of claimEdges) {
+        const targets = (payload[edge] ?? []).map(resolveReference);
+        for (const reference of targets) {
+          if (!claimKnown(reference))
+            return refusal(`Unknown claim ${reference}.`);
+          if (
+            !priorClaims.has(reference) &&
+            !newClaims.some((claim) => claim.address === reference)
+          )
+            return refusal(
+              `Claim ${address} cannot name ${reference} in ${edge}; ${edge} names an earlier claim.`,
+            );
+        }
+        if (targets.length > 0) edges[edge] = targets;
       }
       newClaims.push({
         address,
@@ -386,7 +404,7 @@ const deriveBatch = (
         entities,
         origin: payload.origin,
         status: payload.status,
-        ...(supersedes.length > 0 ? { supersedes } : {}),
+        ...edges,
         turn,
       });
     } else if (route === "reflection/create") {
@@ -517,7 +535,7 @@ const foldWithReservations = (
     const recorded = output.output;
     if (recorded.commitId !== call.part.toolCallId) continue;
     const input = v.safeParse(
-      ledgerAppendSchema,
+      recordedLedgerAppendSchema,
       readRecordedLedgerAppend(call.part.input),
     );
     const derived = input.success
@@ -633,11 +651,25 @@ export const prepareAppend = (call: {
       message: derived.refusal.message,
       revision,
     };
+  const repeated = repeatedClaim(
+    derived.state.claims.slice(state.claims.length),
+  );
+  if (repeated !== undefined)
+    return {
+      status: "refused",
+      applied: false,
+      code: "repeated-claim",
+      message: repeated,
+      revision,
+    };
   const owed = owedObligations(derived.state).map(({ address, text }) => ({
     id: address,
     text,
   }));
-  const notes = accountDisplacements(derived.state, derived.ids);
+  const notes = [
+    ...accountDisplacements(derived.state, derived.ids),
+    ...unsettledClaims(state.claims, derived.state.claims),
+  ];
   let unexplainedChanges: ReturnType<typeof receiptUnexplainedChanges> = [];
   try {
     unexplainedChanges = receiptUnexplainedChanges({
@@ -682,6 +714,35 @@ const exchangesThrough = (
   return history.messages
     .slice(0, end + 1)
     .filter((message) => turnOpening(message)?.comments.length === 0).length;
+};
+
+/** What this commit unsettled among earlier claims: those it made stale, and contradictions it opened again. */
+const unsettledClaims = (
+  earlier: readonly ClaimRecord[],
+  claims: readonly ClaimRecord[],
+): string[] => {
+  const before = compileClaims(earlier);
+  const after = compileClaims(claims);
+  const stale = earlier.flatMap(({ address }) =>
+    before.stale.has(address)
+      ? []
+      : (after.stale.get(address) ?? []).map(
+          ({ rests, on, problem, see }) =>
+            `${address} is now stale: it ${rests} ${on.address}, which ${problem}${see.length > 0 ? `; see ${see.join(", ")}` : ""}.`,
+        ),
+  );
+  const known = new Set(earlier.map(({ address }) => address));
+  const live = new Set(
+    before.disputes.map(({ address, target }) => `${address} ${target}`),
+  );
+  const reopened = after.disputes.flatMap(({ address, target }) =>
+    known.has(address) && !live.has(`${address} ${target}`)
+      ? [
+          `${address} and ${target} are in conflict again, because no claim that stands reconciles them any longer.`,
+        ]
+      : [],
+  );
+  return [...stale, ...reopened];
 };
 
 const accountOrigins: ReadonlySet<Origin> = new Set(["stated", "evidenced"]);

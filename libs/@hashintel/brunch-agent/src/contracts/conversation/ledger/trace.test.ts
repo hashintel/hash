@@ -117,7 +117,7 @@ describe("traceLedger", () => {
     const trace = traceLedger(ledger, {
       netElement: ({ id }) => id === "clerks",
     });
-    expect(trace.superseded).toEqual({ c2: "c3" });
+    expect(trace.superseded).toEqual({ c2: ["c3"] });
   });
 
   test("names the claim that stands now for a claim replaced more than once", () => {
@@ -139,7 +139,7 @@ describe("traceLedger", () => {
       },
       { netElement: ({ id }) => id === "clerks" },
     );
-    expect(trace.superseded).toEqual({ c2: "c4" });
+    expect(trace.superseded).toEqual({ c2: ["c4"] });
   });
 
   test("starts from record addresses without pulling in every claim about an entity", () => {

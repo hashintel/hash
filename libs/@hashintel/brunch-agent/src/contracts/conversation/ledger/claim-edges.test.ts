@@ -1,0 +1,888 @@
+import { fc } from "@fast-check/vitest";
+import * as v from "valibot";
+import { describe, expect, test } from "vitest";
+
+import { ledgerAppendSchema } from "./append";
+import { foldCommits, prepareAppend } from "./commits";
+import { claimEdges, claimSchema, type ClaimEdge } from "./elicitation/claims";
+import { latestTurnChanges } from "./latest-turn-changes";
+import {
+  projectLedger,
+  renderLedgerMarkdown,
+  type ProjectedClaim,
+} from "./projection";
+import { compileClaims } from "./projection/compile-claims";
+import { traceLedger } from "./trace";
+
+import type { LedgerHistoryMessage } from "./commits";
+import type { ClaimRecord } from "./projection/records";
+
+type Edges = Partial<Record<ClaimEdge, string[]>>;
+type ClaimFields = Edges & {
+  origin?: string;
+  status?: string;
+  entities?: string[];
+};
+type Step = readonly [text: string, fields?: ClaimFields];
+
+const user = (id: string): LedgerHistoryMessage => ({
+  id,
+  role: "user",
+  parts: [{ type: "text", text: id }],
+});
+
+/** Commits each step in a turn of its own, as the tool does: `c1` in `turn-1`. */
+const interview = (steps: readonly Step[]) => {
+  const messages: LedgerHistoryMessage[] = [];
+  const commit = (toolCallId: string, entries: unknown[]) => {
+    const call = {
+      type: "dynamic-tool",
+      toolName: "ledger_commit",
+      toolCallId,
+      input: { entries },
+    };
+    const reply = (part: object): LedgerHistoryMessage => ({
+      id: `reply-${toolCallId}`,
+      role: "assistant",
+      parts: [part],
+    });
+    const output = prepareAppend({
+      history: {
+        messages: [...messages, reply({ ...call, state: "input-available" })],
+      },
+      toolCallId,
+      entries: v.parse(ledgerAppendSchema, { entries }).entries,
+    });
+    if (output.status === "refused") throw new Error(output.message);
+    messages.push(reply({ ...call, state: "output-available", output }));
+    return output;
+  };
+  messages.push(user("turn-0"));
+  commit("entities", [
+    ["entity/create", { name: "Calls", kind: "thing" }],
+    ["entity/create", { name: "Transfers", kind: "thing" }],
+  ]);
+  const receipts = steps.map(([text, fields = {}], index) => {
+    messages.push(user(`turn-${index + 1}`));
+    return commit(`commit-${index + 1}`, [
+      [
+        "claim/create",
+        {
+          text,
+          entities: ["e1"],
+          origin: "stated",
+          status: "confirmed",
+          ...fields,
+        },
+      ],
+    ]);
+  });
+  const { state, rejected } = foldCommits({ messages });
+  expect(rejected).toEqual([]);
+  const projection = projectLedger(state);
+  return {
+    messages,
+    state,
+    projection,
+    markdown: renderLedgerMarkdown(projection),
+    receipt: receipts.at(-1),
+  };
+};
+
+/** `c1(c2)` for a claim with one nested beneath it. */
+const outline = ({ record, stale, refinements }: ProjectedClaim): string =>
+  `${record.address}${stale.length > 0 ? " stale" : ""}${
+    refinements.length > 0 ? `(${refinements.map(outline).join(" ")})` : ""
+  }`;
+
+const read = ({
+  projection,
+  markdown,
+  receipt,
+}: ReturnType<typeof interview>) => {
+  const [about = "", questions = ""] = markdown.split("## Open questions");
+  const taggedIn = (text: string) =>
+    [...text.matchAll(/`(c\d+)`$/gm)].map(([, address]) => address);
+  const entities = projection.sections.flatMap(({ kinds }) =>
+    kinds.flatMap((kind) => kind.entities),
+  );
+  const seen = {
+    stands: entities.map(({ claims }) => claims.map(outline).join(" ")),
+    questions: projection.questions.map(
+      ({ kind, claims, candidates }) =>
+        `${kind} ${claims.map(outline).join(" ")}${candidates
+          .map((claim) => ` + ${outline(claim)}`)
+          .join("")}`,
+    ),
+  };
+  // The Markdown shows the same claims in the same order, and no others.
+  const addressesIn = (outlines: string[]) =>
+    outlines.flatMap((text) => text.match(/c\d+/g) ?? []);
+  expect(taggedIn(about)).toEqual(addressesIn(seen.stands));
+  expect(taggedIn(questions)).toEqual(
+    addressesIn(seen.questions.map((text) => text.replace(/^\w+/, ""))),
+  );
+  expect(receipt?.openQuestions).toBe(seen.questions.length);
+  return {
+    stands: seen.stands.join(" | ").replace(/ \| $/, ""),
+    questions: seen.questions,
+    notes: receipt?.notes ?? [],
+  };
+};
+
+const historyOf = (result: ReturnType<typeof interview>, address: string) => {
+  const record = result.state.claims.find((claim) => claim.address === address);
+  return record
+    ? compileClaims(result.state.claims)
+        .historyOf(record)
+        .map((earlier) => `${earlier.by} ${earlier.record.address}`)
+    : [];
+};
+
+const turnsBehind = (result: ReturnType<typeof interview>, address: string) =>
+  traceLedger(result.state, { records: [address] })
+    .turns.map(({ id }) => id)
+    .filter((id) => id !== "turn-0");
+
+const replacedIn = (result: ReturnType<typeof interview>) =>
+  traceLedger(result.state, {
+    records: result.state.claims.map(({ address }) => address),
+  }).superseded;
+
+const tentative = { status: "tentative" };
+const proposed = { origin: "inferred", status: "tentative" };
+const both = ["c1", "c2"];
+
+const row1: Step[] = [
+  ["45/hr", tentative],
+  ["50/hr", { supersedes: ["c1"] }],
+];
+const row3: Step[] = [["45/hr"], ["52/hr", { contradicts: ["c1"] }]];
+
+describe("claims that are replaced or contradicted", () => {
+  test("row 1: a superseded claim leaves the map", () => {
+    const result = interview(row1);
+    expect(read(result)).toEqual({ stands: "c2", questions: [], notes: [] });
+    expect(result.markdown).not.toContain("45/hr");
+  });
+
+  test("row 2: a chain keeps its history", () => {
+    const result = interview([...row1, ["52/hr", { supersedes: ["c2"] }]]);
+    expect(read(result)).toEqual({ stands: "c3", questions: [], notes: [] });
+    expect(historyOf(result, "c3")).toEqual(["superseded c1", "superseded c2"]);
+  });
+
+  test("row 3: contradicting claims are one question and neither stands", () => {
+    expect(read(interview(row3))).toEqual({
+      stands: "",
+      questions: ["conflict c1 c2"],
+      notes: [],
+    });
+  });
+
+  test("row 4: superseding one side leaves the other standing", () => {
+    const result = interview([
+      ...row3,
+      ["45 was last year", { supersedes: ["c1"] }],
+    ]);
+    expect(read(result)).toEqual({ stands: "c2 c3", questions: [], notes: [] });
+  });
+});
+
+const row5: Step[] = [
+  ...row3,
+  ["45 external + 7 transfers = 52", { ...proposed, reconciles: both }],
+];
+/** Row 3's conflict, settled by a confirmed `c3`. */
+const settled: Step[] = [
+  ...row3,
+  ["45 external + 7 transfers = 52", { reconciles: both }],
+];
+const reopened =
+  "c2 and c1 are in conflict again, because no claim that stands reconciles them any longer.";
+
+describe("claims that reconcile a contradiction", () => {
+  test("row 5: a tentative account is proposed under the conflict", () => {
+    const result = interview(row5);
+    expect(read(result)).toEqual({
+      stands: "",
+      questions: ["conflict c1 c2 + c3"],
+      notes: [],
+    });
+    expect(replacedIn(result)).toEqual({});
+  });
+
+  test("row 6: once confirmed, it stands for both accounts", () => {
+    const result = interview([
+      ...row5,
+      [
+        "45 external + 7 transfers = 52",
+        { supersedes: ["c3"], reconciles: both },
+      ],
+    ]);
+    expect(read(result)).toEqual({ stands: "c4", questions: [], notes: [] });
+    expect(turnsBehind(result, "c4")).toEqual(["turn-1", "turn-2", "turn-4"]);
+    expect(historyOf(result, "c4")).toEqual([
+      "reconciled c1",
+      "reconciled c2",
+      "superseded c3",
+    ]);
+  });
+
+  test("row 7: refuting the proposal leaves the conflict", () => {
+    const result = interview([
+      ...row5,
+      ["there are no transfers", { supersedes: ["c3"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "c4",
+      questions: ["conflict c1 c2"],
+      notes: [],
+    });
+  });
+
+  test("row 8: replacing a confirmed account with a tentative one opens the conflict again", () => {
+    const result = interview([
+      ...settled,
+      [
+        "maybe maintenance calls",
+        { ...tentative, supersedes: ["c3"], reconciles: both },
+      ],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "",
+      questions: ["conflict c1 c2 + c4"],
+      notes: [reopened],
+    });
+  });
+
+  test("row 9: so does replacing it with a question", () => {
+    const result = interview([
+      ...settled,
+      ["why do 45 and 52 differ", { status: "open", supersedes: ["c3"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "",
+      questions: ["conflict c1 c2", "open c4"],
+      notes: [reopened],
+    });
+  });
+
+  const row10: Step[] = [
+    ...settled,
+    ["transfers are disabled", { contradicts: ["c3"] }],
+  ];
+  test("row 10: a contested reconciliation keeps its accounts in its history", () => {
+    const result = interview(row10);
+    expect(read(result)).toEqual({
+      stands: "",
+      questions: ["conflict c3 c4"],
+      notes: [],
+    });
+    expect(historyOf(result, "c3")).toEqual(["reconciled c1", "reconciled c2"]);
+  });
+
+  test("row 11: a later reconciliation stands for the whole chain", () => {
+    const result = interview([
+      ...row10,
+      ["transfers stopped in May", { reconciles: ["c3", "c4"] }],
+    ]);
+    expect(read(result)).toEqual({ stands: "c5", questions: [], notes: [] });
+    expect(historyOf(result, "c5")).toEqual([
+      "reconciled c1",
+      "reconciled c2",
+      "reconciled c3",
+      "reconciled c4",
+    ]);
+    expect(turnsBehind(result, "c5")).toHaveLength(5);
+  });
+
+  const row12: Step[] = [
+    ...row3,
+    ["38/hr", { contradicts: ["c1"] }],
+    ["45 external + 7 transfers = 52", { reconciles: both }],
+  ];
+  test("row 12: a third account conflicts with what the other two stand under", () => {
+    expect(read(interview(row12))).toEqual({
+      stands: "",
+      questions: ["conflict c3 c4"],
+      notes: [],
+    });
+  });
+
+  test("row 13: reconciling that too settles it", () => {
+    const result = interview([
+      ...row12,
+      ["38 was a holiday", { reconciles: ["c3", "c4"] }],
+    ]);
+    expect(read(result)).toEqual({ stands: "c5", questions: [], notes: [] });
+  });
+
+  const row14: Step[] = [...row3, ["38/hr", { contradicts: both }]];
+  test("row 14: claims that all disagree are one conflict", () => {
+    expect(read(interview(row14)).questions).toEqual(["conflict c1 c2 c3"]);
+  });
+
+  test("row 15: superseding one of three leaves the other two in conflict", () => {
+    const result = interview([
+      ...row14,
+      ["38 was a typo", { supersedes: ["c3"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "c4",
+      questions: ["conflict c1 c2"],
+      notes: [],
+    });
+  });
+
+  test("row 24: two claims can each reconcile the same accounts", () => {
+    const result = interview([
+      ["48h"],
+      ["66h", { contradicts: ["c1"] }],
+      ["48h domestic", { reconciles: both }],
+      ["66h cross-border", { reconciles: both }],
+    ]);
+    expect(read(result)).toEqual({ stands: "c3 c4", questions: [], notes: [] });
+    expect(replacedIn(result)).toEqual({ c1: ["c3", "c4"], c2: ["c3", "c4"] });
+  });
+
+  test("row 25: a reconciliation goes stale when an account is superseded", () => {
+    const result = interview([
+      ["45/hr"],
+      ["52/hr"],
+      ["45 external + 7 transfers = 52", { reconciles: both }],
+      ["40/hr", { supersedes: ["c1"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "c2 c4",
+      questions: ["stale c3 stale"],
+      notes: [
+        "c3 is now stale: it reconciles c1, which was superseded; see c4.",
+      ],
+    });
+  });
+});
+
+const row16: Step[] = [
+  ["delivery 48h"],
+  ["Fridays add 18h", { entities: ["e1", "e2"], refines: ["c1"] }],
+];
+const row19: Step[] = [
+  ["how long do repairs take", { status: "open" }],
+  ["pumps take 2 days", { refines: ["c1"] }],
+];
+const row21: Step[] = [
+  ["handling 6m", tentative],
+  ["50/hr"],
+  [
+    "at least 5 agents",
+    { ...proposed, status: "confirmed", derivedFrom: both },
+  ],
+];
+
+describe("claims that rest on others", () => {
+  test("row 16: a detail nests under its base, and stands alone where the base is absent", () => {
+    expect(read(interview(row16))).toEqual({
+      stands: "c1(c2) | c2",
+      questions: [],
+      notes: [],
+    });
+  });
+
+  test("row 17: contradicting the base makes the detail stale", () => {
+    const result = interview([...row16, ["72h", { contradicts: ["c1"] }]]);
+    expect(read(result)).toEqual({
+      stands: "",
+      questions: ["conflict c1 c3", "stale c2 stale"],
+      notes: ["c2 is now stale: it refines c1, which is in a conflict."],
+    });
+  });
+
+  test("row 18: reconciling the base leaves the detail stale", () => {
+    const result = interview([
+      ...row16,
+      ["72h", { contradicts: ["c1"] }],
+      ["48h domestic, 72h abroad", { reconciles: ["c1", "c3"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "c4",
+      questions: ["stale c2 stale"],
+      notes: [],
+    });
+  });
+
+  test("row 19: a partial answer is shown under its question", () => {
+    expect(read(interview(row19))).toEqual({
+      stands: "",
+      questions: ["open c1(c2)"],
+      notes: [],
+    });
+  });
+
+  test("row 20: superseding the question leaves its partial answer standing", () => {
+    const result = interview([
+      ...row19,
+      ["valves take 1 day", { supersedes: ["c1"] }],
+    ]);
+    expect(read(result)).toEqual({ stands: "c2 c3", questions: [], notes: [] });
+  });
+
+  test("row 21: a derived claim stands beside a tentative premise, each with its own status", () => {
+    const result = interview(row21);
+    expect(read(result).stands).toBe("c1 c2 c3");
+    expect(read(result).questions).toEqual([]);
+    expect(result.markdown).toContain("stated \u00b7 tentative `c1`");
+    expect(result.markdown).toContain("inferred \u00b7 confirmed `c3`");
+  });
+
+  test("row 22: superseding a premise makes the derived claim stale", () => {
+    const result = interview([
+      ...row21,
+      ["handling 9m", { supersedes: ["c1"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "c2 c4",
+      questions: ["stale c3 stale"],
+      notes: [
+        "c3 is now stale: it was derived from c1, which was superseded; see c4.",
+      ],
+    });
+  });
+
+  test("row 23: a stale claim in a conflict is shown once, in the conflict", () => {
+    const result = interview([
+      ["shift 8h"],
+      ["160 pallets", { derivedFrom: ["c1"] }],
+      ["120 pallets", { contradicts: ["c2"] }],
+      ["shift 6h", { supersedes: ["c1"] }],
+    ]);
+    expect(read(result)).toMatchObject({
+      stands: "c4",
+      questions: ["conflict c2 stale c3"],
+    });
+  });
+});
+
+describe("combinations the rows leave open", () => {
+  test("a partial answer counts as settled for what is derived from it, and its details nest beneath it", () => {
+    const result = interview([
+      ...row19,
+      ["pump repairs span a weekend", { ...proposed, derivedFrom: ["c2"] }],
+      ["seals take longer", { entities: ["e2"], refines: ["c2"] }],
+      ["what about old pumps", { status: "open", refines: ["c2"] }],
+      ["old pumps are slower", { derivedFrom: ["c5"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "c3",
+      questions: ["open c1(c2(c4))", "open c5", "stale c6 stale"],
+      notes: [],
+    });
+  });
+
+  test("a claim refining both a question and a claim that stands is a partial answer", () => {
+    const result = interview([
+      ["how long do repairs take", { status: "open" }],
+      ["repairs start at 8"],
+      ["pumps take 2 days", { refines: both }],
+    ]);
+    expect(read(result)).toMatchObject({
+      stands: "c2",
+      questions: ["open c1(c3)"],
+    });
+  });
+
+  test("a proposed reconciliation that lost an account is stale, not proposed", () => {
+    const result = interview([
+      ...row3,
+      ["38/hr", { contradicts: ["c2"] }],
+      ["transfers explain it", { ...proposed, reconciles: both }],
+      ["45 was last year", { supersedes: ["c1"] }],
+    ]);
+    expect(read(result)).toMatchObject({
+      stands: "c5",
+      questions: ["conflict c2 c3", "stale c4 stale"],
+    });
+    expect(result.markdown).toContain(
+      "It reconciles `c1`, which was superseded: see `c5`.",
+    );
+  });
+
+  test("a proposal across two conflicts is shown once, under the earlier", () => {
+    const result = interview([
+      ["45/hr"],
+      ["6m"],
+      ["9m", { contradicts: ["c2"] }],
+      ["52/hr", { contradicts: ["c1"] }],
+      ["one bad export", { ...proposed, reconciles: ["c3", "c4"] }],
+    ]);
+    expect(read(result).questions).toEqual([
+      "conflict c1 c4 + c5",
+      "conflict c2 c3",
+    ]);
+  });
+
+  test("a claim doesn't conflict with one it already stands for", () => {
+    const result = interview([
+      ...settled,
+      ["there are 12 agents"],
+      [
+        "45 was never the total",
+        { reconciles: ["c3", "c4"], contradicts: ["c1"] },
+      ],
+    ]);
+    expect(read(result)).toEqual({ stands: "c5", questions: [], notes: [] });
+  });
+
+  test("an open claim that is stale or in a conflict is shown once and still reads as open", () => {
+    const result = interview([
+      ["45/hr"],
+      ["is it 52", { status: "open", contradicts: ["c1"] }],
+      ["48h"],
+      ["on Fridays too?", { status: "open", refines: ["c3"] }],
+      ["72h", { supersedes: ["c3"] }],
+    ]);
+    expect(read(result)).toMatchObject({
+      stands: "c5",
+      questions: ["conflict c1 c2", "stale c4 stale"],
+    });
+    expect(result.markdown).toContain("stated \u00b7 open `c2`");
+    expect(result.markdown).toContain("stated \u00b7 open \u00b7 stale `c4`");
+  });
+});
+
+describe("what a new call may say", () => {
+  const issues = (fields: object) =>
+    v
+      .safeParse(claimSchema, { text: "52/hr", entities: ["e1"], ...fields })
+      .issues?.map(({ message }) => message) ?? [];
+
+  test("an edge that needs an origin or a status is refused without it", () => {
+    const origin =
+      "Give an origin for a claim with supersedes, contradicts, reconciles or derivedFrom.";
+    const status = "Give a status for a claim with contradicts.";
+    expect(issues({ refines: ["c1"] })).toEqual([]);
+    expect(issues({ supersedes: ["c1"] })).toEqual([origin]);
+    expect(issues({ reconciles: both })).toEqual([origin]);
+    expect(issues({ derivedFrom: ["c1"] })).toEqual([origin]);
+    expect(issues({ contradicts: ["c1"] })).toEqual([origin, status]);
+    expect(issues({ origin: "stated", supersedes: ["c1"] })).toEqual([]);
+    expect(issues({ origin: "stated", contradicts: ["c1"] })).toEqual([status]);
+    expect(issues({ origin: "inferred", supersedes: ["c1"] })).toHaveLength(1);
+  });
+
+  test("conflicted, an empty edge and one account to reconcile are refused", () => {
+    expect(issues({ status: "conflicted" })).toHaveLength(1);
+    expect(issues({ origin: "stated", supersedes: [] })).toHaveLength(1);
+    expect(issues({ origin: "stated", reconciles: ["c1"] })).toHaveLength(1);
+    expect(
+      v.safeParse(ledgerAppendSchema, {
+        entries: [["entity/update/e1", { status: "conflicted" }]],
+      }).success,
+    ).toBe(false);
+  });
+
+  test.each(claimEdges)("%s names earlier claims, each once", (edge) => {
+    const claimWith = (targets: string[]): Step => [
+      "60/hr",
+      { [edge]: targets },
+    ];
+    const [other] = claimEdges.filter((name) => name !== edge);
+    expect(() => interview([...row1, claimWith(["c1", "c1"])])).toThrow(
+      /names c1 more than once/,
+    );
+    expect(() =>
+      interview([...row1, ["60/hr", { [edge]: both, [other ?? ""]: both }]]),
+    ).toThrow(/names c1 more than once/);
+    expect(() => interview([...row1, claimWith(["c1", "c3"])])).toThrow(
+      `Claim c3 cannot name c3 in ${edge}; ${edge} names an earlier claim.`,
+    );
+    expect(() => interview([...row1, claimWith(["c1", "$0"])])).toThrow(
+      /expected an earlier claim/,
+    );
+  });
+
+  test("an ID and a $index that name one claim are one name", () => {
+    const history = {
+      messages: [
+        user("turn-1"),
+        {
+          id: "reply",
+          role: "assistant" as const,
+          parts: [
+            {
+              type: "dynamic-tool",
+              toolName: "ledger_commit",
+              toolCallId: "commit",
+              state: "input-available",
+            },
+          ],
+        },
+      ],
+    };
+    const { entries } = v.parse(ledgerAppendSchema, {
+      entries: [
+        ["entity/create", { name: "Calls", kind: "thing" }],
+        ["claim/create", { text: "45/hr", entities: ["$0"] }],
+        [
+          "claim/create",
+          { text: "52/hr", entities: ["$0"], refines: ["$1", "c1"] },
+        ],
+      ],
+    });
+    expect(
+      prepareAppend({ history, toolCallId: "commit", entries }),
+    ).toMatchObject({ status: "refused", code: "repeated-claim" });
+  });
+});
+
+test("recorded calls keep the claims and statuses new calls may no longer write", () => {
+  const recorded = (id: string, entries: unknown[], ids: string[]) => ({
+    id: `reply-${id}`,
+    role: "assistant" as const,
+    parts: [
+      {
+        type: "dynamic-tool",
+        toolName: "ledger_commit",
+        toolCallId: id,
+        state: "output-available",
+        input: { entries },
+        output: { status: "recorded", commitId: id, revision: 1, ids },
+      },
+    ],
+  });
+  const claim = { text: "45/hr", entities: ["e1"] };
+  const { state, rejected } = foldCommits({
+    messages: [
+      user("turn-1"),
+      recorded(
+        "one",
+        [
+          ["entity/create", { name: "Calls", kind: "thing" }],
+          ["claim/create", { ...claim, supersedes: [] }],
+          ["claim/create", { ...claim, supersedes: ["c1", "c1"] }],
+          ["claim/create", { ...claim, status: "conflicted" }],
+        ],
+        ["e1", "c1", "c2", "c3"],
+      ),
+      recorded("two", [["entity/update/e1", { status: "conflicted" }]], ["e1"]),
+    ],
+  });
+  expect(rejected).toEqual([]);
+  expect(state.entities[0]?.status).toBe("conflicted");
+  expect(state.claims).toMatchObject([
+    { origin: "stated", status: "confirmed" },
+    { origin: "stated", status: "confirmed", supersedes: ["c1", "c1"] },
+    { origin: "stated", status: "conflicted" },
+  ]);
+  const { sections, questions } = projectLedger(state);
+  expect(
+    sections[0]?.kinds[0]?.entities[0]?.claims.map(
+      ({ record }) => record.address,
+    ),
+  ).toEqual(["c2"]);
+  expect(questions.map(({ kind }) => kind)).toEqual(["conflicted"]);
+});
+
+test("a confirmed reconciliation is an update in the latest turn, a proposed one is new", () => {
+  expect(
+    Object.fromEntries(
+      latestTurnChanges({ messages: interview(settled).messages }),
+    ),
+  ).toEqual({ c3: "updated" });
+  expect(
+    Object.fromEntries(
+      latestTurnChanges({ messages: interview(row5).messages }),
+    ),
+  ).toEqual({ c3: "added" });
+});
+
+const ledgerOf = (claims: ClaimRecord[]) => ({
+  title: "Ledger",
+  turns: [],
+  entities: [
+    {
+      address: "e1",
+      name: "Calls",
+      kind: "thing" as const,
+      origin: "stated" as const,
+      status: "confirmed" as const,
+      turn: "turn-0",
+    },
+  ],
+  claims,
+  reflections: [],
+  obligations: [],
+  comments: [],
+});
+
+const claimRecord = (
+  index: number,
+  fields: Partial<ClaimRecord> = {},
+): ClaimRecord => ({
+  address: `c${index + 1}`,
+  text: `Claim ${index + 1}`,
+  entities: ["e1"],
+  origin: "stated",
+  status: "confirmed",
+  turn: "turn-0",
+  ...fields,
+});
+
+/** Claims whose edges name any earlier claims, each at most once. */
+const claimGraphs = fc
+  .array(
+    fc.record({
+      status: fc.constantFrom(
+        "confirmed" as const,
+        "confirmed" as const,
+        "tentative" as const,
+        "open" as const,
+        "conflicted" as const,
+        "out-of-scope" as const,
+      ),
+      named: fc.uniqueArray(
+        fc.record({ back: fc.nat(11), edge: fc.constantFrom(...claimEdges) }),
+        { selector: ({ back }) => back, maxLength: 5 },
+      ),
+    }),
+    { minLength: 1, maxLength: 12 },
+  )
+  .map((claims) =>
+    claims.map(({ status, named }, index) => {
+      const edges: Edges = {};
+      for (const { back, edge } of named)
+        if (back < index) (edges[edge] ??= []).push(`c${index - back}`);
+      if (edges.reconciles?.length === 1) delete edges.reconciles;
+      return claimRecord(index, { status, ...edges });
+    }),
+  );
+
+test("any claim graph puts each claim in one place, and none that stands is contradicted", () => {
+  fc.assert(
+    fc.property(claimGraphs, (claims) => {
+      const projection = projectLedger(ledgerOf(claims));
+      expect(projectLedger(ledgerOf(claims))).toEqual(projection);
+
+      const nested = (claim: ProjectedClaim): string[] => [
+        claim.record.address,
+        ...claim.refinements.flatMap(nested),
+      ];
+      const standing = projection.sections.flatMap(({ kinds }) =>
+        kinds.flatMap(({ entities }) =>
+          entities.flatMap((entity) => entity.claims.flatMap(nested)),
+        ),
+      );
+      const questioned = projection.questions.flatMap((question) =>
+        [...question.claims, ...question.candidates].flatMap(nested),
+      );
+
+      // Read straight from the rules, with no order or sharing to get wrong.
+      const names = (edge: ClaimEdge, address: string) =>
+        claims.filter((claim) => claim[edge]?.includes(address));
+      const isRetired = (address: string) =>
+        names("supersedes", address).length > 0;
+      const foldedBy = (address: string) =>
+        names("reconciles", address).filter(
+          (claim) =>
+            claim.status === "confirmed" &&
+            !isRetired(claim.address) &&
+            !claim.reconciles?.some(isRetired),
+        );
+      const isFolded = (address: string) =>
+        !isRetired(address) && foldedBy(address).length > 0;
+      const upFrom = (address: string): string[] => [
+        address,
+        ...foldedBy(address).flatMap((claim) => upFrom(claim.address)),
+      ];
+      const contested = new Set(
+        claims.flatMap(({ address, contradicts = [] }) =>
+          contradicts.flatMap((target) => {
+            if (isRetired(address) || isRetired(target)) return [];
+            const one = upFrom(address);
+            const other = upFrom(target);
+            return one.some((up) => other.includes(up))
+              ? []
+              : [...one, ...other].filter((up) => !isFolded(up));
+          }),
+        ),
+      );
+      const replaced = claims
+        .map(({ address }) => address)
+        .filter((address) => isRetired(address) || isFolded(address));
+
+      expect([...standing, ...questioned, ...replaced].toSorted()).toEqual(
+        claims.map(({ address }) => address).toSorted(),
+      );
+      expect(standing.filter((address) => contested.has(address))).toEqual([]);
+      expect(
+        projection.questions
+          .filter(({ kind }) => kind === "conflict")
+          .flatMap((question) => question.claims.flatMap(nested))
+          .toSorted(),
+      ).toEqual([...contested].toSorted());
+      for (const { kind, claims: asked } of projection.questions.filter(
+        (question) => question.kind !== "conflict",
+      ))
+        expect(
+          asked.map(({ record, stale }) =>
+            stale.length > 0 ? "stale" : record.status,
+          ),
+        ).toEqual([kind]);
+
+      // Nothing recorded is unreachable: every replaced claim is in a history.
+      const shown = projection.sections
+        .flatMap(({ kinds }) => kinds.flatMap(({ entities }) => entities))
+        .flatMap((entity) => entity.claims)
+        .concat(
+          projection.questions.flatMap((question) => [
+            ...question.claims,
+            ...question.candidates,
+          ]),
+        );
+      const histories = (claim: ProjectedClaim): string[] => [
+        ...claim.history.map(({ record }) => record.address),
+        ...claim.refinements.flatMap(histories),
+      ];
+      expect([...new Set(shown.flatMap(histories))].toSorted()).toEqual(
+        replaced.toSorted(),
+      );
+    }),
+    { numRuns: 1000 },
+  );
+});
+
+test("20,000 claims with edges compile in time proportional to their number", () => {
+  /** One long chain per edge, each claim in it also contradicted or explained. */
+  const graph = (size: number) =>
+    Array.from({ length: size }, (_, index) => {
+      const back = (by: number) => [`c${index + 1 - by}`];
+      if (index < 10) return claimRecord(index);
+      const edges: Partial<ClaimRecord>[] = [
+        { supersedes: back(10) },
+        { reconciles: [...back(10), ...back(9)] },
+        { contradicts: back(10) },
+        { refines: back(10) },
+        { derivedFrom: back(10) },
+        { status: "tentative", reconciles: [...back(14), ...back(4)] },
+        { status: "open", refines: back(10) },
+        { refines: back(1) },
+        { contradicts: back(1) },
+        {},
+      ];
+      return claimRecord(index, edges[index % 10]);
+    });
+  const fastest = (size: number) => {
+    const ledger = ledgerOf(graph(size));
+    return Math.min(
+      ...Array.from({ length: 5 }, () => {
+        const start = performance.now();
+        projectLedger(ledger);
+        traceLedger(ledger, { records: [`c${size}`, `c${size - 8}`] });
+        return performance.now() - start;
+      }),
+    );
+  };
+  fastest(5_000);
+  // Four times the claims: about 4 times as long if linear, 16 if quadratic.
+  expect(fastest(20_000) / fastest(5_000)).toBeLessThan(9);
+});

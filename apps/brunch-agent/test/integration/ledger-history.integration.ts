@@ -495,7 +495,10 @@ assert(
   beforeRestart.includes("Three people load a hazardous truck."),
   beforeRestart,
 );
-assert(beforeRestart.includes("superseded `c1`"), beforeRestart);
+assert(
+  !beforeRestart.includes("Two people load each truck."),
+  `A superseded claim leaves the map: ${beforeRestart}`,
+);
 assert.equal(
   mapOf(observed.compile2),
   beforeRestart,
@@ -560,7 +563,10 @@ assert(
   ),
   afterCompaction,
 );
-assert(afterCompaction.includes("superseded `c2`"), afterCompaction);
+assert(
+  !afterCompaction.includes("Three people load a hazardous truck."),
+  `A superseded claim leaves the map: ${afterCompaction}`,
+);
 assert.partialDeepStrictEqual(
   observed.stringEnd,
   { isError: true },

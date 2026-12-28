@@ -5,6 +5,7 @@ import {
   resolveStatus,
   originSchema,
   statusSchema,
+  type EpistemicSchemas,
 } from "../shared/epistemics";
 import { resolvesField } from "../shared/references";
 import { describeEntityKind, entityKindNames } from "./entity-kinds";
@@ -26,12 +27,12 @@ export const entityKindSchema = v.pipe(
   ),
 );
 
-export const entitySchemaWith = ({ origin }: { origin: typeof originSchema }) =>
+export const entitySchemaWith = (epistemics: EpistemicSchemas) =>
   v.pipe(
     v.strictObject({
       name: entityNameSchema,
       kind: entityKindSchema,
-      ...epistemicFieldsWith({ origin }),
+      ...epistemicFieldsWith(epistemics),
       external: v.exactOptional(
         v.pipe(
           v.literal(true),
@@ -48,14 +49,13 @@ export const entitySchemaWith = ({ origin }: { origin: typeof originSchema }) =>
     ),
   );
 
-export const entitySchema = entitySchemaWith({ origin: originSchema });
+export const entitySchema = entitySchemaWith({
+  origin: originSchema,
+  status: statusSchema,
+});
 
 /** An entity/update payload: omitted fields keep their values, so none defaults. */
-export const entityUpdateSchemaWith = ({
-  origin,
-}: {
-  origin: typeof originSchema;
-}) =>
+export const entityUpdateSchemaWith = ({ origin, status }: EpistemicSchemas) =>
   v.pipe(
     v.strictObject({
       name: v.exactOptional(entityNameSchema),
@@ -77,7 +77,7 @@ export const entityUpdateSchemaWith = ({
       ),
       status: v.exactOptional(
         v.pipe(
-          statusSchema,
+          status,
           v.description(
             "Whether the USER now agrees to the entity. Omitted, it stays as it was, even when the origin becomes stated.",
           ),
@@ -96,8 +96,10 @@ export const entityUpdateSchemaWith = ({
       "Give at least one of name, kind, origin, status or external.",
     ),
     v.check(
-      ({ origin: given, status }) =>
-        given === undefined || given === "stated" || status !== undefined,
+      (update) =>
+        update.origin === undefined ||
+        update.origin === "stated" ||
+        update.status !== undefined,
       "Give a status with an origin other than stated; the entity's earlier status was given to another account.",
     ),
     v.description(
@@ -107,6 +109,7 @@ export const entityUpdateSchemaWith = ({
 
 export const entityUpdateSchema = entityUpdateSchemaWith({
   origin: originSchema,
+  status: statusSchema,
 });
 
 export type Entity = v.InferOutput<typeof entitySchema>;
