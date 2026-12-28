@@ -6,6 +6,22 @@ import type {
   PetrinautExperimentRequest,
   PetrinautExperimentResult,
 } from "@hashintel/petrinaut-core";
+import type { MetricViewSettings } from "@hashintel/petrinaut/ui/plugin";
+
+/** The windows an experiment card offers: the experiment's, and each metric's. */
+export type ExperimentWindowActions = {
+  metrics: readonly { readonly id: string; readonly label: string }[];
+  /**
+   * Opens the experiment's window, or a metric's, drawn as asked. Supply only
+   * while the experiment is open; without it the actions show disabled.
+   */
+  onOpen?: (
+    metric?: { readonly id: string } & Pick<
+      MetricViewSettings,
+      "distributionView"
+    >,
+  ) => void;
+};
 
 /** What an experiment card shows: its request, progress and outcome. */
 export type ExperimentExecutionCardProps = {
@@ -20,6 +36,8 @@ export type ExperimentExecutionCardProps = {
   onRetry?: () => void;
   /** Supply only while the caller can open the experiment's record. */
   onViewExperiment?: () => void;
+  viewExperimentLabel?: string;
+  windowActions?: ExperimentWindowActions;
 };
 
 const cardStyle = css({
@@ -208,6 +226,12 @@ const actionsStyle = css({
   marginLeft: "[auto]",
 });
 
+const windowMetricStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "1",
+});
+
 /**
  * Execution presentation only; callers own execution, records and navigation.
  */
@@ -220,6 +244,8 @@ export const ExperimentExecutionCard = ({
   onCancel,
   onRetry,
   onViewExperiment,
+  viewExperimentLabel = "View experiment",
+  windowActions,
 }: ExperimentExecutionCardProps) => {
   const name = result?.name ?? progress?.name ?? request?.name ?? "Experiment";
   const pending = active && !result && !errorText;
@@ -253,7 +279,8 @@ export const ExperimentExecutionCard = ({
     progress && progress.runsTarget > 0
       ? (progressValue / progress.runsTarget) * 100
       : 0;
-  const available = onViewExperiment !== undefined;
+  const openWindow = windowActions?.onOpen;
+  const available = onViewExperiment !== undefined || openWindow !== undefined;
 
   return (
     <section
@@ -404,7 +431,40 @@ export const ExperimentExecutionCard = ({
                   Retry run
                 </Button>
               )}
-              {available && (
+              {windowActions?.metrics.map(({ id, label }) => (
+                <div
+                  key={id}
+                  role="group"
+                  aria-label={label}
+                  className={windowMetricStyle}
+                >
+                  <span className={detailStyle}>{label}</span>
+                  {(["heatmap", "bands"] as const).map((distributionView) => (
+                    <Button
+                      key={distributionView}
+                      size="xs"
+                      variant="ghost"
+                      tone="neutral"
+                      disabled={!openWindow}
+                      onClick={() => openWindow?.({ id, distributionView })}
+                    >
+                      {distributionView === "heatmap" ? "Heatmap" : "Bands"}
+                    </Button>
+                  ))}
+                </div>
+              ))}
+              {windowActions && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  tone="neutral"
+                  disabled={!openWindow}
+                  onClick={() => openWindow?.()}
+                >
+                  Open window
+                </Button>
+              )}
+              {onViewExperiment && (
                 <Button
                   size="xs"
                   variant="ghost"
@@ -421,7 +481,7 @@ export const ExperimentExecutionCard = ({
                   iconPosition="right"
                   onClick={onViewExperiment}
                 >
-                  View experiment
+                  {viewExperimentLabel}
                 </Button>
               )}
               {pending && onCancel && (

@@ -40,6 +40,7 @@ import { summariseRun } from "../petrinaut/experiments/experiment-run-summary";
 import { readUserGuidePage } from "../petrinaut/user-guide";
 import { hashPetrinautHostTools } from "./hash-petrinaut-host-tools";
 
+import type { PetrinautAiAutomaticToolExecuteParams } from "../../tools/ai-automatic-tool";
 import type { ExperimentRecord } from "../petrinaut/experiments/experiment-run-source";
 import type { FlueClient } from "@flue/sdk";
 import type {
@@ -123,11 +124,13 @@ const runIssuedCall = async (
     initial = emptyNet,
     admit,
     editor = {},
+    onProgress,
   }: {
     initial?: SDCPN;
     admit?: InBandBrowserCallAdmission;
     /** The editor's title, title setter, refusal and experiment runner. */
     editor?: Parameters<typeof createTestEditorApi>[1];
+    onProgress?: PetrinautAiAutomaticToolExecuteParams["onProgress"];
   } = {},
 ) => {
   const instance = createPetrinaut({
@@ -204,6 +207,7 @@ const runIssuedCall = async (
           experiments: api.experiments,
           toolCallId: "call",
           signal: new AbortController().signal,
+          onProgress,
         }),
     )
     .then(
@@ -620,6 +624,35 @@ const runComplete = async (records: readonly ExperimentRecord[]) =>
       },
     )
   ).outcome();
+
+test("petrinaut_create_experiment reports the run's progress", async () => {
+  const progress = {
+    experimentId: "experiment-1",
+    name: "Queue study",
+    phase: "running" as const,
+    runsCompleted: 1,
+    runsTarget: 2,
+  };
+  const onProgress = vi.fn();
+  const { failure } = await (
+    await runIssuedCall(
+      "petrinaut_create_experiment",
+      { editor_id: hashProcessEditorId, ...experimentRequest },
+      {
+        initial: measuredNet("return state.places.Queue.count;"),
+        editor: {
+          runExperiment: async (_request, options) => {
+            options?.onProgress?.(progress);
+            return completeResult;
+          },
+        },
+        onProgress,
+      },
+    )
+  ).outcome();
+  expect(failure).toBeUndefined();
+  expect(onProgress).toHaveBeenCalledExactlyOnceWith(progress);
+});
 
 test("a complete run with no record has no summary", async () => {
   const { result, failure } = await runComplete([]);

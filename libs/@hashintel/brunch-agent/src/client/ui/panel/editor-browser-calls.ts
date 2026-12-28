@@ -17,6 +17,7 @@ import {
   type AiCommandActionName,
   type PetrinautAiMutationToolName,
   type PetrinautDocHandle,
+  type PetrinautExperimentProgress,
 } from "@hashintel/petrinaut-core";
 import { formatReadOnlyReason } from "@hashintel/petrinaut/react";
 
@@ -29,6 +30,10 @@ import {
 import { runCheckedExperiment } from "../../hosts/petrinaut/experiments/run-checked-experiment";
 import { readCurrentDiagnostics } from "../../hosts/petrinaut/read-current-diagnostics";
 import { readUserGuidePage } from "../../hosts/petrinaut/user-guide";
+import {
+  experimentRequestOf,
+  experimentResultOf,
+} from "../cards/experiment-card";
 
 import type { PetrinautAiMutationExecutor } from "../../hosts/petrinaut/apply-petrinaut-ai-mutation";
 import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
@@ -159,6 +164,31 @@ export const createEditorBrowserCalls = ({
     }
   };
 
+  const callsWithWindow = new Set<string>();
+  /**
+   * Opens the window of the experiment that call `toolCallId` runs, the first
+   * time only: one the user has closed stays closed. A refusal is left to the
+   * card, whose buttons open the same windows.
+   */
+  const openWindowOnce = (
+    toolCallId: string,
+    metricIds: readonly string[],
+    experimentId: string,
+  ) => {
+    if (callsWithWindow.has(toolCallId)) return;
+    callsWithWindow.add(toolCallId);
+    const [metricId, ...otherMetricIds] = metricIds;
+    if (metricId !== undefined && otherMetricIds.length === 0) {
+      api.windows.open("petrinaut.experiment-card", {
+        experimentId,
+        metricId,
+        view: { distributionView: "heatmap" },
+      });
+    } else {
+      api.windows.open("petrinaut.experiment", { experimentId });
+    }
+  };
+
   const execute: ExecuteBrowserCall = async ({
     toolCallId,
     toolName,
@@ -169,7 +199,10 @@ export const createEditorBrowserCalls = ({
       (tool) => tool.toolName === toolName,
     );
     if (automaticTool !== undefined) {
-      const run = async (runSignal: AbortSignal) =>
+      const run = async (
+        runSignal: AbortSignal,
+        onProgress?: (progress: PetrinautExperimentProgress) => void,
+      ) =>
         automaticTool.outputParser.parse(
           await automaticTool.execute({
             input: automaticTool.inputParser.parse(input),
@@ -180,14 +213,29 @@ export const createEditorBrowserCalls = ({
             readDiagnosticsContext,
             toolCallId,
             signal: runSignal,
+            onProgress,
           }),
         );
       // One of HASH's experiment tools holds its call open while the run
       // lasts, as `createExperiment`'s does, so the composer shows it.
-      return hashPetrinautPrimaryOperation(toolName) ===
-        createExperimentToolName
-        ? asExperiment(toolCallId, signal, run)
-        : run(signal);
+      if (
+        hashPetrinautPrimaryOperation(toolName) !== createExperimentToolName
+      ) {
+        return run(signal);
+      }
+      return asExperiment(toolCallId, signal, async (runSignal, isCurrent) => {
+        const metricIds = experimentRequestOf(toolName, input)?.metricIds ?? [];
+        const output = await run(runSignal, (progress) => {
+          if (!isCurrent()) return;
+          setState(toolCallId, { active: true, progress });
+          openWindowOnce(toolCallId, metricIds, progress.experimentId);
+        });
+        const result = experimentResultOf(output);
+        if (result !== undefined && isCurrent()) {
+          setState(toolCallId, { active: true, result });
+        }
+        return output;
+      });
     }
 
     if (toolName === createExperimentToolName) {

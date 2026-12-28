@@ -18,11 +18,19 @@ import type {
   DiagnosticsSnapshot,
   EditRefusal,
   EditResult,
+  MetricViewSettings,
   PetrinautRevealTarget,
   PluginEdits,
   PluginExperiments,
+  PluginOpenWindow,
+  PluginWindows,
+  WindowRefusal,
 } from "@hashintel/petrinaut/ui/plugin";
 import type { ReactNode } from "react";
+
+type OpenWindowsStore = ReturnType<
+  typeof createReadableStore<readonly PluginOpenWindow[]>
+>;
 
 interface TestEditorApiOptions {
   /** The title store's first value. */
@@ -36,6 +44,8 @@ interface TestEditorApiOptions {
   readonly runExperiment?: PluginExperiments["run"];
   /** The experiment records; a store lets a test change them. */
   readonly records?: ReadableStore<readonly ExperimentRecord[]>;
+  /** The open windows; a store lets a test open and close them as the user does. */
+  readonly openWindows?: OpenWindowsStore;
   readonly notify?: (input: AddNotificationInput) => string;
   readonly capture?: BrunchEditorApi["errors"]["capture"];
 }
@@ -71,6 +81,102 @@ const createEmptyTestInstance = (id?: string): Petrinaut =>
     }),
   });
 
+const maxOpenWindows = 6;
+
+const defaultMetricView: MetricViewSettings = {
+  aggregateRuns: false,
+  runAggregation: "mean",
+  distributionView: "heatmap",
+  aggregateTime: false,
+  timeTrace: "value",
+  timeAggregation: "mean",
+};
+
+const refusedWindow = (kind: Exclude<WindowRefusal["kind"], "invalid">) => ({
+  applied: false as const,
+  reason: { kind },
+});
+
+/** Windows held in `list`, refused under the editor's own conditions. */
+const createTestWindows = (
+  records: ReadableStore<readonly ExperimentRecord[]>,
+  list: OpenWindowsStore,
+): PluginWindows => {
+  const requested = (
+    kind: PluginOpenWindow["kind"],
+    params: PluginOpenWindow["params"],
+  ) =>
+    ("metricId" in params
+      ? {
+          key: `experiment-card:${params.experimentId}:${params.metricId}`,
+          kind,
+          params: { ...params, view: { ...defaultMetricView, ...params.view } },
+          mine: true,
+        }
+      : {
+          key: `experiment:${params.experimentId}`,
+          kind,
+          params,
+          mine: true,
+        }) as PluginOpenWindow;
+  const own = (key: string) => {
+    const window = list.get().find((open) => open.key === key);
+    if (window === undefined) return refusedWindow("not-open");
+    return window.mine
+      ? { applied: true as const, value: window }
+      : refusedWindow("not-yours");
+  };
+
+  return {
+    list,
+    open: ((
+      kind: PluginOpenWindow["kind"],
+      params: PluginOpenWindow["params"],
+    ) => {
+      const record = records.get().find(({ id }) => id === params.experimentId);
+      if (record === undefined) return refusedWindow("no-such-experiment");
+      if (
+        "metricId" in params &&
+        !record.metricSpecs.some(({ id }) => id === params.metricId)
+      ) {
+        return refusedWindow("no-such-metric");
+      }
+      const window = requested(kind, params);
+      const windows = list.get();
+      const alreadyOpen = windows.find(({ key }) => key === window.key);
+      if (
+        alreadyOpen === undefined &&
+        windows.filter(({ mine }) => mine).length >= maxOpenWindows
+      ) {
+        return refusedWindow("too-many-windows");
+      }
+      const opened = alreadyOpen ?? window;
+      list.set([...windows.filter(({ key }) => key !== window.key), opened]);
+      return { applied: true, value: opened };
+    }) as PluginWindows["open"],
+    update: (key, { view }) => {
+      const window = own(key);
+      if (!window.applied) return window;
+      const { value } = window;
+      if (value.kind !== "petrinaut.experiment-card") {
+        return refusedWindow("no-view");
+      }
+      const changed = {
+        ...value,
+        params: { ...value.params, view: { ...value.params.view, ...view } },
+      };
+      list.set(list.get().map((open) => (open.key === key ? changed : open)));
+      return { applied: true, value: undefined };
+    },
+    close: (key) => {
+      const window = own(key);
+      if (!window.applied) return window;
+      list.set(list.get().filter((open) => open.key !== key));
+      return { applied: true, value: undefined };
+    },
+  };
+};
+
 /**
  * A plugin `api` for renderer tests of Brunch's chat, over a core instance:
  * edits run its mutations and commands behind `refusal`, as the editor's
@@ -87,6 +193,7 @@ export const createTestEditorApi = (
     reveal = () => {},
     runExperiment = () => Promise.reject(new Error("Experiments unavailable")),
     records = createReadableStore<readonly ExperimentRecord[]>([]),
+    openWindows = createReadableStore<readonly PluginOpenWindow[]>([]),
     notify = () => "",
     capture = () => {},
   }: TestEditorApiOptions = {},
@@ -161,6 +268,7 @@ export const createTestEditorApi = (
       optimizationUnavailableReason: createReadableStore<string | null>(null),
       run: runExperiment,
     },
+    windows: createTestWindows(records, openWindows),
   };
 };
 

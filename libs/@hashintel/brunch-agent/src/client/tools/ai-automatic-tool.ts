@@ -1,4 +1,7 @@
-import type { PetrinautDocHandle } from "@hashintel/petrinaut-core";
+import type {
+  PetrinautDocHandle,
+  PetrinautExperimentProgress,
+} from "@hashintel/petrinaut-core";
 import type {
   PluginDocument,
   PluginEdits,
@@ -38,6 +41,8 @@ export type PetrinautAiAutomaticToolExecuteParams<Input = unknown> = {
   readDiagnosticsContext: () => Promise<string>;
   toolCallId: string;
   signal: AbortSignal;
+  /** Hears the progress of the experiment the call runs. */
+  onProgress?: (progress: PetrinautExperimentProgress) => void;
 };
 
 /**
@@ -96,5 +101,6 @@ export const definePetrinautAiAutomaticTool = <Input, Output>(
       readDiagnosticsContext: params.readDiagnosticsContext,
       toolCallId: params.toolCallId,
       signal: params.signal,
+      onProgress: params.onProgress,
     }),
 });
