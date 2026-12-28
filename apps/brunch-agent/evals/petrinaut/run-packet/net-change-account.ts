@@ -28,8 +28,9 @@ export interface RunHistory {
  * What one exchange's net changes came to, element by element: each element
  * counts once however often the exchange changed it. Named elements are
  * named by a reflection of the same exchange; the rest fall to the later
- * counts, which can overlap (an element listed in a receipt and named later
- * counts in both), except `neither`, which counts what nothing accounts for.
+ * counts, which can overlap: an element listed in a receipt and named later
+ * counts in both, and one changed again after its listing can also count in
+ * `neither`.
  */
 export interface NetChangeAccount {
   /** Distinct net elements changed; a change whose elements history can't establish counts once by its call. */
@@ -50,7 +51,7 @@ export interface NetChangeAccount {
   readonly listedAtTurnEnd: number;
   /** How many end-of-turn signals fired in the exchange; each needs a newly unexplained element. */
   readonly turnEndSignals: number;
-  /** Neither named by any reflection nor listed, such as an element changed after the exchange's last commit. */
+  /** With a change that no reflection names and no later receipt or signal of the exchange lists, such as one made after its last commit. */
   readonly neither: number;
 }
 
