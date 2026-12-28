@@ -1,36 +1,66 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  binaryChunkOf,
+  glbOf,
+  glbOfChunks,
+  jsonChunkOf,
+  pngOf,
+  triangle,
+} from "./model-file.test-helpers";
 import { checkGlb, fetchGlb, maxModelBytes, maxModelMeshes } from "./read-glb";
 
-/** A binary glTF that holds `json` and nothing else. */
-const glbOf = (json: unknown): ArrayBuffer => {
-  const text = new TextEncoder().encode(JSON.stringify(json));
-  const padded = Math.ceil(text.length / 4) * 4;
-  const data = new ArrayBuffer(20 + padded);
-  const view = new DataView(data);
-  view.setUint32(0, 0x46546c67, true);
-  view.setUint32(4, 2, true);
-  view.setUint32(8, data.byteLength, true);
-  view.setUint32(12, padded, true);
-  view.setUint32(16, 0x4e4f534a, true);
-  new Uint8Array(data, 20).fill(0x20).set(text);
-  return data;
-};
-
 describe("checkGlb", () => {
-  it("accepts a file that holds its buffers and its textures itself", () => {
-    expect(() =>
+  it("counts the memory of a file that holds its buffers and its textures itself", () => {
+    const { json, body } = triangle;
+    const png = pngOf(10, 10);
+    const whole = new Uint8Array(body.length + png.length);
+    whole.set(body);
+    whole.set(png, body.length);
+
+    expect(
       checkGlb(
-        glbOf({
-          asset: { version: "2.0" },
-          buffers: [
-            { byteLength: 4 },
-            { uri: "data:application/octet-stream;base64,AAAA" },
-          ],
-          images: [{ bufferView: 0, mimeType: "image/png" }],
-        }),
+        glbOf(
+          {
+            ...json,
+            buffers: [{ byteLength: whole.length }],
+            bufferViews: [
+              ...json.bufferViews,
+              { buffer: 0, byteOffset: body.length, byteLength: png.length },
+            ],
+            images: [{ bufferView: 1, mimeType: "image/png" }],
+          },
+          whole,
+        ),
       ),
-    ).not.toThrow();
+    ).toBe(whole.length + body.length + 10 * 10 * 4);
+  });
+
+  it.each([
+    [
+      "says two things of itself",
+      [jsonChunkOf({}), jsonChunkOf(triangle.json)],
+    ],
+    [
+      "has two binary parts",
+      [
+        jsonChunkOf({}),
+        binaryChunkOf(triangle.body),
+        binaryChunkOf(triangle.body),
+      ],
+    ],
+    ["starts with its binary part", [binaryChunkOf(triangle.body)]],
+  ])("refuses a file that %s", (_, chunks) => {
+    expect(() => checkGlb(glbOfChunks(...chunks))).toThrow(
+      "not a complete binary glTF",
+    );
+  });
+
+  it("refuses a file cut short", () => {
+    const { json, body } = triangle;
+    expect(() => checkGlb(glbOf(json, body).slice(0, -4))).toThrow(
+      "not a complete binary glTF",
+    );
   });
 
   it("refuses a file that is not a binary glTF", () => {
@@ -42,6 +72,7 @@ describe("checkGlb", () => {
   it.each([
     ["buffer", { buffers: [{ uri: "https://example.com/mesh.bin" }] }],
     ["texture", { images: [{ uri: "textures/wood.png" }] }],
+    ["texture written as text", { images: [{ uri: "data:image/png," }] }],
   ])("refuses a file whose %s is another file", (_, json) => {
     expect(() => checkGlb(glbOf(json))).toThrow("refers to other files");
   });
@@ -70,18 +101,51 @@ describe("checkGlb", () => {
     );
   });
 
-  it.each([
-    ["without holding them", {}],
-    ["and holds a few of them", { bufferView: 0, sparse: {} }],
-  ])("refuses a file that declares very many values %s", (_, accessor) => {
+  it("counts the copies a file lists of a mesh", () => {
+    const listing = (count: unknown) =>
+      glbOf({
+        accessors: [{ componentType: 5126, type: "VEC3", count }],
+        meshes: [{ primitives: [{}] }],
+        nodes: [
+          {
+            mesh: 0,
+            extensions: {
+              EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 0 } },
+            },
+          },
+        ],
+      });
+    expect(() => checkGlb(listing(maxModelMeshes))).not.toThrow();
+    expect(() => checkGlb(listing(maxModelMeshes + 1))).toThrow(
+      "more than 5,000 meshes",
+    );
+  });
+
+  it("refuses a count that is not a number, whatever is counted with it", () => {
+    const listed = {
+      extensions: {
+        EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 0 } },
+      },
+    };
     expect(() =>
-      checkGlb(glbOf({ accessors: [{ ...accessor, count: 1e9 }] })),
-    ).toThrow("declares more values than it holds");
+      checkGlb(
+        glbOf({
+          accessors: [{ count: "many" }],
+          meshes: [{ primitives: [] }],
+          nodes: [{ mesh: 0, ...listed }],
+        }),
+      ),
+    ).toThrow("more than 5,000 meshes");
   });
 });
 
 describe("fetchGlb", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  const asked = () => ({
+    signal: new AbortController().signal,
+    reserve: vi.fn<(bytes: number) => void>(),
+  });
 
   /** Answers a fetch with `part` over and over, and counts what is taken of it. */
   const answerWith = (part: Uint8Array, times: number) => {
@@ -110,14 +174,44 @@ describe("fetchGlb", () => {
     const file = new Uint8Array(glbOf({ asset: { version: "2.0" } }));
     answerWith(file, 1);
 
-    expect(new Uint8Array(await fetchGlb("model.glb"))).toEqual(file);
+    expect(new Uint8Array(await fetchGlb("model.glb", asked()))).toEqual(file);
   });
 
   it("stops reading a file that says no length once it is too large", async () => {
     const megabyte = new Uint8Array(1024 * 1024);
     const taken = answerWith(megabyte, 1_000);
 
-    await expect(fetchGlb("model.glb")).rejects.toThrow("larger than 16 MB");
+    await expect(fetchGlb("model.glb", asked())).rejects.toThrow(
+      "larger than 16 MB",
+    );
     expect(taken).toEqual({ parts: 17, cancelled: true });
+  });
+
+  it("asks for room for the file, then for the model as well", async () => {
+    const { json, body } = triangle;
+    const file = new Uint8Array(glbOf(json, body));
+    answerWith(file, 1);
+    const asking = asked();
+    await fetchGlb("model.glb", asking);
+
+    expect(asking.reserve.mock.calls).toEqual([
+      [file.length],
+      [file.length + 2 * body.length],
+    ]);
+  });
+
+  it("stops reading when there is no room for more", async () => {
+    const megabyte = new Uint8Array(1024 * 1024);
+    const taken = answerWith(megabyte, 1_000);
+    const reserve = (bytes: number) => {
+      if (bytes > 3 * megabyte.length) {
+        throw new Error("No room.");
+      }
+    };
+
+    await expect(
+      fetchGlb("model.glb", { ...asked(), reserve }),
+    ).rejects.toThrow("No room.");
+    expect(taken).toEqual({ parts: 4, cancelled: true });
   });
 });

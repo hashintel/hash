@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 import { Box3, BufferGeometry, Material, Matrix4, Vector3 } from "three";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { dataUrlOf, glbOf, triangle } from "./model-file.test-helpers";
 import {
   exceedsModelBudget,
   modelFit,
@@ -13,6 +14,97 @@ import type { ModelDraw } from "./draw-list";
 import type { LoadedModel, ModelStates } from "./model-store";
 
 describe("modelStore", () => {
+  const pictures: AbortController[] = [];
+  const open = () => {
+    const picture = new AbortController();
+    pictures.push(picture);
+    return picture;
+  };
+  afterEach(() => {
+    for (const picture of pictures.splice(0)) {
+      picture.abort();
+    }
+  });
+
+  /** The state of `url` once it has loaded or failed. */
+  const settled = (url: string) =>
+    vi.waitFor(() => {
+      const state = modelStore.getStates().get(url);
+      if (!state || state.status === "loading") {
+        throw new Error("Still loading.");
+      }
+      return state;
+    });
+
+  /** The file of a triangle, which also declares `megabytes` of values that no mesh reads. */
+  const declaring = (megabytes: number) => {
+    const { json, body } = triangle;
+    const values = {
+      componentType: 5121,
+      type: "SCALAR",
+      count: (megabytes * 1024 * 1024) / 2,
+    };
+    return dataUrlOf(
+      glbOf({ ...json, accessors: [...json.accessors, values] }, body),
+    );
+  };
+
+  it("loads a file once for the pictures that ask for it, and disposes of it with the last", async () => {
+    const url = declaring(0);
+    const [first, second] = [open(), open()];
+    modelStore.request(url, first.signal);
+    modelStore.request(url, second.signal);
+    const state = await settled(url);
+    if (state.status !== "ready") {
+      throw new Error(JSON.stringify(state));
+    }
+    expect(state.model.vertexCount).toBe(3);
+    const disposed = vi.fn();
+    state.model.primitives[0]?.geometry.addEventListener("dispose", disposed);
+
+    first.abort();
+    expect(modelStore.getStates().get(url)).toBe(state);
+    expect(disposed).not.toHaveBeenCalled();
+
+    second.abort();
+    expect(modelStore.getStates().has(url)).toBe(false);
+    expect(disposed).toHaveBeenCalledOnce();
+  });
+
+  it("loads no more than the open pictures have memory for, and has it back when one ends", async () => {
+    const [large, other] = [declaring(400), declaring(200)];
+    const [first, second] = [open(), open()];
+    modelStore.request(large, first.signal);
+    expect(await settled(large)).toMatchObject({ status: "ready" });
+
+    modelStore.request(other, second.signal);
+    expect(await settled(other)).toEqual({
+      status: "failed",
+      message:
+        "The models of the open pictures need more than 512 MB of memory, the most they can take.",
+    });
+
+    first.abort();
+    second.abort();
+    modelStore.request(other, open().signal);
+    expect(await settled(other)).toMatchObject({ status: "ready" });
+  });
+
+  it("has the memory back of a file no picture waits for any more", async () => {
+    const [left, other] = [declaring(400), declaring(300)];
+    const leaving = open();
+    modelStore.request(left, leaving.signal);
+    leaving.abort();
+    expect(modelStore.getStates().has(left)).toBe(false);
+
+    // Long enough for the first to have stopped, wherever it was.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    modelStore.request(other, open().signal);
+    expect(await settled(other)).toMatchObject({ status: "ready" });
+  });
+
   it("holds back a file on another host until the person allows that host", () => {
     const url = "https://models.example.com/held-back.glb";
     let changes = 0;
@@ -21,10 +113,11 @@ describe("modelStore", () => {
       changes += 1;
     }, listening.signal);
 
-    modelStore.request(url);
-    modelStore.request(url);
+    const { signal } = open();
+    modelStore.request(url, signal);
+    modelStore.request(url, signal);
     listening.abort();
-    modelStore.request("https://models.example.com/another.glb");
+    modelStore.request("https://models.example.com/another.glb", signal);
 
     expect(modelStore.getStates().get(url)).toEqual({
       status: "blocked",

@@ -342,6 +342,27 @@ describe("the picture of an animated scene", () => {
     expect(redraw).not.toHaveBeenCalled();
   });
 
+  it("keeps a model from one program to the next, and lets it go when it ends", async () => {
+    const url = "https://models.example/kept.glb";
+    const scene = (models: string) =>
+      `return <Animated.Scene models={${models}}><box /></Animated.Scene>;`;
+    const { draw, end } = await mount(
+      scene(`{ Kept: "${url}", Left: "https://models.example/left.glb" }`),
+      holding({}),
+    );
+    draw(0);
+    expect([...modelStore.getStates().keys()]).toEqual([
+      url,
+      "https://models.example/left.glb",
+    ]);
+
+    draw(0, { compiled: await compileScene(scene(`{ Again: "${url}" }`)) });
+    expect([...modelStore.getStates().keys()]).toEqual([url]);
+
+    end();
+    expect([...modelStore.getStates().keys()]).toEqual([]);
+  });
+
   it("asks for nothing once it ended: not for the pointer, and not for a model", async () => {
     const { canvas, redraw, end } = await mount(
       dockAndTruck,
@@ -350,7 +371,9 @@ describe("the picture of an animated scene", () => {
 
     end();
     canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -32 }));
-    modelStore.request("https://models.example/another.glb");
+    const asking = new AbortController();
+    modelStore.request("https://models.example/another.glb", asking.signal);
+    asking.abort();
 
     expect(redraw).not.toHaveBeenCalled();
   });

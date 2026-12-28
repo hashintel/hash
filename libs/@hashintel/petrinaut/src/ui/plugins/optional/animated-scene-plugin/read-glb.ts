@@ -8,6 +8,10 @@
  * URL the scene declares and no other.
  */
 
+import { itemAt, modelMemory, statedAmount } from "./model-memory";
+
+import type { GltfJson } from "./model-memory";
+
 /** The largest file a scene loads. */
 export const maxModelBytes = 16 * 1024 * 1024;
 
@@ -17,14 +21,9 @@ export const maxModelBytes = 16 * 1024 * 1024;
  */
 export const maxModelMeshes = 5_000;
 
-/**
- * The most values a file declares without holding them. The loader makes
- * room for each, whatever the size of the file.
- */
-const maxDeclaredValues = 4_000_000;
-
 const glbMagic = 0x46546c67;
 const jsonChunk = 0x4e4f534a;
+const binaryChunk = 0x004e4942;
 const headerBytes = 12;
 const chunkHeaderBytes = 8;
 
@@ -35,15 +34,6 @@ const unsupportedExtensions: Readonly<Record<string, string>> = {
   KHR_texture_basisu: "Basis Universal",
 };
 
-type GltfJson = {
-  accessors?: { bufferView?: unknown; count?: unknown; sparse?: unknown }[];
-  meshes?: { primitives?: unknown[] }[];
-  nodes?: { mesh?: unknown }[];
-  buffers?: { uri?: unknown }[];
-  images?: { uri?: unknown }[];
-  extensionsRequired?: unknown[];
-};
-
 const megabytes = (bytes: number): string =>
   `${(bytes / (1024 * 1024)).toFixed(0)} MB`;
 
@@ -52,31 +42,86 @@ const tooLarge = (): Error =>
     `The file is larger than ${megabytes(maxModelBytes)}, the most a scene loads.`,
   );
 
+const incomplete = (): Error =>
+  new Error("The file is not a complete binary glTF.");
+
+/** The times a node places its mesh: once, or once for each copy it lists. */
+const countCopies = (
+  { extensions }: NonNullable<GltfJson["nodes"]>[number],
+  { accessors }: GltfJson,
+): number => {
+  const listed = extensions?.EXT_mesh_gpu_instancing?.attributes ?? {};
+  return Object.values(listed).reduce<number>(
+    (most, position) =>
+      Math.max(most, statedAmount(itemAt(accessors, position)?.count)),
+    1,
+  );
+};
+
 /** The meshes the file places: one for each part of the mesh of each node. */
-const countMeshes = ({ meshes = [], nodes = [] }: GltfJson): number => {
+const countMeshes = (json: GltfJson): number => {
   let count = 0;
-  for (const { mesh } of nodes) {
-    if (typeof mesh === "number") {
-      count += meshes[mesh]?.primitives?.length ?? 0;
+  for (const node of json.nodes ?? []) {
+    if (node.mesh !== undefined) {
+      const parts = itemAt(json.meshes, node.mesh)?.primitives?.length ?? 0;
+      count += parts * countCopies(node, json);
     }
   }
   return count;
 };
 
-/** The values the file declares and does not hold, or holds in part. */
-const countDeclaredValues = ({ accessors = [] }: GltfJson): number => {
-  let values = 0;
-  for (const { bufferView, count, sparse } of accessors) {
-    if (bufferView === undefined || sparse !== undefined) {
-      // A negative count must not make room for another.
-      values += Math.abs(Number(count ?? 0));
-    }
+/**
+ * The two parts of the file: what it says of itself, and its binary part.
+ *
+ * The loader takes the last of several parts of a kind. A file with more
+ * than one of each is refused, so what is checked is what is loaded.
+ */
+const readParts = (data: ArrayBuffer): { json: GltfJson; body: Uint8Array } => {
+  const view = new DataView(data);
+  const end = view.getUint32(8, true);
+  if (end > data.byteLength) {
+    throw incomplete();
   }
-  return values;
+  const parts: { kind: number; bytes: Uint8Array }[] = [];
+  for (let start = headerBytes; start < end;) {
+    const contents = start + chunkHeaderBytes;
+    if (contents > end) {
+      throw incomplete();
+    }
+    const length = view.getUint32(start, true);
+    if (contents + length > end) {
+      throw incomplete();
+    }
+    parts.push({
+      kind: view.getUint32(start + 4, true),
+      bytes: new Uint8Array(data, contents, length),
+    });
+    start = contents + length;
+  }
+  const [first, second] = parts;
+  if (
+    first?.kind !== jsonChunk ||
+    (second && second.kind !== binaryChunk) ||
+    parts.length > 2
+  ) {
+    throw incomplete();
+  }
+  try {
+    return {
+      json: JSON.parse(new TextDecoder().decode(first.bytes)) as GltfJson,
+      body: second?.bytes ?? new Uint8Array(),
+    };
+  } catch {
+    throw incomplete();
+  }
 };
 
-/** Throws, with a message for the person looking at the scene, unless `data` is a self-contained binary glTF. */
-export const checkGlb = (data: ArrayBuffer): void => {
+/**
+ * The bytes the model in `data` takes once it is loaded. Throws, with a
+ * message for the person looking at the scene, unless `data` is a binary
+ * glTF that holds all it needs.
+ */
+export const checkGlb = (data: ArrayBuffer): number => {
   if (data.byteLength > maxModelBytes) {
     throw tooLarge();
   }
@@ -90,42 +135,20 @@ export const checkGlb = (data: ArrayBuffer): void => {
   if (view.getUint32(4, true) !== 2) {
     throw new Error("Only version 2 of glTF is supported.");
   }
-  const jsonLength = view.getUint32(headerBytes, true);
-  const jsonStart = headerBytes + chunkHeaderBytes;
-  if (
-    view.getUint32(headerBytes + 4, true) !== jsonChunk ||
-    jsonStart + jsonLength > data.byteLength
-  ) {
-    throw new Error("The file is not a complete binary glTF.");
-  }
+  const { json, body } = readParts(data);
 
-  let json: GltfJson;
-  try {
-    json = JSON.parse(
-      new TextDecoder().decode(new Uint8Array(data, jsonStart, jsonLength)),
-    ) as GltfJson;
-  } catch {
-    throw new Error("The file is not a complete binary glTF.");
-  }
-
-  for (const resource of [...(json.buffers ?? []), ...(json.images ?? [])]) {
-    const { uri } = resource;
-    if (
-      uri !== undefined &&
-      !(typeof uri === "string" && /^data:/iu.test(uri))
-    ) {
+  for (const { uri } of [...(json.buffers ?? []), ...(json.images ?? [])]) {
+    if (uri !== undefined) {
       throw new Error(
         "The file refers to other files. A model must hold its meshes and textures itself.",
       );
     }
   }
-  if (countMeshes(json) > maxModelMeshes) {
+  // Written so that a count that is not a number is refused as well.
+  if (!(countMeshes(json) <= maxModelMeshes)) {
     throw new Error(
       `The file places more than ${maxModelMeshes.toLocaleString("en-US")} meshes, the most a model can have.`,
     );
-  }
-  if (!(countDeclaredValues(json) <= maxDeclaredValues)) {
-    throw new Error("The file declares more values than it holds.");
   }
   for (const extension of json.extensionsRequired ?? []) {
     const compression =
@@ -138,37 +161,64 @@ export const checkGlb = (data: ArrayBuffer): void => {
       );
     }
   }
+  return modelMemory(json, body);
 };
+
+/** Takes room for a file and for what is made of it. Throws when there is none. */
+export type Reserve = (bytes: number) => void;
 
 /**
  * The body of `response`, read no further than the largest file a scene
  * loads: a host need not say how long its answer is, or say it truly.
  */
-const readBody = async (response: Response): Promise<ArrayBuffer> => {
+const readBody = async (
+  response: Response,
+  reserve: Reserve,
+): Promise<ArrayBuffer> => {
   const parts: Uint8Array<ArrayBuffer>[] = [];
   let length = 0;
   const reader = response.body?.getReader();
-  for (
-    let part = await reader?.read();
-    part?.value;
-    part = await reader?.read()
-  ) {
-    length += part.value.byteLength;
-    if (length > maxModelBytes) {
-      await reader?.cancel();
-      throw tooLarge();
+  try {
+    for (
+      let part = await reader?.read();
+      part?.value;
+      part = await reader?.read()
+    ) {
+      length += part.value.byteLength;
+      if (length > maxModelBytes) {
+        throw tooLarge();
+      }
+      reserve(length);
+      parts.push(part.value);
     }
-    parts.push(part.value);
+  } catch (error) {
+    await reader?.cancel();
+    throw error;
   }
-  return new Blob(parts).arrayBuffer();
+  const body = new Uint8Array(length);
+  let offset = 0;
+  for (const part of parts) {
+    body.set(part, offset);
+    offset += part.byteLength;
+  }
+  return body.buffer;
 };
 
-export const fetchGlb = async (url: string): Promise<ArrayBuffer> => {
+/**
+ * Fetches the file of a model, until `signal` aborts, and checks it.
+ * `reserve` is told the bytes to make room for: those of the file while it
+ * arrives, then those of the model as well.
+ */
+export const fetchGlb = async (
+  url: string,
+  { signal, reserve }: { signal: AbortSignal; reserve: Reserve },
+): Promise<ArrayBuffer> => {
   let response: Response;
   try {
     response = await fetch(url, {
       credentials: "omit",
       referrerPolicy: "no-referrer",
+      signal,
     });
   } catch {
     throw new Error(
@@ -178,7 +228,7 @@ export const fetchGlb = async (url: string): Promise<ArrayBuffer> => {
   if (!response.ok) {
     throw new Error(`The host answered ${response.status}.`);
   }
-  const data = await readBody(response);
-  checkGlb(data);
+  const data = await readBody(response, reserve);
+  reserve(data.byteLength + checkGlb(data));
   return data;
 };

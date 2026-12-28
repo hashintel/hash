@@ -1,15 +1,23 @@
 /**
- * The models scenes draw, loaded once per URL and shared by every scene.
+ * The models scenes draw, loaded once per URL and shared by every open scene.
  *
  * A model's file is on another host more often than not, and fetching it
  * tells that host that someone opened this document. So a file on the host
  * that serves the editor, or inside a `data:` URL, loads at once, and any
  * other waits until the person allows its host, once for the session.
  *
- * The files outlive the pictures that asked for them, so the store is the
- * module's own.
+ * A model stays for as long as a picture asks for it, and its memory is given
+ * back with the last of them. The models of every open picture share one
+ * amount of memory, and a file that needs more than is left is not loaded.
  */
-import { Box3, LoadingManager, Matrix4, Vector3 } from "three";
+import {
+  AnimationClip,
+  Box3,
+  LoadingManager,
+  Matrix4,
+  Texture,
+  Vector3,
+} from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 import { fetchGlb } from "./read-glb";
@@ -36,6 +44,9 @@ export type LoadedModel = {
   box: Box3;
 };
 
+/** The most memory the models of every open picture take together. */
+export const maxModelsMemory = 512 * 1024 * 1024;
+
 /** The most meshes the models of one scene are drawn with, copies included. */
 const maxDrawnMeshes = 50_000;
 
@@ -51,7 +62,18 @@ export type ModelState =
 /** The state of every file asked for, by its URL as the scene wrote it. */
 export type ModelStates = ReadonlyMap<string, ModelState>;
 
+/** A file some picture asks for. */
+type ModelFile = {
+  /** One signal for each picture that asks for the file, aborted when it no longer does. */
+  askers: Set<AbortSignal>;
+  /** Aborts when no picture asks for the file any more. */
+  unasked: AbortController;
+};
+
 const states = new Map<string, ModelState>();
+const files = new Map<string, ModelFile>();
+/** The bytes each file takes, from its first byte until its model is disposed of. */
+const inMemory = new Map<ModelFile, number>();
 const listeners = new Set<() => void>();
 const allowedHosts = new Set<string>();
 
@@ -67,7 +89,11 @@ const setState = (url: string, state: ModelState): void => {
 const manager = new LoadingManager().setURLModifier((url) =>
   /^(?:blob|data):/iu.test(url) ? url : "data:,",
 );
-const loader = new GLTFLoader(manager);
+// A model is drawn at rest, so nothing is made of the file's animations.
+const loader = new GLTFLoader(manager).register(() => ({
+  name: "at-rest",
+  loadAnimation: () => Promise.resolve(new AnimationClip()),
+}));
 
 const isMesh = (object: Object3D): object is Mesh =>
   (object as Partial<Mesh>).isMesh === true;
@@ -79,7 +105,11 @@ const parseModel = async (data: ArrayBuffer): Promise<LoadedModel> => {
   let vertexCount = 0;
   scene.traverse((object) => {
     if (isMesh(object)) {
-      const { index, attributes } = object.geometry;
+      const { index, attributes, morphAttributes } = object.geometry;
+      // The other shapes of the mesh, which only an animation shows.
+      delete morphAttributes.position;
+      delete morphAttributes.normal;
+      delete morphAttributes.color;
       vertexCount += (index ?? attributes.position)?.count ?? 0;
       primitives.push({
         geometry: object.geometry,
@@ -94,17 +124,76 @@ const parseModel = async (data: ArrayBuffer): Promise<LoadedModel> => {
   return { primitives, vertexCount, box: new Box3().setFromObject(scene) };
 };
 
-const load = async (url: string): Promise<void> => {
+/** Gives back what `model` takes in memory and on the graphics card. */
+const disposeModel = ({ primitives }: LoadedModel): void => {
+  for (const { geometry, material } of primitives) {
+    geometry.dispose();
+    for (const surface of [material].flat()) {
+      for (const value of Object.values(surface) as unknown[]) {
+        if (value instanceof Texture) {
+          value.dispose();
+          // The pixels themselves, which the texture leaves to its owner.
+          (value.source.data as Partial<ImageBitmap> | null)?.close?.();
+        }
+      }
+      surface.dispose();
+    }
+  }
+};
+
+/** Counts `bytes` as what `file` takes. Throws when the open pictures have no room for them. */
+const reserve = (file: ModelFile, bytes: number): void => {
+  let others = 0;
+  for (const [other, taken] of inMemory) {
+    others += other === file ? 0 : taken;
+  }
+  // Written so that an amount that is not a number is refused as well.
+  if (!(others + bytes <= maxModelsMemory)) {
+    throw new Error(
+      "The models of the open pictures need more than 512 MB of memory, the most they can take.",
+    );
+  }
+  inMemory.set(file, bytes);
+};
+
+const load = async (url: string, file: ModelFile): Promise<void> => {
+  const { signal } = file.unasked;
   setState(url, { status: "loading" });
   try {
-    const data = await fetchGlb(new URL(url, document.baseURI).href);
-    setState(url, { status: "ready", model: await parseModel(data) });
-  } catch (error) {
-    setState(url, {
-      status: "failed",
-      message:
-        error instanceof Error ? error.message : "The file could not be read.",
+    const data = await fetchGlb(new URL(url, document.baseURI).href, {
+      signal,
+      reserve: (bytes) => reserve(file, bytes),
     });
+    const model = await parseModel(data);
+    if (signal.aborted) {
+      disposeModel(model);
+      inMemory.delete(file);
+    } else {
+      setState(url, { status: "ready", model });
+    }
+  } catch (error) {
+    inMemory.delete(file);
+    if (!signal.aborted) {
+      setState(url, {
+        status: "failed",
+        message:
+          error instanceof Error
+            ? error.message
+            : "The file could not be read.",
+      });
+    }
+  }
+};
+
+/** Lets go of a file no picture asks for. One still on its way gives its memory back when it stops. */
+const release = (url: string, file: ModelFile): void => {
+  const state = states.get(url);
+  files.delete(url);
+  states.delete(url);
+  file.unasked.abort();
+  if (state?.status === "ready") {
+    disposeModel(state.model);
+    inMemory.delete(file);
   }
 };
 
@@ -133,25 +222,44 @@ export const modelStore = {
   },
   /** What is known now. It changes with the store: read it for each frame. */
   getStates: (): ModelStates => states,
-  /** Asks for a file. Asking again for one already asked for does nothing. */
-  request: (url: string): void => {
-    const current = states.get(url);
-    if (current && current.status !== "blocked") {
+  /** Asks for a file until `signal` aborts. A file already asked for is not loaded again. */
+  request: (url: string, signal: AbortSignal): void => {
+    const asked = files.get(url);
+    const file = asked ?? {
+      askers: new Set(),
+      unasked: new AbortController(),
+    };
+    if (signal.aborted || file.askers.has(signal)) {
       return;
     }
-    const host = hostToAllow(url);
-    if (host === null) {
-      void load(url);
-    } else if (!current) {
-      setState(url, { status: "blocked", host });
+    file.askers.add(signal);
+    signal.addEventListener(
+      "abort",
+      () => {
+        file.askers.delete(signal);
+        if (file.askers.size === 0) {
+          release(url, file);
+        }
+      },
+      { once: true },
+    );
+    if (!asked) {
+      files.set(url, file);
+      const host = hostToAllow(url);
+      if (host === null) {
+        void load(url, file);
+      } else {
+        setState(url, { status: "blocked", host });
+      }
     }
   },
   /** Lets every file on `host` load, for as long as the page is open. */
   allowHost: (host: string): void => {
     allowedHosts.add(host);
-    for (const [url, state] of states) {
-      if (state.status === "blocked" && state.host === host) {
-        void load(url);
+    for (const [url, file] of files) {
+      const state = states.get(url);
+      if (state?.status === "blocked" && state.host === host) {
+        void load(url, file);
       }
     }
   },

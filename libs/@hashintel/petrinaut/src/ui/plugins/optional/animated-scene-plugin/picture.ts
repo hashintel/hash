@@ -167,13 +167,20 @@ export const mountAnimatedScene = ({
   );
   // A model that arrives, or a host that is allowed, changes what is drawn.
   modelStore.subscribe(redraw, signal);
+  /** Ends the asking for the models of the program drawn last. */
+  let asking: AbortController | null = null;
+  signal.addEventListener("abort", () => asking?.abort(), { once: true });
 
   return (frame) => {
     const { compiled, size, state, firings, animate, speed } = frame;
     if (compiled !== last?.compiled) {
+      const before = asking;
+      asking = new AbortController();
       for (const url of compiled.models.values()) {
-        modelStore.request(url);
+        modelStore.request(url, asking.signal);
       }
+      // Only now, so a model both programs draw stays.
+      before?.abort();
     }
 
     /** Hands `take` the scene of one state of the net, left by the firing of `fired`. */
