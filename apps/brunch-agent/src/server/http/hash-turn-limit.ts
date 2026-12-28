@@ -10,8 +10,6 @@ import {
 
 import type { MiddlewareHandler } from "hono";
 
-export type { TurnWindows } from "@hashintel/brunch-agent/server/http";
-
 /**
  * Counts each actor's turn submissions in fixed one-minute windows, answering
  * 429 past the limit. Only a turn submission counts: Flue's `send`, a `POST`

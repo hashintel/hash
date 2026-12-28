@@ -12,7 +12,7 @@
  * hash-api resolved from the session cookie riding it.
  */
 
-import { Box, Stack, Typography, useTheme } from "@mui/material";
+import { Box, Stack, Typography } from "@mui/material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { extractBaseUrl } from "@blockprotocol/type-system";
@@ -77,6 +77,7 @@ import { MinusRegularIcon } from "../../../shared/icons/minus-regular";
 import { PlusRegularIcon } from "../../../shared/icons/plus-regular";
 import { usePropertyTypes } from "../../../shared/property-types-context";
 import { GrayToBlueIconButton } from "../gray-to-blue-icon-button";
+import { ListLoadingSpinner } from "../list-loading";
 import {
   noColor,
   resolveTypeColor,
@@ -510,7 +511,6 @@ export const NetworkGraphView = ({
   searchOpen: boolean;
   onSearchClose: () => void;
 }) => {
-  const theme = useTheme();
   const { triggerSnackbar } = useSnackbar();
 
   // A user-facing toast summarising a tile/locate failure (see
@@ -1825,7 +1825,7 @@ export const NetworkGraphView = ({
                 No entities match the current filters.
               </Typography>
             ) : (
-              <LoadingSpinner size={42} color={theme.palette.blue[60]} />
+              <ListLoadingSpinner label="Loading entities" />
             )}
           </Stack>
         )}
