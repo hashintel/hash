@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { readHexColor } from "./animated-scene.test-helpers";
 import { poseOf, sceneHolder } from "./pose";
-import { maxWaitingLegs, SceneMotion } from "./scene-motion";
+import { maxQueuedNodes, SceneMotion } from "./scene-motion";
 
 import type { SceneNode, SceneVector } from "./scene";
 import type { KeyedNode, Passage, SceneState, Timing } from "./scene-motion";
@@ -215,6 +215,49 @@ describe("the motion of an animated scene", () => {
     ]);
   });
 
+  it("bounds nested group snapshots across tracks and resumes after settling", () => {
+    const motion = new SceneMotion();
+    const box = boxAt([0, 0, 0]);
+    const row: SceneNode = {
+      kind: "group",
+      position: [0, 0, 0],
+      rotation: [0, 0, 0],
+      scale: [1, 1, 1],
+      children: Array<SceneNode>(98).fill(box),
+    };
+    // Reuse the leaves so each snapshot costs 1 + 101 × 99 nodes without
+    // allocating a large scene in the test.
+    const group = (key: string, x: number): KeyedNode => {
+      const node: SceneNode = {
+        ...row,
+        position: [x, 0, 0],
+        children: Array<SceneNode>(101).fill(row),
+      };
+      return {
+        ...keyed(key, x),
+        node,
+        pose: poseOf(node, sceneHolder, readHexColor),
+      };
+    };
+    const frame = (x: number) => stateOf(group("a", x), group("b", x + 1));
+    motion.settle(frame(0));
+    for (let x = 1; x <= 5; x++) {
+      motion.follow(frame(x), []);
+    }
+    expect(motion.moving).toBe(true);
+    expect(drawn(motion)).toEqual([0, 1]);
+    // Completing one leg per track frees space for exactly one more frame.
+    motion.advance(0.2);
+    motion.follow(frame(6), []);
+    expect(drawn(motion)).toEqual([1, 2]);
+    motion.follow(frame(7), []);
+    expect(motion.moving).toBe(false);
+    expect(drawn(motion)).toEqual([7, 8]);
+    motion.follow(frame(8), []);
+    motion.advance(0.5);
+    expect(drawn(motion)).toEqual([7.5, 8.5]);
+  });
+
   it("shows a state at once when it leaves too many legs waiting", () => {
     const slow: Timing = { ...second, duration: 1e9 };
     const perState = 1_000;
@@ -229,11 +272,11 @@ describe("the motion of an animated scene", () => {
         ),
       );
 
-    const states = maxWaitingLegs / perState;
+    const states = maxQueuedNodes / perState;
     for (let state = 0; state <= states; state++) {
       motion.follow(batch(state), []);
     }
-    expect(drawn(motion)).toHaveLength(maxWaitingLegs + perState);
+    expect(drawn(motion)).toHaveLength(maxQueuedNodes + perState);
 
     motion.follow(batch(states + 1), []);
     expect(drawn(motion)).toEqual(

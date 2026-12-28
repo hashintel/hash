@@ -68,6 +68,8 @@ export type SceneState = {
 };
 
 type Leg = {
+  /** Snapshot nodes before this leg, including legs already completed. */
+  nodesBefore: number;
   from: Pose;
   to: Pose;
   /** The node to draw on the way, and once there. */
@@ -87,12 +89,23 @@ type Track = {
   exit: KeyedNode["exit"];
 };
 
-/**
- * The most legs that wait at a time, of all the nodes together. Each firing
- * can add one for every node, and a leg takes as long as the code says, so
- * nothing else keeps a long run from piling them up.
- */
-export const maxWaitingLegs = 100_000;
+/** Each leg retains its node and all the unkeyed children it draws. */
+export const maxQueuedNodes = 100_000;
+
+const snapshotSize = (node: SceneNode): number => {
+  let size = 1;
+  if (node.kind === "group") {
+    for (const child of node.children) {
+      size += snapshotSize(child);
+    }
+  }
+  return size;
+};
+
+// Only the last snapshot can change. Freeze its size into the next leg's
+// offset when appending, so we never rescan the backlog.
+const nodesThrough = (leg: Leg | undefined): number =>
+  leg ? leg.nodesBefore + snapshotSize(leg.node) : 0;
 
 const atOnce: Timing = { duration: 0, delay: 0, ease: "linear", arc: 0 };
 
@@ -203,6 +216,7 @@ export class SceneMotion {
         this.tracks.set(key, { node, pose, legs: [], elapsed: 0, exit });
       }
     }
+    this.limitQueue(state);
   }
 
   /**
@@ -217,6 +231,7 @@ export class SceneMotion {
         const { node, pose } = destinationOf(track);
         const passage = track.exit(fired);
         track.legs.push({
+          nodesBefore: nodesThrough(track.legs.at(-1)),
           from: pose,
           to: passage?.pose ?? pose,
           node,
@@ -234,6 +249,7 @@ export class SceneMotion {
           legs: enter
             ? [
                 {
+                  nodesBefore: 0,
                   from: enter.pose,
                   to: pose,
                   node,
@@ -252,7 +268,14 @@ export class SceneMotion {
       const last = track.legs.at(-1);
       const from = last?.to ?? track.pose;
       if (!samePose(from, pose)) {
-        track.legs.push({ from, to: pose, node, timing: move, leaving: false });
+        track.legs.push({
+          nodesBefore: nodesThrough(last),
+          from,
+          to: pose,
+          node,
+          timing: move,
+          leaving: false,
+        });
       } else if (last) {
         // Only what is no number changed, such as a label's text.
         last.node = node;
@@ -262,13 +285,23 @@ export class SceneMotion {
     }
     // A leg that takes no time is covered before the next frame is drawn.
     this.advance(0);
+    this.limitQueue(state);
+  }
 
+  private limitQueue(state: SceneState): void {
     let waiting = 0;
     for (const track of this.tracks.values()) {
-      waiting += track.legs.length;
-    }
-    if (waiting > maxWaitingLegs) {
-      this.settle(state);
+      const [first] = track.legs;
+      if (!first) {
+        continue;
+      }
+      waiting += nodesThrough(track.legs.at(-1)) - first.nodesBefore;
+      if (waiting > maxQueuedNodes) {
+        this.settle(state);
+        return;
+      }
+      // A moving track draws its first leg. Release the previous subtree.
+      track.node = first.node;
     }
   }
 
@@ -292,7 +325,7 @@ export class SceneMotion {
         left -= rest;
         track.legs.shift();
         track.elapsed = 0;
-        track.node = leg.node;
+        track.node = track.legs[0]?.node ?? leg.node;
         track.pose = leg.to;
         if (leg.leaving) {
           this.tracks.delete(key);
