@@ -1,6 +1,4 @@
-import { useCallback, useMemo } from "react";
-
-import { useLocalDocumentRepository } from "./local-storage/use-local-document-repository";
+import { useLibraryDocumentRepository } from "./use-library-document-repository";
 
 import type { DocumentController } from "./document-repository";
 
@@ -10,20 +8,16 @@ export const useDocumentController = (input: {
 }): {
   readonly controller: DocumentController;
 } => {
-  const { repository } = useLocalDocumentRepository({
+  const repository = useLibraryDocumentRepository({
     documentId: input.documentId,
     onOpen: input.onOpenDocument,
   });
-  const createAndOpen = useCallback<DocumentController["createAndOpen"]>(
-    ({ definition, title }) => {
-      const created = repository.actions.create({ definition, title });
+  const controller: DocumentController = {
+    repository,
+    createAndOpen: async ({ definition, title }) => {
+      const created = await repository.actions.create({ definition, title });
       repository.open(created.documentId);
     },
-    [repository],
-  );
-  const controller = useMemo<DocumentController>(
-    () => ({ repository, createAndOpen }),
-    [createAndOpen, repository],
-  );
+  };
   return { controller };
 };

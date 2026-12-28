@@ -23,7 +23,7 @@ import {
 } from "@hashintel/petrinaut-core/dsl";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
 
-import { emptySDCPN } from "../local-storage-demo/use-local-storage-sdcpns";
+import { emptySDCPN } from "../shared/empty-sdcpn";
 import { DslEditor, type DslEditorHandle } from "./dsl-page/dsl-editor";
 import {
   defaultDslText,

@@ -25,11 +25,9 @@ import {
 import { conversationWordsKey } from "@hashintel/brunch-agent/ui";
 
 import { assistantSelectionStorageKey } from "./assistant-selection";
+import { forgetTabRepo } from "./documents/automerge/testing/memory-tab-repo";
+import { startEmptyNet, tabNetLibrary } from "./documents/net-library";
 import { LocalStorageDemoApp } from "./local-storage-demo-app";
-import {
-  saveNetInStorage,
-  startEmptyNetInStorage,
-} from "./use-local-storage-sdcpns";
 import { wordsPreferenceStorageKey } from "./words-preference";
 
 import type { PetrinautProps } from "@hashintel/petrinaut/ui";
@@ -78,10 +76,28 @@ vi.mock("@hashintel/petrinaut/ui", async (importOriginal) => {
   };
 });
 
-beforeAll(preloadMonaco, 30_000);
+// Each test has a repo of its own, kept in memory.
+vi.mock(
+  "./documents/automerge/tab-repo",
+  () => import("./documents/automerge/testing/memory-tab-repo"),
+);
+
+beforeAll(async () => {
+  // The editor shows once Automerge has loaded: load it before any test waits.
+  await Promise.all([
+    preloadMonaco(),
+    import("./documents/automerge/automerge"),
+  ]);
+}, 30_000);
 // Keep the platform shims until the environment is disposed: the language
 // server starts lazily and can finish loading after the editor unmounts.
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  forgetTabRepo();
+});
+
+/** Stores an empty net in this browser, as `/new` does. */
+const startEmptyNetInBrowser = async () => startEmptyNet(await tabNetLibrary());
 
 // The panel drops a definitely refused message, so tests that read the sent
 // prompt on screen fail admission ambiguously instead.
@@ -108,7 +124,7 @@ test("empty-canvas and composer text share one Brunch conversation and its budge
     "fetch",
     vi.fn(async () => Response.json({ available: false })),
   );
-  const { id: netId } = startEmptyNetInStorage(localStorage);
+  const { id: netId } = await startEmptyNetInBrowser();
   localStorage.setItem(
     "petrinaut:plugin:website.walkthrough",
     JSON.stringify({ showOnInit: false }),
@@ -320,7 +336,7 @@ const bindingOf = (send: ReturnType<typeof refusingFlueClient>, call: number) =>
 
 test("a saved Brunch choice makes Brunch's plugin the editor's assistant, with Petrinaut AI beside it", async () => {
   stubBrowser();
-  const { id: netId } = startEmptyNetInStorage(localStorage);
+  const { id: netId } = await startEmptyNetInBrowser();
   localStorage.setItem(assistantSelectionStorageKey, "brunch");
   refusingFlueClient();
   render(<Shell initialNetId={netId} />);
@@ -354,7 +370,7 @@ test("a saved Brunch choice makes Brunch's plugin the editor's assistant, with P
 
 test("with Stock saved, Petrinaut AI is the assistant, and Brunch is listed without connecting", async () => {
   stubBrowser({ voice: true });
-  const { id: netId } = startEmptyNetInStorage(localStorage);
+  const { id: netId } = await startEmptyNetInBrowser();
   localStorage.setItem(assistantSelectionStorageKey, "stock");
   refusingFlueClient();
   render(<Shell initialNetId={netId} />);
@@ -370,9 +386,11 @@ test("with Stock saved, Petrinaut AI is the assistant, and Brunch is listed with
 
 test("opening another net gives it its own Brunch conversation, without resending or showing the first net's messages", async () => {
   stubBrowser();
-  const { id: firstNetId } = startEmptyNetInStorage(localStorage);
-  const { id: secondNetId } = saveNetInStorage(localStorage, {
-    petriNetDefinition: {
+  const { id: firstNetId } = await startEmptyNetInBrowser();
+  const { id: secondNetId } = await (
+    await tabNetLibrary()
+  ).create({
+    definition: {
       places: [],
       transitions: [],
       types: [],
@@ -426,7 +444,7 @@ test("opening another net gives it its own Brunch conversation, without resendin
 
 test("switching to Petrinaut AI and back through the palette hands the panel over without resending Brunch's first prompt", async () => {
   stubBrowser();
-  const { id: netId } = startEmptyNetInStorage(localStorage);
+  const { id: netId } = await startEmptyNetInBrowser();
   localStorage.setItem(assistantSelectionStorageKey, "brunch");
   const send = refusingFlueClient(ambiguousAdmissionFailure());
   render(<Shell initialNetId={netId} />);

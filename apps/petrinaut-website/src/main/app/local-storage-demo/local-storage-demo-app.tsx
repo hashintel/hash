@@ -1,6 +1,6 @@
 /**
  * @layerRoot website.local-storage-demo
- * @role Editable demo shell: nets in local storage, one live document handle
+ * @role Editable demo shell: nets in Automerge documents in this browser, the open one on a live document handle
  */
 
 import { useMemo, useState } from "react";
@@ -26,6 +26,7 @@ import { useActiveHandle } from "./documents/use-active-handle";
 import { useDocumentController } from "./documents/use-document-controller";
 import { useInterviewBudgetPreference } from "./interview-budget-preference";
 import { UnsavedChangeNotice } from "./unsaved-change-notice";
+import { UnshownChangeNotice } from "./unshown-change-notice";
 import { useRealtimePreference, useVoicePreference } from "./voice-preference";
 import { useWordsPreference } from "./words-preference";
 
@@ -79,10 +80,11 @@ const editorPlugins = (brunchFirst: boolean) => {
 /**
  * Local-storage demo shell for Petrinaut.
  *
- * Local storage is the persistence layer for saved nets, while the active
- * Petrinaut document handle owns the currently open net's live editable state.
- * Switching files replaces the active handle instead of keeping handles alive
- * for background nets.
+ * Each saved net is an Automerge document, kept in IndexedDB and shared live
+ * with this browser's other tabs, and one more document lists them. The
+ * active Petrinaut document handle edits the open net. Switching files
+ * replaces the active handle instead of keeping handles alive for background
+ * nets.
  */
 export const LocalStorageDemoApp = ({
   netId,
@@ -145,7 +147,7 @@ export const LocalStorageDemoApp = ({
   const currentDocument = repository.current;
   const currentNetId = currentDocument?.documentId ?? null;
 
-  const { activeHandle, unsavedChangeMessage } = useActiveHandle(repository);
+  const { activeHandle, openError } = useActiveHandle(repository);
 
   const existingNets: MinimalNetMetadata[] = repository.records
     .map((document) => ({
@@ -171,38 +173,32 @@ export const LocalStorageDemoApp = ({
     petriNetDefinition: SDCPN;
     title: string;
   }) => {
-    try {
-      controller.createAndOpen({
+    controller
+      .createAndOpen({
         definition: params.petriNetDefinition,
         title: params.title,
-      });
-      setCreateRefusal(null);
-    } catch (error) {
-      setCreateRefusal(error instanceof Error ? error.message : String(error));
-    }
+      })
+      .then(
+        () => setCreateRefusal(null),
+        (error: unknown) =>
+          setCreateRefusal(
+            error instanceof Error ? error.message : String(error),
+          ),
+      );
   };
 
   const loadPetriNet = (petriNetId: string) => {
     repository.open(petriNetId);
   };
-  const notice = unsavedChangeMessage ?? createRefusal;
 
-  const renameCurrentDocument = repository.actions.rename;
-  const setTitle =
-    currentDocument === null
-      ? undefined
-      : (title: string) =>
-          renameCurrentDocument({
-            documentId: currentDocument.documentId,
-            title,
-          });
+  const setTitle = activeHandle?.rename;
   const brunchEditor = useMemo(
     () =>
       activeHandle === null
         ? null
         : {
             handle: activeHandle.handle,
-            readTitle: () => activeHandle.document.title,
+            readTitle: activeHandle.readTitle,
           },
     [activeHandle],
   );
@@ -245,11 +241,25 @@ export const LocalStorageDemoApp = ({
       );
     }
 
+    if (repository.status.state === "failed") {
+      return (
+        <StatusPage
+          title="Couldn't open your documents"
+          body={`Petrinaut saves documents in this browser, and the browser's storage could not be opened: ${repository.status.message}`}
+        />
+      );
+    }
+
+    if (openError !== null) {
+      return (
+        <StatusPage title="Couldn't open this document" body={openError} />
+      );
+    }
+
     if (
       repository.status.state === "loading" ||
       currentDocument === null ||
-      !activeHandle ||
-      activeHandle.document.documentId !== currentDocument.documentId
+      activeHandle === null
     ) {
       return <p>Loading document…</p>;
     }
@@ -262,7 +272,12 @@ export const LocalStorageDemoApp = ({
           width: "100vw",
         }}
       >
-        {notice !== null ? <UnsavedChangeNotice message={notice} /> : null}
+        {createRefusal !== null ? (
+          <UnsavedChangeNotice message={createRefusal} />
+        ) : null}
+        {activeHandle.problem !== null ? (
+          <UnshownChangeNotice message={activeHandle.problem} />
+        ) : null}
         <CommandRegistryProvider>
           <Petrinaut
             handle={activeHandle.handle}
@@ -271,7 +286,9 @@ export const LocalStorageDemoApp = ({
             loadPetriNet={loadPetriNet}
             navigation={navigation}
             plugins={plugins}
-            readonly={false}
+            // An edit made on a view that is behind the stored document is
+            // not written where the two differ, so there is none to make.
+            readonly={activeHandle.problem !== null}
             setTitle={setTitle}
             slots={{
               settingsLabs: brunchPreviewConfig.isBrunchConfigured ? (

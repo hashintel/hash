@@ -17,6 +17,11 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { loadBuiltBrunchApplication } from "@apps/brunch-agent/testing/load-built-application";
 import { assistantSelectionStorageKey } from "@apps/petrinaut-website/src/main/app/local-storage-demo/assistant-selection";
+import { forgetTabRepo } from "@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/testing/memory-tab-repo";
+import {
+  storedNet,
+  storeNet,
+} from "@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/testing/stored-nets";
 import { LocalStorageDemoApp } from "@apps/petrinaut-website/src/main/app/local-storage-demo/local-storage-demo-app";
 import { clientToolHistoryFrom } from "@hashintel/brunch-agent";
 import {
@@ -83,6 +88,13 @@ vi.mock(
   }),
 );
 
+// jsdom has no IndexedDB: the test's Automerge repo is kept in memory.
+vi.mock(
+  "@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/tab-repo",
+  () =>
+    import("@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/testing/memory-tab-repo"),
+);
+
 const originalFetch = globalThis.fetch;
 beforeAll(async () => {
   await preloadMonaco();
@@ -103,6 +115,7 @@ beforeAll(async () => {
 }, 30_000);
 afterEach(() => {
   cleanup();
+  forgetTabRepo();
   fixture.handle = null;
   localStorage.clear();
 });
@@ -200,7 +213,6 @@ test("real panel scenario and metric add/update/remove calls produce persisted r
   fixture.fetch = async (input, init) =>
     server.fetch(input instanceof Request ? input : new Request(input, init));
   const documentId = toPetrinautId("net-1");
-  const initialRevisionId = "initial-revision";
   let unmount = () => {};
   try {
     localStorage.setItem(assistantSelectionStorageKey, "brunch");
@@ -208,18 +220,12 @@ test("real panel scenario and metric add/update/remove calls produce persisted r
       "petrinaut:plugin:website.walkthrough",
       JSON.stringify({ showOnInit: false }),
     );
-    localStorage.setItem(
-      "petrinaut-sdcpn",
-      JSON.stringify({
-        [documentId]: {
-          id: documentId,
-          revisionId: initialRevisionId,
-          title: "Queue",
-          sdcpn: initialDefinition,
-          lastUpdated: new Date(0).toISOString(),
-        },
-      }),
-    );
+    await storeNet({
+      id: documentId,
+      title: "Queue",
+      definition: initialDefinition,
+      lastUpdated: new Date(0).toISOString(),
+    });
     ({ unmount } = render(
       <LocalStorageDemoApp
         netId={documentId}
@@ -342,23 +348,13 @@ test("real panel scenario and metric add/update/remove calls produce persisted r
     expect(new Set(changes.map(({ revision }) => revision)).size).toBe(6);
     const lastRevision = changes.at(-1)?.revision;
     if (!lastRevision) throw new Error("The final change had no revision");
-    await waitFor(() => {
-      const stored = JSON.parse(
-        localStorage.getItem("petrinaut-sdcpn") ?? "{}",
-      ) as Record<
-        string,
-        {
-          revisionId: string;
-          sdcpn: SDCPN;
-        }
-      >;
-      const record = stored[documentId];
-      if (!record) throw new Error("The document record was not persisted");
-      expect(record.revisionId).not.toBe(initialRevisionId);
-      expect(documentRevisionOf(record.sdcpn)).toBe(lastRevision);
-      expect(record.sdcpn.scenarios ?? []).toEqual([]);
-      expect(record.sdcpn.metrics ?? []).toEqual([]);
-    });
+    // The open net is kept in its Automerge document.
+    const stored = JSON.parse(
+      JSON.stringify((await storedNet(documentId)).petriNetDefinition),
+    ) as SDCPN;
+    expect(documentRevisionOf(stored)).toBe(lastRevision);
+    expect(stored.scenarios ?? []).toEqual([]);
+    expect(stored.metrics ?? []).toEqual([]);
     unsubscribe();
   } finally {
     unmount();

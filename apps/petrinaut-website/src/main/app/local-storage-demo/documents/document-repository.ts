@@ -1,49 +1,58 @@
-import type { SDCPN } from "@hashintel/petrinaut-core";
-
-/** Identifies one write of a stored record; each write names its predecessor. */
-export type RecordRevisionId = string;
+import type {
+  PetrinautDocHandle,
+  ReadableStore,
+  SDCPN,
+} from "@hashintel/petrinaut-core";
 
 export interface DocumentRecord {
   readonly documentId: string;
-  readonly revisionId: RecordRevisionId;
   readonly title: string;
-  readonly definition: SDCPN;
-  /** ISO timestamp of the last write, when the source records one. */
+  /** ISO timestamp of the last change, when the source records one. */
   readonly lastUpdated?: string;
+}
+
+/** A stored document, open for editing. */
+export interface OpenDocument {
+  readonly handle: PetrinautDocHandle;
+  /**
+   * Why the editor does not show the stored document as it is now, or `null`.
+   * While there is a reason, the editor shows the last version it could show.
+   */
+  readonly problem: ReadableStore<string | null>;
+  /** The document's title as stored now. */
+  readonly readTitle: () => string;
+  readonly rename: (title: string) => void;
+  readonly close: () => void;
 }
 
 type DocumentRepositoryStatus =
   | { readonly state: "loading" }
-  | { readonly state: "ready" };
+  | { readonly state: "ready" }
+  /** The browser's storage could not be opened, so no document can be. */
+  | { readonly state: "failed"; readonly message: string };
 
 export interface DocumentRepository {
   readonly records: readonly DocumentRecord[];
   readonly current: DocumentRecord | null;
   readonly status: DocumentRepositoryStatus;
-  open(documentId: string): void;
+  readonly open: (documentId: string) => void;
+  /** Opens a stored document for editing. The caller closes it. */
+  readonly edit: (documentId: string) => Promise<OpenDocument>;
   readonly actions: {
+    /** Stores a new document. Rejects when the browser does not keep it. */
     readonly create: (input: {
       readonly title: string;
       readonly definition: SDCPN;
-    }) => DocumentRecord;
-    readonly rename: (input: {
-      readonly documentId: string;
-      readonly title: string;
-    }) => void;
+    }) => Promise<DocumentRecord>;
   };
-  persistRevision(change: {
-    readonly documentId: string;
-    readonly definition: SDCPN;
-    readonly previousRevisionId: RecordRevisionId;
-    readonly revisionId: RecordRevisionId;
-  }): Promise<void>;
 }
 
 /** Host-level coordinator over the local document repository. */
 export interface DocumentController {
   readonly repository: DocumentRepository;
-  createAndOpen(input: {
+  /** Rejects, and opens nothing, when the browser does not keep the document. */
+  readonly createAndOpen: (input: {
     readonly title: string;
     readonly definition: SDCPN;
-  }): void;
+  }) => Promise<void>;
 }

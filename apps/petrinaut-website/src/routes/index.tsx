@@ -1,15 +1,20 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { validateSharedExampleSearch } from "../examples/example-search";
-import { latestOrNewNetInStorage } from "../main/app/local-storage-demo/use-local-storage-sdcpns";
+import {
+  latestOrNewNet,
+  tabNetLibrary,
+} from "../main/app/local-storage-demo/documents/net-library";
+import { OpeningDocumentsPage } from "./-opening-documents-page";
 import { StorageErrorPage } from "./-storage-error-page";
 
-// `/` renders nothing: it opens the most recently edited net at its own URL,
-// starting one when the browser holds none. The redirect replaces, so Back
-// skips the route.
+// `/` renders nothing of its own: it opens the most recently edited net at its
+// own URL, starting one when the browser holds none. The list of nets is read
+// from the browser's storage first, so the route waits for it. The redirect
+// replaces, so Back skips the route.
 export const Route = createFileRoute("/")({
-  beforeLoad: ({ search }) => {
-    const net = latestOrNewNetInStorage(window.localStorage);
+  beforeLoad: async ({ search }) => {
+    const net = await latestOrNewNet(await tabNetLibrary());
     throw redirect({
       to: "/local/$netId",
       params: { netId: net.id },
@@ -18,5 +23,6 @@ export const Route = createFileRoute("/")({
     });
   },
   errorComponent: StorageErrorPage,
+  pendingComponent: OpeningDocumentsPage,
   validateSearch: validateSharedExampleSearch,
 });

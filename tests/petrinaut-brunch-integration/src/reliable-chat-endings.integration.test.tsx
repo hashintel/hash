@@ -19,6 +19,8 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { loadBuiltBrunchApplication } from "@apps/brunch-agent/testing/load-built-application";
 import { assistantSelectionStorageKey } from "@apps/petrinaut-website/src/main/app/local-storage-demo/assistant-selection";
+import { forgetTabRepo } from "@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/testing/memory-tab-repo";
+import { storeNet } from "@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/testing/stored-nets";
 import { LocalStorageDemoApp } from "@apps/petrinaut-website/src/main/app/local-storage-demo/local-storage-demo-app";
 import {
   InProcessLspWorker,
@@ -70,6 +72,13 @@ vi.mock(
   }),
 );
 
+// jsdom has no IndexedDB: the test's Automerge repo is kept in memory.
+vi.mock(
+  "@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/tab-repo",
+  () =>
+    import("@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/testing/memory-tab-repo"),
+);
+
 const originalFetch = globalThis.fetch;
 beforeAll(async () => {
   await preloadMonaco();
@@ -88,6 +97,7 @@ beforeAll(async () => {
 }, 30_000);
 afterEach(() => {
   cleanup();
+  forgetTabRepo();
   localStorage.clear();
 });
 afterAll(() => {
@@ -137,18 +147,12 @@ const openPanel = async () => {
     "petrinaut:plugin:website.walkthrough",
     JSON.stringify({ showOnInit: false }),
   );
-  localStorage.setItem(
-    "petrinaut-sdcpn",
-    JSON.stringify({
-      [documentId]: {
-        id: documentId,
-        revisionId: "initial-revision",
-        title: "Queue",
-        sdcpn: initialDefinition,
-        lastUpdated: new Date(0).toISOString(),
-      },
-    }),
-  );
+  await storeNet({
+    id: documentId,
+    title: "Queue",
+    definition: initialDefinition,
+    lastUpdated: new Date(0).toISOString(),
+  });
   const view = render(
     <LocalStorageDemoApp
       netId={documentId}

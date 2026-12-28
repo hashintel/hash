@@ -1,66 +1,75 @@
 /**
  * @vitest-environment jsdom
  */
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { useDocumentController } from "./use-document-controller";
 
 import type { DocumentRecord, DocumentRepository } from "./document-repository";
+import type { SDCPN } from "@hashintel/petrinaut-core";
 
 const record: DocumentRecord = {
   documentId: "local-document",
-  revisionId: "local-revision",
   title: "Local",
-  definition: {
-    places: [],
-    transitions: [],
-    types: [],
-    parameters: [],
-    differentialEquations: [],
-  },
 };
-const create = vi.hoisted(() => vi.fn(() => record));
+const definition: SDCPN = {
+  places: [],
+  transitions: [],
+  types: [],
+  parameters: [],
+  differentialEquations: [],
+};
+const create = vi.hoisted(() => vi.fn());
 const open = vi.hoisted(() => vi.fn());
-const useLocal = vi.hoisted(() => vi.fn());
+const useLibrary = vi.hoisted(() => vi.fn());
 
-vi.mock("./local-storage/use-local-document-repository", () => ({
-  useLocalDocumentRepository: useLocal,
+vi.mock("./use-library-document-repository", () => ({
+  useLibraryDocumentRepository: useLibrary,
 }));
 
 beforeEach(() => {
-  useLocal.mockReturnValue({
-    repository: {
-      records: [record],
-      current: record,
-      status: { state: "ready" },
-      open,
-      actions: { create, rename: vi.fn() },
-      persistRevision: vi.fn(async () => undefined),
-    } satisfies DocumentRepository,
-    storedDocuments: {},
-    updateStoredDocuments: vi.fn(),
-  });
+  create.mockReset();
+  open.mockReset();
+  useLibrary.mockReturnValue({
+    records: [record],
+    current: record,
+    status: { state: "ready" },
+    open,
+    edit: vi.fn(),
+    actions: { create },
+  } satisfies DocumentRepository);
 });
 
-test("creates through the local repository before opening", () => {
-  const { result } = renderHook(() =>
+const mountController = () =>
+  renderHook(() =>
     useDocumentController({
       documentId: record.documentId,
       onOpenDocument: vi.fn(),
     }),
-  );
+  ).result.current.controller;
 
-  act(() => {
-    result.current.controller.createAndOpen({
-      title: "Created locally",
-      definition: record.definition,
-    });
+test("creates through the repository before opening", async () => {
+  create.mockResolvedValue(record);
+
+  await mountController().createAndOpen({
+    title: "Created locally",
+    definition,
   });
 
   expect(create).toHaveBeenCalledWith({
     title: "Created locally",
-    definition: record.definition,
+    definition,
   });
   expect(open).toHaveBeenCalledWith("local-document");
+});
+
+test("opens nothing when the repository refuses the new document", async () => {
+  const refusal = new Error("Couldn't save the new net");
+  create.mockRejectedValue(refusal);
+
+  await expect(
+    mountController().createAndOpen({ title: "Created locally", definition }),
+  ).rejects.toBe(refusal);
+  expect(open).not.toHaveBeenCalled();
 });

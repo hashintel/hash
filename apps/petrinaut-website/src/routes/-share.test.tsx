@@ -19,6 +19,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { sirModel } from "@hashintel/petrinaut-core/examples";
 
+import { forgetTabRepo } from "../main/app/local-storage-demo/documents/automerge/testing/memory-tab-repo";
+import { listedNets } from "../main/app/local-storage-demo/documents/automerge/testing/stored-nets";
 import { routeTree } from "../routeTree.gen";
 import {
   parseSnapshot,
@@ -42,6 +44,12 @@ await vi.hoisted(async () => {
 });
 
 vi.mock("../sharing/snapshot-client", () => ({ openSnapshot: vi.fn() }));
+// Each test has a repo of its own, kept in memory.
+vi.mock(
+  "../main/app/local-storage-demo/documents/automerge/tab-repo",
+  () =>
+    import("../main/app/local-storage-demo/documents/automerge/testing/memory-tab-repo"),
+);
 vi.mock("../main/app/local-storage-demo/local-storage-demo-app", () => ({
   LocalStorageDemoApp: () => null,
 }));
@@ -106,6 +114,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  forgetTabRepo();
   vi.unstubAllGlobals();
 });
 
@@ -126,7 +135,7 @@ test("opens a snapshot in a fresh browser without saving a document", async () =
   expect(await screen.findByText("Shared SIR")).toBeTruthy();
   expect(screen.getByTestId("readonly").textContent).toBe("true");
   expect(screen.getByTestId("view").textContent).toBe("simulate");
-  expect(localStorage.getItem("petrinaut-sdcpn")).toBeNull();
+  expect(await listedNets()).toEqual({});
 });
 
 test("retains the snapshot through view changes and Back/Forward", async () => {
@@ -174,6 +183,6 @@ test.each(["", "v1.br.broken", "v2.br.AAAA"])(
   async (input) => {
     await open(`/share#${input}`);
     expect(await screen.findByText("Couldn't open snapshot")).toBeTruthy();
-    expect(localStorage.getItem("petrinaut-sdcpn")).toBeNull();
+    expect(await listedNets()).toEqual({});
   },
 );

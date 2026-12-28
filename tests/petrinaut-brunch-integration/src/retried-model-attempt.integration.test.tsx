@@ -17,6 +17,8 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { loadBuiltBrunchApplication } from "@apps/brunch-agent/testing/load-built-application";
 import { assistantSelectionStorageKey } from "@apps/petrinaut-website/src/main/app/local-storage-demo/assistant-selection";
+import { forgetTabRepo } from "@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/testing/memory-tab-repo";
+import { storeNet } from "@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/testing/stored-nets";
 import { LocalStorageDemoApp } from "@apps/petrinaut-website/src/main/app/local-storage-demo/local-storage-demo-app";
 import { clientToolHistoryFrom } from "@hashintel/brunch-agent";
 import {
@@ -127,6 +129,13 @@ vi.mock(
   }),
 );
 
+// jsdom has no IndexedDB: the test's Automerge repo is kept in memory.
+vi.mock(
+  "@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/tab-repo",
+  () =>
+    import("@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/testing/memory-tab-repo"),
+);
+
 const originalFetch = globalThis.fetch;
 beforeAll(async () => {
   await preloadMonaco();
@@ -154,6 +163,7 @@ beforeAll(async () => {
 }, 30_000);
 afterEach(() => {
   cleanup();
+  forgetTabRepo();
   fixture.handle = null;
   fixture.flueChunks.length = 0;
   fixture.uiChunks.length = 0;
@@ -244,18 +254,12 @@ test("a model attempt Flue retries never runs, and the panel settles on the hist
       "petrinaut:plugin:website.walkthrough",
       JSON.stringify({ showOnInit: false }),
     );
-    localStorage.setItem(
-      "petrinaut-sdcpn",
-      JSON.stringify({
-        [documentId]: {
-          id: documentId,
-          revisionId: "initial-revision",
-          title: "Queue",
-          sdcpn: initialDefinition,
-          lastUpdated: new Date(0).toISOString(),
-        },
-      }),
-    );
+    await storeNet({
+      id: documentId,
+      title: "Queue",
+      definition: initialDefinition,
+      lastUpdated: new Date(0).toISOString(),
+    });
     ({ unmount } = render(
       <LocalStorageDemoApp
         netId={documentId}
