@@ -16,7 +16,6 @@ import {
 } from "@local/hash-graph-sdk/entity";
 import { generateEntityLabel } from "@local/hash-isomorphic-utils/generate-entity-label";
 
-import { useOpenInputRequestsCount } from "../../shared/open-input-requests-count-context";
 import { Button } from "../../shared/ui";
 import { useActors } from "../../shared/use-actors";
 import { DraftEntitiesBulkActionsDropdown } from "./draft-entities-bulk-actions-dropdown";
@@ -59,7 +58,6 @@ export const DraftEntities: FunctionComponent<{
   >([]);
 
   const { draftEntities } = useDraftEntities();
-  const { count: openInputRequestsCount } = useOpenInputRequestsCount();
 
   const creatorAccountIds = useMemo(
     () =>
@@ -340,11 +338,7 @@ export const DraftEntities: FunctionComponent<{
         {filteredAndSortedDraftEntitiesWithCreatedAt &&
         filteredAndSortedDraftEntitiesWithCreatedAt.length === 0 ? (
           <Typography textAlign="center">
-            {draftEntitiesWithCreators?.length === 0
-              ? /* The approvals above are actions awaiting review too. */
-                openInputRequestsCount === 0 &&
-                "You have no actions currently awaiting review."
-              : "No items entities match the selected filters."}
+            No drafts match the selected filters.
           </Typography>
         ) : (
           <>

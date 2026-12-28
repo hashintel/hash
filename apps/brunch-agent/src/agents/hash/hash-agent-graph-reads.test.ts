@@ -39,6 +39,8 @@ import {
   failBrowserCall,
   settleBrowserCall,
 } from "../../shared/conversation/browser-call-rendezvous.ts";
+// Before the agent loads: only the Flue build packages its skills.
+import "./mock-hash-skills.ts";
 
 /**
  * The line every read and count result the model is shown opens with, written
@@ -55,24 +57,6 @@ const supplierUuid = "00000000-0000-4000-9000-000000000001";
 const netUuid = "00000000-0000-4000-9000-000000000002";
 const otherUuid = "00000000-0000-4000-9000-000000000003";
 const linkUuid = "00000000-0000-4000-9000-000000000004";
-
-// Only the Flue build packages skills; the read doesn't depend on their content.
-vi.mock("./skills/eliciting/SKILL.md", () => ({
-  default: { name: "eliciting", description: "Eliciting.", instructions: "." },
-}));
-vi.mock("./skills/modelling/SKILL.md", () => ({
-  default: { name: "modelling", description: "Modelling.", instructions: "." },
-}));
-vi.mock("./skills/petrinaut/SKILL.md", () => ({
-  default: { name: "petrinaut", description: "Petrinaut.", instructions: "." },
-}));
-vi.mock("./skills/hash-graph/SKILL.md", () => ({
-  default: {
-    name: "hash-graph",
-    description: "HASH graph.",
-    instructions: ".",
-  },
-}));
 
 type Step = (context: TranscriptContext) => AssistantMessage;
 

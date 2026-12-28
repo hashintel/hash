@@ -27,7 +27,7 @@ export const useGetOwnerForEntity = () => {
           ? extractWebIdFromEntityId(params.entityId)
           : params.webId;
 
-      if (loading || !users?.length || !orgs?.length) {
+      if (loading || !users || !orgs) {
         return {
           webId,
           shortname: "",

@@ -26,7 +26,7 @@ export const TopNavLink: FunctionComponent<NavLinkProps> = ({
   title,
   href,
   active,
-  count,
+  count = 0,
   tooltipTitle,
   sx,
 }) => {
@@ -108,16 +108,18 @@ export const TopNavLink: FunctionComponent<NavLinkProps> = ({
         >
           {title}
         </Typography>
-        <Fade in={typeof count !== "undefined"}>
-          <Typography
-            variant="smallTextLabels"
-            fontWeight={500}
-            className="count"
-            sx={{ marginLeft: 1.25 }}
-          >
-            {count}
-          </Typography>
-        </Fade>
+        {count > 0 && (
+          <Fade in>
+            <Typography
+              variant="smallTextLabels"
+              fontWeight={500}
+              className="count"
+              sx={{ marginLeft: 1.25 }}
+            >
+              {count}
+            </Typography>
+          </Fade>
+        )}
       </Link>
     </Tooltip>
   );
