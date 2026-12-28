@@ -250,11 +250,17 @@ export const mountAnimatedScene = ({
     } else {
       const passed = movedAt === null ? 0 : (now - movedAt) / 1000;
       motion.advance(Math.min(passed, longestStep) * speed);
+      // Compare both sides of a firing at the same size. Otherwise the
+      // first firing also animates anything the resize added or removed.
+      const resized = size !== last?.size;
+      if (last && resized && firings.length > 0) {
+        read(last.state, [], (scene) => motion.drift(scene));
+      }
       for (const { transitions, state: left } of firings) {
         read(left, transitions, (scene) => motion.follow(scene, transitions));
       }
       const shown = firings.at(-1)?.state ?? last?.state;
-      if (state !== shown || size !== last?.size) {
+      if (state !== shown || (resized && firings.length === 0)) {
         read(state, [], (scene) => motion.drift(scene));
       }
     }

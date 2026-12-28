@@ -239,6 +239,27 @@ describe("the picture of an animated scene", () => {
     ]);
   });
 
+  it("animates only the firing when a resize and a firing share a draw", async () => {
+    const { draw } = await mount(
+      `return (
+        <Visualizer.Scene>
+          {width < 600 && <box key="narrow" position={[2, 0, 0]} exit={{ position: [-1, 0, 0] }} />}
+          {width >= 600 && <box key="wide" position={[8, 0, 0]} enter={{ position: [-2, 0, 0] }} />}
+          {places.Truck.count > 0 && <box key="part" position={[4, 0, 0]} enter={{ position: [0, 0, 0], duration: 1, ease: "linear" }} />}
+        </Visualizer.Scene>
+      );`,
+      holding({ Dock: [7n] }),
+    );
+
+    draw(16, {
+      ...loaded(holding({ Truck: [7n] })),
+      size: { width: 800, height: 300, pixelRatio: 2 },
+    });
+    expect(drawnAlongX()).toEqual([8, 0]);
+    draw(100);
+    expect(drawnAlongX()).toEqual([8, 0.4]);
+  });
+
   it("keeps the state before and says why when one cannot be drawn", async () => {
     const { draw, notify } = await mount(
       `return (
