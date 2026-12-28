@@ -139,6 +139,9 @@ export const pruneTypeFiltersForKind = (
     dataTypes,
   }: Pick<TypeFilterEvaluationSources, "entityTypes" | "dataTypes">,
 ): TypeFilter[] => {
+  if (!filters.length) {
+    return filters;
+  }
   const ancestorFamilyBaseUrls =
     kind === "entity-type" || kind === "link-type"
       ? entityTypes &&

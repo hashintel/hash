@@ -1,8 +1,8 @@
 import { Box, Stack, Typography, useTheme } from "@mui/material";
+import { useRouter } from "next/router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { atLeastOne } from "@blockprotocol/type-system";
-import { LoadingSpinner } from "@hashintel/design-system";
 import { SortMenu } from "@hashintel/ds-components";
 import { typedEntries } from "@local/advanced-types/typed-entries";
 import { getClosedMultiEntityTypeFromMap } from "@local/hash-graph-sdk/entity";
@@ -24,7 +24,10 @@ import { FilterRibbon } from "./entities-visualizer/header";
 import { NetworkGraphView } from "./entities-visualizer/network-graph-view";
 import { buildEntitiesFilter } from "./entities-visualizer/shared/build-filter";
 import { displaysFilesOnly } from "./entities-visualizer/shared/displays-files-only";
-import { createDefaultFilterState } from "./entities-visualizer/shared/filter-state";
+import {
+  createDefaultFilterState,
+  updateEntityFilters,
+} from "./entities-visualizer/shared/filter-state";
 import {
   type SummarySource,
   useAvailableTypes,
@@ -38,10 +41,17 @@ import {
   VisualizerHeader,
   visualizerHeaderHeight,
 } from "./filter-bar";
+import { ListLoadingSpinner, ListTableSkeleton } from "./list-loading";
+import {
+  encodeEntityFilters,
+  readEntityFilters,
+  readListQuery,
+} from "./list-query";
 import { QueryCount } from "./query-count";
 import { useSlideStack } from "./slide-stack";
 import { TableHeaderToggle } from "./table-header-toggle";
 import { TOP_CONTEXT_BAR_HEIGHT } from "./top-context-bar";
+import { useListQuery } from "./use-list-query";
 import { visualizerViewIcons, visualizerViewLabels } from "./visualizer-views";
 
 import type { ColumnSort } from "../../components/grid/utils/sorting";
@@ -55,6 +65,7 @@ import type { EntitiesFilterState } from "./entities-visualizer/shared/filter-st
 import type { TypeColorOverrides } from "./entities-visualizer/shared/type-colors";
 import type { ScopedEntityTableSummary } from "./entities-visualizer/use-entities-table-query";
 import type { EntityEditorProps } from "./entity/entity-editor";
+import type { ListHeaderProps } from "./list-page";
 import type { VisualizerView } from "./visualizer-views";
 import type {
   BaseUrl,
@@ -146,6 +157,7 @@ const generateGraphSort = (
 };
 
 export const EntitiesVisualizer: FunctionComponent<{
+  listHeader?: ListHeaderProps;
   /**
    * Limit the entities displayed to only those matching any version of this type
    */
@@ -172,9 +184,11 @@ export const EntitiesVisualizer: FunctionComponent<{
   entityTypeBaseUrl,
   entityTypeId,
   entityTypeIds: providedEntityTypeIds,
+  listHeader,
   isViewingPages = false,
   hideColumns,
 }) => {
+  const fullWidth = !!listHeader;
   const theme = useTheme();
   const requestedEntityTypeIds = useMemo(
     () => providedEntityTypeIds ?? (entityTypeId ? [entityTypeId] : undefined),
@@ -184,9 +198,20 @@ export const EntitiesVisualizer: FunctionComponent<{
   const { isSpecialEntityTypeLookup } = useEntityTypesContextRequired();
 
   const internalWebs = useInternalWebs();
+  const router = useRouter();
+  const incoming = useMemo(
+    () => readListQuery(fullWidth ? router.asPath : "/"),
+    [fullWidth, router.asPath],
+  );
+  const webIds = internalWebs.map(({ webId }) => webId);
 
-  const [filterState, _setFilterState] = useState<EntitiesFilterState>(() =>
-    createDefaultFilterState(internalWebs.map(({ webId }) => webId)),
+  const [{ filterState, pruneAfterScopeChange }, _setFilterState] = useState(
+    () => ({
+      filterState: fullWidth
+        ? readEntityFilters(incoming, webIds)
+        : createDefaultFilterState(webIds),
+      pruneAfterScopeChange: false,
+    }),
   );
 
   // The table query owns its own cursor: it drops it when the request changes,
@@ -221,9 +246,7 @@ export const EntitiesVisualizer: FunctionComponent<{
         | ((prev: EntitiesFilterState) => EntitiesFilterState),
     ) => {
       _setFilterState((prev) =>
-        typeof newFilterStateOrUpdater === "function"
-          ? newFilterStateOrUpdater(prev)
-          : newFilterStateOrUpdater,
+        updateEntityFilters(prev, newFilterStateOrUpdater),
       );
       resetCursors();
     },
@@ -234,6 +257,9 @@ export const EntitiesVisualizer: FunctionComponent<{
     () =>
       filterState.web.includeOtherWebs ||
       filterState.web.selectedInternalWebIds.size !== internalWebs.length ||
+      internalWebs.some(
+        ({ webId }) => !filterState.web.selectedInternalWebIds.has(webId),
+      ) ||
       filterState.type.selectedTypeIds !== null ||
       filterState.includeArchived ||
       filterState.propertyFilters.length > 0,
@@ -303,6 +329,12 @@ export const EntitiesVisualizer: FunctionComponent<{
   );
 
   const isTypePinned = !!entityTypeBaseUrl || !!requestedEntityTypeIds?.length;
+  useListQuery({
+    router,
+    incoming,
+    desired: fullWidth ? encodeEntityFilters(filterState, webIds) : undefined,
+    onNavigate: (query) => setFilterState(readEntityFilters(query, webIds)),
+  });
 
   const usesTableEndpoint = view === "Table";
 
@@ -619,10 +651,7 @@ export const EntitiesVisualizer: FunctionComponent<{
   );
 
   useEffect(() => {
-    // An errored summary yields EMPTY available types — that is ignorance, not
-    // knowledge that the selected types are gone. Pruning against it would wipe
-    // the selection whose explicit type clause keeps the page working.
-    if (availableTypesLoading || typeUniverseError) {
+    if (!pruneAfterScopeChange || availableTypesLoading || typeUniverseError) {
       return;
     }
 
@@ -669,27 +698,37 @@ export const EntitiesVisualizer: FunctionComponent<{
     const propertyFiltersChanged =
       nextPropertyFilters.length !== filterState.propertyFilters.length;
 
-    if (!typeFilterChanged && !propertyFiltersChanged) {
-      return;
+    _setFilterState((current) => {
+      if (current.filterState !== filterState) {
+        return current;
+      }
+      return {
+        pruneAfterScopeChange: false,
+        filterState:
+          !typeFilterChanged && !propertyFiltersChanged
+            ? filterState
+            : {
+                ...filterState,
+                type: typeFilterChanged
+                  ? { selectedTypeIds: nextSelectedTypeIds }
+                  : filterState.type,
+                propertyFilters: propertyFiltersChanged
+                  ? nextPropertyFilters
+                  : filterState.propertyFilters,
+              },
+      };
+    });
+    if (typeFilterChanged || propertyFiltersChanged) {
+      resetCursors();
     }
-
-    setFilterState((prev) => ({
-      ...prev,
-      type: typeFilterChanged
-        ? { selectedTypeIds: nextSelectedTypeIds }
-        : prev.type,
-      propertyFilters: propertyFiltersChanged
-        ? nextPropertyFilters
-        : prev.propertyFilters,
-    }));
   }, [
     availableEntityTypes,
     availableTypesLoading,
-    filterState.propertyFilters,
-    filterState.type.selectedTypeIds,
+    filterState,
     isTypePinned,
     propertyFilterData,
-    setFilterState,
+    pruneAfterScopeChange,
+    resetCursors,
     typeUniverseError,
   ]);
 
@@ -760,35 +799,19 @@ export const EntitiesVisualizer: FunctionComponent<{
 
   const generateCsvFileRef = useRef<GenerateCsvFileFunction | null>(null);
 
-  const contentTopRef = useRef<HTMLDivElement>(null);
   const [contentTop, setContentTop] = useState<number | null>(null);
-
-  useEffect(() => {
-    const el = contentTopRef.current;
-    if (!el) {
-      return;
-    }
-
-    const measure = () => {
-      setContentTop(el.getBoundingClientRect().top);
-    };
-
-    measure();
-
-    const observer = new ResizeObserver(measure);
-    observer.observe(document.documentElement);
-    return () => observer.disconnect();
-  }, []);
 
   const availableHeight = `calc(100vh - ${
     contentTop != null
-      ? `${contentTop}px - ${theme.spacing(5)}`
+      ? `${contentTop}px - ${theme.spacing(fullWidth ? 0 : 5)}`
       : `(${
           HEADER_HEIGHT + TOP_CONTEXT_BAR_HEIGHT + 230 + visualizerHeaderHeight
         }px + ${theme.spacing(5)} + ${theme.spacing(5)})`
   })`;
 
-  const tableHeight = `min(${availableHeight}, 1000px)`;
+  const tableHeight = fullWidth
+    ? availableHeight
+    : `min(${availableHeight}, 1000px)`;
 
   const [selectedTableRows, setSelectedTableRows] = useState<
     EntitiesTableRow[]
@@ -878,30 +901,66 @@ export const EntitiesVisualizer: FunctionComponent<{
   // retry would be a dead button.
   const errorIsRetryable = !(usesTableEndpoint && tableQuery.unresolvablePins);
 
-  const showLoading = usesTableEndpoint
-    ? !tableQuery.tableData
-    : !subgraph || !closedMultiEntityTypesRootMap;
+  // The table incorporates the response in an effect, one render after Apollo
+  // finishes loading. Keep the dots in place until the new rows and count agree.
+  const resultsLoading = usesTableEndpoint
+    ? tableQuery.loading || (tableQuery.dataIsStale && !tableQuery.error)
+    : dataLoading;
 
-  const resultsLoading = usesTableEndpoint ? tableQuery.loading : dataLoading;
+  const showLoading = usesTableEndpoint
+    ? !tableQuery.tableData ||
+      (fullWidth &&
+        resultsLoading &&
+        !activeError &&
+        tableQuery.tableData.rows.length === 0)
+    : !subgraph || !closedMultiEntityTypesRootMap;
 
   const totalResultCount = usesTableEndpoint
     ? tableQuery.totalResultCount
     : visualizerData.totalResultCount;
 
+  const searchControl = (
+    <SearchPill
+      inHeader={fullWidth}
+      title={
+        view === "Table"
+          ? "Search for text in visible rows"
+          : view === "Grid"
+            ? "Search for text in visible files"
+            : "Search for an entity in the graph"
+      }
+      onClick={() => {
+        if (view === "Table") {
+          setShowTableSearch(!showTableSearch);
+        } else if (view === "Grid") {
+          setShowGridSearch(!showGridSearch);
+        } else {
+          setShowGraphSearch(!showGraphSearch);
+        }
+      }}
+    />
+  );
+
   return (
     <Box>
       <VisualizerHeader
+        listHeader={listHeader}
         topLeft={
-          <QueryCount
-            count={totalResultCount}
-            loading={resultsLoading}
-            noun={{ singular: "entity", plural: "entities" }}
-          />
+          <>
+            <QueryCount
+              compact={fullWidth}
+              count={totalResultCount}
+              loading={resultsLoading}
+              noun={{ singular: "entity", plural: "entities" }}
+            />
+            {fullWidth && searchControl}
+          </>
         }
         topRight={
           <>
             {view === "Table" ? (
               <ExportToCsvButton
+                listAction={fullWidth}
                 generateCsvFile={() => generateCsvFileRef.current?.() ?? null}
                 sx={{ px: 1.5, borderRadius: "4px" }}
               />
@@ -923,59 +982,42 @@ export const EntitiesVisualizer: FunctionComponent<{
             />
           </>
         }
+        onContentTopChange={setContentTop}
+        isFiltered={isFiltered}
+        bulkActions={
+          selectedEntities.length > 0 && (
+            <Box
+              sx={{
+                display: "inline-block",
+                verticalAlign: "middle",
+                mr: 1,
+                my: 0.5,
+              }}
+            >
+              <BulkActionsDropdown
+                selectedItems={selectedEntities}
+                onBulkActionCompleted={handleBulkActionCompleted}
+                sx={defaultPillSx}
+              />
+            </Box>
+          )
+        }
         bottomLeft={
-          <>
-            {selectedEntities.length > 0 && (
-              <Box
-                sx={{
-                  display: "inline-block",
-                  verticalAlign: "middle",
-                  mr: 1,
-                  my: 0.5,
-                }}
-              >
-                <BulkActionsDropdown
-                  selectedItems={selectedEntities}
-                  onBulkActionCompleted={handleBulkActionCompleted}
-                  sx={defaultPillSx}
-                />
-              </Box>
-            )}
-            <FilterRibbon
-              availableEntityTypes={availableEntityTypes}
-              availableTypesLoading={availableTypesLoading}
-              propertyFilterMetadata={propertyFilterData}
-              filterState={filterState}
-              internalWebs={internalWebs}
-              isTypePinned={isTypePinned}
-              searchControl={
-                <SearchPill
-                  title={
-                    view === "Table"
-                      ? "Search for text in visible rows"
-                      : view === "Grid"
-                        ? "Search for text in visible files"
-                        : "Search for an entity in the graph"
-                  }
-                  onClick={() => {
-                    if (view === "Table") {
-                      setShowTableSearch(!showTableSearch);
-                    } else if (view === "Grid") {
-                      setShowGridSearch(!showGridSearch);
-                    } else {
-                      setShowGraphSearch(!showGraphSearch);
-                    }
-                  }}
-                />
-              }
-              setFilterState={(updater) => setFilterState(updater)}
-              showTypeColors={view === "NetworkGraph"}
-              typeColorOverrides={typeColorOverrides}
-              setTypeColor={setTypeColor}
-              hiddenTypeIds={hiddenTypeIds}
-              hiddenPropertyBaseUrls={hiddenPropertyBaseUrls}
-            />
-          </>
+          <FilterRibbon
+            availableEntityTypes={availableEntityTypes}
+            availableTypesLoading={availableTypesLoading}
+            propertyFilterMetadata={propertyFilterData}
+            filterState={filterState}
+            internalWebs={internalWebs}
+            isTypePinned={isTypePinned}
+            searchControl={fullWidth ? undefined : searchControl}
+            setFilterState={(updater) => setFilterState(updater)}
+            showTypeColors={view === "NetworkGraph"}
+            typeColorOverrides={typeColorOverrides}
+            setTypeColor={setTypeColor}
+            hiddenTypeIds={hiddenTypeIds}
+            hiddenPropertyBaseUrls={hiddenPropertyBaseUrls}
+          />
         }
         bottomRight={
           view === "Table" ? (
@@ -999,9 +1041,11 @@ export const EntitiesVisualizer: FunctionComponent<{
           ) : undefined
         }
       />
-      <Box ref={contentTopRef} />
       {view === "NetworkGraph" ? (
-        <Box height={availableHeight} sx={tableContentSx}>
+        <Box
+          height={availableHeight}
+          sx={fullWidth ? undefined : tableContentSx}
+        >
           <NetworkGraphView
             availableEntityTypes={graphEntityTypes}
             typeColorOverrides={typeColorOverrides}
@@ -1021,7 +1065,7 @@ export const EntitiesVisualizer: FunctionComponent<{
               height: tableHeight,
               width: "100%",
             },
-            tableContentSx,
+            !fullWidth && tableContentSx,
           ]}
         >
           <Typography>Something went wrong loading entities.</Typography>
@@ -1054,22 +1098,12 @@ export const EntitiesVisualizer: FunctionComponent<{
             </Button>
           ) : null}
         </Stack>
+      ) : showLoading && fullWidth && usesTableEndpoint ? (
+        <ListTableSkeleton label="Loading entities" height={tableHeight} />
       ) : showLoading ? (
-        <Stack
-          sx={[
-            {
-              alignItems: "center",
-              justifyContent: "center",
-              height: tableHeight,
-              width: "100%",
-            },
-            tableContentSx,
-          ]}
-        >
-          <Box>
-            <LoadingSpinner size={42} color={theme.palette.blue[60]} />
-          </Box>
-        </Stack>
+        <Box height={tableHeight} sx={fullWidth ? undefined : tableContentSx}>
+          <ListLoadingSpinner label="Loading entities" />
+        </Box>
       ) : view === "Grid" ? (
         <GridView
           entities={entities}
@@ -1105,6 +1139,7 @@ export const EntitiesVisualizer: FunctionComponent<{
             </Stack>
           ) : null}
           <EntitiesTable
+            fullWidth={fullWidth}
             activeConversions={activeConversions}
             csvFileTitle="Entities"
             currentlyDisplayedColumnsRef={currentlyDisplayedColumnsRef}

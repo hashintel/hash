@@ -20,6 +20,19 @@ export const defaultPillSx: SxProps<Theme> = {
   border: ({ palette }: Theme) => `1px solid ${palette.gray[30]}`,
 };
 
+export const headerIconSx = {
+  width: 28,
+  height: 28,
+  padding: 0,
+  color: "gray.60",
+  background: "transparent",
+  "& svg": { fontSize: 14, color: "inherit" },
+  "&:hover, &:focus-visible": {
+    color: "blue.70",
+    background: "transparent",
+  },
+} satisfies SxProps<Theme>;
+
 export const iconPillSx: SxProps<Theme> = {
   ...basePillSx,
   border: ({ palette }: Theme) => `1px solid ${palette.gray[30]}`,

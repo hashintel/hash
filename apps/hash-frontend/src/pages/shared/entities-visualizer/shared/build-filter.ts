@@ -25,9 +25,7 @@ const buildWebClause = (
   internalWebIds: WebId[],
 ): Filter | null => {
   if (!webState.includeOtherWebs) {
-    const selected = internalWebIds.filter((id) =>
-      webState.selectedInternalWebIds.has(id),
-    );
+    const selected = [...webState.selectedInternalWebIds];
 
     const webIdsToMatch = selected.length ? selected : [MATCH_NOTHING_WEB_ID];
 
