@@ -524,6 +524,86 @@ describe("normalizeEntityNames", () => {
     expect(nameChanges?.renamed.map(({ id }) => id)).toEqual(["place-queue"]);
   });
 
+  it("puts the names several token types gave a shared attribute together only where they are read", () => {
+    const count = 40;
+    const { nameChanges } = normalizeEntityNames(
+      net({
+        types: [
+          // One attribute has `rate_2` already, so the others skip it and
+          // the names of the smaller types are not among theirs.
+          tokenType("type-common", [
+            "rate_2",
+            ...Array.from({ length: count }, () => "Rate"),
+          ]),
+          ...Array.from({ length: count }, (_, index) =>
+            tokenType(`type-${index}`, ["Rate", "Rate"]),
+          ),
+        ],
+        places: [
+          place("place-common", "Common", { colorId: "type-common" }),
+          ...Array.from({ length: count }, (_, index) =>
+            place(`place-${index}`, `Place${index}`, {
+              colorId: `type-${index}`,
+            }),
+          ),
+        ],
+        transitions: Array.from({ length: count }, (_, index) =>
+          transition(`transition-${index}`, `Transition${index}`, {
+            inputArcs: [
+              { placeId: "place-common", weight: 1, type: "standard" },
+              { placeId: `place-${index}`, weight: 1, type: "standard" },
+            ],
+            lambdaCode: "return input.Common[0].Rate > 0;",
+          }),
+        ),
+      }),
+    );
+
+    expect(nameChanges!.unrewritten).toHaveLength(count);
+    for (const { names } of nameChanges!.unrewritten) {
+      const [rate] = names;
+      expect(names).toHaveLength(1);
+      expect(new Set(rate!.to)).toEqual(
+        new Set([
+          "rate",
+          ...Array.from({ length: count }, (_, index) => `rate_${index + 2}`),
+        ]),
+      );
+      expect(rate!.to).toHaveLength(count + 1);
+      expect(
+        Object.getOwnPropertyDescriptor(rate, "to")!.value,
+        "no code holds a list of its own",
+      ).toBeUndefined();
+    }
+  });
+
+  it("lists an attribute once for an expression that reads it off a name places of several types shared", () => {
+    const { nameChanges } = normalizeEntityNames(
+      net({
+        types: Array.from({ length: 3 }, (_, index) =>
+          tokenType(`type-${index}`, ["Rate", "Rate"]),
+        ),
+        places: Array.from({ length: 3 }, (_, index) =>
+          place(`place-${index}`, "Queue", { colorId: `type-${index}` }),
+        ),
+        metrics: [
+          {
+            id: "metric-total",
+            name: "Total",
+            expression: "SUM(Queue, .Rate)",
+          },
+        ],
+      }),
+    );
+
+    expect(nameChanges!.unrewritten.map(({ names }) => names)).toEqual([
+      [
+        { from: "Queue", to: ["Queue2", "Queue3"] },
+        { from: "Rate", to: ["rate", "rate_2"] },
+      ],
+    ]);
+  });
+
   it("gives every metric that reads a shared name the one list of the names that took its place", () => {
     const { nameChanges } = normalizeEntityNames(
       net({
@@ -720,6 +800,33 @@ describe("normalizeEntityNames on a net of thousands of names", () => {
     },
     // The length of the list is what is held here, on a busy machine too.
     timeLimit * 6,
+  );
+
+  it(
+    "lists an attribute that many places of one name shared, for each metric that reads it off them",
+    () => {
+      const count = 4_000;
+      const { nameChanges } = normalizeEntityNames(
+        net({
+          types: each(count, (index) =>
+            tokenType(`type-${index}`, ["Rate", "Rate"]),
+          ),
+          places: each(count, (index) =>
+            place(`place-${index}`, "Queue", { colorId: `type-${index}` }),
+          ),
+          metrics: each(count, (index) => ({
+            id: `metric-${index}`,
+            name: `Metric${index}`,
+            expression: "SUM(Queue, .Rate)",
+          })),
+        }),
+      );
+
+      const { unrewritten } = nameChanges!;
+      expect(unrewritten).toHaveLength(count);
+      expect(unrewritten.at(-1)!.names).toHaveLength(2);
+    },
+    timeLimit,
   );
 
   it(

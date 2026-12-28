@@ -104,7 +104,8 @@ export type UnrewrittenCode = {
   /**
    * The names the code holds that changed, each with the names that took
    * its place: one for a renamed entity, and one per entity for a name that
-   * more than one entity had.
+   * more than one entity had. Where several token types shared the name,
+   * `to` is put together each time it is read.
    */
   names: { from: string; to: readonly string[] }[];
 } & (
@@ -268,8 +269,11 @@ const renamesOf = (
 
 /** What became of a former name that more than one entity had. */
 type SharedName = {
-  /** The names that took its place, each once. */
-  taken: readonly string[];
+  /**
+   * The names that took its place, each once. Put together when it is read
+   * where several token types shared the name.
+   */
+  readonly taken: readonly string[];
   /** Whether one of the entities has the name still. */
   kept: boolean;
 };
@@ -375,26 +379,26 @@ type FormerAttribute = {
 };
 
 /**
- * What became of a name that several token types shared. The list of the
- * type with the most names is given as it is where it has all of them, so
- * the types that code is reached by share it.
+ * What became of `name` where the token types that `attributesNamed` goes
+ * through shared it. It keeps no list of its own where there are several:
+ * every piece of code can be reached by other types, and a list for each
+ * would copy the names of a type they have in common.
  */
-const mergedSharedName = (
-  shared: readonly SharedName[],
+const sharedAttribute = (
+  attributesNamed: (name: string) => FormerAttribute[],
+  name: string,
 ): SharedName | undefined => {
-  const [first, ...others] = shared;
+  const sharedInTypes = () =>
+    attributesNamed(name).flatMap(({ shared }) => shared ?? []);
+  const [first, ...others] = sharedInTypes();
   if (first === undefined || others.length === 0) {
     return first;
   }
-  const taken = new Set(shared.flatMap((name) => name.taken));
-  const kept = shared.every((name) => name.kept);
-  const longest = others.reduce(
-    (most, name) => (name.taken.length > most.taken.length ? name : most),
-    first,
-  );
   return {
-    taken: longest.taken.length === taken.size ? longest.taken : [...taken],
-    kept,
+    get taken() {
+      return [...new Set(sharedInTypes().flatMap(({ taken }) => taken))];
+    },
+    kept: first.kept && others.every(({ kept }) => kept),
   };
 };
 
@@ -404,8 +408,13 @@ type FoundSharedName = readonly [name: string, SharedName];
 /** A shared name as a piece of code left as it is lists it. */
 const asListedName = ([
   from,
-  { taken },
-]: FoundSharedName): UnrewrittenCode["names"][number] => ({ from, to: taken });
+  shared,
+]: FoundSharedName): UnrewrittenCode["names"][number] => ({
+  from,
+  get to() {
+    return shared.taken;
+  },
+});
 
 /** What follows each quote of `code`, up to the next of its kind or the end of the line. */
 const quotedTextsIn = (code: string): string[] =>
@@ -676,8 +685,12 @@ export const followNameChanges = (
     return renames;
   };
 
-  /** What each token type made of each former name of its attributes. */
-  const attributesByFormerName = new Map<string, Map<Color, FormerAttribute>>();
+  /**
+   * What each token type made of each former name of its attributes, by the
+   * id of the type. A report is read after the draft it was made from is
+   * gone, so nothing here holds an entity.
+   */
+  const attributesByFormerName = new Map<string, Map<ID, FormerAttribute>>();
   /** How many former names of each token type changed, and how many it shared. */
   const changedNamesOfType = new Map<
     Color,
@@ -698,9 +711,9 @@ export const followNameChanges = (
         byType = new Map();
         attributesByFormerName.set(was, byType);
       }
-      const attribute = byType.get(type);
+      const attribute = byType.get(type.id);
       if (attribute === undefined) {
-        byType.set(type, {
+        byType.set(type.id, {
           names: new Set([name]),
           now: renames.get(was),
           shared: shared.get(was),
@@ -710,6 +723,33 @@ export const followNameChanges = (
       }
     }
   }
+
+  /**
+   * What each of `types` made of the attributes that had a name, in the
+   * order of the types. It goes through the types or through the ones that
+   * have the name, whichever are fewer.
+   */
+  const attributesOf = (
+    types: Iterable<Color>,
+  ): ((name: string) => FormerAttribute[]) => {
+    const ids = Array.from(types, ({ id }) => id);
+    const positions = new Map(ids.map((id, index) => [id, index]));
+    return (name) => {
+      const byType = attributesByFormerName.get(name);
+      if (byType === undefined) {
+        return [];
+      }
+      return ids.length <= byType.size
+        ? ids.flatMap((id) => byType.get(id) ?? [])
+        : [...byType]
+            .flatMap(([id, attribute]) => {
+              const position = positions.get(id);
+              return position === undefined ? [] : [{ position, attribute }];
+            })
+            .sort((left, right) => left.position - right.position)
+            .map(({ attribute }) => attribute);
+    };
+  };
 
   /** The answers of `attributeRenames`, by the ids of the token types in order. */
   const attributeRenamesByTypes = new Map<string, AttributeRenames>();
@@ -728,41 +768,25 @@ export const followNameChanges = (
    * product of the two.
    */
   const attributeRenames = (types: Iterable<Color>): AttributeRenames => {
-    const met = [...new Set(types)];
+    const met = new Set(types);
     // Many pieces of code are reached by tokens of the same types, and a
     // name is worked out once for all of them.
-    const key = JSON.stringify(met.map(({ id }) => id));
+    const key = JSON.stringify([...met].map(({ id }) => id));
     const known = attributeRenamesByTypes.get(key);
     if (known !== undefined) {
       return known;
     }
-    const positions = new Map(met.map((type, index) => [type, index]));
-
-    /** What the types met made of `name`, in their order. */
-    const attributesNamed = (
-      byType: ReadonlyMap<Color, FormerAttribute>,
-    ): FormerAttribute[] =>
-      met.length <= byType.size
-        ? met.flatMap((type) => byType.get(type) ?? [])
-        : [...byType]
-            .flatMap(([type, attribute]) => {
-              const position = positions.get(type);
-              return position === undefined ? [] : [{ position, attribute }];
-            })
-            .sort((left, right) => left.position - right.position)
-            .map(({ attribute }) => attribute);
-
+    const attributesNamed = attributesOf(met);
     const answers = new Map<
       string,
       { now?: string; unsure?: string; shared?: SharedName }
     >();
     const answerFor = (name: string) => {
       const answered = answers.get(name);
-      const byType = attributesByFormerName.get(name);
-      if (answered !== undefined || byType === undefined) {
+      if (answered !== undefined || !attributesByFormerName.has(name)) {
         return answered;
       }
-      const attributes = attributesNamed(byType);
+      const attributes = attributesNamed(name);
       const now = attributes.find(
         (attribute) => attribute.now !== undefined,
       )?.now;
@@ -774,9 +798,7 @@ export const followNameChanges = (
         ? { unsure: now }
         : {
             now,
-            shared: mergedSharedName(
-              attributes.flatMap(({ shared }) => shared ?? []),
-            ),
+            shared: sharedAttribute(attributesNamed, name),
           };
       answers.set(name, answer);
       return answer;
@@ -1208,19 +1230,10 @@ export const followNameChanges = (
     ReadonlyMap<string, string>
   >();
   /**
-   * The attribute names the tokens of a place shared, by its former name.
-   * Places that shared a name can hold tokens of several types.
+   * The token types of a place, by its former name. Places that shared a
+   * name can hold tokens of several types.
    */
-  const sharedAttributesOfPlace = new Map<
-    string,
-    Set<ReadonlyMap<string, SharedName>>
-  >();
-  const sharedAttributesOfType = new Map(
-    sdcpn.types.map((type) => [
-      type.id,
-      sharedNamesOf(before.attributes.get(type.id), type.elements),
-    ]),
-  );
+  const typesOfPlaceNamed = new Map<string, Set<Color>>();
   for (const place of sdcpn.places) {
     const type = typeOfPlace(place);
     if (type === undefined) {
@@ -1231,13 +1244,41 @@ export const followNameChanges = (
     if (renames.size > 0) {
       attributeRenamesOfPlace.set(name, renames);
     }
-    const shared = sharedAttributesOfType.get(type.id);
-    if (shared !== undefined && shared.size > 0) {
-      const ofPlace = sharedAttributesOfPlace.get(name) ?? new Set();
-      ofPlace.add(shared);
-      sharedAttributesOfPlace.set(name, ofPlace);
-    }
+    const types = typesOfPlaceNamed.get(name) ?? new Set();
+    types.add(type);
+    typesOfPlaceNamed.set(name, types);
   }
+  const sharedAttributesOfPlace = new Map<
+    string,
+    Pick<SharedNameLookup, "get">
+  >();
+  /**
+   * The attribute names the tokens of a place shared, by the former name of
+   * the place. A name is worked out once, for the first expression that
+   * reads it off the place.
+   */
+  const sharedAttributesOf = (
+    placeName: string,
+  ): Pick<SharedNameLookup, "get"> => {
+    const known = sharedAttributesOfPlace.get(placeName);
+    if (known !== undefined) {
+      return known;
+    }
+    const attributesNamed = attributesOf(
+      typesOfPlaceNamed.get(placeName) ?? new Set(),
+    );
+    const answers = new Map<string, SharedName | undefined>();
+    const found = {
+      get: (name: string): SharedName | undefined => {
+        if (!answers.has(name)) {
+          answers.set(name, sharedAttribute(attributesNamed, name));
+        }
+        return answers.get(name);
+      },
+    };
+    sharedAttributesOfPlace.set(placeName, found);
+    return found;
+  };
   const sharedMetrics = sharedNamesOf(before.metrics, sdcpn.metrics);
 
   /**
@@ -1255,28 +1296,23 @@ export const followNameChanges = (
     /** A lookup in `renames` that notes each name of `shared` asked for. */
     const noting = (
       renames: ReadonlyMap<string, string> | undefined,
-      shared: Iterable<ReadonlyMap<string, SharedName>>,
+      shared: Pick<SharedNameLookup, "get">,
     ) => ({
       get: (name: string): string | undefined => {
-        for (const names of shared) {
-          const noted = names.get(name);
-          if (noted !== undefined) {
-            read.set(noted, name);
-          }
+        const noted = shared.get(name);
+        if (noted !== undefined) {
+          read.set(noted, name);
         }
         return renames?.get(name);
       },
     });
     const followed = renameInExpression(text, formerModel, {
-      places: noting(root.places, [root.shared.places]),
-      parameters: noting(root.parameters, [root.shared.parameters]),
-      metrics: noting(metricRenames, [sharedMetrics]),
+      places: noting(root.places, root.shared.places),
+      parameters: noting(root.parameters, root.shared.parameters),
+      metrics: noting(metricRenames, sharedMetrics),
       attributes: {
         get: (place) =>
-          noting(
-            attributeRenamesOfPlace.get(place),
-            sharedAttributesOfPlace.get(place) ?? [],
-          ),
+          noting(attributeRenamesOfPlace.get(place), sharedAttributesOf(place)),
       },
     });
     if (read.size > 0) {
