@@ -8,18 +8,21 @@ const render = (icon?: string) =>
     <EntityOrTypeIcon entity={null} fontSize={16} icon={icon} isLink={false} />,
   );
 
-it.each(["https://example.org/map (2).svg", "/icons/terminal.svg"])(
-  "keeps %s in a quoted mask on the icon element",
-  (icon) => {
-    const result = render(icon);
-    expect(result).toContain(
-      `mask:url(&quot;${icon.replace(" ", "%20")}&quot;) no-repeat center / contain`,
-    );
-    expect(result.match(/<style[^>]*>.*?<\/style>/gs)?.join("")).not.toContain(
-      ".svg",
-    );
-  },
-);
+it.each([
+  [
+    "https://example.org/world map (2).svg",
+    "https://example.org/world%20map%20(2).svg",
+  ],
+  ["/icons/terminal.svg", "/icons/terminal.svg"],
+])("keeps %s in a quoted mask on the icon element", (icon, expectedUrl) => {
+  const result = render(icon);
+  expect(result).toContain(
+    `mask:url(&quot;${expectedUrl}&quot;) no-repeat center / contain`,
+  );
+  expect(result.match(/<style[^>]*>.*?<\/style>/gs)?.join("")).not.toContain(
+    ".svg",
+  );
+});
 
 it("encodes delimiters in icon URLs and keeps icon metadata out of stylesheets", () => {
   const result = render('https://example.org/symbol.svg?label="north"\\gate');
