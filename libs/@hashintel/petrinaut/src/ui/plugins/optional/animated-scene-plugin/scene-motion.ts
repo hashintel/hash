@@ -86,7 +86,8 @@ type Track = {
   legs: Leg[];
   /** Seconds of the run into the first leg, its delay included. */
   elapsed: number;
-  exit: KeyedNode["exit"];
+  /** Released once the departure has its pose and timing. */
+  exit: KeyedNode["exit"] | null;
 };
 
 /** Each leg retains its node and all the unkeyed children it draws. */
@@ -227,9 +228,10 @@ export class SceneMotion {
     this.state = state;
     const held = new Set(state.keyed.map(({ key }) => key));
     for (const [key, track] of this.tracks) {
-      if (!held.has(key) && track.legs.at(-1)?.leaving !== true) {
+      if (!held.has(key) && track.exit) {
         const { node, pose } = destinationOf(track);
         const passage = track.exit(fired);
+        track.exit = null;
         track.legs.push({
           nodesBefore: nodesThrough(track.legs.at(-1)),
           from: pose,
