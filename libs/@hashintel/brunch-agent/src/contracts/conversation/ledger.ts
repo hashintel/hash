@@ -39,12 +39,6 @@ export {
   type NetChangeCoverage,
   type UnexplainedChanges,
 } from "./ledger/net-change-coverage";
-export {
-  signalUnexplainedChanges,
-  turnEndMessage,
-  turnEndUnexplainedChanges,
-  unexplainedChangesMessage,
-} from "./ledger/turn-end-check";
 export { turnIdsOf } from "./ledger/turns";
 export {
   latestTurnChanges,

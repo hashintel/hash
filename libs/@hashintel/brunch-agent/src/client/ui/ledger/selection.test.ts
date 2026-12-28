@@ -4,6 +4,8 @@ import {
   foldCommits,
   generatedArcId,
   netElementLookupOf,
+  recordedNetChanges,
+  turnIdsOf,
 } from "@hashintel/brunch-agent";
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
@@ -412,4 +414,110 @@ test("the basis of a place and a type holding one ID is the reflection naming th
   expect(basis?.namedThrough.size).toBe(0);
   expect(basis?.changedIn).toEqual([]);
   expect(basis?.changedAgainIn).toEqual([]);
+});
+
+test("selecting an element changed after its turn's last commit, or in a turn with no commit, reports the change as unexplained", () => {
+  const netWith = (places: Record<string, string>) => ({
+    places: Object.entries(places).map(([id, name]) => ({
+      id,
+      name,
+      colorId: null,
+      dynamicsEnabled: false,
+    })),
+    transitions: [],
+    types: [],
+    parameters: [],
+    differentialEquations: [],
+  });
+  const browserCall = (
+    toolCallId: string,
+    toolName: string,
+    output: object,
+    metadata: object,
+  ) => ({
+    type: "dynamic-tool",
+    toolName,
+    toolCallId,
+    state: "output-available",
+    input: {},
+    output: { brunchBrowserResult: true, output, metadata },
+  });
+  const change = (
+    toolName: string,
+    before: number,
+    places: Record<string, string>,
+  ) =>
+    browserCall(
+      `change-${before}`,
+      toolName,
+      { applied: true, title: toolName },
+      {
+        documentRevision: { before: `r${before}`, after: `r${before + 1}` },
+        readBack: netWith(places),
+      },
+    );
+  const [opening, committing] = reflectedTurn(
+    "user-1",
+    "ledger-1",
+    1,
+    "r1",
+    "queue",
+  );
+  const [nextOpening] = reflectedTurn("user-2", "unused", 2, "unused", "queue");
+  if (!opening || !committing || !nextOpening) throw new Error("No turn.");
+  const history = {
+    messages: [
+      opening,
+      {
+        ...committing,
+        parts: [
+          browserCall(
+            "read",
+            "getLatestNetDefinition",
+            { title: "Net", definition: netWith({}) },
+            { documentRevision: { before: "r1" } },
+          ),
+          change("addPlace", 1, { queue: "Queue" }),
+          ...committing.parts,
+          change("addPlace", 2, { queue: "Queue", desk: "Desk" }),
+        ],
+      },
+      nextOpening,
+      {
+        ...committing,
+        id: "assistant-2",
+        parts: [
+          change("updatePlace", 3, { queue: "Line", desk: "Desk" }),
+          change("addPlace", 4, { queue: "Line", desk: "Desk", exit: "Exit" }),
+        ],
+      },
+    ],
+  };
+  const reported = (id: string) => {
+    const basis = canvasSelectionBasis({
+      ledger: foldCommits(history).state,
+      selection: [{ type: "place", id }],
+      changes: recordedNetChanges(history),
+      turns: turnIdsOf(history),
+    });
+    return {
+      changedIn: basis?.changedIn.map((turn) => turn.id),
+      changedAgainIn: basis?.changedAgainIn.map((turn) => turn.id),
+    };
+  };
+  // Added after the first turn's commit, which names only the queue.
+  expect(reported("desk")).toEqual({
+    changedIn: ["user-1"],
+    changedAgainIn: [],
+  });
+  // Changed in the second turn, which commits nothing: the queue is explained
+  // up to the first turn only, and nothing names the exit.
+  expect(reported("queue")).toEqual({
+    changedIn: [],
+    changedAgainIn: ["user-2"],
+  });
+  expect(reported("exit")).toEqual({
+    changedIn: ["user-2"],
+    changedAgainIn: [],
+  });
 });

@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { expect, test } from "vitest";
 
+import { generatedArcId } from "../../hosts/petrinaut/net-element-ids";
 import { ledgerAppendSchema } from "./append";
 import { foldCommits, prepareAppend, uncheckedChangesNote } from "./commits";
 
@@ -171,6 +172,48 @@ test("a receipt lists no change of an earlier turn, and no field when nothing is
   });
   expect(output.status).toBe("recorded");
   expect(output).not.toHaveProperty("unexplainedChanges");
+});
+
+test("a receipt gives the arcs settled before it by ID, and none still pending beside it", () => {
+  const withArcsFrom = (inputs: string[]) =>
+    netWith(["queue", "desk"], [{ id: "serve", inputs }]);
+  const output = prepareAppend({
+    history: {
+      messages: [
+        userTurn("user-1", "Serving takes from the queue and the desk."),
+        assistantTurn("assistant-1", [
+          netRead("read", "r1", withArcsFrom([])),
+          netChange("arc-queue", "addArc", "r1", "r2", withArcsFrom(["queue"])),
+          {
+            type: "dynamic-tool",
+            toolName: "addArc",
+            toolCallId: "arc-desk",
+            state: "input-available",
+            input: {},
+          },
+          pendingCommit("ledger-1", [queueEntity]),
+        ]),
+      ],
+    },
+    toolCallId: "ledger-1",
+    entries: entriesOf([queueEntity]),
+  });
+  expect(output).toMatchObject({
+    unexplainedChanges: [
+      {
+        kind: "transition",
+        id: "serve",
+        arcs: 1,
+        arcIds: [
+          generatedArcId({
+            transitionId: "serve",
+            arcDirection: "input",
+            placeId: "queue",
+          }),
+        ],
+      },
+    ],
+  });
 });
 
 test("a receipt has no field when its turn's changes are all named", () => {

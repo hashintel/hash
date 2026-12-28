@@ -4,7 +4,6 @@ import {
   petrinautUserMessageText,
 } from "@hashintel/brunch-agent";
 
-import { commitCheckSignalType } from "../../../src/agents/petrinaut/commit-check.ts";
 import { reasoningMsWithin } from "../../../src/server/reasoning-ms-within.ts";
 import {
   requestedModelOf,
@@ -24,6 +23,12 @@ import {
   toolCategories,
   toolCategoryOf,
 } from "./tool-categories.ts";
+
+/**
+ * The type of the signal in recorded runs that told Brunch a turn was ending
+ * with nothing recorded; the agents send none.
+ */
+const commitCheckSignalType = "brunch.commit-check";
 
 /** One conversation-stream event, with its parsed timestamp. */
 export interface StreamEvent {
@@ -255,8 +260,8 @@ export interface PacketExchange {
   /** Each step's tool categories (`+`-joined, led by `text` when it also wrote reply text), or `reply` for a step without tools. */
   readonly stepShape: readonly string[];
   /**
-   * Whether the end-of-turn commit check told Brunch the exchange had
-   * recorded nothing, and how many steps followed it; null when it did not.
+   * Whether a recorded commit-check signal told Brunch the exchange had
+   * recorded nothing, and how many steps followed it; null without one.
    */
   readonly commitCheck: { readonly stepsAfter: number } | null;
   readonly usage: Usage;
@@ -331,7 +336,7 @@ export interface RunPacket {
     /** The exchanges' net-change accounts summed; null without a snapshot. */
     readonly netChangeTotals: NetChangeTotals | null;
     readonly ledgerDroppedAddressKinds: number;
-    /** Exchanges the end-of-turn commit check told Brunch had recorded nothing. */
+    /** Exchanges a recorded commit-check signal told Brunch had recorded nothing. */
     readonly commitChecks: number;
     readonly longToolCalls: number;
     /** Null without a server-log chronology. */

@@ -1,12 +1,14 @@
 import { useInstruction, useModel, useSkill, useTool } from "@flue/runtime";
 
+import { brunchTools } from "@hashintel/brunch-agent";
+
 import { interviewBudgetInstruction } from "../shared/interview-budget-instruction.ts";
 import { createLedgerTools } from "../shared/ledger-tools.ts";
 import { createOfferAnswersTool } from "../shared/offer-answers.ts";
 import { createQueryBasisTool } from "../shared/query-basis.ts";
+import { selectionInstruction } from "../shared/selection-instruction.ts";
 import { wordsInstruction } from "../shared/words-instruction.ts";
 import system from "./prompts/system.md?raw";
-import { selectionInstruction } from "./selection-instruction.ts";
 import eliciting from "./skills/eliciting/SKILL.md";
 import modelling from "./skills/modelling/SKILL.md";
 import petrinaut from "./skills/petrinaut/SKILL.md";
@@ -39,7 +41,9 @@ export const useGuidance = (
   for (const instruction of [
     interviewBudgetInstruction(hostContext.interviewBudget),
     wordsInstruction(hostContext.words ?? []),
-    selectionInstruction(hostContext.selection ?? []),
+    selectionInstruction(hostContext.selection ?? [], {
+      basisQueryTool: brunchTools.queryBasis,
+    }),
   ])
     if (instruction) useInstruction(instruction);
   useSkill(eliciting);

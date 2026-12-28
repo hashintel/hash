@@ -14,7 +14,9 @@ import petrinaut from "@hashintel/brunch-agent/agent/hash-guidance/skills/petrin
 
 import { interviewBudgetInstruction } from "../shared/interview-budget-instruction.ts";
 import { createLedgerTools } from "../shared/ledger-tools.ts";
+import { createOfferAnswersTool } from "../shared/offer-answers.ts";
 import { createQueryBasisTool } from "../shared/query-basis.ts";
+import { selectionInstruction } from "../shared/selection-instruction.ts";
 import { wordsInstruction } from "../shared/words-instruction.ts";
 
 import type {
@@ -30,7 +32,7 @@ const hashLedgerAppendSchema = ledgerAppendSchemaWith({
 /**
  * Everything the model reads, and every tool that writes or reads the Ledger.
  * Besides the system prompt it mounts an instruction only for host context, an
- * interview allowance or preferred spellings:
+ * interview allowance, preferred spellings or the editor's selection:
  * Petrinaut, HASH graph, runtime, experiment and `ledger_query_basis`
  * guidance live in the skills and tool descriptions instead. Its Ledger map
  * and basis query take HASH's names.
@@ -39,7 +41,10 @@ export const useGuidance = (
   model: string,
   options: Parameters<typeof useModel>[1],
   readHistory: () => Promise<LedgerHistory>,
-  /** The current submission's allowance and the conversation's spellings. */
+  /**
+   * The current submission's allowance and selection, and the conversation's
+   * spellings.
+   */
   hostContext: PetrinautSubmissionContext,
 ) => {
   useModel(model, options);
@@ -48,6 +53,9 @@ export const useGuidance = (
   for (const instruction of [
     interviewBudgetInstruction(hostContext.interviewBudget),
     wordsInstruction(hostContext.words ?? []),
+    selectionInstruction(hostContext.selection ?? [], {
+      basisQueryTool: brunchTools.ledgerQueryBasis,
+    }),
   ])
     if (instruction) useInstruction(instruction);
   useSkill(eliciting);
@@ -60,6 +68,7 @@ export const useGuidance = (
     brunchTools.ledgerQuery,
   ))
     useTool(tool);
+  useTool(createOfferAnswersTool(readHistory));
   return {
     system: hashSystemPrompt,
     createQueryBasisTool: (

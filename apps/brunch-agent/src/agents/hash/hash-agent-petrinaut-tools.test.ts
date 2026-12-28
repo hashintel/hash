@@ -317,15 +317,10 @@ const changeTwiceAfterRead = async () => {
       ).toBe("settled");
       // The model changes the net again against the view it was shown.
       secondChange = await claimed(instanceId, "p2", binding);
-      steps.push(
-        (context) => {
-          finalRequest = context.messages;
-          return fauxAssistantMessage([fauxText("Done.")]);
-        },
-        // No reflection names the new places, so the end of the turn reports
-        // them and the model replies once more.
-        () => fauxAssistantMessage([fauxText("Noted.")]),
-      );
+      steps.push((context) => {
+        finalRequest = context.messages;
+        return fauxAssistantMessage([fauxText("Done.")]);
+      });
       expect(
         settleBrowserCall({
           agentName: hashAgent.agentName,
@@ -440,9 +435,6 @@ test("the next submission's first request carries the block rebuilt from history
     hashProcessEditorId,
     async ({ instanceId: id, binding }) => {
       const issued = await claimed(id, "p1", binding);
-      // No reflection names the new place, so the end of the turn reports it
-      // and the model replies once more.
-      steps.push(() => fauxAssistantMessage([fauxText("Noted.")]));
       expect(
         settleBrowserCall({
           agentName: hashAgent.agentName,
@@ -484,8 +476,6 @@ test("the next submission's first request carries the block rebuilt from history
       );
     },
     () => fauxAssistantMessage([fauxText("Done.")]),
-    // The buffer is unexplained too, so this turn's end reports it.
-    () => fauxAssistantMessage([fauxText("Noted.")]),
   );
   const router = createAgentRouter(hashAgent);
   const client = createFlueClient({
@@ -663,85 +653,6 @@ test("a change with no read of the net in context is not started, and the model 
       binding: canonicalContent(binding),
     }),
   ).toBeUndefined();
-});
-
-test("a turn-end check that throws is logged with its stage and instance, appends nothing, and the turn ends normally", async () => {
-  reported.length = 0;
-  const instanceId = crypto.randomUUID();
-  const binding = { conversationId: instanceId, documentId: "web~net" };
-  const issuedBinding = canonicalContent(binding);
-  const router = createAgentRouter(hashAgent);
-  const client = createFlueClient({
-    url: `http://flue.test/${instanceId}`,
-    fetch: async (input, init) =>
-      router.fetch(input instanceof Request ? input : new Request(input, init)),
-  });
-  steps.push(
-    () =>
-      fauxAssistantMessage(
-        [
-          fauxToolCall(
-            "petrinaut_get_net",
-            { editor_id: hashProcessEditorId, detail: "structure" },
-            { id: "n1" },
-          ),
-        ],
-        { stopReason: "toolUse" },
-      ),
-    () =>
-      fauxAssistantMessage(
-        [
-          fauxToolCall(
-            toolName,
-            { editor_id: hashProcessEditorId, ...place },
-            { id: "p1" },
-          ),
-        ],
-        { stopReason: "toolUse" },
-      ),
-    () => fauxAssistantMessage([fauxText("Done.")]),
-  );
-  const receipt = await client.send({
-    initialData: { binding },
-    message: { kind: "user", body: "Add a queue." },
-  });
-  // A read whose definition is no net makes the derivation throw when the
-  // change after it is compared with it.
-  const read = await claimed(instanceId, "n1", issuedBinding);
-  settleBrowserCall({
-    agentName: hashAgent.agentName,
-    instanceId,
-    toolCallId: "n1",
-    capability: read.capability,
-    binding: read.binding,
-    toolName: "petrinaut_get_net",
-    canonicalInput: read.input,
-    output: { title: "Replenishment", definition: {}, extensions: {} },
-    metadata: { documentRevision: { before: "r1" } },
-  });
-  const issued = await claimed(instanceId, "p1", issuedBinding);
-  settleBrowserCall({
-    agentName: hashAgent.agentName,
-    instanceId,
-    toolCallId: "p1",
-    capability: issued.capability,
-    binding: issued.binding,
-    toolName,
-    canonicalInput: issued.input,
-    output: { applied: true, title: "Added place Queue" },
-    metadata: { documentRevision: { before: "r1", after: "r2" }, readBack },
-  });
-  // Resolves only when the submission completes; a failed one rejects.
-  await client.wait(receipt, { signal: AbortSignal.timeout(10_000) });
-  // Nothing was appended, so the model took no step after its reply.
-  expect(steps).toEqual([]);
-  expect(reported).toEqual([
-    {
-      stage: "ledger.turn-end-check",
-      error: expect.any(TypeError) as unknown,
-      fields: { instanceId },
-    },
-  ]);
 });
 
 test("a commit whose turn's net changes cannot be derived is recorded, and the failure is logged with its stage and call", async () => {

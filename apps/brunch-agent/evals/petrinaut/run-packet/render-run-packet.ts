@@ -81,7 +81,7 @@ const netChangesTable = (packet: RunPacket): string[] => {
     "",
     "## Net changes by exchange",
     "",
-    "Calls are tool calls that moved the document revision; the other columns count distinct elements. Named means by a reflection of the same exchange. Turn end is `–` when no end-of-turn signal fired; Signals counts how many did.",
+    "Calls are tool calls that moved the document revision; the other columns count distinct elements. Named means by a reflection of the same exchange. Turn end and Signals count the end-of-turn signals recorded in older runs; Turn end is `–` when the exchange holds none.",
     "",
     table(
       [

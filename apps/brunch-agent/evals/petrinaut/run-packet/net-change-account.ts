@@ -8,10 +8,11 @@ import {
   netChangeCoverage,
   netElementKey,
   recordedNetChanges,
-  signalUnexplainedChanges,
   turnIdsOf,
+  unexplainedChangesSchema,
   type LedgerHistoryMessage,
   type RecordedNetChange,
+  type UnexplainedChanges,
 } from "@hashintel/brunch-agent";
 
 /** A history message as a run's snapshot stores it, with the submission it belongs to. */
@@ -77,6 +78,34 @@ const commitPartSchema = v.object({
 });
 
 const toolCallPartSchema = v.object({ toolCallId: v.string() });
+
+/** The tag of the end-of-turn signal recorded runs hold; the agents send none. */
+const unexplainedChangesSignalTag = "brunch.unexplained-changes";
+
+const textPartSchema = v.object({ type: v.literal("text"), text: v.string() });
+
+const signalBodySchema = v.pipe(
+  v.string(),
+  v.parseJson(),
+  v.object({ unexplainedChanges: unexplainedChangesSchema }),
+);
+
+/** The list a recorded end-of-turn signal gave; absent for any other message. */
+const signalUnexplainedChanges = (
+  message: LedgerHistoryMessage,
+): UnexplainedChanges | undefined => {
+  if (
+    message.role !== "system" ||
+    message.signal?.tagName !== unexplainedChangesSignalTag
+  )
+    return undefined;
+  for (const part of message.parts) {
+    if (!v.is(textPartSchema, part)) continue;
+    const body = v.safeParse(signalBodySchema, part.text);
+    if (body.success) return body.output.unexplainedChanges;
+  }
+  return undefined;
+};
 
 /** A list of unexplained changes, where it sits in history, and whether it is a receipt or the end-of-turn signal. */
 interface PlacedList {

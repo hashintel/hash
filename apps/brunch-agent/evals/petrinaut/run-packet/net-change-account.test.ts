@@ -5,8 +5,6 @@ import {
   generatedArcId,
   ledgerAppendSchema,
   prepareAppend,
-  turnEndUnexplainedChanges,
-  unexplainedChangesMessage,
 } from "@hashintel/brunch-agent";
 
 import { buildRunPacket } from "./build-run-packet.ts";
@@ -212,21 +210,27 @@ const withLobby = net(
   ],
   [serve],
 );
-/** An end-of-turn signal as history stores it: after the whole response. */
+/** An end-of-turn signal as recorded runs store it: after the whole response. */
 const storedSignal = (
   id: string,
-  list: Parameters<typeof unexplainedChangesMessage>[0],
-): RunHistoryMessage => {
-  const signal = unexplainedChangesMessage(list);
-  return {
-    id,
-    role: "system",
-    purpose: "dispatch",
-    submissionId: "sub-3",
-    signal: { tagName: signal.tagName },
-    parts: [{ type: "text", text: signal.body }],
-  };
-};
+  submissionId: string,
+  unexplainedChanges: readonly object[],
+): RunHistoryMessage => ({
+  id,
+  role: "system",
+  purpose: "dispatch",
+  submissionId,
+  signal: { tagName: "brunch.unexplained-changes" },
+  parts: [
+    {
+      type: "text",
+      text: JSON.stringify({
+        note: "Host check at the end of this turn: these net elements were changed in this turn and no reflection names them, so the Ledger lists them as unexplained. This is a report and requires nothing. If a reason for a change is worth recording, record it with ledger_commit; otherwise end the turn without repeating your reply.",
+        unexplainedChanges,
+      }),
+    },
+  ],
+});
 // 3: exit, listed by the end-of-turn signal; then lobby, added after it and listed by a second.
 messages = [
   ...messages,
@@ -235,10 +239,10 @@ messages = [
     change("add-exit", "addPlace", "r4", "r4b", four),
     change("add-lobby", "addPlace", "r4b", "r5", withLobby),
   ]),
-  storedSignal("signal-3", [
+  storedSignal("signal-3", "sub-3", [
     { kind: "place", id: "exit", name: "exit", change: "added" },
   ]),
-  storedSignal("signal-3b", [
+  storedSignal("signal-3b", "sub-3", [
     { kind: "place", id: "lobby", name: "lobby", change: "added" },
   ]),
 ];
@@ -330,22 +334,23 @@ const secondArc = change(
   "r2",
   withArcs(["queue", "desk"]),
 );
-/** The end-of-turn signal for the first arc, as history stores it after the whole response. */
-const firstArcSignal = (): RunHistoryMessage => {
-  const listed = turnEndUnexplainedChanges({
-    messages: [opened, assistant("assistant-1", "sub-1", firstArc)],
-  });
-  if (listed === undefined) throw new Error("Nothing to report.");
-  const signal = unexplainedChangesMessage(listed);
-  return {
-    id: "signal-1",
-    role: "system",
-    purpose: "dispatch",
-    submissionId: "sub-1",
-    signal: { tagName: signal.tagName },
-    parts: [{ type: "text", text: signal.body }],
-  };
-};
+/** The end-of-turn signal for the first arc, as recorded runs store it. */
+const firstArcSignal = () =>
+  storedSignal("signal-1", "sub-1", [
+    {
+      kind: "transition",
+      id: "serve",
+      name: "serve",
+      arcs: 1,
+      arcIds: [
+        generatedArcId({
+          transitionId: "serve",
+          arcDirection: "input",
+          placeId: "queue",
+        }),
+      ],
+    },
+  ]);
 
 test("an arc added after an end-of-turn signal counted another arc under its transition counts as neither named nor listed", () => {
   const arcHistory = {

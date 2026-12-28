@@ -4,7 +4,6 @@ import * as v from "valibot";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import {
-  brunchSignals,
   brunchTools,
   commitToolDescription,
   compileToolDescription,
@@ -15,8 +14,6 @@ import {
 } from "@hashintel/brunch-agent";
 import { petrinautAiTools } from "@hashintel/petrinaut-core/ai";
 
-import { brunchEnv } from "../../env.ts";
-
 const mounted = vi.hoisted(() => ({
   initialData: undefined as unknown,
   body: "Four agents",
@@ -26,18 +23,12 @@ const mounted = vi.hoisted(() => ({
   models: [] as string[],
   skills: [] as string[],
   tools: [] as string[],
-  finishes: [] as ((context: {
-    append: (message: { tagName?: string; body: string }) => void;
-  }) => Promise<void>)[],
-  history: undefined as unknown,
 }));
 vi.mock("@flue/runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@flue/runtime")>()),
   useContextProjection: () => {
     mounted.contextProjections += 1;
   },
-  useAgentFinish: (callback: (typeof mounted.finishes)[number]) =>
-    mounted.finishes.push(callback),
   useAgentStart: () => {},
   useInitialData: () => mounted.initialData,
   useDelivery: () => ({ kind: "user", body: mounted.body }),
@@ -53,11 +44,6 @@ vi.mock("@flue/runtime", async (importOriginal) => ({
     mounted.descriptions.set(tool.name, tool.description);
     mounted.tools.push(tool.name);
   },
-}));
-// Each agent reads its own history through a Flue client; here it reads the test's.
-vi.mock("@flue/sdk", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@flue/sdk")>()),
-  createFlueClient: () => ({ history: async () => mounted.history }),
 }));
 // Only the Flue build packages skills; these tests exercise the composition around them.
 vi.mock("./skills/eliciting/SKILL.md", () => ({
@@ -76,64 +62,6 @@ const bound = {
     documentId: "document",
   },
 };
-const emptyNet = {
-  places: [],
-  transitions: [],
-  types: [],
-  parameters: [],
-  differentialEquations: [],
-};
-const queuePlace = {
-  id: "queue",
-  name: "Queue",
-  colorId: null,
-  dynamicsEnabled: false,
-};
-/** A turn that added a place and committed nothing, as history records it. */
-const unlistedChangeHistory = {
-  messages: [
-    {
-      id: "user-1",
-      role: "user",
-      purpose: "user",
-      parts: [{ type: "text", text: "Cases wait in a queue." }],
-    },
-    {
-      id: "assistant-1",
-      role: "assistant",
-      purpose: "assistant",
-      parts: [
-        {
-          type: "dynamic-tool",
-          toolName: "getLatestNetDefinition",
-          toolCallId: "read",
-          state: "output-available",
-          input: {},
-          output: {
-            brunchBrowserResult: true,
-            output: { title: "Net", definition: emptyNet },
-            metadata: { documentRevision: { before: "r1" } },
-          },
-        },
-        {
-          type: "dynamic-tool",
-          toolName: "addPlace",
-          toolCallId: "add-queue",
-          state: "output-available",
-          input: {},
-          output: {
-            brunchBrowserResult: true,
-            output: { title: "Added place Queue", applied: true },
-            metadata: {
-              documentRevision: { before: "r1", after: "r2" },
-              readBack: { ...emptyNet, places: [queuePlace] },
-            },
-          },
-        },
-      ],
-    },
-  ],
-};
 const systemPrompt = async () =>
   (
     await readFile(new URL("./prompts/system.md", import.meta.url), "utf8")
@@ -150,8 +78,6 @@ beforeEach(() => {
   mounted.models.length = 0;
   mounted.skills.length = 0;
   mounted.tools.length = 0;
-  mounted.finishes.length = 0;
-  mounted.history = undefined;
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -215,28 +141,6 @@ test("a conversation without initial data mounts the guidance and Ledger without
   expect(mounted.instructions).toEqual([]);
 });
 
-test("a document binding mounts the end-of-turn check before the commit check, and it appends one signal for a turn's unlisted net change", async () => {
-  mounted.initialData = bound;
-  mounted.history = unlistedChangeHistory;
-  const { PetrinautAgent: renderAgent } = await import("./agent.ts");
-  renderAgent({ id: "finish" });
-  expect(mounted.finishes).toHaveLength(2);
-  const appended: { tagName?: string; body: string }[] = [];
-  await mounted.finishes[0]?.({
-    append: (message) => appended.push(message),
-  });
-  expect(appended).toHaveLength(1);
-  expect(appended[0]?.tagName).toBe(brunchSignals.unexplainedChanges);
-  expect(appended[0]?.body).toContain('"id":"queue"');
-});
-
-test("a conversation without initial data mounts no end-of-turn check", async () => {
-  vi.stubEnv(brunchEnv.commitCheck, "false");
-  const { PetrinautAgent: renderAgent } = await import("./agent.ts");
-  renderAgent({ id: "unbound" });
-  expect(mounted.finishes).toEqual([]);
-});
-
 test("the agent admits a document binding or no initial data", () => {
   expect(v.parse(sdcpnInitialDataSchema, bound)).toEqual(bound);
   expect(v.parse(sdcpnInitialDataSchema, undefined)).toBeUndefined();
@@ -296,6 +200,25 @@ test("only the current submission's budget reaches the prompt and Off or a malfo
   });
   expect(renderAgent({ id: "budget" })).toBe(baseline);
   expect(mounted.instructions).toEqual(baselineInstructions);
+});
+
+test("the current submission's selection reaches the prompt as one instruction naming the mounted basis query, and an ordinary turn has none", async () => {
+  mounted.initialData = bound;
+  const { PetrinautAgent: renderAgent } = await import("./agent.ts");
+  mounted.body = petrinautContextualUserMessageBody({
+    userText: "Why is this here?",
+    diagnosticsContext: "",
+    submissionContext: { selection: [{ type: "place", id: "queue" }] },
+  });
+  renderAgent({ id: "selection" });
+  expect(mounted.instructions).toHaveLength(1);
+  expect(mounted.instructions[0]).toContain('[{"type":"place","id":"queue"}]');
+  expect(mounted.instructions[0]).toContain("goes to `query_basis`");
+  expect(mounted.tools).toContain("query_basis");
+  mounted.instructions.length = 0;
+  mounted.body = "Four agents";
+  renderAgent({ id: "selection" });
+  expect(mounted.instructions).toEqual([]);
 });
 
 test("the current submission's words reach the prompt as one instruction and an ordinary turn clears them", async () => {
