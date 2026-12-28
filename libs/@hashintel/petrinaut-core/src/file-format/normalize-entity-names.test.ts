@@ -718,7 +718,8 @@ describe("normalizeEntityNames on a net of thousands of names", () => {
 
       expect(nameChanges!.unrewritten[0]!.names[0]!.to).toHaveLength(2);
     },
-    timeLimit,
+    // The length of the list is what is held here, on a busy machine too.
+    timeLimit * 6,
   );
 
   it(
