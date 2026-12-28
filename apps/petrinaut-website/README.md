@@ -159,8 +159,12 @@ the filler's lid jump at its end; no scenario has one.
 The views are part of `src/examples/models/pet-weekly-schedule.json`. After
 editing them, run `yarn workspace @apps/petrinaut-website examples:generate`.
 Their models are under `public/models/pet-weekly-schedule`. The scene shows
-state through physical features only. Order numbers, changeovers and repairs are
-in the net, not in the picture.
+state through physical features only: it has no signs or state lights. Hover over
+a machine, a tank, a pallet or a truck to read its order, why the filler has
+stopped, and whether syrup is mixing, ready or in use. The text says only what
+the net knows. The net counts two syrup tanks without saying which holds which
+order, so both list what the two hold. It has one kind of random stop, so the
+filler is "under repair" after a jam and a fault alike.
 
 ## Example embeds and oEmbed
 
