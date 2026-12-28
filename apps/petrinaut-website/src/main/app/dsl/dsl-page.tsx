@@ -21,7 +21,7 @@ import {
   dslExamples,
   dslFileExtension,
 } from "@hashintel/petrinaut-core/dsl";
-import { Petrinaut } from "@hashintel/petrinaut/ui";
+import { menuPlugin, Petrinaut } from "@hashintel/petrinaut/ui";
 
 import { emptySDCPN } from "../local-storage-demo/use-local-storage-sdcpns";
 import { DslEditor, type DslEditorHandle } from "./dsl-page/dsl-editor";
@@ -144,6 +144,9 @@ const viewPlaceholderStyle = css({
   fontSize: "sm",
   color: "neutral.s85",
 });
+
+/** The menu, whose Export writes the net as YAML or JSON. */
+const dslPagePlugins = [menuPlugin];
 
 /**
  * A net written in the DSL, beside the net it describes. The text is the
@@ -341,6 +344,7 @@ export const DslPage = () => {
             handle={handle}
             hideNetManagementControls="except-title"
             key={framed}
+            plugins={dslPagePlugins}
             presentationProfile="review"
             readonly
             title={title}
