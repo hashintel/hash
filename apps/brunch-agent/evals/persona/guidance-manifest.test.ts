@@ -46,8 +46,19 @@ test("the HASH agent's manifest fingerprints its own guidance and tools", async 
         (skill) =>
           `libs/@hashintel/brunch-agent/src/server/guidance/hash/skills/${skill}/SKILL.md`,
       ),
-      "libs/@hashintel/brunch-agent/src/server/guidance/hash/skills/modelling/references/mapping.md",
-      "libs/@hashintel/brunch-agent/src/server/guidance/hash/skills/petrinaut/references/experiments.md",
+      // Every reference the HASH skills ship, named once so a dropped one fails.
+      ...[
+        "modelling/references/checks.md",
+        "modelling/references/experiment-configuration.md",
+        "modelling/references/mapping.md",
+        "petrinaut/references/docs.md",
+        "petrinaut/references/examples.md",
+        "petrinaut/references/experiments.md",
+        "petrinaut/references/expressions.md",
+      ].map(
+        (reference) =>
+          `libs/@hashintel/brunch-agent/src/server/guidance/hash/skills/${reference}`,
+      ),
     ]),
   );
   expect(paths).not.toContain(
