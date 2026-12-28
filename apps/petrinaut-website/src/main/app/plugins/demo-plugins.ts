@@ -4,6 +4,7 @@
  */
 
 import { commandPalettePlugin } from "./command-palette/plugin";
+import { heatmapPlugin } from "./heatmap-plugin";
 import { sentryFeedbackPlugin } from "./sentry-feedback/plugin";
 import { sharePlugin } from "./share/plugin";
 import { walkthroughPlugin } from "./walkthrough/plugin";
@@ -16,4 +17,5 @@ export const demoPlugins: readonly PetrinautPlugin[] = [
   sentryFeedbackPlugin,
   commandPalettePlugin,
   walkthroughPlugin,
+  heatmapPlugin,
 ];
