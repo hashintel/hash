@@ -27,12 +27,12 @@ describe("one state of an animated scene", () => {
   it("keeps the elements with a key apart from the ones drawn as written", () => {
     const { state, duplicateKeys } = read(
       `return (
-        <Animated.Scene navigation="orbit" camera={[6, 5, 8]} target={[0, 0, 0]}>
+        <Visualizer.Scene navigation="orbit" camera={[6, 5, 8]} target={[0, 0, 0]}>
           <box position={[0, -0.05, 0]} size={[8, 0.1, 4]} />
           {places.Dock.tokens.map((part, index) => (
             <box key={part.id} position={[index, 0.5, 0]} />
           ))}
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`,
       { Dock: [7n, 9n] },
     );
@@ -55,14 +55,14 @@ describe("one state of an animated scene", () => {
   it("counts the place of a keyed element from the scene, whatever group holds it", () => {
     const { state } = read(
       `return (
-        <Animated.Scene>
+        <Visualizer.Scene>
           <group position={[10, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
             <box position={[0, 1, 0]} />
             {places.Dock.tokens.map((part) => (
               <box key={part.id} position={[2, 0, 0]} />
             ))}
           </group>
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`,
       { Dock: [7n] },
     );
@@ -83,12 +83,12 @@ describe("one state of an animated scene", () => {
   it("gives a keyed group its own elements, and each keyed element inside a key of its own", () => {
     const { state } = read(
       `return (
-        <Animated.Scene>
+        <Visualizer.Scene>
           <group key="pallet" position={[0, 1, 0]}>
             <box size={[2, 0.2, 2]} />
             <sphere key="load" position={[0, 1, 0]} />
           </group>
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`,
     );
 
@@ -105,10 +105,10 @@ describe("one state of an animated scene", () => {
   it("times a move as the code says, and as the defaults say where it says nothing", () => {
     const { state } = read(
       `return (
-        <Animated.Scene>
+        <Visualizer.Scene>
           <box key="a" />
           <box key="b" move={{ duration: 2, delay: 0.5, ease: "out", arc: 3 }} />
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`,
     );
 
@@ -120,9 +120,9 @@ describe("one state of an animated scene", () => {
 
   it("takes the fields under the transition that fired in place of the ones outside", () => {
     const code = `return (
-      <Animated.Scene>
+      <Visualizer.Scene>
         <box key="a" move={{ duration: 2, arc: 1, on: { Load: { duration: 5 } } }} />
-      </Animated.Scene>
+      </Visualizer.Scene>
     );`;
 
     expect(read(code, {}, ["Ship"]).state.keyed[0]?.move).toMatchObject({
@@ -137,7 +137,7 @@ describe("one state of an animated scene", () => {
   it("reads `enter` as the element with those attributes in place of its own", () => {
     const { state } = read(
       `return (
-        <Animated.Scene>
+        <Visualizer.Scene>
           <group position={[0, 10, 0]}>
             <box
               key="a"
@@ -148,7 +148,7 @@ describe("one state of an animated scene", () => {
             />
             <box key="b" />
           </group>
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`,
     );
     const [first, second] = state.keyed;
@@ -165,10 +165,10 @@ describe("one state of an animated scene", () => {
   it("reads `exit` for the transitions that fire when the element goes", () => {
     const { state } = read(
       `return (
-        <Animated.Scene>
+        <Visualizer.Scene>
           <box key="a" exit={{ scale: 0, on: { Ship: { position: [9, 0, 0], scale: 1, duration: 3 } } }} />
           <box key="b" />
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`,
     );
     const [first, second] = state.keyed;
@@ -186,11 +186,11 @@ describe("one state of an animated scene", () => {
   it("lets a key name one thing: a second element with it is drawn as written, and reported", () => {
     const { state, duplicateKeys } = read(
       `return (
-        <Animated.Scene>
+        <Visualizer.Scene>
           <box key="a" position={[0, 0, 0]} />
           <box key="a" position={[5, 0, 0]} />
           <box key="a" position={[6, 0, 0]} />
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`,
     );
 
@@ -201,11 +201,11 @@ describe("one state of an animated scene", () => {
 
   it("refuses a value the code computed that its element cannot take", () => {
     const code = `return (
-      <Animated.Scene>
+      <Visualizer.Scene>
         {places.Dock.tokens.map((part) => (
           <sphere key={part.id} radius={1 / (part.weight - 3)} />
         ))}
-      </Animated.Scene>
+      </Visualizer.Scene>
     );`;
 
     // A part that weighs three has a radius that is no number.

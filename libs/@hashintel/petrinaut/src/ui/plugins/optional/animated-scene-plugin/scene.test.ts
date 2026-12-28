@@ -27,7 +27,7 @@ const rootOf = (code: string): ViewElementValue => {
 
 const nodesOf = (elements: string) =>
   readSceneNodes(
-    rootOf(`return <Animated.Scene>${elements}</Animated.Scene>;`).children,
+    rootOf(`return <Visualizer.Scene>${elements}</Visualizer.Scene>;`).children,
   );
 
 describe("the nodes of a scene", () => {
@@ -111,7 +111,7 @@ describe("the options of a scene", () => {
     expect(
       readSceneOptions(
         rootOf(
-          `return <Animated.Scene camera={[4, 3, 6]} target={[0, places.Dock.count, 0]} projection="orthographic" navigation="orbit" backgroundColor="#f8fafc" />;`,
+          `return <Visualizer.Scene camera={[4, 3, 6]} target={[0, places.Dock.count, 0]} projection="orthographic" navigation="orbit" backgroundColor="#f8fafc" />;`,
         ),
       ),
     ).toEqual({
@@ -121,7 +121,7 @@ describe("the options of a scene", () => {
       navigation: "orbit",
       backgroundColor: "#f8fafc",
     });
-    expect(readSceneOptions(rootOf("return <Animated.Scene />;"))).toEqual({
+    expect(readSceneOptions(rootOf("return <Visualizer.Scene />;"))).toEqual({
       navigation: "none",
       projection: "perspective",
     });
@@ -133,8 +133,8 @@ describe("the models of a scene", () => {
     const { models, problems } = readSceneModels(
       lowerScene(
         `return places.Dock.count > 0
-          ? <Animated.Scene models={{ Truck: "/truck.glb" }} />
-          : <Animated.Scene models={{ Crate: "https://example.com/crate.glb" }} />;`,
+          ? <Visualizer.Scene models={{ Truck: "/truck.glb" }} />
+          : <Visualizer.Scene models={{ Crate: "https://example.com/crate.glb" }} />;`,
       ),
     );
 
@@ -147,8 +147,8 @@ describe("the models of a scene", () => {
 
   it("allow repeated URLs but flag a different URL for the same name in another branch", () => {
     const code = `return places.Dock.count > 0
-      ? <Animated.Scene models={{ Truck: "/truck.glb", Crate: "/crate.glb" }} />
-      : <Animated.Scene models={{ Truck: "/truck.glb", Crate: "/other.glb" }} />;`;
+      ? <Visualizer.Scene models={{ Truck: "/truck.glb", Crate: "/crate.glb" }} />
+      : <Visualizer.Scene models={{ Truck: "/truck.glb", Crate: "/other.glb" }} />;`;
     const { models, problems } = readSceneModels(lowerScene(code));
 
     expect(models.get("Crate")).toBe("/crate.glb");
@@ -161,7 +161,7 @@ describe("the models of a scene", () => {
   });
 
   it("are refused one by one, each where its URL is written", () => {
-    const code = `return <Animated.Scene models={{ Crate: "javascript:alert(1)", Truck: "/truck.glb" }} />;`;
+    const code = `return <Visualizer.Scene models={{ Crate: "javascript:alert(1)", Truck: "/truck.glb" }} />;`;
     const { models, problems } = readSceneModels(lowerScene(code));
 
     expect([...models.keys()]).toEqual(["Truck"]);
@@ -180,7 +180,7 @@ describe("the models of a scene", () => {
       { length: maxSceneModels + 20 },
       (_, index) => `M${index}: "/m${index}.glb"`,
     );
-    const code = `return <Animated.Scene models={{ ${entries.join(", ")} }} />;`;
+    const code = `return <Visualizer.Scene models={{ ${entries.join(", ")} }} />;`;
     const { models, problems } = readSceneModels(lowerScene(code));
 
     expect(models.size).toBe(maxSceneModels);

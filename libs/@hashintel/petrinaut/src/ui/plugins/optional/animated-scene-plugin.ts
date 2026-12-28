@@ -31,9 +31,9 @@ const animatedScene = defineVisualizer({
 export const animatedScenePlugin = definePetrinautPlugin(
   {
     id: "hash.animated-scene",
-    name: "Animated 3D scene",
+    name: "3D scene",
     description:
-      "Draws a net's visualizers as 3D scenes whose elements move when a transition fires: a token drawn with a key travels from place to place.",
+      "Draw a 3D scene with shapes, models and labels. Give an element a key to animate it between states.",
     author: "HASH",
     visualizer: true,
   },

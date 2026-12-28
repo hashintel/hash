@@ -26,22 +26,28 @@ describe("the code of an animated scene", () => {
 
     // The scene it shows reads as it is.
     const example = /`(?<code>return .*?)`/u.exec(String(problems[0]?.[1]));
+    expect(example?.groups?.code).toContain("<Visualizer.Scene>");
     expect(await problemsOf(example?.groups?.code ?? "")).toEqual([]);
   });
 
-  it("reads the example the user guide gives", async () => {
+  it("reads both the static and moving scenes in the user guide", async () => {
     // The assistant answers from the guide, so its example has to read.
-    const section = guide.slice(guide.indexOf("## Animated 3D scenes"));
-    const example = /```jsx\n(?<code>[\s\S]*?)```/u.exec(section)?.groups?.code;
-
-    expect(example).toContain("<Animated.Scene");
-    expect(await problemsOf(example!)).toEqual([]);
+    const section = guide.slice(guide.indexOf("## 3D scenes"));
+    const examples = Array.from(
+      section.matchAll(/```[jt]sx\n(?<code>[\s\S]*?)```/gu),
+    );
+    expect(examples).toHaveLength(2);
+    for (const example of examples) {
+      const code = example.groups?.code ?? "";
+      expect(code).toContain("<Visualizer.Scene");
+      expect(await problemsOf(code)).toEqual([]);
+    }
   });
 
   it("draws solids, groups and labels, each with `move`, `enter` and `exit`", async () => {
     expect(
       await problemsOf(`return (
-        <Animated.Scene camera={[6, 5, 8]} target={[0, 0, 0]} navigation="orbit">
+        <Visualizer.Scene camera={[6, 5, 8]} target={[0, 0, 0]} navigation="orbit">
           <group position={[0, 1, 0]}>
             {places.Dock.tokens.map((part, index) => (
               <box
@@ -57,7 +63,7 @@ describe("the code of an animated scene", () => {
           <label key="count" position={[0, 2, 0]} enter={{ fontSize: 0 }}>
             {places.Dock.count} waiting
           </label>
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`),
     ).toEqual([]);
   });
@@ -65,16 +71,16 @@ describe("the code of an animated scene", () => {
   it("takes the fields of a transition of the net under `on`, and of no other name", async () => {
     expect(
       await problemsOf(`return (
-        <Animated.Scene>
+        <Visualizer.Scene>
           <box key="a" move={{ on: { Load: { duration: 1, arc: 2 } } }} exit={{ on: { Ship: { position: [9, 0, 0] } } }} />
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`),
     ).toEqual([]);
     expect(
       await problemsOf(`return (
-        <Animated.Scene>
+        <Visualizer.Scene>
           <box key="a" move={{ on: { Paint: { duration: 1 } } }} />
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`),
     ).toEqual([
       [
@@ -88,9 +94,9 @@ describe("the code of an animated scene", () => {
   it("states a pose with the attributes the element has", async () => {
     expect(
       await problemsOf(`return (
-        <Animated.Scene>
+        <Visualizer.Scene>
           <sphere key="a" enter={{ size: 2 }} />
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`),
     ).toEqual([
       [
@@ -101,9 +107,9 @@ describe("the code of an animated scene", () => {
     ]);
     expect(
       await problemsOf(`return (
-        <Animated.Scene>
+        <Visualizer.Scene>
           <box key="a" move={{ ease: "bounce" }} exit={{ position: 3 }} />
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`),
     ).toEqual([
       [
@@ -121,12 +127,12 @@ describe("the code of an animated scene", () => {
 
   it("warns that an element moves nothing without a key, and still draws it", async () => {
     const code = `return (
-      <Animated.Scene>
+      <Visualizer.Scene>
         {places.Dock.tokens.map((part) => (
           <box move={{ duration: 1 }} exit={{ scale: 0 }} />
         ))}
         <box key="a" move={{ duration: 1 }} />
-      </Animated.Scene>
+      </Visualizer.Scene>
     );`;
 
     expect(await compileAnimatedScene(code, compileContext)).toMatchObject({
@@ -149,9 +155,9 @@ describe("the code of an animated scene", () => {
   it("reads the models its root declares from the code, and refuses a URL that is computed", async () => {
     const compiled = await compileAnimatedScene(
       `return (
-        <Animated.Scene models={{ Crate: "/models/crate.glb" }}>
+        <Visualizer.Scene models={{ Crate: "/models/crate.glb" }}>
           <model key="a" name="Crate" size={2} />
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`,
       compileContext,
     );
@@ -163,7 +169,7 @@ describe("the code of an animated scene", () => {
     expect(
       await problemsOf(
         `const file = "/models/crate.glb";
-        return <Animated.Scene models={{ Crate: file }} />;`,
+        return <Visualizer.Scene models={{ Crate: file }} />;`,
       ),
     ).toEqual([
       [
@@ -182,7 +188,7 @@ describe("the code of an animated scene", () => {
     ).toEqual([
       [
         "error",
-        expect.stringContaining("Use Animated.Scene with"),
+        expect.stringContaining("Use Visualizer.Scene with"),
         "Visualizer.Svg",
       ],
     ]);

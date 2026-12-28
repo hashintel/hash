@@ -6,7 +6,7 @@
  */
 import { interpretViewHir, ViewElementValue } from "@hashintel/petrinaut-core";
 
-import { animatedSceneTag, eases, motionFields } from "./language";
+import { animatedSceneTag, eases, isSceneRoot, motionFields } from "./language";
 import { holderOf, poseOf, sceneHolder } from "./pose";
 import { readSceneNodes, readSceneOptions } from "./scene";
 
@@ -99,12 +99,9 @@ export const readSceneState = (
   readColor: ColorReader,
 ): SceneReading => {
   const picture = interpretViewHir(view, props);
-  if (
-    !(picture instanceof ViewElementValue) ||
-    picture.tag !== animatedSceneTag
-  ) {
+  if (!(picture instanceof ViewElementValue) || !isSceneRoot(picture.tag)) {
     throw new Error(
-      `An animated scene is a single \`<${animatedSceneTag}>\` element.`,
+      `A 3D scene is a single \`<${animatedSceneTag}>\` element.`,
     );
   }
 

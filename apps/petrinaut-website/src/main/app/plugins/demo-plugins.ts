@@ -17,7 +17,7 @@ import type { PetrinautPlugin } from "@hashintel/petrinaut/ui/plugin";
 /**
  * The plugins the demo shell passes to `<Petrinaut plugins>`. The menu comes
  * first, so its button opens the top bar, and its items follow the order of
- * the plugins after it: the nets, then the examples. The Animated 3D scene
+ * the plugins after it: the nets, then the examples. The 3D scene
  * draws the visualizers that name it.
  */
 export const demoPlugins: readonly PetrinautPlugin[] = [

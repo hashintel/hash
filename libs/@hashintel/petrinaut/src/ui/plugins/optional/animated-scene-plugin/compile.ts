@@ -5,6 +5,7 @@
 import {
   animatedSceneLanguage,
   animatedSceneTag,
+  legacySceneTag,
   motionAttributes,
 } from "./language";
 import { readSceneModels, type SceneModels } from "./scene";
@@ -71,10 +72,17 @@ export const compileAnimatedScene: PluginVisualizer<AnimatedSceneProgram>["compi
         ],
       };
     }
-    const lowered = await lowerView(
-      code,
-      animatedSceneLanguage(net.transitions),
-    );
+    let lowered = await lowerView(code, animatedSceneLanguage(net.transitions));
+    // Read saved scenes in their original language so source spans and labels stay intact.
+    if (!lowered.ok && code.includes(legacySceneTag)) {
+      const legacy = await lowerView(
+        code,
+        animatedSceneLanguage(net.transitions, legacySceneTag),
+      );
+      if (legacy.ok) {
+        lowered = legacy;
+      }
+    }
     if (!lowered.ok) {
       return lowered;
     }

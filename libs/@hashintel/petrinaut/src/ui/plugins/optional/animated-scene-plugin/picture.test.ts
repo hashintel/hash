@@ -42,7 +42,7 @@ afterEach(() => {
 
 /** A part on the dock at the left, or in the truck four units to the right. */
 const dockAndTruck = `return (
-  <Animated.Scene navigation="orbit" camera={[6, 5, 8]} target={[0, 0, 0]}>
+  <Visualizer.Scene navigation="orbit" camera={[6, 5, 8]} target={[0, 0, 0]}>
     <box position={[-9, 0, 0]} />
     {places.Dock.tokens.map((part) => (
       <box key={part.id} position={[0, 0, 0]} />
@@ -50,7 +50,7 @@ const dockAndTruck = `return (
     {places.Truck.tokens.map((part) => (
       <box key={part.id} position={[4, 0, 0]} move={{ duration: 1, ease: "linear" }} />
     ))}
-  </Animated.Scene>
+  </Visualizer.Scene>
 );`;
 
 const holding = (held: Parameters<typeof placesOf>[0]): VisualizerState => ({
@@ -122,6 +122,17 @@ const drawnAlongX = () =>
   drawn.mock.lastCall?.[1].scene.nodes.map((node) => node.position[0]);
 
 describe("the picture of an animated scene", () => {
+  it("draws a saved Animated.Scene with its declared models", async () => {
+    await mount(
+      `return <Animated.Scene models={{ Crate: "/crate.glb" }}>
+        <model name="Crate" position={[3, 0, 0]} />
+      </Animated.Scene>;`,
+      holding({}),
+    );
+    expect(drawnAlongX()).toEqual([3]);
+    expect(drawn.mock.lastCall?.[1].models.get("Crate")).toBe("/crate.glb");
+  });
+
   it("releases the canvas when the editor ends its picture", async () => {
     const { canvas, end } = await mount(dockAndTruck, holding({ Dock: [7n] }));
     end();
@@ -207,9 +218,9 @@ describe("the picture of an animated scene", () => {
   it("reads the state again for another size", async () => {
     const { draw } = await mount(
       `return (
-        <Animated.Scene>
+        <Visualizer.Scene>
           <box key="floor" size={[width / 100, 1, height / 100]} />
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`,
       holding({}),
     );
@@ -224,11 +235,11 @@ describe("the picture of an animated scene", () => {
   it("keeps the state before and says why when one cannot be drawn", async () => {
     const { draw, notify } = await mount(
       `return (
-        <Animated.Scene>
+        <Visualizer.Scene>
           {places.Dock.tokens.map((part) => (
             <sphere key={part.id} position={[part.weight, 0, 0]} radius={1 / (part.weight - 3)} />
           ))}
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`,
       holding({ Dock: [5n] }),
     );
@@ -251,11 +262,11 @@ describe("the picture of an animated scene", () => {
   it("settles the incoming state when a departing element has an invalid exit pose", async () => {
     const { draw, notify } = await mount(
       `return (
-        <Animated.Scene>
+        <Visualizer.Scene>
           {places.Dock.tokens.map((part) => (
             <sphere key={part.id} position={[part.weight, 0, 0]} exit={{ radius: 1 / (part.weight - 3) }} />
           ))}
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`,
       holding({ Dock: [5n, 3n] }),
     );
@@ -279,10 +290,10 @@ describe("the picture of an animated scene", () => {
   it("says which key is on more than one element", async () => {
     const { notify } = await mount(
       `return (
-        <Animated.Scene>
+        <Visualizer.Scene>
           <box key="a" />
           <box key="a" position={[2, 0, 0]} />
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`,
       holding({}),
     );
@@ -311,9 +322,9 @@ describe("the picture of an animated scene", () => {
   it("names an undeclared model once while it is on screen", async () => {
     const { notify, draw } = await mount(
       `return (
-        <Animated.Scene>
+        <Visualizer.Scene>
           <group>{places.Dock.tokens.map(() => <model name="Trcuk" />)}</group>
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`,
       holding({ Dock: [1n, 2n] }),
     );
@@ -328,9 +339,9 @@ describe("the picture of an animated scene", () => {
   it("requests only the models the current frame uses, including inside groups", async () => {
     const { notify, draw } = await mount(
       `return (
-        <Animated.Scene models={{ Crate: "https://models.example/crate.glb", Spare: "https://other.example/spare.glb" }}>
+        <Visualizer.Scene models={{ Crate: "https://models.example/crate.glb", Spare: "https://other.example/spare.glb" }}>
           <group><model name={places.Dock.count ? "Spare" : "Crate"} /></group>
-        </Animated.Scene>
+        </Visualizer.Scene>
       );`,
       holding({}),
     );
@@ -390,7 +401,7 @@ describe("the picture of an animated scene", () => {
 
   it("offers orbit keys only while navigation is enabled", async () => {
     const { canvas, draw, redraw } = await mount(
-      `return places.Dock.count > 0 ? <Animated.Scene navigation="orbit" /> : <Animated.Scene />;`,
+      `return places.Dock.count > 0 ? <Visualizer.Scene navigation="orbit" /> : <Visualizer.Scene />;`,
       holding({ Dock: [7n] }),
     );
     const press = (key: string, ctrlKey = false) =>
@@ -424,8 +435,8 @@ describe("the picture of an animated scene", () => {
   it("resets the view and releases a drag when orbit is disabled", async () => {
     const { canvas, draw, redraw } = await mount(
       `return places.Dock.count > 0
-        ? <Animated.Scene navigation="orbit" />
-        : <Animated.Scene />;`,
+        ? <Visualizer.Scene navigation="orbit" />
+        : <Visualizer.Scene />;`,
       holding({ Dock: [7n] }),
     );
     const release = vi.spyOn(canvas, "releasePointerCapture");
@@ -447,7 +458,7 @@ describe("the picture of an animated scene", () => {
 
   it("leaves the pointer alone in a scene that does not turn", async () => {
     const { canvas, redraw } = await mount(
-      `return <Animated.Scene><box key="a" /></Animated.Scene>;`,
+      `return <Visualizer.Scene><box key="a" /></Visualizer.Scene>;`,
       holding({}),
     );
 

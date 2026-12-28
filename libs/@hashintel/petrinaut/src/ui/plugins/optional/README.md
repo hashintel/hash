@@ -1,6 +1,6 @@
 ---
 layer: ui.plugins.optional
-role: The plugins the package offers and a host passes, the Menu and the Animated 3D scene
+role: The plugins the package offers and a host passes, the Menu and the 3D scene
 ---
 
 A host imports these plugins from `@hashintel/petrinaut/ui` and passes them in
@@ -30,12 +30,12 @@ The menu's own items export the net, lay it out and open User settings. They
 call the editor's file export and layout code, which `ui/plugin.ts` does not
 offer, so a host's plugin cannot build the same menu from the plugin API alone.
 
-## The animated scene
+## The 3D scene
 
 A net's visualizer that names `hash.animated-scene` is drawn by this plugin,
 through the [contract of a visualizer plugin](doc:ui.plugins/writing-a-plugin).
-Its code returns solids, models and labels under the root `<Animated.Scene>`,
-and four attributes say how each one moves. `animated-scene-plugin/language.ts`
+Its code returns solids, models and labels under the root `<Visualizer.Scene>`,
+and four optional attributes say how each one moves. `animated-scene-plugin/language.ts`
 is the whole table.
 
 | Attribute | What it says                                                                                           |
@@ -89,7 +89,7 @@ person allows that host.
   the plugin that draws a visualizer by its id. Held by the tests "keeps the
   id `hash.menu`, and has no off switch" in `menu-plugin.test.tsx` and "keeps
   the id `hash.animated-scene`" in `animated-scene-plugin.test.tsx`.
-- **The Animated 3D scene loads the 3D library with its first canvas.** A
+- **The 3D scene loads the 3D library with its first canvas.** A
   host passes the plugin as its page starts, and the library is larger than
   the rest of the plugin, so `mount` imports the picture with `import()`. Held by the test "leaves the 3D library to the picture it
   loads with a canvas" in `animated-scene-plugin.test.tsx`.

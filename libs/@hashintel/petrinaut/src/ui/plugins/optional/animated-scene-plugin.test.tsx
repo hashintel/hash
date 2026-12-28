@@ -34,7 +34,7 @@ describe("animatedScenePlugin", () => {
     renderPlugins([animatedScenePlugin], <Listed />);
 
     expect(JSON.parse(screen.getByRole("status").textContent)).toEqual([
-      { id: "hash.animated-scene", name: "Animated 3D scene" },
+      { id: "hash.animated-scene", name: "3D scene" },
     ]);
   });
 });

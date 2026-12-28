@@ -62,17 +62,17 @@ A [plugin](visual-settings.md#plugins) can draw a net's visualizers in a picture
 
 A saved file keeps the plugin's identifier with the visualizer, under `plugin`. Another editor without that plugin opens the file and shows the visualizer's name and code.
 
-## Animated 3D scenes
+## 3D scenes
 
-The **Animated 3D scene** plugin draws a net in 3D. On the Petrinaut website, open an editable net or choose **Make a local copy** on a public example. In **Edit**, hover over **Visualizers** in the **Entities** sidebar, click **+** and choose **Drawn by Animated 3D scene**. Other editors offer this choice only if they include the plugin.
+The **3D scene** plugin draws a net in 3D. On the Petrinaut website, open an editable net or choose **Make a local copy** on a public example. In **Edit**, hover over **Visualizers** in the **Entities** sidebar, click **+** and choose **Drawn by 3D scene**. Other editors offer this choice only if they include the plugin.
 
-To try the camera on any net, paste this into **Code**:
+Use `<Visualizer.Scene>` for both static and animated scenes. Saved scenes that use `<Animated.Scene>` still work. To try a static scene on any net, paste this into **Code**:
 
 ```tsx
 return (
-  <Animated.Scene navigation="orbit">
+  <Visualizer.Scene navigation="orbit">
     <box color="#2563eb" />
-  </Animated.Scene>
+  </Visualizer.Scene>
 );
 ```
 
@@ -82,7 +82,7 @@ To animate a part, use a net with places named `Dock` and `Truck` and a transiti
 
 ```jsx
 return (
-  <Animated.Scene navigation="orbit">
+  <Visualizer.Scene navigation="orbit">
     <box position={[0, -0.05, 0]} size={[8, 0.1, 4]} color="#e2e8f0" />
     {places.Dock.tokens.map((part, index) => (
       <box
@@ -103,7 +103,7 @@ return (
         exit={{ position: [6, 0.3, 1], opacity: 0, duration: 0.4 }}
       />
     ))}
-  </Animated.Scene>
+  </Visualizer.Scene>
 );
 ```
 

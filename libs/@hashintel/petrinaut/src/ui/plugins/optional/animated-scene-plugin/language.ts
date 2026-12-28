@@ -3,7 +3,7 @@
  * draws, and on each of them three attributes that say how it moves.
  *
  * ```
- * <Animated.Scene camera target ...>     the root, with the options of the view
+ * <Visualizer.Scene camera target ...>     the root, with the options of the view
  *   <box key={part.id} ... />            `key` makes it the same thing in the next state
  *     move={{ duration, delay, ease, arc, on }}       how it gets from where it was to where it is
  *     enter={{ position, opacity, ..., duration }}    where a new one comes from
@@ -20,7 +20,11 @@ import type {
 } from "@hashintel/petrinaut-core";
 
 /** The root of an animated scene, as the code writes it. */
-export const animatedSceneTag = "Animated.Scene";
+export const animatedSceneTag = "Visualizer.Scene";
+export const legacySceneTag = "Animated.Scene";
+
+export const isSceneRoot = (tag: string) =>
+  tag === animatedSceneTag || tag === legacySceneTag;
 
 /** The attributes that say how an element moves. */
 export const motionAttributes: ReadonlySet<string> = new Set([
@@ -113,6 +117,7 @@ const holds: Readonly<Record<string, ViewLanguageElement["children"]>> = {
  */
 export const animatedSceneLanguage = (
   transitions: readonly string[],
+  root: typeof animatedSceneTag | typeof legacySceneTag = animatedSceneTag,
 ): ViewLanguage => {
   const move = perTransition(timingFields, transitions);
   const elements = Object.entries(elementAttributes).map(
@@ -132,9 +137,9 @@ export const animatedSceneLanguage = (
   );
 
   return {
-    root: animatedSceneTag,
+    root,
     elements: {
-      [animatedSceneTag]: {
+      [root]: {
         attributes: {
           backgroundColor: "color",
           navigation: { oneOf: ["none", "orbit"] },

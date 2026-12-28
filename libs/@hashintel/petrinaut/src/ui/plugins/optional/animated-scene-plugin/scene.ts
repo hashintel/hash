@@ -11,7 +11,7 @@
  */
 import { VIEW_FRAGMENT_TAG, ViewElementValue } from "@hashintel/petrinaut-core";
 
-import { animatedSceneTag } from "./language";
+import { isSceneRoot } from "./language";
 
 import type {
   HirValue,
@@ -158,10 +158,9 @@ export const readSceneModels = (
     switch (node.kind) {
       case "element": {
         // Only the root declares models, and nothing holds the root.
-        const declared =
-          node.tag === animatedSceneTag
-            ? node.attributes.find(({ name }) => name === "models")
-            : undefined;
+        const declared = isSceneRoot(node.tag)
+          ? node.attributes.find(({ name }) => name === "models")
+          : undefined;
         if (declared) {
           declare(declared.value);
         }
