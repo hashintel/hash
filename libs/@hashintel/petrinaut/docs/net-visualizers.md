@@ -11,6 +11,8 @@ The **Visualizers** group of the left sidebar lists those of the net that is ope
 
 **Back to the net** above the picture closes the visualizer and shows the canvas where you left it. Escape does the same. You can edit and delete a visualizer during a simulation.
 
+While a picture is open, the [keyboard shortcuts](drawing-a-net.md#keyboard-shortcuts) that act on the canvas do nothing. **Cmd+C** (Ctrl+C on Windows/Linux) copies the text selected in the picture.
+
 ## Write the code
 
 The code is written as a [place's visualizer](petri-net-extensions.md#visualizer) is, with `places` in scope in place of `tokens`. `places` holds every place of the net by name. Each has a `count`, the number of tokens it holds, and `tokens`, one object per token with the dimensions of the place's type. A place with no type has tokens that carry nothing: read its `count`, or map over its `tokens` to draw one mark each.

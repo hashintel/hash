@@ -15,6 +15,7 @@ import {
   useEditorActions,
   useEditorFields,
 } from "../../../../../react/state/editor-context";
+import { useOpenVisualizer } from "../../../../../react/state/use-open-net-visualizers";
 import {
   copySelectionToClipboard,
   pasteFromClipboard,
@@ -40,6 +41,9 @@ export const useKeyboardShortcuts = () => {
     setEditionMode,
     setCursorMode,
   } = useEditorActions();
+  // An open visualizer takes the place of the canvas, which stays mounted out
+  // of sight: a shortcut that acts on the canvas would act on what nobody sees.
+  const isCanvasHidden = useOpenVisualizer() !== undefined;
   const { activeNet } = use(ActiveNetContext);
   const petriNetId = useDocumentId();
   const { deleteItemsByIds } = usePetrinautMutations();
@@ -115,7 +119,13 @@ export const useKeyboardShortcuts = () => {
       return;
     }
 
-    if (!isInputFocused && (event.metaKey || event.ctrlKey)) {
+    // Left to the browser while a picture is open, whose text can be selected
+    // and copied.
+    if (
+      !isInputFocused &&
+      !isCanvasHidden &&
+      (event.metaKey || event.ctrlKey)
+    ) {
       const key = event.key.toLowerCase();
 
       if (key === "c" && hasSelection) {
@@ -197,6 +207,11 @@ export const useKeyboardShortcuts = () => {
     }
 
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+      return;
+    }
+
+    // Escape closes the picture.
+    if (isCanvasHidden && event.key !== "Escape") {
       return;
     }
 
