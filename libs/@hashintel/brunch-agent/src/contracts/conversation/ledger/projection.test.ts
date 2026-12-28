@@ -12,13 +12,28 @@ test("the worked example renders the approved markdown structure", () => {
 
 test("kind headings carry the label and the kind token; records carry their addresses", () => {
   expect(markdown).toContain("### Purpose `purpose`");
-  expect(markdown).toContain("### Aims `direction`");
+  expect(markdown).toContain("### Aims `objective`");
   expect(markdown).toContain("`c5`");
 });
 
 test("empty kinds and clusters render no heading", () => {
-  expect(markdown).not.toContain("### Targets");
-  expect(markdown).not.toContain("### People and devices");
+  expect(markdown).not.toContain("### Changing quantities");
+  expect(markdown).not.toContain("### People");
+});
+
+test("an entity outside the user's control says so beside its origin", () => {
+  const [purpose, ...others] = supportDeskLedger.entities;
+  if (purpose === undefined) throw new Error("The fixture has no entities");
+  const rendered = renderLedgerMarkdown(
+    projectLedger({
+      ...supportDeskLedger,
+      entities: [{ ...purpose, external: true }, ...others],
+    }),
+  );
+  expect(rendered).toContain(
+    "**Decide peak staffing** \u2014 external \u00b7 stated \u00b7 confirmed `e1`",
+  );
+  expect(markdown).not.toContain("external");
 });
 
 test("superseded claims collapse under their successor, struck through", () => {

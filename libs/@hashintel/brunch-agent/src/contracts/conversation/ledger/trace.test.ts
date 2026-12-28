@@ -18,7 +18,7 @@ const ledger: LedgerState = {
     {
       address: "e1",
       name: "The queue",
-      kind: "location",
+      kind: "resource",
       origin: "stated",
       status: "confirmed",
       turn: "turn-1",
@@ -181,7 +181,7 @@ describe("turn excerpts", () => {
   });
   const entity = [
     "entity/create",
-    { name: "Queue", kind: "location", origin: "stated", status: "confirmed" },
+    { name: "Queue", kind: "resource", origin: "stated", status: "confirmed" },
   ];
 
   test("anchor each turn with the opening of the user's words", () => {

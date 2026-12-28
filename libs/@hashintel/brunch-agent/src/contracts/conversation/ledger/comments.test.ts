@@ -42,7 +42,7 @@ const commit = (toolCallId: string, entries: unknown[], ids: string[]) => ({
 
 const crew = {
   name: "Night crew",
-  kind: "location",
+  kind: "resource",
   origin: "stated",
   status: "confirmed",
 };

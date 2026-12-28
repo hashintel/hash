@@ -210,7 +210,7 @@ test("one mixed append batch yields queue-aligned IDs and resolved references", 
   ]);
 });
 
-test("entity routes split creation from full update of an addressed entity", async () => {
+test("entity routes split creation from an update of an addressed entity", async () => {
   const update = {
     name: "Staffing horizon",
     kind: "horizon",
@@ -261,27 +261,47 @@ test("entity routes split creation from full update of an addressed entity", asy
   expect(v.safeParse(entitySchema, { ...update, id: "e1" }).success).toBe(
     false,
   );
-  expect(
-    v.safeParse(ledgerAppendSchema, {
-      entries: [
-        ["entity/update/e1", { name: update.name, status: update.status }],
-      ],
-    }).success,
-  ).toBe(false);
-  // The payload replaces every field, so a default must not overwrite how
-  // the entity stood: an update restates origin and status.
-  const { origin: _origin, ...withoutOrigin } = update;
-  const { status: _status, ...withoutStatus } = update;
-  for (const payload of [withoutOrigin, withoutStatus])
-    expect(
-      v.safeParse(ledgerAppendSchema, {
-        entries: [["entity/update/e1", payload]],
-      }).success,
-    ).toBe(false);
   for (const route of ["entity/update", "entity/update/c1", "entity/update/$0"])
     expect(
       v.safeParse(ledgerAppendSchema, { entries: [[route, update]] }).success,
     ).toBe(false);
+});
+
+test("an update changes only the fields it gives", () => {
+  const dryer = {
+    name: "Dryer",
+    kind: "resource",
+    origin: "inferred",
+    status: "tentative",
+  };
+  const after = (...updates: unknown[]) => {
+    const batches = [
+      toBatch([["entity/create", dryer]]),
+      toBatch(updates.map((payload) => ["entity/update/e1", payload])),
+    ];
+    const { state, rejected } = foldCommits(settledHistory(batches));
+    expect(rejected).toEqual([]);
+    return state.entities;
+  };
+  const kept = { address: "e1", ...dryer, turn: "turn-1" };
+  for (const change of [
+    { name: "Dryer 2" },
+    { kind: "device" },
+    { origin: "stated" },
+    { origin: "assumed", status: "open" },
+    { status: "confirmed" },
+    { external: true },
+  ])
+    expect(after(change)).toEqual([{ ...kept, ...change }]);
+  expect(after({ name: "Dryer 2", kind: "thing" }, { kind: "device" })).toEqual(
+    [{ ...kept, name: "Dryer 2", kind: "device" }],
+  );
+  expect(after({ external: true }, { name: "Dryer 2" })).toEqual([
+    { ...kept, name: "Dryer 2", external: true },
+  ]);
+  const [cleared] = after({ external: true }, { external: false });
+  expect(cleared).toEqual(kept);
+  expect(cleared).not.toHaveProperty("external");
 });
 
 test("updates and references to absent records are refused as unknown addresses", async () => {
@@ -894,7 +914,7 @@ test("local references check target kind, bounds and supersession order", () => 
 test("a misdirected local reference names the entry, field and target", () => {
   const entity = {
     name: "Booster PLC",
-    kind: "actor",
+    kind: "device",
     origin: "stated",
     status: "confirmed",
   };
@@ -1151,7 +1171,7 @@ test("an obligation stays owed until a reflection discharges it", async () => {
 test("a restriction's operator, window and unknown timing reach the map in its claims", async () => {
   // The FE-1844 contract's examples, from the pharma and data-centre cases.
   const restrictions = toBatch([
-    ["entity/create", { name: "Usable setpoint range", kind: "limit" }],
+    ["entity/create", { name: "Usable setpoint range", kind: "constraint" }],
     [
       "claim/create",
       {
@@ -1159,7 +1179,7 @@ test("a restriction's operator, window and unknown timing reach the map in its c
         entities: ["$0"],
       },
     ],
-    ["entity/create", { name: "2–8 °C labelled range", kind: "threshold" }],
+    ["entity/create", { name: "2–8 °C labelled range", kind: "constraint" }],
     [
       "claim/create",
       {
@@ -1167,7 +1187,7 @@ test("a restriction's operator, window and unknown timing reach the map in its c
         entities: ["$2"],
       },
     ],
-    ["entity/create", { name: "54-hour SLA", kind: "target" }],
+    ["entity/create", { name: "54-hour SLA", kind: "constraint" }],
     [
       "claim/create",
       {
@@ -1175,7 +1195,7 @@ test("a restriction's operator, window and unknown timing reach the map in its c
         entities: ["$4"],
       },
     ],
-    ["entity/create", { name: "Quarantine hold", kind: "threshold" }],
+    ["entity/create", { name: "Quarantine hold", kind: "constraint" }],
     [
       "claim/create",
       {
@@ -1183,7 +1203,7 @@ test("a restriction's operator, window and unknown timing reach the map in its c
         entities: ["$6"],
       },
     ],
-    ["entity/create", { name: "30 °C inlet limit", kind: "threshold" }],
+    ["entity/create", { name: "30 °C inlet limit", kind: "constraint" }],
     [
       "claim/create",
       { text: "Rack inlet stays at or below 30 °C.", entities: ["$8"] },
@@ -1197,7 +1217,7 @@ test("a restriction's operator, window and unknown timing reach the map in its c
         status: "open",
       },
     ],
-    ["entity/create", { name: "Generator load shed", kind: "threshold" }],
+    ["entity/create", { name: "Generator load shed", kind: "constraint" }],
     [
       "claim/create",
       {
@@ -1215,20 +1235,18 @@ test("a restriction's operator, window and unknown timing reach the map in its c
   );
   const section = (heading: string) =>
     map.split(`### ${heading}`)[1]?.split(/\n#{2,3} /)[0] ?? "";
-  expect(section("Limits")).toContain(
+  const limits = section("Limits");
+  expect(limits).toContain(
     "Supply-air setpoint stays between 21.5 and 24 °C. \u2014 stated \u00b7 confirmed `c1`",
   );
-  expect(section("Targets")).toContain(
-    "Proof of delivery is accepted within 54 hours of signed pickup.",
-  );
-  const thresholds = section("Thresholds");
   for (const text of [
+    "Proof of delivery is accepted within 54 hours of signed pickup.",
     "Every logger reading stays between 2 and 8 °C throughout the shipment.",
     "A quarantined shipment stays quarantined until QA decides; QA need not decide within the run.",
     "Within 5 minutes of each utility loss, IT load falls below 9.5 MW.",
     "When the 30 °C limit must hold: unasked, whether any reading above it counts or only a sustained one. \u2014 inferred \u00b7 open `c6`",
   ])
-    expect(thresholds).toContain(text);
+    expect(limits).toContain(text);
   expect(map.split("## Open questions")[1]).toContain(
     "When the 30 °C limit must hold: unasked",
   );
@@ -1312,15 +1330,13 @@ test("a restriction's kind asks when it must hold, and leaves unstated timing op
     );
     return option === undefined ? "" : (v.getDescription(option) ?? "");
   };
-  for (const kind of ["threshold", "target"]) {
-    expect(described(kind), kind).toMatch(/when it must (hold|be reached)/);
-    expect(described(kind), kind).toMatch(/an open claim says so/);
-    expect(described(kind), kind).toMatch(
-      /a figure for the whole run, such as an average or a total, has no 'when'/,
-    );
-  }
+  expect(described("constraint")).toMatch(/when it has to hold/);
+  expect(described("constraint")).toMatch(/an open claim says so/);
+  expect(described("constraint")).toMatch(
+    /a figure for the whole run, such as an average or a total, has no 'when'/,
+  );
   for (const operator of [/throughout the run/, /within .+ of /, /until /])
-    expect(described("threshold")).toMatch(operator);
+    expect(described("constraint")).toMatch(operator);
   expect(described("horizon")).toMatch(/"always" or "never"/);
 });
 
@@ -1359,7 +1375,15 @@ test("Flue's tool schema carries entity kind, origin and status descriptions", (
                   pattern: "^entity\\/update\\/e(?:0|[1-9]\\d*)$",
                 },
                 {
-                  required: ["name", "kind", "origin", "status"],
+                  properties: {
+                    kind: {
+                      enum: entityKindSchema.options.map(
+                        ({ literal }) => literal,
+                      ),
+                    },
+                    external: { type: "boolean" },
+                  },
+                  required: [],
                 },
               ],
             },
@@ -1608,6 +1632,41 @@ describe("a refused commit names the field that is wrong", () => {
     );
     expect(refusal).not.toMatch(/Expected Array but received Array/u);
     expect(refusal).not.toMatch(/entity\\\/update|claim\/create|"text"/u);
+  });
+
+  test.each([
+    "threshold",
+    "limit",
+    "direction",
+    "target",
+    "optimum",
+    "externality",
+    "flow",
+    "actor",
+    "location",
+  ])("an entity of the retired kind %s", async (kind) => {
+    const refusals = await Promise.all(
+      ["entity/create", "entity/update/e1"].map((route) =>
+        refusalOf(input, { entries: [[route, { name: "Rework", kind }]] }),
+      ),
+    );
+    for (const refusal of refusals) {
+      expect(refusal).toContain('"sequence" | "rule" | "person"');
+      expect(refusal).toContain(`but received "${kind}" (at entries.0.1.kind)`);
+    }
+  });
+
+  test("an update that changes nothing, or gives a new origin no status", async () => {
+    const updating = (payload: object) =>
+      refusalOf(input, { entries: [["entity/update/e1", payload]] });
+    const nothing =
+      "Give at least one of name, kind, origin, status or external; an update names what changed. (at entries.0.1)";
+    expect(await updating({})).toBe(nothing);
+    expect(await updating({ resolves: ["n1"] })).toBe(nothing);
+    expect(await updating({ origin: "inferred" })).toMatch(
+      /^Give a status with an origin other than stated; .+ \(at entries\.0\.1\)$/u,
+    );
+    expect(await updating({ origin: "stated" })).toBe("");
   });
 
   test("a claim whose entities are null, after a valid entry", async () => {
@@ -1962,7 +2021,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
       "What I care about is how long patients wait in A&E. We need to bring that down: an average under 4 hours would count as a success, and no patient should ever wait more than 12 hours.",
     );
     expect(recorded.entities.map(({ kind }) => kind)).toEqual(
-      expect.arrayContaining(["metric", "direction", "target", "threshold"]),
+      expect.arrayContaining(["metric", "objective", "constraint"]),
     );
     for (const claim of recorded.claims) {
       expect(claim.origin).toBe("stated");
@@ -1975,7 +2034,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
       "Every logger has to stay between 2 and 8 °C; a shipment must never record outside that range. And proof of delivery has to be accepted within 54 hours of signed pickup.",
     );
     expect(recorded.entities.map(({ kind }) => kind)).toEqual(
-      expect.arrayContaining(["threshold"]),
+      expect.arrayContaining(["constraint"]),
     );
     const texts = recorded.claims.map(({ text }) => text).join("\n");
     expect(texts).toMatch(/throughout|never|at all times|every reading/i);
@@ -1989,7 +2048,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
       "30 °C rack inlet is the incident limit we plan against.",
     );
     const limits = recorded.entries.flatMap(([route, payload], index) =>
-      route === "entity/create" && payload.kind === "threshold"
+      route === "entity/create" && payload.kind === "constraint"
         ? [`$${index}`]
         : [],
     );
@@ -2035,7 +2094,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
     );
   }, 120_000);
 
-  test("records a reading as a signal and its controller as an actor", async () => {
+  test("records a reading as a signal and its controller as a device", async () => {
     const recorded = await append(
       "The pump controller switches the pump on the tank level reading it gets over the radio every five minutes, and sometimes those readings drop.",
     );
@@ -2046,7 +2105,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
     ).not.toHaveLength(0);
     expect(
       recorded.entities.filter(
-        ({ kind, name }) => kind === "actor" && /controller/i.test(name),
+        ({ kind, name }) => kind === "device" && /controller/i.test(name),
       ),
     ).not.toHaveLength(0);
   }, 120_000);

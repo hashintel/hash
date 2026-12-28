@@ -10,6 +10,7 @@ export {
   ledgerAppendSchemaWith,
   ledgerAppendSchema,
   readRecordedLedgerAppend,
+  withoutNetElementKinds,
   type LedgerAppend,
 } from "./ledger/append";
 export {

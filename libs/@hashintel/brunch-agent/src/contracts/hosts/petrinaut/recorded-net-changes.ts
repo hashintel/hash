@@ -701,19 +701,20 @@ export const netElementParentIn = (
   return others.length === 0 ? found?.parent : undefined;
 };
 
-/** A recorded change with where its result sits in history. */
-export interface PlacedNetChange {
-  readonly change: RecordedNetChange;
-  readonly messageIndex: number;
-  readonly partIndex: number;
-}
-
-/** `recordedNetChanges`, each with where its result sits in history. */
-export const placedNetChanges = (history: LedgerHistory): PlacedNetChange[] => {
+/**
+ * Every element each applied net change added, updated or removed, in
+ * conversation order, with its tool call and turn. A change applied without a
+ * net history holds to compare it with is one entry with no element. Reads
+ * nothing but history, so the browser and the server derive the same list.
+ */
+export const recordedNetChanges = (
+  history: LedgerHistory,
+): RecordedNetChange[] => {
   const views = new Map<string, NetView>();
-  const placed: PlacedNetChange[] = [];
+  const changes: RecordedNetChange[] = [];
+  const record = (change: RecordedNetChange) => changes.push(change);
   let turn: Turn | undefined;
-  for (const [messageIndex, message] of history.messages.entries()) {
+  for (const message of history.messages) {
     const opening = turnOpening(message);
     if (opening !== undefined) turn = opening.turn;
     if (
@@ -721,9 +722,7 @@ export const placedNetChanges = (history: LedgerHistory): PlacedNetChange[] => {
       (message.purpose ?? "assistant") !== "assistant"
     )
       continue;
-    for (const [partIndex, candidate] of message.parts.entries()) {
-      const record = (change: RecordedNetChange) =>
-        placed.push({ change, messageIndex, partIndex });
+    for (const candidate of message.parts) {
       const parsed = v.safeParse(toolPartSchema, candidate);
       if (!parsed.success) continue;
       const part = parsed.output;
@@ -837,18 +836,8 @@ export const placedNetChanges = (history: LedgerHistory): PlacedNetChange[] => {
       for (const change of compared) record({ ...call, ...change });
     }
   }
-  return placed;
+  return changes;
 };
-
-/**
- * Every element each applied net change added, updated or removed, in
- * conversation order, with its tool call and turn. A change applied without a
- * net history holds to compare it with is one entry with no element. Reads
- * nothing but history, so the browser and the server derive the same list.
- */
-export const recordedNetChanges = (
-  history: LedgerHistory,
-): RecordedNetChange[] => placedNetChanges(history).map(({ change }) => change);
 
 /**
  * What `recordedNetChanges` reads from history, as a string that changes

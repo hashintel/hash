@@ -194,3 +194,57 @@ test("a conversation recorded with kinded addresses can be continued", () => {
 
   expect(output).toMatchObject({ status: "recorded", ids: ["r3"] });
 });
+
+const retiredKinds = {
+  threshold: "constraint",
+  limit: "constraint",
+  direction: "objective",
+  target: "objective",
+  optimum: "lever",
+  externality: "metric",
+  flow: "sequence",
+  actor: "person",
+  location: "resource",
+};
+
+test("a commit recorded with retired kinds folds with the same IDs under the kinds that cover them", () => {
+  const names = Object.keys(retiredKinds);
+  const entity = (kind: string) => ({
+    name: kind,
+    kind,
+    origin: "stated",
+    status: "confirmed",
+  });
+  const { state, rejected } = foldCommits({
+    messages: [
+      {
+        id: "assistant-1",
+        role: "assistant",
+        parts: [
+          commit(
+            "ledger-1",
+            [...names, "event"].map((kind) => ["entity/create", entity(kind)]),
+            [...names, "event"].map((_, index) => `e${index + 1}`),
+          ),
+          commit(
+            "ledger-2",
+            [["entity/update/e10", { ...entity("actor"), name: "event" }]],
+            ["e10"],
+          ),
+        ],
+      },
+    ],
+  });
+
+  expect(rejected).toEqual([]);
+  expect(
+    state.entities.map(({ address, name, kind }) => [address, name, kind]),
+  ).toEqual([
+    ...Object.entries(retiredKinds).map(([name, kind], index) => [
+      `e${index + 1}`,
+      name,
+      kind,
+    ]),
+    ["e10", "event", "person"],
+  ]);
+});

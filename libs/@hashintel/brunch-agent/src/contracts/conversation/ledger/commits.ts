@@ -429,26 +429,23 @@ const deriveBatch = (
         ...(entities.length > 0 ? { entities } : {}),
         turn,
       });
+    } else if (route === "entity/create") {
+      const { resolves: _resolves, ...fields } = payload;
+      newEntities.push({ address, ...fields, turn });
     } else {
-      const record: EntityRecord = {
-        address,
-        name: payload.name,
-        kind: payload.kind,
-        origin: payload.origin,
-        status: payload.status,
-        turn,
-      };
-      if (route === "entity/create") {
-        newEntities.push(record);
-      } else {
-        const prior = priorEntities.get(address);
-        if (!prior)
-          return refusal(
-            `Unknown entity ${address}; entity/update addresses an existing record.`,
-          );
-        // The entity keeps the turn it was created in; the log keeps the update's.
-        entityUpdates.set(address, { ...record, turn: prior.turn });
-      }
+      const prior = entityUpdates.get(address) ?? priorEntities.get(address);
+      if (!prior)
+        return refusal(
+          `Unknown entity ${address}; entity/update addresses an existing record.`,
+        );
+      // The entity keeps the turn it was created in; the log keeps the update's.
+      const { resolves: _resolves, external, ...changes } = payload;
+      const { external: wasExternal, ...kept } = prior;
+      entityUpdates.set(address, {
+        ...kept,
+        ...changes,
+        ...((external ?? wasExternal) ? { external: true } : {}),
+      });
     }
   }
 

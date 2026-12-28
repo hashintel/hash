@@ -1,12 +1,12 @@
 import * as v from "valibot";
 
 const defaultEvidencedDescription =
-  "It is in material the USER shared, such as a log or a document. A run, an optimization or anything else a tool produced is not evidence for the account: record what it showed in a reflection.";
+  "It is in material the USER shared, such as a log or a document, or in the structure of a net that already existed when the agent first read it, tentative until the USER confirms it. A run, an optimization or anything else a tool produced is not evidence for the account: record what it showed in a reflection.";
 
 /**
- * The origin enum. By default `evidenced` covers only material the USER
- * shared; an agent that also reads records on the USER's behalf passes a
- * description that names them.
+ * The origin enum. By default `evidenced` covers material the USER shared and
+ * the net the agent found; an agent that also reads records on the USER's
+ * behalf passes a description that names them.
  */
 export const originSchemaWith = ({
   evidencedDescription = defaultEvidencedDescription,

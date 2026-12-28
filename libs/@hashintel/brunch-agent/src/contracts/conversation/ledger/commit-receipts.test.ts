@@ -67,7 +67,7 @@ const entriesOf = (entries: unknown) =>
   v.parse(ledgerAppendSchema, { entries }).entries;
 const queueEntity = [
   "entity/create",
-  { name: "Queue", kind: "location", origin: "stated", status: "confirmed" },
+  { name: "Queue", kind: "resource", origin: "stated", status: "confirmed" },
 ];
 const pendingCommit = (toolCallId: string, entries: readonly unknown[]) => ({
   type: "dynamic-tool",

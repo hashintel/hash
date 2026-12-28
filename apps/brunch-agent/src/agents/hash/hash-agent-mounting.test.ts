@@ -454,7 +454,7 @@ test("only the HASH agent counts records it read from HASH as evidence", async (
   for (const description of hashDescriptions)
     expect(description).toBe(hashEvidencedDescription);
   expect(hashEvidencedDescription).toContain(
-    "or in records of the USER's own organisation that the agent read from HASH.",
+    "or in records of the USER's own organisation that the agent read from HASH,",
   );
 
   mounted.inputs.clear();
@@ -463,7 +463,7 @@ test("only the HASH agent counts records it read from HASH as evidence", async (
     Array.from(
       { length: 3 },
       () =>
-        "It is in material the USER shared, such as a log or a document. A run, an optimization or anything else a tool produced is not evidence for the account: record what it showed in a reflection.",
+        "It is in material the USER shared, such as a log or a document, or in the structure of a net that already existed when the agent first read it, tentative until the USER confirms it. A run, an optimization or anything else a tool produced is not evidence for the account: record what it showed in a reflection.",
     ),
   );
 });

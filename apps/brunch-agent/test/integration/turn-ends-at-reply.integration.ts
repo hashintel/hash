@@ -229,7 +229,7 @@ try {
         "A turn of Ledger comments carries neither, and ends at its reply.",
       );
     } else {
-      const entity = { name: "Queue", kind: "location" };
+      const entity = { name: "Queue", kind: "resource" };
       const epistemics = { origin: "stated", status: "confirmed" };
       const question = {
         kind: "choose",

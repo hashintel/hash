@@ -49,7 +49,7 @@ const ledger = foldCommits({
                 "entity/create",
                 {
                   name: "The queue",
-                  kind: "location",
+                  kind: "resource",
                   origin: "stated",
                   status: "confirmed",
                 },

@@ -118,7 +118,7 @@ const reflectionOf = (ids: { id: string }[]) => [
 ];
 const entityEntry = [
   "entity/create",
-  { name: "Queue", kind: "location", origin: "stated", status: "confirmed" },
+  { name: "Queue", kind: "resource", origin: "stated", status: "confirmed" },
 ];
 
 /** A commit as history records it once `ledger_commit` has run over the history before it. */

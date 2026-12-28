@@ -27,7 +27,8 @@ const claimLine = ({ record, history }: ProjectedClaim) => {
 const entityItems = (entity: ProjectedEntity, withKind = false): ListItems => {
   const { record, claims } = entity;
   const kindNote = withKind ? `${record.kind} \u00b7 ` : "";
-  const heading = `**${record.name}** \u2014 ${kindNote}${record.origin} \u00b7 ${record.status}${tag(record.address)}`;
+  const externalNote = record.external ? "external \u00b7 " : "";
+  const heading = `**${record.name}** \u2014 ${kindNote}${externalNote}${record.origin} \u00b7 ${record.status}${tag(record.address)}`;
   if (claims.length === 0) return [heading];
   return [heading, claims.flatMap((claim) => claimLine(claim))];
 };

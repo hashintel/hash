@@ -462,9 +462,12 @@ const EntityItem = ({
         options={options}
       >
         <strong>{record.name}</strong>
-        {withKind
-          ? qualifiers(record.kind, record.origin, record.status)
-          : qualifiers(record.origin, record.status)}
+        {qualifiers(
+          ...(withKind ? [record.kind] : []),
+          ...(record.external ? ["external"] : []),
+          record.origin,
+          record.status,
+        )}
       </RecordMark>
       {claims.length + shownReflections.length > 0 && (
         <ul>

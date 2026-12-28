@@ -15,7 +15,8 @@ const sameEntity = (before: EntityRecord, after: EntityRecord) =>
   before.name === after.name &&
   before.kind === after.kind &&
   before.origin === after.origin &&
-  before.status === after.status;
+  before.status === after.status &&
+  before.external === after.external;
 
 /**
  * The entries the latest turn added or changed, by address: its net effect

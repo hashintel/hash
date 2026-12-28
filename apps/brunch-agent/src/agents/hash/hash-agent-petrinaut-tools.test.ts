@@ -701,7 +701,7 @@ test("a commit whose turn's net changes cannot be derived is recorded, and the f
                   "entity/create",
                   {
                     name: "Queue",
-                    kind: "location",
+                    kind: "resource",
                     origin: "stated",
                     status: "confirmed",
                   },

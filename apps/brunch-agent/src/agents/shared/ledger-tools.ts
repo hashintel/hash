@@ -13,9 +13,9 @@ import {
   type LedgerHistory,
   prepareAppend,
   projectLedger,
-  readRecordedLedgerAppend,
   renderLedgerMarkdown,
   ledgerAppendSchema,
+  withoutNetElementKinds,
 } from "@hashintel/brunch-agent";
 
 import { diagnostics } from "../../server/runtime-diagnostics.ts";
@@ -138,12 +138,11 @@ const ledgerCommitInputs = new WeakMap<
 
 /**
  * `ledger_commit`'s input as Flue takes a native schema: the model is shown
- * `appendSchema` as Flue would show it, and a call is read as recorded history
- * is read before `appendSchema` judges it. Nothing else cleans or coerces a
- * call before the schema judges it, so the tool accepts only what the fold can
- * rebuild from the recorded arguments. A net element address names its
+ * `appendSchema` as Flue would show it. A net element address names its
  * element by ID, so a kind the model writes beside the ID is dropped rather
  * than refused; the receipt's notes and the eval run packet count each one.
+ * Nothing else cleans or coerces a call before `appendSchema` judges it, so the
+ * tool accepts only what the fold can rebuild from the recorded arguments.
  * A refused entry is reported by the fields its route's payload got wrong.
  *
  * Built once per append schema: Flue caches the JSON Schema it derives per
@@ -167,10 +166,7 @@ export const ledgerCommitInputSchemaWith = ({
     "~standard": {
       ...appendSchema["~standard"],
       validate: (value) => {
-        const parsed = v.safeParse(
-          appendSchema,
-          readRecordedLedgerAppend(value),
-        );
+        const parsed = v.safeParse(appendSchema, withoutNetElementKinds(value));
         return parsed.success
           ? { value: parsed.output }
           : {

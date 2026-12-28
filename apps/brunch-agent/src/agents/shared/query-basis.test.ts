@@ -90,7 +90,7 @@ const snapshot = {
                 "entity/create",
                 {
                   name: "The queue",
-                  kind: "location",
+                  kind: "resource",
                   origin: "stated",
                   status: "confirmed",
                 },
@@ -258,7 +258,7 @@ test("query_basis returns the reflection naming an element, what it rests on, an
       {
         id: "e1",
         name: "The queue",
-        kind: "location",
+        kind: "resource",
         origin: "stated",
         status: "confirmed",
         turn: "user-1",
