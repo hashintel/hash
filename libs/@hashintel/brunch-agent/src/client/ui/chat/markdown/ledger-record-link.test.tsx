@@ -57,6 +57,12 @@ const expressions = [
   "c2-foo",
   "foo-c2",
   "c2.md",
+  "obj?.[c2]",
+  "map.get(c2)",
+  "c2?.toString()",
+  "//site.org/#c2",
+  "mailto:c2@site.org",
+  "www.site.org/?ids=a,c2",
 ];
 
 test.each([
@@ -69,8 +75,11 @@ test.each([
   "https://site.com/c2",
   ...expressions.flatMap((text) => [text, `\`${text}\``]),
 ])("leaves %s without a link", (text) => {
-  render(answer(text));
-  expect(document.querySelector("[aria-label$='in the Ledger']")).toBeNull();
+  const { container } = render(answer(text));
+  expect(container.querySelector("[aria-label$='in the Ledger']")).toBeNull();
+  const plain = render(<Markdown>{text}</Markdown>).container.textContent;
+  expect(plain).not.toBe("");
+  expect(container.textContent).toBe(plain);
 });
 
 test("links nothing unless asked to", () => {

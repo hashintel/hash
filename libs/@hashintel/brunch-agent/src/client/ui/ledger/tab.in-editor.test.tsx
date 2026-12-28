@@ -49,11 +49,13 @@ vi.mock("@flue/sdk", async (importOriginal) => ({
     server.createFlueClient(options),
 }));
 
+const scrollIntoView = vi.fn();
+
 // Kept until the environment is disposed: the language server starts lazily.
 beforeAll(async () => {
   vi.stubGlobal("ResizeObserver", NoopResizeObserver);
   vi.stubGlobal("Worker", InProcessLspWorker);
-  Element.prototype.scrollIntoView = vi.fn();
+  Element.prototype.scrollIntoView = scrollIntoView;
   await preloadLanguageServer();
 }, 30_000);
 
@@ -220,6 +222,19 @@ test("clicking a record ID in a reply opens the Ledger at that record", async ()
   ).toEqual(["r1"]);
   expect(document.activeElement).toBe(ledger);
 
+  // The same link again scrolls to the record again.
+  const scrollsToRecord = () =>
+    scrollIntoView.mock.contexts.filter(
+      (element) => (element as HTMLElement).dataset.ledgerAddress === "r1",
+    ).length;
+  const scrolls = scrollsToRecord();
+  expect(scrolls).toBeGreaterThan(0);
+  await act(async () =>
+    fireEvent.click(screen.getByRole("tab", { name: /Chat/u })),
+  );
+  await act(async () => fireEvent.click(link));
+  expect(scrollsToRecord()).toBe(scrolls + 1);
+
   // The editor's navigation changes, but not its selection.
   await act(async () =>
     page.api().editor.navigate((current) => ({ ...current, mode: "simulate" })),
@@ -228,15 +243,25 @@ test("clicking a record ID in a reply opens the Ledger at that record", async ()
     screen.getByRole("button", { name: "Clear highlight" }),
   ).not.toBeNull();
 
-  // The record leaves the Ledger, then returns: the citation has ended.
+  // The record leaves the Ledger while another stays, then returns: the
+  // citation has ended.
   const cleared = () =>
     waitFor(() =>
       expect(
         screen.queryByRole("button", { name: "Clear highlight" }),
       ).toBeNull(),
     );
-  await page.publish({ messages: [question], settlements: [firstSettled] });
+  await page.publish({
+    messages: [
+      question,
+      reply("assistant-1", "submission-0", [
+        ledgerCommit("ledger-1", [hillcrest], ["e1"]),
+      ]),
+    ],
+    settlements: [firstSettled],
+  });
   await cleared();
+  expect(ledger.querySelector('[data-ledger-address="e1"]')).not.toBeNull();
   await page.publish({ messages: answered, settlements: [firstSettled] });
   await screen.findByRole("button", {
     name: "Show r1 in the Ledger",

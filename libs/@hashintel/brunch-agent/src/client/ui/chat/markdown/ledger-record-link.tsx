@@ -18,9 +18,9 @@ export const LedgerRecordLinksContext = createContext<
   LedgerRecordLinks | undefined
 >(undefined);
 
-/** A record ID standing alone, not part of a longer word, URL, path or code expression. */
+/** A record ID between edges of the text, white space or dashes, with at most a little punctuation around it. */
 const recordId =
-  /(?<!:\/\/\S*|::|\p{IDC}\[|[\p{IDC}$./=-])([ecro][1-9]\d*)(?![\p{IDC}$/(=[-]|::|\.\p{IDC})/u;
+  /(?<=(?:^|[\s–—])[([“"‘']{0,3})([ecro][1-9]\d*)(?=(?:['’]s)?[)\]”"’',.:;!?…]{0,4}(?:$|[\s–—]))/;
 
 type Parent = Pick<NonNullable<ExtraProps["node"]>, "children">;
 
