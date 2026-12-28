@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { checkEntityNames } from "../validation/check-entity-names";
 import { normalizeEntityNames } from "./normalize-entity-names";
 
-import type { Component, Place, SDCPN, Transition } from "../types/sdcpn";
+import type {
+  Color,
+  Component,
+  Place,
+  SDCPN,
+  Transition,
+} from "../types/sdcpn";
 
 const place = (id: string, name: string, more: Partial<Place> = {}): Place => ({
   id,
@@ -54,6 +60,18 @@ const component = (
   differentialEquations: [],
   parameters: [],
   ...more,
+});
+
+const tokenType = (id: string, attributes: readonly string[]): Color => ({
+  id,
+  name: `Type${id}`,
+  iconSlug: "circle",
+  displayColor: "#000000",
+  elements: attributes.map((name, index) => ({
+    id: `${id}-attribute-${index}`,
+    name,
+    type: "real",
+  })),
 });
 
 /** A net written before the rule: free text as names, and names that repeat. */
@@ -302,6 +320,59 @@ describe("normalizeEntityNames", () => {
         resolves: false,
         names: [{ from: "waiting line", to: ["WaitingLine", "WaitingLine2"] }],
       },
+    ]);
+  });
+
+  it("lists what two places and two attributes of one name became for a key that can mean either", () => {
+    const transitionKernelCode = "return { Output: [{ Rate: 1 }] };";
+    const lambdaCode = "return input.Rate.map(({ Rate }) => Rate)[0] > 0;";
+    const { sdcpn, nameChanges } = normalizeEntityNames(
+      net({
+        places: [
+          place("place-first", "Rate", { colorId: "type-sample" }),
+          place("place-second", "Rate", { colorId: "type-sample" }),
+          place("place-output", "Output", { colorId: "type-sample" }),
+        ],
+        transitions: [
+          transition("transition-measure", "Measure", {
+            inputArcs: [
+              { placeId: "place-first", weight: 1, type: "standard" },
+              { placeId: "place-second", weight: 1, type: "standard" },
+            ],
+            outputArcs: [{ placeId: "place-output", weight: 1 }],
+            lambdaCode,
+            transitionKernelCode,
+          }),
+        ],
+        types: [tokenType("type-sample", ["Rate", "Rate"])],
+      }),
+    );
+
+    expect(sdcpn.places.map(({ name }) => name)).toEqual([
+      "Rate",
+      "Rate2",
+      "Output",
+    ]);
+    expect(sdcpn.types[0]!.elements.map(({ name }) => name)).toEqual([
+      "rate",
+      "rate_2",
+    ]);
+    expect(sdcpn.transitions[0]).toMatchObject({
+      lambdaCode,
+      transitionKernelCode,
+    });
+    // A place kept the name, and no attribute did, so the code may not run.
+    const left = {
+      cause: "shared name",
+      resolves: false,
+      names: [
+        { from: "Rate", to: ["Rate2"] },
+        { from: "Rate", to: ["rate", "rate_2"] },
+      ],
+    };
+    expect(nameChanges!.unrewritten).toEqual([
+      expect.objectContaining({ part: "lambda", ...left }),
+      expect.objectContaining({ part: "kernel", ...left }),
     ]);
   });
 

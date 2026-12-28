@@ -24,7 +24,8 @@
 
 /**
  * What a former name is looked up in for the name it has now. A map is one.
- * `get` is asked for a name only where the code reads the net by it.
+ * `get` is asked for a name only where the code can read the net by it. The
+ * key of a record can name a place or a token attribute, so both are asked.
  */
 export type NameLookup = Pick<ReadonlyMap<string, string>, "get" | "size">;
 
@@ -887,6 +888,16 @@ export const rewriteCodeReferences = (
     return localsByWord.get(word) ?? [];
   };
 
+  /**
+   * What a key of a record or a pattern that has no owner is renamed to: the
+   * name of a place, else that of a token attribute.
+   */
+  const renamedKey = (key: string): string | undefined => {
+    const asPlace = renames.places?.get(key);
+    const asAttribute = renames.attributes?.get(key);
+    return asPlace ?? asAttribute;
+  };
+
   /** The last token of the function that renamed the local at a token, by the token's index. */
   const renamedThrough = new Map<number, number>();
 
@@ -951,9 +962,7 @@ export const rewriteCodeReferences = (
         ) {
           continue;
         }
-        const renamed =
-          renames.places?.get(token.text) ??
-          renames.attributes?.get(token.text);
+        const renamed = renamedKey(token.text);
         if (renamed === undefined || renamed === token.text) {
           continue;
         }
@@ -990,10 +999,7 @@ export const rewriteCodeReferences = (
       continue;
     }
     const owner = patternOwners.get(enclosing[index] ?? -1);
-    const renamed =
-      owner === undefined
-        ? (renames.places?.get(key) ?? renames.attributes?.get(key))
-        : owner.get(key);
+    const renamed = owner === undefined ? renamedKey(key) : owner.get(key);
     if (renamed === undefined || renamed === key) {
       continue;
     }

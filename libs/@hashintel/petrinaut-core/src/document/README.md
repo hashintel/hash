@@ -62,7 +62,9 @@ handed one.
 `followNameChanges` returns the code it left as written, each piece with its
 `cause`. Code left for a shared name that one of the entities kept runs as
 written and reads that entity, so no check of the net reports it: `resolves`
-is true for such a piece alone.
+is true for such a piece alone. The key of a record can name a place or a token
+attribute, so one that both kinds shared is listed for both, and `resolves` only
+where each was kept.
 
 `rewriteCodeReferences` works on the tokens of the code, with no parser: the
 TypeScript compiler is not loaded where a document is opened. It follows
