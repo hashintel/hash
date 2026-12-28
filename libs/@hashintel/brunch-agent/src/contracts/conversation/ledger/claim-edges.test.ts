@@ -532,6 +532,86 @@ describe("accounts that go stale after they were reconciled", () => {
     ]);
     expect(read(result)).toEqual({ stands: "c4 c6", questions: [], notes: [] });
   });
+
+  const beforeA6: Step[] = [
+    ["25 an hour"],
+    ["200 a shift", { derivedFrom: ["c1"] }],
+    ["8 hours"],
+    ["200 in 8 hours", { reconciles: ["c2", "c3"] }],
+    ["Line A"],
+  ];
+  test("A6: a premise reconciled into a conflict makes what was worked out from it stale", () => {
+    const result = interview([
+      ...beforeA6,
+      ["Line A makes 25", { reconciles: ["c1", "c5"] }],
+      ["Line A makes 20", { contradicts: ["c1"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "",
+      questions: ["stale c4 stale", "conflict c6 c7"],
+      notes: [
+        "c2 is now stale: it was derived from c1, which is in a conflict; see c6.",
+        "c4 is now stale: it reconciles c2, which is stale.",
+      ],
+    });
+  });
+
+  test("A6 with its last two claims the other way round comes to the same", () => {
+    const result = interview([
+      ...beforeA6,
+      ["Line A makes 20", { contradicts: ["c1"] }],
+      ["Line A makes 25", { reconciles: ["c1", "c5"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "",
+      questions: ["stale c4 stale", "conflict c6 c7"],
+      notes: [],
+    });
+  });
+
+  test("A7: contradicting a reconciling claim doesn't make it stale too", () => {
+    const result = interview([
+      ["8-hour shift"],
+      ["160 a shift", { derivedFrom: ["c1"] }],
+      ["20 an hour", { reconciles: both }],
+      ["15 an hour", { contradicts: ["c3"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "",
+      questions: ["conflict c3 c4"],
+      notes: [],
+    });
+  });
+
+  test("A8: a premise that was an open question counts no longer once it is reconciled", () => {
+    const result = interview([
+      ["how long is a shift", { status: "open" }],
+      ["160 a shift", { derivedFrom: ["c1"] }],
+      ["two lines"],
+      ["80 per line", { reconciles: ["c2", "c3"] }],
+      ["8 hours on Mondays"],
+      ["8-hour shifts", { reconciles: ["c1", "c5"] }],
+    ]);
+    expect(read(result)).toEqual({ stands: "c4 c6", questions: [], notes: [] });
+  });
+
+  // c4 states an account under which c1 and c2 both hold, and nothing disputes c4.
+  // Contradicting c1 itself would put c4 in the conflict too.
+  test("A9: a claim reconciled together with its premise ignores conflicts the premise is in elsewhere", () => {
+    const result = interview([
+      ["8-hour shift"],
+      ["160 a shift", { derivedFrom: ["c1"] }],
+      ["two lines"],
+      ["20 an hour", { reconciles: both }],
+      ["8 hours on each line", { reconciles: ["c1", "c3"] }],
+      ["one line stops early", { contradicts: ["c5"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "c4",
+      questions: ["conflict c5 c6"],
+      notes: [],
+    });
+  });
 });
 
 describe("combinations the rows leave open", () => {
@@ -611,7 +691,7 @@ describe("combinations the rows leave open", () => {
       questions: ["conflict c6 c7 + c3", "stale c8 stale"],
       notes: [],
     });
-    // The note names the accounts the map shows, not the ones they stand for.
+    // The note names the claims the map shows in conflict, and the two that contradict each other beneath them.
     const settledThenLost = interview([
       ...steps,
       ["it varies by month", { reconciles: ["c6", "c7"] }],
@@ -966,9 +1046,12 @@ test("any claim graph puts each claim in the one place the rules give it", () =>
         const { refines = [], derivedFrom = [], reconciles = [] } = claim;
         const goneStale = (address: string) =>
           claims.some((other) => other.address === address && isStale(other));
+        const above = upFrom(claim.address);
         const shaken = (base: string) =>
           isRetired(base) ||
-          (isFolded(base) ? !isFolded(claim.address) : isContested(base)) ||
+          (isFolded(base) && !isFolded(claim.address)) ||
+          (upFrom(base).some(isContested) &&
+            !upFrom(base).some((up) => above.includes(up))) ||
           goneStale(base);
         return (
           refines.some(
@@ -1053,7 +1136,7 @@ test("any claim graph puts each claim in the one place the rules give it", () =>
   );
 });
 
-/** One long chain per edge, each claim in it also contradicted or explained. */
+/** Ten kinds of claim in turn: six extend chains by naming the claim ten before, one proposes to reconcile two earlier claims, two name the claim just before, and one has no edge. */
 const chains = (size: number) =>
   Array.from({ length: size }, (_, index) => {
     const back = (by: number) => [`c${index + 1 - by}`];

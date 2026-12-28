@@ -5,7 +5,7 @@ export interface StaleReason {
   readonly rests: "refines" | "was derived from" | "reconciles";
   readonly on: ClaimRecord;
   readonly problem: string;
-  /** The claims `on` now stands under, when the problem is that it was replaced. */
+  /** The claims `on` now stands under, if it was replaced; none when the problem is that it is stale. */
   readonly see: ReadonlySet<string>;
 }
 
@@ -29,7 +29,9 @@ export const add = <Value>(
 /**
  * What the claims' edges come to: which claims are replaced, which conflict,
  * and where each of the others belongs on the map. Every edge names a claim
- * recorded earlier, so each step is one pass over the claims.
+ * recorded earlier, so no step has to repeat until it settles. Each replaced
+ * claim lists the current claims it stands under, so the work grows with the
+ * claims and edges while those are few.
  */
 export const compileClaims = (claims: readonly ClaimRecord[]) => {
   const order = new Map(claims.map(({ address }, index) => [address, index]));
@@ -112,13 +114,16 @@ export const compileClaims = (claims: readonly ClaimRecord[]) => {
   /** Each tentative claim proposed to reconcile a conflict, with that conflict. */
   const candidates = new Map<string, string>();
   const standing = new Set<string>();
-  /** What is wrong with a claim another rests on, if anything is. That it was reconciled matters only to a current claim. */
-  const unsettled = (address: string, toCurrent: boolean) => {
-    if (retired.has(address)) return "was superseded";
-    if (replacedBy.has(address)) {
-      if (toCurrent) return "was reconciled";
-    } else if (conflicts.has(address)) return "is in a conflict";
-    return stale.has(address) ? "is stale" : undefined;
+  /** What is wrong with the claim another rests on, if anything is. A conflict doesn't count when one claim now stands for both. */
+  const unsettled = (base: string, address: string, toCurrent: boolean) => {
+    if (retired.has(base)) return "was superseded";
+    if (toCurrent && replacedBy.has(base)) return "was reconciled";
+    if (
+      conflicts.has(base) &&
+      standsUnder(base).isDisjointFrom(standsUnder(address))
+    )
+      return "is in a conflict";
+    return stale.has(base) ? "is stale" : undefined;
   };
   const unproven = (address: string) => {
     if (replacedBy.has(address)) return undefined;
@@ -142,7 +147,7 @@ export const compileClaims = (claims: readonly ClaimRecord[]) => {
     ) => {
       const on = recordOf(base);
       const toCurrent = isCurrent && rests !== "reconciles";
-      const problem = unsettled(base, toCurrent) ?? otherwise;
+      const problem = unsettled(base, address, toCurrent) ?? otherwise;
       if (on === undefined || problem === undefined) return;
       const see = problem === "is stale" ? undefined : under.get(base);
       reasons.push({ rests, on, problem, see: see ?? new Set() });
