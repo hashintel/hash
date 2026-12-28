@@ -240,6 +240,36 @@ describe("the motion of an animated scene", () => {
     ]);
   });
 
+  it("counts nested descendants across groups on their way out", () => {
+    const motion = new SceneMotion();
+    const box = boxAt([0, 0, 0]);
+    const row: SceneNode = {
+      kind: "group",
+      position: [0, 0, 0],
+      rotation: [0, 0, 0],
+      scale: [1, 1, 1],
+      children: Array<SceneNode>(98).fill(box),
+    };
+    // Each group has 1 + 101 × 99 nodes, with shared leaves to keep the test small.
+    const node: SceneNode = {
+      ...row,
+      children: Array<SceneNode>(101).fill(row),
+    };
+    const group = {
+      ...keyed("first", 0, { exit: () => passageTo([-1, 0, 0]) }),
+      node,
+      pose: poseOf(node, sceneHolder, readHexColor),
+    };
+    for (let index = 0; index <= 10; index++) {
+      motion.follow(stateOf({ ...group, key: String(index) }), []);
+    }
+    expect(motion.moving).toBe(true);
+    expect(drawn(motion)).toHaveLength(11);
+    motion.follow(stateOf(keyed("last", 7)), []);
+    expect(motion.moving).toBe(false);
+    expect(drawn(motion)).toEqual([7]);
+  });
+
   it("settles on the current state when distinct keys pile up on their way out", () => {
     const motion = new SceneMotion();
     const passage = passageTo([-1, 0, 0], { ...second, duration: 1e9 });
