@@ -86,6 +86,52 @@ export type SceneReading = {
   duplicateKeys: readonly SceneKey[];
 };
 
+// An exit is read later. Keep its scope separate from the element tree and
+// the map used to split out keyed children, neither of which it needs.
+const keyedNode = (
+  key: SceneKey,
+  node: SceneNode,
+  { tag, attributes }: ViewElementValue,
+  holder: Holder,
+  fired: readonly string[],
+  readColor: ColorReader,
+): KeyedNode => {
+  const pose = poseOf(node, holder, readColor);
+  /** The pose the element has with `fields` in place of its own attributes. */
+  const poseWith = (fields: Fields): Pose => {
+    const stated = Object.entries(fields).filter(
+      ([name]) => !motionFields.has(name),
+    );
+    if (stated.length === 0) {
+      return pose;
+    }
+    const [posed] = readSceneNodes([
+      new ViewElementValue(
+        tag,
+        new Map([...attributes, ...stated]),
+        undefined,
+        [],
+      ),
+    ]);
+    return posed ? poseOf(posed, holder, readColor) : pose;
+  };
+  const passage = (
+    name: "enter" | "exit",
+    firedThen: readonly string[],
+  ): Passage | null => {
+    const fields = fieldsFor(attributes.get(name), firedThen);
+    return fields ? { pose: poseWith(fields), timing: timingOf(fields) } : null;
+  };
+  return {
+    key,
+    node,
+    pose,
+    move: timingOf(fieldsFor(attributes.get("move"), fired)),
+    enter: passage("enter", fired),
+    exit: (firedThen) => passage("exit", firedThen),
+  };
+};
+
 /**
  * Reads the state `props` holds, produced by the firing of `fired`.
  *
@@ -109,50 +155,6 @@ export const readSceneState = (
   const nodes = readSceneNodes(picture.children, (node, element) => {
     elements.set(node, element);
   });
-
-  const keyedNode = (
-    key: SceneKey,
-    node: SceneNode,
-    element: ViewElementValue,
-    holder: Holder,
-  ): KeyedNode => {
-    const pose = poseOf(node, holder, readColor);
-    /** The pose the element has with `fields` in place of its own attributes. */
-    const poseWith = (fields: Fields): Pose => {
-      const stated = Object.entries(fields).filter(
-        ([name]) => !motionFields.has(name),
-      );
-      if (stated.length === 0) {
-        return pose;
-      }
-      const [posed] = readSceneNodes([
-        new ViewElementValue(
-          element.tag,
-          new Map([...element.attributes, ...stated]),
-          undefined,
-          [],
-        ),
-      ]);
-      return posed ? poseOf(posed, holder, readColor) : pose;
-    };
-    const passage = (
-      name: "enter" | "exit",
-      firedThen: readonly string[],
-    ): Passage | null => {
-      const fields = fieldsFor(element.attributes.get(name), firedThen);
-      return fields
-        ? { pose: poseWith(fields), timing: timingOf(fields) }
-        : null;
-    };
-    return {
-      key,
-      node,
-      pose,
-      move: timingOf(fieldsFor(element.attributes.get("move"), fired)),
-      enter: passage("enter", fired),
-      exit: (firedThen) => passage("exit", firedThen),
-    };
-  };
 
   const keyed: KeyedNode[] = [];
   const seen = new Set<SceneKey>();
@@ -181,7 +183,7 @@ export const readSceneState = (
         return [own];
       }
       seen.add(key);
-      keyed.push(keyedNode(key, own, element, holder));
+      keyed.push(keyedNode(key, own, element, holder, fired, readColor));
       return [];
     });
 

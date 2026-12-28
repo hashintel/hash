@@ -89,7 +89,8 @@ type Track = {
   leg: Leg | null;
   /** Seconds of the run into the leg, its delay included. */
   elapsed: number;
-  exit: KeyedNode["exit"];
+  /** Released once the departure has its pose and timing. */
+  exit: KeyedNode["exit"] | null;
 };
 
 // A run can keep introducing new keys faster than old ones finish leaving.
@@ -234,7 +235,7 @@ export class SceneMotion {
     this.state = state;
     const held = new Set(state.keyed.map(({ key }) => key));
     for (const [key, track] of this.tracks) {
-      if (!held.has(key) && track.leg?.leaving !== true) {
+      if (!held.has(key) && track.exit) {
         if (!cut) {
           this.tracks.delete(key);
           continue;
@@ -242,6 +243,7 @@ export class SceneMotion {
         // Cut where it is drawn, and on its way out from there.
         const { node, pose } = shownOf(track);
         const passage = track.exit(fired);
+        track.exit = null;
         const { timing, elapsed, continued } = cutFrom(
           track,
           passage?.timing ?? atOnce,
