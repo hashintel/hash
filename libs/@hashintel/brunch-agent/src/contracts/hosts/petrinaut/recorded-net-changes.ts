@@ -702,16 +702,11 @@ export const netElementParentIn = (
 };
 
 /**
- * The net changes a conversation applied, in order, each entry with its tool
- * call and turn. A change has an entry for every element that comparing the
- * net before and after it shows as added, updated or removed. The element its
- * result or call names has one too, as updated, when the comparison leaves it
- * out. When the result carries no document revision, or one that didn't move,
- * nothing is compared: the change is one entry for the element its result or
- * call names, or with no element when neither names one. When the revision
- * moved but history lacks the net before or after, it is one entry with no
- * element. A change to layout or the title alone has no entry. Reads nothing
- * but history, so the browser and the server derive the same list.
+ * The net changes a conversation applied, in order: one entry for each element
+ * a change is found to have added, updated or removed, or one with no element
+ * when none is found. Each has its tool call, and its turn once one has opened.
+ * Leaves out what it can tell is layout or the title alone. Reads nothing but
+ * history, so the browser and the server derive the same list.
  */
 export const recordedNetChanges = (
   history: LedgerHistory,

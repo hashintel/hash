@@ -50,7 +50,7 @@ export const entitySchemaWith = ({ origin }: { origin: typeof originSchema }) =>
 
 export const entitySchema = entitySchemaWith({ origin: originSchema });
 
-/** An entity/update payload: only what changed, so no field defaults. */
+/** An entity/update payload: omitted fields keep their values, so none defaults. */
 export const entityUpdateSchemaWith = ({
   origin,
 }: {
@@ -93,7 +93,7 @@ export const entityUpdateSchemaWith = ({
     }),
     v.check(
       ({ resolves: _resolves, ...changes }) => Object.keys(changes).length > 0,
-      "Give at least one of name, kind, origin, status or external; an update names what changed.",
+      "Give at least one of name, kind, origin, status or external.",
     ),
     v.check(
       ({ origin: given, status }) =>
@@ -101,7 +101,7 @@ export const entityUpdateSchemaWith = ({
       "Give a status with an origin other than stated; the entity's earlier status was given to another account.",
     ),
     v.description(
-      "What changed about the addressed entity: at least one field besides resolves. Omitted fields keep their values, and the entity keeps the turn it was created in. The Ledger's log keeps the earlier version; its map shows only the current one.",
+      "The fields to set on the addressed entity: at least one besides resolves. Omitted fields keep their values, and the entity keeps the turn it was created in. The Ledger's log keeps the earlier version; its map shows only the current one.",
     ),
   );
 

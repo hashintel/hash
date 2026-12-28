@@ -233,8 +233,9 @@ test("creates and updates recorded with retired kinds fold with the same IDs und
       ),
     ),
   ];
-  // Each entity takes the next one's retired kind, so every update changes one.
-  const nextKind = (index: number) => names[(index + 1) % names.length] ?? "";
+  // Two along, so that each update changes the current kind too.
+  const updatedKind = (index: number) =>
+    names[(index + 2) % names.length] ?? "";
   const updated = [
     ...created,
     user("user-2"),
@@ -244,7 +245,7 @@ test("creates and updates recorded with retired kinds fold with the same IDs und
         "ledger-2",
         names.map((name, index) => [
           `entity/update/e${index + 1}`,
-          entity(name, nextKind(index)),
+          entity(name, updatedKind(index)),
         ]),
         ids,
       ),
@@ -265,5 +266,5 @@ test("creates and updates recorded with retired kinds fold with the same IDs und
   );
   const afterUpdates = foldCommits({ messages: updated });
   expect(afterUpdates.rejected).toEqual([]);
-  expect(afterUpdates.state.entities).toEqual(expected(nextKind));
+  expect(afterUpdates.state.entities).toEqual(expected(updatedKind));
 });

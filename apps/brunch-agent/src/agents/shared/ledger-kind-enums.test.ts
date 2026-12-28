@@ -1660,7 +1660,7 @@ describe("a refused commit names the field that is wrong", () => {
     const updating = (payload: object) =>
       refusalOf(input, { entries: [["entity/update/e1", payload]] });
     const nothing =
-      "Give at least one of name, kind, origin, status or external; an update names what changed. (at entries.0.1)";
+      "Give at least one of name, kind, origin, status or external. (at entries.0.1)";
     expect(await updating({})).toBe(nothing);
     expect(await updating({ resolves: ["n1"] })).toBe(nothing);
     expect(await updating({ origin: "inferred" })).toMatch(
