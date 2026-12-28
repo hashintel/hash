@@ -49,7 +49,10 @@ import {
 import { useEntityTypeValue } from "./entity-type-page/use-entity-type-value";
 import { NotFound } from "./not-found";
 import { largePageMaxWidthCss } from "./page-width";
-import { inSlideContainerStyles } from "./shared/slide-styles";
+import {
+  inSlideContainerStyles,
+  inSlideContextBarStyles,
+} from "./shared/slide-styles";
 import { TypeEditorSkeleton } from "./shared/type-editor-skeleton";
 import { TypeDefinitionContainer } from "./shared/type-editor-styling";
 import { typeHeaderContainerStyles } from "./shared/type-header-container-styles";
@@ -491,10 +494,14 @@ export const EntityType = ({
             >
               <ViewContextBar
                 kind="type"
+                sx={{
+                  bgcolor: "white",
+                  ...(isInSlide && inSlideContextBarStyles),
+                }}
                 canEditItem={!isReadonly && !isDraft && !isArchived}
                 onEditType={() => formMethods.setFocus("description")}
                 slidePath={
-                  isInSlide
+                  isInSlide && !isDraft
                     ? generateLinkParameters(entityType.schema.$id).href
                     : undefined
                 }

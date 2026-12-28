@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { getRoots } from "@blockprotocol/graph/stdlib";
 
@@ -16,36 +16,52 @@ export const usePropertyTypesContextValue = (params?: {
   const [propertyTypes, setPropertyTypes] = useState<
     PropertyTypesContextValues["propertyTypes"] | null
   >(null);
+  const [error, setError] = useState<Error>();
+  const latestRequest = useRef(0);
   const { queryPropertyTypes } = useBlockProtocolQueryPropertyTypes();
 
   const fetch = useCallback(async () => {
-    await queryPropertyTypes({
-      data: { includeArchived, latestOnly: false },
-    }).then(({ data: propertyTypesSubgraph }) => {
-      if (propertyTypesSubgraph) {
-        setPropertyTypes((existingPropertyTypes) => ({
-          ...(existingPropertyTypes ?? {}),
-          ...Object.fromEntries(
-            getRoots<PropertyTypeRootType>(propertyTypesSubgraph).map(
-              (propertyType) => {
-                return [propertyType.schema.$id, propertyType];
-              },
-            ),
-          ),
-        }));
+    const request = ++latestRequest.current;
+    setError(undefined);
+    try {
+      const { data, errors } = await queryPropertyTypes({
+        data: { includeArchived, latestOnly: false },
+      });
+      if (request !== latestRequest.current) {
+        return;
       }
-    });
+      if (!data) {
+        throw new Error(
+          errors?.[0]?.message ?? "Could not load property types",
+        );
+      }
+      const entries = getRoots<PropertyTypeRootType>(data).map((type) => [
+        type.schema.$id,
+        type,
+      ]);
+      setPropertyTypes((previous) => ({
+        ...previous,
+        ...Object.fromEntries(entries),
+      }));
+    } catch (cause) {
+      if (request === latestRequest.current) {
+        setError(cause instanceof Error ? cause : new Error(String(cause)));
+      }
+      throw cause;
+    }
   }, [queryPropertyTypes, includeArchived]);
 
   useEffect(() => {
     if (enabled) {
-      void fetch();
+      void fetch().catch(() => {
+        // The provider exposes the error to consumers.
+      });
     }
   }, [fetch, enabled]);
 
   const result = useMemo(
-    () => ({ refetch: fetch, propertyTypes }),
-    [fetch, propertyTypes],
+    () => ({ refetch: fetch, error, propertyTypes }),
+    [fetch, error, propertyTypes],
   );
 
   return result;

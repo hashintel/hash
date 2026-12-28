@@ -43,7 +43,7 @@ export const generatedFilteredWorkersPath = ({
 }: {
   flowDefinitionEntityIds: EntityId[];
 }) =>
-  `/workers?${flowDefinitionEntityIds.map((flowDefinitionEntityId) => `${workerFlowFilterParam}=${encodeURIComponent(flowDefinitionEntityId)}`).join("&")}`;
+  `/flows/log?${flowDefinitionEntityIds.map((flowDefinitionEntityId) => `${workerFlowFilterParam}=${encodeURIComponent(flowDefinitionEntityId)}`).join("&")}`;
 
 export const flowTriggersFlowFilterParam = "flow";
 

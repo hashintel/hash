@@ -38,7 +38,10 @@ import { useDataTypesContext } from "./data-types-context";
 import { DataTypesLoadError } from "./data-types-load-error";
 import { EditBarTypeEditor } from "./entity-type-page/edit-bar-type-editor";
 import { NotFound } from "./not-found";
-import { inSlideContainerStyles } from "./shared/slide-styles";
+import {
+  inSlideContainerStyles,
+  inSlideContextBarStyles,
+} from "./shared/slide-styles";
 import { TypeEditorSkeleton } from "./shared/type-editor-skeleton";
 import { TypeDefinitionContainer } from "./shared/type-editor-styling";
 import { typeHeaderContainerStyles } from "./shared/type-header-container-styles";
@@ -388,14 +391,7 @@ export const DataType = ({
               void refetchAllDataTypes();
             }}
             scrollToTop={() => {}}
-            sx={{
-              bgcolor: "white",
-              ...(inSlide && {
-                pl: 4,
-                pr: "var(--slide-actions-inset)",
-                mt: -0.6,
-              }),
-            }}
+            sx={{ bgcolor: "white", ...(inSlide && inSlideContextBarStyles) }}
           />
 
           {!isReadOnly && (

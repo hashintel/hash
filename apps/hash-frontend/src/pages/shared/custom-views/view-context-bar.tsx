@@ -56,7 +56,7 @@ export const ViewContextBar = ({
   canEditItem,
   onEditType,
   ...props
-}: Omit<ComponentProps<typeof TopContextBar>, "sx"> & {
+}: ComponentProps<typeof TopContextBar> & {
   kind: "entity" | "type";
   slidePath?: string;
   hideViewAction?: boolean;
@@ -124,15 +124,5 @@ export const ViewContextBar = ({
       />,
     );
   }
-  return (
-    <TopContextBar
-      {...props}
-      actionMenuItems={actions}
-      sx={
-        slidePath
-          ? { pl: 4, pr: "var(--slide-actions-inset)", mt: -0.6 }
-          : undefined
-      }
-    />
-  );
+  return <TopContextBar {...props} actionMenuItems={actions} />;
 };

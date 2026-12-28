@@ -124,8 +124,7 @@ export const BlockCollection: FunctionComponent<BlockCollectionProps> = ({
         view.destroy();
       } catch {
         /**
-         * Sometimes the Quick Note page can result in docView being null when calling view.destroy()
-         * Ideally we would figure out why we're calling view.destroy() when it's null, but this seems to fix it for now
+         * ProseMirror can throw if the view's docView is already null during teardown.
          * @see https://discuss.prosemirror.net/t/what-could-create-a-null-docview/1830
          */
       }

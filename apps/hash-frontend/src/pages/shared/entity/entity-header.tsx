@@ -6,18 +6,17 @@ import {
   extractDraftIdFromEntityId,
   extractWebIdFromEntityId,
 } from "@blockprotocol/type-system";
-import {
-  ArrowUpRightFromSquareRegularIcon,
-  EntityOrTypeIcon,
-} from "@hashintel/design-system";
+import { EntityOrTypeIcon } from "@hashintel/design-system";
 import { getDisplayFieldsForClosedEntityType } from "@local/hash-graph-sdk/entity";
 import { generateEntityPath } from "@local/hash-isomorphic-utils/frontend-paths";
 
 import { useUserOrOrgShortnameByWebId } from "../../../components/hooks/use-user-or-org-shortname-by-owned-by-id";
 import { isItemArchived } from "../../../shared/is-archived";
-import { Link } from "../../../shared/ui";
 import { ViewContextBar } from "../custom-views";
-import { inSlideContainerStyles } from "../shared/slide-styles";
+import {
+  inSlideContainerStyles,
+  inSlideContextBarStyles,
+} from "../shared/slide-styles";
 import { useTextSize } from "../use-text-size";
 import { DraftEntityBanner } from "./draft-entity-banner";
 import { EntityEditorTabs } from "./shared/entity-editor-tabs";
@@ -97,6 +96,7 @@ export const EntityHeader = ({
     <>
       <ViewContextBar
         kind="entity"
+        sx={isInSlide ? inSlideContextBarStyles : undefined}
         canEditItem={canEditEntity && showTabs}
         slidePath={isInSlide ? (entityPath ?? undefined) : undefined}
         hideViewAction={!showTabs || !entityPath}
@@ -182,35 +182,6 @@ export const EntityHeader = ({
               >
                 {entityLabel}
               </Typography>
-              {entityPath &&
-                isInSlide &&
-                !hideOpenInNew &&
-                entityNameTextSize !== null && (
-                  <Link
-                    href={entityPath}
-                    target="_blank"
-                    sx={{
-                      position: "absolute",
-                      left: entityNameTextSize.lastLineWidth + 20,
-                      top:
-                        entityNameTextSize.lastLineTop +
-                        /**
-                         * The vertical center of the text plus offset half the icon size
-                         */
-                        (entityNameTextSize.lineHeight / 2 - 12),
-                    }}
-                  >
-                    <ArrowUpRightFromSquareRegularIcon
-                      sx={{
-                        fill: ({ palette }) => palette.blue[50],
-                        fontSize: 24,
-                        "&:hover": {
-                          fill: ({ palette }) => palette.blue[70],
-                        },
-                      }}
-                    />
-                  </Link>
-                )}
             </Box>
           </Stack>
           {showTabs && entityPath && (

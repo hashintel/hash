@@ -47,6 +47,8 @@ Parameters are named values available in all user-authored code: dynamics, firin
 
 <img width="1697" height="847" alt="parameters-SIR" src="https://github.com/user-attachments/assets/1b1df756-1fac-4201-8262-187473f2aeb6" />
 
+**To duplicate a parameter:** hover its row in the **Parameters** group, open the `⋯` menu and choose **Duplicate**. The copy has the same title, type and default value, and takes the next free name (`infection_rate` becomes `infection_rate_2`). It is added at the end of the group and selected, so its properties open ready to edit. Code that reads the original still reads the original; to use the copy, write its name in the code. Undo removes it.
+
 Override parameter values before running a simulation in the **Simulation Settings** panel (see [Simulation](simulation.md#simulation-settings)). This lets you experiment with different values without editing code.
 
 **Example:** the [SIR Epidemic Model](examples.md#sir-epidemic-model) defines `infection_rate` and `recovery_rate` as parameters, used in its transition lambdas.
@@ -99,6 +101,8 @@ Differential equations define how token data evolves continuously over time. The
 1. Create a differential equation in the **Differential Equations** group (left sidebar).
 2. Give it a name, associate it with a **type** (the equation applies to tokens of that type) and choose how many **Tokens** it couples (one, usually).
 3. Select a place of that type and add the equation from the **Add an equation…** line of its **Dynamics** section. The switch in the section header runs or pauses the place's dynamics. Click a listed equation to open its properties and code.
+
+**To duplicate a differential equation:** hover its row in the **Differential Equations** group, open the `⋯` menu and choose **Duplicate**. The copy has the same title, code, type and number of tokens, and takes the next free name (`Cooling` becomes `Cooling2`). It is added at the end of the group and selected, so its properties open ready to edit. No place uses the copy until you add it to the place's **Dynamics** section. Undo removes it.
 
 **Function body:**
 
