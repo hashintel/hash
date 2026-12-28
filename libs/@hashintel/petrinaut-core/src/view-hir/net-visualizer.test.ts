@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_NET_VISUALIZER_CODE } from "../actions/default-codes";
 import { buildNetVisualizerContext } from "../hir/surface-context";
+import { hirPlacesStateType } from "../hir/typecheck";
 import { createUserKeyedRecord } from "../validation/record-keys";
 import { interpretViewHir, ViewElementValue } from "./interpret-view";
 import { lowerVisualizerToHir } from "./visualizer";
@@ -339,6 +340,38 @@ describe("buildNetVisualizerContext", () => {
     expect(
       buildNetVisualizerContext({ ...withOwnJob, types: [] }).places,
     ).toEqual([{ name: "Store", elements: null }]);
+  });
+
+  it("holds a token type's attributes once, however many places share them", () => {
+    const { places } = buildNetVisualizerContext({
+      ...station,
+      places: ["In", "Out"].map((name) => ({
+        ...station.places[0]!,
+        id: name,
+        name,
+      })),
+    });
+    const [first, second] = places;
+    expect(first?.elements).toEqual([{ name: "size", type: "real" }]);
+    expect(second?.elements).toBe(first?.elements);
+
+    const placesType = hirPlacesStateType(places);
+    const tokensTypes =
+      placesType.kind === "record"
+        ? placesType.fields.map(({ type }) =>
+            type.kind === "record"
+              ? type.fields.find(({ name }) => name === "tokens")?.type
+              : undefined,
+          )
+        : [];
+    const [firstToken, secondToken] = tokensTypes.map((type) =>
+      type?.kind === "array" ? type.element : undefined,
+    );
+    expect(firstToken).toEqual({
+      kind: "record",
+      fields: [{ name: "size", type: { kind: "real" } }],
+    });
+    expect(secondToken).toBe(firstToken);
   });
 
   it("lists a component's own places, token types and parameters", () => {

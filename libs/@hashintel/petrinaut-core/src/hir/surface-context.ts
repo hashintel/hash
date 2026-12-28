@@ -245,7 +245,10 @@ export type HirPlaceVisualizerContext = {
 /** One place of a net as the net's visualizer reads it (`places.<name>`). */
 export type HirVisualizerPlaceInfo = {
   name: string;
-  /** The attributes of the place's tokens, `null` for an uncoloured place. */
+  /**
+   * The attributes of the place's tokens, `null` for an uncoloured place.
+   * Places of one type hold the same list, not a copy each.
+   */
   elements: HirTokenElementInfo[] | null;
 };
 
@@ -503,24 +506,32 @@ export function buildVisualizerContext(
  * name with its colour attributes, and the net's parameters. `net` is the
  * root net or a component. A colour is looked up among the types of `net`
  * alone, as a run does, so two nets may each have a type of one id.
+ *
+ * The attributes of a type are listed once and shared by its places, so the
+ * context grows with the size of the net and not with its places times the
+ * attributes of their types.
  */
 export function buildNetVisualizerContext(
   net: HirNetScope & Pick<SDCPN, "types">,
   extensions: PetrinautExtensionSettings = DEFAULT_PETRINAUT_EXTENSIONS,
 ): HirNetVisualizerContext {
-  const colorById = new Map(
-    extensions.colors ? net.types.map((color) => [color.id, color]) : [],
+  const elementsByColorId = new Map<string, HirTokenElementInfo[]>(
+    extensions.colors
+      ? net.types.map((color) => [
+          color.id,
+          color.elements.map((element) => ({
+            name: element.name,
+            type: element.type,
+          })),
+        ])
+      : [],
   );
   const placesByName = new Map<string, HirVisualizerPlaceInfo>();
   for (const place of net.places) {
-    const color = place.colorId ? colorById.get(place.colorId) : undefined;
     placesByName.set(place.name, {
       name: place.name,
-      elements: color
-        ? color.elements.map((element) => ({
-            name: element.name,
-            type: element.type,
-          }))
+      elements: place.colorId
+        ? (elementsByColorId.get(place.colorId) ?? null)
         : null,
     });
   }
