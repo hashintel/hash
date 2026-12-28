@@ -1,10 +1,5 @@
 import { useQuery } from "@apollo/client";
-import {
-  breadcrumbsClasses,
-  buttonClasses,
-  Container,
-  Typography,
-} from "@mui/material";
+import { breadcrumbsClasses, buttonClasses, Container } from "@mui/material";
 import { NextSeo } from "next-seo";
 import { useMemo, useState } from "react";
 
@@ -30,6 +25,7 @@ import { DraftEntities } from "./actions.page/draft-entities";
 import { useDraftEntities } from "./actions.page/draft-entities-context";
 import { DraftEntitiesContextProvider } from "./actions.page/draft-entities-context-provider";
 import { Invites } from "./actions.page/invites";
+import { InboxEmptyState } from "./shared/inbox-empty-state";
 import { TopContextBar } from "./shared/top-context-bar";
 
 import type {
@@ -241,9 +237,7 @@ const ActionsPage = () => {
             !loadingInvites &&
             !invitesError &&
             pendingInvites.length === 0 ? (
-              <Typography textAlign="center">
-                You have no pending actions.
-              </Typography>
+              <InboxEmptyState page="actions" />
             ) : null
           }
         />

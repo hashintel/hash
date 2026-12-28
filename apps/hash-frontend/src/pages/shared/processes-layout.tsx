@@ -8,7 +8,7 @@ import type { ReactElement } from "react";
 
 export const getProcessesLayout = (
   page: ReactElement,
-  title: "Flows" | "Triggers" | "Activity Log",
+  title: "All flows" | "Triggers" | "Activity Log",
 ) =>
   getLayoutWithSidebar(
     <Box sx={{ minHeight: "100%", backgroundColor: "#f8fafc" }}>
@@ -16,9 +16,9 @@ export const getProcessesLayout = (
         crumbs={[
           {
             href: "/flows",
-            id: "processes",
+            id: "flows",
             icon: <BoltLightIcon />,
-            title: "Processes",
+            title: "Flows",
           },
           { id: title, icon: null, title },
         ]}

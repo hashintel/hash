@@ -7,9 +7,6 @@ const pathPrefix = `${frontendUrl}/types/`;
 test("/types page renders and loads types", async ({ page }) => {
   test.slow();
 
-  await page.goto("/");
-  await expect(page.locator("text=Get support")).toBeVisible();
-
   await page.goto("/types");
 
   await page.waitForURL((url) => url.pathname === "/types");

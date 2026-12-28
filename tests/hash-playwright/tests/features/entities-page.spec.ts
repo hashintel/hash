@@ -7,7 +7,7 @@ import { expect, test } from "../shared/runtime";
 
 test("user can visit a page listing entities of a type", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("text=Get support")).toBeVisible();
+  await expect(page.getByTestId("page-sidebar")).toBeVisible();
 
   await changeSidebarListDisplay({
     displayAs: "list",
