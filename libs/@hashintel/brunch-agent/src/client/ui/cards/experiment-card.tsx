@@ -61,29 +61,11 @@ export const experimentRequestOf = (
   }
 };
 
-const experimentOutputSchema = petrinautExperimentResultSchema.strip();
-
 /**
- * Petrinaut's result in an experiment call's output, or none for an output
- * that isn't one. HASH's tool adds a summary for the model.
+ * Petrinaut's result in an experiment call's output, without the summary
+ * HASH's tool adds for the model.
  */
-export const experimentResultOf = (
-  output: unknown,
-): PetrinautExperimentResult | undefined =>
-  experimentOutputSchema.safeParse(output).data;
-
-/**
- * A call's request, once the thread has marked its input complete and the
- * input parses as a request. A call cut off or held while its input streamed,
- * or one whose input was rejected, has none.
- */
-const requestOf = ({
-  toolName,
-  args,
-}: ExperimentToolCall): PetrinautExperimentRequest | undefined =>
-  getPartialJsonObjectMeta(args)?.state === "complete"
-    ? experimentRequestOf(toolName, args)
-    : undefined;
+export const experimentOutputSchema = petrinautExperimentResultSchema.strip();
 
 const windowRefusalMessage = ({ kind }: WindowRefusal): string =>
   kind === "too-many-windows"
@@ -110,9 +92,16 @@ export const ExperimentCard = ({
   const api = useEditorApi();
   const errored = part.isError === true;
   const result =
-    (errored ? undefined : experimentResultOf(part.result)) ?? state?.result;
+    (errored
+      ? undefined
+      : experimentOutputSchema.safeParse(part.result).data) ?? state?.result;
   const error =
     errored && typeof part.result === "string" ? part.result : undefined;
+  // Input cut off or held while it streamed can still read as a request.
+  const request =
+    getPartialJsonObjectMeta(part.args)?.state === "complete"
+      ? experimentRequestOf(part.toolName, part.args)
+      : undefined;
   const experimentId = result?.experimentId ?? state?.progress?.experimentId;
   const record = useStoreSelector(api.experiments.records, (records) =>
     records.find((experiment) => experiment.id === experimentId),
@@ -127,7 +116,12 @@ export const ExperimentCard = ({
         experimentId: record.id,
       });
     } else {
-      const view = { distributionView: metric.distributionView };
+      // An aggregated chart is drawn in place of the heatmap or bands.
+      const view = {
+        distributionView: metric.distributionView,
+        aggregateRuns: false,
+        aggregateTime: false,
+      };
       const opened = windows.open("petrinaut.experiment-card", {
         experimentId: record.id,
         metricId: metric.id,
@@ -150,7 +144,7 @@ export const ExperimentCard = ({
 
   return (
     <ExperimentExecutionCard
-      request={requestOf(part)}
+      request={request}
       active={state?.active === true}
       progress={state?.progress}
       result={result}
@@ -166,7 +160,6 @@ export const ExperimentCard = ({
               })
           : undefined
       }
-      viewExperimentLabel="Show in Simulate"
       windowActions={
         experimentId && windowMetrics
           ? { metrics: windowMetrics, onOpen: record && openWindow }

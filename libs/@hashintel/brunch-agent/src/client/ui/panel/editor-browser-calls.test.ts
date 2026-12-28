@@ -128,10 +128,10 @@ const startCall = ({
     }),
     automaticTools: () => [tool],
   });
-  const run = () =>
+  const run = (toolCallId = "call") =>
     calls.execute({
       submissionId: "submission",
-      toolCallId: "call",
+      toolCallId,
       toolName,
       input: { editor_id: hashProcessEditorId, ...request, metricIds },
       signal: new AbortController().signal,
@@ -230,6 +230,22 @@ test("a window closed mid-run stays closed, also when the call runs again", asyn
   call.finish(result);
   await again;
   expect(call.open).toHaveBeenCalledTimes(1);
+});
+
+test("each of two calls running at once opens its own window once", () => {
+  const call = startCall({
+    records: [record, { ...record, id: "other-experiment" }],
+  });
+  void call.run("other-call");
+  const [first, second] = call.received;
+  const otherProgress = { ...progressAt(0), experimentId: "other-experiment" };
+  first?.(progressAt(0));
+  second?.(otherProgress);
+  first?.(progressAt(1));
+  second?.({ ...otherProgress, runsCompleted: 1 });
+  expect(call.open.mock.calls.map(([, params]) => params.experimentId)).toEqual(
+    ["experiment", "other-experiment"],
+  );
 });
 
 test("a refused window stops neither the run nor its progress, and isn't tried again", async () => {

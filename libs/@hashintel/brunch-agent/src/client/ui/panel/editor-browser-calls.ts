@@ -31,8 +31,8 @@ import { runCheckedExperiment } from "../../hosts/petrinaut/experiments/run-chec
 import { readCurrentDiagnostics } from "../../hosts/petrinaut/read-current-diagnostics";
 import { readUserGuidePage } from "../../hosts/petrinaut/user-guide";
 import {
+  experimentOutputSchema,
   experimentRequestOf,
-  experimentResultOf,
 } from "../cards/experiment-card";
 
 import type { PetrinautAiMutationExecutor } from "../../hosts/petrinaut/apply-petrinaut-ai-mutation";
@@ -164,30 +164,8 @@ export const createEditorBrowserCalls = ({
     }
   };
 
+  /** The calls whose window has been opened, so one the user closes stays closed. */
   const callsWithWindow = new Set<string>();
-  /**
-   * Opens the window of the experiment that call `toolCallId` runs, the first
-   * time only: one the user has closed stays closed. A refusal is left to the
-   * card, whose buttons open the same windows.
-   */
-  const openWindowOnce = (
-    toolCallId: string,
-    metricIds: readonly string[],
-    experimentId: string,
-  ) => {
-    if (callsWithWindow.has(toolCallId)) return;
-    callsWithWindow.add(toolCallId);
-    const [metricId, ...otherMetricIds] = metricIds;
-    if (metricId !== undefined && otherMetricIds.length === 0) {
-      api.windows.open("petrinaut.experiment-card", {
-        experimentId,
-        metricId,
-        view: { distributionView: "heatmap" },
-      });
-    } else {
-      api.windows.open("petrinaut.experiment", { experimentId });
-    }
-  };
 
   const execute: ExecuteBrowserCall = async ({
     toolCallId,
@@ -224,13 +202,26 @@ export const createEditorBrowserCalls = ({
         return run(signal);
       }
       return asExperiment(toolCallId, signal, async (runSignal, isCurrent) => {
-        const metricIds = experimentRequestOf(toolName, input)?.metricIds ?? [];
+        const [metricId, ...otherMetricIds] =
+          experimentRequestOf(toolName, input)?.metricIds ?? [];
         const output = await run(runSignal, (progress) => {
           if (!isCurrent()) return;
           setState(toolCallId, { active: true, progress });
-          openWindowOnce(toolCallId, metricIds, progress.experimentId);
+          if (callsWithWindow.has(toolCallId)) return;
+          callsWithWindow.add(toolCallId);
+          const { experimentId } = progress;
+          // A refusal is ignored: the card's buttons open the same windows.
+          if (metricId !== undefined && otherMetricIds.length === 0) {
+            api.windows.open("petrinaut.experiment-card", {
+              experimentId,
+              metricId,
+              view: { distributionView: "heatmap" },
+            });
+          } else {
+            api.windows.open("petrinaut.experiment", { experimentId });
+          }
         });
-        const result = experimentResultOf(output);
+        const result = experimentOutputSchema.safeParse(output).data;
         if (result !== undefined && isCurrent()) {
           setState(toolCallId, { active: true, result });
         }

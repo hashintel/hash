@@ -36,7 +36,6 @@ export type ExperimentExecutionCardProps = {
   onRetry?: () => void;
   /** Supply only while the caller can open the experiment's record. */
   onViewExperiment?: () => void;
-  viewExperimentLabel?: string;
   windowActions?: ExperimentWindowActions;
 };
 
@@ -244,7 +243,6 @@ export const ExperimentExecutionCard = ({
   onCancel,
   onRetry,
   onViewExperiment,
-  viewExperimentLabel = "View experiment",
   windowActions,
 }: ExperimentExecutionCardProps) => {
   const name = result?.name ?? progress?.name ?? request?.name ?? "Experiment";
@@ -431,28 +429,6 @@ export const ExperimentExecutionCard = ({
                   Retry run
                 </Button>
               )}
-              {windowActions?.metrics.map(({ id, label }) => (
-                <div
-                  key={id}
-                  role="group"
-                  aria-label={label}
-                  className={windowMetricStyle}
-                >
-                  <span className={detailStyle}>{label}</span>
-                  {(["heatmap", "bands"] as const).map((distributionView) => (
-                    <Button
-                      key={distributionView}
-                      size="xs"
-                      variant="ghost"
-                      tone="neutral"
-                      disabled={!openWindow}
-                      onClick={() => openWindow?.({ id, distributionView })}
-                    >
-                      {distributionView === "heatmap" ? "Heatmap" : "Bands"}
-                    </Button>
-                  ))}
-                </div>
-              ))}
               {windowActions && (
                 <Button
                   size="xs"
@@ -481,7 +457,7 @@ export const ExperimentExecutionCard = ({
                   iconPosition="right"
                   onClick={onViewExperiment}
                 >
-                  {viewExperimentLabel}
+                  {windowActions ? "Show in Simulate" : "View experiment"}
                 </Button>
               )}
               {pending && onCancel && (
@@ -499,6 +475,28 @@ export const ExperimentExecutionCard = ({
                   Results shown in chat; experiment is no longer open.
                 </span>
               )}
+              {windowActions?.metrics.map(({ id, label }) => (
+                <div
+                  key={id}
+                  role="group"
+                  aria-label={label}
+                  className={windowMetricStyle}
+                >
+                  <span className={detailStyle}>{label}</span>
+                  {(["heatmap", "bands"] as const).map((distributionView) => (
+                    <Button
+                      key={distributionView}
+                      size="xs"
+                      variant="ghost"
+                      tone="neutral"
+                      disabled={!openWindow}
+                      onClick={() => openWindow?.({ id, distributionView })}
+                    >
+                      {distributionView === "heatmap" ? "Heatmap" : "Bands"}
+                    </Button>
+                  ))}
+                </div>
+              ))}
             </div>
           )}
         </div>

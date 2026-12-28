@@ -312,7 +312,80 @@ it("opens the experiment's window, and each metric's as a heatmap or bands, whil
   expect(notify).not.toHaveBeenCalled();
 });
 
+it.each([
+  ["Heatmap", "heatmap"],
+  ["Bands", "bands"],
+])("shows %s in a window whose chart is aggregated", (name, view) => {
+  render(<ExperimentCard part={{ ...part, result }} />);
+  act(() => {
+    records.set([record]);
+    openWindows.set([
+      {
+        key: "experiment-card:experiment:count",
+        kind: "petrinaut.experiment-card",
+        params: {
+          experimentId: "experiment",
+          metricId: "count",
+          view: {
+            distributionView: view === "bands" ? "heatmap" : "bands",
+            aggregateRuns: true,
+            aggregateTime: true,
+            runAggregation: "max",
+          },
+        },
+        mine: true,
+      },
+    ]);
+  });
+  fireEvent.click(metricButton("Count", name));
+  expect(openWindows.get()).toMatchObject([
+    {
+      params: {
+        view: {
+          distributionView: view,
+          aggregateRuns: false,
+          aggregateTime: false,
+          runAggregation: "max",
+        },
+      },
+    },
+  ]);
+});
+
+it("offers the experiment's actions and Cancel before each metric's", () => {
+  render(
+    <ExperimentCard
+      part={part}
+      state={{
+        active: true,
+        progress: {
+          experimentId: "experiment",
+          name: "Population",
+          phase: "running",
+          runsCompleted: 3,
+          runsTarget: 8,
+        },
+      }}
+      onCancel={vi.fn()}
+      onSelectToolTarget={vi.fn()}
+    />,
+  );
+  act(() => records.set([record]));
+  expect(
+    screen.getAllByRole("button").map((button) => button.textContent),
+  ).toEqual([
+    "Open window",
+    expect.stringContaining("Show in Simulate"),
+    "Cancel",
+    "Heatmap",
+    "Bands",
+    "Heatmap",
+    "Bands",
+  ]);
+});
+
 it("raises a metric window the user opened and leaves its view", () => {
+  const update = vi.spyOn(api.windows, "update");
   render(<ExperimentCard part={{ ...part, result }} />);
   const theirs = metricWindow("count", false, "heatmap");
   const other = metricWindow("wait", false, "heatmap");
@@ -322,6 +395,8 @@ it("raises a metric window the user opened and leaves its view", () => {
   });
   fireEvent.click(metricButton("Count", "Bands"));
   expect(openWindows.get()).toEqual([other, theirs]);
+  expect(update).not.toHaveBeenCalled();
+  update.mockRestore();
   expect(notify).not.toHaveBeenCalled();
 });
 
