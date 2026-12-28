@@ -227,6 +227,38 @@ const violationsFrom = (edges: readonly ImportEdge[]): string[] =>
     return reasons.map((reason) => `${reason}: ${describeEdge(edge)}`);
   });
 
+const cruiseModules = async (): Promise<readonly IModule[]> => {
+  const result = await cruise(
+    sourceRoots,
+    {
+      baseDir: repoRoot,
+      doNotFollow: "node_modules",
+      moduleSystems: ["es6"],
+      tsPreCompilationDeps: true,
+    },
+    {
+      alias: packageAliases,
+      conditionNames: ["types", "import", "default"],
+      extensions: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs"],
+    },
+    { tsConfig: extractTSConfig(`${repoRoot}/${appRoot}/tsconfig.json`) },
+  );
+
+  if (typeof result.output === "string") {
+    throw new TypeError("dependency-cruiser returned formatted output");
+  }
+
+  return (result.output as ICruiseResult).modules;
+};
+
+let cruisePass: Promise<readonly IModule[]> | undefined;
+
+/** One dependency-cruiser pass, shared by every suite that reads the live graph. */
+const cruisedModules = (): Promise<readonly IModule[]> => {
+  cruisePass ??= cruiseModules();
+  return cruisePass;
+};
+
 const librarySource = `${libraryRoot}/src/`;
 
 type LibraryLayer = "contracts" | "server" | "headless client" | "UI";
@@ -386,36 +418,6 @@ const layerEdge = (witness: string): ImportEdge => {
     false,
     typeOnly ? ["type-only"] : [],
   );
-};
-
-const cruiseModules = async (): Promise<readonly IModule[]> => {
-  const result = await cruise(
-    sourceRoots,
-    {
-      baseDir: repoRoot,
-      doNotFollow: "node_modules",
-      moduleSystems: ["es6"],
-      tsPreCompilationDeps: true,
-    },
-    {
-      alias: packageAliases,
-      conditionNames: ["types", "import", "default"],
-      extensions: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs"],
-    },
-    { tsConfig: extractTSConfig(`${repoRoot}/${appRoot}/tsconfig.json`) },
-  );
-
-  if (typeof result.output === "string") {
-    throw new TypeError("dependency-cruiser returned formatted output");
-  }
-
-  return (result.output as ICruiseResult).modules;
-};
-
-let cruised: Promise<readonly IModule[]> | undefined;
-const cruisedModules = (): Promise<readonly IModule[]> => {
-  cruised ??= cruiseModules();
-  return cruised;
 };
 
 describe("Brunch import direction", () => {
