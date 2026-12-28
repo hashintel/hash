@@ -139,6 +139,10 @@ const applyDemoExtraction = (slug: string, source: string): string => {
   let lastHeaderImport = -1;
   for (let index = 0; index < metaLine; index += 1) {
     const line = lines[index] ?? "";
+    // Only the extracted demos use this helper. The client bundle includes it.
+    if (line.endsWith('/docs/blocks/get-demo-child";')) {
+      drop.add(index);
+    }
     if (line.includes(' from "') && line.includes('";') && !drop.has(index)) {
       lastHeaderImport = index;
     }

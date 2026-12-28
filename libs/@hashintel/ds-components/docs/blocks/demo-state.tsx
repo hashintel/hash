@@ -1,4 +1,6 @@
-import { Children, cloneElement, useState } from "react";
+import { cloneElement, useState } from "react";
+
+import { getDemoChild } from "./get-demo-child";
 
 /**
  * Makes a controlled docs example interactive: holds the tracked prop in
@@ -21,7 +23,7 @@ export const DemoState = ({
   prop?: string;
   handler?: string;
 }) => {
-  const child = Children.only(children);
+  const child = getDemoChild(children);
   const [value, setValue] = useState(child.props[prop]);
   return cloneElement(child, {
     [prop]: value,
