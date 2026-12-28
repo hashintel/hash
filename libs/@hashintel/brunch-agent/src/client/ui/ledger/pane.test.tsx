@@ -144,7 +144,7 @@ test("renders accepted commits as a document whose records carry their addresses
   expect(document.querySelector('[data-ledger-address="e1"]')).not.toBeNull();
 });
 
-test("shows a constraint's stated timing beside the timing nobody has given yet", () => {
+test("shows a constraint's stated timing under it, and the timing nobody has given under Open questions", () => {
   const entries = [
     [
       "entity/create",
@@ -854,7 +854,7 @@ test("shows a conflict's accounts, what is proposed for them, stale claims and e
   expect(account?.querySelector("s")?.textContent).toBe("Transfers are off");
   expect(itemOf("c7")).toHaveLength(1);
   expect(itemOf("c8")[0]?.textContent).toContain(
-    "Proposed to reconcile them: Holidays differ",
+    "Proposed reconciliation: Holidays differ",
   );
   expect(itemOf("c4")[0]?.textContent).toContain(
     "It refines “45 an hour”, which was reconciled.",

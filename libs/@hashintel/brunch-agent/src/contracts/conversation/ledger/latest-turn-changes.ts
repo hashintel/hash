@@ -46,11 +46,10 @@ export const latestTurnChanges = (
   const compiled = compileClaims(after.claims);
   /** Claims from before the turn, and those standing in place of one. */
   const revisions = new Set(claimsBefore);
-  for (const claim of after.claims) {
-    const { address } = claim;
+  for (const { address } of after.claims) {
     if (claimsBefore.has(address)) continue;
     // A claim replaces only earlier claims, which this loop has passed.
-    if (compiled.replacedClaims(claim).some((one) => revisions.has(one)))
+    if (compiled.replacedClaims(address).some((one) => revisions.has(one)))
       revisions.add(address);
     if (!compiled.isReplaced(address))
       changes.set(address, revisions.has(address) ? "updated" : "added");

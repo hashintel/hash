@@ -115,7 +115,7 @@ const read = ({
           .join("")}`,
     ),
   };
-  // The Markdown shows the same claims in the same order, and no others.
+  // Lines ending in a claim's ID name the same claims in the same order.
   const addressesIn = (outlines: string[]) =>
     outlines.flatMap((text) => text.match(/c\d+/g) ?? []);
   expect(taggedIn(about)).toEqual(addressesIn(seen.stands));
@@ -199,7 +199,7 @@ const settled: Step[] = [
   ["45 external + 7 transfers = 52", { reconciles: both }],
 ];
 const reopened =
-  "c2 and c1 are in conflict again, because no claim that stands reconciles them any longer.";
+  "c1 and c2 are now in conflict: c2's contradiction of c1 is no longer reconciled.";
 
 describe("claims that reconcile a contradiction", () => {
   test("row 5: a tentative account is proposed under the conflict", () => {
@@ -463,6 +463,77 @@ describe("claims that rest on others", () => {
   });
 });
 
+describe("accounts that go stale after they were reconciled", () => {
+  test("A1: superseding an account's premise makes the reconciling claim stale", () => {
+    const result = interview([
+      ["8-hour shift"],
+      ["160 a shift", { derivedFrom: ["c1"] }],
+      ["two lines"],
+      ["80 per line", { reconciles: ["c2", "c3"] }],
+      ["6-hour shift", { supersedes: ["c1"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "c5",
+      questions: ["stale c4 stale"],
+      notes: [
+        "c2 is now stale: it was derived from c1, which was superseded; see c5.",
+        "c4 is now stale: it reconciles c2, which is stale.",
+      ],
+    });
+  });
+
+  test("A2: so does superseding an account of an account", () => {
+    const result = interview([
+      ["45/hr"],
+      ["52/hr"],
+      ["7 are transfers", { reconciles: both }],
+      ["12 agents"],
+      ["4 per agent", { reconciles: ["c3", "c4"] }],
+      ["40/hr", { supersedes: ["c1"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "c2 c6",
+      questions: ["stale c5 stale"],
+      notes: [
+        "c3 is now stale: it reconciles c1, which was superseded; see c6.",
+        "c5 is now stale: it reconciles c3, which is stale.",
+      ],
+    });
+  });
+
+  test("A3: an account and its premise can be reconciled together", () => {
+    const result = interview([
+      ["8-hour shift"],
+      ["160 a shift", { derivedFrom: ["c1"] }],
+      ["20 an hour", { reconciles: both }],
+    ]);
+    expect(read(result)).toEqual({ stands: "c3", questions: [], notes: [] });
+  });
+
+  const rowA4: Step[] = [
+    ["shift 8h"],
+    ["160 pallets", { derivedFrom: ["c1"] }],
+    ["120 pallets", { contradicts: ["c2"] }],
+    ["shift 6h", { supersedes: ["c1"] }],
+    ["160 in summer, 120 in winter", { reconciles: ["c2", "c3"] }],
+  ];
+  test("A4: reconciling an account that is already stale settles nothing", () => {
+    expect(read(interview(rowA4))).toEqual({
+      stands: "c4",
+      questions: ["stale c5 stale"],
+      notes: [],
+    });
+  });
+
+  test("A5: superseding the accounts with the claim that reconciled them settles it", () => {
+    const result = interview([
+      ...rowA4,
+      ["120 all year", { supersedes: ["c2", "c3", "c5"] }],
+    ]);
+    expect(read(result)).toEqual({ stands: "c4 c6", questions: [], notes: [] });
+  });
+});
+
 describe("combinations the rows leave open", () => {
   test("a partial answer counts as settled for what is derived from it, and its details nest beneath it", () => {
     const result = interview([
@@ -519,6 +590,58 @@ describe("combinations the rows leave open", () => {
       "conflict c1 c4 + c5",
       "conflict c2 c3",
     ]);
+    expect(result.markdown).toContain(
+      "Proposed to reconcile `c3`, `c4`: one bad export",
+    );
+  });
+
+  test("a proposal stays with its conflict when other claims come to stand for its accounts", () => {
+    const steps: Step[] = [
+      ["25"],
+      ["30", { contradicts: ["c1"] }],
+      ["25 domestic, 30 abroad", { ...tentative, reconciles: both }],
+      ["January"],
+      ["February"],
+      ["25 in January", { reconciles: ["c1", "c4"] }],
+      ["30 in February", { reconciles: ["c2", "c5"] }],
+      ["domestic orders need 25", { derivedFrom: ["c3"] }],
+    ];
+    expect(read(interview(steps))).toEqual({
+      stands: "",
+      questions: ["conflict c6 c7 + c3", "stale c8 stale"],
+      notes: [],
+    });
+    // The note names the accounts the map shows, not the ones they stand for.
+    const settledThenLost = interview([
+      ...steps,
+      ["it varies by month", { reconciles: ["c6", "c7"] }],
+      ["does it vary by month", { status: "open", supersedes: ["c9"] }],
+    ]);
+    expect(read(settledThenLost)).toEqual({
+      stands: "",
+      questions: ["conflict c6 c7 + c3", "stale c8 stale", "open c10"],
+      notes: [
+        "c8 is now stale: it was derived from c3, which only proposes to reconcile a conflict.",
+        "c6 and c7 are now in conflict: c2's contradiction of c1 is no longer reconciled.",
+      ],
+    });
+  });
+
+  test("a proposal that also refines an open question is a proposal, not a partial answer", () => {
+    const result = interview([
+      ...row3,
+      ["what are transfers", { status: "open" }],
+      [
+        "calls moved between queues",
+        { ...tentative, reconciles: both, refines: ["c3"] },
+      ],
+      ["7 calls moved", { derivedFrom: ["c4"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "",
+      questions: ["conflict c1 c2 + c4", "open c3", "stale c5 stale"],
+      notes: [],
+    });
   });
 
   test("a claim doesn't conflict with one it already stands for", () => {
@@ -593,6 +716,9 @@ describe("what a new call may say", () => {
     expect(() =>
       interview([...row1, ["60/hr", { [edge]: both, [other ?? ""]: both }]]),
     ).toThrow(/names c1 more than once/);
+    expect(() => interview([...row1, claimWith(["c1", "c9"])])).toThrow(
+      `Claim c3 cannot name c9 in ${edge}; there is no claim c9.`,
+    );
     expect(() => interview([...row1, claimWith(["c1", "c3"])])).toThrow(
       `Claim c3 cannot name c3 in ${edge}; ${edge} names an earlier claim.`,
     );
@@ -757,7 +883,7 @@ const claimGraphs = fc
     }),
   );
 
-test("any claim graph puts each claim in one place, and none that stands is contradicted", () => {
+test("any claim graph puts each claim in the one place the rules give it", () => {
   fc.assert(
     fc.property(claimGraphs, (claims) => {
       const projection = projectLedger(ledgerOf(claims));
@@ -767,16 +893,37 @@ test("any claim graph puts each claim in one place, and none that stands is cont
         claim.record.address,
         ...claim.refinements.flatMap(nested),
       ];
-      const standing = projection.sections.flatMap(({ kinds }) =>
-        kinds.flatMap(({ entities }) =>
-          entities.flatMap((entity) => entity.claims.flatMap(nested)),
+      const placed = (place: string, shownClaims: ProjectedClaim[]) =>
+        shownClaims.flatMap(nested).map((address) => `${address} ${place}`);
+      const places = [
+        ...placed(
+          "stands",
+          projection.sections.flatMap(({ kinds }) =>
+            kinds.flatMap(({ entities }) =>
+              entities.flatMap((entity) => entity.claims),
+            ),
+          ),
         ),
-      );
-      const questioned = projection.questions.flatMap((question) =>
-        [...question.claims, ...question.candidates].flatMap(nested),
+        ...projection.questions.flatMap(
+          ({ kind, claims: asked, candidates }) => [
+            ...asked.map(({ record }) => `${record.address} ${kind}`),
+            ...placed(
+              "partial",
+              asked.flatMap(({ refinements }) => refinements),
+            ),
+            ...placed("candidate", candidates),
+          ],
+        ),
+      ];
+      for (const { kind, claims: asked } of projection.questions)
+        expect(asked.length).toBeGreaterThan(kind === "conflict" ? 1 : 0);
+      expect(compileClaims(claims).questions).toHaveLength(
+        projection.questions.length,
       );
 
       // Read straight from the rules, with no order or sharing to get wrong.
+      const statusOf = (address: string) =>
+        claims.find((claim) => claim.address === address)?.status;
       const names = (edge: ClaimEdge, address: string) =>
         claims.filter((claim) => claim[edge]?.includes(address));
       const isRetired = (address: string) =>
@@ -794,40 +941,95 @@ test("any claim graph puts each claim in one place, and none that stands is cont
         address,
         ...foldedBy(address).flatMap((claim) => upFrom(claim.address)),
       ];
-      const contested = new Set(
-        claims.flatMap(({ address, contradicts = [] }) =>
+      const conflicts = claims
+        .flatMap(({ address, contradicts = [] }) =>
           contradicts.flatMap((target) => {
             if (isRetired(address) || isRetired(target)) return [];
             const one = upFrom(address);
             const other = upFrom(target);
             return one.some((up) => other.includes(up))
               ? []
-              : [...one, ...other].filter((up) => !isFolded(up));
+              : [[...one, ...other].filter((up) => !isFolded(up))];
           }),
-        ),
-      );
+        )
+        .reduce<string[][]>((groups, sides) => {
+          const meets = (group: string[]) =>
+            group.some((address) => sides.includes(address));
+          return [
+            ...groups.filter((group) => !meets(group)),
+            [...new Set([sides, ...groups.filter(meets)].flat())],
+          ];
+        }, []);
+      const isContested = (address: string) =>
+        conflicts.some((group) => group.includes(address));
+      const isStale = (claim: ClaimRecord): boolean => {
+        const { refines = [], derivedFrom = [], reconciles = [] } = claim;
+        const goneStale = (address: string) =>
+          claims.some((other) => other.address === address && isStale(other));
+        const shaken = (base: string) =>
+          isRetired(base) ||
+          (isFolded(base) ? !isFolded(claim.address) : isContested(base)) ||
+          goneStale(base);
+        return (
+          refines.some(
+            (base) =>
+              shaken(base) && !(isRetired(base) && statusOf(base) === "open"),
+          ) ||
+          derivedFrom.some(
+            (base) =>
+              shaken(base) ||
+              (!isFolded(base) &&
+                ["open", "conflicted", "candidate"].includes(placeOf(base))),
+          ) ||
+          reconciles.some(isRetired) ||
+          (claim.status === "confirmed" && reconciles.some(goneStale))
+        );
+      };
+      const placeOf = (address: string): string => {
+        const claim = claims.find((other) => other.address === address);
+        if (claim === undefined || isRetired(address) || isFolded(address))
+          return "replaced";
+        const { status, refines = [], reconciles = [] } = claim;
+        if (isContested(address)) return "conflict";
+        if (isStale(claim)) return "stale";
+        if (
+          status === "tentative" &&
+          reconciles.some((account) => upFrom(account).some(isContested))
+        )
+          return "candidate";
+        if (status === "open" || status === "conflicted") return status;
+        return refines.some((base) =>
+          ["open", "partial"].includes(placeOf(base)),
+        )
+          ? "partial"
+          : "stands";
+      };
       const replaced = claims
         .map(({ address }) => address)
-        .filter((address) => isRetired(address) || isFolded(address));
+        .filter((address) => placeOf(address) === "replaced");
 
-      expect([...standing, ...questioned, ...replaced].toSorted()).toEqual(
-        claims.map(({ address }) => address).toSorted(),
-      );
-      expect(standing.filter((address) => contested.has(address))).toEqual([]);
-      expect(
-        projection.questions
-          .filter(({ kind }) => kind === "conflict")
-          .flatMap((question) => question.claims.flatMap(nested))
+      expect(places.toSorted()).toEqual(
+        claims
+          .map(({ address }) => `${address} ${placeOf(address)}`)
+          .filter((place) => !place.endsWith("replaced"))
           .toSorted(),
-      ).toEqual([...contested].toSorted());
-      for (const { kind, claims: asked } of projection.questions.filter(
-        (question) => question.kind !== "conflict",
-      ))
-        expect(
-          asked.map(({ record, stale }) =>
-            stale.length > 0 ? "stale" : record.status,
+      );
+      const inOrder = (groups: string[][]) =>
+        groups.map((group) => group.toSorted().join(" ")).toSorted();
+      const shownConflicts = projection.questions.filter(
+        ({ kind }) => kind === "conflict",
+      );
+      expect(
+        inOrder(
+          shownConflicts.map((question) =>
+            question.claims.map(({ record }) => record.address),
           ),
-        ).toEqual([kind]);
+        ),
+      ).toEqual(inOrder(conflicts));
+      for (const { record, stale } of shownConflicts.flatMap(
+        (question) => question.claims,
+      ))
+        expect(stale.length > 0).toBe(isStale(record));
 
       // Nothing recorded is unreachable: every replaced claim is in a history.
       const shown = projection.sections
@@ -851,38 +1053,64 @@ test("any claim graph puts each claim in one place, and none that stands is cont
   );
 });
 
-test("20,000 claims with edges compile in time proportional to their number", () => {
-  /** One long chain per edge, each claim in it also contradicted or explained. */
-  const graph = (size: number) =>
-    Array.from({ length: size }, (_, index) => {
-      const back = (by: number) => [`c${index + 1 - by}`];
-      if (index < 10) return claimRecord(index);
-      const edges: Partial<ClaimRecord>[] = [
-        { supersedes: back(10) },
-        { reconciles: [...back(10), ...back(9)] },
-        { contradicts: back(10) },
-        { refines: back(10) },
-        { derivedFrom: back(10) },
-        { status: "tentative", reconciles: [...back(14), ...back(4)] },
-        { status: "open", refines: back(10) },
-        { refines: back(1) },
-        { contradicts: back(1) },
-        {},
-      ];
-      return claimRecord(index, edges[index % 10]);
-    });
-  const fastest = (size: number) => {
-    const ledger = ledgerOf(graph(size));
-    return Math.min(
-      ...Array.from({ length: 5 }, () => {
+/** One long chain per edge, each claim in it also contradicted or explained. */
+const chains = (size: number) =>
+  Array.from({ length: size }, (_, index) => {
+    const back = (by: number) => [`c${index + 1 - by}`];
+    if (index < 10) return claimRecord(index);
+    const edges: Partial<ClaimRecord>[] = [
+      { supersedes: back(10) },
+      { reconciles: [...back(10), ...back(9)] },
+      { contradicts: back(10) },
+      { refines: back(10) },
+      { derivedFrom: back(10) },
+      { status: "tentative", reconciles: [...back(14), ...back(4)] },
+      { status: "open", refines: back(10) },
+      { refines: back(1) },
+      { contradicts: back(1) },
+      {},
+    ];
+    return claimRecord(index, edges[index % 10]);
+  });
+
+/** Two accounts: a third of the claims reconcile them, a third contradict one, a third propose to reconcile them. */
+const sharedAccounts = (size: number) =>
+  Array.from({ length: size }, (_, index) => {
+    if (index < 2) return claimRecord(index);
+    if (index % 3 === 0) return claimRecord(index, { contradicts: ["c1"] });
+    const status = index % 3 === 1 ? "confirmed" : "tentative";
+    return claimRecord(index, { status, reconciles: both });
+  });
+
+test.each([
+  ["long chains", chains],
+  ["many claims on the same two accounts", sharedAccounts],
+])(
+  "a graph of %s takes time roughly proportional to its size, up to 20,000 claims",
+  (_, graph) => {
+    const timed = (size: number) => {
+      const ledger = ledgerOf(graph(size));
+      return () => {
         const start = performance.now();
         projectLedger(ledger);
         traceLedger(ledger, { records: [`c${size}`, `c${size - 8}`] });
         return performance.now() - start;
-      }),
+      };
+    };
+    const [small, large] = [timed(5_000), timed(20_000)];
+    // Other suites run beside this one, so it compares the best times of
+    // alternating runs, and for a while takes more of them before it fails.
+    const started = performance.now();
+    let [least, most, runs] = [Infinity, Infinity, 0];
+    do {
+      least = Math.min(least, small());
+      most = Math.min(most, large());
+      runs += 1;
+    } while (
+      (runs < 5 || most / least >= 9) &&
+      performance.now() - started < 3_000
     );
-  };
-  fastest(5_000);
-  // Four times the claims: about 4 times as long if linear, 16 if quadratic.
-  expect(fastest(20_000) / fastest(5_000)).toBeLessThan(9);
-});
+    // Four times the claims: about 4 times as long if linear, 16 if quadratic.
+    expect(most / least).toBeLessThan(9);
+  },
+);

@@ -11,10 +11,13 @@ import type {
 
 type ListItems = (string | ListItems)[];
 
+const codes = (addresses: readonly string[]) =>
+  addresses.map((address) => code(address)).join(", ");
+
 const tag = (address: string) => ` ${code(address)}`;
 
 const staleReason = ({ rests, on, problem, see }: StaleReason) => {
-  const now = see.map((address) => code(address)).join(", ");
+  const now = codes([...see]);
   return `It ${rests} ${code(on.address)}, which ${problem}${now && `: see ${now}`}.`;
 };
 
@@ -48,8 +51,12 @@ const questionItems = ({
   candidates,
   context,
 }: ProjectedQuestion): ListItems => {
+  const proposals = candidates.map((claim) => ({
+    ...claim,
+    lead: `Proposed to reconcile ${codes(claim.record.reconciles ?? [])}: `,
+  }));
   if (kind === "conflict")
-    return [context, [...claims, ...candidates].flatMap(claimItems)];
+    return [context, [...claims, ...proposals].flatMap(claimItems)];
   return claims.flatMap((claim) => [
     kind === "stale"
       ? claimLine(claim)
@@ -62,7 +69,7 @@ const obligationLine = ({ record, concerns }: ProjectedObligation) => {
   const about = concerns.length > 0 ? ` \u2014 ${concerns.join(", ")}` : "";
   const tests =
     (record.claims?.length ?? 0) > 0
-      ? ` \u00b7 tests ${(record.claims ?? []).map((claim) => code(claim)).join(", ")}`
+      ? ` \u00b7 tests ${codes(record.claims ?? [])}`
       : "";
   return `${record.text}${about}${tests}${tag(record.address)}`;
 };
@@ -112,7 +119,7 @@ export const renderLedgerMarkdown = (projection: LedgerProjection): string => {
       ul(
         projection.openComments.map(
           ({ id, text, records }) =>
-            `${text} \u2014 on ${records.map((address) => code(address)).join(", ")}${tag(id)}`,
+            `${text} \u2014 on ${codes(records)}${tag(id)}`,
         ),
       ),
     );

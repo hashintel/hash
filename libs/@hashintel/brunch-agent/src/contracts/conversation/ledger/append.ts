@@ -137,7 +137,7 @@ const appendSchemaWith = (epistemics: EpistemicSchemas) =>
         v.pipe(
           v.boolean(),
           v.description(
-            "True when this call closes the exchange: once the batch is recorded, the turn ends without another response. A refused batch leaves the turn open for its repair.",
+            "True when this call closes the exchange. The turn then ends without another response, but only if the batch is recorded and the turn already has a reply; a refused batch leaves it open for its repair.",
           ),
         ),
       ),

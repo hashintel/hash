@@ -116,7 +116,7 @@ export const traceLedger = (
   const superseded: Record<string, readonly string[]> = {};
   for (const { address } of traced.claims)
     if (compiled.isReplaced(address))
-      superseded[address] = compiled.standsUnder(address);
+      superseded[address] = [...compiled.standsUnder(address)];
 
   const turnIds = new Set(
     [

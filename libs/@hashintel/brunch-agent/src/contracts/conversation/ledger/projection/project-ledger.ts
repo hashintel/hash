@@ -278,55 +278,46 @@ const questionContexts: Record<ProjectedQuestion["kind"], string> = {
 /** Each claim that nothing replaced and that does not stand, once: an item of its own, or part of one. */
 const projectQuestions = (
   claims: readonly ProjectedClaim[],
-  { conflicts, stale, candidates, answers, standing }: CompiledClaims,
+  { conflicts, stale, ...compiled }: CompiledClaims,
   nameOf: (address: string) => string,
 ): ProjectedQuestion[] => {
-  const questions: (ProjectedQuestion & { concerns: Set<string> })[] = [];
-  const questionOf = new Map<string, (typeof questions)[number]>();
+  const items = compiled.questions.map((record) => ({
+    record,
+    claims: [] as ProjectedClaim[],
+    candidates: [] as ProjectedClaim[],
+    concerns: new Set<string>(),
+  }));
+  const itemOf = new Map(items.map((item) => [item.record.address, item]));
   const byAddress = new Map(
     claims.map((claim) => [claim.record.address, claim]),
   );
   for (const claim of claims) {
-    const { address, status, entities } = claim.record;
-    if (standing.has(address)) continue;
-    const answered = answers.get(address);
-    const conflict = conflicts.get(address);
-    let question = questionOf.get(
-      answered ?? conflict ?? candidates.get(address) ?? address,
-    );
-    if (question === undefined) {
-      const kind =
-        conflict === undefined
-          ? stale.has(address)
-            ? "stale"
-            : status === "open"
-              ? "open"
-              : "conflicted"
-          : "conflict";
-      question = {
-        kind,
-        claims: [claim],
-        candidates: [],
-        context: questionContexts[kind],
-        concerns: new Set(),
-      };
-      questions.push(question);
-    } else if (answered !== undefined) {
+    const { address, entities } = claim.record;
+    const answered = compiled.answers.get(address);
+    const item = itemOf.get(compiled.shownWith(address));
+    // Only a claim that stands has none.
+    if (item === undefined) continue;
+    if (answered !== undefined) {
       const base = byAddress.get(answered);
       if (base?.record.status === "open") claim.lead = "Partial answer: ";
       base?.refinements.push(claim);
-    } else if (conflict === undefined) {
-      claim.lead = "Proposed to reconcile them: ";
-      question.candidates.push(claim);
-    } else question.claims.push(claim);
-    questionOf.set(address, question);
-    for (const entity of entities) question.concerns.add(nameOf(entity));
+    } else if (compiled.candidates.has(address)) {
+      claim.lead = "Proposed reconciliation: ";
+      item.candidates.push(claim);
+    } else item.claims.push(claim);
+    itemOf.set(address, item);
+    for (const entity of entities) item.concerns.add(nameOf(entity));
   }
-  return questions.map(({ concerns, context, ...question }) => ({
-    ...question,
-    context:
-      concerns.size === 0
-        ? context
-        : `${context} Concerns: ${[...concerns].join(", ")}.`,
-  }));
+  return items.map(({ record: { address, status }, concerns, ...item }) => {
+    const kind = conflicts.has(address)
+      ? "conflict"
+      : stale.has(address)
+        ? "stale"
+        : status === "open"
+          ? "open"
+          : "conflicted";
+    const names = [...concerns].join(", ");
+    const context = `${questionContexts[kind]}${names && ` Concerns: ${names}.`}`;
+    return { ...item, kind, context };
+  });
 };

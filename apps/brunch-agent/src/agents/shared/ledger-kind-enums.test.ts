@@ -576,7 +576,7 @@ test("a claim that only renders under an entity is refused without one", async (
       status: "refused",
       applied: false,
       code: "claim-without-entity",
-      message: `Claim $0 is ${status} but names no entity, so the Ledger map has nowhere to show it. Reference the entities it is about, or record an unresolved gap as an open claim.`,
+      message: `Claim $0 is ${status} but names no entity; only an open claim may name none. Reference the entities it is about, or record an unresolved gap as an open claim.`,
       revision: 0,
     });
   expect((await commitWith("open")).receipt).toMatchObject({
@@ -1028,7 +1028,7 @@ test("the receipt notes an agent claim superseding the account", async () => {
   expect(receipt).toMatchObject({
     status: "recorded",
     notes: [
-      "c2 (inferred) supersedes c1 (stated), so the account's claim leaves the current map. Supersede it only for a correction the USER made; if both hold, record them as separate claims, each with its selecting condition.",
+      "c2 (inferred) supersedes c1 (stated), so the account's claim is not on the current map. Supersede it only for a correction the USER made; if both hold, record them as separate claims, each with its selecting condition.",
     ],
   });
   const correction = await runCommit(

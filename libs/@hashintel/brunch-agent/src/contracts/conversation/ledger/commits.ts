@@ -11,12 +11,11 @@ import {
   receiptUnexplainedChanges,
   unexplainedChangesSchema,
 } from "./net-change-coverage";
-import { compileClaims } from "./projection/compile-claims";
 import {
-  openComments,
-  owedObligations,
-  projectLedger,
-} from "./projection/project-ledger";
+  compileClaims,
+  type CompiledClaims,
+} from "./projection/compile-claims";
+import { openComments, owedObligations } from "./projection/project-ledger";
 import { turnOpening, type TurnOpening } from "./turns";
 
 import type {
@@ -278,7 +277,7 @@ const repeatedClaim = (claims: readonly ClaimRecord[]): string | undefined => {
   return undefined;
 };
 
-/** Why a new claim could not be placed on the map once settled, if one could not. */
+/** Why a new claim that names no entity is refused, if one is: only an open claim may name none. */
 const claimWithoutEntity = (
   entries: LedgerAppend["entries"],
 ): string | undefined => {
@@ -288,7 +287,7 @@ const claimWithoutEntity = (
       payload.entities.length === 0 &&
       payload.status !== "open"
     )
-      return `Claim $${index} is ${payload.status} but names no entity, so the Ledger map has nowhere to show it. Reference the entities it is about, or record an unresolved gap as an open claim.`;
+      return `Claim $${index} is ${payload.status} but names no entity; only an open claim may name none. Reference the entities it is about, or record an unresolved gap as an open claim.`;
   return undefined;
 };
 
@@ -387,7 +386,9 @@ const deriveBatch = (
         const targets = (payload[edge] ?? []).map(resolveReference);
         for (const reference of targets) {
           if (!claimKnown(reference))
-            return refusal(`Unknown claim ${reference}.`);
+            return refusal(
+              `Claim ${address} cannot name ${reference} in ${edge}; there is no claim ${reference}.`,
+            );
           if (
             !priorClaims.has(reference) &&
             !newClaims.some((claim) => claim.address === reference)
@@ -666,9 +667,10 @@ export const prepareAppend = (call: {
     id: address,
     text,
   }));
+  const compiled = compileClaims(derived.state.claims);
   const notes = [
     ...accountDisplacements(derived.state, derived.ids),
-    ...unsettledClaims(state.claims, derived.state.claims),
+    ...unsettledClaims(state.claims, compiled),
   ];
   let unexplainedChanges: ReturnType<typeof receiptUnexplainedChanges> = [];
   try {
@@ -695,7 +697,7 @@ export const prepareAppend = (call: {
     revision: revision + 1,
     ids: derived.ids,
     exchanges: exchangesThrough(call.history, own.turn?.id),
-    openQuestions: projectLedger(derived.state).questions.length,
+    openQuestions: compiled.questions.length,
     ...(owed.length > 0 ? { owed } : {}),
     ...(unexplainedChanges.length > 0 ? { unexplainedChanges } : {}),
     ...(stillOpen.length > 0 ? { openComments: stillOpen } : {}),
@@ -716,19 +718,18 @@ const exchangesThrough = (
     .filter((message) => turnOpening(message)?.comments.length === 0).length;
 };
 
-/** What this commit unsettled among earlier claims: those it made stale, and contradictions it opened again. */
+/** What this commit unsettled among earlier claims: those it made stale, and those in conflict because a contradiction is no longer reconciled. */
 const unsettledClaims = (
   earlier: readonly ClaimRecord[],
-  claims: readonly ClaimRecord[],
+  after: CompiledClaims,
 ): string[] => {
   const before = compileClaims(earlier);
-  const after = compileClaims(claims);
   const stale = earlier.flatMap(({ address }) =>
     before.stale.has(address)
       ? []
       : (after.stale.get(address) ?? []).map(
           ({ rests, on, problem, see }) =>
-            `${address} is now stale: it ${rests} ${on.address}, which ${problem}${see.length > 0 ? `; see ${see.join(", ")}` : ""}.`,
+            `${address} is now stale: it ${rests} ${on.address}, which ${problem}${see.size > 0 ? `; see ${[...see].join(", ")}` : ""}.`,
         ),
   );
   const known = new Set(earlier.map(({ address }) => address));
@@ -738,7 +739,7 @@ const unsettledClaims = (
   const reopened = after.disputes.flatMap(({ address, target }) =>
     known.has(address) && !live.has(`${address} ${target}`)
       ? [
-          `${address} and ${target} are in conflict again, because no claim that stands reconciles them any longer.`,
+          `${[target, address].flatMap((side) => [...after.standsUnder(side)]).join(" and ")} are now in conflict: ${address}'s contradiction of ${target} is no longer reconciled.`,
         ]
       : [],
   );
@@ -747,7 +748,7 @@ const unsettledClaims = (
 
 const accountOrigins: ReadonlySet<Origin> = new Set(["stated", "evidenced"]);
 
-/** A claim of the agent's own superseding the account: the account leaves the map. */
+/** A claim of the agent's own superseding the account, whose claim is then not on the current map. */
 const accountDisplacements = (
   state: LedgerState,
   createdIds: readonly string[],
@@ -762,7 +763,7 @@ const accountDisplacements = (
       const earlier = byAddress.get(target);
       return earlier !== undefined && accountOrigins.has(earlier.origin)
         ? [
-            `${address} (${claim.origin}) supersedes ${target} (${earlier.origin}), so the account's claim leaves the current map. Supersede it only for a correction the USER made; if both hold, record them as separate claims, each with its selecting condition.`,
+            `${address} (${claim.origin}) supersedes ${target} (${earlier.origin}), so the account's claim is not on the current map. Supersede it only for a correction the USER made; if both hold, record them as separate claims, each with its selecting condition.`,
           ]
         : [];
     });
