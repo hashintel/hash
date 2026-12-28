@@ -241,9 +241,7 @@ export const useEntitiesTableQuery = (params: {
         }
       : {
           type: "include",
-          webs: internalWebIds.filter((webId) =>
-            filterState.web.selectedInternalWebIds.has(webId),
-          ),
+          webs: [...filterState.web.selectedInternalWebIds],
         };
 
     const selectedTypeIds = filterState.type.selectedTypeIds;

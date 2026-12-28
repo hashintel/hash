@@ -2,6 +2,7 @@ import { faAngleRight } from "@fortawesome/free-solid-svg-icons";
 import {
   Box,
   Breadcrumbs as MuiBreadcrumbs,
+  breadcrumbsClasses,
   ListItemIcon,
   ListItemText,
   Menu,
@@ -18,12 +19,13 @@ import { FontAwesomeIcon, IconButton } from "@hashintel/design-system";
 import { Button, MenuItem } from "../../shared/ui";
 import { PAGE_TITLE_PLACEHOLDER } from "./block-collection/page-title/page-title";
 
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 export type Breadcrumb = {
   title: string;
   href?: string;
   icon?: ReactNode | null;
+  control?: ReactElement;
   id: string;
 };
 
@@ -87,13 +89,13 @@ export const Breadcrumbs = ({
 
   return (
     <MuiBreadcrumbs
+      sx={{ [`& .${breadcrumbsClasses.separator}`]: { mx: 0.25 } }}
       separator={
         <FontAwesomeIcon
           icon={faAngleRight}
           sx={({ palette }) => ({
             fontSize: 14,
             color: palette.gray[50],
-            mx: 0,
           })}
         />
       }
@@ -108,6 +110,10 @@ export const Breadcrumbs = ({
               defaultIcon={defaultIcon}
             />
           );
+        }
+
+        if (item.control) {
+          return <Box key={item.id}>{item.control}</Box>;
         }
 
         let maxLength = 18;
