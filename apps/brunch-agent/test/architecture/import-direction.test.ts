@@ -315,9 +315,14 @@ const libraryModuleOf = (modulePath: string): LibraryModule | undefined => {
   return { layer: "unclassified" };
 };
 
-/** A production module of the standalone chat (`client/ui/chat/`), not its tests or stories. */
+/**
+ * A production module held to the standalone chat's import limits, not its
+ * tests or stories: the chat itself (`client/ui/chat/`) and `client/ui/shared/`,
+ * which the chat imports and so brings in whatever it imports.
+ */
 const isStandaloneChat = (module: LibraryModule | undefined): boolean =>
-  module?.layer === "UI" && module.owner === "chat";
+  module?.layer === "UI" &&
+  (module.owner === "chat" || module.owner === "shared");
 
 const layersReachableFrom: Readonly<
   Record<LibraryLayer, readonly LibraryModule["layer"][]>
@@ -334,8 +339,9 @@ const layersReachableFrom: Readonly<
  * entries. The panel composes the rest of the UI, so nothing else in the UI
  * imports it or the `./ui` entry that exports it; the standalone chat imports
  * no UI outside its own folder and `client/ui/shared/`, so neither the cards
- * nor the editor, through its host or its UI adapter; and the cards never
- * import the chat's thread.
+ * nor the editor, through its host or its UI adapter; `client/ui/shared/` keeps
+ * the same limits and imports no UI outside its own folder, the chat included;
+ * and the cards never import the chat's thread.
  */
 const layerViolationsFrom = (edges: readonly ImportEdge[]): string[] =>
   edges.flatMap((edge) => {
@@ -363,15 +369,18 @@ const layerViolationsFrom = (edges: readonly ImportEdge[]): string[] =>
         reasons.push("UI below the panel imports the panel or ./ui");
       }
       if (
-        source.owner === "chat" &&
+        isStandaloneChat(source) &&
         (target.owner === "cards" || target.owner === "editor-api")
       ) {
         reasons.push("standalone chat imports the cards or the editor API");
-      } else if (source.owner === "chat" && target.owner === "thread-runtime") {
+      } else if (
+        isStandaloneChat(source) &&
+        target.owner === "thread-runtime"
+      ) {
         reasons.push("standalone chat imports the thread runtime provider");
       } else if (
-        source.owner === "chat" &&
-        target.owner !== "chat" &&
+        isStandaloneChat(source) &&
+        target.owner !== source.owner &&
         target.owner !== "shared" &&
         target.owner !== "panel" &&
         target.owner !== "entry"
@@ -517,6 +526,25 @@ describe("Brunch import direction", () => {
       violationsFrom([
         importEdge(
           `${libraryRoot}/src/client/ui/chat/${source}`,
+          module,
+          resolved,
+        ),
+      ]),
+    ).toEqual([
+      expect.stringContaining(
+        "standalone chat imports the AI SDK, Flue, @local packages or the editor:",
+      ),
+    ]);
+  });
+
+  test.each([
+    ["ai", "node_modules/ai/dist/index.mjs"],
+    ["@hashintel/petrinaut", "libs/@hashintel/petrinaut/dist/main.js"],
+  ])("refuses client/ui/shared importing %s", (module, resolved) => {
+    expect(
+      violationsFrom([
+        importEdge(
+          `${libraryRoot}/src/client/ui/shared/thread-extras.ts`,
           module,
           resolved,
         ),
@@ -686,6 +714,30 @@ describe("Brunch library layers", () => {
       "client/ui/chat/thread/a.tsx -> type client/ui/ledger/a.tsx",
     ],
     [
+      "standalone chat imports the cards or the editor API",
+      "client/ui/shared/a.ts -> client/ui/cards/a.tsx",
+    ],
+    [
+      "standalone chat imports the cards or the editor API",
+      "client/ui/shared/a.ts -> client/ui/editor-api.tsx",
+    ],
+    [
+      "standalone chat imports the thread runtime provider",
+      "client/ui/shared/a.ts -> client/ui/thread-runtime.tsx",
+    ],
+    [
+      "standalone chat imports UI outside client/ui/shared",
+      "client/ui/shared/a.ts -> client/ui/chat/thread.tsx",
+    ],
+    [
+      "standalone chat imports the editor host",
+      "client/ui/shared/a.ts -> type client/hosts/petrinaut/a.ts",
+    ],
+    [
+      "standalone chat imports headless client values outside thread/reading",
+      "client/ui/shared/a.ts -> client/thread/view.ts",
+    ],
+    [
       "UI below the panel imports the panel or ./ui",
       "client/ui/cards/a.tsx -> type client/ui/panel/a.ts",
     ],
@@ -722,6 +774,8 @@ describe("Brunch library layers", () => {
     "client/ui/chat/composer.tsx -> client/ui/shared/thread-extras.ts",
     "client/ui/chat/thread/a.tsx -> client/ui/shared/fold-trigger.ts",
     "client/ui/cards/a.tsx -> client/ui/shared/message-status.ts",
+    "client/ui/shared/a.ts -> client/ui/shared/b.ts",
+    "client/ui/shared/a.ts -> client/thread/reading.ts",
     "client/ui/chat/thread/a.tsx -> type client/thread/view.ts",
     "client/ui/chat/thread.tsx -> type client/thread/to-thread-messages.ts",
     "client/ui/chat/thread.test.tsx -> client/ui/thread-runtime.tsx",

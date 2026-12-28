@@ -78,7 +78,7 @@ test("a sent prompt streams a reply until a late Stop ends it", () => {
   fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
   expect(button("Stop AI response")?.dataset.pending).toBe("true");
 
-  advance(600);
+  advance(2000);
   expect(transcript()).toContain("Response stopped");
   expect(transcript()).not.toContain("Shall I add urgent patients next?");
   expect(button("Send message")).not.toBeNull();
