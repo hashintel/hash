@@ -665,6 +665,34 @@ describe("normalizeEntityNames on a net of thousands of names", () => {
   );
 
   it(
+    "reads the expression of each metric once, however many parameters shared a name",
+    () => {
+      const count = 5_000;
+      const { nameChanges } = normalizeEntityNames(
+        net({
+          parameters: each(count * 2, (index) => ({
+            id: `parameter-${index}`,
+            name: `rate_${Math.floor(index / 2)}_x`,
+            type: "real",
+            defaultValue: "1",
+          })),
+          metrics: each(count, (index) => ({
+            id: `metric-${index}`,
+            name: `Metric${index}`,
+            expression: `rate_${index}_x * 2`,
+          })),
+        }),
+      );
+
+      expect(nameChanges!.unrewritten).toHaveLength(count);
+      expect(nameChanges!.unrewritten.at(-1)!.names).toEqual([
+        { from: `rate_${count - 1}_x`, to: [`rate_${count - 1}_x_2`] },
+      ]);
+    },
+    timeLimit,
+  );
+
+  it(
     "lists what a name became in the token types a metric reads, however many had it",
     () => {
       const count = 40_000;

@@ -20,7 +20,6 @@ import {
   metricExpressionOf,
   renameInExpression,
   type ExpressionModel,
-  type ExpressionRenames,
 } from "../expression";
 import { getArcEndpoint } from "./arc-endpoints";
 import {
@@ -1117,99 +1116,94 @@ export const followNameChanges = (
       expression: metricExpressionOf(metric),
     })),
   };
-  const expressionRenames: ExpressionRenames = {
-    places: root.places,
-    parameters: root.parameters,
-    metrics: metricRenames,
-    attributes: new Map(
-      sdcpn.places.flatMap((place) => {
-        const type = typeOfPlace(place);
-        const renamedAttributes = type && formerOf(type).renames;
-        return renamedAttributes === undefined || renamedAttributes.size === 0
-          ? []
-          : [[formerPlaceName(place), renamedAttributes] as const];
-      }),
-    ),
-  };
-  /** A rename that finds every read of `name`. */
-  const readsOf = (name: string): ReadonlyMap<string, string> =>
-    new Map([[name, `${name}_`]]);
-  /** The former names of the places of each token type. */
-  const formerPlacesOfType = new Map<ID, string[]>();
+  /** The attribute renames of the tokens of a place, by its former name. */
+  const attributeRenamesOfPlace = new Map<
+    string,
+    ReadonlyMap<string, string>
+  >();
+  /**
+   * The attribute names the tokens of a place shared, by its former name.
+   * Places that shared a name can hold tokens of several types.
+   */
+  const sharedAttributesOfPlace = new Map<
+    string,
+    Set<ReadonlyMap<string, SharedName>>
+  >();
+  const sharedAttributesOfType = new Map(
+    sdcpn.types.map((type) => [
+      type.id,
+      sharedNamesOf(before.attributes.get(type.id), type.elements),
+    ]),
+  );
   for (const place of sdcpn.places) {
-    if (place.colorId) {
-      const placesOfType = formerPlacesOfType.get(place.colorId) ?? [];
-      placesOfType.push(formerPlaceName(place));
-      formerPlacesOfType.set(place.colorId, placesOfType);
+    const type = typeOfPlace(place);
+    if (type === undefined) {
+      continue;
+    }
+    const name = formerPlaceName(place);
+    const { renames } = formerOf(type);
+    if (renames.size > 0) {
+      attributeRenamesOfPlace.set(name, renames);
+    }
+    const shared = sharedAttributesOfType.get(type.id);
+    if (shared !== undefined && shared.size > 0) {
+      const ofPlace = sharedAttributesOfPlace.get(name) ?? new Set();
+      ofPlace.add(shared);
+      sharedAttributesOfPlace.set(name, ofPlace);
     }
   }
-  /**
-   * The former names an expression can read that more than one entity had,
-   * each with the rename that finds a read of it. A text reads an attribute
-   * from the tokens of a place it names, so an attribute of a token type is
-   * looked for under the places of that type.
-   */
-  const sharedInExpressions: {
-    name: string;
-    shared: SharedName;
-    reads: ExpressionRenames;
-  }[] = [
-    ...[...root.shared.places].map(([name, shared]) => ({
-      name,
-      shared,
-      reads: { places: readsOf(name) },
-    })),
-    ...[...root.shared.parameters].map(([name, shared]) => ({
-      name,
-      shared,
-      reads: { parameters: readsOf(name) },
-    })),
-    ...[...sharedNamesOf(before.metrics, sdcpn.metrics)].map(
-      ([name, shared]) => ({
-        name,
-        shared,
-        reads: { metrics: readsOf(name) },
-      }),
-    ),
-    ...sdcpn.types.flatMap((type) => {
-      const placesOfType = formerPlacesOfType.get(type.id) ?? [];
-      return [
-        ...sharedNamesOf(before.attributes.get(type.id), type.elements),
-      ].map(([name, shared]) => ({
-        name,
-        shared,
-        reads: {
-          attributes: new Map(
-            placesOfType.map((place) => [place, readsOf(name)]),
-          ),
-        },
-      }));
-    }),
-  ];
+  const sharedMetrics = sharedNamesOf(before.metrics, sdcpn.metrics);
+
   /**
    * A text of the expression language with the names it reads changed, and
-   * how many were. A name of `sharedInExpressions` is left as written, and
-   * the text that reads one is listed as left, as `part` of `itemId`.
+   * how many were. A name that more than one entity had is left as written,
+   * and the text that reads one is listed as left, as `part` of `itemId`.
+   * The text is read once, however many names there are.
    */
   const followExpression = (
     text: string,
     itemId: ID,
     part: CodePart,
   ): { text: string; count: number } => {
-    const read = sharedInExpressions.filter(
-      ({ reads }) => renameInExpression(text, formerModel, reads).count > 0,
-    );
-    if (read.length > 0) {
+    const read = new Map<SharedName, string>();
+    /** A lookup in `renames` that notes each name of `shared` asked for. */
+    const noting = (
+      renames: ReadonlyMap<string, string> | undefined,
+      shared: Iterable<ReadonlyMap<string, SharedName>>,
+    ) => ({
+      get: (name: string): string | undefined => {
+        for (const names of shared) {
+          const noted = names.get(name);
+          if (noted !== undefined) {
+            read.set(noted, name);
+          }
+        }
+        return renames?.get(name);
+      },
+    });
+    const followed = renameInExpression(text, formerModel, {
+      places: noting(root.places, [root.shared.places]),
+      parameters: noting(root.parameters, [root.shared.parameters]),
+      metrics: noting(metricRenames, [sharedMetrics]),
+      attributes: {
+        get: (place) =>
+          noting(
+            attributeRenamesOfPlace.get(place),
+            sharedAttributesOfPlace.get(place) ?? [],
+          ),
+      },
+    });
+    if (read.size > 0) {
       effects.unrewritten.push({
         itemId,
         part,
         cause: "shared name",
-        reason: sharedName([...new Set(read.map(({ name }) => name))]),
-        resolves: read.every(({ shared }) => shared.kept),
-        names: read.map(({ name, shared }) => asListedName([name, shared])),
+        reason: sharedName([...new Set(read.values())]),
+        resolves: [...read.keys()].every(({ kept }) => kept),
+        names: [...read].map(([shared, name]) => asListedName([name, shared])),
       });
     }
-    return renameInExpression(text, formerModel, expressionRenames);
+    return followed;
   };
 
   for (const metric of sdcpn.metrics ?? []) {
