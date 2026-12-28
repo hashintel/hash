@@ -95,6 +95,16 @@ type Track = {
 // A run can keep introducing new keys faster than old ones finish leaving.
 const maxExitingNodes = 100_000;
 
+const snapshotSize = (node: SceneNode): number => {
+  let size = 1;
+  if (node.kind === "group") {
+    for (const child of node.children) {
+      size += snapshotSize(child);
+    }
+  }
+  return size;
+};
+
 const atOnce: Timing = { duration: 0, delay: 0, ease: "linear", arc: 0 };
 
 const easings: Record<Ease, (progress: number) => number> = {
@@ -319,8 +329,20 @@ export class SceneMotion {
     }
     // A leg that takes no time is covered before the next frame is drawn.
     this.advance(0);
-    if (this.tracks.size - held.size > maxExitingNodes) {
-      this.settle(state);
+    let exiting = 0;
+    for (const track of this.tracks.values()) {
+      if (!track.leg) {
+        continue;
+      }
+      // A redirect replaces the previous subtree, even before arrival.
+      track.node = track.leg.node;
+      if (track.leg.leaving) {
+        exiting += snapshotSize(track.node);
+      }
+      if (exiting > maxExitingNodes) {
+        this.settle(state);
+        return;
+      }
     }
   }
 
