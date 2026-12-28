@@ -73,6 +73,13 @@ const setState = (url: string, state: ModelState): void => {
 const manager = new LoadingManager().setURLModifier((url) =>
   /^(?:blob|data):/iu.test(url) ? url : "data:,",
 );
+// GLTFLoader revokes embedded texture URLs only on successful decode.
+// A failed texture can still leave the rest of the model ready to draw.
+manager.onError = (url) => {
+  if (url.startsWith("blob:")) {
+    URL.revokeObjectURL(url);
+  }
+};
 const loader = new GLTFLoader(manager);
 
 const isMesh = (object: Object3D): object is Mesh =>

@@ -20,6 +20,7 @@ import {
 
 import type { ModelDraw } from "./draw-list";
 import type { LoadedModel, ModelStates } from "./model-store";
+import type { LoadingManager } from "three";
 
 const { fetchFile, parseFile } = vi.hoisted(() => ({
   fetchFile: vi.fn<typeof import("./read-glb").fetchGlb>(),
@@ -28,7 +29,8 @@ const { fetchFile, parseFile } = vi.hoisted(() => ({
 vi.mock("./read-glb", () => ({ fetchGlb: fetchFile, maxDecodedBytes: 100 }));
 vi.mock("three/addons/loaders/GLTFLoader.js", () => ({
   GLTFLoader: class {
-    parseAsync = parseFile;
+    constructor(private readonly manager: LoadingManager) {}
+    parseAsync = () => parseFile(this.manager);
   },
 }));
 
@@ -37,6 +39,36 @@ describe("modelStore", () => {
     fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 1 });
   });
   afterEach(() => vi.resetAllMocks());
+
+  it("releases a failed embedded texture even when the model still loads", async () => {
+    const picture = new AbortController();
+    const revoke = vi.fn<typeof URL.revokeObjectURL>();
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static override revokeObjectURL = revoke;
+      },
+    );
+    parseFile.mockImplementationOnce((manager: LoadingManager) => {
+      manager.itemError("blob:https://example.com/texture");
+      manager.itemError("data:image/png;base64,AAAA");
+      return Promise.resolve({ scene: new Mesh() });
+    });
+    try {
+      modelStore.subscribe(vi.fn(), picture.signal)(["/textured.glb"]);
+      await vi.waitFor(() =>
+        expect(modelStore.getStates().get("/textured.glb")?.status).toBe(
+          "ready",
+        ),
+      );
+      expect(revoke).toHaveBeenCalledExactlyOnceWith(
+        "blob:https://example.com/texture",
+      );
+    } finally {
+      picture.abort();
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("reserves space through parsing and sharing, releasing it with the last picture", async () => {
     const first = new AbortController();
