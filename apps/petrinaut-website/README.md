@@ -144,11 +144,17 @@ illustrative. The tanker reverses in during the last half hour of its simulated
 countdown and stops when the net puts it at the bay.
 
 Every motion is a function of the net's own countdowns, so scrubbing shows the
-same picture as playback. An order draws 28 bottles per truckload: the filler
-empties at the end of its last truckload, stays empty while the drink changes and
-fills again when the net starts the next run. The dispatch countdown covers the
-last pallet's trip on the cart, the lift, the lorry and its departure. The lorry
-is symbolic, because 26 pallets need a longer one.
+same picture as playback. The dispatch countdown covers the last pallet's trip on
+the cart, the lift, the lorry and its departure. The lorry is symbolic, because
+26 pallets need a longer one.
+
+A truckload draws 28 sample bottles. The last one of an order draws a few more, so
+the wheels keep turning normally before they run out. The filler is already empty
+for the last part of that truckload, about 13 minutes of running time in order 1,
+while the net still counts it as running. It stays empty while the drink changes
+and fills again when the net starts the next run. The sample bottles illustrate
+load progress, not the filler's output. An order of a single truckload would make
+the filler's lid jump at its end; no scenario has one.
 
 The views are part of `src/examples/models/pet-weekly-schedule.json`. After
 editing them, run `yarn workspace @apps/petrinaut-website examples:generate`.
