@@ -1,146 +1,88 @@
-// From `libs/@local/integrations/ledger/src/run/record.rs:1-145`
-use alloc::collections::BTreeMap;
-
-use hash_integrations_definition::Definition;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
-use type_system::{
-    knowledge::entity::id::EntityId,
-    principal::{actor::ActorEntityUuid, actor_group::WebId},
-};
 
-use super::{RunId, StartInput};
+use super::RunId;
+use crate::storage::Integration;
 
-/// What a run works with and what each of its stages finished, stored as `runs/{run}/run.json`.
+/// What a run works with and which of its stages finished, stored as `runs/{run}/run.json`.
 ///
-/// `capture`, `prepare` and `send` are set when their stage has finished, and `failure` when a
-/// stage stopped for good. A field the record does not know makes the file unreadable.
+/// It is what a run continues from: a stage that is not in `finished` has to run. `failure` is set
+/// when a stage failed for good. A field the record does not know makes the file unreadable.
+///
+/// Only this crate may write the file. A stage's command is given a copy to read. The one exception
+/// is a person who removes `failure` to continue a run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RunRecord {
+pub struct RunRecord {
     pub input: Input,
-    pub batch: BatchLimits,
-    pub capture: Option<CapturePart>,
-    pub prepare: Option<PreparePart>,
-    pub send: Option<SendPart>,
+    pub finished: Vec<Stage>,
     pub failure: Option<Failure>,
 }
 
 impl RunRecord {
-    /// The record of a run that has just started: its `input` and `batch` parts.
-    ///
-    /// The connector is the one `definition` names. Entity ids are derived in the namespace
-    /// `{web}/{connector}`, as the Graph keeps each entity UUID unique across all webs.
-    pub(crate) fn new(definition: &Definition, input: StartInput) -> Self {
-        let connector: Box<str> = definition.connector().as_ref().into();
+    /// The record of a run that has just started.
+    pub(crate) const fn new(input: Input) -> Self {
         Self {
-            input: Input {
-                run: input.run,
-                web: input.web,
-                id_namespace: format!("{}/{connector}", input.web).into(),
-                connector,
-                actor: input.actor,
-                definition: input.definition,
-                submitted_at: input.submitted_at,
-            },
-            batch: BatchLimits::default(),
-            capture: None,
-            prepare: None,
-            send: None,
+            input,
+            finished: Vec::new(),
             failure: None,
         }
     }
-}
 
-/// What the run works with, written by Start.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Input {
-    pub run: RunId,
-    pub web: WebId,
-    /// The connector the definition names.
-    pub connector: Box<str>,
-    pub actor: ActorEntityUuid,
-    /// The definition as written, in YAML.
-    pub definition: Box<str>,
-    /// The namespace every entity id of the run is derived in.
-    pub id_namespace: Box<str>,
-    #[serde(with = "time::serde::rfc3339")]
-    pub submitted_at: OffsetDateTime,
-}
+    /// Whether the record is as the start of its run wrote it: no stage recorded anything.
+    pub(crate) fn is_new(&self) -> bool {
+        *self == Self::new(self.input.clone())
+    }
 
-/// The limits of one batch of Graph requests, written by Start.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct BatchLimits {
-    pub max_writes: u32,
-    pub max_bytes: u64,
-}
-
-impl Default for BatchLimits {
-    fn default() -> Self {
-        Self {
-            max_writes: 128,
-            max_bytes: 1_500_000,
-        }
+    #[must_use]
+    pub fn has_finished(&self, stage: Stage) -> bool {
+        self.finished.contains(&stage)
     }
 }
 
-/// The capture files, one per table of the definition, by the table's name.
+/// What the run works with, written by its start. A stage that runs again gets the same input.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct CapturePart {
-    pub sources: BTreeMap<Box<str>, CapturedFile>,
+#[serde(deny_unknown_fields)]
+pub struct Input {
+    pub run: RunId,
+    pub integration: Integration,
+    /// When the run was asked for.
+    #[serde(with = "time::serde::rfc3339")]
+    pub submitted_at: OffsetDateTime,
+    /// The version of the vendor's source file that the run collects with.
+    pub source_version: u32,
 }
 
+/// Why a stage failed for good.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct CapturedFile {
-    pub key: Box<str>,
-    pub size: u64,
-    pub rows: u64,
-}
-
-/// The number of entity changes, and the issues file if Prepare noted anything.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct PreparePart {
-    pub rows: u64,
-    pub issues: Option<Box<str>>,
-    pub issue_count: u64,
-}
-
-/// What the Graph did with the run's changes, and the entities it refused.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct SendPart {
-    pub created: u64,
-    pub updated: u64,
-    pub archived: u64,
-    pub create_existed: u64,
-    pub update_missing: u64,
-    pub archive_missing: u64,
-    pub failed: Vec<FailedEntity>,
-}
-
-/// An entity the Graph refused, by its batch and its place in the batch, both counted from 0.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct FailedEntity {
-    pub batch: u32,
-    pub index: u32,
-    pub entity_id: EntityId,
-    pub status: u16,
-    pub message: Box<str>,
-}
-
-/// Why a stage stopped for good. Running it again cannot help.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Failure {
+#[serde(deny_unknown_fields)]
+pub struct Failure {
     pub stage: Stage,
-    pub code: Box<str>,
-    /// The error's text.
+    /// The reason the stage's command gave.
     pub message: Box<str>,
 }
 
-/// A stage of the pipeline, as the `failure` part names it.
+/// A stage of a run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, derive_more::Display)]
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
+    /// Reads the vendor and stores the rows of the run.
+    #[display("collect")]
+    Collect,
+    /// Marks each row of the run as created or edited.
+    #[display("capture")]
     Capture,
-    Prepare,
-    Send,
+}
+
+impl Stage {
+    /// The stage a run ends with.
+    pub(crate) const LAST: Self = Self::Capture;
+
+    /// The stage that has to finish before this one, or `None` for the first stage.
+    pub(crate) const fn before(self) -> Option<Self> {
+        match self {
+            Self::Collect => None,
+            Self::Capture => Some(Self::Collect),
+        }
+    }
 }

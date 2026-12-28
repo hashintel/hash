@@ -1,0 +1,216 @@
+//! The life cycle of a run: what each call does in each state, and that a run ends as it should
+//! while the bucket fails and callers run at the same time.
+//!
+//! A caller here does what the crate asks of it: it makes a call again if its error can be retried,
+//! and stops at any other error.
+
+use alloc::sync::Arc;
+
+use pretty_assertions::assert_eq;
+use rstest::rstest;
+use tokio::task;
+
+use self::Step::{Complete, Fail, Finish, Start};
+use crate::{
+    RunError::{self, NotActive, NotFinished},
+    RunId,
+    Stage::{self, Capture, Collect},
+    StageError::{self, Failed, NotReady, Refused},
+    Storage, complete,
+    run::{
+        current, load,
+        tests::{FIRST, SECOND},
+    },
+    run_stage,
+    stage::tests::{FAIL, FINISH, shell},
+    start,
+    testing::{Fault, FaultyStore, linear, memory, plain, start_input},
+};
+
+#[derive(Debug, Clone, Copy)]
+enum Step {
+    Start,
+    Finish(Stage),
+    Fail(Stage),
+    Complete,
+}
+
+/// An integration in which the run `FIRST` went through `steps`.
+async fn after(steps: &[Step]) -> Storage {
+    let storage = memory();
+    for step in steps {
+        match *step {
+            Start => start(&storage, start_input(FIRST))
+                .await
+                .expect("should start the run"),
+            Finish(stage) => run_stage(&storage, FIRST, stage, shell(FINISH))
+                .await
+                .expect("should finish the stage"),
+            Fail(stage) => assert_eq!(
+                plain(run_stage(&storage, FIRST, stage, shell(FAIL)).await),
+                Err(Failed)
+            ),
+            Complete => complete(&storage, FIRST)
+                .await
+                .expect("should complete the run"),
+        }
+    }
+    storage
+}
+
+const ACTIVE: RunError = RunError::RunActive { active: FIRST };
+
+/// What each call does in each state. For a stage, `Ok` says whether its command ran. Starting the
+/// same run again always succeeds.
+#[rstest]
+#[rustfmt::skip]
+// after these calls                                                    start another run collect       capture        complete
+#[case::no_run(&[],                                                     Ok(()),           Err(Refused), Err(Refused),  Err(NotActive))]
+#[case::started(&[Start],                                               Err(ACTIVE),      Ok(true),     Err(NotReady), Err(NotFinished))]
+#[case::collected(&[Start, Finish(Collect)],                            Err(ACTIVE),      Ok(false),    Ok(true),      Err(NotFinished))]
+#[case::captured(&[Start, Finish(Collect), Finish(Capture)],            Err(ACTIVE),      Ok(false),    Ok(false),     Ok(()))]
+#[case::completed(&[Start, Finish(Collect), Finish(Capture), Complete], Ok(()),           Ok(false),    Ok(false),     Ok(()))]
+#[case::collect_failed(&[Start, Fail(Collect)],                         Err(ACTIVE),      Err(Failed),  Err(Failed),   Err(NotFinished))]
+#[case::capture_failed(&[Start, Finish(Collect), Fail(Capture)],        Err(ACTIVE),      Err(Failed),  Err(Failed),   Err(NotFinished))]
+#[tokio::test]
+async fn every_call_in_every_state(
+    #[case] state: &[Step],
+    #[case] starts_other: Result<(), RunError>,
+    #[case] collects: Result<bool, StageError>,
+    #[case] captures: Result<bool, StageError>,
+    #[case] completes: Result<(), RunError>,
+) {
+    for (run, expected) in [(FIRST, Ok(())), (SECOND, starts_other)] {
+        let storage = after(state).await;
+        assert_eq!(plain(start(&storage, start_input(run)).await), expected);
+    }
+    for (stage, expected) in [(Collect, collects), (Capture, captures)] {
+        let storage = after(state).await;
+        let directory = tempfile::tempdir().expect("should create a directory");
+        let mut command = shell(&format!("touch ran; {FINISH}"));
+        command.current_dir(&directory);
+        let result = plain(run_stage(&storage, FIRST, stage, command).await);
+        let ran = directory.path().join("ran").exists();
+        assert_eq!(result.map(|()| ran), expected, "running {stage}");
+    }
+    let storage = after(state).await;
+    assert_eq!(plain(complete(&storage, FIRST).await), completes);
+}
+
+/// Starts `run`, again as long as that can help.
+async fn started(storage: &Storage, run: RunId) -> Result<(), RunError> {
+    loop {
+        match plain(start(storage, start_input(run)).await) {
+            Err(error) if error.is_retryable() => {}
+            result => return result,
+        }
+    }
+}
+
+/// Takes `run` from its start to its end, with `capture` as the command of its last stage.
+async fn drive(storage: &Storage, run: RunId, capture: &str) -> Result<(), StageError> {
+    started(storage, run).await.expect("the run should start");
+    for (stage, script) in [(Collect, FINISH), (Capture, capture)] {
+        loop {
+            match plain(run_stage(storage, run, stage, shell(script)).await) {
+                Err(StageError::Retryable) => {}
+                result => break result?,
+            }
+        }
+    }
+    while let Err(error) = plain(complete(storage, run).await) {
+        assert!(error.is_retryable(), "completing should succeed: {error}");
+    }
+    Ok(())
+}
+
+/// Asserts that `run` left the integration as a run without any fault does.
+async fn assert_ended(storage: &Storage, run: RunId, failed: bool) {
+    let (record, _) = load(storage, run).await.expect("should load run.json");
+    let (current, _) = current::read(storage)
+        .await
+        .expect("should read current.json");
+    assert_eq!(
+        (
+            record.finished,
+            record.failure.map(|failure| failure.stage),
+            current.active,
+            current.last_completed,
+        ),
+        if failed {
+            (vec![Collect], Some(Capture), Some(run), None)
+        } else {
+            (vec![Collect, Capture], None, None, Some(run))
+        }
+    );
+}
+
+/// Each access to the bucket fails in turn, alone and with the two after it, before or after it
+/// takes effect. The run ends the same way every time.
+#[tokio::test]
+async fn bucket_fails_at_any_access() {
+    for (capture, expected) in [(FINISH, Ok(())), (FAIL, Err(Failed))] {
+        for (length, answer_lost) in [(1, false), (1, true), (3, false), (3, true)] {
+            for first in 0.. {
+                let store = Arc::new(FaultyStore::new(Fault {
+                    accesses: first..first + length,
+                    answer_lost,
+                }));
+                let storage = Storage::new(Arc::<FaultyStore>::clone(&store), linear("acme"));
+                let run = RunId::new();
+
+                assert_eq!(drive(&storage, run, capture).await, expected);
+                if !store.has_failed() {
+                    assert!(first >= 9, "a run should access the bucket more often");
+                    break;
+                }
+                assert_ended(&storage, run, expected.is_err()).await;
+            }
+        }
+    }
+}
+
+/// Two callers take the same run through its life, one some steps behind the other.
+#[tokio::test]
+async fn callers_of_one_run() {
+    for steps_behind in 0..12 {
+        let storage = Storage::new(Arc::new(FaultyStore::default()), linear("acme"));
+        let run = RunId::new();
+        let (first, second) = tokio::join!(drive(&storage, run, FINISH), async {
+            for _ in 0..steps_behind {
+                task::yield_now().await;
+            }
+            drive(&storage, run, FINISH).await
+        });
+        assert_eq!((first, second), (Ok(()), Ok(())));
+        assert_ended(&storage, run, false).await;
+    }
+}
+
+/// Two runs start at the same time, one some steps behind the other. Only one becomes active.
+#[tokio::test]
+async fn callers_of_two_runs() {
+    for steps_behind in 0..6 {
+        let storage = Storage::new(Arc::new(FaultyStore::default()), linear("acme"));
+        let (one, two) = (RunId::new(), RunId::new());
+        let results = tokio::join!(started(&storage, one), async {
+            for _ in 0..steps_behind {
+                task::yield_now().await;
+            }
+            started(&storage, two).await
+        });
+        let (current, _) = current::read(&storage)
+            .await
+            .expect("should read current.json");
+        let active = current.active.expect("one of the runs should be active");
+        let refused = Err(RunError::RunActive { active });
+        assert_eq!(
+            results,
+            if active == one {
+                (Ok(()), refused)
+            } else {
+                (refused, Ok(()))
+            }
+        );
+    }
+}

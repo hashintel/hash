@@ -1,7 +1,4 @@
-// From `libs/@local/integrations/ledger/src/storage/mod.rs:1-90`
-mod file;
-mod namespace;
-mod s3;
+mod integration;
 #[cfg(test)]
 mod tests;
 mod versioned;
@@ -9,22 +6,17 @@ mod versioned;
 use alloc::sync::Arc;
 
 use error_stack::{Report, ResultExt as _};
-use object_store::{ObjectStore, path::Path as Location};
+use object_store::{ObjectStore, aws::AmazonS3Builder, prefix::PrefixStore};
 
-pub use self::{namespace::IntegrationNamespace, s3::S3Bucket};
-pub(crate) use self::{s3::open_bucket, versioned::CasVersion};
+pub use self::integration::Integration;
 
 /// Reports why a file in the bucket could not be read or written.
-#[derive(Debug, Clone, Copy, derive_more::Display, derive_more::Error)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, derive_more::Display, derive_more::Error)]
 pub enum StorageError {
+    #[display("the web, the vendor or the account is not valid")]
+    InvalidIntegration,
     #[display("the bucket's settings are invalid")]
     InvalidBucket,
-    #[display("the key is not a path in the bucket")]
-    InvalidKey,
-    #[display("the file is larger than a versioned file may be")]
-    TooLarge,
-    #[display("the local file could not be read or written")]
-    LocalFile,
     #[display("the bucket could not be read")]
     Read,
     #[display("the bucket could not be written")]
@@ -35,57 +27,61 @@ pub enum StorageError {
 #[derive(Debug)]
 pub struct Storage {
     store: Arc<dyn ObjectStore>,
-    /// The bucket's settings with the namespace in its URI, or `None` for the in-memory store.
-    bucket: Option<S3Bucket>,
+    integration: Integration,
+    /// The address of the integration's place.
+    uri: Box<str>,
 }
 
 impl Storage {
-    /// Opens the place of `namespace` in `bucket`, below the prefix in the bucket's URI.
+    /// Opens the place of `integration` in the bucket at `bucket`, an `s3://bucket/prefix` URI.
+    ///
+    /// The region, the endpoint and the credentials come from the `AWS_*` environment variables, as
+    /// [`AmazonS3Builder::from_env`] reads them. This includes the role of an ECS task.
     ///
     /// # Errors
     ///
-    /// Returns [`StorageError::InvalidBucket`] if the bucket's URI is not an `s3://` URI or its
-    /// secret is not UTF-8. Credentials are checked by the first request, not here.
-    pub fn s3(
-        bucket: S3Bucket,
-        namespace: &IntegrationNamespace,
+    /// Returns [`StorageError::InvalidBucket`] if `bucket` is not an `s3://` URI or a setting in
+    /// the environment is not valid. Credentials are checked by the first request, not here.
+    pub fn s3(bucket: &str, integration: Integration) -> Result<Self, Report<StorageError>> {
+        Self::open(AmazonS3Builder::from_env(), bucket, integration)
+    }
+
+    fn open(
+        settings: AmazonS3Builder,
+        bucket: &str,
+        integration: Integration,
     ) -> Result<Self, Report<StorageError>> {
-        let bucket = S3Bucket {
-            uri: format!("{}/{}", bucket.uri.trim_end_matches('/'), namespace.root()).into(),
-            ..bucket
-        };
+        let uri = format!("{}/{}", bucket.trim_end_matches('/'), integration.place());
+        let (name, prefix) = uri
+            .strip_prefix("s3://")
+            .and_then(|path| path.split_once('/'))
+            .ok_or_else(|| Report::new(StorageError::InvalidBucket))?;
+        let store = settings
+            .with_bucket_name(name)
+            .build()
+            .change_context(StorageError::InvalidBucket)?;
         Ok(Self {
-            store: s3::open(&bucket)?,
-            bucket: Some(bucket),
+            store: Arc::new(PrefixStore::new(store, prefix)),
+            integration,
+            uri: uri.into(),
         })
     }
 
-    /// The bucket's settings, with the namespace in its URI, for code that opens its own
-    /// connection to the bucket. `None` for the in-memory store.
-    pub(crate) const fn bucket(&self) -> Option<&S3Bucket> {
-        self.bucket.as_ref()
+    pub(crate) const fn integration(&self) -> &Integration {
+        &self.integration
     }
 
-    /// The in-memory store of `object_store`, for tests. It has no bucket.
+    pub(crate) const fn uri(&self) -> &str {
+        &self.uri
+    }
+
+    /// The place of `integration` in `store`, for tests.
     #[cfg(test)]
-    pub(crate) fn memory() -> Self {
+    pub(crate) fn new(store: Arc<dyn ObjectStore>, integration: Integration) -> Self {
         Self {
-            store: Arc::new(object_store::memory::InMemory::new()),
-            bucket: None,
+            store,
+            uri: format!("memory:///{}", integration.place()).into(),
+            integration,
         }
     }
-}
-
-/// Parses `key` as the location of a file in the bucket.
-///
-/// # Errors
-///
-/// Returns [`StorageError::InvalidKey`] if `key` is empty, starts or ends with `/`, or has an
-/// empty, `.` or `..` segment or a control character.
-fn location(key: &str) -> Result<Location, Report<StorageError>> {
-    let location = Location::parse(key).change_context(StorageError::InvalidKey)?;
-    if location.as_ref().is_empty() || location.as_ref() != key {
-        return Err(Report::new(StorageError::InvalidKey));
-    }
-    Ok(location)
 }

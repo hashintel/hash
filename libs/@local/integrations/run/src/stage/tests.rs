@@ -1,195 +1,179 @@
-// From `libs/@local/integrations/ledger/src/stage/tests.rs:1-194`
-use alloc::collections::BTreeMap;
-use std::{
-    io,
-    path::{Path, PathBuf},
-};
+use core::time::Duration;
 
-use axum::http::Method;
-use error_stack::Report;
-use hash_integrations_definition::{Definition, SourceName};
 use pretty_assertions::assert_eq;
-use serde_json::{Value, json};
-use tempfile::TempDir;
-use uuid::Uuid;
+use rstest::rstest;
+use tokio::{process::Command, time};
 
-use super::{
-    StageError, begin, capture, end,
-    failure::{permanent, retryable},
-    prepare_incremental, send,
-};
+use super::{StageError, run_stage};
 use crate::{
-    StartError,
-    run::{self, Failure, RunId, RunRecord, Stage, current},
-    start, status,
-    storage::{CasVersion, Storage},
-    sync_table::{self, Op},
-    testing::{AVIATION, Graph, bucket, minio, namespace, start_input, started},
+    run::{self, Failure, RunId, RunRecord, Stage},
+    storage::Storage,
+    testing::{error_of, memory, started},
 };
 
-async fn loaded(storage: &Storage, run: RunId) -> (RunRecord, CasVersion) {
-    run::load(storage, run).await.expect("should load run.json")
+pub(crate) const FINISH: &str = "exit 0";
+pub(crate) const FAIL: &str = r#"echo 'the key was revoked' > "$HASH_STAGE_REASON_FILE"; exit 65"#;
+
+/// A stand-in for the command of a stage.
+pub(crate) fn shell(script: &str) -> Command {
+    let mut command = Command::new("sh");
+    command.args(["-c", script]);
+    command
 }
 
-#[tokio::test]
-async fn end_retryable() {
-    let storage = Storage::memory();
-    let run = RunId::new();
-    started(&storage, run).await;
-    let before = loaded(&storage, run).await;
-
-    let open = begin(&storage, run, Stage::Capture)
-        .await
-        .expect("should begin Capture of a started run");
-    let error = end(&storage, open, Err(Report::new(retryable(Stage::Capture))))
-        .await
-        .expect_err("the stage's error should be returned");
-
-    assert_eq!(*error.current_context(), retryable(Stage::Capture));
-    assert_eq!(
-        loaded(&storage, run).await,
-        before,
-        "a retryable error should leave run.json unchanged"
-    );
+async fn record(storage: &Storage, run: RunId) -> RunRecord {
+    let (record, _) = run::load(storage, run).await.expect("should load run.json");
+    record
 }
 
+/// A person continues a run that failed for good by removing the failure, at the stage that failed.
+#[rstest]
+#[case::first_stage(Stage::Collect, FAIL, "the key was revoked")]
+#[case::last_stage(Stage::Capture, "exit 65", "the command gave no reason")]
 #[tokio::test]
-async fn end_permanent() {
-    let storage = Storage::memory();
+async fn failed_run(#[case] stage: Stage, #[case] script: &str, #[case] reason: &str) {
+    let storage = memory();
     let run = RunId::new();
     started(&storage, run).await;
-
-    let open = begin(&storage, run, Stage::Capture)
-        .await
-        .expect("should begin Capture of a started run");
-    let failed = Report::new(io::Error::from(io::ErrorKind::NotFound))
-        .change_context(permanent(Stage::Capture, "capture_file_invalid"));
-    let error = end(&storage, open, Err(failed))
-        .await
-        .expect_err("the stage's error should be returned");
+    if let Some(before) = stage.before() {
+        run_stage(&storage, run, before, shell(FINISH))
+            .await
+            .expect("should finish the stage before");
+    }
 
     assert_eq!(
-        *error.current_context(),
-        permanent(Stage::Capture, "capture_file_invalid")
+        error_of(run_stage(&storage, run, stage, shell(script)).await),
+        StageError::Failed
     );
+    let (mut failed, version) = run::load(&storage, run)
+        .await
+        .expect("should load run.json");
     assert_eq!(
-        loaded(&storage, run).await.0.failure,
+        failed.failure.take(),
         Some(Failure {
-            stage: Stage::Capture,
-            code: "capture_file_invalid".into(),
-            message: "Capture failed for good: capture_file_invalid: entity not found".into(),
-        }),
-        "a permanent error should be recorded with the text of each error in the report"
+            stage,
+            message: reason.into(),
+        })
     );
+
+    run::save(&storage, &failed, Some(version))
+        .await
+        .expect("should remove the failure");
+    run_stage(&storage, run, stage, shell(FINISH))
+        .await
+        .expect("the run should continue at the stage that failed");
 }
 
+/// A stage that did not finish is run again, in the same run. What finished before stays finished.
+#[rstest]
 #[tokio::test]
-async fn begin_failed_run() {
-    let storage = Storage::memory();
+async fn retry(
+    #[values(Stage::Collect, Stage::Capture)] stage: Stage,
+    #[values("exit 2", "kill -9 $$")] script: &str,
+) {
+    let storage = memory();
     let run = RunId::new();
     started(&storage, run).await;
-    let open = begin(&storage, run, Stage::Capture)
-        .await
-        .expect("should begin Capture of a started run");
-    let failed = Report::new(permanent(Stage::Capture, "capture_file_invalid"));
-    let ended = end(&storage, open, Err(failed)).await;
-    assert!(ended.is_err(), "the stage's error should be returned");
-    let before = loaded(&storage, run).await;
+    if let Some(before) = stage.before() {
+        run_stage(&storage, run, before, shell(FINISH))
+            .await
+            .expect("should finish the stage before");
+    }
+    let mut expected = record(&storage, run).await;
 
-    let error = begin(&storage, run, Stage::Capture)
+    for _ in 0..3 {
+        assert_eq!(
+            error_of(run_stage(&storage, run, stage, shell(script)).await),
+            StageError::Retryable
+        );
+        assert_eq!(record(&storage, run).await, expected);
+    }
+    run_stage(&storage, run, stage, shell(FINISH))
         .await
-        .expect_err("a failed run should be refused");
+        .expect("a later attempt should finish the stage");
+    expected.finished.push(stage);
+    assert_eq!(record(&storage, run).await, expected);
+}
 
-    assert_eq!(
-        *error.current_context(),
-        permanent(Stage::Capture, "run_failed")
+/// Of two attempts at the same time, the first to end is recorded. The other can only say that
+/// running the stage again helps, although its command failed for good.
+#[tokio::test]
+async fn slower_attempt_failed() {
+    let storage = memory();
+    let run = RunId::new();
+    started(&storage, run).await;
+
+    let (first, second) = tokio::join!(
+        run_stage(&storage, run, Stage::Collect, shell(FINISH)),
+        run_stage(
+            &storage,
+            run,
+            Stage::Collect,
+            shell(&format!("sleep 0.3; {FAIL}"))
+        ),
     );
-    assert_eq!(
-        loaded(&storage, run).await,
-        before,
-        "a refused stage should write nothing"
-    );
+    first.expect("the first attempt should finish the stage");
+    assert_eq!(error_of(second), StageError::Retryable);
+    assert_eq!(record(&storage, run).await.failure, None);
 }
 
 #[tokio::test]
-async fn begin_other_run() {
-    let storage = Storage::memory();
+async fn run_not_active() {
+    let storage = memory();
     let active = RunId::new();
     started(&storage, active).await;
-    // A run with a `run.json` that `current.json` does not name.
-    let other = RunId::new();
-    let (mut record, _) = loaded(&storage, active).await;
-    record.input.run = other;
-    run::save(&storage, &record, None)
+    let mut other = record(&storage, active).await;
+    other.input.run = RunId::new();
+    run::save(&storage, &other, None)
         .await
         .expect("should create the other run's run.json");
 
-    let error = begin(&storage, other, Stage::Capture)
-        .await
-        .expect_err("a run current.json does not name should be refused");
-
     assert_eq!(
-        *error.current_context(),
-        permanent(Stage::Capture, "run_not_active")
+        error_of(run_stage(&storage, other.input.run, Stage::Collect, shell(FINISH)).await),
+        StageError::Refused
     );
 }
 
 #[tokio::test]
-async fn begin_not_ready() {
-    let storage = Storage::memory();
+async fn command_environment() {
+    let storage = memory();
     let run = RunId::new();
     started(&storage, run).await;
+    let directory = tempfile::tempdir().expect("should create a directory");
 
-    let error = begin(&storage, run, Stage::Prepare)
-        .await
-        .expect_err("Prepare of a run without a capture part should be refused");
-
+    let mut command = shell(
+        r#"cp "$HASH_STAGE_RUN_FILE" run.json; printf %s "$HASH_STAGE_STORAGE_URI" > uri; exit 1"#,
+    );
+    command.current_dir(&directory);
     assert_eq!(
-        *error.current_context(),
-        StageError::NotReady {
-            stage: Stage::Prepare
-        }
+        error_of(run_stage(&storage, run, Stage::Collect, command).await),
+        StageError::Retryable
+    );
+
+    let read = |name| std::fs::read(directory.path().join(name)).expect("should read the file");
+    assert_eq!(read("uri"), storage.uri().as_bytes());
+    assert_eq!(
+        serde_json::from_slice::<RunRecord>(&read("run.json")).expect("should be a run record"),
+        record(&storage, run).await
     );
 }
 
+/// A caller that gives up leaves no command behind that still writes to the bucket.
 #[tokio::test]
-async fn end_changed() {
-    let storage = Storage::memory();
+async fn command_stopped_with_caller() {
+    let storage = memory();
     let run = RunId::new();
     started(&storage, run).await;
-    let first = begin(&storage, run, Stage::Capture)
-        .await
-        .expect("should begin the first attempt");
-    let second = begin(&storage, run, Stage::Capture)
-        .await
-        .expect("should begin the second attempt");
-    end(&storage, first, Ok(()))
-        .await
-        .expect("the first attempt should save run.json");
-    let before = loaded(&storage, run).await;
+    let directory = tempfile::tempdir().expect("should create a directory");
 
-    let error = end(&storage, second, Ok(()))
+    let mut command = shell("touch started; sleep 0.4; touch finished");
+    command.current_dir(&directory);
+    let stage = run_stage(&storage, run, Stage::Collect, command);
+    let _elapsed = time::timeout(Duration::from_millis(200), stage)
         .await
-        .expect_err("run.json changed since the second attempt read it");
+        .expect_err("the command should take longer than its caller waits");
+    time::sleep(Duration::from_millis(400)).await;
 
-    assert_eq!(*error.current_context(), retryable(Stage::Capture));
-    assert_eq!(
-        loaded(&storage, run).await,
-        before,
-        "the second attempt should overwrite nothing"
-    );
-}
-
-#[tokio::test]
-async fn begin_completed_run() {
-    let storage = Storage::memory();
-    let run = RunId::new();
-    started(&storage, run).await;
-    current::complete(&storage, run)
-        .await
-        .expect("should complete the run");
-
-    begin(&storage, run, Stage::Capture)
-        .await
-        .expect("a stage should begin on the last completed run");
+    assert!(directory.path().join("started").exists());
+    assert!(!directory.path().join("finished").exists());
 }

@@ -1,98 +1,75 @@
-// From `libs/@local/integrations/ledger/src/run/start.rs:1-97`
-use error_stack::{Report, ResultExt as _};
-use hash_integrations_definition::Definition;
+use error_stack::Report;
 use time::OffsetDateTime;
-use type_system::principal::{actor::ActorEntityUuid, actor_group::WebId};
 
-use super::{RunError, RunId, RunRecord, current, save};
-use crate::Storage;
+use super::{
+    Input, RunError, RunId, RunRecord,
+    current::{self, CURRENT_FILE, Current},
+    load, save, write,
+};
+use crate::storage::Storage;
 
 /// What a run is started with.
 #[derive(Debug, Clone)]
 pub struct StartInput {
     /// The id of the run, which the caller makes with [`RunId::new`] once per run.
     pub run: RunId,
-    /// The web the run writes its entities to.
-    pub web: WebId,
-    /// The actor the run writes as.
-    pub actor: ActorEntityUuid,
-    /// The definition as written, in YAML, which is kept with the run.
-    pub definition: Box<str>,
     /// When the run was asked for.
     pub submitted_at: OffsetDateTime,
-}
-
-/// Reports why a run could not be started.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, derive_more::Display, derive_more::Error)]
-pub enum StartError {
-    #[display("another run of the integration is active: {active}")]
-    RunActive { active: RunId },
-    #[display("`current.json` changed since it was read")]
-    Changed,
-    #[display("`current.json` is not valid, and has to be fixed by hand")]
-    Unreadable,
-    #[display("the state of the integration could not be read or written")]
-    Storage,
+    /// The version of the vendor's source file to collect with.
+    pub source_version: u32,
 }
 
 /// Starts the run `input.run` of the integration that `storage` belongs to.
 ///
 /// Writes the run's `run.json` and names the run as active in `current.json`. A run starts only
-/// when no other run of the integration is active. `definition` is `input.definition`, parsed.
+/// when no other run of the integration is active. A run that failed for good stays active.
 ///
-/// Starting the active run or the last completed run again does nothing, so a caller whose start
-/// failed starts the same run again.
+/// Starting a run again is safe: it finishes a start that was interrupted, and does nothing to a
+/// run that was already started. A caller whose start failed starts the same run again.
 ///
 /// # Errors
 ///
-/// - [`StartError::RunActive`] if another run of the integration is active. Nothing is written.
-/// - [`StartError::Changed`] if `current.json` changed since it was read. Starting the same run
-///   again can succeed.
-/// - [`StartError::Unreadable`] if `current.json` is not valid. Starting again cannot help.
-/// - [`StartError::Storage`] if the bucket cannot be read or written. Starting the same run again
+/// - [`RunError::RunActive`] if another run of the integration is active. Nothing is written.
+/// - [`RunError::Changed`] if `current.json` changed since it was read. Starting the same run again
 ///   can succeed.
-pub async fn start(
-    storage: &Storage,
-    definition: &Definition,
-    input: StartInput,
-) -> Result<(), Report<StartError>> {
+/// - [`RunError::Unreadable`] if `current.json` is not valid. It has to be fixed by hand.
+/// - [`RunError::Storage`] if the bucket cannot be read or written. Starting the same run again can
+///   succeed.
+pub async fn start(storage: &Storage, input: StartInput) -> Result<(), Report<RunError>> {
     let run = input.run;
-    let (current, version) = current::read(storage).await.map_err(|report| {
-        let context = if *report.current_context() == RunError::Unreadable {
-            StartError::Unreadable
-        } else {
-            StartError::Storage
-        };
-        report.change_context(context)
-    })?;
-    // An earlier start of this run got through, even if its caller saw an error: a write can
-    // land although its answer was lost. Starting it again changes nothing.
-    if current.active == Some(run) || current.last_completed == Some(run) {
+    let (current, version) = current::read(storage).await?;
+    // An earlier start of this run can have got through although its caller saw an error.
+    if current.active == Some(run) {
         return Ok(());
     }
-    // One run per integration at a time. The active run has to complete first.
     if let Some(active) = current.active {
-        return Err(Report::new(StartError::RunActive { active }));
+        return Err(Report::new(RunError::RunActive { active }));
     }
 
     // `run.json` is written before the run becomes active, so that every stage of an active run
     // finds its record.
-    match save(storage, &RunRecord::new(definition, input), None).await {
-        Ok(()) => {}
-        // An earlier start of this run created `run.json` and stopped before it activated the
-        // run. The file is kept, and this start goes on to activate the run.
-        Err(report) if *report.current_context() == RunError::Changed => {}
-        Err(report) => return Err(report.change_context(StartError::Storage)),
+    let record = RunRecord::new(Input {
+        run,
+        integration: storage.integration().clone(),
+        submitted_at: input.submitted_at,
+        source_version: input.source_version,
+    });
+    match save(storage, &record, None).await {
+        // The file is there from an earlier start of this run. If no stage recorded anything, that
+        // start can have stopped before it activated the run, and this one goes on. Otherwise the
+        // run was active before: making it active again would put it after runs that came later.
+        Err(report) if *report.current_context() == RunError::Changed => {
+            let (earlier, _) = load(storage, run).await?;
+            if !earlier.is_new() {
+                return Ok(());
+            }
+        }
+        result => result?,
     }
-    // The run becomes active only if `current.json` is unchanged since it was read above. If
-    // another start wrote it in between, at most one of them wins, and this one is refused.
-    // Its `run.json` stays behind, and a later start of the same run uses it.
-    if current::activate(storage, current, version.as_ref(), run)
-        .await
-        .change_context(StartError::Storage)?
-    {
-        Ok(())
-    } else {
-        Err(Report::new(StartError::Changed))
-    }
+    // If another start wrote `current.json` since it was read above, this one is refused.
+    let activated = Current {
+        active: Some(run),
+        ..current
+    };
+    write(storage, CURRENT_FILE, &activated, version).await
 }

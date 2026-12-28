@@ -1,123 +1,117 @@
-// From `libs/@local/integrations/ledger/src/stage/mod.rs:1-122`
-//! What every stage of a run does the same way: how it starts, how it ends and how it fails.
-//!
-//! A stage starts with [`begin`], does its work, and ends with [`end`], which writes `run.json`
-//! as the stage's last write to the bucket.
-
-mod capture;
-mod failure;
-mod prepare;
-mod send;
+mod command;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use error_stack::Report;
+use object_store::UpdateVersion;
+use tokio::process::Command;
 
-use self::failure::{from_run, permanent};
-pub use self::{
-    capture::capture,
-    failure::StageError,
-    prepare::prepare_incremental,
-    send::{GraphClient, GraphError, send},
-};
+use self::command::CommandError;
 use crate::{
     run::{self, Failure, RunError, RunId, RunRecord, Stage, current},
-    storage::{CasVersion, Storage},
+    storage::Storage,
 };
 
-/// The longest message the `failure` part of `run.json` keeps, in characters.
-const MAX_MESSAGE: usize = 1024;
-
-/// The record of the run a stage works on, as [`begin`] read it.
-#[derive(Debug)]
-pub(crate) struct Open {
-    stage: Stage,
-    record: RunRecord,
-    /// The version of `run.json` that [`end`] writes against.
-    version: CasVersion,
+/// Reports why a stage did not finish, and with that what the caller can do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, derive_more::Display, derive_more::Error)]
+pub enum StageError {
+    #[display("the stage stopped, and running it again can help")]
+    Retryable,
+    /// The `failure` in `run.json` holds the reason. The run stays active until it is removed.
+    #[display("the stage failed for good")]
+    Failed,
+    #[display("the stage before this one has not finished")]
+    NotReady,
+    /// The run is not the active or the last completed run, or its state is not valid.
+    #[display("the run cannot be worked on")]
+    Refused,
 }
 
-/// Reads the record of `run` for `stage`. Every stage starts with this.
+/// Runs `command` as the `stage` of `run`, and records in `run.json` how it ended.
+///
+/// The command inherits the environment, and gets three variables:
+///
+/// - `HASH_STAGE_STORAGE_URI`: the address of the integration's place in the bucket
+/// - `HASH_STAGE_RUN_FILE`: a copy of the run's `run.json`, to read only. The command must never
+///   write the `run.json` in the bucket.
+/// - `HASH_STAGE_REASON_FILE`: where to write why the stage failed for good
+///
+/// Its exit code says how the stage ended:
+///
+/// - 0: the stage is done, and everything it wrote is in the bucket.
+/// - 65: the stage failed for good. The reason file can say why, as text.
+/// - anything else, or a signal: running the stage again can help.
+///
+/// A stage that finished before is left as it is, and its command does not run.
 ///
 /// # Errors
 ///
-/// Nothing is written for any of these:
-///
-/// - [`StageError::Permanent`] if `run.json` is missing or unreadable, if `current.json` names
-///   `run` neither as the active nor as the last completed run, or if the run has a `failure` part
+/// - [`StageError::Retryable`] if the command ended in any other way than done or failed for good,
+///   the bucket cannot be read or written, or another attempt recorded its result first
+/// - [`StageError::Failed`] if the command failed for good, or the run failed before
 /// - [`StageError::NotReady`] if the stage before `stage` has not finished
-/// - [`StageError::Retryable`] if the bucket cannot be read
-pub(crate) async fn begin(
+/// - [`StageError::Refused`] if the run cannot be worked on
+pub async fn run_stage(
     storage: &Storage,
     run: RunId,
     stage: Stage,
-) -> Result<Open, Report<StageError>> {
-    let (record, version) = run::load(storage, run)
+    command: Command,
+) -> Result<(), Report<StageError>> {
+    let (mut record, version) = begin(storage, run, stage).await?;
+    if record.has_finished(stage) {
+        return Ok(());
+    }
+    let result = match command::execute(storage, &record, command).await {
+        Ok(()) => {
+            record.finished.push(stage);
+            Ok(())
+        }
+        Err(report) => {
+            let CommandError::Failed { message } = report.current_context() else {
+                return Err(report.change_context(StageError::Retryable));
+            };
+            record.failure = Some(Failure {
+                stage,
+                message: message.clone(),
+            });
+            Err(report.change_context(StageError::Failed))
+        }
+    };
+    run::save(storage, &record, Some(version))
         .await
-        .map_err(|report| from_run(stage, report))?;
-    let (current, _) = current::read(storage)
-        .await
-        .map_err(|report| from_run(stage, report))?;
+        .map_err(from_run)?;
+    result
+}
+
+/// Reads the record of `run` and its version, if `stage` may work on it.
+async fn begin(
+    storage: &Storage,
+    run: RunId,
+    stage: Stage,
+) -> Result<(RunRecord, UpdateVersion), Report<StageError>> {
+    let (record, version) = run::load(storage, run).await.map_err(from_run)?;
+    let (current, _) = current::read(storage).await.map_err(from_run)?;
     if current.active != Some(run) && current.last_completed != Some(run) {
-        return Err(Report::new(permanent(stage, "run_not_active")));
+        return Err(from_run(Report::new(RunError::NotActive)));
     }
     if record.failure.is_some() {
-        return Err(Report::new(permanent(stage, "run_failed")));
+        return Err(Report::new(StageError::Failed));
     }
-    let ready = match stage {
-        Stage::Capture => true,
-        Stage::Prepare => record.capture.is_some(),
-        Stage::Send => record.prepare.is_some(),
-    };
-    if !ready {
-        return Err(Report::new(StageError::NotReady { stage }));
+    if stage
+        .before()
+        .is_some_and(|before| !record.has_finished(before))
+    {
+        return Err(Report::new(StageError::NotReady));
     }
-    Ok(Open {
-        stage,
-        record,
-        version,
-    })
+    Ok((record, version))
 }
 
-/// Ends the stage with `result`. Every stage ends with this, as its last write.
-///
-/// `Ok` saves `run.json` with the part the stage set. A permanent error saves it with the
-/// `failure` part, and a retryable error writes nothing. In both cases the stage's error is
-/// returned.
-///
-/// # Errors
-///
-/// - the error of `result`
-/// - [`StageError::Retryable`] if `run.json` cannot be written, or changed since [`begin`] read it
-pub(crate) async fn end(
-    storage: &Storage,
-    open: Open,
-    result: Result<(), Report<StageError>>,
-) -> Result<(), Report<StageError>> {
-    let Open {
-        stage,
-        mut record,
-        version,
-    } = open;
-    let Err(report) = result else {
-        return run::save(storage, &record, Some(&version))
-            .await
-            .map_err(|report| from_run(stage, report));
+/// What an error reading or writing the state of the run means for a stage.
+fn from_run(report: Report<RunError>) -> Report<StageError> {
+    let context = if report.current_context().is_retryable() {
+        StageError::Retryable
+    } else {
+        StageError::Refused
     };
-    if let StageError::Permanent { code, .. } = *report.current_context() {
-        record.failure = Some(Failure {
-            stage,
-            code: code.into(),
-            message: message(&report),
-        });
-        // If this write fails, the stage still returns its own error. Running it again fails at
-        // the same step and records the failure then.
-        let _: Result<(), Report<RunError>> = run::save(storage, &record, Some(&version)).await;
-    }
-    Err(report)
-}
-
-/// The text of each error in `report`, cut to [`MAX_MESSAGE`] characters.
-fn message(report: &Report<StageError>) -> Box<str> {
-    format!("{report:#}").chars().take(MAX_MESSAGE).collect()
+    report.change_context(context)
 }
