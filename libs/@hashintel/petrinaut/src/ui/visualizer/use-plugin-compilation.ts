@@ -4,6 +4,7 @@ import { buildNetVisualizerContext } from "@hashintel/petrinaut-core";
 
 import { useSDCPNState } from "../../react/document/sdcpn-context";
 import { LanguageClientContext } from "../../react/lsp/context";
+import { visualizerContextKey } from "./visualizer-context-key";
 
 import type {
   PluginVisualizer,
@@ -81,11 +82,11 @@ export const usePluginCompilation = (
 ): Compilation => {
   const extensions = useSDCPNState((document) => document.extensions);
   const { requestVisualizerHir } = use(LanguageClientContext);
-  const { places, parameters } = buildNetVisualizerContext(net, extensions);
+  const context = buildNetVisualizerContext(net, extensions);
   const transitions = net.transitions.map((transition) => transition.name);
 
   const cache = cacheOf(visualizer, requestVisualizerHir);
-  const key = `${JSON.stringify({ places, parameters, transitions })}\u0000${code}`;
+  const key = `${visualizerContextKey(context)}\u0000${JSON.stringify(transitions)}\u0000${code}`;
   const cached = cache.get(key);
   if (cached) {
     // Re-inserting makes this the newest entry, so use decides what survives.
@@ -95,13 +96,13 @@ export const usePluginCompilation = (
   }
 
   const lowerView: LowerView = (viewCode, language) =>
-    requestVisualizerHir(
-      viewCode,
-      { surface: "visualizer", subject: "net", places, parameters },
-      language,
-    );
+    requestVisualizerHir(viewCode, context, language);
   const promise = compileSafely(visualizer, code, {
-    net: { places, parameters, transitions },
+    net: {
+      places: context.places,
+      parameters: context.parameters,
+      transitions,
+    },
     lowerView,
   });
   cache.set(key, promise);
