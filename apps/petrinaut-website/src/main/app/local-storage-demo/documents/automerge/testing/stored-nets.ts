@@ -1,14 +1,10 @@
-import {
-  type DocHandle,
-  parseAutomergeUrl,
-} from "@automerge/automerge-repo/slim";
-
-import { Automerge } from "../automerge";
 import { documentUrlOf } from "../net-address";
-import { type NetDocument, netDocumentOf } from "../net-document";
 import { type NetIndexDocument, openNetIndex } from "../net-index";
+import { openNetLibrary } from "../open-net-library";
 import { tabRepo } from "./memory-tab-repo";
 
+import type { NetDocument } from "../net-document";
+import type { DocHandle } from "@automerge/automerge-repo/slim";
 import type { SDCPN } from "@hashintel/petrinaut-core";
 
 /**
@@ -22,18 +18,8 @@ export const storeNet = async (net: {
   /** ISO timestamp. */
   lastUpdated: string;
 }): Promise<void> => {
-  const repo = await tabRepo();
-  const index = await openNetIndex(repo, window.localStorage);
-  await repo.import<NetDocument>(
-    Automerge.save(Automerge.from(netDocumentOf(net))),
-    { docId: parseAutomergeUrl(documentUrlOf(net.id)).documentId },
-  );
-  await index.change((draft) => {
-    draft.nets[net.id] = {
-      title: net.title,
-      lastUpdated: new Date(net.lastUpdated).getTime(),
-    };
-  });
+  const library = await openNetLibrary(await tabRepo(), window.localStorage);
+  await library.importNet(net);
 };
 
 /** The Automerge document of a net of the test's repo, as another tab would hold it. */

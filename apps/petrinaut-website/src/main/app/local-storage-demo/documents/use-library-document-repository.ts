@@ -1,23 +1,17 @@
-import { useEffect, useState } from "react";
-
 import {
   createReadableStore,
   type PetrinautHandleCapabilities,
 } from "@hashintel/petrinaut-core";
 import { useStore } from "@hashintel/petrinaut/react";
 
-import { type NetLibrary, type NetRecord, tabNetLibrary } from "./net-library";
+import { useTabNetLibrary } from "./use-tab-net-library";
 
 import type { DocumentRecord, DocumentRepository } from "./document-repository";
+import type { NetLibrary, NetRecord } from "./net-library";
 
 const demoCapabilities = {
   disabledExtensions: [],
 } satisfies PetrinautHandleCapabilities;
-
-type LibraryState =
-  | { readonly state: "loading" }
-  | { readonly state: "ready"; readonly library: NetLibrary }
-  | { readonly state: "failed"; readonly message: string };
 
 /** The list shown until the library is open. */
 const noNets = createReadableStore<readonly NetRecord[]>([]);
@@ -27,36 +21,6 @@ const toDocumentRecord = (net: NetRecord): DocumentRecord => ({
   title: net.title,
   lastUpdated: net.lastUpdated,
 });
-
-/** This tab's library of nets, once the browser's storage is open. */
-const useTabNetLibrary = (): LibraryState => {
-  const [state, setState] = useState<LibraryState>({ state: "loading" });
-
-  // Opening the library loads Automerge and reads the browser's database.
-  useEffect(() => {
-    let stale = false;
-    tabNetLibrary().then(
-      (library) => {
-        if (!stale) {
-          setState({ state: "ready", library });
-        }
-      },
-      (error: unknown) => {
-        if (!stale) {
-          setState({
-            state: "failed",
-            message: error instanceof Error ? error.message : String(error),
-          });
-        }
-      },
-    );
-    return () => {
-      stale = true;
-    };
-  }, []);
-
-  return state;
-};
 
 /** The document repository of the demo: this tab's library of nets. */
 export const useLibraryDocumentRepository = (input: {

@@ -1,9 +1,16 @@
+import {
+  type DocHandle,
+  parseAutomergeUrl,
+  type Repo,
+} from "@automerge/automerge-repo/slim";
+
 import { createReadableStore } from "@hashintel/petrinaut-core";
 
 import { createAutomergeDocHandle } from "./create-automerge-doc-handle";
 import { findDocument } from "./find-document";
 import { documentUrlOf, netIdOf } from "./net-address";
 import {
+  firstVersionOf,
   type NetDocument,
   netDocumentLayoutVersion,
   netDocumentOf,
@@ -11,7 +18,6 @@ import {
 import { type NetIndexDocument, openNetIndex } from "./net-index";
 
 import type { NetLibrary, NetRecord } from "../net-library";
-import type { DocHandle, Repo } from "@automerge/automerge-repo/slim";
 
 /**
  * The shortest time between two writes of a net's last edit to the list. Each
@@ -98,6 +104,41 @@ export const openNetLibrary = async (
       }
       throw new Error(
         "Couldn't save the new net: browser storage is full or blocked",
+        { cause },
+      );
+    }
+  };
+
+  const importNet: NetLibrary["importNet"] = async (net) => {
+    if (listed().nets[net.id] !== undefined) {
+      return;
+    }
+    const { documentId } = parseAutomergeUrl(documentUrlOf(net.id));
+    let listedHere = false;
+    try {
+      // Another tab may be importing the same net: both start its document
+      // from the same first version, which the repo takes once. Each step
+      // resolves once the browser holds what it wrote.
+      await repo.import<NetDocument>(firstVersionOf(net), {
+        docId: documentId,
+      });
+      const editedAt = new Date(net.lastUpdated).getTime();
+      const lastUpdated = Number.isNaN(editedAt) ? Date.now() : editedAt;
+      // Another tab may have listed the net while this one stored it.
+      if (listed().nets[net.id] === undefined) {
+        listedHere = true;
+        await index.change((draft) => {
+          draft.nets[net.id] = { title: net.title, lastUpdated };
+        });
+      }
+    } catch (cause) {
+      // The net stays where it was saved before, so the list does not name it.
+      if (listedHere) {
+        refused.add(net.id);
+        nets.set(kept(listed()));
+      }
+      throw new Error(
+        "Couldn't save the net: browser storage is full or blocked",
         { cause },
       );
     }
@@ -198,5 +239,5 @@ export const openNetLibrary = async (
     };
   };
 
-  return { nets, create, open };
+  return { nets, create, importNet, open };
 };
