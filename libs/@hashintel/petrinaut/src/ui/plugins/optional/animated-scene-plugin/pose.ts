@@ -124,6 +124,8 @@ export const poseOf = (
 const between = (from: number, to: number, progress: number): number =>
   from + (to - from) * progress;
 
+const unit = (value: number): number => Math.min(1, Math.max(0, value));
+
 /**
  * The pose `progress` of the way from one pose to another, `0` to `1`. The
  * turn goes the short way round. `lift` raises the middle of the way by that
@@ -155,13 +157,64 @@ export const blendPoses = (
             between(from.shape[index] ?? value, value, progress),
           )
         : to.shape,
+    // Drift can shift the start outside [0, 1]. Clamp only the drawn value.
     color:
       from.color && to.color
-        ? from.color.clone().lerp(to.color, progress)
+        ? from.color
+            .clone()
+            .setRGB(
+              unit(between(from.color.r, to.color.r, progress)),
+              unit(between(from.color.g, to.color.g, progress)),
+              unit(between(from.color.b, to.color.b, progress)),
+            )
         : to.color,
-    opacity: between(from.opacity, to.opacity, progress),
+    opacity: unit(between(from.opacity, to.opacity, progress)),
   };
 };
+
+/**
+ * `pose` moved by what leads from `from` to `to`: every number of it changes
+ * by as much as theirs do, and its turn by the turn between them.
+ */
+export const shiftPose = (pose: Pose, from: Pose, to: Pose): Pose => ({
+  position: pose.position.clone().add(to.position).sub(from.position),
+  quaternion: to.quaternion
+    .clone()
+    .multiply(from.quaternion.clone().invert())
+    .multiply(pose.quaternion),
+  stretch: from.stretch.equals(to.stretch)
+    ? pose.stretch
+    : new Matrix4().fromArray(
+        pose.stretch.elements.map(
+          (value, index) =>
+            value +
+            (to.stretch.elements[index] ?? 0) -
+            (from.stretch.elements[index] ?? 0),
+        ),
+      ),
+  scale: pose.scale.clone().add(to.scale).sub(from.scale),
+  // A node of another kind has other numbers, which nothing leads to.
+  shape:
+    pose.shape.length === to.shape.length &&
+    from.shape.length === to.shape.length
+      ? to.shape.map(
+          (value, index) =>
+            (pose.shape[index] ?? value) + value - (from.shape[index] ?? value),
+        )
+      : to.shape,
+  // Signed: `Color.sub` would clamp a channel that falls below zero.
+  color:
+    pose.color && from.color && to.color
+      ? pose.color
+          .clone()
+          .setRGB(
+            pose.color.r + to.color.r - from.color.r,
+            pose.color.g + to.color.g - from.color.g,
+            pose.color.b + to.color.b - from.color.b,
+          )
+      : to.color,
+  opacity: pose.opacity + to.opacity - from.opacity,
+});
 
 /** Whether nothing leads from one pose to the other. */
 export const samePose = (one: Pose, other: Pose): boolean =>
@@ -192,7 +245,7 @@ export const posedNode = (node: SceneNode, pose: Pose): SceneNode => {
       ...node,
       position,
       color: color ?? node.color,
-      fontSize: first,
+      fontSize: Math.max(0, first),
     };
   }
   const placed = {

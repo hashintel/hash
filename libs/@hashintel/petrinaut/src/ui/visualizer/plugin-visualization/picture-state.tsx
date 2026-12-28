@@ -32,8 +32,8 @@ interface PictureStateProps {
  * latest the component rendered with.
  */
 const FollowedRun: React.FC<
-  PictureStateProps & { simulation: EventSimulation }
-> = ({ driver, simulation, net, path }) => {
+  PictureStateProps & { simulation: EventSimulation; animateSteps: boolean }
+> = ({ driver, simulation, net, path, animateSteps }) => {
   const { playbackStore } = use(EventPlaybackContext);
   const animations = useAnimationsEnabled();
   const readState = useNetStateReader(net, path);
@@ -57,7 +57,7 @@ const FollowedRun: React.FC<
       readState: (frame) => stateOf(frame),
       transitionName: (flatId) => transitionName(flatId),
     });
-    const follow = createRunFollower(run, animations);
+    const follow = createRunFollower(run, animations, animateSteps);
     const show = () => {
       const view = follow(playbackStore.get());
       if (view) {
@@ -72,7 +72,7 @@ const FollowedRun: React.FC<
       stopPlayback();
       stopTrace();
     };
-  }, [driver, simulation, playbackStore, animations]);
+  }, [driver, simulation, playbackStore, animations, animateSteps]);
 
   return null;
 };
@@ -97,11 +97,9 @@ const ShownFrame: React.FC<PictureStateProps> = ({ driver, net, path }) => {
 };
 
 /** Tells the driver what the picture shows: a run of events, or one state. */
-export const PictureState: React.FC<PictureStateProps> = ({
-  driver,
-  net,
-  path,
-}) => {
+export const PictureState: React.FC<
+  PictureStateProps & { animateSteps: boolean }
+> = ({ driver, net, path, animateSteps }) => {
   const { eventSimulation } = use(SimulationContext);
   const inActualMode = useEditorState(
     (editor) => editor.globalMode === "actual",
@@ -110,6 +108,7 @@ export const PictureState: React.FC<PictureStateProps> = ({
   return eventSimulation && !inActualMode ? (
     <FollowedRun
       driver={driver}
+      animateSteps={animateSteps}
       simulation={eventSimulation}
       net={net}
       path={path}

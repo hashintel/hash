@@ -10,6 +10,7 @@ import {
 import { css } from "@hashintel/ds-helpers/css";
 
 import { ErrorTrackerContext } from "../../../react/host/error-tracker-context";
+import { settlePausedSteps } from "../../plugins/plugin-visualizer";
 import { VisualizerLoading } from "../visualizer-loading";
 import { PictureCode } from "./picture-code";
 import {
@@ -160,7 +161,14 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
         role="img"
         aria-label={`Visualizer drawn by the ${pluginName} plugin`}
       />
-      {driver ? <PictureState driver={driver} net={net} path={path} /> : null}
+      {driver ? (
+        <PictureState
+          driver={driver}
+          net={net}
+          path={path}
+          animateSteps={!visualizer[settlePausedSteps]}
+        />
+      ) : null}
       <div className={overlayStyle}>
         {driver ? (
           <Suspense fallback={<VisualizerLoading />}>

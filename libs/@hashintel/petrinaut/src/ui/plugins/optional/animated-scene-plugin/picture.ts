@@ -255,7 +255,7 @@ export const mountAnimatedScene = ({
       }
       const shown = firings.at(-1)?.state ?? last?.state;
       if (state !== shown || size !== last?.size) {
-        read(state, [], (scene) => motion.adjust(scene));
+        read(state, [], (scene) => motion.drift(scene));
       }
     }
     last = frame;

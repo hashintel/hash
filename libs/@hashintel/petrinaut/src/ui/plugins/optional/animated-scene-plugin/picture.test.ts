@@ -180,7 +180,7 @@ describe("the picture of an animated scene", () => {
     expect(drawnAlongX()).toEqual([-9, 4]);
   });
 
-  it("goes through every firing since the last draw", async () => {
+  it("does not replay a round trip completed between draws", async () => {
     const { draw } = await mount(dockAndTruck, holding({ Dock: [7n] }));
     const away = holding({ Truck: [7n] });
     const back = holding({ Dock: [7n] });
@@ -194,8 +194,15 @@ describe("the picture of an animated scene", () => {
     });
     draw(100);
 
-    // On its way to the truck, though the state in view has it on the dock.
-    expect(drawnAlongX()?.[1]).toBeGreaterThan(0);
+    expect(drawnAlongX()).toEqual([-9, 0]);
+  });
+
+  it("changes speed during a move without starting it again", async () => {
+    const { draw } = await mount(dockAndTruck, holding({ Dock: [7n] }));
+    draw(16, loaded(holding({ Truck: [7n] })));
+    draw(100);
+    draw(100, { speed: 2 });
+    expect(drawnAlongX()?.[1]).toBeCloseTo(1.2);
   });
 
   it("shows the state at once when the editor says so, and ends the moves", async () => {

@@ -9,6 +9,7 @@ import {
   posedNode,
   samePose,
   sceneHolder,
+  shiftPose,
 } from "./pose";
 
 import type { SceneNode, SceneVector } from "./scene";
@@ -77,6 +78,10 @@ describe("the pose of a node", () => {
       expect(matrix(posedNode(child, poseAt(2)))).toEqual(matrix(group(2)));
       const halfway = blendPoses(poseAt(0), poseAt(4), 0.5, 0);
       expect(matrix(posedNode(child, halfway))).toEqual(matrix(group(2)));
+      const shifted = shiftPose(poseAt(0), poseAt(4), poseAt(3));
+      expect(
+        matrix(posedNode(child, blendPoses(shifted, poseAt(3), 0.5, 0))),
+      ).toEqual(matrix(group(1)));
     },
   );
 
@@ -164,6 +169,90 @@ describe("the way from one pose to another", () => {
     expect(rounded(halfway.kind === "box" ? halfway.rotation : [])).toEqual(
       rounded([0, Math.PI / 4, 0]),
     );
+  });
+
+  it("is moved whole by what leads from one pose to another, so the way between two poses is too", () => {
+    const further = poseOf(
+      box([5, 1, 0], {
+        rotation: [0, Math.PI / 2, 0],
+        size: [3, 1, 2],
+        color: "#ffffff",
+        opacity: 1,
+      }),
+      sceneHolder,
+      readHexColor,
+    );
+    const halfway = blendPoses(from, to, 0.5, 0);
+
+    // The place it was going to changed, half way there.
+    const carried = blendPoses(shiftPose(from, to, further), further, 0.5, 0);
+
+    // A unit further and a unit up, as the place is, and nothing else of it.
+    expect(rounded(carried.position.toArray())).toEqual([3, 1, 0]);
+    expect(carried.shape).toEqual([2, 1, 2]);
+    expect(carried.opacity).toBe(halfway.opacity);
+    expect(carried.color?.r).toBeCloseTo(0.5);
+    // Turned as far as the place is, from where it was turned to.
+    const placed = posedNode(box(origin), carried);
+    expect(rounded(placed.kind === "box" ? placed.rotation : [])).toEqual(
+      rounded([0, Math.PI / 2, 0]),
+    );
+    expect(samePose(shiftPose(from, to, to), from)).toBe(true);
+  });
+
+  it("clamps only the drawn font size when an entering label shrinks", () => {
+    const label: SceneNode = {
+      kind: "label",
+      position: origin,
+      text: "Dock",
+      color: "#111827",
+      fontSize: 10,
+    };
+    const target = poseOf(label, sceneHolder, readHexColor);
+    const start = shiftPose(
+      { ...target, shape: [0] },
+      { ...target, shape: [40] },
+      target,
+    );
+    expect(start.shape).toEqual([-30]);
+    expect(posedNode(label, blendPoses(start, target, 0.5, 0))).toMatchObject({
+      fontSize: 0,
+    });
+    expect(posedNode(label, blendPoses(start, target, 0.875, 0))).toMatchObject(
+      { fontSize: 5 },
+    );
+  });
+
+  it("keeps a shifted fade within the opacity range without changing its pace", () => {
+    const target = { ...to, opacity: 0.5 };
+    const fadeIn = shiftPose(from, to, target);
+    const fadeOut = shiftPose(to, from, target);
+
+    expect(blendPoses(fadeIn, target, 0.25, 0).opacity).toBe(0);
+    expect(blendPoses(fadeOut, target, 0.25, 0).opacity).toBe(1);
+    expect(blendPoses(fadeIn, target, 0.75, 0).opacity).toBe(0.25);
+    expect(blendPoses(fadeOut, target, 0.75, 0).opacity).toBe(0.75);
+  });
+
+  it("shifts a colour down as far as up, and keeps the drawn colour in range", () => {
+    // From black to white, as light is counted, to a white turned darker.
+    const dimmer = {
+      ...to,
+      color: to.color?.clone().multiplyScalar(0.8) ?? null,
+    };
+    const darker = {
+      ...to,
+      color: to.color?.clone().multiplyScalar(0.5) ?? null,
+    };
+
+    // Half way, the start moves down by a fifth with the target.
+    expect(
+      blendPoses(shiftPose(from, to, dimmer), dimmer, 0.5, 0).color?.r,
+    ).toBeCloseTo(0.3);
+    // A quarter of the way, the shifted start is below black.
+    expect(
+      blendPoses(shiftPose(from, to, darker), darker, 0.25, 0).color?.r,
+    ).toBe(0);
   });
 
   it("leaves the numbers of another kind of node as they are", () => {
