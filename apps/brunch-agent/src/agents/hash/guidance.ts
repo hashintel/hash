@@ -6,16 +6,16 @@ import {
   ledgerAppendSchemaWith,
   originSchemaWith,
 } from "@hashintel/brunch-agent";
+import { hashSystemPrompt } from "@hashintel/brunch-agent/agent/hash-guidance";
+import eliciting from "@hashintel/brunch-agent/agent/hash-guidance/skills/eliciting/SKILL.md";
+import hashGraph from "@hashintel/brunch-agent/agent/hash-guidance/skills/hash-graph/SKILL.md";
+import modelling from "@hashintel/brunch-agent/agent/hash-guidance/skills/modelling/SKILL.md";
+import petrinaut from "@hashintel/brunch-agent/agent/hash-guidance/skills/petrinaut/SKILL.md";
 
 import { interviewBudgetInstruction } from "../shared/interview-budget-instruction.ts";
 import { createLedgerTools } from "../shared/ledger-tools.ts";
 import { createQueryBasisTool } from "../shared/query-basis.ts";
 import { wordsInstruction } from "../shared/words-instruction.ts";
-import system from "./prompts/system.md?raw";
-import eliciting from "./skills/eliciting/SKILL.md";
-import hashGraph from "./skills/hash-graph/SKILL.md";
-import modelling from "./skills/modelling/SKILL.md";
-import petrinaut from "./skills/petrinaut/SKILL.md";
 
 import type {
   LedgerHistory,
@@ -61,7 +61,7 @@ export const useGuidance = (
   ))
     useTool(tool);
   return {
-    system: system.trim(),
+    system: hashSystemPrompt,
     createQueryBasisTool: (
       options: Omit<Parameters<typeof createQueryBasisTool>[0], "name">,
     ) =>

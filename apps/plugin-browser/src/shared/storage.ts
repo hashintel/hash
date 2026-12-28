@@ -63,7 +63,6 @@ type UserAndLinkedData = SimplifiedUser & {
 
 const persistedUserSettingKeys = [
   "automaticInferenceConfig",
-  "draftQuickNote",
   "manualInferenceConfig",
   "popupTab",
 ] as const;
@@ -74,7 +73,6 @@ export type PersistedUserSettings = Subtype<
   Record<PersistedUserSettingsKey, unknown>,
   {
     automaticInferenceConfig: AutomaticInferenceSettings;
-    draftQuickNote: string;
     manualInferenceConfig: {
       createAs: "draft" | "live";
       model: InferenceModelName;
@@ -131,7 +129,6 @@ export const getFromLocalStorage = async <Key extends keyof LocalStorage>(
     .then((result) => result[key] as LocalStorage[Key]);
 };
 
-// Avoid spamming the db with updates if the user is editing settings quickly or writing a quick note
 const debouncedEntityUpdate = debounce(async () => {
   const user = await getFromLocalStorage("user");
   const settingsEntityId = user?.settingsEntityId;
@@ -146,7 +143,6 @@ const debouncedEntityUpdate = debounce(async () => {
     "manualInferenceConfig",
   );
   const currentPopupTab = await getFromLocalStorage("popupTab");
-  const currentDraftNote = await getFromLocalStorage("draftQuickNote");
   if (!currentAutomaticConfig) {
     throw new Error(
       "User has no automatic inference config set in local storage",
@@ -187,17 +183,6 @@ const debouncedEntityUpdate = debounce(async () => {
               "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1",
           },
         },
-        ...(currentDraftNote
-          ? {
-              "https://hash.ai/@h/types/property-type/draft-note/": {
-                value: currentDraftNote,
-                metadata: {
-                  dataTypeId:
-                    "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1",
-                },
-              },
-            }
-          : {}),
       },
     },
   });

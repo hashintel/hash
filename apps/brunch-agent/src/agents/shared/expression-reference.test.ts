@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 import { expect, test } from "vitest";
 
 import { petrinautExpressionLanguageReference } from "@hashintel/petrinaut-core/ai";
@@ -28,7 +30,15 @@ test.each(["hash", "petrinaut"])(
   async (agent) => {
     // `vitest run -u` writes the page again after the language changes.
     await expect(expressionsPage).toMatchFileSnapshot(
-      `../${agent}/skills/petrinaut/references/expressions.md`,
+      agent === "hash"
+        ? fileURLToPath(
+            new URL(
+              "references/expressions.md",
+              import.meta
+                .resolve("@hashintel/brunch-agent/agent/hash-guidance/skills/petrinaut/SKILL.md"),
+            ),
+          )
+        : "../petrinaut/skills/petrinaut/references/expressions.md",
     );
   },
 );

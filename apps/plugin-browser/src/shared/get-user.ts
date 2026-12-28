@@ -5,6 +5,7 @@ import {
 } from "@blockprotocol/graph/stdlib";
 import { currentTimestamp } from "@blockprotocol/type-system";
 import { HashEntity } from "@local/hash-graph-sdk/entity";
+import { isFeatureFlag } from "@local/hash-isomorphic-utils/feature-flags";
 import { mapGqlSubgraphFieldsFragmentToSubgraph } from "@local/hash-isomorphic-utils/graph-queries";
 import {
   systemEntityTypes,
@@ -22,7 +23,6 @@ import type { MeQuery, MeQueryVariables } from "../graphql/api-types.gen";
 import type { LocalStorage } from "./storage";
 import type { EntityRootType, Subgraph } from "@blockprotocol/graph";
 import type { Entity, EntityId, WebId } from "@blockprotocol/type-system";
-import type { FeatureFlag } from "@local/hash-isomorphic-utils/feature-flags";
 import type { ImageFile } from "@local/hash-isomorphic-utils/system-types/imagefile";
 import type {
   BrowserPluginSettingsProperties,
@@ -163,7 +163,6 @@ export const getUser = (): Promise<LocalStorage["user"] | null> => {
         const {
           automaticInferenceConfiguration,
           manualInferenceConfiguration,
-          draftNote,
           browserPluginTab,
         } = simplifyProperties(
           userBrowserPreferences.properties as BrowserPluginSettingsProperties,
@@ -186,10 +185,6 @@ export const getUser = (): Promise<LocalStorage["user"] | null> => {
             true,
           ),
         ]);
-
-        if (draftNote) {
-          await setInLocalStorage("draftQuickNote", draftNote, true);
-        }
       } else {
         /**
          * Create the user's browser settings entity
@@ -212,8 +207,6 @@ export const getUser = (): Promise<LocalStorage["user"] | null> => {
 
         const popupTab =
           (await getFromLocalStorage("popupTab")) ?? defaultSettings.popupTab;
-
-        const draftQuickNote = await getFromLocalStorage("draftQuickNote");
 
         const properties: BrowserPluginSettingsPropertiesWithMetadata = {
           value: {
@@ -240,17 +233,6 @@ export const getUser = (): Promise<LocalStorage["user"] | null> => {
                   "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1",
               },
             },
-            ...(draftQuickNote
-              ? {
-                  "https://hash.ai/@h/types/property-type/draft-note/": {
-                    value: draftQuickNote,
-                    metadata: {
-                      dataTypeId:
-                        "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1",
-                    },
-                  },
-                }
-              : {}),
           },
         };
 
@@ -300,8 +282,7 @@ export const getUser = (): Promise<LocalStorage["user"] | null> => {
       );
 
       const enabledFeatureFlags =
-        (simpleProperties.enabledFeatureFlags as FeatureFlag[] | undefined) ??
-        [];
+        simpleProperties.enabledFeatureFlags?.filter(isFeatureFlag) ?? [];
 
       return {
         metadata: user.metadata,

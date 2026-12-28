@@ -34,14 +34,17 @@ const sourceRoots = [
 interface PackageManifest {
   readonly name: string;
   readonly exports?: Readonly<
-    Record<string, { readonly types?: string } | string>
+    Record<
+      string,
+      { readonly types?: string; readonly "@dev/source"?: string } | string
+    >
   >;
 }
 
 interface PackageAlias {
   readonly alias: string;
   readonly name: string;
-  readonly onlyModule: true;
+  readonly onlyModule: boolean;
 }
 
 const libraryManifest = JSON.parse(
@@ -50,19 +53,26 @@ const libraryManifest = JSON.parse(
 
 const packageAliases = Object.entries(libraryManifest.exports ?? {}).flatMap(
   ([subpath, target]): PackageAlias[] => {
-    const typesPath = typeof target === "string" ? target : target.types;
-    if (typesPath === undefined) {
+    // An entry whose types are built declarations is followed into its
+    // source, so the graph checks what the declarations are built from.
+    const sourcePath =
+      typeof target === "string"
+        ? target
+        : (target["@dev/source"] ?? target.types);
+    if (sourcePath === undefined) {
       return [];
     }
 
     return [
       {
-        alias: join(repoRoot, libraryRoot, typesPath),
+        alias: join(repoRoot, libraryRoot, sourcePath),
         name:
           subpath === "."
             ? libraryManifest.name
             : `${libraryManifest.name}${subpath.slice(1)}`,
-        onlyModule: true,
+        // A pattern export (`./skills/*/SKILL.md`) maps each specifier it
+        // matches to that file; every other entry matches its name exactly.
+        onlyModule: !subpath.includes("*"),
       },
     ];
   },
@@ -191,6 +201,16 @@ const violationsFrom = (edges: readonly ImportEdge[]): string[] =>
     ) {
       reasons.push("internal import could not be resolved");
     }
+    if (
+      edge.dependency.module.startsWith(`${libraryManifest.name}/`) &&
+      edge.dependency.module
+        .slice(libraryManifest.name.length + 1)
+        .split("/")
+        .some((segment) => segment === "" || segment === "..")
+    ) {
+      // The alias can resolve a malformed package subpath to a real file.
+      reasons.push("package specifier has an empty or '..' segment");
+    }
 
     return reasons.map((reason) => `${reason}: ${describeEdge(edge)}`);
   });
@@ -218,6 +238,28 @@ const cruiseModules = async (): Promise<readonly IModule[]> => {
 
   return (result.output as ICruiseResult).modules;
 };
+// The segment rule judges only the specifier, whatever it resolved to.
+const badSegment = "package specifier has an empty or '..' segment";
+test.each([
+  ["agent/hash-guidance/skills/eliciting/../modelling/SKILL.md", [badSegment]],
+  ["agent/hash-guidance/skills//modelling/SKILL.md", [badSegment]],
+  ["server/http/", [badSegment]],
+  ["agent/hash-guidance/skills/modelling/SKILL.md", []],
+])(
+  "classifies the package specifier '%s' by its segments",
+  (subpath, rules) => {
+    const violations = violationsFrom([
+      importEdge(
+        `${appRoot}/src/app.ts`,
+        `${libraryManifest.name}/${subpath}`,
+        `${libraryRoot}/src/server/guidance/hash/skills/modelling/SKILL.md`,
+      ),
+    ]);
+    expect(violations.map((violation) => violation.split(":")[0])).toEqual(
+      rules,
+    );
+  },
+);
 
 describe("Brunch import direction", () => {
   test.each([
