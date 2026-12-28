@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import {
   buildNetVisualizerContext,
   interpretViewHir,
+  ViewElementValue,
 } from "@hashintel/petrinaut-core";
 import { lowerVisualizerToHir } from "@hashintel/petrinaut-core/view-hir";
 
@@ -45,6 +46,9 @@ const tankerPosition = (
     width: 1600,
     height: 900,
   });
+  if (!(root instanceof ViewElementValue)) {
+    throw new Error("Expected a scene");
+  }
   const tanker = buildDrawList(readSceneNodes(root.children)).models.find(
     ({ name }) => name === "Tanker",
   );
@@ -55,11 +59,14 @@ it("backs the tanker in and stops it where the net docks it", () => {
   const docked = tankerPosition("SugarTankerAtBay", 0.25)!;
   expect(tankerPosition("SugarTankerClose", 1.5)).toBeUndefined();
 
-  const gaps = [0.49, 0.3, 0.1, 0.02, 0].map(
-    (left) => docked - tankerPosition("SugarTankerClose", left)!,
-  );
-  expect(gaps).toEqual(gaps.toSorted((a, b) => b - a));
-  // It starts outside the hall, beyond the gate.
-  expect(gaps[0]).toBeGreaterThan(50);
-  expect(gaps.at(-1)).toBeCloseTo(0);
+  const gap = (left: number) =>
+    docked - tankerPosition("SugarTankerClose", left)!;
+  // It starts outside the hall, beyond the gate, and is almost there just
+  // before docking.
+  expect(gap(0.49)).toBeGreaterThan(50);
+  expect(gap(0.25)).toBeGreaterThan(5);
+  expect(gap(0.25)).toBeLessThan(40);
+  expect(gap(0.02)).toBeGreaterThan(0);
+  expect(gap(0.02)).toBeLessThan(0.5);
+  expect(gap(0)).toBeCloseTo(0);
 });

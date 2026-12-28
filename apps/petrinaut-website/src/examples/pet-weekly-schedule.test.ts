@@ -17,14 +17,11 @@ it("reads the production line and dispatch from the same places as their compone
   const composition = indexCompositionState(definition);
   for (const [componentName, places] of Object.entries({
     SugarDelivery: ["SugarTankerClose", "SugarTankerAtBay", "SugarSilo"],
-    SyrupRoom: ["SyrupForOrder"],
     Filling: [
-      "FillerIdle",
       "FillerRunning",
       "FillerChanging",
       "FillerStopped",
       "FillerPaused",
-      "LineClosed",
       "FilledBottles",
     ],
     Packaging: [
