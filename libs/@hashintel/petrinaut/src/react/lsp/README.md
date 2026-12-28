@@ -35,10 +35,12 @@ out as `initialize` and each later one as `sdcpn/didChange`.
 
 **What has the worker follow the document.** The provider reads the
 `diagnostics` store of the service, and the service follows the document
-while that store has a subscriber. So the worker is told of each change for
-as long as the provider is mounted. A tree without the provider, such as the
-Preview, reads the default of the context, whose requests answer without a
-worker: with an empty result, or with an error that says no client is wired.
+while that store has a subscriber. So the worker is told of the document's
+changes for as long as the provider is mounted: once for a burst of edits,
+when the document has been still for a moment. A tree without the provider,
+such as the Preview, reads the default of the context, whose requests answer
+without a worker: with an empty result, or with an error that says no client
+is wired.
 
 **The life of the worker.** The worker belongs to the instance. It starts
 with the first message and ends when the instance is disposed. `Petrinaut`

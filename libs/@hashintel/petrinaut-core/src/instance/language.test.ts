@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resolvedLibraries } from "../composition/imports";
 import { inlineImports } from "../composition/inline-imports";
@@ -10,6 +10,7 @@ import { createSDCPN } from "../lsp/language-service/create-sdcpn.test-helpers";
 import { createInProcessLanguageServer } from "../lsp/worker/in-process-language-server";
 import { createReadableStore } from "../store";
 import { createPetrinaut } from "./instance";
+import { followPace } from "./language";
 
 import type { Library } from "../composition/libraries";
 import type { WorkerLike } from "../environment/environment";
@@ -111,6 +112,11 @@ const unanswered = (request: Promise<unknown>) => {
 };
 
 describe("the language service of an instance", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
   it("is null for an instance created without a language server", () => {
     const instance = createPetrinaut({ document: documentOf(net()) });
 
@@ -320,21 +326,59 @@ describe("the language service of an instance", () => {
       instance.dispose();
     });
 
-    it("tell the server once of the changes made in one turn", async () => {
+    it("tell the server once of a burst of changes", async () => {
+      vi.useFakeTimers();
       const { instance, language, posted, methods } = withRecordingServer();
       language.netAnalysis.subscribe(() => {});
       await settled();
       expect(methods()).toEqual(["initialize"]);
 
-      setLambda(instance, "return 1;");
-      setLambda(instance, "return 2;");
-      setLambda(instance, "return 3;");
+      for (const lambdaCode of ["return 1;", "return 2;", "return 3;"]) {
+        setLambda(instance, lambdaCode);
+        vi.advanceTimersByTime(followPace.quiet - 1);
+      }
+      expect(methods()).toEqual(["initialize"]);
+
+      vi.advanceTimersByTime(1);
+      expect(methods()).toEqual(["initialize", "sdcpn/didChange"]);
+      expect(posted[1]).toMatchObject({
+        params: { sdcpn: instance.definition.get() },
+      });
+      instance.dispose();
+    });
+
+    it("tell the server during a burst that goes on", async () => {
+      vi.useFakeTimers();
+      const { instance, language, posted, methods } = withRecordingServer();
+      language.diagnostics.subscribe(() => {});
       await settled();
+      const step = followPace.quiet - 20;
+
+      for (let waited = 0; waited < followPace.longestWait; waited += step) {
+        expect(methods()).toEqual(["initialize"]);
+        setLambda(instance, `return ${waited};`);
+        vi.advanceTimersByTime(step);
+      }
 
       expect(methods()).toEqual(["initialize", "sdcpn/didChange"]);
       expect(posted[1]).toMatchObject({
         params: { sdcpn: instance.definition.get() },
       });
+      instance.dispose();
+    });
+
+    it("tell the server at the end of the turn on a host without timers", async () => {
+      const { instance, language, methods } = withRecordingServer();
+      language.diagnostics.subscribe(() => {});
+      await settled();
+      vi.stubGlobal("setTimeout", undefined);
+      vi.stubGlobal("clearTimeout", undefined);
+
+      setLambda(instance, "return 1;");
+      setLambda(instance, "return 2;");
+      await settled();
+
+      expect(methods()).toEqual(["initialize", "sdcpn/didChange"]);
       instance.dispose();
     });
 
@@ -357,9 +401,9 @@ describe("the language service of an instance", () => {
       });
 
       resolveLibrary(logistics);
-      await settled();
-
-      expect(server.methods()).toEqual(["initialize", "sdcpn/didChange"]);
+      await vi.waitFor(() =>
+        expect(server.methods()).toEqual(["initialize", "sdcpn/didChange"]),
+      );
       expect(server.posted[1]).toMatchObject({
         params: {
           sdcpn: inlineImports(
@@ -372,6 +416,7 @@ describe("the language service of an instance", () => {
     });
 
     it("stop following when the last subscriber leaves", async () => {
+      vi.useFakeTimers();
       const document = documentOf(net());
       let observers = 0;
       const server = recordingServer();
@@ -397,15 +442,16 @@ describe("the language service of an instance", () => {
 
       leaveDiagnostics();
       setLambda(instance, "return 1;");
-      await settled();
+      vi.advanceTimersByTime(followPace.quiet);
       expect(server.methods()).toEqual(["initialize", "sdcpn/didChange"]);
       expect(observers).toBeGreaterThan(0);
 
+      setLambda(instance, "return 2;");
       leaveAnalysis();
       leaveAnalysis();
       expect(observers).toBe(0);
-      setLambda(instance, "return 2;");
-      await settled();
+      setLambda(instance, "return 3;");
+      vi.advanceTimersByTime(followPace.longestWait);
       expect(server.methods()).toEqual(["initialize", "sdcpn/didChange"]);
       instance.dispose();
     });
@@ -456,6 +502,27 @@ describe("the language service of an instance", () => {
         "sdcpn/didChange",
         "textDocument/didChange",
       ]);
+      instance.dispose();
+    });
+
+    it("tells the server of the document at once while a store follows it", async () => {
+      vi.useFakeTimers();
+      const { instance, language, posted, methods } = withRecordingServer();
+      language.diagnostics.subscribe(() => {});
+      await settled();
+
+      setLambda(instance, "return 1;");
+      unanswered(language.requestCompletion(lambdaUri, start));
+      expect(methods().slice(1)).toEqual([
+        "sdcpn/didChange",
+        "textDocument/completion",
+      ]);
+      expect(posted[1]).toMatchObject({
+        params: { sdcpn: instance.definition.get() },
+      });
+
+      vi.advanceTimersByTime(followPace.longestWait);
+      expect(methods()).toHaveLength(3);
       instance.dispose();
     });
 

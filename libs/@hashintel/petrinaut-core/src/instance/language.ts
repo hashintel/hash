@@ -23,6 +23,30 @@ import type { NetAnalysis } from "../lsp/worker/protocol";
 import type { ReadableStore } from "../store";
 import type { SDCPN } from "../types/sdcpn";
 
+/**
+ * How closely the server follows the document, in milliseconds. It is told of
+ * a change once the document has been still for `quiet`, and `longestWait`
+ * after the first change it was not told of at the latest. A burst of edits,
+ * as typing is, then costs one check of the net and not one for each edit.
+ */
+export const followPace = { quiet: 120, longestWait: 500 } as const;
+
+// Core compiles against neither DOM nor Node types, so the host's timers are
+// reached structurally.
+const host = globalThis as {
+  setTimeout?: (handler: () => void, timeout?: number) => unknown;
+  clearTimeout?: (timer: unknown) => void;
+};
+
+/** Runs `run` after `timeout` milliseconds, and at the end of the turn on a host without timers. */
+const later = (run: () => void, timeout: number): unknown => {
+  if (host.setTimeout) {
+    return host.setTimeout(run, timeout);
+  }
+  void Promise.resolve().then(run);
+  return undefined;
+};
+
 /** What a check of the document found, and the document it was a check of. */
 export type DocumentDiagnostics = DiagnosticsSnapshot & {
   /**
@@ -57,9 +81,10 @@ export type PetrinautLanguage = Omit<
   diagnose(this: void): Promise<DocumentDiagnostics>;
   /**
    * The diagnostics of the document and of the open sessions, as the server
-   * last pushed them. It follows the document while it has a subscriber, a
-   * moment behind each change, and is empty before the first push: read
-   * `diagnose()` for the diagnostics of the document as it stands.
+   * last pushed them. It follows the document while it has a subscriber: the
+   * server is told of a burst of edits once, when the document has been still
+   * for a moment. It is empty before the first push: read `diagnose()` for
+   * the diagnostics of the document as it stands.
    */
   readonly diagnostics: ReadableStore<DiagnosticsSnapshot>;
   /**
@@ -139,9 +164,19 @@ export const createPetrinautLanguage = ({
     return inlined.net;
   };
 
+  let quietTimer: unknown;
+  let longestWaitTimer: unknown;
+  const cancelScheduledSync = (): void => {
+    host.clearTimeout?.(quietTimer);
+    host.clearTimeout?.(longestWaitTimer);
+    quietTimer = undefined;
+    longestWaitTimer = undefined;
+  };
+
   /** The net the server holds, once it holds one. */
   let held: SDCPN | undefined;
   const sync = (): void => {
+    cancelScheduledSync();
     const net = executable();
     if (net === held) {
       return;
@@ -166,19 +201,16 @@ export const createPetrinautLanguage = ({
 
   let watchers = 0;
   let stopFollowing: (() => void) | undefined;
-  let syncScheduled = false;
-  /** One `sync` for all the changes of a turn, and none once nothing watches. */
-  const scheduleSync = (): void => {
-    if (syncScheduled) {
-      return;
+  const syncWhileWatched = (): void => {
+    if (watchers > 0) {
+      sync();
     }
-    syncScheduled = true;
-    void Promise.resolve().then(() => {
-      syncScheduled = false;
-      if (watchers > 0) {
-        sync();
-      }
-    });
+  };
+  /** One `sync` for a burst of changes: see `followPace`. */
+  const scheduleSync = (): void => {
+    host.clearTimeout?.(quietTimer);
+    quietTimer = later(syncWhileWatched, followPace.quiet);
+    longestWaitTimer ??= later(syncWhileWatched, followPace.longestWait);
   };
 
   /** `store`, with the server following the document while it has a subscriber. */
@@ -198,8 +230,11 @@ export const createPetrinautLanguage = ({
         stopFollowing = () => {
           stopDefinition();
           stopImports();
+          cancelScheduledSync();
         };
-        scheduleSync();
+        // At the end of the turn: a subscriber that has left by then starts
+        // no server.
+        void Promise.resolve().then(syncWhileWatched);
       }
       let watching = true;
       return () => {

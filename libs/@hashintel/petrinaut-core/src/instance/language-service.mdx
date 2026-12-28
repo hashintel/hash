@@ -110,9 +110,9 @@ One check, by the arrows of the diagram:
    receives the diagnostics, and the document read in step 2.
 
 An edit in an open editor starts at the other end. The editor **subscribes
-to** `diagnostics`, so the service **follows** the document and sends the
-changes of each turn as one `sdcpn/didChange`. The server then pushes the
-diagnostics to the store.
+to** `diagnostics`, so the service **follows** the document and sends a
+burst of changes as one `sdcpn/didChange`, once the document has been still
+for 120 ms. The server then pushes the diagnostics to the store.
 
 ## Rules
 
@@ -131,18 +131,27 @@ diagnostics to the store.
 - **The stores follow the document only while they have a subscriber.** A
   caller that only calls `diagnose()` then pays for no check per edit. Held by
   "stop following when the last subscriber leaves".
-- **The changes of one turn make one message.** A command that edits several
-  entities would otherwise cost a check for each. Held by "tell the server
-  once of the changes made in one turn".
+- **A burst of changes makes one message.** A store tells the server of a
+  change once the document has been still for 120 ms, and 500 ms after the
+  first change it was not told of at the latest. Typing then costs one check
+  of the net for each pause, and a command that edits several entities costs
+  one. `followPace` in `language.ts` holds the two lengths. Held by "tell the
+  server once of a burst of changes" and "tell the server during a burst that
+  goes on". A host without timers gets one message for the changes of a turn,
+  held by "tell the server at the end of the turn on a host without timers".
 - **A call about the net the server holds sends the document first.** A
   completion asked for right after an edit would otherwise be answered about
-  the net before it. Held by "tells the server of the document first, with no
-  subscriber".
+  the net before it, so the call does not wait for the pause. Held by "tells
+  the server of the document first, with no subscriber" and "tells the server
+  of the document at once while a store follows it".
 
 ## Pitfalls
 
 - `diagnostics.get()` on an instance nothing subscribes to is empty, which
   does not mean a document without errors. `diagnose()` gives one answer.
+- A store is behind the document by the pause the service waits for and by
+  the length of a check. A caller that needs the diagnostics of the document
+  as it stands calls `diagnose()`.
 - A server that cannot start pushes nothing, so `diagnostics` stays empty.
   `diagnose()` and the other requests reject with the reason, and `failure`
   holds it for a caller that only reads the stores.
