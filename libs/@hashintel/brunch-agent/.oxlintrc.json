@@ -39,15 +39,15 @@
             "message": "Import another workspace package by its package name, not a relative path into it."
           },
           {
-            "group": ["@local/*"],
+            "group": ["@local/**"],
             "message": "Brunch libraries must remain independent of unpublished HASH packages."
           },
           {
-            "group": ["@hashintel/petrinaut/*"],
+            "group": ["@hashintel/petrinaut/**"],
             "message": "Contracts must not import Petrinaut implementations; use the published @hashintel/petrinaut-core contracts."
           },
           {
-            "group": ["@earendil-works/*"],
+            "group": ["@earendil-works/**"],
             "message": "Lower-level Pi packages stay out of the Brunch library."
           },
           {
@@ -77,30 +77,34 @@
           {
             "group": [
               "react",
-              "react/*",
+              "react/**",
               "react-dom",
-              "react-dom/*",
+              "react-dom/**",
               "streamdown",
+              "streamdown/**",
               "@pierre/highlights",
-              "@pierre/highlights/*",
+              "@pierre/highlights/**",
               "pele",
-              "pele/*",
-              "react-icons/*",
+              "pele/**",
+              "react-icons/**",
               "@ai-sdk/react",
-              "@ark-ui/*",
+              "@ai-sdk/react/**",
+              "@ark-ui/**",
+              "@assistant-ui/react",
+              "@assistant-ui/react/**",
               "monaco-editor",
-              "monaco-editor/*"
+              "monaco-editor/**"
             ],
             "message": "Contracts must not import React or browser UI packages; the server bundle includes contracts."
           },
           {
             "group": [
               "@hashintel/ds-components",
-              "@hashintel/ds-components/*",
+              "@hashintel/ds-components/**",
               "@hashintel/ds-helpers",
-              "@hashintel/ds-helpers/*",
+              "@hashintel/ds-helpers/**",
               "@hashintel/ds-icons",
-              "@hashintel/ds-icons/*"
+              "@hashintel/ds-icons/**"
             ],
             "message": "Contracts must not import the design system; the server bundle includes contracts."
           }
@@ -139,7 +143,7 @@
                 "message": "Import another workspace package by its package name, not a relative path into it."
               },
               {
-                "group": ["@earendil-works/*"],
+                "group": ["@earendil-works/**"],
                 "message": "Lower-level Pi packages stay out of the Brunch library."
               },
               {
@@ -169,19 +173,23 @@
               {
                 "group": [
                   "react",
-                  "react/*",
+                  "react/**",
                   "react-dom",
-                  "react-dom/*",
+                  "react-dom/**",
                   "streamdown",
+                  "streamdown/**",
                   "@pierre/highlights",
-                  "@pierre/highlights/*",
+                  "@pierre/highlights/**",
                   "pele",
-                  "pele/*",
-                  "react-icons/*",
+                  "pele/**",
+                  "react-icons/**",
                   "@ai-sdk/react",
-                  "@ark-ui/*",
+                  "@ai-sdk/react/**",
+                  "@ark-ui/**",
                   "@assistant-ui/react",
-                  "@assistant-ui/react/*"
+                  "@assistant-ui/react/**",
+                  "monaco-editor",
+                  "monaco-editor/**"
                 ],
                 "message": "Headless client code may import only types from React and React UI packages.",
                 "allowTypeImports": true
@@ -189,14 +197,13 @@
               {
                 "group": [
                   "@hashintel/petrinaut",
-                  "@hashintel/petrinaut/*",
                   "@hashintel/petrinaut/**",
                   "@hashintel/ds-components",
-                  "@hashintel/ds-components/*",
+                  "@hashintel/ds-components/**",
                   "@hashintel/ds-helpers",
-                  "@hashintel/ds-helpers/*",
+                  "@hashintel/ds-helpers/**",
                   "@hashintel/ds-icons",
-                  "@hashintel/ds-icons/*"
+                  "@hashintel/ds-icons/**"
                 ],
                 "message": "Headless client code may import only types from Petrinaut and the design system.",
                 "allowTypeImports": true
@@ -251,7 +258,7 @@
                 "message": "Import another workspace package by its package name, not a relative path into it."
               },
               {
-                "group": ["@earendil-works/*"],
+                "group": ["@earendil-works/**"],
                 "message": "Lower-level Pi packages stay out of the Brunch library."
               },
               {
@@ -281,19 +288,23 @@
               {
                 "group": [
                   "react",
-                  "react/*",
+                  "react/**",
                   "react-dom",
-                  "react-dom/*",
+                  "react-dom/**",
                   "streamdown",
+                  "streamdown/**",
                   "@pierre/highlights",
-                  "@pierre/highlights/*",
+                  "@pierre/highlights/**",
                   "pele",
-                  "pele/*",
-                  "react-icons/*",
+                  "pele/**",
+                  "react-icons/**",
                   "@ai-sdk/react",
-                  "@ark-ui/*",
+                  "@ai-sdk/react/**",
+                  "@ark-ui/**",
                   "@assistant-ui/react",
-                  "@assistant-ui/react/*"
+                  "@assistant-ui/react/**",
+                  "monaco-editor",
+                  "monaco-editor/**"
                 ],
                 "message": "Headless client code may import only types from React and React UI packages.",
                 "allowTypeImports": true
@@ -307,14 +318,13 @@
               {
                 "group": [
                   "@hashintel/petrinaut",
-                  "@hashintel/petrinaut/*",
                   "@hashintel/petrinaut/**",
                   "@hashintel/ds-components",
-                  "@hashintel/ds-components/*",
+                  "@hashintel/ds-components/**",
                   "@hashintel/ds-helpers",
-                  "@hashintel/ds-helpers/*",
+                  "@hashintel/ds-helpers/**",
                   "@hashintel/ds-icons",
-                  "@hashintel/ds-icons/*",
+                  "@hashintel/ds-icons/**",
                   "!@hashintel/petrinaut/ui/plugin"
                 ],
                 "message": "Headless client code may import only types from Petrinaut and the design system.",
@@ -368,7 +378,7 @@
                 "message": "Import another workspace package by its package name, not a relative path into it."
               },
               {
-                "group": ["@earendil-works/*"],
+                "group": ["@earendil-works/**"],
                 "message": "Lower-level Pi packages stay out of the Brunch library."
               },
               {
@@ -398,19 +408,23 @@
               {
                 "group": [
                   "react",
-                  "react/*",
+                  "react/**",
                   "react-dom",
-                  "react-dom/*",
+                  "react-dom/**",
                   "streamdown",
+                  "streamdown/**",
                   "@pierre/highlights",
-                  "@pierre/highlights/*",
+                  "@pierre/highlights/**",
                   "pele",
-                  "pele/*",
-                  "react-icons/*",
+                  "pele/**",
+                  "react-icons/**",
                   "@ai-sdk/react",
-                  "@ark-ui/*",
+                  "@ai-sdk/react/**",
+                  "@ark-ui/**",
                   "@assistant-ui/react",
-                  "@assistant-ui/react/*"
+                  "@assistant-ui/react/**",
+                  "monaco-editor",
+                  "monaco-editor/**"
                 ],
                 "message": "Headless client code may import only types from React and React UI packages.",
                 "allowTypeImports": true
@@ -424,14 +438,13 @@
               {
                 "group": [
                   "@hashintel/petrinaut",
-                  "@hashintel/petrinaut/*",
                   "@hashintel/petrinaut/**",
                   "@hashintel/ds-components",
-                  "@hashintel/ds-components/*",
+                  "@hashintel/ds-components/**",
                   "@hashintel/ds-helpers",
-                  "@hashintel/ds-helpers/*",
+                  "@hashintel/ds-helpers/**",
                   "@hashintel/ds-icons",
-                  "@hashintel/ds-icons/*",
+                  "@hashintel/ds-icons/**",
                   "!@hashintel/petrinaut/ui"
                 ],
                 "message": "Headless client code may import only types from Petrinaut and the design system.",
@@ -489,7 +502,7 @@
                 "message": "Import another workspace package by its package name, not a relative path into it."
               },
               {
-                "group": ["@earendil-works/*"],
+                "group": ["@earendil-works/**"],
                 "message": "Lower-level Pi packages stay out of the Brunch library."
               },
               {
@@ -537,7 +550,7 @@
                 "message": "Import another workspace package by its package name, not a relative path into it."
               },
               {
-                "group": ["@earendil-works/*"],
+                "group": ["@earendil-works/**"],
                 "message": "Lower-level Pi packages stay out of the Brunch library."
               },
               {
@@ -572,7 +585,7 @@
                 "message": "Standalone chat must not import the AI SDK; it reads assistant-ui state and its props."
               },
               {
-                "group": ["@ai-sdk/*", "@flue/*", "@local/*"],
+                "group": ["@ai-sdk/**", "@flue/**", "@local/**"],
                 "message": "Standalone chat must not import the AI SDK, Flue or @local packages; it reads assistant-ui state and its props."
               },
               {
@@ -634,7 +647,7 @@
                 "message": "Import another workspace package by its package name, not a relative path into it."
               },
               {
-                "group": ["@earendil-works/*"],
+                "group": ["@earendil-works/**"],
                 "message": "Lower-level Pi packages stay out of the Brunch library."
               },
               {
@@ -669,7 +682,7 @@
                 "message": "Standalone chat must not import the AI SDK; it reads assistant-ui state and its props."
               },
               {
-                "group": ["@ai-sdk/*", "@flue/*", "@local/*"],
+                "group": ["@ai-sdk/**", "@flue/**", "@local/**"],
                 "message": "Standalone chat must not import the AI SDK, Flue or @local packages; it reads assistant-ui state and its props."
               },
               {
@@ -728,7 +741,7 @@
                 "message": "Import another workspace package by its package name, not a relative path into it."
               },
               {
-                "group": ["@earendil-works/*"],
+                "group": ["@earendil-works/**"],
                 "message": "Lower-level Pi packages stay out of the Brunch library."
               },
               {
@@ -763,7 +776,7 @@
                 "message": "Standalone chat must not import the AI SDK; it reads assistant-ui state and its props."
               },
               {
-                "group": ["@ai-sdk/*", "@flue/*", "@local/*"],
+                "group": ["@ai-sdk/**", "@flue/**", "@local/**"],
                 "message": "Standalone chat must not import the AI SDK, Flue or @local packages; it reads assistant-ui state and its props."
               },
               {
@@ -824,7 +837,11 @@
                 "message": "Import another workspace package by its package name, not a relative path into it."
               },
               {
-                "group": ["@earendil-works/*"],
+                "group": ["@local/**"],
+                "message": "Brunch libraries must remain independent of unpublished HASH packages."
+              },
+              {
+                "group": ["@earendil-works/**"],
                 "message": "Lower-level Pi packages stay out of the Brunch library."
               },
               {
@@ -854,35 +871,41 @@
               {
                 "group": [
                   "react",
-                  "react/*",
+                  "react/**",
                   "react-dom",
-                  "react-dom/*",
+                  "react-dom/**",
                   "streamdown",
+                  "streamdown/**",
                   "@pierre/highlights",
-                  "@pierre/highlights/*",
+                  "@pierre/highlights/**",
                   "pele",
-                  "pele/*",
-                  "react-icons/*",
+                  "pele/**",
+                  "react-icons/**",
                   "@ai-sdk/react",
-                  "@ark-ui/*"
+                  "@ai-sdk/react/**",
+                  "@ark-ui/**",
+                  "@assistant-ui/react",
+                  "@assistant-ui/react/**",
+                  "monaco-editor",
+                  "monaco-editor/**"
                 ],
                 "message": "Server code must not import browser packages."
               },
               {
                 "group": [
                   "@hashintel/petrinaut",
-                  "@hashintel/petrinaut/*",
+                  "@hashintel/petrinaut/**",
                   "@hashintel/ds-components",
-                  "@hashintel/ds-components/*",
+                  "@hashintel/ds-components/**",
                   "@hashintel/ds-helpers",
-                  "@hashintel/ds-helpers/*",
+                  "@hashintel/ds-helpers/**",
                   "@hashintel/ds-icons",
-                  "@hashintel/ds-icons/*"
+                  "@hashintel/ds-icons/**"
                 ],
                 "message": "Server code must not import browser packages."
               },
               {
-                "group": ["@flue/sdk", "@local/flue-aisdk-transport"],
+                "group": ["@flue/sdk", "@flue/sdk/**"],
                 "message": "Server code must not import browser packages."
               }
             ]
@@ -906,7 +929,7 @@
                 "message": "Import another workspace package by its package name, not a relative path into it."
               },
               {
-                "group": ["@earendil-works/*"],
+                "group": ["@earendil-works/**"],
                 "message": "Lower-level Pi packages stay out of the Brunch library."
               }
             ]
