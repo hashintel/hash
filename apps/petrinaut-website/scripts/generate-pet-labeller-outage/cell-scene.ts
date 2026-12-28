@@ -100,7 +100,7 @@ const stopped = places.Stopped.count > 0;
 const spin = sent * Math.PI;
 const transport = ${JSON.stringify(transport)};
 const delivery = ${JSON.stringify(delivery)};
-return <Animated.Scene navigation="orbit" camera={[37.096279,9.9933166,17.6231277]} target={[30.5,1,-0.5]} models={${JSON.stringify(models, null, 2)}}>
+return <Visualizer.Scene navigation="orbit" camera={[37.096279,9.9933166,17.6231277]} target={[30.5,1,-0.5]} models={${JSON.stringify(models, null, 2)}}>
   <box position={[30,-0.01,0]} size={[200,0.02,200]} color="#d3d9dd" />
   {stopped && places.Space.count === 0 ? <model name="FillerStopped" position={[25.68,2.1415,1.96]} /> : <model name="FillerReady" position={[25.68,2.1415,1.96]} />}
   <model name="Transfer" position={[25.75,0,-0.264]} />
@@ -174,4 +174,4 @@ return <Animated.Scene navigation="orbit" camera={[37.096279,9.9933166,17.623127
       </group>;
     })}
   </group>
-</Animated.Scene>;`;
+</Visualizer.Scene>;`;

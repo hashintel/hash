@@ -72,7 +72,7 @@ const bottles = places.Infeed.tokens
   .concat(places.Outfeed.tokens);
 
 return (
-  <Animated.Scene navigation="orbit" camera={[2.976, 5.107, 8.176]} target={[0, 1.05, 0]}
+  <Visualizer.Scene navigation="orbit" camera={[2.976, 5.107, 8.176]} target={[0, 1.05, 0]}
     models={{
 ${parts.map((part) => `      ${part}: ${JSON.stringify(`${modelRoot}/${part}.glb`)},`).join("\n")}
     }}
@@ -111,7 +111,7 @@ ${parts.map((part) => `      ${part}: ${JSON.stringify(`${modelRoot}/${part}.glb
         </group>
       );
     })}
-  </Animated.Scene>
+  </Visualizer.Scene>
 );`;
 
 export const petBottlingLineNet = (modelRoot: string): SDCPN => ({
