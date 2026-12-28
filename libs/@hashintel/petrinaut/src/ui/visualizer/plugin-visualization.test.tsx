@@ -401,6 +401,16 @@ describe("a visualizer that names a plugin", () => {
       animate: true,
       firings: [{ time: 2 }, { time: 3 }],
     });
+    // Changing speed while that move finishes is not another step.
+    await paintAfter(() =>
+      playbackStore.set({ ...playbackStore.get(), speed: 2 }),
+    );
+    expect(frames.at(-1)).toMatchObject({
+      time: 3,
+      speed: 2,
+      animate: true,
+      firings: [],
+    });
   });
 
   it("stops and resumes animation when reduced motion changes during playback", async () => {
