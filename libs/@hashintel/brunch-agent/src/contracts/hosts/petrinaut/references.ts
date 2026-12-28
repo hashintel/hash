@@ -265,12 +265,6 @@ export const referenceDirectiveFormatter = {
   },
 } satisfies DirectiveFormatter;
 
-const sameReference = (left: MessageReference, right: MessageReference) =>
-  left.type === right.type &&
-  left.id === right.id &&
-  left.typeId === right.typeId &&
-  left.label === right.label;
-
 /**
  * The reference directives in a message's text, read with Brunch's directive
  * formatter, in the order they first appear. A directive of a kind Brunch
@@ -284,6 +278,7 @@ export const messageReferences = (
   text: string,
 ): readonly MessageReference[] => {
   const references: MessageReference[] = [];
+  const seen = new Set<string>();
   for (const segment of referenceDirectiveFormatter.parse(text)) {
     if (segment.kind !== "mention" || !isReferenceKind(segment.type)) continue;
     let reference: MessageReference;
@@ -298,8 +293,16 @@ export const messageReferences = (
     } else {
       reference = { type: segment.type, id: segment.id, label: segment.label };
     }
-    if (!references.some((listed) => sameReference(listed, reference)))
+    const key = JSON.stringify([
+      reference.type,
+      reference.id,
+      reference.typeId ?? null,
+      reference.label,
+    ]);
+    if (!seen.has(key)) {
+      seen.add(key);
       references.push(reference);
+    }
   }
   return references;
 };

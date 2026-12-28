@@ -29,9 +29,11 @@ const popoverStyle = css({
 
 const itemStyle = css({
   display: "flex",
+  flexWrap: "wrap",
   alignItems: "baseline",
-  justifyContent: "space-between",
-  gap: "2",
+  justifyContent: "flex-end",
+  columnGap: "2",
+  rowGap: "0.5",
   minWidth: "[0]",
   paddingX: "2",
   paddingY: "1",
@@ -49,9 +51,8 @@ const itemStyle = css({
 
 const itemLabelStyle = css({
   minWidth: "[0]",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap",
+  marginRight: "auto",
+  overflowWrap: "anywhere",
 });
 
 const itemTypeStyle = css({
@@ -62,12 +63,8 @@ const itemTypeStyle = css({
 
 /** What holds the item, which tells items of the same name apart. */
 const itemScopeStyle = css({
-  flexShrink: 1,
   minWidth: "[0]",
-  marginLeft: "auto",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap",
+  overflowWrap: "anywhere",
   color: "neutral.fg.muted",
   fontSize: "xs",
 });

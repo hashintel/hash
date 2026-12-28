@@ -355,4 +355,32 @@ describe("messageReferences", () => {
       { type: "place", id: "Queue", label: "Queue" },
     ]);
   });
+
+  test("deduplicates 10,000 distinct and repeated directives in first-occurrence order in linear time", () => {
+    const count = 10_000;
+    const parts: string[] = [];
+    for (let index = 0; index < count; index++) {
+      parts.push(`:place[Queue ${index}]{name=place-${index}}`);
+      if (index % 10 === 0) {
+        parts.push(`:place[Queue ${index}]{name=place-${index}}`);
+      }
+    }
+    parts.push(":place[Queue 0]{name=place-0}");
+    const text = parts.join(" ");
+
+    const startedAt = performance.now();
+    const references = messageReferences(text);
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(references).toHaveLength(count);
+    expect(
+      references.every(
+        (reference, index) =>
+          reference.type === "place" &&
+          reference.id === `place-${index}` &&
+          reference.label === `Queue ${index}`,
+      ),
+    ).toBe(true);
+    expect(elapsedMs).toBeLessThan(200);
+  });
 });

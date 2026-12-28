@@ -473,6 +473,39 @@ describe("netElementReferences", () => {
     expect(new Set(rows).size).toBe(rows.length);
   });
 
+  test("keeps promoting descriptions across cascading collisions until no distinguishable rows read alike, leaving bystanders untouched", () => {
+    const net: Net = {
+      ...emptyNet,
+      components: [
+        component("pump-a", "PumpA", "Pump"),
+        component("pump-b", "PumpB", "Pump"),
+        component("pump-c", "PumpC", "Pump · Inlet"),
+        component("pump-d", "PumpD", "Pump · Inlet · Inlet"),
+        component("pump-e", "PumpE", "Pump · Inlet · Inlet · Inlet"),
+        component("tank", "Tank", "Tank"),
+      ],
+    };
+    expect(checkEntityNames(net)).toEqual([]);
+    const adapter = netElementReferences(net);
+    const inlets = adapter
+      .search?.("Inlet")
+      .filter(({ type: kind }) => kind === "place")
+      .map(({ id: itemId, description }) => [itemId, description]);
+
+    expect(inlets).toEqual([
+      [id("pump-a-inlet"), "PumpA · Inlet"],
+      [id("pump-b-inlet"), "PumpB · Inlet"],
+      [id("pump-c-inlet"), "PumpC · Inlet"],
+      [id("pump-d-inlet"), "PumpD · Inlet"],
+      [id("pump-e-inlet"), "Pump · Inlet · Inlet · Inlet · Inlet"],
+      [id("tank-inlet"), "Tank"],
+    ]);
+    const rows = allItems(adapter).map(({ type: kind, label, description }) =>
+      JSON.stringify([kind, label, description]),
+    );
+    expect(new Set(rows).size).toBe(rows.length);
+  });
+
   test("hints at a long holder title by its ends, alike for all it holds, never splitting a character, and keeps labels, IDs and search whole", () => {
     const title = (middle: string) =>
       `Cooling station of block ${middle.repeat(30)}of the east wing`;

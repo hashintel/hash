@@ -112,6 +112,7 @@ const processId = `${exampleWebId}~5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9`;
 
 const responseOf = (
   entities: ReturnType<typeof serializedEntity>[],
+  extraTypes: Record<string, ReturnType<typeof closedType>> = {},
 ): QueryEntitiesQuery =>
   ({
     queryEntities: {
@@ -119,6 +120,7 @@ const responseOf = (
       closedMultiEntityTypes: {
         [materialTypeId]: closedType(materialTypeId, "Material", nameUrl),
         [petriNetTypeId]: closedType(petriNetTypeId, "Petri Net"),
+        ...extraTypes,
       },
       definitions: { dataTypes: {}, propertyTypes: {}, entityTypes: {} },
     },
@@ -223,6 +225,54 @@ test("entities of one label and type whose UUIDs start alike, in any web, are to
       label: "Quick Sync",
       description: `Material · ${nearTwoId}`,
     },
+  ]);
+});
+
+test("entities whose promoted descriptions collide with another entity's type title keep promoting until pairwise distinct", async () => {
+  const hintLikeTypeId =
+    "https://hash.ai/@alice/types/entity-type/material-3f2a9c1b/v/1";
+  const thirdUuidHint = "a1b2c3d4";
+  const thirdEntityId = `${aliceWebId}~${thirdUuidHint}-0d4e-4f6a-9b8c-000000000003`;
+  const result = await lookupOf(
+    responseOf(
+      [
+        material(quickOneId, "Quick Sync"),
+        material(quickTwoId, "Quick Sync"),
+        serializedEntity(thirdEntityId, hintLikeTypeId, {
+          [nameUrl]: "Quick Sync",
+        }),
+        titled(processId, "Process"),
+      ],
+      {
+        [hintLikeTypeId]: closedType(
+          hintLikeTypeId,
+          "Material · 3f2a9c1b",
+          nameUrl,
+        ),
+      },
+    ),
+  )("", new AbortController().signal);
+
+  expect(result).toEqual([
+    {
+      id: quickOneId,
+      type: "entity",
+      label: "Quick Sync",
+      description: `Material · ${quickOneId}`,
+    },
+    {
+      id: quickTwoId,
+      type: "entity",
+      label: "Quick Sync",
+      description: "Material · c4b5e7a6",
+    },
+    {
+      id: thirdEntityId,
+      type: "entity",
+      label: "Quick Sync",
+      description: `Material · 3f2a9c1b · ${thirdUuidHint}`,
+    },
+    { id: processId, type: "entity", label: "Process" },
   ]);
 });
 

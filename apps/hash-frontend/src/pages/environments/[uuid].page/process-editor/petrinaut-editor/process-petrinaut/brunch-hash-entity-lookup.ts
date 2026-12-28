@@ -68,6 +68,32 @@ export const hashEntityLookupRequest = (
 /** How many leading characters of an entity's UUID tell it apart in a picker row. */
 const entityUuidHintLength = 8;
 
+type EntityDescriptionLevel = 0 | 1 | 2 | 3;
+
+const entityDescriptionAt = (
+  row: {
+    readonly id: string;
+    readonly typeTitle: string;
+    readonly uuidHint: string;
+  },
+  level: EntityDescriptionLevel,
+): string => {
+  if (level === 0) {
+    return "";
+  }
+  if (level === 1) {
+    return row.typeTitle;
+  }
+  const identity = level === 2 ? row.uuidHint : row.id;
+  return [row.typeTitle, identity]
+    .filter((part) => part.length > 0)
+    .join(" · ");
+};
+
+const nextEntityDescriptionLevel = (
+  level: EntityDescriptionLevel,
+): EntityDescriptionLevel => (level === 0 ? 1 : level === 1 ? 2 : 3);
+
 /**
  * Each returned entity as a `#` suggestion: its full entity id and the label
  * HASH shows for it, from its resolved type where the response has it.
@@ -75,15 +101,24 @@ const entityUuidHintLength = 8;
  * Labels need not be unique, so entities that share one are told apart in
  * the picker by a description, which the chosen reference never carries:
  * the titles of their types where those differ, and otherwise also the start
- * of each one's entity UUID, or its whole entity id where that start is not
- * unique among the entities returned. An entity whose label is unique has no
- * description.
+ * of each one's entity UUID, or its whole entity id where rows would still
+ * read alike (including where that start is not unique among the entities
+ * sharing it). An entity whose label is unique has no description.
  */
 export const hashEntityLookupResult = (response: QueryEntitiesQuery) => {
   const { entities, closedMultiEntityTypes } = deserializeQueryEntitiesResponse(
     response.queryEntities,
   );
-  const found = entities.map((entity) => {
+  type Row = {
+    readonly id: string;
+    readonly label: string;
+    readonly typeTitle: string;
+    readonly uuidHint: string;
+    level: EntityDescriptionLevel;
+    description: string;
+  };
+  const groups = new Map<string, Row[]>();
+  const rows: Row[] = entities.map((entity) => {
     const closedType =
       closedMultiEntityTypes === undefined
         ? null
@@ -92,7 +127,7 @@ export const hashEntityLookupResult = (response: QueryEntitiesQuery) => {
             entity.metadata.entityTypeIds,
           );
     const entityId = entity.metadata.recordId.entityId;
-    return {
+    const row: Row = {
       id: entityId,
       // Compared as the picker shows it, so labels that differ only past a
       // directive's bound or in line breaks are told apart.
@@ -102,37 +137,44 @@ export const hashEntityLookupResult = (response: QueryEntitiesQuery) => {
         0,
         entityUuidHintLength,
       ),
+      level: 0,
+      description: "",
     };
+    const group = groups.get(row.label);
+    if (group === undefined) {
+      groups.set(row.label, [row]);
+    } else {
+      group.push(row);
+    }
+    return row;
   });
-  const countOf = (values: readonly string[]) => {
-    const counts = new Map<string, number>();
-    for (const value of values) {
-      counts.set(value, (counts.get(value) ?? 0) + 1);
+  for (const group of groups.values()) {
+    if (group.length < 2) {
+      continue;
     }
-    return (value: string) => counts.get(value) ?? 0;
-  };
-  const labelCount = countOf(found.map(({ label }) => label));
-  const labelAndTypeCount = countOf(
-    found.map(({ label, typeTitle }) => JSON.stringify([label, typeTitle])),
-  );
-  const uuidHintCount = countOf(found.map(({ uuidHint }) => uuidHint));
-  return found.map(({ id, label, typeTitle, uuidHint }) => {
-    if (labelCount(label) < 2) {
-      return { id, type: "entity" as const, label };
+    for (;;) {
+      const counts = new Map<string, number>();
+      for (const { description } of group) {
+        counts.set(description, (counts.get(description) ?? 0) + 1);
+      }
+      const alike = group.filter(
+        ({ description, level }) =>
+          level < 3 && (counts.get(description) ?? 0) > 1,
+      );
+      if (alike.length === 0) {
+        break;
+      }
+      for (const row of alike) {
+        row.level = nextEntityDescriptionLevel(row.level);
+        row.description = entityDescriptionAt(row, row.level);
+      }
     }
-    const identity =
-      labelAndTypeCount(JSON.stringify([label, typeTitle])) < 2
-        ? ""
-        : uuidHintCount(uuidHint) < 2
-          ? uuidHint
-          : id;
-    const description = [typeTitle, identity]
-      .filter((part) => part.length > 0)
-      .join(" · ");
-    return description.length > 0
+  }
+  return rows.map(({ id, label, description }) =>
+    description.length > 0
       ? { id, type: "entity" as const, label, description }
-      : { id, type: "entity" as const, label };
-  });
+      : { id, type: "entity" as const, label },
+  );
 };
 
 /** Runs one `queryEntities` request as the signed-in user. */

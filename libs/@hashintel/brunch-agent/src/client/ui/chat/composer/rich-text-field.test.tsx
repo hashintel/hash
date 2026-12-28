@@ -580,6 +580,36 @@ describe("ComposerRichTextField's # lookup", () => {
     ).toEqual([otherEntityId, entityId]);
   });
 
+  test("picker options wrap long labels and descriptions while picked chips stay single-line with ellipsis", async () => {
+    const longItem: TriggerItem = {
+      ...quickSync,
+      label: "Very long entity label that should wrap in the picker list",
+      description: `Material · ${entityId}`,
+    };
+    const { lookup, latest } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await type("#Very");
+    await latest().answer([longItem]);
+
+    const [option] = screen.getAllByRole("option");
+    expect(option).toBeDefined();
+    expect(option!.className).toContain("flex-wrap_wrap");
+    const [labelSpan, descriptionSpan] = Array.from(option!.children);
+    expect(labelSpan?.className).toContain("ov-wrap_anywhere");
+    expect(labelSpan?.className).not.toContain("white-space_nowrap");
+    expect(labelSpan?.className).not.toContain("tov_ellipsis");
+    expect(descriptionSpan?.className).toContain("ov-wrap_anywhere");
+    expect(descriptionSpan?.className).not.toContain("white-space_nowrap");
+    expect(descriptionSpan?.className).not.toContain("tov_ellipsis");
+
+    await press("Enter");
+    const [chip] = chips();
+    expect(chip).toBeDefined();
+    expect(chip!.className).toContain("white-space_nowrap");
+    expect(chip!.className).toContain("tov_ellipsis");
+  });
+
   test("a late answer for an earlier query is never offered, even once that query is back", async () => {
     const { lookup, latest } = scriptedLookup();
     const { handle } = mount({ field: { entities: lookup } });

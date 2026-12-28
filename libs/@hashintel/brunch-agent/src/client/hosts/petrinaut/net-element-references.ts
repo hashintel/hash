@@ -148,21 +148,11 @@ const descriptionAt = (
       ? describe(holder.hint, hintOf(name))
       : describe(holder.nameHint, hintOf(name));
 
-/** How a row reads, by its kind, its label's number and its description. */
-const keyOf = (type: string, labelId: number, description: string) =>
-  `${type}\u0000${labelId}\u0000${description}`;
-
-/**
- * How many times every row is looked over for rows that read alike: enough
- * for each row to take its last description and for one more look.
- */
-const passes = 3;
-
 /**
  * Each element as a `$` suggestion. Its description says what holds it,
  * where that is a component or a type. Titles need not be unique, so where
- * rows would otherwise read alike (one kind, label and description), each
- * takes its next description, for a bounded number of passes. A type
+ * rows of one kind and label would otherwise read alike, each takes its
+ * next description until none below the code-name level read alike. A type
  * element's item goes by its owning type's id and its own, so same-named
  * elements of different types stay distinct items; each label is bounded to
  * what a directive carries.
@@ -170,44 +160,48 @@ const passes = 3;
 const itemsOf = (
   elements: readonly NamedElement[],
 ): { element: NamedElement; item: TriggerItem }[] => {
-  // A label is compared as it is shown, by a number, so it is hashed once,
-  // not once a pass: labels that differ only past the bound or in line
-  // breaks read alike.
-  const labelIds = new Map<string, number>();
-  const rows = elements.map((element) => {
+  type Row = {
+    readonly element: NamedElement;
+    readonly shownLabel: string;
+    level: 0 | 1 | 2;
+    description: string;
+  };
+  // Labels are compared as shown, so labels that differ only past the bound
+  // or in line breaks read alike.
+  const groups = new Map<string, Row[]>();
+  const rows: Row[] = elements.map((element) => {
     const shownLabel = boundDirectiveLabel(element.label);
-    let labelId = labelIds.get(shownLabel);
-    if (labelId === undefined) {
-      labelId = labelIds.size;
-      labelIds.set(shownLabel, labelId);
-    }
-    const description = descriptionAt(element, 0);
-    return {
+    const row: Row = {
       element,
       shownLabel,
-      labelId,
-      level: 0 as 0 | 1 | 2,
-      description,
-      key: keyOf(element.type, labelId, description),
+      level: 0,
+      description: descriptionAt(element, 0),
     };
-  });
-  const countKeys = () => {
-    const counts = new Map<string, number>();
-    for (const { key } of rows) {
-      counts.set(key, (counts.get(key) ?? 0) + 1);
+    const groupKey = `${element.type}\u0000${shownLabel}`;
+    const group = groups.get(groupKey);
+    if (group === undefined) {
+      groups.set(groupKey, [row]);
+    } else {
+      group.push(row);
     }
-    return counts;
-  };
-  for (let pass = 0; pass < passes; pass++) {
-    const counts = countKeys();
-    const alike = rows.filter(
-      ({ key, level }) => level < 2 && (counts.get(key) ?? 0) > 1,
-    );
-    if (alike.length === 0) break;
-    for (const row of alike) {
-      row.level = row.level === 0 ? 1 : 2;
-      row.description = descriptionAt(row.element, row.level);
-      row.key = keyOf(row.element.type, row.labelId, row.description);
+    return row;
+  });
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    for (;;) {
+      const counts = new Map<string, number>();
+      for (const { description } of group) {
+        counts.set(description, (counts.get(description) ?? 0) + 1);
+      }
+      const alike = group.filter(
+        ({ description, level }) =>
+          level < 2 && (counts.get(description) ?? 0) > 1,
+      );
+      if (alike.length === 0) break;
+      for (const row of alike) {
+        row.level = row.level === 0 ? 1 : 2;
+        row.description = descriptionAt(row.element, row.level);
+      }
     }
   }
   return rows.map(({ element, shownLabel, description }) => {
