@@ -1,0 +1,263 @@
+{
+  "version": 1,
+  "meta": {
+    "generator": "Petrinaut"
+  },
+  "title": "PET Bottling Line",
+  "description": "The rotary block of a 500 ml PET line. Each index admits one empty bottle and advances all the others through rinsing, filling and capping. The nominal rate assumes a steady supply and a clear exit. The wheel layout and motion are illustrative.",
+  "parameters": [
+    {
+      "name": "bottles_per_hour",
+      "title": "Bottles per hour",
+      "type": "real",
+      "defaultValue": "24000"
+    }
+  ],
+  "types": [
+    {
+      "name": "Bottle",
+      "iconSlug": "square",
+      "displayColor": "#437877",
+      "elements": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "entered",
+          "type": "integer"
+        }
+      ]
+    }
+  ],
+  "differentialEquations": [],
+  "places": [
+    {
+      "name": "Clock",
+      "description": "One plus the number of indexes since startup.",
+      "dynamicsEnabled": false,
+      "x": 1200,
+      "y": -300
+    },
+    {
+      "name": "Infeed",
+      "type": "Bottle",
+      "dynamicsEnabled": false,
+      "x": 240,
+      "y": 0
+    },
+    {
+      "name": "Rinsing",
+      "type": "Bottle",
+      "dynamicsEnabled": false,
+      "x": 720,
+      "y": 0
+    },
+    {
+      "name": "Filling",
+      "type": "Bottle",
+      "dynamicsEnabled": false,
+      "x": 1200,
+      "y": 0
+    },
+    {
+      "name": "Capping",
+      "type": "Bottle",
+      "dynamicsEnabled": false,
+      "x": 1680,
+      "y": 0
+    },
+    {
+      "name": "Outfeed",
+      "type": "Bottle",
+      "dynamicsEnabled": false,
+      "x": 2160,
+      "y": 0
+    }
+  ],
+  "transitions": [
+    {
+      "name": "Index",
+      "inputArcs": [
+        {
+          "place": "Clock",
+          "type": "read",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Clock",
+          "weight": 1
+        },
+        {
+          "place": "Infeed",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return parameters.bottles_per_hour / 3600;",
+      "transitionKernelCode": "return { Infeed: [{ entered: input.Clock.count }] };",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "name": "Load",
+      "inputArcs": [
+        {
+          "place": "Infeed",
+          "weight": 1,
+          "type": "standard"
+        },
+        {
+          "place": "Clock",
+          "type": "read",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Rinsing",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return input.Clock.count - 1 - input.Infeed[0].entered >= 10;",
+      "transitionKernelCode": "return { Rinsing: [{ id: input.Infeed[0].id, entered: input.Infeed[0].entered }] };",
+      "x": 480,
+      "y": 0
+    },
+    {
+      "name": "Rinsed",
+      "inputArcs": [
+        {
+          "place": "Rinsing",
+          "weight": 1,
+          "type": "standard"
+        },
+        {
+          "place": "Clock",
+          "type": "read",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Filling",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return input.Clock.count - 1 - input.Rinsing[0].entered >= 22;",
+      "transitionKernelCode": "return { Filling: [{ id: input.Rinsing[0].id, entered: input.Rinsing[0].entered }] };",
+      "x": 960,
+      "y": 0
+    },
+    {
+      "name": "Transfer",
+      "inputArcs": [
+        {
+          "place": "Filling",
+          "weight": 1,
+          "type": "standard"
+        },
+        {
+          "place": "Clock",
+          "type": "read",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Capping",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return input.Clock.count - 1 - input.Filling[0].entered >= 47;",
+      "transitionKernelCode": "return { Capping: [{ id: input.Filling[0].id, entered: input.Filling[0].entered }] };",
+      "x": 1440,
+      "y": 0
+    },
+    {
+      "name": "Discharge",
+      "inputArcs": [
+        {
+          "place": "Capping",
+          "weight": 1,
+          "type": "standard"
+        },
+        {
+          "place": "Clock",
+          "type": "read",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Outfeed",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return input.Clock.count - 1 - input.Capping[0].entered >= 50;",
+      "transitionKernelCode": "return { Outfeed: [{ id: input.Capping[0].id, entered: input.Capping[0].entered }] };",
+      "x": 1920,
+      "y": 0
+    },
+    {
+      "name": "Collect",
+      "inputArcs": [
+        {
+          "place": "Outfeed",
+          "weight": 1,
+          "type": "standard"
+        },
+        {
+          "place": "Clock",
+          "type": "read",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [],
+      "lambdaType": "predicate",
+      "lambdaCode": "return input.Clock.count - 1 - input.Outfeed[0].entered >= 55;",
+      "transitionKernelCode": "",
+      "x": 2400,
+      "y": 0
+    }
+  ],
+  "visualizers": [
+    {
+      "name": "RotaryFiller",
+      "title": "Rotary filler",
+      "plugin": "hash.animated-scene",
+      "code": "// Clock starts at one so every transition can read it.\nconst clock = places.Clock.count - 1;\nconst duration = parameters.bottles_per_hour > 0 ? 0.8 * 3600 / parameters.bottles_per_hour : 0;\nconst pitch = 2 * Math.PI / 50;\nconst capPitch = 2 * Math.PI / 12;\nconst infeedPitch = 1.264 / 9.5;\nconst bottles = places.Infeed.tokens\n  .concat(places.Rinsing.tokens)\n  .concat(places.Filling.tokens)\n  .concat(places.Capping.tokens)\n  .concat(places.Outfeed.tokens);\n\nreturn (\n  <Animated.Scene navigation=\"orbit\" camera={[2.976, 5.107, 8.176]} target={[0, 1.05, 0]}\n    models={{\n      cabinet: \"/models/pet-bottling-line/cabinet.glb\",\n      rinser: \"/models/pet-bottling-line/rinser.glb\",\n      filler: \"/models/pet-bottling-line/filler.glb\",\n      capper: \"/models/pet-bottling-line/capper.glb\",\n      bottle: \"/models/pet-bottling-line/bottle.glb\",\n      fill: \"/models/pet-bottling-line/fill.glb\",\n      cap: \"/models/pet-bottling-line/cap.glb\",\n      valve: \"/models/pet-bottling-line/valve.glb\",\n    }}\n  >\n    <box key=\"floor\" position={[0, -0.05, 0]} size={[200, 0.1, 200]} color=\"#eef0f1\" />\n    <model name=\"cabinet\" />\n    <model key=\"rinser\" name=\"rinser\" position={[-1.45, 0, 0]} rotation={[0, -clock * pitch, 0]} move={{ duration: duration, ease: \"linear\" }} />\n    <model key=\"filler\" name=\"filler\" position={[0.75, 0, 0]} rotation={[0, clock * pitch, 0]} move={{ duration: duration, ease: \"linear\" }} />\n    <model key=\"capper\" name=\"capper\" position={[2.114, 0, 0]} rotation={[0, -clock * capPitch, 0]} move={{ duration: duration, ease: \"linear\" }} />\n    {bottles.map((bottle) => {\n      // Adjacent wheels share a tangent. The same id and admission stamp\n      // give the same pose on either side of a transfer or a timeline jump.\n      const age = clock - bottle.entered;\n      const rinse = (22 - age) * pitch;\n      const fill = Math.PI + (age - 22) * pitch;\n      const cap = Math.PI - (age - 47) * capPitch;\n      const x = age < 10 ? -2.714 + age * infeedPitch\n        : age < 22 ? -1.45 + 1.1 * Math.cos(rinse)\n        : age < 47 ? 0.75 + 1.1 * Math.cos(fill)\n        : age < 50 ? 2.114 + 0.264 * Math.cos(cap)\n        : 2.114 + (age - 50) * 0.12;\n      const z = age < 10 ? -1.1\n        : age < 22 ? -1.1 * Math.sin(rinse)\n        : age < 47 ? -1.1 * Math.sin(fill)\n        : age < 50 ? -0.264 * Math.sin(cap) : -0.264;\n      const level = Math.min(1, Math.max(0, (age - 24) / 20));\n      const tip = age >= 24 && age <= 44 ? 0.206 : age === 49 ? 0.22 : 0.265;\n      return (\n        <group key={bottle.id} position={[x, 1.162, z]}\n          enter={{ position: [-2.714 - infeedPitch, 1.162, -1.1], scale: [0, 0, 0], duration: duration, ease: \"linear\" }}\n          move={{ duration: duration, ease: \"linear\" }}>\n          <model name=\"bottle\" />\n          {level > 0 && <model name=\"fill\" position={[0, 0.006, 0]} scale={[1, level, 1]} />}\n          {age >= 49 && <model name=\"cap\" position={[0, 0.206, 0]} />}\n          {age >= 10 && age < 50 && <model name=\"valve\" position={[0, tip, 0]} />}\n        </group>\n      );\n    })}\n  </Animated.Scene>\n);"
+    }
+  ],
+  "metrics": [],
+  "scenarios": [
+    {
+      "name": "Startup",
+      "title": "Start empty",
+      "scenarioParameters": [],
+      "parameterOverrides": {},
+      "initialState": {
+        "type": "adhoc",
+        "content": {
+          "variables": [],
+          "netParameters": [],
+          "places": {
+            "Clock": {
+              "kind": "uncoloured",
+              "count": {
+                "expression": "1",
+                "optimize": null
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

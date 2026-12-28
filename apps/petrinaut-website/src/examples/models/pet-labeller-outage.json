@@ -1,0 +1,840 @@
+{
+  "version": 1,
+  "meta": {
+    "generator": "Petrinaut"
+  },
+  "title": "PET Labeller Outage",
+  "description": "An illustrative accepted-only line. The labeller stops after 18 s. Watch the 800-position table fill, block the filler and drain at 32,000 bottles/h. Use a fixed 10, 20 or 50 ms step, 21,600–24,000 bottles/h and a 1–120 s stop.",
+  "parameters": [
+    {
+      "name": "outageSeconds",
+      "title": "Labeller stop (1–120 seconds)",
+      "type": "integer",
+      "defaultValue": "120"
+    },
+    {
+      "name": "inflowBph",
+      "title": "Filler rate (21,600–24,000 bottles/hour)",
+      "type": "integer",
+      "defaultValue": "24000"
+    }
+  ],
+  "types": [
+    {
+      "name": "Timer",
+      "iconSlug": "square",
+      "displayColor": "#437877",
+      "elements": [
+        {
+          "name": "seconds",
+          "type": "real"
+        },
+        {
+          "name": "step",
+          "type": "real"
+        }
+      ]
+    },
+    {
+      "name": "Bottle",
+      "iconSlug": "square",
+      "displayColor": "#437877",
+      "elements": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "entered",
+          "type": "integer"
+        }
+      ]
+    }
+  ],
+  "differentialEquations": [
+    {
+      "name": "Time",
+      "type": "Timer",
+      "arity": 1,
+      "code": "return {seconds:1, step:0};"
+    }
+  ],
+  "places": [
+    {
+      "name": "Clock",
+      "x": 240,
+      "y": 200,
+      "dynamicsEnabled": true,
+      "type": "Timer",
+      "dynamics": [
+        {
+          "equation": "Time"
+        }
+      ]
+    },
+    {
+      "name": "Running",
+      "x": 480,
+      "y": 200,
+      "dynamicsEnabled": false
+    },
+    {
+      "name": "Stopped",
+      "x": 960,
+      "y": 200,
+      "dynamicsEnabled": false
+    },
+    {
+      "name": "Online",
+      "x": 1440,
+      "y": 200,
+      "dynamicsEnabled": false
+    },
+    {
+      "name": "Done",
+      "x": 1920,
+      "y": 200,
+      "dynamicsEnabled": false
+    },
+    {
+      "name": "IndexDue",
+      "x": 240,
+      "y": 600,
+      "dynamicsEnabled": false
+    },
+    {
+      "name": "AccumulateDue",
+      "x": 240,
+      "y": 1000,
+      "dynamicsEnabled": false
+    },
+    {
+      "name": "DrainDue",
+      "x": 240,
+      "y": 1400,
+      "dynamicsEnabled": false
+    },
+    {
+      "name": "MissDue",
+      "x": 240,
+      "y": 1800,
+      "dynamicsEnabled": false
+    },
+    {
+      "name": "Outfeed",
+      "x": 600,
+      "y": 800,
+      "dynamicsEnabled": false,
+      "type": "Bottle"
+    },
+    {
+      "name": "Transport",
+      "x": 840,
+      "y": 800,
+      "dynamicsEnabled": false,
+      "type": "Bottle"
+    },
+    {
+      "name": "Buffer",
+      "x": 1080,
+      "y": 800,
+      "dynamicsEnabled": false,
+      "type": "Bottle"
+    },
+    {
+      "name": "Delivery",
+      "x": 1320,
+      "y": 800,
+      "dynamicsEnabled": false,
+      "type": "Bottle"
+    },
+    {
+      "name": "Serial",
+      "x": 1920,
+      "y": 400,
+      "dynamicsEnabled": false
+    },
+    {
+      "name": "Made",
+      "x": 1920,
+      "y": 640,
+      "dynamicsEnabled": false
+    },
+    {
+      "name": "Sent",
+      "x": 1920,
+      "y": 880,
+      "dynamicsEnabled": false
+    },
+    {
+      "name": "Space",
+      "x": 1920,
+      "y": 1120,
+      "dynamicsEnabled": false
+    },
+    {
+      "name": "Table",
+      "x": 1920,
+      "y": 1360,
+      "dynamicsEnabled": false
+    },
+    {
+      "name": "Backlog",
+      "x": 1920,
+      "y": 1600,
+      "dynamicsEnabled": false
+    },
+    {
+      "name": "Missed",
+      "x": 1920,
+      "y": 1840,
+      "dynamicsEnabled": false
+    }
+  ],
+  "transitions": [
+    {
+      "name": "Prime",
+      "x": 0,
+      "y": 0,
+      "inputArcs": [
+        {
+          "place": "Clock",
+          "type": "inhibitor",
+          "weight": 1
+        },
+        {
+          "place": "Done",
+          "type": "inhibitor",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Clock",
+          "weight": 1
+        },
+        {
+          "place": "Running",
+          "weight": 1
+        },
+        {
+          "place": "Space",
+          "weight": 680
+        },
+        {
+          "place": "Table",
+          "weight": 120
+        },
+        {
+          "place": "Serial",
+          "weight": 1
+        },
+        {
+          "place": "Outfeed",
+          "weight": 56
+        },
+        {
+          "place": "Transport",
+          "weight": 87
+        },
+        {
+          "place": "Buffer",
+          "weight": 120
+        },
+        {
+          "place": "Delivery",
+          "weight": 73
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return true;",
+      "transitionKernelCode": "return {Clock: [{seconds:0, step:0}], Outfeed: [{entered:-55}, {entered:-54}, {entered:-53}, {entered:-52}, {entered:-51}, {entered:-50}, {entered:-49}, {entered:-48}, {entered:-47}, {entered:-46}, {entered:-45}, {entered:-44}, {entered:-43}, {entered:-42}, {entered:-41}, {entered:-40}, {entered:-39}, {entered:-38}, {entered:-37}, {entered:-36}, {entered:-35}, {entered:-34}, {entered:-33}, {entered:-32}, {entered:-31}, {entered:-30}, {entered:-29}, {entered:-28}, {entered:-27}, {entered:-26}, {entered:-25}, {entered:-24}, {entered:-23}, {entered:-22}, {entered:-21}, {entered:-20}, {entered:-19}, {entered:-18}, {entered:-17}, {entered:-16}, {entered:-15}, {entered:-14}, {entered:-13}, {entered:-12}, {entered:-11}, {entered:-10}, {entered:-9}, {entered:-8}, {entered:-7}, {entered:-6}, {entered:-5}, {entered:-4}, {entered:-3}, {entered:-2}, {entered:-1}, {entered:0}],\nTransport: [{entered:-142}, {entered:-141}, {entered:-140}, {entered:-139}, {entered:-138}, {entered:-137}, {entered:-136}, {entered:-135}, {entered:-134}, {entered:-133}, {entered:-132}, {entered:-131}, {entered:-130}, {entered:-129}, {entered:-128}, {entered:-127}, {entered:-126}, {entered:-125}, {entered:-124}, {entered:-123}, {entered:-122}, {entered:-121}, {entered:-120}, {entered:-119}, {entered:-118}, {entered:-117}, {entered:-116}, {entered:-115}, {entered:-114}, {entered:-113}, {entered:-112}, {entered:-111}, {entered:-110}, {entered:-109}, {entered:-108}, {entered:-107}, {entered:-106}, {entered:-105}, {entered:-104}, {entered:-103}, {entered:-102}, {entered:-101}, {entered:-100}, {entered:-99}, {entered:-98}, {entered:-97}, {entered:-96}, {entered:-95}, {entered:-94}, {entered:-93}, {entered:-92}, {entered:-91}, {entered:-90}, {entered:-89}, {entered:-88}, {entered:-87}, {entered:-86}, {entered:-85}, {entered:-84}, {entered:-83}, {entered:-82}, {entered:-81}, {entered:-80}, {entered:-79}, {entered:-78}, {entered:-77}, {entered:-76}, {entered:-75}, {entered:-74}, {entered:-73}, {entered:-72}, {entered:-71}, {entered:-70}, {entered:-69}, {entered:-68}, {entered:-67}, {entered:-66}, {entered:-65}, {entered:-64}, {entered:-63}, {entered:-62}, {entered:-61}, {entered:-60}, {entered:-59}, {entered:-58}, {entered:-57}, {entered:-56}],\nBuffer: [{entered:-262}, {entered:-261}, {entered:-260}, {entered:-259}, {entered:-258}, {entered:-257}, {entered:-256}, {entered:-255}, {entered:-254}, {entered:-253}, {entered:-252}, {entered:-251}, {entered:-250}, {entered:-249}, {entered:-248}, {entered:-247}, {entered:-246}, {entered:-245}, {entered:-244}, {entered:-243}, {entered:-242}, {entered:-241}, {entered:-240}, {entered:-239}, {entered:-238}, {entered:-237}, {entered:-236}, {entered:-235}, {entered:-234}, {entered:-233}, {entered:-232}, {entered:-231}, {entered:-230}, {entered:-229}, {entered:-228}, {entered:-227}, {entered:-226}, {entered:-225}, {entered:-224}, {entered:-223}, {entered:-222}, {entered:-221}, {entered:-220}, {entered:-219}, {entered:-218}, {entered:-217}, {entered:-216}, {entered:-215}, {entered:-214}, {entered:-213}, {entered:-212}, {entered:-211}, {entered:-210}, {entered:-209}, {entered:-208}, {entered:-207}, {entered:-206}, {entered:-205}, {entered:-204}, {entered:-203}, {entered:-202}, {entered:-201}, {entered:-200}, {entered:-199}, {entered:-198}, {entered:-197}, {entered:-196}, {entered:-195}, {entered:-194}, {entered:-193}, {entered:-192}, {entered:-191}, {entered:-190}, {entered:-189}, {entered:-188}, {entered:-187}, {entered:-186}, {entered:-185}, {entered:-184}, {entered:-183}, {entered:-182}, {entered:-181}, {entered:-180}, {entered:-179}, {entered:-178}, {entered:-177}, {entered:-176}, {entered:-175}, {entered:-174}, {entered:-173}, {entered:-172}, {entered:-171}, {entered:-170}, {entered:-169}, {entered:-168}, {entered:-167}, {entered:-166}, {entered:-165}, {entered:-164}, {entered:-163}, {entered:-162}, {entered:-161}, {entered:-160}, {entered:-159}, {entered:-158}, {entered:-157}, {entered:-156}, {entered:-155}, {entered:-154}, {entered:-153}, {entered:-152}, {entered:-151}, {entered:-150}, {entered:-149}, {entered:-148}, {entered:-147}, {entered:-146}, {entered:-145}, {entered:-144}, {entered:-143}],\nDelivery: [{entered:-335}, {entered:-334}, {entered:-333}, {entered:-332}, {entered:-331}, {entered:-330}, {entered:-329}, {entered:-328}, {entered:-327}, {entered:-326}, {entered:-325}, {entered:-324}, {entered:-323}, {entered:-322}, {entered:-321}, {entered:-320}, {entered:-319}, {entered:-318}, {entered:-317}, {entered:-316}, {entered:-315}, {entered:-314}, {entered:-313}, {entered:-312}, {entered:-311}, {entered:-310}, {entered:-309}, {entered:-308}, {entered:-307}, {entered:-306}, {entered:-305}, {entered:-304}, {entered:-303}, {entered:-302}, {entered:-301}, {entered:-300}, {entered:-299}, {entered:-298}, {entered:-297}, {entered:-296}, {entered:-295}, {entered:-294}, {entered:-293}, {entered:-292}, {entered:-291}, {entered:-290}, {entered:-289}, {entered:-288}, {entered:-287}, {entered:-286}, {entered:-285}, {entered:-284}, {entered:-283}, {entered:-282}, {entered:-281}, {entered:-280}, {entered:-279}, {entered:-278}, {entered:-277}, {entered:-276}, {entered:-275}, {entered:-274}, {entered:-273}, {entered:-272}, {entered:-271}, {entered:-270}, {entered:-269}, {entered:-268}, {entered:-267}, {entered:-266}, {entered:-265}, {entered:-264}, {entered:-263}]};"
+    },
+    {
+      "name": "MeasureStep",
+      "x": 240,
+      "y": 0,
+      "inputArcs": [
+        {
+          "place": "Clock",
+          "type": "standard",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Clock",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return input.Clock[0].step === 0;",
+      "transitionKernelCode": "return {Clock: [{seconds:input.Clock[0].seconds, step:input.Clock[0].seconds}]};"
+    },
+    {
+      "name": "Trip",
+      "x": 720,
+      "y": 0,
+      "inputArcs": [
+        {
+          "place": "Clock",
+          "type": "read",
+          "weight": 1
+        },
+        {
+          "place": "Running",
+          "type": "standard",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Stopped",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return input.Clock[0].seconds >= 18 - 1e-8;",
+      "transitionKernelCode": ""
+    },
+    {
+      "name": "Repair",
+      "x": 1200,
+      "y": 0,
+      "inputArcs": [
+        {
+          "place": "Clock",
+          "type": "read",
+          "weight": 1
+        },
+        {
+          "place": "Stopped",
+          "type": "standard",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Online",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return input.Clock[0].seconds >= 18 + parameters.outageSeconds - 1e-8;",
+      "transitionKernelCode": ""
+    },
+    {
+      "name": "Finish",
+      "x": 1680,
+      "y": 0,
+      "inputArcs": [
+        {
+          "place": "Clock",
+          "type": "standard",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Done",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return input.Clock[0].seconds >= 342 + parameters.outageSeconds - 1e-8;",
+      "transitionKernelCode": ""
+    },
+    {
+      "name": "ScheduleIndex",
+      "x": 0,
+      "y": 600,
+      "inputArcs": [
+        {
+          "place": "Clock",
+          "type": "read",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "IndexDue",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "const before = input.Clock[0].seconds;\nconst now = before + input.Clock[0].step;\nconst trip = 18;\nconst repair = trip + parameters.outageSeconds;\nconst eps = 0.00000001;\nreturn now <= trip + eps ? Math.floor((now - 0) * parameters.inflowBph / 3600 + eps) > Math.floor((before - 0) * parameters.inflowBph / 3600 + eps) : now > repair + eps && Math.floor((now - repair) * parameters.inflowBph / 3600 + eps) > Math.floor((before - repair) * parameters.inflowBph / 3600 + eps);",
+      "transitionKernelCode": ""
+    },
+    {
+      "name": "IndexOutfeed",
+      "x": 480,
+      "y": 600,
+      "inputArcs": [
+        {
+          "place": "IndexDue",
+          "type": "read",
+          "weight": 1
+        },
+        {
+          "place": "Serial",
+          "type": "read",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Outfeed",
+          "weight": 1
+        },
+        {
+          "place": "Serial",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return true;",
+      "transitionKernelCode": "return {Outfeed: [{entered:input.Serial.count}]};"
+    },
+    {
+      "name": "IndexTransport",
+      "x": 720,
+      "y": 600,
+      "inputArcs": [
+        {
+          "place": "IndexDue",
+          "type": "read",
+          "weight": 1
+        },
+        {
+          "place": "Outfeed",
+          "type": "standard",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Transport",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return true;",
+      "transitionKernelCode": "return {Transport: [{id:input.Outfeed[0].id, entered:input.Outfeed[0].entered}]};"
+    },
+    {
+      "name": "IndexBuffer",
+      "x": 960,
+      "y": 600,
+      "inputArcs": [
+        {
+          "place": "IndexDue",
+          "type": "read",
+          "weight": 1
+        },
+        {
+          "place": "Transport",
+          "type": "standard",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Buffer",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return true;",
+      "transitionKernelCode": "return {Buffer: [{id:input.Transport[0].id, entered:input.Transport[0].entered}]};"
+    },
+    {
+      "name": "IndexDelivery",
+      "x": 1200,
+      "y": 600,
+      "inputArcs": [
+        {
+          "place": "IndexDue",
+          "type": "read",
+          "weight": 1
+        },
+        {
+          "place": "Buffer",
+          "type": "standard",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Delivery",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return true;",
+      "transitionKernelCode": "return {Delivery: [{id:input.Buffer[0].id, entered:input.Buffer[0].entered}]};"
+    },
+    {
+      "name": "IndexLeave",
+      "x": 1440,
+      "y": 600,
+      "inputArcs": [
+        {
+          "place": "IndexDue",
+          "type": "read",
+          "weight": 1
+        },
+        {
+          "place": "Delivery",
+          "type": "standard",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [],
+      "lambdaType": "predicate",
+      "lambdaCode": "return true;",
+      "transitionKernelCode": ""
+    },
+    {
+      "name": "Index",
+      "x": 1680,
+      "y": 600,
+      "inputArcs": [
+        {
+          "place": "IndexDue",
+          "type": "standard",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Made",
+          "weight": 1
+        },
+        {
+          "place": "Sent",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return true;",
+      "transitionKernelCode": ""
+    },
+    {
+      "name": "ScheduleAccumulate",
+      "x": 0,
+      "y": 1000,
+      "inputArcs": [
+        {
+          "place": "Clock",
+          "type": "read",
+          "weight": 1
+        },
+        {
+          "place": "Space",
+          "type": "read",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "AccumulateDue",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "const before = input.Clock[0].seconds;\nconst now = before + input.Clock[0].step;\nconst trip = 18;\nconst repair = trip + parameters.outageSeconds;\nconst eps = 0.00000001;\nreturn now > trip + eps && now <= repair + eps && Math.floor((now - trip) * parameters.inflowBph / 3600 + eps) > Math.floor((before - trip) * parameters.inflowBph / 3600 + eps);",
+      "transitionKernelCode": ""
+    },
+    {
+      "name": "AccumulateOutfeed",
+      "x": 480,
+      "y": 1000,
+      "inputArcs": [
+        {
+          "place": "AccumulateDue",
+          "type": "read",
+          "weight": 1
+        },
+        {
+          "place": "Serial",
+          "type": "read",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Outfeed",
+          "weight": 1
+        },
+        {
+          "place": "Serial",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return true;",
+      "transitionKernelCode": "return {Outfeed: [{entered:input.Serial.count}]};"
+    },
+    {
+      "name": "AccumulateTransport",
+      "x": 720,
+      "y": 1000,
+      "inputArcs": [
+        {
+          "place": "AccumulateDue",
+          "type": "read",
+          "weight": 1
+        },
+        {
+          "place": "Outfeed",
+          "type": "standard",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Transport",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return true;",
+      "transitionKernelCode": "return {Transport: [{id:input.Outfeed[0].id, entered:input.Outfeed[0].entered}]};"
+    },
+    {
+      "name": "AccumulateBuffer",
+      "x": 960,
+      "y": 1000,
+      "inputArcs": [
+        {
+          "place": "AccumulateDue",
+          "type": "read",
+          "weight": 1
+        },
+        {
+          "place": "Transport",
+          "type": "standard",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Buffer",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return true;",
+      "transitionKernelCode": "return {Buffer: [{id:input.Transport[0].id, entered:input.Transport[0].entered}]};"
+    },
+    {
+      "name": "Accumulate",
+      "x": 1680,
+      "y": 1000,
+      "inputArcs": [
+        {
+          "place": "AccumulateDue",
+          "type": "standard",
+          "weight": 1
+        },
+        {
+          "place": "Space",
+          "type": "standard",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Made",
+          "weight": 1
+        },
+        {
+          "place": "Table",
+          "weight": 1
+        },
+        {
+          "place": "Backlog",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return true;",
+      "transitionKernelCode": ""
+    },
+    {
+      "name": "ScheduleDrain",
+      "x": 0,
+      "y": 1400,
+      "inputArcs": [
+        {
+          "place": "Clock",
+          "type": "read",
+          "weight": 1
+        },
+        {
+          "place": "Table",
+          "type": "read",
+          "weight": 1
+        },
+        {
+          "place": "Backlog",
+          "type": "read",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "DrainDue",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "const before = input.Clock[0].seconds;\nconst now = before + input.Clock[0].step;\nconst trip = 18;\nconst repair = trip + parameters.outageSeconds;\nconst eps = 0.00000001;\nreturn now > repair + eps && Math.floor((now - repair) * (32000 - parameters.inflowBph) / 3600 + eps) > Math.floor((before - repair) * (32000 - parameters.inflowBph) / 3600 + eps);",
+      "transitionKernelCode": ""
+    },
+    {
+      "name": "DrainDelivery",
+      "x": 1200,
+      "y": 1400,
+      "inputArcs": [
+        {
+          "place": "DrainDue",
+          "type": "read",
+          "weight": 1
+        },
+        {
+          "place": "Buffer",
+          "type": "standard",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Delivery",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return true;",
+      "transitionKernelCode": "return {Delivery: [{id:input.Buffer[0].id, entered:input.Buffer[0].entered}]};"
+    },
+    {
+      "name": "DrainLeave",
+      "x": 1440,
+      "y": 1400,
+      "inputArcs": [
+        {
+          "place": "DrainDue",
+          "type": "read",
+          "weight": 1
+        },
+        {
+          "place": "Delivery",
+          "type": "standard",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [],
+      "lambdaType": "predicate",
+      "lambdaCode": "return true;",
+      "transitionKernelCode": ""
+    },
+    {
+      "name": "Drain",
+      "x": 1680,
+      "y": 1400,
+      "inputArcs": [
+        {
+          "place": "DrainDue",
+          "type": "standard",
+          "weight": 1
+        },
+        {
+          "place": "Table",
+          "type": "standard",
+          "weight": 1
+        },
+        {
+          "place": "Backlog",
+          "type": "standard",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Sent",
+          "weight": 1
+        },
+        {
+          "place": "Space",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return true;",
+      "transitionKernelCode": ""
+    },
+    {
+      "name": "ScheduleMiss",
+      "x": 0,
+      "y": 1800,
+      "inputArcs": [
+        {
+          "place": "Clock",
+          "type": "read",
+          "weight": 1
+        },
+        {
+          "place": "Space",
+          "type": "inhibitor",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "MissDue",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "const before = input.Clock[0].seconds;\nconst now = before + input.Clock[0].step;\nconst trip = 18;\nconst repair = trip + parameters.outageSeconds;\nconst eps = 0.00000001;\nreturn now > trip + eps && now <= repair + eps && Math.floor((now - trip) * parameters.inflowBph / 3600 + eps) > Math.floor((before - trip) * parameters.inflowBph / 3600 + eps);",
+      "transitionKernelCode": ""
+    },
+    {
+      "name": "Miss",
+      "x": 1680,
+      "y": 1800,
+      "inputArcs": [
+        {
+          "place": "MissDue",
+          "type": "standard",
+          "weight": 1
+        },
+        {
+          "place": "Space",
+          "type": "inhibitor",
+          "weight": 1
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Missed",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "return true;",
+      "transitionKernelCode": ""
+    }
+  ],
+  "metrics": [],
+  "scenarios": [],
+  "visualizers": [
+    {
+      "name": "Cell",
+      "title": "PET production cell",
+      "plugin": "hash.animated-scene",
+      "code": "const made = places.Made.count;\nconst sent = places.Sent.count;\nconst stopped = places.Stopped.count > 0;\nconst spin = sent * Math.PI;\nconst transport = [[25.786,1.162,-0.264],[25.858,1.162,-0.2639989],[25.9299926,1.162,-0.2630909],[26.001944,1.162,-0.2604916],[26.0738145,1.162,-0.2562023],[26.1455643,1.162,-0.2502255],[26.2171539,1.162,-0.2425645],[26.2885437,1.162,-0.2332234],[26.3596944,1.162,-0.2222075],[26.4305665,1.162,-0.2095229],[26.501121,1.162,-0.1951764],[26.571319,1.162,-0.1791761],[26.6411216,1.162,-0.1615308],[26.7104903,1.162,-0.1422502],[26.7795097,1.162,-0.1217498],[26.8488784,1.162,-0.1024692],[26.918681,1.162,-0.0848239],[26.988879,1.162,-0.0688236],[27.0594335,1.162,-0.0544771],[27.1303056,1.162,-0.0417925],[27.2014563,1.162,-0.0307766],[27.2728461,1.162,-0.0214355],[27.3444357,1.162,-0.0137745],[27.4161855,1.162,-0.0077977],[27.488056,1.162,-0.0035084],[27.5600074,1.162,-0.0009091],[27.632,1.162,-0.0000011],[27.704,1.162,0],[27.776,1.162,0],[27.848,1.162,0],[27.92,1.162,0],[27.992,1.162,0],[28.064,1.162,0],[28.136,1.162,0],[28.208,1.162,0],[28.28,1.162,0],[28.352,1.162,0],[28.424,1.162,0],[28.496,1.162,0],[28.568,1.162,0],[28.64,1.162,0],[28.712,1.162,0],[28.784,1.162,0],[28.856,1.162,0],[28.928,1.162,0],[29,1.162,0],[29.072,1.162,0],[29.144,1.162,0],[29.216,1.162,0],[29.288,1.162,0],[29.36,1.162,0],[29.432,1.162,0],[29.504,1.162,0],[29.576,1.162,0],[29.648,1.162,0],[29.72,1.162,0],[29.792,1.162,0],[29.864,1.162,0],[29.936,1.162,0],[30.008,1.162,0],[30.08,1.162,0],[30.152,1.162,0],[30.224,1.162,0],[30.296,1.162,0],[30.368,1.162,0],[30.44,1.162,0],[30.512,1.162,0],[30.584,1.162,0],[30.656,1.162,0],[30.728,1.162,0],[30.8,1.162,0],[30.872,1.162,0],[30.944,1.162,0],[31.016,1.162,0],[31.088,1.162,0],[31.16,1.162,0],[31.232,1.162,0],[31.304,1.162,0],[31.376,1.162,0],[31.4525,1.162,0],[31.529,1.162,0],[31.6055,1.162,0],[31.682,1.162,0],[31.7585,1.162,0],[31.835,1.162,0],[31.9115,1.162,0],[31.988,1.162,0]];\nconst delivery = [[35.048,1.162,0],[35.12,1.162,0],[35.192,1.162,0],[35.264,1.162,0],[35.336,1.162,0],[35.408,1.162,0],[35.48,1.162,0],[35.552,1.162,0],[35.624,1.162,0],[35.696,1.162,0],[35.768,1.162,0],[35.84,1.162,0],[35.912,1.162,0],[35.984,1.162,0],[36.056,1.162,0],[36.128,1.162,0],[36.2,1.162,0],[36.272,1.162,0],[36.344,1.162,0],[36.416,1.162,0],[36.488,1.162,0],[36.56,1.162,0],[36.632,1.162,0],[36.704,1.162,0],[36.776,1.162,0],[36.848,1.162,0],[36.92,1.162,0],[36.992,1.162,0],[37.064,1.162,0],[37.136,1.162,0],[37.208,1.162,0],[37.28,1.162,0],[37.352,1.162,0],[37.4289912,1.162,0],[37.515705,1.162,0],[37.6117522,1.162,0],[37.7167434,1.162,0],[37.8302891,1.162,0],[37.952,1.162,0],[38.072,1.162,0.0321539],[38.1598461,1.162,0.12],[38.192,1.162,0.24],[38.1598461,1.162,0.36],[38.072,1.162,0.4478461],[37.976224,1.162,0.5282117],[37.9137107,1.162,0.636488],[37.892,1.162,0.7596152],[37.9137107,1.162,0.8827425],[37.976224,1.162,0.9910188],[38.072,1.162,1.0713844],[38.1894867,1.162,1.114146],[38.3145133,1.162,1.114146],[38.432,1.162,1.0713844],[38.527776,1.162,0.9910188],[38.5902893,1.162,0.8827425],[38.612,1.162,0.7596152],[38.5902893,1.162,0.636488],[38.527776,1.162,0.5282117],[38.432,1.162,0.4478461],[38.3441539,1.162,0.36],[38.312,1.162,0.24],[38.3441539,1.162,0.12],[38.432,1.162,0.0321539],[38.552,1.162,0],[38.6737109,1.162,0],[38.7872566,1.162,0],[38.8922478,1.162,0],[38.988295,1.162,0],[39.0750088,1.162,0],[39.152,1.162,0],[39.224,1.162,0],[39.296,1.162,0],[39.368,1.162,0]];\nreturn <Animated.Scene navigation=\"orbit\" camera={[37.096279,9.9933166,17.6231277]} target={[30.5,1,-0.5]} models={{\n  \"cabinet\": \"/models/pet-bottling-line/cabinet.glb\",\n  \"rinser\": \"/models/pet-bottling-line/rinser.glb\",\n  \"filler\": \"/models/pet-bottling-line/filler.glb\",\n  \"capper\": \"/models/pet-bottling-line/capper.glb\",\n  \"bottle\": \"/models/pet-bottling-line/bottle.glb\",\n  \"fill\": \"/models/pet-bottling-line/fill.glb\",\n  \"cap\": \"/models/pet-bottling-line/cap.glb\",\n  \"valve\": \"/models/pet-bottling-line/valve.glb\",\n  \"Transfer\": \"/models/pet-labeller-outage/Transfer.glb\",\n  \"Straight\": \"/models/pet-labeller-outage/Straight.glb\",\n  \"Table\": \"/models/pet-labeller-outage/Table.glb\",\n  \"Inspector\": \"/models/pet-labeller-outage/Inspector.glb\",\n  \"RejectTray\": \"/models/pet-labeller-outage/RejectTray.glb\",\n  \"RejectFlag\": \"/models/pet-labeller-outage/RejectFlag.glb\",\n  \"Pusher\": \"/models/pet-labeller-outage/Pusher.glb\",\n  \"Coder\": \"/models/pet-labeller-outage/Coder.glb\",\n  \"Labeller\": \"/models/pet-labeller-outage/Labeller.glb\",\n  \"Ready\": \"/models/pet-labeller-outage/Ready.glb\",\n  \"Stopped\": \"/models/pet-labeller-outage/Stopped.glb\",\n  \"FillerReady\": \"/models/pet-labeller-outage/FillerReady.glb\",\n  \"FillerStopped\": \"/models/pet-labeller-outage/FillerStopped.glb\",\n  \"Carousel\": \"/models/pet-labeller-outage/Carousel.glb\",\n  \"Infeed\": \"/models/pet-labeller-outage/Infeed.glb\",\n  \"Outfeed\": \"/models/pet-labeller-outage/Outfeed.glb\",\n  \"FeedScrew\": \"/models/pet-labeller-outage/FeedScrew.glb\",\n  \"Ink\": \"/models/pet-labeller-outage/Ink.glb\",\n  \"Wrap\": \"/models/pet-labeller-outage/Wrap.glb\"\n}}>\n  <box position={[30,-0.01,0]} size={[200,0.02,200]} color=\"#d3d9dd\" />\n  {stopped && places.Space.count === 0 ? <model name=\"FillerStopped\" position={[25.68,2.1415,1.96]} /> : <model name=\"FillerReady\" position={[25.68,2.1415,1.96]} />}\n  <model name=\"Transfer\" position={[25.75,0,-0.264]} />\n  <model name=\"Straight\" position={[30.62,0,0]} />\n  <model name=\"Straight\" position={[36.38,0,0]} />\n  <model name=\"Table\" position={[33.5,0,0]} />\n  <group position={[28.46,0,0]}>\n    <model name=\"Inspector\" />\n    <model name=\"RejectTray\" />\n    <model name=\"RejectFlag\" position={[0,1.188,0.55]} rotation={[Math.PI/2,0,0]} />\n    <model name=\"Pusher\" position={[0.036,1.268,-0.043]} />\n  </group>\n  <model name=\"Coder\" position={[29.54,0,0]} />\n  <group position={[38.252,0,0]}>\n    <model name=\"Labeller\" />\n    {stopped ? <model name=\"Stopped\" position={[-0.95,2.106,1.48]} /> : <model name=\"Ready\" position={[-0.95,2.106,1.48]} />}\n    <model key=\"carousel\" name=\"Carousel\" position={[0,1.162,0.7596152]} rotation={[0,spin/9,0]} move={{duration:0.09,ease:\"linear\"}} />\n    <model key=\"inStar\" name=\"Infeed\" position={[-0.3,1.162,0.24]} rotation={[0,-spin/6,0]} move={{duration:0.09,ease:\"linear\"}} />\n    <model key=\"outStar\" name=\"Outfeed\" position={[0.3,1.162,0.24]} rotation={[0,-spin/6,0]} move={{duration:0.09,ease:\"linear\"}} />\n    <model name=\"FeedScrew\" position={[-0.3,1.315,-0.087]} />\n  </group>\n  {places.Delivery.tokens.map((bottle) => {\n    // A draw can combine multiple pitches or interrupt a previous move.\n    // Index the entire train together, including the incoming bottles.\n    const slot = sent - bottle.entered - 263;\n    return <group key={bottle.id} position={delivery[slot]} move={{duration:0}}>\n        {slot >= 51 && <model name=\"Wrap\" />}\n        <model name=\"bottle\" />\n        <model name=\"fill\" position={[0,0.006,0]} />\n        <model name=\"cap\" position={[0,0.206,0]} />\n        <model name=\"Ink\" />\n    </group>;\n  })}\n  {places.Transport.tokens.map((bottle) => {\n    const slot = made - bottle.entered - 56;\n    return <group key={bottle.id} position={transport[slot]} move={{duration:0.12,ease:\"linear\"}}>\n        <model name=\"bottle\" />\n        <model name=\"fill\" position={[0,0.006,0]} />\n        <model name=\"cap\" position={[0,0.206,0]} />\n        {slot >= 55 && <model name=\"Ink\" />}\n    </group>;\n  })}\n  {places.Buffer.tokens.map((bottle) => {\n    // A contiguous FIFO interval of at most 800 admissions cannot alias.\n    // The inventory slot stays put when an older bottle leaves.\n    const slot = (bottle.entered + 262) % 800;\n    const row = Math.floor(slot / 20);\n    const rank = slot % 20;\n    const lane = rank % 2 === 0 ? -rank / 2 : (rank + 1) / 2;\n    return <group key={bottle.id} position={[34.904-row*0.072,1.162,lane*0.072-0.036]} move={{duration:0}}>\n        <model name=\"bottle\" />\n        <model name=\"fill\" position={[0,0.006,0]} />\n        <model name=\"cap\" position={[0,0.206,0]} />\n        <model name=\"Ink\" />\n    </group>;\n  })}\n  <group position={[23,0,0]}>\n    <model name=\"cabinet\" />\n    <model key=\"rinser\" name=\"rinser\" position={[-1.45,0,0]} rotation={[0,-made*Math.PI/25,0]} move={{duration:0.12,ease:\"linear\"}} />\n    <model key=\"filler\" name=\"filler\" position={[0.75,0,0]} rotation={[0,made*Math.PI/25,0]} move={{duration:0.12,ease:\"linear\"}} />\n    <model key=\"capper\" name=\"capper\" position={[2.114,0,0]} rotation={[0,-made*Math.PI/6,0]} move={{duration:0.12,ease:\"linear\"}} />\n    {places.Outfeed.tokens.map((bottle) => {\n      const age = made - bottle.entered;\n      const rinse = (22-age)*Math.PI/25;\n      const fill = Math.PI+(age-22)*Math.PI/25;\n      const cap = Math.PI-(age-47)*Math.PI/6;\n      const x = age < 10 ? -2.714 + age*1.264/9.5 : age < 22 ? -1.45 + 1.1*Math.cos(rinse)\n        : age < 47 ? 0.75 + 1.1*Math.cos(fill) : age < 50 ? 2.114 + 0.264*Math.cos(cap) : 2.114 + (age-50)*0.12;\n      const z = age < 10 ? -1.1 : age < 22 ? -1.1*Math.sin(rinse)\n        : age < 47 ? -1.1*Math.sin(fill) : age < 50 ? -0.264*Math.sin(cap) : -0.264;\n      const tip = age >= 24 && age <= 44 ? 0.206 : age === 49 ? 0.22 : 0.265;\n      return <group key={bottle.id} position={[x,1.162,z]} enter={{position:[-2.847,1.162,-1.1],scale:[0,0,0],duration:0.12,ease:\"linear\"}} move={{duration:0.12,ease:\"linear\"}}>\n        <model name=\"bottle\" />\n        {age > 24 && <model name=\"fill\" position={[0,0.006,0]} scale={[1,Math.min(1,(age-24)/20),1]} />}\n        {age >= 49 && <model name=\"cap\" position={[0,0.206,0]} />}\n        {age >= 10 && age < 50 && <model name=\"valve\" position={[0,tip,0]} />}\n      </group>;\n    })}\n  </group>\n</Animated.Scene>;"
+    }
+  ]
+}
