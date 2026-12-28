@@ -1,6 +1,7 @@
 import { use } from "react";
 
 import { LanguageClientContext } from "../../../react/lsp/context";
+import { visualizerContextKey } from "../visualizer-context-key";
 
 import type {
   HirVisualizerContext,
@@ -38,7 +39,7 @@ const lowerCached = (
     cache = new Map();
     caches.set(lower, cache);
   }
-  const key = `${JSON.stringify(context)}\u0000${code}`;
+  const key = `${visualizerContextKey(context)}\u0000${code}`;
   const cached = cache.get(key);
   if (cached) {
     // Re-inserting makes this the newest entry, so use decides what survives.
