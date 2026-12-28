@@ -42,10 +42,7 @@ export type Result = {
     | "Link type"
     | "Data type"
     | "Property type";
-  target:
-    | SlideItem
-    | { kind: "page"; itemId: EntityId; href: string }
-    | { kind: "propertyType"; itemId: string; description: string };
+  target: SlideItem | { kind: "page"; itemId: EntityId; href: string };
 };
 
 // The graph's substring operator is case-sensitive. Search both the declared
@@ -152,7 +149,7 @@ export const typeResult = (
   >,
   isLink = false,
 ): Result => {
-  const { title, $id: itemId, kind, description } = schema;
+  const { title, $id: itemId, kind } = schema;
   const url = new URL(itemId);
   const namespace = url.pathname.split("/")[1];
   return {
@@ -166,10 +163,7 @@ export const typeResult = (
         : kind === "dataType"
           ? "Data type"
           : "Property type",
-    target:
-      kind === "propertyType"
-        ? { kind, itemId, description }
-        : { kind, itemId },
+    target: { kind, itemId },
   };
 };
 

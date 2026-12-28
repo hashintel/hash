@@ -11,18 +11,42 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { theme } from "@hashintel/design-system/theme";
 
-import { SlideStackProvider } from "../../../pages/shared/slide-stack";
+import {
+  SlideStackProvider,
+  useSlideStack,
+} from "../../../pages/shared/slide-stack";
 import { SearchBar } from "./search-bar";
 
 vi.mock("next/router", () => ({ useRouter: () => ({}) }));
-vi.mock("../../ui", () => ({ Button: "button" }));
+vi.mock("../../../pages/shared/property-type", () => ({
+  PropertyTypeDefinition: ({ propertyTypeId }: { propertyTypeId: string }) => {
+    const { pushToSlideStack } = useSlideStack();
+    return (
+      <>
+        <div>Property definition for {propertyTypeId}</div>
+        <button
+          type="button"
+          onClick={() =>
+            pushToSlideStack({
+              kind: "entityType",
+              itemId:
+                "https://example.com/@alice/types/entity-type/airport/v/1",
+            })
+          }
+        >
+          Used by Airport
+        </button>
+      </>
+    );
+  },
+}));
 vi.mock("../../../pages/shared/slide-stack/entity-slide", () => ({
   EntitySlide: ({ entityId }: { entityId: string }) => (
     <div>Showing {entityId}</div>
   ),
 }));
 vi.mock("../../../pages/shared/slide-stack/entity-type-slide", () => ({
-  EntityTypeSlide: () => null,
+  EntityTypeSlide: () => <div>Airport type definition</div>,
 }));
 vi.mock("../../../pages/shared/slide-stack/data-type-slide", () => ({
   DataTypeSlide: () => null,
@@ -93,8 +117,17 @@ test("Escape returns to the selected search result so the next one can be opened
   expect(screen.getByRole("option", { selected: true }).textContent).toContain(
     "Airport B",
   );
-  fireEvent.keyDown(restored, { key: "Tab", shiftKey: true });
+  fireEvent.keyDown(restored, { key: "Tab" });
   fireEvent.keyDown(restored, { key: "Enter" });
+  expect(screen.getByText("Property definition for Airport Code")).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  const again = await screen.findByRole("combobox");
+  expect(screen.getByRole("option", { selected: true }).textContent).toContain(
+    "Airport Code",
+  );
+  fireEvent.keyDown(again, { key: "Home" });
+  fireEvent.keyDown(again, { key: "Enter" });
   expect(screen.getByText("Showing Airport A")).toBeTruthy();
   fireEvent.click(screen.getByText("Close slide"));
   await waitFor(() =>
@@ -106,14 +139,20 @@ test("Escape returns to the selected search result so the next one can be opened
   expect(screen.queryByRole("combobox")).toBeNull();
 });
 
-test("closing the property dialog returns focus to the search button", async () => {
+test("Escape restores the property search result after following a Used by link", async () => {
   const field = searchForAir();
   fireEvent.keyDown(field, { key: "End" });
   fireEvent.keyDown(field, { key: "Enter" });
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
-  const trigger = screen.getByRole("button", {
-    name: "Search entities and types",
-  });
-  await waitFor(() => expect(document.activeElement).toBe(trigger));
-  expect(screen.queryByRole("combobox")).toBeNull();
+  fireEvent.click(screen.getByText("Used by Airport"));
+  expect(screen.getByText("Airport type definition")).toBeTruthy();
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  const restored = await screen.findByRole("combobox");
+  expect(document.activeElement).toBe(restored);
+  expect(restored.getAttribute("value")).toBe("air");
+  expect(screen.getByRole("option", { selected: true }).textContent).toContain(
+    "Airport Code",
+  );
+  expect(screen.queryByText("Airport type definition")).toBeNull();
+  expect(screen.queryByText("Property definition for Airport Code")).toBeNull();
 });

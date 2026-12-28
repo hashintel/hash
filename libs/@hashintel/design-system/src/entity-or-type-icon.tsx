@@ -7,6 +7,30 @@ import type { BaseUrl, Entity } from "@blockprotocol/type-system";
 import type { SxProps, Theme } from "@mui/material";
 import type { ReactElement } from "react";
 
+const iconMask = (icon: string) => {
+  const relative = icon.startsWith("/");
+  const base = "https://icons.invalid";
+  try {
+    const url = new URL(icon, base);
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return null;
+    }
+
+    if (relative && (url.origin !== base || url.pathname.startsWith("//"))) {
+      return null;
+    }
+
+    const href = relative
+      ? `${url.pathname}${url.search}${url.hash}`
+      : url.href;
+    // Keep metadata inside a single quoted CSS URL, outside the generated stylesheet.
+    const escaped = href.replace(/["\\\n\r\f]/g, encodeURIComponent);
+    return `url("${escaped}") no-repeat center / contain`;
+  } catch {
+    return null;
+  }
+};
+
 export const EntityOrTypeIcon = ({
   entity,
   fill,
@@ -22,7 +46,10 @@ export const EntityOrTypeIcon = ({
   isLink: boolean;
   sx?: SxProps<Theme>;
 }) => {
-  if (!icon) {
+  const isUrl = typeof icon === "string" && /^(?:https?:\/\/|\/)/i.test(icon);
+  const mask = isUrl ? iconMask(icon) : null;
+
+  if (!icon || (isUrl && !mask)) {
     if (isLink) {
       return (
         <LinkTypeIcon
@@ -50,22 +77,13 @@ export const EntityOrTypeIcon = ({
     return icon;
   }
 
-  if (
-    icon.startsWith("http://") ||
-    icon.startsWith("https://") ||
-    icon.startsWith("/")
-  ) {
-    const iconUrl = icon.startsWith("/")
-      ? new URL(icon, window.location.origin).href
-      : icon;
-
+  if (mask) {
     return (
       <Box
+        style={{ WebkitMask: mask, mask }}
         sx={[
           {
             backgroundColor: fill ?? "inherit",
-            webkitMask: `url(${iconUrl}) no-repeat center / contain`,
-            mask: `url(${iconUrl}) no-repeat center / contain`,
             width: fontSize,
             height: fontSize,
           },

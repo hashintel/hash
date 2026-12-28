@@ -87,19 +87,7 @@ export const middleware = async (request: NextRequest) => {
 
   const ontologyType = url.match(versionedUrlRegExp)?.[1];
 
-  /**
-   * If we are dealing with a request to an ontology type,
-   * _UNLESS_ it is a request for an entity type from a browser (accept: text/html), return it as JSON.
-   *
-   * When we introduce pages for property types and data types, we should remove the ontologyType check.
-   *
-   * Support for external requests depends on allowing any cross-origin request for type JSON, which is set via headers in next.config.js
-   */
-
-  if (
-    ontologyType &&
-    (!accept?.includes("text/html") || ontologyType === "property-type")
-  ) {
+  if (ontologyType && !accept?.includes("text/html")) {
     return returnTypeAsJson(request);
   }
 

@@ -10,6 +10,7 @@ import {
 
 import { useScrollLock } from "@hashintel/ds-components";
 
+import { PropertyTypeDefinition } from "../property-type";
 import { SlideStackContext } from "./context";
 import { DataTypeSlide } from "./data-type-slide";
 import { EntitySlide } from "./entity-slide";
@@ -70,6 +71,7 @@ const StackSlide = ({
         sx={{
           height: "100%",
           width: SLIDE_WIDTH,
+          "--slide-actions-inset": onBack || onForward ? "144px" : "64px",
           position: "fixed",
           top: 0,
           right: 0,
@@ -85,6 +87,9 @@ const StackSlide = ({
         />
 
         <Box sx={{ pt: 1, background: ({ palette }) => palette.common.white }}>
+          {item.kind === "propertyType" && (
+            <PropertyTypeDefinition inSlide propertyTypeId={item.itemId} />
+          )}
           {item.kind === "dataType" && (
             <DataTypeSlide dataTypeId={item.itemId} replaceItem={replaceItem} />
           )}
@@ -160,7 +165,8 @@ export const SlideStack: FunctionComponent<{
     [closeSlideStack],
   );
 
-  const onEscape = items[currentIndex]?.item.onEscape;
+  const onEscape =
+    items[currentIndex]?.item.onEscape ?? items[0]?.item.onEscape;
   useEffect(() => {
     if (!onEscape || animateOut) {
       return;

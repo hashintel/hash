@@ -22,10 +22,16 @@ export type SlideDataTypeItem = {
   onUpdate?: (dataTypeId: VersionedUrl) => void;
 };
 
+export type SlidePropertyTypeItem = {
+  kind: "propertyType";
+  itemId: VersionedUrl;
+};
+
 export type SlideItem = (
   | SlideEntityItem
   | SlideEntityTypeItem
   | SlideDataTypeItem
+  | SlidePropertyTypeItem
 ) & {
   /** Restore the originating control after dismissing this slide with Escape. */
   onEscape?: () => void;
