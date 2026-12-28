@@ -11,7 +11,7 @@ export const getTypeBaseUrl = ({
 }: {
   slug: string;
   namespaceWithAt: `@${string}`;
-  kind: "entity-type" | "data-type";
+  kind: "entity-type" | "data-type" | "property-type";
 }): BaseUrl =>
   `${
     /**
