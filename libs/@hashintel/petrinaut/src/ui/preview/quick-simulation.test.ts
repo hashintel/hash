@@ -66,12 +66,35 @@ describe("Preview Quick Simulation compiler", () => {
 });
 
 describe("Preview Quick Simulation playback options", () => {
+  test("offers slow playback but starts at 1x without a host policy", () => {
+    const { allowedPlaybackSpeeds, defaultPlaybackSpeed } =
+      resolvePreviewPlaybackOptions({});
+
+    expect(allowedPlaybackSpeeds).toEqual(
+      expect.arrayContaining([
+        0.005,
+        0.01,
+        0.05,
+        0.1,
+        1,
+        Number.POSITIVE_INFINITY,
+      ]),
+    );
+    expect(defaultPlaybackSpeed).toBe(1);
+  });
+
   test("defaults to the first host-allowed speed", () => {
     expect(
       resolvePreviewPlaybackOptions({ allowedPlaybackSpeeds: [5, 10] }),
     ).toEqual({
       allowedPlaybackSpeeds: [5, 10],
       defaultPlaybackSpeed: 5,
+    });
+    expect(
+      resolvePreviewPlaybackOptions({ allowedPlaybackSpeeds: [0.05, 1] }),
+    ).toEqual({
+      allowedPlaybackSpeeds: [0.05, 1],
+      defaultPlaybackSpeed: 0.05,
     });
   });
 

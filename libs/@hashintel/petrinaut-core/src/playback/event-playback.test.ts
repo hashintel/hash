@@ -59,3 +59,28 @@ describe("whether the viewed time goes on from the one before it", () => {
     });
   });
 });
+
+describe("the playback speed", () => {
+  it("resumes at the selected slow speed after rewinding while paused", () => {
+    const playback = createEventPlayback();
+    const tickAt = (currentTime: number) =>
+      playback.tick({
+        currentTime,
+        coveredTime: covered,
+        simulationDone: false,
+      }).time;
+
+    expect(playback.state.get().speed).toBe(1);
+    playback.setSpeed(0.05);
+    playback.play();
+    tickAt(0);
+    expect(tickAt(2000)).toBeCloseTo(0.1);
+
+    playback.pause();
+    playback.setTime(0.04, covered);
+    expect(tickAt(5000)).toBeCloseTo(0.04);
+    playback.play();
+    expect(tickAt(7000)).toBeCloseTo(0.04);
+    expect(tickAt(8000)).toBeCloseTo(0.09);
+  });
+});

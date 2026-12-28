@@ -61,7 +61,9 @@ export const resolvePreviewPlaybackOptions = (
   const allowedPlaybackSpeeds =
     quickSimulation.allowedPlaybackSpeeds ?? PLAYBACK_SPEEDS;
   const defaultPlaybackSpeed =
-    quickSimulation.defaultPlaybackSpeed ?? allowedPlaybackSpeeds[0] ?? 1;
+    quickSimulation.defaultPlaybackSpeed ??
+    quickSimulation.allowedPlaybackSpeeds?.[0] ??
+    1;
 
   if (!allowedPlaybackSpeeds.includes(defaultPlaybackSpeed)) {
     throw new Error(

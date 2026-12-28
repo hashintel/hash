@@ -236,7 +236,9 @@ it.
 
 ### Speed
 
-Choose a playback speed multiplier via playback settings: **1x**, **2x**, **5x**, **10x**, **30x**, **60x**, **120x**, or **Max** (as fast as possible).
+Open **Playback settings** in the bottom toolbar. Playback starts at **1x** (real time). Choose **0.1x**, **0.05x**, **0.01x** or **0.005x** to slow it down, or **2x**, **5x**, **10x**, **30x**, **60x**, **120x** or **Max** (as fast as possible) to speed it up.
+
+At **0.1x**, one second of simulation takes ten seconds to watch. Changing the playback speed leaves the simulation time step and the timing of firings unchanged.
 
 For a run in [steps](#steps) the section reads **Steps per second**, with the same values.
 
