@@ -1,7 +1,4 @@
-import type {
-  PetrinautDocHandle,
-  PetrinautExperimentProgress,
-} from "@hashintel/petrinaut-core";
+import type { PetrinautDocHandle } from "@hashintel/petrinaut-core";
 import type {
   PluginDocument,
   PluginEdits,
@@ -41,8 +38,9 @@ export type PetrinautAiAutomaticToolExecuteParams<Input = unknown> = {
   readDiagnosticsContext: () => Promise<string>;
   toolCallId: string;
   signal: AbortSignal;
-  /** Hears the progress of the experiment the call runs. */
-  onProgress?: (progress: PetrinautExperimentProgress) => void;
+  onProgress?: NonNullable<
+    Parameters<PluginExperiments["run"]>[1]
+  >["onProgress"];
 };
 
 /**

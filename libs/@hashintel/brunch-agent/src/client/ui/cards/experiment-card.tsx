@@ -18,13 +18,11 @@ import { ExperimentExecutionCard } from "./experiment-execution-card";
 
 import type { AiToolTarget } from "../../hosts/petrinaut/tool-summaries";
 import type { ExperimentWindowActions } from "./experiment-execution-card";
-import type { ToolCallFacts } from "./tool-call-words";
 import type {
   PetrinautExperimentProgress,
   PetrinautExperimentRequest,
   PetrinautExperimentResult,
 } from "@hashintel/petrinaut-core";
-import type { WindowRefusal } from "@hashintel/petrinaut/ui/plugin";
 
 const hashExperimentToolName =
   "petrinaut_create_experiment" satisfies keyof typeof hashPetrinautTools;
@@ -34,11 +32,8 @@ const hashExperimentToolName =
  * as it streamed, which may stop short of a request. A failed call's result
  * is its error's text.
  */
-type ExperimentCallProps = ToolCallMessagePartProps<Record<string, unknown>>;
-
-/** An experiment call, as the card reads it from assistant-ui's part. */
 export type ExperimentToolCall = Pick<
-  ToolCallFacts,
+  ToolCallMessagePartProps<Record<string, unknown>>,
   "toolCallId" | "toolName" | "args" | "result" | "isError"
 >;
 
@@ -61,16 +56,8 @@ export const experimentRequestOf = (
   }
 };
 
-/**
- * Petrinaut's result in an experiment call's output, without the summary
- * HASH's tool adds for the model.
- */
+/** Drops the summary HASH's tool adds to Petrinaut's result for the model. */
 export const experimentOutputSchema = petrinautExperimentResultSchema.strip();
-
-const windowRefusalMessage = ({ kind }: WindowRefusal): string =>
-  kind === "too-many-windows"
-    ? "Brunch has too many windows open. Close one of them, then try again."
-    : "This window can’t be opened. Use Show in Simulate to see the experiment.";
 
 export type AiExperimentState = {
   active: boolean;
@@ -135,7 +122,10 @@ export const ExperimentCard = ({
     }
     if (!outcome.applied) {
       notifications.add({
-        message: windowRefusalMessage(outcome.reason),
+        message:
+          outcome.reason.kind === "too-many-windows"
+            ? "Brunch has too many windows open. Close one of them, then try again."
+            : "This window can’t be opened. Use Show in Simulate to see the experiment.",
         tone: "warning",
       });
     }
@@ -180,7 +170,7 @@ type ExperimentCards = {
 export const ExperimentCardsContext = createContext<ExperimentCards>({});
 
 /** An experiment call's card, drawn from assistant-ui's part. */
-const ExperimentToolCallCard = (part: ExperimentCallProps) => {
+const ExperimentToolCallCard = (part: ExperimentToolCall) => {
   const { states, onCancel, onSelectToolTarget } = use(ExperimentCardsContext);
   return (
     <ExperimentCard

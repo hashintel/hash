@@ -11,16 +11,11 @@ import type { MetricViewSettings } from "@hashintel/petrinaut/ui/plugin";
 /** The windows an experiment card offers: the experiment's, and each metric's. */
 export type ExperimentWindowActions = {
   metrics: readonly { readonly id: string; readonly label: string }[];
-  /**
-   * Opens the experiment's window, or a metric's, drawn as asked. Supply only
-   * while the experiment is open; without it the actions show disabled.
-   */
-  onOpen?: (
-    metric?: { readonly id: string } & Pick<
-      MetricViewSettings,
-      "distributionView"
-    >,
-  ) => void;
+  /** Supply only while the experiment is open; without it the actions show disabled. */
+  onOpen?: (metric?: {
+    readonly id: string;
+    readonly distributionView: MetricViewSettings["distributionView"];
+  }) => void;
 };
 
 /** What an experiment card shows: its request, progress and outcome. */
@@ -279,6 +274,11 @@ export const ExperimentExecutionCard = ({
       : 0;
   const openWindow = windowActions?.onOpen;
   const available = onViewExperiment !== undefined || openWindow !== undefined;
+  const hasActions =
+    available ||
+    (errorText && onRetry) ||
+    (pending && onCancel) ||
+    result?.experimentId;
 
   return (
     <section
@@ -385,11 +385,7 @@ export const ExperimentExecutionCard = ({
           {result?.message ?? errorText}
         </p>
       )}
-      {result?.metrics.length ||
-      available ||
-      (errorText && onRetry) ||
-      (pending && onCancel) ||
-      result?.experimentId ? (
+      {result?.metrics.length || hasActions ? (
         <div
           className={css({
             display: "flex",
@@ -414,10 +410,7 @@ export const ExperimentExecutionCard = ({
               ))}
             </dl>
           )}
-          {(available ||
-            (errorText && onRetry) ||
-            (pending && onCancel) ||
-            result?.experimentId) && (
+          {hasActions && (
             <div className={actionsStyle}>
               {errorText && onRetry && (
                 <Button
