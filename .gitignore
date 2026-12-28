@@ -104,6 +104,11 @@ libs/@local/codec/typescript/src/generated
 libs/@local/graph/authorization/typescript/src/generated
 libs/@local/graph/store/typescript/src/generated
 
+# the in-browser optimizer's Pyodide bundle, and the copies of it that hosts serve
+apps/hash-frontend/public/pyodide
+apps/petrinaut-website/public/pyodide
+libs/@local/petrinaut-optimizer-core/typescript/pyodide-bundle
+
 # vscode config
 **/.vscode/*
 

@@ -7,10 +7,13 @@ import { getUnfillableInputProblem } from "../shared/run-form";
 import { actionStep, flowWith } from "../shared/step-fixtures";
 import {
   flowInputTypes,
+  getFallbackOptions,
   getInputTarget,
+  getMissableValue,
   getNewFlowInput,
   getSourceLabel,
   getSourceOptions,
+  setFallback,
 } from "./input-sources";
 
 import type { BaseUrl } from "@blockprotocol/type-system";
@@ -217,6 +220,116 @@ describe("getSourceOptions", () => {
       ],
       earlierSteps: ["picked › Matching", "picked › Non matching"],
     });
+  });
+});
+
+describe("fallbacks", () => {
+  /* `fetch` takes a URL, which second's source code may be missing. */
+  const flowDefinition: FlowDefinition<string> = {
+    ...flowWith([
+      answer("first"),
+      answer("second", { runAfter: [{ stepId: "first" }] }),
+      actionStep("fetch", {
+        actionDefinitionId: "getWebPageByUrl",
+        runAfter: [{ stepId: "second" }],
+      }),
+    ]),
+    inputs: [
+      { name: "backup", payloadKind: "Text", array: false, required: false },
+      { name: "count", payloadKind: "Number", array: false, required: true },
+    ],
+  };
+  const sourceCode = {
+    kind: "step-output" as const,
+    stepId: "second",
+    outputName: "sourceCode",
+  };
+
+  it("offers values of the same kind as the value, other than itself, whether or not they may be missing", () => {
+    const options = getSourceOptions({
+      flowDefinition,
+      stepId: "fetch",
+      target: { oneOfPayloadKinds: ["Text"], array: false, required: true },
+      getItemName: () => "item",
+    });
+
+    expect(
+      getFallbackOptions({
+        sources: options,
+        value: sourceCode,
+        valueShape: { payloadKind: "Text", array: false, required: false },
+      }).map(({ from, label }) => `${from} › ${label}`),
+    ).toEqual([
+      "Start · Flow inputs › Backup",
+      "second › Explanation",
+      "first › Explanation",
+      "first › Source code",
+    ]);
+  });
+
+  it("offers the item of the for-each step the input's step is in", () => {
+    const inForEach: FlowDefinition<string> = {
+      ...flowWith([
+        {
+          kind: "for-each",
+          stepId: "each",
+          description: "each",
+          over: { kind: "flow-input", inputName: "urls" },
+          steps: [
+            answer("second"),
+            actionStep("fetch", {
+              actionDefinitionId: "getWebPageByUrl",
+              runAfter: [{ stepId: "second" }],
+            }),
+          ],
+        },
+      ]),
+      inputs: [
+        { name: "urls", payloadKind: "Text", array: true, required: true },
+      ],
+    };
+
+    expect(
+      getFallbackOptions({
+        sources: getSourceOptions({
+          flowDefinition: inForEach,
+          stepId: "fetch",
+          target: { oneOfPayloadKinds: ["Text"], array: false, required: true },
+          getItemName: () => "URL",
+        }),
+        value: sourceCode,
+        valueShape: { payloadKind: "Text", array: false, required: false },
+      }).map(({ source }) => source),
+    ).toEqual([
+      { kind: "item" },
+      { kind: "step-output", stepId: "second", outputName: "explanation" },
+    ]);
+  });
+
+  it("saves a value with its fallback, read and wrapped as the value is, and skips without one", () => {
+    const backup = { kind: "flow-input" as const, inputName: "backup" };
+
+    expect(
+      setFallback(getMissableValue({ ...sourceCode, whenMissing: "skip" })!, {
+        ...backup,
+        wrap: true,
+      }),
+    ).toEqual({ kind: "fallback", primary: sourceCode, fallback: backup });
+    expect(setFallback({ kind: "item", wrap: true }, backup)).toEqual({
+      kind: "fallback",
+      primary: { kind: "item", wrap: true },
+      fallback: { ...backup, wrap: true },
+    });
+    expect(
+      setFallback(
+        getMissableValue({
+          kind: "fallback",
+          primary: sourceCode,
+          fallback: backup,
+        })!,
+        null,
+      ),
+    ).toEqual({ ...sourceCode, whenMissing: "skip" });
   });
 });
 

@@ -1,10 +1,13 @@
 import {
+  metrics,
   type Span,
   type SpanStatus,
   SpanStatusCode,
   trace,
 } from "@opentelemetry/api";
-import { describe, expect, it } from "vitest";
+import { logs } from "@opentelemetry/api-logs";
+import { ExportResultCode } from "@opentelemetry/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   createHttpInstrumentation,
@@ -12,6 +15,7 @@ import {
   httpExpectedClientStatusHook,
   httpRequestSpanNameHook,
   isExpectedClientStatus,
+  registerOpenTelemetry,
   resolvePeerService,
 } from "./opentelemetry.js";
 
@@ -301,5 +305,39 @@ describe("createHttpInstrumentation OTLP-port filter", () => {
     const ignored = ignoreOutgoingFor("not a url");
     expect(ignored(4317)).toBe(true);
     expect(ignored(443)).toBe(false);
+  });
+});
+
+describe("registerOpenTelemetry flush", () => {
+  afterEach(() => {
+    trace.disable();
+    metrics.disable();
+    logs.disable();
+  });
+
+  it("sends pending spans now and keeps exporting the ones recorded after it", async () => {
+    const setup = registerOpenTelemetry({
+      endpoint: "http://127.0.0.1:4317",
+      serviceName: "flush test",
+    });
+    if (!setup) {
+      throw new Error("registration should return a setup for an endpoint");
+    }
+    const exported: string[][] = [];
+    vi.spyOn(setup.traceExporter, "export").mockImplementation(
+      (spans, done) => {
+        exported.push(spans.map((span) => span.name));
+        done({ code: ExportResultCode.SUCCESS });
+      },
+    );
+    const tracer = trace.getTracer("flush test");
+
+    tracer.startSpan("before first flush").end();
+    await setup.flush();
+    tracer.startSpan("before second flush").end();
+    await setup.flush();
+    await setup.shutdown();
+
+    expect(exported).toEqual([["before first flush"], ["before second flush"]]);
   });
 });

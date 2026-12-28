@@ -16,7 +16,8 @@ import { useComposesOnly } from "./use-composes-only";
  * places/transitions/etc.
  *
  * activeComponentId is part of Petrinaut's app location. Changing components
- * clears selection in the same atomic transition. The navigation provider is
+ * clears the selection in the same atomic transition, except a selected metric
+ * or constraint, which belongs to the document. The navigation provider is
  * keyed by document, so uncontrolled locations reset when the active handle
  * changes. A requested component id resolves through `toPetrinautId`, and the
  * location is rewritten to the canonical id, or to the root net when no

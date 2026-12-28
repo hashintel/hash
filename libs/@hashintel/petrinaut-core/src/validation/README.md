@@ -9,8 +9,8 @@ Structural integrity validators for SDCPN entities.
 
 `entity-name.ts` holds the rule for the `name` of each kind of object: PascalCase
 for places, transitions, component instances, token types, differential
-equations, components, metrics and scenarios, and snake_case for parameters,
-token attributes and scenario parameters, 32 characters at most. `validateEntityName`
+equations, components, metrics, constraints and scenarios, and snake_case for
+parameters, token attributes and scenario parameters, 32 characters at most. `validateEntityName`
 checks a text, `formatEntityName` and `uniqueEntityName` turn any text into a
 free name, `settleEntityNames` gives each entity of one namespace the name it
 takes there, and `entityNameSchema` is the Zod schema the entity schemas use,
@@ -19,7 +19,7 @@ so an action refuses a name that breaks the rule.
 `check-entity-names.ts` reads the names of a document as namespaces. A net is
 one namespace whatever the kind: its places, transitions, component instances,
 token types, differential equations and parameters, and for the root net the
-metrics and scenarios of the document. The attributes of a token type, the
+metrics, constraints and scenarios of the document. The attributes of a token type, the
 parameters of a scenario and the components of a document are namespaces of
 their own. `validateEntityNameAt` says whether a text can name an entity where
 it is, `takenEntityNames` gives the names a new entity cannot take there, and

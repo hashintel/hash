@@ -519,24 +519,21 @@ return {
           name: "GoodProducts",
           title: "Good products",
           description: "Cumulative count of products that passed and shipped.",
-          code: `return state.places.GoodProduct.count;`,
+          expression: "GoodProduct",
         },
         {
           id: "metric__defective_products",
           name: "DefectiveProducts",
           title: "Defective products",
           description: "Cumulative count of products that came out defective.",
-          code: `return state.places.BadProduct.count;`,
+          expression: "BadProduct",
         },
         {
           id: "metric__yield",
           name: "Yield",
           description:
             "Share of finished products that were good rather than defective.",
-          code: `const good = state.places.GoodProduct.count;
-const bad = state.places.BadProduct.count;
-const total = good + bad;
-return total === 0 ? 1 : good / total;`,
+          expression: "RATIO(GoodProduct, GoodProduct + BadProduct, 1)",
         },
         {
           id: "metric__machines_down",
@@ -544,11 +541,8 @@ return total === 0 ? 1 : good / total;`,
           title: "Machines down",
           description:
             "Machines that are broken, waiting for a technician, or being repaired (i.e. not producing).",
-          code: `return (
-  state.places.BrokenMachines.count +
-  state.places.MachinesToRepair.count +
-  state.places.MachinesBeingRepaired.count
-);`,
+          expression:
+            "BrokenMachines + MachinesToRepair + MachinesBeingRepaired",
         },
         {
           id: "metric__average_machine_damage",
@@ -556,11 +550,8 @@ return total === 0 ? 1 : good / total;`,
           title: "Average machine damage",
           description:
             "Mean damage ratio across machines that are available or currently producing.",
-          code: `const fleet = state.places.AvailableMachines.tokens.concat(
-  state.places.MachinesProducing.tokens,
-);
-if (fleet.length === 0) return 0;
-return fleet.reduce((sum, m) => sum + m.machine_damage_ratio, 0) / fleet.length;`,
+          expression:
+            "RATIO(\n  SUM(AvailableMachines, .machine_damage_ratio) + SUM(MachinesProducing, .machine_damage_ratio),\n  AvailableMachines + MachinesProducing\n)",
         },
       ],
       scenarios: [

@@ -47,7 +47,6 @@ const valueBase = css({
   textStyle: "base",
   fontWeight: "medium",
   fontVariantNumeric: "tabular-nums",
-  lineHeight: "[20px]",
 });
 const valueStrong = css({ color: "fg.max" });
 const valueDanger = css({ color: "status.error.fg.body" });

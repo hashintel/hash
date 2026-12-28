@@ -94,7 +94,6 @@
 # Test suites
 /tests/hash-playwright/ @hashintel/frontend
 /tests/hash-backend-integration/ @hashintel/backend-ts
-/tests/integrations/graph/ @hashintel/graph
 /tests/petrinaut-brunch-integration/ @hashintel/petrinaut
 
 # Code ownership

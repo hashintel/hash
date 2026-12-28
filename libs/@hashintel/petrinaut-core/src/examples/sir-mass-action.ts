@@ -222,16 +222,15 @@ return parameters.gamma * input.Infected.count;`,
           name: "InfectedCount",
           title: "Infected",
           description: "Individuals currently infected.",
-          code: `return state.places.Infected.count;`,
+          expression: "Infected",
         },
         {
           id: "metric__attack_rate",
           name: "AttackRate",
           title: "Attack rate",
           description: "Share of the population infected so far.",
-          code: `const s = state.places.Susceptible.count;
-const total = s + state.places.Infected.count + state.places.Recovered.count;
-return total === 0 ? 0 : 1 - s / total;`,
+          expression:
+            "RATIO(Infected + Recovered, Susceptible + Infected + Recovered)",
         },
       ],
     },

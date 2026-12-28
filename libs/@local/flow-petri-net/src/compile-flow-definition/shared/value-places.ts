@@ -226,7 +226,22 @@ export const placeValues = ({
       };
 
       for (const [inputName, source] of Object.entries(step.inputs)) {
-        if (isBuiltSource(source)) {
+        /* A value with a fallback is taken as two parts, the value first: `stepInputPartArc` gives each one's arc. */
+        if (source.kind === "fallback") {
+          for (const [partIndex, from] of [
+            source.primary,
+            source.fallback,
+          ].entries()) {
+            addInputConsumer(from, {
+              key: generateInputPartConsumerKey(
+                step.stepId,
+                inputName,
+                partIndex,
+              ),
+              label: `${step.stepId}.${inputName} (${partIndex === 0 ? "value" : "fallback"})`,
+            });
+          }
+        } else if (isBuiltSource(source)) {
           for (const [partIndex, part] of getSourceParts(source).entries()) {
             addInputConsumer(part.from, {
               key: generateInputPartConsumerKey(

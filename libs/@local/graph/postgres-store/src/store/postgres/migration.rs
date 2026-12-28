@@ -24,7 +24,7 @@ fn create_postgres_migration(value: &refinery::Migration) -> Migration {
     Migration::new(name, state, value.checksum())
 }
 
-impl<C, S> StoreMigration for PostgresStore<C, S>
+impl<C, S, A: Send + Sync> StoreMigration for PostgresStore<C, S, A>
 where
     C: AsClient<Client = Client>,
     S: TransactionState,

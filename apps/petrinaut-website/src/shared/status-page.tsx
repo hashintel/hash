@@ -1,3 +1,5 @@
+import { hostFontFamily } from "./host-font-family";
+
 import type { CSSProperties, ReactNode } from "react";
 
 const pageStyle: CSSProperties = {
@@ -5,7 +7,7 @@ const pageStyle: CSSProperties = {
   background: "#f6f7f8",
   color: "#1f2933",
   display: "flex",
-  fontFamily: "Inter, system-ui, sans-serif",
+  fontFamily: hostFontFamily,
   height: "100vh",
   justifyContent: "center",
   padding: 24,
@@ -22,8 +24,8 @@ const panelStyle: CSSProperties = {
 };
 
 const headingStyle: CSSProperties = {
-  fontSize: 20,
-  lineHeight: "28px",
+  fontSize: 21,
+  lineHeight: "26px",
   margin: "0 0 8px",
 };
 
@@ -37,7 +39,7 @@ const bodyStyle: CSSProperties = {
 const linkStyle: CSSProperties = {
   color: "#2563eb",
   fontSize: 14,
-  fontWeight: 600,
+  fontWeight: 700,
 };
 
 const defaultHomeLink = (style: CSSProperties) => (

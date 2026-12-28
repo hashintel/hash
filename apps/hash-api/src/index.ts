@@ -46,6 +46,7 @@ import { createVaultClient } from "@local/hash-backend-utils/vault";
 import { EchoSubsystem } from "@local/hash-graph-sdk/harpc";
 import { isUserHashInstanceAdmin } from "@local/hash-graph-sdk/principal/hash-instance-admins";
 import { clayConnectionPath } from "@local/hash-isomorphic-utils/clay-integration";
+import { customerIoConnectionPath } from "@local/hash-isomorphic-utils/customer-io-integration";
 import {
   getHashClientTypeFromRequest,
   getUserAgentFromRequest,
@@ -81,6 +82,11 @@ import {
   disconnectClay,
   getClayConnectionSettings,
 } from "./integrations/clay/connection";
+import {
+  connectCustomerIo,
+  disconnectCustomerIo,
+  getCustomerIoConnectionSettings,
+} from "./integrations/customer-io/connection";
 import { checkGoogleAccessToken } from "./integrations/google/check-access-token";
 import { getGoogleAccessToken } from "./integrations/google/get-access-token";
 import { googleOAuthCallback } from "./integrations/google/oauth-callback";
@@ -891,6 +897,22 @@ const main = async () => {
   app.get(clayConnectionPath, authRouteRateLimiter, getClayConnectionSettings);
   app.post(clayConnectionPath, authRouteRateLimiter, connectClay);
   app.delete(clayConnectionPath, authRouteRateLimiter, disconnectClay);
+
+  app.get(
+    customerIoConnectionPath,
+    authRouteRateLimiter,
+    getCustomerIoConnectionSettings,
+  );
+  app.post(
+    customerIoConnectionPath,
+    authRouteRateLimiter,
+    connectCustomerIo(redis),
+  );
+  app.delete(
+    customerIoConnectionPath,
+    authRouteRateLimiter,
+    disconnectCustomerIo(redis),
+  );
 
   // Fallback error handler for errors that haven't been caught and sent as a response already
   const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {

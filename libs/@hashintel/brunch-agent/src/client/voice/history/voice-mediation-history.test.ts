@@ -249,3 +249,44 @@ test("reopens local captions against canonical submission identities without pha
     new VoiceMediationHistory("other-conversation", storage).project([]),
   ).toEqual([]);
 });
+
+test("an unchanged message keeps its projection until a turn changes", () => {
+  const history = new VoiceMediationHistory("conversation");
+  history.begin({ id: "spoken", text: "Raw words" });
+  history.admitted("spoken", "submission");
+  history.caption("spoken", "reply", { text: "Heard you.", state: "done" });
+  history.unsent("unsent", "Not yet sent", "spoken");
+  const spoken: PetrinautAiMessage = {
+    id: "spoken",
+    role: "user",
+    parts: [{ type: "text", text: "Brief" }],
+  };
+  const typed: PetrinautAiMessage = {
+    id: "typed",
+    role: "user",
+    parts: [{ type: "text", text: "Typed" }],
+  };
+
+  const first = history.project([spoken, typed]);
+  expect(first.map((message) => message.id)).toEqual([
+    "spoken",
+    "voice-reply:spoken",
+    "unsent",
+    "typed",
+  ]);
+  const again = history.project([spoken, { ...typed }]);
+  for (const [index, message] of first.slice(0, 3).entries()) {
+    expect(again[index], message.id).toBe(message);
+  }
+
+  history.caption("spoken", "reply", {
+    text: "Heard you twice.",
+    state: "done",
+  });
+  const changed = history.project([spoken, typed]);
+  expect(changed[1]).not.toBe(first[1]);
+  expect(changed[1]?.parts[0]).toEqual({
+    type: "data-voiceAgentReply",
+    data: { text: "Heard you twice.", state: "done" },
+  });
+});

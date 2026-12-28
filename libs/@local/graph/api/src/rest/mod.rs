@@ -11,9 +11,11 @@ mod openapi;
 pub mod probe;
 mod public;
 pub mod rate_limit;
+mod request;
 mod router;
 mod routing;
 mod state;
+mod stores;
 pub mod telemetry;
 
 #[cfg(test)]
@@ -21,7 +23,6 @@ pub(crate) mod test_utils;
 
 use aide::openapi::OpenApi;
 use axum::Router;
-use hash_graph_authorization::policies::store::{PolicyStore, PrincipalStore};
 use hash_graph_postgres_store::store::postgres::PostgresClient;
 use hash_graph_store::pool::StorePool;
 use hash_middleware::authentication::Challenge;
@@ -31,6 +32,7 @@ pub use self::{
     cors::CorsConfig,
     internal::CompilerState,
     public::PublicApiConfig,
+    request::CallerContext,
     router::{Dependencies, router},
 };
 
@@ -85,7 +87,7 @@ impl<T: Clone + Send + Sync + 'static> Api<T> {
 
 pub(crate) fn apis<S>() -> impl Iterator<Item = Api<ApiState<S>>>
 where
-    S: for<'pool> StorePool<Store<'pool>: AsRef<PostgresClient> + PrincipalStore + PolicyStore>
+    S: for<'pool> StorePool<Store<'pool, CallerContext>: AsRef<PostgresClient>>
         + Send
         + Sync
         + 'static,

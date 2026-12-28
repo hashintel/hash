@@ -4,6 +4,7 @@ import { StatusCode } from "@local/status";
 
 import { FlowRunStatus } from "../graphql/api-types.gen.js";
 import {
+  getInputRequests,
   getOpenInputRequests,
   toStepErrors,
   unknownErrorMessage,
@@ -64,6 +65,31 @@ describe("getOpenInputRequests", () => {
         },
       ]),
     ).toStrictEqual([]);
+  });
+});
+
+describe("getInputRequests", () => {
+  it("gives an answered request without its answer, if the events recorded one that isn't what its type requires", () => {
+    const resolvedAt = "2026-10-26T10:02:00.000Z";
+
+    expect(
+      getInputRequests([
+        question,
+        {
+          kind: "inputResolved",
+          position: "3.0",
+          occurredAt: resolvedAt,
+          requestId: "question",
+          response: {
+            requestId: "question",
+            type: "human-input",
+            data: null as never,
+          },
+        },
+      ]),
+    ).toEqual([
+      { ...question.request, raisedAt: question.occurredAt, resolvedAt },
+    ]);
   });
 });
 

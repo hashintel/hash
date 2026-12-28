@@ -33,7 +33,7 @@ const noMatches = css({
   py: "2",
 });
 
-/** The listed actions, in collapsible groups, or the ones whose name matches the search. */
+/** The listed actions, in collapsible groups, or the ones the search matches. */
 export const AddTab = ({
   onAddStep,
 }: {
@@ -67,6 +67,7 @@ export const AddTab = ({
         icon={action.icon}
         tone={getActionTone(action)}
         label={action.label}
+        secondaryLabel={action.provider}
         disabledTooltip={addId === undefined ? upcomingNote : undefined}
         onClick={
           addId === undefined

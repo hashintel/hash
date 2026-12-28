@@ -1,37 +1,38 @@
 import { useForm } from "@tanstack/react-form";
 
-import type { Metric } from "@hashintel/petrinaut-core";
+import type { ExpressionMetric } from "@hashintel/petrinaut-core";
 
 interface MetricFormState {
   name: string;
   /** Empty for a metric without a title. */
   title: string;
   description: string;
-  code: string;
+  /** The metric's expression, as text. */
+  expression: string;
 }
 
 export const emptyMetricFormState: MetricFormState = {
   name: "",
   title: "",
   description: "",
-  code: "",
+  expression: "",
 };
 
 /** The metric the form describes, under the given id. */
 export const buildMetricFromFormState = (
   state: MetricFormState,
   id: string,
-): Metric => ({
+): ExpressionMetric => ({
   id,
   name: state.name.trim(),
   title: state.title.trim() || undefined,
   description: state.description.trim() || undefined,
-  code: state.code,
+  expression: state.expression,
 });
 
-/** Empty code could never compile to a runnable program. */
-const validateMetricCode = (code: string): string | undefined =>
-  code.trim() === "" ? "Metric code is required." : undefined;
+/** A metric with nothing written computes nothing. */
+const validateMetricExpression = (expression: string): string | undefined =>
+  expression.trim() === "" ? "The metric needs an expression." : undefined;
 
 export const useMetricForm = (
   defaultValues: MetricFormState,
@@ -48,7 +49,7 @@ export const useMetricForm = (
   },
 ) => {
   const validate = ({ value }: { value: MetricFormState }) =>
-    options.nameError(value.name) ?? validateMetricCode(value.code);
+    options.nameError(value.name) ?? validateMetricExpression(value.expression);
 
   return useForm({
     defaultValues,

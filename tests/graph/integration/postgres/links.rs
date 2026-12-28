@@ -4,10 +4,9 @@ use std::collections::{HashMap, HashSet};
 
 use hash_graph_store::{
     entity::{
-        CreateEntityParams, EntityQueryPath, EntityQuerySorting, EntityStore as _,
-        EntityValidationReport, EntityValidationType, LinkedEntityError, PatchEntityParams,
-        QueryEntitiesParams, SummarizeEntitiesParams, ValidateEntityComponents,
-        ValidateEntityParams,
+        CreateEntityParams, EntityQueryPath, EntityQuerySorting, EntityValidationReport,
+        EntityValidationType, LinkedEntityError, PatchEntityParams, QueryEntitiesParams,
+        SummarizeEntitiesParams, ValidateEntityComponents, ValidateEntityParams,
     },
     entity_type::EntityTypeQueryPath,
     filter::{Filter, FilterExpression, Parameter},
@@ -910,7 +909,7 @@ async fn seed_friends(database: &mut DatabaseTestWrapper) -> (DatabaseApi<'_>, [
 
 /// The validation report of a friend-of link with `link_data`.
 async fn validate_friend_of(
-    api: &DatabaseApi<'_>,
+    api: &mut DatabaseApi<'_>,
     link_data: Link,
 ) -> HashMap<usize, EntityValidationReport> {
     api.validate_entities(
@@ -934,9 +933,9 @@ async fn validate_friend_of(
 #[tokio::test]
 async fn link_to_link_left() {
     let mut database = DatabaseTestWrapper::new().await;
-    let (api, [alice, _, link]) = seed_friends(&mut database).await;
+    let (mut api, [alice, _, link]) = seed_friends(&mut database).await;
 
-    let reports = validate_friend_of(&api, link_data(link, alice)).await;
+    let reports = validate_friend_of(&mut api, link_data(link, alice)).await;
 
     assert_matches!(
         reports

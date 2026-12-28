@@ -2,29 +2,27 @@ import { useInstruction, useModel, useSkill, useTool } from "@flue/runtime";
 
 import {
   brunchTools,
+  hashEvidencedDescription,
   ledgerAppendSchemaWith,
   originSchemaWith,
 } from "@hashintel/brunch-agent";
+import { hashSystemPrompt } from "@hashintel/brunch-agent/agent/hash-guidance";
+import eliciting from "@hashintel/brunch-agent/agent/hash-guidance/skills/eliciting/SKILL.md";
+import hashGraph from "@hashintel/brunch-agent/agent/hash-guidance/skills/hash-graph/SKILL.md";
+import modelling from "@hashintel/brunch-agent/agent/hash-guidance/skills/modelling/SKILL.md";
+import petrinaut from "@hashintel/brunch-agent/agent/hash-guidance/skills/petrinaut/SKILL.md";
 
 import { interviewBudgetInstruction } from "../shared/interview-budget-instruction.ts";
 import { createLedgerTools } from "../shared/ledger-tools.ts";
 import { createQueryBasisTool } from "../shared/query-basis.ts";
 import { wordsInstruction } from "../shared/words-instruction.ts";
-import system from "./prompts/system.md?raw";
-import eliciting from "./skills/eliciting/SKILL.md";
-import hashGraph from "./skills/hash-graph/SKILL.md";
-import modelling from "./skills/modelling/SKILL.md";
-import petrinaut from "./skills/petrinaut/SKILL.md";
 
 import type {
   LedgerHistory,
   PetrinautSubmissionContext,
 } from "@hashintel/brunch-agent";
 
-/** The `evidenced` origin here: what the agent reads from HASH counts too. */
-export const hashEvidencedDescription =
-  "It is in material the USER shared, such as a log or a document, or in records of the USER's own organisation that the agent read from HASH. What a tool computed, such as a run or an optimization, is not evidence for the account: record what it showed in a reflection.";
-
+/** HASH's Ledger entries: what the agent reads from HASH counts as evidenced too. */
 const hashLedgerAppendSchema = ledgerAppendSchemaWith({
   origin: originSchemaWith({ evidencedDescription: hashEvidencedDescription }),
 });
@@ -63,7 +61,7 @@ export const useGuidance = (
   ))
     useTool(tool);
   return {
-    system: system.trim(),
+    system: hashSystemPrompt,
     createQueryBasisTool: (
       options: Omit<Parameters<typeof createQueryBasisTool>[0], "name">,
     ) =>

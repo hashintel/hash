@@ -15,10 +15,10 @@ const sectionStyle = css({
 const sectionTitleStyle = css({
   margin: "0",
   paddingX: "3",
-  paddingY: "1.5",
+  paddingY: "2",
   background: "neutral.s10",
   borderBottom: "[1px solid {colors.neutral.s40}]",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.fg.subtle",
 });
@@ -36,16 +36,14 @@ const rowStyle = css({
 const labelStyle = css({
   display: "block",
   marginBottom: "0.5",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
-  lineHeight: "[1.4]",
   color: "neutral.fg.heading",
 });
 
 const descriptionStyle = css({
   margin: "0",
-  fontSize: "xs",
-  lineHeight: "[1.6]",
+  textStyle: "xs",
   color: "neutral.fg.body",
 });
 
@@ -83,7 +81,7 @@ const AssistantSetting = ({
         }
         disabled={disabled}
         onChange={onChange}
-        size="sm"
+        size="md"
         value={value}
       />
     </div>

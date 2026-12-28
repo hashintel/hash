@@ -159,6 +159,9 @@ export const findDangerousSdcpnKeys = (sdcpn: SDCPN): DangerousSdcpnKey[] => {
   for (const metric of sdcpn.metrics ?? []) {
     check(found, "metric id", metric.id);
   }
+  for (const constraint of sdcpn.constraints ?? []) {
+    check(found, "constraint id", constraint.id);
+  }
   for (const scenario of sdcpn.scenarios ?? []) {
     check(found, "scenario id", scenario.id);
     for (const parameter of scenario.scenarioParameters) {

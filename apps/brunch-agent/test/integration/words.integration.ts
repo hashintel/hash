@@ -31,6 +31,8 @@ process.env.OTEL_SDK_DISABLED = "true";
 process.env.BRUNCH_DEV_DB_PATH = join(directory, "conversation.db");
 process.env.BRUNCH_DB_KIND = "sqlite";
 process.env.BRUNCH_CHAT_MODEL = "openai/gpt-5.5-2026-04-23";
+// Scripted turns here end without a commit; the commit check has its own test.
+process.env.BRUNCH_COMMIT_CHECK = "false";
 process.env.BRUNCH_STEP_A_ACCOUNTING = "";
 delete process.env.HASH_OTLP_ENDPOINT;
 

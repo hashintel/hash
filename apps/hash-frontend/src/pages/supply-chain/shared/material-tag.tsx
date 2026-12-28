@@ -39,7 +39,7 @@ const card = css({
 });
 const value = css({
   fontFamily: "mono",
-  textStyle: "xs",
+  textStyle: "sm",
   fontWeight: "medium",
 });
 const copyButton = css({

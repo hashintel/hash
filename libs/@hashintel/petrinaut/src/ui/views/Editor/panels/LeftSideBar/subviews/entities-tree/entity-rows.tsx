@@ -4,6 +4,7 @@ import { Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
 import { useIsSelected } from "../../../../../../../react/state/editor-context";
+import { ConstraintVerdictMark } from "./constraint-verdict-mark";
 import { entityIcons } from "./entity-groups";
 import { EntityRowMenu } from "./entity-row-menu";
 
@@ -18,7 +19,7 @@ const rowStyle = cva({
     minHeight: "8",
     p: "1",
     borderRadius: "lg",
-    fontSize: "sm",
+    textStyle: "sm",
     fontWeight: "medium",
     color: "neutral.s115",
     backgroundColor: "[transparent]",
@@ -79,9 +80,8 @@ const rowStyle = cva({
 const nameStyle = css({
   flex: "[1]",
   minWidth: "[0]",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
-  lineHeight: "snug",
   color: "neutral.s115",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -125,16 +125,26 @@ const chevronStyle = cva({
 const emptyGroupStyle = css({
   pt: "1",
   px: "1",
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s65",
 });
 
 const codeNameStyle = css({
   margin: "0",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s85",
   fontFamily: "mono",
 });
+
+/**
+ * What a row shows after the name, for the entities that have a state to
+ * show. Each reads its own state, so a change renders that mark alone.
+ */
+const rowMarks: Partial<
+  Record<EntityItem["type"], ComponentType<{ id: string }>>
+> = {
+  constraint: ConstraintVerdictMark,
+};
 
 /** An entity's row sits one level below its group's header. */
 const entityIndent = { paddingLeft: 20 };
@@ -190,6 +200,7 @@ const EntityRowBody: React.FC<EntityRowProps> = ({
 }) => {
   const selected = useIsSelected(id);
   const TypeIcon = entityIcons[type];
+  const Mark = rowMarks[type];
 
   return (
     <div
@@ -220,6 +231,7 @@ const EntityRowBody: React.FC<EntityRowProps> = ({
           </>
         )}
       </div>
+      {Mark ? <Mark id={id} /> : null}
       {menuMounted ? (
         <RowAction>
           <EntityRowMenu id={id} type={type} />

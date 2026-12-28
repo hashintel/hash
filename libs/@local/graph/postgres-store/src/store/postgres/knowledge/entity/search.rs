@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use error_stack::{Report, ResultExt as _};
 use futures::TryStreamExt as _;
+use hash_graph_audit::{ActorAttribution, Contextual as _};
 use hash_graph_authorization::policies::{MergePolicies, PolicyComponents, action::ActionName};
 use hash_graph_store::{
     entity::{
@@ -101,7 +102,7 @@ fn rerank_statement(limit: usize) -> String {
     )
 }
 
-impl<C> PostgresStore<C, InTransaction>
+impl<C, A: Send + Sync> PostgresStore<C, InTransaction, A>
 where
     C: AsClient,
 {
@@ -115,13 +116,15 @@ where
     #[tracing::instrument(
         level = "info",
         skip(self, params),
-        fields(branches = tracing::field::Empty)
+        fields(actor_id = ?self.context().actor(), branches = tracing::field::Empty)
     )]
     pub(crate) async fn search_entities_impl(
         &self,
-        actor_id: ActorId,
         params: SearchEntitiesParams,
-    ) -> Result<SearchEntitiesResponse, Report<QueryError>> {
+    ) -> Result<SearchEntitiesResponse, Report<QueryError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
         let SearchEntitiesParams {
             embedding,
             maximum_semantic_distance,
@@ -135,7 +138,7 @@ where
                 },
         } = params;
 
-        let policy_components = PolicyComponents::builder(self, Some(actor_id))
+        let policy_components = PolicyComponents::builder(self, Some(self.context().actor()))
             .with_action(ActionName::ViewEntity, MergePolicies::Yes)
             .await
             .change_context(QueryError)?;
@@ -203,7 +206,7 @@ where
             return Ok(empty_response());
         }
 
-        self.hydrate_ranked(actor_id, &ranked, include_drafts, include_entity_types)
+        self.hydrate_ranked(&ranked, include_drafts, include_entity_types)
             .await
     }
 
@@ -337,52 +340,51 @@ where
     /// Hydrates the ranked entities, restoring the ranking the hydration read does not preserve.
     async fn hydrate_ranked(
         &self,
-        actor_id: ActorId,
         ranked: &[EntityId],
         include_drafts: bool,
         include_entity_types: bool,
-    ) -> Result<SearchEntitiesResponse, Report<QueryError>> {
+    ) -> Result<SearchEntitiesResponse, Report<QueryError>>
+    where
+        A: ActorAttribution,
+    {
         // The box cuts the hydration subtree out of the search future's type, whose layout
         // otherwise overflows rustc's recursion depth.
         let response = Box::pin(
-            self.query_entities_impl(
-                Some(actor_id),
-                QueryEntitiesParams {
-                    filter: Filter::Any(
-                        ranked
-                            .iter()
-                            .map(|&entity_id| {
-                                let by_id = Filter::for_entity_by_entity_id(entity_id);
-                                if entity_id.draft_id.is_some() {
-                                    by_id
-                                } else {
-                                    // The shared filter leaves the draft dimension open for live
-                                    // ids, which would hydrate an entity's drafts alongside it
-                                    // when drafts are included.
-                                    Filter::All(vec![
-                                        by_id,
-                                        Filter::Not(Box::new(Filter::Exists {
-                                            path: EntityQueryPath::DraftId,
-                                        })),
-                                    ])
-                                }
-                            })
-                            .collect(),
-                    ),
-                    temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                    sorting: EntityQuerySorting {
-                        paths: vec![],
-                        cursor: None,
-                    },
-                    conversions: Vec::new(),
-                    // The filter already names exactly the entities to hydrate.
-                    limit: ranked.len(),
-                    include_drafts,
-                    include_entity_types: include_entity_types
-                        .then_some(IncludeEntityTypeOption::Closed),
-                    include_permissions: false,
+            self.query_entities_impl(QueryEntitiesParams {
+                filter: Filter::Any(
+                    ranked
+                        .iter()
+                        .map(|&entity_id| {
+                            let by_id = Filter::for_entity_by_entity_id(entity_id);
+                            if entity_id.draft_id.is_some() {
+                                by_id
+                            } else {
+                                // The shared filter leaves the draft dimension open for live
+                                // ids, which would hydrate an entity's drafts alongside it
+                                // when drafts are included.
+                                Filter::All(vec![
+                                    by_id,
+                                    Filter::Not(Box::new(Filter::Exists {
+                                        path: EntityQueryPath::DraftId,
+                                    })),
+                                ])
+                            }
+                        })
+                        .collect(),
+                ),
+                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+                sorting: EntityQuerySorting {
+                    paths: vec![],
+                    cursor: None,
                 },
-            ),
+                conversions: Vec::new(),
+                // The filter already names exactly the entities to hydrate.
+                limit: ranked.len(),
+                include_drafts,
+                include_entity_types: include_entity_types
+                    .then_some(IncludeEntityTypeOption::Closed),
+                include_permissions: false,
+            }),
         )
         .await?;
 

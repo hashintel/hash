@@ -31,7 +31,6 @@ const chartTitle = css({
   textStyle: "base",
   fontWeight: "medium",
   color: "fg.max",
-  lineHeight: "[20px]",
 });
 const chartHeader = css({
   display: "flex",
@@ -321,7 +320,7 @@ export const DistributionChart = ({
           <XAxis
             dataKey="label"
             tick={{
-              fontSize: 10,
+              fontSize: chartTheme.text.tick,
               fill: chartTheme.axis.tickStrong,
               letterSpacing: 0.2,
               ...(isValueDistribution
@@ -352,7 +351,7 @@ export const DistributionChart = ({
 
           <YAxis
             tick={{
-              fontSize: 12,
+              fontSize: chartTheme.text.label,
               fill: chartTheme.axis.tick,
               letterSpacing: 0.12,
             }}
@@ -364,7 +363,7 @@ export const DistributionChart = ({
           <Tooltip
             wrapperStyle={{ zIndex: 9999 }}
             contentStyle={{
-              fontSize: 12,
+              fontSize: 14,
               borderRadius: 8,
               backgroundColor: chartTheme.tooltip.bg,
               border: `1px solid ${chartTheme.tooltip.border}`,
@@ -403,7 +402,7 @@ export const DistributionChart = ({
                     ? `${formatNumber(rv, { maximumFractionDigits: 0 })}%`
                     : "Expected",
                 position: "top",
-                fontSize: 10,
+                fontSize: chartTheme.text.tick,
                 fill: chartTheme.axis.tick,
               }}
             />

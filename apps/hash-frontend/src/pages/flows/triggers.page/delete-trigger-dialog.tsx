@@ -62,6 +62,7 @@ export const DeleteTriggerDialog = ({
               Cancel
             </Button>
             <Button
+              tone="error"
               loading={deleting}
               onClick={() => {
                 void deleteTrigger();

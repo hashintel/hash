@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use error_stack::Report;
 use futures::TryFutureExt as _;
+use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual, OriginAttribution};
 use hash_graph_authorization::policies::{
     Effect, action::ActionName, principal::PrincipalConstraint,
 };
@@ -755,7 +756,7 @@ pub struct DeletionSummary {
 /// Describes the API of a store implementation for [Entities].
 ///
 /// [Entities]: Entity
-pub trait EntityStore {
+pub trait EntityStore: Contextual {
     /// Creates a new [`Entity`].
     ///
     /// # Errors
@@ -763,15 +764,16 @@ pub trait EntityStore {
     /// The same as [`create_entities`](Self::create_entities).
     fn create_entity(
         &mut self,
-        actor_id: ActorId,
         params: CreateEntityParams,
-    ) -> impl Future<Output = Result<Entity, Report<EntityCreationError>>> + Send {
-        self.create_entities(actor_id, vec![params])
-            .map_ok(|mut entities| {
-                let entity = entities.pop().expect("Expected a single entity");
-                assert!(entities.is_empty(), "Expected a single entity");
-                entity
-            })
+    ) -> impl Future<Output = Result<Entity, Report<EntityCreationError>>> + Send
+    where
+        Self::Context: CallerAttribution,
+    {
+        self.create_entities(vec![params]).map_ok(|mut entities| {
+            let entity = entities.pop().expect("Expected a single entity");
+            assert!(entities.is_empty(), "Expected a single entity");
+            entity
+        })
     }
 
     /// Creates new [`Entities`][Entity], either all of them or none.
@@ -801,9 +803,10 @@ pub trait EntityStore {
     /// [`Store`]: EntityCreationError::Store
     fn create_entities(
         &mut self,
-        actor_id: ActorId,
         params: Vec<CreateEntityParams>,
-    ) -> impl Future<Output = Result<Vec<Entity>, Report<EntityCreationError>>> + Send;
+    ) -> impl Future<Output = Result<Vec<Entity>, Report<EntityCreationError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     /// Validates an [`Entity`].
     ///
@@ -812,11 +815,12 @@ pub trait EntityStore {
     /// - if the validation failed
     fn validate_entity(
         &self,
-        actor_id: ActorId,
         params: ValidateEntityParams<'_>,
     ) -> impl Future<Output = Result<HashMap<usize, EntityValidationReport>, Report<QueryError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>,
     {
-        self.validate_entities(actor_id, vec![params])
+        self.validate_entities(vec![params])
     }
 
     /// Validates [`Entities`][Entity].
@@ -826,9 +830,10 @@ pub trait EntityStore {
     /// - if the validation failed
     fn validate_entities(
         &self,
-        actor_id: ActorId,
         params: Vec<ValidateEntityParams<'_>>,
-    ) -> impl Future<Output = Result<HashMap<usize, EntityValidationReport>, Report<QueryError>>> + Send;
+    ) -> impl Future<Output = Result<HashMap<usize, EntityValidationReport>, Report<QueryError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Get a list of entities specified by the [`QueryEntitiesParams`].
     ///
@@ -839,16 +844,17 @@ pub trait EntityStore {
     /// single read-only transaction with an isolation level of at least repeatable read. This
     /// requires mutable access to the store to begin the transaction.
     ///
-    /// [`None`] reads as the public actor.
+    /// A context whose actor is [`None`] reads as the public actor.
     ///
     /// # Errors
     ///
     /// - if the requested [`Entities`][Entity] cannot be retrieved
     fn query_entities(
         &mut self,
-        actor_id: Option<ActorId>,
         params: QueryEntitiesParams<'_>,
-    ) -> impl Future<Output = Result<QueryEntitiesResponse<'static>, Report<QueryError>>> + Send;
+    ) -> impl Future<Output = Result<QueryEntitiesResponse<'static>, Report<QueryError>>> + Send
+    where
+        Self::Context: ActorAttribution;
 
     /// Searches for entities by embedding similarity, ordered by ascending cosine distance.
     ///
@@ -862,9 +868,10 @@ pub trait EntityStore {
     /// [`query_entities`]: Self::query_entities
     fn search_entities(
         &mut self,
-        actor_id: ActorId,
         params: SearchEntitiesParams,
-    ) -> impl Future<Output = Result<SearchEntitiesResponse, Report<QueryError>>> + Send;
+    ) -> impl Future<Output = Result<SearchEntitiesResponse, Report<QueryError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Get the [`Subgraph`]s specified by the [`QueryEntitySubgraphParams`].
     ///
@@ -875,16 +882,17 @@ pub trait EntityStore {
     /// of at least repeatable read. This requires mutable access to the store to begin the
     /// transaction.
     ///
-    /// [`None`] reads as the public actor.
+    /// A context whose actor is [`None`] reads as the public actor.
     ///
     /// # Errors
     ///
     /// - if the requested [`Entities`][Entity] cannot be retrieved
     fn query_entity_subgraph(
         &mut self,
-        actor_id: Option<ActorId>,
         params: QueryEntitySubgraphParams<'_>,
-    ) -> impl Future<Output = Result<QueryEntitySubgraphResponse<'static>, Report<QueryError>>> + Send;
+    ) -> impl Future<Output = Result<QueryEntitySubgraphResponse<'static>, Report<QueryError>>> + Send
+    where
+        Self::Context: ActorAttribution;
 
     /// Summarizes the entities that would be returned in [`query_entities`].
     ///
@@ -895,9 +903,10 @@ pub trait EntityStore {
     /// [`query_entities`]: Self::query_entities
     fn summarize_entities(
         &self,
-        actor_id: ActorId,
         params: SummarizeEntitiesParams<'_>,
-    ) -> impl Future<Output = Result<SummarizeEntitiesResponse, Report<QueryError>>> + Send;
+    ) -> impl Future<Output = Result<SummarizeEntitiesResponse, Report<QueryError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Queries one page of the entities table.
     ///
@@ -916,15 +925,16 @@ pub trait EntityStore {
     /// [`EntityTableCursor`]: crate::entity::EntityTableCursor
     fn query_entities_table(
         &mut self,
-        actor_id: ActorId,
         params: QueryEntitiesTableParams,
-    ) -> impl Future<Output = Result<QueryEntitiesTableResponse, Report<QueryError>>> + Send;
+    ) -> impl Future<Output = Result<QueryEntitiesTableResponse, Report<QueryError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Get the latest edition of the [`Entity`], or the one live at the given timestamps.
     ///
-    /// An `actor_id` of [`None`] reads as the public actor. Reads a draft only when `entity_id`
-    /// names one. Returns [`None`] if the actor may not view the entity or no such edition is
-    /// live at `transaction_time` and `decision_time`, each of which defaults to now.
+    /// A context whose actor is [`None`] reads as the public actor. Reads a draft only when
+    /// `entity_id` names one. Returns [`None`] if the actor may not view the entity or no such
+    /// edition is live at `transaction_time` and `decision_time`, each of which defaults to now.
     ///
     /// Reads through [`query_entities`], so it masks protected properties the same way and runs
     /// against a single consistent snapshot of the store. This requires mutable access to the
@@ -937,30 +947,33 @@ pub trait EntityStore {
     /// [`query_entities`]: Self::query_entities
     fn get_entity_by_id(
         &mut self,
-        actor_id: Option<ActorId>,
         entity_id: EntityId,
         transaction_time: Option<Timestamp<TransactionTime>>,
         decision_time: Option<Timestamp<DecisionTime>>,
-    ) -> impl Future<Output = Result<Option<Entity>, Report<QueryError>>> + Send;
+    ) -> impl Future<Output = Result<Option<Entity>, Report<QueryError>>> + Send
+    where
+        Self::Context: ActorAttribution;
 
     fn patch_entity(
         &mut self,
-        actor_id: ActorId,
         params: PatchEntityParams,
-    ) -> impl Future<Output = Result<Entity, Report<UpdateError>>> + Send {
-        self.patch_entities(actor_id, vec![params])
-            .map_ok(|mut entities| {
-                let entity = entities.pop().expect("Expected a single entity");
-                assert!(entities.is_empty(), "Expected a single entity");
-                entity
-            })
+    ) -> impl Future<Output = Result<Entity, Report<UpdateError>>> + Send
+    where
+        Self::Context: CallerAttribution,
+    {
+        self.patch_entities(vec![params]).map_ok(|mut entities| {
+            let entity = entities.pop().expect("Expected a single entity");
+            assert!(entities.is_empty(), "Expected a single entity");
+            entity
+        })
     }
 
     fn patch_entities(
         &mut self,
-        actor_id: ActorId,
         params: Vec<PatchEntityParams>,
-    ) -> impl Future<Output = Result<Vec<Entity>, Report<UpdateError>>> + Send;
+    ) -> impl Future<Output = Result<Vec<Entity>, Report<UpdateError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     /// Deletes entities matching the `params` filter.
     ///
@@ -997,22 +1010,22 @@ pub trait EntityStore {
     /// [`Filter::for_entity_by_entity_id`]: crate::filter::Filter::for_entity_by_entity_id
     fn delete_entities(
         &mut self,
-        actor_id: ActorId,
         params: DeleteEntitiesParams<'_>,
-    ) -> impl Future<Output = Result<DeletionSummary, Report<DeletionError>>> + Send;
+    ) -> impl Future<Output = Result<DeletionSummary, Report<DeletionError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     fn diff_entity(
         &mut self,
-        actor_id: ActorId,
         params: DiffEntityParams,
     ) -> impl Future<Output = Result<DiffEntityResult<'static>, Report<QueryError>>> + Send
     where
+        Self::Context: ActorAttribution<Actor = ActorId>,
         Self: Send,
     {
         async move {
             let first_entity = self
                 .get_entity_by_id(
-                    Some(actor_id),
                     params.first_entity_id,
                     params.first_transaction_time,
                     params.first_decision_time,
@@ -1026,7 +1039,6 @@ pub trait EntityStore {
                 })?;
             let second_entity = self
                 .get_entity_by_id(
-                    Some(actor_id),
                     params.second_entity_id,
                     params.second_transaction_time,
                     params.second_decision_time,
@@ -1080,9 +1092,10 @@ pub trait EntityStore {
 
     fn update_entity_embeddings(
         &mut self,
-        actor_id: ActorId,
         params: UpdateEntityEmbeddingsParams<'_>,
-    ) -> impl Future<Output = Result<(), Report<UpdateError>>> + Send;
+    ) -> impl Future<Output = Result<(), Report<UpdateError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     /// Groups entities by embedding similarity using spherical k-means.
     ///
@@ -1101,9 +1114,10 @@ pub trait EntityStore {
     /// embedding query fails.
     fn cluster_entities(
         &self,
-        actor_id: ActorId,
         params: ClusterEntitiesParams,
-    ) -> impl Future<Output = Result<ClusterEntitiesResponse, Report<ClusterError>>> + Send;
+    ) -> impl Future<Output = Result<ClusterEntitiesResponse, Report<ClusterError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Re-indexes the cache for entities.
     ///
@@ -1115,7 +1129,9 @@ pub trait EntityStore {
     /// - if re-indexing the cache fails.
     fn reindex_entity_cache(
         &mut self,
-    ) -> impl Future<Output = Result<(), Report<UpdateError>>> + Send;
+    ) -> impl Future<Output = Result<(), Report<UpdateError>>> + Send
+    where
+        Self::Context: OriginAttribution;
 
     /// Checks if the actor has permission for the given entities.
     ///
@@ -1129,9 +1145,10 @@ pub trait EntityStore {
     /// [`StoreError`]: CheckPermissionError::StoreError
     fn has_permission_for_entities(
         &self,
-        authenticated_actor: ActorId,
         params: HasPermissionForEntitiesParams<'_>,
     ) -> impl Future<
         Output = Result<HashMap<EntityId, Vec<EntityEditionId>>, Report<CheckPermissionError>>,
-    > + Send;
+    > + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 }

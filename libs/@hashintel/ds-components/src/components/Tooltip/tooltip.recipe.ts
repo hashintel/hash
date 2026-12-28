@@ -4,8 +4,8 @@ export const contentStyles = cva({
   base: {
     borderRadius: "md",
     paddingX: "2",
-    paddingY: "1",
-    textStyle: "xs",
+    paddingY: "1.5",
+    textStyle: "sm",
     maxWidth: "[300px]",
     wordWrap: "break-word",
     // Set by Ark's positioner to the side facing the trigger, so the

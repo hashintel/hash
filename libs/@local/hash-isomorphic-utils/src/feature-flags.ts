@@ -12,10 +12,6 @@ export const featureFlags = [
    */
   "documents",
   /**
-   * Whether notes can be viewed on the notes page, and created/edited via the UI
-   */
-  "notes",
-  /**
    * Whether the Favorites sidebar section and the "Add to favorites" menu item are shown
    */
   "favorites",
@@ -40,6 +36,14 @@ export const featureFlags = [
    * steps to look records up with
    */
   "clayIntegration",
+  /**
+   * Whether the user can connect Customer.io, under Settings > Integrations and with a private key of their own, for
+   * flow steps to read and update people with
+   */
+  "customerIoIntegration",
 ] as const;
 
 export type FeatureFlag = (typeof featureFlags)[number];
+
+export const isFeatureFlag = (flag: string): flag is FeatureFlag =>
+  featureFlags.some((knownFlag) => knownFlag === flag);

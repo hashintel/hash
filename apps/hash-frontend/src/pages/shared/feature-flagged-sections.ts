@@ -2,13 +2,12 @@ import type { FeatureFlag } from "@local/hash-isomorphic-utils/feature-flags";
 
 export type FeatureFlaggedSection =
   | "processes"
-  | "goals"
   | "environments"
-  | "notes"
   | "dashboards"
   | "favorites"
   | "supplyChain"
-  | "clayIntegration";
+  | "clayIntegration"
+  | "customerIoIntegration";
 
 type FeatureFlaggedSectionDefinition = {
   /** The user must have every one of these flags enabled. */
@@ -33,26 +32,17 @@ export const featureFlaggedSections: Record<
   processes: {
     requiredFlags: ["workers"],
     pathnames: [
-      "/processes",
       "/flows",
       "/flows/triggers",
-      "/workers",
+      "/flows/log",
       "/@/[shortname]/workers/[run-id]",
       "/@/[shortname]/flows/[flow-def-id]",
       "/@/[shortname]/flows/[flow-def-id]/edit",
     ],
   },
-  goals: {
-    requiredFlags: ["workers", "ai"],
-    pathnames: ["/goals", "/goals/new"],
-  },
   environments: {
     requiredFlags: ["workers"],
     pathnames: ["/environments", "/environments/[uuid]"],
-  },
-  notes: {
-    requiredFlags: ["notes"],
-    pathnames: ["/notes"],
   },
   dashboards: {
     requiredFlags: ["dashboards"],
@@ -74,6 +64,10 @@ export const featureFlaggedSections: Record<
   clayIntegration: {
     requiredFlags: ["clayIntegration"],
     pathnames: ["/settings/integrations/clay"],
+  },
+  customerIoIntegration: {
+    requiredFlags: ["customerIoIntegration"],
+    pathnames: ["/settings/integrations/customer-io"],
   },
 };
 

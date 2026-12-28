@@ -40,6 +40,11 @@ export type ConnectedValue = {
   access: ValueAccess;
   wrap?: true;
   whenMissing?: "skip";
+  /**
+   * Set on a value an input is built from that's left out of it when missing (see `getSourceParts`), rather than
+   * making the whole input missing.
+   */
+  optional?: true;
 };
 
 /** Where one of an action's inputs gets its value, as the arcs of its step's `startStep` alone don't say. */
@@ -50,7 +55,8 @@ export type InputSource =
   /**
    * Built from several values when the step starts, as `source` says: the definition's `BuiltSource`, as JSON (see
    * `buildSourcePayload`). `parts` gives where each value it takes from a flow input, a step or an item is held, by
-   * part key (see `getSourceParts`). A part that isn't in `parts` is a constant, which `source` gives.
+   * part key (see `getSourceParts`). A part that isn't in `parts` is a constant, which `source` gives. A missing part
+   * makes the whole input missing, unless it's `optional`, when it's left out.
    */
   | {
       kind: "built";
@@ -84,6 +90,23 @@ export type TransitionMetadata =
       | { array: PlaceArcEndpoint }
     ))
   | { role: "copyOutput"; stepId: string; outputName: string }
+  /**
+   * Choose the value of a step's input with a fallback (see `FallbackSource`) for each run of the step while it's
+   * pending, putting it in `chosen`, where the step's `startStep` takes it from. `useValue` reads the value once it's
+   * present, and `useFallback` reads the fallback once the value is marked absent: so the step waits for the value to
+   * settle, and for the fallback only when it needs it. A fallback marked absent is chosen as absent, which holds the
+   * step for the executor to skip.
+   */
+  | {
+      role: "useValue" | "useFallback";
+      stepId: string;
+      inputName: string;
+      /** Where the value is read from. */
+      value: PlaceArcEndpoint;
+      /** Where the fallback is read from. */
+      fallback: PlaceArcEndpoint;
+      chosen: PlaceArcEndpoint;
+    }
   | {
       role: "collectItem";
       stepId: string;

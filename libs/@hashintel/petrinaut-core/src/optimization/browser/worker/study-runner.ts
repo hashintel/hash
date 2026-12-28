@@ -1,7 +1,6 @@
 /**
  * @talksTo optimizer-core via Python sources written into Pyodide's filesystem
  */
-import { micropipRequirements } from "../pyodide-config";
 import { isPyProxyLike } from "./pyodide-like";
 import { asImportances } from "./study-runner/as-importances";
 
@@ -16,7 +15,6 @@ import type {
   OptimizerStudySummary,
   OptimizerTrialPayload,
 } from "../messages";
-import type { OptimizerPyodideConfig } from "../pyodide-config";
 import type { LoadPyodide, PyodideLike, PyProxyLike } from "./pyodide-like";
 
 export type OptimizerStudyCallbacks = {
@@ -203,18 +201,39 @@ const writePythonSources = (
   }
 };
 
+/**
+ * Loads Optuna, and the packages the lock at `indexURL` says it depends on.
+ * `loadPackage` resolves even when a package fails to load (a refused wheel,
+ * a name the lock lacks) and still installs the packages that depend on it,
+ * so any message on its error stream fails the load.
+ */
+const loadOptuna = async (
+  pyodide: PyodideLike,
+  indexURL: string,
+): Promise<void> => {
+  const errors: string[] = [];
+  await pyodide.loadPackage("optuna", {
+    errorCallback: (message) => {
+      errors.push(message);
+    },
+  });
+  if (errors.length > 0 || !Object.hasOwn(pyodide.loadedPackages, "optuna")) {
+    throw new Error(
+      `Pyodide did not load optuna and its dependencies from ${indexURL}${
+        errors.length > 0 ? `: ${errors.join(" ")}` : ""
+      }`,
+    );
+  }
+};
+
 const loadOptimizerEntry = async (options: {
   loadPyodide: LoadPyodide;
-  config: OptimizerPyodideConfig;
+  indexURL: string;
   pythonSources: Readonly<Record<string, string>>;
 }): Promise<PyodideEntryModule> => {
-  const { config } = options;
-  const pyodide = await options.loadPyodide({ indexURL: config.indexURL });
-  await pyodide.loadPackage([...config.distributionPackages, "micropip"]);
-  const requirements = JSON.stringify(micropipRequirements(config));
-  await pyodide.runPythonAsync(
-    `import micropip\nawait micropip.install(${requirements}, deps=False)`,
-  );
+  const { indexURL } = options;
+  const pyodide = await options.loadPyodide({ indexURL });
+  await loadOptuna(pyodide, indexURL);
   writePythonSources(pyodide, options.pythonSources);
   const root = JSON.stringify(pythonSourceRoot);
   await pyodide.runPythonAsync(
@@ -227,7 +246,8 @@ const loadOptimizerEntry = async (options: {
 
 export const createOptimizerStudyRunner = (options: {
   loadPyodide: LoadPyodide;
-  config: OptimizerPyodideConfig;
+  /** A served copy of the optimizer's Pyodide bundle, ending in `/`. */
+  indexURL: string;
   pythonSources: Readonly<Record<string, string>>;
 }): OptimizerStudyRunner => {
   const entry = loadOptimizerEntry(options);

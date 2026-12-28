@@ -16,6 +16,7 @@ import {
   brunchLiveToolStream,
   createBrunchFlueClient,
   type BrunchConnection,
+  type BrunchFetch,
 } from "../client/brunch-flue-client";
 import {
   BrunchPanelConversationTracker,
@@ -58,6 +59,7 @@ import { showLedgerComments } from "./ledger/brunch-ledger-comment-messages";
 import { BrunchLedgerCommentsBar } from "./ledger/brunch-ledger-comments-bar";
 import { foldBrunchLedgerHistory } from "./ledger/brunch-ledger-history";
 import { BrunchLedgerTab } from "./ledger/brunch-ledger-tab";
+import { useLatest } from "./shared/use-latest";
 import {
   createBrunchDraftExperimentInteractiveTool,
   resolveDraftAuthorityFromHistory,
@@ -110,9 +112,69 @@ export type {
 const subscribeToNothing = () => () => {};
 const readNothing = () => undefined;
 
+/**
+ * Whether the history the panel shows is out of date: the observation keeps
+ * its last record while it reconnects or after it fails.
+ */
+export const messagesOutOfDateOf = (
+  history: Pick<ReturnType<typeof useFlueChatHistory>, "messages" | "phase">,
+): boolean =>
+  history.messages !== undefined &&
+  (history.phase === "connecting" || history.phase === "error");
+
 const createConversationTrackerFor = (
   _conversationId: string | null,
 ): BrunchPanelConversationTracker => new BrunchPanelConversationTracker();
+
+type BrunchSessionScope = Pick<
+  Parameters<typeof useBrunchAssistant>[0],
+  "actorKey" | "legacyActorHeader" | "chatEndpoint"
+>;
+
+/** Who the session acts as and where it connects, in key order. */
+const brunchSessionScopeOf = (session: BrunchSessionScope) =>
+  [
+    session.actorKey,
+    session.legacyActorHeader ?? false,
+    session.chatEndpoint,
+  ] as const;
+
+/**
+ * Which actor, actor header and endpoint a set of `useBrunchAssistant` props
+ * names. A change of any of them starts the hook afresh, so `BrunchProvider`
+ * remounts the session on this key: the hook's own state (the conversation
+ * Clear picked, the approval coordinator's standing consent) belongs to one
+ * actor at one endpoint. The open document and the host's pointer stay out:
+ * the pointer gains a conversation id when the conversation is first stored,
+ * mid-turn, and remounting then would lose the turn in progress.
+ */
+export const brunchSessionScopeKeyOf = (session: BrunchSessionScope): string =>
+  JSON.stringify(brunchSessionScopeOf(session));
+
+/** The `useBrunchAssistant` props that say which session they describe. */
+export type BrunchSessionProps = BrunchSessionScope &
+  Pick<
+    Parameters<typeof useBrunchAssistant>[0],
+    "openDocument" | "conversationPointer"
+  >;
+
+/**
+ * The conversation the session binds for a document: the one it picked itself
+ * after Clear, else the one the pointer names, which is the document's first
+ * when the pointer stores none; `undefined` while the pointer is read.
+ */
+const conversationToBind = (
+  pointer: Pick<BrunchConversationPointer, "conversationId">,
+  documentId: string,
+  picked: Readonly<Record<string, string>>,
+): string | undefined => {
+  const pickedId = picked[documentId];
+  if (pickedId !== undefined) return pickedId;
+  const storedId = pointer.conversationId;
+  return storedId === undefined
+    ? undefined
+    : (storedId ?? ordinaryConstructionConversationIdFrom(documentId));
+};
 
 const useProcessAgentSession = (
   input: BrunchConnection & {
@@ -143,6 +205,8 @@ const useProcessAgentSession = (
     input.actorKey,
     input.legacyActorHeader,
     input.chatEndpoint,
+    // A delegate whose identity never changes: it reads the latest `fetch`
+    // the host passed, so a new one rebuilds nothing.
     input.fetch,
   ]);
 };
@@ -207,6 +271,22 @@ export interface BrunchWordsPreferences {
   readonly enabled: boolean;
 }
 
+/** What `useBrunchAssistant` returns, with the props it still holds for. */
+export interface BrunchSessionAssistant extends BrunchAssistant {
+  /**
+   * Whether what the hook returned holds for a session given these props: the
+   * same actor, actor header, endpoint and document, and a pointer that leads
+   * to the conversation the session is bound to. A pointer that catches up
+   * with the conversation the session already chose (the document's first
+   * once stored, or the one Clear picked) changes nothing, so the assistant
+   * stays; one that names another conversation does not hold. It leaves out
+   * `selected`, which `BrunchProvider` decides, the editor's handle, which a
+   * version load replaces on the same document, and `fetch`, which the
+   * session reads through a stable delegate.
+   */
+  readonly holdsFor: (session: BrunchSessionProps) => boolean;
+}
+
 export interface BrunchAssistant {
   /**
    * Brunch's assistant configuration for `BrunchAssistantContext`, or `null`
@@ -223,8 +303,9 @@ export interface BrunchAssistant {
 /**
  * Brunch as the editor's assistant: binds the open document to its Flue
  * conversation and assembles the chat, the Ledger tab, Brunch's browser tools
- * and Voice. Pass a stable connection `fetch` (module-level or memoized): a
- * new identity recreates the conversation's client and tracker.
+ * and Voice. The connection `fetch` may change identity on any render: Brunch
+ * makes each request with the latest one, and keeps the conversation's client,
+ * tracker and turn in progress.
  */
 export const useBrunchAssistant = ({
   actorKey,
@@ -241,6 +322,7 @@ export const useBrunchAssistant = ({
   hostSave,
   versionLoad,
   starterChips,
+  highlightCode,
 }: BrunchConnection & {
   /**
    * The editor shows Brunch's assistant. Brunch reads no history, checks no
@@ -279,7 +361,12 @@ export const useBrunchAssistant = ({
    * agent once, and the Ledger marks reflections on elements the net lacks.
    */
   readonly versionLoad?: VersionLoad;
-}): BrunchAssistant => {
+  /**
+   * Highlight code blocks in the chat's replies. Off unless `true`: the
+   * highlighter is then never loaded and code draws as plain text.
+   */
+  readonly highlightCode?: boolean;
+}): BrunchSessionAssistant => {
   const currentNetId = openDocument?.documentId ?? null;
   const editor = openDocument?.editor ?? null;
   const interviewBudgetEnabled = interviewBudget.enabled;
@@ -328,16 +415,58 @@ export const useBrunchAssistant = ({
       (currentNetId === null ? null : browserConversationPointer(currentNetId)),
     [conversationPointer, currentNetId],
   );
-  const baseConstructionConversationId = useMemo(() => {
-    if (!selected || currentNetId === null || pointer === null)
-      return undefined;
-    const freshId = freshConversationIds[currentNetId];
-    if (freshId !== undefined) return freshId;
-    const storedId = pointer.conversationId;
-    return storedId === undefined
-      ? undefined
-      : (storedId ?? ordinaryConstructionConversationIdFrom(currentNetId));
-  }, [selected, currentNetId, freshConversationIds, pointer]);
+  const baseConstructionConversationId = useMemo(
+    () =>
+      !selected || currentNetId === null || pointer === null
+        ? undefined
+        : conversationToBind(pointer, currentNetId, freshConversationIds),
+    [selected, currentNetId, freshConversationIds, pointer],
+  );
+  // Callbacks read the pointer when they run, so a pointer that catches up
+  // with the bound conversation rebuilds neither the transport nor the
+  // assistant. A transport records its conversation only while the latest
+  // pointer is still its document's: it calls `onSubmission` once its client
+  // arrives, by which time another document may be open.
+  const latestPointer = useLatest(pointer);
+  const latestNetId = useLatest(currentNetId);
+  const scopeKey = brunchSessionScopeKeyOf({
+    actorKey,
+    legacyActorHeader,
+    chatEndpoint,
+  });
+  const hostKeepsPointer = conversationPointer !== undefined;
+  const holdsFor = useCallback(
+    (session: BrunchSessionProps) => {
+      if (
+        brunchSessionScopeKeyOf(session) !== scopeKey ||
+        (session.openDocument?.documentId ?? null) !== currentNetId
+      ) {
+        return false;
+      }
+      if (session.conversationPointer === undefined) {
+        return !hostKeepsPointer;
+      }
+      // Unselected or without a document, the session binds no conversation.
+      return (
+        hostKeepsPointer &&
+        (!selected ||
+          currentNetId === null ||
+          conversationToBind(
+            session.conversationPointer,
+            currentNetId,
+            freshConversationIds,
+          ) === baseConstructionConversationId)
+      );
+    },
+    [
+      scopeKey,
+      currentNetId,
+      hostKeepsPointer,
+      selected,
+      freshConversationIds,
+      baseConstructionConversationId,
+    ],
+  );
   // No conversation is bound while the host still reads which one applies:
   // binding the document's first conversation meanwhile would show, and could
   // write to, a conversation the user has cleared.
@@ -407,10 +536,10 @@ export const useBrunchAssistant = ({
   }, [mutationApproval]);
   // A registered widget replaces the tool's row, so only calls still waiting
   // for a decision render as approvals.
-  const mutationApprovalTools = useBrunchMutationApprovalTools(
-    mutationApproval.coordinator,
-    hostSave,
-  );
+  const mutationApprovalTools = useBrunchMutationApprovalTools(hostSave);
+  // The panel's view of the gate is the coordinator itself: it is built from
+  // closures, so its methods are read unbound.
+  const toolApprovals = mutationApproval.coordinator;
   const hostSaveTool = useMemo(
     () =>
       hostSave === undefined
@@ -418,13 +547,33 @@ export const useBrunchAssistant = ({
         : createHashPetrinautSaveTool(hostSave),
     [hostSave],
   );
+  // The session is keyed on its owner, endpoint, binding and editor, not on the
+  // identity of `fetch`: a host's requests go through this delegate, which
+  // reads the latest `fetch` it passed. A host that passes none leaves each
+  // request to its client's default.
+  const latestHostFetch = useLatest(hostFetch);
+  // Async, so a missing `fetch` reaches callers as a rejection, as `fetch`'s
+  // own failures do; the browser-call lease attaches only `.catch`.
+  const hostFetchDelegate = useCallback<BrunchFetch>(
+    async (...args) => {
+      if (latestHostFetch.current === undefined) {
+        throw new Error(
+          "The Brunch session requires a host `fetch` for this request, and its host passes none",
+        );
+      }
+      return latestHostFetch.current(...args);
+    },
+    [latestHostFetch],
+  );
+  const connectionFetch =
+    hostFetch === undefined ? undefined : hostFetchDelegate;
   const processAgentSession = useProcessAgentSession({
     binding: processAgentBinding,
     brunchSelected: selected,
     actorKey,
     legacyActorHeader,
     chatEndpoint,
-    fetch: hostFetch,
+    fetch: connectionFetch,
   });
   const { conversationTracker, flueClientPromise } = processAgentSession;
   // Failures the host contains — a stopped batch operation, an unrecordable
@@ -570,6 +719,7 @@ export const useBrunchAssistant = ({
       replayReadiness: canonicalReplayReadiness,
     });
   }, [editor, canonicalReplayReadiness, constructionBrowser]);
+  useEffect(() => () => canonicalHostTools?.dispose(), [canonicalHostTools]);
   const mediationHistory = useVoiceMediationHistory(conversationId);
   const mapVoiceMessages = useSyncExternalStore(
     mediationHistory?.subscribe ?? subscribeToNothing,
@@ -637,7 +787,7 @@ export const useBrunchAssistant = ({
               ? {}
               : {
                   liveToolStream: brunchLiveToolStream(
-                    { actorKey, legacyActorHeader, fetch: hostFetch },
+                    { actorKey, legacyActorHeader, fetch: connectionFetch },
                     conversationId,
                   ),
                 }),
@@ -653,8 +803,11 @@ export const useBrunchAssistant = ({
               );
             },
             onSubmission: (messageId) => {
-              if (baseConstructionConversationId !== undefined) {
-                pointer?.start(baseConstructionConversationId);
+              if (
+                baseConstructionConversationId !== undefined &&
+                latestNetId.current === currentNetId
+              ) {
+                latestPointer.current?.start(baseConstructionConversationId);
               }
               setHighlightDismissal({
                 tracker: conversationTracker,
@@ -690,7 +843,9 @@ export const useBrunchAssistant = ({
           }),
     [
       baseConstructionConversationId,
-      pointer,
+      currentNetId,
+      latestPointer,
+      latestNetId,
       conversationTracker,
       conversationId,
       constructionBrowser,
@@ -703,7 +858,7 @@ export const useBrunchAssistant = ({
       latestTurnId,
       actorKey,
       legacyActorHeader,
-      hostFetch,
+      connectionFetch,
       readWords,
       reportBrunchFailure,
       versionLoad,
@@ -717,21 +872,27 @@ export const useBrunchAssistant = ({
             client: flueClientPromise,
             actorKey,
             legacyActorHeader,
-            fetch: hostFetch,
+            fetch: connectionFetch,
             binding: constructionBrowser.binding,
-            metadataFor: (toolCallId, output) =>
+            metadataFor: (toolCallId, output, handed) =>
               canonicalHostTools?.clientToolResultMetadataFor(
                 toolCallId,
                 output,
+                handed,
               ),
             prepareInput: (call) => {
               canonicalHostTools?.mapClientToolInput(call);
             },
-            admit: createBrunchMutationAdmission(
-              mutationApproval.coordinator,
-              () => editor?.handle.doc(),
+            forgetCall: (toolCallId) =>
+              canonicalHostTools?.forgetCall(toolCallId),
+            admit: createBrunchMutationAdmission({
+              approval: mutationApproval.coordinator,
+              readDefinition: () => editor?.handle.doc(),
+              netIsAsModelBuiltIt: () =>
+                canonicalHostTools?.netIsAsModelBuiltIt() ?? false,
+              forgetModelChange: () => canonicalHostTools?.forgetModelChange(),
               hostSave,
-            ),
+            }),
             acceptsRevision: (expected) =>
               canonicalHostTools?.acceptsRevision(expected) ?? false,
           })
@@ -743,7 +904,7 @@ export const useBrunchAssistant = ({
       mutationApproval,
       actorKey,
       legacyActorHeader,
-      hostFetch,
+      connectionFetch,
       hostSave,
       editor,
     ],
@@ -826,6 +987,7 @@ export const useBrunchAssistant = ({
       },
       resolveToolPresentation: resolveBrunchToolPresentation,
       workingLabel: "Working…",
+      highlightCode,
       renderComposerControl: (context: PetrinautAiComposerControlContext) => {
         const admittedContext: PetrinautAiComposerControlContext = {
           ...context,
@@ -898,6 +1060,11 @@ export const useBrunchAssistant = ({
         ...(inBandBrowserTools ? mutationApprovalTools : []),
         ...(draftInteractiveTool ? [draftInteractiveTool] : []),
       ],
+      ...(inBandBrowserTools ? { toolApprovals } : {}),
+      messagesOutOfDate: messagesOutOfDateOf({
+        messages: flueHistory.messages,
+        phase: flueHistory.phase,
+      }),
       transport: brunchChatTransport,
       requestStop: () =>
         requestFlueStop(flueClientPromise, conversationTracker),
@@ -909,11 +1076,12 @@ export const useBrunchAssistant = ({
       },
       messages: flueHistory.messages,
       onClearMessages: () => {
-        if (currentNetId === null || pointer === null) return;
+        const currentPointer = latestPointer.current;
+        if (currentNetId === null || currentPointer === null) return;
         conversationWords.clear();
         const initialId = ordinaryConstructionConversationIdFrom(currentNetId);
         const nextId = `${initialId}:${crypto.randomUUID()}`;
-        pointer.replace(nextId);
+        currentPointer.replace(nextId);
         setFreshConversationIds((current) => ({
           ...current,
           [currentNetId]: nextId,
@@ -934,7 +1102,7 @@ export const useBrunchAssistant = ({
     conversationWords,
     conversationTracker,
     currentNetId,
-    pointer,
+    latestPointer,
     draftInteractiveTool,
     editor,
     flueClientPromise,
@@ -943,6 +1111,7 @@ export const useBrunchAssistant = ({
     flueHistory.ready,
     flueHistory.snapshot,
     highlightChanges,
+    highlightCode,
     hostTools,
     hostSaveTool,
     inBandBrowserTools,
@@ -955,6 +1124,7 @@ export const useBrunchAssistant = ({
     mutationApprovalTools,
     setInterviewBudgetLevel,
     starterChips,
+    toolApprovals,
     versionLoad,
     wordsActive,
   ]);
@@ -962,5 +1132,6 @@ export const useBrunchAssistant = ({
   return {
     assistant,
     openAIVoiceConfig: selected ? openAIVoiceConfig : null,
+    holdsFor,
   };
 };

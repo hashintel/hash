@@ -557,6 +557,61 @@ describe("Petrinaut navigation", () => {
       selection: [],
     });
   });
+
+  test("keeps a selected metric and constraint when the open net changes", () => {
+    const metric = { type: "metric", id: "metric-a" } as const;
+    const constraint = { type: "constraint", id: "constraint-a" } as const;
+    const inRootNet: PetrinautNavigationState = {
+      ...defaultPetrinautNavigationState,
+      selection: [constraint, metric, { type: "place", id: "place-a" }],
+    };
+    const onNavigate = vi.fn<PetrinautNavigationController["onNavigate"]>();
+    const Probe = () => {
+      const { navigate } = usePetrinautNavigation();
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            navigate(openPetrinautComponent("component"), {
+              cause: "user",
+              action: "component",
+            })
+          }
+        >
+          Open a component beside a selected metric
+        </button>
+      );
+    };
+    const view = render(
+      <PetrinautNavigationProvider
+        controller={{ state: inRootNet, onNavigate }}
+      >
+        <Probe />
+      </PetrinautNavigationProvider>,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Open a component beside a selected metric",
+      }),
+    );
+
+    // The place belongs to the net that was open. The metric and the
+    // constraint belong to the document, so the component holds them too.
+    const inComponent = onNavigate.mock.calls.at(-1)?.[0](inRootNet);
+    expect(inComponent?.componentId).toBe("component");
+    expect(inComponent?.selection).toEqual([constraint, metric]);
+
+    // Back in the root net, they are still selected.
+    expect(
+      openPetrinautComponent(null)({
+        ...inRootNet,
+        componentId: "component",
+        selection: [constraint, metric, { type: "transition", id: "serve" }],
+      }).selection,
+    ).toEqual([constraint, metric]);
+    view.unmount();
+  });
 });
 
 test.each([null, { type: "metric", id: "metric-a" }] as const)(

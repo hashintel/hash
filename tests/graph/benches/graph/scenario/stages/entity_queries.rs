@@ -1,6 +1,7 @@
 use core::error::Error;
 
 use error_stack::{Report, ResultExt as _};
+use hash_graph_audit::Internal;
 use hash_graph_store::{
     entity::{EntityQuerySorting, EntityStore as _, QueryEntitiesParams},
     filter::Filter,
@@ -102,27 +103,26 @@ impl QueryEntitiesByUserStage {
             .change_context(QueryEntitiesError::Acquire)?;
 
         let mut store = pool
-            .acquire(None)
+            .acquire()
+            .actor(actor)
+            .origin(Internal)
             .await
             .change_context(QueryEntitiesError::Acquire)?;
 
         let entities = store
-            .query_entities(
-                actor,
-                QueryEntitiesParams {
-                    filter: Filter::All(Vec::new()),
-                    temporal_axes: QueryTemporalAxesUnresolved::all(),
-                    sorting: EntityQuerySorting {
-                        cursor: None,
-                        paths: Vec::new(),
-                    },
-                    conversions: Vec::new(),
-                    limit: self.inputs.limit,
-                    include_drafts: false,
-                    include_entity_types: None,
-                    include_permissions: false,
+            .query_entities(QueryEntitiesParams {
+                filter: Filter::All(Vec::new()),
+                temporal_axes: QueryTemporalAxesUnresolved::all(),
+                sorting: EntityQuerySorting {
+                    cursor: None,
+                    paths: Vec::new(),
                 },
-            )
+                conversions: Vec::new(),
+                limit: self.inputs.limit,
+                include_drafts: false,
+                include_entity_types: None,
+                include_permissions: false,
+            })
             .await
             .change_context(QueryEntitiesError::Query)?;
 

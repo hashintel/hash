@@ -96,13 +96,13 @@ const examples: Example[] = [
 ];
 
 const headingClass = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s90",
 });
 
 const labelClass = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   color: "neutral.s80",
 });
 
@@ -165,7 +165,7 @@ export const Sizes: Story = {
           <span
             className={css({
               width: "[40px]",
-              fontSize: "[12px]",
+              textStyle: "xs",
               color: "neutral.s80",
             })}
           >

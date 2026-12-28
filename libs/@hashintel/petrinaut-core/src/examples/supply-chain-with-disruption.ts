@@ -1748,20 +1748,15 @@ return {
         defaultValue: "12",
       },
     ],
+    // Each metric is written as an expression.
     metrics: [
       {
         id: "metric_service_level",
         name: "ServiceLevel",
         title: "Service level",
         description:
-          "Fraction of completed demand outcomes that reached the customer instead of being lost or cancelled.",
-        code: `// Of all orders that reached a terminal outcome, the share that were
-// delivered (vs. lost in transit or cancelled while waiting). Returns 1
-// before any outcome exists to avoid dividing by zero.
-const delivered = state.places.Delivered.count;
-const failed = state.places.Lost.count + state.places.Cancelled.count;
-const total = delivered + failed;
-return total === 0 ? 1 : delivered / total;`,
+          "Fraction of completed demand outcomes that reached the customer instead of being lost or cancelled. It is 1 before any order has an outcome.",
+        expression: "RATIO(Delivered, Delivered + Lost + Cancelled, 1)",
       },
       {
         id: "metric_customer_pressure",
@@ -1769,14 +1764,14 @@ return total === 0 ? 1 : delivered / total;`,
         title: "Customer pressure",
         description:
           "Total orders currently waiting either as open orders or backorders.",
-        code: `return state.places.OpenOrders.count + state.places.Backorders.count;`,
+        expression: "OpenOrders + Backorders",
       },
       {
         id: "metric_stock_position",
         name: "StockPosition",
         title: "Stock position",
         description: "Finished goods inventory minus customer backorders.",
-        code: `return state.places.FinishedGoods.count - state.places.Backorders.count;`,
+        expression: "FinishedGoods - Backorders",
       },
       {
         id: "metric_inbound_pipeline",
@@ -1784,7 +1779,7 @@ return total === 0 ? 1 : delivered / total;`,
         title: "Inbound pipeline",
         description:
           "Number of raw-material shipments currently in transit from both suppliers.",
-        code: `return state.places.InboundShipments.count;`,
+        expression: "InboundShipments",
       },
       {
         id: "metric_average_inbound_risk",
@@ -1792,47 +1787,38 @@ return total === 0 ? 1 : delivered / total;`,
         title: "Average inbound risk",
         description:
           "Mean risk score of shipments currently in the inbound pipeline.",
-        code: `const shipments = state.places.InboundShipments.tokens;
-if (shipments.length === 0) return 0;
-return shipments.reduce((sum, s) => sum + s.risk_score, 0) / shipments.length;`,
+        expression: "AVERAGE(InboundShipments, .risk_score)",
       },
       {
         id: "metric_factory_available",
         name: "FactoryAvailable",
         title: "Factory available",
         description: "1 when the production machine is up, 0 when it is down.",
-        code: `return state.places.MachineUp.count > 0 ? 1 : 0;`,
+        expression: "IF(MachineUp > 0, 1, 0)",
       },
       {
         id: "metric_scrap_rate",
         name: "ScrapFraction",
         title: "Scrap fraction",
         description:
-          "Share of completed production batches that failed quality inspection.",
-        code: `// Scrapped batches as a share of all completed batches. "Good" counts every
-// batch that passed quality, wherever it ended up downstream (in stock, in
-// transit, delivered, or even lost) — so this measures production quality,
-// not delivery success.
-const scrap = state.places.Scrap.count;
-const good = state.places.FinishedGoods.count + state.places.OutboundShipments.count + state.places.Delivered.count + state.places.Lost.count;
-const total = scrap + good;
-return total === 0 ? 0 : scrap / total;`,
+          "Share of completed production batches that failed quality inspection. A batch that passed counts as good wherever it went after: in stock, in transit, delivered or lost.",
+        expression:
+          "RATIO(Scrap, Scrap + FinishedGoods + OutboundShipments + Delivered + Lost)",
       },
       {
         id: "metric_supplier_outages",
         name: "SuppliersDown",
         title: "Suppliers down",
         description: "How many of the two suppliers are currently disrupted.",
-        code: `return state.places.SupplierADown.count + state.places.SupplierBDown.count;`,
+        expression: "SupplierADown + SupplierBDown",
       },
       {
         id: "metric_average_order_age",
         name: "AverageWaitingOrderAge",
         title: "Average waiting order age",
         description: "Average age in days of all unfulfilled customer orders.",
-        code: `const orders = state.places.OpenOrders.tokens.concat(state.places.Backorders.tokens);
-if (orders.length === 0) return 0;
-return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
+        expression:
+          "RATIO(SUM(OpenOrders, .age) + SUM(Backorders, .age), OpenOrders + Backorders)",
       },
     ],
     scenarios: [

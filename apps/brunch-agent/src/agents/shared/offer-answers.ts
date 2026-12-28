@@ -3,16 +3,11 @@ import { defineTool } from "@flue/runtime";
 import {
   brunchTools,
   type LedgerHistory,
+  offerAnswersToolDescription,
   zOfferAnswersInput,
 } from "@hashintel/brunch-agent";
 
 import { closesWithCommit } from "./ledger-tools.ts";
-
-export const offerAnswersToolDescription = [
-  "Shows the user this turn's questions on their message box, one at a time: each with its text and a button for every answer it offers.",
-  "The user picks or types an answer to each, and their answers arrive together as their next message.",
-  `Returns at once. Beside the closing ${brunchTools.ledgerCommit} with endTurn it ends the turn; on its own it does not.`,
-].join(" ");
 
 /**
  * The turn's questions, shown on the composer with buttons for the answers

@@ -1,8 +1,7 @@
 use hash_graph_store::{
     filter::Filter,
     property_type::{
-        CreatePropertyTypeParams, PropertyTypeStore as _, QueryPropertyTypesParams,
-        UpdatePropertyTypesParams,
+        CreatePropertyTypeParams, QueryPropertyTypesParams, UpdatePropertyTypesParams,
     },
     query::ConflictBehavior,
     subgraph::temporal_axes::QueryTemporalAxesUnresolved,

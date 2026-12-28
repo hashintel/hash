@@ -10,13 +10,13 @@ export const PropertyTypesContextProvider: FunctionComponent<
 > = ({ children, includeArchived }) => {
   const [enabled, setEnabled] = useState(false);
   const ensureFetched = useCallback(() => setEnabled(true), []);
-  const { propertyTypes, refetch } = usePropertyTypesContextValue({
+  const { propertyTypes, error, refetch } = usePropertyTypesContextValue({
     includeArchived,
     enabled,
   });
   const value = useMemo(
-    () => ({ propertyTypes, refetch, ensureFetched }),
-    [propertyTypes, refetch, ensureFetched],
+    () => ({ propertyTypes, error, refetch, ensureFetched }),
+    [propertyTypes, error, refetch, ensureFetched],
   );
 
   return (

@@ -5,7 +5,7 @@ import { createStepShapeResolver } from "@local/hash-isomorphic-utils/flows/step
 import { findStep, getStepName } from "../shared/find-step";
 import { getNameLabel } from "../shared/name-label";
 import { getStepOutputLabel } from "../shared/picked-property";
-import { getActionDefinition } from "../shared/step-display";
+import { getStepOutputNames } from "../shared/step-display";
 import { getStepsBefore } from "../shared/step-order";
 import { getFlowInputLabel } from "../shared/value-display";
 import { indexValueUses } from "../shared/value-uses";
@@ -17,6 +17,7 @@ import type {
 } from "@local/hash-isomorphic-utils/flows/can-connect";
 import type {
   ActionDefinition,
+  FallbackValueSource,
   FlowActionDefinitionId,
   FlowDefinition,
   FlowInputDefinition,
@@ -90,12 +91,15 @@ export const getInputTarget = ({
 };
 
 /** Identifies where a value comes from, among the values that can feed an input. */
-export const getSourceKey = (source: StepInputSource) => {
+export const getSourceKey = (source: StepInputSource): string => {
   switch (source.kind) {
     case "flow-input":
       return `flow-input:${source.inputName}`;
     case "step-output":
       return `step-output:${JSON.stringify([source.stepId, source.outputName])}`;
+    /* The picker shows the value, and the fallback has a picker of its own. */
+    case "fallback":
+      return getSourceKey(source.primary);
     default:
       return source.kind;
   }
@@ -139,6 +143,72 @@ export const getSkipNote = (source: StepInputSource | undefined) =>
   source && "whenMissing" in source && source.whenMissing === "skip"
     ? "Skip this step if the value is missing"
     : undefined;
+
+/** A connected value as one of a `FallbackSource`'s two, which are always read and never skip the step alone. */
+const toFallbackValue = ({
+  whenMissing: _whenMissing,
+  access: _access,
+  ...value
+}: SourceOption["source"]): FallbackValueSource => value;
+
+/**
+ * The value an input takes when it's present: its source, or the value of one with a fallback. Undefined for none, a
+ * constant or a value built from several, which have no fallback.
+ */
+export const getMissableValue = (
+  source: StepInputSource | undefined,
+): FallbackValueSource | undefined => {
+  if (source?.kind === "fallback") {
+    return source.primary;
+  }
+
+  return source?.kind === "flow-input" ||
+    source?.kind === "step-output" ||
+    source?.kind === "item"
+    ? toFallbackValue(source)
+    : undefined;
+};
+
+/**
+ * The input's source with `fallback` used when its value is missing, or, with `null`, skipping its step instead.
+ * The fallback is wrapped as its value is, so that both feed the input alike.
+ */
+export const setFallback = (
+  value: FallbackValueSource,
+  fallback: SourceOption["source"] | null,
+): StepInputSource => {
+  if (!fallback) {
+    return { ...value, whenMissing: "skip" };
+  }
+
+  const { wrap: _wrap, ...unwrapped } = toFallbackValue(fallback);
+
+  return {
+    kind: "fallback",
+    primary: value,
+    fallback: value.wrap ? { ...unwrapped, wrap: true } : unwrapped,
+  };
+};
+
+/**
+ * The values that can stand in for an input's missing value: those `getSourceOptions` offers the input with the same
+ * shape as the value, other than the value itself.
+ */
+export const getFallbackOptions = ({
+  sources: { item, flowInputs, earlierSteps },
+  value,
+  valueShape,
+}: {
+  sources: ReturnType<typeof getSourceOptions>;
+  value: FallbackValueSource;
+  valueShape: ConnectionSource;
+}): SourceOption[] =>
+  [...(item ? [item] : []), ...flowInputs, ...earlierSteps].filter(
+    ({ source, shape }) =>
+      shape.payloadKind === valueShape.payloadKind &&
+      shape.array === valueShape.array &&
+      getSourceKey(source) !== getSourceKey(value),
+  );
 
 /**
  * The values that can feed an input of a step: inside a for-each step, its item, wrapped into a list for an input
@@ -221,16 +291,7 @@ export const getSourceOptions = ({
     ...(parent ? getEarlierSteps(parent.steps, stepId) : []),
     ...getEarlierSteps(flowDefinition.steps, parent?.stepId ?? stepId),
   ].flatMap((step): SourceOption[] => {
-    const outputNames =
-      step.kind === "for-each"
-        ? step.collect
-          ? [step.collect.as]
-          : []
-        : (getActionDefinition(step.actionDefinitionId)?.outputs.map(
-            ({ name }) => name,
-          ) ?? []);
-
-    return outputNames.flatMap((outputName): SourceOption[] => {
+    return getStepOutputNames(step).flatMap((outputName): SourceOption[] => {
       const shape = shapes.getStepOutputShape(step.stepId, outputName);
 
       return fits(shape)
@@ -261,7 +322,7 @@ export const getSourceLabel = (
   source: StepInputSource,
   forEach: { stepId: string; itemName: string } | undefined,
   propertyTitles?: ReadonlyMap<BaseUrl, string>,
-) => {
+): string => {
   switch (source.kind) {
     case "flow-input": {
       const flowInput = flowDefinition.inputs.find(
@@ -293,9 +354,19 @@ export const getSourceLabel = (
     case "constant":
       return "Fixed value";
 
-    /* An entity's properties show as rows instead, each with its own value. */
+    /* The fallback shows in a field of its own. */
+    case "fallback":
+      return getSourceLabel(
+        flowDefinition,
+        source.primary,
+        forEach,
+        propertyTitles,
+      );
+
+    /* An entity's properties and a person's attributes show as rows instead, each with its own value. */
     case "properties":
     case "property-patches":
+    case "person-attributes":
       return "Several values";
   }
 };
@@ -323,11 +394,14 @@ const canBeTyped = {
   GoogleAccountId: false,
   GoogleSheet: false,
   PersistedEntityMetadata: false,
+  PersonAttributes: false,
+  PersonFilter: false,
   PropertyObjectWithMetadata: false,
   PropertyPatch: false,
   ProposedEntity: false,
   ProposedEntityWithResolvedLinks: false,
   SortKey: false,
+  TextTransform: false,
   VersionedUrl: false,
   WebPage: false,
   WebSearchResult: false,

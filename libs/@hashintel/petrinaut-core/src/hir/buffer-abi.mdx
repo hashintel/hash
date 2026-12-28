@@ -44,6 +44,8 @@ Runtime arguments:
 placeBases: Int32Array; // one byte offset per colored input arc
 indices: Int32Array; // one selected token index per input token slot
 inputCounts: Float64Array; // live token count per input arc, all arc types
+placeCounts: Uint32Array; // the frame's token count per place
+placeOffsets: Uint32Array; // the frame's byte offset per place
 ```
 
 An attribute read compiles to:
@@ -65,6 +67,14 @@ tokens are selected, so a lambda that reads only counts and parameters keeps
 the first-combination fast path. The kernel receives the same counts, taken
 before the firing removes its input tokens.
 
+`metrics.<name>` compiles to the metric's own program, bound at the top of the
+lambda or the kernel: reads of `placeCounts[__places[n]]` and loops from
+`placeOffsets[__places[n]]`, as in a metric. `__places` is bound when the
+simulation is built, from the `placeNames` of the artifact to the frame's
+place indices. The two arrays are the frame's own, so a metric read by a
+transition has the value of the frame the transition is evaluated on. A
+program that reads no metric receives them and reads neither.
+
 ## Transition outputs
 
 Kernel staging is a reusable `Uint8Array`.
@@ -84,6 +94,7 @@ Kernel signature:
   outF64, outU64, outU8,
   sink,
   inputCounts,
+  placeCounts, placeOffsets,
 ) => void
 ```
 

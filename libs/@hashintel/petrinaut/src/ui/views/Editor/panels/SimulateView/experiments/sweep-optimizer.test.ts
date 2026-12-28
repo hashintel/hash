@@ -145,11 +145,7 @@ const buildSir = (
     title: sirModel.title,
     definition,
     experiment: { ...sirExperiment, ...overrides },
-    metric: {
-      id: sirOptimizationMetric.id,
-      name: sirOptimizationMetric.name,
-      code: sirOptimizationMetric.code,
-    },
+    metric: sirOptimizationMetric,
     objective: { direction: "minimize", steps: 12 },
     runsPerStep: 8,
   });

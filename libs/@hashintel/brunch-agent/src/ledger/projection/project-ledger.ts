@@ -1,9 +1,10 @@
 import {
-  entityKindStages,
+  entityKindNames,
+  entityKinds,
   entityStages,
   type EntityKind,
   type EntityStage,
-} from "../elicitation/entities";
+} from "../elicitation/entity-kinds";
 import { questionStatuses } from "../shared/epistemics";
 
 import type {
@@ -83,6 +84,11 @@ export interface LedgerProjection {
   owed: ProjectedObligation[];
   met: ProjectedMetObligation[];
   openComments: CommentRecord[];
+  /**
+   * Reflections placed nowhere above: under no entity, no claim's entity and
+   * no obligation they discharge. Those citing only net elements are here.
+   */
+  otherReflections: ReflectionRecord[];
 }
 
 const stageTitles: Record<EntityStage, string> = {
@@ -119,8 +125,6 @@ const kindLabels: Record<EntityKind, string> = {
   externality: "External effects",
   case: "Occurrences to reproduce",
 };
-
-const kindsInOrder = Object.keys(entityKindStages) as EntityKind[];
 
 const addressNumber = (address: string) => Number(address.slice(1));
 
@@ -192,8 +196,8 @@ export const projectLedger = (ledger: LedgerState): LedgerProjection => {
   const sections = entityStages
     .map((stage) => ({
       title: stageTitles[stage],
-      kinds: kindsInOrder
-        .filter((kind) => entityKindStages[kind] === stage)
+      kinds: entityKindNames
+        .filter((kind) => entityKinds[kind].stage === stage)
         .map((kind) => ({
           kind,
           label: kindLabels[kind],
@@ -235,6 +239,18 @@ export const projectLedger = (ledger: LedgerState): LedgerProjection => {
         ];
   });
 
+  const placed = new Set(
+    [
+      ...sections.flatMap((section) =>
+        section.kinds.flatMap((group) => group.entities),
+      ),
+      ...excluded,
+    ]
+      .flatMap((entity) => entity.reflections)
+      .concat(met.flatMap((obligation) => obligation.dischargedBy))
+      .map((reflection) => reflection.address),
+  );
+
   return {
     title: ledger.title,
     sections,
@@ -243,6 +259,9 @@ export const projectLedger = (ledger: LedgerState): LedgerProjection => {
     owed,
     met,
     openComments: openComments(ledger),
+    otherReflections: ledger.reflections.filter(
+      (reflection) => !placed.has(reflection.address),
+    ),
   };
 };
 

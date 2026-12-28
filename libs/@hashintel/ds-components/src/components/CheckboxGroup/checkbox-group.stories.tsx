@@ -26,6 +26,14 @@ const leftLabelItems = fruitItems.map((item) => ({
   labelPlacement: "left" as const,
 }));
 
+const oneDisabledItems = [
+  { value: "apple", label: "Apple" },
+  { value: "banana", label: "Banana", disabled: true },
+  { value: "cherry", label: "Cherry" },
+];
+
+const fourFruitItems = [...fruitItems, { value: "date", label: "Date" }];
+
 const ControlledCheckboxGroup = ({
   defaultValue = ["apple"],
   ...props
@@ -59,7 +67,7 @@ export default meta;
 type Story = StoryObj<Props>;
 
 const headingClass = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s90",
   marginBottom: "[8px]",
@@ -72,7 +80,7 @@ const sectionClass = css({
 });
 
 const subHeadingClass = css({
-  fontSize: "[11px]",
+  textStyle: "xs",
   color: "neutral.s70",
   marginBottom: "[6px]",
 });
@@ -115,6 +123,27 @@ export const Default: Story = {
           items={leftLabelItems}
         />
       </div>
+      <div>
+        <div className={headingClass}>disabled</div>
+        <ControlledCheckboxGroup {...args} disabled />
+      </div>
+      <div>
+        <div className={headingClass}>one item disabled</div>
+        <ControlledCheckboxGroup {...args} items={oneDisabledItems} />
+      </div>
+      <div>
+        <div className={headingClass}>maxSelectable=2</div>
+        <div className={subHeadingClass}>
+          Once two are selected, the remaining unchecked options are disabled
+          until one is unchecked.
+        </div>
+        <ControlledCheckboxGroup
+          {...args}
+          maxSelectable={2}
+          defaultValue={["apple", "banana"]}
+          items={fourFruitItems}
+        />
+      </div>
     </div>
   ),
 };
@@ -139,53 +168,6 @@ export const Sizes: Story = {
           </div>
         </div>
       ))}
-    </div>
-  ),
-};
-
-export const Disabled: Story = {
-  render: (args) => (
-    <div className={sectionClass}>
-      <div>
-        <div className={headingClass}>whole group disabled</div>
-        <ControlledCheckboxGroup {...args} disabled defaultValue={["apple"]} />
-      </div>
-      <div>
-        <div className={headingClass}>single option disabled</div>
-        <ControlledCheckboxGroup
-          {...args}
-          items={[
-            { value: "apple", label: "Apple" },
-            { value: "banana", label: "Banana", disabled: true },
-            { value: "cherry", label: "Cherry" },
-          ]}
-        />
-      </div>
-    </div>
-  ),
-};
-
-export const MaxSelectable: Story = {
-  render: (args) => (
-    <div className={sectionClass}>
-      <div>
-        <div className={headingClass}>maxSelectable=2</div>
-        <div className={subHeadingClass}>
-          Once two are selected, the remaining unchecked options are disabled
-          until one is unchecked.
-        </div>
-        <ControlledCheckboxGroup
-          {...args}
-          maxSelectable={2}
-          defaultValue={[]}
-          items={[
-            { value: "apple", label: "Apple" },
-            { value: "banana", label: "Banana" },
-            { value: "cherry", label: "Cherry" },
-            { value: "date", label: "Date" },
-          ]}
-        />
-      </div>
     </div>
   ),
 };

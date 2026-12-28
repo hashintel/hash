@@ -57,7 +57,19 @@ export const sendTelemetry = (
 };
 
 /** Report a page view. */
-export const trackPageView = (path: string): void => {
+export const trackPageView = (asPath: string): void => {
+  let path = asPath;
+  if (asPath.includes("?")) {
+    try {
+      const url = new URL(asPath, apiOrigin);
+      if (url.searchParams.has("filter")) {
+        url.searchParams.delete("filter");
+        path = url.pathname + url.search + url.hash;
+      }
+    } catch {
+      return;
+    }
+  }
   sendTelemetry({
     events: [{ type: "page", name: path, properties: { path } }],
   });

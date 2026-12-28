@@ -17,6 +17,7 @@ hash-crypto               = { workspace = true, features = ["clap"] }
 hash-doc-mermaid          = { workspace = true }
 hash-graph-api            = { workspace = true, features = ["clap"] }
 hash-graph-atlas          = { workspace = true }
+hash-graph-audit          = { workspace = true }
 hash-graph-authorization  = { workspace = true }
 hash-graph-embeddings     = { workspace = true }
 hash-graph-postgres-store = { workspace = true, features = ["clap"] }

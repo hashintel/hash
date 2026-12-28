@@ -190,7 +190,7 @@ type VaultSecret<D = unknown> = {
 
 const userSecretPathPrefix = "users";
 
-const userSecretServices = ["clay", "google", "linear"] as const;
+const userSecretServices = ["clay", "customerio", "google", "linear"] as const;
 
 export type UserSecretService = (typeof userSecretServices)[number];
 

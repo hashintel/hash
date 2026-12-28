@@ -57,15 +57,13 @@ const statusLine = (
     live = false,
     perItem = false,
     running = false,
-    askedAt = null,
   }: {
     mark?: StepRunMark;
     live?: boolean;
     perItem?: boolean;
     running?: boolean;
-    askedAt?: string | null;
   } = {},
-) => getStatusLine({ mark, live, runs, perItem, running, askedAt, now });
+) => getStatusLine({ mark, live, runs, perItem, running, now });
 
 describe("getStatusLine", () => {
   it("says how long a step took and when it started, after its state", () => {
@@ -167,22 +165,6 @@ describe("getStatusLine", () => {
 
     expect(statusLine([], { mark, live: true }).word).toBe("Waiting");
     expect(statusLine([], { mark, live: false }).word).toBe("Skipped");
-  });
-
-  it("says when a step waiting on a person asked, in place of its timing, and that it's waiting", () => {
-    expect(
-      statusLine([run(null, { closedAt: "" })], {
-        mark: { state: "needsReview", items: null },
-        live: true,
-        running: true,
-        askedAt: at(14, 10),
-      }),
-    ).toEqual({
-      state: "needsReview",
-      word: "Needs review",
-      facts: ["Asked Today, 14:10"],
-      notes: ["Waiting on a person to answer"],
-    });
   });
 
   it("counts a step's attempts once it was retried", () => {

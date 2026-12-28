@@ -187,8 +187,7 @@ describe("createBrowserOptimization", () => {
     if (init?.type !== "init") {
       throw new Error("the first worker message must be init");
     }
-    expect(init.pyodide.indexURL).toBe("https://example.test/pyodide/");
-    expect(init.pyodide.packages.optuna).toMatch(/^\d/);
+    expect(init.pyodide).toEqual({ indexURL: "https://example.test/pyodide/" });
     expect(Object.keys(init.pythonSources)).toEqual([
       "petrinaut_optimizer_core/__init__.py",
       "petrinaut_optimizer_core/description.py",

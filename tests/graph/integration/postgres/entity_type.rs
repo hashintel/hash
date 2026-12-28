@@ -7,16 +7,19 @@ use hash_graph_authorization::policies::{
     resource::{EntityTypeId, EntityTypeResourceConstraint, ResourceConstraint},
     store::PolicyCreationParams,
 };
-use hash_graph_postgres_store::store::error::LinkToLinkConstraint;
+use hash_graph_postgres_store::store::{AsClient as _, error::LinkToLinkConstraint};
 use hash_graph_store::{
     entity_type::{
-        CommonQueryEntityTypesParams, CreateEntityTypeParams, EntityTypeStore as _,
-        QueryEntityTypesParams, UpdateEntityTypesParams,
+        CommonQueryEntityTypesParams, CreateEntityTypeParams, QueryEntityTypesParams,
+        UpdateEntityTypesParams,
     },
     filter::Filter,
     query::ConflictBehavior,
-    subgraph::temporal_axes::QueryTemporalAxesUnresolved,
+    subgraph::temporal_axes::{
+        PinnedTemporalAxisUnresolved, QueryTemporalAxesUnresolved, VariableTemporalAxisUnresolved,
+    },
 };
+use hash_graph_temporal_versioning::Timestamp;
 use hash_graph_test_data::{data_type, entity_type, property_type};
 use hash_status::StatusCode;
 use serde_json::json;
@@ -144,6 +147,170 @@ async fn query() {
         .expect("no entity type found");
 
     assert_eq!(entity_type.schema.id, organization_et.id);
+}
+
+#[tokio::test]
+#[expect(clippy::too_many_lines)]
+async fn get_closed_multi_entity_types_not_found() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = database
+        .seed(
+            [data_type::VALUE_V1, data_type::TEXT_V1],
+            [property_type::NAME_V1],
+            [],
+        )
+        .await
+        .expect("should be able to seed the database");
+    let user = api.account_id;
+    let web_id = WebId::new(user);
+
+    let live = entity_type_schema("https://example.com/@alice/types/entity-type/live/v/1", &[]);
+    let missing = entity_type_schema(
+        "https://example.com/@alice/types/entity-type/missing/v/1",
+        &[],
+    );
+    let archived = entity_type_schema(
+        "https://example.com/@alice/types/entity-type/archived/v/1",
+        &[],
+    );
+    let single_name = entity_type_with_name_property(
+        "https://example.com/@alice/types/entity-type/single-name/v/1",
+        &json!({ "$ref": "https://blockprotocol.org/@alice/types/property-type/name/v/1" }),
+    );
+    let name_list = entity_type_with_name_property(
+        "https://example.com/@alice/types/entity-type/name-list/v/1",
+        &json!({
+            "type": "array",
+            "items": { "$ref": "https://blockprotocol.org/@alice/types/property-type/name/v/1" },
+        }),
+    );
+    for schema in [&live, &archived, &single_name, &name_list] {
+        api.create_entity_type(user, create_params(schema.clone(), web_id, user))
+            .await
+            .expect("should be able to create the entity type");
+    }
+
+    // The test runs in one transaction, in which archiving the entity type would leave it an empty
+    // transaction time. Its transaction time ends in the past instead.
+    api.store
+        .as_client()
+        .execute(
+            "UPDATE ontology_temporal_metadata
+             SET transaction_time = tstzrange(
+                 lower(transaction_time) - interval '1 hour',
+                 lower(transaction_time) - interval '1 minute'
+             )
+             WHERE ontology_id = (
+                 SELECT ontology_id FROM ontology_ids WHERE base_url = $1 AND version = $2
+             )",
+            &[&archived.id.base_url, &archived.id.version],
+        )
+        .await
+        .expect("should archive the entity type");
+
+    let response = api
+        .get_closed_multi_entity_types(
+            Some(user),
+            [[live.id.clone()]],
+            QueryTemporalAxesUnresolved::live_only(),
+            None,
+        )
+        .await
+        .expect("a live entity type should resolve");
+    assert!(
+        response.entity_types.contains_key(&live.id),
+        "the response should contain `{}`",
+        live.id,
+    );
+
+    let error = api
+        .get_closed_multi_entity_types(
+            Some(user),
+            [
+                vec![live.id.clone(), missing.id.clone()],
+                vec![archived.id.clone()],
+                vec![missing.id.clone()],
+            ],
+            QueryTemporalAxesUnresolved::live_only(),
+            None,
+        )
+        .await
+        .expect_err("unavailable entity types should not resolve");
+    assert_eq!(
+        error.request_ref::<StatusCode>().next(),
+        Some(&StatusCode::NotFound),
+        "the error should carry a `NotFound` status: {error:?}",
+    );
+    let message = format!("{error:?}");
+    for unavailable in [&missing.id, &archived.id] {
+        assert!(
+            message.contains(&unavailable.to_string()),
+            "the error should name `{unavailable}`: {message}",
+        );
+    }
+    assert!(
+        !message.contains(&live.id.to_string()),
+        "the error should not name the live entity type `{}`: {message}",
+        live.id,
+    );
+
+    let error = api
+        .get_closed_multi_entity_types(
+            Some(user),
+            [[
+                single_name.id.clone(),
+                name_list.id.clone(),
+                missing.id.clone(),
+            ]],
+            QueryTemporalAxesUnresolved::live_only(),
+            None,
+        )
+        .await
+        .expect_err("a missing entity type should not resolve");
+    assert_eq!(
+        error.request_ref::<StatusCode>().next(),
+        Some(&StatusCode::NotFound),
+        "a missing entity type should take precedence over incompatible ones: {error:?}",
+    );
+
+    let error = api
+        .get_closed_multi_entity_types(
+            Some(user),
+            [[single_name.id.clone(), name_list.id.clone()]],
+            QueryTemporalAxesUnresolved::live_only(),
+            None,
+        )
+        .await
+        .expect_err("entity types with incompatible properties should not combine");
+    assert_eq!(
+        error.request_ref::<StatusCode>().next(),
+        Some(&StatusCode::InvalidArgument),
+        "the error should carry an `InvalidArgument` status: {error:?}",
+    );
+
+    let error = api
+        .get_closed_multi_entity_types(
+            Some(user),
+            [[live.id.clone()]],
+            QueryTemporalAxesUnresolved::DecisionTime {
+                pinned: PinnedTemporalAxisUnresolved::new(Some(Timestamp::from_unix_timestamp(0))),
+                variable: VariableTemporalAxisUnresolved::new(None, None),
+            },
+            None,
+        )
+        .await
+        .expect_err("an entity type should not resolve before it was created");
+    assert_eq!(
+        error.request_ref::<StatusCode>().next(),
+        Some(&StatusCode::NotFound),
+        "the error should carry a `NotFound` status: {error:?}",
+    );
+    let message = format!("{error:?}");
+    assert!(
+        message.contains(&live.id.to_string()),
+        "the error should name `{}`: {message}",
+        live.id,
+    );
 }
 
 #[tokio::test]
@@ -282,6 +449,21 @@ fn entity_type_schema(id: &str, parents: &[&str]) -> EntityType {
             .map(|parent| json!({ "$ref": parent }))
             .collect::<Vec<_>>(),
         "properties": {},
+    }))
+    .expect("should be a valid entity type")
+}
+
+fn entity_type_with_name_property(id: &str, name: &serde_json::Value) -> EntityType {
+    serde_json::from_value(json!({
+        "$schema": "https://blockprotocol.org/types/modules/graph/0.3/schema/entity-type",
+        "kind": "entityType",
+        "$id": id,
+        "type": "object",
+        "title": id,
+        "description": "An entity type with a name property",
+        "properties": {
+            "https://blockprotocol.org/@alice/types/property-type/name/": name,
+        },
     }))
     .expect("should be a valid entity type")
 }

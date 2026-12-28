@@ -72,10 +72,13 @@ async fn create_user_with_duplicate_id() -> Result<(), Box<dyn Error>> {
 #[tokio::test]
 async fn get_non_existent_user() -> Result<(), Box<dyn Error>> {
     let mut db = DatabaseTestWrapper::new().await;
-    let (client, actor_id) = db.seed().await?;
+    let (mut client, actor_id) = db.seed().await?;
 
     let non_existent_id = UserId::new(Uuid::now_v7());
-    let result = client.get_user_by_id(actor_id, non_existent_id).await?;
+    let result = client
+        .acting_as(actor_id)
+        .get_user_by_id(non_existent_id)
+        .await?;
 
     assert!(
         result.is_none(),

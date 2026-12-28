@@ -34,16 +34,14 @@ async fn removes_entity_ids_row() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                include_drafts: false,
-                scope: DeletionScope::Erase,
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
-            },
-        )
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            include_drafts: false,
+            scope: DeletionScope::Erase,
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("erase should succeed");
 
@@ -56,7 +54,7 @@ async fn removes_entity_ids_row() {
         }
     );
 
-    assert_eq!(count_entities(&api, entity_id, false).await, 0);
+    assert_eq!(count_entities(&mut api, entity_id, false).await, 0);
     assert!(!raw_entity_ids_exists(&api, entity_id.web_id, entity_id.entity_uuid).await);
 }
 
@@ -78,16 +76,14 @@ async fn satellite_tables_cleaned() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                include_drafts: false,
-                scope: DeletionScope::Erase,
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
-            },
-        )
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            include_drafts: false,
+            scope: DeletionScope::Erase,
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("erase should succeed");
 
@@ -133,30 +129,25 @@ async fn entity_with_history() {
 
     // Create a second edition via patch (must change properties to create new edition)
     api.store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id,
-                decision_time: None,
-                entity_type_ids: HashSet::default(),
-                properties: vec![PropertyPatchOperation::Replace {
-                    path: PropertyPath::default(),
-                    property: PropertyWithMetadata::from_parts(
-                        Property::Object(crate::bob()),
-                        None,
-                    )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id,
+            decision_time: None,
+            entity_type_ids: HashSet::default(),
+            properties: vec![PropertyPatchOperation::Replace {
+                path: PropertyPath::default(),
+                property: PropertyWithMetadata::from_parts(Property::Object(crate::bob()), None)
                     .expect("could not create property with metadata"),
-                }],
-                draft: None,
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+            }],
+            draft: None,
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not patch entity");
 
-    assert!(count_entities(&api, entity_id, false).await >= 2);
+    assert!(count_entities(&mut api, entity_id, false).await >= 2);
 
     let web_id = entity_id.web_id;
     let entity_uuid = entity_id.entity_uuid;
@@ -167,16 +158,14 @@ async fn entity_with_history() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                include_drafts: false,
-                scope: DeletionScope::Erase,
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
-            },
-        )
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            include_drafts: false,
+            scope: DeletionScope::Erase,
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("erase should succeed");
 
@@ -189,7 +178,7 @@ async fn entity_with_history() {
         }
     );
 
-    assert_eq!(count_entities(&api, entity_id, false).await, 0);
+    assert_eq!(count_entities(&mut api, entity_id, false).await, 0);
     assert_eq!(
         raw_count(&api, "entity_temporal_metadata", web_id, entity_uuid).await,
         0,
@@ -214,16 +203,14 @@ async fn double_deletion_is_noop() {
 
     let summary1 = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                include_drafts: false,
-                scope: DeletionScope::Erase,
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
-            },
-        )
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            include_drafts: false,
+            scope: DeletionScope::Erase,
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("first erase failed");
 
@@ -238,16 +225,14 @@ async fn double_deletion_is_noop() {
 
     let summary2 = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                include_drafts: false,
-                scope: DeletionScope::Erase,
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
-            },
-        )
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            include_drafts: false,
+            scope: DeletionScope::Erase,
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("second erase should not fail");
 
@@ -279,16 +264,14 @@ async fn entity_reuse_after_erase() {
     let reuse_uuid = entity_id.entity_uuid;
 
     api.store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                include_drafts: false,
-                scope: DeletionScope::Erase,
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
-            },
-        )
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            include_drafts: false,
+            scope: DeletionScope::Erase,
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("erase should succeed");
 
@@ -297,44 +280,40 @@ async fn entity_reuse_after_erase() {
     // Re-create with the same UUID
     let new_entity = api
         .store
-        .create_entity(
-            api.account_id,
-            CreateEntityParams {
-                web_id: entity_id.web_id,
-                entity_uuid: Some(reuse_uuid),
-                decision_time: None,
-                entity_type_ids: HashSet::from([person_type_id()]),
-                properties: PropertyObjectWithMetadata::from_parts(alice(), None)
-                    .expect("could not create property with metadata object"),
-                confidence: None,
-                link_data: None,
-                draft: false,
-                policies: Vec::new(),
-                provenance: provenance(),
-                read_only: false,
-            },
-        )
+        .acting_as(api.account_id)
+        .create_entity(CreateEntityParams {
+            web_id: entity_id.web_id,
+            entity_uuid: Some(reuse_uuid),
+            decision_time: None,
+            entity_type_ids: HashSet::from([person_type_id()]),
+            properties: PropertyObjectWithMetadata::from_parts(alice(), None)
+                .expect("could not create property with metadata object"),
+            confidence: None,
+            link_data: None,
+            draft: false,
+            policies: Vec::new(),
+            provenance: provenance(),
+            read_only: false,
+        })
         .await
         .expect("re-creating entity with same UUID should succeed");
 
     let new_id = new_entity.metadata.record_id.entity_id;
-    assert!(count_entities(&api, new_id, false).await >= 1);
+    assert!(count_entities(&mut api, new_id, false).await >= 1);
 
     // Verify it's fully functional by patching
     api.store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id: new_id,
-                decision_time: None,
-                entity_type_ids: HashSet::default(),
-                properties: vec![],
-                draft: None,
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id: new_id,
+            decision_time: None,
+            entity_type_ids: HashSet::default(),
+            properties: vec![],
+            draft: None,
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("patching re-created entity should succeed");
 }
@@ -358,20 +337,18 @@ async fn promoted_draft_only_entity() {
         draft_id: None,
     };
 
-    assert!(count_entities(&api, base_entity_id, true).await >= 1);
+    assert!(count_entities(&mut api, base_entity_id, true).await >= 1);
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(base_entity_id),
-                include_drafts: true,
-                scope: DeletionScope::Erase,
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
-            },
-        )
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(base_entity_id),
+            include_drafts: true,
+            scope: DeletionScope::Erase,
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("erase of promoted draft should succeed");
 
@@ -384,7 +361,7 @@ async fn promoted_draft_only_entity() {
         }
     );
 
-    assert_eq!(count_entities(&api, base_entity_id, true).await, 0);
+    assert_eq!(count_entities(&mut api, base_entity_id, true).await, 0);
     assert!(!raw_entity_ids_exists(&api, entity_id.web_id, entity_id.entity_uuid).await);
 }
 
@@ -409,40 +386,36 @@ async fn erase_partial_draft_preserves_entity_ids() {
     // Create a draft
     let patched = api
         .store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id,
-                decision_time: None,
-                entity_type_ids: HashSet::default(),
-                properties: vec![],
-                draft: Some(true),
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id,
+            decision_time: None,
+            entity_type_ids: HashSet::default(),
+            properties: vec![],
+            draft: Some(true),
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not create draft");
 
     let draft_entity_id = patched.metadata.record_id.entity_id;
     assert!(draft_entity_id.draft_id.is_some());
 
-    assert!(count_entities(&api, entity_id, true).await >= 2);
+    assert!(count_entities(&mut api, entity_id, true).await >= 2);
 
     // Erase filtering only the draft
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(draft_entity_id),
-                include_drafts: true,
-                scope: DeletionScope::Erase,
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
-            },
-        )
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(draft_entity_id),
+            include_drafts: true,
+            scope: DeletionScope::Erase,
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("erase of draft should succeed");
 
@@ -456,10 +429,10 @@ async fn erase_partial_draft_preserves_entity_ids() {
     );
 
     // Published version survives
-    assert!(count_entities(&api, entity_id, false).await >= 1);
+    assert!(count_entities(&mut api, entity_id, false).await >= 1);
     assert_eq!(
-        count_entities(&api, entity_id, true).await,
-        count_entities(&api, entity_id, false).await
+        count_entities(&mut api, entity_id, true).await,
+        count_entities(&mut api, entity_id, false).await
     );
 
     // entity_ids is NOT deleted despite Erase scope (draft-only target)

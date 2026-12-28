@@ -3,9 +3,9 @@
 Pure-Python Optuna study logic for Petrinaut's in-browser optimizer. The browser runtime in `@hashintel/petrinaut-core` loads it under Pyodide; the CPython pytest suite is the package's own tests.
 
 - Every module here must load under Pyodide as well as CPython: no threads, no asyncio loop ownership, no subprocesses, no file or network access, no pydantic, no OpenTelemetry, and no `pyodide` import (JavaScript values are unwrapped by duck-typing `to_py`).
-- Follow the workspace's Python version requirement. `runtime-lock.json` pins the browser runtime version.
+- Follow the workspace's Python version requirement.
 - Run tests with `uv run pytest tests` from this directory. `uv run ty check src` checks the production sources.
-- When bumping Optuna, update `runtime-lock.json` too; the lock test fails otherwise.
+- When bumping Optuna, regenerate the browser bundle's pins with `yarn workspace @local/petrinaut-optimizer-core lock:pyodide`; `tests/test_pyodide_requirements.py` fails until you do.
 
 Shipping conventions for the Petrinaut packages are in `libs/@hashintel/petrinaut/AGENTS.md`.
 

@@ -95,7 +95,7 @@ impl ScopeResolver {
                 observation.admitted_at(),
                 async move |epoch: &Epoch| {
                     let store = pool
-                        .acquire(None)
+                        .acquire()
                         .await
                         .change_context(VisibilityProofError::Connect)?;
 

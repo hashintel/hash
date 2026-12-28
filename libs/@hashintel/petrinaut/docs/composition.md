@@ -16,6 +16,8 @@ A component can carry its own **title**, **icon** and **colour**. Open the optio
 
 A transition of the net can connect to a port with an arc, as to any place. The arc reaches the place inside the instance.
 
+A component can hold instances of other components. A net whose instances expand to more than 250,000 places, transitions and other entries in all does not run.
+
 ## Ports and their direction
 
 A port can declare a **direction** in the place properties, under Component port:

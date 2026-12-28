@@ -77,6 +77,17 @@ const Wrapper = ({ children }: { children: ReactNode }) => {
             place("p2", "Workshop", "Assembly hall"),
           ],
           transitions: [transition("t1", "ShipWares")],
+          metrics: [
+            {
+              id: "m1",
+              name: "QueueLength",
+              title: "Queue length",
+              code: "return 0;",
+            },
+          ],
+          constraints: [
+            { id: "c1", name: "QueueBounded", expression: "QueueLength <= 10" },
+          ],
         },
       }}
     >
@@ -151,6 +162,28 @@ describe("search panel", () => {
     expect(screen.getByRole("option").textContent).toBe(
       "Assembly hallWorkshopNode",
     );
+  });
+
+  it("finds the metrics and the constraints of the document, each under its category", () => {
+    renderSearch();
+
+    type("queue");
+
+    expect(screen.getByText("2 matches")).toBeTruthy();
+    expect(resultNames().sort()).toEqual([
+      "Queue lengthQueueLengthMetric",
+      "QueueBoundedConstraint",
+    ]);
+
+    const constraint = screen
+      .getAllByRole("option")
+      .find((row) => row.textContent === "QueueBoundedConstraint");
+    expect(constraint).toBeDefined();
+    fireEvent.click(constraint!);
+    expect(selectItem).toHaveBeenLastCalledWith({
+      type: "constraint",
+      id: "c1",
+    });
   });
 
   it("says so when nothing matches", () => {

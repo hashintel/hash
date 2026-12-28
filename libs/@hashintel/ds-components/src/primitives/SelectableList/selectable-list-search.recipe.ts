@@ -17,7 +17,7 @@ export const searchRow = cva({
     background: "neutral.s10",
     borderBottom: "1px solid {colors.neutral.s35}",
     "& svg": {
-      "--icon-size": "1.143em",
+      "--icon-size": "round(1.143em, 2px)",
     },
     "[data-placement^='top'] [data-selectable-list-swap-on-flip] &": {
       marginTop: "0",

@@ -17,10 +17,14 @@ type SentSession = {
  * the turn the leaving session sent, if it is still running by its own
  * tracker and the conversation's latest snapshot.
  *
- * A session recreated for another reason (a new `fetch`, actor key or chat
- * endpoint) with the same handle and binding is not a leave, and stops
- * nothing. A message sent after the leave withdraws the stop: the leaving
- * turn's browser actions cannot reach the new editor, so the new message wins.
+ * While this hook stays mounted, a session recreated for another reason (a
+ * new `fetch`, actor key, actor header or chat endpoint) with the same handle
+ * and binding is not a leave, and stops nothing. `BrunchProvider` remounts its
+ * session for a new actor key, actor header or chat endpoint, so under it
+ * those changes unmount this hook and stop the leaving session's turn through
+ * its own client; a new `fetch` alone still stops nothing. A message sent
+ * after the leave withdraws the stop: the leaving turn's browser actions
+ * cannot reach the new editor, so the new message wins.
  */
 export const useStopTurnOnLeave = ({
   editorHandle,

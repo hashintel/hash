@@ -197,68 +197,69 @@ export function createPreset(options?: PresetOptions) {
             to: { backgroundPosition: "-200% 0" },
           },
         },
+        /** Line heights sit on a 2px grid. */
         textStyles: {
           xxs: {
             value: {
               fontSize: "{fontSizes.xxs}",
-              lineHeight: "round(1em * 1.6 * var(--leading-factor, 1), 1px)",
+              lineHeight: "round(14px * var(--leading-factor, 1), 2px)",
               letterSpacing: "0.01em",
             },
           },
           xs: {
             value: {
               fontSize: "{fontSizes.xs}",
-              lineHeight: "round(1em * 1.6 * var(--leading-factor, 1), 1px)",
+              lineHeight: "round(16px * var(--leading-factor, 1), 2px)",
               letterSpacing: "0.01em",
             },
           },
           sm: {
             value: {
               fontSize: "{fontSizes.sm}",
-              lineHeight: "round(1em * 1.6 * var(--leading-factor, 1), 1px)",
+              lineHeight: "round(18px * var(--leading-factor, 1), 2px)",
               letterSpacing: "0.005em",
             },
           },
           base: {
             value: {
               fontSize: "{fontSizes.base}",
-              lineHeight: "round(1em * 1.5 * var(--leading-factor, 1), 1px)",
+              lineHeight: "round(20px * var(--leading-factor, 1), 2px)",
               letterSpacing: "0em",
             },
           },
           lg: {
             value: {
               fontSize: "{fontSizes.lg}",
-              lineHeight: "round(1em * 1.5 * var(--leading-factor, 1), 1px)",
-              letterSpacing: "-0.005em",
+              lineHeight: "round(22px * var(--leading-factor, 1), 2px)",
+              letterSpacing: "0em",
             },
           },
           xl: {
             value: {
               fontSize: "{fontSizes.xl}",
-              lineHeight: "round(1em * 1.4 * var(--leading-factor, 1), 1px)",
-              letterSpacing: "-0.01em",
+              lineHeight: "round(26px * var(--leading-factor, 1), 2px)",
+              letterSpacing: "0em",
             },
           },
           "2xl": {
             value: {
               fontSize: "{fontSizes.2xl}",
-              lineHeight: "round(1em * 1.4 * var(--leading-factor, 1), 1px)",
-              letterSpacing: "-0.015em",
+              lineHeight: "round(32px * var(--leading-factor, 1), 2px)",
+              letterSpacing: "0em",
             },
           },
           "3xl": {
             value: {
               fontSize: "{fontSizes.3xl}",
-              lineHeight: "round(1em * 1.3 * var(--leading-factor, 1), 1px)",
-              letterSpacing: "-0.02em",
+              lineHeight: "round(38px * var(--leading-factor, 1), 2px)",
+              letterSpacing: "0em",
             },
           },
           "4xl": {
             value: {
               fontSize: "{fontSizes.4xl}",
-              lineHeight: "round(1em * 1.3 * var(--leading-factor, 1), 1px)",
-              letterSpacing: "-0.025em",
+              lineHeight: "round(48px * var(--leading-factor, 1), 2px)",
+              letterSpacing: "0em",
             },
           },
         },

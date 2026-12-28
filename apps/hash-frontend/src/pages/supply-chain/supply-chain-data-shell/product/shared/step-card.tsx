@@ -90,7 +90,6 @@ const valueNum = css({
   fontWeight: "medium",
   color: "fg.max",
   fontVariantNumeric: "tabular-nums",
-  lineHeight: "[20px]",
 });
 const valueUnit = css({
   textStyle: "xxs",
@@ -131,7 +130,6 @@ const badgeGapped = css({
   gap: "1",
   textStyle: "xs",
   fontWeight: "medium",
-  fontFamily: "body",
   borderRadius: "sm",
   pl: "1.5",
   pr: "1",
@@ -143,7 +141,6 @@ const badgeEven = css({
   alignItems: "center",
   textStyle: "xs",
   fontWeight: "medium",
-  fontFamily: "body",
   borderRadius: "sm",
   px: "1.5",
   h: "4",
@@ -154,7 +151,6 @@ const costBadge = css({
   alignItems: "center",
   textStyle: "xs",
   fontWeight: "medium",
-  fontFamily: "body",
   borderRadius: "sm",
   px: "1.5",
   minW: "0",
@@ -283,22 +279,19 @@ const tipSwatchYellow = css({
   bg: "[#ffce5c]",
 });
 const tipLabel = css({
-  textStyle: "xs",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "[white]",
-  letterSpacing: "[0.12px]",
 });
 const tipValue = css({
-  textStyle: "xs",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "[white]",
-  letterSpacing: "[0.12px]",
   fontVariantNumeric: "tabular-nums",
 });
 const tipMuted = css({
-  textStyle: "xs",
+  textStyle: "sm",
   color: "[#8d8d8d]",
-  letterSpacing: "[0.12px]",
 });
 const boxPlotTooltipTrigger = css({
   display: "block",

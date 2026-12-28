@@ -272,6 +272,8 @@ The worker reserves capacity in shared Redis before each flow email. In any roll
 
 The integration worker's **Enrich company** and **Enrich person** flow steps look companies and people up with [Clay](https://www.clay.com). Each lookup that finds a record uses Clay credits, from the account of the user the flow runs as: users with the `clayIntegration` feature flag connect Clay with their own API key and the workspace routine ID (`function:t_...`) of each step they use, under Settings > Integrations. The connection is kept in Vault, so the API and the integration worker both need the `HASH_VAULT_*` variables.
 
+The **Find people** and **Get person** steps read people from [Customer.io](https://customer.io), and **Update person** saves attributes to them through its Track API, with the private key the user the flow runs as connected under Settings > Integrations, which needs the `customerIoIntegration` feature flag. The key is also kept in Vault. Connecting only checks that the key can read people, so the first Update person step shows whether it can write them.
+
 #### Postgres
 
 - `POSTGRES_PORT` (default: `5432`)

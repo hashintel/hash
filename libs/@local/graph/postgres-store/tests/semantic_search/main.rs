@@ -62,17 +62,15 @@ async fn search_with_real_policies() {
             let started = std::time::Instant::now();
             let response = database
                 .connection
-                .search_entities(
-                    actor_id,
-                    SearchEntitiesParams {
-                        embedding: embedding.to_owned(),
-                        maximum_semantic_distance: SemanticDistance::try_from(2.0)
-                            .expect("2.0 should be a valid cosine distance"),
-                        limit: 100,
-                        include_entity_types: false,
-                        filter: SearchEntitiesFilter::default(),
-                    },
-                )
+                .acting_as(actor_id)
+                .search_entities(SearchEntitiesParams {
+                    embedding: embedding.to_owned(),
+                    maximum_semantic_distance: SemanticDistance::try_from(2.0)
+                        .expect("2.0 should be a valid cosine distance"),
+                    limit: 100,
+                    include_entity_types: false,
+                    filter: SearchEntitiesFilter::default(),
+                })
                 .await
                 .expect("the search should succeed");
 

@@ -34,6 +34,10 @@ the canvas so the canvas remains usable.
 Use the compact net selector to move between the root net and its components. The
 canvas, selection, and inspector update together when you change nets.
 
+Some embeds leave out the preview's header and show their own controls over
+the canvas instead. The net selector is then the embed's, and the preview's
+title, **Full view**, and **Quick Simulation** settings are not shown.
+
 ## Quick Simulation
 
 Some embeds include Quick Simulation. Open **Quick Simulation** in the header

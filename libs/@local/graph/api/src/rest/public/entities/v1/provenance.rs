@@ -8,7 +8,6 @@
 //! [`ProvenanceValidator`]: type_system::provenance::validation::ProvenanceValidator
 
 use hash_codec::serde::non_null;
-use http::{HeaderMap, header::USER_AGENT};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use type_system::{
@@ -108,13 +107,6 @@ impl NewProvenance {
     }
 }
 
-/// The `User-Agent` header of a request.
-///
-/// A header that is not visible ASCII is left out.
-pub(super) fn user_agent(headers: &HeaderMap) -> Option<UserAgent> {
-    headers.get(USER_AGENT)?.to_str().ok().map(UserAgent::new)
-}
-
 /// `sources` with the draft IDs left out of the entities they name.
 fn without_draft_ids(mut sources: Vec<SourceProvenance>) -> Vec<SourceProvenance> {
     for entity_id in sources
@@ -212,7 +204,6 @@ impl Provenance {
 mod tests {
     use core::assert_matches;
 
-    use http::{HeaderMap, HeaderValue, header::USER_AGENT};
     use serde_json::json;
     use type_system::{
         knowledge::entity::provenance::ProvidedEntityEditionProvenance,
@@ -220,7 +211,7 @@ mod tests {
         provenance::{OriginProvenance, OriginType, UserAgent},
     };
 
-    use super::{NewProvenance, Provenance, user_agent};
+    use super::{NewProvenance, Provenance};
 
     const ID: &str = "8d86c8c3-d66d-43d1-859b-676c3bcaeadc~be2c5b2f-e3e1-4f26-a0c4-0f8b5e9c4a1d";
     const DRAFT_ID: &str = "4b2a7c1e-9f3d-4e8a-b6c5-d1e2f3a4b5c6";
@@ -327,40 +318,6 @@ mod tests {
             }),
             "the token, the user agent, the session, the device, the environment and the draft ID \
              should be left out, and the step IDs should be sorted"
-        );
-    }
-
-    #[test]
-    fn user_agent_missing() {
-        assert_eq!(
-            user_agent(&HeaderMap::new()),
-            None,
-            "a missing header should give no user agent"
-        );
-    }
-
-    #[test]
-    fn user_agent_present() {
-        let mut headers = HeaderMap::new();
-        headers.insert(USER_AGENT, HeaderValue::from_static("agent"));
-        assert_eq!(
-            user_agent(&headers),
-            Some(UserAgent::new("agent")),
-            "a header of visible ASCII should give its user agent"
-        );
-    }
-
-    #[test]
-    fn user_agent_non_ascii() {
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            USER_AGENT,
-            HeaderValue::from_bytes("caf\u{e9}".as_bytes()).expect("should be a header value"),
-        );
-        assert_eq!(
-            user_agent(&headers),
-            None,
-            "a header that is not visible ASCII should give no user agent"
         );
     }
 }

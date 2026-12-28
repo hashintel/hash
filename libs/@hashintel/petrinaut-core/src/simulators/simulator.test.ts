@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { simulatorFromExperimentBackend } from "./experiment-backend-simulator";
-import { assessSimulator, defineSimulator } from "./simulator";
+import {
+  assessSimulator,
+  constraintsUnjudgedBy,
+  defineSimulator,
+} from "./simulator";
 
 import type { ExperimentBackend } from "../experiments/experiment-backend";
 import type { ExperimentRequest } from "../experiments/experiment-request";
@@ -90,6 +94,52 @@ describe("defineSimulator", () => {
     ).toThrow(
       'Simulator "test.stepper" parameter "method" defaults to "rk4", which is not one of its options',
     );
+  });
+
+  it("rejects judging constraints on a product it does not compute", () => {
+    expect(() =>
+      defineSimulator(
+        { ...manifest, judgesConstraints: { run: true, experiment: true } },
+        {
+          isAvailable: () => true,
+          load: () => Promise.reject(new Error("never loaded")),
+        },
+      ),
+    ).toThrow(
+      'Simulator "test.stepper" judges constraints on a single run, which it does not compute',
+    );
+  });
+});
+
+describe("constraintsUnjudgedBy", () => {
+  const both = { run: true, experiment: true };
+
+  it("gives no reason for a product that judges", () => {
+    const judging = { ...manifest, produces: both, judgesConstraints: both };
+    expect(constraintsUnjudgedBy(judging, "run")).toBeNull();
+    expect(constraintsUnjudgedBy(judging, "experiment")).toBeNull();
+  });
+
+  it("names the product that does judge", () => {
+    const singleRuns = {
+      ...manifest,
+      produces: both,
+      judgesConstraints: { run: true, experiment: false },
+    };
+    expect(constraintsUnjudgedBy(singleRuns, "run")).toBeNull();
+    expect(constraintsUnjudgedBy(singleRuns, "experiment")).toEqual({
+      code: "simulator",
+      reason: "Test stepper judges constraints on a single run only.",
+    });
+  });
+
+  it("takes a simulator that does not say as one that judges none", () => {
+    const reason = {
+      code: "simulator",
+      reason: "Test stepper does not judge constraints.",
+    };
+    expect(constraintsUnjudgedBy(manifest, "run")).toEqual(reason);
+    expect(constraintsUnjudgedBy(manifest, "experiment")).toEqual(reason);
   });
 });
 

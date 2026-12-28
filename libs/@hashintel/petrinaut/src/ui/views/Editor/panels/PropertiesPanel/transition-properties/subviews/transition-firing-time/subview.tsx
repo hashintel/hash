@@ -11,6 +11,7 @@ import { usePetrinautMutations } from "../../../../../../../../react/editing/use
 import { useEditorState } from "../../../../../../../../react/state/editor-context";
 import { CodeEditor } from "../../../../../../../monaco/code-editor";
 import { UI_MESSAGES } from "../../../../../shared/ui-messages";
+import { useCodeAssistant } from "../../../code-assistant";
 import { CodeTemplateMenu } from "../../../code-template-menu";
 import { codeSectionStyle } from "../../../styles";
 import { useTransitionPropertiesContext } from "../../context";
@@ -27,12 +28,11 @@ const fullWidthSegmentedControlStyle = css({
 });
 
 const infoBoxStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "[#666]",
   backgroundColor: "[rgba(0, 0, 0, 0.03)]",
   padding: "[8px]",
   borderRadius: "sm",
-  lineHeight: "[1.5]",
   marginBottom: "[8px]",
 });
 
@@ -52,6 +52,7 @@ export const FiringTimeHeaderAction: React.FC = () => {
 
   return (
     <CodeTemplateMenu
+      path={getDocumentUri("transition-lambda", transition.id)}
       onLoadDefault={() => {
         updateTransition({
           transitionId: transition.id,
@@ -75,6 +76,19 @@ export const TransitionFiringTimeContent: React.FC = () => {
   );
   const lambdaCode =
     transition.lambdaType === lambdaType ? transition.lambdaCode : "";
+  const assistant = useCodeAssistant(
+    lambdaType === "predicate"
+      ? {
+          kind: "predicate",
+          label: `Firing condition of the transition "${transition.name}"`,
+          template: () => generateDefaultLambdaCode("predicate"),
+        }
+      : {
+          kind: "rate",
+          label: `Firing rate of the transition "${transition.name}"`,
+          template: () => generateDefaultLambdaCode("stochastic"),
+        },
+  );
   const showLambdaTypeSelector = logicAvailability.stochasticLambda;
 
   const lambdaTypeSelector = (
@@ -121,6 +135,7 @@ export const TransitionFiringTimeContent: React.FC = () => {
       <CodeEditor
         path={getDocumentUri("transition-lambda", transition.id)}
         language="typescript"
+        assistant={assistant}
         value={lambdaCode}
         height="100%"
         onChange={(value) => {

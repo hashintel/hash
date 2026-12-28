@@ -50,7 +50,7 @@ const waitingStyle = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s70",
   pointerEvents: "none",
 });

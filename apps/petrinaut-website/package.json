@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
+    "build:pyodide": "rm -rf public/pyodide && cp -R ../../libs/@local/petrinaut-optimizer-core/typescript/pyodide-bundle public/pyodide",
     "codegen": "node --experimental-strip-types scripts/generate-route-tree.ts",
     "dev": "bash scripts/dev.sh",
     "examples:generate": "node --experimental-strip-types scripts/generate-example-artifacts.ts",
@@ -26,6 +27,7 @@
     "@hashintel/ds-icons": "workspace:*",
     "@hashintel/petrinaut": "workspace:*",
     "@hashintel/petrinaut-core": "workspace:*",
+    "@local/brand-fonts": "workspace:*",
     "@local/flue-aisdk-transport": "workspace:*",
     "@pandacss/dev": "1.11.1",
     "@sentry/react": "11.12.0",

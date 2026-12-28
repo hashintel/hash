@@ -17,7 +17,6 @@ use harpc_tower::{
     layer::{body_report::HandleBodyReportLayer, report::HandleReportLayer},
 };
 use harpc_types::subsystem::SubsystemId;
-use hash_graph_authorization::policies::store::PrincipalStore;
 use hash_graph_store::pool::StorePool;
 use hash_temporal_client::TemporalClient;
 
@@ -73,7 +72,6 @@ pub fn rpc_router<S, C, N>(
 where
     S: StorePool + Send + Sync + 'static,
     C: ReportEncoder + ReportDecoder + Clone + Send + Sync + 'static,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
     let builder = RouterBuilder::new(dependencies.codec)
         .with_builder(|builder| {

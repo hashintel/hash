@@ -43,18 +43,16 @@ async fn decision_time_exceeds_transaction_time() {
 
     let err = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                decision_time: Some(future_time),
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            decision_time: Some(future_time),
+        })
         .await
         .expect_err("future decision_time should be rejected");
 
@@ -79,23 +77,21 @@ async fn decision_time_in_past_succeeds() {
 
     let entity = api
         .store
-        .create_entity(
-            api.account_id,
-            CreateEntityParams {
-                web_id: type_system::principal::actor_group::WebId::new(api.account_id),
-                entity_uuid: None,
-                decision_time: Some(two_hours_ago),
-                entity_type_ids: HashSet::from([person_type_id()]),
-                properties: PropertyObjectWithMetadata::from_parts(alice(), None)
-                    .expect("could not create property with metadata object"),
-                confidence: None,
-                link_data: None,
-                draft: false,
-                policies: Vec::new(),
-                provenance: provenance(),
-                read_only: false,
-            },
-        )
+        .acting_as(api.account_id)
+        .create_entity(CreateEntityParams {
+            web_id: type_system::principal::actor_group::WebId::new(api.account_id),
+            entity_uuid: None,
+            decision_time: Some(two_hours_ago),
+            entity_type_ids: HashSet::from([person_type_id()]),
+            properties: PropertyObjectWithMetadata::from_parts(alice(), None)
+                .expect("could not create property with metadata object"),
+            confidence: None,
+            link_data: None,
+            draft: false,
+            policies: Vec::new(),
+            provenance: provenance(),
+            read_only: false,
+        })
         .await
         .expect("could not create entity");
 
@@ -108,18 +104,16 @@ async fn decision_time_in_past_succeeds() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                temporal_axes: crate::axes_at_decision_time(one_hour_ago),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                decision_time: Some(one_hour_ago),
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            temporal_axes: crate::axes_at_decision_time(one_hour_ago),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            decision_time: Some(one_hour_ago),
+        })
         .await
         .expect("past decision_time should succeed");
 
@@ -156,18 +150,16 @@ async fn decision_time_defaults_to_transaction_time() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            decision_time: None,
+        })
         .await
         .expect("delete should succeed");
 
@@ -213,18 +205,16 @@ async fn decision_time_before_creation_finds_nothing() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: crate::axes_at_decision_time(past_time),
-                decision_time: Some(past_time),
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: crate::axes_at_decision_time(past_time),
+            decision_time: Some(past_time),
+        })
         .await
         .expect("delete with old decision_time should succeed (noop)");
 
@@ -238,7 +228,7 @@ async fn decision_time_before_creation_finds_nothing() {
     );
 
     // Entity still exists
-    assert!(count_entities(&api, entity_id, false).await >= 1);
+    assert!(count_entities(&mut api, entity_id, false).await >= 1);
 }
 
 /// Past `decision_time` still deletes ALL temporal editions, not just the one alive at that time.
@@ -260,23 +250,21 @@ async fn past_decision_time_deletes_all_editions() {
 
     let entity = api
         .store
-        .create_entity(
-            api.account_id,
-            CreateEntityParams {
-                web_id: type_system::principal::actor_group::WebId::new(api.account_id),
-                entity_uuid: None,
-                decision_time: Some(two_hours_ago),
-                entity_type_ids: HashSet::from([person_type_id()]),
-                properties: PropertyObjectWithMetadata::from_parts(alice(), None)
-                    .expect("could not create property with metadata object"),
-                confidence: None,
-                link_data: None,
-                draft: false,
-                policies: Vec::new(),
-                provenance: provenance(),
-                read_only: false,
-            },
-        )
+        .acting_as(api.account_id)
+        .create_entity(CreateEntityParams {
+            web_id: type_system::principal::actor_group::WebId::new(api.account_id),
+            entity_uuid: None,
+            decision_time: Some(two_hours_ago),
+            entity_type_ids: HashSet::from([person_type_id()]),
+            properties: PropertyObjectWithMetadata::from_parts(alice(), None)
+                .expect("could not create property with metadata object"),
+            confidence: None,
+            link_data: None,
+            draft: false,
+            policies: Vec::new(),
+            provenance: provenance(),
+            read_only: false,
+        })
         .await
         .expect("could not create entity");
 
@@ -286,23 +274,21 @@ async fn past_decision_time_deletes_all_editions() {
 
     // Create a second edition "now" (default decision_time)
     api.store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id,
-                decision_time: None,
-                entity_type_ids: HashSet::default(),
-                properties: vec![PropertyPatchOperation::Replace {
-                    path: PropertyPath::default(),
-                    property: PropertyWithMetadata::from_parts(Property::Object(bob()), None)
-                        .expect("could not create property with metadata"),
-                }],
-                draft: None,
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id,
+            decision_time: None,
+            entity_type_ids: HashSet::default(),
+            properties: vec![PropertyPatchOperation::Replace {
+                path: PropertyPath::default(),
+                property: PropertyWithMetadata::from_parts(Property::Object(bob()), None)
+                    .expect("could not create property with metadata"),
+            }],
+            draft: None,
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not patch entity");
 
@@ -319,18 +305,16 @@ async fn past_decision_time_deletes_all_editions() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                temporal_axes: crate::axes_at_decision_time(one_hour_ago),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                decision_time: Some(one_hour_ago),
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            temporal_axes: crate::axes_at_decision_time(one_hour_ago),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            decision_time: Some(one_hour_ago),
+        })
         .await
         .expect("deletion with past decision_time should succeed");
 
@@ -349,7 +333,7 @@ async fn past_decision_time_deletes_all_editions() {
         0,
         "all temporal editions must be deleted, not just the one alive at decision_time"
     );
-    assert_eq!(count_entities(&api, entity_id, false).await, 0);
+    assert_eq!(count_entities(&mut api, entity_id, false).await, 0);
 
     let deletion = get_deletion_provenance(&api, entity_id.web_id, entity_id.entity_uuid)
         .await

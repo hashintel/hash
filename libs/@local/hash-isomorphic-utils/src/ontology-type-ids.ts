@@ -99,6 +99,12 @@ export const systemEntityTypes = {
     entityTypeBaseUrl:
       "https://hash.ai/@h/types/entity-type/customer/" as BaseUrl,
   },
+  customerIoIntegration: {
+    entityTypeId:
+      "https://hash.ai/@h/types/entity-type/customer-io-integration/v/1",
+    entityTypeBaseUrl:
+      "https://hash.ai/@h/types/entity-type/customer-io-integration/" as BaseUrl,
+  },
   dashboard: {
     entityTypeId: "https://hash.ai/@h/types/entity-type/dashboard/v/1",
     entityTypeBaseUrl:

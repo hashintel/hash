@@ -21,7 +21,7 @@ echo "Adding wasm32-unknown-unknown target"
 rustup target add wasm32-unknown-unknown
 
 echo "Installing prerequisites"
-mise install --locked node npm:turbo cargo-binstall github:wasm-bindgen/wasm-pack github:WebAssembly/binaryen protoc
+mise install --locked node npm:turbo cargo-binstall github:wasm-bindgen/wasm-pack github:WebAssembly/binaryen protoc uv
 
 echo "Rust installation completed. Checking versions:"
 mise list rust

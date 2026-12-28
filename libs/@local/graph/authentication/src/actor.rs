@@ -3,7 +3,7 @@
 use alloc::sync::Arc;
 
 use error_stack::{Report, ResultExt as _};
-use hash_graph_authorization::policies::store::{PrincipalStore, error::DetermineActorError};
+use hash_graph_authorization::policies::store::{PrincipalStore as _, error::DetermineActorError};
 use hash_graph_store::pool::StorePool;
 use hash_middleware::authentication::request::AuthenticationError;
 use type_system::principal::actor::{ActorEntityUuid, ActorId, UserId};
@@ -11,6 +11,8 @@ use type_system::principal::actor::{ActorEntityUuid, ActorId, UserId};
 /// Resolves an [`ActorEntityUuid`] to the [`ActorId`] stored in the principal store.
 ///
 /// Indirection over [`PrincipalStore::determine_actor`].
+///
+/// [`PrincipalStore::determine_actor`]: hash_graph_authorization::policies::store::PrincipalStore::determine_actor
 pub trait ResolveActor: Send + Sync {
     /// Returns the [`ActorId`] for the given actor entity UUID.
     ///
@@ -42,14 +44,13 @@ impl<S> StorePoolActorResolver<S> {
 impl<S> ResolveActor for StorePoolActorResolver<S>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
     async fn resolve_actor(
         &self,
         actor_entity_uuid: ActorEntityUuid,
     ) -> Result<ActorId, Report<DetermineActorError>> {
         self.pool
-            .acquire(None)
+            .acquire()
             .await
             .change_context(DetermineActorError::StoreError)?
             .determine_actor(actor_entity_uuid)

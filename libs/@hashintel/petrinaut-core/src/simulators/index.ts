@@ -21,7 +21,11 @@ export type {
   SimulatorParameterValues,
   StoredSimulatorParameters,
 } from "./parameters";
-export { assessSimulator, defineSimulator } from "./simulator";
+export {
+  assessSimulator,
+  constraintsUnjudgedBy,
+  defineSimulator,
+} from "./simulator";
 export type {
   SimulationRequest,
   SimulationRequestBase,
@@ -31,6 +35,7 @@ export type {
   SimulatorImplementation,
   SimulatorManifest,
   SimulatorOffer,
+  SimulatorProduct,
   SimulatorProducts,
   SimulatorRegistration,
   SimulatorSelectionOutcome,

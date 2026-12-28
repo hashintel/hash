@@ -4,6 +4,7 @@ use core::mem::ManuallyDrop;
 use std::{collections::HashMap, path::Path};
 
 use hash_crypto::Secret;
+use hash_graph_audit::{Internal, StoreContext};
 use hash_graph_postgres_store::{
     Environment, load_env,
     store::{
@@ -40,7 +41,7 @@ use type_system::{
 };
 
 type Pool = PostgresStorePool;
-pub type Store = <Pool as StorePool>::Store<'static>;
+pub type Store = <Pool as StorePool>::Store<'static, StoreContext<(), Internal>>;
 
 // TODO - deduplicate with integration/postgres.rs
 pub struct StoreWrapper {
@@ -120,7 +121,9 @@ impl StoreWrapper {
         // Create a new connection to the source database, copy the database, drop the connection
         {
             let conn = source_db_pool
-                .acquire_owned(None)
+                .acquire()
+                .origin(Internal)
+                .owned()
                 .await
                 .expect("could not acquire a database connection");
             let client = conn.as_client();
@@ -208,7 +211,8 @@ impl StoreWrapper {
             .expect("could not connect to database");
 
             db_pool
-                .acquire(None)
+                .acquire()
+                .origin(Internal)
                 .await
                 .expect("could not acquire a database connection")
                 .run_migrations()
@@ -225,7 +229,9 @@ impl StoreWrapper {
 
         // _owned is necessary as otherwise we have a self-referential struct
         let store = pool
-            .acquire_owned(None)
+            .acquire()
+            .origin(Internal)
+            .owned()
             .await
             .expect("could not acquire a database connection");
 
@@ -257,7 +263,9 @@ impl Drop for StoreWrapper {
         let runtime = Runtime::new().expect("could not create runtime");
         runtime.block_on(async {
             self.source_db_pool
-                .acquire_owned(None)
+                .acquire()
+                .origin(Internal)
+                .owned()
                 .await
                 .expect("could not acquire a database connection")
                 .as_client()
@@ -283,7 +291,7 @@ impl Drop for StoreWrapper {
 }
 
 pub async fn seed<D, P, E, C, S>(
-    store: &mut PostgresStore<C, S>,
+    store: &mut PostgresStore<C, S, StoreContext<(), Internal>>,
     account_id: ActorId,
     data_types: D,
     property_types: P,
@@ -302,100 +310,94 @@ pub async fn seed<D, P, E, C, S>(
     .expect("HASH_GRAPH_ALLOWED_URL_DOMAIN_PATTERN must be a valid regex");
 
     store
-        .create_data_types(
-            account_id,
-            data_types.into_iter().map(|data_type_str| {
-                let schema: DataType =
-                    serde_json::from_str(data_type_str).expect("could not parse data type");
+        .acting_as(account_id)
+        .create_data_types(data_types.into_iter().map(|data_type_str| {
+            let schema: DataType =
+                serde_json::from_str(data_type_str).expect("could not parse data type");
 
-                let ownership = if domain_regex.is_match(schema.id.base_url.as_str()) {
-                    OntologyOwnership::Local {
-                        web_id: WebId::new(account_id),
-                    }
-                } else {
-                    OntologyOwnership::Remote {
-                        fetched_at: OffsetDateTime::now_utc(),
-                    }
-                };
-
-                CreateDataTypeParams {
-                    schema,
-                    ownership,
-                    conflict_behavior: ConflictBehavior::Skip,
-                    provenance: ProvidedOntologyEditionProvenance {
-                        actor_type: ActorType::User,
-                        origin: OriginProvenance::from_empty_type(OriginType::Api),
-                        sources: Vec::new(),
-                    },
-                    conversions: HashMap::new(),
+            let ownership = if domain_regex.is_match(schema.id.base_url.as_str()) {
+                OntologyOwnership::Local {
+                    web_id: WebId::new(account_id),
                 }
-            }),
-        )
+            } else {
+                OntologyOwnership::Remote {
+                    fetched_at: OffsetDateTime::now_utc(),
+                }
+            };
+
+            CreateDataTypeParams {
+                schema,
+                ownership,
+                conflict_behavior: ConflictBehavior::Skip,
+                provenance: ProvidedOntologyEditionProvenance {
+                    actor_type: ActorType::User,
+                    origin: OriginProvenance::from_empty_type(OriginType::Api),
+                    sources: Vec::new(),
+                },
+                conversions: HashMap::new(),
+            }
+        }))
         .await
         .expect("should be able to create data types");
 
     store
-        .create_property_types(
-            account_id,
-            property_types.into_iter().map(|property_type_str| {
-                let schema: PropertyType =
-                    serde_json::from_str(property_type_str).expect("could not parse property type");
+        .acting_as(account_id)
+        .create_property_types(property_types.into_iter().map(|property_type_str| {
+            let schema: PropertyType =
+                serde_json::from_str(property_type_str).expect("could not parse property type");
 
-                let ownership = if domain_regex.is_match(schema.id.base_url.as_str()) {
-                    OntologyOwnership::Local {
-                        web_id: WebId::new(account_id),
-                    }
-                } else {
-                    OntologyOwnership::Remote {
-                        fetched_at: OffsetDateTime::now_utc(),
-                    }
-                };
-
-                CreatePropertyTypeParams {
-                    schema,
-                    ownership,
-                    conflict_behavior: ConflictBehavior::Skip,
-                    provenance: ProvidedOntologyEditionProvenance {
-                        actor_type: ActorType::User,
-                        origin: OriginProvenance::from_empty_type(OriginType::Api),
-                        sources: Vec::new(),
-                    },
+            let ownership = if domain_regex.is_match(schema.id.base_url.as_str()) {
+                OntologyOwnership::Local {
+                    web_id: WebId::new(account_id),
                 }
-            }),
-        )
+            } else {
+                OntologyOwnership::Remote {
+                    fetched_at: OffsetDateTime::now_utc(),
+                }
+            };
+
+            CreatePropertyTypeParams {
+                schema,
+                ownership,
+                conflict_behavior: ConflictBehavior::Skip,
+                provenance: ProvidedOntologyEditionProvenance {
+                    actor_type: ActorType::User,
+                    origin: OriginProvenance::from_empty_type(OriginType::Api),
+                    sources: Vec::new(),
+                },
+            }
+        }))
         .await
         .expect("should be able to create property types");
 
     store
-        .create_entity_types(
-            account_id,
-            entity_types.into_iter().map(|entity_type_str| {
-                let schema: EntityType =
-                    serde_json::from_str(entity_type_str).expect("could not parse entity type");
+        .acting_as(account_id)
+        .create_entity_types(entity_types.into_iter().map(|entity_type_str| {
+            let schema: EntityType =
+                serde_json::from_str(entity_type_str).expect("could not parse entity type");
 
-                let ownership = if domain_regex.is_match(schema.id.base_url.as_str()) {
-                    OntologyOwnership::Local {
-                        web_id: WebId::new(account_id),
-                    }
-                } else {
-                    OntologyOwnership::Remote {
-                        fetched_at: OffsetDateTime::now_utc(),
-                    }
-                };
-
-                CreateEntityTypeParams {
-                    schema,
-                    ownership,
-                    conflict_behavior: ConflictBehavior::Skip,
-                    provenance: ProvidedOntologyEditionProvenance {
-                        actor_type: ActorType::User,
-                        origin: OriginProvenance::from_empty_type(OriginType::Api),
-                        sources: Vec::new(),
-                    },
-                    fetched_from_origin: false,
+            let ownership = if domain_regex.is_match(schema.id.base_url.as_str()) {
+                OntologyOwnership::Local {
+                    web_id: WebId::new(account_id),
                 }
-            }),
-        )
+            } else {
+                OntologyOwnership::Remote {
+                    fetched_at: OffsetDateTime::now_utc(),
+                }
+            };
+
+            CreateEntityTypeParams {
+                schema,
+                ownership,
+                conflict_behavior: ConflictBehavior::Skip,
+                provenance: ProvidedOntologyEditionProvenance {
+                    actor_type: ActorType::User,
+                    origin: OriginProvenance::from_empty_type(OriginType::Api),
+                    sources: Vec::new(),
+                },
+                fetched_from_origin: false,
+            }
+        }))
         .await
         .expect("should be able to create entity types");
 }

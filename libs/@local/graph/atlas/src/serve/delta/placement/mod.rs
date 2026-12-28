@@ -16,6 +16,7 @@ use core::{
 use std::collections::HashMap;
 
 use error_stack::{Report, ResultExt as _};
+use hash_graph_audit::{Internal, OriginAttribution};
 use hash_graph_authorization::policies::store::PrincipalStore;
 use hash_graph_postgres_store::store::{AsClient, PostgresStorePool};
 use hash_graph_store::pool::StorePool as _;
@@ -337,7 +338,8 @@ impl DeltaPlacementTask {
 
         let pool = Arc::clone(&self.pool);
         let mut store = pool
-            .acquire(None)
+            .acquire()
+            .origin(Internal)
             .await
             .change_context(DeltaPlacementError::Connect)?;
 
@@ -380,7 +382,10 @@ impl DeltaPlacementTask {
     /// Starts an embedding workflow for entries awaiting submission, resolving the actor lazily.
     ///
     /// An unavailable workflow client or actor exhausts every waiting entry instead of submitting.
-    async fn submit_workflow(&mut self, store: &mut impl PrincipalStore) {
+    async fn submit_workflow<S>(&mut self, store: &mut S)
+    where
+        S: PrincipalStore<Context: OriginAttribution>,
+    {
         if self.pending.submit_workflow.is_empty() {
             return;
         }

@@ -6,6 +6,7 @@ use std::{collections::HashMap, fs::File, io::BufReader, path::Path};
 use criterion::{BatchSize, BenchmarkGroup, BenchmarkId, measurement::Measurement};
 use error_stack::{IntoReport, Report, ResultExt as _};
 use hash_crypto::Secret;
+use hash_graph_audit::Internal;
 use hash_graph_authorization::policies::store::PolicyStore as _;
 use hash_graph_postgres_store::{
     Environment, load_env,
@@ -224,7 +225,11 @@ impl Runner {
         )
         .change_context(ScenarioError::Db)?;
 
-        let mut store = pool.acquire(None).await.change_context(ScenarioError::Db)?;
+        let mut store = pool
+            .acquire()
+            .origin(Internal)
+            .await
+            .change_context(ScenarioError::Db)?;
 
         if store.run_migrations().await.is_err() {
             let super_user =
@@ -247,7 +252,9 @@ impl Runner {
                 PostgresStoreSettings::default(),
             )
             .change_context(ScenarioError::Db)?
-            .acquire_owned(None)
+            .acquire()
+            .origin(Internal)
+            .owned()
             .await
             .change_context(ScenarioError::Db)?
             .run_migrations()

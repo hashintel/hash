@@ -1,11 +1,17 @@
 import { isEqual, upperFirst } from "lodash";
 
-import { parseStepRunId } from "@local/hash-isomorphic-utils/flows/step-run-id";
+import {
+  generateStepRunId,
+  parseStepRunId,
+} from "@local/hash-isomorphic-utils/flows/step-run-id";
 import { FlowStepStatus } from "@local/hash-isomorphic-utils/graphql/api-types.gen";
 
 import type { FlowRunEventError } from "@local/hash-isomorphic-utils/flows/run-events";
 import type { FlowRunStepRunState } from "@local/hash-isomorphic-utils/flows/step-runs";
 import type {
+  ArrayPayload,
+  ForEachStepDefinition,
+  PayloadKind,
   StepDefinition,
   StepInput,
 } from "@local/hash-isomorphic-utils/flows/types";
@@ -40,6 +46,35 @@ export const getRunsOfStep = (
     .toSorted(
       (left, right) => (left.itemIndex ?? -1) - (right.itemIndex ?? -1),
     );
+};
+
+/** The run records each item's output, not the collection. Only skipped items can contribute nothing. */
+export const getCollectedOutput = (
+  collect: ForEachStepDefinition["collect"],
+  itemCount: number,
+  stepRuns: ReadonlyMap<string, FlowRunStepRunState>,
+  kind: PayloadKind,
+): ArrayPayload | undefined => {
+  const values: unknown[] = [];
+
+  for (let index = 0; index < itemCount; index++) {
+    const run = stepRuns.get(generateStepRunId(collect.stepId, index));
+    if (run?.status === FlowStepStatus.Skipped) {
+      continue;
+    }
+
+    const payload = run?.outputs?.find(
+      ({ outputName }) => outputName === collect.outputName,
+    )?.payload;
+    if (payload?.kind !== kind) {
+      return undefined;
+    }
+
+    values.push(payload.value);
+  }
+
+  // Every contribution has the same kind. The engine concatenates list outputs one level deep.
+  return { kind, value: values.flat() } as ArrayPayload;
 };
 
 /**

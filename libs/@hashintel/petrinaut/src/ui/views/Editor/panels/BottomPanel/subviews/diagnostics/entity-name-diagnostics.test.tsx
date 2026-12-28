@@ -36,6 +36,15 @@ const sdcpn: SDCPN = {
   differentialEquations: [],
   parameters: [],
   metrics: [{ id: "metric-1", name: "queue length", code: "return 0;" }],
+  scenarios: [
+    {
+      id: "scenario-1",
+      name: "rush hour",
+      scenarioParameters: [],
+      parameterOverrides: {},
+      initialState: { type: "per_place", content: {} },
+    },
+  ],
   components: [
     {
       id: "stage",
@@ -115,11 +124,22 @@ it("opens the net of a component with nothing selected", () => {
   expect(clearSelection).toHaveBeenCalledOnce();
 });
 
-it("shows a metric's problem as text, with nothing to click", () => {
+it("opens the root net and selects a metric", () => {
   renderGroup();
 
-  expect(screen.getByText(/Metric `queue length` of the net/)).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole("button", { name: /Metric `queue length` of the net/ }),
+  );
+
+  expect(setActiveComponentId).toHaveBeenCalledWith(null);
+  expect(selectItem).toHaveBeenCalledWith({ type: "metric", id: "metric-1" });
+});
+
+it("shows a scenario's problem as text, with nothing to click", () => {
+  renderGroup();
+
+  expect(screen.getByText(/Scenario `rush hour`/)).toBeTruthy();
   expect(
-    screen.queryByRole("button", { name: /Metric `queue length`/ }),
+    screen.queryByRole("button", { name: /Scenario `rush hour`/ }),
   ).toBeNull();
 });

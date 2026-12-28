@@ -48,6 +48,8 @@ export type NewStepPlacement =
 
 export type FlowEditorState = {
   flowDefinition: FlowDefinition<string>;
+  /** Incomplete attribute edits, kept across panel changes and excluded from autosave. */
+  attributeErrorsByStep: ReadonlyMap<string, ReadonlyMap<string, string>>;
   /** The problems found in the definition, by the id of the innermost step each is in. */
   problemsByStepId: Map<string, FlowDefinitionDiagnosticWithStepId[]>;
   /** The problems outside every step, e.g. with the flow's inputs or outputs. */
@@ -66,6 +68,7 @@ export type FlowEditorChange = { edited: boolean };
 
 const checkFlowDefinition = (
   flowDefinition: FlowDefinition<string>,
+  attributeErrorsByStep: FlowEditorState["attributeErrorsByStep"] = new Map(),
 ): FlowEditorState => {
   const problemsByStepId = new Map<
     string,
@@ -91,7 +94,12 @@ const checkFlowDefinition = (
     }
   }
 
-  return { flowDefinition, problemsByStepId, flowProblems };
+  return {
+    flowDefinition,
+    problemsByStepId,
+    flowProblems,
+    attributeErrorsByStep,
+  };
 };
 
 const getStepIds = (step: StepDefinition<string>): string[] => [
@@ -324,7 +332,7 @@ export const createFlowEditor = (flowDefinition: FlowDefinition<string>) => {
     updated: FlowDefinition<string>,
     change: FlowEditorChange = { edited: true },
   ) => {
-    state = checkFlowDefinition(updated);
+    state = checkFlowDefinition(updated, state.attributeErrorsByStep);
 
     for (const listener of listeners) {
       listener(change);
@@ -432,6 +440,33 @@ export const createFlowEditor = (flowDefinition: FlowDefinition<string>) => {
 
   return {
     getState: () => state,
+
+    setAttributeError: (
+      stepId: string,
+      attribute: string,
+      error: string | undefined,
+    ) => {
+      const current = state.attributeErrorsByStep.get(stepId);
+      if (current?.get(attribute) === error) {
+        return;
+      }
+      const errors = new Map(current);
+      if (error === undefined) {
+        errors.delete(attribute);
+      } else {
+        errors.set(attribute, error);
+      }
+      const byStep = new Map(state.attributeErrorsByStep);
+      if (errors.size > 0) {
+        byStep.set(stepId, errors);
+      } else {
+        byStep.delete(stepId);
+      }
+      state = { ...state, attributeErrorsByStep: byStep };
+      for (const listener of listeners) {
+        listener({ edited: false });
+      }
+    },
 
     /** Calls `listener` after every change to the state. Returns a function that stops it. */
     subscribe: (listener: (change: FlowEditorChange) => void) => {
@@ -606,9 +641,12 @@ export const createFlowEditor = (flowDefinition: FlowDefinition<string>) => {
         }
       }
 
+      const remainingErrors = new Map(state.attributeErrorsByStep);
       for (const removedStepId of removedStepIds) {
         reservedStepIds.add(removedStepId);
+        remainingErrors.delete(removedStepId);
       }
+      state = { ...state, attributeErrorsByStep: remainingErrors };
 
       setFlowDefinition({
         ...state.flowDefinition,

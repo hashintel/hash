@@ -17,13 +17,13 @@ const badgeStyle = css({
   borderRadius: "full",
   backgroundColor: "red.s100",
   color: "neutral.s00",
-  fontSize: "[10px]",
+  textStyle: "xxs",
   fontWeight: "semibold",
   flexShrink: 0,
 });
 
 const messageStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "red.s100",
   overflow: "hidden",
   textOverflow: "ellipsis",

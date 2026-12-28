@@ -12,7 +12,12 @@ const inlineValue = css({
   whiteSpace: "pre-wrap",
   overflowWrap: "anywhere",
 });
-const longText = css({ display: "flex", flexDirection: "column", gap: "1" });
+const longText = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "1",
+  "& > p": { lineHeight: "relaxed" },
+});
 /* About half the lines long text takes up in the panel at the least. */
 const cutShort = css({ lineClamp: "6" });
 const quiet = css({ textStyle: "sm", color: "fg.subtle" });

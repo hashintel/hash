@@ -34,6 +34,7 @@ use super::{
     extract::Json,
     openapi,
     routing::{self, Routes},
+    stores::StoreAccess,
 };
 
 pub(super) async fn request(router: &Router, path: &str) -> Response {
@@ -59,8 +60,7 @@ pub(super) async fn response_json(response: Response) -> Value {
 /// A state whose store fails every `acquire`.
 pub(crate) fn state() -> ApiState<PostgresStorePool> {
     ApiState::new(
-        Arc::new(unconnected_store()),
-        None,
+        StoreAccess::new(Arc::new(unconnected_store()), None),
         PublicApiConfig {
             query_entity_limit: const { NonZero::new(100).unwrap() },
         },

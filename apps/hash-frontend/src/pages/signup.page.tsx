@@ -239,7 +239,7 @@ const SignupPage: NextPageWithLayout = () => {
     })
       .then(async (result) => {
         if (result?.accepted || result?.alreadyAMember) {
-          refetchInvites();
+          void refetchInvites();
           await refetchAuthenticatedUser();
           updateActiveWorkspaceWebId(invitation.org.webId);
           /**
@@ -372,7 +372,7 @@ const SignupPage: NextPageWithLayout = () => {
       }
 
       await refetchAuthenticatedUser();
-      refetchInvites();
+      void refetchInvites();
       if (invitation) {
         updateActiveWorkspaceWebId(invitation.org.webId);
       }

@@ -64,7 +64,7 @@ export const SiteMonthlyCarryCostChart = ({
           <XAxis
             dataKey="monthLabel"
             tick={{
-              fontSize: 10,
+              fontSize: chartTheme.text.tick,
               fill: chartTheme.axis.tickStrong,
               letterSpacing: 0.2,
             }}
@@ -75,7 +75,7 @@ export const SiteMonthlyCarryCostChart = ({
 
           <YAxis
             tick={{
-              fontSize: 12,
+              fontSize: chartTheme.text.label,
               fill: chartTheme.axis.tick,
               letterSpacing: 0.12,
             }}

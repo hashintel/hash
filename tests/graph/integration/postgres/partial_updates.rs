@@ -5,8 +5,8 @@ use hash_codec::numeric::Real;
 use hash_graph_postgres_store::store::AsClient as _;
 use hash_graph_store::{
     entity::{
-        CreateEntityParams, EntityQuerySorting, EntityStore as _, EntityValidationReport,
-        PatchEntityParams, QueryEntitiesParams,
+        CreateEntityParams, EntityQuerySorting, EntityValidationReport, PatchEntityParams,
+        QueryEntitiesParams,
     },
     filter::Filter,
     query::Read,

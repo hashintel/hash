@@ -87,7 +87,9 @@ export const useSelectedStepInView = (
   selectedStepIds: string[],
   /** How much of the canvas's right edge a panel covers, in pixels. */
   coveredRight: number,
+  restoringViewport = false,
 ) => {
+  const restoringRef = useRef(restoringViewport);
   const { getInternalNode, getViewport, setCenter } = useReactFlow();
   const nodesInitialized = useNodesInitialized();
   const paneWidth = useStore((state) => state.width);
@@ -96,6 +98,12 @@ export const useSelectedStepInView = (
     selectedStepIds.length === 1 ? selectedStepIds[0] : undefined;
 
   useEffect(() => {
+    /* A retained selection isn't a new request to pan back to that step. */
+    if (restoringRef.current) {
+      restoringRef.current = !nodesInitialized;
+      return;
+    }
+
     const node = soleSelectedStepId
       ? getInternalNode(getStepNodeId(soleSelectedStepId))
       : undefined;

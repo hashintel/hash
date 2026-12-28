@@ -17,6 +17,7 @@ import { PanelSection, PanelTitle, SidePanel } from "./shared/side-panel";
 import {
   getActionDefinition,
   getStepDisplay,
+  getStepOutputNames,
   startDisplay,
 } from "./shared/step-display";
 import { StepIconTile } from "./shared/step-icon-tile";
@@ -37,11 +38,16 @@ import { FlowInputCard } from "./step-panel/flow-input-card";
 import { CollectField, ListField } from "./step-panel/for-each-fields";
 import { InputField } from "./step-panel/input-field";
 import { getNewFlowInput } from "./step-panel/input-sources";
+import { NamesField } from "./step-panel/names-field";
 import { OutputField } from "./step-panel/output-field";
 import { PathsField } from "./step-panel/paths-field";
+import { PeopleField } from "./step-panel/people-field";
+import { PersonAttributesField } from "./step-panel/person-attributes-field";
+import { PersonFilterField } from "./step-panel/person-filter-field";
 import { PropertyRowsField } from "./step-panel/property-rows-field";
 import { QueryField } from "./step-panel/query-field";
 import { SortKeyField } from "./step-panel/sort-key-field";
+import { TextTransformField } from "./step-panel/text-transform-field";
 import { TriggersPanelBody } from "./step-panel/triggers-panel";
 import { VendorField } from "./step-panel/vendor-field";
 
@@ -76,7 +82,8 @@ const takesOnly = (input: InputDefinition, kind: PayloadKind) =>
 
 /**
  * The field for an input: a builder for a query, a condition, a sort, an aggregation, an entity's properties or
- * changes to them, or categories, a picker for entity types or for one entity property, otherwise a menu of values.
+ * changes to them, a person filter, person attributes or a text transform, a list of categories or other names,
+ * a picker for entity types or for one entity property, otherwise a menu of values.
  */
 const getFieldFor = (input: InputDefinition) =>
   takesKind(input, "EntityQuery")
@@ -96,7 +103,17 @@ const getFieldFor = (input: InputDefinition) =>
                 ? EntityPropertyField
                 : takesOnly(input, "Category") && input.array
                   ? CategoriesField
-                  : InputField;
+                  : takesKind(input, "TextTransform")
+                    ? TextTransformField
+                    : takesKind(input, "PersonFilter")
+                      ? PersonFilterField
+                      : takesKind(input, "PersonAttributes")
+                        ? PersonAttributesField
+                        : takesOnly(input, "Text") &&
+                            input.array &&
+                            input.constantOnly
+                          ? NamesField
+                          : InputField;
 
 /** What the panel shows: the flow's triggers, the start step, or one step at any depth. */
 export type StepPanelSubject =
@@ -317,12 +334,7 @@ const SelectedStepPanel = ({
 
   /* Which outputs can be flow outputs is checked once per edit, as the editor checks the definition, not per render. */
   const { outputNames, availableToFlow } = useMemo(() => {
-    const names =
-      step.kind === "for-each"
-        ? step.collect
-          ? [step.collect.as]
-          : []
-        : (actionDefinition?.outputs.map(({ name }) => name) ?? []);
+    const names = getStepOutputNames(step);
 
     return {
       outputNames: names,
@@ -332,7 +344,7 @@ const SelectedStepPanel = ({
         names,
       ),
     };
-  }, [actionDefinition, flowDefinition, step]);
+  }, [flowDefinition, step]);
 
   /* Picking a property sets the step's type arguments, as Read entity's does, and names its output. */
   const propertyInput = actionDefinition?.inputs.find((input) =>
@@ -367,6 +379,11 @@ const SelectedStepPanel = ({
       )
     : undefined;
 
+  const peopleInput =
+    actionDefinition?.actionDefinitionId === "askAPerson"
+      ? actionDefinition.inputs.find(({ name }) => name === "assignees")
+      : undefined;
+
   const renderField = (input: InputDefinition) => {
     if (!actionDefinition) {
       return null;
@@ -382,6 +399,18 @@ const SelectedStepPanel = ({
       return null;
     }
 
+    const source = step.kind === "action" ? step.inputs[input.name] : undefined;
+    if (input === peopleInput && (!source || source.kind === "constant")) {
+      return (
+        <PeopleField
+          editor={editor}
+          stepId={step.stepId}
+          source={source}
+          problems={byInputName.get(input.name) ?? []}
+        />
+      );
+    }
+
     const Field =
       classify && input.name === "text"
         ? ClassifySubjectField
@@ -395,7 +424,17 @@ const SelectedStepPanel = ({
         stepId={step.stepId}
         input={input}
         actionDefinition={actionDefinition}
-        source={step.kind === "action" ? step.inputs[input.name] : undefined}
+        source={source}
+        description={
+          /* An input the step gives a value of its own, such as Find people's limit, says what it is. */
+          input.default?.kind === "Number"
+            ? `${input.default.value} if left empty`
+            : /* A name alone doesn't say what Update person sets the field to. */
+              actionDefinition.actionDefinitionId === "updatePerson" &&
+                input.name === "stamp"
+              ? "Set to the time of the update, e.g. enriched_at or processed_at"
+              : undefined
+        }
         problems={
           /* The subject field separates these by the active input. */
           classify && input.name === "text"
@@ -440,8 +479,12 @@ const SelectedStepPanel = ({
       {step.kind === "action" && actionDefinition && (
         <PanelSection title="Inputs">
           <Form.Section>
+            {peopleInput && renderField(peopleInput)}
             {actionDefinition.inputs
-              .filter((input) => input !== pathConditionInput)
+              .filter(
+                (input) =>
+                  input !== pathConditionInput && input !== peopleInput,
+              )
               .map(renderField)}
             {actionDefinition.actionDefinitionId === "classify" && (
               <VendorField />

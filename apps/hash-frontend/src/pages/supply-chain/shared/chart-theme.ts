@@ -1,17 +1,22 @@
 import { token } from "@hashintel/ds-helpers/tokens";
 
 /**
- * Central chart color theme. Every value is read from a ds-components token
- * via `token.var(...)` (→ `var(--colors-…)`), so charts follow the design system
- * and theme with it — no literal hex in chart components.
+ * Central chart theme: colors and text sizes. Every value is read from a
+ * ds-components token via `token.var(...)` (→ `var(--colors-…)`,
+ * `var(--font-sizes-…)`), so charts follow the design system and theme with
+ * it — no literal hex in chart components.
  *
  * Roles map to the supply-chain chart palette:
  *   axis/grid/ticks -> neutral `fg`/`bd`; series -> `status.*` + a yellow mean line.
  *
- * Scope: the `--colors-*` vars are defined inside `.hash-ds-root`, so charts
+ * Scope: the token vars are defined inside `.hash-ds-root`, so charts
  * must render inside the supply-chain layout or a portal container within it.
  */
 export const chartTheme = {
+  text: {
+    tick: token.var("fontSizes.xxs"),
+    label: token.var("fontSizes.xs"),
+  },
   /** Axis lines, gridlines, and tick labels. */
   axis: {
     /** `axisLine`/tick line stroke (was `#dfdfdf`). */

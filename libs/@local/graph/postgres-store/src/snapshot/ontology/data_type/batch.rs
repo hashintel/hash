@@ -1,5 +1,5 @@
 use error_stack::{Report, ResultExt as _};
-use hash_graph_store::{data_type::DataTypeStore as _, error::InsertionError};
+use hash_graph_store::error::InsertionError;
 use tokio_postgres::GenericClient as _;
 use tracing::Instrument as _;
 
@@ -138,7 +138,7 @@ where
             .change_context(InsertionError)?;
 
         postgres_client
-            .reindex_data_type_cache()
+            .reindex_data_type_cache_impl()
             .await
             .change_context(InsertionError)?;
 

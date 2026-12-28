@@ -424,7 +424,7 @@ pub struct Bootstrap {
 /// #     provider::{AuthenticationProvider, Caller},
 /// #     request::AuthenticationError,
 /// # };
-/// # use http::HeaderMap;
+/// # use http::request::Parts;
 /// use hash_middleware::authentication::{
 ///     AuthenticatedActorId, AuthenticationLayer, AuthenticationMetrics, Challenge,
 /// };
@@ -434,7 +434,7 @@ pub struct Bootstrap {
 /// # impl<C: Caller> AuthenticationProvider<C> for Verifier {
 /// #     async fn authenticate(
 /// #         &self,
-/// #         _headers: &HeaderMap,
+/// #         _request: &Parts,
 /// #     ) -> ControlFlow<Result<C, Arc<Report<AuthenticationError>>>> {
 /// #         ControlFlow::Continue(())
 /// #     }
@@ -536,7 +536,7 @@ where
         self.inner.poll_ready(cx)
     }
 
-    fn call(&mut self, mut req: http::Request<B>) -> Self::Future {
+    fn call(&mut self, req: http::Request<B>) -> Self::Future {
         let clone = self.inner.clone();
         let mut next = core::mem::replace(&mut self.inner, clone);
 
@@ -561,9 +561,11 @@ where
         };
 
         Either::Left(async move {
-            let outcome = resolve_request_actor(&*provider, req.headers(), &metrics)
+            let (parts, body) = req.into_parts();
+            let outcome = resolve_request_actor(&*provider, &parts, &metrics)
                 .await
                 .map(Caller::into_actor);
+            let mut req = http::Request::from_parts(parts, body);
 
             let outcome = match outcome {
                 Err(report)
@@ -694,8 +696,9 @@ mod tests {
     use error_stack::Report;
     use hash_crypto::Secret;
     use http::{
-        HeaderMap, Request, StatusCode,
+        Request, StatusCode,
         header::{CONTENT_TYPE, WWW_AUTHENTICATE},
+        request::Parts,
     };
     use problematic::{Answer, Rejected};
     use serde_json::{Value, json};
@@ -802,7 +805,7 @@ mod tests {
     impl<C: Caller> AuthenticationProvider<C> for MissingDelegation {
         fn authenticate(
             &self,
-            _headers: &HeaderMap,
+            _request: &Parts,
         ) -> impl Future<Output = ControlFlow<Result<C, Arc<Report<AuthenticationError>>>>> + Send
         {
             core::future::ready(ControlFlow::Break(Err(Arc::new(Report::new(
@@ -1428,7 +1431,7 @@ mod tests {
     impl<C: Caller> AuthenticationProvider<C> for SharedRejectionProvider {
         fn authenticate(
             &self,
-            _headers: &HeaderMap,
+            _request: &Parts,
         ) -> impl Future<Output = ControlFlow<Result<C, Arc<Report<AuthenticationError>>>>> + Send
         {
             core::future::ready(ControlFlow::Break(Err(Arc::clone(&self.0))))

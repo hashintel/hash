@@ -2,10 +2,12 @@
  * @vitest-environment jsdom
  */
 import { act, renderHook } from "@testing-library/react";
+import { use, type ReactNode } from "react";
 import { describe, expect, test, vi } from "vitest";
 
 import { toPetrinautId, type SDCPN } from "@hashintel/petrinaut-core";
 
+import { ActiveNetContext } from "../document/active-net-context";
 import {
   NotificationsContext,
   type AddNotificationInput,
@@ -17,7 +19,20 @@ import {
 } from "./editor-test-harness";
 import { usePetrinautMutations } from "./use-petrinaut-mutations";
 
-import type { ReactNode } from "react";
+/** The editor with the net of the component of this id open. */
+const OpenComponent = ({
+  componentId,
+  children,
+}: {
+  componentId: string;
+  children: ReactNode;
+}) => (
+  <ActiveNetContext
+    value={{ ...use(ActiveNetContext), activeComponentId: componentId }}
+  >
+    {children}
+  </ActiveNetContext>
+);
 
 const makeSDCPN = (partial?: Partial<SDCPN>): SDCPN => ({
   ...emptySdcpn,
@@ -70,6 +85,96 @@ describe("usePetrinautMutations", () => {
       expect(places).toHaveLength(1);
       expect(places[0]!.id).toBe(toPetrinautId("p1"));
     });
+  });
+
+  test("adds a metric and a constraint to the document, whichever net is open", () => {
+    const { Wrapper, instance } = createWrapper();
+    const { result } = renderHook(usePetrinautMutations, {
+      wrapper: Wrapper,
+    });
+
+    act(() => {
+      result.current.addMetric({
+        id: "metric-1",
+        name: "Metric1",
+        expression: "",
+      });
+      result.current.addConstraint({
+        id: "constraint-1",
+        name: "Constraint1",
+        expression: "",
+      });
+      result.current.updateConstraint({
+        constraintId: "constraint-1",
+        update: { expression: "1 < 2" },
+      });
+    });
+
+    expect(instance.definition.get().metrics).toHaveLength(1);
+    expect(instance.definition.get().constraints).toEqual([
+      {
+        id: toPetrinautId("constraint-1"),
+        name: "Constraint1",
+        expression: "1 < 2",
+      },
+    ]);
+
+    act(() => {
+      result.current.removeConstraint({ constraintId: "constraint-1" });
+    });
+    expect(instance.definition.get().constraints).toEqual([]);
+  });
+
+  test("adds a metric and a constraint to the document with the net of a component open", () => {
+    const stage = {
+      id: "component-stage",
+      name: "Stage",
+      places: [],
+      transitions: [],
+      types: [],
+      differentialEquations: [],
+      parameters: [],
+    };
+    const { Wrapper, instance } = createWrapper({
+      sdcpn: makeSDCPN({ components: [stage] }),
+    });
+    const { result } = renderHook(usePetrinautMutations, {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <Wrapper>
+          <OpenComponent componentId={stage.id}>{children}</OpenComponent>
+        </Wrapper>
+      ),
+    });
+    const componentsBefore = instance.definition.get().components;
+
+    act(() => {
+      result.current.addMetric({
+        id: "metric-1",
+        name: "Metric1",
+        expression: "",
+      });
+      result.current.addConstraint({
+        id: "constraint-1",
+        name: "Constraint1",
+        expression: "",
+      });
+      result.current.updateConstraint({
+        constraintId: "constraint-1",
+        update: { expression: "1 < 2" },
+      });
+    });
+
+    const { metrics, constraints, components } = instance.definition.get();
+    expect(metrics).toMatchObject([{ name: "Metric1" }]);
+    expect(constraints).toMatchObject([
+      { name: "Constraint1", expression: "1 < 2" },
+    ]);
+    expect(components).toEqual(componentsBefore);
+
+    act(() => {
+      result.current.removeConstraint({ constraintId: "constraint-1" });
+    });
+    expect(instance.definition.get().constraints).toEqual([]);
   });
 
   describe("readonly enforcement", () => {

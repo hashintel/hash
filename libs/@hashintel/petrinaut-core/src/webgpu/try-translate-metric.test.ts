@@ -27,12 +27,13 @@ function lowerMetric(code: string): HirFunction {
 }
 
 /** What the probe must say about one model metric. */
-type Expectation = { integer: boolean } | { refused: RegExp };
+type Expectation = { integer: boolean };
 
 /**
- * Every model metric of every bundled example, classified. Deliberately
- * exhaustive: a metric added to an example fails this test until it is
- * classified here, so the coverage the docs state stays true.
+ * Every model metric of the examples listed here, classified: a metric
+ * added to one of them fails this test until it is classified. The verdict
+ * of every bundled example's metrics, the ones the shader refuses among
+ * them, is in `compilation-report.test.ts`.
  */
 const expectations: {
   name: string;
@@ -61,8 +62,8 @@ const expectations: {
       metric__defective_products: { integer: true },
       metric__yield: { integer: false },
       metric__machines_down: { integer: true },
-      // Joins two places' tokens; the shader reads one place at a time.
-      metric__average_machine_damage: { refused: /concat/ },
+      // A sum over each of two places, divided by their two counts.
+      metric__average_machine_damage: { integer: false },
     },
   },
   {
@@ -102,7 +103,7 @@ const expectations: {
       metric_factory_available: { integer: true },
       metric_scrap_rate: { integer: false },
       metric_supplier_outages: { integer: true },
-      metric_average_order_age: { refused: /concat/ },
+      metric_average_order_age: { integer: false },
     },
   },
   {
@@ -135,32 +136,22 @@ describe("tryTranslateMetric over the bundled examples", () => {
         }
         const expected = metrics[metric.id]!;
         const result = tryTranslateMetric({ sdcpn, hir });
-        if ("refused" in expected) {
-          expect(result, metric.id).toMatchObject({ translatable: false });
-          expect(result.translatable ? "" : result.reason, metric.id).toMatch(
-            expected.refused,
-          );
-        } else {
-          expect(result, metric.id).toStrictEqual({
-            translatable: true,
-            integer: expected.integer,
-          });
-        }
+        expect(result, metric.id).toStrictEqual({
+          translatable: true,
+          integer: expected.integer,
+        });
       }
     },
   );
 
-  it("translates 28 of the 30 model metrics", () => {
-    // The two refused bodies are the `.concat` averages; every count,
-    // parameter and single-place reduce body translates.
+  it("translates all 30 model metrics of these examples", () => {
+    // Every count, parameter and single-place reduce body translates, and an
+    // average over two places is a reduce over each.
     const all = expectations.flatMap((example) =>
       Object.values(example.metrics),
     );
 
     expect(all).toHaveLength(30);
-    expect(all.filter((expectation) => "integer" in expectation)).toHaveLength(
-      28,
-    );
   });
 });
 

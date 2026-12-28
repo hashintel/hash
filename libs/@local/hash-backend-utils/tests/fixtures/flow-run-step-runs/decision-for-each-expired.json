@@ -1,0 +1,150 @@
+{
+  "stepRuns": [
+    {
+      "stepId": "ask~0",
+      "stepType": "askAPersonAction",
+      "startedAt": "2026-12-18T14:22:58.268Z",
+      "scheduledAt": "2026-12-18T14:22:58.264Z",
+      "closedAt": "2026-12-18T14:23:03.225Z",
+      "inputs": [
+        {
+          "inputName": "question",
+          "payload": {
+            "kind": "Text",
+            "value": "Keep this number?"
+          }
+        }
+      ],
+      "logs": [],
+      "status": "TIMED_OUT",
+      "attempt": 1,
+      "gaveUpReason": "timedOut",
+      "lastFailure": {
+        "message": "No one answered within 7 days"
+      }
+    },
+    {
+      "stepId": "ask~1",
+      "stepType": "askAPersonAction",
+      "startedAt": "2026-12-18T14:22:58.267Z",
+      "scheduledAt": "2026-12-18T14:22:58.264Z",
+      "closedAt": "2026-12-18T14:23:03.225Z",
+      "inputs": [
+        {
+          "inputName": "question",
+          "payload": {
+            "kind": "Text",
+            "value": "Keep this number?"
+          }
+        }
+      ],
+      "logs": [],
+      "status": "TIMED_OUT",
+      "attempt": 1,
+      "gaveUpReason": "timedOut",
+      "lastFailure": {
+        "message": "No one answered within 7 days"
+      }
+    },
+    {
+      "stepId": "ask~2",
+      "stepType": "askAPersonAction",
+      "startedAt": "2026-12-18T14:22:58.267Z",
+      "scheduledAt": "2026-12-18T14:22:58.264Z",
+      "closedAt": "2026-12-18T14:23:03.225Z",
+      "inputs": [
+        {
+          "inputName": "question",
+          "payload": {
+            "kind": "Text",
+            "value": "Keep this number?"
+          }
+        }
+      ],
+      "logs": [],
+      "status": "TIMED_OUT",
+      "attempt": 1,
+      "gaveUpReason": "timedOut",
+      "lastFailure": {
+        "message": "No one answered within 7 days"
+      }
+    }
+  ],
+  "inputRequests": [
+    {
+      "requestId": "ask~0",
+      "stepId": "ask~0",
+      "type": "decision",
+      "data": {
+        "question": "Go ahead?",
+        "choices": [
+          {
+            "value": "approved",
+            "label": "Approved"
+          },
+          {
+            "value": "rejected",
+            "label": "Rejected"
+          }
+        ]
+      },
+      "assignees": ["00000000-0000-4000-8000-0000000000a1"],
+      "expiresAt": "2026-12-18T14:23:03.215Z",
+      "raisedAt": "2026-12-18T14:22:58.269Z",
+      "closed": {
+        "reason": "expired",
+        "closedAt": "2026-12-18T14:23:03.225Z"
+      }
+    },
+    {
+      "requestId": "ask~1",
+      "stepId": "ask~1",
+      "type": "decision",
+      "data": {
+        "question": "Go ahead?",
+        "choices": [
+          {
+            "value": "approved",
+            "label": "Approved"
+          },
+          {
+            "value": "rejected",
+            "label": "Rejected"
+          }
+        ]
+      },
+      "assignees": ["00000000-0000-4000-8000-0000000000a1"],
+      "expiresAt": "2026-12-18T14:23:03.215Z",
+      "raisedAt": "2026-12-18T14:22:58.269Z",
+      "closed": {
+        "reason": "expired",
+        "closedAt": "2026-12-18T14:23:03.225Z"
+      }
+    },
+    {
+      "requestId": "ask~2",
+      "stepId": "ask~2",
+      "type": "decision",
+      "data": {
+        "question": "Go ahead?",
+        "choices": [
+          {
+            "value": "approved",
+            "label": "Approved"
+          },
+          {
+            "value": "rejected",
+            "label": "Rejected"
+          }
+        ]
+      },
+      "assignees": ["00000000-0000-4000-8000-0000000000a1"],
+      "expiresAt": "2026-12-18T14:23:03.215Z",
+      "raisedAt": "2026-12-18T14:22:58.268Z",
+      "closed": {
+        "reason": "expired",
+        "closedAt": "2026-12-18T14:23:03.225Z"
+      }
+    }
+  ]
+}

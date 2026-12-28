@@ -26,7 +26,7 @@ const MONTH_ABBREVIATIONS = [
 // Light surface (matches the distribution chart's tooltip) — preferred for
 // readability over the previous dark `neutral.s120` pill.
 export const TOOLTIP_CONTENT_STYLE: CSSProperties = {
-  fontSize: 12,
+  fontSize: 14,
   borderRadius: 8,
   border: `1px solid ${token.var("colors.bd.subtle")}`,
   boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
@@ -37,7 +37,7 @@ export const TOOLTIP_CONTENT_STYLE: CSSProperties = {
 
 export const TOOLTIP_LABEL_STYLE: CSSProperties = {
   color: token.var("colors.fg.body"),
-  fontSize: 11,
+  fontSize: 12,
 };
 export const TOOLTIP_ITEM_STYLE: CSSProperties = {
   color: token.var("colors.fg.body"),

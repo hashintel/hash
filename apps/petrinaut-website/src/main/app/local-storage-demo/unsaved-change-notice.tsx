@@ -1,6 +1,8 @@
+import { hostFontFamily } from "../../../shared/host-font-family";
+
 /**
  * Host notice for a change the repository refused to save. Centred below
- * Petrinaut's 64px top bar and stacked above its side panels (z-index 1097)
+ * Petrinaut's 58px top bar and stacked above its side panels (z-index 1097)
  * and bar (1100), so neither can hide it.
  */
 export const UnsavedChangeNotice = ({ message }: { message: string }) => (
@@ -9,14 +11,14 @@ export const UnsavedChangeNotice = ({ message }: { message: string }) => (
       alignItems: "center",
       display: "flex",
       flexDirection: "column",
-      fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
+      fontFamily: hostFontFamily,
       fontSize: 14,
       gap: 8,
       left: "50%",
       maxWidth: "calc(100vw - 32px)",
       pointerEvents: "none",
       position: "fixed",
-      top: 80,
+      top: 74,
       transform: "translateX(-50%)",
       zIndex: 1200,
     }}

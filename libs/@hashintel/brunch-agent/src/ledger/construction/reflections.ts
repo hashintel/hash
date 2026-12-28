@@ -1,6 +1,5 @@
 import * as v from "valibot";
 
-import { netElementKinds } from "../../petrinaut/petrinaut-tool-effects";
 import {
   resolvesField,
   claimReferenceSchema,
@@ -10,10 +9,6 @@ import {
 
 export const netElementAddressSchema = v.pipe(
   v.strictObject({
-    kind: v.pipe(
-      v.picklist(netElementKinds),
-      v.description("The kind of the observed net element."),
-    ),
     id: v.pipe(
       v.string(),
       v.minLength(1),
@@ -22,7 +17,9 @@ export const netElementAddressSchema = v.pipe(
       ),
     ),
   }),
-  v.description("An address of an observed net element by kind and ID."),
+  v.description(
+    "An address of an observed net element by its ID. The system looks up the element's kind.",
+  ),
 );
 
 export const reflectionSchema = v.pipe(

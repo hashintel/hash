@@ -11,9 +11,8 @@ import { SelectedItemsContext } from "../context";
 export const MultipleIcon = () => <Icon name="layer" />;
 
 const summaryStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s110",
-  lineHeight: "[1.5]",
 });
 
 const TYPE_LABELS: Record<string, string> = {
@@ -53,7 +52,7 @@ export const DeleteSelectionAction: React.FC = () => {
   return (
     <DeleteItemButton
       label="Delete selected"
-      size="xs"
+      size="sm"
       onDelete={() => {
         deleteItemsByIds({ items });
         clearSelection();

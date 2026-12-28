@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { Activity, use, useEffect, useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { unavailableActualMode } from "@hashintel/petrinaut-core";
 
@@ -34,6 +34,9 @@ vi.mock("./subviews/timeline/actual-timeline", () => ({
   ActualTimeline: () => "Timeline of the execution",
 }));
 
+// The editor stores whether its panel is open and on which tab in the user's
+// settings, and the next test's editor would start from them.
+beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 /** Opens the bottom panel of the editor it is rendered in. */

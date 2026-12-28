@@ -471,17 +471,14 @@ return {
         },
       },
     ],
+    // Each metric is written as an expression.
     metrics: [
       {
         id: "metric__infected_fraction",
         name: "InfectedFraction",
         title: "Infected Fraction",
         description: "Share of the population currently infected.",
-        code: `const s = state.places.Susceptible.count;
-const i = state.places.Infected.count;
-const r = state.places.Recovered.count;
-const total = s + i + r;
-return total === 0 ? 0 : i / total;`,
+        expression: "RATIO(Infected, Susceptible + Infected + Recovered)",
       },
     ],
   },

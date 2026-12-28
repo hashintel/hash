@@ -1,4 +1,4 @@
-import { getFlowRunEntityById } from "@local/hash-backend-utils/flows";
+import { getFlowRunEntityWithWorkflowId } from "@local/hash-backend-utils/flows";
 import {
   getEndedFlowRunRecordHeader,
   getFlowRunRecord,
@@ -39,27 +39,28 @@ export const getRecordOfFlowRun = (
   }
 
   const record = (async () => {
-    const flowRunEntity = await getFlowRunEntityById({
+    const flowRunOfEntity = await getFlowRunEntityWithWorkflowId({
       flowRunEntityId: flowRun.flowRunEntityId,
       graphApiClient: context.dataSources.graphApi,
+      storageProvider: context.dataSources.uploadProvider,
+      temporalClient: context.temporal,
       userAuthentication: context.authentication,
     });
 
-    if (!flowRunEntity) {
+    if (!flowRunOfEntity) {
       throw Error.notFound(
         `Flow run with id ${flowRun.flowRunEntityId} not found`,
       );
     }
+
+    const { flowRunEntity, workflowId } = flowRunOfEntity;
 
     const flowRunRecord = await getFlowRunRecord({
       recordsByWorkflowId: context.flowRunRecords,
       runningHistories: context.runningFlowRunHistories,
       storageProvider: context.dataSources.uploadProvider,
       temporalClient: context.temporal,
-      workflowId:
-        flowRunEntity.properties[
-          "https://hash.ai/@h/types/property-type/workflow-id/"
-        ],
+      workflowId,
     });
 
     await correctFlowRunStatusFromRecord({
@@ -78,32 +79,36 @@ export const getRecordOfFlowRun = (
 };
 
 /**
- * The header of a run's record once it has ended, or `null` while it's running, without reading its history. Like
+ * The header once a run ends, or the current execution id while it's running, without reading its history. Like
  * `getRecordOfFlowRun`, it corrects the status the run's entity holds if it's out of date.
  */
-export const getEndedRecordHeaderOfFlowRun = async (
+export const getFlowRunRecordState = async (
   flowRun: FlowRunParent,
   context: Pick<GraphQLContext, "authentication" | "dataSources" | "temporal">,
-): Promise<FlowRunRecordHeader | null> => {
-  const flowRunEntity = await getFlowRunEntityById({
+): Promise<{
+  header: FlowRunRecordHeader | null;
+  runningExecutionId: string | null;
+}> => {
+  const flowRunOfEntity = await getFlowRunEntityWithWorkflowId({
     flowRunEntityId: flowRun.flowRunEntityId,
     graphApiClient: context.dataSources.graphApi,
+    storageProvider: context.dataSources.uploadProvider,
+    temporalClient: context.temporal,
     userAuthentication: context.authentication,
   });
 
-  if (!flowRunEntity) {
+  if (!flowRunOfEntity) {
     throw Error.notFound(
       `Flow run with id ${flowRun.flowRunEntityId} not found`,
     );
   }
 
+  const { flowRunEntity, workflowId } = flowRunOfEntity;
+
   const header = await getEndedFlowRunRecordHeader({
     storageProvider: context.dataSources.uploadProvider,
     temporalClient: context.temporal,
-    workflowId:
-      flowRunEntity.properties[
-        "https://hash.ai/@h/types/property-type/workflow-id/"
-      ],
+    workflowId,
   });
 
   if (header) {
@@ -115,5 +120,8 @@ export const getEndedRecordHeaderOfFlowRun = async (
     });
   }
 
-  return header;
+  return {
+    header,
+    runningExecutionId: header ? null : flowRunOfEntity.executionId,
+  };
 };

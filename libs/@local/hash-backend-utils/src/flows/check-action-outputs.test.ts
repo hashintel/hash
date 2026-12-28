@@ -77,6 +77,16 @@ describe("checkActionOutputs", () => {
     await expect(checkFilterList(response)).resolves.toBe(response);
   });
 
+  it("passes no outputs through from an action that waits for a decision", async () => {
+    const response = { code: StatusCode.Ok, contents: [{ outputs: [] }] };
+
+    await expect(
+      checkActionOutputs<"askAPerson">({
+        askAPersonAction: () => Promise.resolve(response),
+      }).askAPersonAction({ inputs: [] }),
+    ).resolves.toBe(response);
+  });
+
   it("passes the activity its parameters", async () => {
     const received: unknown[] = [];
 

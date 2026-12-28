@@ -29,7 +29,7 @@ import type { ReactNode } from "react";
 const searchInputStyle = css({
   flex: "1",
   minWidth: "0",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.s120",
   outline: "none",
@@ -41,7 +41,7 @@ const searchInputStyle = css({
 const matchCountStyle = css({
   px: "3",
   py: "1.5",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s80",
   borderBottomWidth: "thin",
@@ -65,7 +65,7 @@ const resultRowStyle = cva({
     p: "1",
     borderRadius: "lg",
     cursor: "pointer",
-    fontSize: "sm",
+    textStyle: "sm",
     fontWeight: "medium",
     color: "neutral.s115",
     transition: "[background-color 100ms ease-out]",
@@ -112,14 +112,13 @@ const resultLineStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  lineHeight: "snug",
 });
 
 const resultCodeNameStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s85",
   fontFamily: "mono",
 });
@@ -131,7 +130,7 @@ const highlightStyle = css({
 
 const resultCategoryStyle = css({
   flexShrink: 0,
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s80",
 });
 
@@ -139,7 +138,7 @@ const emptyResultsStyle = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s65",
   px: "3",
   py: "6",
@@ -155,6 +154,8 @@ const categories: Record<EntityItem["type"], string> = {
   type: "Type",
   differentialEquation: "Equation",
   parameter: "Parameter",
+  metric: "Metric",
+  constraint: "Constraint",
 };
 
 interface SearchResult {
@@ -327,15 +328,19 @@ const SearchResultsList: React.FC<{ results: SearchResult[] }> = ({
 };
 
 export const SearchContent: React.FC = () => {
-  // The root net's entities, whichever net is open.
+  // The root net's entities, whichever net is open, with the metrics and the
+  // constraints of the document, which read that net.
   const petriNetDefinition = useSDCPNState(
     (document) => document.petriNetDefinition,
   );
   const extensions = useSDCPNState((document) => document.extensions);
   const { query } = use(SearchQueryContext);
-  const allItems = entityGroups(petriNetDefinition, extensions).flatMap(
-    (group) => group.children,
-  );
+  const allItems = entityGroups(
+    petriNetDefinition,
+    extensions,
+    petriNetDefinition.metrics ?? [],
+    petriNetDefinition.constraints ?? [],
+  ).flatMap((group) => group.children);
 
   const trimmed = query.trim();
   const results: SearchResult[] =

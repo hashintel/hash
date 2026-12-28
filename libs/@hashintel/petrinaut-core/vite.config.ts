@@ -36,6 +36,8 @@ export default defineConfig(({ command }) => ({
         "compiled-model": resolve(packageRoot, "src/compiled-model.ts"),
         // Node/tooling-only headless TypeScript diagnostics for a definition.
         diagnostics: resolve(packageRoot, "src/diagnostics.ts"),
+        // Experimental: a net written as text. Nothing else in Core reads it.
+        dsl: resolve(packageRoot, "src/dsl.ts"),
         // HIR compiler. Tooling loads TS6 as a dependency; the LSP worker bundles it.
         hir: resolve(packageRoot, "src/hir.ts"),
         // The view HIR visualizers lower to; builds on ./hir, same TS6 dependency.

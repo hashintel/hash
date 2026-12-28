@@ -290,7 +290,7 @@ fn bench_representative_read_entity_type(crit: &mut Criterion) {
     let (runtime, mut store_wrapper) = setup(DB_NAME, false, false, account_id);
 
     let samples = runtime.block_on(setup_and_extract_samples(&mut store_wrapper, account_id));
-    let store = &store_wrapper.store;
+    let store = RefCell::new(&mut *store_wrapper.store);
 
     for (account_id, entity_type_ids) in samples.entity_types {
         let function_id = "get_entity_type_by_id";
@@ -303,7 +303,7 @@ fn bench_representative_read_entity_type(crit: &mut Criterion) {
                 ontology::entity_type::bench_get_entity_type_by_id(
                     bencher,
                     &runtime,
-                    store,
+                    &store,
                     account_id,
                     entity_type_ids,
                 );

@@ -1,0 +1,8 @@
+{
+  "identifiers": [
+    { "cio_id": "a3000001", "email": "ada@example.com", "id": "1" },
+    { "cio_id": "a3000002", "email": "grace@example.com", "id": "2" }
+  ],
+  "ids": ["1", "2"],
+  "next": "MDox"
+}

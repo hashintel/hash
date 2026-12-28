@@ -3,6 +3,8 @@
 use type_system::principal::actor::UserId;
 use uuid::Uuid;
 
+use crate::action::{UserVerb, Verb};
+
 /// The kind of object a [`Target`] identifies.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum TargetKind {
@@ -26,14 +28,14 @@ impl TargetKind {
 /// An identifier of an object an action can be performed on.
 ///
 /// The crate that defines an identifier implements it, which makes the identifier convertible
-/// into a [`Target`] of its [`KIND`](Self::KIND).
+/// into a [`Target`] of the kind of its [`Verb`](Self::Verb).
 pub trait TargetId: Into<Uuid> {
-    /// The kind of object the identifier names.
-    const KIND: TargetKind;
+    /// What an action can do to the object the identifier names.
+    type Verb: const Verb;
 }
 
 impl TargetId for UserId {
-    const KIND: TargetKind = TargetKind::User;
+    type Verb = UserVerb;
 }
 
 /// The object an action was performed on.
@@ -58,7 +60,7 @@ impl Target {
 impl<I: TargetId> From<I> for Target {
     fn from(id: I) -> Self {
         Self {
-            kind: I::KIND,
+            kind: I::Verb::KIND,
             id: id.into(),
         }
     }

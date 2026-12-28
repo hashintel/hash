@@ -67,10 +67,11 @@ impl AuthenticationProblem {
             AuthenticationErrorKind::ProviderUnreachable | AuthenticationErrorKind::StoreError => {
                 Answer::new(ServiceUnavailable { kind })
             }
-            // The service's own exchange with the provider failed, and a retry meets the same
-            // fault.
+            // The service's own exchange with the provider failed, or the service is wired without
+            // the layer a provider depends on, and a retry meets the same fault.
             AuthenticationErrorKind::ProviderRejection
-            | AuthenticationErrorKind::InvalidProviderResponse => Answer::new(InternalServerError),
+            | AuthenticationErrorKind::InvalidProviderResponse
+            | AuthenticationErrorKind::ClientNotCaptured => Answer::new(InternalServerError),
         }
     }
 }
@@ -108,7 +109,8 @@ const fn detail(kind: &AuthenticationErrorKind) -> &'static str {
         AuthenticationErrorKind::ProviderUnreachable
         | AuthenticationErrorKind::ProviderRejection
         | AuthenticationErrorKind::InvalidProviderResponse
-        | AuthenticationErrorKind::StoreError => "authentication is temporarily unavailable",
+        | AuthenticationErrorKind::StoreError
+        | AuthenticationErrorKind::ClientNotCaptured => "authentication is temporarily unavailable",
     }
 }
 
@@ -209,10 +211,11 @@ mod tests {
     #[test]
     fn answer_failed_exchange_internal() {
         for error in every_error("identity-id", ActorEntityUuid::new(Uuid::now_v7())) {
-            let exchange_failed = matches!(
+            let service_faulted = matches!(
                 error.kind(),
                 AuthenticationErrorKind::ProviderRejection
                     | AuthenticationErrorKind::InvalidProviderResponse
+                    | AuthenticationErrorKind::ClientNotCaptured
             );
             let message = error.to_string();
             let report = Report::new(error);
@@ -221,8 +224,9 @@ mod tests {
                     .details()
                     .status
                     == StatusCode::INTERNAL_SERVER_ERROR,
-                exchange_failed,
-                "`{message}` should be internal only if the exchange with the provider failed"
+                service_faulted,
+                "`{message}` should be internal only if the exchange with the provider failed or \
+                 the service is wired without a layer the provider needs"
             );
         }
     }

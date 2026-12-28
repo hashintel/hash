@@ -94,6 +94,19 @@ const validValues: { [Kind in PayloadKind]: PayloadKindValues[Kind] } = {
   GoogleSheet: { newSheetName: "Results" },
   Number: -1.5,
   PersistedEntityMetadata: { entityId, operation: "create" },
+  PersonAttributes: {
+    title: "Founder",
+    employee_count: 0,
+    is_customer: false,
+    bio: "é".repeat(500),
+  },
+  PersonFilter: {
+    match: "any",
+    conditions: [
+      { kind: "attribute", attribute: "lead_tier", operator: "notExists" },
+      { kind: "segment", segmentId: 7, operator: "inSegment" },
+    ],
+  },
   PropertyObjectWithMetadata: {
     value: {
       [nameProperty]: { value: "Alice", metadata: { dataTypeId: null } },
@@ -113,6 +126,7 @@ const validValues: { [Kind in PayloadKind]: PayloadKindValues[Kind] } = {
     direction: "descending",
   },
   Text: "",
+  TextTransform: { operation: "split", separator: "@", part: "last" },
   VersionedUrl: entityTypeId,
   WebPage: {
     url: "https://example.com" as PayloadKindValues["WebPage"]["url"],
@@ -185,6 +199,28 @@ describe("payloadKindSchemas", () => {
     ["GoogleSheet", { spreadsheetId: "abc", newSheetName: 123 }, ""],
     ["Number", Number.NaN, ""],
     ["PersistedEntityMetadata", { entityId, operation: "delete" }, "operation"],
+    ["PersonAttributes", { tags: ["a"] }, "tags"],
+    ["PersonAttributes", { bio: "é".repeat(501) }, "bio"],
+    ["PersonAttributes", { _update: false }, "_update"],
+    ["PersonFilter", { match: "all", conditions: [] }, "conditions"],
+    [
+      "PersonFilter",
+      {
+        match: "all",
+        conditions: [{ kind: "attribute", attribute: " ", operator: "exists" }],
+      },
+      "conditions[0].attribute",
+    ],
+    [
+      "PersonFilter",
+      {
+        match: "all",
+        conditions: [
+          { kind: "attribute", attribute: "plan", operator: "equals" },
+        ],
+      },
+      "conditions[0]",
+    ],
     [
       "PropertyObjectWithMetadata",
       { value: { [nameProperty]: "Alice" } },
@@ -213,6 +249,7 @@ describe("payloadKindSchemas", () => {
       "subject.kind",
     ],
     ["Text", null, ""],
+    ["TextTransform", { operation: "split", separator: "@" }, "part"],
     ["VersionedUrl", "https://hash.ai/@h/types/entity-type/person/", ""],
     [
       "WebPage",
@@ -633,4 +670,14 @@ describe("validatePayloadValue", () => {
       ).toEqual({ path: "[1].index", message: expect.any(String) as string });
     });
   });
+});
+
+it("accepts a missing person attribute alongside zero and false", () => {
+  expect(
+    payloadKindSchemas.PersonAttributes.safeParse({
+      title: null,
+      score: 0,
+      verified: false,
+    }).success,
+  ).toBe(true);
 });

@@ -116,8 +116,9 @@ proper.
   mint one with `generatePetrinautId`. `createJsonDocHandle` converts any other
   id it is given, so its `handle.id` may differ from `opts.id`.
 - **Entity ids are lowercase UUIDs too.** This covers places, transitions,
-  types, type elements, parameters, equations, scenarios, metrics, component
-  instances and components, and every reference to them. `normalizeSDCPN` and
+  types, type elements, parameters, equations, scenarios, metrics,
+  constraints, component instances and components, and every reference to
+  them. `normalizeSDCPN` and
   `createJsonDocHandle` convert other ids with `canonicalizePetrinautIds`,
   which returns the same object when every id is already a UUID. A custom
   handle converts its document the same way before `doc()` returns it.

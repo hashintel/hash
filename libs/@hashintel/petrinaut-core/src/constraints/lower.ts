@@ -2,13 +2,15 @@
  * Lowering of one constraint from its authored TypeScript to a typed
  * `Constraint`: the source is lowered on the surface its space dictates,
  * typechecked against what that space may read, and checked to produce a
- * boolean.
+ * boolean. A state condition that reads `metrics.<name>` carries the bodies
+ * of those metrics, bound at the top of its function.
  *
  * This module (transitively) imports `typescript`, so it stays out of
  * browser main bundles: browser callers lower through the language worker
  * (`sdcpn/lowerConstraint`), Node callers lower inline.
  */
 
+import { linkMetricReads, metricContextOf } from "../hir/link-metrics";
 import {
   lowerStateConstraintToHir,
   lowerTypeScriptToHir,
@@ -39,7 +41,10 @@ export type LowerConstraintContext = {
   netParameters: readonly Parameter[];
   /** The scenario parameters (`scenario.*`); parameter space only. */
   scenarioParameters: readonly ScenarioParameter[];
-  /** The net the simulation `state` exposes; state space only. */
+  /**
+   * The net the simulation `state` exposes, and the metrics a condition
+   * reads by name; state space only.
+   */
   sdcpn: SDCPN;
   extensions?: PetrinautExtensionSettings;
 };
@@ -50,7 +55,7 @@ export type LowerConstraintResult =
 
 /**
  * Lowers one constraint's source and checks that it produces a boolean.
- * Returns the constraint ready to carry, or the lowering and type
+ * Returns the constraint ready to carry, or the lowering, type and metric
  * diagnostics (spans relative to the user's source).
  */
 export function lowerConstraint(
@@ -79,6 +84,14 @@ export function lowerConstraint(
   if (errors.length > 0) {
     return { ok: false, diagnostics: errors };
   }
+  // The metrics a state condition reads are bound into it here, where their
+  // code can be lowered: the indicator is emitted from the stored function
+  // with no compiler at hand, and against the net of a run, whose metrics
+  // need not be the model's (see `indicator-metric.ts`).
+  const linked = linkMetricReads(lowered.fn, metricContextOf(surfaceContext));
+  if (!linked.ok) {
+    return { ok: false, diagnostics: linked.diagnostics };
+  }
 
   const authored = {
     id: source.id,
@@ -95,7 +108,7 @@ export function lowerConstraint(
       : {
           space: "state",
           ...authored,
-          hir: { ...lowered.fn, surface: CONSTRAINT_SURFACES.state },
+          hir: { ...linked.fn, surface: CONSTRAINT_SURFACES.state },
         };
   return { ok: true, constraint };
 }

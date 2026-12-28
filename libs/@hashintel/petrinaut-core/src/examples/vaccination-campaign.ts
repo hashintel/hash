@@ -317,16 +317,8 @@ return {
           title: "Total cost",
           description:
             "Cases, the vaccination campaign and distancing priced together: the objective to minimize on the final state.",
-          code: `const cases = state.places.Infected.count + state.places.Recovered.count;
-const population =
-  state.places.Susceptible.count + state.places.Vaccinated.count + cases;
-const coverage = parameters.vaccination_coverage;
-const reduction = parameters.contact_reduction;
-return (
-  cases * parameters.case_cost +
-  coverage * coverage * parameters.campaign_cost * population +
-  reduction * reduction * parameters.distancing_cost * population
-);`,
+          expression:
+            "(Infected + Recovered) * case_cost\n  + vaccination_coverage * vaccination_coverage * campaign_cost * (Susceptible + Vaccinated + Infected + Recovered)\n  + contact_reduction * contact_reduction * distancing_cost * (Susceptible + Vaccinated + Infected + Recovered)",
         },
         {
           id: "metric__infected",
@@ -334,17 +326,15 @@ return (
           title: "Infected",
           description:
             "People currently infected: the wave's curve, dying out or growing.",
-          code: `return state.places.Infected.count;`,
+          expression: "Infected",
         },
         {
           id: "metric__attack_rate",
           name: "AttackRate",
           title: "Attack rate",
           description: "Share of the population infected so far.",
-          code: `const cases = state.places.Infected.count + state.places.Recovered.count;
-const population =
-  state.places.Susceptible.count + state.places.Vaccinated.count + cases;
-return population === 0 ? 0 : cases / population;`,
+          expression:
+            "RATIO(Infected + Recovered, Susceptible + Vaccinated + Infected + Recovered)",
         },
       ],
     },

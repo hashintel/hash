@@ -2,9 +2,7 @@ use core::{assert_matches, num::NonZero};
 use std::collections::HashSet;
 
 use hash_graph_store::{
-    entity::{
-        ClusterEntitiesParams, CreateEntityParams, EntityStore as _, UpdateEntityEmbeddingsParams,
-    },
+    entity::{ClusterEntitiesParams, CreateEntityParams, UpdateEntityEmbeddingsParams},
     error::ClusterError,
 };
 use hash_graph_temporal_versioning::Timestamp;
@@ -319,7 +317,7 @@ async fn zero_cluster_count_returns_no_clusters() {
 #[tokio::test]
 async fn rejects_invalid_parameters() {
     let mut database = DatabaseTestWrapper::new().await;
-    let api = seed(&mut database).await;
+    let mut api = seed(&mut database).await;
 
     // Dimension must be a multiple of 8.
     let report = api

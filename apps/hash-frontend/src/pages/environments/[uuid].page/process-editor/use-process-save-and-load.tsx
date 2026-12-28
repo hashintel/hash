@@ -39,9 +39,13 @@ import type {
 import type {
   EntityId,
   PropertyObjectWithMetadata,
+  PropertyWithMetadata,
 } from "@blockprotocol/type-system";
 import type { SDCPN } from "@hashintel/petrinaut";
-import type { PetriNetPropertiesWithMetadata } from "@local/hash-isomorphic-utils/system-types/petrinet";
+import type {
+  DefinitionObjectPropertyValueWithMetadata,
+  PetriNetPropertiesWithMetadata,
+} from "@local/hash-isomorphic-utils/system-types/petrinet";
 
 /**
  * Result of {@link persistDefinition}. The caller (`process-editor.tsx`)
@@ -254,7 +258,7 @@ export const useProcessSaveAndLoad = ({
                       dataTypeId: blockProtocolDataTypes.object.dataTypeId,
                     },
                     value: petriNet,
-                  },
+                  } satisfies DefinitionObjectPropertyValueWithMetadata as PropertyWithMetadata,
                 },
                 {
                   op: "replace",

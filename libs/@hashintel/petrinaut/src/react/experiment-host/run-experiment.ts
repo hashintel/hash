@@ -1,4 +1,8 @@
-import { axisValueAt, sweepPointFor } from "../experiments/parameter-grid";
+import {
+  axisValueAt,
+  sweepPointFor,
+  sweepSelectionKey,
+} from "../experiments/parameter-grid";
 import { sweepCellObjective } from "../experiments/sweep-cell-objective";
 import {
   currentTrialNumber,
@@ -281,6 +285,41 @@ export const runExperiment = async (
         throw new Error(
           getExecutionError() ??
             "The best point did not finish its requested runs",
+        );
+      }
+      // The sweep resolves the point before the record that shows it is
+      // published. Return once the record is the point's settled one, so a
+      // host reading it reads the point's frames at its full run count. An
+      // error counts only at the point, for an optimizer that carries on past
+      // a failed trial and leaves that trial's error on the record.
+      const pointKey = sweepSelectionKey(experiment.parameterAxes, point);
+      const refined = await waitForRecord(
+        dependencies.experiments,
+        experimentId,
+        (record) => {
+          if (record.status === "cancelled") {
+            return true;
+          }
+          if (record.sweep?.selectionKey !== pointKey) {
+            return false;
+          }
+          return (
+            record.status === "error" ||
+            (!record.sweep.computing &&
+              record.sweep.runsCompleted >= request.runCount)
+          );
+        },
+        signal,
+      );
+      if (refined.status === "cancelled") {
+        cancel();
+        signal.throwIfAborted();
+      }
+      if (refined.status === "error") {
+        throw new Error(
+          refined.error ??
+            getExecutionError() ??
+            "The best point's runs failed",
         );
       }
       const parameters = { ...fixedValues };

@@ -18,13 +18,15 @@ import type {
   QueryEntitiesQueryVariables,
 } from "../../graphql/api-types.gen";
 import type { MinimalUser } from "../../lib/user-and-org";
+import type { ApolloError } from "@apollo/client";
 
 export const useUsers = (): {
+  error: ApolloError | undefined;
   loading: boolean;
   refetch: () => void;
   users?: MinimalUser[];
 } => {
-  const { data, loading, refetch } = useQuery<
+  const { data, error, loading, refetch } = useQuery<
     QueryEntitiesQuery,
     QueryEntitiesQueryVariables
   >(queryEntitiesQuery, {
@@ -108,6 +110,7 @@ export const useUsers = (): {
   );
 
   return {
+    error,
     loading,
     refetch,
     users,

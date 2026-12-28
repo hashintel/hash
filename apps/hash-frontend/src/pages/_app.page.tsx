@@ -36,6 +36,7 @@ import { KeyboardShortcutsContextProvider } from "../shared/keyboard-shortcuts-c
 import { getLayoutWithSidebar, getPlainLayout } from "../shared/layout";
 import { SidebarContextProvider } from "../shared/layout/layout-with-sidebar/sidebar-context-provider";
 import { NotificationCountContextProvider } from "../shared/notification-count-context-provider";
+import { OpenInputRequestsCountContextProvider } from "../shared/open-input-requests-count-context-provider";
 import { PropertyTypesContextProvider } from "../shared/property-types-context-provider";
 import { RoutePageInfoProvider } from "../shared/routing";
 import { trackPageView } from "../shared/telemetry-client";
@@ -207,24 +208,31 @@ const App: FunctionComponent<AppProps> = ({
                             <DataTypesContextProvider
                               key={authenticatedUser?.accountId ?? "public"}
                             >
-                              <FileUploadsProvider>
-                                <SidebarContextProvider>
-                                  <SlideStackProvider>
-                                    <ErrorBoundary
-                                      beforeCapture={(scope) => {
-                                        scope.setTag("error-boundary", "_app");
-                                      }}
-                                      fallback={(props) =>
-                                        getLayoutWithSidebar(
-                                          <ErrorFallback {...props} />,
-                                        )
-                                      }
-                                    >
-                                      {getLayout(<Component {...pageProps} />)}
-                                    </ErrorBoundary>
-                                  </SlideStackProvider>
-                                </SidebarContextProvider>
-                              </FileUploadsProvider>
+                              <OpenInputRequestsCountContextProvider>
+                                <FileUploadsProvider>
+                                  <SidebarContextProvider>
+                                    <SlideStackProvider>
+                                      <ErrorBoundary
+                                        beforeCapture={(scope) => {
+                                          scope.setTag(
+                                            "error-boundary",
+                                            "_app",
+                                          );
+                                        }}
+                                        fallback={(props) =>
+                                          getLayoutWithSidebar(
+                                            <ErrorFallback {...props} />,
+                                          )
+                                        }
+                                      >
+                                        {getLayout(
+                                          <Component {...pageProps} />,
+                                        )}
+                                      </ErrorBoundary>
+                                    </SlideStackProvider>
+                                  </SidebarContextProvider>
+                                </FileUploadsProvider>
+                              </OpenInputRequestsCountContextProvider>
                             </DataTypesContextProvider>
                           </PropertyTypesContextProvider>
                         </EntityTypesContextProvider>

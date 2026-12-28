@@ -276,8 +276,20 @@ export const openPetrinautSimulationResource =
     overlay: null,
   });
 
+/**
+ * Opens a component, or the root net with `null`. The selected items of the
+ * net that was open leave the selection, since the next net does not hold
+ * them. A selected metric or constraint stays: it belongs to the document,
+ * and so to every net of it.
+ */
 export const openPetrinautComponent =
   (
     componentId: string | null,
   ): PetrinautNavigationUpdater<PetrinautNavigationState> =>
-  (current) => ({ ...current, componentId, selection: [] });
+  (current) => ({
+    ...current,
+    componentId,
+    selection: current.selection.filter(
+      (item) => item.type === "metric" || item.type === "constraint",
+    ),
+  });

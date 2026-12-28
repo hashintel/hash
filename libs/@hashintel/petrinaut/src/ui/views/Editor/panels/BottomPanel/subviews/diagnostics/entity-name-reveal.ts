@@ -13,10 +13,12 @@ export type EntityNameReveal = {
 
 /**
  * Where a click on a name problem leads, or null where the editor has
- * nothing to open: a metric, a scenario and a scenario parameter are edited
- * in Simulate mode, and the selection cannot name them.
+ * nothing to open: a scenario and a scenario parameter are edited in
+ * Simulate mode, and the selection cannot name them.
  *
- * A token attribute is shown by its token type, whose panel lists it.
+ * A token attribute is shown by its token type, whose panel lists it. A
+ * metric and a constraint belong to the document and are listed with the
+ * root net, which is the net their problem opens.
  */
 export const revealOfEntityNameProblem = (
   problem: EntityNameProblem,
@@ -29,6 +31,8 @@ export const revealOfEntityNameProblem = (
     case "type":
     case "differentialEquation":
     case "parameter":
+    case "metric":
+    case "constraint":
       return {
         componentId,
         selection: { type: problem.entityKind, id: problem.id },

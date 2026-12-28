@@ -37,7 +37,7 @@ use crate::store::{
     },
 };
 
-impl<C> PostgresStore<C, InTransaction>
+impl<C, A: Send + Sync> PostgresStore<C, InTransaction, A>
 where
     C: AsClient,
 {

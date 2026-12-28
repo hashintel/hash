@@ -198,7 +198,7 @@ describe("unrewrittenCodeMessage", () => {
     );
   });
 
-  test("does not point to Diagnostics for a metric, whose code the tab does not check", () => {
+  test("points to Diagnostics for a metric, whose code the tab checks with the net", () => {
     expect(
       message({
         places: [{ id: "p1", name: "Raw material" }],
@@ -212,7 +212,24 @@ describe("unrewrittenCodeMessage", () => {
         ],
       }),
     ).toBe(
-      "2 pieces of code still read a former name and were left as written, in `Consume`, `Stock`.",
+      "2 pieces of code still read a former name and were left as written, in `Consume`, `Stock`. The Diagnostics tab lists the errors.",
+    );
+  });
+
+  test("names the constraint whose text reads a name two places shared", () => {
+    expect(
+      message({
+        places: [
+          { id: "p1", name: "Queue" },
+          { id: "p2", name: "Queue" },
+        ],
+        transitions: [],
+        constraints: [
+          { id: "c1", name: "ShortLine", expression: "Queue <= 10" },
+        ],
+      }),
+    ).toBe(
+      "1 piece of code still reads a former name and was left as written, in `ShortLine`. Where two objects shared a name, check which of them the code means.",
     );
   });
 

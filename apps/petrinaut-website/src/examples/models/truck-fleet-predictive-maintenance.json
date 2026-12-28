@@ -1500,113 +1500,113 @@
       "name": "LoadsDeliveredOnTime",
       "title": "Loads delivered on time",
       "description": "Loads that reached the customer inside the window.",
-      "code": "return state.places.DeliveredLoads.count;"
+      "expression": "DeliveredLoads"
     },
     {
       "name": "LoadsDeliveredLate",
       "title": "Loads delivered late",
       "description": "Loads that arrived outside the window.",
-      "code": "return state.places.LateLoads.count;"
+      "expression": "LateLoads"
     },
     {
       "name": "LoadsDropped",
       "title": "Loads dropped",
       "description": "Loads nobody collected plus loads lost to a breakdown.",
-      "code": "return state.places.DroppedLoads.count;"
+      "expression": "DroppedLoads"
     },
     {
       "name": "ServiceLevel",
       "title": "Service level",
       "description": "Share of offered loads delivered on time.",
-      "code": "const delivered = state.places.DeliveredLoads.count;\nconst late = state.places.LateLoads.count;\nconst dropped = state.places.DroppedLoads.count;\nconst offered = delivered + late + dropped;\nreturn offered === 0 ? 1 : delivered / offered;"
+      "expression": "RATIO(DeliveredLoads, DeliveredLoads + LateLoads + DroppedLoads, 1)"
     },
     {
       "name": "Revenue",
       "description": "Revenue from delivered loads. Late loads are paid at a discount.",
-      "code": "const onTime = state.places.DeliveredLoads.tokens.reduce(\n  (total, load) => total + load.revenue, 0);\nconst late = state.places.LateLoads.tokens.reduce(\n  (total, load) => total + load.revenue * (1 - parameters.late_penalty_fraction), 0);\nreturn onTime + late;"
+      "expression": "SUM(DeliveredLoads, .revenue) + SUM(LateLoads, .revenue * (1 - late_penalty_fraction))"
     },
     {
       "name": "TotalFuelBurned",
       "title": "Total fuel burned",
       "description": "Litres consumed across the fleet.",
-      "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nreturn fleet.reduce((total, truck) => total + truck.fuel_burned, 0);"
+      "expression": "SUM(Available, .fuel_burned) + SUM(OnRoute, .fuel_burned) + SUM(Returning, .fuel_burned)\n  + SUM(DepotQueue, .fuel_burned) + SUM(InBay, .fuel_burned) + SUM(AwaitingParts, .fuel_burned)\n  + SUM(Stranded, .fuel_burned) + SUM(UnderRecovery, .fuel_burned) + SUM(Rest, .fuel_burned)\n  + SUM(NeedsRepair, .fuel_burned)"
     },
     {
       "name": "OperatingCost",
       "title": "Operating cost",
       "description": "Fuel cost plus repairs and services.",
-      "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nconst fuel = fleet.reduce((total, truck) => total + truck.fuel_burned, 0) * parameters.fuel_cost_per_unit;\nconst repairs = state.places.RepairsDone.count * parameters.repair_cost;\nconst services = state.places.ServicesDone.count * parameters.service_cost;\nconst rest = state.places.RestEvents.count * parameters.rest_penalty;\nreturn fuel + repairs + services + rest;"
+      "expression": "(\n  SUM(Available, .fuel_burned) + SUM(OnRoute, .fuel_burned) + SUM(Returning, .fuel_burned)\n    + SUM(DepotQueue, .fuel_burned) + SUM(InBay, .fuel_burned) + SUM(AwaitingParts, .fuel_burned)\n    + SUM(Stranded, .fuel_burned) + SUM(UnderRecovery, .fuel_burned) + SUM(Rest, .fuel_burned)\n    + SUM(NeedsRepair, .fuel_burned)\n) * fuel_cost_per_unit\n  + RepairsDone * repair_cost\n  + ServicesDone * service_cost\n  + RestEvents * rest_penalty"
     },
     {
       "name": "Profit",
       "description": "Revenue minus operating cost minus late delivery penalties.",
-      "code": "const onTime = state.places.DeliveredLoads.tokens.reduce(\n  (total, load) => total + load.revenue, 0);\nconst late = state.places.LateLoads.tokens.reduce(\n  (total, load) => total + load.revenue * (1 - parameters.late_penalty_fraction), 0);\nconst revenue = onTime + late;\nconst fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nconst fuel = fleet.reduce((total, truck) => total + truck.fuel_burned, 0) * parameters.fuel_cost_per_unit;\nconst repairs = state.places.RepairsDone.count * parameters.repair_cost;\nconst services = state.places.ServicesDone.count * parameters.service_cost;\nconst rest = state.places.RestEvents.count * parameters.rest_penalty;\nreturn revenue - fuel - repairs - services - rest;"
+      "expression": "SUM(DeliveredLoads, .revenue) + SUM(LateLoads, .revenue * (1 - late_penalty_fraction))\n  - (\n    SUM(Available, .fuel_burned) + SUM(OnRoute, .fuel_burned) + SUM(Returning, .fuel_burned)\n    + SUM(DepotQueue, .fuel_burned) + SUM(InBay, .fuel_burned) + SUM(AwaitingParts, .fuel_burned)\n    + SUM(Stranded, .fuel_burned) + SUM(UnderRecovery, .fuel_burned) + SUM(Rest, .fuel_burned)\n    + SUM(NeedsRepair, .fuel_burned)\n  ) * fuel_cost_per_unit\n  - RepairsDone * repair_cost\n  - ServicesDone * service_cost\n  - RestEvents * rest_penalty"
     },
     {
       "name": "RoadsideFailures",
       "title": "Roadside failures",
       "description": "Breakdowns away from the depot.",
-      "code": "return state.places.RoadsideEvents.count;"
+      "expression": "RoadsideEvents"
     },
     {
       "name": "PlannedServices",
       "title": "Planned services",
       "description": "Trucks brought in on the wear rule and returned to as-new condition.",
-      "code": "return state.places.ServicesDone.count;"
+      "expression": "ServicesDone"
     },
     {
       "name": "UnplannedRepairs",
       "title": "Unplanned repairs",
       "description": "Trucks repaired after a breakdown.",
-      "code": "return state.places.RepairsDone.count;"
+      "expression": "RepairsDone"
     },
     {
       "name": "ServicesDeferred",
       "title": "Services deferred",
       "description": "Times a truck was due for a service, found the workshop full.",
-      "code": "return state.places.DeferredServices.count;"
+      "expression": "DeferredServices"
     },
     {
       "name": "DriverRestEvents",
       "title": "Driver rest events",
       "description": "Times a truck was sent to mandatory rest.",
-      "code": "return state.places.RestEvents.count;"
+      "expression": "RestEvents"
     },
     {
       "name": "TrucksEarning",
       "title": "Trucks earning",
       "description": "Trucks on a route right now.",
-      "code": "return state.places.OnRoute.count;"
+      "expression": "OnRoute"
     },
     {
       "name": "TrucksOffTheRoad",
       "title": "Trucks off the road",
       "description": "Trucks in a bay, waiting for a part, under recovery, or resting.",
-      "code": "return state.places.InBay.count + state.places.AwaitingParts.count + state.places.Stranded.count + state.places.UnderRecovery.count + state.places.Rest.count + state.places.NeedsRepair.count;"
+      "expression": "InBay + AwaitingParts + Stranded + UnderRecovery + Rest + NeedsRepair"
     },
     {
       "name": "FleetUtilisation",
       "title": "Fleet utilisation",
       "description": "Fraction of trucks on route or returning vs the total fleet.",
-      "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nif (fleet.length === 0) return 0;\nconst earning = state.places.OnRoute.count + state.places.Returning.count;\nreturn earning / fleet.length;"
+      "expression": "RATIO(\n  OnRoute + Returning,\n  Available + OnRoute + Returning + DepotQueue + InBay\n    + AwaitingParts + Stranded + UnderRecovery + Rest + NeedsRepair\n)"
     },
     {
       "name": "AverageBrakeWear",
       "title": "Average brake wear",
       "description": "Mean brake wear across the fleet.",
-      "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nif (fleet.length === 0) return 0;\nreturn fleet.reduce((t, tr) => t + tr.brake_wear, 0) / fleet.length;"
+      "expression": "RATIO(\n  SUM(Available, .brake_wear) + SUM(OnRoute, .brake_wear) + SUM(Returning, .brake_wear)\n    + SUM(DepotQueue, .brake_wear) + SUM(InBay, .brake_wear) + SUM(AwaitingParts, .brake_wear)\n    + SUM(Stranded, .brake_wear) + SUM(UnderRecovery, .brake_wear) + SUM(Rest, .brake_wear)\n    + SUM(NeedsRepair, .brake_wear),\n  Available + OnRoute + Returning + DepotQueue + InBay\n    + AwaitingParts + Stranded + UnderRecovery + Rest + NeedsRepair\n)"
     },
     {
       "name": "AverageEngineWear",
       "title": "Average engine wear",
       "description": "Mean engine wear across the fleet.",
-      "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nif (fleet.length === 0) return 0;\nreturn fleet.reduce((t, tr) => t + tr.engine_wear, 0) / fleet.length;"
+      "expression": "RATIO(\n  SUM(Available, .engine_wear) + SUM(OnRoute, .engine_wear) + SUM(Returning, .engine_wear)\n    + SUM(DepotQueue, .engine_wear) + SUM(InBay, .engine_wear) + SUM(AwaitingParts, .engine_wear)\n    + SUM(Stranded, .engine_wear) + SUM(UnderRecovery, .engine_wear) + SUM(Rest, .engine_wear)\n    + SUM(NeedsRepair, .engine_wear),\n  Available + OnRoute + Returning + DepotQueue + InBay\n    + AwaitingParts + Stranded + UnderRecovery + Rest + NeedsRepair\n)"
     },
     {
       "name": "AverageTyreWear",
       "title": "Average tyre wear",
       "description": "Mean tyre wear across the fleet.",
-      "code": "const fleet = state.places.Available.tokens.concat(state.places.OnRoute.tokens.concat(state.places.Returning.tokens.concat(state.places.DepotQueue.tokens.concat(state.places.InBay.tokens.concat(state.places.AwaitingParts.tokens.concat(state.places.Stranded.tokens.concat(state.places.UnderRecovery.tokens.concat(state.places.Rest.tokens.concat(state.places.NeedsRepair.tokens)))))))));\nif (fleet.length === 0) return 0;\nreturn fleet.reduce((t, tr) => t + tr.tyre_wear, 0) / fleet.length;"
+      "expression": "RATIO(\n  SUM(Available, .tyre_wear) + SUM(OnRoute, .tyre_wear) + SUM(Returning, .tyre_wear)\n    + SUM(DepotQueue, .tyre_wear) + SUM(InBay, .tyre_wear) + SUM(AwaitingParts, .tyre_wear)\n    + SUM(Stranded, .tyre_wear) + SUM(UnderRecovery, .tyre_wear) + SUM(Rest, .tyre_wear)\n    + SUM(NeedsRepair, .tyre_wear),\n  Available + OnRoute + Returning + DepotQueue + InBay\n    + AwaitingParts + Stranded + UnderRecovery + Rest + NeedsRepair\n)"
     }
   ],
   "scenarios": [

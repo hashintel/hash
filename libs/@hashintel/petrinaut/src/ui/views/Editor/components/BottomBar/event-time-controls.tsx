@@ -45,7 +45,6 @@ const timeReadoutStyle = cva({
     lineHeight: "[1.15]",
     gap: "[1px]",
     fontVariantNumeric: "tabular-nums",
-    letterSpacing: "[-0.2px]",
     overflow: "hidden",
     whiteSpace: "nowrap",
   },
@@ -57,19 +56,19 @@ const timeReadoutStyle = cva({
 });
 
 const elapsedTimeStyle = css({
-  fontSize: "[11px]",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s110",
 });
 
 const timeUnitStyle = css({
-  fontSize: "[9px]",
+  textStyle: "xxs",
   fontWeight: "normal",
   color: "neutral.s95",
 });
 
 const totalTimeStyle = css({
-  fontSize: "[9px]",
+  textStyle: "xxs",
   color: "neutral.s95",
 });
 

@@ -65,7 +65,7 @@ const nodeGroupStyle = css({
 
 const labelStyle = cva({
   base: {
-    fontSize: "[9px]",
+    textStyle: "xxs",
     textAnchor: "middle",
     dominantBaseline: "central",
     pointerEvents: "none",
@@ -111,7 +111,7 @@ const arrowFillStyle = cva({
 });
 
 const emptyHintStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.subtle",
   padding: "3",
 });
@@ -133,7 +133,8 @@ const EDGE_ROLES = ["incoming", "outgoing", "plain", "muted"] as const;
 const markerId = (instanceId: string, role: EdgeRole) =>
   `${instanceId}-net-graph-arrow-${role}`;
 
-const MAX_LABEL_CHARS = 13;
+// Calibrated to the node width at the `xxs` size: ten characters fit in HASH Sans, Inter and San Francisco.
+const MAX_LABEL_CHARS = 10;
 
 const truncate = (name: string, maxChars: number): string =>
   name.length > maxChars ? `${name.slice(0, maxChars - 1)}…` : name;

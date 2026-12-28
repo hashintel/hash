@@ -5,13 +5,14 @@
 
 use core::error::Error;
 
+use hash_graph_audit::{Internal, StoreContext};
 use hash_graph_authorization::policies::{
     Effect,
     action::ActionName,
     principal::PrincipalConstraint,
     store::{CreateWebParameter, PolicyCreationParams, PrincipalStore as _},
 };
-use hash_graph_postgres_store::store::{AsClient, PostgresStore, TransactionState};
+use hash_graph_postgres_store::store::{AsClient, NoTransaction, PostgresStore, TransactionState};
 use type_system::principal::{
     actor::ActorId,
     actor_group::{ActorGroupId, TeamId, WebId},
@@ -102,7 +103,7 @@ impl SeedConfig {
 /// Seeds realistic benchmark data according to config.
 #[expect(clippy::too_many_lines)]
 pub async fn seed_benchmark_data(
-    store: &mut PostgresStore<impl AsClient>,
+    store: &mut PostgresStore<impl AsClient, NoTransaction, StoreContext<(), Internal>>,
     system_actor_id: ActorId,
     config: &SeedConfig,
 ) -> Result<BenchmarkData, Box<dyn Error>> {
@@ -117,15 +118,13 @@ pub async fn seed_benchmark_data(
     let webs_time_start = std::time::Instant::now();
     for web_idx in 0..config.webs {
         let web_id = transaction
-            .create_web(
-                system_actor_id,
-                CreateWebParameter {
-                    id: None,
-                    administrator: Some(system_actor_id),
-                    shortname: Some(format!("bench-web-{web_idx}")),
-                    is_actor_web: false,
-                },
-            )
+            .acting_as(system_actor_id)
+            .create_web(CreateWebParameter {
+                id: None,
+                administrator: Some(system_actor_id),
+                shortname: Some(format!("bench-web-{web_idx}")),
+                is_actor_web: false,
+            })
             .await?
             .web_id;
         data.webs.push(web_id);
@@ -337,7 +336,7 @@ pub async fn seed_benchmark_data(
 /// Creates nested team hierarchy that triggers recursive CTE performance issues.
 /// Returns (`all_teams`, `leaf_teams`) where `leaf_teams` are the deepest level teams.
 async fn create_team_hierarchy(
-    store: &mut PostgresStore<impl AsClient, impl TransactionState>,
+    store: &mut PostgresStore<impl AsClient, impl TransactionState, StoreContext<(), Internal>>,
     web_id: WebId,
     root_teams: usize,
     max_depth: usize,

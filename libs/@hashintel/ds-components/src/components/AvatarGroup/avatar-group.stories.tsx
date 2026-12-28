@@ -80,7 +80,7 @@ const rowClass = css({
 
 const labelClass = css({
   justifySelf: "end",
-  fontSize: "[12px]",
+  textStyle: "xs",
   color: "neutral.s70",
   whiteSpace: "nowrap",
 });

@@ -15,6 +15,7 @@ mod user;
 mod web;
 
 use error_stack::{Report, ResultExt as _};
+use hash_graph_audit::{Internal, StoreContext};
 use hash_graph_authorization::policies::{
     Effect,
     action::ActionName,
@@ -30,7 +31,13 @@ pub use crate::common::DatabaseTestWrapper;
 impl DatabaseTestWrapper {
     pub(crate) async fn seed(
         &mut self,
-    ) -> Result<(PostgresStore<Transaction<'_>, InTransaction>, ActorId), Report<StoreError>> {
+    ) -> Result<
+        (
+            PostgresStore<Transaction<'_>, InTransaction, StoreContext<(), Internal>>,
+            ActorId,
+        ),
+        Report<StoreError>,
+    > {
         let mut transaction = self.connection.transaction().await?;
 
         transaction

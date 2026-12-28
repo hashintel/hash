@@ -33,7 +33,8 @@ const topBarStyle = css({
   display: "flex",
   alignItems: "center",
   gap: "[12px]",
-  height: "16",
+  // 26px controls with the 16px padding above and below
+  height: "[58px]",
   boxSizing: "border-box",
   padding: "[16px]",
   backgroundColor: "neutral.s00",

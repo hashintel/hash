@@ -74,10 +74,13 @@ async fn create_ai_with_duplicate_id() -> Result<(), Box<dyn Error>> {
 #[tokio::test]
 async fn get_non_existent_ai() -> Result<(), Box<dyn Error>> {
     let mut db = DatabaseTestWrapper::new().await;
-    let (client, actor_id) = db.seed().await?;
+    let (mut client, actor_id) = db.seed().await?;
 
     let non_existent_id = AiId::new(Uuid::now_v7());
-    let result = client.get_ai_by_id(actor_id, non_existent_id).await?;
+    let result = client
+        .acting_as(actor_id)
+        .get_ai_by_id(non_existent_id)
+        .await?;
 
     assert!(
         result.is_none(),
@@ -112,15 +115,13 @@ async fn create_web_ai_relation() -> Result<(), Box<dyn Error>> {
 
     let ai_id = client.create_ai(None, "test-ai").await?;
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(ai_id.into()),
-                is_actor_web: true,
-                shortname: None,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(ai_id.into()),
+            is_actor_web: true,
+            shortname: None,
+        })
         .await?
         .web_id;
 
@@ -137,26 +138,20 @@ async fn ai_role_assignment() -> Result<(), Box<dyn Error>> {
 
     let ai_id = client.create_ai(None, "test-ai").await?;
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: None,
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: None,
+            is_actor_web: false,
+        })
         .await?
         .web_id;
 
     // Assign the role to the AI
     client
-        .assign_role(
-            actor_id,
-            ai_id.into(),
-            web_id.into(),
-            RoleName::Administrator,
-        )
+        .acting_as(actor_id)
+        .assign_role(ai_id.into(), web_id.into(), RoleName::Administrator)
         .await?;
 
     // Check that the AI has the role assigned

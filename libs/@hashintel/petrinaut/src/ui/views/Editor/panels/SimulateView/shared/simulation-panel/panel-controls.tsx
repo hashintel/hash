@@ -27,7 +27,7 @@ export const SimulationPanelControls = () => {
     >
       <Button
         variant="ghost"
-        size="xs"
+        size="sm"
         iconName={expanded ? "collapse" : "expand"}
         aria-label={label}
         tooltip={label}
@@ -54,7 +54,7 @@ export const SimulationPanelControls = () => {
       />
       <Button
         variant="ghost"
-        size="xs"
+        size="sm"
         iconName="close"
         aria-label="Close panel"
         tooltip="Close panel"

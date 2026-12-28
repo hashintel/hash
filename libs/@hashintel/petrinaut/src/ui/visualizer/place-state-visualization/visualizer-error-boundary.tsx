@@ -7,7 +7,7 @@ const errorContainerStyle = css({
   backgroundColor: "[#ffebee]",
   color: "[#c62828]",
   borderRadius: "sm",
-  fontSize: "xs",
+  textStyle: "xs",
   fontFamily: "mono",
   maxHeight: "[400px]",
   overflow: "auto",
@@ -15,7 +15,7 @@ const errorContainerStyle = css({
 
 const errorTitleStyle = css({
   fontWeight: "semibold",
-  fontSize: "sm",
+  textStyle: "sm",
   marginBottom: "[8px]",
 });
 
@@ -28,7 +28,7 @@ const stackPreStyle = css({
   padding: "[8px]",
   backgroundColor: "[#ffcdd2]",
   borderRadius: "[2px]",
-  fontSize: "[11px]",
+  textStyle: "xs",
   whiteSpace: "pre-wrap",
   wordBreak: "break-word",
 });

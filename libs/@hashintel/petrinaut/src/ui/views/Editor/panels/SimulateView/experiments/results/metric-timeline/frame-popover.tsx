@@ -68,20 +68,20 @@ const detailHeaderStyle = css({
 });
 
 const detailTitleStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "semibold",
   color: "neutral.s120",
   whiteSpace: "nowrap",
 });
 
 const detailMetaStyle = css({
-  fontSize: "[11px]",
+  textStyle: "xs",
   color: "neutral.s80",
   whiteSpace: "nowrap",
 });
 
 const scalarValueStyle = css({
-  fontSize: "lg",
+  textStyle: "lg",
   fontWeight: "semibold",
   fontVariantNumeric: "tabular-nums",
   color: "neutral.s120",

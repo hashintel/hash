@@ -28,6 +28,8 @@ describe("describePluginContributions", () => {
         },
         provides: pluginService<string>(),
         root: true,
+        assistant: true,
+        textEdit: true,
       }),
     ).toEqual([
       { kind: "access", subject: "document", detail: "Read and change" },
@@ -41,6 +43,8 @@ describe("describePluginContributions", () => {
       { kind: "setting", subject: "Captions", detail: "Labs" },
       { kind: "provides", subject: "test.everything" },
       { kind: "root", subject: "Inside the editor" },
+      { kind: "assistant", subject: "AI assistant panel" },
+      { kind: "text-edit", subject: "Code and expressions" },
     ]);
   });
 

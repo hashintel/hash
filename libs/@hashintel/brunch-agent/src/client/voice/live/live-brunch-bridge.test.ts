@@ -3484,6 +3484,46 @@ test.each([true, false])(
   },
 );
 
+test.each([true, false])(
+  "a browser result in its envelope with applied=%s reads the browser's own outcome",
+  async (applied) => {
+    vi.useFakeTimers();
+    const fixture = setup();
+    fixture.bridge.acceptDelegation("delegation");
+    await fixture.bridge.accept(speech("one", "Edit three places"));
+    fixture.speechPending.mockReturnValue(false);
+    fixture.bridge.responseStarted(started);
+    fixture.update({
+      status: "streaming",
+      messages: [
+        {
+          id: "answer",
+          role: "assistant",
+          parts: ["one", "two", "three"].map((toolCallId) => ({
+            type: "dynamic-tool",
+            toolName: "addPlace",
+            toolCallId,
+            state: "output-available",
+            input: {},
+            output: {
+              brunchBrowserResult: true,
+              output: { applied: toolCallId === "two" ? applied : true },
+              metadata: { documentRevision: { before: "r1" } },
+            },
+          })),
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(6_250);
+    expect(fixture.appendProgress).toHaveBeenCalledExactlyOnceWith(
+      applied
+        ? "The edits are in. Give me a moment."
+        : "Give me a moment on this one.",
+    );
+    fixture.bridge.stop();
+  },
+);
+
 const offeredQuestions = [
   "Quarantined shipment? Stays counted as open; Drops out until released.",
   "Who releases it?",

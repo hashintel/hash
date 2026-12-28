@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { metricBodiesOf } from "../expression";
 import { compileHirArtifacts } from "../hir";
 import { checkSDCPN } from "../lsp/language-service/checker";
 import {
@@ -8,6 +9,7 @@ import {
 } from "../lsp/language-service/language-servers";
 import { checkEntityNames } from "../validation/check-entity-names";
 import {
+  bakeryCounter,
   bicycleAssembly,
   cafeQueue,
   deploymentPipelineSDCPN,
@@ -25,6 +27,7 @@ import {
 } from "./index";
 
 const EXAMPLES = [
+  bakeryCounter,
   bicycleAssembly,
   cafeQueue,
   deploymentPipelineSDCPN,
@@ -51,6 +54,26 @@ describe.each(EXAMPLES.map((example) => [example.title, example] as const))(
           itemId: failure.itemId,
           messages: failure.diagnostics.map((diag) => diag.message),
         })),
+      ).toEqual([]);
+    });
+
+    it("writes every metric as an expression that checks", () => {
+      const metrics = example.petriNetDefinition.metrics ?? [];
+      expect(
+        metrics
+          .filter(
+            (metric) =>
+              metric.expression === undefined ||
+              metric.expression.trim() === "",
+          )
+          .map((metric) => metric.name),
+      ).toEqual([]);
+      // An expression that does not check has no body to compile.
+      const bodies = metricBodiesOf(example.petriNetDefinition);
+      expect(
+        metrics
+          .filter((_, index) => bodies[index] === "")
+          .map(({ name }) => name),
       ).toEqual([]);
     });
 

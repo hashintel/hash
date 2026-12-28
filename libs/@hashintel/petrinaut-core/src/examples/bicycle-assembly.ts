@@ -621,20 +621,21 @@ return true;`,
         stock: { rims: 10, tyres: 9, frames: 5, saddles: 4, stands: 1 },
       }),
     ],
+    // Each metric is written as an expression.
     metrics: [
       {
         id: "metric__bicycles",
         name: "BicyclesFinished",
         title: "Bicycles",
         description: "Bicycles finished so far.",
-        code: `return state.places.Bicycles.count;`,
+        expression: "Bicycles",
       },
       {
         id: "metric__work_in_progress",
         name: "WorkInProgress",
         title: "Work in progress",
         description: "Frames on a workstand, with or without their wheels.",
-        code: `return state.places.OnStand.count + state.places.Rolling.count;`,
+        expression: "OnStand + Rolling",
       },
     ],
   },

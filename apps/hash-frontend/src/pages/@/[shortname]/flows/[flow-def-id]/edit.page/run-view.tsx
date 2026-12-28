@@ -3,13 +3,11 @@ import { useCallback, useMemo, useState } from "react";
 
 import { Banner, Button, LoadingSpinner } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
-import { generateWorkerRunPath } from "@local/hash-isomorphic-utils/flows/frontend-paths";
 import {
   getValidFlowDefinition,
   validateFlowDefinition,
 } from "@local/hash-isomorphic-utils/flows/validate-flow-definition";
 
-import { useGetOwnerForEntity } from "../../../../../../components/hooks/use-get-owner-for-entity";
 import { FlowNetView } from "../../../shared/flow-visualizer/flow-net-view";
 import { RunCanvas } from "./canvas";
 import { RunLeftPanel } from "./left-panel";
@@ -24,12 +22,12 @@ import { StepRunPanel } from "./run-view/step-run-panel";
 import { useRun } from "./run-view/use-run";
 import { findStep } from "./shared/find-step";
 import { getRunTrigger } from "./shared/flow-triggers";
+import { getForEachScope } from "./shared/item-name";
 import { getShortRunId } from "./shared/run-id";
 import { sidePanelWidth } from "./shared/side-panel";
 import { notReachedMark, startMark } from "./shared/step-states";
 
 import type { TriggerCard } from "./canvas/flow-graph";
-import type { FocusRequest } from "./canvas/use-step-focus";
 import type { FlowShape } from "./run-path";
 import type { FlowSchedules } from "./shared/flow-triggers";
 import type { EntityId } from "@blockprotocol/type-system";
@@ -48,7 +46,11 @@ const centered = css({
   p: "6",
   textAlign: "center",
 });
-const messageTitle = css({ fontWeight: "medium", color: "fg.heading" });
+const messageTitle = css({
+  textStyle: "base",
+  fontWeight: "medium",
+  color: "fg.heading",
+});
 const messageText = css({ textStyle: "sm", color: "fg.muted" });
 const failure = css({ width: "full", maxWidth: "[560px]", textAlign: "start" });
 
@@ -85,6 +87,7 @@ export const RunView = ({
   shape,
   onShapeChange,
   notices,
+  linkedStepId,
   onBackToLogs,
 }: {
   flowRunEntityId: EntityId;
@@ -98,6 +101,8 @@ export const RunView = ({
   onShapeChange: (shape: FlowShape) => void;
   /** Banners shown over the canvas before the run's own, e.g. why the latest edits weren't saved. */
   notices: ReactNode;
+  /** The step the run's link selects, if it names one. */
+  linkedStepId: string | null;
   onBackToLogs: () => void;
 }) => {
   const run = useRun({
@@ -126,14 +131,28 @@ export const RunView = ({
     [shape, currentDefinition],
   );
 
-  const [selectedStepIds, setSelectedStepIds] = useState<string[]>([]);
-  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
+  const [selectedStepIds, setSelectedStepIds] = useState<string[]>(() =>
+    linkedStepId ? [linkedStepId] : [],
+  );
+  /* Only visits to a single step open a panel. RunView is keyed by run. */
+  const [{ visits, index }, setHistory] = useState<{
+    visits: string[];
+    index: number;
+  }>(() => ({
+    visits: linkedStepId ? [linkedStepId] : [],
+    index: linkedStepId ? 0 : -1,
+  }));
+  const [focusRequest, setFocusRequest] = useState<{
+    stepId: string;
+    navigation: "back" | "forward" | null;
+  } | null>(() =>
+    linkedStepId ? { stepId: linkedStepId, navigation: null } : null,
+  );
   /* The step a "Used in" entry in the selected step's panel highlights on the canvas. */
   const [highlightedStepId, setHighlightedStepId] = useState<string | null>(
     null,
   );
   const outputViewer = useOutputViewer();
-  const getOwnerForEntity = useGetOwnerForEntity();
   const [collapsedStepIds, setCollapsedStepIds] = useState(
     () => new Set<string>(),
   );
@@ -195,14 +214,8 @@ export const RunView = ({
       );
   }
 
-  const {
-    ranDefinition,
-    marks,
-    stepRuns,
-    waitingOnPerson,
-    events,
-    checkFailure,
-  } = run;
+  const { ranDefinition, marks, stepRuns, requests, events, checkFailure } =
+    run;
   const flowDefinition = ranDefinition ?? currentDefinition;
 
   const noticeBanners = (
@@ -251,6 +264,13 @@ export const RunView = ({
               events,
             }}
             framed={false}
+            renderControls={(netControls) => (
+              <NetSwitch
+                shape="net"
+                onShapeChange={onShapeChange}
+                netControls={netControls}
+              />
+            )}
           />
         ) : (
           <div className={centered}>
@@ -265,16 +285,15 @@ export const RunView = ({
             </div>
           </div>
         )}
-        <CanvasNotices overNet={!!netDefinition}>
+        <CanvasNotices>
           {notices}
           {/* Without a net, its message says why, which the run's banners would contradict. */}
           {netDefinition ? noticeBanners : null}
         </CanvasNotices>
-        <NetSwitch
-          shape="net"
-          overNet={!!netDefinition}
-          onShapeChange={onShapeChange}
-        />
+        {/* Over the net, the net draws it, with the way between its subnets. */}
+        {!netDefinition && (
+          <NetSwitch shape="net" onShapeChange={onShapeChange} />
+        )}
       </NetSwitchHost>
     );
   }
@@ -286,22 +305,50 @@ export const RunView = ({
       ? findStep(flowDefinition.steps, selectedStepId)
       : undefined;
   /* A new selection opens a new panel, without the "Used in" list that set the highlight, or a value it opened. */
-  const selectSteps = (stepIds: string[]) => {
-    if (!isEqual(stepIds, selectedStepIds)) {
-      setHighlightedStepId(null);
-      outputViewer.close();
+  const selectSteps = (stepIds: string[], visitIndex?: number) => {
+    if (isEqual(stepIds, selectedStepIds)) {
+      return;
     }
+    setHighlightedStepId(null);
+    setFocusRequest(null);
+    outputViewer.close();
     setSelectedStepIds(stepIds);
+    const [stepId] = stepIds;
+    if (visitIndex !== undefined) {
+      setHistory({ visits, index: visitIndex });
+    } else if (
+      stepIds.length === 1 &&
+      stepId !== undefined &&
+      stepId !== visits[index]
+    ) {
+      setHistory({
+        visits: [...visits.slice(0, index + 1), stepId],
+        index: index + 1,
+      });
+    }
   };
+  const inspectStep = (
+    stepId: string,
+    fromPanel: boolean,
+    visitIndex?: number,
+  ) => {
+    selectSteps([stepId], visitIndex);
+    const scope = getForEachScope(flowDefinition.steps, stepId) ?? [];
+    if (scope.some((parentId) => collapsedStepIds.has(parentId))) {
+      setCollapsedStepIds(collapsedStepIds.difference(new Set(scope)));
+    }
+    const navigation =
+      visitIndex !== undefined && visitIndex > index ? "forward" : "back";
+    setFocusRequest({ stepId, navigation: fromPanel ? navigation : null });
+  };
+  const back = visits[index - 1];
+  const forward = visits[index + 1];
   /* The side sheet covers the panel, and more. */
   const coveredRight = selected
     ? outputViewer.wide
       ? outputSheetWidth
       : sidePanelWidth
     : 0;
-  const ownerShortname = getOwnerForEntity({
-    entityId: flowRunEntityId,
-  }).shortname;
 
   return (
     <div className={body}>
@@ -309,11 +356,9 @@ export const RunView = ({
         flowDefinition={flowDefinition}
         runMarks={marks}
         live={live}
+        requests={requests}
         selectedStepIds={selectedStepIds}
-        onStepClick={(stepId) => {
-          selectSteps([stepId]);
-          setFocusRequest({ stepId });
-        }}
+        onStepClick={(stepId) => inspectStep(stepId, false)}
         collapsedGroupIds={collapsedStepIds}
         onToggleGroup={toggleCollapsed}
         onCollapseAll={(stepIds) => setCollapsedStepIds(new Set(stepIds))}
@@ -340,25 +385,31 @@ export const RunView = ({
         {selected && (
           <>
             <StepRunPanel
-              /* Each step's panel starts afresh, e.g. with its outputs open. */
-              key={selected.step.stepId}
+              /*
+               * Each step's panel starts afresh, e.g. with its outputs open, and again after a reset, so that a request
+               * answered before it can be answered in the new execution.
+               */
+              key={`${events.runId}:${selected.step.stepId}`}
               step={selected.step}
               inner={selected.parent !== null}
               flowDefinition={flowDefinition}
               mark={marks.get(selected.step.stepId) ?? notReachedMark}
               stepRuns={stepRuns}
-              waitingOnPerson={waitingOnPerson}
+              requests={requests}
+              flowRunEntityId={flowRunEntityId}
               live={live}
-              /* Its owner's shortname is empty until users and orgs have loaded. */
-              runPageHref={
-                ownerShortname
-                  ? generateWorkerRunPath({
-                      shortname: ownerShortname,
-                      flowRunEntityId,
-                    })
-                  : null
+              focusNavigation={focusRequest?.navigation ?? null}
+              onBack={
+                back === undefined
+                  ? undefined
+                  : () => inspectStep(back, true, index - 1)
               }
-              highlightedStepId={highlightedStepId}
+              onForward={
+                forward === undefined
+                  ? undefined
+                  : () => inspectStep(forward, true, index + 1)
+              }
+              onSelectStep={(stepId) => inspectStep(stepId, true)}
               onHighlightStep={setHighlightedStepId}
               inert={outputViewer.view !== null}
               onOpenValue={outputViewer.open}

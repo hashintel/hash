@@ -1,6 +1,7 @@
 import {
   getOwn,
   type InitialMarking,
+  metricTextOf,
   type MonteCarloMetricSpec,
   type SDCPN,
 } from "@hashintel/petrinaut-core";
@@ -112,7 +113,7 @@ export const metricSpecOf = (
     kind: "expression",
     id: measure.metricId,
     label: measure.label,
-    code: metric.code,
+    code: metricTextOf(metric),
     artifact,
     sampleRuns: "all",
     runOutput: { type: "distribution", binning: "exact" },

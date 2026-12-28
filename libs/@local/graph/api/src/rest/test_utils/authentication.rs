@@ -6,6 +6,7 @@ use aide::openapi::{Info, ReferenceOr, SecurityScheme};
 use axum::{Router, body::Body};
 use error_stack::Report;
 use hash_crypto::Secret;
+use hash_graph_audit::ClientRequest;
 use hash_graph_authentication::{
     actor::tests::FixedActorResolver,
     api_token::{
@@ -29,8 +30,9 @@ use hash_middleware::{
     rate_limit::{ClientIpSource, RateLimitConfig, RateLimitMode, RateLimiters},
 };
 use http::{
-    HeaderMap, Request, StatusCode,
+    Request, StatusCode,
     header::{CONTENT_TYPE, WWW_AUTHENTICATE},
+    request::Parts,
 };
 use serde_json::json;
 use tower::ServiceExt as _;
@@ -43,6 +45,7 @@ use crate::rest::{
     credentials::{API_TOKEN, Actor, AdmitsAnonymous, Credentials, MaybeActor},
     middleware::Middleware,
     openapi,
+    request::RequestMetrics,
     routing::{self, Route, Routes},
 };
 
@@ -56,8 +59,9 @@ struct SessionProvider {
 impl<C: Caller> AuthenticationProvider<C> for SessionProvider {
     fn authenticate(
         &self,
-        headers: &HeaderMap,
+        request: &Parts,
     ) -> impl Future<Output = ControlFlow<Result<C, Arc<Report<AuthenticationError>>>>> + Send {
+        let headers = &request.headers;
         core::future::ready(if headers.contains_key(SESSION_TOKEN_HEADER) {
             ControlFlow::Break(Ok(C::from_actor(self.actor)))
         } else {
@@ -73,6 +77,7 @@ impl AuthenticateApiToken for UnreadableTokens {
     fn authenticate_api_token<F>(
         &self,
         _token_id: ApiTokenId,
+        _request: &ClientRequest,
         _verify: F,
     ) -> impl Future<Output = Result<UserId, Report<ApiTokenAuthenticationError>>> + Send
     where
@@ -193,6 +198,7 @@ fn caller_router<C: Credentials>(
         service_secret: Secret::from_string(SERVICE_SECRET.to_owned()).to_arc(),
         authentication_metrics: Arc::new(AuthenticationMetrics::new(&meter)),
         rate_limiters: RateLimiters::start(&config, &meter),
+        request_metrics: RequestMetrics::new(&meter),
         cors: CorsConfig::default(),
     };
     (

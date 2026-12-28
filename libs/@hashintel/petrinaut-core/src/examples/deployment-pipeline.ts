@@ -874,6 +874,7 @@ return {
         defaultValue: "1",
       },
     ],
+    // Each metric is written as an expression.
     metrics: [
       {
         id: "metric__successful_deployments",
@@ -881,7 +882,7 @@ return {
         title: "Successful deployments",
         description:
           "Cumulative number of deployments that finished without causing an incident.",
-        code: `return state.places.CompletedDeployments.count;`,
+        expression: "CompletedDeployments",
       },
       {
         id: "metric__failed_deployments",
@@ -889,14 +890,14 @@ return {
         title: "Failed deployments",
         description:
           "Cumulative number of deployments that rolled back and opened an incident.",
-        code: `return state.places.FailedDeployments.count;`,
+        expression: "FailedDeployments",
       },
       {
         id: "metric__release_queue_length",
         name: "ReleaseQueueLength",
         title: "Release queue length",
         description: "How many deployments are waiting behind the safety gate.",
-        code: `return state.places.DeploymentReady.count;`,
+        expression: "DeploymentReady",
       },
       {
         id: "metric__active_incidents",
@@ -904,7 +905,7 @@ return {
         title: "Active incidents",
         description:
           "Number of incidents currently blocking the deployment gate.",
-        code: `return state.places.IncidentBeingInvestigated.count;`,
+        expression: "IncidentBeingInvestigated",
       },
       {
         id: "metric__deployment_gate_blocked",
@@ -912,9 +913,8 @@ return {
         title: "Deployment gate blocked",
         description:
           "Returns 1 when an incident or active deployment is preventing another deployment from starting; otherwise 0.",
-        code: `const incidents = state.places.IncidentBeingInvestigated.count;
-const inProgress = state.places.DeploymentInProgress.count;
-return incidents > 0 || inProgress > 0 ? 1 : 0;`,
+        expression:
+          "IF(IncidentBeingInvestigated > 0 OR DeploymentInProgress > 0, 1, 0)",
       },
       {
         id: "metric__failure_share",
@@ -922,10 +922,8 @@ return incidents > 0 || inProgress > 0 ? 1 : 0;`,
         title: "Failure share",
         description:
           "Share of completed-or-failed deployments that ended in failure.",
-        code: `const failed = state.places.FailedDeployments.count;
-const succeeded = state.places.CompletedDeployments.count;
-const total = failed + succeeded;
-return total === 0 ? 0 : failed / total;`,
+        expression:
+          "RATIO(FailedDeployments, FailedDeployments + CompletedDeployments)",
       },
     ],
     scenarios: [

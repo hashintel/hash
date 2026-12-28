@@ -1,8 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { sirModel } from "../examples";
+import { bakeryCounter, sirModel } from "../examples";
+import { compileHirArtifacts } from "../hir";
 import { compilePetrinautModel } from "./compiled-model";
 
+import type { SDCPN } from "../types/sdcpn";
 import type { PetrinautCompiledModel } from "./compiled-model";
 
 describe("compilePetrinautModel", () => {
@@ -395,5 +397,216 @@ describe("compilePetrinautModel", () => {
         seed: 1,
       }).finalPlaceTokenCounts,
     ).toEqual({ "empty-colored-place": 2 });
+  });
+});
+
+describe("simulate", () => {
+  const bakery = compilePetrinautModel({
+    sdcpn: bakeryCounter.petriNetDefinition,
+  });
+  const constraintNames = (bakeryCounter.petriNetDefinition.constraints ?? [])
+    .map(({ name }) => name)
+    .sort();
+  const sirMarking = {
+    place__susceptible: 20,
+    place__infected: 2,
+    place__recovered: 0,
+  };
+
+  it("says what the run makes of each constraint of the net, by name", () => {
+    const run = bakery.simulate({ maxTime: 60, seed: 1234 });
+
+    expect(run.completionReason).toBe("maxTime");
+    expect(run.finalTime).toBe(60);
+    expect(Object.keys(run.constraints).sort()).toEqual(constraintNames);
+    // The oven outpaces the customers, so the tenth loaf is always sold.
+    expect(run.constraints.TenSold).toMatchObject({
+      status: "monitored",
+      verdict: { holds: true },
+      approximate: false,
+    });
+    expect(run.finalPlaceTokenCounts.place__sold).toBeGreaterThanOrEqual(10);
+  });
+
+  it("gives the same run for the same seed", () => {
+    const config = { maxTime: 30, seed: 4242, metrics: ["ServiceLevel"] };
+
+    expect(bakery.simulate(config)).toEqual(bakery.simulate(config));
+  });
+
+  it("steps with JS adaptive at its default error bound when no simulator is named", () => {
+    const config = { maxTime: 30, seed: 7 };
+
+    expect(bakery.simulate(config)).toEqual(
+      bakery.simulate({
+        ...config,
+        simulator: { id: "js-adaptive", parameters: { tolerance: 1e-6 } },
+      }),
+    );
+  });
+
+  it("steps with the simulator it is given", () => {
+    const run = bakery.simulate({
+      simulator: { id: "js-fixed-step", parameters: { dt: 0.01 } },
+      maxTime: 20,
+      seed: 1234,
+    });
+
+    expect(run.finalTime).toBeCloseTo(20, 9);
+    expect(Object.keys(run.constraints).sort()).toEqual(constraintNames);
+  });
+
+  it("evaluates the metrics asked for on the state the run ends in", () => {
+    const run = bakery.simulate({
+      maxTime: 30,
+      seed: 99,
+      metrics: ["ShelfRoom"],
+    });
+
+    expect(run.metrics).toEqual({
+      ShelfRoom: 6 - run.finalPlaceTokenCounts.place__shelf!,
+    });
+  });
+
+  it("starts from the initial marking and stops where the net deadlocks", () => {
+    const sir = compilePetrinautModel({
+      sdcpn: {
+        ...sirModel.petriNetDefinition,
+        constraints: [
+          {
+            id: "constraint__all_recover",
+            name: "AllRecover",
+            expression: "EVENTUALLY(Infected = 0)",
+          },
+        ],
+      },
+    });
+
+    const run = sir.simulate({
+      initialMarking: sirMarking,
+      maxTime: 1_000,
+      seed: 3,
+    });
+
+    // Nobody is left to infect or to recover, so no transition can fire.
+    expect(run.completionReason).toBe("deadlock");
+    expect(run.finalTime).toBeLessThan(1_000);
+    expect(run.finalPlaceTokenCounts.place__infected).toBe(0);
+    expect(run.constraints.AllRecover).toMatchObject({
+      status: "monitored",
+      verdict: { holds: true },
+    });
+  });
+
+  it("advances the tokens of an equation that allows it exactly, as a simulation in the editor does", () => {
+    const decay: SDCPN = {
+      places: [
+        {
+          id: "cell",
+          name: "Cell",
+          colorId: "real",
+          dynamicsEnabled: true,
+          dynamics: [{ differentialEquationId: "decay" }],
+          x: 0,
+          y: 0,
+        },
+      ],
+      // A transition that never fires keeps the run going to its end.
+      transitions: [
+        {
+          id: "watch",
+          name: "Watch",
+          inputArcs: [{ placeId: "cell", weight: 1, type: "read" }],
+          outputArcs: [],
+          lambdaType: "stochastic",
+          lambdaCode: "export default Lambda(() => 0);",
+          transitionKernelCode: "",
+          x: 0,
+          y: 0,
+        },
+      ],
+      types: [
+        {
+          id: "real",
+          name: "Real",
+          iconSlug: "circle",
+          displayColor: "#000",
+          elements: [{ id: "x", name: "x", type: "real" }],
+        },
+      ],
+      differentialEquations: [
+        {
+          id: "decay",
+          name: "Decay",
+          colorId: "real",
+          arity: 1,
+          code: "export default Dynamics((token) => ({ x: -token.x }));",
+        },
+      ],
+      parameters: [],
+      metrics: [
+        {
+          id: "metric-level",
+          name: "Level",
+          code: "return state.places.Cell.tokens[0].x;",
+        },
+      ],
+    };
+    const config = {
+      initialMarking: { cell: [{ x: 4 }] },
+      maxTime: 1,
+      seed: 1,
+      metrics: ["Level"],
+    };
+
+    const run = compilePetrinautModel({ sdcpn: decay }).simulate(config);
+    const withTrees = compilePetrinautModel({
+      sdcpn: decay,
+      hirArtifacts: compileHirArtifacts(decay, undefined, { includeHir: true })
+        .artifacts,
+    }).simulate(config);
+
+    expect(run.finalTime).toBe(1);
+    expect(run.metrics.Level).toBe(withTrees.metrics.Level);
+    expect(run.metrics.Level).toBeCloseTo(4 * Math.exp(-1), 12);
+  });
+
+  it("returns no constraint for a net that has none", () => {
+    const run = compilePetrinautModel({
+      sdcpn: sirModel.petriNetDefinition,
+    }).simulate({ initialMarking: sirMarking, maxTime: 1, seed: 1 });
+
+    expect(run.constraints).toEqual({});
+  });
+
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])(
+    "rejects maxTime %s",
+    (maxTime) => {
+      expect(() => bakery.simulate({ maxTime })).toThrow(
+        "Simulation config maxTime must be a finite non-negative number",
+      );
+    },
+  );
+
+  it("rejects a seed outside the range of the generator", () => {
+    expect(() => bakery.simulate({ maxTime: 1, seed: -1 })).toThrow(
+      "Simulation config seed must be an integer between 0 and 2147483647",
+    );
+  });
+
+  it("rejects two constraints of one name before a result can be overwritten", () => {
+    const [constraint] = bakeryCounter.petriNetDefinition.constraints ?? [];
+    expect(constraint).toBeDefined();
+
+    expect(() =>
+      compilePetrinautModel({
+        sdcpn: {
+          ...bakeryCounter.petriNetDefinition,
+          constraints: [constraint!, { ...constraint!, id: "duplicate" }],
+        },
+      }),
+    ).toThrow(
+      `Model constraint names must be unique because run results are keyed by name: "${constraint!.name}"`,
+    );
   });
 });

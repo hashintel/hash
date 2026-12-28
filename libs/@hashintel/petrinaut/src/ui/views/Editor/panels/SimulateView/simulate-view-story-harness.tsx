@@ -20,6 +20,7 @@ import {
   type SDCPNContextValue,
   useSDCPNState,
 } from "../../../../../react/document/sdcpn-context";
+import { modelMetricCode } from "../../../../../react/experiments/model-metric-code";
 import { ExperimentsProvider } from "../../../../../react/experiments/provider";
 import {
   NetManagementContext,
@@ -279,7 +280,7 @@ const buildAutoSweepExperimentInput = (
         kind: "expression",
         id: AUTO_SWEEP_OBJECTIVE_ID,
         label: entityLabel(metric),
-        code: metric.code,
+        code: modelMetricCode(petriNetDefinition, metric.id),
         sampleRuns: "all",
         runOutput: { type: "distribution" },
       },

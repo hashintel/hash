@@ -10,7 +10,7 @@ import type { FlowRunRecordHeader } from "@local/hash-isomorphic-utils/flows/run
 
 const mocks = vi.hoisted(() => ({
   getFlowRuns: vi.fn(),
-  getFlowRunEntityById: vi.fn(),
+  getFlowRunEntityWithWorkflowId: vi.fn(),
   getEndedFlowRunRecordHeader: vi.fn(),
   getFlowRunRecord: vi.fn(),
   correctFlowRunStatusFromRecord: vi.fn(),
@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@local/hash-backend-utils/flows", () => ({
   getFlowRuns: mocks.getFlowRuns,
-  getFlowRunEntityById: mocks.getFlowRunEntityById,
+  getFlowRunEntityWithWorkflowId: mocks.getFlowRunEntityWithWorkflowId,
 }));
 
 vi.mock("@local/hash-backend-utils/flows/run-record", () => ({
@@ -30,9 +30,6 @@ vi.mock("@local/hash-backend-utils/flows/run-record", () => ({
 vi.mock("@local/hash-backend-utils/flows/shared/save-flow-run-status", () => ({
   correctFlowRunStatusFromRecord: mocks.correctFlowRunStatusFromRecord,
 }));
-
-const workflowIdProperty =
-  "https://hash.ai/@h/types/property-type/workflow-id/";
 
 const flowRun = (
   id: string,
@@ -48,11 +45,8 @@ const flowRun = (
     ...overrides,
   }) as FlowRunParent;
 
-/** The entity of the run `web~<id>`, whose workflow is `workflow-<id>`. */
 const flowRunEntity = (flowRunEntityId: string) => ({
-  properties: {
-    [workflowIdProperty]: flowRunEntityId.replace("web~", "workflow-"),
-  },
+  entityId: flowRunEntityId,
 });
 
 /** Ended runs' record headers by workflow id: a run without one is still running. */
@@ -69,9 +63,13 @@ describe("getFlowRunsResolver", () => {
     for (const mock of Object.values(mocks)) {
       mock.mockReset();
     }
-    mocks.getFlowRunEntityById.mockImplementation(
+    mocks.getFlowRunEntityWithWorkflowId.mockImplementation(
+      /* The run `web~<id>`'s workflow is `workflow-<id>`. */
       ({ flowRunEntityId }: { flowRunEntityId: string }) =>
-        Promise.resolve(flowRunEntity(flowRunEntityId)),
+        Promise.resolve({
+          flowRunEntity: flowRunEntity(flowRunEntityId),
+          workflowId: flowRunEntityId.replace("web~", "workflow-"),
+        }),
     );
   });
 
@@ -147,7 +145,7 @@ describe("getFlowRunsResolver", () => {
     const { flowRuns } = await resolve();
 
     expect(flowRuns).toStrictEqual([ended]);
-    expect(mocks.getFlowRunEntityById).not.toHaveBeenCalled();
+    expect(mocks.getFlowRunEntityWithWorkflowId).not.toHaveBeenCalled();
     expect(mocks.getEndedFlowRunRecordHeader).not.toHaveBeenCalled();
   });
 

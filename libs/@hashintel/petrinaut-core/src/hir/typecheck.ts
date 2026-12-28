@@ -398,6 +398,35 @@ class Typechecker {
         }
         return hirTypeOfAttribute(parameter);
       }
+      case "metricRef": {
+        const context = this.context;
+        const metricContext =
+          context.surface === "metric"
+            ? context
+            : context.surface === "lambda" || context.surface === "kernel"
+              ? context.metricContext
+              : undefined;
+        if (metricContext === null) {
+          this.report(
+            expr.span,
+            "hir:metric-in-component",
+            "A transition of a component reads no metric: metrics belong to the model, and a component does not know the model it is used in.",
+          );
+          return HIR_TYPE_UNKNOWN;
+        }
+        if (
+          metricContext?.metrics !== undefined &&
+          !metricContext.metrics.some((metric) => metric.name === expr.name)
+        ) {
+          this.report(
+            expr.span,
+            "hir:unknown-metric",
+            `Unknown metric \`${expr.name}\`.`,
+          );
+          return HIR_TYPE_UNKNOWN;
+        }
+        return HIR_TYPE_REAL;
+      }
       case "scenarioRef": {
         const context = this.context;
         if (

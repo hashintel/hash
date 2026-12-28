@@ -4,10 +4,11 @@ use alloc::sync::Arc;
 use core::{ops::ControlFlow, panic::AssertUnwindSafe, time::Duration};
 use std::panic::resume_unwind;
 
-use axum::{Router, http::HeaderMap};
+use axum::{Router, http::request::Parts};
 use error_stack::Report;
 use futures::FutureExt as _;
 use hash_crypto::Secret;
+use hash_graph_audit::Internal;
 use hash_graph_authorization::policies::{
     Effect,
     action::ActionName,
@@ -48,8 +49,9 @@ struct HeaderDelegation;
 impl<C: Caller> AuthenticationProvider<C> for HeaderDelegation {
     fn authenticate(
         &self,
-        headers: &HeaderMap,
+        request: &Parts,
     ) -> impl Future<Output = ControlFlow<Result<C, Arc<Report<AuthenticationError>>>>> + Send {
+        let headers = &request.headers;
         core::future::ready(match actor_id_from_header(headers) {
             Ok(actor) => ControlFlow::Break(Ok(C::from_actor(ActorId::User(UserId::new(actor))))),
             Err(error) if *error.kind() == AuthenticationErrorKind::MissingDelegatedActor => {
@@ -98,7 +100,8 @@ async fn pool(database: &str) -> Arc<PostgresStorePool> {
         .expect("should create the test database pool"),
     );
 
-    pool.acquire(None)
+    pool.acquire()
+        .origin(Internal)
         .await
         .expect("should acquire the migration connection")
         .run_migrations()
@@ -115,7 +118,8 @@ async fn pool(database: &str) -> Arc<PostgresStorePool> {
 /// Panics if seeding the test-owned database fails.
 async fn seed(pool: &PostgresStorePool, world: &World, rows: [NodeRowId; 3]) -> (Uuid, Uuid) {
     let mut connection = pool
-        .acquire(None)
+        .acquire()
+        .origin(Internal)
         .await
         .expect("should acquire the seeding connection");
 

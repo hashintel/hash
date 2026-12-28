@@ -22,7 +22,6 @@
   font-family: inherit;
   font-weight: 600;
   line-height: 1.25;
-  letter-spacing: -0.01em;
   color: var(--colors-fg-heading, #202020);
 }
 
@@ -41,7 +40,6 @@
 h1.hash-md {
   margin-top: 0;
   font-size: 32px;
-  letter-spacing: -0.015em;
 }
 
 h2.hash-md {

@@ -3,7 +3,14 @@ import { PetrinautOptimizationContext } from "@hashintel/petrinaut/react";
 
 import type { FC, PropsWithChildren } from "react";
 
-const browserOptimization = createBrowserOptimization();
+/**
+ * Pyodide and the optimizer's packages load from `/pyodide/` on this origin,
+ * where `build:pyodide` copies the optimizer's Pyodide bundle. The URL is absolute
+ * because the worker would resolve a relative one against its own script.
+ */
+const browserOptimization = createBrowserOptimization({
+  pyodide: { indexURL: `${window.location.origin}/pyodide/` },
+});
 
 /**
  * The in-tab optimizer: the Optuna study runs in a Pyodide worker and each

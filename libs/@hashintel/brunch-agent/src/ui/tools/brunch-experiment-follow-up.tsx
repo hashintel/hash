@@ -30,6 +30,9 @@ const sendResults = (
   )
     return;
   const followUpMessageId = latest?.followUpMessageId ?? generateId();
+  // Once a send of this summary may have delivered it, a later failure of a
+  // retry, whatever its kind, says nothing about that send.
+  const mayHaveArrived = latest?.followUp === "unconfirmed";
   drafts.update(draft.toolCallId, { followUp: "pending", followUpMessageId });
   void submitText({
     id: followUpMessageId,
@@ -38,14 +41,18 @@ const sendResults = (
     text: `The experiment I chose to run has finished. Interpret these results and suggest the next decision; do not start another run.\n\n${JSON.stringify(draft.run.result)}`,
   }).then(
     () => drafts.update(draft.toolCallId, { followUp: "sent" }),
-    (error: unknown) =>
+    (error: unknown) => {
+      const outcome =
+        error instanceof FlueChatAdmissionError
+          ? admissionOutcome(error.failure)
+          : undefined;
       drafts.update(draft.toolCallId, {
         followUp:
-          error instanceof FlueChatAdmissionError &&
-          admissionOutcome(error.failure) === "maybe-admitted"
+          mayHaveArrived || outcome === "maybe-admitted"
             ? "unconfirmed"
             : "failed",
-      }),
+      });
+    },
   );
 };
 

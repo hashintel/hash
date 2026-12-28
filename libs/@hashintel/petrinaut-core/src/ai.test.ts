@@ -80,7 +80,11 @@ describe("Petrinaut AI core exports", () => {
         name: "scenarios",
         pattern: /Scenario per_place initial state/u,
       },
-      { name: "metrics", pattern: /Metric \(`metric\.code`\)/u },
+      {
+        name: "metrics and constraints",
+        pattern:
+          /Metric: NOT a code surface.*Expression language \(metrics and constraints\).*`RATIO\(.*`ALWAYS\[/su,
+      },
       {
         name: "hierarchy",
         pattern: /addComponent.*component.*addComponentInstance/su,
@@ -89,7 +93,7 @@ describe("Petrinaut AI core exports", () => {
       {
         name: "diagnostics",
         pattern:
-          /getNetCompilationErrors.*Validate every code-writing change/su,
+          /getNetCompilationErrors.*Validate every change that writes code or an expression/su,
       },
       { name: "experiments", pattern: /createExperiment.*experiment/su },
     ] as const;
@@ -120,6 +124,29 @@ describe("Petrinaut AI core exports", () => {
       expect(tool.description).toBe(tool.inputSchema.description);
       expect("execute" in tool).toBe(false);
     }
+  });
+
+  test("metric tools take an expression, and no code", () => {
+    type Described = {
+      properties?: Record<string, { description?: string } | undefined>;
+      required?: string[];
+    };
+    const added = z.toJSONSchema(
+      petrinautAiToolInputSchemas.addMetric,
+    ) as Described;
+    const updated = (
+      z.toJSONSchema(petrinautAiToolInputSchemas.updateMetric) as {
+        properties?: { update?: Described };
+      }
+    ).properties?.update;
+
+    for (const schema of [added, updated]) {
+      expect(schema?.properties?.expression?.description).toContain(
+        "This is how a metric is written.",
+      );
+      expect(schema?.properties).not.toHaveProperty("code");
+    }
+    expect(added.required).toEqual(["id", "name", "expression"]);
   });
 
   test("AI command schemas are exposed as tools", () => {

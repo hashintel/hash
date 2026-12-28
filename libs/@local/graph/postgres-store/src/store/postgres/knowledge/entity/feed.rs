@@ -302,7 +302,7 @@ impl FusedStream for EntityEventStream<'_> {
     }
 }
 
-impl<C, S> PostgresStore<C, S>
+impl<C, S, A: Send + Sync> PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,

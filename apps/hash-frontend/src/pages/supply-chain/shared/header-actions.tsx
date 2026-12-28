@@ -1,4 +1,4 @@
-import { NumberInput, Icon } from "@hashintel/ds-components";
+import { NumberInput, Icon, Select } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { DocsIconButton } from "./action-buttons";
@@ -8,18 +8,17 @@ import {
   BASE_MEASURES,
   MEASURE_LABELS,
   useBaseMeasure,
-  type BaseMeasure,
 } from "./measure-context";
 import {
   PROCUREMENT_BASES,
   PROCUREMENT_BASIS_LABELS,
   useProcurementBasis,
-  type ProcurementBasis,
 } from "./procurement-basis-context";
 import { SegmentedControl } from "./segmented-control";
 import { trackSupplyChainInteraction } from "./telemetry";
 import { TIME_RANGE_OPTIONS } from "./time-range";
 import { useTimeRange } from "./time-range-context";
+import { ToolbarCheckbox } from "./toolbar-checkbox";
 
 import type { ReactNode } from "react";
 
@@ -27,14 +26,15 @@ const actionRow = css({
   display: "flex",
   alignItems: "center",
   gap: "1.5",
-  minH: "[30px]",
+  minH: "[32px]",
 });
 const iconButton = css({
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  h: "7",
-  w: "7",
+  h: "[26px]",
+  w: "[26px]",
+  textStyle: "sm",
   borderRadius: "md",
   borderWidth: "1px",
   borderStyle: "solid",
@@ -109,19 +109,16 @@ const fieldLabel = css({
   color: "fg.subtle",
   whiteSpace: "nowrap",
 });
-const measureSelect = css({
-  textStyle: "xs",
-  color: "fg.heading",
-  fontWeight: "medium",
-  bg: "bgSolid.min",
-  borderWidth: "1px",
-  borderStyle: "solid",
-  borderColor: "bd.subtle",
-  borderRadius: "sm",
-  px: "1.5",
-  py: "0.5",
-  cursor: "pointer",
-});
+
+const measureItems = BASE_MEASURES.map((measure) => ({
+  value: measure,
+  text: MEASURE_LABELS[measure],
+}));
+const procurementBasisItems = PROCUREMENT_BASES.map((basis) => ({
+  value: basis,
+  text: PROCUREMENT_BASIS_LABELS[basis],
+}));
+
 export const HeaderActionButtons = ({
   settingsOpen,
   onSettingsToggle,
@@ -245,40 +242,30 @@ export const AnalysisSettingsPanel = ({
           </span>
         </div>
         <div className={fieldGroup}>
-          <label className={fieldLabel}>
+          <span className={fieldLabel}>
             Measure
-            <select
-              className={measureSelect}
+            <Select
+              items={measureItems}
               value={measure}
-              onChange={(event) =>
-                setMeasure(event.target.value as BaseMeasure)
-              }
+              onChange={setMeasure}
+              required
+              size="xs"
+              width="fitContent"
               aria-label="Base timing measure"
-            >
-              {BASE_MEASURES.map((measureOption) => (
-                <option key={measureOption} value={measureOption}>
-                  {MEASURE_LABELS[measureOption]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={fieldLabel}>
+            />
+          </span>
+          <span className={fieldLabel}>
             Procurement
-            <select
-              className={measureSelect}
+            <Select
+              items={procurementBasisItems}
               value={basis}
-              onChange={(event) =>
-                setBasis(event.target.value as ProcurementBasis)
-              }
+              onChange={setBasis}
+              required
+              size="xs"
+              width="fitContent"
               aria-label="Procurement lead-time basis"
-            >
-              {PROCUREMENT_BASES.map((basisOption) => (
-                <option key={basisOption} value={basisOption}>
-                  {PROCUREMENT_BASIS_LABELS[basisOption]}
-                </option>
-              ))}
-            </select>
-          </label>
+            />
+          </span>
         </div>
         <SegmentedControl
           value={timeRange}
@@ -287,14 +274,12 @@ export const AnalysisSettingsPanel = ({
         />
 
         <div className={fieldGroup}>
-          <label className={fieldLabel}>
-            <input
-              type="checkbox"
-              checked={excludeOutliers}
-              onChange={(event) => setExcludeOutliers(event.target.checked)}
-            />
+          <ToolbarCheckbox
+            checked={excludeOutliers}
+            onChange={setExcludeOutliers}
+          >
             Exclude outliers from mean
-          </label>
+          </ToolbarCheckbox>
           {children}
         </div>
       </div>

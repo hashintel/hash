@@ -131,16 +131,19 @@ export const EntityInput = ({
   webId,
   value,
   required,
+  size,
   onChange,
 }: {
   webId: WebId;
   value: Extract<RunFormValue, { kind: "EntityId" }>;
   required: boolean;
+  size: "sm" | undefined;
   onChange: (value: RunFormValue) => void;
 }) => {
   const { options, items, loading, failed, more } = useWebEntities(webId);
 
   const shared = {
+    size,
     items,
     /* The type tells apart entities with the same label, as the search spans every type. */
     renderItem: (entityId: EntityId) => {

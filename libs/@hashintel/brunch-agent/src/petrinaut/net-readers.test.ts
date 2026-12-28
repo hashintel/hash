@@ -78,6 +78,29 @@ test("the outline also drops code bodies", () => {
   });
 });
 
+test("the outline keeps the id and the name of a metric and of a constraint and drops their expressions", () => {
+  const constrained = {
+    ...definition,
+    metrics: [{ id: "metric-1", name: "Load", expression: "Queue * 2" }],
+    constraints: [
+      { id: "constraint-1", name: "ShortQueue", expression: "Queue <= 10" },
+    ],
+  };
+  expect(projectNetDefinition(constrained, "outline")).toMatchObject({
+    metrics: [{ id: "metric-1", name: "Load" }],
+    constraints: [{ id: "constraint-1", name: "ShortQueue" }],
+  });
+  expect(
+    JSON.stringify(projectNetDefinition(constrained, "outline")),
+  ).not.toMatch(/expression/u);
+  expect(projectNetDefinition(constrained, "structure")).toMatchObject({
+    metrics: [{ id: "metric-1", name: "Load", expression: "Queue * 2" }],
+    constraints: [
+      { id: "constraint-1", name: "ShortQueue", expression: "Queue <= 10" },
+    ],
+  });
+});
+
 const sharedValue = (expression: string) => ({ expression, optimize: null });
 
 const scenarioDefinition = {

@@ -10,6 +10,7 @@
 
 export {
   createGrafanaReader,
+  spanSearchWindow,
   type TimeWindow,
 } from "./telemetry-readback/grafana.ts";
 export { parseBrunchLog } from "./telemetry-readback/parse-log-text.ts";
