@@ -46,6 +46,24 @@ const focusEditor = (editor: LexicalEditor, atEnd: boolean) => {
 };
 
 /**
+ * Makes `editor.focus` do nothing until the returned function is called. The
+ * input always calls it when a reply starts while focus is anywhere in the
+ * thread, such as on a card's button, and has no way to turn that off. The
+ * composer gives the field focus itself, through `ComposerFieldHandle`, which
+ * never calls `editor.focus`.
+ */
+const ignoreEditorFocus = (editor: LexicalEditor) => {
+  Object.defineProperty(editor, "focus", {
+    configurable: true,
+    value: () => {},
+  });
+  return () => {
+    // Uncovers the class's own method again.
+    Reflect.deleteProperty(editor, "focus");
+  };
+};
+
+/**
  * A plugin of the rich input: hands the host the field's focus, and marks the
  * editable element `data-autofocus` so the plugin panel focuses it on open
  * (the input's own props land on its wrapper, which can't take focus).
@@ -65,6 +83,8 @@ export const FieldHandlePlugin = ({
     }),
     [editor],
   );
+
+  useEffect(() => ignoreEditorFocus(editor), [editor]);
 
   useEffect(
     () =>

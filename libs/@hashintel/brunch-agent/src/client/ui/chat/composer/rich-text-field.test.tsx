@@ -8,7 +8,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { createRef, useEffect, useLayoutEffect } from "react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   directiveLabelMaxLength,
@@ -472,9 +472,120 @@ describe("ComposerRichTextField", () => {
     expect(draft.read()).toBe(`Ask ${pasted}`);
     expect(chips()).toEqual([]);
   });
+
+  test("an unclosed bracket in a host's draft stays text, and the reference after it is a chip", async () => {
+    mount();
+    await act(async () =>
+      draft.write(`:place[see :entity[Quick Sync]{name=${entityId}}`),
+    );
+    expect(field().textContent).toBe(":place[see Quick Sync");
+    expect(
+      chips().map((chip) => [chip.dataset.directiveType, chip.textContent]),
+    ).toEqual([["entity", "Quick Sync"]]);
+  });
+
+  test("a host's draft with brackets but no directive draws no chip", async () => {
+    mount();
+    const text = `:place[unclosed [bracket]{name=${queueId}}`;
+    await act(async () => draft.write(text));
+    expect(field().textContent).toBe(text);
+    expect(chips()).toEqual([]);
+  });
+
+  test("without net elements, a host's draft still draws its chips and $ is plain text", async () => {
+    const { send, handle } = mount({ field: { netElements: undefined } });
+    await act(async () => draft.write(`Is ${queueDirective} full?`));
+    expect(chips().map((chip) => chip.textContent)).toEqual(["Queue"]);
+    await focusEnd(handle);
+    await type(" $Qu");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await press("Enter");
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      text: `Is ${queueDirective} full? $Qu`,
+    });
+  });
+
+  test("$ before a digit is an amount: it never opens the picker, and Enter sends", async () => {
+    const { send, handle } = mount({
+      field: {
+        netElements: adapterOf([
+          { id: queueId, type: "place", label: "Over 500" },
+        ]),
+      },
+    });
+    await focusEnd(handle);
+    await type("Pay $");
+    expect(screen.queryByRole("listbox")).not.toBeNull();
+    for (const digit of "500") {
+      // oxlint-disable-next-line no-await-in-loop -- One keystroke at a time.
+      await type(digit);
+      expect(screen.queryByRole("listbox")).toBeNull();
+    }
+    await press("Enter");
+    expect(send).toHaveBeenCalledExactlyOnceWith({ text: "Pay $500" });
+  });
+
+  test("$ closes as soon as nothing matches, and Enter sends", async () => {
+    const { send, handle } = mount();
+    await focusEnd(handle);
+    await type("Check $unknown");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await press("Enter");
+    expect(send).toHaveBeenCalledExactlyOnceWith({ text: "Check $unknown" });
+  });
+
+  test("$ narrows across a space, and a pick replaces every word", async () => {
+    const { handle } = mount();
+    await focusEnd(handle);
+    await type("Is $Quick serve");
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual(["Quick servetransition"]);
+    await press("Enter");
+    expect(draft.read()).toBe(`Is :transition[Quick serve]{name=${quickId}} `);
+    expect(field().textContent).toBe("Is Quick serve ");
+  });
+
+  test("a space straight after $ keeps the picker closed", async () => {
+    const { handle } = mount();
+    await focusEnd(handle);
+    await type("$ ");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await type("500");
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  test("Escape on a later $ doesn't reopen the picker for an earlier one", async () => {
+    const { handle } = mount();
+    await focusEnd(handle);
+    await type("$Quick $Qu");
+    expect(screen.queryByRole("listbox")).not.toBeNull();
+    await press("Escape");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(draft.read()).toBe("$Quick $Qu");
+  });
 });
 
 describe("ComposerRichTextField's # lookup", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+  // Unmounts first, so a pending lookup is cancelled on the clock it is on.
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  /** Lets the text after # rest until the host is asked. */
+  const rest = () =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+  const typeAndRest = async (text: string) => {
+    await type(text);
+    await rest();
+  };
+
   const entityList = () => screen.getByRole("listbox", { name: "Entities" });
   const options = () =>
     screen.queryAllByRole("option").map((option) => option.textContent);
@@ -483,12 +594,13 @@ describe("ComposerRichTextField's # lookup", () => {
     const { lookup, requests, latest } = scriptedLookup();
     const { send, handle } = mount({ field: { entities: lookup } });
     await focusEnd(handle);
-    await type("see #");
+    await typeAndRest("see #");
     expect(lookup).toHaveBeenCalledOnce();
     expect(latest().query).toBe("");
     expect(entityList().textContent).toBe("Searching…");
 
-    await type("Qu");
+    await typeAndRest("Q");
+    await typeAndRest("u");
     expect(requests.map(({ query }) => query)).toEqual(["", "Q", "Qu"]);
     // Each new query cancels the one before.
     expect(requests.map(({ signal }) => signal.aborted)).toEqual([
@@ -516,7 +628,7 @@ describe("ComposerRichTextField's # lookup", () => {
     const { lookup, latest } = scriptedLookup();
     const { handle } = mount({ field: { entities: lookup } });
     await focusEnd(handle);
-    await type("#Qu");
+    await typeAndRest("#Qu");
     await latest().answer([quickSync]);
     await act(async () => {
       fireEvent.click(screen.getByRole("option", { name: /Quick Sync/ }));
@@ -529,7 +641,7 @@ describe("ComposerRichTextField's # lookup", () => {
     const { lookup, latest } = scriptedLookup();
     const { handle } = mount({ field: { entities: lookup } });
     await focusEnd(handle);
-    await type("#Qu");
+    await typeAndRest("#Qu");
     await latest().answer([
       { ...quickSync, label: `Quick\n${"y".repeat(directiveLabelMaxLength)}` },
     ]);
@@ -553,7 +665,7 @@ describe("ComposerRichTextField's # lookup", () => {
     const { lookup, latest } = scriptedLookup();
     const { handle } = mount({ field: { entities: lookup } });
     await focusEnd(handle);
-    await type("#Qu");
+    await typeAndRest("#Qu");
     await latest().answer(sameNamed);
     expect(
       screen
@@ -567,7 +679,7 @@ describe("ComposerRichTextField's # lookup", () => {
     ]);
     await press("ArrowDown");
     await press("Enter");
-    await type("and #Qu");
+    await typeAndRest("and #Qu");
     await latest().answer(sameNamed);
     await act(async () => {
       fireEvent.click(screen.getAllByRole("option")[0]!);
@@ -589,7 +701,7 @@ describe("ComposerRichTextField's # lookup", () => {
     const { lookup, latest } = scriptedLookup();
     const { handle } = mount({ field: { entities: lookup } });
     await focusEnd(handle);
-    await type("#Very");
+    await typeAndRest("#Very");
     await latest().answer([longItem]);
 
     const [option] = screen.getAllByRole("option");
@@ -614,11 +726,12 @@ describe("ComposerRichTextField's # lookup", () => {
     const { lookup, latest } = scriptedLookup();
     const { handle } = mount({ field: { entities: lookup } });
     await focusEnd(handle);
-    await type("#A");
+    await typeAndRest("#A");
     const firstA = latest();
-    await type("B");
+    await typeAndRest("B");
     const ab = latest();
     await erase();
+    await rest();
     const secondA = latest();
     expect([firstA, ab, secondA].map(({ query }) => query)).toEqual([
       "A",
@@ -645,12 +758,12 @@ describe("ComposerRichTextField's # lookup", () => {
       field: { entities: lookup },
     });
     await focusEnd(handle);
-    await type("#A");
+    await typeAndRest("#A");
     await latest().answer([quickSync]);
     expect(options()).toEqual(["Quick Syncentity"]);
 
     committedOptions.length = 0;
-    await type("B");
+    await typeAndRest("B");
     expect(latest().query).toBe("AB");
     // No commit offered A's answer for AB, not even before the request for
     // AB began.
@@ -658,6 +771,7 @@ describe("ComposerRichTextField's # lookup", () => {
     expect(entityList().textContent).toBe("Searching…");
 
     await erase();
+    await rest();
     expect(latest().query).toBe("A");
     expect(committedOptions.flat()).toEqual([]);
     expect(entityList().textContent).toBe("Searching…");
@@ -667,7 +781,7 @@ describe("ComposerRichTextField's # lookup", () => {
     const { lookup, latest } = scriptedLookup();
     const { handle } = mount({ field: { entities: lookup } });
     await focusEnd(handle);
-    await type("#Qu");
+    await typeAndRest("#Qu");
     const first = latest();
     await first.answer([quickSync]);
     await press("Escape");
@@ -678,8 +792,10 @@ describe("ComposerRichTextField's # lookup", () => {
     // The person puts the caret back at the end of the same text.
     const asked = lookup.mock.calls.length;
     await placeCaret(0);
+    await rest();
     expect(lookup).toHaveBeenCalledTimes(asked);
     await placeCaret(3);
+    await rest();
     expect(lookup).toHaveBeenCalledTimes(asked + 1);
     const second = latest();
     expect(second.query).toBe("Qu");
@@ -695,7 +811,7 @@ describe("ComposerRichTextField's # lookup", () => {
       field: { entities: before.lookup },
     });
     await focusEnd(handle);
-    await type("#Qu");
+    await typeAndRest("#Qu");
     await before.latest().answer([quickSync]);
     expect(options()).toEqual(["Quick Syncentity"]);
 
@@ -705,6 +821,7 @@ describe("ComposerRichTextField's # lookup", () => {
     expect(committedOptions.length).toBeGreaterThan(0);
     expect(committedOptions.flat()).toEqual([]);
     // The same query, asked of the new lookup.
+    await rest();
     expect(after.lookup).toHaveBeenCalledOnce();
     expect(after.latest().query).toBe("Qu");
     expect(options()).toEqual([]);
@@ -715,12 +832,13 @@ describe("ComposerRichTextField's # lookup", () => {
 
     // A pending request of a replaced lookup is cancelled, and its late
     // answer ignored.
-    await type("i");
+    await typeAndRest("i");
     const pending = after.latest();
     rerender({ entities: before.lookup });
     expect(pending.signal.aborted).toBe(true);
     await pending.answer([{ ...quickSync, id: otherEntityId }]);
     expect(entityList().textContent).toBe("Searching…");
+    await rest();
     await before.latest().answer([quickSync]);
     expect(options()).toEqual(["Quick Syncentity"]);
   });
@@ -729,13 +847,13 @@ describe("ComposerRichTextField's # lookup", () => {
     const { lookup, latest } = scriptedLookup();
     const { send, handle } = mount({ field: { entities: lookup } });
     await focusEnd(handle);
-    await type("ask #Qu");
+    await typeAndRest("ask #Qu");
     await latest().fail();
     expect(entityList().textContent).toBe("Couldn't search entities");
     await press("Enter");
     expect(chips()).toEqual([]);
 
-    await type("x");
+    await typeAndRest("x");
     expect(latest().query).toBe("Qux");
     expect(entityList().textContent).toBe("Searching…");
     expect(sendButton().disabled).toBe(false);
@@ -749,9 +867,9 @@ describe("ComposerRichTextField's # lookup", () => {
     const { lookup, requests } = scriptedLookup({ rejectOnAbort: true });
     const { handle } = mount({ field: { entities: lookup } });
     await focusEnd(handle);
-    await type("#Q");
+    await typeAndRest("#Q");
     await type("u");
-    expect(requests[1]?.signal.aborted).toBe(true);
+    expect(requests[0]?.signal.aborted).toBe(true);
     // Let the cancelled request's rejection settle.
     await act(async () => {});
     expect(entityList().textContent).toBe("Searching…");
@@ -761,7 +879,7 @@ describe("ComposerRichTextField's # lookup", () => {
     const { lookup, latest } = scriptedLookup();
     const { handle, rerender } = mount({ field: { entities: lookup } });
     await focusEnd(handle);
-    await type("#Qu");
+    await typeAndRest("#Qu");
     await latest().answer([quickSync, { ...quickSync, id: otherEntityId }]);
     const asked = lookup.mock.calls.length;
 
@@ -770,6 +888,7 @@ describe("ComposerRichTextField's # lookup", () => {
     const highlighted = entityList().querySelector("[data-highlighted]");
     expect(highlighted).toBe(screen.getAllByRole("option")[1]);
     rerender({ entities: lookup });
+    await rest();
     expect(entityList().querySelector("[data-highlighted]")).toBe(highlighted);
     expect(lookup).toHaveBeenCalledTimes(asked);
   });
@@ -778,10 +897,245 @@ describe("ComposerRichTextField's # lookup", () => {
     const { lookup } = scriptedLookup();
     const { send, handle } = mount({ field: { entities: lookup } });
     await focusEnd(handle);
-    await type("@Quick");
+    await typeAndRest("@Quick");
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(lookup).not.toHaveBeenCalled();
     await press("Enter");
     expect(send).toHaveBeenCalledExactlyOnceWith({ text: "@Quick" });
+  });
+
+  test("keystrokes in quick succession ask the host once, for the text they leave", async () => {
+    const { lookup, latest } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await type("#Qu");
+    expect(entityList().textContent).toBe("Searching…");
+    expect(lookup).not.toHaveBeenCalled();
+    await rest();
+    expect(lookup).toHaveBeenCalledOnce();
+    expect(latest().query).toBe("Qu");
+  });
+
+  test("a # nothing matches closes the picker, and Enter sends", async () => {
+    const { lookup, latest } = scriptedLookup();
+    const { send, handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await typeAndRest("Step #2");
+    await latest().answer([]);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await press("Enter");
+    expect(send).toHaveBeenCalledExactlyOnceWith({ text: "Step #2" });
+  });
+
+  test("a # nothing matched stays closed as the message goes on, and a later # still opens", async () => {
+    const { lookup, latest } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await typeAndRest("Step #2");
+    await latest().answer([]);
+
+    for (const character of " and more") {
+      // oxlint-disable-next-line no-await-in-loop -- One keystroke at a time.
+      await typeAndRest(character);
+      expect(screen.queryByRole("listbox")).toBeNull();
+    }
+    expect(lookup).toHaveBeenCalledOnce();
+
+    await typeAndRest(" #Qu");
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(latest().query).toBe("Qu");
+    await latest().answer([quickSync]);
+    await press("Enter");
+    expect(draft.read()).toBe(
+      `Step #2 and more :entity[Quick Sync]{name=${entityId}} `,
+    );
+  });
+
+  test("erasing back past the text nothing matched reopens the picker", async () => {
+    const { lookup, latest } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await typeAndRest("Step #2");
+    await latest().answer([]);
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    await erase();
+    await rest();
+    expect(latest().query).toBe("");
+    await latest().answer([quickSync]);
+    expect(options()).toEqual(["Quick Syncentity"]);
+  });
+
+  test("a # that found no entities at all asks afresh once it is retyped", async () => {
+    const { lookup, latest } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await typeAndRest("Item #");
+    await latest().answer([]);
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    await erase();
+    await typeAndRest("#");
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(entityList().textContent).toBe("Searching…");
+  });
+
+  test("a # nothing matched before other lines and references stays closed without asking again", async () => {
+    const { lookup, latest } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await act(async () => draft.write(`Step \nthen ${queueDirective} last`));
+    await focusEnd(handle);
+    await placeCaret(5);
+    await typeAndRest("#2");
+    expect(draft.read()).toBe(`Step #2\nthen ${queueDirective} last`);
+    await latest().answer([]);
+    const asked = lookup.mock.calls.length;
+    await rest();
+    await rest();
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(lookup).toHaveBeenCalledTimes(asked);
+  });
+
+  test("a # nothing matched on one line leaves a # at the same column of the next line open", async () => {
+    const { lookup, requests, latest } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await typeAndRest("Step #");
+    await latest().answer([]);
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    await typeAndRest("\nNext #Acme");
+    expect(requests.map(({ query }) => query)).toEqual(["", "Acme"]);
+    expect(entityList().textContent).toBe("Searching…");
+    await latest().answer([quickSync]);
+    await press("Enter");
+    expect(draft.read()).toBe(
+      `Step #\nNext :entity[Quick Sync]{name=${entityId}} `,
+    );
+  });
+
+  test("a # nothing matched stays closed when the caret returns to it from a later #", async () => {
+    const { lookup, requests, latest } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await typeAndRest("Step #2");
+    await latest().answer([]);
+    await typeAndRest(" and #Qu");
+    await latest().answer([quickSync]);
+    expect(options()).toEqual(["Quick Syncentity"]);
+
+    await placeCaret("Step #2".length);
+    await rest();
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(requests.map(({ query }) => query)).toEqual(["2", "Qu"]);
+  });
+
+  test("a # nothing matched stays closed when text typed on an earlier line moves it", async () => {
+    const { lookup, latest } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await typeAndRest("First\nCheck #2");
+    await latest().answer([]);
+
+    await placeCaret("First".length);
+    await typeAndRest(" line");
+    expect(draft.read()).toBe("First line\nCheck #2");
+    await focusEnd(handle);
+    // An unmoved caret would leave the picker closed too, so type at the #.
+    await typeAndRest("3");
+    expect(draft.read()).toBe("First line\nCheck #23");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(lookup).toHaveBeenCalledOnce();
+  });
+
+  test("a # nothing matched stays closed when a similar # is pasted right before it", async () => {
+    const { lookup, requests, latest } = scriptedLookup();
+    const { send, handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await typeAndRest("Step #2");
+    await latest().answer([]);
+
+    await placeCaret("Step ".length);
+    await act(async () => {
+      fireEvent(field(), new TestClipboardEvent("paste", "#3 and "));
+    });
+    expect(draft.read()).toBe("Step #3 and #2");
+    await focusEnd(handle);
+    await rest();
+    expect(requests.map(({ query }) => query)).toEqual(["2"]);
+    await press("Enter");
+    expect(send).toHaveBeenCalledExactlyOnceWith({ text: "Step #3 and #2" });
+  });
+
+  test("a # nothing matched stays closed when a similar # right before it is deleted at once", async () => {
+    const { lookup, requests, latest } = scriptedLookup();
+    const { send, handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await typeAndRest("Step #3 and #2");
+    await latest().answer([]);
+
+    await act(async () => {
+      const text = field().querySelector("[data-lexical-text]")?.firstChild;
+      if (text) {
+        document
+          .getSelection()
+          ?.setBaseAndExtent(text, "Step ".length, text, "Step #3 and ".length);
+      }
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    await press("Backspace");
+    expect(draft.read()).toBe("Step #2");
+    await focusEnd(handle);
+    await rest();
+    expect(requests.map(({ query }) => query)).toEqual(["2"]);
+    await press("Enter");
+    expect(send).toHaveBeenCalledExactlyOnceWith({ text: "Step #2" });
+  });
+
+  test("an entity whose name closes a bracket is picked whole after an unclosed one", async () => {
+    const { lookup, latest } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await typeAndRest(":place[see #Acme");
+    await latest().answer([{ ...quickSync, label: "Acme ] West" }]);
+    await press("Enter");
+    expect(messageReferences(draft.read())).toEqual([
+      { type: "entity", id: entityId, label: "Acme ] West" },
+    ]);
+    expect(chips().map((chip) => chip.textContent)).toEqual(["Acme ] West"]);
+  });
+
+  test("# narrows across a space, and a pick replaces every word", async () => {
+    const { lookup, latest } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await typeAndRest("ask #Acme West");
+    expect(latest().query).toBe("Acme West");
+    await latest().answer([{ ...quickSync, label: "Acme West" }]);
+    await press("Enter");
+    expect(draft.read()).toBe(`ask :entity[Acme West]{name=${entityId}} `);
+    expect(field().textContent).toBe("ask Acme West ");
+  });
+
+  test("a space straight after # keeps the picker closed", async () => {
+    const { lookup } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await typeAndRest("# heading");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  test("a $ after an open # closes it, so one list is open at a time", async () => {
+    const { lookup } = scriptedLookup();
+    const { handle } = mount({ field: { entities: lookup } });
+    await focusEnd(handle);
+    await typeAndRest("#Acme $Qu");
+    expect(
+      screen
+        .getAllByRole("listbox")
+        .map((list) => list.getAttribute("aria-label")),
+    ).toEqual(["Net elements"]);
+    expect(lookup).not.toHaveBeenCalled();
   });
 });

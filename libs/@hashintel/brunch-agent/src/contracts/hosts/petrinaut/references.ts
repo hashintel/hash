@@ -169,7 +169,7 @@ const quotedLabelValue = String.raw`"${quotedCharacter}{1,1024}"`;
 /** A quoted id or type id, of any length: an id is never cut. */
 const quotedIdValue = String.raw`"${quotedCharacter}+"`;
 const directivePattern = new RegExp(
-  String.raw`:([\w-]{1,64})(?:\[([^\]\n]{1,1024})\](?:\{name=([^}\s]{1,1024})(?: type=([^}\s]{1,1024}))?\}|\{name=([^}\n]{1,1024})\})?|\{label=(${quotedLabelValue})(?: name=(${quotedIdValue}))?(?: type=(${quotedIdValue}))?\})`,
+  String.raw`:([\w-]{1,64})(?:\[([^\[\]\n]{1,1024})\](?:\{name=([^}\s]{1,1024})(?: type=([^}\s]{1,1024}))?\}|\{name=([^}\n]{1,1024})\})?|\{label=(${quotedLabelValue})(?: name=(${quotedIdValue}))?(?: type=(${quotedIdValue}))?\})`,
   "gu",
 );
 
@@ -196,12 +196,19 @@ const readMatch = (match: RegExpExecArray): DirectiveMatch => {
   return { type, label, id: match[3] ?? match[5] ?? label, typeId: match[4] };
 };
 
+/** `value` as a JSON string that holds no `]`. */
+const quoteDirectiveValue = (value: string): string =>
+  JSON.stringify(value).replaceAll("]", "\\u005d");
+
 /**
  * assistant-ui's directive syntax, `:type[label]{name=id}`, with a type
  * element's owning type as a `type=` attribute and every label bounded so the
- * directive always reads back. A label containing `]`, or an id or type id
- * containing a space or `}`, is written JSON-quoted instead:
- * `:type{label="…" name="…" type="…"}`.
+ * directive always reads back. A label containing `[` or `]`, or an id or
+ * type id containing a space or `}`, is written JSON-quoted instead:
+ * `:type{label="…" name="…" type="…"}`, with each `]` in a value escaped as
+ * `\u005d`. A bracketed label therefore never holds a `[`, and a quoted
+ * directive never closes a `[` left open before it, so an unclosed one stays
+ * text and leaves a directive after it to be read on its own.
  */
 export const referenceDirectiveFormatter = {
   serialize(item: TriggerItem): string {
@@ -212,6 +219,7 @@ export const referenceDirectiveFormatter = {
         : { id: item.id, typeId: undefined };
     if (
       label.length > 0 &&
+      !label.includes("[") &&
       !label.includes("]") &&
       ((id === label && typeId === undefined) ||
         (isPlainValue(id) && (typeId === undefined || isPlainValue(typeId))))
@@ -223,9 +231,12 @@ export const referenceDirectiveFormatter = {
         : `:${item.type}[${label}]{name=${id}}`;
     }
     const name =
-      id !== label || typeId !== undefined ? ` name=${JSON.stringify(id)}` : "";
-    const type = typeId === undefined ? "" : ` type=${JSON.stringify(typeId)}`;
-    return `:${item.type}{label=${JSON.stringify(label)}${name}${type}}`;
+      id !== label || typeId !== undefined
+        ? ` name=${quoteDirectiveValue(id)}`
+        : "";
+    const type =
+      typeId === undefined ? "" : ` type=${quoteDirectiveValue(typeId)}`;
+    return `:${item.type}{label=${quoteDirectiveValue(label)}${name}${type}}`;
   },
 
   parse(text: string): DirectiveSegment[] {
@@ -264,6 +275,30 @@ export const referenceDirectiveFormatter = {
     return segments;
   },
 } satisfies DirectiveFormatter;
+
+/**
+ * A message's text as a person reads it: each reference as its label. A
+ * directive of a kind Brunch does not recognise stays a directive, and text
+ * without a reference stays exactly as written.
+ */
+export const readableReferenceText = (text: string): string => {
+  const segments = referenceDirectiveFormatter.parse(text);
+  if (
+    !segments.some(
+      (segment) => segment.kind === "mention" && isReferenceKind(segment.type),
+    )
+  ) {
+    return text;
+  }
+  return segments
+    .map((segment) => {
+      if (segment.kind === "text") return segment.text;
+      return isReferenceKind(segment.type)
+        ? segment.label
+        : referenceDirectiveFormatter.serialize(segment);
+    })
+    .join("");
+};
 
 /**
  * The reference directives in a message's text, read with Brunch's directive

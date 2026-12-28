@@ -264,4 +264,31 @@ describe("turn excerpts", () => {
       { id: "user-1", excerpt: "Cases wait in a queue." },
     ]);
   });
+
+  test.each([
+    [":place[Queue]{name=p1}", "Queue"],
+    [':transition{label="Serve [fast]" name="t1"}', "Serve [fast]"],
+    [":typeElement[Active]{name=active type=type-order}", "Active"],
+    [":entity[Acme]{name=web-1~entity-1}", "Acme"],
+    // Not a kind of reference Brunch writes, so it stays as sent.
+    [":other[literal]{name=x}", ":other[literal]{name=x}"],
+  ])("read %s as %s, in a plain or a contextual message", (written, read) => {
+    const promptText = `Why is ${written} slow?`;
+    const contextual = petrinautContextualUserMessageBody({
+      userText: promptText,
+      diagnosticsContext: "Place p1 has no arcs.",
+      submissionContext: { interviewLength: "short" },
+    });
+    for (const text of [promptText, contextual]) {
+      const { state } = foldCommits({
+        messages: [
+          { id: "user-1", role: "user", parts: [{ type: "text", text }] },
+          commit("ledger-1", [entity], ["e1"]),
+        ],
+      });
+      expect(state.turns).toEqual([
+        { id: "user-1", excerpt: `Why is ${read} slow?` },
+      ]);
+    }
+  });
 });

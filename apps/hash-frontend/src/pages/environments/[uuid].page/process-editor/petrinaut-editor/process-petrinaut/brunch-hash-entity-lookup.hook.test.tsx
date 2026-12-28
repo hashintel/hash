@@ -88,7 +88,7 @@ test("the lookup asks the page's Apollo client for the graph's entities now, in 
   expect(apollo.query).toHaveBeenLastCalledWith(
     expect.objectContaining({
       query: queryEntitiesQuery,
-      fetchPolicy: "network-only",
+      fetchPolicy: "no-cache",
       context: { queryDeduplication: false, fetchOptions: { signal } },
     }),
   );
@@ -122,11 +122,12 @@ test("there is no lookup while nobody with a completed signup is signed in", () 
   expect(result.current).toBeNull();
 });
 
-test("two identical lookups are separate requests, so cancelling one leaves the other's answer", async () => {
+test("two identical lookups are separate requests, so cancelling one leaves the other's answer, and neither is cached", async () => {
   /** Each request the link received, answered when the test says so. */
   const requests: { signal: AbortSignal; answer: () => void }[] = [];
+  const cache = new InMemoryCache();
   page.client = new ApolloClient({
-    cache: new InMemoryCache(),
+    cache,
     link: new ApolloLink(
       (operation) =>
         new Observable((observer) => {
@@ -163,6 +164,8 @@ test("two identical lookups are separate requests, so cancelling one leaves the 
     requests[1]?.answer();
     await expect(firstLookup).rejects.toThrow();
     await expect(secondLookup).resolves.toEqual([]);
+    // Neither lookup leaves its answer behind in the page's cache.
+    expect(cache.extract()).toEqual({});
   } finally {
     page.client = undefined;
   }

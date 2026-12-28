@@ -228,8 +228,9 @@ export const useBrunchHashEntityLookup = () => {
                 >({
                   query: queryEntitiesQuery,
                   variables: { request },
-                  // Each lookup reports the entities the graph holds now.
-                  fetchPolicy: "network-only",
+                  // Each lookup reports the entities the graph holds now, and
+                  // its answer is neither read from nor kept in Apollo's cache.
+                  fetchPolicy: "no-cache",
                   // Apollo would otherwise share one in-flight request between
                   // identical lookups, and cancelling either cancels both.
                   context: {

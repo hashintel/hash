@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { ThreadPrimitive } from "@assistant-ui/react";
 import {
   act,
   cleanup,
@@ -316,6 +317,34 @@ describe("Composer", () => {
     } finally {
       outside.remove();
     }
+  });
+
+  test("a reply that starts by itself leaves focus and the caret on a thread card's button", async () => {
+    const settable = source(viewOf(), {
+      send: vi.fn(),
+      stop: vi.fn(),
+      respondToApproval: vi.fn(),
+      retrySend: vi.fn(),
+      dismissNotice: vi.fn(),
+    });
+    render(
+      <ThreadRuntimeProvider source={settable}>
+        <ThreadPrimitive.Root>
+          <button type="button">Approve card</button>
+          <Composer inputRef={createRef()} textEntry />
+        </ThreadPrimitive.Root>
+      </ThreadRuntimeProvider>,
+    );
+    const cardButton = screen.getByRole("button", { name: "Approve card" });
+    act(() => cardButton.focus());
+    // Async, as the editor writes its caret on the next microtask.
+    await act(async () => settable.set(viewOf({ isRunning: true })));
+    expect(stopButton()).not.toBeNull();
+    expect(document.activeElement).toBe(cardButton);
+    // In jsdom an editor that takes focus shows it by the caret alone.
+    expect(
+      textField().contains(document.getSelection()?.anchorNode ?? null),
+    ).toBe(false);
   });
 
   test("a reply that ends by itself leaves focus outside the composer where it is", () => {

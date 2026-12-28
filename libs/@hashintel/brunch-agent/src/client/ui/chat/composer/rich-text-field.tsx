@@ -1,7 +1,6 @@
 import { ComposerPrimitive } from "@assistant-ui/react";
 import { LexicalComposerInput } from "@assistant-ui/react-lexical";
 
-import { referenceDirectiveFormatter } from "@hashintel/brunch-agent";
 import { css } from "@hashintel/ds-helpers/css";
 
 import {
@@ -85,9 +84,9 @@ export const ComposerRichTextField = ({
 }: ComposerRichTextFieldProps) => (
   <ComposerPrimitive.TriggerPopoverRoot>
     <div className={fieldStyle} data-composer-field>
-      {netElements && (
-        <ReferenceTrigger char="$" label="Net elements" adapter={netElements} />
-      )}
+      {/* Mounted even without elements: it registers the formatter that
+          reads the draft's directives as chips. */}
+      <ReferenceTrigger char="$" label="Net elements" adapter={netElements} />
       {entities && <EntityTrigger lookup={entities} />}
       <LexicalComposerInput
         className={editorStyle}
@@ -96,7 +95,10 @@ export const ComposerRichTextField = ({
         // Escape keeps the draft.
         cancelOnEscape={false}
         directiveChip={ReferenceChip}
-        formatter={referenceDirectiveFormatter}
+        // The triggers' own formatter reads the draft. Any formatter given
+        // here, or none, also brings in the default one as a fallback, which
+        // reads an unclosed `[` as part of a label.
+        formatter={null}
         submitMode="none"
       >
         <FormEnterPlugin />

@@ -6,6 +6,7 @@ import {
   directiveLabelMaxLength,
   messageReferences,
   parseReferences,
+  readableReferenceText,
   referenceDirectiveFormatter,
   typeElementDirectiveId,
 } from "./references";
@@ -129,9 +130,28 @@ describe("referenceDirectiveFormatter", () => {
       label: "Active [now]",
     };
     expect(referenceDirectiveFormatter.serialize(item)).toBe(
-      ':typeElement{label="Active [now]" name="is}active" type="type order"}',
+      String.raw`:typeElement{label="Active [now\u005d" name="is}active" type="type order"}`,
     );
     expect(roundTrip(item)).toEqual([{ kind: "mention", ...item }]);
+  });
+
+  test("quotes a label holding only an opening bracket, and reads it back", () => {
+    const item = { type: "place", id: queueId, label: "Step [1" };
+    expect(referenceDirectiveFormatter.serialize(item)).toBe(
+      `:place{label="Step [1" name="${queueId}"}`,
+    );
+    expect(roundTrip(item)).toEqual([{ kind: "mention", ...item }]);
+  });
+
+  test("leaves an unclosed bracket as text and reads the directive after it", () => {
+    const text = `:place[see :entity[Acme]{name=${entityId}}`;
+    expect(referenceDirectiveFormatter.parse(text)).toEqual([
+      { kind: "text", text: ":place[see " },
+      { kind: "mention", type: "entity", label: "Acme", id: entityId },
+    ]);
+    expect(messageReferences(text)).toEqual([
+      { type: "entity", id: entityId, label: "Acme" },
+    ]);
   });
 
   test("reads a type element written without its type as unqualified", () => {
@@ -237,6 +257,29 @@ describe("referenceDirectiveFormatter", () => {
   });
 });
 
+describe("readableReferenceText", () => {
+  test("reads each reference as its label and leaves everything else as written", () => {
+    expect(
+      readableReferenceText(
+        `Is :place[Queue]{name=${queueId}} full?\nAsk :user[Lu]{name=lu} [now]`,
+      ),
+    ).toBe("Is Queue full?\nAsk :user[Lu]{name=lu} [now]");
+  });
+
+  test("keeps the exact spelling of text whose directives are all of unrecognised kinds", () => {
+    for (const text of [
+      ':other{label="abc" name="id"}',
+      ":other[abc]{name=abc}",
+      'Ask :other{label="abc" name="id"} or :other[abc]{name=abc}.',
+    ]) {
+      expect(readableReferenceText(text)).toBe(text);
+    }
+    expect(readableReferenceText(`:entity[Acme Ltd]{name=${entityId}}`)).toBe(
+      "Acme Ltd",
+    );
+  });
+});
+
 describe("messageReferences", () => {
   test("reads net element and entity references the composer's formatter writes", () => {
     const place = referenceDirectiveFormatter.serialize({
@@ -266,9 +309,38 @@ describe("messageReferences", () => {
     };
     const written = referenceDirectiveFormatter.serialize(item);
     expect(written).toBe(
-      `:transition{label=${JSON.stringify(item.label)} name=${JSON.stringify(queueId)}}`,
+      String.raw`:transition{label="Serve [fast\u005d \"now\"" name="${queueId}"}`,
     );
     expect(messageReferences(`Speed up ${written}.`)).toEqual([item]);
+  });
+
+  test("an unclosed bracket stays text and never consumes the quoted reference after it", () => {
+    const entity = { type: "entity", id: entityId, label: "Acme ] West" };
+    const text = `:place[see ${referenceDirectiveFormatter.serialize(entity)}`;
+    expect(referenceDirectiveFormatter.parse(text)).toEqual([
+      { kind: "text", text: ":place[see " },
+      { kind: "mention", ...entity },
+    ]);
+    expect(messageReferences(text)).toEqual([entity]);
+    expect(readableReferenceText(text)).toBe(":place[see Acme ] West");
+
+    const element = {
+      type: "typeElement",
+      id: typeElementDirectiveId("type ] order", "is ] active"),
+      label: "Active",
+    };
+    expect(
+      messageReferences(
+        `:place[see ${referenceDirectiveFormatter.serialize(element)}`,
+      ),
+    ).toEqual([
+      {
+        type: "typeElement",
+        id: "is ] active",
+        label: "Active",
+        typeId: "type ] order",
+      },
+    ]);
   });
 
   test("reads an id and a type id longer than a label's bound, whole", () => {
