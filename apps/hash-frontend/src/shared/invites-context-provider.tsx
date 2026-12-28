@@ -22,6 +22,7 @@ export const InvitesContextProvider: FunctionComponent<PropsWithChildren> = ({
   const {
     data: invitesData,
     loading: loadingInvites,
+    error,
     refetch,
   } = useQuery<
     GetMyPendingInvitationsQuery,
@@ -35,10 +36,11 @@ export const InvitesContextProvider: FunctionComponent<PropsWithChildren> = ({
   const value = useMemo<InvitesContextValues>(
     () => ({
       loading: loadingInvites,
+      error: !!error,
       pendingInvites: invitesData?.getMyPendingInvitations ?? [],
       refetch,
     }),
-    [loadingInvites, invitesData, refetch],
+    [loadingInvites, error, invitesData, refetch],
   );
 
   return (

@@ -121,26 +121,22 @@ export const ActionCenter = ({
                 PlusIcon,
               )}
             />
-            {user.enabledFeatureFlags.includes("ai") ? (
-              <MuiTab
-                value="automated"
-                {...generateCommonTabProps(
-                  popupTab === "automated",
-                  "Automated",
-                  WandMagicSparklesIcon,
-                )}
-              />
-            ) : null}
-            {user.enabledFeatureFlags.includes("ai") ? (
-              <MuiTab
-                value="history"
-                {...generateCommonTabProps(
-                  popupTab === "history",
-                  "History",
-                  ListRegularIcon,
-                )}
-              />
-            ) : null}
+            <MuiTab
+              value="automated"
+              {...generateCommonTabProps(
+                popupTab === "automated",
+                "Automated",
+                WandMagicSparklesIcon,
+              )}
+            />
+            <MuiTab
+              value="history"
+              {...generateCommonTabProps(
+                popupTab === "history",
+                "History",
+                ListRegularIcon,
+              )}
+            />
           </MuiTabs>
         </Box>
         <Avatar

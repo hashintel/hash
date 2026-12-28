@@ -13,7 +13,7 @@ import { PlusRegularIcon } from "../../../shared/icons/plus-regular";
 import { CreateButton } from "../../shared/create-button";
 import { DsComponentsScope } from "../../shared/ds-components-scope";
 
-import type { TypesTableKind } from "../../shared/types-table/shared/type-filters";
+import type { TypesTableKind } from "../../shared/types-table";
 
 const createOptions = {
   "entity-type": {

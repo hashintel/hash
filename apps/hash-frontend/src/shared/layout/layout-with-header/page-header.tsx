@@ -1,17 +1,16 @@
-import { Box, Tooltip, useMediaQuery, useTheme } from "@mui/material";
+import { Box, useMediaQuery, useTheme } from "@mui/material";
 
 import { useHashInstance } from "../../../components/hooks/use-hash-instance";
 import { useLogoutFlow } from "../../../components/hooks/use-logout-flow";
 import { useAuthInfo } from "../../../pages/shared/auth-info-context";
-import { useDraftEntitiesCount } from "../../draft-entities-count-context";
 import { CheckRegularIcon } from "../../icons/check-regular-icon";
 import { HashLockup } from "../../icons/hash-lockup";
-import { useOpenInputRequestsCount } from "../../open-input-requests-count-context";
 import { Button, Link } from "../../ui";
+import { usePendingActionsCount } from "../../use-pending-actions-count";
 import { AccountDropdown } from "./account-dropdown";
 import { ActionsDropdown } from "./actions-dropdown";
-import { NotificationsDropdown } from "./notifications-dropdown";
-// import { SearchBar } from "./search-bar";
+import { MessagesLink } from "./messages-link";
+import { SearchBar } from "./search-bar";
 import { HeaderIconButtonWithCount } from "./shared/header-icon-button-with-count";
 
 import type { FunctionComponent, ReactNode } from "react";
@@ -21,6 +20,7 @@ const Nav: FunctionComponent<{ children?: ReactNode }> = ({ children }) => (
     component="nav"
     sx={{
       width: "100%",
+      position: "relative",
       display: "flex",
       justifyContent: "space-between",
       px: { xs: 2, md: 2.5 },
@@ -39,8 +39,7 @@ export const PageHeader: FunctionComponent = () => {
   const { authenticatedUser } = useAuthInfo();
   const { hashInstance } = useHashInstance();
   const { logout } = useLogoutFlow();
-  const { count: draftEntitiesCount } = useDraftEntitiesCount();
-  const { count: openInputRequestsCount } = useOpenInputRequestsCount();
+  const numberOfPendingActions = usePendingActionsCount();
 
   return (
     <Box
@@ -55,35 +54,18 @@ export const PageHeader: FunctionComponent = () => {
       })}
     >
       <Nav>
-        <Box
-          sx={{
-            display: "flex",
-            justifyContent: {
-              xs: "space-between",
-              md: "unset",
-            },
-            width: isMobile && authenticatedUser ? "100%" : undefined,
-          }}
-        >
-          <Box
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Link noLinkStyle href="/">
-              <HashLockup
-                sx={{
-                  height: "1.1rem",
-                  marginBottom: "-4px",
-                  width: "auto",
-                }}
-              />
-            </Link>
-          </Box>
-          {/* {authenticatedUser?.accountSignupComplete ? <SearchBar /> : null} */}
+        <Box sx={{ display: "flex", alignItems: "center", flexShrink: 0 }}>
+          <Link noLinkStyle href="/">
+            <HashLockup
+              sx={{
+                height: "1.1rem",
+                marginBottom: "-4px",
+                width: "auto",
+              }}
+            />
+          </Link>
         </Box>
+        {authenticatedUser?.accountSignupComplete && <SearchBar />}
         {authenticatedUser ? (
           <Box
             sx={{
@@ -98,22 +80,20 @@ export const PageHeader: FunctionComponent = () => {
             {authenticatedUser.accountSignupComplete && (
               <>
                 <ActionsDropdown />
-                <NotificationsDropdown />
-                <Tooltip title="Actions" placement="bottom">
-                  <Link noLinkStyle href="/actions" draggable={false}>
-                    <HeaderIconButtonWithCount
-                      icon={
-                        <CheckRegularIcon
-                          sx={{ color: theme.palette.blue[70] }}
-                        />
-                      }
-                      count={
-                        (draftEntitiesCount ?? 0) +
-                        (openInputRequestsCount ?? 0)
-                      }
-                    />
-                  </Link>
-                </Tooltip>
+                <MessagesLink />
+                <HeaderIconButtonWithCount
+                  tooltip="Actions"
+                  href="/actions"
+                  aria-label={
+                    numberOfPendingActions
+                      ? `Actions, ${numberOfPendingActions} pending`
+                      : "Actions"
+                  }
+                  icon={
+                    <CheckRegularIcon sx={{ color: theme.palette.blue[70] }} />
+                  }
+                  count={numberOfPendingActions}
+                />
               </>
             )}
             <AccountDropdown logout={logout} />

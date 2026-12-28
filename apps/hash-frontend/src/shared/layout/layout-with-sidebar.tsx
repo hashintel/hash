@@ -10,9 +10,10 @@ import { LayoutWithHeader } from "./layout-with-header";
 import { HEADER_HEIGHT } from "./layout-with-header/page-header";
 import {
   PageSidebar,
-  SIDEBAR_WIDTH,
+  collapsedSidebarWidth,
   useSidebarContext,
 } from "./layout-with-sidebar/page-sidebar";
+import { SidebarResizeHandle } from "./layout-with-sidebar/sidebar-resize-handle";
 
 import type { FunctionComponent, ReactNode } from "react";
 
@@ -40,7 +41,8 @@ export const LayoutWithSidebar: FunctionComponent<LayoutWithSidebarProps> = ({
   fullWidth = false,
   grayBackground = true,
 }) => {
-  const { openSidebar, sidebarOpen } = useSidebarContext();
+  const { openSidebar, sidebarOpen, sidebarWidth, resizing } =
+    useSidebarContext();
   const isReadonlyMode = useIsReadonlyModeForApp();
   const [scrollingNode, setScrollingNode] = useState<HTMLElement | null>(null);
 
@@ -60,29 +62,31 @@ export const LayoutWithSidebar: FunctionComponent<LayoutWithSidebarProps> = ({
         }}
       >
         {!isReadonlyMode && <PageSidebar />}
+        {!isReadonlyMode && <SidebarResizeHandle />}
 
         <Stack
           direction="row"
+          style={{
+            marginLeft: sidebarOpen || isReadonlyMode ? 0 : -sidebarWidth,
+          }}
           sx={(theme) => ({
             flex: 1,
             minWidth: 0,
             width: "auto",
             position: "relative",
-            marginLeft: `-${SIDEBAR_WIDTH}px`,
             overflowX: "hidden",
             overflowY: "hidden",
-            transition: theme.transitions.create("margin", {
-              easing: theme.transitions.easing.easeOut,
-              duration: theme.transitions.duration.enteringScreen,
-            }),
-            ...((sidebarOpen || isReadonlyMode) && {
-              marginLeft: 0,
-            }),
+            transition: resizing
+              ? "none"
+              : theme.transitions.create("margin", {
+                  easing: theme.transitions.easing.easeOut,
+                  duration: theme.transitions.duration.enteringScreen,
+                }),
           })}
         >
           <Collapse
             orientation="horizontal"
-            timeout={100}
+            timeout={resizing ? 0 : 100}
             in={!isReadonlyMode && !sidebarOpen}
           >
             <Stack
@@ -93,12 +97,12 @@ export const LayoutWithSidebar: FunctionComponent<LayoutWithSidebarProps> = ({
                 height: "100%",
                 p: 1,
                 textAlign: "center",
-                width: 42,
+                width: collapsedSidebarWidth,
                 zIndex: zIndex.drawer,
               })}
             >
               <IconButton
-                aria-hidden
+                aria-label="Open sidebar"
                 size="medium"
                 sx={({ palette }) => ({
                   transform: "rotate(180deg)",

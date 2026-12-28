@@ -1,4 +1,6 @@
 // Live probes need BRUNCH_LIVE_MODEL_TESTS=1 and the chat model's API key.
+import { readFileSync } from "node:fs";
+
 import { createModels, type Context } from "@earendil-works/pi-ai";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { type FlueLogger, type ToolStep } from "@flue/runtime";
@@ -9,7 +11,6 @@ import { describe, expect, test, vi } from "vitest";
 import {
   brunchTools,
   commitToolDescription,
-  entityKindStages,
   foldCommits,
   type LedgerAppend,
   type LedgerHistory,
@@ -1252,12 +1253,57 @@ const literalsOf = (schema: DescribedEnums) =>
     description: v.getDescription(option),
   }));
 
-test("each entity kind's description opens with its stage", () => {
-  for (const option of entityKindSchema.options)
-    expect(v.getDescription(option)?.toLowerCase()).toMatch(
-      new RegExp(`^${entityKindStages[option.literal]}: `),
+test("each entity kind's description gives an example and does not open with a stage name", () => {
+  for (const { literal, description } of literalsOf(entityKindSchema)) {
+    expect(description, literal).toMatch(/^[^.]+, e\.g\. '/);
+    expect(description, literal).not.toMatch(
+      /^(framing|scope|input|system|output|case)\s*[:—-]/i,
     );
+  }
 });
+
+test.each([
+  [
+    "HASH",
+    "../../../../../libs/@hashintel/brunch-agent/src/server/guidance/hash",
+  ],
+  ["Petrinaut", "../petrinaut"],
+])(
+  "the %s mapping guide lists every kind under the stage the map groups it by",
+  (_agent, guidance) => {
+    const guide = readFileSync(
+      new URL(
+        `${guidance}/skills/modelling/references/mapping.md`,
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const listed = [...guide.matchAll(/^\| (\w+) +\| `(\w+)` +\|/gm)].map(
+      ([, stage, kind]) => `${stage}: ${kind}`,
+    );
+    const oneOfEach = toBatch(
+      entityKindSchema.options.map(({ literal }) => [
+        "entity/create",
+        { name: literal, kind: literal },
+      ]),
+    );
+    const stageOf: Record<string, string> = {
+      Framing: "framing",
+      Scope: "scope",
+      Inputs: "input",
+      "The system": "system",
+      Outputs: "output",
+      Cases: "case",
+    };
+    const grouped = projectLedger(
+      foldCommits(settledHistory([oneOfEach])).state,
+    ).sections.flatMap(({ title, kinds }) =>
+      kinds.map(({ kind }) => `${stageOf[title]}: ${kind}`),
+    );
+    expect(grouped).toHaveLength(entityKindSchema.options.length);
+    expect(listed.toSorted()).toEqual(grouped.toSorted());
+  },
+);
 
 test("a restriction's kind asks when it must hold, and leaves unstated timing open", () => {
   const described = (kind: string) => {

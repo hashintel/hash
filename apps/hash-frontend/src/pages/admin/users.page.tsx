@@ -245,10 +245,7 @@ const AdminUsersPage: NextPageWithLayout = () => {
         data: {
           shortname: user.shortname,
           displayName: user.displayName,
-          enabledFeatureFlags:
-            (user.entity.properties[
-              "https://hash.ai/@h/types/property-type/enabled-feature-flags/"
-            ] as FeatureFlag[] | undefined) ?? [],
+          enabledFeatureFlags: user.enabledFeatureFlags,
           email:
             user.entity.properties[
               "https://hash.ai/@h/types/property-type/email/"

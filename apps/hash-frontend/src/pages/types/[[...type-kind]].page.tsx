@@ -16,10 +16,7 @@ import { TypeKindMenu } from "./[[...type-kind]].page/type-kind-menu";
 import { typeKindTitles } from "./[[...type-kind]].page/type-kind-titles";
 
 import type { NextPageWithLayout } from "../../shared/layout";
-import type {
-  TypesTableKind,
-  TypesTableTypeKind,
-} from "../shared/types-table/shared/type-filters";
+import type { TypesTableKind, TypesTableTypeKind } from "../shared/types-table";
 import type { EntityTypeWithMetadata } from "@blockprotocol/type-system";
 import type { GetServerSideProps } from "next";
 

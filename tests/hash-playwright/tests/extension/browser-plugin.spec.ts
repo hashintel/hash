@@ -7,7 +7,6 @@ import type { Page } from "@playwright/test";
 const loggedOutHeaderLocator = "text=Connect to HASH";
 const createAccountButtonLocator = "text=Create a free account";
 const entityTypeSelectorLocator = '[placeholder="Search for types..."]';
-const quickNoteInputLocator = '[placeholder="Start typing here..."]';
 
 /**
  * Wait for the next debounced `updateEntity` mutation issued by the
@@ -206,45 +205,45 @@ test("options page loads with logged-in state", async ({
   await expect(page.locator("text=Welcome, Alice")).toBeVisible();
 });
 
-test.skip("user can type a quick note which persists across logouts", async ({
+test("the popup ignores a cached notes flag and leaves drafts untouched", async ({
   page,
   extensionId,
 }) => {
   await signInWithPassword(page);
   await expectSignedIn(page);
-
   await openPopupTab(page, extensionId, "one-off");
 
-  // Unique per-run value so the write is always observably different
-  // from persisted backend state.
-  const testQuickNote = `Hello, world! Here's a note ${Date.now()}`;
-  await page.fill(quickNoteInputLocator, testQuickNote);
+  const setCachedFlags = (flags: string[]) =>
+    page.evaluate(async (enabledFeatureFlags) => {
+      const { user } = await chrome.storage.local.get("user");
+      await chrome.storage.local.set({
+        user: { ...(user ?? {}), enabledFeatureFlags },
+      });
+    }, flags);
 
-  // `setInLocalStorage` writes the draft to `chrome.storage.local`
-  // immediately, but the backend `updateEntity` mutation fires after a
-  // 1 s debounce. Playwright can't observe extension background
-  // traffic, so we poll storage until the value lands, then wait for
-  // the debounce + backend round-trip to complete before signing out.
-  await page.waitForFunction(
-    async (expected) => {
-      const { draftQuickNote } =
-        await chrome.storage.local.get("draftQuickNote");
-      return draftQuickNote === expected;
-    },
-    testQuickNote,
-    { timeout: 5_000 },
+  await setCachedFlags(["notes"]);
+  await expect(
+    page.getByText(
+      "The browser extension has not been enabled for your account.",
+    ),
+  ).toBeVisible();
+
+  await setCachedFlags(["ai", "notes"]);
+  await expect(page.getByText("Create entities from page")).toBeVisible();
+  await expect(page.getByText("Quick note", { exact: true })).toHaveCount(0);
+
+  await page.evaluate(() =>
+    chrome.storage.local.set({ draftQuickNote: "Unfinished" }),
   );
-  // The 1 s debounce must fire and the backend must respond before we
-  // sign out, otherwise the old value survives. Two idle windows
-  // (500 ms each) cover: debounce fires → storage write from the
-  // response → idle.
-  await waitForPopupStateLoaded(page);
-  await waitForPopupStateLoaded(page);
-
-  await signOutAndReloadPopup({ extensionId, page });
-  await openPopupTab(page, extensionId, "one-off");
-
-  await expect(page.locator(quickNoteInputLocator)).toHaveValue(testQuickNote);
+  const save = waitForSettingsSave(page);
+  await page.getByRole("tab", { name: "History" }).click();
+  const request = (await save).request();
+  expect(request.postData()).not.toContain("draft-note/");
+  expect(
+    await page.evaluate(() => chrome.storage.local.get("draftQuickNote")),
+  ).toEqual({
+    draftQuickNote: "Unfinished",
+  });
 });
 
 // Selecting a type also adds its linked types as targets, so Actor +

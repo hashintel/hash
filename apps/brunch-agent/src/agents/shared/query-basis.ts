@@ -4,12 +4,9 @@ import * as v from "valibot";
 import {
   basisDeclaredAlsoThroughParentReason,
   basisDeclaredThroughParentReason,
-  basisQueryAmbiguousTypeElementReason,
   basisQueryReasons,
   brunchTools,
   foldCommits,
-  fusionName,
-  generatedArcId,
   isSameElement,
   namesId,
   netElementParentIn,
@@ -22,124 +19,26 @@ import {
   unexplainedChangesTo,
   vBasisQueryInput,
 } from "@hashintel/brunch-agent";
-import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
+import {
+  basisQueryTarget,
+  basisTraceForModel,
+  latestNetDefinition,
+} from "@hashintel/brunch-agent/agent/basis";
 
 import {
   isAppliedChange,
-  latestNetDefinition,
   netCalls,
   type NetCall,
 } from "../../shared/conversation/net-changes.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
 import type {
-  ArcElement,
   BasisQuerySelector,
   BrowserContext,
-  LedgerTrace,
-  NetStructure,
   RecordedNetChange,
   ReflectionRecord,
   ScopedNetElement,
 } from "@hashintel/brunch-agent";
-
-/** A net element the selector can match: by ID, by name, or by its arc's endpoints. */
-interface ElementCandidate {
-  readonly id: string;
-  readonly name: string;
-  readonly arc?: ArcElement;
-  /** For a type element: its type, among whose elements its ID is its own. */
-  readonly typeId?: string;
-}
-
-/** The root net and each component: places, transitions and their other items can sit in either. */
-const netsOf = (definition: NetStructure) => [
-  definition,
-  ...(definition.components ?? []),
-];
-
-const elements = (
-  definition: NetStructure,
-  kind: BasisQuerySelector["kind"],
-): ElementCandidate[] => {
-  if (kind === "scenario") return definition.scenarios ?? [];
-  if (kind === "metric") return definition.metrics ?? [];
-  if (kind === "constraint") return definition.constraints ?? [];
-  if (kind === "component") return definition.components ?? [];
-  return netsOf(definition).flatMap((net) =>
-    netElements(definition, net, kind),
-  );
-};
-
-type Net = ReturnType<typeof netsOf>[number];
-
-const netElements = (
-  definition: NetStructure,
-  net: Net,
-  kind: Exclude<
-    BasisQuerySelector["kind"],
-    "scenario" | "metric" | "constraint" | "component"
-  >,
-): ElementCandidate[] => {
-  if (kind === "place") return net.places;
-  if (kind === "transition") return net.transitions;
-  if (kind === "type") return net.types;
-  if (kind === "parameter") return net.parameters;
-  if (kind === "differentialEquation") return net.differentialEquations;
-  if (kind === "componentInstance") return net.componentInstances ?? [];
-  if (kind === "fusion")
-    return (net.fusions ?? []).map((fusion) => ({
-      id: fusion.id,
-      name: fusionName(definition, net, fusion),
-    }));
-  if (kind === "typeElement")
-    return net.types.flatMap((color) =>
-      color.elements.map((element) => ({ ...element, typeId: color.id })),
-    );
-  kind satisfies "arc";
-  // An arc is selected by its transition and endpoint, and identified by the ID Petrinaut generates from them.
-  return net.transitions.flatMap((transition) => {
-    const arcElements = (
-      arcDirection: ArcElement["arcDirection"],
-      arcs: readonly Pick<
-        (typeof transition.inputArcs)[number],
-        "endpoint" | "placeId"
-      >[],
-    ) =>
-      arcs.map((arc) => {
-        const placeId =
-          arc.endpoint?.kind === "place"
-            ? arc.endpoint.placeId
-            : (arc.placeId ?? "");
-        const element = { transitionId: transition.id, arcDirection, placeId };
-        return {
-          arc: element,
-          id: generatedArcId(element),
-          name: `${transition.name} ${arcDirection}`,
-        };
-      });
-    return [
-      ...arcElements("input", transition.inputArcs),
-      ...arcElements("output", transition.outputArcs),
-    ];
-  });
-};
-
-/** A record as the model reads it: its ID and fields, with the turn it was recorded in. */
-const recordContent = <Fields extends { address: string }>({
-  address,
-  ...fields
-}: Fields) => ({ id: address, ...fields });
-
-/** The trace as the model reads it: record IDs in place of addresses. */
-const basisContent = (trace: LedgerTrace) => ({
-  reflections: trace.reflections.map(recordContent),
-  obligations: trace.obligations.map(recordContent),
-  claims: trace.claims.map(recordContent),
-  entities: trace.entities.map(recordContent),
-  superseded: trace.superseded,
-  turns: trace.turns,
-});
 
 /** The Ledger revision current when a call was made. */
 const ledgerRevisionAt = (
@@ -226,11 +125,12 @@ export const queryBasis = (input: {
 }) => {
   // The latest read, or the latest change carrying its read-back; a change
   // after it carried none.
-  const latest = latestNetDefinition(input.snapshot);
+  const calls = netCalls(input.snapshot);
+  const latest = latestNetDefinition(calls);
   const view = latest?.call;
   if (
     view &&
-    netCalls(input.snapshot).some(
+    calls.some(
       (call) =>
         isAppliedChange(call) &&
         (call.messageIndex > view.messageIndex ||
@@ -247,48 +147,21 @@ export const queryBasis = (input: {
       basis: undefined,
       changes: [],
     };
-  // A stored view can list its components under `subnets`, as a document
-  // written with that key does: it is read the way a file is.
-  const net = latest && migrateLegacyComponentKeys(latest.definition);
-  const { typeId } = input.query;
-  const candidates = net
-    ? elements(net, input.query.kind).filter(
-        (element) =>
-          (namesId(input.query.id, element.id) ||
-            (input.query.name !== undefined &&
-              element.name === input.query.name) ||
-            (input.query.kind === "arc" &&
-              element.arc !== undefined &&
-              namesId(input.query.transitionId, element.arc.transitionId) &&
-              input.query.arcDirection === element.arc.arcDirection &&
-              namesId(input.query.placeId, element.arc.placeId))) &&
-          // A type element's ID and name are its own only within its type.
-          (typeId === undefined ||
-            element.typeId === undefined ||
-            namesId(typeId, element.typeId)),
-      )
-    : [];
-  const target = candidates.length === 1 ? candidates.at(0) : undefined;
-  if (!net || !target)
+  const selected = basisQueryTarget(latest?.definition, input.query);
+  if (!latest || selected.kind === "not-found")
     return {
       binding: input.browser.binding,
       disposition: "not-found" as const,
       reason:
-        input.query.kind === "typeElement" &&
-        typeId === undefined &&
-        new Set(candidates.map((candidate) => candidate.typeId)).size > 1
-          ? basisQueryAmbiguousTypeElementReason
+        selected.kind === "not-found"
+          ? selected.reason
           : basisQueryReasons["not-found"],
-      target,
+      target: undefined,
       readToolCallId: latest?.call.toolCallId,
       basis: undefined,
       changes: [],
     };
-  const element: ScopedNetElement = {
-    kind: input.query.kind,
-    id: target.id,
-    ...(target.typeId === undefined ? {} : { typeId: target.typeId }),
-  };
+  const { target, element } = selected;
   const recorded = recordedNetChanges(input.snapshot);
   const changes = recordedChangesOf(input.snapshot, element, recorded);
   const state = foldCommits(input.snapshot).state;
@@ -387,7 +260,7 @@ export const queryBasis = (input: {
           },
         }),
     readToolCallId: latest.call.toolCallId,
-    basis: declared === undefined ? undefined : basisContent(trace),
+    basis: declared === undefined ? undefined : basisTraceForModel(trace),
     changes,
     ...(withoutReasoning.length === 0
       ? {}

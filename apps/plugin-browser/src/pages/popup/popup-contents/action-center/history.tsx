@@ -67,15 +67,15 @@ export const History = (panelProps: TabPanelProps) => {
           browser.
         </Typography>
         <Typography component="p" variant="microText" sx={{ fontSize: 13 }}>
-          To inspect non-browser events, visit your{" "}
+          To see activity outside this browser, open the{" "}
           <Link
-            href={`${FRONTEND_ORIGIN}/workers`}
+            href={`${FRONTEND_ORIGIN}/flows/log`}
             sx={{ textDecoration: "none", fontWeight: 600 }}
             target="_blank"
           >
-            agents
-          </Link>{" "}
-          page.
+            Activity Log
+          </Link>
+          .
         </Typography>
       </HistorySection>
     </Box>

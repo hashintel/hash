@@ -3,8 +3,6 @@ import { useRouter } from "next/router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { atLeastOne } from "@blockprotocol/type-system";
-import { LoadingSpinner } from "@hashintel/design-system";
-import { SortMenu } from "@hashintel/ds-components";
 import { typedEntries } from "@local/advanced-types/typed-entries";
 import { getClosedMultiEntityTypeFromMap } from "@local/hash-graph-sdk/entity";
 import {
@@ -18,14 +16,16 @@ import { tableContentSx } from "../../shared/table-content";
 import { BulkActionsDropdown } from "../../shared/table-header/bulk-actions-dropdown";
 import { ExportToCsvButton } from "../../shared/table-header/export-to-csv-button";
 import { Button } from "../../shared/ui";
-import { DsComponentsScope } from "./ds-components-scope";
 import { EntitiesTable } from "./entities-visualizer/entities-table";
 import { GridView } from "./entities-visualizer/grid-view";
 import { FilterRibbon } from "./entities-visualizer/header";
 import { NetworkGraphView } from "./entities-visualizer/network-graph-view";
 import { buildEntitiesFilter } from "./entities-visualizer/shared/build-filter";
 import { displaysFilesOnly } from "./entities-visualizer/shared/displays-files-only";
-import { createDefaultFilterState } from "./entities-visualizer/shared/filter-state";
+import {
+  createDefaultFilterState,
+  updateEntityFilters,
+} from "./entities-visualizer/shared/filter-state";
 import {
   type SummarySource,
   useAvailableTypes,
@@ -39,6 +39,7 @@ import {
   VisualizerHeader,
   visualizerHeaderHeight,
 } from "./filter-bar";
+import { ListLoadingSpinner, ListTableSkeleton } from "./list-loading";
 import {
   encodeEntityFilters,
   readEntityFilters,
@@ -47,9 +48,10 @@ import {
 import { QueryCount } from "./query-count";
 import { useSlideStack } from "./slide-stack";
 import { TableHeaderToggle } from "./table-header-toggle";
+import { TableSortMenu, TableViewMenu } from "./table-view-menu";
 import { TOP_CONTEXT_BAR_HEIGHT } from "./top-context-bar";
 import { useListQuery } from "./use-list-query";
-import { visualizerViewIcons, visualizerViewLabels } from "./visualizer-views";
+import { useTableColumns, useTableView, withTableView } from "./use-table-view";
 
 import type { ColumnSort } from "../../components/grid/utils/sorting";
 import type { ArchivableEntity } from "../../shared/is-archived";
@@ -101,6 +103,11 @@ const entitySorters: ReadonlyArray<Sorter<SortableEntitiesTableColumnKey>> = [
   { name: "Entity Type", sortKey: "entityTypes" },
   { name: "Archived", sortKey: "archived", sortIcon: "generic" },
 ];
+
+const defaultEntitySort: ColumnSort<SortableEntitiesTableColumnKey> = {
+  columnKey: "entityLabel",
+  direction: "asc",
+};
 
 const tableSortKeyByColumnKey = {
   entityLabel: "label",
@@ -202,10 +209,13 @@ export const EntitiesVisualizer: FunctionComponent<{
   );
   const webIds = internalWebs.map(({ webId }) => webId);
 
-  const [filterState, _setFilterState] = useState<EntitiesFilterState>(() =>
-    fullWidth
-      ? readEntityFilters(incoming, webIds)
-      : createDefaultFilterState(webIds),
+  const [{ filterState, pruneAfterScopeChange }, _setFilterState] = useState(
+    () => ({
+      filterState: fullWidth
+        ? readEntityFilters(incoming, webIds)
+        : createDefaultFilterState(webIds),
+      pruneAfterScopeChange: false,
+    }),
   );
 
   // The table query owns its own cursor: it drops it when the request changes,
@@ -240,9 +250,7 @@ export const EntitiesVisualizer: FunctionComponent<{
         | ((prev: EntitiesFilterState) => EntitiesFilterState),
     ) => {
       _setFilterState((prev) =>
-        typeof newFilterStateOrUpdater === "function"
-          ? newFilterStateOrUpdater(prev)
-          : newFilterStateOrUpdater,
+        updateEntityFilters(prev, newFilterStateOrUpdater),
       );
       resetCursors();
     },
@@ -253,6 +261,9 @@ export const EntitiesVisualizer: FunctionComponent<{
     () =>
       filterState.web.includeOtherWebs ||
       filterState.web.selectedInternalWebIds.size !== internalWebs.length ||
+      internalWebs.some(
+        ({ webId }) => !filterState.web.selectedInternalWebIds.has(webId),
+      ) ||
       filterState.type.selectedTypeIds !== null ||
       filterState.includeArchived ||
       filterState.propertyFilters.length > 0,
@@ -270,43 +281,34 @@ export const EntitiesVisualizer: FunctionComponent<{
     });
   }, []);
 
-  const [view, _setView] = useState<VisualizerView>("Table");
-
   const [showTableSearch, setShowTableSearch] = useState(false);
   const [showGridSearch, setShowGridSearch] = useState(false);
   const [showGraphSearch, setShowGraphSearch] = useState(false);
 
-  // The search popups are per-view, so leaving a view closes them.
-  const setView = useCallback(
-    (newView: VisualizerView) => {
-      _setView(newView);
-      resetCursors();
-      setShowTableSearch(false);
-      setShowGridSearch(false);
-      setShowGraphSearch(false);
-    },
-    [resetCursors],
-  );
+  const tableView = useTableView({
+    list: fullWidth ? "entities" : undefined,
+    initialQuery: incoming,
+    sorters: entitySorters,
+    defaultSort: defaultEntitySort,
+    onSortChange: resetCursors,
+  });
+  const { sort, setSort } = tableView;
+  const { layout } = tableView.settings;
+  const [filesOnly, setFilesOnly] = useState<boolean>();
+  const view: VisualizerView =
+    layout === "graph"
+      ? "NetworkGraph"
+      : layout !== "table" && (filesOnly ?? layout === "grid")
+        ? "Grid"
+        : "Table";
 
-  // The latest view, for the files-only auto-view effect to read without taking
-  // `view` as a dependency (which would fight a manual view selection).
-  const viewRef = useRef(view);
-  viewRef.current = view;
-
-  const [sort, _setSort] = useState<ColumnSort<SortableEntitiesTableColumnKey>>(
-    {
-      columnKey: "entityLabel",
-      direction: "asc",
-    },
-  );
-
-  const setSort = useCallback(
-    (newSort: ColumnSort<SortableEntitiesTableColumnKey>) => {
-      _setSort(newSort);
-      resetCursors();
-    },
-    [resetCursors],
-  );
+  const resetView = useCallback(() => {
+    resetCursors();
+    setShowTableSearch(false);
+    setShowGridSearch(false);
+    setShowGraphSearch(false);
+  }, [resetCursors]);
+  useEffect(resetView, [resetView, view]);
 
   const graphSort = useMemo(
     () => generateGraphSort(sort.columnKey, sort.direction),
@@ -322,13 +324,6 @@ export const EntitiesVisualizer: FunctionComponent<{
   );
 
   const isTypePinned = !!entityTypeBaseUrl || !!requestedEntityTypeIds?.length;
-  useListQuery({
-    router,
-    incoming,
-    desired: fullWidth ? encodeEntityFilters(filterState, webIds) : undefined,
-    onNavigate: (query) => setFilterState(readEntityFilters(query, webIds)),
-  });
-
   const usesTableEndpoint = view === "Table";
 
   /**
@@ -427,6 +422,28 @@ export const EntitiesVisualizer: FunctionComponent<{
     resolvedPinnedEntityTypeIds: pinnedEntityTypeIds,
     sort: tableSort,
     summaryScopeKey,
+  });
+
+  useListQuery({
+    router,
+    incoming,
+    desired: fullWidth
+      ? withTableView(
+          encodeEntityFilters(filterState, webIds),
+          tableView,
+          tableQuery.canLoadMore ? undefined : tableQuery.tableData?.columns,
+          view === "NetworkGraph"
+            ? "graph"
+            : view === "Grid"
+              ? "grid"
+              : "table",
+        )
+      : undefined,
+    onNavigate: (query) => {
+      setFilterState(readEntityFilters(query, webIds));
+      tableView.restore(query);
+      resetView();
+    },
   });
 
   const entitiesData = useEntitiesVisualizerData({
@@ -644,10 +661,7 @@ export const EntitiesVisualizer: FunctionComponent<{
   );
 
   useEffect(() => {
-    // An errored summary yields EMPTY available types — that is ignorance, not
-    // knowledge that the selected types are gone. Pruning against it would wipe
-    // the selection whose explicit type clause keeps the page working.
-    if (availableTypesLoading || typeUniverseError) {
+    if (!pruneAfterScopeChange || availableTypesLoading || typeUniverseError) {
       return;
     }
 
@@ -694,27 +708,37 @@ export const EntitiesVisualizer: FunctionComponent<{
     const propertyFiltersChanged =
       nextPropertyFilters.length !== filterState.propertyFilters.length;
 
-    if (!typeFilterChanged && !propertyFiltersChanged) {
-      return;
+    _setFilterState((current) => {
+      if (current.filterState !== filterState) {
+        return current;
+      }
+      return {
+        pruneAfterScopeChange: false,
+        filterState:
+          !typeFilterChanged && !propertyFiltersChanged
+            ? filterState
+            : {
+                ...filterState,
+                type: typeFilterChanged
+                  ? { selectedTypeIds: nextSelectedTypeIds }
+                  : filterState.type,
+                propertyFilters: propertyFiltersChanged
+                  ? nextPropertyFilters
+                  : filterState.propertyFilters,
+              },
+      };
+    });
+    if (typeFilterChanged || propertyFiltersChanged) {
+      resetCursors();
     }
-
-    setFilterState((prev) => ({
-      ...prev,
-      type: typeFilterChanged
-        ? { selectedTypeIds: nextSelectedTypeIds }
-        : prev.type,
-      propertyFilters: propertyFiltersChanged
-        ? nextPropertyFilters
-        : prev.propertyFilters,
-    }));
   }, [
     availableEntityTypes,
     availableTypesLoading,
-    filterState.propertyFilters,
-    filterState.type.selectedTypeIds,
+    filterState,
     isTypePinned,
     propertyFilterData,
-    setFilterState,
+    pruneAfterScopeChange,
+    resetCursors,
     typeUniverseError,
   ]);
 
@@ -735,22 +759,16 @@ export const EntitiesVisualizer: FunctionComponent<{
   );
 
   const supportGridView = isDisplayingFilesOnly;
+  const gridEligibilityKnown =
+    closedMultiEntityTypes.length > 0 || (!dataLoading && !!subgraph);
 
-  // Prefer the gallery Grid view for files-only content, and leave it again once
-  // the content is no longer files-only (Grid is offered only then). An explicit
-  // NetworkGraph selection is never overridden: the graph is a valid view for any
-  // content, so a filter that narrows the result set — or empties it — must not
-  // eject the user from it (it shows its own "no results" state instead).
+  // Hold the previous eligibility while results load. The automatic file
+  // gallery must never overwrite a user's saved layout.
   useEffect(() => {
-    if (viewRef.current === "NetworkGraph") {
-      return;
+    if (isDisplayingFilesOnly || gridEligibilityKnown) {
+      setFilesOnly(isDisplayingFilesOnly);
     }
-    if (isDisplayingFilesOnly) {
-      setView("Grid");
-    } else if (viewRef.current === "Grid") {
-      setView("Table");
-    }
-  }, [isDisplayingFilesOnly, setView]);
+  }, [isDisplayingFilesOnly, gridEligibilityKnown]);
 
   const isViewingOnlyPages =
     isViewingPages ||
@@ -804,6 +822,10 @@ export const EntitiesVisualizer: FunctionComponent<{
   >([]);
 
   const tableRows = tableQuery.tableData?.rows;
+  const tableColumns = useTableColumns(
+    tableQuery.tableData?.columns ?? [],
+    tableView,
+  );
 
   /**
    * A query change that drops rows from the table drops them from the
@@ -887,19 +909,45 @@ export const EntitiesVisualizer: FunctionComponent<{
   // retry would be a dead button.
   const errorIsRetryable = !(usesTableEndpoint && tableQuery.unresolvablePins);
 
-  const showLoading = usesTableEndpoint
-    ? !tableQuery.tableData
-    : !subgraph || !closedMultiEntityTypesRootMap;
-
   // The table incorporates the response in an effect, one render after Apollo
   // finishes loading. Keep the dots in place until the new rows and count agree.
   const resultsLoading = usesTableEndpoint
     ? tableQuery.loading || (tableQuery.dataIsStale && !tableQuery.error)
     : dataLoading;
 
+  const showLoading = usesTableEndpoint
+    ? !tableQuery.tableData ||
+      (fullWidth &&
+        resultsLoading &&
+        !activeError &&
+        tableQuery.tableData.rows.length === 0)
+    : !subgraph || !closedMultiEntityTypesRootMap;
+
   const totalResultCount = usesTableEndpoint
     ? tableQuery.totalResultCount
     : visualizerData.totalResultCount;
+
+  const layoutSwitcher = (
+    <TableHeaderToggle
+      inPanel={fullWidth}
+      value={view}
+      setValue={(mode: VisualizerView) => {
+        tableView.update({
+          layout:
+            mode === "NetworkGraph"
+              ? "graph"
+              : mode === "Grid"
+                ? "grid"
+                : "table",
+        });
+      }}
+      options={
+        supportGridView
+          ? ["Grid", "Table", "NetworkGraph"]
+          : ["Table", "NetworkGraph"]
+      }
+    />
+  );
 
   const searchControl = (
     <SearchPill
@@ -947,21 +995,16 @@ export const EntitiesVisualizer: FunctionComponent<{
                 sx={{ px: 1.5, borderRadius: "4px" }}
               />
             ) : null}
-            <TableHeaderToggle
-              value={view}
-              setValue={setView}
-              options={(
-                [
-                  ...(supportGridView ? (["Grid"] as const) : []),
-                  "Table",
-                  "NetworkGraph",
-                ] as const satisfies VisualizerView[]
-              ).map((optionValue) => ({
-                icon: visualizerViewIcons[optionValue],
-                label: visualizerViewLabels[optionValue],
-                value: optionValue,
-              }))}
-            />
+            {fullWidth ? (
+              <TableViewMenu
+                view={tableView}
+                columns={view === "Table" ? tableColumns : undefined}
+              >
+                {layoutSwitcher}
+              </TableViewMenu>
+            ) : (
+              layoutSwitcher
+            )}
           </>
         }
         onContentTopChange={setContentTop}
@@ -1002,24 +1045,8 @@ export const EntitiesVisualizer: FunctionComponent<{
           />
         }
         bottomRight={
-          view === "Table" ? (
-            <DsComponentsScope>
-              <SortMenu<SortableEntitiesTableColumnKey>
-                position="bottom-end"
-                items={entitySorters}
-                value={{
-                  sortKey: sort.columnKey,
-                  direction:
-                    sort.direction === "asc" ? "ASCENDING" : "DESCENDING",
-                }}
-                onChange={(sortKey, direction) =>
-                  setSort({
-                    columnKey: sortKey,
-                    direction: direction === "ASCENDING" ? "asc" : "desc",
-                  })
-                }
-              />
-            </DsComponentsScope>
+          !fullWidth && view === "Table" ? (
+            <TableSortMenu embedded view={tableView} />
           ) : undefined
         }
       />
@@ -1080,22 +1107,12 @@ export const EntitiesVisualizer: FunctionComponent<{
             </Button>
           ) : null}
         </Stack>
+      ) : showLoading && fullWidth && usesTableEndpoint ? (
+        <ListTableSkeleton label="Loading entities" height={tableHeight} />
       ) : showLoading ? (
-        <Stack
-          sx={[
-            {
-              alignItems: "center",
-              justifyContent: "center",
-              height: tableHeight,
-              width: "100%",
-            },
-            !fullWidth && tableContentSx,
-          ]}
-        >
-          <Box>
-            <LoadingSpinner size={42} color={theme.palette.blue[60]} />
-          </Box>
-        </Stack>
+        <Box height={tableHeight} sx={fullWidth ? undefined : tableContentSx}>
+          <ListLoadingSpinner label="Loading entities" />
+        </Box>
       ) : view === "Grid" ? (
         <GridView
           entities={entities}
@@ -1132,6 +1149,7 @@ export const EntitiesVisualizer: FunctionComponent<{
           ) : null}
           <EntitiesTable
             fullWidth={fullWidth}
+            groupBy={tableView.groupBy}
             activeConversions={activeConversions}
             csvFileTitle="Entities"
             currentlyDisplayedColumnsRef={currentlyDisplayedColumnsRef}
@@ -1152,6 +1170,9 @@ export const EntitiesVisualizer: FunctionComponent<{
             setShowSearch={setShowTableSearch}
             sort={sort}
             setSort={setSort}
+            columns={tableColumns.visible}
+            freezeColumns={tableView.freezeColumns}
+            onFreezeLimitChange={tableView.onFreezeLimitChange}
             tableData={tableQuery.tableData}
             totalResultCount={totalResultCount}
           />

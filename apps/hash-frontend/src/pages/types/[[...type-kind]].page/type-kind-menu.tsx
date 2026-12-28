@@ -7,7 +7,7 @@ import { DsComponentsScope } from "../../shared/ds-components-scope";
 import { listHref, readListQuery } from "../../shared/list-query";
 import { typeKindTitles } from "./type-kind-titles";
 
-import type { TypesTableKind } from "../../shared/types-table/shared/type-filters";
+import type { TypesTableKind } from "../../shared/types-table";
 
 export const TypeKindMenu = ({
   currentKind,
@@ -23,6 +23,7 @@ export const TypeKindMenu = ({
             variant="tertiary_quiet"
             size="xs"
             sx={{
+              minWidth: 0,
               px: 1,
               color: "inherit",
               background: "transparent",

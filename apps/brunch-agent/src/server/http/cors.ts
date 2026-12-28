@@ -1,6 +1,10 @@
 import { cors } from "hono/cors";
 
 import { brunchHeaders } from "@hashintel/brunch-agent";
+import {
+  type CorsOriginListOptions,
+  parseCorsAllowedOrigins as parseOriginList,
+} from "@hashintel/brunch-agent/server/http";
 
 import { brunchEnv } from "../../env.ts";
 
@@ -38,68 +42,6 @@ const AGENT_CORS_RESPONSE_HEADERS = [
   "stream-sse-data-encoding",
   "flue-error-ref",
 ];
-// Enforce exact lexical origins before WHATWG URL parsing normalizes forgiving separator forms.
-const exactHttpOriginPattern =
-  /^https?:\/\/(?:\[[0-9a-f:.]+\]|[^\s:/?#@\\]+)(?::[0-9]+)?\/?$/iu;
-
-// One wildcard label in front of a domain with at least two labels: `*.stage.hash.ai`, never `*.ai`.
-const wildcardHostPattern = /^\*\.[^.*]+(?:\.[^.*]+)+$/u;
-
-type OriginListOptions = {
-  /** The variable the list comes from, named in configuration errors. */
-  readonly variable: string;
-  /** Whether an entry may be a one-label wildcard. */
-  readonly wildcards: boolean;
-};
-
-const invalidConfiguration = ({
-  variable,
-  wildcards,
-}: OriginListOptions): Error =>
-  new Error(
-    wildcards
-      ? `${variable} must contain only comma-separated exact HTTP(S) origins, optionally with one leading wildcard label such as https://*.example.com`
-      : `${variable} must contain only comma-separated exact HTTP(S) origins`,
-  );
-
-const normalizeCorsOrigin = (
-  value: string,
-  options: OriginListOptions,
-): string => {
-  const invalidOriginConfiguration = () => invalidConfiguration(options);
-  if (!exactHttpOriginPattern.test(value)) {
-    throw invalidOriginConfiguration();
-  }
-
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw invalidOriginConfiguration();
-  }
-
-  if (
-    (url.protocol !== "http:" && url.protocol !== "https:") ||
-    url.username !== "" ||
-    url.password !== "" ||
-    url.pathname !== "/" ||
-    url.search !== "" ||
-    url.hash !== "" ||
-    url.origin === "null"
-  ) {
-    throw invalidOriginConfiguration();
-  }
-
-  if (
-    url.hostname.includes("*") &&
-    (!options.wildcards || !wildcardHostPattern.test(url.hostname))
-  ) {
-    throw invalidOriginConfiguration();
-  }
-
-  return url.origin;
-};
-
 /**
  * Wildcard entries match exactly one host label, like a wildcard TLS certificate:
  * `https://*.stage.hash.ai` admits `https://petrinaut-git-main.stage.hash.ai` but not
@@ -137,29 +79,16 @@ const isAllowedOrigin = (
 };
 
 /**
- * `BRUNCH_CORS_ALLOWED_ORIGINS` by default; pass the HASH route's variable and
- * `wildcards: false` for its list.
+ * `BRUNCH_CORS_ALLOWED_ORIGINS` by default, which may hold wildcards; pass
+ * the HASH route's variable and `wildcards: false` for its list.
  */
 export const parseCorsAllowedOrigins = (
   value: string | undefined,
-  options: OriginListOptions = {
+  options: CorsOriginListOptions = {
     variable: brunchEnv.corsAllowedOrigins,
     wildcards: true,
   },
-): string[] => {
-  if (value === undefined || value.trim() === "") {
-    return [];
-  }
-
-  const entries = value.split(",").map((entry) => entry.trim());
-  if (entries.some((entry) => entry.length === 0)) {
-    throw invalidConfiguration(options);
-  }
-
-  return [
-    ...new Set(entries.map((entry) => normalizeCorsOrigin(entry, options))),
-  ];
-};
+): string[] => parseOriginList(value, options);
 
 /**
  * CORS for one agent's routes. With `sessionCredentials`, for the HASH route

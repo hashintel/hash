@@ -40,7 +40,9 @@ type Listed = {
  */
 export const useMyOpenInputRequests = () => {
   const client = useApolloClient();
-  const { count, answered, setListCount } = useOpenInputRequestsCount();
+  const { count, answered, setListCount, registerList } =
+    useOpenInputRequestsCount();
+  useEffect(registerList, [registerList]);
   const pollInterval =
     usePollInterval() * openInputRequestsPollIntervalMultiplier;
   const [listed, setListed] = useState<Listed>();
@@ -202,6 +204,7 @@ export const useMyOpenInputRequests = () => {
     approvals,
     /* The Inbox's count, which drops as the viewer answers, once it's loaded. */
     totalCount: count ?? listed?.totalCount,
+    loaded: !!listed,
     refreshError:
       !listed && refreshFailures > 0
         ? "initial"
