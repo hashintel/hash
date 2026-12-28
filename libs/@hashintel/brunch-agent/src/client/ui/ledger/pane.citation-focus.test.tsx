@@ -192,7 +192,10 @@ test("marks and scrolls to the cited record, moves focus to the Ledger, and does
   scrollIntoView.mockClear();
   ledger.blur();
   rerender(pane({ address: "c2" }));
-  expect(scrollIntoView).toHaveBeenCalledOnce();
+  expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({
+    block: "center",
+    behavior: "smooth",
+  });
   expect(scrollIntoView.mock.contexts[0]).toBe(
     document.querySelector('[data-ledger-address="c2"]'),
   );

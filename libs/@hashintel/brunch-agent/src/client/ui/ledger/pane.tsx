@@ -404,7 +404,7 @@ export const LedgerPane = ({
     paneRef.current?.focus({ preventScroll: true });
     documentRef.current
       ?.querySelector("[data-traced]")
-      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [citation]);
 
   useEffect(() => {
@@ -439,6 +439,7 @@ export const LedgerPane = ({
         position: "relative",
         minWidth: "0",
         userSelect: "text",
+        outline: "none",
         color: "neutral.s110",
         paddingX: "2",
         paddingBottom: "3",
