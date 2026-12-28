@@ -5,12 +5,17 @@
 //! and stops at any other error.
 
 use alloc::sync::Arc;
+use core::{
+    future::{Future as _, poll_fn},
+    pin::pin,
+    task::Poll,
+};
 
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use tokio::task;
 
-use self::Step::{Complete, Fail, Finish, Start};
+use self::Step::{Complete, Fail, Finish, Start, StartNext};
 use crate::{
     RunError::{self, NotActive, NotFinished},
     RunId,
@@ -33,9 +38,10 @@ enum Step {
     Finish(Stage),
     Fail(Stage),
     Complete,
+    StartNext,
 }
 
-/// An integration in which the run `FIRST` went through `steps`.
+/// An integration in which the run `FIRST` went through `steps`. The next run is `SECOND`.
 async fn after(steps: &[Step]) -> Storage {
     let storage = memory();
     for step in steps {
@@ -53,6 +59,9 @@ async fn after(steps: &[Step]) -> Storage {
             Complete => complete(&storage, FIRST)
                 .await
                 .expect("should complete the run"),
+            StartNext => start(&storage, start_input(SECOND))
+                .await
+                .expect("should start the next run"),
         }
     }
     storage
@@ -64,14 +73,15 @@ const ACTIVE: RunError = RunError::RunActive { active: FIRST };
 /// same run again always succeeds.
 #[rstest]
 #[rustfmt::skip]
-// after these calls                                                    start another run collect       capture        complete
-#[case::no_run(&[],                                                     Ok(()),           Err(Refused), Err(Refused),  Err(NotActive))]
-#[case::started(&[Start],                                               Err(ACTIVE),      Ok(true),     Err(NotReady), Err(NotFinished))]
-#[case::collected(&[Start, Finish(Collect)],                            Err(ACTIVE),      Ok(false),    Ok(true),      Err(NotFinished))]
-#[case::captured(&[Start, Finish(Collect), Finish(Capture)],            Err(ACTIVE),      Ok(false),    Ok(false),     Ok(()))]
-#[case::completed(&[Start, Finish(Collect), Finish(Capture), Complete], Ok(()),           Ok(false),    Ok(false),     Ok(()))]
-#[case::collect_failed(&[Start, Fail(Collect)],                         Err(ACTIVE),      Err(Failed),  Err(Failed),   Err(NotFinished))]
-#[case::capture_failed(&[Start, Finish(Collect), Fail(Capture)],        Err(ACTIVE),      Err(Failed),  Err(Failed),   Err(NotFinished))]
+// after these calls                                                                 start another run collect       capture        complete
+#[case::no_run(&[],                                                                  Ok(()),           Err(Refused), Err(Refused),  Err(NotActive))]
+#[case::started(&[Start],                                                            Err(ACTIVE),      Ok(true),     Err(NotReady), Err(NotFinished))]
+#[case::collected(&[Start, Finish(Collect)],                                         Err(ACTIVE),      Ok(false),    Ok(true),      Err(NotFinished))]
+#[case::captured(&[Start, Finish(Collect), Finish(Capture)],                         Err(ACTIVE),      Ok(false),    Ok(false),     Ok(()))]
+#[case::completed(&[Start, Finish(Collect), Finish(Capture), Complete],              Ok(()),           Ok(false),    Ok(false),     Ok(()))]
+#[case::next_active(&[Start, Finish(Collect), Finish(Capture), Complete, StartNext], Ok(()),           Ok(false),    Ok(false),     Ok(()))]
+#[case::collect_failed(&[Start, Fail(Collect)],                                      Err(ACTIVE),      Err(Failed),  Err(Failed),   Err(NotFinished))]
+#[case::capture_failed(&[Start, Finish(Collect), Fail(Capture)],                     Err(ACTIVE),      Err(Failed),  Err(Failed),   Err(NotFinished))]
 #[tokio::test]
 async fn every_call_in_every_state(
     #[case] state: &[Step],
@@ -213,4 +223,34 @@ async fn callers_of_two_runs() {
             }
         );
     }
+}
+
+/// A caller stalls between its two reads, while another one completes the run and starts the next.
+#[tokio::test]
+async fn stalled_caller() {
+    let storage = Storage::new(Arc::new(FaultyStore::default()), linear("acme"));
+    let (run, next) = (RunId::new(), RunId::new());
+    started(&storage, run).await.expect("the run should start");
+
+    // The store yields once before each access, so the second poll ends before the second read.
+    let mut stalled = pin!(run_stage(&storage, run, Collect, shell("exit 1")));
+    for _ in 0..2 {
+        poll_fn(|context| {
+            assert!(stalled.as_mut().poll(context).is_pending());
+            Poll::Ready(())
+        })
+        .await;
+    }
+    drive(&storage, run, FINISH)
+        .await
+        .expect("the run should complete");
+    started(&storage, next)
+        .await
+        .expect("the next run should start");
+
+    assert_eq!(
+        plain(stalled.await),
+        Ok(()),
+        "the stage has finished, so its command should not run"
+    );
 }

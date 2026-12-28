@@ -15,7 +15,7 @@ tenants/{web}/integrations/{vendor}/{account}/
 Both files are written only if they are unchanged since they were read.
 
 > [!WARNING]
-> Only this crate may write these two files. A stage gets a copy of `run.json` to read, and must never write the one in the bucket. The one exception is a person who removes `failure` to continue a run.
+> Only this crate may write these two files. A stage gets a copy of `run.json` to read, and must never write the one in the bucket. The exceptions are made by a person, to continue a run or to give it up.
 
 `run.json` is what a run continues from:
 
@@ -31,17 +31,19 @@ Both files are written only if they are unchanged since they were read.
 
 The crate does not retry by itself. Its errors tell the caller what helps:
 
-| Error                                               | What helps                                                     |
-| --------------------------------------------------- | -------------------------------------------------------------- |
-| `StageError::Retryable`, `RunError::is_retryable()` | The same call again. How often is up to the caller.            |
-| `StageError::Failed`                                | A person, as described below. The reason is in `run.json`.     |
-| `StageError::NotReady`, `RunError::NotFinished`     | Running the stage that is missing.                             |
-| `RunError::RunActive`                               | Waiting for the active run to complete.                        |
-| `StageError::Refused`, any other `RunError`         | A person: the run is not the current one, or a file is broken. |
+| Error                                               | What helps                                                                                              |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `StageError::Retryable`, `RunError::is_retryable()` | The same call again. How often is up to the caller.                                                     |
+| `StageError::Failed`                                | A person, as described below. The reason is in `run.json`.                                              |
+| `StageError::NotReady`, `RunError::NotFinished`     | Running the stage that is missing.                                                                      |
+| `RunError::RunActive`                               | Completing the active run first. If its caller is gone, any caller can continue it: the error names it. |
+| `StageError::Refused`, any other `RunError`         | A person: the run is not the current one, or a file is broken.                                          |
 
 Until the next run completes, every call can be repeated: a `start` that was interrupted goes on, and what is done stays as it is.
 
 A run that failed for good stays active and blocks its integration. To continue it, remove `failure` from its `run.json` by hand and run the stage again.
+
+To give a run up instead, set `active` to `null` in `current.json` by hand. What the run collected and did not capture is then skipped, because dlt's cursors have already moved past it.
 
 ## What a stage is given
 
@@ -63,10 +65,12 @@ A stage reads and writes its data in the bucket itself. Its files are named by t
 | 65            | failed for good                | `failure`, with the text of the reason file if there is one |
 | anything else | can succeed when it runs again | nothing                                                     |
 
-Two rules for a stage follow from this:
+Four rules for a stage follow from this:
 
 - **It ends with 0 only when everything it wrote is in the bucket.** Nothing checks its files after that.
 - **It can run again after it stopped at any point.** It has to account for what an earlier attempt left in the bucket.
+- **Two attempts can run at the same time.** Nothing locks a stage, so an earlier attempt can still be running. They must not damage each other's files.
+- **Its command is the program that does the work,** such as `.venv/bin/python collect.py`, and not a wrapper such as `uv run`. When the caller stops waiting, only the program it started is stopped.
 
 The reason must not hold a credential.
 

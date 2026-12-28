@@ -6,7 +6,9 @@ mod versioned;
 use alloc::sync::Arc;
 
 use error_stack::{Report, ResultExt as _};
-use object_store::{ObjectStore, aws::AmazonS3Builder, prefix::PrefixStore};
+use object_store::{
+    ObjectStore, aws::AmazonS3Builder, path::Path as Location, prefix::PrefixStore,
+};
 
 pub use self::integration::Integration;
 
@@ -40,8 +42,9 @@ impl Storage {
     ///
     /// # Errors
     ///
-    /// Returns [`StorageError::InvalidBucket`] if `bucket` is not an `s3://` URI or a setting in
-    /// the environment is not valid. Credentials are checked by the first request, not here.
+    /// Returns [`StorageError::InvalidBucket`] if `bucket` is not an `s3://` URI, its prefix holds
+    /// a character that the bucket would store encoded, such as `#`, or a setting in the
+    /// environment is not valid. Credentials are checked by the first request, not here.
     pub fn s3(bucket: &str, integration: Integration) -> Result<Self, Report<StorageError>> {
         Self::open(AmazonS3Builder::from_env(), bucket, integration)
     }
@@ -55,6 +58,9 @@ impl Storage {
         let (name, prefix) = uri
             .strip_prefix("s3://")
             .and_then(|path| path.split_once('/'))
+            .filter(|(name, prefix)| {
+                !name.is_empty() && Location::from(*prefix).as_ref() == *prefix
+            })
             .ok_or_else(|| Report::new(StorageError::InvalidBucket))?;
         let store = settings
             .with_bucket_name(name)

@@ -50,6 +50,19 @@ fn integration_invalid_web() {
     );
 }
 
+/// The bucket would store the prefix under another name than the one a stage is given.
+#[rstest]
+#[case::encoded("s3://integrations/a#b")]
+#[case::empty_segment("s3://integrations/a//b")]
+#[case::no_name("s3:///prefix")]
+#[case::other_scheme("file://integrations")]
+fn open_invalid_bucket(#[case] bucket: &str) {
+    assert_eq!(
+        error_of(Storage::open(minio_settings(9000), bucket, linear("acme"))),
+        StorageError::InvalidBucket
+    );
+}
+
 #[tokio::test]
 async fn s3_errors_are_not_missing_files() {
     let (_minio, port) = minio().await;

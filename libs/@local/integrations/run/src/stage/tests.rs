@@ -117,19 +117,31 @@ async fn slower_attempt_failed() {
     assert_eq!(record(&storage, run).await.failure, None);
 }
 
+/// Only the active run may start a command, also when a stage of the last completed run is not
+/// finished, such as one that was added after the run.
 #[tokio::test]
-async fn run_not_active() {
+async fn last_completed_run_unfinished_stage() {
     let storage = memory();
-    let active = RunId::new();
-    started(&storage, active).await;
-    let mut other = record(&storage, active).await;
-    other.input.run = RunId::new();
-    run::save(&storage, &other, None)
+    let run = RunId::new();
+    started(&storage, run).await;
+    for stage in [Stage::Collect, Stage::Capture] {
+        run_stage(&storage, run, stage, shell(FINISH))
+            .await
+            .expect("should finish the stage");
+    }
+    run::complete(&storage, run)
         .await
-        .expect("should create the other run's run.json");
+        .expect("should complete the run");
+    let (mut unfinished, version) = run::load(&storage, run)
+        .await
+        .expect("should load run.json");
+    unfinished.finished = vec![Stage::Collect];
+    run::save(&storage, &unfinished, Some(version))
+        .await
+        .expect("should save run.json");
 
     assert_eq!(
-        error_of(run_stage(&storage, other.input.run, Stage::Collect, shell(FINISH)).await),
+        error_of(run_stage(&storage, run, Stage::Capture, shell(FINISH)).await),
         StageError::Refused
     );
 }
@@ -158,7 +170,7 @@ async fn command_environment() {
     );
 }
 
-/// A caller that gives up leaves no command behind that still writes to the bucket.
+/// A caller that gives up stops the program it started. Programs which that one started go on.
 #[tokio::test]
 async fn command_stopped_with_caller() {
     let storage = memory();

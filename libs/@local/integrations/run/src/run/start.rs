@@ -38,8 +38,9 @@ pub struct StartInput {
 pub async fn start(storage: &Storage, input: StartInput) -> Result<(), Report<RunError>> {
     let run = input.run;
     let (current, version) = current::read(storage).await?;
-    // An earlier start of this run can have got through although its caller saw an error.
-    if current.active == Some(run) {
+    // An earlier start of this run can have got through although its caller saw an error, and the
+    // run can have completed since.
+    if current.active == Some(run) || current.last_completed == Some(run) {
         return Ok(());
     }
     if let Some(active) = current.active {

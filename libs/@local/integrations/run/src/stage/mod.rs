@@ -22,25 +22,16 @@ pub enum StageError {
     Failed,
     #[display("the stage before this one has not finished")]
     NotReady,
-    /// The run is not the active or the last completed run, or its state is not valid.
+    /// The run is not the active run, or its state is not valid.
     #[display("the run cannot be worked on")]
     Refused,
 }
 
 /// Runs `command` as the `stage` of `run`, and records in `run.json` how it ended.
 ///
-/// The command inherits the environment, and gets three variables:
-///
-/// - `HASH_STAGE_STORAGE_URI`: the address of the integration's place in the bucket
-/// - `HASH_STAGE_RUN_FILE`: a copy of the run's `run.json`, to read only. The command must never
-///   write the `run.json` in the bucket.
-/// - `HASH_STAGE_REASON_FILE`: where to write why the stage failed for good
-///
-/// Its exit code says how the stage ended:
-///
-/// - 0: the stage is done, and everything it wrote is in the bucket.
-/// - 65: the stage failed for good. The reason file can say why, as text.
-/// - anything else, or a signal: running the stage again can help.
+/// The README says what the command is given and what its exit code means. The command has to be
+/// the program that does the work: a program which that one starts goes on when the caller stops
+/// waiting.
 ///
 /// A stage that finished before is left as it is, and its command does not run.
 ///
@@ -57,10 +48,9 @@ pub async fn run_stage(
     stage: Stage,
     command: Command,
 ) -> Result<(), Report<StageError>> {
-    let (mut record, version) = begin(storage, run, stage).await?;
-    if record.has_finished(stage) {
+    let Some((mut record, version)) = begin(storage, run, stage).await? else {
         return Ok(());
-    }
+    };
     let result = match command::execute(storage, &record, command).await {
         Ok(()) => {
             record.finished.push(stage);
@@ -83,19 +73,25 @@ pub async fn run_stage(
     result
 }
 
-/// Reads the record of `run` and its version, if `stage` may work on it.
+/// Reads the record of `run` and its version, or returns `None` if `stage` has finished.
+///
+/// `current.json` is read first, so that a run which completes between the two reads shows its
+/// stages as finished.
 async fn begin(
     storage: &Storage,
     run: RunId,
     stage: Stage,
-) -> Result<(RunRecord, UpdateVersion), Report<StageError>> {
-    let (record, version) = run::load(storage, run).await.map_err(from_run)?;
+) -> Result<Option<(RunRecord, UpdateVersion)>, Report<StageError>> {
     let (current, _) = current::read(storage).await.map_err(from_run)?;
-    if current.active != Some(run) && current.last_completed != Some(run) {
-        return Err(from_run(Report::new(RunError::NotActive)));
-    }
+    let (record, version) = run::load(storage, run).await.map_err(from_run)?;
     if record.failure.is_some() {
         return Err(Report::new(StageError::Failed));
+    }
+    if record.has_finished(stage) {
+        return Ok(None);
+    }
+    if current.active != Some(run) {
+        return Err(from_run(Report::new(RunError::NotActive)));
     }
     if stage
         .before()
@@ -103,7 +99,7 @@ async fn begin(
     {
         return Err(Report::new(StageError::NotReady));
     }
-    Ok((record, version))
+    Ok(Some((record, version)))
 }
 
 /// What an error reading or writing the state of the run means for a stage.
