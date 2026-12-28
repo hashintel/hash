@@ -14,7 +14,14 @@
  * another. A picture keeps the frame it copied, so one at rest stays as it
  * is when the context is lost, and draws on a new one when it next moves.
  */
-import { Color, PCFShadowMap, Vector3, WebGLRenderer } from "three";
+import {
+  Color,
+  PCFShadowMap,
+  Raycaster,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from "three";
 
 import { colorOf } from "./color";
 import { buildDrawList } from "./draw-list";
@@ -24,6 +31,7 @@ import { northLight } from "./renderer/north-light";
 import { createPostProcess } from "./renderer/post-process";
 import { sceneCamera } from "./scene-camera";
 
+import type { VisualizerArea } from "../../plugin-visualizer";
 import type { LabelDraw } from "./draw-list";
 import type { ModelStates } from "./model-store";
 import type { Orbit } from "./orbit";
@@ -64,7 +72,11 @@ const drawLabels = (
   }
 };
 
-const pictures = new Map<HTMLCanvasElement, ReturnType<typeof createMeshes>>();
+/** What each canvas shows: its meshes, and the camera they were last drawn from. */
+const pictures = new Map<
+  HTMLCanvasElement,
+  { meshes: ReturnType<typeof createMeshes>; camera: Camera }
+>();
 const background = new Color(0xe1e5e6);
 const maxPixels = 3.15e6;
 let stage: ReturnType<typeof createStage> | null = null;
@@ -99,11 +111,46 @@ const createStage = () => {
 };
 
 export const disposeScene = (canvas: HTMLCanvasElement) => {
-  pictures.get(canvas)?.dispose();
+  pictures.get(canvas)?.meshes.dispose();
   pictures.delete(canvas);
   if (!pictures.size) {
     stage?.dispose();
   }
+};
+
+const raycaster = new Raycaster();
+
+/**
+ * The tooltip of what the last draw shows at a point of the canvas, and the
+ * area of the things it is for. Both are counted from the canvas's top left
+ * corner in fractions of its width and height.
+ */
+export const tooltipAt = (
+  canvas: HTMLCanvasElement,
+  x: number,
+  y: number,
+): { text: string; around?: VisualizerArea } | null => {
+  const picture = pictures.get(canvas);
+  if (!picture) {
+    return null;
+  }
+  raycaster.setFromCamera(new Vector2(x * 2 - 1, 1 - y * 2), picture.camera);
+  const text = picture.meshes.tooltipAlong(raycaster);
+  if (text === null) {
+    return null;
+  }
+  const area = picture.meshes.areaOf(text, picture.camera);
+  return area
+    ? {
+        text,
+        around: {
+          left: (area.min.x + 1) / 2,
+          right: (area.max.x + 1) / 2,
+          top: (1 - area.max.y) / 2,
+          bottom: (1 - area.min.y) / 2,
+        },
+      }
+    : { text };
 };
 
 export const drawScene = (
@@ -143,8 +190,8 @@ export const drawScene = (
   });
   stage ??= createStage();
   const { renderer, rig, post } = stage;
-  const meshes = pictures.get(canvas) ?? createMeshes();
-  pictures.set(canvas, meshes);
+  const meshes = pictures.get(canvas)?.meshes ?? createMeshes();
+  pictures.set(canvas, { meshes, camera });
   meshes.update(draws);
   const shared = renderer.domElement;
   if (shared.width < width || shared.height < height) {

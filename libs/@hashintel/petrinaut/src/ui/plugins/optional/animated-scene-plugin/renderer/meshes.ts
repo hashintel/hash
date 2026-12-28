@@ -4,6 +4,7 @@
  * frame writes again.
  */
 import {
+  Box2,
   Box3,
   BoxGeometry,
   ConeGeometry,
@@ -13,16 +14,18 @@ import {
   Matrix4,
   MeshStandardMaterial,
   SphereGeometry,
+  Vector2,
   Vector3,
 } from "three";
 
 import { colorOf } from "../color";
 import { modelFit } from "../model-store";
+import { cornersOf } from "../scene-camera";
 
 import type { DrawList, SolidDraw, SolidShape } from "../draw-list";
 import type { ModelPrimitive, ModelStates } from "../model-store";
-import type { SceneModels } from "../scene";
-import type { BufferGeometry, Color } from "three";
+import type { Hoverable, SceneModels } from "../scene";
+import type { BufferGeometry, Camera, Color, Object3D, Raycaster } from "three";
 
 const unitGeometries: Record<SolidShape, BufferGeometry> = {
   box: new BoxGeometry(1, 1, 1),
@@ -42,13 +45,19 @@ const unitBoxes: Record<SolidShape, Box3> = {
 /** What stands in for a model whose file has not arrived: a pale box its size. */
 const placeholder = { color: "#94a3b8", opacity: 0.35 };
 
+/** One copy of a mesh of a model. */
+type ModelInstance = Hoverable & { matrix: Matrix4; color?: undefined };
+
 /** A draw list whose models are looked up. */
 type Draws = {
   /** The solids, with a box for each model that has not arrived. */
   solids: SolidDraw[];
   /** Every placement of each mesh of each model that has arrived. */
-  instanced: Map<ModelPrimitive, Matrix4[]>;
-  /** The box around it all, the labels too. */
+  instanced: Map<ModelPrimitive, ModelInstance[]>;
+  /**
+   * The box around it all, the labels too. A solid that draws nothing and is
+   * there for its tooltip is not in it, so it moves neither view nor light.
+   */
   bounds: Box3;
 };
 
@@ -60,7 +69,7 @@ export const drawsOf = (
   const bounds = new Box3();
   const scratchBox = new Box3();
   const solids: SolidDraw[] = [...list.solids];
-  const instanced = new Map<ModelPrimitive, Matrix4[]>();
+  const instanced = new Map<ModelPrimitive, ModelInstance[]>();
 
   for (const draw of list.models) {
     const url = models.get(draw.name);
@@ -71,9 +80,12 @@ export const drawsOf = (
         .multiply(modelFit(state.model, draw.size));
       bounds.union(scratchBox.copy(state.model.box).applyMatrix4(placed));
       for (const primitive of state.model.primitives) {
-        const matrices = instanced.get(primitive) ?? [];
-        matrices.push(placed.clone().multiply(primitive.matrix));
-        instanced.set(primitive, matrices);
+        const instances = instanced.get(primitive) ?? [];
+        instances.push({
+          matrix: placed.clone().multiply(primitive.matrix),
+          tooltip: draw.tooltip,
+        });
+        instanced.set(primitive, instances);
       }
     } else {
       const side = draw.size ?? 1;
@@ -84,10 +96,14 @@ export const drawsOf = (
           .multiply(new Matrix4().makeTranslation(0, side / 2, 0))
           .scale(new Vector3(side, side, side)),
         ...placeholder,
+        tooltip: draw.tooltip,
       });
     }
   }
   for (const solid of solids) {
+    if (solid.opacity === 0 && solid.tooltip) {
+      continue;
+    }
     bounds.union(
       scratchBox.copy(unitBoxes[solid.shape]).applyMatrix4(solid.matrix),
     );
@@ -124,6 +140,11 @@ const finishOf = ({ r, g, b }: Color): keyof typeof finishes => {
 export const createMeshes = () => {
   const group = new Group();
   const batches = new Map<string | ModelPrimitive, InstancedMesh>();
+  /** What each batch draws, in the order of its instances. */
+  let entriesOf = new Map<
+    Object3D,
+    readonly (Hoverable & { matrix: Matrix4 })[]
+  >();
   const release = (key: string | ModelPrimitive, mesh: InstancedMesh) => {
     group.remove(mesh);
     mesh.dispose();
@@ -139,6 +160,7 @@ export const createMeshes = () => {
     for (const mesh of batches.values()) {
       mesh.count = 0;
     }
+    entriesOf = new Map();
     // A fade changes opacity every frame. Use its slot, not the current
     // alpha, as the persistent batch key. Opaque batches always use slot 0.
     // Opacity goes in hundredths, as the editor's scenes draw it, so
@@ -203,14 +225,15 @@ export const createMeshes = () => {
       }
       if ("shape" in first && !Array.isArray(mesh.material)) {
         mesh.material.opacity = first.opacity;
+        // Nothing to draw, but the pointer still finds it.
+        mesh.visible = first.opacity > 0;
       }
       mesh.count = entries.length;
+      entriesOf.set(mesh, entries);
       for (const [index, entry] of entries.entries()) {
-        if ("shape" in entry) {
-          mesh.setMatrixAt(index, entry.matrix);
+        mesh.setMatrixAt(index, entry.matrix);
+        if (entry.color !== undefined) {
           mesh.setColorAt(index, colorOf(entry.color));
-        } else {
-          mesh.setMatrixAt(index, entry);
         }
       }
       mesh.instanceMatrix.needsUpdate = true;
@@ -227,9 +250,69 @@ export const createMeshes = () => {
       }
     }
   };
+
+  /**
+   * The tooltip of the first thing `ray` meets. What lets light through and
+   * has no tooltip, such as a window, does not hide what is behind it.
+   */
+  const tooltipAlong = (ray: Raycaster): string | null => {
+    if (
+      ![...entriesOf.values()].some((entries) =>
+        entries.some(({ tooltip }) => tooltip),
+      )
+    ) {
+      return null;
+    }
+    for (const { object, instanceId, face } of ray.intersectObject(group)) {
+      const tooltip = entriesOf.get(object)?.[instanceId ?? -1]?.tooltip;
+      if (tooltip) {
+        return tooltip;
+      }
+      const { material } = object as InstancedMesh;
+      const met = Array.isArray(material)
+        ? material[face?.materialIndex ?? 0]
+        : material;
+      if (!met?.transparent) {
+        return null;
+      }
+    }
+    return null;
+  };
+
+  /**
+   * The rectangle, in the camera's -1 to 1, around everything `tooltip` is
+   * for: all parts of a machine, not only the one the pointer is on. `null`
+   * when some of it is behind the camera.
+   */
+  const areaOf = (tooltip: string, camera: Camera): Box2 | null => {
+    const area = new Box2();
+    const seen = new Vector3();
+    for (const mesh of batches.values()) {
+      const { geometry } = mesh;
+      for (const entry of entriesOf.get(mesh) ?? []) {
+        if (entry.tooltip !== tooltip) {
+          continue;
+        }
+        if (!geometry.boundingBox) {
+          geometry.computeBoundingBox();
+        }
+        for (const corner of cornersOf(geometry.boundingBox ?? new Box3())) {
+          corner.applyMatrix4(entry.matrix);
+          if (seen.copy(corner).applyMatrix4(camera.matrixWorldInverse).z > 0) {
+            return null;
+          }
+          corner.project(camera);
+          area.expandByPoint(new Vector2(corner.x, corner.y));
+        }
+      }
+    }
+    return area;
+  };
   return {
     group,
     update,
+    tooltipAlong,
+    areaOf,
     dispose: () => {
       for (const [key, mesh] of batches) {
         release(key, mesh);

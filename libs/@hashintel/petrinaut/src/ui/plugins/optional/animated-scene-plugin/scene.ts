@@ -45,19 +45,31 @@ export type Placed = {
 
 type Painted = { color: string; opacity: number };
 
+/**
+ * The text shown while the pointer is over the node: its own, or that of the
+ * nearest group around it that has one.
+ */
+export type Hoverable = { tooltip?: string };
+
 export type SceneNode =
   | (Placed & { kind: "group"; children: readonly SceneNode[] })
-  | (Placed & Painted & { kind: "box"; size: SceneVector })
-  | (Placed & Painted & { kind: "sphere"; radius: number })
+  | (Placed & Painted & Hoverable & { kind: "box"; size: SceneVector })
+  | (Placed & Painted & Hoverable & { kind: "sphere"; radius: number })
   | (Placed &
-      Painted & { kind: "cylinder" | "cone"; radius: number; height: number })
-  | (Placed & {
-      kind: "model";
-      /** The name the scene's root declares the model under. */
-      name: string;
-      /** The length of its longest side, or `null` to keep the file's units. */
-      size: number | null;
-    })
+      Painted &
+      Hoverable & {
+        kind: "cylinder" | "cone";
+        radius: number;
+        height: number;
+      })
+  | (Placed &
+      Hoverable & {
+        kind: "model";
+        /** The name the scene's root declares the model under. */
+        name: string;
+        /** The length of its longest side, or `null` to keep the file's units. */
+        size: number | null;
+      })
   | {
       kind: "label";
       position: SceneVector;
@@ -329,22 +341,28 @@ const labelText = (children: readonly ViewValue[]): string =>
 /** Called with each node and the element it was read from, what a group holds before the group. */
 type OnNode = (node: SceneNode, element: ViewElementValue) => void;
 
-const readNode = (element: ViewElementValue, onNode?: OnNode): SceneNode => {
+const readNode = (
+  element: ViewElementValue,
+  onNode?: OnNode,
+  inherited?: string,
+): SceneNode => {
   const { tag, children } = element;
   const attributes = new Attributes(element);
+  const tooltip = attributes.text("tooltip", inherited);
   switch (tag) {
     case "group":
       return {
         kind: tag,
         ...attributes.placed(),
         // eslint-disable-next-line no-use-before-define -- mutual recursion
-        children: readSceneNodes(children, onNode),
+        children: readSceneNodes(children, onNode, tooltip),
       };
     case "box":
       return {
         kind: tag,
         ...attributes.placed(),
         ...attributes.painted(),
+        tooltip,
         size: attributes.size("size", unit),
       };
     case "sphere":
@@ -352,6 +370,7 @@ const readNode = (element: ViewElementValue, onNode?: OnNode): SceneNode => {
         kind: tag,
         ...attributes.placed(),
         ...attributes.painted(),
+        tooltip,
         radius: attributes.number("radius", 0.5),
       };
     case "cylinder":
@@ -360,6 +379,7 @@ const readNode = (element: ViewElementValue, onNode?: OnNode): SceneNode => {
         kind: tag,
         ...attributes.placed(),
         ...attributes.painted(),
+        tooltip,
         radius: attributes.number("radius", 0.5),
         height: attributes.number("height", 1),
       };
@@ -367,6 +387,7 @@ const readNode = (element: ViewElementValue, onNode?: OnNode): SceneNode => {
       return {
         kind: tag,
         ...attributes.placed(),
+        tooltip,
         name: attributes.text("name", ""),
         size: attributes.number("size", null),
       };
@@ -383,25 +404,29 @@ const readNode = (element: ViewElementValue, onNode?: OnNode): SceneNode => {
   }
 };
 
-/** Reads element values as the nodes of a scene. */
+/**
+ * Reads element values as the nodes of a scene. `inherited` is the tooltip of
+ * the group that holds them.
+ */
 export const readSceneNodes = (
   children: readonly ViewValue[],
   onNode?: OnNode,
+  inherited?: string,
 ): SceneNode[] =>
   children.flatMap((child): SceneNode[] => {
     if (child === null || typeof child === "boolean") {
       return [];
     }
     if (Array.isArray(child)) {
-      return readSceneNodes(child as readonly ViewValue[], onNode);
+      return readSceneNodes(child as readonly ViewValue[], onNode, inherited);
     }
     if (!(child instanceof ViewElementValue)) {
       throw new Error("A scene draws elements. Write text inside a `<label>`.");
     }
     if (child.tag === VIEW_FRAGMENT_TAG) {
-      return readSceneNodes(child.children, onNode);
+      return readSceneNodes(child.children, onNode, inherited);
     }
-    const node = readNode(child, onNode);
+    const node = readNode(child, onNode, inherited);
     onNode?.(node, child);
     return [node];
   });

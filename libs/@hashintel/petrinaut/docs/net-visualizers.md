@@ -146,6 +146,25 @@ Four attributes say how an element moves:
 - **Every number, vector and colour of an element changes on the way**: its position, rotation, scale, size, colour and opacity.
 - **An element with no key is drawn as written.** `move`, `enter` and `exit` do nothing on it, and the editor underlines them.
 
+To say what an object is on hover, give a solid, a model or a group a `tooltip`. The text shows above the object, or next to it where there is no room above, with an arrow to it, while the pointer is over it, and changes with the state during playback, a step or a scrub:
+
+```jsx
+return (
+  <Visualizer.Scene navigation="orbit">
+    <box
+      color="#2563eb"
+      tooltip={`Truck\n${places.Truck.count} parts on board`}
+    />
+  </Visualizer.Scene>
+);
+```
+
+- A group's `tooltip` is for everything inside it. An element inside with a `tooltip` of its own shows that one instead, and `tooltip=""` shows none.
+- `\n` starts a new line. Numbers go inside a template string, as above.
+- What stands in front counts. An object with no `tooltip` hides those behind it, unless it is see-through. A label is never in the way.
+- To describe one part of a model, put a solid with `opacity={0}` and a `tooltip` around that part. It draws nothing, and does not change the view or the light.
+- The text hides while you drag to turn the view. It needs a mouse or a pen: keyboard and touch do not show it, so keep what everyone must know in the scene.
+
 The scene's own properties set the view:
 
 | Property          | Default         | Purpose                                                                                                        |

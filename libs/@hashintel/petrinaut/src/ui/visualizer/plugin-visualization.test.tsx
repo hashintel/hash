@@ -217,6 +217,7 @@ const loadingRun = (): EventSimulation => {
 };
 
 afterEach(() => {
+  vi.restoreAllMocks();
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -625,6 +626,111 @@ describe("a visualizer that names a plugin", () => {
     act(() => surfaces[0]?.notify([]));
     expect(screen.queryByRole("alert")).toBeNull();
   });
+
+  it("shows what the picture says about the thing under the pointer, clear of the pointer", async () => {
+    const { visualizer, surfaces } = recordingVisualizer();
+    await paintAfter(() =>
+      renderPlugins(
+        [floorPlugin(visualizer)],
+        <Contexts>{picture("return <Floor.Plan />;")}</Contexts>,
+      ),
+    );
+    const show = (x: number, y: number) =>
+      act(() => surfaces[0]?.showTooltip({ text: "Crate 4", x, y }));
+
+    // The picture is 200 by 120. The text opens towards its middle.
+    show(20, 30);
+    expect(screen.getByRole("tooltip").textContent).toBe("Crate 4");
+    expect(screen.getByRole("tooltip").style.cssText).toBe(
+      "left: 32px; top: 42px;",
+    );
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(60);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(20);
+    show(190, 110);
+    expect(screen.getByRole("tooltip").style.cssText).toBe(
+      "left: 118px; top: 78px;",
+    );
+
+    act(() => surfaces[0]?.showTooltip(null));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it.each([
+    // The arrow's tip, last, is on the edge of the thing.
+    [
+      "above",
+      { left: 100, top: 50, right: 180, bottom: 90 },
+      110,
+      18,
+      "24,20 36,20 30,32",
+    ],
+    // The text is moved to stay in view, and the tip is not.
+    [
+      "above, inside the view",
+      { left: 0, top: 50, right: 20, bottom: 90 },
+      0,
+      18,
+      "6,20 18,20 10,32",
+    ],
+    // Off the right edge of the picture, as after zooming in.
+    [
+      "above the part in view",
+      { left: 80, top: 50, right: 900, bottom: 90 },
+      110,
+      18,
+      "24,20 36,20 30,32",
+    ],
+    [
+      "below",
+      { left: 100, top: 10, right: 180, bottom: 60 },
+      110,
+      72,
+      "24,0 36,0 30,-12",
+    ],
+    [
+      "to the right",
+      { left: 10, top: 20, right: 60, bottom: 100 },
+      72,
+      50,
+      "0,4 0,16 -12,10",
+    ],
+    [
+      "to the left",
+      { left: 90, top: 20, right: 190, bottom: 100 },
+      18,
+      50,
+      "60,4 60,16 72,10",
+    ],
+    // It fills the picture, so only the pointer is left to go beside.
+    ["over it", { left: 0, top: 0, right: 200, bottom: 120 }, 42, 42, ""],
+  ])(
+    "shows text of 60 by 20 %s, by the room around what it is about",
+    async (_side, around, left, top, arrow) => {
+      const { visualizer, surfaces } = recordingVisualizer();
+      await paintAfter(() =>
+        renderPlugins(
+          [floorPlugin(visualizer)],
+          <Contexts>{picture("return <Floor.Plan />;")}</Contexts>,
+        ),
+      );
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(60);
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(
+        20,
+      );
+      act(() =>
+        surfaces[0]?.showTooltip({ text: "Crate 4", x: 30, y: 30, around }),
+      );
+      expect(screen.getByRole("tooltip").style.cssText).toBe(
+        `left: ${left}px; top: ${top}px;`,
+      );
+      expect(
+        screen
+          .getByRole("tooltip")
+          .querySelector("polygon")
+          ?.getAttribute("points"),
+      ).toBe(arrow);
+    },
+  );
 
   it("reports a picture that throws, in place of the editor failing", async () => {
     const visualizer = defineVisualizer({

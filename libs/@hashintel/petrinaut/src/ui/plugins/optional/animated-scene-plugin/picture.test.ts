@@ -4,18 +4,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { compileScene, placesOf } from "./animated-scene.test-helpers";
 import { modelStore } from "./model-store";
 import { mountAnimatedScene } from "./picture";
-import { disposeScene, drawScene } from "./renderer";
+import { disposeScene, drawScene, tooltipAt } from "./renderer";
 
 import type {
   VisualizerFrame,
   VisualizerNotice,
   VisualizerState,
+  VisualizerTooltip,
 } from "../../plugin-visualizer";
 import type { AnimatedSceneProgram } from "./compile";
 
 // The renderer needs WebGL, and reads colours through a canvas. Neither is
 // here, and neither is what a picture is: it decides what to draw, and when.
-vi.mock("./renderer", () => ({ drawScene: vi.fn(), disposeScene: vi.fn() }));
+vi.mock("./renderer", () => ({
+  drawScene: vi.fn(),
+  disposeScene: vi.fn(),
+  tooltipAt: vi.fn(() => null),
+}));
 vi.mock("./color", async () => {
   const { Color } = await import("three");
   return { colorOf: (css: string) => new Color(css) };
@@ -71,6 +76,7 @@ const mount = async (code: string, state: VisualizerState) => {
   canvas.setPointerCapture = vi.fn();
   canvas.releasePointerCapture = vi.fn();
   const notify = vi.fn<(notices: readonly VisualizerNotice[]) => void>();
+  const showTooltip = vi.fn<(tooltip: VisualizerTooltip | null) => void>();
   const redraw = vi.fn();
   const controller = new AbortController();
   ending.push(controller);
@@ -79,6 +85,7 @@ const mount = async (code: string, state: VisualizerState) => {
     signal: controller.signal,
     redraw,
     notify,
+    showTooltip,
   });
 
   let frame: VisualizerFrame<AnimatedSceneProgram> = {
@@ -95,6 +102,7 @@ const mount = async (code: string, state: VisualizerState) => {
   return {
     canvas,
     notify,
+    showTooltip,
     redraw,
     end: () => controller.abort(),
     /** Draws again `after` milliseconds. Whether the picture asked for one more. */
@@ -578,6 +586,56 @@ describe("the picture of an animated scene", () => {
     expect(wheel.defaultPrevented).toBe(false);
     expect(canvas.style.cursor).toBe("");
     expect(redraw).not.toHaveBeenCalled();
+  });
+
+  it("says what the pointer rests on, again with each draw, and nothing during a drag", async () => {
+    const { canvas, draw, showTooltip, redraw } = await mount(
+      `return <Visualizer.Scene navigation="orbit">
+        <box tooltip={places.Dock.count + " waiting"} />
+      </Visualizer.Scene>;`,
+      holding({ Dock: [7n] }),
+    );
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ x: 100, y: 50, width: 400, height: 200 }),
+    );
+    // The box fills the right half of the picture.
+    vi.mocked(tooltipAt).mockImplementation((_canvas, x) => {
+      const [node] = drawn.mock.lastCall?.[1].scene.nodes ?? [];
+      return x > 0.5 && node?.kind === "box" && node.tooltip
+        ? {
+            text: node.tooltip,
+            around: { left: 0.5, top: 0, right: 1, bottom: 0.75 },
+          }
+        : null;
+    });
+    const shown = () => showTooltip.mock.lastCall?.[0];
+
+    canvas.dispatchEvent(pointerEvent("pointermove", 1, 400, 100));
+    const around = { left: 200, top: 0, right: 400, bottom: 150 };
+    expect(shown()).toEqual({ text: "1 waiting", x: 300, y: 50, around });
+    // Hovering costs no draw.
+    expect(redraw).not.toHaveBeenCalled();
+
+    // A firing, and a scrub.
+    draw(16, loaded(holding({ Dock: [7n, 8n] })));
+    expect(shown()?.text).toBe("2 waiting");
+    draw(16, { animate: false, state: holding({}) });
+    expect(shown()?.text).toBe("0 waiting");
+
+    canvas.dispatchEvent(pointerEvent("pointerdown", 1, 400, 100));
+    expect(shown()).toBeNull();
+    canvas.dispatchEvent(pointerEvent("pointermove", 1, 420, 100));
+    draw(16);
+    expect(shown()).toBeNull();
+    canvas.dispatchEvent(pointerEvent("lostpointercapture", 1, 420, 100));
+    expect(shown()).toEqual({ text: "0 waiting", x: 320, y: 50, around });
+
+    canvas.dispatchEvent(pointerEvent("pointermove", 1, 200, 100));
+    expect(shown()).toBeNull();
+    canvas.dispatchEvent(pointerEvent("pointermove", 1, 400, 100));
+    canvas.dispatchEvent(pointerEvent("pointerleave", 1));
+    draw(16);
+    expect(shown()).toBeNull();
   });
 
   it("asks for nothing once it ended: not for the pointer, and not for a model", async () => {

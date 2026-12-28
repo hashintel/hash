@@ -11,6 +11,8 @@ import {
   readSceneOptions,
 } from "./scene";
 
+import type { SceneNode } from "./scene";
+
 /** The root `code` gives with two parts on the dock, which weigh two and four. */
 const rootOf = (code: string): ViewElementValue => {
   const picture = interpretViewHir(lowerScene(code), {
@@ -93,6 +95,37 @@ describe("the nodes of a scene", () => {
     ).toEqual([
       expect.objectContaining({ kind: "model", name: "Crate", size: 2 }),
       expect.objectContaining({ kind: "model", name: "Crate", size: null }),
+    ]);
+  });
+
+  it("say on hover what the nearest group with a tooltip says, unless they have their own", () => {
+    const tooltips = (nodes: readonly SceneNode[]): (string | undefined)[] =>
+      nodes.flatMap((node) =>
+        node.kind === "group"
+          ? tooltips(node.children)
+          : node.kind === "label"
+            ? []
+            : [node.tooltip],
+      );
+    expect(
+      tooltips(
+        nodesOf(`<group tooltip={places.Dock.count + " on the dock"}>
+          <><box /></>
+          <group>{places.Dock.tokens.map((part) => <model name="Crate" key={part.id} />)}</group>
+          <group tooltip="Lid"><sphere /></group>
+          <cone tooltip={null} />
+          <cylinder tooltip="" />
+        </group>
+        <box />`),
+      ),
+    ).toEqual([
+      "2 on the dock",
+      "2 on the dock",
+      "2 on the dock",
+      "Lid",
+      "2 on the dock",
+      "",
+      undefined,
     ]);
   });
 

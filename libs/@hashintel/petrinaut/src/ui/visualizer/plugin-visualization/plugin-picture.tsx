@@ -18,10 +18,12 @@ import {
   type PictureStatus,
 } from "./picture-driver";
 import { PictureNotice } from "./picture-notice";
+import { PictureTooltip } from "./picture-tooltip";
 
 import type {
   PluginVisualizer,
   VisualizerNotice,
+  VisualizerTooltip,
 } from "../../plugins/plugin-visualizer";
 import type { VisualizedNet } from "../net-state";
 import type { VisualizerSize } from "../place-state-visualization/render-visualizer-hir";
@@ -107,6 +109,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
   const [driver, setDriver] = useState<PictureDriver | null>(null);
   const [status, setStatus] = useState<PictureStatus>(ready);
   const [notices, setNotices] = useState(noNotices);
+  const [tooltip, setTooltip] = useState<VisualizerTooltip | null>(null);
 
   // A callback of another identity ends the picture and starts one, which
   // loses what the plugin kept in it. The compiler does not know that, so
@@ -122,6 +125,11 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
           setNotices((said) =>
             said.length === 0 && next.length === 0 ? said : next,
           ),
+        // A picture that plays says it again with every draw.
+        onTooltip: (next) =>
+          setTooltip((shown) =>
+            JSON.stringify(shown) === JSON.stringify(next) ? shown : next,
+          ),
       });
       setDriver(created);
       return () => {
@@ -129,6 +137,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
         setDriver(null);
         setStatus(ready);
         setNotices(noNotices);
+        setTooltip(null);
       };
     },
     [visualizer],
@@ -181,6 +190,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
           </PictureNotice>
         ))}
       </div>
+      {tooltip ? <PictureTooltip tooltip={tooltip} size={size} /> : null}
     </div>
   );
 };
