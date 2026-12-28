@@ -399,7 +399,7 @@ export const NotificationsTable = () => {
   const { notifications } = useNotificationsWithLinks();
 
   if (notifications?.length === 0) {
-    return <Typography>You don't have any notifications.</Typography>;
+    return <Typography>You don't have any messages.</Typography>;
   }
 
   return (

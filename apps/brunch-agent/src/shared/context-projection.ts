@@ -7,8 +7,11 @@ import {
   petrinautContextualUserMessageBody,
   withoutLedgerCommentsVersionLoad,
 } from "@hashintel/brunch-agent";
+import {
+  netResultView,
+  type NetResultView,
+} from "@hashintel/brunch-agent/agent/basis";
 
-import { netResultView, type NetResultView } from "./conversation/net-view.ts";
 import { unreadParametersOf } from "./unread-parameters.ts";
 
 import type { Api, Model } from "@earendil-works/pi-ai";

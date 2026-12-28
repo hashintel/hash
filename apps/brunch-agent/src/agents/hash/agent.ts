@@ -1,7 +1,8 @@
 "use agent";
 /**
  * Brunch for HASH: the Petrinaut agent's guidance (prompt and skills, copied
- * here so they can diverge), the Ledger and basis-query tools both agents
+ * to `@hashintel/brunch-agent/agent/hash-guidance` so they can diverge and
+ * other HASH hosts can read them), the Ledger and basis-query tools both agents
  * mount from `../shared/` (under HASH's names: `ledger_query`,
  * `ledger_query_basis`), HASH's own Petrinaut tools over the shared browser
  * calls, net freshness and transport, plus reads of the HASH graph and Save

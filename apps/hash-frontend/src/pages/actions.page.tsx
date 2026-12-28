@@ -1,5 +1,10 @@
 import { useQuery } from "@apollo/client";
-import { breadcrumbsClasses, buttonClasses, Container } from "@mui/material";
+import {
+  breadcrumbsClasses,
+  buttonClasses,
+  Container,
+  Typography,
+} from "@mui/material";
 import { NextSeo } from "next-seo";
 import { useMemo, useState } from "react";
 
@@ -18,11 +23,13 @@ import {
 import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
 
 import { queryEntitySubgraphQuery } from "../graphql/queries/knowledge/entity.queries";
+import { useInvites } from "../shared/invites-context";
 import { getLayoutWithSidebar } from "../shared/layout";
 import { Approvals } from "./actions.page/approvals";
 import { DraftEntities } from "./actions.page/draft-entities";
 import { useDraftEntities } from "./actions.page/draft-entities-context";
 import { DraftEntitiesContextProvider } from "./actions.page/draft-entities-context-provider";
+import { Invites } from "./actions.page/invites";
 import { TopContextBar } from "./shared/top-context-bar";
 
 import type {
@@ -35,6 +42,11 @@ import type { Filter } from "@local/hash-graph-client";
 
 const ActionsPage = () => {
   const { draftEntities } = useDraftEntities();
+  const {
+    pendingInvites,
+    loading: loadingInvites,
+    error: invitesError,
+  } = useInvites();
 
   const getDraftEntitiesFilter = useMemo<Filter>(
     () => ({
@@ -91,7 +103,7 @@ const ActionsPage = () => {
         includePermissions: false,
       },
     },
-    skip: !draftEntities,
+    skip: !draftEntities?.length,
     onCompleted: (data) =>
       setPreviouslyFetchedDraftEntitiesWithLinkedDataResponse(data),
     fetchPolicy: "network-only",
@@ -213,18 +225,40 @@ const ActionsPage = () => {
           },
         }}
       />
-      <Container sx={{ paddingTop: 3, ":empty": { display: "none" } }}>
-        <Approvals />
+      <Container
+        sx={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 3,
+          paddingY: 3,
+          ":empty": { display: "none" },
+        }}
+      >
+        <Invites />
+        <Approvals
+          emptyState={
+            draftEntities?.length === 0 &&
+            !loadingInvites &&
+            !invitesError &&
+            pendingInvites.length === 0 ? (
+              <Typography textAlign="center">
+                You have no pending actions.
+              </Typography>
+            ) : null
+          }
+        />
       </Container>
-      <DraftEntities
-        closedMultiEntityTypesRootMap={
-          closedMultiEntityTypesRootMap ?? undefined
-        }
-        entityTypeDisplayInfoByBaseUrl={entityTypeDisplayInfoByBaseUrl}
-        draftEntitiesWithLinkedDataSubgraph={
-          draftEntitiesWithLinkedDataSubgraph
-        }
-      />
+      {draftEntities?.length ? (
+        <DraftEntities
+          closedMultiEntityTypesRootMap={
+            closedMultiEntityTypesRootMap ?? undefined
+          }
+          entityTypeDisplayInfoByBaseUrl={entityTypeDisplayInfoByBaseUrl}
+          draftEntitiesWithLinkedDataSubgraph={
+            draftEntitiesWithLinkedDataSubgraph
+          }
+        />
+      ) : null}
     </>
   );
 };

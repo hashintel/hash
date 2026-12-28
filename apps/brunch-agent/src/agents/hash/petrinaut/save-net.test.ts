@@ -36,24 +36,8 @@ import {
   settleBrowserCall,
 } from "../../../shared/conversation/browser-call-rendezvous.ts";
 import { netViews } from "../../../shared/conversation/net-freshness.ts";
-
-// Only the Flue build packages skills; the save doesn't depend on their content.
-vi.mock("../skills/eliciting/SKILL.md", () => ({
-  default: { name: "eliciting", description: "Eliciting.", instructions: "." },
-}));
-vi.mock("../skills/modelling/SKILL.md", () => ({
-  default: { name: "modelling", description: "Modelling.", instructions: "." },
-}));
-vi.mock("../skills/petrinaut/SKILL.md", () => ({
-  default: { name: "petrinaut", description: "Petrinaut.", instructions: "." },
-}));
-vi.mock("../skills/hash-graph/SKILL.md", () => ({
-  default: {
-    name: "hash-graph",
-    description: "HASH graph.",
-    instructions: ".",
-  },
-}));
+// Before the agent loads: only the Flue build packages its skills.
+import "../mock-hash-skills.ts";
 
 type Step = (context: TranscriptContext) => AssistantMessage;
 

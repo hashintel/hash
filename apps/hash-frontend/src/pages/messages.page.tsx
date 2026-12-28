@@ -9,22 +9,22 @@ import { NextSeo } from "next-seo";
 import { BellLightIcon } from "@hashintel/design-system";
 
 import { getLayoutWithSidebar } from "../shared/layout";
-import { NotificationsTable } from "./notifications.page/notifications-table";
-import { NotificationsWithLinksContextProvider } from "./notifications.page/notifications-with-links-context-provider";
+import { NotificationsTable } from "./messages.page/notifications-table";
+import { NotificationsWithLinksContextProvider } from "./messages.page/notifications-with-links-context-provider";
 import { TopContextBar } from "./shared/top-context-bar";
 
 import type { NextPageWithLayout } from "../shared/layout";
 
-const NotificationsPage: NextPageWithLayout = () => {
+const MessagesPage: NextPageWithLayout = () => {
   return (
     <>
-      <NextSeo title="Notifications" />
+      <NextSeo title="Messages" />
       <TopContextBar
         defaultCrumbIcon={null}
         crumbs={[
           {
-            title: "Notifications",
-            id: "notifications",
+            title: "Messages",
+            id: "messages",
             icon: <BellLightIcon />,
           },
         ]}
@@ -38,7 +38,7 @@ const NotificationsPage: NextPageWithLayout = () => {
       />
       <Container sx={{ paddingY: 6 }}>
         <Typography variant="h5" sx={{ marginBottom: 4 }}>
-          Notifications
+          Messages
         </Typography>
         <NotificationsWithLinksContextProvider>
           <NotificationsTable />
@@ -48,9 +48,9 @@ const NotificationsPage: NextPageWithLayout = () => {
   );
 };
 
-NotificationsPage.getLayout = (page) =>
+MessagesPage.getLayout = (page) =>
   getLayoutWithSidebar(page, {
     fullWidth: true,
   });
 
-export default NotificationsPage;
+export default MessagesPage;

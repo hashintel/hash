@@ -202,6 +202,7 @@ export const useMyOpenInputRequests = () => {
     approvals,
     /* The Inbox's count, which drops as the viewer answers, once it's loaded. */
     totalCount: count ?? listed?.totalCount,
+    loaded: !!listed,
     refreshError:
       !listed && refreshFailures > 0
         ? "initial"
