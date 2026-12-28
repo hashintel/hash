@@ -2,12 +2,12 @@
 
 Records the runs of an integration in S3 and runs their stages.
 
-An integration is a web, a vendor and an account of that vendor. A run takes it through two stages: collect, which reads the vendor, and capture, which marks each row as created or edited.
+An integration connects a web to a vendor, such as one Linear workspace. Its ID is the UUID of the entity in the Graph that holds its settings. A web can have several integrations of one vendor. A run takes it through two stages: collect, which reads the vendor, and capture, which marks each row as created or edited.
 
 ## What is stored
 
 ```text
-tenants/{web}/integrations/{vendor}/{account}/
+tenants/{web}/integrations/{vendor}/{integration}/
   current.json          the active run and the last completed run
   runs/{run}/run.json   what the run works with and which stages finished
 ```

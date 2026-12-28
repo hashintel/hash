@@ -6,7 +6,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 title: The settings of a GraphQL vendor
 type: object
 additionalProperties: false
-required: [name, api, connection, description, changes]
+required: [name, api, connection, external_id, description, changes]
 
 properties:
   name:
@@ -62,6 +62,20 @@ properties:
           disabled rows are returned.
         type: string
         examples: [include]
+
+  external_id:
+    description: >-
+      The vendor's own ID of what an integration collects: the workspace that the tenant's secret
+      belongs to. It tells two integrations of one vendor apart. Use an ID that stays the same
+      when the workspace is renamed.
+    type: object
+    additionalProperties: false
+    required: [field]
+    properties:
+      field:
+        description: The field of the schema's `Query` type that holds the ID, as a path.
+        type: string
+        examples: [organization.id]
 
   description:
     description: How the schema that the endpoint describes itself with is read.

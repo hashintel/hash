@@ -12,24 +12,23 @@ use testcontainers::{
 };
 use testcontainers_modules::minio::MinIO;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
-use type_system::principal::actor_group::WebId;
+use type_system::{knowledge::entity::id::EntityUuid, principal::actor_group::WebId};
 use uuid::Uuid;
 
 pub(crate) use self::faulty::{Fault, FaultyStore};
 use crate::{Integration, RunId, StartInput, Storage, start};
 
-/// The integration of a fixed web with the account `account` of Linear.
-pub(crate) fn linear(account: &str) -> Integration {
-    Integration::new(
-        WebId::new(Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0001)),
-        "linear",
-        account,
-    )
-    .expect("should be an integration")
+const WEB: Uuid = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0001);
+const INTEGRATION: Uuid = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0002);
+
+/// An integration with Linear whose IDs are always the same.
+pub(crate) fn linear() -> Integration {
+    Integration::new(WebId::new(WEB), "linear", EntityUuid::new(INTEGRATION))
+        .expect("should be an integration")
 }
 
 pub(crate) fn memory() -> Storage {
-    Storage::new(Arc::new(InMemory::new()), linear("acme"))
+    Storage::new(Arc::new(InMemory::new()), linear())
 }
 
 pub(crate) fn start_input(run: RunId) -> StartInput {

@@ -3,7 +3,7 @@ name: example
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:ae21a1543c1ddc8a15f93408ececb96337f2a2b54ddba7aa090d80c25108ad0e
+  vendor.yaml: sha256:ef567701526880165a63b9c44986f7ed9f9d0564fe94407e136554a6ccb23a41
   description.json: sha256:416d16f0fe859497ddfae380c46a4a34aa8a80ab445c8a8a974d42920776fa10
   inventory.json: sha256:94d58477a1c5d1cc531c9b548c63eda188f24fce7dfe54bf3108ee5d809b5ea6
 client:
@@ -14,6 +14,9 @@ client:
   x-throttled:
     - status_code: 403
       content: too many requests
+x-external-id:
+  path: /keys/current
+  field: library.id
 resource_defaults:
   endpoint:
     params:

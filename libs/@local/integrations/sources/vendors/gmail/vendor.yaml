@@ -21,6 +21,11 @@ connection:
     - { status_code: 403, content: rateLimitExceeded }
     - { status_code: 403, content: userRateLimitExceeded }
 
+# The mailbox. With the scope of the token, Gmail gives no other ID than the address.
+external_id:
+  path: /gmail/v1/users/{userId}/profile
+  field: emailAddress
+
 description:
   url: https://gmail.googleapis.com/$discovery/rest?version=v1
   format: discovery

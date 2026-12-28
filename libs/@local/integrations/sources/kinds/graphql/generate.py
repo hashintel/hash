@@ -200,6 +200,7 @@ def build(
             "changed_since": settings["changes"]["changed_since"],
             "page_size": settings["connection"]["page_size"],
         },
+        "x-external-id": settings["external_id"],
         "resources": tables,
     }
     return source, reports

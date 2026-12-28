@@ -19,6 +19,11 @@ connection:
   absent:
     - { status_code: 404 }
 
+# The workspace of the connection.
+external_id:
+  path: /v1/users/me
+  field: bot.workspace_id
+
 description:
   url: https://developers.notion.com/openapi.json
   wrapped: any
