@@ -12,8 +12,6 @@ import {
   type VersionedUrl,
   type WebId,
 } from "@blockprotocol/type-system";
-import { faListTree, HashInlineIcon } from "@hashintel/design-system";
-import { SortMenu } from "@hashintel/ds-components";
 import { gridRowHeight } from "@local/hash-isomorphic-utils/data-grid";
 
 import {
@@ -22,7 +20,10 @@ import {
   gridHorizontalScrollbarHeight,
   type GridSort,
 } from "../../components/grid/grid";
-import { getCellSearchableText } from "../../components/grid/utils";
+import {
+  getCellSearchableText,
+  listGridSpacing,
+} from "../../components/grid/utils";
 import { useGridTooltip } from "../../components/grid/utils/use-grid-tooltip";
 import { useOrgs } from "../../components/hooks/use-orgs";
 import { useUsers } from "../../components/hooks/use-users";
@@ -42,7 +43,6 @@ import {
 } from "../../shared/use-actors";
 import { createRenderChipCell } from "./chip-cell";
 import { useDataTypesContext } from "./data-types-context";
-import { DsComponentsScope } from "./ds-components-scope";
 import {
   SearchPill,
   useInternalWebs,
@@ -51,9 +51,17 @@ import {
   WebFilterPill,
   type WebFilterState,
 } from "./filter-bar";
+import { ListTableSkeleton } from "./list-loading";
+import {
+  encodeTypeFilters,
+  readTypeFilters,
+  readWebFilter,
+  readListQuery,
+} from "./list-query";
 import { QueryCount } from "./query-count";
 import { useSlideStack } from "./slide-stack";
 import { TableHeaderToggle } from "./table-header-toggle";
+import { TableSortMenu, TableViewMenu } from "./table-view-menu";
 import { createRenderTextIconCell } from "./text-icon-cell";
 import { TOP_CONTEXT_BAR_HEIGHT } from "./top-context-bar";
 import { TypeGraphVisualizer } from "./type-graph-visualizer";
@@ -77,18 +85,20 @@ import {
   pruneTypeFiltersForKind,
 } from "./types-table/shared/type-filters";
 import { TypesEmptyState } from "./types-table/types-empty-state";
-import { visualizerViewIcons } from "./visualizer-views";
+import { useListCellTransition } from "./use-list-cell-transition";
+import { useListQuery } from "./use-list-query";
+import { useTableColumns, useTableView, withTableView } from "./use-table-view";
 
 import type { CustomIcon } from "../../components/grid/utils/custom-grid-icons";
 import type { GenerateCsvFileFunction } from "../../shared/table-header/export-to-csv-button";
 import type { ChipCell } from "./chip-cell";
+import type { ListHeaderProps } from "./list-page";
 import type { TextIconCell } from "./text-icon-cell";
 import type {
   TypeFilter,
   TypesTableKind,
   TypesTableTypeKind,
 } from "./types-table/shared/type-filters";
-import type { VisualizerView } from "./visualizer-views";
 import type {
   DataEditorRef,
   Item,
@@ -98,7 +108,10 @@ import type {
 import type { Sorter } from "@hashintel/ds-components";
 import type { FunctionComponent } from "react";
 
-export type { TypesTableTypeKind } from "./types-table/shared/type-filters";
+export type {
+  TypesTableKind,
+  TypesTableTypeKind,
+} from "./types-table/shared/type-filters";
 
 export type TypesTableColumnId =
   | "title"
@@ -150,7 +163,7 @@ const typeKindLabels: Record<TypesTableTypeKind, string> = {
   "data-type": "Data Type",
 };
 
-const firstColumnLeftPadding = 4;
+const { firstColumnLeftPadding, rowMarkerWidth } = listGridSpacing;
 
 const createEntityTypeHref = "/new/types/entity-type";
 
@@ -173,11 +186,14 @@ const isInWebFilter = (
   webFilter: WebFilterState,
   internalWebIds: WebId[],
 ) => {
-  const internalWebId = getInternalWebId(type, internalWebIds);
-
-  return internalWebId
-    ? webFilter.selectedInternalWebIds.has(internalWebId)
-    : webFilter.includeOtherWebs;
+  if (isExternalOntologyElementMetadata(type.metadata)) {
+    return webFilter.includeOtherWebs;
+  }
+  const { webId } = type.metadata;
+  return (
+    webFilter.selectedInternalWebIds.has(webId) ||
+    (webFilter.includeOtherWebs && !internalWebIds.includes(webId))
+  );
 };
 
 const getDefaultWebFilter = (internalWebIds: WebId[]): WebFilterState => ({
@@ -217,6 +233,7 @@ const sortTypesTableRows = (
 
 export const TypesTable: FunctionComponent<
   {
+    listHeader?: ListHeaderProps;
     loading?: boolean;
     types?: TypesTableType[];
     kind: TypesTableKind;
@@ -238,19 +255,20 @@ export const TypesTable: FunctionComponent<
   allTypes,
   kind,
   onlyOneWeb,
+  listHeader,
   loading = false,
   initialKindFilter,
 }) => {
+  const fullWidth = !!listHeader;
+  const drawCell = useListCellTransition(fullWidth ? kind : undefined);
   const router = useRouter();
   const gridRef = useRef<DataEditorRef>(null);
   const { tooltipElement, showTooltip } = useGridTooltip(gridRef);
 
-  const [view, _setView] = useState<VisualizerView>("Table");
-
-  const [dataTypeLayout, setDataTypeLayout] = useState<"Nested" | "Flat">(
-    "Nested",
+  const incoming = useMemo(
+    () => readListQuery(fullWidth ? router.asPath : "/"),
+    [fullWidth, router.asPath],
   );
-  const hierarchical = kind === "data-type" && dataTypeLayout === "Nested";
   const [searchValue, setSearchValue] = useState("");
   const [expandedRows, setExpandedRows] = useState<Set<string>>(
     () => new Set(),
@@ -266,8 +284,7 @@ export const TypesTable: FunctionComponent<
   const [showSearch, setShowSearch] = useState<boolean>(false);
   const [showGraphSearch, setShowGraphSearch] = useState<boolean>(false);
 
-  const setView = useCallback((newView: VisualizerView) => {
-    _setView(newView);
+  const closeSearch = useCallback(() => {
     setShowSearch(false);
     setShowGraphSearch(false);
     setSearchValue("");
@@ -276,9 +293,16 @@ export const TypesTable: FunctionComponent<
   const [selectedRows, setSelectedRows] = useState<TypesTableRow[]>([]);
 
   const internalWebs = useInternalWebs();
+  const internalWebIds = useMemo(
+    () => internalWebs.map(({ webId }) => webId),
+    [internalWebs],
+  );
+  const { entityTypes, isSpecialEntityTypeLookup } =
+    useEntityTypesContextRequired();
+  const { dataTypes } = useDataTypesContext();
 
   const [webFilter, setWebFilter] = useState<WebFilterState>(() =>
-    getDefaultWebFilter(internalWebs.map(({ webId }) => webId)),
+    readWebFilter(incoming, internalWebIds),
   );
 
   const [typeFilters, setTypeFilters] = useState<TypeFilter[]>(() =>
@@ -291,12 +315,11 @@ export const TypesTable: FunctionComponent<
             values: [initialKindFilter],
           },
         ]
-      : [],
+      : pruneTypeFiltersForKind(readTypeFilters(incoming), kind, {
+          entityTypes,
+          dataTypes,
+        }),
   );
-
-  const { entityTypes, isSpecialEntityTypeLookup } =
-    useEntityTypesContextRequired();
-  const { dataTypes } = useDataTypesContext();
 
   // Filters survive tab switches, but a filter the new tab's types can never
   // match would silently hide every row — drop unavailable fields, and prune
@@ -338,7 +361,7 @@ export const TypesTable: FunctionComponent<
     [typeFilters, entityTypes, dataTypes, isSpecialEntityTypeLookup],
   );
 
-  const typesTableColumns = useMemo<TypesTableColumn[]>(
+  const availableColumns = useMemo<TypesTableColumn[]>(
     () => [
       {
         id: "title",
@@ -387,6 +410,58 @@ export const TypesTable: FunctionComponent<
     [includeArchived, kind, onlyOneWeb],
   );
 
+  const sorters = useMemo<ReadonlyArray<Sorter<TypesTableColumnId>>>(
+    () =>
+      availableColumns.map((column) => ({
+        name: column.title,
+        sortKey: column.id,
+        ...(column.id === "lastEdited" || column.id === "archived"
+          ? { sortIcon: "generic" as const }
+          : {}),
+      })),
+    [availableColumns],
+  );
+
+  const tableView = useTableView({
+    list: fullWidth ? "types" : undefined,
+    initialQuery: incoming,
+    singleTypeKind: kind !== "all",
+    defaultSort: defaultTypesTableSort,
+    sorters,
+  });
+  const { sort: activeSort, setSort } = tableView;
+  const view = tableView.settings.layout === "graph" ? "Graph" : "Table";
+  useEffect(closeSearch, [closeSearch, view]);
+  const hierarchical =
+    kind === "data-type" &&
+    tableView.settings.layout !== "flat" &&
+    tableView.groupBy === "none";
+  const getRowGroup = useMemo(() => {
+    switch (tableView.groupBy) {
+      case "type":
+        return (row: TypesTableRow) => ({
+          key: row.kind,
+          label: typeKindLabels[row.kind],
+        });
+      case "web":
+        return (row: TypesTableRow) => {
+          const label = row.webShortname
+            ? `@${row.webShortname}`
+            : typeNamespaceFromTypeId(row.typeId);
+          return { key: label, label };
+        };
+      case "lastEditedBy":
+        return (row: TypesTableRow) => ({
+          key: row.lastEditedBy?.accountId ?? "unknown",
+          label: row.lastEditedBy?.displayName ?? "Unknown user",
+        });
+      default:
+        return undefined;
+    }
+  }, [tableView.groupBy]);
+  const tableColumns = useTableColumns(availableColumns, tableView);
+  const typesTableColumns = tableColumns.visible;
+
   const currentlyDisplayedColumnsRef = useRef<TypesTableColumn[] | null>(null);
   currentlyDisplayedColumnsRef.current = typesTableColumns;
 
@@ -408,10 +483,28 @@ export const TypesTable: FunctionComponent<
     [users, orgs],
   );
 
-  const internalWebIds = useMemo(
-    () => internalWebs.map(({ webId }) => webId),
-    [internalWebs],
-  );
+  useListQuery({
+    router,
+    incoming,
+    desired: fullWidth
+      ? withTableView(
+          encodeTypeFilters(webFilter, internalWebIds, typeFilters),
+          tableView,
+          availableColumns,
+        )
+      : undefined,
+    onNavigate: (query) => {
+      tableView.restore(query);
+      closeSearch();
+      setWebFilter(readWebFilter(query, internalWebIds));
+      setTypeFilters(
+        pruneTypeFiltersForKind(readTypeFilters(query), kind, {
+          entityTypes,
+          dataTypes,
+        }),
+      );
+    },
+  });
 
   const filteredTypes = useMemo(() => {
     const filtered: (TypesTableType & {
@@ -567,30 +660,6 @@ export const TypesTable: FunctionComponent<
     [actors, filteredTypes, kind, dataTypes],
   );
 
-  const [sort, setSort] = useState<GridSort<TypesTableColumnId>>(
-    defaultTypesTableSort,
-  );
-
-  const activeSort = useMemo(
-    () =>
-      typesTableColumns.some((column) => column.id === sort.columnKey)
-        ? sort
-        : defaultTypesTableSort,
-    [typesTableColumns, sort],
-  );
-
-  const sorters = useMemo<ReadonlyArray<Sorter<TypesTableColumnId>>>(
-    () =>
-      typesTableColumns.map((column) => ({
-        name: column.title,
-        sortKey: column.id,
-        ...(column.id === "lastEdited" || column.id === "archived"
-          ? { sortIcon: "generic" as const }
-          : {}),
-      })),
-    [typesTableColumns],
-  );
-
   const sortedRows = useMemo(
     () =>
       filteredRows ? sortTypesTableRows(filteredRows, activeSort) : undefined,
@@ -673,7 +742,6 @@ export const TypesTable: FunctionComponent<
                       showTooltip({
                         ...tooltip,
                         colIndex,
-                        rowIndex,
                         content: (
                           <DataTypeLabelTooltip
                             schema={schema}
@@ -698,18 +766,13 @@ export const TypesTable: FunctionComponent<
                 },
               };
             }
-            const isClickable =
-              row.kind === "entity-type" ||
-              row.kind === "link-type" ||
-              row.kind === "data-type";
-
             return {
               kind: GridCellKind.Custom,
               themeOverride,
               readonly: true,
               allowOverlay: false,
               copyData,
-              cursor: isClickable ? "pointer" : "default",
+              cursor: "pointer",
               data: {
                 kind: "chip-cell",
                 chips: [
@@ -721,17 +784,16 @@ export const TypesTable: FunctionComponent<
                             row.kind === "link-type" ? "bpLink" : "bpAsterisk",
                         },
                     text: row.title,
-                    onClick: isClickable
-                      ? () => {
-                          pushToSlideStack({
-                            kind:
-                              row.kind === "data-type"
-                                ? "dataType"
-                                : "entityType",
-                            itemId: row.typeId,
-                          });
-                        }
-                      : undefined,
+                    onClick: () =>
+                      pushToSlideStack({
+                        kind:
+                          row.kind === "property-type"
+                            ? "propertyType"
+                            : row.kind === "data-type"
+                              ? "dataType"
+                              : "entityType",
+                        itemId: row.typeId,
+                      }),
                     iconFill: theme.palette.blue[70],
                   },
                 ],
@@ -886,35 +948,22 @@ export const TypesTable: FunctionComponent<
     [tree, sortedRows, matchingIds],
   );
 
-  const contentTopRef = useRef<HTMLDivElement>(null);
   const [contentTop, setContentTop] = useState<number | null>(null);
-
-  useEffect(() => {
-    const el = contentTopRef.current;
-    if (!el) {
-      return;
-    }
-
-    const measure = () => {
-      setContentTop(el.getBoundingClientRect().top);
-    };
-
-    measure();
-
-    const observer = new ResizeObserver(measure);
-    observer.observe(document.documentElement);
-    return () => observer.disconnect();
-  }, []);
 
   // 100vh minus the measured content top and the page container's bottom
   // padding; until measured, an estimate from the page chrome above the table.
   const maxTableHeight = `calc(100vh - ${
     contentTop != null
-      ? `${contentTop}px - ${theme.spacing(5)}`
+      ? `${contentTop}px - ${theme.spacing(fullWidth ? 0 : 5)}`
       : `(${
           HEADER_HEIGHT + TOP_CONTEXT_BAR_HEIGHT + 170 + visualizerHeaderHeight
         }px + ${theme.spacing(2)} + ${theme.spacing(5)})`
   })`;
+
+  const dataLoading =
+    !types ||
+    loading ||
+    (!onlyOneWeb && allTypes === undefined && filteredTypes.length === 0);
 
   const emptyStateRowCount = emptyState
     ? emptyState.hasNoOwnTypes
@@ -976,12 +1025,9 @@ export const TypesTable: FunctionComponent<
   );
 
   const generateCsvFile = useCallback<GenerateCsvFileFunction>(() => {
-    const rowsToExport =
-      kind === "data-type"
-        ? sortedRows?.filter(
-            (row) => !matchingIds || matchingIds.has(row.typeId),
-          )
-        : currentlyDisplayedRowsRef.current;
+    const rowsToExport = hierarchical
+      ? sortedRows?.filter((row) => !matchingIds || matchingIds.has(row.typeId))
+      : currentlyDisplayedRowsRef.current;
     const currentlyDisplayedColumns = currentlyDisplayedColumnsRef.current;
     if (!rowsToExport || !currentlyDisplayedColumns) {
       return null;
@@ -993,7 +1039,7 @@ export const TypesTable: FunctionComponent<
       resolveCell: (key, row) =>
         key === "kind" ? typeKindLabels[row.kind] : undefined,
     });
-  }, [sortedRows, matchingIds, kind]);
+  }, [sortedRows, matchingIds, kind, hierarchical]);
 
   const selectedTypes = types?.filter((type) =>
     selectedRows.some(({ typeId }) => type.schema.$id === typeId),
@@ -1052,73 +1098,101 @@ export const TypesTable: FunctionComponent<
     [showGraphSearch],
   );
 
+  const layoutSwitcher = (
+    <TableHeaderToggle
+      inPanel={fullWidth}
+      value={
+        view === "Graph" || kind !== "data-type"
+          ? view
+          : hierarchical
+            ? "Nested"
+            : "Flat"
+      }
+      options={
+        kind === "data-type" ? ["Nested", "Flat", "Graph"] : ["Table", "Graph"]
+      }
+      setValue={(mode) => {
+        tableView.update({
+          layout:
+            mode === "Graph" ? "graph" : mode === "Flat" ? "flat" : "table",
+          ...(mode === "Nested" && getRowGroup ? { groupBy: "none" } : {}),
+        });
+      }}
+    />
+  );
+
+  const searchControl = (
+    <SearchPill
+      inHeader={fullWidth}
+      title={
+        view === "Table"
+          ? hierarchical
+            ? "Search all data types, including collapsed groups"
+            : "Search for text in visible rows"
+          : "Search for a type in the graph"
+      }
+      onClick={() => {
+        if (view === "Table") {
+          setShowSearch(!showSearch);
+          onSearchValueChange("");
+        } else {
+          setShowGraphSearch(!showGraphSearch);
+        }
+      }}
+    />
+  );
+
   return (
     <Box>
       <VisualizerHeader
+        listHeader={listHeader}
         topLeft={
-          <QueryCount
-            count={matchingIds?.size ?? filteredRows?.length}
-            loading={!types || loading}
-            noun={{ singular: "type", plural: "types" }}
-          />
+          <>
+            <QueryCount
+              compact={fullWidth}
+              count={matchingIds?.size ?? filteredRows?.length}
+              loading={!types || loading}
+              noun={{ singular: "type", plural: "types" }}
+            />
+            {fullWidth && searchControl}
+          </>
         }
         topRight={
           <>
             {view === "Table" ? (
               <ExportToCsvButton
+                listAction={fullWidth}
                 generateCsvFile={generateCsvFile}
                 sx={{ px: 1.5, borderRadius: "4px" }}
               />
             ) : null}
-            {kind === "data-type" ? (
-              <TableHeaderToggle
-                value={view === "Graph" ? "Graph" : dataTypeLayout}
-                setValue={(mode: "Nested" | "Flat" | "Graph") => {
-                  if (mode === "Graph") {
-                    setView("Graph");
-                  } else {
-                    setDataTypeLayout(mode);
-                    if (view !== "Table") {
-                      setView("Table");
-                    }
-                  }
-                }}
-                options={[
-                  {
-                    icon: <HashInlineIcon icon={faListTree} />,
-                    label: "Nested List",
-                    value: "Nested",
-                  },
-                  {
-                    icon: visualizerViewIcons.Table,
-                    label: "Flat List",
-                    value: "Flat",
-                  },
-                  {
-                    icon: visualizerViewIcons.Graph,
-                    label: "Graph view",
-                    value: "Graph",
-                  },
-                ]}
-              />
+            {fullWidth ? (
+              <TableViewMenu
+                view={tableView}
+                columns={view === "Table" ? tableColumns : undefined}
+              >
+                {layoutSwitcher}
+              </TableViewMenu>
             ) : (
-              <TableHeaderToggle
-                value={view}
-                setValue={setView}
-                options={(
-                  ["Table", "Graph"] as const satisfies VisualizerView[]
-                ).map((optionValue) => ({
-                  icon: visualizerViewIcons[optionValue],
-                  label: `${optionValue} view`,
-                  value: optionValue,
-                }))}
-              />
+              layoutSwitcher
             )}
           </>
         }
-        bottomLeft={
+        onContentTopChange={setContentTop}
+        isFiltered={
+          typeFilters.length > 0 ||
+          webFilter.includeOtherWebs ||
+          webFilter.selectedInternalWebIds.size !== internalWebIds.length ||
+          internalWebIds.some((id) => !webFilter.selectedInternalWebIds.has(id))
+        }
+        bulkActions={
           selectedTypes && selectedTypes.length > 0 ? (
-            <Stack direction="row" alignItems="center" gap={1}>
+            <Stack
+              direction="row"
+              alignItems="center"
+              gap={1}
+              sx={{ display: "inline-flex", verticalAlign: "middle", mr: 1 }}
+            >
               <BulkActionsDropdown
                 selectedItems={selectedTypes}
                 onBulkActionCompleted={() => setSelectedRows([])}
@@ -1133,27 +1207,14 @@ export const TypesTable: FunctionComponent<
                 </Button>
               ) : null}
             </Stack>
-          ) : (
+          ) : null
+        }
+        bottomLeft={
+          !fullWidth && selectedTypes?.length ? null : (
             <TypesFilterRibbon
               leadingControls={
                 <>
-                  <SearchPill
-                    title={
-                      view === "Table"
-                        ? hierarchical
-                          ? "Search all data types, including collapsed groups"
-                          : "Search for text in visible rows"
-                        : "Search for a type in the graph"
-                    }
-                    onClick={() => {
-                      if (view === "Table") {
-                        setShowSearch(!showSearch);
-                        onSearchValueChange("");
-                      } else {
-                        setShowGraphSearch(!showGraphSearch);
-                      }
-                    }}
-                  />
+                  {!fullWidth && searchControl}
                   {onlyOneWeb ? null : (
                     <WebFilterPill
                       internalWebs={internalWebs}
@@ -1173,38 +1234,27 @@ export const TypesTable: FunctionComponent<
           )
         }
         bottomRight={
-          view === "Table" ? (
-            <DsComponentsScope>
-              <SortMenu<TypesTableColumnId>
-                position="bottom-end"
-                items={sorters}
-                value={{
-                  sortKey: activeSort.columnKey,
-                  direction:
-                    activeSort.direction === "asc" ? "ASCENDING" : "DESCENDING",
-                }}
-                onChange={(sortKey, direction) =>
-                  setSort({
-                    columnKey: sortKey,
-                    direction: direction === "ASCENDING" ? "asc" : "desc",
-                  })
-                }
-              />
-            </DsComponentsScope>
+          !fullWidth && view === "Table" ? (
+            <TableSortMenu embedded view={tableView} />
           ) : undefined
         }
       />
-      <Box ref={contentTopRef} />
       {view === "Table" && tree?.isFlat ? (
         <Typography variant="smallTextParagraphs" sx={{ px: 2, py: 1 }}>
           Showing each matching type once because this hierarchy has too many
           branches to expand.
         </Typography>
       ) : null}
-      {view === "Table" ? (
+      {fullWidth && view === "Table" && dataLoading && !visibleRows?.length ? (
+        <ListTableSkeleton
+          label="Loading types"
+          height={maxTableHeight}
+          columns={typesTableColumns}
+        />
+      ) : view === "Table" ? (
         <Box
           sx={[
-            tableContentSx,
+            !fullWidth && tableContentSx,
             {
               "@keyframes types-table-search-in": {
                 from: { transform: "translateX(-400px)" },
@@ -1226,6 +1276,9 @@ export const TypesTable: FunctionComponent<
           ]}
         >
           <Grid
+            flat={fullWidth}
+            drawCell={drawCell}
+            getRowGroup={getRowGroup}
             gridRef={gridRef}
             columns={typesTableColumns}
             createGetCellContent={createGetCellContent}
@@ -1235,28 +1288,27 @@ export const TypesTable: FunctionComponent<
               createRenderChipCell({ firstColumnLeftPadding }),
               renderDataTypeTreeCell,
             ]}
-            dataLoading={
-              !types ||
-              loading ||
-              (!onlyOneWeb &&
-                allTypes === undefined &&
-                filteredTypes.length === 0)
-            }
+            dataLoading={dataLoading}
             enableCheckboxSelection
-            rowMarkerWidth={28}
+            rowMarkerWidth={rowMarkerWidth}
             drawFocusRing={hierarchical}
             preserveCurrentCell={hierarchical}
             firstColumnLeftPadding={firstColumnLeftPadding}
-            freezeColumns={1}
+            freezeColumns={tableView.freezeColumns}
+            onFreezeLimitChange={tableView.onFreezeLimitChange}
             noResultsContent={emptyStateContent}
-            height={`min(
+            height={
+              getRowGroup
+                ? maxTableHeight
+                : `min(
                 ${maxTableHeight},
                 calc(
                   ${gridHeaderHeightWithBorder}px +
                   (${displayedRowCount} * ${gridRowHeight}px) +
                   ${gridHorizontalScrollbarHeight}px
                 )
-              )`}
+              )`
+            }
             onSearchClose={() => setShowSearch(false)}
             onSelectedRowsChange={onSelectedRowsChange}
             rows={visibleRows}
@@ -1301,8 +1353,12 @@ export const TypesTable: FunctionComponent<
           {tooltipElement}
         </Box>
       ) : (
-        <Box height={maxTableHeight} sx={tableContentSx}>
+        <Box
+          height={maxTableHeight}
+          sx={fullWidth ? undefined : tableContentSx}
+        >
           <TypeGraphVisualizer
+            loading={dataLoading && !filteredTypes.length}
             onTypeClick={onTypeClick}
             searchPanel={graphSearchPanel}
             types={filteredTypes}

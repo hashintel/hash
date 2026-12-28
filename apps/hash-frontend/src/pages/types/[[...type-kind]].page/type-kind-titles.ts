@@ -1,6 +1,6 @@
-import type { TabId } from "../[[...type-kind]].page";
+import type { TypesTableKind } from "../../shared/types-table";
 
-export const tabTitles: Record<TabId, string> = {
+export const typeKindTitles: Record<TypesTableKind, string> = {
   all: "All",
   "entity-type": "Entity Types",
   "link-type": "Link Types",
