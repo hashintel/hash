@@ -120,10 +120,21 @@ export function hirTokenRecordType(elements: HirTokenElementInfo[]): HirType {
  * The state of the places of a net, by display name: each place's token
  * `count` and its `tokens`. A place given `null` for its attributes is
  * uncoloured: its tokens can be counted, and what one holds stays unknown.
+ * Places that share a list of attributes share the type of their tokens.
  */
 export function hirPlacesStateType(
   places: readonly HirVisualizerPlaceInfo[],
 ): HirType {
+  const tokenTypes = new Map<HirTokenElementInfo[], HirType>();
+  const tokenTypeOf = (elements: HirTokenElementInfo[]): HirType => {
+    const known = tokenTypes.get(elements);
+    if (known) {
+      return known;
+    }
+    const tokenType = hirTokenRecordType(elements);
+    tokenTypes.set(elements, tokenType);
+    return tokenType;
+  };
   return {
     kind: "record",
     fields: places.map((place) => ({
@@ -137,7 +148,7 @@ export function hirPlacesStateType(
             type: {
               kind: "array",
               element: place.elements
-                ? hirTokenRecordType(place.elements)
+                ? tokenTypeOf(place.elements)
                 : HIR_TYPE_UNKNOWN,
             },
           },
