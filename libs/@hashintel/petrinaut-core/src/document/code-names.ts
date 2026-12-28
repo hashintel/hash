@@ -341,22 +341,61 @@ const codeNameKinds = [
   "attributes",
 ] as const satisfies readonly (keyof CodeRenames)[];
 
+/** What a shared former name is looked up in. A map is one. */
+type SharedNameLookup = Pick<ReadonlyMap<string, SharedName>, "get" | "size">;
+
 /**
  * The shared former names a piece of code can read, by kind as `CodeRenames`
  * has them.
  */
 type SharedNames = {
-  [Kind in keyof CodeRenames]?: ReadonlyMap<string, SharedName>;
+  [Kind in keyof CodeRenames]?: SharedNameLookup;
 };
 
 /**
  * The attribute renames a piece of code may apply, the names it is unsure
- * of, and the names two attributes shared.
+ * of, and the names two attributes shared. The `size` of each counts a name
+ * once for every token type that has it, so it is zero only where there is
+ * no name to find.
  */
 type AttributeRenames = {
-  renames: ReadonlyMap<string, string>;
-  unsure: ReadonlyMap<string, string>;
-  shared: ReadonlyMap<string, SharedName>;
+  renames: NameLookup;
+  unsure: NameLookup;
+  shared: SharedNameLookup;
+};
+
+/** What became of the attributes of one token type that had one name. */
+type FormerAttribute = {
+  /** The names those attributes have now. */
+  names: Set<string>;
+  /** The name code that reads them follows, where they changed as one. */
+  now: string | undefined;
+  /** What became of the name where more than one attribute had it. */
+  shared: SharedName | undefined;
+};
+
+/**
+ * What became of a name that several token types shared. The list of the
+ * type with the most names is given as it is where it has all of them, so
+ * the types that code is reached by share it.
+ */
+const mergedSharedName = (
+  shared: readonly SharedName[],
+): SharedName | undefined => {
+  const [first, ...others] = shared;
+  if (first === undefined || others.length === 0) {
+    return first;
+  }
+  const taken = new Set(shared.flatMap((name) => name.taken));
+  const kept = shared.every((name) => name.kept);
+  const longest = others.reduce(
+    (most, name) => (name.taken.length > most.taken.length ? name : most),
+    first,
+  );
+  return {
+    taken: longest.taken.length === taken.size ? longest.taken : [...taken],
+    kept,
+  };
 };
 
 /** A shared former name found in a piece of code, with what became of it. */
@@ -637,7 +676,42 @@ export const followNameChanges = (
     return renames;
   };
 
-  /** What `attributeRenames` found for token types, by their ids in order. */
+  /** What each token type made of each former name of its attributes. */
+  const attributesByFormerName = new Map<string, Map<Color, FormerAttribute>>();
+  /** How many former names of each token type changed, and how many it shared. */
+  const changedNamesOfType = new Map<
+    Color,
+    { renamed: number; shared: number }
+  >();
+  for (const type of typesById.values()) {
+    const former = before.attributes.get(type.id);
+    const renames = renamesOfType(type);
+    const shared = sharedNamesOf(former, type.elements);
+    changedNamesOfType.set(type, {
+      renamed: renames.size,
+      shared: shared.size,
+    });
+    for (const { id, name } of type.elements) {
+      const was = former?.get(id) ?? name;
+      let byType = attributesByFormerName.get(was);
+      if (byType === undefined) {
+        byType = new Map();
+        attributesByFormerName.set(was, byType);
+      }
+      const attribute = byType.get(type);
+      if (attribute === undefined) {
+        byType.set(type, {
+          names: new Set([name]),
+          now: renames.get(was),
+          shared: shared.get(was),
+        });
+      } else {
+        attribute.names.add(name);
+      }
+    }
+  }
+
+  /** The answers of `attributeRenames`, by the ids of the token types in order. */
   const attributeRenamesByTypes = new Map<string, AttributeRenames>();
 
   /**
@@ -647,63 +721,78 @@ export const followNameChanges = (
    * same new one: the code does not say which type a token is of. `shared`
    * has the names two attributes of one of the types had, kept where each
    * of those types has an attribute of the name still.
+   *
+   * A name is worked out when the code asks for it. Transitions can each be
+   * reached by types of their own beside one large type they have in
+   * common, and a list of every name for each of them would grow with the
+   * product of the two.
    */
   const attributeRenames = (types: Iterable<Color>): AttributeRenames => {
     const met = [...new Set(types)];
-    // Many pieces of code are reached by tokens of the same types, and the
-    // answer for those types is worked out once.
+    // Many pieces of code are reached by tokens of the same types, and a
+    // name is worked out once for all of them.
     const key = JSON.stringify(met.map(({ id }) => id));
     const known = attributeRenamesByTypes.get(key);
     if (known !== undefined) {
       return known;
     }
-    const renames = new Map<string, string>();
-    for (const type of met) {
-      for (const [was, now] of renamesOfType(type)) {
-        if (!renames.has(was)) {
-          renames.set(was, now);
-        }
+    const positions = new Map(met.map((type, index) => [type, index]));
+
+    /** What the types met made of `name`, in their order. */
+    const attributesNamed = (
+      byType: ReadonlyMap<Color, FormerAttribute>,
+    ): FormerAttribute[] =>
+      met.length <= byType.size
+        ? met.flatMap((type) => byType.get(type) ?? [])
+        : [...byType]
+            .flatMap(([type, attribute]) => {
+              const position = positions.get(type);
+              return position === undefined ? [] : [{ position, attribute }];
+            })
+            .sort((left, right) => left.position - right.position)
+            .map(({ attribute }) => attribute);
+
+    const answers = new Map<
+      string,
+      { now?: string; unsure?: string; shared?: SharedName }
+    >();
+    const answerFor = (name: string) => {
+      const answered = answers.get(name);
+      const byType = attributesByFormerName.get(name);
+      if (answered !== undefined || byType === undefined) {
+        return answered;
       }
-    }
-    const unsure = new Map<string, string>();
+      const attributes = attributesNamed(byType);
+      const now = attributes.find(
+        (attribute) => attribute.now !== undefined,
+      )?.now;
+      const unsure =
+        now !== undefined &&
+        attributes.some(({ names }) => names.size > 1 || !names.has(now));
+      // A name listed as unsure is reported as that already.
+      const answer = unsure
+        ? { unsure: now }
+        : {
+            now,
+            shared: mergedSharedName(
+              attributes.flatMap(({ shared }) => shared ?? []),
+            ),
+          };
+      answers.set(name, answer);
+      return answer;
+    };
+
+    let renamedCount = 0;
+    let sharedCount = 0;
     for (const type of met) {
-      const former = before.attributes.get(type.id);
-      for (const element of type.elements) {
-        const was = former?.get(element.id) ?? element.name;
-        const now = renames.get(was);
-        if (now !== undefined && now !== element.name) {
-          unsure.set(was, now);
-        }
-      }
+      const changed = changedNamesOfType.get(type);
+      renamedCount += changed?.renamed ?? 0;
+      sharedCount += changed?.shared ?? 0;
     }
-    for (const name of unsure.keys()) {
-      renames.delete(name);
-    }
-    const sharedByTypes = new Map<string, NotedSharedName>();
-    for (const type of met) {
-      for (const [was, { taken, kept }] of sharedNamesOf(
-        before.attributes.get(type.id),
-        type.elements,
-      )) {
-        // A name listed as unsure is reported as that already.
-        if (unsure.has(was)) {
-          continue;
-        }
-        let noted = sharedByTypes.get(was);
-        if (noted === undefined) {
-          noted = { taken: new Set(), kept: true };
-          sharedByTypes.set(was, noted);
-        }
-        for (const name of taken) {
-          noted.taken.add(name);
-        }
-        noted.kept &&= kept;
-      }
-    }
-    const found = {
-      renames,
-      unsure,
-      shared: changedSharedNames(sharedByTypes),
+    const found: AttributeRenames = {
+      renames: { size: renamedCount, get: (name) => answerFor(name)?.now },
+      unsure: { size: renamedCount, get: (name) => answerFor(name)?.unsure },
+      shared: { size: sharedCount, get: (name) => answerFor(name)?.shared },
     };
     attributeRenamesByTypes.set(key, found);
     return found;
@@ -722,10 +811,7 @@ export const followNameChanges = (
     renames: CodeRenames,
     itemId: ID,
     part: CodePart,
-    {
-      unsure,
-      shared = {},
-    }: { unsure?: ReadonlyMap<string, string>; shared?: SharedNames } = {},
+    { unsure, shared = {} }: { unsure?: NameLookup; shared?: SharedNames } = {},
   ): string => {
     const jsx = part === "visualizer";
     if (unsure !== undefined && unsure.size > 0) {

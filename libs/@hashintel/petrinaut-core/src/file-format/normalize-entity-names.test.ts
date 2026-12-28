@@ -572,7 +572,7 @@ describe("normalizeEntityNames", () => {
 });
 
 /**
- * Nets of a megabyte or less that hold thousands of names. Settling the
+ * Nets of two megabytes or less that hold thousands of names. Settling the
  * names of a net reads it a fixed number of times, so each of these is done
  * well within the time a test has. A step that goes through one list once
  * for every entry of another takes many seconds on them, and the test fails
@@ -717,6 +717,46 @@ describe("normalizeEntityNames on a net of thousands of names", () => {
       );
 
       expect(nameChanges!.unrewritten[0]!.names[0]!.to).toHaveLength(2);
+    },
+    timeLimit,
+  );
+
+  it(
+    "follows the attributes of one large type into transitions that each reach a type of their own beside it",
+    () => {
+      const count = 4_000;
+      const { sdcpn } = normalizeEntityNames(
+        net({
+          types: [
+            tokenType(
+              "type-common",
+              each(count, (index) => `legacyName${index}`),
+            ),
+            ...each(count, (index) => tokenType(`type-${index}`, [])),
+          ],
+          places: [
+            place("place-common", "Common", { colorId: "type-common" }),
+            ...each(count, (index) =>
+              place(`place-${index}`, `Place${index}`, {
+                colorId: `type-${index}`,
+              }),
+            ),
+          ],
+          transitions: each(count, (index) =>
+            transition(`transition-${index}`, `Transition${index}`, {
+              inputArcs: [
+                { placeId: "place-common", weight: 1, type: "standard" },
+                { placeId: `place-${index}`, weight: 1, type: "standard" },
+              ],
+              lambdaCode: `return input.Common[0].legacyName${index} > 0;`,
+            }),
+          ),
+        }),
+      );
+
+      expect(sdcpn.transitions.at(-1)!.lambdaCode).toBe(
+        `return input.Common[0].legacy_name${count - 1} > 0;`,
+      );
     },
     timeLimit,
   );
