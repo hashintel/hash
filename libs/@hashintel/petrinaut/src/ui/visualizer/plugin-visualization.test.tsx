@@ -225,6 +225,12 @@ describe("a visualizer that names a plugin", () => {
 
     expect(surfaces).toHaveLength(1);
     expect(surfaces[0]?.canvas).toBe(document.querySelector("canvas"));
+    // A group and no image: a screen reader reaches the canvas inside it.
+    expect(
+      screen
+        .getByRole("group", { name: /^Visualizer drawn by the .+ plugin$/ })
+        .contains(surfaces[0]!.canvas),
+    ).toBe(true);
     expect(drawn).toEqual(["dock=4 truck=0 after 0 at once"]);
     expect(frames[0]).toMatchObject({
       compiled: code,
