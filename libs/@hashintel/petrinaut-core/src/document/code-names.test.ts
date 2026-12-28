@@ -1045,6 +1045,42 @@ describe("followNameChanges", () => {
     ).toEqual([["transition-sort", "lambda", "ambiguous attribute"]]);
   });
 
+  it("lists a name with an accented letter that code reads as a word", () => {
+    const accented = createNet();
+    accented.places[0]!.name = "Étage";
+    accented.metrics![0]!.code = "return state.places.Étage.count + `";
+    for (const type of accented.types) {
+      type.elements = [
+        { id: `${type.id}-heat`, name: "température", type: "real" },
+      ];
+    }
+    accented.transitions[1]!.lambdaCode =
+      "return input.Queue[0].température > 0;";
+    const { effects } = rename((net) => {
+      net.places[0]!.name = "Etage";
+      net.types[0]!.elements[0]!.name = "temperature";
+    }, accented);
+
+    expect(
+      effects.unrewritten.map(({ itemId, cause, names }) => ({
+        itemId,
+        cause,
+        names,
+      })),
+    ).toEqual([
+      {
+        itemId: "transition-sort",
+        cause: "ambiguous attribute",
+        names: [{ from: "température", to: ["temperature"] }],
+      },
+      {
+        itemId: accented.metrics![0]!.id,
+        cause: "unreadable",
+        names: [{ from: "Étage", to: ["Etage"] }],
+      },
+    ]);
+  });
+
   it("searches the code as often however many attributes are ambiguous in it", () => {
     const attributes = Array.from(
       { length: 30 },

@@ -376,15 +376,15 @@ const quotedTextsIn = (code: string): string[] =>
   );
 
 /**
- * The texts in `code` that can be a name: each word and each quoted text. A
- * name is looked for among these where the code is not read token by token,
+ * The texts in `code` that can be a name: each word, in the letters of any
+ * alphabet, and each quoted text. A name is looked for among these where the code is not read token by token,
  * so the search is a pass over the code, however many names there are to
  * find.
  */
 const possibleNamesIn = (code: string): Set<string> =>
   new Set([
     ...Array.from(
-      code.matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/gu),
+      code.matchAll(/[\p{ID_Start}_$][\p{ID_Continue}$\u200c\u200d]*/gu),
       ([word]) => word,
     ),
     ...quotedTextsIn(code),
@@ -399,7 +399,7 @@ const attributeReadsIn = (code: string): Set<string> =>
   new Set([
     ...Array.from(
       code.matchAll(
-        /(?<=[."'`])[A-Za-z_$][A-Za-z0-9_$]*|(?<![A-Za-z0-9_$.])[A-Za-z_$][A-Za-z0-9_$]*(?=\s*[:,}])/gu,
+        /(?<=[."'`])[\p{ID_Start}_$][\p{ID_Continue}$\u200c\u200d]*|(?<![.\p{ID_Continue}$\u200c\u200d])[\p{ID_Start}_$][\p{ID_Continue}$\u200c\u200d]*(?=\s*[:,}])/gu,
       ),
       ([word]) => word,
     ),
