@@ -84,10 +84,12 @@ export const createRunFollower = (
       return null;
     }
     const animated = animations && Number.isFinite(view.speed);
-    // The last tick of playback can itself pause the run. Only a move
-    // between two paused views is a manual step.
+    // The last tick can pause the run. A speed change at that same
+    // position must let the final move finish.
     const pausedStep =
-      shown?.view.playState === "Paused" && view.playState === "Paused";
+      shown?.view.playState === "Paused" &&
+      view.playState === "Paused" &&
+      (view.time !== shown.view.time || event !== shown.event);
     const goesOn =
       shown !== null &&
       animated &&
