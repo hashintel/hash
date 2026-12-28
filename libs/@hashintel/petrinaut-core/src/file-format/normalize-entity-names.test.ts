@@ -376,6 +376,32 @@ describe("normalizeEntityNames", () => {
     ]);
   });
 
+  it("lists each name that took the place of a shared one once, however many token types had it", () => {
+    const { nameChanges } = normalizeEntityNames(
+      net({
+        places: [
+          place("place-first", "First", { colorId: "type-first" }),
+          place("place-second", "Second", { colorId: "type-second" }),
+        ],
+        types: [
+          tokenType("type-first", ["Rate", "Rate"]),
+          tokenType("type-second", ["Rate", "Rate"]),
+        ],
+        metrics: [
+          {
+            id: "metric-rate",
+            name: "Rate",
+            code: "return state.places.First.tokens[0].Rate;",
+          },
+        ],
+      }),
+    );
+
+    expect(nameChanges!.unrewritten.map(({ names }) => names)).toEqual([
+      [{ from: "Rate", to: ["rate", "rate_2"] }],
+    ]);
+  });
+
   it("keeps each net and each owner a namespace of its own", () => {
     const stage = component("component-stage", "Stage", {
       places: [place("place-in", "Queue"), place("place-in-2", "Queue")],
@@ -623,6 +649,35 @@ describe("normalizeEntityNames on a net of thousands of names", () => {
         ],
       );
       expect(nameChanges!.unrewritten).toHaveLength(count);
+    },
+    timeLimit,
+  );
+
+  it(
+    "lists what a name became in the token types a metric reads, however many had it",
+    () => {
+      const count = 40_000;
+      const { nameChanges } = normalizeEntityNames(
+        net({
+          places: each(count, (index) =>
+            place(`place-${index}`, `Place${index}`, {
+              colorId: `type-${index}`,
+            }),
+          ),
+          types: each(count, (index) =>
+            tokenType(`type-${index}`, ["Rate", "Rate"]),
+          ),
+          metrics: [
+            {
+              id: "metric-rate",
+              name: "Rate",
+              code: "return state.places.Place0.tokens[0].Rate;",
+            },
+          ],
+        }),
+      );
+
+      expect(nameChanges!.unrewritten[0]!.names[0]!.to).toHaveLength(2);
     },
     timeLimit,
   );

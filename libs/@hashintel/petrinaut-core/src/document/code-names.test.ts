@@ -1,5 +1,5 @@
 /* eslint-disable no-param-reassign -- each test edits the document it is handed, as an action edits its draft */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   followNameChanges,
@@ -771,6 +771,48 @@ describe("followNameChanges", () => {
         cause,
       ]),
     ).toEqual([["transition-sort", "lambda", "ambiguous attribute"]]);
+  });
+
+  it("searches the code as often however many attributes are ambiguous in it", () => {
+    const attributes = Array.from(
+      { length: 30 },
+      (_, index) => `mark_${index}`,
+    );
+    const code = `return ${attributes
+      .map((name) => `input.Queue[0].${name}`)
+      .join(" + ")} > 0;`;
+    const exec = vi.spyOn(RegExp.prototype, "exec");
+    /** How many attributes are listed, and the searches of the whole code. */
+    const followed = (renamed: number) => {
+      const net = createNet();
+      for (const type of net.types) {
+        type.elements = attributes.map((name) => ({
+          id: `${type.id}-${name}`,
+          name,
+          type: "real",
+        }));
+      }
+      net.transitions[1]!.lambdaCode = code;
+      exec.mockClear();
+      const { effects } = rename((edited) => {
+        for (const element of edited.types[0]!.elements.slice(0, renamed)) {
+          element.name = `${element.name}_was`;
+        }
+      }, net);
+      return {
+        listed: effects.unrewritten.filter(
+          ({ cause }) => cause === "ambiguous attribute",
+        ).length,
+        searches: exec.mock.calls.filter(([text]) => text === code).length,
+      };
+    };
+
+    const one = followed(1);
+    const all = followed(attributes.length);
+    exec.mockRestore();
+
+    expect([one.listed, all.listed]).toEqual([1, attributes.length]);
+    expect(all.searches).toBe(one.searches);
   });
 
   it("leaves the number of tokens of a place alone when an attribute named `count` is renamed", () => {

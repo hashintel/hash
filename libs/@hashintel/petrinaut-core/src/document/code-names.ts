@@ -349,11 +349,18 @@ const asListedName = ([
   { taken },
 ]: FoundSharedName): UnrewrittenCode["names"][number] => ({ from, to: taken });
 
+/** What follows each quote of `code`, up to the next of its kind or the end of the line. */
+const quotedTextsIn = (code: string): string[] =>
+  Array.from(
+    code.matchAll(/(["'`])(?=(.*?)(?:\1|$))/gmu),
+    ([, , quoted]) => quoted ?? "",
+  );
+
 /**
- * The texts in `code` that can be a name: each word, and what follows each
- * quote up to the next of its kind or the end of the line. A name is looked
- * for among these where the code is not read token by token, so the search
- * is a pass over the code, however many names there are to find.
+ * The texts in `code` that can be a name: each word and each quoted text. A
+ * name is looked for among these where the code is not read token by token,
+ * so the search is a pass over the code, however many names there are to
+ * find.
  */
 const possibleNamesIn = (code: string): Set<string> =>
   new Set([
@@ -361,10 +368,23 @@ const possibleNamesIn = (code: string): Set<string> =>
       code.matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/gu),
       ([word]) => word,
     ),
+    ...quotedTextsIn(code),
+  ]);
+
+/**
+ * The texts in `code` that can be a token attribute it reads: each word after
+ * a dot or a quote, each word before a colon, a comma or a closing brace, and
+ * each quoted text.
+ */
+const attributeReadsIn = (code: string): Set<string> =>
+  new Set([
     ...Array.from(
-      code.matchAll(/(["'`])(?=(.*?)(?:\1|$))/gmu),
-      ([, , quoted]) => quoted ?? "",
+      code.matchAll(
+        /(?<=[."'`])[A-Za-z_$][A-Za-z0-9_$]*|(?<![A-Za-z0-9_$.])[A-Za-z_$][A-Za-z0-9_$]*(?=\s*[:,}])/gu,
+      ),
+      ([word]) => word,
     ),
+    ...quotedTextsIn(code),
   ]);
 
 /** The names of `shared` among `possible`, whether code reads the net by them or not. */
@@ -451,15 +471,6 @@ const sharedName = (names: readonly string[]): string =>
     .join(
       ", ",
     )}, and the code does not say which it reads, so it was left as it is.`;
-
-/** Whether `code` reads an attribute of a token under `name`. */
-const readsAttribute = (code: string, name: string): boolean => {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  return new RegExp(
-    `(?:\\.|["'\`])${escaped}(?![A-Za-z0-9_$])|(?<![A-Za-z0-9_$.])${escaped}\\s*[:,}]`,
-    "u",
-  ).test(code);
-};
 
 /**
  * `renames` with `added` over it. Neither is copied, so a lookup made for
@@ -645,23 +656,32 @@ export const followNameChanges = (
     for (const name of unsure.keys()) {
       renames.delete(name);
     }
-    const shared = new Map<string, SharedName>();
+    const sharedByTypes = new Map<string, NotedSharedName>();
     for (const type of met) {
       for (const [was, { taken, kept }] of sharedNamesOf(
         before.attributes.get(type.id),
         type.elements,
       )) {
         // A name listed as unsure is reported as that already.
-        if (!unsure.has(was)) {
-          const noted = shared.get(was);
-          shared.set(was, {
-            taken: [...(noted?.taken ?? []), ...taken],
-            kept: (noted?.kept ?? true) && kept,
-          });
+        if (unsure.has(was)) {
+          continue;
         }
+        let noted = sharedByTypes.get(was);
+        if (noted === undefined) {
+          noted = { taken: new Set(), kept: true };
+          sharedByTypes.set(was, noted);
+        }
+        for (const name of taken) {
+          noted.taken.add(name);
+        }
+        noted.kept &&= kept;
       }
     }
-    const found = { renames, unsure, shared };
+    const found = {
+      renames,
+      unsure,
+      shared: changedSharedNames(sharedByTypes),
+    };
     attributeRenamesByTypes.set(key, found);
     return found;
   };
@@ -686,9 +706,9 @@ export const followNameChanges = (
   ): string => {
     const jsx = part === "visualizer";
     if (unsure !== undefined && unsure.size > 0) {
-      for (const name of possibleNamesIn(code)) {
+      for (const name of attributeReadsIn(code)) {
         const now = unsure.get(name);
-        if (now !== undefined && readsAttribute(code, name)) {
+        if (now !== undefined) {
           effects.unrewritten.push({
             itemId,
             part,

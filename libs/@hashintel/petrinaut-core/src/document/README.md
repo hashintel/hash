@@ -84,7 +84,7 @@ any other property read with a dot as a token attribute.
 | A former name that named more than one entity is not followed into code, and the code that reads it is listed as left.            | Code that reads a shared name does not say which entity it reads.                                         | `code-names.test.ts`                                            |
 | A token attribute is not followed into code that tokens of several types reach, where the name is not the same attribute in each. | The code does not say which type a token is of.                                                           | `code-names.test.ts`                                            |
 | Code that cannot be read to its end is left whole.                                                                                | Half a rewrite reads two names for one entity.                                                            | `rewrite-code-references.test.ts`, `code-names.test.ts`         |
-| Following names reads each piece of code a fixed number of times, and lists the names that took the place of a shared name once.  | A document is followed when it loads, where the number of its names must not multiply its pieces of code. | `normalize-entity-names.test.ts`, on nets of thousands of names |
+| Following names reads each piece of code a fixed number of times, and lists the names that took the place of a shared name once.  | A document is followed when it loads, where the number of its names must not multiply its pieces of code. | `code-names.test.ts`, and also `normalize-entity-names.test.ts` |
 
 ## Pitfalls
 
