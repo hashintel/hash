@@ -29,7 +29,7 @@
     "@tanstack/react-router": "1.170.31",
     "@vitejs/plugin-react": "6.1.1",
     "github-slugger": "2.0.0",
-    "hast-util-from-html": "2.0.3",
+    "hast-util-from-html": "2.1.0",
     "html-minifier-terser": "^7.0.0",
     "js-yaml": "4.3.2",
     "katex": "0.19.1",

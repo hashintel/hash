@@ -81,7 +81,7 @@ it.each([
   const filter = container.querySelector("svg");
   expect(filter).not.toBeNull();
   expect(filter?.getAttribute("data-blur")).toBe("0");
-  expect(glass.style.backdropFilter).toBe(`blur(3px) url(#${filter?.id})`);
+  expect(glass.style.backdropFilter).toBe(`blur(3px) url("#${filter?.id}")`);
 });
 
 it.each([
