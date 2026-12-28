@@ -1669,6 +1669,22 @@ describe("a refused commit names the field that is wrong", () => {
     expect(await updating({ origin: "stated" })).toBe("");
   });
 
+  test.each([
+    ["entity/update/e1", {}, "name"],
+    ["entity/update/e1", {}, "kind"],
+    ["entity/update/e1", {}, "origin"],
+    ["entity/update/e1", {}, "status"],
+    ["entity/update/e1", {}, "external"],
+    ["entity/create", { name: "Trucks", kind: "thing" }, "external"],
+  ])("%s %o with an undefined %s, which JSON would drop", async (...row) => {
+    const [route, fields, field] = row;
+    expect(
+      await refusalOf(input, {
+        entries: [[route, { ...fields, [field]: undefined }]],
+      }),
+    ).toContain(`but received undefined (at entries.0.1.${field})`);
+  });
+
   test("a claim whose entities are null, after a valid entry", async () => {
     const refusal = await refusalOf(input, {
       entries: [

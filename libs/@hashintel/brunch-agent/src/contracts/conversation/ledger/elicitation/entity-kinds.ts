@@ -248,7 +248,7 @@ export const entityKinds = {
       "which record or person each part comes from",
     ],
     recording:
-      "Claims describe when it happened, the conditions it started from and how it ended.",
+      "Claims describe when it happened, the conditions it started from, when each thing was observed and how it ended.",
     distinctions: "A kind of happening that recurs is an event.",
   },
 } as const satisfies Record<string, EntityKindRecord>;

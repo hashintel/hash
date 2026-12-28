@@ -702,17 +702,22 @@ export const netElementParentIn = (
 };
 
 /**
- * Every element each applied net change added, updated or removed, in
- * conversation order, with its tool call and turn. A change applied without a
- * net history holds to compare it with is one entry with no element. Reads
- * nothing but history, so the browser and the server derive the same list.
+ * The net changes a conversation applied, in order, each entry with its tool
+ * call and turn. A change has an entry for every element that comparing the
+ * net before and after it shows as added, updated or removed. The element its
+ * result or call names has one too, as updated, when the comparison leaves it
+ * out. When the result carries no document revision, or one that didn't move,
+ * nothing is compared: the change is one entry for the element its result or
+ * call names, or with no element when neither names one. When the revision
+ * moved but history lacks the net before or after, it is one entry with no
+ * element. A change to layout or the title alone has no entry. Reads nothing
+ * but history, so the browser and the server derive the same list.
  */
 export const recordedNetChanges = (
   history: LedgerHistory,
 ): RecordedNetChange[] => {
   const views = new Map<string, NetView>();
   const changes: RecordedNetChange[] = [];
-  const record = (change: RecordedNetChange) => changes.push(change);
   let turn: Turn | undefined;
   for (const message of history.messages) {
     const opening = turnOpening(message);
@@ -788,7 +793,7 @@ export const recordedNetChanges = (
       };
       if (before === undefined && after === undefined) {
         // Recorded before results carried a document revision.
-        if (changesMeaning) record(targeted(recorded, undefined));
+        if (changesMeaning) changes.push(targeted(recorded, undefined));
         continue;
       }
       if (after === undefined || after === before) {
@@ -800,7 +805,7 @@ export const recordedNetChanges = (
           !changesMeaning
         )
           continue;
-        record(targeted(recorded, views.get(before)));
+        changes.push(targeted(recorded, views.get(before)));
         continue;
       }
       const call: RecordedCall = { ...recorded, revision: after };
@@ -812,7 +817,7 @@ export const recordedNetChanges = (
         views.set(after, { net: netAfter, level: "structure" });
       if (startedFrom === undefined || netAfter === undefined) {
         // A layout or title change names no element, so there is nothing to establish.
-        if (facts.targets.length > 0) record(call);
+        if (facts.targets.length > 0) changes.push(call);
         continue;
       }
       const compared = compareViews(startedFrom, netAfter);
@@ -820,7 +825,7 @@ export const recordedNetChanges = (
         // The revision moved, yet the views show nothing: a change to code
         // alone, compared against an outline that leaves code out, or a type
         // element's move with nothing moved beside it.
-        if (changesMeaning) record(targeted(call, startedFrom));
+        if (changesMeaning) changes.push(targeted(call, startedFrom));
       } else if (changesMeaning) {
         // The views show what the change took with it, such as the scenario
         // rows a type element's move reorders, but not its target, whose
@@ -831,9 +836,10 @@ export const recordedNetChanges = (
             written?.kind === element.kind &&
             isSameElement({ ...written, kind: element.kind }, element, parent),
         );
-        if (target !== undefined && !shown) record({ ...call, ...target });
+        if (target !== undefined && !shown)
+          changes.push({ ...call, ...target });
       }
-      for (const change of compared) record({ ...call, ...change });
+      for (const change of compared) changes.push({ ...call, ...change });
     }
   }
   return changes;

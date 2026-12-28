@@ -32,7 +32,7 @@ export const entitySchemaWith = ({ origin }: { origin: typeof originSchema }) =>
       name: entityNameSchema,
       kind: entityKindSchema,
       ...epistemicFieldsWith({ origin }),
-      external: v.optional(
+      external: v.exactOptional(
         v.pipe(
           v.literal(true),
           v.description(
@@ -58,8 +58,8 @@ export const entityUpdateSchemaWith = ({
 }) =>
   v.pipe(
     v.strictObject({
-      name: v.optional(entityNameSchema),
-      kind: v.optional(
+      name: v.exactOptional(entityNameSchema),
+      kind: v.exactOptional(
         v.pipe(
           v.picklist(entityKindNames),
           v.description(
@@ -67,7 +67,7 @@ export const entityUpdateSchemaWith = ({
           ),
         ),
       ),
-      origin: v.optional(
+      origin: v.exactOptional(
         v.pipe(
           origin,
           v.description(
@@ -75,13 +75,15 @@ export const entityUpdateSchemaWith = ({
           ),
         ),
       ),
-      status: v.optional(
+      status: v.exactOptional(
         v.pipe(
           statusSchema,
-          v.description("Whether the USER now agrees to the entity."),
+          v.description(
+            "Whether the USER now agrees to the entity. Omitted, it stays as it was, even when the origin becomes stated.",
+          ),
         ),
       ),
-      external: v.optional(
+      external: v.exactOptional(
         v.pipe(
           v.boolean(),
           v.description("As on entity/create; false clears it."),

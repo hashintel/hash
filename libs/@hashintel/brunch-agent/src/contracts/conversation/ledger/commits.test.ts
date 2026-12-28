@@ -207,44 +207,63 @@ const retiredKinds = {
   location: "resource",
 };
 
-test("a commit recorded with retired kinds folds with the same IDs under the kinds that cover them", () => {
+test("creates and updates recorded with retired kinds fold with the same IDs under the kinds that cover them", () => {
   const names = Object.keys(retiredKinds);
-  const entity = (kind: string) => ({
-    name: kind,
+  const ids = names.map((_, index) => `e${index + 1}`);
+  const entity = (name: string, kind: string) => ({
+    name,
     kind,
     origin: "stated",
     status: "confirmed",
   });
-  const { state, rejected } = foldCommits({
-    messages: [
-      {
-        id: "assistant-1",
-        role: "assistant",
-        parts: [
-          commit(
-            "ledger-1",
-            [...names, "event"].map((kind) => ["entity/create", entity(kind)]),
-            [...names, "event"].map((_, index) => `e${index + 1}`),
-          ),
-          commit(
-            "ledger-2",
-            [["entity/update/e10", { ...entity("actor"), name: "event" }]],
-            ["e10"],
-          ),
-        ],
-      },
-    ],
+  const user = (id: string) => ({ id, role: "user" as const, parts: [] });
+  const assistant = (id: string, part: unknown) => ({
+    id,
+    role: "assistant" as const,
+    parts: [part],
   });
+  const created = [
+    user("user-1"),
+    assistant(
+      "assistant-1",
+      commit(
+        "ledger-1",
+        names.map((kind) => ["entity/create", entity(kind, kind)]),
+        ids,
+      ),
+    ),
+  ];
+  // Each entity takes the next one's retired kind, so every update changes one.
+  const nextKind = (index: number) => names[(index + 1) % names.length] ?? "";
+  const updated = [
+    ...created,
+    user("user-2"),
+    assistant(
+      "assistant-2",
+      commit(
+        "ledger-2",
+        names.map((name, index) => [
+          `entity/update/e${index + 1}`,
+          entity(name, nextKind(index)),
+        ]),
+        ids,
+      ),
+    ),
+  ];
+  const current = new Map(Object.entries(retiredKinds));
+  const expected = (kindOf: (index: number) => string) =>
+    names.map((name, index) => ({
+      address: `e${index + 1}`,
+      ...entity(name, current.get(kindOf(index)) ?? ""),
+      turn: "user-1",
+    }));
 
-  expect(rejected).toEqual([]);
-  expect(
-    state.entities.map(({ address, name, kind }) => [address, name, kind]),
-  ).toEqual([
-    ...Object.entries(retiredKinds).map(([name, kind], index) => [
-      `e${index + 1}`,
-      name,
-      kind,
-    ]),
-    ["e10", "event", "person"],
-  ]);
+  const afterCreates = foldCommits({ messages: created });
+  expect(afterCreates.rejected).toEqual([]);
+  expect(afterCreates.state.entities).toEqual(
+    expected((index) => names[index] ?? ""),
+  );
+  const afterUpdates = foldCommits({ messages: updated });
+  expect(afterUpdates.rejected).toEqual([]);
+  expect(afterUpdates.state.entities).toEqual(expected(nextKind));
 });
