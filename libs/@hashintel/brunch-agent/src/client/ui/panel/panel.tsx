@@ -27,6 +27,7 @@ import {
 import { netElementReferences } from "../../hosts/petrinaut/net-element-references";
 import { LocalToolCallAuthorityContext } from "../cards/local-tool-call-authority";
 import { preloadMarkdown } from "../chat/markdown";
+import { LedgerRecordLinksContext } from "../chat/markdown/ledger-record-link";
 import { MarkdownErrorTrackerContext } from "../chat/markdown/load-once";
 import { MarkdownCodeHighlightingContext } from "../chat/markdown/markdown-code-block";
 import { suggestionOf } from "../chat/prompt-chips";
@@ -49,6 +50,7 @@ import type {
   ViewUserPart,
 } from "../../thread/view";
 import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
+import type { LedgerCitation } from "../chat/markdown/ledger-record-link";
 import type { BrunchPanelConfig, BrunchPanelSession } from "./petrinaut";
 
 const noInteractiveTools: readonly PetrinautAiInteractiveTool[] = [];
@@ -365,6 +367,23 @@ const ConversationBrunchPanel = ({
     (net) => net.places.length === 0 && net.transitions.length === 0,
   );
   const [hostTabSelected, setHostTabSelected] = useState(false);
+  const [citation, setCitation] = useState<LedgerCitation>();
+  const recordAddresses = config.additionalTab?.recordAddresses;
+  if (citation && !recordAddresses?.has(citation.address))
+    setCitation(undefined);
+  const recordLinks = useMemo(
+    () =>
+      recordAddresses && {
+        addresses: recordAddresses,
+        citation,
+        // In one event, so the tab is visible when the Ledger scrolls in it.
+        open: (address: string) => {
+          setCitation({ address });
+          setHostTabSelected(true);
+        },
+      },
+    [recordAddresses, citation],
+  );
   const [hostAttentionCount, setHostAttentionCount] = useState(0);
   const [primaryAttention, setPrimaryAttention] = useState(false);
   const [attentionAnnouncement, setAttentionAnnouncement] = useState("");
@@ -538,7 +557,9 @@ const ConversationBrunchPanel = ({
           <MarkdownCodeHighlightingContext
             value={config.highlightCode ?? false}
           >
-            {contents}
+            <LedgerRecordLinksContext value={recordLinks}>
+              {contents}
+            </LedgerRecordLinksContext>
           </MarkdownCodeHighlightingContext>
         </MarkdownErrorTrackerContext>
       </ThreadRuntimeProvider>

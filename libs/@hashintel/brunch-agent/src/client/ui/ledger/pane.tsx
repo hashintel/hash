@@ -15,6 +15,7 @@ import {
   recordedNetChangesInputKey,
   turnIdsOf,
   type LedgerHistory,
+  type LedgerProjection,
   type RecordedNetChange,
 } from "@hashintel/brunch-agent";
 import { Button, TextArea, Toggle } from "@hashintel/ds-components";
@@ -36,6 +37,7 @@ import {
   reflectionsSwitchLabel,
 } from "./wording";
 
+import type { LedgerCitation } from "../chat/markdown/ledger-record-link";
 import type { PendingComments, PendingCommentsState } from "./comments";
 import type { FoldedLedgerHistory } from "./history";
 import type { SDCPN, SelectionItem } from "@hashintel/petrinaut-core";
@@ -287,22 +289,48 @@ export interface LedgerCanvas {
   readonly select: (items: SelectionItem[]) => void;
 }
 
+/** The addresses of the records `LedgerDocument` draws. */
+export const shownLedgerAddresses = (
+  projection: LedgerProjection,
+  showReflections: boolean,
+): ReadonlySet<string> => {
+  const entities = projection.sections
+    .flatMap(({ kinds }) => kinds)
+    .flatMap((group) => group.entities)
+    .concat(projection.excluded);
+  const records = [
+    ...entities.flatMap(({ record, claims, reflections }) => [
+      record,
+      ...claims.flatMap((claim) => [claim.record, ...claim.history]),
+      ...(showReflections ? reflections : []),
+    ]),
+    ...projection.questions.map(({ claim }) => claim),
+    ...projection.owed.map(({ record }) => record),
+    ...projection.met.flatMap((met) => [met.record, ...met.dischargedBy]),
+    ...(showReflections ? projection.otherReflections : []),
+  ];
+  return new Set(records.map(({ address }) => address));
+};
+
 /**
  * The Ledger compiled from conversation history, read as a document beside
  * the canvas. With a canvas selection, it shows why the selection is modelled
  * as it is and marks the records behind it, and a reflection's net elements
  * can be selected on the canvas. With `comments`, the user can select text and
  * comment on the records it touches. Once `versionLoaded`, reflections on
- * elements the open net lacks are marked as not in this version.
+ * elements the open net lacks are marked as not in this version. A `citation`
+ * marks its record instead, until the selection changes or the user clears it.
  */
 export const LedgerPane = ({
   history,
+  citation,
   canvas,
   comments,
   highlightChanges = true,
   versionLoaded = false,
 }: {
   history: FoldedLedgerHistory;
+  citation?: LedgerCitation;
   canvas: LedgerCanvas;
   /** The editor's pending comments, which the composer sends to Brunch. */
   comments?: PendingComments;
@@ -341,6 +369,24 @@ export const LedgerPane = ({
     [ledger, canvas.selection, changes, turns, canvas.net],
   );
   const projection = ledger && projectLedger(ledger);
+  const selectionKey = JSON.stringify(canvas.selection);
+  // The latest citation, with the selection it marks its record under until it ends.
+  const [cited, setCited] = useState<{
+    citation?: LedgerCitation;
+    selectionKey?: string;
+  }>({});
+  const citedAddress = cited.selectionKey && cited.citation?.address;
+  if (citation !== cited.citation) {
+    setCited({ citation, selectionKey });
+    if (
+      citation &&
+      projection &&
+      !shownLedgerAddresses(projection, false).has(citation.address)
+    )
+      setShowReflections(true);
+  } else if (citedAddress && selectionKey !== cited.selectionKey) {
+    setCited({ citation });
+  }
   const reflectionCount = {
     held: ledger?.reflections.length ?? 0,
     added:
@@ -352,6 +398,14 @@ export const LedgerPane = ({
     ledger && versionLoaded
       ? reflectionsNotInNet(ledger, openNetElements)
       : undefined;
+
+  useEffect(() => {
+    if (!citation) return;
+    paneRef.current?.focus({ preventScroll: true });
+    documentRef.current
+      ?.querySelector("[data-traced]")
+      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [citation]);
 
   useEffect(() => {
     if (!comments) return;
@@ -380,6 +434,7 @@ export const LedgerPane = ({
     <section
       ref={paneRef}
       aria-label="Ledger"
+      tabIndex={-1}
       className={css({
         position: "relative",
         minWidth: "0",
@@ -415,13 +470,27 @@ export const LedgerPane = ({
             <span id={`${id}-reflections`}>
               {reflectionsSwitchLabel(reflectionCount)}
             </span>
+            {citedAddress && (
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => {
+                  paneRef.current?.focus({ preventScroll: true });
+                  setCited({ citation });
+                }}
+              >
+                Clear highlight
+              </Button>
+            )}
           </div>
           {basis && <SelectionBasis basis={basis} />}
           <div ref={documentRef}>
             <LedgerDocument
               projection={projection}
               options={{
-                traced: tracedAddresses(basis?.trace),
+                traced: citedAddress
+                  ? new Set([citedAddress])
+                  : tracedAddresses(basis?.trace),
                 changed: changed ?? new Map(),
                 showReflections,
                 ...(notInThisVersion ? { notInThisVersion } : {}),

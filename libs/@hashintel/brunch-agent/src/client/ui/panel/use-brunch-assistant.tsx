@@ -12,6 +12,7 @@ import {
   browserExecutedToolNames,
   getInterviewBudget,
   latestLedgerTurnId,
+  projectLedger,
 } from "@hashintel/brunch-agent";
 import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 
@@ -39,6 +40,7 @@ import { WithBrunchEditorApi } from "../editor-api";
 import { showLedgerComments } from "../ledger/comment-messages";
 import { LedgerCommentsBar } from "../ledger/comments-bar";
 import { emptyLedgerHistory, foldLedgerHistory } from "../ledger/history";
+import { shownLedgerAddresses } from "../ledger/pane";
 import { LedgerTab } from "../ledger/tab";
 import { useLatest } from "../shared/use-latest";
 import { useVoiceMediationHistory } from "../voice/history/use-voice-mediation-history";
@@ -875,6 +877,11 @@ export const useBrunchAssistant = ({
         : foldLedgerHistory(ledgerMessages),
     [ledgerMessages],
   );
+  const ledger = ledgerHistory?.ledger;
+  const recordAddresses = useMemo(
+    () => ledger && shownLedgerAddresses(projectLedger(ledger), true),
+    [ledger],
+  );
   // `BrunchProvider` publishes this from a layout effect when it changes, which
   // renders the whole panel again with it.
   const assistant = useMemo((): BrunchPanelConfig | null => {
@@ -899,6 +906,7 @@ export const useBrunchAssistant = ({
       additionalTab: {
         label: "Ledger",
         activityIdentities,
+        ...(recordAddresses === undefined ? {} : { recordAddresses }),
         content: (
           <LedgerTab
             owner={sessionOwner}
@@ -1035,6 +1043,7 @@ export const useBrunchAssistant = ({
     lookupEntities,
     mapVoiceMessages,
     mutationApprovalTools,
+    recordAddresses,
     sessionOwner,
     setInterviewBudgetLevel,
     starterChips,

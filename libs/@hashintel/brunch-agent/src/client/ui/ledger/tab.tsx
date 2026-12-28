@@ -1,5 +1,8 @@
+import { use } from "react";
+
 import { useStore } from "@hashintel/petrinaut/ui/plugin";
 
+import { LedgerRecordLinksContext } from "../chat/markdown/ledger-record-link";
 import { WithBrunchEditorApi } from "../editor-api";
 import { pendingCommentsFor } from "./comments";
 import { LedgerPane } from "./pane";
@@ -26,6 +29,7 @@ const LedgerBesideCanvas = ({
   return (
     <LedgerPane
       history={history}
+      citation={use(LedgerRecordLinksContext)?.citation}
       highlightChanges={highlightChanges}
       canvas={{
         net,

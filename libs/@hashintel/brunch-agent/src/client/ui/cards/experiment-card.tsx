@@ -97,6 +97,8 @@ export const ExperimentCard = ({
   const openWindow: ExperimentWindowActions["onOpen"] = (metric) => {
     if (record === undefined) return;
     const { windows, notifications } = api;
+    const warn = (message: string) =>
+      notifications.add({ message, tone: "warning" });
     let outcome;
     if (metric === undefined) {
       outcome = windows.open("petrinaut.experiment", {
@@ -114,21 +116,20 @@ export const ExperimentCard = ({
         metricId: metric.id,
         view,
       });
+      if (opened.applied && !opened.value.mine)
+        warn("Brunch can only raise this window. Change the chart there.");
       // Opening only raises a window that is already open.
       outcome =
         opened.applied && opened.value.mine
           ? windows.update(opened.value.key, { view })
           : opened;
     }
-    if (!outcome.applied) {
-      notifications.add({
-        message:
-          outcome.reason.kind === "too-many-windows"
-            ? "Brunch has too many windows open. Close one of them, then try again."
-            : "This window can’t be opened. Use Show in Simulate to see the experiment.",
-        tone: "warning",
-      });
-    }
+    if (!outcome.applied)
+      warn(
+        outcome.reason.kind === "too-many-windows"
+          ? "Brunch has too many windows open. Close one of them, then try again."
+          : "This window can’t be opened. Use Show in Simulate to see the experiment.",
+      );
   };
   const windowMetrics = record?.metricSpecs ?? result?.metrics;
 

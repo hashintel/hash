@@ -145,7 +145,9 @@ const AnswerText = () => {
   );
   return (
     <div className={markdownStyle}>
-      <Markdown isStreaming={streaming}>{text}</Markdown>
+      <Markdown isStreaming={streaming} linkRecords>
+        {text}
+      </Markdown>
       {/* This part's own state: a finished text part stops streaming while its turn runs on. */}
       <MessagePartPrimitive.InProgress>
         <span data-streaming hidden />

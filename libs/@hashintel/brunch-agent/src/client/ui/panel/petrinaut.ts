@@ -73,6 +73,8 @@ export type BrunchPanelConfig = {
      * baseline hydration and does not attract attention.
      */
     activityIdentities?: readonly (number | string)[];
+    /** IDs of the Ledger records this tab can show, which link to it from replies. */
+    recordAddresses?: ReadonlySet<string>;
   };
   /** Label for the transcript tab/header. Defaults to "AI". */
   primaryLabel?: string;

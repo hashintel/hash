@@ -42,13 +42,17 @@ export const preloadMarkdown = async (
  * unclosed code fence, an unclosed `**`) draw as what it will become; a
  * settled reply renders exactly the text it ends with. A `mermaid` block
  * draws as a diagram, which shows an error only once the reply has settled.
+ * With `linkRecords`, the IDs of Ledger records in
+ * `LedgerRecordLinksContext` draw as links to them.
  */
 export const Markdown = ({
   children,
   isStreaming = false,
+  linkRecords = false,
 }: {
   children: string;
   isStreaming?: boolean;
+  linkRecords?: boolean;
 }) => {
   const errors = use(MarkdownErrorTrackerContext);
   const [renderer, setRenderer] = useState(() => markdownRenderer.current());
@@ -72,7 +76,10 @@ export const Markdown = ({
     return <div className={markdownPlainTextStyle}>{children}</div>;
   }
   return (
-    <renderer.StreamdownMarkdown isStreaming={isStreaming}>
+    <renderer.StreamdownMarkdown
+      isStreaming={isStreaming}
+      linkRecords={linkRecords}
+    >
       {children}
     </renderer.StreamdownMarkdown>
   );

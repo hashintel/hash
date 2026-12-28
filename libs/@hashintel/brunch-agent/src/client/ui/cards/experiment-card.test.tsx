@@ -384,7 +384,7 @@ it("offers the experiment's actions and Cancel before each metric's", () => {
   ]);
 });
 
-it("raises a metric window the user opened and leaves its view", () => {
+it("raises a metric window the user opened, leaves its view and says so", () => {
   const update = vi.spyOn(api.windows, "update");
   render(<ExperimentCard part={{ ...part, result }} />);
   const theirs = metricWindow("count", false, "heatmap");
@@ -397,7 +397,10 @@ it("raises a metric window the user opened and leaves its view", () => {
   expect(openWindows.get()).toEqual([other, theirs]);
   expect(update).not.toHaveBeenCalled();
   update.mockRestore();
-  expect(notify).not.toHaveBeenCalled();
+  expect(notify).toHaveBeenCalledExactlyOnceWith({
+    message: "Brunch can only raise this window. Change the chart there.",
+    tone: "warning",
+  });
 });
 
 it("tells the user when too many windows are open", () => {

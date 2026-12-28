@@ -185,6 +185,67 @@ test("a reflection's net elements become the editor's selection, which the Ledge
   ]);
 });
 
+test("clicking a record ID in a reply opens the Ledger at that record", async () => {
+  server.holdHistory();
+  const page = renderBrunchPage({ server, initial: withReservoir });
+  const [question, ledgerReply] = firstTurn;
+  if (!question || !ledgerReply)
+    throw new Error("The first turn has two messages.");
+  const answered = [
+    question,
+    reply("assistant-1", "submission-0", [
+      ...ledgerReply.parts,
+      { type: "text", state: "done", text: "The place follows r1, not r9." },
+    ]),
+  ];
+  await page.publish({ messages: answered, settlements: [firstSettled] });
+  act(() => server.releaseHistory());
+  await openBrunch();
+  const link = await screen.findByRole("button", {
+    name: "Show r1 in the Ledger",
+  });
+  expect(
+    screen.queryByRole("button", { name: "Show r9 in the Ledger" }),
+  ).toBeNull();
+  await act(async () => fireEvent.click(link));
+
+  expect(
+    screen.getByRole("tab", { name: /Ledger/u }).getAttribute("aria-selected"),
+  ).toBe("true");
+  const ledger = screen.getByRole("region", { name: "Ledger" });
+  expect(
+    [...ledger.querySelectorAll<HTMLElement>("[data-traced]")].map(
+      ({ dataset }) => dataset.ledgerAddress,
+    ),
+  ).toEqual(["r1"]);
+  expect(document.activeElement).toBe(ledger);
+
+  // The editor's navigation changes, but not its selection.
+  await act(async () =>
+    page.api().editor.navigate((current) => ({ ...current, mode: "simulate" })),
+  );
+  expect(
+    screen.getByRole("button", { name: "Clear highlight" }),
+  ).not.toBeNull();
+
+  // The record leaves the Ledger, then returns: the citation has ended.
+  const cleared = () =>
+    waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Clear highlight" }),
+      ).toBeNull(),
+    );
+  await page.publish({ messages: [question], settlements: [firstSettled] });
+  await cleared();
+  await page.publish({ messages: answered, settlements: [firstSettled] });
+  await screen.findByRole("button", {
+    name: "Show r1 in the Ledger",
+    hidden: true,
+  });
+  await cleared();
+  expect(document.querySelector("[data-traced]")).toBeNull();
+});
+
 test("after a version load, the Ledger marks the reflection on an element the open net lacks", async () => {
   server.holdHistory();
   const page = renderBrunchPage({
