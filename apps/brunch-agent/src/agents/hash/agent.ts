@@ -71,8 +71,9 @@ export const HashAgent = ({ id }: AgentProps): string => {
   // Initial data is fixed when the conversation is created; the person's
   // message carries the changing host context. An absent or malformed
   // allowance means Off, and absent or malformed words an empty snapshot. A
-  // signal delivery, such as a turn of Ledger comments, carries no context: it
-  // sits outside the interview, and the kept words still apply.
+  // signal delivery, such as a turn of Ledger comments, carries no allowance,
+  // selection or words: it sits outside the interview, and the kept words
+  // still apply.
   const delivery = useDelivery();
   const submitted =
     delivery.kind === "user"
