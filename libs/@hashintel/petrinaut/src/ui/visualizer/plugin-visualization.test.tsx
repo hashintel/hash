@@ -357,7 +357,7 @@ describe("a visualizer that names a plugin", () => {
         [animatedScenePlugin],
         <Contexts eventSimulation={loadingRun()} playbackStore={playbackStore}>
           {picture(
-            "return <Animated.Scene><box /></Animated.Scene>;",
+            "return <Visualizer.Scene><box /></Visualizer.Scene>;",
             animatedScenePlugin.manifest.id,
           )}
         </Contexts>,
