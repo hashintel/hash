@@ -1,8 +1,9 @@
 import { Backdrop, Box, Portal, Slide } from "@mui/material";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useScrollLock } from "@hashintel/ds-components";
 
+import { PropertyTypeDefinition } from "../property-type";
 import { SlideStackContext, SlideTabContext } from "./context";
 import { DataTypeSlide } from "./data-type-slide";
 import { EntitySlide } from "./entity-slide";
@@ -84,6 +85,9 @@ const StackSlide = ({
           <Box
             sx={{ pt: 1, background: ({ palette }) => palette.common.white }}
           >
+            {item.kind === "propertyType" && (
+              <PropertyTypeDefinition inSlide propertyTypeId={item.itemId} />
+            )}
             {item.kind === "dataType" && (
               <DataTypeSlide
                 dataTypeId={item.itemId}
@@ -145,14 +149,46 @@ export const SlideStack: FunctionComponent<{
     [selectIndex, currentIndex],
   );
 
-  const handleClose = useCallback(() => {
-    setAnimateOut(true);
+  const handleClose = useCallback(
+    (afterClose?: () => void) => {
+      setAnimateOut(true);
 
-    setTimeout(() => {
-      setAnimateOut(false);
-      closeSlideStack();
-    }, 200);
-  }, [closeSlideStack, setAnimateOut]);
+      setTimeout(() => {
+        setAnimateOut(false);
+        closeSlideStack();
+        afterClose?.();
+      }, 200);
+    },
+    [closeSlideStack],
+  );
+
+  const onEscape =
+    items[currentIndex]?.item.onEscape ?? items[0]?.item.onEscape;
+  useEffect(() => {
+    if (!onEscape || animateOut) {
+      return;
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.repeat ||
+        event.isComposing ||
+        event.defaultPrevented ||
+        (event.target instanceof Element &&
+          event.target.closest(
+            'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]',
+          ))
+      ) {
+        return;
+      }
+      event.preventDefault();
+      handleClose(onEscape);
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [animateOut, handleClose, onEscape]);
 
   return (
     <Portal container={slideContainerRef?.current ?? undefined}>
@@ -176,7 +212,7 @@ export const SlideStack: FunctionComponent<{
             open={!animateOut}
             onBack={index > 0 ? handleBack : undefined}
             onForward={index < items.length - 1 ? handleForward : undefined}
-            onClose={handleClose}
+            onClose={() => handleClose()}
             removeItem={removeItem}
             replaceItem={replaceItem}
             slideRef={ref}

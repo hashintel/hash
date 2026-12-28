@@ -4,6 +4,8 @@ import {
   filterTelemetry,
   filterBreadcrumb,
   filterRecording,
+  filterRouteSpan,
+  urlQueryParams,
 } from "./sentry-list-filters";
 
 import type { Event } from "@sentry/core";
@@ -15,6 +17,33 @@ const search = new URLSearchParams({
 search.append("filter", JSON.stringify({ value: "another value" }));
 const privateUrl = `/entities?${search}#view`;
 const publicUrl = "/types?sort=title";
+
+test("removes decoded query values from page-load spans and keeps route attributes", () => {
+  const span = {
+    name: "/",
+    attributes: {
+      "sentry.op": "pageload",
+      return_to: privateUrl,
+      filter: search.getAll("filter"),
+      sort: "title",
+    },
+  };
+  expect(filterRouteSpan(span)).toEqual({
+    name: "/",
+    attributes: { "sentry.op": "pageload", sort: "title" },
+  });
+  expect(span.attributes.return_to).toBe(privateUrl);
+});
+
+test("keeps logout destinations out of navigation records and replay snapshots", () => {
+  const url = `/?${new URLSearchParams({ return_to: privateUrl })}`;
+  expect(filterBreadcrumb({ data: { to: url } })).toBeNull();
+  expect(
+    filterRecording({ data: { payload: { description: url } } }),
+  ).toBeNull();
+  expect(filterTelemetry({ type: "replay_event" }, url)).toBeNull();
+  expect(urlQueryParams.deny).toContain("return_to");
+});
 
 test("excludes compressed replays that start, navigate or end on a filtered list", () => {
   const replay = { type: "replay_event", urls: [publicUrl] } as const;
@@ -47,9 +76,15 @@ test("excludes navigation in both directions, including the previous URL after l
   expect(filterRecording(frame)).toBe(frame);
 });
 
-test.each([search.toString(), Object.fromEntries(search), Array.from(search)])(
+test.each(
+  [search, new URLSearchParams({ return_to: privateUrl })].flatMap((params) => [
+    { query: params.toString() },
+    { query: Object.fromEntries(params) },
+    { query: Array.from(params) },
+  ]),
+)(
   "removes filter queries and referring URLs from error and transaction requests (case %#)",
-  (query) => {
+  ({ query }) => {
     const event: Event = {
       request: {
         url: privateUrl,

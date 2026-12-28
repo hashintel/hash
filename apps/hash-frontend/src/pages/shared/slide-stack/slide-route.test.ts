@@ -26,6 +26,19 @@ describe("Types list slide links", () => {
     expect(readSlide(path)).toEqual(airport);
     expect(slidePath(path)).toBe(page);
   });
+  it("keeps local and external property slides open on a filtered Types list", () => {
+    const page = "/types/property-type?view=table&hide=lastEdited";
+    const path = "/@alice/types/property-type/airport-code/v/1";
+    for (const origin of [frontendUrl, "https://example.com"]) {
+      const item: SlideItem = {
+        kind: "propertyType",
+        itemId: `${origin}${path}` as VersionedUrl,
+      };
+      const link = slidePath(page, item);
+      expect(readSlide(link)).toEqual(item);
+      expect(slidePath(link)).toBe(page);
+    }
+  });
   it("restores the originating type when a nested entity has multiple types", () => {
     const item: SlideItem = {
       kind: "entity",

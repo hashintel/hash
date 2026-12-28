@@ -32,7 +32,9 @@ export const slidePath = (path: string, item?: SlideItem, tab?: string) => {
         id.includes(
           item.kind === "entityType"
             ? "/types/entity-type/"
-            : "/types/data-type/",
+            : item.kind === "propertyType"
+              ? "/types/property-type/"
+              : "/types/data-type/",
         );
       url.searchParams.set(
         "slide",
@@ -67,8 +69,12 @@ export const readSlide = (path: string): SlideItem | undefined => {
     };
   }
   const local =
-    /^\/@[^/]+\/types\/(entity-type|data-type)\/[^/]+\/v\/[^/]+$/.exec(raw);
-  const external = /^(entityType|dataType):(https?:\/\/.+)$/.exec(raw);
+    /^\/@[^/]+\/types\/(entity-type|property-type|data-type)\/[^/]+\/v\/[^/]+$/.exec(
+      raw,
+    );
+  const external = /^(entityType|propertyType|dataType):(https?:\/\/.+)$/.exec(
+    raw,
+  );
   const id = local ? frontendUrl + raw : external?.[2];
   if (!id) {
     return;
@@ -79,7 +85,9 @@ export const readSlide = (path: string): SlideItem | undefined => {
       kind:
         local?.[1] === "data-type" || external?.[1] === "dataType"
           ? "dataType"
-          : "entityType",
+          : local?.[1] === "property-type" || external?.[1] === "propertyType"
+            ? "propertyType"
+            : "entityType",
       itemId: parsed.inner,
     };
   }

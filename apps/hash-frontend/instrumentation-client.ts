@@ -13,6 +13,7 @@ import {
 import {
   filterRecording,
   filterBreadcrumb,
+  filterRouteSpan,
   listFilterPrivacy,
   urlQueryParams,
 } from "./src/lib/sentry-list-filters";
@@ -31,7 +32,7 @@ Sentry.init({
     Sentry.browserApiErrorsIntegration(),
     Sentry.browserProfilingIntegration(),
     Sentry.browserSessionIntegration({ lifecycle: "route" }),
-    Sentry.browserTracingIntegration(),
+    Sentry.browserTracingIntegration({ beforeStartSpan: filterRouteSpan }),
     Sentry.graphqlClientIntegration({
       endpoints: [/\/graphql$/],
     }),

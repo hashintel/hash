@@ -199,6 +199,7 @@ describe("hierarchical type table", () => {
       "ResizeObserver",
       class {
         observe = vi.fn();
+        unobserve = vi.fn();
         disconnect = vi.fn();
       },
     );
@@ -243,7 +244,7 @@ describe("hierarchical type table", () => {
     expect(visibleRows().length).toBeGreaterThan(0);
   });
 
-  it("shows the result count once beside the breadcrumbs for standalone lists", () => {
+  it("keeps the count and View menu in the header when switching layouts", async () => {
     render(
       <ThemeProvider theme={theme}>
         <TypesTable
@@ -266,9 +267,23 @@ describe("hierarchical type table", () => {
     expect(
       actions.contains(screen.getByRole("button", { name: "Export" })),
     ).toBe(true);
-    expect(actions.contains(screen.getByRole("group", { name: "view" }))).toBe(
-      true,
+    const view = screen.getByRole("button", { name: /View$/u });
+    expect(actions.contains(view)).toBe(true);
+    expect(screen.queryByRole("radiogroup", { name: "Layout" })).toBeNull();
+    fireEvent.click(view);
+    expect(
+      await screen.findByRole("radiogroup", { name: "Layout" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Freeze columns")).toBeTruthy();
+    fireEvent.click(screen.getByText("Graph"));
+    await waitFor(() =>
+      expect(screen.queryByText("Freeze columns")).toBeNull(),
     );
+    expect(screen.queryByRole("button", { name: "Export" })).toBeNull();
+    expect(actions.contains(view)).toBe(true);
+    fireEvent.click(screen.getByText("Flat"));
+    expect(await screen.findByText("Freeze columns")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Export" })).toBeTruthy();
   });
 
   it("toggles filters from the list header and keeps embedded filters visible", async () => {
@@ -316,24 +331,27 @@ describe("hierarchical type table", () => {
       const cell = state.grid!.createGetCellContent(visibleRows())([
         0, 0,
       ]) as DataTypeTreeCell;
+      const rowIndex = mode === "Flat List" ? 1 : 0;
+      const y = 440 + rowIndex * 42;
       act(() =>
         cell.data.showLabelExample({
+          rowIndex,
           horizontalAlign: "left",
           interactablePosRelativeToCell: { right: 12, top: 0 },
           interactableSize: { width: 80, height: 42 },
         }),
       );
-      expect(state.getBounds).toHaveBeenLastCalledWith(0, 0);
+      expect(state.getBounds).toHaveBeenLastCalledWith(0, rowIndex);
       expect(screen.getByRole("tooltip").textContent).toBe("Example value42 m");
-      fireEvent.mouseMove(document, { clientX: 760, clientY: 440 });
-      fireEvent.mouseMove(document, { clientX: 765, clientY: 435 });
+      fireEvent.mouseMove(document, { clientX: 760, clientY: y });
+      fireEvent.mouseMove(document, { clientX: 765, clientY: y - 5 });
       expect(screen.getByRole("tooltip")).toBeTruthy();
       fireEvent.mouseMove(screen.getByText("Example value"), {
         clientX: 740,
-        clientY: 410,
+        clientY: y - 30,
       });
       expect(screen.getByRole("tooltip")).toBeTruthy();
-      fireEvent.mouseMove(document, { clientX: 600, clientY: 440 });
+      fireEvent.mouseMove(document, { clientX: 600, clientY: y });
       expect(screen.queryByRole("tooltip")).toBeNull();
     },
   );

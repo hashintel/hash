@@ -22,9 +22,19 @@ export type SlideDataTypeItem = {
   onUpdate?: (dataTypeId: VersionedUrl) => void;
 };
 
-export type SlideItem =
+export type SlidePropertyTypeItem = {
+  kind: "propertyType";
+  itemId: VersionedUrl;
+};
+
+export type SlideItem = (
   | SlideEntityItem
   | SlideEntityTypeItem
-  | SlideDataTypeItem;
+  | SlideDataTypeItem
+  | SlidePropertyTypeItem
+) & {
+  /** Restore the originating control after dismissing this slide with Escape. */
+  onEscape?: () => void;
+};
 
 export type PushToStackFn = (item: SlideItem) => void;
