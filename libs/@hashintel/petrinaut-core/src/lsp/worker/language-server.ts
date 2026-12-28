@@ -577,10 +577,12 @@ export function attachLanguageServer(
           }
           const filePath = uriToFilePath(data.params.textDocument.uri);
           if (filePath) {
-            languageServerForFile(servers, filePath).updateDocumentContent(
-              filePath,
-              data.params.text,
-            );
+            const server = languageServerForFile(servers, filePath);
+            // Nothing changed: the diagnostics published last stand.
+            if (server.getUserContent(filePath) === data.params.text) {
+              break;
+            }
+            server.updateDocumentContent(filePath, data.params.text);
             // A net document changed under the same SDCPN object; session
             // documents (`/_temp/...`) never feed the net's diagnostics.
             if (!filePath.startsWith("/_temp/")) {

@@ -88,6 +88,41 @@ describe("createInProcessLanguageServer", () => {
     second.dispose();
   });
 
+  it("checks nothing again for a document whose text did not change", async () => {
+    let publishes = 0;
+    const client = createLanguageClient({
+      createWorker: () => {
+        const worker = createInProcessLanguageServer();
+        worker.addEventListener("message", ({ data }) => {
+          if (
+            "method" in data &&
+            data.method === "textDocument/publishDiagnostics"
+          ) {
+            publishes += 1;
+          }
+        });
+        return worker;
+      },
+    });
+    /** The server answers in order, so what it published for the messages before is in. */
+    const answered = () =>
+      client.requestHover(lambdaUri, { line: 0, character: 0 });
+
+    client.initialize(cleanNet());
+    await answered();
+    expect(publishes).toBe(1);
+
+    client.notifyDocumentChanged(lambdaUri, "return parameters.rate;");
+    await answered();
+    expect(publishes).toBe(1);
+
+    client.notifyDocumentChanged(lambdaUri, "return parameters.missing;");
+    await answered();
+    expect(publishes).toBe(2);
+    expect(client.diagnostics.get().errorCount).toBe(1);
+    client.dispose();
+  });
+
   it("rejects the requests that wait when the client is disposed", async () => {
     const client = createLanguageClient({
       createWorker: createInProcessLanguageServer,

@@ -25,7 +25,7 @@ without one is a notification, which gets no answer.
 | --------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `initialize`                                                                      | `sdcpn`, `extensions`                     | Creates the language services, loads the net into them, adds the sessions that arrived first, and publishes. |
 | `sdcpn/didChange`                                                                 | `sdcpn`, `extensions`                     | Loads the changed net, rebuilds the files of every session against it, and publishes.                        |
-| `textDocument/didChange`                                                          | `textDocument`, `text`                    | Replaces the text of one document and publishes.                                                             |
+| `textDocument/didChange`                                                          | `textDocument`, `text`                    | Replaces the text of one document and publishes. A text the worker already holds changes nothing.            |
 | `temp/scenario/initialize`, `temp/scenario/didChange`, `temp/scenario/kill`       | `ScenarioSessionParams`, or `sessionId`   | Opens, updates or ends a session over a scenario's expressions.                                              |
 | `temp/adhoc/initialize`, `temp/adhoc/didChange`, `temp/adhoc/kill`                | `AdHocSessionParams`, or `sessionId`      | The same for the values of an ad-hoc scenario form.                                                          |
 | `temp/metric/initialize`, `temp/metric/didChange`, `temp/metric/kill`             | `MetricSessionParams`, or `sessionId`     | The same for the code of one metric.                                                                         |
@@ -82,6 +82,13 @@ the net and of every open session, then a `sdcpn/netAnalysis`. The worker
 keeps the net's own diagnostics until the net or one of its documents
 changes, so a keystroke in a session checks that session's files and reuses
 the rest.
+
+A `textDocument/didChange` with the text the worker already holds is the
+exception: it checks nothing and publishes nothing. The language service of
+an instance sends the net before each request, so the editor's message
+usually carries a text the worker holds. The test "checks nothing again for a
+document whose text did not change" in `in-process-language-server.test.ts`
+holds it.
 
 The client keeps the array of a document whose diagnostics did not change,
 and leaves the store alone when no document changed. The tests "notifies
