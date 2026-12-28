@@ -6,6 +6,7 @@ import {
   readHexColor,
 } from "./animated-scene.test-helpers";
 import { defaultTiming, readSceneState } from "./read-scene-state";
+import { SceneMotion } from "./scene-motion";
 
 /** Reads the state in which the places hold `held`, produced by `fired`. */
 const read = (
@@ -100,6 +101,35 @@ describe("one state of an animated scene", () => {
       kind: "group",
       children: [expect.objectContaining({ kind: "box" })],
     });
+  });
+
+  it("keeps keyed children separate while successive parents exit on different transitions", () => {
+    const code = `return (
+      <Visualizer.Scene>
+        <group key={places.Dock.count} exit={{ duration: 10, ease: "linear",
+          position: [-10, 0, 0], on: { Ship: { position: [20, 0, 0] } } }}>
+          <box key="part" />
+          <sphere key="load" />
+        </group>
+      </Visualizer.Scene>
+    );`;
+    const motion = new SceneMotion();
+    motion.settle(read(code).state);
+    motion.follow(read(code, { Dock: [1n] }).state, ["Ship"]);
+    motion.follow(read(code, { Dock: [1n, 2n] }).state, ["Load"]);
+    motion.advance(1);
+
+    const drawn = () =>
+      motion
+        .scene()
+        .nodes.map((node) =>
+          node.kind === "group"
+            ? [node.position[0], node.children.length]
+            : node.kind,
+        );
+    expect(drawn()).toEqual(["box", "sphere", [2, 0], [-1, 0], [0, 0]]);
+    motion.advance(9);
+    expect(drawn()).toEqual(["box", "sphere", [0, 0]]);
   });
 
   it("times a move as the code says, and as the defaults say where it says nothing", () => {
