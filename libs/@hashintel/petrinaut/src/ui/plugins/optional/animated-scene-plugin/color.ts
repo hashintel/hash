@@ -1,0 +1,58 @@
+/* eslint-disable no-param-reassign -- Reading CSS colours through the canvas fill style. */
+import { Color } from "three";
+
+const colors = new Map<string, Color>();
+const maxCachedColors = 4096;
+const unreadableColor = new Color(0x9ca3af);
+let colorReader: CanvasRenderingContext2D | null = null;
+
+/**
+ * `css` as a canvas reads it, or `null` when it is no colour. A canvas
+ * keeps the colour it had when it is given one it cannot read, so a colour
+ * is read over two different ones.
+ */
+const readFillStyle = (
+  context: CanvasRenderingContext2D,
+  css: string,
+): string | null => {
+  const over = (previous: string): string => {
+    context.fillStyle = previous;
+    context.fillStyle = css;
+    return context.fillStyle;
+  };
+  const read = over("#000000");
+  return read === over("#ffffff") ? read : null;
+};
+
+/**
+ * Reads a CSS colour as the browser does, through a canvas, so every form
+ * CSS accepts means here what it means in an SVG picture. The colour is
+ * shared by everything that reads the same string: copy it to change it.
+ */
+export const colorOf = (css: string): Color => {
+  const cached = colors.get(css);
+  if (cached) {
+    return cached;
+  }
+  colorReader ??= document.createElement("canvas").getContext("2d");
+  let color = unreadableColor;
+  const read = colorReader ? readFillStyle(colorReader, css) : null;
+  if (read !== null) {
+    const channels = /^rgba?\((\d+), (\d+), (\d+)/u.exec(read);
+    if (channels) {
+      color = new Color().setRGB(
+        Number(channels[1]) / 255,
+        Number(channels[2]) / 255,
+        Number(channels[3]) / 255,
+        "srgb",
+      );
+    } else if (/^#[0-9a-f]{6}$/iu.test(read)) {
+      color = new Color(read);
+    }
+  }
+  if (colors.size >= maxCachedColors) {
+    colors.clear();
+  }
+  colors.set(css, color);
+  return color;
+};

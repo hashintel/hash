@@ -1,7 +1,11 @@
 import { useEffect } from "react";
 
 import { css } from "@hashintel/ds-helpers/css";
-import { menuPlugin, Petrinaut } from "@hashintel/petrinaut/ui";
+import {
+  animatedScenePlugin,
+  menuPlugin,
+  Petrinaut,
+} from "@hashintel/petrinaut/ui";
 import { type PetrinautPlugin } from "@hashintel/petrinaut/ui/plugin";
 
 import { localCopyPlugin } from "./local-copy-plugin";
@@ -18,9 +22,14 @@ const pageStyle = css({
   overflow: "hidden",
 });
 
+/**
+ * The menu and its one item, then the plugin that draws the visualizers
+ * naming it: an example's page shows the same pictures as the editor.
+ */
 const readonlyDocumentPlugins: readonly PetrinautPlugin[] = [
   menuPlugin,
   localCopyPlugin,
+  animatedScenePlugin,
 ];
 
 export type ReadonlyDocumentPageProps = {

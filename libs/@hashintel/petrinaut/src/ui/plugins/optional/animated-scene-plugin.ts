@@ -1,0 +1,41 @@
+import { definePetrinautPlugin, defineVisualizer } from "../../plugin";
+import { compileAnimatedScene } from "./animated-scene-plugin/compile";
+
+/**
+ * A 3D scene whose elements move from one state of the net to the next.
+ *
+ * ```
+ * language.ts            what the code may write: the elements, `move`, `enter`, `exit`
+ * compile.ts             the code -> what to draw with, with the checks the language cannot make
+ * read-scene-state.ts    one state of the net -> the nodes with a key, and the others
+ * scene-motion.ts        states in a row -> where every keyed node is now
+ * picture.ts             one canvas: the frames of the editor, the pointer, the models
+ * renderer.ts            nodes -> pixels
+ * ```
+ */
+const animatedScene = defineVisualizer({
+  compile: compileAnimatedScene,
+  mount: async (surface) => {
+    // It brings the 3D library with it, which no page needs before a scene
+    // is on screen.
+    const { mountAnimatedScene } =
+      await import("./animated-scene-plugin/picture");
+    return mountAnimatedScene(surface);
+  },
+});
+
+/**
+ * Draws a net's visualizers as animated 3D scenes: an element with a `key`
+ * moves from where it was to where it is when a transition fires.
+ */
+export const animatedScenePlugin = definePetrinautPlugin(
+  {
+    id: "hash.animated-scene",
+    name: "Animated 3D scene",
+    description:
+      "Draws a net's visualizers as 3D scenes whose elements move when a transition fires: a token drawn with a key travels from place to place.",
+    author: "HASH",
+    visualizer: true,
+  },
+  { visualizer: animatedScene },
+);
