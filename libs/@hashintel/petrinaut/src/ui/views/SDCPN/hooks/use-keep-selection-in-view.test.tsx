@@ -28,13 +28,20 @@ const node = (id: string, x: number) => ({
 
 /**
  * `near` shows on an untouched canvas; `far` and `farther` are off its right
- * edge, and too far apart to fit in it together.
+ * edge, and too far apart to fit in it together. `beyond` is close enough to
+ * `farther` to show beside it.
  */
 const scene = {
-  nodes: [node("near", 600), node("far", 2000), node("farther", 3400)],
+  nodes: [
+    node("near", 600),
+    node("far", 2000),
+    node("farther", 3400),
+    node("beyond", 3900),
+  ],
   arcs: [
     { id: "near-far", sourceId: "near", targetId: "far" },
     { id: "far-farther", sourceId: "far", targetId: "farther" },
+    { id: "farther-beyond", sourceId: "farther", targetId: "beyond" },
   ],
   fusions: [
     { id: "belt:far", fusionId: "belt", sourceId: "far", targetId: "farther" },
@@ -207,17 +214,28 @@ describe("useKeepSelectionInView", () => {
 
     it("centres a newly selected item, with the nodes one arc away in view", () => {
       const { setViewport, changeSelection } = setup([], { follows: true });
-      changeSelection("near");
+      changeSelection("beyond");
 
       expect(setViewport).toHaveBeenCalledOnce();
       const [viewport, options] = setViewport.mock.calls[0]!;
       expect(options).toEqual({ animate: true });
-      // `near` is at the centre, zoomed out until `far` shows beside it.
-      expect(600 * viewport.zoom + viewport.x).toBeCloseTo(areaCentreX);
+      // `beyond` is at the centre, zoomed out until `farther` shows beside it.
+      expect(3900 * viewport.zoom + viewport.x).toBeCloseTo(areaCentreX);
       expect(viewport.zoom).toBeLessThan(1);
-      expect(2050 * viewport.zoom + viewport.x).toBeLessThanOrEqual(
-        1200 - VIEWPORT_CONTROLS_CLEARANCE - 32 + 0.001,
+      expect(viewport.zoom).toBeGreaterThan(0.7);
+      expect(3350 * viewport.zoom + viewport.x).toBeGreaterThanOrEqual(
+        232 - 0.001,
       );
+    });
+
+    it("zooms out for a node one arc away no further than names can be read", () => {
+      const { setViewport, changeSelection } = setup([], { follows: true });
+      changeSelection("near");
+
+      const [viewport] = setViewport.mock.calls[0]!;
+      // `far` is too far to show beside `near` at that zoom.
+      expect(viewport.zoom).toBe(0.7);
+      expect(600 * viewport.zoom + viewport.x).toBeCloseTo(areaCentreX);
     });
 
     it("centres what is selected when the user turns it on", () => {

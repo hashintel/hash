@@ -225,7 +225,7 @@ The canvas remembers where you left each net. Switching to another net and back,
 
 When a panel opens or resizes, the canvas glides just far enough to keep the selection in view. Selecting a single item elsewhere, such as in the left sidebar or Diagnostics, brings it into view the same way. Panning or zooming yourself stops the glide.
 
-Turn on **Follow selection** in the viewport controls to have the canvas centre on what you select instead, at a zoom that shows the nodes one arc away and at which names can be read. It suits working down the Definitions list: each cell you select puts its node and its neighbours in the middle of the canvas. The button stays pressed while it is on, and the choice is remembered.
+Turn on **Follow selection** in the viewport controls to have the canvas centre on what you select instead. It zooms out to show the nodes one arc away, but never so far that names cannot be read: a node further away than that may be out of view. It suits working down the Definitions list: each cell you select puts its node and its neighbours in the middle of the canvas. The button stays pressed while it is on, and the choice is remembered.
 
 Hold **Shift** and drag to draw a selection box in either mode. Hold **Cmd** (Ctrl on Windows/Linux) and click a node to add it to the selection, or click a selected node to remove it. A selection box drawn with Cmd held adds the nodes inside it to the selection instead of replacing it. Both work with Shift held as well, whichever key you press first.
 

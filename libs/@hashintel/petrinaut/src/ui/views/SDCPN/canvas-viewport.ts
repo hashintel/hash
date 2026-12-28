@@ -168,9 +168,12 @@ const sameViewport = (a: CanvasViewport, b: CanvasViewport) =>
  *
  * The zoom stays as it is between two limits. `context` holds the bounds and
  * what should show around them: where it would not fit, the view zooms out as
- * far as that takes, and no further than `minZoom`. Below `readableZoom` the
- * view zooms in to it, as far as the context allows. Between the two the user
- * keeps the scale they chose.
+ * far as that takes, and no further than `readableZoom`, so a context that
+ * needs an overview shows in part. Below `readableZoom` the view zooms in to
+ * it. Between the two the user keeps the scale they chose.
+ *
+ * Only bounds too large to show whole at `readableZoom` take the view below
+ * it, and no further than `minZoom`.
  */
 export const centreOnBounds = ({
   bounds,
@@ -200,22 +203,29 @@ export const centreOnBounds = ({
     x: bounds.x + bounds.width / 2,
     y: bounds.y + bounds.height / 2,
   };
-  // The context reaches further on one side of the centre than on the other,
-  // and the view is as wide on both.
-  const reachAcross = Math.max(
-    centre.x - context.x,
-    context.x + context.width - centre.x,
+  /** The most zoom at which `rect` shows whole around the centre. */
+  const zoomShowing = (rect: Rect) => {
+    // A rectangle reaches further on one side of the centre than on the
+    // other, and the view is as wide on both.
+    const reachAcross = Math.max(
+      centre.x - rect.x,
+      rect.x + rect.width - centre.x,
+    );
+    const reachDown = Math.max(
+      centre.y - rect.y,
+      rect.y + rect.height - centre.y,
+    );
+    return Math.min(
+      reachAcross > 0 ? width / (2 * reachAcross) : Infinity,
+      reachDown > 0 ? height / (2 * reachDown) : Infinity,
+    );
+  };
+  const leastZoom = Math.max(
+    minZoom,
+    Math.min(readableZoom, zoomShowing(bounds)),
   );
-  const reachDown = Math.max(
-    centre.y - context.y,
-    context.y + context.height - centre.y,
-  );
-  const zoomToFit = Math.min(
-    reachAcross > 0 ? width / (2 * reachAcross) : Infinity,
-    reachDown > 0 ? height / (2 * reachDown) : Infinity,
-  );
-  const mostZoom = Math.max(zoomToFit, minZoom);
-  const zoom = clamp(viewport.zoom, Math.min(readableZoom, mostZoom), mostZoom);
+  const mostZoom = Math.max(zoomShowing(context), leastZoom);
+  const zoom = clamp(viewport.zoom, leastZoom, mostZoom);
 
   const next = {
     zoom,

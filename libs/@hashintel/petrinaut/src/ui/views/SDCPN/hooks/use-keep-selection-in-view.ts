@@ -33,8 +33,9 @@ import type { CanvasScene } from "../canvas-scene";
 const margin = 32;
 
 /**
- * The zoom a canvas that follows the selection zooms in to, from an overview
- * in which the names of the nodes cannot be read.
+ * The least zoom at which the names of the nodes can be read. A canvas that
+ * follows the selection zooms in to it from an overview, and zooms out no
+ * further to show the nodes around the selection.
  */
 const readableZoom = 0.7;
 
@@ -105,8 +106,8 @@ const neighboursOf = (scene: CanvasScene, selection: SelectionMap) => {
  *   that was in view stays in view: the camera pans just far enough to clear
  *   the panel. A selection the user had panned away from is left alone.
  * - While the user has the canvas follow the selection, each of those moves
- *   centres the selection instead, at a zoom that shows the nodes one arc
- *   away and at which names can be read. Turning that on centres what is
+ *   centres the selection instead, zoomed out to show the nodes one arc
+ *   away as far as names can still be read. Turning that on centres what is
  *   selected.
  *
  * Moves go through the controller's camera, which retargets, so a splitter
