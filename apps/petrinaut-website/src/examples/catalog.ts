@@ -48,6 +48,7 @@ const modelFileLoaders: Record<
   "inventory-purchasing": () => import("./models/inventory-purchasing.json"),
   "pet-bottling-line": () => import("./models/pet-bottling-line.json"),
   "pet-labeller-outage": () => import("./models/pet-labeller-outage.json"),
+  "pet-weekly-schedule": () => import("./models/pet-weekly-schedule.json"),
   "semiconductor-fab-drift": () =>
     import("./models/semiconductor-fab-drift.json"),
   "truck-fleet-predictive-maintenance": () =>
@@ -67,6 +68,7 @@ const runtimeLoaders: Record<ExampleSlug, () => Promise<{ default: unknown }>> =
       import("./generated/inventory-purchasing.json"),
     "pet-bottling-line": () => import("./generated/pet-bottling-line.json"),
     "pet-labeller-outage": () => import("./generated/pet-labeller-outage.json"),
+    "pet-weekly-schedule": () => import("./generated/pet-weekly-schedule.json"),
     "planets-and-satellites": () =>
       import("./generated/planets-and-satellites.json"),
     "probabilistic-satellite-launcher": () =>

@@ -17,6 +17,7 @@ export const exampleSlugs = [
   "inventory-purchasing",
   "pet-bottling-line",
   "pet-labeller-outage",
+  "pet-weekly-schedule",
   "planets-and-satellites",
   "probabilistic-satellite-launcher",
   "production-with-machine-failure",
@@ -151,6 +152,20 @@ const catalog = [
     title: "PET Labeller Outage",
     source: modelFile,
     parameterBounds: {},
+  },
+  {
+    slug: "pet-weekly-schedule",
+    title: "PET Weekly Schedule",
+    source: modelFile,
+    parameterBounds: {
+      sugar_arrival_h: { min: 2, max: 74, step: 1 },
+      opening_sugar_t: { min: 0, max: 30, step: 1 },
+      sla_days_earlier: { min: 0, max: 5, step: 0.5 },
+      cola_days_earlier: { min: -0.5, max: 0, step: 0.5 },
+      orange_days_earlier: { min: -0.5, max: 0.5, step: 0.5 },
+      lemonade_days_earlier: { min: -0.5, max: 0, step: 0.5 },
+      sugar_free_days_earlier: { min: 0, max: 1.5, step: 0.5 },
+    },
   },
   {
     slug: "planets-and-satellites",

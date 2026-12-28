@@ -130,6 +130,23 @@ to refresh the runtime. The scene reuses the eight filler meshes under
 `public/models/pet-bottling-line` and loads the remaining parts from
 `public/models/pet-labeller-outage`. Keep filename case intact.
 
+## PET weekly schedule
+
+Open `/examples/pet-weekly-schedule` and start the simulation. It opens on
+**Factory** with the late-sugar scenario. One second on the timeline is one
+hour from Monday 06:00. Ten views draw the same run, from the whole hall to
+close-ups of filling, labelling, packing and pickup.
+
+The net decides orders, stops, stock, the silo and tanker loads, and when each
+truckload moves on. One load stands for 26 pallets. The hall, the infeed belt,
+the guard rail, individual bottle paths and the way vehicles drive in are
+illustrative. The tanker reverses in during the last half hour of its simulated
+countdown and stops when the net puts it at the bay.
+
+The views are part of `src/examples/models/pet-weekly-schedule.json`. After
+editing them, run `yarn workspace @apps/petrinaut-website examples:generate`.
+Their models are under `public/models/pet-weekly-schedule`.
+
 ## Example embeds and oEmbed
 
 Canonical example pages live below `/examples`. The JSON oEmbed endpoint at
