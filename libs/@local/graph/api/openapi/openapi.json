@@ -10358,7 +10358,7 @@
           },
           "typeIds": {
             "type": "object",
-            "description": "For each directly used type, how many matching editions have that type or a subtype.",
+            "description": "How many matching editions carry each type directly.",
             "additionalProperties": {
               "type": "integer",
               "minimum": 0

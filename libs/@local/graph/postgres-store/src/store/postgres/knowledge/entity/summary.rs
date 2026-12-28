@@ -34,8 +34,29 @@ pub(crate) struct EntitySummaryRequest {
     pub web_ids: bool,
     pub created_by_ids: bool,
     pub edition_created_by_ids: bool,
-    pub type_ids: bool,
-    pub type_titles: bool,
+    pub type_counts: Option<TypeCounts>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TypeCounts {
+    Direct,
+    IncludingSubtypes,
+}
+
+impl EntitySummaryRequest {
+    pub(crate) fn table_scope(include_summary: bool, count_matches_scope: bool) -> Self {
+        Self {
+            count: include_summary && count_matches_scope,
+            // A cursor pins only the directly used types. The filter menu also
+            // needs the number of matches each option would return.
+            type_counts: Some(if include_summary {
+                TypeCounts::IncludingSubtypes
+            } else {
+                TypeCounts::Direct
+            }),
+            ..Self::default()
+        }
+    }
 }
 
 impl From<&SummarizeEntitiesParams<'_>> for EntitySummaryRequest {
@@ -45,8 +66,8 @@ impl From<&SummarizeEntitiesParams<'_>> for EntitySummaryRequest {
             web_ids: params.include_web_ids,
             created_by_ids: params.include_created_by_ids,
             edition_created_by_ids: params.include_edition_created_by_ids,
-            type_ids: params.include_type_ids,
-            type_titles: params.include_type_titles,
+            type_counts: (params.include_type_ids || params.include_type_titles)
+                .then_some(TypeCounts::Direct),
         }
     }
 }
@@ -127,6 +148,7 @@ pub(crate) struct EntitySummaryQuery {
 /// `include_type_ids` or `include_type_titles` is requested.
 #[derive(Debug, Clone, Copy)]
 struct TypeColumns {
+    counts: TypeCounts,
     versioned_urls: usize,
     direct_types: usize,
     type_titles: usize,
@@ -147,8 +169,7 @@ impl EntitySummaryQuery {
             || request.web_ids
             || request.created_by_ids
             || request.edition_created_by_ids
-            || request.type_ids
-            || request.type_titles)
+            || request.type_counts.is_some())
         {
             return None;
         }
@@ -162,7 +183,8 @@ impl EntitySummaryQuery {
             edition_created_by_column: request
                 .edition_created_by_ids
                 .then(|| compiler.add_selection_path(&EntityQueryPath::EditionCreatedById)),
-            type_columns: (request.type_ids || request.type_titles).then(|| TypeColumns {
+            type_columns: request.type_counts.map(|counts| TypeColumns {
+                counts,
                 versioned_urls: compiler.add_selection_path(&EntityQueryPath::EntityTypeEdge {
                     edge_kind: SharedEdgeKind::IsOfType,
                     path: EntityTypeQueryPath::VersionedUrl,
@@ -253,11 +275,19 @@ impl EntitySummaryQuery {
                 Dimension::EditionCreatedByIds as i32
             ));
         }
-        if self.type_columns.is_some() {
-            // The edition cache lists each type once, even when several direct
-            // types share an ancestor. Count the full list to match type filters,
-            // but keep the available options limited to types used directly.
-            // Every hit's first type is direct, so its group survives HAVING.
+        if let Some(columns) = self.type_columns {
+            // The cache lists direct types first and each shared ancestor once.
+            // Each hit's first type therefore survives the HAVING clause.
+            let (slice, having) = match columns.counts {
+                TypeCounts::Direct => ("[1:direct_types]", ""),
+                TypeCounts::IncludingSubtypes => ("", " HAVING bool_or(t.ord <= t.direct_types)"),
+            };
+            let ordinal =
+                if fold_count_into_types || columns.counts == TypeCounts::IncludingSubtypes {
+                    format!(", generate_subscripts(versioned_urls{slice}, 1) AS ord")
+                } else {
+                    String::new()
+                };
             let first_type_count = if fold_count_into_types {
                 ", count(*) FILTER (WHERE t.ord = 1)"
             } else {
@@ -265,9 +295,9 @@ impl EntitySummaryQuery {
             };
             branches.push(format!(
                 "SELECT {}::int4, NULL::uuid, t.type_id, count(*), min(t.title){first_type_count} \
-                 FROM (SELECT unnest(versioned_urls) AS type_id, unnest(type_titles) AS title, \
-                 generate_subscripts(versioned_urls, 1) AS ord, direct_types FROM hits) AS t \
-                 GROUP BY t.type_id HAVING bool_or(t.ord <= t.direct_types)",
+                 FROM (SELECT unnest(versioned_urls{slice}) AS type_id, \
+                 unnest(type_titles{slice}) AS title{ordinal}, direct_types FROM hits) AS t GROUP \
+                 BY t.type_id{having}",
                 Dimension::TypeIds as i32
             ));
         }
@@ -392,8 +422,10 @@ impl EntitySummaryQuery {
 
 #[cfg(test)]
 mod tests {
-    use super::{Deduplication, Dimension, EntitySummaryQuery, TypeColumns};
-    use crate::store::postgres::query::test_helper::trim_whitespace;
+    use super::{
+        Deduplication, Dimension, EntitySummaryQuery, EntitySummaryRequest, TypeColumns, TypeCounts,
+    };
+    use crate::store::postgres::query::{SelectCompiler, test_helper::trim_whitespace};
 
     #[test]
     fn dimension_discriminant_roundtrip() {
@@ -420,6 +452,7 @@ mod tests {
             created_by_column: Some(2),
             edition_created_by_column: Some(3),
             type_columns: Some(TypeColumns {
+                counts: TypeCounts::Direct,
                 versioned_urls: 4,
                 direct_types: 5,
                 type_titles: 6,
@@ -453,9 +486,11 @@ mod tests {
                  UNION ALL
                  SELECT 4::int4, NULL::uuid, t.type_id, count(*), min(t.title),
                         count(*) FILTER (WHERE t.ord = 1) FROM (SELECT
-                  unnest(versioned_urls) AS type_id, unnest(type_titles) AS title,
-                  generate_subscripts(versioned_urls, 1) AS ord, direct_types FROM hits) AS t
-                  GROUP BY t.type_id HAVING bool_or(t.ord <= t.direct_types)"
+                  unnest(versioned_urls[1:direct_types]) AS type_id,
+                  unnest(type_titles[1:direct_types]) AS title,
+                  generate_subscripts(versioned_urls[1:direct_types], 1) AS ord, direct_types FROM \
+                 hits) AS t
+                  GROUP BY t.type_id"
             ),
         );
     }
@@ -511,6 +546,20 @@ mod tests {
     }
 
     #[test]
+    fn table_universe_only_expands_direct_types() {
+        let query = EntitySummaryQuery::new(
+            &mut SelectCompiler::new(None, false),
+            EntitySummaryRequest::table_scope(false, true),
+        )
+        .expect("a first page needs the type universe");
+        let sql = query.statement("SELECT 1", Deduplication::Skip);
+        assert!(sql.contains("unnest(versioned_urls[1:direct_types])"));
+        assert!(sql.contains("unnest(type_titles[1:direct_types])"));
+        assert!(!sql.contains("generate_subscripts"));
+        assert!(!sql.contains("HAVING"));
+    }
+
+    #[test]
     fn statement_skips_dedup() {
         let summary_query = EntitySummaryQuery {
             edition_id_column: 0,
@@ -518,6 +567,7 @@ mod tests {
             created_by_column: None,
             edition_created_by_column: None,
             type_columns: Some(TypeColumns {
+                counts: TypeCounts::IncludingSubtypes,
                 versioned_urls: 2,
                 direct_types: 3,
                 type_titles: 4,

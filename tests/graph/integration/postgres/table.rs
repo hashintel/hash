@@ -10,8 +10,11 @@ use hash_graph_store::{
     entity::{
         CreateEntityParams, EntityTableFilter, EntityTableRow, EntityTableSortKey,
         EntityTableSorting, QueryEntitiesTableParams, QueryEntitiesTableResponse,
+        SummarizeEntitiesParams,
     },
+    filter::Filter,
     query::Ordering,
+    subgraph::temporal_axes::QueryTemporalAxesUnresolved,
 };
 use hash_graph_test_data::{data_type, entity, entity_type, property_type};
 use pretty_assertions::assert_eq;
@@ -1314,6 +1317,28 @@ async fn type_counts_match_inherited_filters_even_with_a_shared_ancestor() {
         assert_eq!(summary.entity_type_ids[&airport], 2);
         assert_eq!(summary.entity_type_ids[&landmark], 1);
     }
+
+    let direct = Box::pin(api.summarize_entities(
+        api.account_id,
+        SummarizeEntitiesParams {
+            filter: Filter::for_entity_by_type_id(&building),
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            include_count: true,
+            include_drafts: false,
+            include_web_ids: false,
+            include_created_by_ids: false,
+            include_edition_created_by_ids: false,
+            include_type_ids: true,
+            include_type_titles: true,
+        },
+    ))
+    .await
+    .expect("the entity summary should succeed");
+    assert_eq!(direct.count, Some(3));
+    assert_eq!(
+        direct.type_ids,
+        Some(HashMap::from([(building, 1), (airport, 2), (landmark, 1)]))
+    );
 }
 
 #[tokio::test]
