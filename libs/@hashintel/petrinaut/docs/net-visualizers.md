@@ -120,7 +120,7 @@ Positions are `[x, y, z]` in units of your choosing, with `y` pointing up. Rotat
 | `<model>`              | A model the scene declares under `models`                | `name`, and `size`                                      |
 | `<label>`              | Text at a point, facing the viewer                       | `fontSize` in pixels, default 12. Its children are text |
 
-Solids, groups and models take `position` and `rotation` as three numbers in an array. Use `scale` with one number for uniform scaling or `[x, y, z]` to scale each axis separately. Solids and labels take `color`, any CSS colour. Solids take `opacity`, from 0 to 1. A label takes `position` and is drawn over the scene, in front of everything.
+Solids, groups and models take `position` and `rotation` as three numbers in an array. Use `scale` with one number for uniform scaling or `[x, y, z]` to scale each axis separately. Solids and labels take `color`, any CSS colour. Solids take `opacity`, from 0 to 1. A label takes `position` and is drawn over the scene, in front of everything. A label with a `fontSize` of zero or less is hidden.
 
 Four attributes say how an element moves:
 
@@ -157,7 +157,7 @@ A model is a binary glTF file (`.glb`) made in another tool. The net stores its 
 
 - A URL is written out in full, as a string: an `http(s)` address, a path on the site that serves Petrinaut, or a `data:` URL that holds the file. It cannot be computed from a token or a parameter. The `name` of a `<model>` can be, so a token can choose among the models declared.
 - `size` scales the model so that its longest side has that length, centres it, and stands it on its position. Without `size` the model keeps the units and the origin of its file.
-- Petrinaut loads a model only when the scene displays it. A pale box stands in for it until it loads. If the name is missing from `models`, the picture tells you which name to check.
+- Petrinaut loads a model only when the scene displays it. A pale box stands in for it until it loads. If the name is missing from `models`, the picture tells you which name to check. If the page cannot resolve a model's URL, the other models still load.
 - A file on the site that serves Petrinaut, or inside a `data:` URL, needs no permission. A file on another site loads after you press **Load models from** that site on the picture. Loading it tells that site this net was opened, so Petrinaut asks once for each site, and again after the page reloads.
 - Petrinaut loads up to two files at a time. Open scenes share a 64 MiB limit on the estimated size of models being decoded or kept for display. Actual browser and graphics memory use can be higher. If a model has to wait for space, closing another scene can free enough for Petrinaut to try again automatically.
 - Use a direct URL. Petrinaut does not follow redirects. Each model name must point to the same URL in every branch of the scene.

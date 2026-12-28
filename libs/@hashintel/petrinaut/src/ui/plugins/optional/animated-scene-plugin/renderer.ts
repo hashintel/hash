@@ -46,8 +46,12 @@ const drawLabels = (
   context.strokeStyle = "rgba(255, 255, 255, 0.85)";
   const projected = new Vector3();
   for (const label of labels) {
+    // Canvas ignores a negative font size and reuses the previous font.
+    if (label.text === "" || label.fontSize <= 0) {
+      continue;
+    }
     projected.copy(label.position).project(camera);
-    if (label.text === "" || projected.z < -1 || projected.z > 1) {
+    if (projected.z < -1 || projected.z > 1) {
       continue;
     }
     const x = ((projected.x + 1) / 2) * width;

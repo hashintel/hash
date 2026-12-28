@@ -336,6 +336,24 @@ describe("the picture of an animated scene", () => {
     expect(notify).toHaveBeenLastCalledWith([]);
   });
 
+  it("keeps drawing other models when a URL cannot resolve on this page", async () => {
+    // A single slash after https: denotes a path against the compiler's
+    // HTTPS base, but the browser needs a valid host on an HTTP page.
+    const { notify } = await mount(
+      `return (
+        <Visualizer.Scene models={{ Crate: "https:/[broken/model.glb", Truck: "https://truck.example/truck.glb" }}>
+          <model name="Crate" />
+          <model name="Truck" />
+        </Visualizer.Scene>
+      );`,
+      holding({}),
+    );
+
+    const notices = notify.mock.lastCall?.[0];
+    expect(notices?.[0]?.action?.label).toBe("Load models from truck.example");
+    expect(notices?.[1]?.message).toContain("Model Crate did not load");
+  });
+
   it("requests only the models the current frame uses, including inside groups", async () => {
     const { notify, draw } = await mount(
       `return (

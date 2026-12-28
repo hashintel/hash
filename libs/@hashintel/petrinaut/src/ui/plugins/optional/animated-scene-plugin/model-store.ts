@@ -264,7 +264,16 @@ export const modelStore = {
           continue;
         }
         consumers.set(url, new Set([listener]));
-        const host = hostToAllow(url);
+        let host: string | null;
+        try {
+          host = hostToAllow(url);
+        } catch {
+          setState(url, {
+            status: "failed",
+            message: "The URL is invalid on this page.",
+          });
+          continue;
+        }
         if (host === null) {
           enqueue(url);
         } else {
