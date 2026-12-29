@@ -27,8 +27,10 @@ export type WritableCapabilities = PetrinautHandleCapabilities & {
 export type OpenNet = {
   handle: PetrinautDocHandle;
   /**
-   * Why the editor does not show the stored net as it is now, or `null`.
-   * While there is a reason, the editor shows the last version it could show.
+   * Why the editor and the stored net no longer follow each other, or `null`:
+   * a stored version the editor cannot show, or an edit the browser did not
+   * store. While there is a reason, the editor shows the last version it
+   * could show, and no edit is written to the stored net.
    */
   problem: ReadableStore<string | null>;
   close: () => void;
@@ -52,6 +54,9 @@ const netKey = "petriNetDefinition" satisfies keyof NetDocument;
  * reaches the net from elsewhere is the stored net shown again: it is
  * reported as `remote` and clears undo, whose steps no longer start from the
  * net they were recorded on.
+ *
+ * An edit the browser does not store is reported as a problem. The Automerge
+ * document takes no edit after that, so the handle writes none.
  */
 export const createAutomergeDocHandle = ({
   id,
@@ -87,16 +92,22 @@ export const createAutomergeDocHandle = ({
   /** Whether a change is passing from one side to the other, which the other side must not send back. */
   let exchanging = false;
   const problem = createReadableStore<string | null>(null);
+  /** Why the stored net cannot be shown as it is now. */
+  let unshown: string | null = null;
+  /** Why edits are no longer stored. Once set, it stays. */
+  let unsaved: string | null = null;
+  const report = () => problem.set(unsaved ?? unshown);
 
   const stopSending = editor.subscribe((event) => {
-    if (exchanging) {
+    if (exchanging || unsaved !== null) {
       return;
     }
     const previous = shown;
     shown = event.next;
     exchanging = true;
+    let stored: Promise<void>;
     try {
-      document.change((doc) => {
+      stored = document.change((doc) => {
         applyEdits(
           doc.petriNetDefinition as Fields,
           previous as Fields,
@@ -106,6 +117,11 @@ export const createAutomergeDocHandle = ({
     } finally {
       exchanging = false;
     }
+    stored.catch((error: unknown) => {
+      const reason = error instanceof Error ? error.message : String(error);
+      unsaved = `The browser did not save the last change to this net (${reason}). Changes made from now on are not kept.`;
+      report();
+    });
   });
 
   const receive = ({ doc, patches }: DocHandleChangePayload<NetDocument>) => {
@@ -124,14 +140,13 @@ export const createAutomergeDocHandle = ({
       editor.change((draft) =>
         applyEdits(draft as Fields, shown as Fields, next as Fields),
       );
-      problem.set(
-        isEqual(editorDocument(), next)
-          ? null
-          : "The editor changed the version it was given to show.",
-      );
+      unshown = isEqual(editorDocument(), next)
+        ? null
+        : "The editor changed the version it was given to show.";
     } catch (error) {
-      problem.set(error instanceof Error ? error.message : String(error));
+      unshown = error instanceof Error ? error.message : String(error);
     } finally {
+      report();
       exchanging = false;
       shown = editorDocument();
     }
