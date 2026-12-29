@@ -292,16 +292,11 @@ const runAskFirstLayout = async ({
     const handle = fixture.handle;
     if (!handle)
       throw new Error("The real editor did not receive a document handle");
-    const openedDefinition = handle.doc();
-    if (!openedDefinition)
-      throw new Error("The real editor opened without a document");
-    const initialPositions = positionsOf(openedDefinition);
+    const initialPositions = positionsOf(handle.doc());
     let positionsAtCard: ReturnType<typeof positionsOf> | undefined;
     const seededIds = new Set(initialPositions.map(({ id }) => id));
-    const seededPositionsOf = (definition: SDCPN | undefined) =>
-      positionsOf(definition ?? openedDefinition).filter(({ id }) =>
-        seededIds.has(id),
-      );
+    const seededPositionsOf = (definition: SDCPN) =>
+      positionsOf(definition).filter(({ id }) => seededIds.has(id));
     let changeCount = 0;
     const unsubscribe = handle.subscribe(() => {
       changeCount += 1;
@@ -326,7 +321,7 @@ const runAskFirstLayout = async ({
       // Nothing moves while the person decides.
       if (!agentChangesNetFirst) expect(changeCount).toBe(0);
       expect(seededPositionsOf(handle.doc())).toEqual(initialPositions);
-      positionsAtCard = positionsOf(handle.doc() ?? openedDefinition);
+      positionsAtCard = positionsOf(handle.doc());
       fireEvent.click(screen.getByRole("button", { name: decision }));
     }
 
@@ -371,7 +366,6 @@ const runAskFirstLayout = async ({
       ({ toolCallId }) => toolCallId === retryLayoutCallId,
     );
     const finalDefinition = handle.doc();
-    if (!finalDefinition) throw new Error("The real editor lost its document");
     unsubscribe();
     return {
       approvalCardShown,

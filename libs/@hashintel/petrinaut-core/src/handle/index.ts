@@ -1,6 +1,6 @@
 /**
  * @layerRoot core.handle
- * @role Stateful handle wrapping a document, emitting change events to subscribers
+ * @role The one contract between a net and the store that keeps it, and the handle that keeps one in memory
  */
 
 export {
@@ -8,11 +8,11 @@ export {
   type CreateJsonDocHandleOptions,
 } from "./json-doc-handle/create-json-doc-handle";
 export type {
+  ChangeId,
   DocChangeEvent,
-  DocHandleState,
   DocumentId,
-  HistoryEntry,
+  NetChange,
+  NetLog,
+  NetVersion,
   PetrinautDocHandle,
-  PetrinautHistory,
-  PetrinautPatch,
 } from "./types";

@@ -121,15 +121,28 @@ export { sdcpnToTikZ } from "./file-format/sdcpn-to-tikz";
 // --- Document handle: core.handle ---
 export {
   createJsonDocHandle,
+  type ChangeId,
   type CreateJsonDocHandleOptions,
   type DocChangeEvent,
-  type DocHandleState,
   type DocumentId,
-  type HistoryEntry,
+  type NetChange,
+  type NetLog,
+  type NetVersion,
   type PetrinautDocHandle,
-  type PetrinautHistory,
-  type PetrinautPatch,
 } from "./handle";
+
+// --- Edits as data: core.patches ---
+export {
+  applicablePatches,
+  applyPatches,
+  diffNets,
+  editNet,
+  invertPatches,
+  writePatches,
+  type NetPatch,
+  type NetPath,
+  type WriteText,
+} from "./patches";
 
 // --- Stores and event streams: core.store ---
 export { createReadableStore, type ReadableStore } from "./store";
@@ -251,6 +264,7 @@ export {
 
 // --- Instance: core.instance ---
 export { createPetrinaut } from "./instance/instance";
+export type { PetrinautHistory } from "./instance/history";
 export type {
   CreatePetrinautConfig,
   Petrinaut,

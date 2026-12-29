@@ -68,16 +68,16 @@ has two sides, and each follows your edits:
   starts empty when the tab appears and keeps the last fifty changes. The
   switch at its top right picks how the changes show:
   - **Formatted**, the default, gives each patch two lines that never wrap.
-    The first says what the patch did (`add`, `replace` or `remove`) and
-    where. The second, smaller, is the value it put there. A line across the
-    list separates one change from the next. An undo, a redo or a jump to an
-    entry of **Recent changes** is no patch, and shows as one tinted
-    `restore` row: the entry of the history the document went to, then the
-    document that entry holds.
+    The first says what the patch did (`add`, `remove`, `replace` or `move`)
+    and where, by the id of what it changed. The second, smaller, is the value
+    it put there, or the item's place before and after a `move`. A line across the list
+    separates one change from the next. An undo, a redo and a version brought
+    back from **Recent changes** are changes like any other, and list their
+    patches.
   - **Raw** shows each change as the document reported it, as an outline like
     the document's: its patches, each with its `op`, its `path` as a list and
-    its `value`, and where the change came from. A move through the history
-    also says which entry it restored.
+    its `value`, and where the change came from: `local` for this editor,
+    `remote` for another one.
 
 The document, and the changes shown as **Raw**, read the same way:
 

@@ -343,7 +343,7 @@ describe("scenario row migration through actions", () => {
       ],
     );
 
-    instance.handle.history!.undo();
+    instance.history!.undo();
 
     const definition = instance.definition.get();
     expect(definition.types[0]!.elements).toHaveLength(3);

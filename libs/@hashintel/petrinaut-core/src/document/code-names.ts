@@ -14,7 +14,6 @@
  * that renames one entity and one that replaces a whole list alike.
  * `nameChangeEffects` says what one rename would do before it is made.
  */
-import { Immer } from "immer";
 
 import {
   metricExpressionOf,
@@ -23,6 +22,8 @@ import {
   type ExpressionRenames,
 } from "../expression";
 import { getArcEndpoint, getArcEndpointKey } from "./arc-endpoints";
+import { copyNet } from "./copy-value";
+import { deepEqual } from "./deep-equal";
 import {
   canReadCode,
   renameMaps,
@@ -1172,8 +1173,6 @@ export const followNameChanges = (
   return effects;
 };
 
-const { produce: produceUnfrozen } = new Immer({ autoFreeze: false });
-
 /**
  * An ad-hoc scenario kept outside the document, after the document went from
  * `previous` to `next`, and what following the names did to its code. The
@@ -1206,13 +1205,14 @@ const followAdHocScenario = (
     ],
   };
   const namesBefore = readCodeNames(previous);
-  let effects: NameChangeEffects = { code: 0, unrewritten: [] };
-  const followed = produceUnfrozen(net, (draft) => {
-    effects = followNameChanges(draft as SDCPN, namesBefore);
-  });
+  const followed = copyNet(net);
+  const effects = followNameChanges(followed, namesBefore);
   const state = followed.scenarios?.[0]?.initialState;
   return {
-    scenario: state?.type === "adhoc" ? state.content : scenario,
+    scenario:
+      state?.type === "adhoc" && !deepEqual(state.content, scenario)
+        ? state.content
+        : scenario,
     effects,
   };
 };
@@ -1234,19 +1234,13 @@ export const nameChangeEffects = (
   to: string,
   adHocScenario: AdHocScenarioState | null = null,
 ): NameChangeEffects => {
-  let effects: NameChangeEffects = { code: 0, unrewritten: [] };
-  const held = codeNamedEntityIn(sdcpn, entity);
-  if (held === undefined || held.name === to) {
-    return effects;
+  const renamedDocument = copyNet(sdcpn);
+  const renamed = codeNamedEntityIn(renamedDocument, entity);
+  if (renamed === undefined || renamed.name === to) {
+    return { code: 0, unrewritten: [] };
   }
-  const namesBefore = readCodeNames(sdcpn);
-  const renamedDocument = produceUnfrozen(sdcpn, (draft) => {
-    const renamed = codeNamedEntityIn(draft as SDCPN, entity);
-    if (renamed !== undefined) {
-      renamed.name = to;
-      effects = followNameChanges(draft as SDCPN, namesBefore);
-    }
-  });
+  renamed.name = to;
+  const effects = followNameChanges(renamedDocument, readCodeNames(sdcpn));
   if (adHocScenario === null) {
     return effects;
   }

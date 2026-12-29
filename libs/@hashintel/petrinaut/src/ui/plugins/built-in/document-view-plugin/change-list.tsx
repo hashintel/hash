@@ -3,7 +3,7 @@ import { css, cva, cx } from "@hashintel/ds-helpers/css";
 import { onOneLine, rowLimit, rowLimitNote } from "./outline/rows";
 import { emptyStyle, rowStopStyle, useRowStops } from "./use-row-stops";
 
-import type { DocChangeEvent, PetrinautPatch } from "../../../plugin";
+import type { DocChangeEvent, NetPatch } from "../../../plugin";
 
 const listStyle = css({
   fontFamily: "mono",
@@ -29,8 +29,6 @@ const lineStyle = css({
     borderTop: "[1px solid {colors.neutral.s30}]",
     borderTopRadius: "[0]",
   },
-  // A restore is no patch, and is set apart from them.
-  "&[data-op=restore]": { backgroundColor: "purple.bg.subtle" },
 });
 
 const opStyle = cva({
@@ -40,7 +38,7 @@ const opStyle = cva({
       add: { color: "green.s100" },
       replace: { color: "blue.s100" },
       remove: { color: "red.s100" },
-      restore: { color: "purple.s100" },
+      move: { color: "purple.s100" },
     },
   },
 });
@@ -64,24 +62,23 @@ export type RecordedChange = {
 
 /** What a row says: what was done, to what, and the value put there. */
 type Line = {
-  op: PetrinautPatch["op"] | "restore";
+  op: NetPatch["op"];
   target: string;
-  value?: unknown;
+  value?: string;
 };
 
-/**
- * The lines of a change: one for each of its patches. A move through the
- * handle's history is one line instead, a `restore` of the entry the handle
- * names, with the document that entry holds.
- */
-const linesOf = ({ next, patches = [], restored }: DocChangeEvent): Line[] =>
-  restored
-    ? [{ op: "restore", target: onOneLine(restored), value: next }]
-    : patches.map(({ op, path, value }) => ({
-        op,
-        target: `/${path.join("/")}`,
-        value,
-      }));
+const lineOf = (patch: NetPatch): Line => {
+  const line = { op: patch.op, target: `/${patch.path.join("/")}` };
+  switch (patch.op) {
+    case "add":
+    case "replace":
+      return { ...line, value: onOneLine(patch.value) };
+    case "move":
+      return { ...line, value: `${patch.from} → ${patch.to}` };
+    case "remove":
+      return line;
+  }
+};
 
 /**
  * The changes, latest first, each line on two rows that do not wrap: what
@@ -97,15 +94,13 @@ export const ChangeList = ({
   /** What the list says while there are no changes. */
   empty: string;
 }) => {
-  const found = changes.flatMap(({ serial, change }) => {
-    const lines = linesOf(change);
-    // A handle that reports no patches still made a change.
-    return (lines.length > 0 ? lines : [null]).map((line, index) => ({
+  const found = changes.flatMap(({ serial, change }) =>
+    change.patches.map((patch, index) => ({
       id: `${serial}/${index}`,
       startsChange: index === 0,
-      line,
-    }));
-  });
+      line: lineOf(patch),
+    })),
+  );
   // One change can hold any number of patches.
   const rows = found.slice(0, rowLimit);
   const { attach, rowProps } = useRowStops(rows);
@@ -119,19 +114,12 @@ export const ChangeList = ({
           role="listitem"
           className={cx(rowStopStyle, lineStyle)}
           data-starts-change={startsChange || undefined}
-          data-op={line?.op}
           {...rowProps(id)}
         >
-          {line === null ? (
-            <span className={valueStyle}>No patches reported</span>
-          ) : (
-            <>
-              <span className={opStyle({ op: line.op })}>{line.op}</span>
-              <span className={pathStyle}>{line.target}</span>
-              {line.value === undefined ? null : (
-                <span className={valueStyle}>{onOneLine(line.value)}</span>
-              )}
-            </>
+          <span className={opStyle({ op: line.op })}>{line.op}</span>
+          <span className={pathStyle}>{line.target}</span>
+          {line.value === undefined ? null : (
+            <span className={valueStyle}>{line.value}</span>
           )}
         </div>
       ))}

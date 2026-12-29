@@ -6,7 +6,7 @@ import type { PetrinautDocHandle } from "@hashintel/petrinaut-core";
 type ActiveHandle = {
   handle: PetrinautDocHandle;
   documentId: string;
-  /** Why the editor does not show the stored document as it is now, or `null`. */
+  /** Why the document takes no edit, or `null`. */
   problem: string | null;
   readTitle: OpenDocument["readTitle"];
   rename: OpenDocument["rename"];

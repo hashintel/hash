@@ -339,26 +339,15 @@ export const BrunchDraftExperimentWidget = ({
     }
     preparedOnceRef.current = true;
     setPreparation("here");
-    const initialDefinition = handle.doc();
-    if (!initialDefinition) {
-      setPreparationFailure({
-        kind: "prepare",
-        message: "The bound browser document is unavailable.",
-      });
-      setPreparation("finished");
-      return;
-    }
     let candidate: Parameters<typeof editorDrafts.register>[0] | undefined;
     const prepareOutput = async (): Promise<DraftPetrinautExperimentOutput> => {
-      let definition: SDCPN = initialDefinition;
+      let definition = handle.doc();
       let outcome: ReturnType<typeof prepareOrExplain>;
       try {
         const readRevision = await readDraftAuthority(toolCallId);
-        const latestDefinition = handle.doc();
-        if (latestDefinition) definition = latestDefinition;
+        definition = handle.doc();
         outcome =
-          latestDefinition &&
-          documentRevisionOf(latestDefinition) === readRevision
+          documentRevisionOf(definition) === readRevision
             ? prepareOrExplain(input.experiment, definition, readTitle())
             : {
                 prepared: null,

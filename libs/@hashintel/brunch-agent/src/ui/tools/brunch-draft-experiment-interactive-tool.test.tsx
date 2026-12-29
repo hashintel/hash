@@ -192,11 +192,8 @@ const finishedResult: PetrinautExperimentResult = {
   metrics: [],
 };
 
-const revisionOfHandle = (instance: Petrinaut) => {
-  const definition = instance.handle.doc();
-  if (!definition) throw new Error("The test document is unavailable.");
-  return documentRevisionOf(definition);
-};
+const revisionOfHandle = (instance: Petrinaut) =>
+  documentRevisionOf(instance.handle.doc());
 
 const renderWidget = ({
   input,
@@ -814,33 +811,6 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
     expect(submit.mock.calls[0]?.[0]).toMatchObject({ status: "drafted" });
     expect(screen.getByRole("button", { name: "Run" })).toBeTruthy();
     instance.dispose();
-  });
-
-  it("reports an unavailable browser document without claiming or submitting", async () => {
-    const definition = createReadableStore(makeDefinition());
-    const instance = {
-      definition,
-      handle: { doc: () => undefined },
-    } as unknown as Petrinaut;
-    const claim = vi.fn(async () => {});
-    const { submit } = renderWidget({
-      input: makeInput(),
-      toolCallId: "unavailable-browser-document",
-      state: awaiting,
-      definition,
-      instance,
-      runExperiment: vi.fn(),
-      claim,
-    });
-
-    await waitFor(() =>
-      expect(heading()).toEqual(["Draft could not be prepared"]),
-    );
-    expect(
-      screen.getByText(/bound browser document is unavailable/u),
-    ).toBeTruthy();
-    expect(claim).not.toHaveBeenCalled();
-    expect(submit).not.toHaveBeenCalled();
   });
 
   it("does not offer Run when optimization is unavailable", async () => {

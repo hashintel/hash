@@ -227,12 +227,7 @@ const hashPetrinautHostTool = (
       if (editorId !== hashProcessEditorId)
         throw new Error(`The page shows no editor "${editorId}".`);
       if (standIn !== undefined) return standIn(callInput, params);
-      const getDefinition = () => {
-        const definition = handle.doc();
-        if (!definition)
-          throw new Error("The bound browser document is unavailable.");
-        return definition;
-      };
+      const getDefinition = () => handle.doc();
       const outputs: Output[] = [];
       for (const call of calls) {
         const missingSourceArc =

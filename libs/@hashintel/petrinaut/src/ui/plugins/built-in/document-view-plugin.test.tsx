@@ -8,6 +8,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
+import { editNet, toPetrinautId } from "@hashintel/petrinaut-core";
+
 import { renderPlugins } from "../plugins-test-harness";
 import { useRunningPlugins } from "../running-plugins";
 import { usePluginBottomPanelViews } from "../use-plugin-bottom-panel-views";
@@ -70,6 +72,9 @@ const renderShown = () => {
   return { ...rendered, addPlace };
 };
 
+/** The path of a place that `addPlace` added. */
+const pathOf = (name: string) => `/places/${toPetrinautId(name.toLowerCase())}`;
+
 /** The lines of the document's outline, or of the changes' when they show as sent, as text. */
 const outline = (name: "Document" | "Changes") =>
   within(screen.getByRole("tree", { name }))
@@ -126,8 +131,8 @@ it("shows what the handle holds, each item of a list under its place in it", () 
     "places:[]",
     "transitions:[]",
     "types:[]",
-    "differentialEquations:[]",
     "parameters:[]",
+    "differentialEquations:[]",
   ]);
 
   addPlace("Stock");
@@ -161,11 +166,11 @@ it("lists the patches of each change, latest first: what each did and where, the
 
   addPlace("Stock");
   expect(patches()).toEqual([
-    ["add", "/places/0", expect.stringMatching(/^\{ name: "Stock", id: "/)],
+    ["add", pathOf("Stock"), expect.stringMatching(/^\{ name: "Stock", id: "/)],
   ]);
 
   // One change of two patches, then one whose patch holds no value.
-  const placeId = instance.handle.doc()!.places[0]!.id;
+  const placeId = instance.handle.doc().places[0]!.id;
   act(() => {
     instance.mutations.updatePlacePosition({
       placeId,
@@ -176,10 +181,14 @@ it("lists the patches of each change, latest first: what each did and where, the
     instance.mutations.removePlace({ placeId });
   });
   expect(patches()).toEqual([
-    ["remove", "/places/0"],
-    ["replace", "/places/0/x", "120"],
-    ["replace", "/places/0/y", "80", "same change"],
-    ["add", "/places/0", expect.stringMatching(/^\{ name: "Stock", id: "/)],
+    ["remove", `/places/${placeId}`],
+    ["replace", `/places/${placeId}/x`, "120"],
+    ["replace", `/places/${placeId}/y`, "80", "same change"],
+    [
+      "add",
+      `/places/${placeId}`,
+      expect.stringMatching(/^\{ name: "Stock", id: "/),
+    ],
   ]);
 
   // The patches are one tab stop, walked by the arrows.
@@ -207,46 +216,30 @@ it("starts the changes over when its setting is switched off and on again", () =
 
   expect(patches()).toEqual([]);
   addPlace("Spare");
-  expect(patches().map(([, target]) => target)).toEqual(["/places/2"]);
+  expect(patches().map(([, target]) => target)).toEqual([pathOf("Spare")]);
 });
 
-it("shows a move through the handle's history as a restore: the entry it went to, then the document there", async () => {
+it("lists an undo as the change it makes", () => {
+  const { instance, addPlace } = renderShown();
+  addPlace("Stock");
+
+  act(() => {
+    instance.history!.undo();
+  });
+  expect(patches()[0]).toEqual(["remove", pathOf("Stock")]);
+});
+
+it("gives the places in the list an item moved between", () => {
   const { instance, addPlace } = renderShown();
   addPlace("Stock");
   addPlace("Sold");
 
   act(() => {
-    instance.handle.history?.undo();
+    instance.handle.apply(
+      editNet(instance.handle.doc(), (net) => net.places.reverse()),
+    );
   });
-  expect(patches()[0]).toEqual([
-    "restore",
-    "{ index: 1 }",
-    expect.stringMatching(/^\{ places: \[1 item\], transitions: \[\], /),
-  ]);
-  const [restore, add] = within(
-    screen.getByRole("list", { name: "Changes" }),
-  ).getAllByRole("listitem");
-  expect([restore!.dataset.op, add!.dataset.op]).toEqual(["restore", "add"]);
-
-  act(() => {
-    instance.handle.history?.goToIndex(0);
-  });
-  expect(patches()[0]).toEqual([
-    "restore",
-    "{ index: 0 }",
-    expect.stringMatching(/^\{ places: \[\], transitions: \[\], /),
-  ]);
-
-  // As sent, the move keeps its patches, and names the entry beside them.
-  await showChangesAs("Raw");
-  expect(outline("Changes").slice(0, 6)).toEqual([
-    "0:",
-    "patches:",
-    '0:{ op: "replace", path: [], … }',
-    'source:"local"',
-    "restored:",
-    "index:0",
-  ]);
+  expect(patches()[0]).toEqual(["move", pathOf("Stock"), "0 → 1"]);
 });
 
 it("shows each change as the handle sent it, on request", async () => {
@@ -258,18 +251,20 @@ it("shows each change as the handle sent it, on request", async () => {
   expect(screen.queryByRole("list", { name: "Changes" })).toBeNull();
   expect(outline("Changes")).toEqual([
     "0:",
-    "patches:",
-    // The path as the list it was sent as.
-    '0:{ op: "add", path: ["places", 0], … }',
     'source:"local"',
+    "changes:",
+    expect.stringMatching(/^0:\{ id: "/),
+    "patches:",
+    '0:{ op: "add", … }',
   ]);
 
   // Expand and collapse all reach the changes too.
   fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
   expect(outline("Changes")).toEqual([
     "0:",
-    "patches:[1 item]",
     'source:"local"',
+    "changes:[1 item]",
+    "patches:[1 item]",
   ]);
 
   await showChangesAs("Formatted");
@@ -287,34 +282,39 @@ it("keeps a patch's row with its change when a newer change arrives", () => {
   addPlace("Sold");
 
   expect(patches().map(([, target]) => target)).toEqual([
-    "/places/1",
-    "/places/0",
+    pathOf("Sold"),
+    pathOf("Stock"),
   ]);
   expect(document.activeElement).toBe(stock);
-  expect(stock!.textContent).toMatch(/^add\/places\/0\{ name: "Stock"/);
+  expect(stock!.textContent).toMatch(`add${pathOf("Stock")}{ name: "Stock"`);
 });
 
 it("keeps a row of a change as sent open when a newer change arrives", async () => {
   const { addPlace } = renderShown();
   addPlace("Stock");
   await showChangesAs("Raw");
-  fireEvent.click(within(row("0:{", "Changes")).getByText(/op: "add"/));
+  fireEvent.click(row("0:{ op", "Changes").querySelector("[data-folds]")!);
 
   addPlace("Sold");
 
   // Each change still goes under its place in the list, and holds what was sent.
   expect(outline("Changes")).toEqual([
     "0:",
-    "patches:",
-    '0:{ op: "add", path: ["places", 1], … }',
     'source:"local"',
+    "changes:",
+    expect.stringMatching(/^0:\{ id: "/),
+    "patches:",
+    '0:{ op: "add", … }',
     "1:",
+    'source:"local"',
+    "changes:",
+    expect.stringMatching(/^0:\{ id: "/),
     "patches:",
     "0:",
     'op:"add"',
-    'path:["places", 0]',
+    `path:["places", "${toPetrinautId("stock")}"]`,
     expect.stringMatching(/^value:\{ name: "Stock", id: "/),
-    'source:"local"',
+    "index:0",
   ]);
 });
 
@@ -324,18 +324,20 @@ it("draws no more rows than its limit, and says that rows are left out", () => {
 
   // One change of 2,500 patches, and a document of as many places.
   act(() => {
-    instance.handle.change((draft) => {
-      for (let index = 0; index < 2500; index++) {
-        draft.places.push({
-          id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-          name: `Place${index}`,
-          colorId: null,
-          dynamicsEnabled: false,
-          x: 0,
-          y: 0,
-        });
-      }
-    });
+    instance.handle.apply(
+      editNet(instance.handle.doc(), (draft) => {
+        for (let index = 0; index < 2500; index++) {
+          draft.places.push({
+            id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+            name: `Place${index}`,
+            colorId: null,
+            dynamicsEnabled: false,
+            x: 0,
+            y: 0,
+          });
+        }
+      }),
+    );
   });
 
   expect(outline("Document")).toHaveLength(2000);

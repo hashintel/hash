@@ -5,6 +5,7 @@ import { brunchTools } from "@hashintel/brunch-agent";
 import {
   createJsonDocHandle,
   createPetrinaut,
+  editNet,
   type SDCPN,
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
@@ -91,11 +92,7 @@ const setup = (
     signal: new AbortController().signal,
     handResultMetadata: () => {},
   });
-  const revision = () => {
-    const definition = instance.handle.doc();
-    if (!definition) throw new Error("The test document is unavailable.");
-    return documentRevisionOf(definition);
-  };
+  const revision = () => documentRevisionOf(instance.handle.doc());
   return { adapter, edit, instance, tool, params, revision };
 };
 
@@ -218,7 +215,7 @@ describe("canonical browser revision attribution", () => {
     });
     const refused = tool("addPlace").execute(params(place, "refused"));
     expect(refused).toMatchObject({ applied: false, blocked: "host-readonly" });
-    expect(instance.handle.doc()?.places).toEqual([]);
+    expect(instance.handle.doc().places).toEqual([]);
     expect(adapter.clientToolResultMetadataFor("refused", refused)).toEqual({
       documentRevision: { before },
     });
@@ -248,7 +245,7 @@ describe("canonical browser revision attribution", () => {
     expect(() => tool("addPlace").execute(params(place, "attempted"))).toThrow(
       /already attempted/u,
     );
-    expect(instance.handle.doc()?.places).toEqual([]);
+    expect(instance.handle.doc().places).toEqual([]);
   });
   test("history returns a recorded diagnostics result rather than reading live diagnostics", async () => {
     const snapshot = {
@@ -330,7 +327,7 @@ describe("net freshness", () => {
       position: { x: 120, y: 80 },
       targetComponentId: null,
     });
-    expect(instance.handle.doc()?.places[0]).toMatchObject({ x: 120, y: 80 });
+    expect(instance.handle.doc().places[0]).toMatchObject({ x: 120, y: 80 });
     expect(adapter.acceptsRevision(seen)).toBe(true);
   });
 
@@ -367,7 +364,7 @@ describe("net freshness", () => {
     instance.mutations.addPlace(place);
     const before = instance.handle.doc();
     const seen = revision();
-    instance.handle.change(change);
+    instance.handle.apply(editNet(instance.handle.doc(), change));
     expect(instance.handle.doc()).not.toEqual(before);
     expect(adapter.acceptsRevision(seen)).toBe(true);
   });
@@ -512,7 +509,7 @@ describe("whether the model built the net from empty, with nothing else since", 
   ])("is false after the person only changes $part", ({ change }) => {
     const net = setup();
     addByModel(net, "create");
-    net.instance.handle.change(change);
+    net.instance.handle.apply(editNet(net.instance.handle.doc(), change));
     expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
   });
 
@@ -661,7 +658,7 @@ describe("the watch on the document while a call runs", () => {
   /** Counts the adapter's subscriptions to the document that have ended. */
   const countUnsubscribes = ({ instance }: ReturnType<typeof setup>) => {
     const unsubscribed = vi.fn();
-    const subscribe = instance.handle.subscribe.bind(instance.handle);
+    const subscribe = instance.handle.subscribe;
     vi.spyOn(instance.handle, "subscribe").mockImplementation((listener) => {
       const stop = subscribe(listener);
       return () => {
@@ -810,9 +807,9 @@ describe("IDs the model writes", () => {
         reason: `Not added: the ID "${toPetrinautId("queue")}" already belongs to a place. Give the new element a different ID.`,
       });
       const net = instance.handle.doc();
-      expect(net?.places.map(({ id }) => id)).toEqual([toPetrinautId("queue")]);
-      expect(net?.transitions).toEqual([]);
-      expect(net?.components?.[0]?.places).toEqual([]);
+      expect(net.places.map(({ id }) => id)).toEqual([toPetrinautId("queue")]);
+      expect(net.transitions).toEqual([]);
+      expect(net.components?.[0]?.places).toEqual([]);
     },
   );
 });

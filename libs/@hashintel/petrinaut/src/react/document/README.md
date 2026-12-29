@@ -22,7 +22,7 @@ belongs to [the edit guard](layer:react.editing).
 | `composition-context.ts`          | `CompositionContext`, the state of the imports and the host's rules.                               |
 | `use-composes-only.ts`            | `useComposesOnly`, whether the host's rules keep the editor to composing.                          |
 | `use-executable-definition.ts`    | `useExecutableDefinition`, the document with its imports inlined, for a simulator or the compiler. |
-| `undo-redo-context.ts`            | `UndoRedoContext`, undo and redo over the handle's history.                                        |
+| `undo-redo-context.ts`            | `UndoRedoContext`, the undo, redo and versions of the Core instance.                               |
 | `use-default-parameter-values.ts` | `useDefaultParameterValues`, the default value of each parameter of the document.                  |
 
 ## Protocol
@@ -32,8 +32,7 @@ the document. `SDCPNProvider` builds one value per edit and publishes it
 twice, as [the shared helpers](layer:react.shared) describe, so a reader
 takes the whole value with `use` or one part with a selector.
 
-`UndoRedoContextValue` hands out `canUndo`, `canRedo` and `history` as
-stores. A component that only acts reads the context and renders for no edit.
+`UndoRedoContext` hands out `canUndo`, `canRedo` and `changes` as stores. A component that only acts reads the context and renders for no edit.
 A component that shows the state subscribes to the store it shows.
 
 ## Rules
@@ -47,9 +46,6 @@ A component that shows the state subscribes to the store it shows.
   rendering the editor on each key, as
   [Monaco](doc:ui.monaco/monaco) describes. Held by
   `visualizer-definition-store.test.ts`.
-- **A store of the undo history tells its reader of a change of its own
-  value, and of nothing else.** An edit then renders only the component that
-  shows what the edit changed. Held by `derive-store.test.ts`.
 - **The active net resolves from the location.** A component id is read as
   written, converted to its canonical form and written back, and an id that
   names no component resolves to the root net. Held by

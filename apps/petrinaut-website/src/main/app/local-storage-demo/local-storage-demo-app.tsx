@@ -25,8 +25,8 @@ import { resolveBrunchPreviewConfig } from "./brunch-preview-config";
 import { useActiveHandle } from "./documents/use-active-handle";
 import { useDocumentController } from "./documents/use-document-controller";
 import { useInterviewBudgetPreference } from "./interview-budget-preference";
+import { PausedEditingNotice } from "./paused-editing-notice";
 import { UnsavedChangeNotice } from "./unsaved-change-notice";
-import { UnshownChangeNotice } from "./unshown-change-notice";
 import { useRealtimePreference, useVoicePreference } from "./voice-preference";
 import { useWordsPreference } from "./words-preference";
 
@@ -276,7 +276,7 @@ export const LocalStorageDemoApp = ({
           <UnsavedChangeNotice message={createRefusal} />
         ) : null}
         {activeHandle.problem !== null ? (
-          <UnshownChangeNotice message={activeHandle.problem} />
+          <PausedEditingNotice message={activeHandle.problem} />
         ) : null}
         <CommandRegistryProvider>
           <Petrinaut

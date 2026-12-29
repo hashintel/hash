@@ -1,25 +1,16 @@
 import type {
   DocChangeEvent,
+  NetPatch,
   PetrinautDocHandle,
-  PetrinautPatch,
   ReadableStore,
   SDCPN,
 } from "@hashintel/petrinaut-core";
 
-const isVisualizerEdit = ({ op, path, value }: PetrinautPatch) => {
-  const placePath =
-    path[0] === "components" && typeof path[1] === "number"
-      ? path.slice(2)
-      : path;
-  return (
-    op === "replace" &&
-    typeof value === "string" &&
-    placePath.length === 3 &&
-    placePath[0] === "places" &&
-    typeof placePath[1] === "number" &&
-    placePath[2] === "visualizerCode"
-  );
-};
+/** Whether a patch edits the code of a visualizer, in the net or in a component. */
+const isVisualizerEdit = ({ op, path }: NetPatch) =>
+  op === "replace" &&
+  path.at(-1) === "visualizerCode" &&
+  path.at(-3) === "places";
 
 /** Delays UI snapshots; the source document receives every edit synchronously. */
 export const createVisualizerDefinitionStore = (
@@ -45,11 +36,7 @@ export const createVisualizerDefinitionStore = (
     for (const listener of listeners) listener(snapshot);
   };
   const changed = (event: DocChangeEvent) => {
-    if (
-      event.source !== "local" ||
-      !event.patches?.length ||
-      !event.patches.every(isVisualizerEdit)
-    ) {
+    if (event.source !== "local" || !event.patches.every(isVisualizerEdit)) {
       flush();
       return;
     }

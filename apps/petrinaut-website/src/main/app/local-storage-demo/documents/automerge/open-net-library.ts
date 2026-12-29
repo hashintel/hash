@@ -114,12 +114,13 @@ export const openNetLibrary = async (
       return;
     }
     const { documentId } = parseAutomergeUrl(documentUrlOf(net.id));
+    const firstVersion = firstVersionOf(net);
     let listedHere = false;
     try {
       // Another tab may be importing the same net: both start its document
       // from the same first version, which the repo takes once. Each step
       // resolves once the browser holds what it wrote.
-      await repo.import<NetDocument>(firstVersionOf(net), {
+      await repo.import<NetDocument>(firstVersion, {
         docId: documentId,
       });
       const editedAt = new Date(net.lastUpdated).getTime();

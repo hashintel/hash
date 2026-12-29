@@ -193,7 +193,6 @@ const runIssuedCall = async (
   );
   if (!tool) throw new Error(`The page has no ${toolName}.`);
   const definitionBefore = instance.handle.doc();
-  if (!definitionBefore) throw new Error("The test document is unavailable.");
   const before = documentRevisionOf(definitionBefore);
   let handed: HostToolResultMetadata | undefined;
   const settled = calls
@@ -231,7 +230,6 @@ const runIssuedCall = async (
       | BrowserCallResultBody
       | undefined;
     const definition = instance.handle.doc();
-    if (!definition) throw new Error("The test document is unavailable.");
     return {
       before,
       definitionBefore,

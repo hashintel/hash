@@ -1,4 +1,3 @@
-/** @vitest-environment jsdom */
 import {
   act,
   cleanup,
@@ -9,6 +8,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+/** @vitest-environment jsdom */
+import { editNet } from "@hashintel/petrinaut-core";
 import { defaultPetrinautNavigationState } from "@hashintel/petrinaut/react";
 
 import {
@@ -82,11 +83,13 @@ test("saves a copy of the read-only net and opens its local URL with the current
     readonly: true,
     title: "SIR model",
   });
-  act(() =>
-    handle.change((draft) => {
-      draft.description = "Susceptible, infected, recovered";
-    }),
-  );
+  act(() => {
+    handle.apply(
+      editNet(handle.doc(), (draft) => {
+        draft.description = "Susceptible, infected, recovered";
+      }),
+    );
+  });
 
   fireEvent.click(
     await screen.findByRole("button", { name: "Make a local copy" }),

@@ -536,7 +536,7 @@ test("runs automatic tools against the editor through refusal-aware plugin edits
           part.type === "dynamic-tool" && part.toolCallId === "add-queue",
       );
     cleanup();
-    return { output, places: handle.doc()?.places.length };
+    return { output, places: handle.doc().places.length };
   };
 
   const editable = await run(false);
@@ -606,7 +606,7 @@ test("refuses a static mutation on a read-only net before its host boundary runs
 
   await screen.findByText("Place refused.", {}, { timeout: 4_000 });
   expect(executeMutation).not.toHaveBeenCalled();
-  expect(handle.doc()?.places).toEqual([]);
+  expect(handle.doc().places).toEqual([]);
   expect(
     transport.requests[1]
       ?.flatMap(({ parts }) => parts)
@@ -809,7 +809,7 @@ test("a call claimed in one editor never runs in a replacement with identical co
   expect(secondHandle.id).not.toBe(firstHandle.id);
   // The replacement never claims or runs the call.
   expect(ranOn).not.toContain(secondHandle);
-  expect(secondHandle.doc()?.places).toEqual([]);
+  expect(secondHandle.doc().places).toEqual([]);
   expect(secondTransport.requests).toEqual([]);
   // The first editor's run, stopped with its editor, posts no result and no
   // failure: the claim is the only request.

@@ -14,6 +14,7 @@ import {
   createJsonDocHandle,
   createPetrinaut,
   toPetrinautId,
+  editNet,
   type PetrinautDocHandle,
 } from "@hashintel/petrinaut-core";
 import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
@@ -668,18 +669,20 @@ const stubSaveCall = (expectedRevision: string) => {
 };
 
 const handEdit = (handle: PetrinautDocHandle) =>
-  act(() =>
-    handle.change((draft) => {
-      draft.places.push({
-        id: "hand-place",
-        name: "Hand place",
-        colorId: null,
-        dynamicsEnabled: false,
-        x: 0,
-        y: 0,
-      });
-    }),
-  );
+  act(() => {
+    handle.apply(
+      editNet(handle.doc(), (draft) => {
+        draft.places.push({
+          id: "hand-place",
+          name: "Hand place",
+          colorId: null,
+          dynamicsEnabled: false,
+          x: 0,
+          y: 0,
+        });
+      }),
+    );
+  });
 
 /** A bound assistant whose host can save, waiting on an issued save's card. */
 const renderSaveAwaitingCard = async (
@@ -752,7 +755,7 @@ test("a save allowed after a hand edit of the net is refused as stale and never 
   try {
     const execute = vi.fn(async () => ({ output: { saved: true } }));
     const { handle, posted, run, coordinator } = await renderSaveAwaitingCard(
-      (current) => documentRevisionOf(current.doc() ?? emptyDefinition),
+      (current) => documentRevisionOf(current.doc()),
       execute,
     );
     handEdit(handle);
@@ -781,7 +784,7 @@ test("a hand edit while an allowed save is pending is not credited to the agent"
     };
     let editDuringSave = () => {};
     const { handle, posted, run, coordinator } = await renderSaveAwaitingCard(
-      (current) => documentRevisionOf(current.doc() ?? emptyDefinition),
+      (current) => documentRevisionOf(current.doc()),
       async () => {
         editDuringSave();
         return { output: saved };
@@ -791,7 +794,7 @@ test("a hand edit while an allowed save is pending is not credited to the agent"
     coordinator().resolve("save-1", "allow-once");
 
     await run;
-    expect(handle.doc()?.places).toHaveLength(1);
+    expect(handle.doc().places).toHaveLength(1);
     expect(posted.map(({ path }) => path)).toEqual([
       expect.stringMatching(/\/browser-calls\/save-1$/u),
     ]);
@@ -1151,7 +1154,7 @@ test("an absent replay baseline stays immutable when admission refresh publishes
   const handle = currentAssistant().documentHandle as
     | PetrinautDocHandle
     | undefined;
-  expect(handle?.doc()?.places).toHaveLength(0);
+  expect(handle?.doc().places).toHaveLength(0);
 
   const toolsAfterCalls = currentAssistant().automaticTools;
   snapshot = { ...snapshot, offset: "terminal-offset" };
@@ -1212,7 +1215,7 @@ test("I does not execute a canonical write while history is loading", async () =
     }),
   ).toThrow("Conversation history is not ready");
   const handle = currentAssistant().documentHandle as PetrinautDocHandle;
-  expect(handle.doc()?.places).toEqual([]);
+  expect(handle.doc().places).toEqual([]);
 });
 
 test("a pending bound mutation in history is not executed again after reload", async () => {
@@ -1274,7 +1277,7 @@ test("a pending bound mutation in history is not executed again after reload", a
     ).toThrow(/already attempted/u),
   );
   const handle = currentAssistant().documentHandle as PetrinautDocHandle;
-  expect(handle.doc()?.places).toEqual([]);
+  expect(handle.doc().places).toEqual([]);
 });
 
 test("keeps one session across revisions and replaces one client/tracker pair when document identity changes", async () => {
@@ -1291,18 +1294,20 @@ test("keeps one session across revisions and replaces one client/tracker pair wh
   expect(firstSession).toBeDefined();
   const handle = rendered.assistant().documentHandle;
   if (handle === undefined) throw new Error("Missing document handle");
-  act(() =>
-    handle.change((draft) => {
-      draft.places.push({
-        id: "first-place",
-        name: "First place",
-        colorId: null,
-        dynamicsEnabled: false,
-        x: 0,
-        y: 0,
-      });
-    }),
-  );
+  act(() => {
+    handle.apply(
+      editNet(handle.doc(), (draft) => {
+        draft.places.push({
+          id: "first-place",
+          name: "First place",
+          colorId: null,
+          dynamicsEnabled: false,
+          x: 0,
+          y: 0,
+        });
+      }),
+    );
+  });
   // A new host container for another revision of the same document is not a new binding.
   rendered.rerender({
     ...rendered.input,
