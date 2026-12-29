@@ -1,4 +1,5 @@
 import {
+  getAiFlagBlocker,
   getFlowInputValues,
   getUnfillableInputProblem,
 } from "../../@/[shortname]/flows/[flow-def-id]/edit.page/shared/run-form";
@@ -113,48 +114,58 @@ export const getScheduleBlocker = (
   return null;
 };
 
-/**
- * Why a trigger can't be added yet, or `null` if it can: no flow or name, a flow with no steps, a schedule that can't be
- * saved, or a required input of the flow that's blank or can't be given here. `flow` is `null` while it isn't known.
- */
+/** Why a trigger can't be added yet, or `null` if it can. Only the AI restriction needs an upfront warning. */
 export const getNewTriggerBlocker = (
   values: NewTriggerFormValues,
-  flow: Pick<FlowDefinition<string>, "inputs" | "steps"> | null,
+  flow: FlowDefinition<string> | null,
   nextRuns: Date[] | null,
-): string | null => {
+  user: { canUseAi: boolean },
+): { kind: "ai" | "form"; message: string } | null => {
   if (values.flowEntityId === null || flow === null) {
-    return "Choose a flow";
+    return { kind: "form", message: "Choose a flow" };
+  }
+
+  const aiFlagBlocker = getAiFlagBlocker(flow, user);
+
+  if (aiFlagBlocker !== null) {
+    return { kind: "ai", message: aiFlagBlocker };
   }
 
   /* A schedule only runs the type of flow it's added for, which a flow with no steps isn't yet. */
   if (flow.steps.length === 0) {
-    return "Add a step to this flow before scheduling it";
+    return {
+      kind: "form",
+      message: "Add a step to this flow before scheduling it",
+    };
   }
 
   const { inputs } = flow;
 
   if (values.name.trim() === "") {
-    return "Name the trigger";
+    return { kind: "form", message: "Name the trigger" };
   }
 
   const scheduleBlocker = getScheduleBlocker(values, nextRuns);
 
   if (scheduleBlocker !== null) {
-    return scheduleBlocker;
+    return { kind: "form", message: scheduleBlocker };
   }
 
   const unfillable = getUnfillableInputProblem(inputs);
 
   if (unfillable !== null) {
-    return unfillable;
+    return { kind: "form", message: unfillable };
   }
 
   const { missingInputNames } = getFlowInputValues(inputs, values.inputValues);
 
   return missingInputNames.length > 0
-    ? `Fill in ${inputs
-        .filter((input) => missingInputNames.includes(input.name))
-        .map((input) => getFlowInputLabel(input))
-        .join(", ")}`
+    ? {
+        kind: "form",
+        message: `Fill in ${inputs
+          .filter((input) => missingInputNames.includes(input.name))
+          .map((input) => getFlowInputLabel(input))
+          .join(", ")}`,
+      }
     : null;
 };

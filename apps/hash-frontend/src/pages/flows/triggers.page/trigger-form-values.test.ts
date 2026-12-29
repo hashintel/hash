@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { actionStep } from "../../@/[shortname]/flows/[flow-def-id]/edit.page/shared/step-fixtures";
+import {
+  actionStep,
+  flowWith,
+} from "../../@/[shortname]/flows/[flow-def-id]/edit.page/shared/step-fixtures";
 import {
   getNewTriggerBlocker,
   getScheduleBlocker,
@@ -28,8 +31,8 @@ const input = (
 
 /** A flow with a step, taking these inputs. */
 const flowTaking = (inputs: FlowInputDefinition[]) => ({
+  ...flowWith([actionStep("find")]),
   inputs,
-  steps: [actionStep("find")],
 });
 
 const newTrigger = (
@@ -150,23 +153,92 @@ describe("getScheduleBlocker", () => {
 });
 
 describe("getNewTriggerBlocker", () => {
+  const withoutAi = { canUseAi: false };
+  const withAi = { canUseAi: true };
+
+  it("warns about AI before a blank name, an expired schedule or missing inputs", () => {
+    const flow = {
+      ...flowWith([
+        actionStep("draft", {
+          actionDefinitionId: "draftMessage",
+          inputs: {
+            instructions: { kind: "flow-input", inputName: "instructions" },
+          },
+        }),
+      ]),
+      inputs: [input({ name: "instructions", label: "Instructions" })],
+    };
+    const unnamed = newTrigger({ name: "" });
+    const complete = newTrigger({
+      inputValues: { instructions: { kind: "Text", value: "Draft a reply" } },
+    });
+    const aiWarning = {
+      kind: "ai",
+      message:
+        "Running flows needs AI turned on for your account. Ask an admin to turn it on.",
+    };
+
+    expect(getNewTriggerBlocker(unnamed, flow, [], withoutAi)).toEqual(
+      aiWarning,
+    );
+    expect(getNewTriggerBlocker(complete, flow, aRun, withoutAi)).toEqual(
+      aiWarning,
+    );
+    expect(getNewTriggerBlocker(unnamed, flow, [], withAi)).toEqual({
+      kind: "form",
+      message: "Name the trigger",
+    });
+    expect(getNewTriggerBlocker(newTrigger(), flow, [], withAi)).toEqual({
+      kind: "form",
+      message: "It wouldn't run again: choose a later time",
+    });
+    expect(getNewTriggerBlocker(newTrigger(), flow, aRun, withAi)).toEqual({
+      kind: "form",
+      message: "Fill in Instructions",
+    });
+    expect(getNewTriggerBlocker(complete, flow, aRun, withAi)).toBeNull();
+  });
+
+  it("allows a flow without AI steps when AI is off", () => {
+    const flow = flowWith([
+      actionStep("flights", { actionDefinitionId: "getScheduledFlights" }),
+    ]);
+    expect(
+      getNewTriggerBlocker(newTrigger(), flow, aRun, withoutAi),
+    ).toBeNull();
+  });
+
   it("asks for a flow, then a name that isn't blank", () => {
     expect(
       getNewTriggerBlocker(
         newTrigger({ flowEntityId: null, name: "" }),
         null,
         aRun,
+        withoutAi,
       ),
-    ).toBe("Choose a flow");
+    ).toEqual({ kind: "form", message: "Choose a flow" });
     expect(
-      getNewTriggerBlocker(newTrigger({ name: "   " }), flowTaking([]), aRun),
-    ).toBe("Name the trigger");
+      getNewTriggerBlocker(
+        newTrigger({ name: "   " }),
+        flowTaking([]),
+        aRun,
+        withAi,
+      ),
+    ).toEqual({ kind: "form", message: "Name the trigger" });
   });
 
   it("refuses a flow with no steps, whose type a schedule couldn't keep up with", () => {
     expect(
-      getNewTriggerBlocker(newTrigger(), { inputs: [], steps: [] }, aRun),
-    ).toBe("Add a step to this flow before scheduling it");
+      getNewTriggerBlocker(
+        newTrigger({ name: "" }),
+        flowWith([]),
+        aRun,
+        withoutAi,
+      ),
+    ).toEqual({
+      kind: "form",
+      message: "Add a step to this flow before scheduling it",
+    });
   });
 
   it("asks for the required inputs left blank, by their labels, but not the optional ones", () => {
@@ -191,8 +263,9 @@ describe("getNewTriggerBlocker", () => {
         }),
         flowTaking(inputs),
         aRun,
+        withAi,
       ),
-    ).toBe("Fill in Review month, Threshold");
+    ).toEqual({ kind: "form", message: "Fill in Review month, Threshold" });
     expect(
       getNewTriggerBlocker(
         newTrigger({
@@ -204,6 +277,7 @@ describe("getNewTriggerBlocker", () => {
         }),
         flowTaking(inputs),
         aRun,
+        withAi,
       ),
     ).toBeNull();
   });
@@ -216,7 +290,11 @@ describe("getNewTriggerBlocker", () => {
           input({ name: "sheet", label: "Sheet", payloadKind: "GoogleSheet" }),
         ]),
         aRun,
+        withAi,
       ),
-    ).toBe("“Sheet” takes a Google Sheet, which can't be given here yet");
+    ).toEqual({
+      kind: "form",
+      message: "“Sheet” takes a Google Sheet, which can't be given here yet",
+    });
   });
 });
