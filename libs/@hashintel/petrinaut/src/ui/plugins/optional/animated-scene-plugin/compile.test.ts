@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import guide from "../../../../../docs/net-visualizers.md?raw";
 import { compileContext } from "./animated-scene.test-helpers";
 import { compileAnimatedScene } from "./compile";
+import { maxSceneCameras } from "./scene";
 
 /** What compiling `code` says is wrong, each with the code it points at. */
 const problemsOf = async (code: string) => {
@@ -176,6 +177,27 @@ describe("the code of an animated scene", () => {
         "error",
         "The URL of `Crate` must be written out as a string: a model's file cannot depend on a value.",
         "file",
+      ],
+    ]);
+  });
+
+  it("refuses more cameras written out than a menu holds, before anything is drawn", async () => {
+    const cameras = (count: number) =>
+      Array.from({ length: count }, (_, index) => `C${index}: {}`).join(", ");
+    expect(
+      await problemsOf(
+        `return <Visualizer.Scene cameras={{ ${cameras(maxSceneCameras)} }} />;`,
+      ),
+    ).toEqual([]);
+    expect(
+      await problemsOf(
+        `return <Visualizer.Scene cameras={{ ${cameras(maxSceneCameras + 1)} }} />;`,
+      ),
+    ).toEqual([
+      [
+        "error",
+        `A scene names at most ${maxSceneCameras} cameras, and this one names ${maxSceneCameras + 1}.`,
+        `{ ${cameras(maxSceneCameras + 1)} }`,
       ],
     ]);
   });

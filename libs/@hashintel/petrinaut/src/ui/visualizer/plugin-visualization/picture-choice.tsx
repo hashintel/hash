@@ -24,6 +24,9 @@ export const PictureChoice: React.FC<{ choice: VisualizerChoice }> = ({
       prefix={{ text: label }}
       value={selected}
       items={options.map((option) => ({ value: option, text: option }))}
+      // An option is its own text. Without this, Select looks each one up in
+      // the whole list, which a picture with many options would freeze on.
+      renderItem={(option) => option}
       onChange={select}
     />
   </div>

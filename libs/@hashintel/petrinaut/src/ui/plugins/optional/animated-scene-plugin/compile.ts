@@ -8,7 +8,7 @@ import {
   legacySceneTag,
   motionAttributes,
 } from "./language";
-import { readSceneModels, type SceneModels } from "./scene";
+import { maxSceneCameras, readSceneModels, type SceneModels } from "./scene";
 
 import type {
   PluginVisualizer,
@@ -59,6 +59,40 @@ const motionWithoutKey = (node: ViewNode): VisualizerDiagnostic[] => {
   }
 };
 
+/**
+ * A root that writes out more cameras than its menu holds. Cameras the code
+ * computes are counted again as each state is drawn.
+ */
+const tooManyCameras = (node: ViewNode): VisualizerDiagnostic[] => {
+  switch (node.kind) {
+    case "element": {
+      const cameras = node.attributes.find(({ name }) => name === "cameras");
+      return cameras?.value.kind === "recordLit" &&
+        cameras.value.entries.length > maxSceneCameras
+        ? [
+            {
+              message: `A scene names at most ${maxSceneCameras} cameras, and this one names ${cameras.value.entries.length}.`,
+              span: cameras.value.span,
+            },
+          ]
+        : [];
+    }
+    case "cond":
+      return [
+        ...tooManyCameras(node.thenBranch),
+        ...tooManyCameras(node.elseBranch),
+      ];
+    case "and":
+    case "map":
+    case "let":
+      return tooManyCameras(node.body);
+    case "text":
+    case "expr":
+    case "empty":
+      return [];
+  }
+};
+
 export const compileAnimatedScene: PluginVisualizer<AnimatedSceneProgram>["compile"] =
   async (code, { net, lowerView }) => {
     if (code.trim() === "") {
@@ -88,8 +122,9 @@ export const compileAnimatedScene: PluginVisualizer<AnimatedSceneProgram>["compi
     }
     const { view } = lowered;
     const { models, problems } = readSceneModels(view);
-    return problems.length > 0
-      ? { ok: false, diagnostics: problems }
+    const diagnostics = [...problems, ...tooManyCameras(view.body)];
+    return diagnostics.length > 0
+      ? { ok: false, diagnostics }
       : {
           ok: true,
           compiled: { view, models },
