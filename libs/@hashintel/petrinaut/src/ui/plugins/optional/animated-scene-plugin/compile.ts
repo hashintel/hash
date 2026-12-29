@@ -8,7 +8,12 @@ import {
   legacySceneTag,
   motionAttributes,
 } from "./language";
-import { maxSceneCameras, readSceneModels, type SceneModels } from "./scene";
+import {
+  maxSceneCameraNameLength,
+  maxSceneCameras,
+  readSceneModels,
+  type SceneModels,
+} from "./scene";
 
 import type {
   PluginVisualizer,
@@ -60,32 +65,47 @@ const motionWithoutKey = (node: ViewNode): VisualizerDiagnostic[] => {
 };
 
 /**
- * A root that writes out more cameras than its menu holds. Cameras the code
- * computes are counted again as each state is drawn.
+ * What is wrong with the cameras a root writes out: more than its menu holds,
+ * or a name the menu cannot show. Cameras the code computes are counted again
+ * as each state is drawn; their names are always written out.
  */
-const tooManyCameras = (node: ViewNode): VisualizerDiagnostic[] => {
+const cameraProblems = (node: ViewNode): VisualizerDiagnostic[] => {
   switch (node.kind) {
     case "element": {
       const cameras = node.attributes.find(({ name }) => name === "cameras");
-      return cameras?.value.kind === "recordLit" &&
-        cameras.value.entries.length > maxSceneCameras
-        ? [
-            {
-              message: `A scene names at most ${maxSceneCameras} cameras, and this one names ${cameras.value.entries.length}.`,
-              span: cameras.value.span,
-            },
-          ]
-        : [];
+      if (cameras?.value.kind !== "recordLit") {
+        return [];
+      }
+      const { entries, span } = cameras.value;
+      return [
+        ...(entries.length > maxSceneCameras
+          ? [
+              {
+                message: `A scene names at most ${maxSceneCameras} cameras, and this one names ${entries.length}.`,
+                span,
+              },
+            ]
+          : []),
+        ...entries
+          .filter(
+            ({ key }) =>
+              key.trim() === "" || key.length > maxSceneCameraNameLength,
+          )
+          .map(({ keySpan }) => ({
+            message: `A camera's name is what its menu shows: give it 1 to ${maxSceneCameraNameLength} characters.`,
+            span: keySpan,
+          })),
+      ];
     }
     case "cond":
       return [
-        ...tooManyCameras(node.thenBranch),
-        ...tooManyCameras(node.elseBranch),
+        ...cameraProblems(node.thenBranch),
+        ...cameraProblems(node.elseBranch),
       ];
     case "and":
     case "map":
     case "let":
-      return tooManyCameras(node.body);
+      return cameraProblems(node.body);
     case "text":
     case "expr":
     case "empty":
@@ -122,7 +142,7 @@ export const compileAnimatedScene: PluginVisualizer<AnimatedSceneProgram>["compi
     }
     const { view } = lowered;
     const { models, problems } = readSceneModels(view);
-    const diagnostics = [...problems, ...tooManyCameras(view.body)];
+    const diagnostics = [...problems, ...cameraProblems(view.body)];
     return diagnostics.length > 0
       ? { ok: false, diagnostics }
       : {

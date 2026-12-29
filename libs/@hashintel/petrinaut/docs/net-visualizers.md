@@ -179,7 +179,7 @@ The scene's own properties set the view:
 
 With no `camera`, the view fits the elements that have no key, so it stays still while the others move. If every element has a key, the view fits what is on screen and can move with it. Set `camera` and `target` to keep the view fixed.
 
-To look at one scene from several places, name its cameras. Each takes `camera`, `target` and `projection`, and uses the scene's own for any it leaves out. Add `hide` to leave out the elements of some layers, such as a wall in front of a close-up. An element is in the layer its `layer` names, or in the layer of the nearest group around it that has one:
+To look at one scene from several places, name its cameras. Each takes `camera`, `target` and `projection`, and uses the scene's own for any it leaves out. Add `hide` to leave out the elements of some layers, such as a wall in front of a close-up. Solids, models, labels and groups take `layer`. An element is in the layer its `layer` names, or in the layer of the nearest group around it that has one, so hiding a group's layer keeps an element inside it that names another:
 
 ```jsx
 return (
@@ -203,7 +203,7 @@ return (
 );
 ```
 
-- The picture opens on the first camera. With two or more, a **Camera** menu in its top right corner switches between them. A scene names at most 20 cameras.
+- The picture opens on the first camera. With two or more, a **Camera** menu in its top right corner switches between them. A scene names at most 20 cameras, each with a name of 1 to 40 characters. The picture does not remember the camera you picked: it opens on the first one again.
 - Switching keeps the run where it is: moves go on, and no model loads again. It restores the view, as a double-click does.
 - A hidden element is left out of the picture and has no tooltip. Its model still loads, so switching back shows it at once.
 

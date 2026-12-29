@@ -183,8 +183,9 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
         role="group"
         aria-label={`Visualizer drawn by the ${pluginName} plugin`}
       />
-      {progress ? <PictureProgress progress={progress} /> : null}
+      {/* The loading screen covers the choice with the picture. */}
       {choice ? <PictureChoice choice={choice} /> : null}
+      {progress ? <PictureProgress progress={progress} /> : null}
       <div className={overlayStyle}>
         {driver ? (
           <Suspense fallback={<VisualizerLoading />}>

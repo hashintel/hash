@@ -119,6 +119,9 @@ export type SceneModels = ReadonlyMap<string, string>;
 /** The most cameras one scene names: each is an option of a menu over the picture. */
 export const maxSceneCameras = 20;
 
+/** The longest name of a camera, which its menu shows. */
+export const maxSceneCameraNameLength = 40;
+
 /** The most models one scene declares: each is a file to load and to hold. */
 export const maxSceneModels = 50;
 
@@ -355,12 +358,13 @@ class Attributes {
             ),
             `the camera \`${name}\``,
           );
-          // A record can come with a prototype: read only what it holds itself.
+          // Records the code writes have no prototype; read only own fields
+          // all the same, as every record keyed by the code's names is read.
           const hide = getOwn(fields, "hide") ?? null;
           if (
             hide !== null &&
             (!isObject(hide) ||
-              Object.values(hide).some((shown) => typeof shown !== "boolean"))
+              Object.values(hide).some((hidden) => typeof hidden !== "boolean"))
           ) {
             return null;
           }

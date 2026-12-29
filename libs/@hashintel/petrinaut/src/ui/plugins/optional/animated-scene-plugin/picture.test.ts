@@ -19,6 +19,7 @@ import type {
 } from "../../plugin-visualizer";
 import type { AnimatedSceneProgram } from "./compile";
 import type { ModelState } from "./model-store";
+import type { SceneNode } from "./scene";
 
 // The renderer needs WebGL, and reads colours through a canvas. Neither is
 // here, and neither is what a picture is: it decides what to draw, and when.
@@ -254,11 +255,81 @@ describe("the picture of an animated scene", () => {
       orbit: { yaw: 0, pitch: 0, zoom: 1 },
     });
     // The walls are left out of the picture and of the view it fits.
-    expect(drawnAlongX()).toEqual([2]);
-    expect(drawn.mock.lastCall?.[1].fitTo).toEqual([]);
+    const leaves = (nodes: readonly SceneNode[] = []): number[] =>
+      nodes.flatMap((node) =>
+        node.kind === "group" ? leaves(node.children) : [node.position[0]],
+      );
+    expect(leaves(drawn.mock.lastCall?.[1].scene.nodes)).toEqual([2]);
+    expect(leaves(drawn.mock.lastCall?.[1].fitTo)).toEqual([]);
     expect(showChoice.mock.lastCall?.[0]?.selected).toBe("Truck close up");
     play(1);
-    expect(drawnAlongX()).toEqual([4]);
+    expect(leaves(drawn.mock.lastCall?.[1].scene.nodes)).toEqual([4]);
+  });
+
+  it("hides each element in a hidden layer, and only those, keyed or not, still loading its model", async () => {
+    await mount(
+      `return (
+        <Visualizer.Scene models={{ Crate: "/crate.glb" }} cameras={{ Inside: { hide: { walls: true } } }}>
+          <group layer="walls">
+            <box position={[1, 0, 0]} />
+            <box layer="doors" position={[2, 0, 0]} />
+            {places.Dock.tokens.map((part) => (
+              <box key={part.id} layer="doors" position={[3, 0, 0]} />
+            ))}
+            <model name="Crate" position={[4, 0, 0]} />
+          </group>
+        </Visualizer.Scene>
+      );`,
+      holding({ Dock: [7n] }),
+    );
+    const along = (nodes: readonly SceneNode[]): number[] =>
+      nodes.flatMap((node) =>
+        node.kind === "group" ? along(node.children) : [node.position[0]],
+      );
+    expect(along(drawn.mock.lastCall?.[1].scene.nodes ?? [])).toEqual([2, 3]);
+    // Switching back shows it at once: it loads while hidden.
+    expect(drawn.mock.lastCall?.[1].models.get("Crate")).toBe("/crate.glb");
+  });
+
+  it("offers the cameras the code names now, and keeps the one picked while it is there", async () => {
+    const scene = (cameras: string) =>
+      compileScene(
+        `return <Visualizer.Scene cameras={{ ${cameras} }}><box /></Visualizer.Scene>;`,
+      );
+    const { draw, showChoice } = await mount(
+      `return <Visualizer.Scene cameras={{ A: { camera: [1, 0, 0] }, B: { camera: [2, 0, 0] } }}><box /></Visualizer.Scene>;`,
+      holding({}),
+    );
+    showChoice.mock.lastCall?.[0]?.select("B");
+    draw(16);
+    draw(16);
+    // Said again only when it changed.
+    expect(showChoice).toHaveBeenCalledTimes(2);
+
+    draw(16, {
+      animate: false,
+      compiled: await scene(
+        "C: { camera: [3, 0, 0] }, B: { camera: [2, 0, 0] }",
+      ),
+    });
+    expect(showChoice.mock.lastCall?.[0]).toMatchObject({
+      options: ["C", "B"],
+      selected: "B",
+    });
+    draw(16, {
+      animate: false,
+      compiled: await scene(
+        "C: { camera: [3, 0, 0] }, D: { camera: [4, 0, 0] }",
+      ),
+    });
+    expect(showChoice.mock.lastCall?.[0]?.selected).toBe("C");
+    expect(drawn.mock.lastCall?.[1].scene.options.camera).toEqual([3, 0, 0]);
+    draw(16, {
+      animate: false,
+      compiled: await scene("D: { camera: [4, 0, 0] }"),
+    });
+    expect(showChoice).toHaveBeenLastCalledWith(null);
+    expect(drawn.mock.lastCall?.[1].scene.options.camera).toEqual([4, 0, 0]);
   });
 
   it("looks through a scene's only camera without offering a choice", async () => {

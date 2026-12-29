@@ -88,7 +88,11 @@ const describeModels = (
   ];
 };
 
-/** `nodes` without the ones in a layer of `hidden`, and without what those hold. */
+/**
+ * `nodes` without the ones in a layer of `hidden`. Each node carries its own
+ * layer or its group's, so a group draws nothing itself and is looked into: a
+ * node that names another layer stays, wherever its key lifted it.
+ */
 const withoutLayers = (
   nodes: readonly SceneNode[],
   hidden: ReadonlySet<string>,
@@ -96,12 +100,10 @@ const withoutLayers = (
   hidden.size === 0
     ? nodes
     : nodes.flatMap((node): SceneNode[] => {
-        if (node.layer !== undefined && hidden.has(node.layer)) {
-          return [];
+        if (node.kind === "group") {
+          return [{ ...node, children: withoutLayers(node.children, hidden) }];
         }
-        return node.kind === "group"
-          ? [{ ...node, children: withoutLayers(node.children, hidden) }]
-          : [node];
+        return node.layer !== undefined && hidden.has(node.layer) ? [] : [node];
       });
 
 /** `scene` as `camera` sees it: its view in place of the root's, and its layers left out. */

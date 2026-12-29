@@ -6,7 +6,7 @@
  * <Visualizer.Scene camera target ...>     the root, with the options of the view
  *   cameras={{ Name: { camera, target, projection, hide: { layer: true } } }}
  *                                          other views the person picks by name
- *   <box key={part.id} ... />            `key` makes it the same thing in the next state
+ *   <box key={part.id} layer ... />      `key` makes it the same thing in the next state; a camera can hide a `layer`
  *     move={{ duration, delay, ease, arc, on }}       how it gets from where it was to where it is
  *     enter={{ position, opacity, ..., duration }}    where a new one comes from
  *     exit={{ position, opacity, ..., duration }}     where one that is gone goes to
