@@ -40,8 +40,8 @@ export interface ProjectedClaim {
   record: ClaimRecord;
   /** What it is to the question it is shown under, such as a partial answer; empty when it needs no saying. */
   lead: string;
-  /** The earlier claims it stands in place of, oldest first. */
-  history: readonly ReplacedClaim[];
+  /** The earlier claims it stands in place of, oldest first; worked out when read, so a spread of the claim works it out too. */
+  readonly history: readonly ReplacedClaim[];
   /** Why it is stale; empty when it isn't. */
   stale: readonly StaleReason[];
   /** The claims shown beneath it that refine it. */
@@ -56,9 +56,9 @@ export interface ProjectedEntity {
    * Reflections on how the net represents this entity: those naming it, a claim
    * about it that nothing replaced, standing or in question, or a claim one of
    * those replaced, in recording order. Renderers choose whether to
-   * show them; the model's Markdown does not.
+   * show them; the model's Markdown does not, so they are worked out when read.
    */
-  reflections: ReflectionRecord[];
+  readonly reflections: ReflectionRecord[];
 }
 
 export interface ProjectedKindGroup {
@@ -105,8 +105,9 @@ export interface LedgerProjection {
   /**
    * Reflections placed nowhere above: under no entity, no claim's entity and
    * no obligation they discharge. Those citing only net elements are here.
+   * Worked out when read, from every entity's reflections.
    */
-  otherReflections: ReflectionRecord[];
+  readonly otherReflections: ReflectionRecord[];
 }
 
 const stageTitles: Record<EntityStage, string> = {
@@ -141,6 +142,15 @@ const kindLabels: Record<EntityKind, string> = {
   case: "Occurrences to reproduce",
 };
 
+/** Computes a value on its first read and keeps it. */
+const once = <Value extends object>(compute: () => Value) => {
+  let value: Value | undefined;
+  return () => {
+    value ??= compute();
+    return value;
+  };
+};
+
 const addressNumber = (address: string) => Number(address.slice(1));
 
 /**
@@ -150,13 +160,16 @@ const addressNumber = (address: string) => Number(address.slice(1));
  */
 export const projectLedger = (ledger: LedgerState): LedgerProjection => {
   const compiled = compileClaims(ledger.claims);
-  const claims = compiled.current.map((record): ProjectedClaim => ({
+  const projectClaim = (record: ClaimRecord): ProjectedClaim => ({
     record,
     lead: "",
-    history: compiled.historyOf(record),
+    get history() {
+      return compiled.historyOf(record);
+    },
     stale: compiled.stale.get(record.address) ?? [],
     refinements: [],
-  }));
+  });
+  const claims = compiled.current.map(projectClaim);
   const claimsAbout = new Map<string, ProjectedClaim[]>();
   for (const claim of claims)
     for (const entity of new Set(claim.record.entities))
@@ -169,26 +182,31 @@ export const projectLedger = (ledger: LedgerState): LedgerProjection => {
     for (const claim of about) {
       const { address, refines = [] } = claim.record;
       if (!compiled.standing.has(address)) continue;
-      const here = { ...claim, refinements: [] };
+      const here = projectClaim(claim.record);
       const base = refines.find((earlier) => shown.has(earlier));
       (shown.get(base ?? "")?.refinements ?? top).push(here);
       shown.set(address, here);
     }
-    const claimAddresses = new Set(
-      about.flatMap(({ record: claim, history }) => [
-        claim.address,
-        ...history.map(({ record: earlier }) => earlier.address),
-      ]),
-    );
-    return {
-      record,
-      claims: top,
-      reflections: ledger.reflections.filter(
+    const reflections = once(() => {
+      const claimAddresses = new Set(
+        about.flatMap(({ record: claim, history }) => [
+          claim.address,
+          ...history.map(({ record: earlier }) => earlier.address),
+        ]),
+      );
+      return ledger.reflections.filter(
         (reflection) =>
           reflection.entities?.includes(record.address) === true ||
           reflection.claims?.some((claim) => claimAddresses.has(claim)) ===
             true,
-      ),
+      );
+    });
+    return {
+      record,
+      claims: top,
+      get reflections() {
+        return reflections();
+      },
     };
   };
 
@@ -242,17 +260,22 @@ export const projectLedger = (ledger: LedgerState): LedgerProjection => {
         ];
   });
 
-  const placed = new Set(
-    [
-      ...sections.flatMap((section) =>
-        section.kinds.flatMap((group) => group.entities),
-      ),
-      ...excluded,
-    ]
-      .flatMap((entity) => entity.reflections)
-      .concat(met.flatMap((obligation) => obligation.dischargedBy))
-      .map((reflection) => reflection.address),
-  );
+  const otherReflections = once(() => {
+    const placed = new Set(
+      [
+        ...sections.flatMap((section) =>
+          section.kinds.flatMap((group) => group.entities),
+        ),
+        ...excluded,
+      ]
+        .flatMap((entity) => entity.reflections)
+        .concat(met.flatMap((obligation) => obligation.dischargedBy))
+        .map((reflection) => reflection.address),
+    );
+    return ledger.reflections.filter(
+      (reflection) => !placed.has(reflection.address),
+    );
+  });
 
   return {
     title: ledger.title,
@@ -262,9 +285,9 @@ export const projectLedger = (ledger: LedgerState): LedgerProjection => {
     owed,
     met,
     openComments: openComments(ledger),
-    otherReflections: ledger.reflections.filter(
-      (reflection) => !placed.has(reflection.address),
-    ),
+    get otherReflections() {
+      return otherReflections();
+    },
   };
 };
 

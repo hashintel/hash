@@ -19,7 +19,10 @@ const staleReason = ({ rests, on, problem, see }: StaleReason) => {
   return `It ${rests} ${code(on.address)}, which ${problem}${now && `: see ${now}`}.`;
 };
 
-const claimLine = ({ record, lead, stale }: ProjectedClaim) => {
+/** A claim without its history, which Markdown doesn't show and which costs to read. */
+type ShownClaim = Omit<ProjectedClaim, "history">;
+
+const claimLine = ({ record, lead, stale }: ShownClaim) => {
   const mark = stale.length > 0 ? " \u00b7 stale" : "";
   return `${lead}${record.text} \u2014 ${record.origin} \u00b7 ${record.status}${mark}${tag(record.address)}`;
 };
@@ -31,7 +34,7 @@ const item = (text: string, depth = 0) => {
 };
 
 /** The claims with what is beneath each. Refinements can nest thousands deep, so this and `item` stand in for a nested `ul`, which recurses. */
-const claimItems = (claims: readonly ProjectedClaim[], depth: number) => {
+const claimItems = (claims: readonly ShownClaim[], depth: number) => {
   const items: string[] = [];
   const waiting = claims.map((claim) => ({ claim, depth })).toReversed();
   for (let next = waiting.pop(); next; next = waiting.pop()) {
@@ -59,10 +62,14 @@ const questionItems = ({
   candidates,
   context,
 }: ProjectedQuestion): string[] => {
-  const proposals = candidates.map((claim) => ({
-    ...claim,
-    lead: `Proposed to reconcile ${codes(claim.record.reconciles ?? [])}: `,
-  }));
+  const proposals = candidates.map(
+    ({ record, stale, refinements }): ShownClaim => ({
+      record,
+      lead: `Proposed to reconcile ${codes(record.reconciles ?? [])}: `,
+      stale,
+      refinements,
+    }),
+  );
   if (kind === "conflict")
     return [item(context), ...claimItems([...claims, ...proposals], 1)];
   return claims.flatMap((claim) => [
