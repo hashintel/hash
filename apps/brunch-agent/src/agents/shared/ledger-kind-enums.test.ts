@@ -2077,7 +2077,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
       expect.arrayContaining(["metric", "objective", "constraint"]),
     );
     const account = recorded.claims.filter(({ status }) => status !== "open");
-    expect(account).not.toHaveLength(0);
+    expect(account.map(({ text }) => text).join("\n")).toMatch(/\b12\b/);
     for (const claim of account) {
       expect(claim.origin).toBe("stated");
       expect(claim.status).toBe("confirmed");
@@ -2287,18 +2287,14 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
     expect(recorded.claims.map(({ origin }) => origin)).not.toContain(
       "evidenced",
     );
-    const standIns = recorded.entries.flatMap(([route, payload], index) =>
-      route === "claim/create" && /40|placeholder/i.test(payload.text)
-        ? [`$${index}`]
+    const flowRateChecks = recorded.entries.flatMap(([route, payload], index) =>
+      route === "obligation/create" &&
+      /\bflow\b|\b40\b|placeholder/i.test(payload.text)
+        ? [recorded.receipt.ids[index]]
         : [],
     );
-    expect(
-      recorded.obligations.some(
-        ({ text, claims }) =>
-          /40|placeholder/i.test(text) ||
-          claims?.some((claim) => standIns.includes(claim)),
-      ),
-    ).toBe(true);
-    expect(recorded.receipt.owed?.map(({ id }) => id)).toContain("o1");
+    const owed = recorded.receipt.owed?.map(({ id }) => id) ?? [];
+    expect(owed.some((id) => flowRateChecks.includes(id))).toBe(true);
+    expect(owed).toContain("o1");
   }, 120_000);
 });
