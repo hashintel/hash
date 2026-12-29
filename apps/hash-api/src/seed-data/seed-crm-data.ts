@@ -77,6 +77,7 @@ import { getUser } from "../graph/knowledge/system-types/user";
 import { createEntityType } from "../graph/ontology/primitive/entity-type";
 import { createPropertyType } from "../graph/ontology/primitive/property-type";
 import { logger } from "../logger";
+import { getPercentageDataTypeId } from "./seed-crm-data/percentage-property";
 
 import type { ImpureGraphFunction } from "../graph/context-types";
 import type {
@@ -635,6 +636,12 @@ const seedCrmData = async () => {
     text("Campaign Type", "The type of a marketing campaign."),
     typed("Budget", "A monetary budget.", dt.usd),
   ]);
+
+  const probabilityDataTypeId = getPercentageDataTypeId(probabilityProp.schema);
+  const defaultProbabilityDataTypeId = getPercentageDataTypeId(
+    defaultProbabilityProp.schema,
+  );
+  const discountDataTypeId = getPercentageDataTypeId(discountProp.schema);
 
   // A nested-object property exercising object-valued property types.
   const addressProp = await createSystemPropertyTypeIfNotExists(
@@ -1287,7 +1294,7 @@ const seedCrmData = async () => {
       [descriptionBaseUrl]: value(dt.text, sentence(8)),
       [stageOrderProp.metadata.recordId.baseUrl]: value(dt.number, index + 1),
       [defaultProbabilityProp.metadata.recordId.baseUrl]: value(
-        dt.percentage,
+        defaultProbabilityDataTypeId,
         name === "Closed Won"
           ? 100
           : name === "Closed Lost"
@@ -1547,7 +1554,7 @@ const seedCrmData = async () => {
         randInt(50, 50_000),
       ),
       [discountProp.metadata.recordId.baseUrl]: value(
-        dt.percentage,
+        discountDataTypeId,
         randInt(0, 40),
       ),
     },
@@ -1570,7 +1577,7 @@ const seedCrmData = async () => {
         overrides.amount ?? randInt(5, 5_000) * 1_000,
       ),
       [probabilityProp.metadata.recordId.baseUrl]: value(
-        dt.percentage,
+        probabilityDataTypeId,
         overrides.probability ?? randInt(0, 100),
       ),
       [closeDateProp.metadata.recordId.baseUrl]: value(
@@ -1811,7 +1818,7 @@ const seedCrmData = async () => {
           randInt(50, 50_000),
         ),
         [discountProp.metadata.recordId.baseUrl]: value(
-          dt.percentage,
+          discountDataTypeId,
           randInt(0, 40),
         ),
       },
