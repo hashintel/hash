@@ -4,7 +4,6 @@ import type { PushToStackFn } from "./types";
 
 type SlideStackContextData = {
   closeSlideStack: () => void;
-  cameFromSlide: boolean;
   currentSlideRef?: RefObject<HTMLDivElement | null>;
   pushToSlideStack: PushToStackFn;
   setSlideContainerRef: (ref: RefObject<HTMLDivElement | null> | null) => void;

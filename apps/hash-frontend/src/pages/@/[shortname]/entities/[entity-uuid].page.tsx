@@ -7,12 +7,14 @@ import {
   entityIdFromComponents,
   extractBaseUrl,
   extractDraftIdFromEntityId,
+  validateBaseUrl,
 } from "@blockprotocol/type-system";
 import { generateEntityPath } from "@local/hash-isomorphic-utils/frontend-paths";
 import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 import { simplifyProperties } from "@local/hash-isomorphic-utils/simplify-properties";
 
 import { getLayoutWithSidebar } from "../../../../shared/layout";
+import { withOriginatingType } from "../../../shared/custom-views/view-route";
 import { Entity } from "../../../shared/entity";
 import { EntityPageLoadingState } from "../../../shared/entity/entity-page-loading-state";
 import { NotFound } from "../../../shared/not-found";
@@ -25,6 +27,10 @@ import type { UserProperties } from "@local/hash-isomorphic-utils/system-types/s
 
 const Page: NextPageWithLayout = () => {
   const router = useRouter();
+  const source = router.query.fromType;
+  const parsed =
+    typeof source === "string" ? validateBaseUrl(source) : undefined;
+  const fromType = parsed?.type === "Ok" ? parsed.inner : undefined;
   const entityUuid = router.query["entity-uuid"] as EntityUuid;
   const draftId = router.query.draftId as DraftId | undefined;
 
@@ -85,10 +91,10 @@ const Page: NextPageWithLayout = () => {
           entityId: updatedEntityId,
           includeDraftId: !!latestDraftId,
         });
-        void router.replace(entityHref);
+        void router.replace(withOriginatingType(entityHref, fromType));
       }
     },
-    [draftId, router, routeNamespace],
+    [draftId, fromType, router, routeNamespace],
   );
 
   const onRemoteDraftArchived = () => {
@@ -109,6 +115,7 @@ const Page: NextPageWithLayout = () => {
 
       <Entity
         entityId={entityId}
+        fromType={fromType}
         isInSlide={false}
         onEntityUpdatedInDb={onEntityUpdatedInDb}
         onRemoteDraftArchived={onRemoteDraftArchived}

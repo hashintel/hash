@@ -16,23 +16,28 @@ export type SlideEntry = {
 type Stack = { items: SlideEntry[]; currentIndex: number };
 const empty: Stack = { items: [], currentIndex: 0 };
 
+const sameSlide = (active: SlideItem, item: SlideItem) =>
+  active.kind === item.kind &&
+  active.itemId === item.itemId &&
+  (active.kind !== "entity" ||
+    item.kind !== "entity" ||
+    active.fromType === item.fromType);
+
 const restore = (path: string | undefined, stack: Stack): Stack => {
   const item = path && readSlide(path);
   if (!item) {
     return empty;
   }
-  const tab =
-    new URL(path, frontendUrl).searchParams.get("slideTab") ?? undefined;
-  // Reuse live entries on Back and Forward so a save can still refresh the
-  // originating dashboard. A pasted URL has only the visible item.
-  const index = stack.items.findLastIndex(
-    ({ item: active }) =>
-      active.kind === item.kind &&
-      active.itemId === item.itemId &&
-      (active.kind !== "entity" ||
-        item.kind !== "entity" ||
-        active.fromType === item.fromType),
-  );
+  const { searchParams } = new URL(path, frontendUrl);
+  const tab = searchParams.get("slideTab") ?? undefined;
+  // Only repeats carry an index. Back to the original URL must select the
+  // first visit, even when the most recent visit has the same type and ID.
+  const requested = searchParams.get("slideIndex");
+  const visit = requested === null ? undefined : stack.items[Number(requested)];
+  const index =
+    visit && sameSlide(visit.item, item)
+      ? Number(requested)
+      : stack.items.findIndex((entry) => sameSlide(entry.item, item));
   if (index < 0) {
     return { items: [{ item, tab, ref: createRef() }], currentIndex: 0 };
   }
@@ -53,18 +58,10 @@ export const useSlideNavigation = (
       ? router.asPath
       : undefined;
   const [location, setLocation] = useState(path);
-  const [fromSlide, setFromSlide] = useState<string>();
   const [stack, setStack] = useState(() => restore(path, empty));
   if (location !== path) {
-    // Only an in-app transition from a routed slide has a known Back
-    // destination. A fresh editor link must stay within HASH on Cancel.
-    setFromSlide(
-      location && readSlide(location) && !path ? router.asPath : undefined,
-    );
     setLocation(path);
     setStack(restore(path, stack));
-  } else if (fromSlide && fromSlide !== router.asPath) {
-    setFromSlide(undefined);
   }
   const { items, currentIndex } = stack;
   const navigate = useCallback(
@@ -72,7 +69,18 @@ export const useSlideNavigation = (
       setStack(next);
       if (path) {
         const active = next.items[next.currentIndex];
-        const href = slidePath(path, active?.item, active?.tab);
+        const repeated =
+          active &&
+          next.items.some(
+            (entry, index) =>
+              index < next.currentIndex && sameSlide(entry.item, active.item),
+          );
+        const href = slidePath(
+          path,
+          active?.item,
+          active?.tab,
+          repeated ? next.currentIndex : undefined,
+        );
         if (href !== path) {
           void router[method](href, undefined, {
             shallow: true,
@@ -103,7 +111,15 @@ export const useSlideNavigation = (
     (item: SlideItem) => {
       navigate({
         items: items.map((entry, i) =>
-          i === currentIndex ? { ...entry, item } : entry,
+          i === currentIndex
+            ? {
+                ...entry,
+                item: {
+                  ...item,
+                  onEscape: item.onEscape ?? entry.item.onEscape,
+                },
+              }
+            : entry,
         ),
         currentIndex,
       });
@@ -143,7 +159,6 @@ export const useSlideNavigation = (
     removeItem,
     closeSlideStack,
     dismiss,
-    cameFromSlide: fromSlide === router.asPath && !!fromSlide,
     selectIndex,
     selectTab,
   };

@@ -3,13 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 
 import { generateUuid } from "@local/hash-isomorphic-utils/generate-uuid";
 
-import { useSlideStack } from "../slide-stack";
 import { editViewPath, readViewRoute, viewTabPath } from "./view-route";
 
 import type { ViewGroup, ViewItem } from "./collection";
 import type { Layout, View } from "./model";
 
-type Draft = ViewItem & { isDefault: boolean };
+type Draft = ViewItem & { isDefault: boolean; published: boolean };
 type Session = {
   path: string;
   group: ViewGroup;
@@ -37,7 +36,6 @@ export const useViewEditor = (
   slideTab?: string,
 ) => {
   const router = useRouter();
-  const { closeSlideStack, cameFromSlide } = useSlideStack();
   const [session, setSession] = useState<Session>();
   const path = router.asPath;
   const route = useMemo(
@@ -45,16 +43,13 @@ export const useViewEditor = (
     [path, groups, isInSlide],
   );
   const target = route?.target;
-  const start = (
-    group: ViewGroup,
-    source?: View,
-    copy = false,
-    slidePath?: string,
-  ) => {
+  const start = (group: ViewGroup, source?: View, slidePath?: string) => {
     const page = slidePath ? viewTabPath(slidePath, slideTab) : path;
-    const destination = editViewPath(page, group, source, copy);
+    const destination = editViewPath(page, group, source);
     if (isInSlide) {
-      closeSlideStack();
+      // Navigating this window would discard drafts in every parent slide.
+      window.open(destination, "_blank", "noopener,noreferrer");
+      return;
     }
     void router.push(destination);
   };
@@ -77,12 +72,12 @@ export const useViewEditor = (
     if (!target || loading || session?.path === path) {
       return;
     }
-    const { group, source, creating } = target;
+    const { group, source } = target;
     const current: Draft = {
-      id: source && !creating ? source.id : generateUuid(),
-      name: source ? (creating ? copyName(group, source) : source.name) : "",
-      isDefault:
-        !group.views.length || (!creating && source?.id === group.views[0]?.id),
+      id: source?.id ?? generateUuid(),
+      published: source?.record?.published ?? false,
+      name: source?.name ?? "",
+      isDefault: !group.views.length || source?.id === group.views[0]?.id,
       layout: source?.layout ?? {
         fields: [],
         lookup:
@@ -106,13 +101,7 @@ export const useViewEditor = (
       after: [],
     });
   }, [path, route, target, loading, session?.path]);
-  const cancel = () => {
-    if (cameFromSlide) {
-      router.back();
-    } else {
-      close();
-    }
-  };
+  const cancel = () => close();
   const navigation = {
     cancel,
     start,

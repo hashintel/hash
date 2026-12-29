@@ -61,8 +61,8 @@ export const ViewManager = ({
     defaultView: customViews.defaultView,
     active,
   });
-  const start = (group: ViewGroup, source?: View, copy = false) =>
-    customViews.start(group, source, copy, isInSlide ? page : undefined);
+  const start = (group: ViewGroup, source?: View) =>
+    customViews.start(group, source, isInSlide ? page : undefined);
   const select = (id: string) => {
     if (isInSlide) {
       setTab(id);
@@ -117,8 +117,9 @@ export const ViewManager = ({
                 gap: "2",
               })}
             >
-              {view.isDefault && "Default"}
-              {group.editable && (
+              {view.isDefault && <span>Default</span>}
+              {view.record?.published && <span>Public</span>}
+              {group.editable && view.record?.editable !== false && (
                 <Button
                   size="xs"
                   autoFocus="never"
@@ -165,7 +166,6 @@ export const ViewManager = ({
               setExplainView(undefined);
               cancel();
             }}
-            isCurrent={customViews.isCurrent}
             onSaved={(id) => {
               setExplainView(undefined);
               setMessage(id ? "Shared view saved" : "Shared view removed");

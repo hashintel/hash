@@ -1,13 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { mustHaveAtLeastOne } from "@blockprotocol/type-system";
 import { generateUuid } from "@local/hash-isomorphic-utils/generate-uuid";
 import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
-import { maxViews, readViews, writeViews, resolveView } from "./collection";
+import { builtInViews } from "./built-in-views";
+import { maxViews, readViews, writeView, resolveView } from "./collection";
 import {
   hasViewContent,
-  lookupParts,
   layoutSchema,
   selectDefaultView,
   updateLabels,
@@ -15,8 +15,14 @@ import {
   viewScope,
   viewTargets,
 } from "./model";
-import { editViewPath, readViewRoute, viewTabPath } from "./view-route";
+import {
+  editViewPath,
+  readViewRoute,
+  viewTabPath,
+  withOriginatingType,
+} from "./view-route";
 
+import type { ViewRecord } from "./collection";
 import type { TableSettings, View } from "./model";
 import type {
   BaseUrl,
@@ -160,11 +166,26 @@ describe("shared views", () => {
   });
 });
 
+const record = (
+  configuration: unknown,
+  createdAt = "2026-01-01T00:00:00.000Z",
+): ViewRecord => ({
+  configuration,
+  createdAt,
+  editable: true,
+  entityId: `${webId}~${generateUuid()}` as ViewRecord["entityId"],
+  editionId: generateUuid() as ViewRecord["editionId"],
+});
+
 describe("multiple layouts per type", () => {
   const target = targetsFor(airport)[0]!;
   const name = "https://example.com/types/property-type/name/" as BaseUrl;
   const original = { fields: [name] };
-  const first = readViews(target, "Original", original)[0]!;
+  const first = { id: generateUuid(), name: "Original", layout: original };
+  const firstRecord = record(
+    writeView(first, false, false),
+    "2025-01-01T00:00:00.000Z",
+  );
   const second = { id: generateUuid(), name: "Second", layout: original };
   it("associates a collection with the kind and unversioned type within its web", () => {
     expect(viewScope(target)).toBe(
@@ -180,19 +201,54 @@ describe("multiple layouts per type", () => {
       ...second,
       id: generateUuid(),
     }));
-    expect(readViews(target, "", { views })).toHaveLength(maxViews);
-    expect(readViews(target, "", { views: [...views, first] })).toEqual([]);
-    expect(readViews(target, "", { views: [second, second] })).toHaveLength(1);
-    expect(() => writeViews(views, first, "save")).toThrow();
-    expect(writeViews(views, views[0]!, "save").views).toHaveLength(maxViews);
+    const records = views.map((item) => record(writeView(item, false, false)));
+    expect(readViews(target, records)).toHaveLength(maxViews);
+    expect(readViews(target, [...records, firstRecord])).toBeUndefined();
+    expect(readViews(target, [firstRecord, firstRecord])).toBeUndefined();
+    for (const broken of [
+      original,
+      undefined,
+      { views: [first] },
+      { ...writeView(second, true, false), views: [first] },
+      { view: { ...second, id: "bad" }, published: false },
+    ]) {
+      expect(readViews(target, [firstRecord, record(broken)])).toBeUndefined();
+    }
+    expect(readViews(target, [])).toEqual([]);
     const group = {
       ...target,
-      views: readViews(target, "", { views }),
+      views: readViews(target, records)!,
       editable: true,
     };
     const path = editViewPath("/airport", group);
     expect(readViewRoute(path, [group])?.target).toBeUndefined();
+    expect(
+      readViewRoute(editViewPath("/airport", group, group.views[0]), [group])
+        ?.target,
+    ).toBeDefined();
   });
+
+  it("keeps each view’s history, filters and public setting on its own record", () => {
+    const privateView = record(writeView(first, false, false));
+    const published = writeView(second, true, true);
+    expect(JSON.stringify(published)).not.toContain(first.id);
+    expect(published.published).toBe(true);
+    const records = [privateView, record(published)];
+    const shared = readViews(target, records)!;
+    expect(shared[0]?.record).toMatchObject({
+      published: true,
+      entityId: records[1]!.entityId,
+    });
+    expect(shared[1]?.record?.published).toBe(false);
+    const saved = writeView(second, false, true, shared[0]);
+    expect(saved.published).toBe(false);
+    expect(saved.promotedAt).toBe(published.promotedAt);
+    expect(readViews(target, [privateView])?.[0]?.isDefault).toBe(true);
+    expect(readViews(target, [record(published)])?.map(({ id }) => id)).toEqual(
+      [second.id],
+    );
+  });
+
   it("saves a standalone file panel without copying a sample file into the shared view", () => {
     const panel = {
       id: generateUuid(),
@@ -202,9 +258,9 @@ describe("multiple layouts per type", () => {
     } as const;
     const layout = { fields: [], filePreviews: [panel] };
     expect(hasViewContent(layout)).toBe(true);
-    const views = writeViews([], { ...second, layout }, "save");
-    expect(readViews(target, "", views)[0]?.layout).toEqual(layout);
-    expect(readViews({ ...target, kind: "type" }, "", views)).toEqual([]);
+    const views = [record(writeView({ ...second, layout }, false, false))];
+    expect(readViews(target, views)?.[0]?.layout).toEqual(layout);
+    expect(readViews({ ...target, kind: "type" }, views)).toBeUndefined();
     expect(
       layoutSchema.safeParse({ ...layout, filePreviews: [panel, panel] })
         .success,
@@ -231,8 +287,7 @@ describe("multiple layouts per type", () => {
         },
       ],
     };
-    const saved = writeViews(
-      [first],
+    const saved = writeView(
       {
         ...second,
         layout: {
@@ -245,25 +300,28 @@ describe("multiple layouts per type", () => {
           },
         },
       },
-      "save",
+      false,
+      false,
     );
-    const views = readViews(target, "", JSON.parse(JSON.stringify(saved)));
+    const views = readViews(target, [
+      firstRecord,
+      record(JSON.parse(JSON.stringify(saved))),
+    ])!;
     expect(views[1]?.layout.lookup?.table).toEqual(table);
     expect(views[1]?.layout.lookup?.filters).toBeUndefined();
     expect(views[0]?.layout).toEqual(original);
   });
 
   it("keeps old links and layouts after adding a view, renaming it and changing the default", () => {
-    const collection = writeViews([first], second, "save");
-    const views = readViews(target, "", collection);
+    const collection = [firstRecord, record(writeView(second, false, false))];
+    const views = readViews(target, collection)!;
     expect(views.map((item) => item.name)).toEqual(["Original", "Second"]);
     expect(selectDefaultView(views)?.name).toBe("Original");
     expect(resolveView(views, undefined, second.id)?.name).toBe("Second");
-    const promoted = readViews(
-      target,
-      "",
-      writeViews(views, { ...second, name: "Renamed" }, "default"),
-    );
+    const promoted = readViews(target, [
+      firstRecord,
+      record(writeView({ ...second, name: "Renamed" }, false, true)),
+    ])!;
     expect(selectDefaultView(promoted)?.name).toBe("Renamed");
     expect(
       resolveView(promoted, undefined, airport.metadata.recordId.baseUrl)?.name,
@@ -272,11 +330,10 @@ describe("multiple layouts per type", () => {
     expect(promoted[1]?.layout).toEqual(original);
   });
   it("breaks ties by type, then uses its designated default", () => {
-    const airportViews = readViews(
-      target,
-      "",
-      writeViews([first], second, "default"),
-    );
+    const airportViews = readViews(target, [
+      firstRecord,
+      record(writeView(second, false, true)),
+    ])!;
     const all = [...airportViews, ...viewsFor(landmark)];
     expect(selectDefaultView(all)).toBeUndefined();
     expect(
@@ -290,52 +347,51 @@ describe("multiple layouts per type", () => {
     ).toBe("Terminal");
   });
   it("only removes the selected item and promotes the next view", () => {
-    const remaining = readViews(
-      target,
-      "",
-      writeViews([first, second], first, "remove"),
-    );
+    const remaining = readViews(target, [
+      record(writeView(second, false, false)),
+    ])!;
     expect(selectDefaultView(remaining)?.name).toBe("Second");
-    expect(
-      readViews(target, "", writeViews(remaining, second, "remove")),
-    ).toEqual([]);
+    expect(readViews(target, [])).toEqual([]);
   });
   it("round trips individual metrics without adding removed columns back", () => {
-    const old = {
+    const lookup = {
       typeBaseUrl: airport.metadata.recordId.baseUrl,
       direction: "instances" as const,
-      metric: name,
       columns: [],
-    };
-    const parts = lookupParts(old);
-    expect(parts.metrics.map((item) => item.operation)).toEqual([
-      "count",
-      "sum",
-      "average",
-    ]);
-    expect(parts.columns).toEqual([name]);
-    const lookup = {
-      direction: old.direction,
-      typeBaseUrl: old.typeBaseUrl,
-      columns: [],
-      metrics: parts.metrics.slice(2),
+      metrics: [{ operation: "average" as const, property: name }],
     };
     const typeTarget = viewTargets({
       type: airport,
       parentIds: {},
       entityTypes: [],
     })[0]!;
-    const config = writeViews(
-      [],
-      { ...second, layout: { fields: [], lookup } },
-      "save",
-    );
-    expect(readViews(typeTarget, "", config)[0]?.layout.lookup).toEqual(lookup);
-    expect(readViews(target, "", config)).toHaveLength(0);
+    const config = [
+      record(
+        writeView({ ...second, layout: { fields: [], lookup } }, false, false),
+      ),
+    ];
+    expect(readViews(typeTarget, config)?.[0]?.layout.lookup).toEqual(lookup);
+    expect(readViews(target, config)).toBeUndefined();
   });
 });
 
 describe("shared view routes", () => {
+  it("retains a multi-type entity’s origin and draft across Definition and History", () => {
+    const origin = airport.metadata.recordId.baseUrl;
+    const path = withOriginatingType(
+      "/@alice/entities/123?draftId=abc",
+      origin,
+    );
+    for (const tab of ["overview", "history"]) {
+      const url = new URL(viewTabPath(path, tab), "https://example.com");
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        draftId: "abc",
+        fromType: origin,
+        tab,
+      });
+    }
+  });
+
   const view = viewsFor(airport)[0]!;
   const group = { ...view, editable: true, views: [view] };
 
@@ -366,21 +422,13 @@ describe("shared view routes", () => {
     expect(readViewRoute(`${page}/views//edit`, [group])).toBeUndefined();
   });
 
-  it("identifies new views separately from their templates", () => {
+  it("identifies new views by their scope", () => {
     const page = "/@alice/entities/123?fromType=airport";
     expect(readViewRoute(editViewPath(page, group), [group])?.target).toEqual({
       group,
       creating: true,
       source: undefined,
     });
-    const template = editViewPath(page, group, view, true);
-    expect(readViewRoute(template, [group])).toEqual({
-      page,
-      target: { group, creating: true, source: view },
-    });
-    expect(
-      readViewRoute(template, [{ ...group, views: [] }])?.target,
-    ).toBeUndefined();
     expect(viewTabPath(page, view.id)).toBe(`${page}&tab=${view.id}`);
   });
 
@@ -424,6 +472,29 @@ describe("editing dashboard items", () => {
 });
 
 describe("views supplied by HASH", () => {
+  it("omits development fixtures from production dashboards", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      for (const key of [
+        "airport",
+        "airline",
+        "flight",
+        "studyRecord",
+        "purchaseOrder",
+      ] as const) {
+        const type = makeType(key);
+        type.metadata.recordId.baseUrl =
+          systemEntityTypes[key].entityTypeBaseUrl;
+        const [target] = viewTargets({ type, entityTypes: [], parentIds: {} });
+        expect(builtInViews(target!)).toHaveLength(
+          key === "purchaseOrder" ? 1 : 0,
+        );
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it.each([
     "company",
     "airport",
@@ -439,24 +510,18 @@ describe("views supplied by HASH", () => {
     const targets = viewTargets({ type, entityTypes: [], parentIds: {} });
     expect(targets).toHaveLength(2);
     for (const target of targets) {
-      const [original] = readViews(target, undefined, undefined);
+      const [original] = builtInViews(target);
       expect(original?.isDefault).toBe(true);
-      expect(
-        readViews(target, "Saved", writeViews([], original!, "save")),
-      ).toEqual([original]);
-      expect(
-        readViews(
-          target,
-          "Saved",
-          writeViews([original!], { ...original!, name: "New label" }, "save"),
-        )[0]?.name,
-      ).toBe("New label");
-      expect(readViews(target, "Removed", { views: [] })).toEqual([]);
+      const overrides = [
+        record(writeView({ ...original!, name: "New label" }, false, false)),
+      ];
+      const views = readViews(target, overrides);
+      expect(views).toHaveLength(1);
+      expect(views?.[0]?.name).toBe("New label");
+      expect(readViews(target, [])).toEqual([original]);
     }
   });
   it("does not match a user type with the same name", () => {
-    expect(readViews(targetsFor(airport)[0]!, undefined, undefined)).toEqual(
-      [],
-    );
+    expect(builtInViews(targetsFor(airport)[0]!)).toEqual([]);
   });
 });

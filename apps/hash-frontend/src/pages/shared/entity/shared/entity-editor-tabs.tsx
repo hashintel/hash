@@ -34,11 +34,7 @@ export const EntityEditorTabProvider = ({
     isInSlide,
     slideTab,
     closedType,
-    fromType: isInSlide
-      ? fromType
-      : typeof router.query.fromType === "string"
-        ? router.query.fromType
-        : undefined,
+    fromType,
   });
   const requested = isInSlide ? slideTab : router.query.tab;
   const active = resolveView(

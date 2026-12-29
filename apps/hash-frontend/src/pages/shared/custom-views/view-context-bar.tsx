@@ -72,6 +72,7 @@ export const ViewContextBar = ({
   const views = context?.customViews;
   const group =
     active &&
+    active.record?.editable !== false &&
     views?.groups.find(
       (candidate) => candidate.editable && candidate.views.includes(active),
     );
@@ -112,7 +113,7 @@ export const ViewContextBar = ({
             Edit <span style={{ fontWeight: 600 }}>{active.name}</span> view
           </>
         }
-        onEdit={() => views.start(group, active, false, slidePath)}
+        onEdit={() => views.start(group, active, slidePath)}
       />,
     );
   }

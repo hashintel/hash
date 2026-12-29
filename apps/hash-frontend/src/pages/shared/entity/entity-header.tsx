@@ -13,6 +13,7 @@ import { generateEntityPath } from "@local/hash-isomorphic-utils/frontend-paths"
 import { useUserOrOrgShortnameByWebId } from "../../../components/hooks/use-user-or-org-shortname-by-owned-by-id";
 import { isItemArchived } from "../../../shared/is-archived";
 import { ViewContextBar } from "../custom-views";
+import { withOriginatingType } from "../custom-views/view-route";
 import {
   inSlideContainerStyles,
   inSlideContextBarStyles,
@@ -87,10 +88,7 @@ export const EntityHeader = ({
         })
       : null;
 
-  const entityPath =
-    path && fromType
-      ? `${path}${path.includes("?") ? "&" : "?"}fromType=${encodeURIComponent(fromType)}`
-      : path;
+  const entityPath = path && withOriginatingType(path, fromType);
 
   return (
     <>

@@ -51,25 +51,45 @@ describe("Types list navigation", () => {
       shallow,
     );
   });
-  it("leaves navigation alone when opening the editor from a deep link", () => {
+  it("keeps repeated visits distinct through slide and browser history", () => {
     router.asPath = slide;
     const { result, rerender } = renderHook(() => useSlideNavigation());
-    expect(result.current.items[0]?.item).toEqual(item);
-    act(() => result.current.closeSlideStack());
-    expect(router.replace).not.toHaveBeenCalled();
-    expect(router.push).not.toHaveBeenCalled();
-    const editor = `${airport}/views/operations/edit`;
-    router.asPath = editor;
-    rerender();
-    expect(result.current.cameFromSlide).toBe(true);
-    const fresh = renderHook(() => useSlideNavigation());
-    expect(fresh.result.current.cameFromSlide).toBe(false);
-    router.asPath = airport;
-    rerender();
-    router.asPath = editor;
-    rerender();
-    expect(result.current.cameFromSlide).toBe(false);
+    const terminal = slide.replace("airport", "terminal");
+    const repeat = `${slide}&slideIndex=2`;
+    const visit = (path: string, index: number) => {
+      router.asPath = path;
+      rerender();
+      expect(result.current.currentIndex).toBe(index);
+    };
+    act(() =>
+      result.current.pushToSlideStack({
+        ...item,
+        itemId: item.itemId.replace("airport", "terminal") as VersionedUrl,
+      }),
+    );
+    visit(terminal, 1);
+    act(() => result.current.pushToSlideStack(item));
+    expect(router.push).toHaveBeenLastCalledWith(repeat, undefined, shallow);
+    visit(repeat, 2);
+    visit(terminal, 1);
+    visit(slide, 0);
+    visit(terminal, 1);
+    visit(repeat, 2);
+    act(() => result.current.selectIndex(1));
+    visit(terminal, 1);
+    act(() => result.current.selectIndex(0));
+    visit(slide, 0);
   });
+
+  it("preserves search restoration when a saved entity replaces a slide", () => {
+    const { result } = renderHook(() => useSlideNavigation());
+    const onEscape = vi.fn();
+    const entity = { kind: "entity", itemId: "123~456" } as SlideItem;
+    act(() => result.current.pushToSlideStack({ ...entity, onEscape }));
+    act(() => result.current.replaceItem(entity));
+    expect(result.current.items[0]?.item.onEscape).toBe(onEscape);
+  });
+
   it("does not change other pages or flow proposal URLs", () => {
     router.asPath = "/entities";
     const other = renderHook(() => useSlideNavigation());

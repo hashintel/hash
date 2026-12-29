@@ -14,11 +14,17 @@ export const isSlideList = (path: string) =>
     new URL(path, frontendUrl).pathname,
   );
 
-export const slidePath = (path: string, item?: SlideItem, tab?: string) => {
+export const slidePath = (
+  path: string,
+  item?: SlideItem,
+  tab?: string,
+  slideIndex?: number,
+) => {
   const url = new URL(path, frontendUrl);
   url.searchParams.delete("slide");
   url.searchParams.delete("slideFrom");
   url.searchParams.delete("slideTab");
+  url.searchParams.delete("slideIndex");
   if (item && !(item.kind === "entity" && item.proposedEntitySubgraph)) {
     if (item.kind === "entity") {
       url.searchParams.set("slide", item.itemId);
@@ -40,6 +46,9 @@ export const slidePath = (path: string, item?: SlideItem, tab?: string) => {
         "slide",
         local ? id.slice(frontendUrl.length) : `${item.kind}:${id}`,
       );
+    }
+    if (slideIndex !== undefined) {
+      url.searchParams.set("slideIndex", String(slideIndex));
     }
     if (tab) {
       url.searchParams.set("slideTab", tab);

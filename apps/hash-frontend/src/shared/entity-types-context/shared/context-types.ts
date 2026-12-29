@@ -30,6 +30,7 @@ export type EntityTypesContextValue = {
     VersionedUrl,
     UserPermissionsOnEntityType
   > | null;
+  entityTypePermissionsLoading: boolean;
   loading: boolean;
   error?: Error;
 

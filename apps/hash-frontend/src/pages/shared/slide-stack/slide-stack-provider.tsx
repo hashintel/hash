@@ -248,7 +248,6 @@ export const SlideStackProvider = ({
     removeItem,
     closeSlideStack,
     dismiss,
-    cameFromSlide,
     selectIndex,
     selectTab,
   } = useSlideNavigation(rewriteSlideItemOverride);
@@ -258,7 +257,6 @@ export const SlideStackProvider = ({
   const value = useMemo(
     () => ({
       closeSlideStack,
-      cameFromSlide,
       currentSlideRef: items[currentIndex]?.ref,
       pushToSlideStack,
       setSlideContainerRef,
@@ -266,7 +264,6 @@ export const SlideStackProvider = ({
     }),
     [
       closeSlideStack,
-      cameFromSlide,
       currentIndex,
       items,
       pushToSlideStack,

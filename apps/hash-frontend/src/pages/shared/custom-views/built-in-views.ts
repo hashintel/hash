@@ -191,6 +191,17 @@ const layouts = new Map<BaseUrl, BuiltInView>([
 // Use the same stable ID as a stored view so links survive the first shared edit.
 export const builtInViews = (target: ViewTarget): View[] => {
   const typeBaseUrl = target.type.metadata.recordId.baseUrl;
+  if (
+    process.env.NODE_ENV === "production" &&
+    [
+      types.airport.entityTypeBaseUrl,
+      types.airline.entityTypeBaseUrl,
+      types.flight.entityTypeBaseUrl,
+      types.studyRecord.entityTypeBaseUrl,
+    ].some((devType) => devType === typeBaseUrl)
+  ) {
+    return [];
+  }
   const definition = layouts.get(typeBaseUrl);
   if (!definition) {
     return [];

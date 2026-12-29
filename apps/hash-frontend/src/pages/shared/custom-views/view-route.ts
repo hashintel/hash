@@ -5,6 +5,7 @@ import { viewId } from "./model";
 
 import type { ViewGroup } from "./collection";
 import type { View } from "./model";
+import type { BaseUrl } from "@blockprotocol/type-system";
 
 const editorSegments = (path: string) => {
   const parts = path.split("/");
@@ -20,20 +21,11 @@ const editorSegments = (path: string) => {
 export const viewPagePath = (path: string) =>
   editorSegments(path)?.page ?? path;
 
-export const editViewPath = (
-  page: string,
-  group: ViewGroup,
-  source?: View,
-  copy = false,
-) => {
+export const editViewPath = (page: string, group: ViewGroup, source?: View) => {
   const url = new URL(page, frontendUrl);
-  const existing = source && !copy;
-  url.pathname = `${url.pathname.replace(/\/$/, "")}/views/${existing ? source.id : "new"}/edit`;
-  if (!existing) {
+  url.pathname = `${url.pathname.replace(/\/$/, "")}/views/${source?.id ?? "new"}/edit`;
+  if (!source) {
     url.searchParams.set("group", viewId(group).entityUuid);
-    if (source) {
-      url.searchParams.set("template", source.id);
-    }
   }
   return url.pathname + url.search;
 };
@@ -46,24 +38,23 @@ export const readViewRoute = (path: string, groups: ViewGroup[]) => {
   }
   const { id } = editor;
   const creating = id === "new";
-  const sourceId = creating ? url.searchParams.get("template") : id;
   const group = groups.find((candidate) =>
     creating
       ? viewId(candidate).entityUuid === url.searchParams.get("group")
       : candidate.views.some((view) => view.id === id),
   );
-  const source = group?.views.find((view) => view.id === sourceId);
+  const source = group?.views.find((view) => view.id === id);
   url.pathname = editor.page;
   if (creating) {
     url.searchParams.delete("group");
-    url.searchParams.delete("template");
   }
   return {
     page: url.pathname + url.search,
     target:
       group?.editable &&
+      source?.record?.editable !== false &&
       (!creating || group.views.length < maxViews) &&
-      (sourceId === null || source)
+      (creating || source)
         ? { group, source, creating }
         : undefined,
   };
@@ -75,6 +66,14 @@ export const viewTabPath = (page: string, id?: string) => {
     url.searchParams.set("tab", id);
   } else {
     url.searchParams.delete("tab");
+  }
+  return url.pathname + url.search + url.hash;
+};
+
+export const withOriginatingType = (page: string, fromType?: BaseUrl) => {
+  const url = new URL(page, frontendUrl);
+  if (fromType) {
+    url.searchParams.set("fromType", fromType);
   }
   return url.pathname + url.search + url.hash;
 };

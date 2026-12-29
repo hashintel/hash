@@ -1,4 +1,4 @@
-import { useMutation } from "@apollo/client";
+import { ApolloError, useMutation } from "@apollo/client";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 
@@ -18,16 +18,19 @@ import {
 } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import {
+  archiveEntityMutation,
   createEntityMutation,
   queryCustomViewsQuery,
   updateEntityMutation,
 } from "../../../../graphql/queries/knowledge/entity.queries";
-import { writeViews } from "../collection";
+import { writeView } from "../collection";
 import { hasIncompleteFilters } from "../lookup";
 import { hasViewContent, layoutSchema, viewScope } from "../model";
 import { row, hint } from "../styles";
 
 import type {
+  ArchiveEntityMutation,
+  ArchiveEntityMutationVariables,
   CreateEntityMutation,
   CreateEntityMutationVariables,
   UpdateEntityMutation,
@@ -39,17 +42,15 @@ export const EditToolbar = ({
   editor,
   onSaved,
   onCancel,
-  isCurrent,
 }: {
   editor: Editor;
-  isCurrent: (group: Editor["group"]) => Promise<boolean>;
   onCancel: () => void;
   onSaved: (id?: string) => void;
 }) => {
   const { group: target, current, existing, change, undo, redo } = editor;
   const [removing, setRemoving] = useState(false);
   const [failure, setFailure] = useState<string>();
-  const [publish, setPublish] = useState(false);
+  const record = existing?.record;
   const [saving, setSaving] = useState(false);
   const [closing, setClosing] = useState(false);
   const { events } = useRouter();
@@ -89,6 +90,11 @@ export const EditToolbar = ({
     UpdateEntityMutationVariables
   >(updateEntityMutation, mutationOptions);
 
+  const [archive] = useMutation<
+    ArchiveEntityMutation,
+    ArchiveEntityMutationVariables
+  >(archiveEntityMutation, mutationOptions);
+
   const save = async (remove = false) => {
     if (saving || (!remove && !valid)) {
       return;
@@ -100,17 +106,16 @@ export const EditToolbar = ({
       );
       return;
     }
-    const configuration = writeViews(
-      target.views,
+    const configuration = writeView(
       layout.success ? { ...current, layout: layout.data } : current,
-      remove ? "remove" : current.isDefault ? "default" : "save",
+      current.published,
+      current.isDefault,
+      existing,
     );
-    const { entityId } = target;
     const title = blockProtocolPropertyTypes.name.propertyTypeBaseUrl;
     const config = systemPropertyTypes.viewConfiguration.propertyTypeBaseUrl;
     const nameProperty = {
-      value:
-        configuration.views[0]?.name ?? `${target.type.schema.title} views`,
+      value: configuration.view.name,
       metadata: { dataTypeId: blockProtocolDataTypes.text.dataTypeId },
     };
     const configProperty = {
@@ -123,17 +128,22 @@ export const EditToolbar = ({
     setFailure(undefined);
     setSaving(true);
     try {
-      if (!(await isCurrent(target))) {
-        setFailure(
-          "Someone changed these views while you were editing. Cancel and reopen the editor to see the latest version.",
-        );
-        return;
-      }
-      if (entityId) {
+      if (remove) {
+        if (!record) {
+          return;
+        }
+        await archive({
+          variables: {
+            entityId: record.entityId,
+            expectedEditionId: record.editionId,
+          },
+        });
+      } else if (record) {
         await update({
           variables: {
             entityUpdate: {
-              entityId,
+              entityId: record.entityId,
+              expectedEditionId: record.editionId,
               propertyPatches: [
                 { op: "add", path: [title], property: nameProperty },
                 { op: "add", path: [config], property: configProperty },
@@ -145,7 +155,6 @@ export const EditToolbar = ({
         await create({
           variables: {
             webId: target.webId,
-            makePublic: publish,
             entityTypeIds: [systemEntityTypes.customView.entityTypeId],
             properties: {
               value: { [title]: nameProperty, [config]: configProperty },
@@ -154,9 +163,16 @@ export const EditToolbar = ({
         });
       }
       onSaved(remove ? undefined : current.id);
-    } catch {
+    } catch (error) {
+      const conflict =
+        error instanceof ApolloError &&
+        error.graphQLErrors.some(
+          ({ extensions }) => extensions.code === "CONFLICT",
+        );
       setFailure(
-        "Couldn’t save your changes. Check your permissions and try again.",
+        conflict
+          ? "Someone else changed this view. Cancel and reopen it to see the latest version."
+          : "Couldn’t save your changes. Check your permissions and try again.",
       );
     } finally {
       setSaving(false);
@@ -248,7 +264,7 @@ export const EditToolbar = ({
                 onClick={redo}
                 disabled={saving || !redo}
               />
-              {existing && (
+              {record && (
                 <Button
                   size="sm"
                   variant="ghost"
@@ -283,7 +299,13 @@ export const EditToolbar = ({
                   void save();
                 }}
               >
-                Save for everyone
+                {current.published
+                  ? record?.published
+                    ? "Save public view"
+                    : "Publish view"
+                  : record?.published
+                    ? "Unpublish and save"
+                    : "Save for web"}
               </Button>
             </div>
           </div>
@@ -321,25 +343,21 @@ export const EditToolbar = ({
               </span>
             )}
           </div>
-          {target.entityId ? (
+          <div className={row}>
+            <Checkbox
+              value={current.published}
+              label="Make this view public"
+              onChange={(published) => change({ published })}
+              disabled={saving}
+            />
             <span className={hint}>
-              Anyone with access to these views can read the saved filters.
+              {current.published
+                ? "Anyone can read this view’s layout, filters and earlier versions. Access to the underlying entities stays the same."
+                : record?.published
+                  ? "Saving removes this view’s public sharing rule. Other sharing permissions still apply."
+                  : "This view and its filters use the web’s sharing permissions."}
             </span>
-          ) : (
-            <div className={row}>
-              <Checkbox
-                value={publish}
-                label={`Make all views for ${scope} public`}
-                onChange={setPublish}
-                disabled={saving}
-              />
-              <span className={hint}>
-                {publish
-                  ? "Anyone can read current and future layouts and filter values. Entity permissions stay the same."
-                  : "Views and filters use this web’s sharing permissions."}
-              </span>
-            </div>
-          )}
+          </div>
         </>
       )}
     </div>

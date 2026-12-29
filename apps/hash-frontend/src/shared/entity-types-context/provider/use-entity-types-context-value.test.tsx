@@ -10,6 +10,12 @@ const state = vi.hoisted(() => ({
   checkEntityTypePermissions: vi.fn(),
 }));
 
+vi.mock("@blockprotocol/graph/stdlib", () => ({
+  getEntityTypes: () => [
+    { schema: { $id: "https://example.com/types/entity-type/example/v/1" } },
+  ],
+}));
+
 vi.mock("@apollo/client", () => ({
   useLazyQuery: () => [state.checkEntityTypePermissions],
 }));
@@ -83,4 +89,20 @@ test("keeps loading while a newer request replaces one which failed", async () =
     await secondRequest;
   });
   expect(result.current).toMatchObject({ entityTypes: [], loading: false });
+});
+
+test("keeps permission checks pending after the type list arrives and settles on failure", async () => {
+  const permissions = createDeferred<unknown>();
+  state.queryEntityTypes.mockResolvedValue({ data: {} });
+  state.checkEntityTypePermissions.mockReturnValueOnce(permissions.promise);
+  const { result } = renderHook(() => useEntityTypesContextValue());
+  await act(async () => result.current.refetch());
+  expect(result.current.loading).toBe(false);
+  expect(result.current.entityTypePermissionsLoading).toBe(true);
+  await act(async () => {
+    permissions.reject(new Error("Permissions unavailable"));
+    await permissions.promise.catch(() => undefined);
+  });
+  expect(result.current.entityTypePermissionsLoading).toBe(false);
+  expect(result.current.entityTypePermissions).toBeNull();
 });

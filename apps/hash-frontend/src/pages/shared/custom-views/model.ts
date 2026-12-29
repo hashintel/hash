@@ -12,6 +12,8 @@ import { getOperatorsForKind } from "../entities-visualizer/shared/property-filt
 import type {
   BaseUrl,
   ClosedMultiEntityType,
+  EntityEditionId,
+  EntityId,
   EntityTypeWithMetadata,
   EntityUuid,
   VersionedUrl,
@@ -143,7 +145,6 @@ export const layoutSchema = z.object({
       columns: boundedList(baseUrl, 7),
       columnLabels: labels.optional(),
       metrics: boundedList(metricSchema, 6).optional(),
-      metric: baseUrl.optional(),
       showTable: z.boolean().optional(),
       table: z
         .object({
@@ -177,23 +178,10 @@ export type Layout = z.infer<typeof layoutSchema>;
 export type Lookup = NonNullable<Layout["lookup"]>;
 export type TableSettings = NonNullable<Lookup["table"]>;
 
-// Older dashboards stored one property for both aggregates and its table column.
 export const lookupParts = ({
-  metric,
-  metrics,
+  metrics = [{ operation: "count" }],
   columns,
-}: Lookup): { columns: BaseUrl[]; metrics: Metric[] } => ({
-  columns: metric && !columns.includes(metric) ? [...columns, metric] : columns,
-  metrics:
-    metrics ??
-    (metric
-      ? [
-          { operation: "count" },
-          { operation: "sum", property: metric },
-          { operation: "average", property: metric },
-        ]
-      : [{ operation: "count" }]),
-});
+}: Lookup): { columns: BaseUrl[]; metrics: Metric[] } => ({ columns, metrics });
 
 export const hasLookupContent = (lookup?: Lookup) =>
   !!lookup &&
@@ -235,7 +223,15 @@ export type ViewTarget = {
   ancestors: BaseUrl[];
 };
 
+export type StoredView = {
+  entityId: EntityId;
+  editionId: EntityEditionId;
+  createdAt: string;
+  editable: boolean;
+};
+
 export type View = ViewTarget & {
+  record?: StoredView & { published: boolean; promotedAt?: string };
   id: string;
   isDefault: boolean;
   name: string;
@@ -246,7 +242,7 @@ export const viewScope = ({ kind, type }: ViewTarget) =>
   `${kind}:${type.metadata.recordId.baseUrl}`;
 
 // Stable route identifiers for the built-in layout and menu group. The graph
-// assigns its own ID to the record that holds this group's saved layouts.
+// assigns a separate ID to each saved layout, including overrides of built-ins.
 export const viewId = ({ webId, kind, type }: ViewTarget) => {
   const entityUuid = generateUuidFromName(
     `custom-view/${kind}/${type.metadata.recordId.baseUrl}`,
