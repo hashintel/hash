@@ -45,9 +45,9 @@ export interface NetChangeAccount {
   readonly namedThroughParent: number;
   /** Not named in the exchange, named by a reflection of a later one. */
   readonly namedLater: number;
-  /** Not named in the exchange, listed as unexplained in a commit receipt that followed the change: an arc or type element only when the receipt gave its ID. */
+  /** Not named in the exchange, listed as unexplained in a commit receipt that followed the change: an arc or type element only when the receipt gave its ID or its call. */
   readonly listedInReceipt: number;
-  /** Not named in the exchange, listed by an end-of-turn signal: an arc or type element only when the signal gave its ID. */
+  /** Not named in the exchange, listed by an end-of-turn signal: an arc or type element only when the signal gave its ID or its call. */
   readonly listedAtTurnEnd: number;
   /** How many end-of-turn signals fired in the exchange; each needs a newly unexplained element. */
   readonly turnEndSignals: number;
