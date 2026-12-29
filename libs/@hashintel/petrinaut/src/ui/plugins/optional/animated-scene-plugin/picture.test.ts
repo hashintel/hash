@@ -1,5 +1,8 @@
 /** @vitest-environment jsdom */
+import { Box3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createReadableStore } from "@hashintel/petrinaut-core";
 
 import { compileScene, placesOf } from "./animated-scene.test-helpers";
 import { modelStore } from "./model-store";
@@ -9,10 +12,12 @@ import { disposeScene, drawScene, tooltipAt } from "./renderer";
 import type {
   VisualizerFrame,
   VisualizerNotice,
+  VisualizerProgress,
   VisualizerState,
   VisualizerTooltip,
 } from "../../plugin-visualizer";
 import type { AnimatedSceneProgram } from "./compile";
+import type { ModelState } from "./model-store";
 
 // The renderer needs WebGL, and reads colours through a canvas. Neither is
 // here, and neither is what a picture is: it decides what to draw, and when.
@@ -70,23 +75,33 @@ const loaded = (state: VisualizerState) => ({
 });
 
 /** A picture of `code`, drawn as the editor does: what a call leaves out stays. */
-const mount = async (code: string, state: VisualizerState) => {
+const mount = async (
+  code: string,
+  state: VisualizerState,
+  loadingScreen = false,
+) => {
   const canvas = document.createElement("canvas");
   // jsdom has no pointer capture.
   canvas.setPointerCapture = vi.fn();
   canvas.releasePointerCapture = vi.fn();
   const notify = vi.fn<(notices: readonly VisualizerNotice[]) => void>();
   const showTooltip = vi.fn<(tooltip: VisualizerTooltip | null) => void>();
+  const showProgress = vi.fn<(progress: VisualizerProgress | null) => void>();
   const redraw = vi.fn();
   const controller = new AbortController();
   ending.push(controller);
-  const draw = mountAnimatedScene({
-    canvas,
-    signal: controller.signal,
-    redraw,
-    notify,
-    showTooltip,
-  });
+  const look = createReadableStore({ loadingScreen });
+  const draw = mountAnimatedScene(
+    {
+      canvas,
+      signal: controller.signal,
+      redraw,
+      notify,
+      showTooltip,
+      showProgress,
+    },
+    look,
+  );
 
   let frame: VisualizerFrame<AnimatedSceneProgram> = {
     compiled: await compileScene(code),
@@ -103,7 +118,9 @@ const mount = async (code: string, state: VisualizerState) => {
     canvas,
     notify,
     showTooltip,
+    showProgress,
     redraw,
+    look,
     end: () => controller.abort(),
     /** Draws again `after` milliseconds. Whether the picture asked for one more. */
     draw: (
@@ -173,6 +190,45 @@ describe("the picture of an animated scene", () => {
     expect(
       drawn.mock.lastCall?.[1].fitTo?.map((node) => node.position[0]),
     ).toEqual([-9]);
+    expect(redraw).not.toHaveBeenCalled();
+  });
+
+  it("asks for a draw when the look changes, and keeps the camera", async () => {
+    const { canvas, draw, redraw, look, end } = await mount(
+      `return <Visualizer.Scene navigation="orbit"><box /></Visualizer.Scene>;`,
+      holding({}),
+    );
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+    draw(16);
+    const turned = drawn.mock.lastCall?.[1].orbit;
+
+    redraw.mockClear();
+    look.set({ loadingScreen: true });
+    expect(redraw).toHaveBeenCalledOnce();
+    draw(16);
+    expect(drawn.mock.lastCall?.[1].orbit).toEqual(turned);
+
+    end();
+    redraw.mockClear();
+    look.set({ loadingScreen: false });
+    expect(redraw).not.toHaveBeenCalled();
+  });
+
+  it("listens to no look when its canvas is gone before it is mounted", () => {
+    const look = createReadableStore({ loadingScreen: false });
+    const redraw = vi.fn();
+    mountAnimatedScene(
+      {
+        canvas: document.createElement("canvas"),
+        signal: AbortSignal.abort(),
+        redraw,
+        notify: vi.fn(),
+        showTooltip: vi.fn(),
+        showProgress: vi.fn(),
+      },
+      look,
+    );
+    look.set({ loadingScreen: true });
     expect(redraw).not.toHaveBeenCalled();
   });
 
@@ -483,6 +539,113 @@ describe("the picture of an animated scene", () => {
       animate: false,
     });
     expect(status()).toBeUndefined();
+  });
+
+  describe("while its models load", () => {
+    const statuses = new Map<string, ModelState>();
+    const arrive = (url: string) =>
+      statuses.set(url, {
+        status: "ready",
+        bytes: 1,
+        model: { primitives: [], vertexCount: 0, box: new Box3() },
+      });
+    beforeEach(() => {
+      statuses.clear();
+      vi.spyOn(modelStore, "getStates").mockReturnValue(statuses);
+      vi.spyOn(modelStore, "subscribe").mockReturnValue((urls) => {
+        for (const url of urls) {
+          if (!statuses.has(url)) {
+            statuses.set(url, { status: "loading" });
+          }
+        }
+      });
+    });
+    afterEach(() => vi.useRealTimers());
+
+    const twoModels = `return (
+      <Visualizer.Scene models={{ Tank: "/tank.glb", Truck: "/truck.glb" }}>
+        <model name="Tank" />
+        <model name="Tank" position={[4, 0, 0]} />
+        {places.Truck.count > 0 && <model name="Truck" />}
+      </Visualizer.Scene>
+    );`;
+    const shown = (url: string) =>
+      drawn.mock.lastCall?.[1].arriving?.get(url) ?? 1;
+
+    it("counts each file once, and stops when all arrived or failed", async () => {
+      const { draw, showProgress } = await mount(
+        twoModels,
+        holding({ Truck: [7n] }),
+      );
+      const progress = { label: "Loading models", total: 2, cover: false };
+      expect(showProgress).toHaveBeenLastCalledWith({ ...progress, done: 0 });
+      statuses.set("/truck.glb", { status: "failed", message: "Gone." });
+      draw(16);
+      expect(showProgress).toHaveBeenLastCalledWith({ ...progress, done: 1 });
+      arrive("/tank.glb");
+      draw(16);
+      expect(showProgress).toHaveBeenLastCalledWith(null);
+    });
+
+    it("waits for no file that needs the person's word", async () => {
+      statuses.set("/tank.glb", { status: "blocked", host: "models.example" });
+      const { showProgress } = await mount(twoModels, holding({}), true);
+      expect(showProgress).toHaveBeenLastCalledWith(null);
+    });
+
+    it("fades a model in when it arrives, and one that was there not at all", async () => {
+      arrive("/truck.glb");
+      const { draw } = await mount(twoModels, holding({ Truck: [7n] }));
+      draw(16);
+      arrive("/tank.glb");
+      expect(draw(16)).toBe(true);
+      expect(shown("/tank.glb")).toBe(0);
+      expect(shown("/truck.glb")).toBe(1);
+      expect(draw(50)).toBe(true);
+      expect(shown("/tank.glb")).toBeCloseTo(0.2);
+      draw(100);
+      expect(draw(100)).toBe(false);
+      expect(shown("/tank.glb")).toBe(1);
+    });
+
+    it("shows a model at once for a person who wants no motion", async () => {
+      const { draw } = await mount(twoModels, holding({}));
+      arrive("/tank.glb");
+      expect(draw(16, { animate: false })).toBe(false);
+      expect(shown("/tank.glb")).toBe(1);
+    });
+
+    it("covers the scene as it opens, and not for a model that comes later", async () => {
+      const { draw, showProgress } = await mount(twoModels, holding({}), true);
+      expect(showProgress.mock.lastCall?.[0]?.cover).toBe(true);
+      arrive("/tank.glb");
+      // The screen lifts from a scene that is all there.
+      expect(draw(16)).toBe(false);
+      expect(showProgress).toHaveBeenLastCalledWith(null);
+
+      draw(16, loaded(holding({ Truck: [7n] })));
+      expect(showProgress).toHaveBeenLastCalledWith({
+        label: "Loading models",
+        done: 1,
+        total: 2,
+        cover: false,
+      });
+    });
+
+    it("lifts the screen after ten seconds from a file that does not come", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const { draw, redraw, showProgress } = await mount(
+        twoModels,
+        holding({}),
+        true,
+      );
+      vi.advanceTimersByTime(9_999);
+      expect(redraw).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(redraw).toHaveBeenCalledOnce();
+      draw(16);
+      expect(showProgress.mock.lastCall?.[0]?.cover).toBe(false);
+    });
   });
 
   it("turns the view with a drag and the wheel, and goes back on a double click", async () => {

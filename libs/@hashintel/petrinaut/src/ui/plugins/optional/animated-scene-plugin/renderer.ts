@@ -179,7 +179,7 @@ export const drawScene = (
     frame.modelStates,
   );
   const modelStates = tooManyModels ? noModel : frame.modelStates;
-  const draws = drawsOf(list, models, modelStates);
+  const draws = drawsOf(list, models, modelStates, frame.arriving);
   const fit =
     fitTo && drawsOf(buildDrawList(fitTo), models, modelStates).bounds;
   const camera = sceneCamera({
@@ -270,6 +270,8 @@ type SceneFrame = {
   /** The file of each model the scene declares. */
   models: SceneModels;
   modelStates: ModelStates;
+  /** How much of each model that has just arrived shows, by its file. */
+  arriving?: ReadonlyMap<string, number>;
   orbit: Orbit;
   /** Device pixels per CSS pixel, which is what a label's size is counted in. */
   pixelRatio: number;

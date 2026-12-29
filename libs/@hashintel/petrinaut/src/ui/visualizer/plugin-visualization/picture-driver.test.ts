@@ -9,6 +9,7 @@ import type {
   VisualizerFiring,
   VisualizerFrame,
   VisualizerNotice,
+  VisualizerProgress,
   VisualizerState,
   VisualizerSurface,
   VisualizerTooltip,
@@ -62,6 +63,7 @@ const recorder = (
   const statuses: PictureStatus[] = [];
   const notices: (readonly VisualizerNotice[])[] = [];
   const tooltips: (VisualizerTooltip | null)[] = [];
+  const progress: (VisualizerProgress | null)[] = [];
   const element = document.createElement("div");
   const driver = createPictureDriver({
     visualizer: {
@@ -74,6 +76,7 @@ const recorder = (
     onStatus: (status) => statuses.push(status),
     onNotices: (said) => notices.push(said),
     onTooltip: (tooltip) => tooltips.push(tooltip),
+    onProgress: (said) => progress.push(said),
   });
   return {
     driver,
@@ -83,6 +86,7 @@ const recorder = (
     statuses,
     notices,
     tooltips,
+    progress,
     drawn: () => frames.map(inShort),
   };
 };
@@ -286,16 +290,15 @@ describe("createPictureDriver", () => {
 
   it("ends a picture whose draw throws, and starts another with the next code", async () => {
     const error = new Error("no context");
-    const { driver, element, surfaces, statuses, tooltips, drawn } = recorder(
-      (draw) => (frame) => {
+    const { driver, element, surfaces, statuses, tooltips, progress, drawn } =
+      recorder((draw) => (frame) => {
         if (frame.compiled === "bad") {
           // The draw it asked for goes with it, and holds back no other.
           surfaces.at(-1)?.redraw();
           throw error;
         }
         draw(frame);
-      },
-    );
+      });
     driver.resize(small);
     driver.load("bad");
     driver.show(putAt(1));
@@ -305,6 +308,8 @@ describe("createPictureDriver", () => {
     // What it said on hover goes too, and it says nothing more.
     surfaces[0]?.showTooltip({ text: "Too late.", x: 0, y: 0 });
     expect(tooltips).toEqual([null]);
+    surfaces[0]?.showProgress({ label: "Too late", done: 0, total: 1 });
+    expect(progress).toEqual([null]);
 
     // Nothing but other code gives it another chance.
     driver.show(passed(2));

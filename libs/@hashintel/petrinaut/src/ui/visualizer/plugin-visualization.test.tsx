@@ -21,6 +21,7 @@ import type { InitialMarking } from "../../react/simulation/context";
 import type {
   PluginVisualizer,
   VisualizerFrame,
+  VisualizerProgress,
   VisualizerSurface,
 } from "../plugins/plugin-visualizer";
 import type {
@@ -461,6 +462,35 @@ describe("a visualizer that names a plugin", () => {
     await reduceMotion(false);
     await playTo(3);
     expect(drawn.at(-1)).toBe("dock=0 truck=3 after 1");
+  });
+
+  it("labels a load that takes a moment, and covers the picture when asked", async () => {
+    const { visualizer, surfaces } = recordingVisualizer();
+    await paintAfter(() =>
+      renderPlugins(
+        [floorPlugin(visualizer)],
+        <Contexts>{picture("return <Floor.Plan />;")}</Contexts>,
+      ),
+    );
+    const show = (progress: VisualizerProgress | null) =>
+      act(() => surfaces[0]?.showProgress(progress));
+    const loading = { label: "Loading models", done: 3, total: 12 };
+    const covered = () => document.querySelector("[data-picture-cover]");
+
+    show(loading);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    const bar = await screen.findByRole("progressbar", {
+      name: "Loading models",
+    });
+    expect(bar.textContent).toBe("Loading models, 3 of 12");
+    expect(bar.getAttribute("aria-valuenow")).toBe("3");
+    expect(covered()).toBeNull();
+
+    show({ ...loading, cover: true });
+    expect(covered()?.textContent).toBe("Loading models, 3 of 12");
+    show(null);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(covered()).toBeNull();
   });
 
   describe.each([

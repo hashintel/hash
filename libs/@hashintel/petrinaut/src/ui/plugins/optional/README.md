@@ -77,6 +77,11 @@ loop. A state that no firing led to, as in a net with dynamics, goes through
   The viewer then stands still while the keyed ones move, and a part that
   enters from far away does not push the view back.
 
+The person viewing a scene chooses, with the plugin's `loadingScreen` setting,
+whether a scene that opens stays covered until its models are ready. The setting
+is not part of the net, and changing it redraws the pictures on screen without
+mounting them again.
+
 A browser allows a handful of WebGL contexts, so every scene on the page is
 rendered through one and copied to its own canvas. The files of models are
 loaded once per URL and shared too. A file on another host loads after the

@@ -508,6 +508,10 @@ area it covers as `around`. Say it again after a draw, since the state can chang
 under a pointer that rests, and pass `null` when the pointer leaves or starts a
 drag.
 
+A picture that loads files says how far it is with
+`showProgress({ label, done, total })`, and `null` when it is done. Add `cover`
+to hide the picture until then.
+
 What a picture cannot show it says with `notify`: a state the code cannot
 draw, a file that did not load. The editor shows the notices over the picture.
 A `mount` or a `draw` that throws ends the picture: the editor reports the

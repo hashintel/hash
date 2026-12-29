@@ -1,6 +1,14 @@
+import { useLayoutEffect, useState } from "react";
+
+import { createReadableStore } from "@hashintel/petrinaut-core";
+
 import { definePetrinautPlugin, defineVisualizer } from "../../plugin";
 import { settlePausedSteps } from "../plugin-visualizer";
 import { compileAnimatedScene } from "./animated-scene-plugin/compile";
+
+import type { PluginHook } from "../../plugin";
+import type { SceneLook } from "./animated-scene-plugin/scene-look";
+import type { ReadableStore } from "@hashintel/petrinaut-core";
 
 /**
  * A 3D scene whose elements move from one state of the net to the next.
@@ -14,30 +22,68 @@ import { compileAnimatedScene } from "./animated-scene-plugin/compile";
  * renderer.ts            nodes -> pixels
  * ```
  */
-const animatedScene = defineVisualizer({
-  [settlePausedSteps]: true,
-  compile: compileAnimatedScene,
-  mount: async (surface) => {
-    // It brings the 3D library with it, which no page needs before a scene
-    // is on screen.
-    const { mountAnimatedScene } =
-      await import("./animated-scene-plugin/picture");
-    return mountAnimatedScene(surface);
+const animatedScene = (look: ReadableStore<SceneLook>) =>
+  defineVisualizer({
+    [settlePausedSteps]: true,
+    compile: compileAnimatedScene,
+    mount: async (surface) => {
+      // It brings the 3D library with it, which no page needs before a scene
+      // is on screen.
+      const { mountAnimatedScene } =
+        await import("./animated-scene-plugin/picture");
+      return mountAnimatedScene(surface, look);
+    },
+  });
+
+const AnimatedScenePlugin = definePetrinautPlugin({
+  id: "hash.animated-scene",
+  name: "3D scene",
+  description:
+    "Draw a 3D scene with shapes, models and labels. Give an element a key to animate it between states.",
+  author: "HASH",
+  settings: {
+    loadingScreen: {
+      type: "boolean",
+      default: false,
+      label: "Loading screen",
+      description:
+        "Cover a 3D scene as it opens until its models are ready, instead of showing each one as it arrives.",
+    },
   },
+  commands: {
+    toggleLoadingScreen: {
+      label: "Toggle loading screen in 3D scenes",
+      keywords: ["loader", "progress", "progressive", "models"],
+    },
+  },
+  visualizer: true,
 });
+
+const useAnimatedScenePlugin: PluginHook<typeof AnimatedScenePlugin> = (
+  api,
+) => {
+  const loadingScreen = api.settings.get("loadingScreen");
+  // One visualizer for as long as the plugin runs: another one would start
+  // every picture again and lose its camera.
+  const [look] = useState(() =>
+    createReadableStore<SceneLook>({ loadingScreen }),
+  );
+  const [visualizer] = useState(() => animatedScene(look));
+  useLayoutEffect(() => look.set({ loadingScreen }), [look, loadingScreen]);
+
+  return {
+    commands: {
+      toggleLoadingScreen: {
+        run: () =>
+          api.settings.set("loadingScreen", !api.settings.get("loadingScreen")),
+      },
+    },
+    visualizer,
+  };
+};
 
 /**
  * Draws a net's visualizers as animated 3D scenes: an element with a `key`
  * moves from where it was to where it is when a transition fires.
  */
-export const animatedScenePlugin = definePetrinautPlugin(
-  {
-    id: "hash.animated-scene",
-    name: "3D scene",
-    description:
-      "Draw a 3D scene with shapes, models and labels. Give an element a key to animate it between states.",
-    author: "HASH",
-    visualizer: true,
-  },
-  { visualizer: animatedScene },
-);
+export const animatedScenePlugin = AnimatedScenePlugin(useAnimatedScenePlugin);
