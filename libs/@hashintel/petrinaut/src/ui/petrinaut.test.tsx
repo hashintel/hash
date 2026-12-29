@@ -292,14 +292,15 @@ test("an import that opens its net in another document says what it did to the n
   ).toBeTruthy();
 });
 
-test("keeps its instance while rules written inline say the same", async () => {
+test("keeps its instance while rules and an author written inline say the same", async () => {
   const handle = createHandle();
   // An instance resolves the libraries on offer once, when it is created.
   const resolveImport = vi.fn(() => undefined);
   const libraries = ["@hashintel/logistics"];
-  const editor = (title: string, rules: PetrinautRules) => (
+  const editor = (title: string, rules: PetrinautRules, name = "Ada") => (
     <Petrinaut
       handle={handle}
+      author={{ id: "ada", name }}
       title={title}
       resolveImport={resolveImport}
       libraries={libraries}
@@ -314,6 +315,9 @@ test("keeps its instance while rules written inline say the same", async () => {
 
   view.rerender(editor("Second", { edit: "all" }));
   await waitFor(() => expect(resolveImport).toHaveBeenCalledTimes(2));
+
+  view.rerender(editor("Second", { edit: "all" }, "Ada L."));
+  await waitFor(() => expect(resolveImport).toHaveBeenCalledTimes(3));
 });
 
 /** What the run plugin's button did, in order. */

@@ -9,7 +9,13 @@
 import { applicablePatches, diffNets, invertPatches } from "../patches";
 import { createReadableStore } from "../store";
 
-import type { ChangeId, NetChange, PetrinautDocHandle } from "../handle";
+import type {
+  ChangeAuthor,
+  ChangeDetails,
+  ChangeId,
+  NetChange,
+  PetrinautDocHandle,
+} from "../handle";
 import type { NetPatch } from "../patches";
 import type { ReadableStore } from "../store";
 import type { SDCPN } from "../types/sdcpn";
@@ -107,20 +113,22 @@ const fromNowOn = (
  * makes a change and remembers how to undo it.
  *
  * `shownAs` is a net as the instance shows it, and the patches are made
- * between such nets. With `sinceNow`, no change from before is listed, undone
- * or restored.
+ * between such nets. `author` is who undoes, redoes and restores. With
+ * `sinceNow`, no change from before is listed, undone or restored.
  */
 export const createHistory = ({
   handle,
   shownAs,
+  author,
   sinceNow,
 }: {
   handle: PetrinautDocHandle;
   shownAs: (net: SDCPN) => SDCPN;
+  author: ChangeAuthor | undefined;
   sinceNow: boolean;
 }): {
   history: PetrinautHistory;
-  write: (patches: readonly NetPatch[]) => boolean;
+  write: (patches: readonly NetPatch[], details: ChangeDetails) => boolean;
 } => {
   const { done, undone, canUndo, canRedo, report } = sinceNow
     ? createUndoStack()
@@ -132,6 +140,7 @@ export const createHistory = ({
    */
   const make = (
     patches: readonly NetPatch[],
+    details: ChangeDetails,
     stack: (readonly NetPatch[])[],
   ): boolean => {
     if (patches.length === 0) {
@@ -141,7 +150,7 @@ export const createHistory = ({
     report();
     let made = false;
     try {
-      made = handle.apply(patches) !== null;
+      made = handle.apply(patches, details) !== null;
     } finally {
       if (!made) {
         stack.splice(stack.lastIndexOf(patches), 1);
@@ -151,16 +160,20 @@ export const createHistory = ({
     return made;
   };
 
-  const write = (patches: readonly NetPatch[]): boolean => {
+  const write = (
+    patches: readonly NetPatch[],
+    details: ChangeDetails,
+  ): boolean => {
     if (patches.length > 0) {
       undone.length = 0;
       done.splice(0, done.length - undoLimit + 1);
     }
-    return make(patches, done);
+    return make(patches, details, done);
   };
 
   /** Reverses the last change of `from` that can be, and puts what it did on `to`. */
   const reverse = (
+    action: "undo" | "redo",
     from: (readonly NetPatch[])[],
     to: (readonly NetPatch[])[],
   ): boolean => {
@@ -169,7 +182,7 @@ export const createHistory = ({
         shownAs(handle.doc()),
         invertPatches(last),
       );
-      if (make(patches, to)) {
+      if (make(patches, { author, action }, to)) {
         return true;
       }
     }
@@ -184,8 +197,8 @@ export const createHistory = ({
   return {
     write,
     history: {
-      undo: () => reverse(done, undone),
-      redo: () => reverse(undone, done),
+      undo: () => reverse("undo", done, undone),
+      redo: () => reverse("redo", undone, done),
       canUndo,
       canRedo,
       changes,
@@ -195,7 +208,10 @@ export const createHistory = ({
           : undefined;
         return (
           net !== undefined &&
-          write(diffNets(shownAs(handle.doc()), shownAs(net)))
+          write(diffNets(shownAs(handle.doc()), shownAs(net)), {
+            author,
+            action: "restore",
+          })
         );
       },
     },

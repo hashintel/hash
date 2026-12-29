@@ -198,4 +198,46 @@ describe("the history of an instance", () => {
     expect(changes!.get()).toHaveLength(2);
     expect(changes!.get()).toBe(changes!.get());
   });
+
+  it("signs a change with who made it and what they did", () => {
+    const person = { id: "person", name: "Ada" };
+    const assistant = { id: "assistant", name: "Assistant" };
+    instance = createPetrinaut({ document: handle, author: person });
+    const start = handle.log!.changes.get();
+    const added = start.at(-1)!;
+
+    move(instance, "A", 10);
+    instance.editsBy(assistant).mutations.updatePlacePosition({
+      placeId: toPetrinautId("B"),
+      position: { x: 20, y: 0 },
+    });
+    // One history holds both, so the person undoes what the assistant did.
+    history().undo();
+    history().redo();
+    history().restore(added.id);
+
+    expect(
+      handle
+        .log!.changes.get()
+        .slice(start.length)
+        .map(({ author, action }) => [author, action]),
+    ).toEqual([
+      [person, "updatePlacePosition"],
+      [assistant, "updatePlacePosition"],
+      [person, "undo"],
+      [person, "redo"],
+      [person, "restore"],
+    ]);
+  });
+
+  it("names the command of a change, and nobody when it was not told who edits", async () => {
+    const { commitCount } = await instance.commands.applyAutoLayout({
+      targetComponentId: null,
+    });
+
+    expect(commitCount).toBeGreaterThan(0);
+    const change = handle.log!.changes.get().at(-1)!;
+    expect(change.action).toBe("applyAutoLayout");
+    expect(change.author).toBeUndefined();
+  });
 });

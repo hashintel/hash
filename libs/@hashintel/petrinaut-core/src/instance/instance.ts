@@ -37,12 +37,20 @@ import type {
   PetrinautExtensionSettings,
   ResolvedPetrinautHandleCapabilities,
 } from "../extensions/extensions";
-import type { PetrinautDocHandle } from "../handle";
+import type { ChangeAuthor, PetrinautDocHandle } from "../handle";
 import type { ReadableStore } from "../store";
 import type { SDCPN } from "../types/sdcpn";
 
 export type PetrinautMutations = MutationHelperFunctions;
 export type PetrinautCommands = CommandHelperFunctions;
+
+/** The ways to edit the net. */
+export type PetrinautEdits = {
+  /** Atomic, schema-driven mutations. */
+  readonly mutations: PetrinautMutations;
+  /** Composite host operations (clipboard paste, auto-layout, ...). */
+  readonly commands: PetrinautCommands;
+};
 
 /**
  * The live document instance. Owns the handle, mutations, commands, and
@@ -66,7 +74,7 @@ export type PetrinautCommands = CommandHelperFunctions;
  * whose `sdcpn` is `instance.handle.doc()` (or any other SDCPN value) and
  * start what it offers. The host owns the simulation's lifecycle.
  */
-export type Petrinaut = {
+export type Petrinaut = PetrinautEdits & {
   readonly handle: PetrinautDocHandle;
 
   /**
@@ -79,11 +87,11 @@ export type Petrinaut = {
 
   readonly extensions: PetrinautExtensionSettings;
 
-  /** Atomic, schema-driven mutations. */
-  readonly mutations: PetrinautMutations;
-
-  /** Composite host operations (clipboard paste, auto-layout, ...). */
-  readonly commands: PetrinautCommands;
+  /**
+   * The same edits, made by `author` instead of the `author` the instance was
+   * created with: an assistant signs its own. One undo history holds both.
+   */
+  editsBy(this: void, author: ChangeAuthor): PetrinautEdits;
 
   /** Undo, redo and the versions of the net. `null` on a read-only instance. */
   readonly history: PetrinautHistory | null;
@@ -128,6 +136,11 @@ export type Petrinaut = {
 export type CreatePetrinautConfig = {
   document: PetrinautDocHandle;
   readonly?: boolean;
+  /**
+   * Who edits the net here. It is kept with each change, for whoever reads
+   * the changes later. Left out, the changes name nobody.
+   */
+  author?: ChangeAuthor;
   /**
    * Resolves an import of the document to its library. Called once per
    * import, when the instance is created and when an import joins the
@@ -213,6 +226,7 @@ export function createPetrinaut(config: CreatePetrinautConfig): Petrinaut {
   const {
     document: handle,
     readonly = false,
+    author,
     resolveImport,
     libraries = [],
     rules = {},
@@ -244,48 +258,52 @@ export function createPetrinaut(config: CreatePetrinautConfig): Petrinaut {
   const { history, write } = createHistory({
     handle,
     shownAs: (net) => sanitizeSDCPNForExtensions(net, capabilities.extensions),
+    author,
     // An instance that only composes could not make an older change itself.
     sinceNow: composesOnly(rules),
   });
 
-  const mutate = (fn: (draft: SDCPN) => void) => {
-    if (capabilities.readonly) {
-      return;
-    }
-    write(
-      editNet(definition.get(), (draft) => {
+  const editsBy = (editor: ChangeAuthor | undefined): PetrinautEdits => {
+    const mutate = (fn: (draft: SDCPN) => void, action: string) => {
+      if (capabilities.readonly) {
+        return;
+      }
+      const patches = editNet(definition.get(), (draft) => {
         fn(draft);
         // With every extension on, this still removes the code an edit left
         // on a transition that can have none.
         stripDisabledExtensionData(draft, capabilities.extensions);
-      }),
-    );
-  };
+      });
+      write(patches, { author: editor, action });
+    };
 
-  const mutations = enforceHostRules(
-    createPetrinautActions(mutate, capabilities.extensions, {
-      sanitizeAfterMutation: false,
-      libraries: () => resolvedLibraries(imports.get()),
-    }),
-    rules,
-    libraries,
-  );
-  const commands = enforceHostRulesOnCommands(
-    createPetrinautCommands(
-      mutate,
-      () => definition.get(),
-      capabilities.extensions,
-    ),
-    rules,
-  );
+    return {
+      mutations: enforceHostRules(
+        createPetrinautActions(mutate, capabilities.extensions, {
+          sanitizeAfterMutation: false,
+          libraries: () => resolvedLibraries(imports.get()),
+        }),
+        rules,
+        libraries,
+      ),
+      commands: enforceHostRulesOnCommands(
+        createPetrinautCommands(
+          mutate,
+          () => definition.get(),
+          capabilities.extensions,
+        ),
+        rules,
+      ),
+    };
+  };
 
   return {
     handle,
     definition,
     capabilities,
     extensions: capabilities.extensions,
-    mutations,
-    commands,
+    ...editsBy(author),
+    editsBy,
     history: capabilities.readonly ? null : history,
     readonly: capabilities.readonly,
     imports,

@@ -50,6 +50,8 @@ export {
   migrateSDCPN,
   normalizeSDCPN,
   resolvedLibraries,
+  type ChangeAuthor,
+  type ChangeDetails,
   type ChangeId,
   type Color,
   type Command,

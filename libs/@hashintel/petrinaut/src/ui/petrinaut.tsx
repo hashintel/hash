@@ -13,6 +13,7 @@ import { css, cx } from "@hashintel/ds-helpers/css";
 import {
   createPetrinaut,
   sameRules,
+  type ChangeAuthor,
   type PetrinautDocHandle,
   type Petrinaut as Instance,
   type LspWorkerFactory,
@@ -66,6 +67,11 @@ export type PetrinautProps = {
   title?: string;
   setTitle?: (title: string) => void;
   readonly?: boolean;
+  /**
+   * Who edits the net in this editor. It is kept with each change made here,
+   * and **Recent changes** shows it. An assistant signs its own edits.
+   */
+  author?: ChangeAuthor;
   /**
    * Resolves an import of the document to its library: a promise of the
    * whole library, the library itself when it is in memory, or `undefined`
@@ -167,6 +173,7 @@ export const Petrinaut: FunctionComponent<PetrinautProps> = ({
   title = "Untitled",
   setTitle,
   readonly = false,
+  author,
   resolveImport,
   libraries,
   rules = noRules,
@@ -189,6 +196,11 @@ export const Petrinaut: FunctionComponent<PetrinautProps> = ({
   if (!sameRules(heldRules, rules)) {
     setHeldRules(rules);
   }
+  // Held by what it says too: `author={{ id, name }}` is new on every render.
+  const [heldAuthor, setHeldAuthor] = useState(author);
+  if (heldAuthor?.id !== author?.id || heldAuthor?.name !== author?.name) {
+    setHeldAuthor(author);
+  }
   // `useMemo`: one instance per set of inputs is a requirement, not an
   // optimisation left to the compiler.
   const instance = useMemo<Instance>(
@@ -196,11 +208,12 @@ export const Petrinaut: FunctionComponent<PetrinautProps> = ({
       createPetrinaut({
         document: handle,
         readonly,
+        author: heldAuthor,
         resolveImport,
         libraries,
         rules: heldRules,
       }),
-    [handle, readonly, resolveImport, libraries, heldRules],
+    [handle, readonly, heldAuthor, resolveImport, libraries, heldRules],
   );
 
   useEffect(() => () => instance.dispose(), [instance]);

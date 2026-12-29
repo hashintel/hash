@@ -14,6 +14,7 @@ import {
 } from "@hashintel/petrinaut-core";
 
 import { Automerge } from "./automerge";
+import { detailsIn, messageOf } from "./change-message";
 
 import type { NetDocument } from "./net-document";
 import type {
@@ -86,10 +87,13 @@ export const createAutomergeDocHandle = ({
 
   /** The changes made since `earlier`, each after the ones it builds on. */
   const changesSince = (earlier: Automerge.Heads): NetChange[] =>
-    Automerge.getChangesMetaSince(current(), earlier).map(({ hash, time }) => ({
-      id: hash,
-      time: time * 1000,
-    }));
+    Automerge.getChangesMetaSince(current(), earlier).map(
+      ({ hash, time, message }) => ({
+        ...detailsIn(message),
+        id: hash,
+        time: time * 1000,
+      }),
+    );
   /** The changes read so far: none until something asks for them. */
   let log: { upTo: Automerge.Heads; changes: readonly NetChange[] } = {
     upTo: [],
@@ -150,7 +154,7 @@ export const createAutomergeDocHandle = ({
   };
   document.on("change", receive);
 
-  const apply: PetrinautDocHandle["apply"] = (patches) => {
+  const apply: PetrinautDocHandle["apply"] = (patches, details = {}) => {
     if (
       capabilities?.readonly ||
       problem.get() !== null ||
@@ -164,13 +168,15 @@ export const createAutomergeDocHandle = ({
     applying = true;
     try {
       document
-        .change((draft) =>
-          writePatches(
-            draft.petriNetDefinition,
-            [...missing, ...patches],
-            (path, text) =>
-              Automerge.updateText(draft, [netKey, ...path], text),
-          ),
+        .change(
+          (draft) =>
+            writePatches(
+              draft.petriNetDefinition,
+              [...missing, ...patches],
+              (path, text) =>
+                Automerge.updateText(draft, [netKey, ...path], text),
+            ),
+          { message: messageOf(details) },
         )
         .catch((error: unknown) => {
           refused = true;

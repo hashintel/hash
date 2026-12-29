@@ -10,6 +10,7 @@ import { createContext, use } from "react";
 
 import {
   createReadableStore,
+  type ChangeAuthor,
   type DiagnosticsSnapshot,
   type Petrinaut,
 } from "@hashintel/petrinaut-core";
@@ -19,8 +20,10 @@ import { createAccessFamilies } from "./plugin-access";
 
 import type { ExperimentRecord } from "../../react/experiments/context";
 import type { PetrinautNavigationState } from "../../react/navigation/navigation";
+import type { PetrinautPluginManifest } from "./define-petrinaut-plugin";
 import type {
   AccessFamilies,
+  PluginEditorPorts,
   PluginEditorState,
   PluginErrors,
   PluginNotifications,
@@ -42,7 +45,13 @@ export interface PluginEditorRuntime {
   /** Counts the editors a provider has built; hosts key by it, so they remount with a new one. */
   readonly generation: number;
   readonly instance: Petrinaut;
-  readonly families: AccessFamilies;
+  /**
+   * What a plugin may read and change. The edits of an assistant are signed
+   * with its id and name, and any other plugin edits for the user.
+   */
+  readonly familiesFor: (
+    manifest: Pick<PetrinautPluginManifest, "id" | "name" | "assistant">,
+  ) => AccessFamilies;
   readonly notifications: PluginNotifications;
   readonly errorsFor: (pluginId: string) => PluginErrors;
   /** Where the canvas registers its controller, so layouts can frame the net once drawn. */
@@ -65,20 +74,34 @@ export const createPluginEditor = (
   );
   const navigation = createReadableStore(snapshot.navigation);
 
+  const ports: PluginEditorPorts = {
+    instance,
+    edits: instance,
+    latest,
+    title,
+    diagnostics,
+    records,
+    optimizationUnavailableReason,
+    navigation,
+    frameSceneAfterRender: canvas.frameSceneAfterRender,
+  };
+  const families = createAccessFamilies(ports);
+  /** By plugin id, so a plugin's families stay the same from one render to the next. */
+  const assistantFamilies = new Map<string, AccessFamilies>();
+  const familiesOfAssistant = (author: ChangeAuthor): AccessFamilies => {
+    const held =
+      assistantFamilies.get(author.id) ??
+      createAccessFamilies({ ...ports, edits: instance.editsBy(author) });
+    assistantFamilies.set(author.id, held);
+    return held;
+  };
+
   return {
     generation,
     instance,
     canvas,
-    families: createAccessFamilies({
-      instance,
-      latest,
-      title,
-      diagnostics,
-      records,
-      optimizationUnavailableReason,
-      navigation,
-      frameSceneAfterRender: canvas.frameSceneAfterRender,
-    }),
+    familiesFor: ({ id, name, assistant }) =>
+      assistant ? familiesOfAssistant({ id, name }) : families,
     notifications: { add: (input) => latest.get().addNotification(input) },
     errorsFor: (pluginId) => ({
       capture: (error, context) =>

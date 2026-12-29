@@ -19,8 +19,26 @@ export type ChangeId = string;
  */
 export type NetVersion = readonly ChangeId[];
 
+/** Who made a change: a person, or an assistant that edits for one. */
+export type ChangeAuthor = {
+  readonly id: string;
+  /** The name to show. */
+  readonly name: string;
+};
+
+/** What the maker of a change says about it. Nothing checks that it is true. */
+export type ChangeDetails = {
+  /** Absent when the host did not say who edits the net. */
+  readonly author?: ChangeAuthor;
+  /**
+   * What was done: the name of a mutation or of a command, `undo`, `redo` or
+   * `restore`, or a name the host gives a change of its own.
+   */
+  readonly action?: string;
+};
+
 /** One change made to a net. */
-export type NetChange = {
+export type NetChange = ChangeDetails & {
   readonly id: ChangeId;
   /** When it was made, in milliseconds since 1970. */
   readonly time: number;
@@ -68,9 +86,14 @@ export interface PetrinautDocHandle {
   /**
    * Makes one change to the net out of `patches`, and reports it to every
    * subscriber before it returns. `null` when the net stays as it is: for a
-   * handle that is read-only, or that can no longer keep a change.
+   * handle that is read-only, or that can no longer keep a change. The
+   * handle keeps `details` with the change.
    */
-  apply(this: void, patches: readonly NetPatch[]): NetChange | null;
+  apply(
+    this: void,
+    patches: readonly NetPatch[],
+    details?: ChangeDetails,
+  ): NetChange | null;
   /** Calls `listener` on each change until the function it returns is called. */
   subscribe(this: void, listener: (event: DocChangeEvent) => void): () => void;
 

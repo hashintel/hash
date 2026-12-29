@@ -81,6 +81,9 @@ export type MutationHelperFunctions = {
   ) => void;
 };
 
+/** The name of a mutation. */
+export type MutationName = keyof MutationHelperFunctions;
+
 export type CreatePetrinautActionsOptions = {
   /**
    * Whether action helpers should run the full document-level extension
@@ -859,14 +862,19 @@ const collectWrittenIds = (
   }
 };
 
-/** Errors name an input id as the caller wrote it, not the UUID it became. */
-const withWrittenIdsInErrors = (
+/**
+ * The same mutations. Each calls `onRun` with its name before it runs, and
+ * its errors name an input id as the caller wrote it, not the UUID it became.
+ */
+const wrapMutations = (
   actions: MutationHelperFunctions,
+  onRun: (name: MutationName) => void,
 ): MutationHelperFunctions =>
   Object.fromEntries(
     Object.entries(actions).map(([name, action]) => [
       name,
       (input: unknown) => {
+        onRun(name as MutationName);
         try {
           action(input as never);
         } catch (error) {
@@ -883,8 +891,12 @@ const withWrittenIdsInErrors = (
     ]),
   ) as MutationHelperFunctions;
 
+/**
+ * The mutations, over `mutate`, which makes one change to the net out of an
+ * edit and of the name of the mutation that makes it.
+ */
 export function createPetrinautActions(
-  mutate: (fn: (sdcpn: SDCPN) => void) => void,
+  mutate: (fn: (sdcpn: SDCPN) => void, action: MutationName) => void,
   extensions: PetrinautExtensionSettings = DEFAULT_PETRINAUT_EXTENSIONS,
   options: CreatePetrinautActionsOptions = {},
 ): MutationHelperFunctions {
@@ -964,13 +976,16 @@ export function createPetrinautActions(
     }
   };
 
+  /** The mutation called last: each edits the net before it returns, so it is the one that edits. */
+  let running: MutationName;
+
   const mutateWithExtensionGuards = (fn: (sdcpn: SDCPN) => void): void => {
     mutate((sdcpn) => {
       fn(sdcpn);
       if (shouldSanitizeAfterMutation) {
         stripDisabledExtensionData(sdcpn, extensions);
       }
-    });
+    }, running);
   };
 
   /**
@@ -1017,7 +1032,7 @@ export function createPetrinautActions(
     (names ? mutateNames : mutateWithExtensionGuards)(fn);
   };
 
-  return withWrittenIdsInErrors({
+  const actions: MutationHelperFunctions = {
     addPlace(input) {
       const parsed = mutationActionInputSchemas.addPlace.parse(input);
       const [targetComponentId, place] = splitTargetComponentId(parsed);
@@ -2134,5 +2149,9 @@ export function createPetrinautActions(
         }
       });
     },
+  };
+
+  return wrapMutations(actions, (name) => {
+    running = name;
   });
 }

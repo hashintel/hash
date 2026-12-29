@@ -180,6 +180,7 @@ export const ProcessPetrinaut = ({
   setTitle: (title: string) => void;
   title: string;
 }) => {
+  const { authenticatedUser } = useAuthInfo();
   const brunch = useBrunchConnection();
   const graphReads = useBrunchHashGraphReadTools();
   const hostTools = useMemo(
@@ -221,6 +222,14 @@ export const ProcessPetrinaut = ({
             title field stays hidden. */}
         <Petrinaut
           handle={handle}
+          author={
+            authenticatedUser?.displayName
+              ? {
+                  id: authenticatedUser.accountId,
+                  name: authenticatedUser.displayName,
+                }
+              : undefined
+          }
           createNewNet={noNetSwitchingError}
           existingNets={[]}
           hideNetManagementControls="all"

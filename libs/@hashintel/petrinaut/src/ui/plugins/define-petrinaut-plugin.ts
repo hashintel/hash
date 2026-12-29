@@ -204,6 +204,7 @@ export interface PetrinautPluginManifest {
   /**
    * The AI assistant. The hook returns the assistant panel's content under
    * `assistant`. The editor shows the first running plugin that declares one.
+   * What the plugin edits is recorded as its own, under its id and name.
    */
   readonly assistant?: true;
   /**

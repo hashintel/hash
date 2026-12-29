@@ -35,6 +35,7 @@ import type {
   LanguageClient,
   Petrinaut,
   PetrinautDocHandle,
+  PetrinautEdits,
   PetrinautExtensionSettings,
   PetrinautMutations,
   ReadableStore,
@@ -204,8 +205,10 @@ export interface PluginEditorState {
 }
 
 /** What the families are built from: the core instance and the editor's stores. */
-interface PluginEditorPorts {
+export interface PluginEditorPorts {
   readonly instance: Petrinaut;
+  /** The edits a writer makes: the user's, or an assistant's own. */
+  readonly edits: PetrinautEdits;
   readonly latest: ReadableStore<PluginEditorState>;
   readonly title: ReadableStore<string>;
   readonly diagnostics: ReadableStore<DiagnosticsSnapshot>;
@@ -253,9 +256,9 @@ const hostRestriction = (message: string): EditResult<never> => ({
   reason: { kind: "host-restriction", message },
 });
 
-const guardMutations = ({ instance, latest }: PluginEditorPorts) =>
+const guardMutations = ({ instance, edits, latest }: PluginEditorPorts) =>
   Object.fromEntries(
-    Object.entries(instance.mutations).map(
+    Object.entries(edits.mutations).map(
       ([name, mutate]: [string, (input: never) => void]) => [
         name,
         (input: never): EditResult => {
@@ -286,7 +289,7 @@ const writeDocument = (
   ports: PluginEditorPorts,
   reader: PluginDocumentReader,
 ): PluginDocument => {
-  const { instance, latest, frameSceneAfterRender } = ports;
+  const { instance, edits, latest, frameSceneAfterRender } = ports;
 
   return {
     ...reader,
@@ -302,7 +305,7 @@ const writeDocument = (
         if (message !== null) {
           return hostRestriction(message);
         }
-        const value = await instance.commands.applyAutoLayout(targeted);
+        const value = await edits.commands.applyAutoLayout(targeted);
         await frameSceneAfterRender();
 
         return { applied: true, value };
