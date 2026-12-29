@@ -319,6 +319,25 @@ describe("createPictureDriver", () => {
     expect([...element.children]).toEqual([surfaces[2]?.canvas]);
   });
 
+  it("takes back what a picture said when it ends with an error", async () => {
+    const { driver, surfaces, statuses, notices } = recorder(() => (frame) => {
+      if (frame.state.places.Dock?.count === 2) {
+        throw new Error("no crate");
+      }
+    });
+    driver.resize(small);
+    driver.load("a");
+    driver.show(putAt(1));
+    await paint();
+    const load = { label: "Allow", run: () => {} };
+    surfaces[0]?.notify([{ message: "A model waits.", action: load }]);
+
+    driver.show(putAt(2));
+    await paint();
+    expect(statuses.at(-1)?.kind).toBe("plugin");
+    expect(notices.at(-1)).toEqual([]);
+  });
+
   it("reports a picture that cannot start, whether it throws or its promise rejects", async () => {
     const error = new Error("no WebGL");
     for (const fail of [

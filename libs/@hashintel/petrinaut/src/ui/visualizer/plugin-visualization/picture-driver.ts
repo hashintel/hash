@@ -108,6 +108,8 @@ export const createPictureDriver = ({
     picture.ending.abort();
     cancelFrame();
     jump();
+    // What it said, and offered to do, goes with it.
+    onNotices([]);
     onStatus({ kind: "plugin", error });
   };
 
@@ -219,7 +221,6 @@ export const createPictureDriver = ({
       code = { compiled };
       jump();
       if (!current || current.ending.signal.aborted) {
-        onNotices([]);
         onStatus({ kind: "loading" });
         refused = null;
         current = start();
