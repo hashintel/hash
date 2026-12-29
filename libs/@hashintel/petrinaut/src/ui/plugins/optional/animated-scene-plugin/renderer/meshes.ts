@@ -14,6 +14,7 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   Ray,
   SphereGeometry,
@@ -230,6 +231,11 @@ const runsOf = (source: BufferGeometry): Runs => {
   return made;
 };
 
+/** Whether light passes through a material, by its alpha or as real glass. */
+const isGlass = (material: Material): boolean =>
+  material.transparent ||
+  (material instanceof MeshPhysicalMaterial && material.transmission > 0);
+
 export const createMeshes = () => {
   const group = new Group();
   const batches = new Map<string | ModelPrimitive, InstancedMesh>();
@@ -322,7 +328,7 @@ export const createMeshes = () => {
         // A shadow has no half: it comes with the whole model.
         mesh.castShadow =
           shown === 1 &&
-          (!sunlight || [key.material].flat().some((met) => !met.transparent));
+          (!sunlight || [key.material].flat().some((met) => !isGlass(met)));
       }
       if ("shape" in first && !Array.isArray(mesh.material)) {
         mesh.material.opacity = first.opacity;

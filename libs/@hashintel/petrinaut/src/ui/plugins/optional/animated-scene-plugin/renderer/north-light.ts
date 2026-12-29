@@ -104,7 +104,7 @@ const looks = {
     bounce: 0.536,
     reflections: 1.04,
   },
-  /** From behind and to the left, so shadows fall towards the viewer. */
+  /** From behind the scene as it is first seen, so shadows fall towards the viewer. */
   sunlight: {
     key: { color: 0xffebd0, intensity: 2.6 },
     direction: new Vector3(-8, 14, -13).normalize(),

@@ -5,6 +5,7 @@ import {
   Color,
   InstancedMesh,
   Matrix4,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   OrthographicCamera,
   Raycaster,
@@ -377,27 +378,29 @@ describe("the tooltip along a ray", () => {
 
 it("lets sunlight through the glass of a model and not through its frame", () => {
   const picture = createMeshes();
-  const part = (transparent: boolean) => ({
+  const part = (material: MeshStandardMaterial) => ({
     geometry: new BoxGeometry(),
-    material: new MeshStandardMaterial({ transparent }),
+    material,
     matrix: new Matrix4(),
   });
   const draws = {
     bounds: new Box3(),
     solids: [],
     instanced: new Map(
-      [part(true), part(false)].map((primitive) => [
-        primitive,
-        [{ matrix: new Matrix4() }],
-      ]),
+      [
+        part(new MeshStandardMaterial({ transparent: true })),
+        // Glass a file describes by what it transmits is not `transparent`.
+        part(new MeshPhysicalMaterial({ transmission: 0.9 })),
+        part(new MeshPhysicalMaterial()),
+      ].map((primitive) => [primitive, [{ matrix: new Matrix4() }]]),
     ),
   };
   const shadows = () => picture.group.children.map((mesh) => mesh.castShadow);
 
   picture.update(draws, true);
-  expect(shadows()).toEqual([false, true]);
+  expect(shadows()).toEqual([false, false, true]);
   // The same meshes serve both lights.
   picture.update(draws, false);
-  expect(shadows()).toEqual([true, true]);
+  expect(shadows()).toEqual([true, true, true]);
   picture.dispose();
 });
