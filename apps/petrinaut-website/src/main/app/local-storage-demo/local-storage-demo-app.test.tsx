@@ -38,6 +38,9 @@ import {
   UserSettingsProvider,
 } from "@hashintel/petrinaut/react";
 
+import { StoredNetsOffer } from "../net-import/stored-nets-offer";
+import { importFromDialog } from "../net-import/testing/answer-import-dialog";
+import { saveNetsInLocalStorage } from "../net-import/testing/saved-nets";
 import { demoPlugins } from "../plugins/demo-plugins";
 import { petrinautAiPlugin } from "../plugins/petrinaut-ai/plugin";
 import {
@@ -610,6 +613,58 @@ describe("local documents in Automerge", () => {
     expect(reopenedHandle.doc()?.places.map((place) => place.name)).toEqual([
       "DirectPlace",
     ]);
+  });
+
+  test("opens a net an earlier version saved in local storage, once the visitor imports it at its address", async () => {
+    stubStorage();
+    saveNetsInLocalStorage(localStorage, [
+      {
+        id: netOneId,
+        title: "Saved before",
+        lastUpdated: "2020-01-01T00:00:00.000Z",
+        sdcpn: {
+          places: [
+            {
+              id: toPetrinautId("saved-place"),
+              name: "SavedPlace",
+              colorId: null,
+              dynamicsEnabled: false,
+              x: 0,
+              y: 0,
+            },
+          ],
+          transitions: [],
+          types: [],
+          parameters: [],
+          differentialEquations: [],
+        },
+      },
+    ]);
+    // The page and the offer, as the route mounts them.
+    render(
+      <>
+        <LocalStorageDemoApp
+          netId={netOneId}
+          onOpenNet={() => {}}
+          onSearchChange={() => {}}
+          search={{}}
+        />
+        <StoredNetsOffer netId={netOneId} onOpenNet={() => {}} />
+      </>,
+    );
+    // The library does not list the net yet.
+    expect(await screen.findByText("Local document not found")).toBeTruthy();
+
+    await importFromDialog("Import 1 net");
+
+    await waitFor(() => expect(editorProps.current).not.toBeNull());
+    const handle = editorProps.current?.handle as PetrinautDocHandle;
+    expect(handle.id).toBe(netOneId);
+    expect(handle.doc()?.places.map((place) => place.name)).toEqual([
+      "SavedPlace",
+    ]);
+    expect(editorProps.current?.title).toBe("Saved before");
+    expect(screen.queryByText("Local document not found")).toBeNull();
   });
 
   test("lists each stored net with the time it was last written", async () => {

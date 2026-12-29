@@ -1,3 +1,5 @@
+import { Automerge } from "./automerge";
+
 import type { SDCPN } from "@hashintel/petrinaut-core";
 
 /**
@@ -33,3 +35,40 @@ export const netDocumentOf = (net: {
   title: net.title,
   petriNetDefinition: JSON.parse(JSON.stringify(net.definition)) as SDCPN,
 });
+
+const changeThatStarts = (
+  net: { title: string; definition: SDCPN },
+  actor: string,
+): Automerge.Doc<NetDocument> =>
+  Automerge.change(
+    Automerge.init<NetDocument>({ actor }),
+    { time: 0 },
+    (draft) => {
+      const first = netDocumentOf(net);
+      draft["@patchwork"] = first["@patchwork"];
+      draft.layoutVersion = first.layoutVersion;
+      draft.title = first.title;
+      draft.petriNetDefinition = first.petriNetDefinition;
+    },
+  );
+
+/**
+ * The saved first version of a net's document that depends on nothing but the
+ * net. Two tabs that start the document of one net from the same content make
+ * the same change, so they start one history. The change is made in the name
+ * of the content, so from different content they make two changes, which
+ * Automerge merges.
+ */
+export const firstVersionOf = (net: {
+  title: string;
+  definition: SDCPN;
+}): Uint8Array => {
+  const [contentHash] = Automerge.getHeads(
+    changeThatStarts(net, "00".repeat(16)),
+  );
+  if (contentHash === undefined) {
+    throw new Error("A net's first version has no change");
+  }
+  // An actor id is 16 bytes, and a change's hash is 32.
+  return Automerge.save(changeThatStarts(net, contentHash.slice(0, 32)));
+};

@@ -100,12 +100,20 @@ the link.
 `beforeLoad` and replace the history entry:
 
 - `/` opens the most recently edited net, saving an empty one when the browser
-  holds none, and passes its search on.
+  holds none, and passes its search on. A visitor who has no net yet, and nets
+  that an earlier version saved in local storage, is sent to `/import` instead,
+  with the same search.
 - `/new` saves an empty net and opens it.
 - `/examples` sends the visitor to `/`.
 
 `/` and `/new` show an error page instead of redirecting when the browser
 refuses the write.
+
+`/import` mounts the import dialog and no editor. Once the visitor has
+answered, it replaces its history entry with the imported net edited last, or
+with `/` when no net was imported, and passes its search on.
+[Importing saved nets](doc:website.net-import/importing-saved-nets) covers what
+the dialog offers on each page.
 
 ## What a URL carries, and what it does not
 

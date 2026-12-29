@@ -10,6 +10,8 @@ Petrinaut is available at [demo.petrinaut.org](https://demo.petrinaut.org).
 
 The live site saves nets in your browser, and a net open in two tabs stays the same in both as you edit. Export and import nets as YAML or JSON files to move them between devices and browsers.
 
+If you made nets on the live site before it saved them this way, it offers to import them when you open it. The nets you leave stay in your browser, and [demo.petrinaut.org/import](https://demo.petrinaut.org/import) offers them again.
+
 ## Concepts
 
 A quick map of the things you'll encounter:

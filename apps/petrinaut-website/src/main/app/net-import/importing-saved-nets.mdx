@@ -1,0 +1,60 @@
+---
+title: Importing saved nets
+description: How the demo site offers a visitor the nets an earlier version saved in local storage, what it reads and writes, and when it asks again.
+sidebar_order: 10
+---
+
+Earlier versions of the site saved every net in one local storage entry,
+`petrinaut-sdcpn`. The site now keeps each net in an Automerge document, and
+this layer offers the saved nets for import. It reads the old entry and never
+writes or deletes it.
+
+## What is read and written
+
+| Storage                                        | Read                                    | Written                                               |
+| ---------------------------------------------- | --------------------------------------- | ----------------------------------------------------- |
+| `petrinaut-sdcpn`                              | By `readStoredNets`, on the pages below | Never                                                 |
+| `petrinaut-website:nets-left-in-local-storage` | By `readLeftNets`                       | By `recordAnswer`: the ids of the nets a visitor left |
+| The library of nets, in `local-storage-demo/`  | The ids it lists                        | One document and one list entry for each imported net |
+
+`readStoredNets` returns each saved net in the form this version reads: ids
+become UUIDs and component keys saved under earlier names are renamed. The
+conversion happens in what is returned. An entry that is not shaped like a net,
+or whose content cannot be converted, is returned as unreadable with its title,
+and the dialog names it.
+
+`importNet` of the library stores a net under its own id and lists it with the
+time it was last edited, so a link to the net keeps opening it. A net the
+library lists already is left as it is. Two tabs that import the same net write
+the same first version of its document, which Automerge takes once.
+
+## Where the dialog opens
+
+`ImportNetsDialog` asks which nets to import: all of them, the ones the visitor
+picks, or none. It closes only on an answer.
+
+| Page                                              | Offers                                                                     | After the answer                                                                     |
+| ------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `/local/$netId`, a net the library lists          | The saved nets that wait for an answer                                     | The visitor stays on the net                                                         |
+| `/local/$netId`, a saved net that is not imported | That net and the saved nets that wait for an answer                        | The page opens the net, or the imported net edited last when the visitor left it out |
+| `/import`                                         | Every saved net that is not imported, the ones the visitor left before too | The imported net edited last opens, or `/` when none was imported                    |
+
+`/` sends a visitor to `/import` when their library lists no net and saved nets
+wait for an answer, so no empty net is started for them first.
+[Router integration](doc:website.routes/router-integration#which-routes-speak-the-contract)
+covers the redirects.
+
+`StoredNetsOffer` is mounted beside the demo shell on `/local/$netId`. It opens
+the library only when the old entry exists, so a visitor without saved nets
+pays for one local storage read.
+
+## When a visitor is asked again
+
+A saved net waits for an answer until it is imported or left. An imported net
+is in the library's list. A net the visitor left is remembered by id under
+`petrinaut-website:nets-left-in-local-storage`, until they import it. A net
+whose import failed is in neither, so the dialog offers it again on the next
+page load.
+
+A browser that refuses the write to the list of left nets asks again on the
+next page load.

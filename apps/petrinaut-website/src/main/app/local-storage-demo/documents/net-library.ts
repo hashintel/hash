@@ -39,6 +39,18 @@ export type NetLibrary = {
     readonly title: string;
     readonly definition: SDCPN;
   }) => Promise<NetRecord>;
+  /**
+   * Stores a net that was saved before the library existed, under its own id,
+   * and lists it with the time it was last edited. A net the library lists
+   * already is left as it is. Rejects when the browser does not keep the net.
+   */
+  readonly importNet: (net: {
+    readonly id: string;
+    readonly title: string;
+    readonly definition: SDCPN;
+    /** ISO timestamp of the net's last edit. */
+    readonly lastUpdated: string;
+  }) => Promise<void>;
   /** Opens a listed net for editing. The caller closes it. */
   readonly open: (net: {
     readonly id: string;

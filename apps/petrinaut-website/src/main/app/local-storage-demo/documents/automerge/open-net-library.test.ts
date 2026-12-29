@@ -1,6 +1,7 @@
 import { Repo } from "@automerge/automerge-repo/slim";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { Automerge } from "./automerge";
 import { documentUrlOf } from "./net-address";
 import { type NetDocument, netDocumentOf } from "./net-document";
 import { openNetIndex } from "./net-index";
@@ -233,5 +234,146 @@ describe("a library of nets", () => {
         capabilities,
       }),
     ).rejects.toThrow("no longer holds its content");
+  });
+});
+
+describe("importing a net saved before the library", () => {
+  const savedId = "6f0c1d1e-8a4b-4c57-9d53-2b1f0a7e4c11";
+  const saved = {
+    id: savedId,
+    title: "Queueing",
+    definition: net,
+    lastUpdated: "2020-01-01T00:00:00.000Z",
+  };
+
+  it("stores the net under its own id and lists it with its last edit", async () => {
+    const { library, stored } = await openLibrary();
+
+    await library.importNet(saved);
+
+    expect(await stored(savedId)).toEqual(
+      netDocumentOf({ title: "Queueing", definition: net }),
+    );
+    expect(library.nets.get()).toEqual([
+      {
+        id: savedId,
+        title: "Queueing",
+        lastUpdated: "2020-01-01T00:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("opens the imported net for editing", async () => {
+    const { library, stored } = await openLibrary();
+    await library.importNet(saved);
+
+    const opened = await library.open({ id: savedId, capabilities });
+    opened.handle.change((draft) => {
+      draft.places[0]!.name = "Desk";
+    });
+
+    expect((await stored(savedId)).petriNetDefinition.places[0]!.name).toBe(
+      "Desk",
+    );
+  });
+
+  it("leaves a net the library lists already as it is", async () => {
+    const { library, stored } = await openLibrary();
+    await library.importNet(saved);
+    const opened = await library.open({ id: savedId, capabilities });
+    opened.rename("Queueing, second draft");
+
+    await library.importNet({ ...saved, title: "Queueing, as saved before" });
+
+    expect((await stored(savedId)).title).toBe("Queueing, second draft");
+    expect(library.nets.get()[0]!.title).toBe("Queueing, second draft");
+  });
+
+  it("starts one history when two tabs import the same net at once", async () => {
+    const storage = memoryLocalStorage();
+    const documents = memoryDocumentStorage();
+    const libraries = await Promise.all(
+      [documents.openRepo(), documents.openRepo()].map((repo) =>
+        openNetLibrary(repo, storage),
+      ),
+    );
+
+    await Promise.all(libraries.map((library) => library.importNet(saved)));
+
+    const later = documents.openRepo();
+    const document = (
+      await later.find<NetDocument>(documentUrlOf(savedId))
+    ).doc()!;
+    expect(Automerge.getAllChanges(document)).toHaveLength(1);
+    expect((await openNetLibrary(later, storage)).nets.get()).toEqual([
+      {
+        id: savedId,
+        title: "Queueing",
+        lastUpdated: "2020-01-01T00:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("makes changes that merge when two tabs import different content under one id", async () => {
+    const tabs = [new Repo(), new Repo()];
+    const [one, other] = await Promise.all(
+      tabs.map((repo) => openNetLibrary(repo, memoryLocalStorage())),
+    );
+    await one!.importNet(saved);
+    await other!.importNet({ ...saved, title: "Queueing, edited since" });
+    const [first, second] = await Promise.all(
+      tabs.map(async (repo) =>
+        (await repo.find<NetDocument>(documentUrlOf(savedId))).doc()!,
+      ),
+    );
+
+    const merged = Automerge.merge(Automerge.clone(first!), second!);
+
+    expect(["Queueing", "Queueing, edited since"]).toContain(merged.title);
+    expect(merged.petriNetDefinition.places).toHaveLength(1);
+  });
+
+  it("lists a net whose last edit cannot be read at the time of the import", async () => {
+    vi.useFakeTimers({ now: new Date("2021-06-01T00:00:00.000Z") });
+    const { library } = await openLibrary();
+
+    await library.importNet({ ...saved, lastUpdated: "not a date" });
+
+    expect(library.nets.get()[0]!.lastUpdated).toBe("2021-06-01T00:00:00.000Z");
+  });
+
+  it("refuses a net the browser does not keep, and does not list it", async () => {
+    const { repo, refuse } = refusingRepo();
+    const { library } = await openLibrary(repo);
+    refuse();
+
+    await expect(library.importNet(saved)).rejects.toThrow(
+      "Couldn't save the net: browser storage is full or blocked",
+    );
+    expect(library.nets.get()).toEqual([]);
+  });
+
+  it("does not list a net whose place in the list the browser does not keep", async () => {
+    const { repo, refuse } = refusingRepo();
+    const { library } = await openLibrary(repo);
+    const importDocument = repo.import.bind(repo);
+    vi.spyOn(repo, "import").mockImplementation(async (...given) => {
+      const imported = await importDocument(...given);
+      refuse();
+      return imported;
+    });
+
+    await expect(library.importNet(saved)).rejects.toThrow(
+      "Couldn't save the net: browser storage is full or blocked",
+    );
+    expect(library.nets.get()).toEqual([]);
+  });
+
+  it("refuses a net whose id is not one a document can take", async () => {
+    const { library } = await openLibrary();
+
+    await expect(library.importNet({ ...saved, id: "net-1" })).rejects.toThrow(
+      'A net\'s id is a UUID, and "net-1" is not one',
+    );
   });
 });
