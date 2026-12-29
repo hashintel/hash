@@ -1347,8 +1347,8 @@ test.each([
   );
   expect(files).toContain("prompts/system.md");
   const retired = new RegExp(
-    `\`(?:${retiredKinds.join("|")})\`|\\bconflicted\\b`,
-    "gu",
+    `\`(?:${retiredKinds.join("|")})s?\`|\\bconflicted\\b`,
+    "giu",
   );
   const found = files.flatMap((name) =>
     [...readFileSync(new URL(name, root), "utf8").matchAll(retired)].map(

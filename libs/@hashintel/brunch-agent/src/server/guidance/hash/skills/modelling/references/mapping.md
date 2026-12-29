@@ -51,14 +51,14 @@ A kind's stage, listed under Kind hints, tells you which layer of the net it usu
 | system | `person` | A resource when only how many are free matters; a guard or rule for what they decide or approve | When their approval is needed |
 | system | `device` | The rules it carries out; a state place with failure and fallback transitions only when it can fail, drift or be busy | Which readings or settings it goes by |
 | system  | `rule`       | A guard, predicate lambda or priority                                                              | Posted and practiced versions; a rule the USER compares is a lever                                                                  |
-| system | `event` | A transition that takes no time; from outside, a source transition, with a stochastic rate only when its timing is random | What it interrupts, and what survives it |
+| system | `event` | A transition that takes no time; from outside, a source transition with a stochastic rate when its timing is random, or a transition fed by a token that counts down to the next occurrence when it is fixed | What it interrupts, and what survives it |
 | system  | `sequence`   | A path through places and transitions, not one element                                             | Checked as a candidate structural path                                                                                              |
 | output | `metric` | A saved metric | Last-frame, accumulated or peak; accumulation needs a place or attribute; an effect outside the model that the net cannot measure is a recorded loss |
 | output  | `objective`  | The objective metric and direction of an experiment                                                | Which metric, and which way; when it balances several, the USER says how                                                            |
-| output | `constraint` | On the state or a metric, a model constraint with its timing; on a figure for the whole run, a metric reported against it; on one lever, its scenario parameter's range | Across several levers it cannot be expressed: say so, and keep it `unsupported` in an experiment |
+| output | `constraint` | On the state or a metric, a model constraint with its timing; on a figure for the whole run, a metric reported against it; on one lever, its scenario parameter's range | Across several levers, a model constraint that reads them as net parameters; an experiment cannot carry it, so keep it `unsupported` there and say so |
 | case    | `case`       | A scenario or fixed scenario values, and the metric values a run under them should show            | The run must reproduce it before options are compared                                                                               |
 
-`external` on a system entity means a driver nobody here controls: a source transition or a fixed scenario input, never a lever.
+`external` on a system entity means a driver nobody here controls: an event from outside or a fixed scenario input, never a lever.
 
 Waiting, availability and occupied state are places derived from the activities and conditions on either side, not separately elicited queue nodes. A simulation scenario is assembled from initial state, boundary conditions, parameters and candidate policies rather than represented as one process node; when the USER names such a regime, save it as a scenario so later runs and experiments can name it. Data bindings and validation criteria stay in the Ledger until a separate integration represents them.
 
@@ -120,7 +120,7 @@ Carry a changing quantity in state with the supported evolution law. Fire conseq
 
 ### Restriction on the state or a metric
 
-Add it as a model constraint through the mounted constraint tools, with the timing its claims give: throughout the run, within a window, or at some point. The event a window runs from must show in the net's state. An unstated timing is a question for the USER: a condition written without one is judged at every instant. For that reason a bound on a figure for the whole run, such as an average or a total, is a metric reported against the bound instead. The expression cannot read `scenario.*`.
+Add it as a model constraint through the mounted constraint tools, with the timing its claims give: throughout the run, within a window, or at some point. The event a window runs from must show in the net's state. An unstated timing is a question for the USER: a condition written without one is judged at every instant. For that reason a bound on a figure for the whole run, such as an average or a total, is a metric reported against the bound instead. The expression reads a lever as the net parameter its scenario sets, never as `scenario.*`.
 
 Name every restriction you could not express, and why. Never weaken one to fit, or turn it into an objective.
 
