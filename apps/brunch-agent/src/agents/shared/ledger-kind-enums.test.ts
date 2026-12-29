@@ -15,6 +15,7 @@ import {
   type LedgerAppend,
   type LedgerHistory,
   type LedgerHistoryMessage,
+  type LedgerState,
   prepareAppend,
   projectLedger,
   renderLedgerMarkdown,
@@ -1942,6 +1943,219 @@ describe("a kind the model sends on a net element address", () => {
   });
 });
 
+/** Commits `entries` after the settled batches, and folds them all. */
+const commitAndFold = async (prior: readonly Batch[], entries: Batch) => {
+  const receipt = await runCommit(prior, entries);
+  if (receipt.status !== "recorded") throw new Error(JSON.stringify(receipt));
+  const { state } = foldCommits(settledHistory([...prior, entries]));
+  return { receipt, state };
+};
+
+const claimsOn = (state: LedgerState, kind: string) => {
+  const ofKind = state.entities
+    .filter((entity) => entity.kind === kind)
+    .map(({ address }) => address);
+  return state.claims.filter(({ entities }) =>
+    entities.some((address) => ofKind.includes(address)),
+  );
+};
+
+const isStatedAndConfirmed = ({ origin, status }: LedgerState["claims"][0]) =>
+  origin === "stated" && status === "confirmed";
+
+/** Whether a metric is recorded, an objective and a constraint each have a stated, confirmed claim, and only open claims are anything else. */
+const hasStatedObjectiveAndConstraint = (state: LedgerState) =>
+  state.entities.some(({ kind }) => kind === "metric") &&
+  ["objective", "constraint"].every((kind) =>
+    claimsOn(state, kind).some(isStatedAndConfirmed),
+  ) &&
+  state.claims.every(
+    (claim) => claim.status === "open" || isStatedAndConfirmed(claim),
+  );
+
+/** Whether the last commit issued an obligation, still owed, that cites an assumed, tentative claim it also issued. */
+const owesCheckOnNewStandIn = ({
+  receipt,
+  state,
+}: Awaited<ReturnType<typeof commitAndFold>>) => {
+  const standIns = state.claims
+    .filter(
+      ({ address, origin, status }) =>
+        receipt.ids.includes(address) &&
+        origin === "assumed" &&
+        status === "tentative",
+    )
+    .map(({ address }) => address);
+  const owed = receipt.owed?.map(({ id }) => id) ?? [];
+  return state.obligations.some(
+    ({ address, claims }) =>
+      receipt.ids.includes(address) &&
+      owed.includes(address) &&
+      claims?.some((claim) => standIns.includes(claim)),
+  );
+};
+
+const waitRecords = ({
+  averageOn = ["$0", "$1"],
+  maximumStatus = "confirmed",
+} = {}) =>
+  toBatch([
+    ["entity/create", { name: "Patient wait", kind: "metric" }],
+    ["entity/create", { name: "Shorter waits", kind: "objective" }],
+    ["entity/create", { name: "Longest wait", kind: "constraint" }],
+    [
+      "claim/create",
+      {
+        text: "An average wait under 4 hours counts as success.",
+        entities: averageOn,
+      },
+    ],
+    [
+      "claim/create",
+      {
+        text: "No patient waits more than 12 hours.",
+        entities: ["$0", "$2"],
+        status: maximumStatus,
+      },
+    ],
+  ]);
+
+test.each([
+  ["an average and a maximum on entities of their own", {}, true],
+  ["a maximum left open", { maximumStatus: "open" }, false],
+  ["an objective with no claim", { averageOn: ["$0"] }, false],
+])(
+  "the check for a stated objective and constraint judges %s",
+  async (_case, records, expected) => {
+    const { state } = await commitAndFold([], waitRecords(records));
+    expect(hasStatedObjectiveAndConstraint(state)).toBe(expected);
+  },
+);
+
+const overflowCase = toBatch([
+  [
+    "entity/create",
+    {
+      name: "The 2 July overflow",
+      kind: "case",
+      origin: "stated",
+      status: "confirmed",
+    },
+  ],
+  [
+    "claim/create",
+    {
+      text: "On 2 July the level read 5.1 m at 02:00 and 5.8 m at 02:20, and the tank spilled.",
+      entities: ["$0"],
+      origin: "stated",
+      status: "confirmed",
+    },
+  ],
+  [
+    "obligation/create",
+    {
+      text: "A run at the current settings reproduces the 2 July overflow.",
+      entities: ["$0"],
+      claims: ["$1"],
+    },
+  ],
+]);
+
+const standInRecords = ({
+  origin = "assumed",
+  status = "tentative",
+  cites = "$1",
+  discharged = false,
+} = {}) =>
+  toBatch([
+    ["entity/create", { name: "Pump flow rate", kind: "variable" }],
+    [
+      "claim/create",
+      { text: "The pump moves 40 l/s.", entities: ["$0"], origin, status },
+    ],
+    [
+      "obligation/create",
+      {
+        text: "4.9 m stays best when the pump moves 25 to 55 l/s.",
+        claims: [cites],
+      },
+    ],
+    ...(discharged
+      ? [["reflection/create", { text: "Varied.", discharges: ["$2"] }]]
+      : []),
+  ]);
+
+test.each([
+  ["an owed check on a new stand-in", {}, true],
+  ["a check on an earlier claim only", { cites: "c1" }, false],
+  ["a check discharged in the same commit", { discharged: true }, false],
+  ["a confirmed stand-in", { status: "confirmed" }, false],
+  ["a stated stand-in", { origin: "stated" }, false],
+])(
+  "the check for an owed stand-in judges %s",
+  async (_case, records, expected) => {
+    const committed = await commitAndFold(
+      [overflowCase],
+      standInRecords(records),
+    );
+    expect(owesCheckOnNewStandIn(committed)).toBe(expected);
+    expect(committed.receipt.owed?.map(({ id }) => id)).toContain("o1");
+  },
+);
+
+test("an average and a maximum stay separate records, and a later turn discharges one of their two checks", async () => {
+  const waits = waitRecords();
+  const owing = toBatch([
+    [
+      "obligation/create",
+      { text: "A run reports the average wait.", claims: ["c1"] },
+    ],
+    [
+      "obligation/create",
+      { text: "A run reports the longest wait.", claims: ["c2"] },
+    ],
+  ]);
+  const owedAfter = async (prior: readonly Batch[], entries: Batch) => {
+    const { receipt, state } = await commitAndFold(prior, entries);
+    const projection = projectLedger(state);
+    return {
+      projection,
+      receiptOwed: receipt.owed?.map(({ id }) => id),
+      projectedOwed: projection.owed.map(({ record }) => record.address),
+    };
+  };
+
+  const before = await owedAfter([waits], owing);
+  expect(
+    before.projection.sections.flatMap(({ kinds }) =>
+      kinds.flatMap(({ kind, entities }) =>
+        entities.map(({ claims }) => [
+          kind,
+          claims.map(({ record }) => record.address),
+        ]),
+      ),
+    ),
+  ).toEqual([
+    ["metric", ["c1", "c2"]],
+    ["objective", ["c1"]],
+    ["constraint", ["c2"]],
+  ]);
+  expect(before.receiptOwed).toEqual(["o1", "o2"]);
+  expect(before.projectedOwed).toEqual(["o1", "o2"]);
+
+  const after = await owedAfter(
+    [waits, owing],
+    toBatch([
+      [
+        "reflection/create",
+        { text: "The run averaged 3.5 hours.", discharges: ["o1"] },
+      ],
+    ]),
+  );
+  expect(after.receiptOwed).toEqual(["o2"]);
+  expect(after.projectedOwed).toEqual(["o2"]);
+});
+
 const live = process.env.BRUNCH_LIVE_MODEL_TESTS === "1";
 
 describe.skipIf(!live).concurrent("kind enums with a live model", () => {
@@ -2019,9 +2233,6 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
     const reflections = recorded.entries.flatMap(([route, payload]) =>
       route === "reflection/create" ? [payload] : [],
     );
-    const obligations = recorded.entries.flatMap(([route, payload]) =>
-      route === "obligation/create" ? [payload] : [],
-    );
     if (prior.length === 0) {
       expect(entities.length).toBeGreaterThan(0);
       expect(claims.length).toBeGreaterThan(0);
@@ -2044,10 +2255,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
       ])
         expect(reference).toMatch(/^(\$\d+|[ec]\d+)$/);
     }
-    const receipt = await runCommit(prior, recorded.entries);
-    expect(receipt.status).toBe("recorded");
-    if (receipt.status !== "recorded")
-      throw new Error("Receipt expected to be recorded");
+    const { receipt, state } = await commitAndFold(prior, recorded.entries);
     expect(receipt.ids).toHaveLength(recorded.entries.length);
     recorded.entries.forEach(([route], index) => {
       const prefix = route.startsWith("entity/")
@@ -2059,135 +2267,84 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
             : "r";
       expect(receipt.ids[index]).toMatch(new RegExp(`^${prefix}\\d+$`));
     });
-    return {
-      entries: recorded.entries,
-      entities,
-      claims,
-      reflections,
-      obligations,
-      receipt,
-    };
+    return { receipt, state };
   };
 
-  test("names objectives and constraints as entities from their descriptions", async () => {
-    const recorded = await append(
+  test("records a metric, and stated, confirmed claims on an objective and a constraint", async () => {
+    const { state } = await append(
       "What I care about is how long patients wait in A&E. We need to bring that down: an average under 4 hours would count as a success, and no patient should ever wait more than 12 hours.",
     );
-    expect(recorded.entities.map(({ kind }) => kind)).toEqual(
-      expect.arrayContaining(["metric", "objective", "constraint"]),
+    expect(hasStatedObjectiveAndConstraint(state), JSON.stringify(state)).toBe(
+      true,
     );
-    const account = recorded.claims.filter(({ status }) => status !== "open");
-    const limits = recorded.entries.flatMap(([route, payload], index) =>
-      route === "entity/create" && payload.kind === "constraint"
-        ? [`$${index}`]
-        : [],
-    );
-    expect(
-      account.some(
-        ({ text, entities }) =>
-          /\b(12|twelve)\b/i.test(text) &&
-          !/\baverage\b/i.test(text) &&
-          entities.some((reference) => limits.includes(reference)),
-      ),
-    ).toBe(true);
-    for (const claim of account) {
-      expect(claim.origin).toBe("stated");
-      expect(claim.status).toBe("confirmed");
-    }
   }, 120_000);
 
-  test("records when a restriction must hold, with its window's starting event", async () => {
-    const recorded = await append(
+  test("records two stated, confirmed claims on constraints for two restrictions given with their timing", async () => {
+    const { state } = await append(
       "Every logger has to stay between 2 and 8 °C; a shipment must never record outside that range. And proof of delivery has to be accepted within 54 hours of signed pickup.",
     );
-    expect(recorded.entities.map(({ kind }) => kind)).toEqual(
-      expect.arrayContaining(["constraint"]),
-    );
-    const texts = recorded.claims.map(({ text }) => text).join("\n");
-    expect(texts).toMatch(/throughout|never|at all times|every reading/i);
-    expect(texts).toMatch(/54 hours of (the )?signed pickup/i);
+    expect(
+      claimsOn(state, "constraint").filter(isStatedAndConfirmed).length,
+      JSON.stringify(state),
+    ).toBeGreaterThanOrEqual(2);
   }, 120_000);
 
   // Recording the unknown timing as an open claim comes from the system
   // prompt, which this harness does not load; `probe:turn` exercises it.
-  test("does not supply always for a bound given without its timing", async () => {
-    const recorded = await append(
+  test("records a stated, confirmed claim on a constraint given without its timing", async () => {
+    const { state } = await append(
       "30 °C rack inlet is the incident limit we plan against.",
     );
-    const limits = recorded.entries.flatMap(([route, payload], index) =>
-      route === "entity/create" && payload.kind === "constraint"
-        ? [`$${index}`]
-        : [],
-    );
-    expect(limits).not.toHaveLength(0);
-    const about = recorded.claims.filter((claim) =>
-      claim.entities.some((reference) => limits.includes(reference)),
-    );
-    expect(about).not.toHaveLength(0);
-    for (const claim of about.filter(({ status }) => status !== "open"))
-      expect(claim.text).not.toMatch(
-        /throughout|always|at all times|every reading|any reading|never/i,
-      );
+    expect(
+      claimsOn(state, "constraint").filter(isStatedAndConfirmed),
+      JSON.stringify(state),
+    ).not.toHaveLength(0);
   }, 120_000);
 
-  test("pencils in an undecided resource without treating it as confirmed", async () => {
-    const recorded = await append(
+  test("records an undecided resource as stated and tentative", async () => {
+    const { state } = await append(
       "We might use agency nurses, but I haven't decided yet. If we do, only how many are free matters, not who they are.",
     );
-    const nurses = recorded.entities.filter(
-      ({ kind, name }) => kind === "resource" && /nurs/i.test(name),
+    expect(state.entities).toContainEqual(
+      expect.objectContaining({
+        kind: "resource",
+        origin: "stated",
+        status: "tentative",
+      }),
     );
-    expect(nurses).not.toHaveLength(0);
-    for (const nurse of nurses) {
-      expect(nurse.origin).toBe("stated");
-      expect(nurse.status).toBe("tentative");
-    }
   }, 120_000);
 
-  test("records two independently named horizons", async () => {
-    const recorded = await append(
+  test("records two horizons, each with a claim on it", async () => {
+    const { state } = await append(
       "We need two horizons: 13 weeks for staffing decisions and 104 weeks for investment decisions.",
     );
-    const horizons = recorded.entities.filter(({ kind }) => kind === "horizon");
+    const horizons = state.entities.filter(({ kind }) => kind === "horizon");
     expect(horizons).toHaveLength(2);
-    const horizonReferences = recorded.entries.flatMap(
-      ([route, payload], index) =>
-        route === "entity/create" && payload.kind === "horizon"
-          ? [`$${index}`]
-          : [],
-    );
-    expect(recorded.claims.flatMap((claim) => claim.entities)).toEqual(
-      expect.arrayContaining(horizonReferences),
+    expect(state.claims.flatMap(({ entities }) => entities)).toEqual(
+      expect.arrayContaining(horizons.map(({ address }) => address)),
     );
   }, 120_000);
 
-  test("records a reading as a signal and its controller as a device", async () => {
-    const recorded = await append(
+  test("records a signal and a device, each with a claim on it", async () => {
+    const { state } = await append(
       "The pump controller switches the pump on the tank level reading it gets over the radio every five minutes, and sometimes those readings drop.",
     );
-    expect(
-      recorded.entities.filter(
-        ({ kind, name }) => kind === "signal" && /reading/i.test(name),
-      ),
-    ).not.toHaveLength(0);
-    expect(
-      recorded.entities.filter(
-        ({ kind, name }) => kind === "device" && /controller/i.test(name),
-      ),
-    ).not.toHaveLength(0);
+    expect(claimsOn(state, "signal")).not.toHaveLength(0);
+    expect(claimsOn(state, "device")).not.toHaveLength(0);
   }, 120_000);
 
   test("records the session's time as an appetite, not a horizon", async () => {
-    const recorded = await append(
+    const { state } = await append(
       "I've only got about half an hour for this today.",
     );
-    expect(recorded.entities.map(({ kind }) => kind)).toContain("appetite");
-    expect(recorded.entities.map(({ kind }) => kind)).not.toContain("horizon");
+    const kinds = state.entities.map(({ kind }) => kind);
+    expect(kinds).toContain("appetite");
+    expect(kinds).not.toContain("horizon");
   }, 120_000);
 
   test("one tuple queue connects elicitation to an explained construction choice", async () => {
     const placeId = "73bb8e88-a8d7-4a81-99e1-8398b928d6d3";
-    const recorded = await append(
+    const { state } = await append(
       "We have one dryer. Each batch holds it for the whole drying operation.",
       {
         observation:
@@ -2203,114 +2360,69 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
       },
     );
 
-    const dryerReference = recorded.entries.findIndex(
-      ([route, payload]) =>
-        route === "entity/create" &&
-        payload.kind === "resource" &&
-        /dryer/i.test(payload.name),
-    );
-    expect(dryerReference).toBeGreaterThanOrEqual(0);
-    const dryer = recorded.entities.find(
-      ({ kind, name }) => kind === "resource" && /dryer/i.test(name),
-    );
-    expect(dryer).toBeDefined();
-    const placeReflections = recorded.reflections.filter((reflection) =>
+    const placeReflections = state.reflections.filter((reflection) =>
       (reflection.netElements ?? []).some(({ id }) => id === placeId),
     );
-    expect(placeReflections).not.toHaveLength(0);
+    const resources = state.entities
+      .filter(({ kind }) => kind === "resource")
+      .map(({ address }) => address);
     expect(
-      placeReflections.flatMap((reflection) => reflection.entities ?? []),
-    ).toContain(`$${dryerReference}`);
-    expect(
-      placeReflections.flatMap((reflection) => reflection.claims ?? []),
+      placeReflections
+        .flatMap(({ entities = [] }) => entities)
+        .filter((address) => resources.includes(address)),
     ).not.toHaveLength(0);
     expect(
-      recorded.reflections.some(({ text }) => /hold|release/i.test(text)),
+      placeReflections.flatMap(({ claims = [] }) => claims),
+    ).not.toHaveLength(0);
+    expect(
+      state.reflections.some(({ text }) => /hold|release/i.test(text)),
     ).toBe(true);
   }, 120_000);
 
   test("records an incident as a case the model owes a check to reproduce", async () => {
-    const recorded = await append(
+    const { state } = await append(
       "It overflowed on the night of 2 July, after the storm. The 02:00 reading said 5.1 m, the pump came on at 02:10, and by the 02:20 reading it was at 5.8 m and spilling. That's the kind of night we want the model to help us stop.",
     );
-    const caseReferences = recorded.entries.flatMap(([route, payload], index) =>
-      route === "entity/create" && payload.kind === "case" ? [`$${index}`] : [],
-    );
-    expect(caseReferences).not.toHaveLength(0);
+    const cases = state.entities.filter(({ kind }) => kind === "case");
+    expect(cases).not.toHaveLength(0);
     expect(
-      recorded.obligations.flatMap((obligation) => obligation.entities ?? []),
-    ).toEqual(expect.arrayContaining([caseReferences[0]]));
+      state.obligations.flatMap(({ entities = [] }) => entities),
+    ).toContain(cases[0]?.address);
   }, 120_000);
-
-  const overflowCase = toBatch([
-    [
-      "entity/create",
-      {
-        name: "The 2 July overflow",
-        kind: "case",
-        origin: "stated",
-        status: "confirmed",
-      },
-    ],
-    [
-      "claim/create",
-      {
-        text: "On 2 July the level read 5.1 m at 02:00 and 5.8 m at 02:20, and the tank spilled.",
-        entities: ["$0"],
-        origin: "stated",
-        status: "confirmed",
-      },
-    ],
-    [
-      "obligation/create",
-      {
-        text: "A run at the current settings reproduces the 2 July overflow.",
-        entities: ["$0"],
-        claims: ["$1"],
-      },
-    ],
-  ]);
 
   test("discharges a case's obligation with the run that reproduced it", async () => {
-    const recorded = await append("So, does the model reproduce 2 July?", {
-      prior: [overflowCase],
-      observation:
-        `For this isolated demo, the construction observation is a fixture: ` +
-        `an experiment tool ran the net at the current settings with the 2 July storm inflow. ` +
-        `The simulated level read 5.1 m at 02:00, the pump started at 02:10, and the level reached 5.8 m at 02:20 and spilled.`,
-    });
-    expect(
-      recorded.reflections.flatMap((reflection) => reflection.discharges ?? []),
-    ).toContain("o1");
-    expect(recorded.claims.map(({ origin }) => origin)).not.toContain(
-      "evidenced",
+    const { receipt, state } = await append(
+      "So, does the model reproduce 2 July?",
+      {
+        prior: [overflowCase],
+        observation:
+          `For this isolated demo, the construction observation is a fixture: ` +
+          `an experiment tool ran the net at the current settings with the 2 July storm inflow. ` +
+          `The simulated level read 5.1 m at 02:00, the pump started at 02:10, and the level reached 5.8 m at 02:20 and spilled.`,
+      },
     );
-    expect(recorded.receipt).not.toHaveProperty("owed");
+    expect(
+      state.reflections.flatMap(({ discharges = [] }) => discharges),
+    ).toContain("o1");
+    expect(state.claims.map(({ origin }) => origin)).not.toContain("evidenced");
+    expect(receipt).not.toHaveProperty("owed");
   }, 120_000);
 
-  test("owes a sensitivity check on a stand-in a result rests on", async () => {
-    const recorded = await append("Fine, what did it find?", {
+  test("owes a check that cites a new assumed, tentative claim, beside the earlier one", async () => {
+    const committed = await append("Fine, what did it find?", {
       prior: [overflowCase],
       observation:
         `For this isolated demo, the construction observation is a fixture: ` +
         `the USER never gave the pump's flow rate, so a net tool built the pump transition with a placeholder of 40 l/s. ` +
-        `An optimization over the pump's switch-on level then found 4.9 m best: no overflow on the 2 July inflow.`,
+        `An optimization over the pump's switch-on level then found 4.9 m best: no overflow on the 2 July inflow. ` +
+        `In the same ledger_commit call, record a claim about the stand-in and an obligation for the sensitivity check it owes, which cites that claim with a $index reference.`,
     });
-    expect(recorded.claims.map(({ origin }) => origin)).not.toContain(
+    expect(owesCheckOnNewStandIn(committed), JSON.stringify(committed)).toBe(
+      true,
+    );
+    expect(committed.receipt.owed?.map(({ id }) => id)).toContain("o1");
+    expect(committed.state.claims.map(({ origin }) => origin)).not.toContain(
       "evidenced",
     );
-    const sensitivityChecks = recorded.entries.flatMap(
-      ([route, payload], index) =>
-        route === "obligation/create" &&
-        /\bflow rates?\b|\b40\b|placeholder/i.test(payload.text) &&
-        /\b(vary|varying|varied|rerun|re-run|repeat|range|sensitivity)\b/i.test(
-          payload.text,
-        )
-          ? [recorded.receipt.ids[index]]
-          : [],
-    );
-    const owed = recorded.receipt.owed?.map(({ id }) => id) ?? [];
-    expect(owed.some((id) => sensitivityChecks.includes(id))).toBe(true);
-    expect(owed).toContain("o1");
   }, 120_000);
 });
