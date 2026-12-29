@@ -5,6 +5,7 @@ import { createModels, type Context } from "@earendil-works/pi-ai";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { describe, expect, test } from "vitest";
 
+import { entityKindSchema } from "@hashintel/brunch-agent";
 import {
   petrinautExperimentRequestSchema,
   type PetrinautExperimentRequest,
@@ -71,7 +72,7 @@ const net = {
 const ledger = `- Purpose (confirmed): Gwen must recommend lowering the pump cut-out from 5.4 m or fitting a variable speed drive, to stop early-morning overflows at the 5.8 m weir.
 - The booster PLC stops the pump on the last level received by radio every 5 minutes; comms-fail alarms come and go on summer nights (confirmed).
 - Horizon (confirmed): one night from 4:10 to 9:00, 17,400 s; the model's time unit is seconds.
-- Fire reserve 1.5 m (confirmed threshold): reported, not enforced.
+- Fire reserve 1.5 m (confirmed constraint): reported, not enforced.
 - A run at the current settings reproduced the overflow (obligation discharged).
 - Stand-in (assumed, agent's choice): every run starts with the physical and indicated level both at 5.2 m and the radio already down. Nobody knows when the radio dropped relative to the level on the incident nights.`;
 
@@ -127,6 +128,16 @@ const createExperimentParameters = {
     },
   },
 };
+
+test("every kind the Ledger fixture gives in brackets after a status is a current kind", () => {
+  const bracketed = [
+    ...ledger.matchAll(/\((?:confirmed|tentative|open) (\w+)\)/gu),
+  ].map(([, kind]) => kind);
+  expect(bracketed).not.toHaveLength(0);
+  expect(entityKindSchema.options.map(({ literal }) => literal)).toEqual(
+    expect.arrayContaining(bracketed),
+  );
+});
 
 const live = process.env.BRUNCH_LIVE_MODEL_TESTS === "1";
 

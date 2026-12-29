@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
+import { entityKindNames } from "../../contracts/conversation/ledger/elicitation/entity-kinds";
 import {
   activateHashSkill,
   hashSkills,
@@ -65,9 +66,14 @@ test("a skill's resource reads as its packaged text", () => {
       expect(readHashSkillResource(name, resource)).toBe(
         read(`skills/${name}/${resource}`),
       );
-  expect(readHashSkillResource("modelling", "references/mapping.md")).toMatch(
-    /\S/,
-  );
+});
+
+test("the packaged mapping guide's table names exactly the registry's kinds", () => {
+  const guide = readHashSkillResource("modelling", "references/mapping.md");
+  const listed = [
+    ...(guide ?? "").matchAll(/^\|\s*\w+\s*\|\s*`(\w+)`\s*\|/gm),
+  ].map(([, kind = ""]) => kind);
+  expect(listed.toSorted()).toEqual(entityKindNames.toSorted());
 });
 
 test("no caller can change a later activation's resource list through its own", () => {
