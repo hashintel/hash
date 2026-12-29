@@ -7,12 +7,15 @@ import {
   Box2,
   Box3,
   BoxGeometry,
+  BufferGeometry,
   ConeGeometry,
   CylinderGeometry,
   Group,
   InstancedMesh,
   Matrix4,
+  Mesh,
   MeshStandardMaterial,
+  Ray,
   SphereGeometry,
   Vector2,
   Vector3,
@@ -25,7 +28,7 @@ import { cornersOf } from "../scene-camera";
 import type { DrawList, SolidDraw, SolidShape } from "../draw-list";
 import type { ModelPrimitive, ModelStates } from "../model-store";
 import type { Hoverable, SceneModels, SceneTooltip } from "../scene";
-import type { BufferGeometry, Camera, Color, Object3D, Raycaster } from "three";
+import type { Camera, Color, Intersection, Material, Raycaster } from "three";
 
 const unitGeometries: Record<SolidShape, BufferGeometry> = {
   box: new BoxGeometry(1, 1, 1),
@@ -47,6 +50,9 @@ const placeholder = { color: "#94a3b8", opacity: 0.35 };
 
 /** One copy of a mesh of a model. */
 type ModelInstance = Hoverable & { matrix: Matrix4; color?: undefined };
+
+/** What one instance of a batch draws. */
+type Entry = Hoverable & { matrix: Matrix4 };
 
 /** A draw list whose models are looked up. */
 type Draws = {
@@ -137,14 +143,59 @@ const finishOf = ({ r, g, b }: Color): keyof typeof finishes => {
   return peak < 0.8 ? "steel" : "panel";
 };
 
+const boxOf = (geometry: BufferGeometry): Box3 => {
+  if (!geometry.boundingBox) {
+    geometry.computeBoundingBox();
+  }
+  return geometry.boundingBox ?? new Box3();
+};
+
+/** How many corners of triangles share a box: 64 triangles. */
+const runLength = 64 * 3;
+
+type Runs = { geometry: BufferGeometry; boxes: Box3[] };
+const runs = new WeakMap<BufferGeometry, Runs>();
+
+/**
+ * The triangles of a geometry in runs, each with the box around it, so that a
+ * ray through a large model tests only the few it comes near. Triangles next
+ * to each other in a file are mostly next to each other in the model. A run is
+ * picked with the draw range of a second geometry that shares the corners, so
+ * the one on screen is left alone.
+ */
+const runsOf = (source: BufferGeometry): Runs => {
+  const known = runs.get(source);
+  if (known) {
+    return known;
+  }
+  const { index } = source;
+  const position = source.getAttribute("position");
+  const geometry = new BufferGeometry()
+    .setIndex(index)
+    .setAttribute("position", position);
+  geometry.groups = source.groups;
+  const boxes: Box3[] = [];
+  const corner = new Vector3();
+  const count = index?.count ?? position.count;
+  for (let start = 0; start < count; start += runLength) {
+    const box = new Box3();
+    for (let i = start; i < Math.min(start + runLength, count); i++) {
+      box.expandByPoint(
+        corner.fromBufferAttribute(position, index?.getX(i) ?? i),
+      );
+    }
+    boxes.push(box);
+  }
+  const made = { geometry, boxes };
+  runs.set(source, made);
+  return made;
+};
+
 export const createMeshes = () => {
   const group = new Group();
   const batches = new Map<string | ModelPrimitive, InstancedMesh>();
   /** What each batch draws, in the order of its instances. */
-  let entriesOf = new Map<
-    Object3D,
-    readonly (Hoverable & { matrix: Matrix4 })[]
-  >();
+  let entriesOf = new Map<InstancedMesh, readonly Entry[]>();
   const release = (key: string | ModelPrimitive, mesh: InstancedMesh) => {
     group.remove(mesh);
     mesh.dispose();
@@ -263,20 +314,66 @@ export const createMeshes = () => {
     ) {
       return null;
     }
-    for (const { object, instanceId, face } of ray.intersectObject(group)) {
-      const tooltip = entriesOf.get(object)?.[instanceId ?? -1]?.tooltip;
-      if (tooltip) {
-        return tooltip;
-      }
-      const { material } = object as InstancedMesh;
-      const met = Array.isArray(material)
-        ? material[face?.materialIndex ?? 0]
-        : material;
-      if (!met?.transparent) {
-        return null;
+    // This runs on every frame drawn under the pointer. Go through the boxes
+    // the ray enters from the nearest on, and stop at the first that starts
+    // behind what was met.
+    const entered: { mesh: InstancedMesh; entry: Entry; distance: number }[] =
+      [];
+    const { origin } = ray.ray;
+    const inverse = new Matrix4();
+    const localRay = new Ray();
+    const point = new Vector3();
+    for (const [mesh, entries] of entriesOf) {
+      const box = boxOf(mesh.geometry);
+      for (const entry of entries) {
+        // Scaled to nothing, it has no inside for the ray to enter.
+        if (entry.matrix.determinant() === 0) {
+          continue;
+        }
+        localRay
+          .copy(ray.ray)
+          .applyMatrix4(inverse.copy(entry.matrix).invert());
+        if (box.containsPoint(localRay.origin)) {
+          entered.push({ mesh, entry, distance: 0 });
+        } else if (localRay.intersectBox(box, point)) {
+          const distance = point.applyMatrix4(entry.matrix).distanceTo(origin);
+          entered.push({ mesh, entry, distance });
+        }
       }
     }
-    return null;
+    entered.sort((one, other) => one.distance - other.distance);
+
+    const probe = new Mesh<BufferGeometry, Material | Material[]>();
+    const hits: Intersection[] = [];
+    let nearest = Infinity;
+    let found: SceneTooltip | null = null;
+    for (const { mesh, entry, distance } of entered) {
+      if (distance > nearest) {
+        break;
+      }
+      const { geometry, boxes } = runsOf(mesh.geometry);
+      probe.geometry = geometry;
+      probe.material = mesh.material;
+      probe.matrixWorld = entry.matrix;
+      localRay.copy(ray.ray).applyMatrix4(inverse.copy(entry.matrix).invert());
+      hits.length = 0;
+      for (const [index, box] of boxes.entries()) {
+        if (localRay.intersectsBox(box)) {
+          geometry.setDrawRange(index * runLength, runLength);
+          probe.raycast(ray, hits);
+        }
+      }
+      for (const hit of hits) {
+        const met = Array.isArray(mesh.material)
+          ? mesh.material[hit.face?.materialIndex ?? 0]
+          : mesh.material;
+        if (hit.distance < nearest && (entry.tooltip || !met?.transparent)) {
+          nearest = hit.distance;
+          found = entry.tooltip ?? null;
+        }
+      }
+    }
+    return found;
   };
 
   /**
@@ -288,15 +385,12 @@ export const createMeshes = () => {
     const area = new Box2();
     const seen = new Vector3();
     for (const mesh of batches.values()) {
-      const { geometry } = mesh;
+      const box = boxOf(mesh.geometry);
       for (const entry of entriesOf.get(mesh) ?? []) {
         if (entry.tooltip !== tooltip) {
           continue;
         }
-        if (!geometry.boundingBox) {
-          geometry.computeBoundingBox();
-        }
-        for (const corner of cornersOf(geometry.boundingBox ?? new Box3())) {
+        for (const corner of cornersOf(box)) {
           corner.applyMatrix4(entry.matrix);
           if (seen.copy(corner).applyMatrix4(camera.matrixWorldInverse).z > 0) {
             return null;

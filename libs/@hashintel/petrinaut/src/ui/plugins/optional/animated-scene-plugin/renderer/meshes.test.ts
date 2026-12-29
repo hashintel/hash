@@ -238,6 +238,23 @@ describe("the tooltip along a ray", () => {
     ).toBe("zone");
   });
 
+  it("is that of the nearest surface, not of the nearest box around one", () => {
+    const ball: SceneNode = {
+      kind: "sphere",
+      ...at(0),
+      radius: 2,
+      color: "#336699",
+      opacity: 1,
+      tooltip: { text: "ball" },
+    };
+    // Near its rim the ball curves away behind the cube, while the box
+    // around the ball still starts in front of it.
+    const read = scene([ball, cube(1.8, 0.75, { tooltip: "cube" })]);
+    expect(read(1.8)).toBe("cube");
+    expect(read(0)).toBe("ball");
+    expect(scene([ball, cube(1.8, 0.75, {})])(1.8)).toBeNull();
+  });
+
   it("has an area around every part it is for, on screen", () => {
     const picture = createMeshes();
     const tooltip = { text: "machine" };
