@@ -32,8 +32,10 @@ import { NotificationsProvider } from "@hashintel/petrinaut/react";
 
 import { hashProcessEditorId } from "../../../contracts/hosts/hash/petrinaut-tools";
 import {
+  focusComposerAtEnd,
   readComposerText,
   replaceComposerText,
+  typeInComposer,
 } from "../../../testing/composer-field";
 import { openSession } from "../../flue/open-session";
 import { hashPetrinautHostTools } from "../../hosts/hash/hash-petrinaut-host-tools";
@@ -1155,45 +1157,61 @@ test("Retry sends the answer's prompt again as one new message and keeps the dra
   expect(await readComposerText()).toBe("My draft");
 });
 
-test("an answer picked in the dock goes out as one new message", async () => {
-  const closed = (toolCallId: string, toolName: string, input: unknown) =>
-    ({
-      type: "dynamic-tool",
-      toolCallId,
-      toolName,
-      state: "output-available",
-      input,
-      output: { status: "recorded" },
-    }) as RecordPart;
-  await mountPanel({
-    record: {
-      messages: [
-        userTurn("user-1", "submission-0", "Ask me"),
-        reply("reply-1", "submission-0", [
-          { type: "text", text: "One question.", state: "done" },
-          closed("offer-1", brunchTools.offerAnswers, {
-            questions: [
-              {
-                kind: "choose",
-                label: "Arrivals",
-                text: "How do jobs arrive?",
-                options: [{ label: "In batches" }, { label: "One at a time" }],
-              },
-            ],
-          }),
-          closed("commit-1", brunchTools.ledgerCommit, {
-            entries: [],
-            endTurn: true,
-          }),
-        ]),
-      ],
-      settlements: [{ submissionId: "submission-0", outcome: "completed" }],
-    },
-  });
-  fireEvent.click(await screen.findByRole("button", { name: /In batches/u }));
-  await waitFor(async () =>
-    expect(await readComposerText()).toBe("In batches"),
-  );
+const closedCall = (toolCallId: string, toolName: string, input: unknown) =>
+  ({
+    type: "dynamic-tool",
+    toolCallId,
+    toolName,
+    state: "output-available",
+    input,
+    output: { status: "recorded" },
+  }) as RecordPart;
+
+const arrivals = {
+  kind: "choose",
+  label: "Arrivals",
+  text: "How do jobs arrive?",
+  options: [{ label: "In batches" }, { label: "One at a time" }],
+};
+
+const shifts = {
+  kind: "choose",
+  label: "Shifts",
+  text: "Does the night shift run?",
+  options: [{ label: "Yes" }, { label: "No" }],
+};
+
+/** A finished reply that asks `questions`, named by the `index` of its turn. */
+const askingReply = (index: number, questions: readonly unknown[]) =>
+  reply(`reply-${index}`, `submission-${index}`, [
+    { type: "text", text: `Questions ${index}.`, state: "done" },
+    closedCall(`offer-${index}`, brunchTools.offerAnswers, { questions }),
+    closedCall(`commit-${index}`, brunchTools.ledgerCommit, {
+      entries: [],
+      endTurn: true,
+    }),
+  ]);
+
+/** A settled record whose latest reply asks `questions`. */
+const askedRecord = (questions: readonly unknown[]) => ({
+  messages: [
+    userTurn("user-0", "submission-0", "Ask me"),
+    askingReply(0, questions),
+  ],
+  settlements: [
+    { submissionId: "submission-0", outcome: "completed" as const },
+  ],
+});
+
+/** Picks a docked option, which writes it to the composer. */
+const pickAnswer = async (label: string) => {
+  fireEvent.click(await screen.findByRole("button", { name: label }));
+  await waitFor(async () => expect(await readComposerText()).toBe(label));
+};
+
+test("an answer picked in the dock goes out as one new message and leaves the composer", async () => {
+  await mountPanel({ record: askedRecord([arrivals]) });
+  await pickAnswer("In batches");
 
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
@@ -1205,6 +1223,93 @@ test("an answer picked in the dock goes out as one new message", async () => {
       )?.textContent,
     ).toContain("In batches"),
   );
+  expect(await readComposerText()).toBe("");
+});
+
+test("several docked answers go out once as one message, and the next question finds the composer empty", async () => {
+  const panel = await mountPanel({ record: askedRecord([arrivals, shifts]) });
+  await pickAnswer("In batches");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Continue to next question" }),
+  );
+  await pickAnswer("Yes");
+  expect(flue.sends).toHaveLength(0);
+
+  const sendAnswers = screen.getByRole("button", { name: "Send answers" });
+  fireEvent.click(sendAnswers);
+  fireEvent.click(sendAnswers);
+
+  await waitFor(() => expect(flue.sends).toHaveLength(1));
+  const composed = "1. Arrivals: In batches\n2. Shifts: Yes";
+  expect(panel.session.source.getView().messages.at(-1)).toMatchObject({
+    id: sentMessageId(0),
+    parts: [{ type: "text", text: composed }],
+  });
+  await panel.publish({
+    messages: [
+      ...askedRecord([arrivals, shifts]).messages,
+      userTurn(sentMessageId(0), "submission-1", composed),
+      askingReply(1, [arrivals]),
+    ],
+    settlements: [
+      { submissionId: "submission-0", outcome: "completed" },
+      { submissionId: "submission-1", outcome: "completed" },
+    ],
+  });
+  await screen.findByRole("button", { name: "In batches" });
+  expect(await readComposerText()).toBe("");
+  expect(flue.sends).toHaveLength(1);
+});
+
+test("a draft typed while docked answers are being sent survives their admission and the turn they start", async () => {
+  const panel = await mountPanel({ record: askedRecord([arrivals, shifts]) });
+  await pickAnswer("In batches");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Continue to next question" }),
+  );
+  await pickAnswer("Yes");
+  const held = flue.holdNextSend();
+  fireEvent.click(screen.getByRole("button", { name: "Send answers" }));
+  await waitFor(() => expect(flue.sends).toHaveLength(1));
+
+  await focusComposerAtEnd(textbox());
+  await typeInComposer(textbox(), "One more thing");
+  expect(await readComposerText()).toBe("One more thing");
+
+  await act(async () => held.release());
+  // The page runs a call only in a submission whose admission it has.
+  const asked = askedRecord([arrivals, shifts]);
+  const answered = [
+    ...asked.messages,
+    userTurn(
+      sentMessageId(0),
+      "submission-1",
+      "1. Arrivals: In batches\n2. Shifts: Yes",
+    ),
+  ];
+  panel.issue("read-1", getLatestNetDefinitionToolName);
+  await panel.publish({
+    messages: [
+      ...answered,
+      reply("reply-1", "submission-1", [
+        pendingCall("read-1", getLatestNetDefinitionToolName),
+      ]),
+    ],
+    settlements: asked.settlements,
+  });
+  await waitFor(() => expect(postedResults(panel).size).toBe(1));
+  expect(await readComposerText()).toBe("One more thing");
+
+  await panel.publish({
+    messages: [...answered, askingReply(1, [arrivals])],
+    settlements: [
+      { submissionId: "submission-0", outcome: "completed" },
+      { submissionId: "submission-1", outcome: "completed" },
+    ],
+  });
+  await screen.findByRole("button", { name: "In batches" });
+  expect(await readComposerText()).toBe("One more thing");
+  expect(flue.sends).toHaveLength(1);
 });
 
 /** A host control that reports a running experiment while it is mounted. */

@@ -21,6 +21,7 @@ import { brunchTools } from "@hashintel/brunch-agent";
 
 import {
   composerField,
+  composerText,
   pressInComposer as press,
   typeInComposer as type,
 } from "../../../testing/composer-field";
@@ -296,47 +297,49 @@ test("while a reply runs, Enter sends nothing and adds no line, picks from an op
   expect(server.sends).toHaveLength(1);
 });
 
+/** A record whose finished reply to the first send asks `questions`. */
+const askedRecord = (questions: readonly unknown[]) => ({
+  messages: [
+    userTurn(sentMessageId(server, 0), "submission-1", "Ask me"),
+    reply("reply-1", "submission-1", [
+      { type: "text", text: "My questions.", state: "done" },
+      {
+        type: "dynamic-tool",
+        toolCallId: "q1",
+        toolName: brunchTools.offerAnswers,
+        state: "output-available",
+        input: { questions },
+        output: { offered: questions.length },
+      },
+      {
+        type: "dynamic-tool",
+        toolCallId: "commit-1",
+        toolName: brunchTools.ledgerCommit,
+        state: "output-available",
+        input: { entries: [], endTurn: true },
+        output: { status: "recorded", commitId: "commit-1", revision: 1 },
+      },
+    ] as Parameters<typeof reply>[2]),
+  ],
+  settlements: [
+    { submissionId: "submission-1", outcome: "completed" as const },
+  ],
+});
+
+const arrivals = {
+  kind: "choose",
+  label: "Arrivals",
+  text: "How do jobs arrive?",
+  options: [{ label: "In batches" }, { label: "One at a time" }],
+};
+
 test("an answer-dock option writes the composer and puts the caret after it", async () => {
   const { field, panel, page } = await renderChat();
 
   await type(field, "Ask me");
   await press(field, "Enter");
   await sends(1);
-  // The reply asks one question with two options, and closes its turn.
-  await page.publish({
-    messages: [
-      userTurn(sentMessageId(server, 0), "submission-1", "Ask me"),
-      reply("reply-1", "submission-1", [
-        { type: "text", text: "One question.", state: "done" },
-        {
-          type: "dynamic-tool",
-          toolCallId: "q1",
-          toolName: brunchTools.offerAnswers,
-          state: "output-available",
-          input: {
-            questions: [
-              {
-                kind: "choose",
-                label: "Arrivals",
-                text: "How do jobs arrive?",
-                options: [{ label: "In batches" }, { label: "One at a time" }],
-              },
-            ],
-          },
-          output: { offered: 1 },
-        },
-        {
-          type: "dynamic-tool",
-          toolCallId: "commit-1",
-          toolName: brunchTools.ledgerCommit,
-          state: "output-available",
-          input: { entries: [], endTurn: true },
-          output: { status: "recorded", commitId: "commit-1", revision: 1 },
-        },
-      ] as Parameters<typeof reply>[2]),
-    ],
-    settlements: [{ submissionId: "submission-1", outcome: "completed" }],
-  });
+  await page.publish(askedRecord([arrivals]));
   const option = await within(panel).findByRole(
     "button",
     { name: /In batches/ },
@@ -349,4 +352,43 @@ test("an answer-dock option writes the composer and puts the caret after it", as
   expect(selection?.isCollapsed).toBe(true);
   expect(selection?.anchorNode?.textContent).toBe("In batches");
   expect(selection?.anchorOffset).toBe("In batches".length);
+});
+
+test("a refused send of several docked answers puts the whole message back, not the last answer", async () => {
+  const { field, panel, page } = await renderChat();
+  await type(field, "Ask me");
+  await press(field, "Enter");
+  await sends(1);
+  await page.publish(
+    askedRecord([
+      arrivals,
+      {
+        kind: "choose",
+        label: "Shifts",
+        text: "Does the night shift run?",
+        options: [{ label: "Yes" }, { label: "No" }],
+      },
+    ]),
+  );
+  const click = async (name: string) =>
+    fireEvent.click(
+      await within(panel).findByRole("button", { name }, { timeout: 4_000 }),
+    );
+  await click("In batches");
+  await waitFor(() => expect(composerText(field)).toBe("In batches"));
+  await click("Continue to next question");
+  await click("Yes");
+  await waitFor(() => expect(composerText(field)).toBe("Yes"));
+
+  server.failNextSend({
+    kind: "refuse",
+    error: new FlueApiError(403, "Refused"),
+  });
+  await click("Send answers");
+
+  await sends(2);
+  const composed = "1. Arrivals: In batches\n2. Shifts: Yes";
+  expect(sentText(1)).toBe(composed);
+  await waitFor(() => expect(composerText(field)).toBe(composed));
+  expect(server.sends).toHaveLength(2);
 });

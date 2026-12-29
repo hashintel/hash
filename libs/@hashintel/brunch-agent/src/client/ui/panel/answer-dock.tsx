@@ -328,6 +328,9 @@ export const useAnswerDock = ({
       if (draftOffer.current?.messageId === found.messageId) {
         draftOffer.current.sent = true;
       }
+      // Before the send, so a refusal finds the composer empty and puts the
+      // whole message back.
+      onInputChange("");
       onSend(message);
     },
     /**
