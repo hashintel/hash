@@ -8,6 +8,6 @@ This is a fixed English display convention. It does not implement locale-specifi
 
 Migration 038 updates the latest existing schemas and preserves their constraints, parents, and conversion expressions. It creates new versions for the 100 changed currencies and records those versions in migration state. Currency types whose labels already match are unchanged. Retrying the migration finds the latest versions, including after an interrupted run, and does not create duplicates.
 
-Migration 043 updates Net Value, Standard Price, Moving Average Price, Stock Value and Future Price to use those currency versions. It runs after migration 039 so the ten dependent entity types keep their updated unit references. Existing entities and values retain their original type versions.
+Migration 043 lists current currency versions first for Net Value, Standard Price, Moving Average Price, Stock Value and Future Price. Each property also accepts the versions it previously allowed, so existing values remain valid when an entity changes type versions. Migration 043 runs after migration 039 so the ten dependent entity types keep their updated unit references.
 
-The CRM seed uses the USD version each property accepts. A rerun can therefore reuse properties that reference USD v1 alongside new properties that reference USD v2.
+The CRM seed uses the latest USD version in the graph for new properties. When it reuses a property, it writes values with the USD version that property accepts.

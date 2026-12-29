@@ -4,6 +4,7 @@ import { extractBaseUrl, extractVersion } from "@blockprotocol/type-system";
 
 import { mustBeDefined } from "../../util/must-be-defined.js";
 import { typedEntries, typedKeys } from "../../util/typed-entries.js";
+import { generateMetadataSchemaIdentifiers } from "../initialize/metadata/generate-metadata-schema.js";
 import { generatedTypeSuffix } from "../shared.js";
 
 import type { PreprocessContext } from "../context.js";
@@ -150,6 +151,17 @@ export const rewriteTypeTitles = (context: PreprocessContext) => {
         type.title += generatedTypeSuffix[typeKind];
         if (isTypescriptKeyword(type.title)) {
           type.title += "Type";
+        }
+        // Nested metadata is absent from allTypes, so it needs the same
+        // disambiguation as the data type whose exact ID it records.
+        if (type.kind === "dataType" && typesForName.length > 1) {
+          const { valueWithMetadata$id } =
+            generateMetadataSchemaIdentifiers(type);
+          const metadata =
+            context.metadataSchemas[valueWithMetadata$id]?.properties?.metadata;
+          if (metadata && typeof metadata === "object") {
+            metadata.title = `${type.title}Metadata`;
+          }
         }
         context.logTrace(`Renamed the title of ${type.$id} to ${type.title}`);
       }

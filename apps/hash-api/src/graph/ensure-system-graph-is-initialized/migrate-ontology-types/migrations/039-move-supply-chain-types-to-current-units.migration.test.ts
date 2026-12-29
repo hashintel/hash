@@ -758,17 +758,17 @@ describe("moving supply chain types to current currencies", () => {
     }
     vi.clearAllMocks();
 
-    const upgrade = () =>
+    const upgrade = (state = migrationState) =>
       migrateCurrencies({
         context: {} as Parameters<MigrationFunction>[0]["context"],
         authentication:
           {} as Parameters<MigrationFunction>[0]["authentication"],
-        migrationState,
+        migrationState: state,
       });
     return { types, migrationState, upgrade };
   };
 
-  it("updates each currency reference and preserves the historical schemas", async () => {
+  it("offers current currencies first and accepts each historical version once", async () => {
     const { types, upgrade } = await setup();
     const original = structuredClone(types.propertyTypes);
     const registry = new Set<VersionedUrl>(
@@ -791,7 +791,9 @@ describe("moving supply chain types to current currencies", () => {
       expect(types.propertyTypes.get(nextId)).toEqual({
         ...schema,
         $id: nextId,
-        oneOf: currencyIds.map(($ref) => ({ $ref })),
+        oneOf: [
+          ...new Set([...currencyIds, ...dataTypeReferences(schema)]),
+        ].map(($ref) => ({ $ref })),
       });
       expect(registry.has(nextId), nextId).toBe(true);
     }
@@ -854,17 +856,31 @@ describe("moving supply chain types to current currencies", () => {
     }
   });
 
-  it("resumes after updating the properties without creating extra versions", async () => {
-    const { upgrade } = await setup();
+  it("resumes from the last saved state after writing the currency properties", async () => {
+    const uninterrupted = await setup();
+    const expected = await uninterrupted.upgrade();
+
+    const { types, migrationState, upgrade } = await setup();
+    const saved = structuredClone(migrationState);
     vi.mocked(util.updateSystemEntityType).mockRejectedValueOnce(
       new Error("Interrupted"),
     );
     await expect(upgrade()).rejects.toThrow("Interrupted");
-    vi.clearAllMocks();
+    expect(migrationState.propertyTypeVersions).not.toEqual(
+      saved.propertyTypeVersions,
+    );
+    const written = new Map(types.propertyTypes);
 
-    await upgrade();
-    expect(util.updateSystemPropertyType).not.toHaveBeenCalled();
-    expect(util.updateSystemEntityType).toHaveBeenCalledTimes(10);
+    const actual = await vi.importActual<typeof util>("../util");
+    vi.mocked(util.updateSystemPropertyType).mockImplementation(
+      actual.updateSystemPropertyType,
+    );
+    expect(await upgrade(saved)).toEqual(expected);
+    expect(types.propertyTypes).toEqual(uninterrupted.types.propertyTypes);
+    expect(types.entityTypes).toEqual(uninterrupted.types.entityTypes);
+    for (const [id, schema] of written) {
+      expect(types.propertyTypes.get(id)).toBe(schema);
+    }
   });
 
   it("leaves all versions unchanged when retried", async () => {

@@ -77,7 +77,10 @@ import { getUser } from "../graph/knowledge/system-types/user";
 import { createEntityType } from "../graph/ontology/primitive/entity-type";
 import { createPropertyType } from "../graph/ontology/primitive/property-type";
 import { logger } from "../logger";
-import { usdProperty } from "./seed-crm-data/usd-property";
+import {
+  getLatestUsdDataTypeId,
+  usdProperty,
+} from "./seed-crm-data/usd-property";
 
 import type { ImpureGraphFunction } from "../graph/context-types";
 import type {
@@ -465,7 +468,7 @@ const seedCrmData = async () => {
     datetime: systemDataTypes.datetime.dataTypeId,
     uri: systemDataTypes.uri.dataTypeId,
     email: systemDataTypes.email.dataTypeId,
-    usd: systemDataTypes.usd.dataTypeId,
+    usd: await getLatestUsdDataTypeId(graphApi, authentication),
     percentage: systemDataTypes.percentage.dataTypeId,
   } as const;
 

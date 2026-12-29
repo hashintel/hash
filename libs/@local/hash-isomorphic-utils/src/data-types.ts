@@ -78,6 +78,8 @@ export type FormattedValuePart = {
   text: string;
 };
 
+const currencyCodes = new Set(Intl.supportedValuesOf("currency"));
+
 export const createFormattedValueParts = ({
   inner,
   schema,
@@ -100,7 +102,11 @@ export const createFormattedValueParts = ({
   }
 
   if (right) {
-    parts.push({ color: "#91A5BA", type: "rightLabel", text: right });
+    parts.push({
+      color: "#91A5BA",
+      type: "rightLabel",
+      text: currencyCodes.has(right) ? ` ${right}` : right,
+    });
   }
 
   return parts;

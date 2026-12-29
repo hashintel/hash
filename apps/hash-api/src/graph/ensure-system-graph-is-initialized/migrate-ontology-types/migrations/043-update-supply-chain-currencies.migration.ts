@@ -17,7 +17,11 @@ import {
 import { upgradeEntityTypeDependencies } from "../util/upgrade-entity-type-dependencies";
 
 import type { MigrationFunction } from "../types";
-import type { BaseUrl, VersionedUrl } from "@blockprotocol/type-system";
+import type {
+  BaseUrl,
+  PropertyValues,
+  VersionedUrl,
+} from "@blockprotocol/type-system";
 
 const currencyProperties = [
   "netValue",
@@ -67,9 +71,12 @@ const migrate: MigrationFunction = async ({
       );
     }
 
-    const oneOf = current.schema.oneOf.map((option) => {
+    const seen = new Set<VersionedUrl>();
+    const oneOf: PropertyValues[] = [];
+    for (const option of current.schema.oneOf) {
       if (!("$ref" in option)) {
-        return option;
+        oneOf.push(option);
+        continue;
       }
       const baseUrl = extractBaseUrl(option.$ref);
       const version = migrationState.dataTypeVersions[baseUrl];
@@ -78,8 +85,19 @@ const migrate: MigrationFunction = async ({
           `Missing currency version for ${baseUrl} in ${currentPropertyTypeId}`,
         );
       }
-      return { $ref: versionedUrlFromComponents(baseUrl, version) };
-    });
+      const $ref = versionedUrlFromComponents(baseUrl, version);
+      if (!seen.has($ref)) {
+        oneOf.push({ $ref });
+        seen.add($ref);
+      }
+    }
+    // Existing values carry the exact version of their currency in metadata.
+    for (const option of current.schema.oneOf) {
+      if ("$ref" in option && !seen.has(option.$ref)) {
+        oneOf.push(option);
+        seen.add(option.$ref);
+      }
+    }
 
     const baseUrl = extractBaseUrl(currentPropertyTypeId);
     if (isDeepStrictEqual(oneOf, current.schema.oneOf)) {
