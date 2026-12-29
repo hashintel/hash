@@ -15,7 +15,7 @@ Where a fact the fragment needs is missing, use a stand-in rather than waiting:
 - an unknown branch rule becomes distinct outcome paths gated on a named parameter or external input, never an invented probability;
 - unknown internal steps become one activity, noted as collapsed.
 
-Record each stand-in as an `assumed`, `tentative` claim on the entities it concerns, and anchor a reflection from that claim to the net elements standing in. When a reported result will rest on the stand-in, also record an obligation on that claim naming the variation that would test it. Ask for the missing fact when it bears on the purpose; when the USER supplies it, supersede the claim and replace the stand-in. When a missing distinction would give materially different structure, build the likelier structure, label it, and ask which holds.
+Record each stand-in as an `assumed`, `tentative` claim on the entities it concerns, and anchor a reflection from that claim to the net elements standing in. When a reported result will rest on the stand-in, also record an obligation on that claim naming the variation that would test it. Ask for the missing fact when it bears on the purpose; when the USER supplies it, supersede the claim and replace the stand-in. When a missing distinction would give materially different structure, build the likelier structure, label it, and ask which holds. Otherwise ask before building only to confirm a value read from HASH, or when it is unclear which element the USER means, or how to represent a quantity, and the answer would change the result.
 
 An explicit request to use sensible defaults, decide on the USER's behalf, make up a suitable example, or equivalent authorizes concrete purpose-bounded values; they remain labelled as yours.
 
@@ -55,7 +55,7 @@ A kind's stage, listed under Kind hints, tells you which layer of the net it usu
 | system  | `sequence`   | A path through places and transitions, not one element                                             | Checked as a candidate structural path                                                                                              |
 | output | `metric` | A saved metric | Last-frame, accumulated or peak; accumulation needs a place or attribute; an effect outside the model that the net cannot measure is a recorded loss |
 | output  | `objective`  | The objective metric and direction of an experiment                                                | Which metric, and which way; when it balances several, the USER says how                                                            |
-| output | `constraint` | On the state or a metric, a model constraint with its timing; on a figure for the whole run, a metric reported against it; on one lever, its scenario parameter's range | Across several levers, a model constraint that reads them as net parameters; an experiment cannot carry it, so keep it `unsupported` there and say so |
+| output | `constraint` | On the state or a metric (`space: "state"`), a model constraint with its timing; on a figure for the whole run, a metric reported against it; on one lever, its scenario parameter's range | Across several levers (`space: "parameters"`), a model constraint that reads them as net parameters; an experiment cannot carry it, so keep it `unsupported` there and say so |
 | case    | `case`       | A scenario or fixed scenario values, and the metric values a run under them should show            | The run must reproduce it before options are compared                                                                               |
 
 `external` on a system entity means a driver nobody here controls: an event from outside or a fixed scenario input, never a lever.
@@ -67,7 +67,7 @@ Waiting, availability and occupied state are places derived from the activities 
 | Record         | In the net                                                                                                     |
 | -------------- | -------------------------------------------------------------------------------------------------------------- |
 | `confirmed`    | Built; an `inferred` or `assumed` origin stays named in its reflection                                         |
-| `tentative`    | Built, with a reflection naming what awaits the USER's agreement                                               |
+| `tentative`    | Built, with a reflection naming what awaits the USER's agreement; a value read from HASH is not built until the USER confirms it |
 | `open`         | A placeholder parameter or externally supplied input, named as provisional                                     |
 | In conflict | Each account kept visible: alternative paths gated on a parameter, or the element held back, with a reflection |
 | `out-of-scope` | Omitted; where something crosses that line, it is a `boundary`                                                 |
@@ -120,7 +120,7 @@ Carry a changing quantity in state with the supported evolution law. Fire conseq
 
 ### Restriction on the state or a metric
 
-Add it as a model constraint through the mounted constraint tools, with the timing its claims give: throughout the run, within a window, or at some point. The event a window runs from must show in the net's state. An unstated timing is a question for the USER: a condition written without one is judged at every instant. For that reason a bound on a figure for the whole run, such as an average or a total, is a metric reported against the bound instead. The expression reads a lever as the net parameter its scenario sets, never as `scenario.*`.
+Add it as a model constraint through the mounted constraint tools, which take no `space` field, with the timing its claims give: throughout the run, within a window, or at some point. The event a window runs from must show in the net's state. An unstated timing is a question for the USER: a condition written without one is judged at every instant. For that reason a bound on a figure for the whole run, such as an average or a total, is a metric reported against the bound instead. The expression reads a lever as the net parameter its scenario sets, never as `scenario.*`.
 
 Name every restriction you could not express, and why. Never weaken one to fit, or turn it into an objective.
 
