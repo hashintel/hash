@@ -28,7 +28,7 @@ import statusMentionsMigration from "./030-add-status-mentions.migration";
 import flowDefinitionMigration from "./032-update-flow-definition-type.migration";
 import openInputRequestsMigration from "./033-add-open-input-requests-to-flow-run.migration";
 import siUnitMigration from "./034-add-si-unit-data-types.migration";
-import { moveScrapPercentage } from "./036-add-common-unit-data-types/move-scrap-percentage";
+import commonUnitMigration from "./036-add-common-unit-data-types.migration";
 import migrate, {
   archivedLengthGroupBaseUrls,
   upgradedEntityTypeKeys,
@@ -139,12 +139,9 @@ const typeMigrations = [
 ];
 
 /** Every version of the property and entity types those migrations, then 036 and 039, create. */
-type OntologyTypes = {
+type OntologyTypes = MigrationState & {
   propertyTypes: Map<VersionedUrl, PropertyType>;
   entityTypes: Map<VersionedUrl, EntityType>;
-  /** The version of each of them before 039, which 036 runs before on a new instance. */
-  propertyTypeVersions: Record<BaseUrl, OntologyTypeVersion>;
-  entityTypeVersions: Record<BaseUrl, OntologyTypeVersion>;
 };
 
 /** Records the types created and updated through the mocked type functions, as the real ones would. */
@@ -189,17 +186,17 @@ const recordTypeChanges = ({ propertyTypes, entityTypes }: OntologyTypes) => {
 };
 
 /**
- * Runs the migrations from 024 to 033, then 036's move of `Scrap Percentage`, with type creation mocked, to read the
- * types they create or change.
+ * Runs migrations 024 to 033 with type creation mocked.
  */
 const readTypes = async (): Promise<OntologyTypes> => {
   const types: OntologyTypes = {
+    dataTypeVersions: {},
     propertyTypes: new Map(),
     entityTypes: new Map(),
     propertyTypeVersions: {},
     entityTypeVersions: {},
   };
-  const dataTypeVersions: Record<BaseUrl, OntologyTypeVersion> = {};
+  const { dataTypeVersions } = types;
 
   /**
    * Types from earlier migrations are given their first version: these migrations refer to them, but the version
@@ -301,16 +298,6 @@ const readTypes = async (): Promise<OntologyTypes> => {
     });
   }
 
-  /** 036 gives `Percentage` the version in the registry, then moves `Scrap Percentage` and its entity types onto it. */
-  const { baseUrl: percentageBaseUrl, version: percentageVersion } =
-    componentsFromVersionedUrl(systemDataTypes.percentage.dataTypeId);
-  dataTypeVersions[percentageBaseUrl] = percentageVersion;
-  await moveScrapPercentage({
-    context: {} as Parameters<MigrationFunction>[0]["context"],
-    authentication: {} as Parameters<MigrationFunction>[0]["authentication"],
-    migrationState,
-  });
-
   vi.clearAllMocks();
 
   return types;
@@ -353,9 +340,10 @@ const upgradedEntityTypeIds: VersionedUrl[] = upgradedEntityTypeKeys.map(
       : systemEntityTypes[key as keyof typeof systemEntityTypes].entityTypeId,
 );
 
-/** The state before 039: units at the versions 034 created, other types at the versions 024 to 033 leave. */
+/** Include the units from 034 alongside the versions reached so far. */
 const stateBeforeMigration = (types: OntologyTypes): MigrationState => ({
   dataTypeVersions: Object.fromEntries([
+    ...Object.entries(types.dataTypeVersions),
     ...archivedLengthGroupBaseUrls.map((baseUrl) => [baseUrl, v1]),
     ...upgradedUnitKeys.map((key) => {
       const { baseUrl, version } = componentsFromVersionedUrl(
@@ -393,14 +381,22 @@ const runMigration = async (types: OntologyTypes) => {
   });
 };
 
-/** Runs 034 with unit creation mocked, to read the base URLs of the units it creates or gives new versions. */
-const readUnitsSeededBy034 = async () => {
-  const seededBy034 = new Set<string>();
+/** Run the catalogue migration with graph writes returning the registered data type versions. */
+const runUnitMigration = async (
+  migration: MigrationFunction,
+  migrationState: MigrationState,
+) => {
+  const versions = new Map(
+    Object.values(systemDataTypes).map(({ dataTypeId }) => {
+      const { baseUrl, version } = componentsFromVersionedUrl(dataTypeId);
+      return [baseUrl, version] as const;
+    }),
+  );
   vi.mocked(ensureUnitDataType).mockImplementation(
     async (
       _context,
       _authentication,
-      { dataTypeDefinition, dataTypeBaseUrl },
+      { dataTypeDefinition, dataTypeBaseUrl, migrationState: state },
     ) => {
       const baseUrl =
         dataTypeBaseUrl ??
@@ -409,26 +405,35 @@ const readUnitsSeededBy034 = async () => {
           title: dataTypeDefinition.title,
           shortname: "h",
         });
-      seededBy034.add(baseUrl);
+      const version = versions.get(baseUrl);
+      if (!version) {
+        throw new Error(`Missing unit in registry: ${baseUrl}`);
+      }
+      const { dataTypeVersions } = state;
+      dataTypeVersions[baseUrl] = version;
       return {
-        schema: {
+        schema: util.generateSystemDataTypeSchema({
           ...dataTypeDefinition,
-          $id: versionedUrlFromComponents(baseUrl, v1),
-        },
-        metadata: { recordId: { baseUrl, version: v1 } },
+          dataTypeId: versionedUrlFromComponents(baseUrl, version),
+        }),
+        metadata: { recordId: { baseUrl, version } },
       } as unknown as DataTypeWithMetadata;
     },
   );
-  await siUnitMigration({
+  return migration({
     context: {} as Parameters<MigrationFunction>[0]["context"],
     authentication: {} as Parameters<MigrationFunction>[0]["authentication"],
-    migrationState: {
-      dataTypeVersions: {},
-      propertyTypeVersions: {},
-      entityTypeVersions: {},
-    },
+    migrationState,
   });
-  return seededBy034;
+};
+
+const readUnitsSeededBy034 = async () => {
+  const { dataTypeVersions } = await runUnitMigration(siUnitMigration, {
+    dataTypeVersions: {},
+    propertyTypeVersions: {},
+    entityTypeVersions: {},
+  });
+  return new Set(Object.keys(dataTypeVersions));
 };
 
 describe("moving types to current units", () => {
@@ -438,9 +443,40 @@ describe("moving types to current units", () => {
     vi.clearAllMocks();
     instance.isSelfHostedInstance = false;
     types = await readTypes();
+    await runUnitMigration(commonUnitMigration, types);
+    vi.clearAllMocks();
     vi.mocked(getDataTypeById).mockImplementation(
       async (_graphApi, _authentication, { dataTypeId }) =>
         ({ schema: { $id: dataTypeId } }) as unknown as DataTypeWithMetadata,
+    );
+  });
+
+  it("produces the same bill of materials schemas in both 036 and 039 migration orders", async () => {
+    const fresh = await runMigration(types);
+    const existing = await readTypes();
+    const after039 = await runMigration(existing);
+    const upgraded = await runUnitMigration(commonUnitMigration, after039);
+
+    expect(upgraded).toEqual(fresh);
+    const { propertyTypeId } = systemPropertyTypes.scrapPercentage;
+    const scrap = types.propertyTypes.get(propertyTypeId);
+    expect(scrap?.oneOf).toEqual([
+      { $ref: systemDataTypes.percentage.dataTypeId },
+    ]);
+    expect(existing.propertyTypes.get(propertyTypeId)).toEqual(scrap);
+
+    const itemId = systemEntityTypes.billOfMaterialsItem.entityTypeId;
+    const billId = systemEntityTypes.billOfMaterials.entityTypeId;
+    for (const id of [itemId, billId]) {
+      const schema = types.entityTypes.get(id);
+      expect(schema).toBeDefined();
+      expect(existing.entityTypes.get(id)).toEqual(schema);
+    }
+    expect(propertyReferences(types.entityTypes.get(itemId)!)).toContain(
+      propertyTypeId,
+    );
+    expect(entityTypeReferences(types.entityTypes.get(billId)!)).toContain(
+      itemId,
     );
   });
 

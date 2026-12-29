@@ -1,38 +1,17 @@
-import {
-  componentsFromVersionedUrl,
-  extractBaseUrl,
-  incrementOntologyTypeVersion,
-  versionedUrlFromComponents,
-} from "@blockprotocol/type-system";
+import { versionedUrlFromComponents } from "@blockprotocol/type-system";
 import { getDataTypeById } from "@local/hash-graph-sdk/data-type";
-import { getEntityTypeById } from "@local/hash-graph-sdk/entity-type";
-import { getPropertyTypeById } from "@local/hash-graph-sdk/property-type";
 import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
 import { isSelfHostedInstance } from "@local/hash-isomorphic-utils/instance";
-import { systemLinkEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import { logger } from "../../../../logger";
 import { archiveDataType } from "../../../ontology/primitive/data-type";
-import {
-  getCurrentHashDataTypeId,
-  getCurrentHashLinkEntityTypeId,
-  getCurrentHashPropertyTypeId,
-  getCurrentHashSystemEntityTypeId,
-  updateSystemEntityType,
-  updateSystemPropertyType,
-} from "../util";
-import { upgradeEntityTypeDependencies } from "../util/upgrade-entity-type-dependencies";
+import { upgradeUnitReferences } from "../util/upgrade-unit-references";
 
 import type { MigrationFunction } from "../types";
-import type {
-  BaseUrl,
-  EntityType,
-  PropertyType,
-  VersionedUrl,
-} from "@blockprotocol/type-system";
+import type { EntityTypeKey } from "../util/upgrade-unit-references";
+import type { BaseUrl } from "@blockprotocol/type-system";
 import type {
   systemDataTypes,
-  systemEntityTypes,
   systemPropertyTypes,
 } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
@@ -109,10 +88,6 @@ export const upgradedPropertyTypeKeys = [
   "scheduleCatchupWindow",
 ] as const satisfies (keyof typeof systemPropertyTypes)[];
 
-type EntityTypeKey =
-  | keyof typeof systemEntityTypes
-  | keyof typeof systemLinkEntityTypes;
-
 /**
  * The entity and link types that use those property types, and the types that refer to those, such as orders that link
  * to their items. No type refers to the current `Flow Schedule`: `Flow Run` links to the `Flow Trigger` it is a kind of.
@@ -144,28 +119,6 @@ export const upgradedEntityTypeKeys = [
   "flowSchedule",
 ] as const satisfies EntityTypeKey[];
 
-const isLinkEntityTypeKey = (
-  key: EntityTypeKey,
-): key is keyof typeof systemLinkEntityTypes => key in systemLinkEntityTypes;
-
-const nextVersionOf = (typeId: VersionedUrl) => {
-  const { baseUrl, version } = componentsFromVersionedUrl(typeId);
-  return versionedUrlFromComponents(
-    baseUrl,
-    incrementOntologyTypeVersion(version),
-  );
-};
-
-const replaceReferences = <Value>(
-  value: Value,
-  replacements: Map<string, VersionedUrl>,
-): Value =>
-  JSON.parse(JSON.stringify(value), (key, nested: unknown) =>
-    key === "$ref" && typeof nested === "string"
-      ? (replacements.get(extractBaseUrl(nested as VersionedUrl)) ?? nested)
-      : nested,
-  ) as Value;
-
 /**
  * Archives the length groups that 034 left without children, and moves the supply chain property types from 026 and
  * 028, and `Schedule Catchup Window` from 024, onto the versions of their units that 034 created, then the entity types
@@ -180,8 +133,6 @@ const migrate: MigrationFunction = async ({
   migrationState,
 }) => {
   /**
-   * Step 1: Archive the childless length groups.
-   *
    * A web administrator can archive its types, and a self-hosted instance holds system types as external types that no
    * web owns, so there they stay as they are.
    */
@@ -217,118 +168,14 @@ const migrate: MigrationFunction = async ({
     }
   }
 
-  /**
-   * Step 2: Move the property types onto the current versions of their units.
-   */
-  const unitReplacements = new Map<string, VersionedUrl>(
-    upgradedUnitKeys.map((dataTypeKey) => {
-      const dataTypeId = getCurrentHashDataTypeId({
-        dataTypeKey,
-        migrationState,
-      });
-      return [extractBaseUrl(dataTypeId), dataTypeId];
-    }),
+  await upgradeUnitReferences(
+    { context, authentication, migrationState },
+    {
+      unitKeys: upgradedUnitKeys,
+      propertyTypeKeys: upgradedPropertyTypeKeys,
+      entityTypeKeys: upgradedEntityTypeKeys,
+    },
   );
-
-  const propertyTypeReplacements = new Map<string, VersionedUrl>();
-
-  for (const propertyTypeKey of upgradedPropertyTypeKeys) {
-    const currentPropertyTypeId = getCurrentHashPropertyTypeId({
-      propertyTypeKey,
-      migrationState,
-    });
-
-    const currentPropertyType = await getPropertyTypeById(
-      context.graphApi,
-      authentication,
-      {
-        propertyTypeId: currentPropertyTypeId,
-        temporalAxes: currentTimeInstantTemporalAxes,
-      },
-    );
-
-    if (!currentPropertyType) {
-      throw new Error(
-        `Expected property type ${currentPropertyTypeId} to exist`,
-      );
-    }
-
-    const { $id: _, ...schema }: PropertyType = currentPropertyType.schema;
-
-    const { updatedPropertyTypeId } = await updateSystemPropertyType(
-      context,
-      authentication,
-      {
-        currentPropertyTypeId,
-        migrationState,
-        newSchema: {
-          ...schema,
-          oneOf: schema.oneOf.map((value) =>
-            replaceReferences(value, unitReplacements),
-          ),
-        },
-      },
-    );
-
-    propertyTypeReplacements.set(
-      extractBaseUrl(updatedPropertyTypeId),
-      updatedPropertyTypeId,
-    );
-  }
-
-  /**
-   * Step 3: Move the entity and link types that use them onto the new property types, and the types that refer to
-   * those onto their new versions.
-   *
-   * `upgradeDependenciesInHashEntityType` refers each type to the next version of every other before any exists, which
-   * the graph rejects for a link, so they are upgraded one at a time in an order where every reference already exists.
-   */
-  const currentEntityTypeIds = upgradedEntityTypeKeys.map((key) =>
-    isLinkEntityTypeKey(key)
-      ? getCurrentHashLinkEntityTypeId({
-          linkEntityTypeKey: key,
-          migrationState,
-        })
-      : getCurrentHashSystemEntityTypeId({
-          entityTypeKey: key,
-          migrationState,
-        }),
-  );
-
-  const nextEntityTypeIds = currentEntityTypeIds.map(nextVersionOf);
-
-  for (const currentEntityTypeId of currentEntityTypeIds) {
-    const currentEntityType = await getEntityTypeById(
-      context.graphApi,
-      authentication,
-      {
-        entityTypeId: currentEntityTypeId,
-        temporalAxes: currentTimeInstantTemporalAxes,
-      },
-    );
-
-    if (!currentEntityType) {
-      throw new Error(`Expected entity type ${currentEntityTypeId} to exist`);
-    }
-
-    const schema: EntityType = upgradeEntityTypeDependencies({
-      schema: currentEntityType.schema,
-      upgradedEntityTypeIds: nextEntityTypeIds,
-    });
-
-    await updateSystemEntityType(context, authentication, {
-      currentEntityTypeId,
-      migrationState,
-      newSchema: {
-        ...schema,
-        properties: replaceReferences(
-          schema.properties,
-          propertyTypeReplacements,
-        ),
-      },
-    });
-  }
-
   return migrationState;
 };
 
