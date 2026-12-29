@@ -171,7 +171,8 @@ export const mountAnimatedScene = (
     const total = statuses.filter((status) => status !== "blocked").length;
     const left = statuses.filter((status) => status === "loading").length;
     if (left === 0) {
-      opened = true;
+      // Files that wait for the person's word come later, behind the screen too.
+      opened ||= !statuses.includes("blocked");
       clearTimeout(coverTimer);
       showProgress(null);
       return false;

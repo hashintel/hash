@@ -192,43 +192,54 @@ const release = (url: string): void => {
 
 /**
  * Lets go of a file a picture no longer uses. Once no picture uses it, a
- * loaded model stays, last in line to make room, so that the next picture to
- * show it, such as another view of the same net, draws it without loading it
- * again. Any other state is forgotten, and so is a model from another site: how
- * long it could stay would depend on what other scenes show, and its host would
- * see when it is gone.
+ * loaded model stays, so that the next picture to show it, such as another
+ * view of the same net, draws it without loading it again. Any other state is
+ * forgotten, and so is a model from another site: how long it could stay would
+ * depend on what other scenes show, and its host would see when it is gone.
  */
 const letGo = (url: string): void => {
-  const state = states.get(url);
-  if (state?.status !== "ready" || isOnOtherSite(url)) {
+  if (states.get(url)?.status === "ready" && !isOnOtherSite(url)) {
+    consumers.delete(url);
+  } else {
     release(url);
-    return;
   }
-  consumers.delete(url);
-  states.delete(url);
-  states.set(url, state);
 };
 
 /** How long models no picture uses outlive the last picture. */
 const unusedModelLifetime = 60_000;
 let releaseUnused: ReturnType<typeof setTimeout> | undefined;
 
-/** The loaded models that no picture shows now, oldest first. */
-const spareModels = (): { url: string; bytes: number }[] =>
-  [...states].flatMap(([url, state]) =>
-    state.status === "ready" && !isShown(url)
-      ? [{ url, bytes: state.bytes }]
+/**
+ * The loaded models `url` may take the place of, the one out of view longest
+ * first. A file on screen takes any that no picture shows; a file a picture
+ * keeps out of view takes only those no picture uses.
+ */
+const spareModels = (url: string): { url: string; bytes: number }[] => {
+  const spare = isShown(url)
+    ? (other: string) => !isShown(other)
+    : (other: string) => !consumers.has(other);
+  return [...states].flatMap(([other, state]) =>
+    state.status === "ready" && spare(other)
+      ? [{ url: other, bytes: state.bytes }]
       : [],
   );
+};
 
-/** Whether `bytes` fit for `url`. Only a file on screen may take the place of spare models. */
-const canFit = (url: string, bytes: number): boolean => {
-  const free = maxDecodedBytes - reservedBytes;
-  return (
-    bytes <= free ||
-    (isShown(url) &&
-      bytes <= spareModels().reduce((sum, spare) => sum + spare.bytes, free))
+/** Whether `bytes` fit for `url`, in place of models it may take the place of. */
+const canFit = (url: string, bytes: number): boolean =>
+  bytes <=
+  spareModels(url).reduce(
+    (sum, spare) => sum + spare.bytes,
+    maxDecodedBytes - reservedBytes,
   );
+
+/** Puts `url` last in line to make room: it has just gone out of view. */
+const touch = (url: string): void => {
+  const state = states.get(url);
+  if (state) {
+    states.delete(url);
+    states.set(url, state);
+  }
 };
 
 const load = async (url: string): Promise<void> => {
@@ -253,7 +264,7 @@ const load = async (url: string): Promise<void> => {
         "Petrinaut will try again when there is enough memory. Close another scene or use a smaller model.",
       );
     }
-    for (const spare of spareModels()) {
+    for (const spare of spareModels(url)) {
       if (bytes <= maxDecodedBytes - reservedBytes) {
         break;
       }
@@ -324,7 +335,7 @@ const hostToAllow = (url: string): string | null => {
 
 export const modelStore = {
   /**
-   * Replace the files this picture shows, releasing them on unmount. With
+   * Replace the files this picture shows, letting go of them when it ends. With
    * `keep`, the files it showed before stay, loaded or on their way, until a
    * file on screen needs their space: a model that comes and goes as the net
    * runs loads once, however short each visit is.
@@ -343,6 +354,9 @@ export const modelStore = {
         const users = consumers.get(url);
         if (!users?.has(listener)) {
           continue; // It made room for another file.
+        }
+        if (!isShown(url)) {
+          touch(url);
         }
         const status = states.get(url)?.status;
         if (keep && (status === "loading" || status === "ready")) {
@@ -391,6 +405,7 @@ export const modelStore = {
         update([], false);
         shown.delete(listener);
         if (shown.size === 0) {
+          clearTimeout(releaseUnused);
           releaseUnused = setTimeout(() => {
             for (const url of states.keys()) {
               if (!consumers.has(url)) {

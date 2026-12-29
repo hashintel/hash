@@ -587,10 +587,14 @@ describe("the picture of an animated scene", () => {
       expect(showProgress).toHaveBeenLastCalledWith(null);
     });
 
-    it("waits for no file that needs the person's word", async () => {
+    it("waits for no file that needs the person's word, and covers the scene once it loads", async () => {
       statuses.set("/tank.glb", { status: "blocked", host: "models.example" });
-      const { showProgress } = await mount(twoModels, holding({}), true);
+      const { draw, showProgress } = await mount(twoModels, holding({}), true);
       expect(showProgress).toHaveBeenLastCalledWith(null);
+      // The person allows the host: the scene opens now.
+      statuses.set("/tank.glb", { status: "loading" });
+      draw(16);
+      expect(showProgress.mock.lastCall?.[0]?.cover).toBe(true);
     });
 
     it("fades a model in when it arrives, and one that was there not at all", async () => {

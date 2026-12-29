@@ -76,7 +76,7 @@ describe("modelStore", () => {
     }
   });
 
-  it("reserves space through parsing and sharing, releasing it with the last picture", async () => {
+  it("reserves space through parsing and sharing, and frees it for a file on screen", async () => {
     const first = new AbortController();
     const second = new AbortController();
     const pending = Promise.withResolvers<{ scene: Mesh }>();
@@ -212,6 +212,57 @@ describe("modelStore", () => {
       expect(fetchFile).toHaveBeenCalledOnce();
     } finally {
       reopened.abort();
+    }
+  });
+
+  it("drops the model out of view longest, also one an open picture keeps", async () => {
+    const closed = new AbortController();
+    const open = new AbortController();
+    const status = (url: string) => modelStore.getStates().get(url)?.status;
+    fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 30 });
+    parseFile.mockImplementation(() => Promise.resolve({ scene: new Mesh() }));
+    const show = modelStore.subscribe(vi.fn(), open.signal);
+    try {
+      show(["/hidden-late"]);
+      await vi.waitFor(() => expect(status("/hidden-late")).toBe("ready"));
+      modelStore.subscribe(vi.fn(), closed.signal)(["/left-early"]);
+      await vi.waitFor(() => expect(status("/left-early")).toBe("ready"));
+      closed.abort();
+      // Loaded first, it goes out of view last.
+      show([], true);
+      fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 50 });
+      show(["/new"], true);
+      await vi.waitFor(() => expect(status("/new")).toBe("ready"));
+      expect(status("/left-early")).toBeUndefined();
+      expect(status("/hidden-late")).toBe("ready");
+    } finally {
+      open.abort();
+    }
+  });
+
+  it("finishes a load out of view in place of models no picture uses", async () => {
+    const closed = new AbortController();
+    const open = new AbortController();
+    const status = (url: string) => modelStore.getStates().get(url)?.status;
+    parseFile.mockImplementation(() => Promise.resolve({ scene: new Mesh() }));
+    fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 60 });
+    modelStore.subscribe(vi.fn(), closed.signal)(["/left-behind"]);
+    await vi.waitFor(() => expect(status("/left-behind")).toBe("ready"));
+    closed.abort();
+    const fetched = Promise.withResolvers<{
+      data: ArrayBuffer;
+      bytes: number;
+    }>();
+    fetchFile.mockReturnValue(fetched.promise);
+    const show = modelStore.subscribe(vi.fn(), open.signal);
+    try {
+      show(["/brief"]);
+      show([], true);
+      fetched.resolve({ data: new ArrayBuffer(1), bytes: 60 });
+      await vi.waitFor(() => expect(status("/brief")).toBe("ready"));
+      expect(status("/left-behind")).toBeUndefined();
+    } finally {
+      open.abort();
     }
   });
 
