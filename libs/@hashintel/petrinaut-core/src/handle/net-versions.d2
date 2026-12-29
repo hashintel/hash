@@ -1,0 +1,22 @@
+# Hand-written; rendered by the arch-docs build. Its colours are ones
+# libs/@local/archinaut/src/bundle/shared/palette.ts themes for dark mode.
+# Its step classes add one version at a time.
+direction: right
+
+classes: {
+  mine: {style.fill: "#dcecff"; style.stroke: "#3676b8"}
+  theirs: {style.fill: "#fdeedc"; style.stroke: "#b5762f"}
+  start: {style.fill: "#f2f2f2"; style.stroke: "#777777"}
+}
+
+a: "change a1\nversion a1" {class: start}
+b: "change b7, by you\nversion b7" {class: [mine; at-1]}
+c: "change c4, by Ada\nversion c4" {class: [theirs; at-1]}
+both: "both changes merged\nversion b7 + c4" {class: [start; at-2]}
+d: "change d9, by you\nversion d9" {class: [mine; at-3]}
+
+a -> b: {class: at-1}
+a -> c: {class: at-1}
+b -> both: {class: at-2}
+c -> both: {class: at-2}
+both -> d: {class: at-3}
