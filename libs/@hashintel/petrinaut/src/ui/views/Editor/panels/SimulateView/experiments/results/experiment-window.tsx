@@ -161,7 +161,7 @@ const cardPlotStyle = css({
 /**
  * One metric of the experiment, filling its window: the chart a card of the
  * results draws, at the window's size. The view choice is the window's
- * entry, which starts with the card's and which the card takes back.
+ * entry: the card's own, which the card takes back, or a plugin's.
  */
 const ExperimentCardWindowContent = ({
   experiment,

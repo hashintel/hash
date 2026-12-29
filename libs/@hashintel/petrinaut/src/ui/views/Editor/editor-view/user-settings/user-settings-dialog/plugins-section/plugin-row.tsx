@@ -214,6 +214,7 @@ const contributionKinds: Record<
   "top-bar-item": { label: "Top bar", icon: "sidebar", code: true },
   "menu-item": { label: "Menu item", icon: "bars" },
   "bottom-panel-view": { label: "Tab", icon: "sidebar" },
+  window: { label: "Window", icon: "externalLink" },
   "read-only-action": { label: "Read-only notice", icon: "lockClosed" },
   command: { label: "Command", icon: "lightning" },
   setting: { label: "Setting", icon: "sliders" },

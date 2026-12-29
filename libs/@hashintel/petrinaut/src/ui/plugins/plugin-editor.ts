@@ -8,25 +8,27 @@
 
 import { createContext, use } from "react";
 
-import {
-  createReadableStore,
-  type DiagnosticsSnapshot,
-  type MinimalNetMetadata,
-  type Petrinaut,
-} from "@hashintel/petrinaut-core";
-
 import { petrinautNavigationStatesMatch } from "../../react/navigation/navigation";
 import { createAccessFamilies } from "./plugin-access";
+import { createSyncedStore } from "./plugin-editor/synced-store";
+import { createWindowsFamily } from "./plugin-windows";
 
 import type { ExperimentRecord } from "../../react/experiments/context";
 import type { PetrinautNavigationState } from "../../react/navigation/navigation";
+import type { OpenWindow } from "../../react/state/open-windows";
+import type { PetrinautPluginManifest } from "./define-petrinaut-plugin";
 import type {
-  AccessFamilies,
+  DocumentFamilies,
   PluginEditorState,
   PluginErrors,
   PluginNotifications,
 } from "./plugin-access";
 import type { CanvasRegistration } from "./plugin-editor/canvas-registration";
+import type {
+  DiagnosticsSnapshot,
+  MinimalNetMetadata,
+  Petrinaut,
+} from "@hashintel/petrinaut-core";
 
 /** Editor state from the editor's providers, as one render sees it. */
 export interface PluginEditorSnapshot {
@@ -37,6 +39,7 @@ export interface PluginEditorSnapshot {
   readonly optimizationUnavailableReason: string | null;
   readonly navigation: PetrinautNavigationState;
   readonly existingNets: readonly MinimalNetMetadata[];
+  readonly openWindows: readonly OpenWindow[];
 }
 
 /** Whether two lists name the same nets, so a host's new array wakes no subscriber. */
@@ -61,13 +64,34 @@ export interface PluginEditorRuntime {
   /** Counts the editors a provider has built; hosts key by it, so they remount with a new one. */
   readonly generation: number;
   readonly instance: Petrinaut;
-  readonly families: AccessFamilies;
+  readonly families: DocumentFamilies;
   readonly notifications: PluginNotifications;
   readonly errorsFor: (pluginId: string) => PluginErrors;
+  /** The `windows` family of one plugin, by level. */
+  readonly windowsFor: (
+    manifest: PetrinautPluginManifest,
+  ) => ReturnType<typeof createWindowsFamily>;
   /** Where the canvas registers its controller, so layouts can frame the net once drawn. */
   readonly canvas: CanvasRegistration;
   readonly sync: (snapshot: PluginEditorSnapshot) => void;
+  /**
+   * Marks this editor as the one in use, and returns the call that ends it.
+   * The provider holds it for as long as it syncs this editor: the `windows`
+   * of an editor that is no longer synced refuse to change anything.
+   */
+  readonly hold: () => () => void;
 }
+
+/**
+ * Whether these hold the same windows. After a plugin's call the editor's
+ * list is an array of its own with the entries the store already has.
+ */
+const haveSameEntries = (
+  left: readonly OpenWindow[],
+  right: readonly OpenWindow[],
+): boolean =>
+  left.length === right.length &&
+  left.every((entry, index) => entry === right[index]);
 
 export const createPluginEditor = (
   generation: number,
@@ -75,15 +99,17 @@ export const createPluginEditor = (
   canvas: CanvasRegistration,
   snapshot: PluginEditorSnapshot,
 ): PluginEditorRuntime => {
-  const latest = createReadableStore(snapshot.state);
-  const title = createReadableStore(snapshot.title);
-  const diagnostics = createReadableStore(snapshot.diagnostics);
-  const records = createReadableStore(snapshot.records);
-  const optimizationUnavailableReason = createReadableStore(
+  const latest = createSyncedStore(snapshot.state);
+  const title = createSyncedStore(snapshot.title);
+  const diagnostics = createSyncedStore(snapshot.diagnostics);
+  const records = createSyncedStore(snapshot.records);
+  const optimizationUnavailableReason = createSyncedStore(
     snapshot.optimizationUnavailableReason,
   );
-  const navigation = createReadableStore(snapshot.navigation);
-  const existingNets = createReadableStore(snapshot.existingNets);
+  const navigation = createSyncedStore(snapshot.navigation);
+  const existingNets = createSyncedStore(snapshot.existingNets);
+  const openWindows = createSyncedStore(snapshot.openWindows);
+  let inUse = true;
 
   return {
     generation,
@@ -109,20 +135,48 @@ export const createPluginEditor = (
           tags: { ...context?.tags, pluginId },
         }),
     }),
+    windowsFor: ({ id, windowKinds }) =>
+      createWindowsFamily(
+        { openWindows, records, latest, isInUse: () => inUse },
+        id,
+        windowKinds,
+      ),
     sync: (next) => {
-      latest.set(next.state);
-      title.set(next.title);
-      diagnostics.set(next.diagnostics);
-      records.set(next.records);
-      optimizationUnavailableReason.set(next.optimizationUnavailableReason);
-      // The provider's state object is new on every render in a controlled
-      // host; subscribers wake only when the location changed.
-      if (!petrinautNavigationStatesMatch(navigation.get(), next.navigation)) {
-        navigation.set(next.navigation);
+      const tellSubscribers = [
+        latest.take(next.state),
+        title.take(next.title),
+        diagnostics.take(next.diagnostics),
+        records.take(next.records),
+        optimizationUnavailableReason.take(next.optimizationUnavailableReason),
+        openWindows.take(
+          haveSameEntries(openWindows.get(), next.openWindows)
+            ? openWindows.get()
+            : next.openWindows,
+        ),
+        // The provider's state object is new on every render in a controlled
+        // host; subscribers wake only when the location changed.
+        navigation.take(
+          petrinautNavigationStatesMatch(navigation.get(), next.navigation)
+            ? navigation.get()
+            : next.navigation,
+        ),
+        // A host's new array of the same nets wakes no subscriber either.
+        existingNets.take(
+          netListsMatch(existingNets.get(), next.existingNets)
+            ? existingNets.get()
+            : next.existingNets,
+        ),
+      ];
+      for (const tell of tellSubscribers) {
+        tell();
       }
-      if (!netListsMatch(existingNets.get(), next.existingNets)) {
-        existingNets.set(next.existingNets);
-      }
+    },
+    hold: () => {
+      inUse = true;
+
+      return () => {
+        inUse = false;
+      };
     },
   };
 };

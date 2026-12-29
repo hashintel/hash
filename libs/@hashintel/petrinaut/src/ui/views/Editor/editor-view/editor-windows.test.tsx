@@ -58,12 +58,20 @@ const kinds: WindowKinds = {
     size: { width: 400, height: 300 },
     minSize: { width: 200, height: 150 },
   },
+  plugin: {
+    Component: () => null,
+    size: { width: 400, height: 300 },
+    minSize: { width: 200, height: 150 },
+  },
 };
 
 const experiment = (experimentId: string): OpenWindow => ({
   kind: "experiment",
   experimentId,
 });
+
+/** The live region, which says that a window opened. */
+const announcer = () => document.querySelector("[aria-live='polite']");
 
 const renderWindows = (initial: readonly OpenWindow[] = []) =>
   render(
@@ -165,6 +173,44 @@ describe("EditorWindows", () => {
     expect(screen.queryByRole("dialog", { name: "Experiment a" })).toBeNull();
     expect(screen.getByRole("dialog", { name: "Experiment b" })).toBe(second);
     expect(slots()).toEqual([["experiment:b", "1"]]);
+  });
+
+  test("says that a window opened where it takes no focus", () => {
+    const OpenAsPlugin = () => {
+      const { openWindow } = use(EditorContext);
+      return (
+        <button
+          type="button"
+          onClick={() => openWindow({ ...experiment("b"), openedBy: "a.chat" })}
+        >
+          Ask the plugin
+        </button>
+      );
+    };
+    render(
+      <WindowsEditor>
+        <OpenButton experimentId="a" />
+        <OpenAsPlugin />
+        <EditorWindows kinds={kinds} />
+      </WindowsEditor>,
+    );
+    const region = announcer();
+    expect(region?.textContent).toBe("");
+
+    open("a");
+    expect(region?.textContent).toBe("");
+
+    fireEvent.click(screen.getByRole("button", { name: "Ask the plugin" }));
+    expect(announcer()).toBe(region);
+    expect(region?.textContent).toBe("Window opened: Experiment b");
+
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Experiment b" })).getByRole(
+        "button",
+        { name: "Close window" },
+      ),
+    );
+    expect(region?.textContent).toBe("");
   });
 
   test("draws no frame for an entry whose kind shows nothing", () => {

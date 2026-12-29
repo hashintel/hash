@@ -43,7 +43,7 @@ The three panels are children of the canvas workspace, so they follow its row fi
 
 ## Floating windows
 
-A floating window shows something over the editor's row while the rest of the editor stays in use: an experiment's results, or one of its metric cards.
+A floating window shows something over the editor's row while the rest of the editor stays in use: an experiment's results, one of its metric cards, or what a plugin draws.
 
 Which windows are open is the list `openWindows` of the [editor state](layer:react.state), back to front. An entry is plain data: its `kind` and what a window of that kind shows. `react/state/open-windows.ts` has the type, with one key of `WindowTargets` for each kind, and the transitions that open, raise, replace and close a window. Two entries with the same `windowKey` are the same window, so opening what is open brings it to the front.
 
@@ -56,6 +56,8 @@ A view that opens in a window moves there: it is on screen once. The element tha
 Where transitions play, `WindowFrame` flies out of the marked element as it opens and back into it as it closes, and fades where it is when no such element is in view. `shared/window-frame/window-flight.ts` has the flight, an animation of the frame's transform that ends with none. The layer keeps a window that closed for `windowLeaveDuration`, in front of the others and inert, and then removes it.
 
 What a window shows lives outside the editor state. A kind renders `WindowGone` in place of its frame when that is gone, as an experiment's window does once its record is removed, and `WindowGone` closes the window.
+
+A [plugin](doc:ui.plugins/writing-a-plugin#open-windows) opens windows of the same list, and its entry says so in `openedBy`. The kinds plugins declare share one row of the table, `plugin`, and `editor-windows/plugin-window.tsx` draws them. A window the user opens takes the keyboard focus. One a plugin opens does not: `WindowFrame` adds a line to the live region that `EditorWindows` keeps beside the layer, so a screen reader says that it opened. [How the editor runs plugins](doc:ui.plugins/runtime#windows) has the rest.
 
 The tests in `open-windows.test.ts`, `editor-windows.test.tsx`, `editor-windows/mount-order.test.ts`, `window-frame.test.tsx`, `window-frame/window-flight.test.ts` and `editor-windows/window-kinds.test.tsx` hold this.
 

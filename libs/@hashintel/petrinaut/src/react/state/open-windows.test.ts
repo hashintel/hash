@@ -194,3 +194,29 @@ describe("findWindow", () => {
     ).toBeUndefined();
   });
 });
+
+describe("a plugin's windows", () => {
+  const reading = (experimentIds: readonly string[]): OpenWindow => ({
+    kind: "plugin",
+    openedBy: "test.reader",
+    name: "reading",
+    params: { experimentIds },
+  });
+
+  it("has one key for each different set of parameters", () => {
+    expect(windowKey(reading(["a"]))).toBe(windowKey(reading(["a"])));
+    expect(windowKey(reading(["a"]))).not.toBe(windowKey(reading(["b"])));
+  });
+
+  it("leaves the user's window the user's when a plugin opens the same one", () => {
+    const windows = [experiment("a")];
+
+    expect(
+      openWindow(windows, {
+        kind: "experiment",
+        experimentId: "a",
+        openedBy: "test.reader",
+      }),
+    ).toEqual(windows);
+  });
+});
