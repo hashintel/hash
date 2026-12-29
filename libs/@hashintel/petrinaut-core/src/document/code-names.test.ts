@@ -1,5 +1,5 @@
 /* eslint-disable no-param-reassign -- each test edits the document it is handed, as an action edits its draft */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   followNameChanges,
@@ -354,8 +354,7 @@ describe("followNameChanges", () => {
         cause: "ambiguous attribute",
         reason:
           "Tokens of more than one type reach this code, and `wait` is not the same attribute in each, so the code was left as it is.",
-        resolves: false,
-        names: [{ from: "wait", to: "waited" }],
+        names: [{ from: "wait", to: ["waited"] }],
       },
     ]);
   });
@@ -550,6 +549,41 @@ describe("followNameChanges", () => {
     );
   });
 
+  it("moves a shared column with its attribute where a new attribute takes the name", () => {
+    const { sdcpn } = rename((net) => {
+      net.scenarios![0]!.initialState = {
+        type: "adhoc",
+        content: {
+          variables: [],
+          netParameters: [],
+          places: {
+            "place-queue": {
+              kind: "coloured",
+              variables: [],
+              rows: [],
+              sharedColumns: { wait: { expression: "3", optimize: null } },
+            },
+          },
+        },
+      };
+      net.types[0]!.elements[0]!.name = "waited";
+      net.types[0]!.elements.push({
+        id: "attribute-new",
+        name: "wait",
+        type: "real",
+      });
+    });
+
+    // The column was set for the attribute that is now `waited`.
+    expect(sdcpn.scenarios![0]!.initialState.content).toMatchObject({
+      places: {
+        "place-queue": {
+          sharedColumns: { waited: { expression: "3", optimize: null } },
+        },
+      },
+    });
+  });
+
   it("follows two names that trade places in one edit", () => {
     const { sdcpn } = rename((net) => {
       net.places[0]!.name = "Served";
@@ -585,7 +619,7 @@ describe("followNameChanges", () => {
         reason:
           "More than one entity was named `Queue`, and the code does not say which it reads, so it was left as it is.",
         resolves: true,
-        names: [{ from: "Queue", to: "Lobby" }],
+        names: [{ from: "Queue", to: ["Lobby"] }],
       })),
     );
   });
@@ -633,20 +667,15 @@ describe("followNameChanges", () => {
     const left = (itemId: string) =>
       effects.unrewritten
         .filter((code) => code.itemId === itemId)
-        .map(({ part, cause, resolves, names }) => ({
-          part,
-          cause,
-          resolves,
-          names,
-        }));
+        .map(({ itemId: _itemId, reason: _reason, ...rest }) => rest);
     expect(left("equation-ageing")).toEqual([
       {
         part: "code",
         cause: "shared name",
         resolves: true,
         names: [
-          { from: "service_rate", to: "service_rate2" },
-          { from: "wait", to: "wait2" },
+          { from: "service_rate", to: ["service_rate2"] },
+          { from: "wait", to: ["wait2"] },
         ],
       },
     ]);
@@ -655,13 +684,13 @@ describe("followNameChanges", () => {
         part: "override",
         cause: "shared name",
         resolves: true,
-        names: [{ from: "arrivals", to: "arrivals2" }],
+        names: [{ from: "arrivals", to: ["arrivals2"] }],
       },
       {
         part: "initial state",
         cause: "shared name",
         resolves: true,
-        names: [{ from: "arrivals", to: "arrivals2" }],
+        names: [{ from: "arrivals", to: ["arrivals2"] }],
       },
     ]);
     // The component has a parameter of its own, which shared no name.
@@ -685,22 +714,43 @@ describe("followNameChanges", () => {
     // the one that kept it, so its code reads a port it no longer reaches.
     // `Sort` reaches no instance.
     expect(
-      effects.unrewritten.map(({ itemId, part, cause, resolves, names }) => ({
-        itemId,
-        part,
-        cause,
-        resolves,
-        names,
-      })),
+      effects.unrewritten.map(({ reason: _reason, ...rest }) => rest),
     ).toEqual([
       {
         itemId: "transition-serve",
         part: "kernel",
         cause: "shared name",
         resolves: false,
-        names: [{ from: "Desk1::In", to: "Desk2::In" }],
+        names: [{ from: "Desk1::In", to: ["Desk2::In"] }],
       },
     ]);
+  });
+
+  it("leaves `<instance>::<port>` as written where the instance an arc reaches shared its name", () => {
+    const shared = createNet();
+    shared.componentInstances!.push({
+      id: "instance-other",
+      name: "Desk1",
+      component: { id: "component-desk" },
+      parameterValues: {},
+      x: 0,
+      y: 0,
+    });
+    const { sdcpn, effects } = rename((net) => {
+      net.componentInstances![0]!.name = "Desk2";
+      net.components![0]!.places[0]!.name = "Inbox";
+    }, shared);
+
+    // The instance that kept `Desk1` has the port `Desk1::Inbox` now. `Serve`
+    // puts into the other instance, so that is not the port its code means.
+    expect(sdcpn.transitions[0]!.transitionKernelCode).toBe(
+      createNet().transitions[0]!.transitionKernelCode,
+    );
+    expect(
+      effects.unrewritten
+        .filter(({ itemId }) => itemId === "transition-serve")
+        .map(({ part, names }) => [part, names]),
+    ).toEqual([["kernel", [{ from: "Desk1::In", to: ["Desk2::Inbox"] }]]]);
   });
 
   it("lists code it cannot read that holds a shared name", () => {
@@ -719,8 +769,7 @@ describe("followNameChanges", () => {
         cause: "unreadable",
         reason:
           "The code could not be read to its end, so it was left as it is.",
-        resolves: false,
-        names: [{ from: "Queue", to: "Lobby" }],
+        names: [{ from: "Queue", to: ["Lobby"] }],
       },
     ]);
   });
@@ -760,7 +809,7 @@ describe("followNameChanges", () => {
         reason:
           "More than one entity was named `Queue`, and the code does not say which it reads, so it was left as it is.",
         resolves: true,
-        names: [{ from: "Queue", to: "Lobby" }],
+        names: [{ from: "Queue", to: ["Lobby"] }],
       },
     ]);
 
@@ -771,10 +820,7 @@ describe("followNameChanges", () => {
     expect(ofConstraint(neitherKept.effects)).toMatchObject([
       {
         resolves: false,
-        names: [
-          { from: "Queue", to: "Hall" },
-          { from: "Queue", to: "Lobby" },
-        ],
+        names: [{ from: "Queue", to: ["Hall", "Lobby"] }],
       },
     ]);
   });
@@ -801,7 +847,7 @@ describe("followNameChanges", () => {
         reason:
           "More than one entity was named `Waiting`, and the code does not say which it reads, so it was left as it is.",
         resolves: true,
-        names: [{ from: "Waiting", to: "Waiting2" }],
+        names: [{ from: "Waiting", to: ["Waiting2"] }],
       },
     ]);
   });
@@ -832,18 +878,13 @@ describe("followNameChanges", () => {
     const left = (itemId: string) =>
       effects.unrewritten
         .filter((code) => code.itemId === itemId)
-        .map(({ part, cause, resolves, names }) => ({
-          part,
-          cause,
-          resolves,
-          names,
-        }));
+        .map(({ itemId: _itemId, reason: _reason, ...rest }) => rest);
     expect(left("metric-total-wait")).toEqual([
       {
         part: "code",
         cause: "shared name",
         resolves: true,
-        names: [{ from: "wait", to: "wait2" }],
+        names: [{ from: "wait", to: ["wait2"] }],
       },
     ]);
     expect(left("constraint-short")).toEqual([
@@ -851,7 +892,7 @@ describe("followNameChanges", () => {
         part: "expression",
         cause: "shared name",
         resolves: true,
-        names: [{ from: "service_rate", to: "service_rate2" }],
+        names: [{ from: "service_rate", to: ["service_rate2"] }],
       },
     ]);
     // The tokens of `Parcels` are of another type, whose `wait` is one
@@ -893,6 +934,193 @@ describe("followNameChanges", () => {
       ["transition-serve", "kernel"],
       ["metric-backlog", "code"],
     ]);
+  });
+
+  it("follows the other places of a net in the code of that transition too", () => {
+    const shared = createNet();
+    shared.places[1]!.name = "Queue";
+    shared.transitions.push({
+      id: "transition-pack",
+      name: "Pack",
+      inputArcs: [
+        { placeId: "place-served", weight: 1, type: "standard" },
+        { placeId: "place-parcels", weight: 1, type: "standard" },
+      ],
+      outputArcs: [],
+      lambdaType: "predicate",
+      lambdaCode: "return input.Queue.count > input.Parcels.count;",
+      transitionKernelCode: "return {};",
+      x: 0,
+      y: 0,
+    });
+    const { sdcpn } = rename((net) => {
+      net.places[1]!.name = "Queue2";
+      net.places[2]!.name = "Boxes";
+    }, shared);
+
+    expect(sdcpn.transitions[2]!.lambdaCode).toBe(
+      "return input.Queue2.count > input.Boxes.count;",
+    );
+    // `Sort` reaches the place that kept the shared name, and the renamed one.
+    expect(sdcpn.transitions[1]!.lambdaCode).toBe(
+      "return input.Queue[0].wait > input.Boxes[0].wait;",
+    );
+  });
+
+  it("follows `<instance>::<port>` in the code of the transitions whose arcs reach the port", () => {
+    const net = createNet();
+    net.transitions[1]!.transitionKernelCode = 'return { "Desk1::In": [{}] };';
+    const { sdcpn } = rename((edited) => {
+      edited.componentInstances![0]!.name = "FrontDesk";
+    }, net);
+
+    expect(sdcpn.transitions[0]!.transitionKernelCode).toBe(
+      'return { Served: [{ wait: input.Queue[0].wait }], "FrontDesk::In": [{}] };',
+    );
+    // `Sort` has no arc to the instance, so its code cannot mean the port.
+    expect(sdcpn.transitions[1]!.transitionKernelCode).toBe(
+      'return { "Desk1::In": [{}] };',
+    );
+  });
+
+  it("does not take a parameter for an attribute of its name that two attributes shared", () => {
+    const shared = createNet();
+    shared.parameters.push({
+      id: "parameter-wait",
+      name: "wait",
+      type: "real",
+      defaultValue: "1",
+    });
+    shared.types[0]!.elements.push({
+      id: "attribute-other",
+      name: "wait",
+      type: "real",
+    });
+    shared.transitions[1]!.lambdaCode = "return parameters.wait > 0;";
+    const { effects } = rename((net) => {
+      net.types[0]!.elements[1]!.name = "wait2";
+    }, shared);
+
+    // `Sort` reads the parameter, and `Serve` an attribute of that name.
+    expect(
+      effects.unrewritten
+        .filter(({ part }) => part === "lambda")
+        .map(({ itemId }) => itemId),
+    ).toEqual(["transition-serve"]);
+  });
+
+  it("lists one name once for the code that reads it more than once", () => {
+    const shared = createNet();
+    shared.places[1]!.name = "Queue";
+    shared.metrics![0]!.code =
+      "return state.places.Queue.count + state.places.Queue.count;";
+    const { effects } = rename((net) => {
+      net.places[1]!.name = "Lobby";
+    }, shared);
+
+    expect(
+      effects.unrewritten
+        .filter(({ itemId }) => itemId === "metric-backlog")
+        .map(({ names }) => names),
+    ).toEqual([[{ from: "Queue", to: ["Lobby"] }]]);
+  });
+
+  it("lists an ambiguous attribute, and a name in code it cannot read, by the words of the code", () => {
+    const net = createNet();
+    // `waiting` and `Queues` hold the names as parts of longer words.
+    net.transitions[1]!.lambdaCode =
+      "return input.Queue[0].waiting > input.Parcels[0].wait;";
+    net.metrics![0]!.code = "return state.places.Queues.count + `";
+    const { effects } = rename((edited) => {
+      edited.types[0]!.elements[0]!.name = "waited";
+      edited.places[0]!.name = "Lobby";
+    }, net);
+
+    expect(
+      effects.unrewritten.map(({ itemId, part, cause }) => [
+        itemId,
+        part,
+        cause,
+      ]),
+    ).toEqual([["transition-sort", "lambda", "ambiguous attribute"]]);
+  });
+
+  it("lists a name with an accented letter that code reads as a word", () => {
+    const accented = createNet();
+    accented.places[0]!.name = "Étage";
+    accented.metrics![0]!.code = "return state.places.Étage.count + `";
+    for (const type of accented.types) {
+      type.elements = [
+        { id: `${type.id}-heat`, name: "température", type: "real" },
+      ];
+    }
+    accented.transitions[1]!.lambdaCode =
+      "return input.Queue[0].température > 0;";
+    const { effects } = rename((net) => {
+      net.places[0]!.name = "Etage";
+      net.types[0]!.elements[0]!.name = "temperature";
+    }, accented);
+
+    expect(
+      effects.unrewritten.map(({ itemId, cause, names }) => ({
+        itemId,
+        cause,
+        names,
+      })),
+    ).toEqual([
+      {
+        itemId: "transition-sort",
+        cause: "ambiguous attribute",
+        names: [{ from: "température", to: ["temperature"] }],
+      },
+      {
+        itemId: accented.metrics![0]!.id,
+        cause: "unreadable",
+        names: [{ from: "Étage", to: ["Etage"] }],
+      },
+    ]);
+  });
+
+  it("searches the code as often however many attributes are ambiguous in it", () => {
+    const attributes = Array.from(
+      { length: 30 },
+      (_, index) => `mark_${index}`,
+    );
+    const code = `return ${attributes
+      .map((name) => `input.Queue[0].${name}`)
+      .join(" + ")} > 0;`;
+    const exec = vi.spyOn(RegExp.prototype, "exec");
+    /** How many attributes are listed, and the searches of the whole code. */
+    const followed = (renamed: number) => {
+      const net = createNet();
+      for (const type of net.types) {
+        type.elements = attributes.map((name) => ({
+          id: `${type.id}-${name}`,
+          name,
+          type: "real",
+        }));
+      }
+      net.transitions[1]!.lambdaCode = code;
+      exec.mockClear();
+      const { effects } = rename((edited) => {
+        for (const element of edited.types[0]!.elements.slice(0, renamed)) {
+          element.name = `${element.name}_was`;
+        }
+      }, net);
+      return {
+        listed: effects.unrewritten.filter(
+          ({ cause }) => cause === "ambiguous attribute",
+        ).length,
+        searches: exec.mock.calls.filter(([text]) => text === code).length,
+      };
+    };
+
+    const one = followed(1);
+    const all = followed(attributes.length);
+    exec.mockRestore();
+
+    expect([one.listed, all.listed]).toEqual([1, attributes.length]);
+    expect(all.searches).toBe(one.searches);
   });
 
   it("leaves the number of tokens of a place alone when an attribute named `count` is renamed", () => {
@@ -990,8 +1218,7 @@ describe("followNameChanges", () => {
         cause: "unreadable",
         reason:
           "The code could not be read to its end, so it was left as it is.",
-        resolves: false,
-        names: [{ from: "Queue", to: "Lobby" }],
+        names: [{ from: "Queue", to: ["Lobby"] }],
       },
     ]);
   });

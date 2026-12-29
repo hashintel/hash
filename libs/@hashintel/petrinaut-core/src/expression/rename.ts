@@ -7,13 +7,16 @@ import { tokenizeExpression } from "./tokenize";
 import type { ExpressionModel } from "./model";
 import type { Span } from "./syntax";
 
+/** What a name is looked up in. A map is one, asked only for the names a text reads. */
+type Lookup<Value> = Pick<ReadonlyMap<string, Value>, "get">;
+
 /** The names that change: each key is the name a text reads by before the change. */
 export type ExpressionRenames = {
-  places?: ReadonlyMap<string, string>;
-  parameters?: ReadonlyMap<string, string>;
-  metrics?: ReadonlyMap<string, string>;
+  places?: Lookup<string>;
+  parameters?: Lookup<string>;
+  metrics?: Lookup<string>;
   /** The attributes of the tokens of a place, per place. */
-  attributes?: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  attributes?: Lookup<Lookup<string>>;
 };
 
 /**
