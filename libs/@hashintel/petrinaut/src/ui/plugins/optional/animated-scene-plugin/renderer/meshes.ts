@@ -25,7 +25,7 @@ import {
 import { colorOf } from "../color";
 import { modelFit } from "../model-store";
 import { cornersOf } from "../scene-camera";
-import { brushSteel } from "./brushed-steel";
+import { createBrush } from "./brushed-steel";
 
 import type { DrawList, SolidDraw, SolidShape } from "../draw-list";
 import type { ModelPrimitive, ModelStates } from "../model-store";
@@ -241,7 +241,8 @@ const isGlass = (material: Material): boolean =>
 export const createMeshes = () => {
   const group = new Group();
   const batches = new Map<string | ModelPrimitive, InstancedMesh>();
-  let brushed = false;
+  /** Brushes bare metal, while the look asks for realistic materials. */
+  let brush: ReturnType<typeof createBrush> | null = null;
   /** What each batch draws, in the order of its instances. */
   let entriesOf = new Map<InstancedMesh, readonly Entry[]>();
   const release = (key: string | ModelPrimitive, mesh: InstancedMesh) => {
@@ -263,9 +264,9 @@ export const createMeshes = () => {
     { solids, instanced }: Draws,
     { sunlight = false, realisticMaterials = false }: Partial<SceneLook> = {},
   ) => {
-    if (realisticMaterials !== brushed) {
+    if (realisticMaterials !== (brush !== null)) {
       // A material is brushed as its batch is made, so make them again.
-      brushed = realisticMaterials;
+      brush = realisticMaterials ? createBrush() : null;
       for (const [key, mesh] of batches) {
         if (typeof key !== "string") {
           release(key, mesh);
@@ -316,10 +317,8 @@ export const createMeshes = () => {
               : key.material.clone(),
             capacity,
           );
-          if (realisticMaterials) {
-            for (const material of [mesh.material].flat()) {
-              brushSteel(material, key.geometry, key.matrix);
-            }
+          for (const material of [mesh.material].flat()) {
+            brush?.(material, key.geometry, key.matrix);
           }
         } else if ("shape" in first) {
           const { opacity, shape, color } = first;

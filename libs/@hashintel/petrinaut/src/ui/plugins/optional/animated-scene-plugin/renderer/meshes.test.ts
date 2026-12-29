@@ -2,6 +2,7 @@ import {
   type Camera,
   Box3,
   BoxGeometry,
+  BufferAttribute,
   type BufferGeometry,
   Color,
   Float32BufferAttribute,
@@ -22,6 +23,7 @@ import { describe, expect, it, vi } from "vitest";
 import { buildDrawList } from "../draw-list";
 import { homeOrbit } from "../orbit";
 import { sceneCamera } from "../scene-camera";
+import { maxGrainCorners } from "./brushed-steel";
 import { createMeshes, drawsOf } from "./meshes";
 
 import type { ModelState, ModelStates } from "../model-store";
@@ -413,15 +415,22 @@ it("lets sunlight through the glass of a model and not through its frame", () =>
 describe("brushed steel", () => {
   const metal = { metalness: 1, roughness: 0.3 };
   const drawsOfParts = (
-    parts: { geometry?: BufferGeometry; material: MeshStandardMaterial }[],
+    parts: {
+      geometry?: BufferGeometry;
+      material: MeshStandardMaterial;
+      matrix?: Matrix4;
+    }[],
   ) => ({
     bounds: new Box3(),
     solids: [],
     instanced: new Map(
-      parts.map(({ geometry = new BoxGeometry(), material }) => [
-        { geometry, material, matrix: new Matrix4() },
-        [{ matrix: new Matrix4() }],
-      ]),
+      parts.map(
+        ({
+          geometry = new BoxGeometry(),
+          material,
+          matrix = new Matrix4(),
+        }) => [{ geometry, material, matrix }, [{ matrix: new Matrix4() }]],
+      ),
     ),
   });
   const programsOf = (picture: ReturnType<typeof createMeshes>) =>
@@ -457,7 +466,7 @@ describe("brushed steel", () => {
     picture.dispose();
   });
 
-  it("runs the grain up a post and around anything wider", () => {
+  it("marks each piece of a mesh with its own size", () => {
     const picture = createMeshes();
     const geometry = mergeGeometries([
       new BoxGeometry(0.1, 2, 0.1),
@@ -468,10 +477,16 @@ describe("brushed steel", () => {
       drawsOfParts([{ geometry, material: new MeshStandardMaterial(metal) }]),
       { realisticMaterials: true },
     );
-    const axes = geometry.getAttribute("grainAxis");
-    // The first face of a box looks along x: 4 of the 24 corners of each.
-    expect([0, 24 + 16, 48].map((corner) => axes.getX(corner))).toEqual([
-      1, 0, 2,
+    const sizes = geometry.getAttribute("grainPiece");
+    // Each face of a box is a piece: 4 of the 24 corners of the box.
+    expect(
+      [0, 24 + 16, 48].map((corner) =>
+        [0, 1, 2].map((axis) => sizes.getComponent(corner, axis)),
+      ),
+    ).toEqual([
+      [0, 2, expect.closeTo(0.1)],
+      [3, 4, 0],
+      [0, expect.closeTo(0.1), 5],
     ]);
     picture.dispose();
   });
@@ -493,7 +508,7 @@ describe("brushed steel", () => {
         drawsOfParts([{ geometry, material: new MeshStandardMaterial(metal) }]),
         { realisticMaterials: true },
       );
-      expect(geometry.getAttribute("grainAxis").getX(0)).toBe(1);
+      expect(geometry.getAttribute("grainPiece").getY(0)).toBe(2);
       picture.dispose();
     },
   );
@@ -509,6 +524,42 @@ describe("brushed steel", () => {
     );
     expect(read).not.toHaveBeenCalled();
     expect(picture.group.children).toHaveLength(1);
+    picture.dispose();
+  });
+
+  it("stops marking pieces when a picture has gone through enough of them", () => {
+    const picture = createMeshes();
+    const parts = [0.6, 0.6, 0.3].map((share) => {
+      const geometry = new BoxGeometry();
+      const corners = Math.floor(maxGrainCorners * share);
+      geometry.setIndex(new BufferAttribute(new Uint8Array(corners), 1));
+      return { geometry, material: new MeshStandardMaterial(metal) };
+    });
+    picture.update(drawsOfParts(parts), { realisticMaterials: true });
+    expect(
+      parts.map(({ geometry }) => geometry.hasAttribute("grainPiece")),
+    ).toEqual([true, false, true]);
+    // What is left over is drawn all the same.
+    expect(new Set(programsOf(picture)).size).toBe(1);
+    picture.dispose();
+  });
+
+  it("runs the grain of a mesh by how each copy of it is placed", () => {
+    const picture = createMeshes();
+    const geometry = new BoxGeometry(0.1, 2, 0.1);
+    const material = new MeshStandardMaterial(metal);
+    const places = [new Matrix4(), new Matrix4().makeRotationZ(Math.PI / 2)];
+    picture.update(
+      drawsOfParts(places.map((matrix) => ({ geometry, material, matrix }))),
+      { realisticMaterials: true },
+    );
+    const placed = picture.group.children.map((mesh) => {
+      const shader = { uniforms: {}, vertexShader: "", fragmentShader: "" };
+      const brushed = (mesh as InstancedMesh).material as MeshStandardMaterial;
+      brushed.onBeforeCompile(shader as never, undefined as never);
+      return shader.uniforms;
+    });
+    expect(placed).toEqual(places.map((value) => ({ grainPlace: { value } })));
     picture.dispose();
   });
 

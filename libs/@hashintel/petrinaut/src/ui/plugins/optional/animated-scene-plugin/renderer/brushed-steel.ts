@@ -7,31 +7,32 @@
  * view can show, from a millimetre or two up close to a hand's width across a
  * hall, because lines finer than a pixel would only flicker.
  */
-import { BufferAttribute, Matrix4, MeshStandardMaterial, Vector3 } from "three";
+import { BufferAttribute, MeshStandardMaterial } from "three";
 
-import type { BufferGeometry, Material } from "three";
+import type { BufferGeometry, Material, Matrix4 } from "three";
 
 /**
- * Marks the vertices of each connected piece of a mesh with the axis its grain
- * follows: 0, 1 or 2 for x, y or z of the model. A rolled sheet is brushed
- * around, so a piece is brushed upright only when it is much taller than wide,
- * as a post is.
+ * The most triangle corners one picture goes through to find the pieces of its
+ * metal. A small file can name far more than it holds, and the page waits
+ * meanwhile. The grain of the metal left over runs level.
  */
-const markGrain = (geometry: BufferGeometry, place: Matrix4): void => {
-  const { position } = geometry.attributes;
+export const maxGrainCorners = 1_000_000;
+
+/**
+ * Marks the vertices of each connected piece of a mesh with the size of that
+ * piece, in the mesh's own axes. Every place the mesh is put can share them.
+ */
+const markPieces = (geometry: BufferGeometry, corners: number): void => {
   const { index } = geometry;
-  const corners = index?.count ?? position?.count ?? 0;
-  // Many meshes of a file can share one long list of vertices and each draw a
-  // few. Going through the list for every one could take hours, so the work is
-  // held to what a mesh draws. Without marks, its grain runs level.
-  if (
-    !position ||
-    position.count > corners ||
-    geometry.hasAttribute("grainAxis")
-  ) {
+  const { position } = geometry.attributes;
+  if (!position) {
     return;
   }
-  const parents = Uint32Array.from({ length: position.count }, (_, at) => at);
+  const { count } = position;
+  const parents = new Uint32Array(count);
+  for (let vertex = 0; vertex < count; vertex++) {
+    parents[vertex] = vertex;
+  }
   const pieceOf = (vertex: number): number => {
     let at = vertex;
     while (parents[at] !== at) {
@@ -57,35 +58,32 @@ const markGrain = (geometry: BufferGeometry, place: Matrix4): void => {
     parents[pieceOf(triangle[2])] = piece;
   }
 
-  const pieces = new Map<number, { min: Vector3; max: Vector3 }>();
-  const point = new Vector3();
-  for (let vertex = 0; vertex < position.count; vertex++) {
-    point.fromBufferAttribute(position, vertex).applyMatrix4(place);
-    const piece = pieces.get(pieceOf(vertex));
-    if (piece) {
-      piece.min.min(point);
-      piece.max.max(point);
-    } else {
-      pieces.set(pieceOf(vertex), { min: point.clone(), max: point.clone() });
+  const low = new Float32Array(count * 3).fill(Infinity);
+  const high = new Float32Array(count * 3).fill(-Infinity);
+  for (let vertex = 0; vertex < count; vertex++) {
+    const piece = pieceOf(vertex) * 3;
+    for (let axis = 0; axis < 3; axis++) {
+      const value = position.getComponent(vertex, axis);
+      low[piece + axis] = Math.min(low[piece + axis] ?? value, value);
+      high[piece + axis] = Math.max(high[piece + axis] ?? value, value);
     }
   }
-  const axes = new Map(
-    [...pieces].map(([piece, { min, max }]) => {
-      const { x, y, z } = max.sub(min);
-      return [piece, y > 3 * Math.max(x, z) ? 1 : x >= z ? 0 : 2];
-    }),
-  );
-  geometry.setAttribute(
-    "grainAxis",
-    new BufferAttribute(
-      Float32Array.from(parents, (_, at) => axes.get(pieceOf(at)) ?? 0),
-      1,
-    ),
-  );
+  const sizes = new Float32Array(count * 3);
+  for (let vertex = 0; vertex < count; vertex++) {
+    const piece = pieceOf(vertex) * 3;
+    for (let axis = 0; axis < 3; axis++) {
+      sizes[vertex * 3 + axis] =
+        (high[piece + axis] ?? 0) - (low[piece + axis] ?? 0);
+    }
+  }
+  geometry.setAttribute("grainPiece", new BufferAttribute(sizes, 3));
 };
 
+// A rolled sheet is brushed around, so a piece is brushed upright only when it
+// is much taller than wide, as a post is. The axis is 0, 1 or 2 for x, y or z of
+// the model. Metal without marks has a size of zero, and its grain runs level.
 const vertexHead = `
-  attribute float grainAxis;
+  attribute vec3 grainPiece;
   uniform mat4 grainPlace;
   varying vec3 vGrainPoint;
   varying float vGrainAxis;
@@ -93,7 +91,11 @@ const vertexHead = `
 
 const vertexBody = `
   vGrainPoint = (grainPlace * vec4(position, 1.)).xyz;
-  vGrainAxis = grainAxis;
+  vec3 grainSize = abs(grainPlace[0].xyz) * grainPiece.x
+                 + abs(grainPlace[1].xyz) * grainPiece.y
+                 + abs(grainPlace[2].xyz) * grainPiece.z;
+  vGrainAxis = grainSize.y > 3. * max(grainSize.x, grainSize.z) ? 1.
+             : grainSize.x >= grainSize.z ? 0. : 2.;
 `;
 
 const fragmentHead = `
@@ -160,33 +162,48 @@ const isBareMetal = (material: Material): material is MeshStandardMaterial =>
   !material.roughnessMap &&
   !material.normalMap;
 
-/**
- * Brushes `material`, which `geometry` is drawn with, when it is bare metal.
- * `place` puts the mesh in its model.
- */
-export const brushSteel = (
-  material: Material,
-  geometry: BufferGeometry,
-  place: Matrix4,
-): void => {
-  if (!isBareMetal(material)) {
-    return;
-  }
-  markGrain(geometry, place);
-  Object.assign(material, {
-    customProgramCacheKey: () => "brushed-steel",
-    onBeforeCompile: (shader: Parameters<Material["onBeforeCompile"]>[0]) => {
-      Object.assign(shader.uniforms, { grainPlace: { value: place } });
-      Object.assign(shader, {
-        vertexShader: `${vertexHead}${shader.vertexShader.replace(
-          "#include <begin_vertex>",
-          `#include <begin_vertex>${vertexBody}`,
-        )}`,
-        fragmentShader: `${fragmentHead}${shader.fragmentShader.replace(
-          "#include <normal_fragment_maps>",
-          `#include <normal_fragment_maps>${fragmentBody}`,
-        )}`,
-      });
-    },
-  });
+/** Brushes the bare metal of one picture. */
+export const createBrush = () => {
+  let cornersLeft = maxGrainCorners;
+  /**
+   * Brushes `material`, which `geometry` is drawn with, when it is bare metal.
+   * `place` puts the mesh in its model.
+   */
+  return (
+    material: Material,
+    geometry: BufferGeometry,
+    place: Matrix4,
+  ): void => {
+    if (!isBareMetal(material)) {
+      return;
+    }
+    const vertices = geometry.attributes.position?.count ?? 0;
+    const corners = geometry.index?.count ?? vertices;
+    // Many meshes of a file can share one long list of vertices and each draw
+    // a few. Those go unmarked, as going through the list for each adds up.
+    if (
+      !geometry.hasAttribute("grainPiece") &&
+      vertices <= corners &&
+      corners <= cornersLeft
+    ) {
+      cornersLeft -= corners;
+      markPieces(geometry, corners);
+    }
+    Object.assign(material, {
+      customProgramCacheKey: () => "brushed-steel",
+      onBeforeCompile: (shader: Parameters<Material["onBeforeCompile"]>[0]) => {
+        Object.assign(shader.uniforms, { grainPlace: { value: place } });
+        Object.assign(shader, {
+          vertexShader: `${vertexHead}${shader.vertexShader.replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>${vertexBody}`,
+          )}`,
+          fragmentShader: `${fragmentHead}${shader.fragmentShader.replace(
+            "#include <normal_fragment_maps>",
+            `#include <normal_fragment_maps>${fragmentBody}`,
+          )}`,
+        });
+      },
+    });
+  };
 };
