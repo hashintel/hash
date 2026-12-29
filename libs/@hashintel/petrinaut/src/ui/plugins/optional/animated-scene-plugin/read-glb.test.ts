@@ -2,20 +2,64 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { checkGlb, fetchGlb, maxModelBytes, maxModelMeshes } from "./read-glb";
 
-/** A binary glTF that holds `json` and nothing else. */
-const glbOf = (json: unknown): ArrayBuffer => {
-  const text = new TextEncoder().encode(JSON.stringify(json));
-  const padded = Math.ceil(text.length / 4) * 4;
-  const data = new ArrayBuffer(20 + padded);
+/** A binary glTF that holds `json`, then each of `binaries` in a chunk of its own. */
+const glbOf = (json: unknown, ...binaries: Uint8Array[]): ArrayBuffer => {
+  const chunks = [
+    { type: 0x4e4f534a, bytes: new TextEncoder().encode(JSON.stringify(json)) },
+    ...binaries.map((bytes) => ({ type: 0x004e4942, bytes })),
+  ].map((chunk) => ({
+    ...chunk,
+    padded: Math.ceil(chunk.bytes.length / 4) * 4,
+  }));
+  const data = new ArrayBuffer(
+    chunks.reduce((length, { padded }) => length + 8 + padded, 12),
+  );
   const view = new DataView(data);
   view.setUint32(0, 0x46546c67, true);
   view.setUint32(4, 2, true);
   view.setUint32(8, data.byteLength, true);
-  view.setUint32(12, padded, true);
-  view.setUint32(16, 0x4e4f534a, true);
-  new Uint8Array(data, 20).fill(0x20).set(text);
+  let offset = 12;
+  for (const { type, bytes, padded } of chunks) {
+    view.setUint32(offset, padded, true);
+    view.setUint32(offset + 4, type, true);
+    new Uint8Array(data, offset + 8, padded).fill(0x20).set(bytes);
+    offset += 8 + padded;
+  }
   return data;
 };
+
+/** The start of a PNG: all that says how large it is. */
+const pngOf = (width: number, height: number): Uint8Array => {
+  const bytes = new Uint8Array(29);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  bytes.set([0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52], 8);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  bytes.set([8, 6], 24);
+  return bytes;
+};
+
+/** The start of a JPEG whose camera data holds a thumbnail of 16 by 16. */
+const jpegOf = (width: number, height: number): Uint8Array => {
+  const bytes = new Uint8Array(35);
+  const view = new DataView(bytes.buffer);
+  const writeFrame = (offset: number, columns: number, rows: number) => {
+    bytes.set([0xff, 0xc2, 0, 11, 8], offset);
+    view.setUint16(offset + 5, rows);
+    view.setUint16(offset + 7, columns);
+    bytes.set([1, 1, 0x11, 0], offset + 9);
+  };
+  // The camera data is 17 bytes with its length, and padding follows it.
+  bytes.set([0xff, 0xd8, 0xff, 0xe1, 0, 17, 0xff, 0xd8]);
+  writeFrame(8, 16, 16);
+  bytes[21] = 0xff;
+  writeFrame(22, width, height);
+  return bytes;
+};
+
+const dataUrl = (bytes: Uint8Array, type = "image/png"): string =>
+  `data:${type};base64,${btoa(String.fromCharCode(...bytes))}`;
 
 describe("checkGlb", () => {
   it("charges the file, buffer views, zero-filled and sparse accessors before parsing", () => {
@@ -78,16 +122,131 @@ describe("checkGlb", () => {
   it("accepts a file that holds its buffers and its textures itself", () => {
     expect(() =>
       checkGlb(
-        glbOf({
-          asset: { version: "2.0" },
-          buffers: [
-            { byteLength: 4 },
-            { uri: "data:application/octet-stream;base64,AAAA" },
-          ],
-          images: [{ bufferView: 0, mimeType: "image/png" }],
-        }),
+        glbOf(
+          {
+            asset: { version: "2.0" },
+            buffers: [
+              { byteLength: 29 },
+              { uri: "data:application/octet-stream;base64,AAAA" },
+            ],
+            bufferViews: [{ buffer: 0, byteLength: 29 }],
+            images: [{ bufferView: 0, mimeType: "image/png" }],
+            textures: [{ source: 0 }],
+          },
+          pngOf(1024, 1024),
+        ),
       ),
     ).not.toThrow();
+  });
+
+  describe("textures", () => {
+    const textured = (...images: Uint8Array[]) =>
+      glbOf({
+        images: images.map((bytes) => ({ uri: dataUrl(bytes) })),
+        textures: images.map((_, source) => ({ source })),
+      });
+
+    it.each([
+      ["PNG", pngOf],
+      ["JPEG", jpegOf],
+    ])("refuses a small %s that unpacks to a large image", (_, imageOf) => {
+      expect(() => checkGlb(textured(imageOf(2048, 2048)))).not.toThrow();
+      expect(() => checkGlb(textured(imageOf(2049, 2048)))).toThrow(
+        "2,049 × 2,048",
+      );
+    });
+
+    it("refuses images that are too large together", () => {
+      const images = Array.from({ length: 7 }, () => pngOf(1024, 1024));
+      expect(() => checkGlb(textured(...images.slice(1)))).not.toThrow();
+      expect(() => checkGlb(textured(...images))).toThrow("together");
+    });
+
+    it("measures the bytes the loader reads, wherever they are and whatever the file calls them", () => {
+      const large = pngOf(30_000, 30_000);
+      const small = pngOf(1, 1);
+      const image = { bufferView: 0, mimeType: "image/jpeg" };
+      const textures = [{ source: 0 }];
+      const inBuffer = new Uint8Array(40);
+      inBuffer.set(large, 5);
+
+      // The loader reads the last binary chunk, and a view before a URL.
+      const bufferViews = [{ buffer: 0, byteLength: 29 }];
+      const json = { bufferViews, images: [image], textures };
+      expect(() => checkGlb(glbOf(json, small, large))).toThrow("30,000");
+      expect(() => checkGlb(glbOf(json, large, small))).not.toThrow();
+      expect(() =>
+        checkGlb(
+          glbOf(
+            { ...json, images: [{ ...image, uri: dataUrl(small) }] },
+            large,
+          ),
+        ),
+      ).toThrow("30,000");
+      expect(() =>
+        checkGlb(
+          glbOf({
+            buffers: [{ uri: dataUrl(inBuffer, "application/gltf-buffer") }],
+            bufferViews: [{ buffer: 0, byteOffset: 5, byteLength: 29 }],
+            images: [image],
+            textures,
+          }),
+        ),
+      ).toThrow("30,000");
+      expect(() =>
+        checkGlb(
+          glbOf({
+            images: [{ uri: dataUrl(small) }, { uri: dataUrl(large) }],
+            textures: [
+              { source: 0, extensions: { EXT_texture_webp: { source: 1 } } },
+            ],
+          }),
+        ),
+      ).toThrow("30,000");
+    });
+
+    it("refuses an image whose size it cannot tell", () => {
+      const webp = new TextEncoder().encode("RIFF\x24\0\0\0WEBPVP8L");
+      for (const bytes of [webp, new Uint8Array(), jpegOf(8, 8).slice(0, 30)]) {
+        expect(() => checkGlb(textured(bytes))).toThrow("PNG or JPEG");
+      }
+      expect(() =>
+        checkGlb(
+          glbOf({
+            images: [{ uri: "data:image/svg+xml,<svg/>" }],
+            textures: [{ source: 0 }],
+          }),
+        ),
+      ).toThrow("PNG or JPEG");
+    });
+
+    it("charges an image once, and its copy on the graphics card for each way it is sampled", () => {
+      const png = pngOf(30, 20);
+      const file = glbOf({
+        images: [{ uri: dataUrl(png) }, { uri: "data:image/webp;base64,AAAA" }],
+        // The second image is never drawn, so the loader never unpacks it.
+        textures: [
+          { source: 0, sampler: 0 },
+          { source: 0, sampler: 0 },
+          { source: 0, sampler: 1 },
+        ],
+      });
+      // 600 pixels of 4 bytes, and twice that and a third more for its smaller copies.
+      expect(checkGlb(file)).toBe(file.byteLength + 29 + 2_400 + 2 * 3_200);
+    });
+
+    it("refuses one image sampled in so many ways that its copies fill the memory", () => {
+      const sampledIn = (ways: number) =>
+        glbOf({
+          images: [{ uri: dataUrl(pngOf(2048, 2048)) }],
+          textures: Array.from({ length: ways }, (_, sampler) => ({
+            source: 0,
+            sampler,
+          })),
+        });
+      expect(() => checkGlb(sampledIn(2))).not.toThrow();
+      expect(() => checkGlb(sampledIn(3))).toThrow("too much memory");
+    });
   });
 
   it("refuses a file that is not a binary glTF", () => {
