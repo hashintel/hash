@@ -243,6 +243,7 @@ export const mountAnimatedScene = ({
       }
     };
 
+    const sameCode = compiled === last?.compiled;
     const wasNavigable = navigable();
     const now = performance.now();
     if (!animate) {
@@ -304,7 +305,7 @@ export const mountAnimatedScene = ({
       }
     };
     collect(scene.nodes);
-    requestModels(models.values());
+    requestModels(models.values(), sameCode);
     undrawn = drawScene(canvas, {
       scene,
       // A viewer the code does not place stands back for what stays, so the
