@@ -9,6 +9,8 @@ import { expect, test } from "vitest";
 
 import {
   activateHashSkill,
+  hashSkills,
+  hashSystemPrompt,
   readHashSkillResource,
 } from "@hashintel/brunch-agent/agent/hash-guidance";
 
@@ -38,6 +40,7 @@ import {
   observe,
   observedFrame,
   readStored,
+  replaySectionsOf,
   runtimePool,
   schema,
   scriptedProvider,
@@ -75,25 +78,27 @@ const expectWellFormed = (observation: Observation) => {
 /** A legal send taking ~60 KiB of JSON (10,000 * 6 bytes). */
 const legalLargeText = escaped(10_000, 2);
 
-test("a skill turn activates a skill and reads its advertised resource: the model gets their text, frames get only the calls", async () => {
+test("a skill turn activates eliciting and is refused another skill's resource: the model gets both results, frames get only the calls", async () => {
   const scripted = scriptedProvider();
   const resourcePath = "modelling/references/checks.md";
   const resource = readHashSkillResource("modelling", "references/checks.md");
-  const skill = activateHashSkill("modelling");
+  const skill = activateHashSkill("eliciting");
   if (resource === undefined || skill === undefined) {
-    throw new Error("The modelling skill or its resource is missing.");
+    throw new Error(
+      "The eliciting skill or the modelling resource is missing.",
+    );
   }
   scripted.script([
     scripted.step(
       () => [
-        fauxText("Let me load the modelling skill."),
-        fauxToolCall("activate_skill", { name: "modelling" }),
+        fauxText("Let me load the eliciting skill."),
+        fauxToolCall("activate_skill", { name: "eliciting" }),
       ],
       { tools: true },
     ),
     scripted.step(
       () => [
-        fauxText("Now its checks."),
+        fauxText("Now the modelling checks."),
         fauxToolCall("read_skill_resource", { path: resourcePath }),
       ],
       { tools: true },
@@ -124,7 +129,7 @@ test("a skill turn activates a skill and reads its advertised resource: the mode
                 type: "toolCall",
                 toolCallId: toolRows(stepped.record)[0]?.id,
                 toolName: "activate_skill",
-                input: { name: "modelling" },
+                input: { name: "eliciting" },
               },
               {
                 type: "toolResult",
@@ -146,7 +151,7 @@ test("a skill turn activates a skill and reads its advertised resource: the mode
               {
                 type: "toolResult",
                 toolCallId: toolRows(stepped.record)[1]?.id,
-                isError: false,
+                isError: true,
               },
             ],
           },
@@ -154,20 +159,20 @@ test("a skill turn activates a skill and reads its advertised resource: the mode
         expect(stepped.record.state).toBe("running");
         const rows = toolRows(stepped.record);
 
-        // The model got the skill's instructions with the resource's advertised path, then the resource itself.
+        // The model got the skill's instructions, with no resources to advertise, then the refusal without the resource.
         await waitFor(() => scripted.waiting === 1);
         const [, second, third] = scripted.requests;
         const activation = toolResultsOf(second ?? [])[0];
         expect(activation?.isError).toBe(false);
         expect(activation?.text).toContain(skill.instructions);
-        expect(activation?.text).toContain(
-          `read_skill_resource ${resourcePath}`,
-        );
+        expect(activation?.text).not.toContain("<skill_resources>");
         expect(activation?.text).not.toContain("/.flue/");
-        expect(toolResultsOf(third ?? [])[1]).toEqual({
+        expect(toolResultsOf(third ?? [])[1]).toMatchObject({
           toolName: "read_skill_resource",
-          isError: false,
-          text: resource,
+          isError: true,
+          text: expect.stringContaining(
+            `No skill resource is at "${resourcePath}".`,
+          ) as string,
         });
 
         await scripted.release();
@@ -192,7 +197,7 @@ test("a skill turn activates a skill and reads its advertised resource: the mode
         const received = watching.received();
         expect(received).not.toContain(skill.instructions.slice(0, 200));
         expect(received).not.toContain(resource.slice(0, 200));
-        expect(received).not.toContain("Let me load the modelling skill.");
+        expect(received).not.toContain("Let me load the eliciting skill.");
         expectWellFormed(watching);
         return rows;
       } finally {
@@ -211,10 +216,95 @@ test("a skill turn activates a skill and reads its advertised resource: the mode
       expect(toolRows(cold.record)).toEqual(steppedRows);
       expect(cold.frame).not.toContain(skill.instructions.slice(0, 200));
       expect(cold.frame).not.toContain(resource.slice(0, 200));
-      expect(cold.frame).not.toContain("Let me load the modelling skill.");
+      expect(cold.frame).not.toContain("Let me load the eliciting skill.");
     },
     { provider: scripted },
   );
+});
+
+test("only eliciting is advertised and executable: the other shared skills and their real resources are refused by name", async () => {
+  const unmounted = hashSkills
+    .map(({ name }) => name)
+    .filter((name) => name !== "eliciting");
+  expect(unmounted).toEqual(["modelling", "petrinaut", "hash-graph"]);
+  const skills = unmounted.map((name) => activateHashSkill(name));
+  const resources = skills.flatMap((skill) =>
+    (skill?.resources ?? []).map((resource) => ({
+      path: `${skill?.name}/${resource}`,
+      content: readHashSkillResource(skill?.name ?? "", resource),
+    })),
+  );
+  // Every refused path names a file the shared package really serves, so only this host's selection can refuse it.
+  expect(resources.length).toBeGreaterThan(0);
+  expect(resources.every(({ content }) => content !== undefined)).toBe(true);
+  const paths = [
+    ...resources.map(({ path }) => path),
+    "eliciting/SKILL.md",
+    "eliciting/../modelling/references/checks.md",
+  ];
+
+  const scripted = scriptedProvider(2_000_000);
+  scripted.script([
+    scripted.step(
+      () => [
+        fauxToolCall("activate_skill", { name: "eliciting" }),
+        ...unmounted.map((name) => fauxToolCall("activate_skill", { name })),
+        ...paths.map((path) => fauxToolCall("read_skill_resource", { path })),
+      ],
+      { tools: true },
+    ),
+    scripted.step(() => "Done."),
+  ]);
+  const alice = aliceIn("skill-eligibility");
+  await withServer(
+    async (server) => {
+      expect(
+        (await submit(server, { ...alice, body: send("first") })).status,
+      ).toBe(200);
+      await settledFrame(server, alice, 1);
+    },
+    { provider: scripted },
+  );
+
+  const sections = replaySectionsOf(scripted.requests[0]);
+  const catalogue = sections.get("skills") ?? "";
+  expect(catalogue.match(/^- [\w-]+(?=:)/gmu)).toEqual(["- eliciting"]);
+  const system = sections.get("system") ?? "";
+  expect(system.startsWith(hashSystemPrompt)).toBe(true);
+  const hostNote = system.slice(hashSystemPrompt.length);
+  expect(hostNote).toContain(
+    "the only tools mounted are `ledger_commit`, `ledger_query`, `activate_skill` and `read_skill_resource`",
+  );
+  expect(hostNote).toContain("`eliciting` is the only skill");
+  expect(hostNote).toContain("no access to the HASH graph or to the editor");
+  expect(hostNote).toContain("overrides");
+
+  const [activation, ...refusals] = toolResultsOf(scripted.requests[1]);
+  expect(activation).toMatchObject({
+    toolName: "activate_skill",
+    isError: false,
+    text: expect.stringContaining(
+      activateHashSkill("eliciting")?.instructions ?? "missing",
+    ) as string,
+  });
+  expect(
+    refusals.map(({ toolName, isError, text }) => ({
+      toolName,
+      isError,
+      text,
+    })),
+  ).toEqual([
+    ...unmounted.map((name) => ({
+      toolName: "activate_skill",
+      isError: true,
+      text: `No skill is named "${name}". Available skills: eliciting.`,
+    })),
+    ...paths.map((path) => ({
+      toolName: "read_skill_resource",
+      isError: true,
+      text: `No skill resource is at "${path}". Read a resource by the path its skill's activation lists.`,
+    })),
+  ]);
 });
 
 test("two calls a provider gives one ID both run as its first: their rows, issued, completed and reloaded, name the call that runs as prepared, and a frame's reads never overlap on their client", async () => {
@@ -222,10 +312,10 @@ test("two calls a provider gives one ID both run as its first: their rows, issue
   scripted.script([
     scripted.step(
       () => [
-        fauxToolCall("activate_skill", { name: "modelling" }, { id: "one" }),
+        fauxToolCall("activate_skill", { name: "eliciting" }, { id: "one" }),
         fauxToolCall(
           "read_skill_resource",
-          { name: "modelling" },
+          { name: "eliciting" },
           { id: "one" },
         ),
       ],
@@ -236,7 +326,7 @@ test("two calls a provider gives one ID both run as its first: their rows, issue
   const gated = gatedPool();
   const conversationId = "shared-call-id";
   const alice = aliceIn(conversationId);
-  const ran = { name: "modelling" };
+  const ran = { name: "eliciting" };
   await withServer(
     async (server) => {
       try {

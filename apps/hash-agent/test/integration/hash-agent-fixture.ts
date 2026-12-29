@@ -1118,6 +1118,26 @@ export const toolResultsOf = (messages: readonly Message[] | undefined) =>
     ];
   });
 
+/** The system sections in force after `messages`, by name: a later value replaces one, and `null` removes it. */
+export const replaySectionsOf = (
+  messages:
+    | readonly { readonly role: string; readonly sections?: unknown }[]
+    | undefined,
+) => {
+  const shown = new Map<string, string>();
+  for (const { role, sections } of messages ?? []) {
+    if (role !== "system" || typeof sections !== "object" || !sections)
+      continue;
+    for (const [key, value] of Object.entries(
+      sections as Record<string, string | null>,
+    )) {
+      if (value === null) shown.delete(key);
+      else shown.set(key, value);
+    }
+  }
+  return shown;
+};
+
 export const toolRows = (record: PublicConversation) =>
   record.messages.filter(({ id }) => id.startsWith("tool:"));
 
