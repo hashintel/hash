@@ -78,7 +78,7 @@ describe("animatedScenePlugin", () => {
     const look = mountAnimatedScene.mock.lastCall?.[1];
     expect(look?.get()).toEqual({
       sunlight: false,
-      brushedSteel: false,
+      realisticMaterials: false,
       loadingScreen: false,
     });
 
@@ -86,7 +86,7 @@ describe("animatedScenePlugin", () => {
       registry.execute("hash.animated-scene.toggleSunlight");
     });
     act(() => {
-      registry.execute("hash.animated-scene.toggleBrushedSteel");
+      registry.execute("hash.animated-scene.toggleRealisticMaterials");
     });
     act(() => {
       registry.execute("hash.animated-scene.toggleLoadingScreen");
@@ -95,14 +95,14 @@ describe("animatedScenePlugin", () => {
     // The picture on screen is told.
     expect(look?.get()).toEqual({
       sunlight: true,
-      brushedSteel: true,
+      realisticMaterials: true,
       loadingScreen: true,
     });
 
     expect(localStorage.getItem("petrinaut:plugin:hash.animated-scene")).toBe(
       JSON.stringify({
         sunlight: true,
-        brushedSteel: true,
+        realisticMaterials: true,
         loadingScreen: true,
       }),
     );

@@ -95,7 +95,7 @@ const mount = async (
   ending.push(controller);
   const look = createReadableStore({
     sunlight: false,
-    brushedSteel: false,
+    realisticMaterials: false,
     loadingScreen,
   });
   const draw = mountAnimatedScene(
@@ -361,20 +361,20 @@ describe("the picture of an animated scene", () => {
     const turned = drawn.mock.lastCall?.[1].orbit;
     expect(drawn.mock.lastCall?.[1].look).toEqual({
       sunlight: false,
-      brushedSteel: false,
+      realisticMaterials: false,
       loadingScreen: false,
     });
 
     redraw.mockClear();
     look.set({
       sunlight: true,
-      brushedSteel: true,
+      realisticMaterials: true,
       loadingScreen: false,
     });
     expect(redraw).toHaveBeenCalledOnce();
     draw(16);
     expect(drawn.mock.lastCall?.[1]).toMatchObject({
-      look: { sunlight: true, brushedSteel: true },
+      look: { sunlight: true, realisticMaterials: true },
       orbit: turned,
     });
 
@@ -382,7 +382,7 @@ describe("the picture of an animated scene", () => {
     redraw.mockClear();
     look.set({
       sunlight: false,
-      brushedSteel: true,
+      realisticMaterials: true,
       loadingScreen: false,
     });
     expect(redraw).not.toHaveBeenCalled();
@@ -391,7 +391,7 @@ describe("the picture of an animated scene", () => {
   it("listens to no look when its canvas is gone before it is mounted", () => {
     const look = createReadableStore({
       sunlight: false,
-      brushedSteel: false,
+      realisticMaterials: false,
       loadingScreen: false,
     });
     const redraw = vi.fn();
@@ -409,7 +409,7 @@ describe("the picture of an animated scene", () => {
     );
     look.set({
       sunlight: true,
-      brushedSteel: false,
+      realisticMaterials: false,
       loadingScreen: false,
     });
     expect(redraw).not.toHaveBeenCalled();

@@ -261,11 +261,11 @@ export const createMeshes = () => {
    */
   const update = (
     { solids, instanced }: Draws,
-    { sunlight = false, brushedSteel = false }: Partial<SceneLook> = {},
+    { sunlight = false, realisticMaterials = false }: Partial<SceneLook> = {},
   ) => {
-    if (brushedSteel !== brushed) {
+    if (realisticMaterials !== brushed) {
       // A material is brushed as its batch is made, so make them again.
-      brushed = brushedSteel;
+      brushed = realisticMaterials;
       for (const [key, mesh] of batches) {
         if (typeof key !== "string") {
           release(key, mesh);
@@ -316,7 +316,7 @@ export const createMeshes = () => {
               : key.material.clone(),
             capacity,
           );
-          if (brushedSteel) {
+          if (realisticMaterials) {
             for (const material of [mesh.material].flat()) {
               brushSteel(material, key.geometry, key.matrix);
             }

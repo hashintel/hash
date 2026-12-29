@@ -49,11 +49,12 @@ const AnimatedScenePlugin = definePetrinautPlugin({
       description:
         "Light 3D scenes with warm, low sun and longer shadows instead of soft studio light.",
     },
-    brushedSteel: {
+    realisticMaterials: {
       type: "boolean",
       default: false,
-      label: "Brushed steel",
-      description: "Show fine brushed lines on the bare metal of 3D models.",
+      label: "Realistic materials",
+      description:
+        "Show surface detail on 3D models: fine brushed lines on bare metal.",
     },
     loadingScreen: {
       type: "boolean",
@@ -68,9 +69,9 @@ const AnimatedScenePlugin = definePetrinautPlugin({
       label: "Toggle sunlight in 3D scenes",
       keywords: ["light", "lighting", "shadows", "studio"],
     },
-    toggleBrushedSteel: {
-      label: "Toggle brushed steel in 3D scenes",
-      keywords: ["metal", "material", "finish", "texture"],
+    toggleRealisticMaterials: {
+      label: "Toggle realistic materials in 3D scenes",
+      keywords: ["metal", "brushed steel", "finish", "texture"],
     },
     toggleLoadingScreen: {
       label: "Toggle loading screen in 3D scenes",
@@ -84,21 +85,21 @@ const useAnimatedScenePlugin: PluginHook<typeof AnimatedScenePlugin> = (
   api,
 ) => {
   const sunlight = api.settings.get("sunlight");
-  const brushedSteel = api.settings.get("brushedSteel");
+  const realisticMaterials = api.settings.get("realisticMaterials");
   const loadingScreen = api.settings.get("loadingScreen");
   // One visualizer for as long as the plugin runs: another one would start
   // every picture again and lose its camera.
   const [look] = useState(() =>
     createReadableStore<SceneLook>({
       sunlight,
-      brushedSteel,
+      realisticMaterials,
       loadingScreen,
     }),
   );
   const [visualizer] = useState(() => animatedScene(look));
   useLayoutEffect(
-    () => look.set({ sunlight, brushedSteel, loadingScreen }),
-    [look, sunlight, brushedSteel, loadingScreen],
+    () => look.set({ sunlight, realisticMaterials, loadingScreen }),
+    [look, sunlight, realisticMaterials, loadingScreen],
   );
 
   return {
@@ -106,9 +107,12 @@ const useAnimatedScenePlugin: PluginHook<typeof AnimatedScenePlugin> = (
       toggleSunlight: {
         run: () => api.settings.set("sunlight", !api.settings.get("sunlight")),
       },
-      toggleBrushedSteel: {
+      toggleRealisticMaterials: {
         run: () =>
-          api.settings.set("brushedSteel", !api.settings.get("brushedSteel")),
+          api.settings.set(
+            "realisticMaterials",
+            !api.settings.get("realisticMaterials"),
+          ),
       },
       toggleLoadingScreen: {
         run: () =>

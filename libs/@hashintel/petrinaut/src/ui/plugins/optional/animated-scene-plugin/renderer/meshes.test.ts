@@ -446,7 +446,7 @@ describe("brushed steel", () => {
     picture.update(draws);
     const plain = programsOf(picture);
 
-    picture.update(draws, { brushedSteel: true });
+    picture.update(draws, { realisticMaterials: true });
     expect(
       programsOf(picture).map((program, at) => program !== plain[at]),
     ).toEqual([true, false, false, false]);
@@ -465,7 +465,7 @@ describe("brushed steel", () => {
     ]);
     picture.update(
       drawsOfParts([{ geometry, material: new MeshStandardMaterial(metal) }]),
-      { brushedSteel: true },
+      { realisticMaterials: true },
     );
     const axes = geometry.getAttribute("grainAxis");
     // The first face of a box looks along x: 4 of the 24 corners of each.
@@ -481,7 +481,7 @@ describe("brushed steel", () => {
     geometry.setIndex([...(geometry.getIndex()?.array ?? []), 0, 1, 999]);
     picture.update(
       drawsOfParts([{ geometry, material: new MeshStandardMaterial(metal) }]),
-      { brushedSteel: true },
+      { realisticMaterials: true },
     );
     expect(geometry.getAttribute("grainAxis").getX(0)).toBe(1);
     picture.dispose();
@@ -491,7 +491,7 @@ describe("brushed steel", () => {
     const picture = createMeshes();
     picture.update(
       drawsOfParts([{ material: new MeshStandardMaterial(metal) }]),
-      { brushedSteel: true },
+      { realisticMaterials: true },
     );
     const { material } = picture.group.children[0] as InstancedMesh;
     const { vertexShader, fragmentShader } = ShaderLib.physical;

@@ -57,7 +57,7 @@ it("finds a tooltip, and the area it is for, from the top left corner of the can
     orbit: homeOrbit,
     look: {
       sunlight: false,
-      brushedSteel: false,
+      realisticMaterials: false,
       loadingScreen: false,
     },
     pixelRatio: 1,
