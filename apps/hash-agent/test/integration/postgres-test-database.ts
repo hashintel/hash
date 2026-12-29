@@ -12,7 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { Client, Pool, type PoolConfig } from "pg";
+import { Client, Pool, type PoolClient, type PoolConfig } from "pg";
 import { afterAll, beforeAll } from "vitest";
 
 import {
@@ -292,5 +292,57 @@ export const useTestDatabase = ({
       return pool;
     },
     newRuntimePool: () => testDatabase().runtimePool(),
+  };
+};
+
+/** Runs every statement of `pool`'s clients through `around`, which may delay, replace or fail it. */
+type Around = (
+  sql: string,
+  run: () => Promise<unknown>,
+  client: PoolClient,
+) => Promise<unknown>;
+
+/** `pool`, with its statements going through the `around` it returns a setter for. */
+export const interceptPool = (pool: Pool) => {
+  let around: Around = (_sql, run) => run();
+  const patched = new WeakSet<PoolClient>();
+  const connect = pool.connect.bind(pool) as () => Promise<PoolClient>;
+  const connectPatched = async () => {
+    const client = await connect();
+    if (!patched.has(client)) {
+      patched.add(client);
+      const query = client.query.bind(client) as (
+        ...args: unknown[]
+      ) => Promise<unknown>;
+      (client as unknown as { query: unknown }).query = (...args: unknown[]) =>
+        around(String(args[0]), () => query(...args), client);
+    }
+    return client;
+  };
+  // `pool.query` checks a client out with a callback.
+  const connectIntercepted = (
+    callback?: (error: unknown, client?: PoolClient) => void,
+  ) => {
+    if (callback === undefined) {
+      return connectPatched();
+    }
+    void (async () => {
+      let client: PoolClient;
+      try {
+        client = await connectPatched();
+      } catch (error) {
+        callback(error);
+        return;
+      }
+      callback(undefined, client);
+    })();
+    return undefined;
+  };
+  Object.assign(pool, { connect: connectIntercepted });
+  return {
+    pool,
+    setAround: (next: Around) => {
+      around = next;
+    },
   };
 };

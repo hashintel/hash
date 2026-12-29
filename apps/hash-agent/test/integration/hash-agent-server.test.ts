@@ -55,6 +55,7 @@ import {
   gatedPool,
   hashApiOrigin,
   keyOf,
+  minuteEachSend,
   observe,
   observedFrame,
   pageOrigin,
@@ -1136,7 +1137,7 @@ test("QueuedInputsDoc prunes placed and stale withdrawn entries, checkpoints whe
         },
       });
     },
-    { provider: scripted },
+    { provider: scripted, sendBudgetClock: minuteEachSend() },
   );
 });
 

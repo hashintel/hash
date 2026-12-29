@@ -174,6 +174,17 @@ const isTransientPostgresFailure = (error: unknown): boolean => {
   );
 };
 
+/**
+ * Whether PostgreSQL itself answered `COMMIT` with an error, which rolls the transaction back. A session it ended is
+ * `FATAL`, and class `08` and `40003` say the outcome is unknown.
+ */
+const isRefusedCommit = (error: unknown): boolean => {
+  const { severity, code } = error as { severity?: string; code?: string };
+  return (
+    severity === "ERROR" && code !== "40003" && code?.startsWith("08") === false
+  );
+};
+
 /** A checked-out client's connection error also rejects its pending query; unheard, it would crash the process. */
 const ignoreClientError = () => {};
 
@@ -850,6 +861,8 @@ export class PostgresStorage implements Storage {
   readonly #ownerToken: string;
   readonly #retryMs: number;
   #nextId: number;
+  /** The newest submission a commit stored, or may have stored when its `COMMIT` outcome is unknown. */
+  #newestStorableSubmission = 0;
   #fenced: PostgresStorageFenced | undefined;
   #closed = false;
   #closing: Promise<void> | undefined;
@@ -903,8 +916,14 @@ export class PostgresStorage implements Storage {
         (error) => !commitSent && isTransientPostgresFailure(error),
         this.#retryMs,
         undefined,
-      );
+      ).catch((error: unknown) => {
+        if (commitSent && !isRefusedCommit(error)) {
+          this.#noteStorable(batches);
+        }
+        throw error;
+      });
       // `COMMIT` returned: the stored batches are durable.
+      this.#noteStorable(batches.slice(0, seqs.length));
       for (const [index, seq] of seqs.entries()) {
         receive(index, seq);
       }
@@ -912,6 +931,26 @@ export class PostgresStorage implements Storage {
         ? { kind: "stored", stored: seqs.length }
         : { kind: "refused", stored: seqs.length, refused: refused.error };
     });
+  }
+
+  #noteStorable(batches: readonly (readonly StorageWrite[])[]) {
+    this.#newestStorableSubmission = Math.max(
+      this.#newestStorableSubmission,
+      ...batches
+        .flat()
+        .flatMap((write) =>
+          write.type === "submission" ? [write.value.id] : [],
+        ),
+    );
+  }
+
+  /**
+   * Whether submission `id`, minted by this storage, may be stored: `false` once the commit admitting it has settled
+   * only if it certainly rolled back or was never sent. Asks the database nothing. A Session's failure does not tell:
+   * it can hide the storage's error, or follow a durable commit. IDs rise in commit order, so the newest one decides.
+   */
+  mayHaveStoredSubmission(id: SubmissionId): boolean {
+    return id <= this.#newestStorableSubmission;
   }
 
   /** One attempt at `commit()`'s transaction. */

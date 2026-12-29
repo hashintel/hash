@@ -1,8 +1,9 @@
 /**
  * Admission of one send to a conversation the request's actor owns: authorize against the stored binding without
  * claiming the storage, enforce ingress input size (`413` before storage, no cold create) and unsettled send cap
- * (`<= 8` placed + queued -> `503 Retry-After`), store the input under its client delivery key in one commit, and
- * answer from the stored submission. Nothing here waits for the model.
+ * (`<= 8` placed + queued -> `503 Retry-After`), count a new send against its actor's minute (`429 Retry-After`), store
+ * the input under its client delivery key in one commit, and answer from the stored submission. Nothing here waits for
+ * the model.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
@@ -46,6 +47,7 @@ import {
   queuedInputTerminalRetention,
 } from "./submit/queued-inputs-doc.ts";
 
+import type { ReserveSend, SendReservation } from "./submit/send-budget.ts";
 import type { SubmitBody } from "./submit/user-input.ts";
 import type { Pool } from "pg";
 
@@ -62,7 +64,9 @@ export type SubmitOutcome =
   /** The send can fit no frame of the conversation, however empty: nothing was stored or claimed for it. */
   | { readonly kind: "too-large" }
   /** The conversation's unsettled sends leave no room for it now; nothing was admitted, and a retry may fit. */
-  | { readonly kind: "saturated" };
+  | { readonly kind: "saturated" }
+  /** The actor has made its new sends for this minute; nothing was admitted. */
+  | { readonly kind: "rate-limited"; readonly retryAfterSeconds: number };
 
 /** The conversation's writer cannot serve now; a retry may. */
 export class ConversationUnavailable extends Error {
@@ -72,14 +76,16 @@ export class ConversationUnavailable extends Error {
   }
 }
 
-/** The admitting commit refuses the send for its size (`SubmitOutcome`); thrown to discard the commit. */
-class SendRefused extends Error {
-  readonly kind: "too-large" | "saturated";
+type SendRefusal = Exclude<SubmitOutcome, { kind: "stored" | "forbidden" }>;
 
-  constructor(kind: "too-large" | "saturated") {
-    super(`The send was refused: ${kind}.`);
+/** The admitting commit refuses the send; thrown to discard the commit. */
+class SendRefused extends Error {
+  readonly refusal: SendRefusal;
+
+  constructor(refusal: SendRefusal) {
+    super(`The send was refused: ${refusal.kind}.`);
     this.name = "SendRefused";
-    this.kind = kind;
+    this.refusal = refusal;
   }
 }
 
@@ -115,6 +121,8 @@ export type SubmitOptions = {
   readonly model: ModelRef;
   /** A new conversation's `maxTurns`: the tool rounds one run takes at most. */
   readonly maxTurns: number;
+  /** Counts a new send against its actor's budget, shared by all its conversations. */
+  readonly reserveSend: ReserveSend;
 };
 
 /**
@@ -122,7 +130,7 @@ export type SubmitOptions = {
  * `ConversationUnavailable` when the writer or the registry cannot serve now, and any other failure as it is.
  */
 export const submitToConversation = async (
-  { pool, schema, conversations, model, maxTurns }: SubmitOptions,
+  { pool, schema, conversations, model, maxTurns, reserveSend }: SubmitOptions,
   {
     storageKey,
     conversationId,
@@ -190,7 +198,9 @@ export const submitToConversation = async (
         actor.webId = binding.webId;
       },
     });
-    await root.commit(async (tx) => {
+    let reservation: SendReservation | undefined;
+    let admittedId: SubmissionId | undefined;
+    const admitting = root.commit(async (tx) => {
       // Absent, this read would create the document; the refusal discards that with the rest of the commit.
       if (
         !bindingAllows(await tx.doc(ConversationActorDoc, root.id), binding)
@@ -201,7 +211,7 @@ export const submitToConversation = async (
         return;
       }
       if (tooLarge) {
-        throw new SendRefused("too-large");
+        throw new SendRefused({ kind: "too-large" });
       }
       const live = await tx.doc(LiveDoc, root.id);
       const inboxBefore = await tx.doc(InboxDoc, root.id);
@@ -209,7 +219,12 @@ export const submitToConversation = async (
         (item) => item.mode !== "write",
       ).length;
       if ((live.run?.inputs.length ?? 0) + queuedInputs >= maxUnsettledSends) {
-        throw new SendRefused("saturated");
+        throw new SendRefused({ kind: "saturated" });
+      }
+      reservation = reserveSend(binding.actorKey);
+      if (!reservation.allowed) {
+        const { retryAfterSeconds } = reservation;
+        throw new SendRefused({ kind: "rate-limited", retryAfterSeconds });
       }
       // Prune existing queued-input records before `root.admit` performs table writes.
       const hasQueuedDoc =
@@ -283,6 +298,7 @@ export const submitToConversation = async (
         requestId,
         entry: { kind: userInputEntryKind, data: entryData },
       });
+      admittedId = id;
       const inbox = await tx.doc(InboxDoc, root.id);
       const queuedNow = inbox.items.some((item) => item.id === id);
       const queuedRecord: QueuedInput =
@@ -303,6 +319,17 @@ export const submitToConversation = async (
         (await tx.doc(QueuedInputsDoc, root.id)).inputs.push(queuedRecord);
       }
     }, context);
+    await admitting.catch((error: unknown) => {
+      // A send that may be stored stays counted; what fails after the commit never gives one back.
+      if (
+        reservation?.allowed === true &&
+        (admittedId === undefined ||
+          !storage.mayHaveStoredSubmission(admittedId))
+      ) {
+        reservation.refund();
+      }
+      throw error;
+    });
     const stored = await storage.ownedSubmissionByRequest(
       root.id,
       requestId,
@@ -326,7 +353,7 @@ export const submitToConversation = async (
       return { kind: "forbidden" };
     }
     if (error instanceof SendRefused) {
-      return { kind: error.kind };
+      return error.refusal;
     }
     if (error instanceof PostgresStorageFenced && writer !== undefined) {
       conversations.retire(writer);

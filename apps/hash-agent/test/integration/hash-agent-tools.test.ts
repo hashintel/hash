@@ -33,6 +33,7 @@ import {
   gatedPool,
   hashRegistry,
   keyOf,
+  minuteEachSend,
   type Observation,
   observe,
   observedFrame,
@@ -785,7 +786,7 @@ test("pinned coalesced shared answer with 3 sharers and 62 newer sends does not 
     async (server) => {
       await seedAbortedSends(server, alice, abortScript, 62, "after-shared");
     },
-    { provider: abortScript },
+    { provider: abortScript, sendBudgetClock: minuteEachSend() },
   );
 
   await withServer(

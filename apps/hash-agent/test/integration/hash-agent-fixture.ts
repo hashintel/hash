@@ -241,7 +241,10 @@ export const startServer = (
     model,
   }: Pick<ReturnType<typeof heldProvider>, "models" | "model"> = provider,
   options: Partial<
-    Pick<HashAgentServerOptions, "pool" | "observeHeartbeatMs" | "maxTurns">
+    Pick<
+      HashAgentServerOptions,
+      "pool" | "observeHeartbeatMs" | "maxTurns" | "sendBudgetClock"
+    >
   > = {},
 ) =>
   startHashAgentServer({
@@ -262,6 +265,15 @@ export const startServer = (
     },
     ...options,
   });
+
+/** A send-budget clock whose every reading opens a new minute, for tests that send more than one minute admits. */
+export const minuteEachSend = () => {
+  let now = 0;
+  return () => {
+    now += 60_000;
+    return now;
+  };
+};
 
 export type SubmitRequest = {
   readonly session?: string;

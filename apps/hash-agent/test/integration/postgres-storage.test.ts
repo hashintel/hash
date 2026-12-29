@@ -29,10 +29,10 @@ import {
   PostgresStorageFenced,
   readPostgresSnapshot,
 } from "../../src/storage/postgres/postgres-storage.ts";
-import { useTestDatabase } from "./postgres-test-database.ts";
+import { interceptPool, useTestDatabase } from "./postgres-test-database.ts";
 
 import type { JsonValue } from "@earendil-works/chord/json";
-import type { Pool, PoolClient } from "pg";
+import type { Pool } from "pg";
 
 const context = BACKGROUND_CONTEXT;
 const schema = "hash_agent";
@@ -43,57 +43,7 @@ const { ownerClient, newRuntimePool: runtimePool } = useTestDatabase({
 });
 let keys = 0;
 
-/** Runs every statement of `pool`'s clients through `around`, which may delay, replace or fail it. */
-type Around = (
-  sql: string,
-  run: () => Promise<unknown>,
-  client: PoolClient,
-) => Promise<unknown>;
-
-/** A runtime pool whose statements go through the `around` it returns a setter for. */
-const interceptedPool = () => {
-  const pool = runtimePool();
-  let around: Around = (_sql, run) => run();
-  const patched = new WeakSet<PoolClient>();
-  const connect = pool.connect.bind(pool) as () => Promise<PoolClient>;
-  const connectPatched = async () => {
-    const client = await connect();
-    if (!patched.has(client)) {
-      patched.add(client);
-      const query = client.query.bind(client) as (
-        ...args: unknown[]
-      ) => Promise<unknown>;
-      (client as unknown as { query: unknown }).query = (...args: unknown[]) =>
-        around(String(args[0]), () => query(...args), client);
-    }
-    return client;
-  };
-  // `pool.query` checks a client out with a callback.
-  (pool as unknown as { connect: unknown }).connect = (
-    callback?: (error: unknown, client?: PoolClient) => void,
-  ) => {
-    if (callback === undefined) {
-      return connectPatched();
-    }
-    void (async () => {
-      let client: PoolClient;
-      try {
-        client = await connectPatched();
-      } catch (error) {
-        callback(error);
-        return;
-      }
-      callback(undefined, client);
-    })();
-    return undefined;
-  };
-  return {
-    pool,
-    setAround: (next: Around) => {
-      around = next;
-    },
-  };
-};
+const interceptedPool = () => interceptPool(runtimePool());
 
 const newKey = () => `storage-test-${keys++}`;
 

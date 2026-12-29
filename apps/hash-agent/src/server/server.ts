@@ -10,7 +10,8 @@
  * (401/503), conversation ID and `x-hash-web-id` (400), body (413 past `maxBodyBytes`, 400 for invalid UTF-8/JSON,
  * delivery key > 256 encoded bytes, or invalid input/context/comments), conversation binding (403), then ingress input
  * bounds (413 for input JSON > 64 KiB or text > 32,000 code points, before storage) and unsettled-send cap (503 with
- * `Retry-After` at > 8 placed + queued). An already-admitted key returns its stored receipt (200).
+ * `Retry-After` at > 8 placed + queued), then, for a new send only, its actor's budget (429 with `Retry-After` past 30 a
+ * minute over all its conversations). An already-admitted key returns its stored receipt (200), uncounted.
  *
  * An abort request is checked as a submit is as far as its body, which must be an empty JSON object (400 otherwise),
  * then the conversation's binding (403), before anything is claimed. It answers `200 {status}`: `stop-requested` when
@@ -48,6 +49,7 @@ import {
 } from "./hash-entry.ts";
 import { ObserveForbidden, observeConversation } from "./observe.ts";
 import { ConversationUnavailable, submitToConversation } from "./submit.ts";
+import { createSendBudget } from "./submit/send-budget.ts";
 import { isWellFormedText, parseSubmitBody } from "./submit/user-input.ts";
 
 import type { Models } from "@earendil-works/pi-ai";
@@ -112,6 +114,8 @@ export type HashAgentServerOptions = HashEntryConfig & {
   readonly onServeError: (error: unknown) => void;
   /** How long an observation waits without a change before it sends a heartbeat comment; 15 s when absent. */
   readonly observeHeartbeatMs?: number;
+  /** The clock of the actors' send budget, in milliseconds; a monotonic one when absent. */
+  readonly sendBudgetClock?: () => number;
 };
 
 export type HashAgentServer = {
@@ -219,6 +223,7 @@ export const startHashAgentServer = async ({
   onReport,
   onServeError,
   observeHeartbeatMs = defaultObserveHeartbeatMs,
+  sendBudgetClock,
 }: HashAgentServerOptions): Promise<HashAgentServer> => {
   const entry = createHashEntry({ apiOrigin, allowedOrigins, logWarning });
   const conversations = createConversationRegistry({
@@ -236,6 +241,7 @@ export const startHashAgentServer = async ({
     conversations,
     model,
     maxTurns,
+    reserveSend: createSendBudget(sendBudgetClock),
   };
 
   /** Every observation not yet finished: how to stop it, and when it has. */
@@ -506,6 +512,14 @@ export const startHashAgentServer = async ({
           503,
           { error: "saturated" },
           { "Retry-After": String(retryAfterSeconds) },
+        );
+        return;
+      case "rate-limited":
+        answer(
+          response,
+          429,
+          { error: "rate-limited" },
+          { "Retry-After": String(outcome.retryAfterSeconds) },
         );
         return;
       case "stored":

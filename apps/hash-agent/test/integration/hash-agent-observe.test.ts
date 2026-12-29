@@ -26,6 +26,7 @@ import {
   gatedPool,
   holdSessionChecks,
   keyOf,
+  minuteEachSend,
   observe,
   observedFrame,
   pageOrigin,
@@ -385,7 +386,10 @@ test("a consumer that stops reading stops its observation's reads, and is sent t
   ]);
   const gated = gatedPool();
   const alice = aliceIn("slow-reader");
-  const server = await startServer(answering, { pool: gated.pool });
+  const server = await startServer(answering, {
+    pool: gated.pool,
+    sendBudgetClock: minuteEachSend(),
+  });
   let sent = 0;
   /** Sends until the observations' reads stall over 10 commits in a row; whether they did, and the keys sent. */
   const sendUntilReadsStall = async () => {
@@ -995,7 +999,12 @@ test("GET /observe keyset-pages >32 committed tool calls in bounded PG queries, 
         abortedIds: ids,
       };
     },
-    { provider: scripted, pool: gated.pool, maxTurns: 3 },
+    {
+      provider: scripted,
+      pool: gated.pool,
+      maxTurns: 3,
+      sendBudgetClock: minuteEachSend(),
+    },
   );
 
   // Writerless cold reopen: 64 retained pairs (newest 63 aborts + pinned), 36 pinned calls across 2 keyset pages,
