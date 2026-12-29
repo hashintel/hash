@@ -22,7 +22,7 @@ hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
 bytes        = { workspace = true }
-derive_more  = { workspace = true, features = ["debug", "display", "error", "from"] }
+derive_more  = { workspace = true, features = ["display", "error", "from"] }
 duckdb       = { workspace = true, features = ["bundled", "json", "parquet"] }
 indexmap     = { workspace = true, features = ["serde"] }
 object_store = { workspace = true, features = ["aws"] }

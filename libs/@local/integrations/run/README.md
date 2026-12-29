@@ -79,6 +79,9 @@ The reason must not hold a credential.
 
 ## The lake
 
+> [!NOTE]
+> This is a first version to test the stages with. Search the code for `TEMPORARY` to find what is to be replaced.
+
 Each integration has a DuckLake of its own. For each table of the vendor's source file, such as `issues`, it has:
 
 - **`history.issues`, a table with every version of every row.** A change adds a row, and no row is updated or removed.
@@ -113,7 +116,16 @@ lake.save(&storage).await?;
 
 ## Settings
 
-`Storage::s3` reads the region, the endpoint and the credentials from the `AWS_*` environment variables. For MinIO, set `AWS_ENDPOINT_URL` and `AWS_ALLOW_HTTP=true`. The lake needs `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`: it cannot use the role of an ECS task.
+`Storage::s3` reads the region, the endpoint and the credentials from the `AWS_*` environment variables. DuckDB reads the same variables itself, and needs an access key: `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The role of an ECS task does not work for it.
+
+MinIO needs its address twice, because DuckDB has variables of its own for it:
+
+```sh
+AWS_ENDPOINT_URL=http://localhost:9000
+AWS_ALLOW_HTTP=true
+DUCKDB_S3_ENDPOINT=localhost:9000
+DUCKDB_S3_USE_SSL=false
+```
 
 ## Tests
 

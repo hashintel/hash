@@ -1,10 +1,13 @@
+// TEMPORARY: this whole module is a first DuckLake to test the stages with. It is replaced or
+// changed when it is merged with the DuckLake that the dbt integration uses.
+
 mod source_file;
 #[cfg(test)]
 mod tests;
 
 use std::path::Path;
 
-use duckdb::{Connection, params};
+use duckdb::Connection;
 use error_stack::{Report, ResultExt as _};
 use object_store::UpdateVersion;
 use tempfile::TempDir;
@@ -12,7 +15,7 @@ use tokio::fs;
 
 use self::source_file::{Column, Table};
 pub use self::source_file::{SourceFile, SourceFileError};
-use crate::storage::{S3Access, Storage};
+use crate::storage::Storage;
 
 /// The key of the file that names the lake's tables, their versions and their data files.
 const CATALOG: &str = "lake/graph.ducklake";
@@ -26,8 +29,6 @@ const LOCAL_CATALOG: &str = "graph.ducklake";
 pub enum LakeError {
     #[display("the bucket could not be read or written")]
     Storage,
-    #[display("the environment has no access key for the bucket")]
-    NoAccessKey,
     #[display("the lake changed since it was opened")]
     Changed,
     #[display("the local copy of the catalog could not be read or written")]
@@ -61,14 +62,18 @@ impl Lake {
     /// # Errors
     ///
     /// - [`LakeError::Storage`] if the bucket cannot be read
-    /// - [`LakeError::NoAccessKey`] if `storage` was opened without an access key, which `DuckDB`
-    ///   needs
     /// - [`LakeError::LocalCopy`] if the local copy of the catalog cannot be written
     /// - [`LakeError::Database`] if an extension cannot be loaded or the lake is not valid
     pub async fn open(storage: &Storage) -> Result<Self, Report<LakeError>> {
-        let access = storage
-            .access()
-            .ok_or_else(|| Report::new(LakeError::NoAccessKey))?;
+        let connection = connect().change_context(LakeError::Database)?;
+        Self::open_with(connection, storage).await
+    }
+
+    /// Opens the lake with a `connection` that can reach the bucket of `storage`.
+    async fn open_with(
+        connection: Connection,
+        storage: &Storage,
+    ) -> Result<Self, Report<LakeError>> {
         let directory = tempfile::tempdir().change_context(LakeError::LocalCopy)?;
         let catalog = directory.path().join(LOCAL_CATALOG);
         let stored = storage
@@ -83,8 +88,7 @@ impl Lake {
         } else {
             None
         };
-        let connection =
-            attach(&catalog, storage.uri(), access).change_context(LakeError::Database)?;
+        attach(&connection, &catalog, storage.uri()).change_context(LakeError::Database)?;
         Ok(Self {
             connection,
             directory,
@@ -143,16 +147,23 @@ impl Lake {
     }
 }
 
-/// Opens the lake with the local file `catalog` and the data files under `uri`, or creates it.
-fn attach(catalog: &Path, uri: &str, access: &S3Access) -> Result<Connection, duckdb::Error> {
+/// Starts `DuckDB` with the access to S3 that the environment gives.
+fn connect() -> Result<Connection, duckdb::Error> {
     let connection = Connection::open_in_memory()?;
+    // TEMPORARY: DuckDB reads the access key for S3 from the environment itself, when it loads
+    // httpfs. The key has to come from the secret store instead.
     connection.execute_batch(
         "INSTALL httpfs;
          LOAD httpfs;
          INSTALL ducklake;
-         LOAD ducklake;",
+         LOAD ducklake;
+         SET s3_url_style = 'path';",
     )?;
-    create_secret(&connection, uri, access)?;
+    Ok(connection)
+}
+
+/// Opens the lake with the local file `catalog` and the data files under `uri`, or creates it.
+fn attach(connection: &Connection, catalog: &Path, uri: &str) -> Result<(), duckdb::Error> {
     connection.execute_batch(&format!(
         "ATTACH {} AS lake (DATA_PATH {});
          CALL lake.set_option('data_inlining_row_limit', 0);
@@ -160,52 +171,7 @@ fn attach(catalog: &Path, uri: &str, access: &S3Access) -> Result<Connection, du
          CREATE SCHEMA IF NOT EXISTS lake.bronze;",
         quoted(&format!("ducklake:{}", catalog.display()), '\''),
         quoted(&format!("{uri}/{DATA}/"), '\''),
-    ))?;
-    Ok(connection)
-}
-
-/// Gives `connection` the access to everything under `uri`.
-///
-/// The values are bound, so that no statement holds the access key: `DuckDB`'s errors quote the
-/// statement that failed.
-fn create_secret(
-    connection: &Connection,
-    uri: &str,
-    access: &S3Access,
-) -> Result<(), duckdb::Error> {
-    let server = access
-        .endpoint
-        .clone()
-        .unwrap_or_else(|| format!("https://s3.{}.amazonaws.com", access.region));
-    let tls = !server.starts_with("http://");
-    // `DuckDB` takes the server without its scheme.
-    let host = server.split_once("://").map_or(&*server, |(_, host)| host);
-    connection.execute(
-        "SET VARIABLE access = [?, ?, ?, ?, ?, ?, ?]",
-        params![
-            access.key_id,
-            access.secret,
-            access.session_token.as_deref().unwrap_or_default(),
-            access.region,
-            host.trim_end_matches('/'),
-            tls.to_string(),
-            uri,
-        ],
-    )?;
-    connection.execute_batch(
-        "CREATE TEMPORARY SECRET bucket (
-             TYPE s3,
-             KEY_ID (getvariable('access')[1]),
-             SECRET (getvariable('access')[2]),
-             SESSION_TOKEN (getvariable('access')[3]),
-             REGION (getvariable('access')[4]),
-             ENDPOINT (getvariable('access')[5]),
-             USE_SSL (getvariable('access')[6]::BOOLEAN),
-             SCOPE (getvariable('access')[7]),
-             URL_STYLE 'path'
-         );
-         RESET VARIABLE access;",
-    )
+    ))
 }
 
 /// The statements that create the table and the view for `table`.

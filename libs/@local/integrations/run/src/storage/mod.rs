@@ -7,10 +7,7 @@ use alloc::sync::Arc;
 
 use error_stack::{Report, ResultExt as _};
 use object_store::{
-    ObjectStore,
-    aws::{AmazonS3Builder, AmazonS3ConfigKey},
-    path::Path as Location,
-    prefix::PrefixStore,
+    ObjectStore, aws::AmazonS3Builder, path::Path as Location, prefix::PrefixStore,
 };
 
 pub use self::integration::Integration;
@@ -28,35 +25,6 @@ pub enum StorageError {
     Write,
 }
 
-/// What another S3 client needs to reach the bucket.
-// TEMPORARY: the access key comes from the environment only until it is read from the secret store.
-#[derive(derive_more::Debug)]
-pub(crate) struct S3Access {
-    #[debug(skip)]
-    pub key_id: String,
-    #[debug(skip)]
-    pub secret: String,
-    #[debug(skip)]
-    pub session_token: Option<String>,
-    pub region: String,
-    /// The address of the server, or `None` for AWS.
-    pub endpoint: Option<String>,
-}
-
-impl S3Access {
-    /// Returns `None` if `settings` has no access key, such as with the role of an ECS task.
-    fn from_settings(settings: &AmazonS3Builder) -> Option<Self> {
-        let value = |key| settings.get_config_value(&key);
-        Some(Self {
-            key_id: value(AmazonS3ConfigKey::AccessKeyId)?,
-            secret: value(AmazonS3ConfigKey::SecretAccessKey)?,
-            session_token: value(AmazonS3ConfigKey::Token),
-            region: value(AmazonS3ConfigKey::Region).unwrap_or_else(|| "us-east-1".to_owned()),
-            endpoint: value(AmazonS3ConfigKey::Endpoint),
-        })
-    }
-}
-
 /// One integration's place in the bucket, which holds everything its runs produce.
 #[derive(Debug)]
 pub struct Storage {
@@ -64,7 +32,6 @@ pub struct Storage {
     integration: Integration,
     /// The address of the integration's place.
     uri: Box<str>,
-    access: Option<S3Access>,
 }
 
 impl Storage {
@@ -95,7 +62,6 @@ impl Storage {
                 !name.is_empty() && Location::from(*prefix).as_ref() == *prefix
             })
             .ok_or_else(|| Report::new(StorageError::InvalidBucket))?;
-        let access = S3Access::from_settings(&settings);
         let store = settings
             .with_bucket_name(name)
             .build()
@@ -104,7 +70,6 @@ impl Storage {
             store: Arc::new(PrefixStore::new(store, prefix)),
             integration,
             uri: uri.into(),
-            access,
         })
     }
 
@@ -116,11 +81,6 @@ impl Storage {
         &self.uri
     }
 
-    /// The access key and the server of the bucket, or `None` if there is no access key.
-    pub(crate) const fn access(&self) -> Option<&S3Access> {
-        self.access.as_ref()
-    }
-
     /// The place of `integration` in `store`, for tests.
     #[cfg(test)]
     pub(crate) fn new(store: Arc<dyn ObjectStore>, integration: Integration) -> Self {
@@ -128,7 +88,6 @@ impl Storage {
             store,
             uri: format!("memory:///{}", integration.place()).into(),
             integration,
-            access: None,
         }
     }
 }

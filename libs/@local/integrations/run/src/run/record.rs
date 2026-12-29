@@ -13,6 +13,8 @@ use crate::storage::Integration;
 ///
 /// Only this crate may write the file. A stage's command is given a copy to read. The one exception
 /// is a person who removes `failure` to continue a run.
+// TEMPORARY: the information about a run is kept only in this file in S3, also what the UI is to
+// show.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunRecord {

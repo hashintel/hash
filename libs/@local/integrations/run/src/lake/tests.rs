@@ -2,7 +2,7 @@ use pretty_assertions::assert_eq;
 use type_system::{knowledge::entity::id::EntityUuid, principal::actor_group::WebId};
 use uuid::Uuid;
 
-use super::{Lake, LakeError, SourceFile};
+use super::{Lake, LakeError, SourceFile, connect};
 use crate::{
     Integration, Storage,
     testing::{error_of, minio, minio_settings},
@@ -30,8 +30,20 @@ resources:
   - name: issue_ids
 ";
 
-async fn open(storage: &Storage) -> Lake {
-    let mut lake = Lake::open(storage).await.expect("should open the lake");
+/// Opens the lake as [`Lake::open`] does, with `MinIO` on `port` in place of the environment.
+async fn open(port: u16, storage: &Storage) -> Lake {
+    let connection = connect().expect("should start DuckDB");
+    connection
+        .execute_batch(&format!(
+            "SET s3_endpoint = 'localhost:{port}';
+             SET s3_use_ssl = false;
+             SET s3_access_key_id = 'minioadmin';
+             SET s3_secret_access_key = 'minioadmin';"
+        ))
+        .expect("should give DuckDB the access to MinIO");
+    let mut lake = Lake::open_with(connection, storage)
+        .await
+        .expect("should open the lake");
     let source = SourceFile::parse(SOURCE).expect("should be a source file");
     lake.create_tables(&source)
         .expect("should create the tables");
@@ -80,14 +92,14 @@ async fn each_integration_keeps_its_own_lake() {
     };
 
     for (storage, title, number) in [(&first, "a", 1), (&second, "other", 1), (&first, "b", 2)] {
-        let lake = open(storage).await;
+        let lake = open(port, storage).await;
         add(&lake, title, number);
         lake.save(storage).await.expect("should save the lake");
     }
-    assert_eq!(read(&open(&first).await, TITLES), ["a", "b"]);
-    assert_eq!(read(&open(&second).await, TITLES), ["other"]);
+    assert_eq!(read(&open(port, &first).await, TITLES), ["a", "b"]);
+    assert_eq!(read(&open(port, &second).await, TITLES), ["other"]);
 
-    let (earlier, later) = (open(&first).await, open(&first).await);
+    let (earlier, later) = (open(port, &first).await, open(port, &first).await);
     add(&earlier, "c", 3);
     add(&later, "lost", 3);
     earlier.save(&first).await.expect("should save the lake");
@@ -96,13 +108,13 @@ async fn each_integration_keeps_its_own_lake() {
         LakeError::Changed,
         "a lake that was saved since should not be replaced"
     );
-    assert_eq!(read(&open(&first).await, TITLES), ["a", "b", "c"]);
+    assert_eq!(read(&open(port, &first).await, TITLES), ["a", "b", "c"]);
 }
 
 #[tokio::test]
 async fn tables_and_their_latest_rows() {
     let (_minio, port) = minio().await;
-    let lake = open(&integration(port)).await;
+    let lake = open(port, &integration(port)).await;
     assert_eq!(
         read(
             &lake,
