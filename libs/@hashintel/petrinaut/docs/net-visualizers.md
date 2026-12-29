@@ -159,10 +159,10 @@ return (
 );
 ```
 
-- A group's `tooltip` is for everything inside it. An element inside with a `tooltip` of its own shows that one instead, and `tooltip=""` shows none. Separate objects with the same tooltip text each get an arrow to the hovered object when there is room.
-- `\n` starts a new line. Numbers go inside a template string, as above.
+- A group's `tooltip` is for everything inside it. An element inside with a `tooltip` of its own shows that one instead, and `tooltip=""` shows none. One that is `null` or `false`, as `count > 5 && "Busy"` can be, leaves the group's. Separate objects with the same tooltip text each get an arrow to the hovered object when there is room.
+- `\n` starts a new line inside `{…}`, as above, but not in a plain `tooltip="…"`. Numbers go inside a template string.
 - What stands in front counts. An object with no `tooltip` hides those behind it, unless it is see-through. A label is never in the way.
-- To describe one part of a model, put a solid with `opacity={0}` and a `tooltip` around that part. It draws nothing, and does not change the view or the light.
+- To describe one part of a model, put a solid with `opacity={0}` and a `tooltip` around that part. It draws nothing, and does not change the view or the light. It works from outside: not once you zoom in past its surface. In a group with a `tooltip`, every solid with `opacity={0}` counts as one. Give it `tooltip=""` to keep it in the framing of the view.
 - The text hides while you drag to turn the view. It needs a mouse or a pen: keyboard and touch do not show it, so keep what everyone must know in the scene.
 
 The scene's own properties set the view:

@@ -595,9 +595,11 @@ describe("the picture of an animated scene", () => {
       </Visualizer.Scene>;`,
       holding({ Dock: [7n] }),
     );
-    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
-      DOMRect.fromRect({ x: 100, y: 50, width: 400, height: 200 }),
-    );
+    const place = vi
+      .spyOn(canvas, "getBoundingClientRect")
+      .mockReturnValue(
+        DOMRect.fromRect({ x: 100, y: 50, width: 400, height: 200 }),
+      );
     // The box fills the right half of the picture.
     vi.mocked(tooltipAt).mockImplementation((_canvas, x) => {
       const [node] = drawn.mock.lastCall?.[1].scene.nodes ?? [];
@@ -635,6 +637,22 @@ describe("the picture of an animated scene", () => {
     canvas.dispatchEvent(pointerEvent("pointermove", 1, 400, 100));
     canvas.dispatchEvent(pointerEvent("pointerleave", 1));
     draw(16);
+    expect(shown()).toBeNull();
+
+    // The canvas shrinks from under a pointer that rests.
+    canvas.dispatchEvent(pointerEvent("pointermove", 1, 400, 100));
+    expect(shown()?.text).toBe("0 waiting");
+    place.mockReturnValue(
+      DOMRect.fromRect({ x: 100, y: 50, width: 200, height: 200 }),
+    );
+    draw(16);
+    expect(shown()).toBeNull();
+    canvas.dispatchEvent(pointerEvent("pointerleave", 1));
+
+    // A finger does not hover.
+    const touch = pointerEvent("pointermove", 2, 250, 100);
+    Object.defineProperty(touch, "pointerType", { value: "touch" });
+    canvas.dispatchEvent(touch);
     expect(shown()).toBeNull();
   });
 

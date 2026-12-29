@@ -119,13 +119,16 @@ export const mountAnimatedScene = ({
   let pointed: { x: number; y: number } | null = null;
   /** Says what is under the pointer in the frame last drawn. */
   const describePointed = () => {
+    if (!pointed || dragged) {
+      showTooltip(null);
+      return;
+    }
     const { left, top, width, height } = canvas.getBoundingClientRect();
-    const x = (pointed?.x ?? 0) - left;
-    const y = (pointed?.y ?? 0) - top;
-    const tooltip =
-      pointed && !dragged && width > 0 && height > 0
-        ? tooltipAt(canvas, x / width, y / height)
-        : null;
+    const x = pointed.x - left;
+    const y = pointed.y - top;
+    // A canvas that shrinks from under a resting pointer is not told it left.
+    const inside = x >= 0 && x < width && y >= 0 && y < height;
+    const tooltip = inside ? tooltipAt(canvas, x / width, y / height) : null;
     if (!tooltip) {
       showTooltip(null);
       return;
@@ -210,7 +213,10 @@ export const mountAnimatedScene = ({
       if (dragged && dragged.pointer !== event.pointerId) {
         return;
       }
-      pointed = { x: event.clientX, y: event.clientY };
+      // A finger does not hover, and covers what it is on.
+      if (event.pointerType !== "touch") {
+        pointed = { x: event.clientX, y: event.clientY };
+      }
       if (!dragged) {
         describePointed();
         return;

@@ -350,7 +350,11 @@ const readNode = (
 ): SceneNode => {
   const { tag, children } = element;
   const attributes = new Attributes(element);
-  const text = attributes.text("tooltip", undefined);
+  // `condition && "text"` passes the checker, and is a boolean without its text.
+  const text =
+    typeof element.attributes.get("tooltip") === "boolean"
+      ? undefined
+      : attributes.text("tooltip", undefined);
   const tooltip = text === undefined ? inherited : text ? { text } : undefined;
   switch (tag) {
     case "group":

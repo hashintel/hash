@@ -115,6 +115,8 @@ describe("the nodes of a scene", () => {
           <group tooltip="Lid"><sphere /></group>
           <cone tooltip={null} />
           <cylinder tooltip="" />
+          <box tooltip={places.Dock.count > 5 && "Busy"} />
+          <box tooltip={places.Dock.count > 1 && "Two or more"} />
         </group>
         <box />`),
       ),
@@ -125,6 +127,8 @@ describe("the nodes of a scene", () => {
       "Lid",
       "2 on the dock",
       undefined,
+      "2 on the dock",
+      "Two or more",
       undefined,
     ]);
   });
