@@ -58,3 +58,8 @@ export const ConstraintIcon = ({ size }: EntityIconProps) => (
 export const FusionIcon = ({ size }: EntityIconProps) => (
   <Icon name="diagramNodes" size={sizeToIconSize(size)} />
 );
+
+/** A visualizer of a net: a picture of the net's whole state. */
+export const VisualizerIcon = ({ size }: EntityIconProps) => (
+  <Icon name="image" size={sizeToIconSize(size)} />
+);
