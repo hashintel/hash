@@ -143,6 +143,7 @@ async fn published_entity_with_history() {
     api.store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
+            expected_edition_id: None,
             entity_id,
             properties: vec![PropertyPatchOperation::Replace {
                 path: PropertyPath::default(),
@@ -991,6 +992,7 @@ async fn archived_entity() {
     api.store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
+            expected_edition_id: None,
             entity_id,
             properties: vec![],
             entity_type_ids: HashSet::new(),

@@ -379,8 +379,17 @@ impl<C: AsClient, A: Send + Sync> PostgresStore<C, InTransaction, A> {
         A: CallerAttribution,
     {
         let policy_set = authorize_entity_patch(&params, &previous_entity, policy_components)?;
+        ensure!(
+            params.expected_edition_id.is_none_or(|expected| {
+                expected == previous_entity.metadata.record_id.edition_id
+            }),
+            Report::new(UpdateError)
+                .attach_opaque(StatusCode::Aborted)
+                .attach("the entity has changed since the requested edition")
+        );
         let PatchEntityParams {
             entity_id,
+            expected_edition_id: _,
             decision_time: _,
             entity_type_ids,
             properties,

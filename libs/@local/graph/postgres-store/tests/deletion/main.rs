@@ -1,5 +1,7 @@
 #![expect(clippy::missing_panics_doc, clippy::missing_errors_doc)]
 
+extern crate alloc;
+
 #[path = "../common/mod.rs"]
 mod common;
 

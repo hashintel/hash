@@ -84,6 +84,7 @@ async fn set_draft(api: &mut DatabaseApi<'_>, entity: &Entity, draft: bool) -> E
     api.store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
+            expected_edition_id: None,
             entity_id: entity.metadata.record_id.entity_id,
             decision_time: None,
             entity_type_ids: HashSet::new(),
@@ -102,6 +103,7 @@ async fn set_archived(api: &mut DatabaseApi<'_>, entity: &Entity, archived: bool
     api.store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
+            expected_edition_id: None,
             entity_id: entity.metadata.record_id.entity_id,
             decision_time: None,
             entity_type_ids: HashSet::new(),
@@ -125,6 +127,7 @@ async fn patch_properties(
     api.store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
+            expected_edition_id: None,
             entity_id: entity.metadata.record_id.entity_id,
             decision_time,
             entity_type_ids: HashSet::new(),

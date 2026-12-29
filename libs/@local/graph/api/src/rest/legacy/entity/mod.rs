@@ -29,6 +29,7 @@ use hash_graph_store::{
         SummarizeEntitiesResponse, UnexpectedEntityType, UpdateEntityEmbeddingsParams,
         ValidateEntityComponents, ValidateEntityParams,
     },
+    error::UpdateError,
     filter::SemanticDistance,
     pool::StorePool,
     query::{NullOrdering, Ordering},
@@ -549,6 +550,22 @@ where
         .map_err(report_to_response)
 }
 
+fn patch_error(report: Report<UpdateError>, conditional: bool) -> BoxedResponse {
+    let report = if report.contains::<EntityDoesNotExist>() {
+        report.attach_opaque(hash_status::StatusCode::NotFound)
+    } else if report.contains::<RaceConditionOnUpdate>() {
+        // A competing writer can hold the lock before we can compare editions.
+        report.attach_opaque(if conditional {
+            hash_status::StatusCode::Aborted
+        } else {
+            hash_status::StatusCode::Cancelled
+        })
+    } else {
+        report
+    };
+    report_to_response(report)
+}
+
 #[utoipa::path(
     patch,
     path = "/entities",
@@ -559,7 +576,8 @@ where
     responses(
         (status = 200, content_type = "application/json", description = "The updated entity", body = Entity),
         (status = 422, content_type = "text/plain", description = "Provided request body is invalid"),
-        (status = 423, content_type = "text/plain", description = "The entity that should be updated was unexpectedly updated at the same time"),
+        (status = 409, description = "The expected edition has changed or a concurrent update holds the lock"),
+        (status = 499, description = "A concurrent update holds the lock for an unconditional patch"),
 
         (status = 404, description = "Entity ID or Entity Type URL was not found"),
         (status = 500, description = "Store error occurred"),
@@ -580,19 +598,11 @@ where
         .await
         .map_err(report_to_response)?;
 
+    let conditional = params.expected_edition_id.is_some();
     store
         .patch_entity(params)
         .await
-        .map_err(|report| {
-            if report.contains::<EntityDoesNotExist>() {
-                report.attach_opaque(hash_status::StatusCode::NotFound)
-            } else if report.contains::<RaceConditionOnUpdate>() {
-                report.attach_opaque(hash_status::StatusCode::Cancelled)
-            } else {
-                report
-            }
-        })
-        .map_err(report_to_response)
+        .map_err(|report| patch_error(report, conditional))
         .map(Json)
 }
 
@@ -606,7 +616,8 @@ where
     responses(
         (status = 200, content_type = "application/json", description = "The updated entities", body = [Entity]),
         (status = 422, content_type = "text/plain", description = "Provided request body is invalid"),
-        (status = 423, content_type = "text/plain", description = "The entity that should be updated was unexpectedly updated at the same time"),
+        (status = 409, description = "The expected edition has changed or a concurrent update holds the lock"),
+        (status = 499, description = "A concurrent update holds the lock for an unconditional patch"),
 
         (status = 404, description = "Entity ID or Entity Type URL was not found"),
         (status = 500, description = "Store error occurred"),
@@ -627,19 +638,13 @@ where
         .await
         .map_err(report_to_response)?;
 
+    let conditional = params
+        .iter()
+        .any(|patch| patch.expected_edition_id.is_some());
     store
         .patch_entities(params)
         .await
-        .map_err(|report| {
-            if report.contains::<EntityDoesNotExist>() {
-                report.attach_opaque(hash_status::StatusCode::NotFound)
-            } else if report.contains::<RaceConditionOnUpdate>() {
-                report.attach_opaque(hash_status::StatusCode::Cancelled)
-            } else {
-                report
-            }
-        })
-        .map_err(report_to_response)
+        .map_err(|report| patch_error(report, conditional))
         .map(Json)
 }
 
@@ -790,4 +795,33 @@ where
         query_logger.send().await.map_err(report_to_response)?;
     }
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::{http::StatusCode, response::IntoResponse as _};
+    use error_stack::Report;
+    use hash_graph_postgres_store::store::error::RaceConditionOnUpdate;
+    use hash_graph_store::error::UpdateError;
+
+    use super::patch_error;
+
+    #[test]
+    fn conditional_patch_reports_a_conflict_before_or_after_locking() {
+        let locked = || Report::new(RaceConditionOnUpdate).change_context(UpdateError);
+        let stale = Report::new(UpdateError).attach_opaque(hash_status::StatusCode::Aborted);
+        for report in [locked(), stale] {
+            assert_eq!(
+                patch_error(report, true).into_response().status(),
+                StatusCode::CONFLICT
+            );
+        }
+        assert_eq!(
+            patch_error(locked(), false)
+                .into_response()
+                .status()
+                .as_u16(),
+            hash_status::StatusCode::Cancelled.to_http_code()
+        );
+    }
 }

@@ -131,6 +131,7 @@ async fn entity_with_history() {
     api.store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
+            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::default(),
@@ -305,6 +306,7 @@ async fn entity_reuse_after_erase() {
     api.store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
+            expected_edition_id: None,
             entity_id: new_id,
             decision_time: None,
             entity_type_ids: HashSet::default(),
@@ -388,6 +390,7 @@ async fn erase_partial_draft_preserves_entity_ids() {
         .store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
+            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::default(),

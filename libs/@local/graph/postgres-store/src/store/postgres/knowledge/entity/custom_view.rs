@@ -4,8 +4,8 @@
 use alloc::{borrow::Cow, collections::BTreeMap};
 
 use error_stack::{Report, ResultExt as _, ensure};
-use hash_graph_audit::CallerAttribution;
-use hash_graph_authorization::policies::action::ActionName;
+use hash_graph_audit::{CallerAttribution, Contextual as _};
+use hash_graph_authorization::policies::{action::ActionName, store::PrincipalStore as _};
 use hash_graph_store::{
     entity_type::{EntityTypeStore as _, HasPermissionForEntityTypesParams},
     error::{EntityCreationError, UpdateError},
@@ -15,7 +15,7 @@ use tokio_postgres::GenericClient as _;
 use type_system::{
     knowledge::{Entity, Property, PropertyValue, entity::id::EntityUuid},
     ontology::id::{BaseUrl, VersionedUrl},
-    principal::actor_group::WebId,
+    principal::{actor::ActorId, actor_group::WebId, role::RoleName},
 };
 
 use crate::store::{AsClient, InTransaction, PostgresStore};
@@ -63,12 +63,19 @@ pub(super) fn view_scope(entity: &Entity) -> Result<Option<&str>, Report<UpdateE
     Ok(Some(scope))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ViewOperation {
+    Activate,
+    Edit,
+    Delete { web_admin: bool },
+}
+
 impl<C: AsClient, A: Send + Sync + CallerAttribution> PostgresStore<C, InTransaction, A> {
     async fn authorize_view(
         &self,
         web_id: WebId,
         scope: &str,
-        activating: bool,
+        operation: ViewOperation,
     ) -> Result<(), Report<UpdateError>> {
         let base_url = target_type(scope)?;
         let denied = || {
@@ -85,13 +92,21 @@ impl<C: AsClient, A: Send + Sync + CallerAttribution> PostgresStore<C, InTransac
                 "SELECT ids.version FROM ontology_ids ids
              JOIN entity_types USING (ontology_id)
              JOIN ontology_owned_metadata owned USING (ontology_id)
-             WHERE ids.base_url = $1 AND owned.web_id = $2
+             JOIN ontology_temporal_metadata tm USING (ontology_id)
+             WHERE upper_inf(tm.transaction_time) AND ids.base_url = $1 AND owned.web_id = $2
              ORDER BY ids.version DESC LIMIT 1",
                 &[&base_url.as_str(), &web_id],
             )
             .await
-            .change_context(UpdateError)?
-            .ok_or_else(denied)?;
+            .change_context(UpdateError)?;
+        let Some(row) = row else {
+            // A deleted or fully archived type has no live policy resource. Only
+            // administrators of the owning web can clean up its orphaned views.
+            if matches!(operation, ViewOperation::Delete { web_admin: true }) {
+                return Ok(());
+            }
+            return Err(denied());
+        };
         let id = VersionedUrl {
             base_url,
             version: row.get(0),
@@ -105,7 +120,7 @@ impl<C: AsClient, A: Send + Sync + CallerAttribution> PostgresStore<C, InTransac
             .change_context(UpdateError)?;
         ensure!(allowed.contains(&id), denied());
 
-        if activating {
+        if operation == ViewOperation::Activate {
             // Serialize first saves and restores. The existence check must see
             // even collections the caller cannot read.
             self.as_client()
@@ -158,10 +173,21 @@ impl<C: AsClient, A: Send + Sync + CallerAttribution> PostgresStore<C, InTransac
             }
         }
         for (scope, id) in scopes {
-            self.authorize_view(id.web_id, scope, true)
+            self.authorize_view(id.web_id, scope, ViewOperation::Activate)
                 .await
-                .change_context_lazy(|| EntityCreationError::CreationForbidden {
-                    entity_ids: vec![id],
+                .map_err(|report| {
+                    let context = match report.downcast_ref::<StatusCode>() {
+                        Some(StatusCode::PermissionDenied) => {
+                            EntityCreationError::CreationForbidden {
+                                entity_ids: vec![id],
+                            }
+                        }
+                        Some(StatusCode::AlreadyExists | StatusCode::InvalidArgument) => {
+                            EntityCreationError::InvalidEntities
+                        }
+                        _ => EntityCreationError::Store,
+                    };
+                    report.change_context(context)
                 })?;
         }
         Ok(())
@@ -181,7 +207,11 @@ impl<C: AsClient, A: Send + Sync + CallerAttribution> PostgresStore<C, InTransac
             self.authorize_view(
                 entity.metadata.record_id.entity_id.web_id,
                 scope,
-                was_archived && !entity.metadata.archived,
+                if was_archived && !entity.metadata.archived {
+                    ViewOperation::Activate
+                } else {
+                    ViewOperation::Edit
+                },
             )
             .await?;
         }
@@ -189,10 +219,25 @@ impl<C: AsClient, A: Send + Sync + CallerAttribution> PostgresStore<C, InTransac
     }
 
     pub(super) async fn authorize_view_deletion(
-        &self,
+        &mut self,
         webs: &[WebId],
         entities: &[EntityUuid],
     ) -> Result<(), Report<UpdateError>> {
+        // Reset and account deletion use the HASH system machine. No other
+        // machine inherits this exception, and it never applies to writes.
+        if let ActorId::Machine(machine) = self.context().actor()
+            && self
+                .as_client()
+                .query_opt(
+                    "SELECT 1 FROM machine_actor WHERE identifier = 'h' AND id = $1",
+                    &[&machine],
+                )
+                .await
+                .change_context(UpdateError)?
+                .is_some()
+        {
+            return Ok(());
+        }
         let rows = self
             .as_client()
             .query(
@@ -209,7 +254,14 @@ impl<C: AsClient, A: Send + Sync + CallerAttribution> PostgresStore<C, InTransac
             .change_context(UpdateError)?;
         for row in rows {
             let scope = row.get::<_, Option<&str>>(1).ok_or_else(invalid_scope)?;
-            self.authorize_view(row.get(0), scope, false).await?;
+            let web_id: WebId = row.get(0);
+            let web_admin = self
+                .get_actor_group_role(self.context().actor().into(), web_id.into())
+                .await
+                .change_context(UpdateError)?
+                == Some(RoleName::Administrator);
+            self.authorize_view(web_id, scope, ViewOperation::Delete { web_admin })
+                .await?;
         }
         Ok(())
     }

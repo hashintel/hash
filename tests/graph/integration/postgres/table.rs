@@ -749,6 +749,7 @@ async fn archived_entities_only_appear_when_requested() {
     api.patch_entity(
         actor_id,
         PatchEntityParams {
+            expected_edition_id: None,
             entity_id: bob_id,
             decision_time: None,
             entity_type_ids: HashSet::new(),
