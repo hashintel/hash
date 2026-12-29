@@ -147,7 +147,9 @@ it.each(["simulate", "optimize"] as const)(
     expect(
       screen.queryByRole("button", { name: /View experiment/u }),
     ).toBeNull();
-    expect(screen.getByText(/experiment is no longer open/)).toBeTruthy();
+    expect(
+      screen.getByText("This run is no longer available in the editor."),
+    ).toBeTruthy();
     expect(card.getAttribute("data-tone")).toBe(
       mode === "simulate" ? "simulation" : "optimization",
     );
@@ -161,6 +163,52 @@ it.each(["simulate", "optimize"] as const)(
     expect(screen.getByRole("status").textContent).toBe("Failed");
     expect(screen.getByText("Worker failed")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+  },
+);
+
+it.each([
+  ["completed", result],
+  ["cancelled", { ...result, status: "cancelled", metrics: [] }],
+  [
+    "failed",
+    { ...result, status: "error", metrics: [], message: "Worker failed" },
+  ],
+] satisfies [string, PetrinautExperimentResult][])(
+  "says why a %s run's window buttons are disabled",
+  (_, settled) => {
+    const { metrics } = settled;
+    const view = render(
+      <ExperimentExecutionCard
+        active={false}
+        result={settled}
+        windowActions={{ metrics }}
+      />,
+    );
+    const names = [
+      "Open window",
+      ...metrics.flatMap(() => ["Heatmap", "Bands"]),
+    ];
+    const described = (description: string) =>
+      screen
+        .queryAllByRole("button", { description })
+        .map(({ textContent }) => textContent);
+    expect(described("This run is no longer available in the editor.")).toEqual(
+      names,
+    );
+
+    view.rerender(
+      <ExperimentExecutionCard
+        active={false}
+        result={settled}
+        windowActions={{ metrics, onOpen: vi.fn() }}
+      />,
+    );
+    expect(described("")).toEqual(names);
+    expect(
+      screen
+        .getAllByRole("button")
+        .some((button) => button.hasAttribute("aria-describedby")),
+    ).toBe(false);
   },
 );
 

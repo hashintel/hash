@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
@@ -273,12 +275,15 @@ export const ExperimentExecutionCard = ({
       ? (progressValue / progress.runsTarget) * 100
       : 0;
   const openWindow = windowActions?.onOpen;
+  const unavailableId = useId();
   const available = onViewExperiment !== undefined || openWindow !== undefined;
   const hasActions =
     available ||
     (errorText && onRetry) ||
     (pending && onCancel) ||
     result?.experimentId;
+  const describedBy =
+    result?.experimentId && !available ? unavailableId : undefined;
 
   return (
     <section
@@ -428,6 +433,7 @@ export const ExperimentExecutionCard = ({
                   variant="ghost"
                   tone="neutral"
                   disabled={!openWindow}
+                  aria-describedby={describedBy}
                   onClick={() => openWindow?.()}
                 >
                   Open window
@@ -463,9 +469,9 @@ export const ExperimentExecutionCard = ({
                   Cancel
                 </Button>
               )}
-              {result?.experimentId && !available && (
-                <span className={detailStyle}>
-                  Results shown in chat; experiment is no longer open.
+              {describedBy && (
+                <span id={describedBy} className={detailStyle}>
+                  This run is no longer available in the editor.
                 </span>
               )}
               {windowActions?.metrics.map(({ id, label }) => (
@@ -483,6 +489,7 @@ export const ExperimentExecutionCard = ({
                       variant="ghost"
                       tone="neutral"
                       disabled={!openWindow}
+                      aria-describedby={describedBy}
                       onClick={() => openWindow?.({ id, distributionView })}
                     >
                       {distributionView === "heatmap" ? "Heatmap" : "Bands"}

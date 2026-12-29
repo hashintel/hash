@@ -403,6 +403,41 @@ it("raises a metric window the user opened, leaves its view and says so", () => 
   });
 });
 
+it("closes Brunch's own window of the experiment, and no other, before showing it in Simulate", () => {
+  const experimentWindow = (
+    experimentId: string,
+    mine: boolean,
+  ): PluginOpenWindow => ({
+    key: `experiment:${experimentId}`,
+    kind: "petrinaut.experiment",
+    params: { experimentId },
+    mine,
+  });
+  const openAtReveal: (readonly PluginOpenWindow[])[] = [];
+  render(
+    <ExperimentCard
+      part={{ ...part, result }}
+      onSelectToolTarget={() => openAtReveal.push(openWindows.get())}
+    />,
+  );
+  const others = [
+    metricWindow("count", true, "heatmap"),
+    metricWindow("wait", false, "bands"),
+    experimentWindow("another", true),
+  ];
+  const theirs = experimentWindow("experiment", false);
+  act(() => {
+    records.set([record]);
+    openWindows.set([...others, experimentWindow("experiment", true)]);
+  });
+  const show = screen.getByRole("button", { name: /Show in Simulate/u });
+  fireEvent.click(show);
+  act(() => openWindows.set([...others, theirs]));
+  fireEvent.click(show);
+  expect(openAtReveal).toEqual([others, [...others, theirs]]);
+  expect(openWindows.get()).toEqual([...others, theirs]);
+});
+
 it("tells the user when too many windows are open", () => {
   render(<ExperimentCard part={{ ...part, result }} />);
   const six = Array.from({ length: 6 }, (_, index) =>
@@ -426,7 +461,7 @@ it("keeps the results and disables the window actions once the experiment is gon
   render(<ExperimentCard part={{ ...part, result }} />);
   expect(screen.getByText("12")).toBeTruthy();
   expect(
-    screen.getByText("Results shown in chat; experiment is no longer open."),
+    screen.getByText("This run is no longer available in the editor."),
   ).toBeTruthy();
   const buttons = [
     screen.getByRole("button", { name: "Open window" }),

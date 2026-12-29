@@ -143,12 +143,21 @@ export const ExperimentCard = ({
       onCancel={onCancel ? () => onCancel(part.toolCallId) : undefined}
       onViewExperiment={
         record && onSelectToolTarget
-          ? () =>
+          ? () => {
+              // Simulate shows no results while they are open in a window.
+              for (const { key, kind, params, mine } of api.windows.list.get())
+                if (
+                  mine &&
+                  kind === "petrinaut.experiment" &&
+                  params.experimentId === record.id
+                )
+                  api.windows.close(key);
               onSelectToolTarget({
                 kind: "simulateView",
                 mode: "experiments",
                 itemId: record.id,
-              })
+              });
+            }
           : undefined
       }
       windowActions={
