@@ -2,7 +2,6 @@ import {
   AssistantRuntimeProvider,
   AuiConfig,
   Tools,
-  useAuiState,
   useExternalStoreRuntime,
   type AssistantRuntime,
   type ExternalStoreAdapter,
@@ -19,73 +18,26 @@ import {
   type ReactNode,
 } from "react";
 
-import { messageTextOf } from "../thread/message-text";
-import { promptToResend } from "../thread/reading";
+import { approvedByKind } from "../thread/approval";
+import { messageTextOf, promptToResend } from "../thread/reading";
 import {
-  hasPendingApproval,
+  pendingApprovalOptionsOf,
   toThreadMessages,
   type ToThreadMessagesOptions,
 } from "../thread/to-thread-messages";
 
-import type {
-  ApprovalOptionKind,
-  ConversationActions,
-  ConversationSource,
-  ConversationView,
-} from "../thread/view";
-
-export { latestReplyOf } from "../thread/latest-reply";
-export { promptToResend } from "../thread/reading";
-export { messageTextOf } from "../thread/message-text";
-
-export type ConversationExtras = Pick<
-  ConversationView,
-  "calls" | "stopPending" | "outOfDate" | "notice"
-> &
-  Pick<ConversationActions, "retrySend" | "dismissNotice">;
-
-/** Whether answering with an option of each kind Brunch offers approves the call. */
-export const approvedByKind: Record<ApprovalOptionKind, boolean> = {
-  "allow-once": true,
-  "allow-always": true,
-  "reject-once": false,
-};
-
-export const isApprovalOptionKind = (
-  kind: string,
-): kind is ApprovalOptionKind => Object.hasOwn(approvedByKind, kind);
-
-/** The tool call whose converted part carries the approval with this id. */
-const toolCallWithApproval = (
-  view: ConversationView,
-  options: ToThreadMessagesOptions,
-  approvalId: string,
-) => {
-  for (const message of toThreadMessages(view, options)) {
-    if (typeof message.content === "string") {
-      continue;
-    }
-    for (const part of message.content) {
-      if (
-        part.type === "tool-call" &&
-        part.toolCallId !== undefined &&
-        part.approval?.id === approvalId
-      ) {
-        return { toolCallId: part.toolCallId, approval: part.approval };
-      }
-    }
-  }
-  return undefined;
-};
+import type { ThreadSource, ThreadView } from "../thread/view";
+import type { ThreadExtras } from "./shared/thread-extras";
 
 /**
  * Translates an answer the runtime accepted into the source's terms. It reads
- * the converted part, with the converter's own rule for a pending approval:
- * assistant-ui checks the part only for an answer given through the part, and
- * the source may have a newer view than the part the answer was given on.
+ * the call's entry and its part with the converter's own rule for a pending
+ * approval: assistant-ui checks the part only for an answer given through the
+ * part, and the source may have a newer view than the part the answer was
+ * given on.
  */
 const toApprovalResponse = (
-  view: ConversationView,
+  view: ThreadView,
   options: ToThreadMessagesOptions,
   { approvalId, approved, optionId }: RespondToToolApprovalOptions,
 ) => {
@@ -93,24 +45,18 @@ const toApprovalResponse = (
     optionId === undefined
       ? `no option and approved: ${approved}`
       : `option "${optionId}" and approved: ${approved}`;
-  const call = toolCallWithApproval(view, options, approvalId);
-  if (call === undefined || !hasPendingApproval(call)) {
+  const offered = pendingApprovalOptionsOf(view, approvalId, options);
+  if (offered === undefined) {
     throw new Error(
-      `Tool call "${approvalId}" was answered with ${answeredWith}, but ${
-        call === undefined
-          ? "no tool call carries that approval"
-          : "its approval is not pending"
-      }`,
+      `Tool call "${approvalId}" was answered with ${answeredWith}, but no tool call has that approval pending`,
     );
   }
-  const offers = call.approval.options ?? [];
-  const offered = offers.map((option) => option.id);
   const answered = optionId ?? (approved ? "allow-once" : "reject-once");
-  const kind = offers.find((option) => option.id === answered)?.kind;
+  const kind = offered.find((offer) => offer === answered);
   // assistant-ui's core takes `approved` over the option's kind when both are
   // given and never checks a bare `approved` against the options, so both
   // checks are made here.
-  if (kind === undefined || !isApprovalOptionKind(kind)) {
+  if (kind === undefined) {
     throw new Error(
       `Tool call "${approvalId}" was answered with ${answeredWith}, ${
         optionId === undefined ? `which stands for "${answered}", ` : ""
@@ -122,7 +68,7 @@ const toApprovalResponse = (
       `Tool call "${approvalId}" was answered with ${answeredWith}, but that option decides approved: ${approvedByKind[kind]}; it offers ${JSON.stringify(offered)}`,
     );
   }
-  return { toolCallId: call.toolCallId, kind };
+  return { toolCallId: approvalId, kind };
 };
 
 /**
@@ -135,10 +81,10 @@ const keepMessage = (message: ThreadMessageLike) => message;
  * Sends a prompt as a new user message. It must always send a message, never
  * answer a pending tool with the text as the composer's send may.
  */
-export type ResendPrompt = (message: { readonly text: string }) => void;
+type ResendPrompt = (message: { readonly text: string }) => void;
 
-export type ConversationRuntimeProviderProps = {
-  readonly source: ConversationSource;
+export type ThreadRuntimeProps = {
+  readonly source: ThreadSource;
   /**
    * Sends a prompt again as a new message, for Retry: assistant-ui's reload of
    * an answer resends the prompt `promptToResend` finds before it. Without it
@@ -159,7 +105,7 @@ export type ConversationRuntimeProviderProps = {
   readonly children?: ReactNode;
 } & ToThreadMessagesOptions;
 
-export const ConversationRuntimeProvider = ({
+export const ThreadRuntimeProvider = ({
   source,
   resendPrompt,
   suggestions,
@@ -168,24 +114,16 @@ export const ConversationRuntimeProvider = ({
   hiddenToolNames,
   awaitsPerson,
   children,
-}: ConversationRuntimeProviderProps) => {
+}: ThreadRuntimeProps) => {
   const view = useSyncExternalStore(source.subscribe, source.getView);
   // Reload hands over the id of the message before the answer; the prompt
   // is read from the thread's own messages, as the thread's Retry rule reads it.
   const runtimeRef = useRef<AssistantRuntime | null>(null);
   const { actions } = source;
-  const { calls, stopPending, outOfDate, notice } = view;
-  const { retrySend, dismissNotice } = actions;
+  const { stopPending, outOfDate, notice } = view;
   const extras = useMemo(
-    (): ConversationExtras => ({
-      calls,
-      stopPending,
-      outOfDate,
-      notice,
-      retrySend,
-      dismissNotice,
-    }),
-    [calls, stopPending, outOfDate, notice, retrySend, dismissNotice],
+    (): ThreadExtras => ({ stopPending, outOfDate, notice }),
+    [stopPending, outOfDate, notice],
   );
   // The thread and the approval handler convert with the same options, so
   // the handler takes an answer only for a call the thread shows.
@@ -251,10 +189,3 @@ export const ConversationRuntimeProvider = ({
     </AssistantRuntimeProvider>
   );
 };
-
-/** Reads Brunch's extras from inside `ConversationRuntimeProvider`. */
-export const useConversationExtras = <Selected,>(
-  selector: (extras: ConversationExtras) => Selected,
-): Selected =>
-  // The provider is the only writer of the thread's extras.
-  useAuiState((state) => selector(state.thread.extras as ConversationExtras));

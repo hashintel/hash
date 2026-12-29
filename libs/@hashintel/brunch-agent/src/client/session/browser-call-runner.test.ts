@@ -43,7 +43,7 @@ const runnerThrowing = (thrown: (signal: AbortSignal) => unknown) => {
         setTimeout(settled.resolve, 0);
       }
     },
-    execute: async () => ({ output: undefined }),
+    execute: async () => undefined,
     onStatus,
     onError,
   });
@@ -142,7 +142,7 @@ test("a call stopped after the person allows it, while its admission is still re
     acceptsRevision: () => true,
   });
   let running: Promise<void> | undefined;
-  const execute = vi.fn(async () => ({ output: { applied: true } }));
+  const execute = vi.fn(async () => ({ applied: true }));
   const onStatus = vi.fn<(id: string, status: StartedCallStatus) => void>();
   const onError = vi.fn<(error: unknown) => void>();
   const runner = createBrowserCallRunner({
@@ -174,7 +174,7 @@ test("a call stopped after the person allows it, while its admission is still re
 
 /**
  * The runner over real in-band calls, posting to a stubbed server: each
- * result body posted, and the metadata fields handed to `metadataFor`.
+ * result body posted.
  */
 const runnerPosting = () => {
   const binding = { conversationId: "conversation", documentId: "document" };
@@ -194,19 +194,13 @@ const runnerPosting = () => {
       });
     }),
   );
-  const handedToMetadata: unknown[] = [];
   const calls = createInBandBrowserCalls({
     client: Promise.resolve({
       url: "http://brunch.local/agents/petrinaut/instance",
     } as FlueClient),
     actorKey: "owner",
     binding,
-    metadataFor: (_toolCallId, _output, handed) => {
-      handedToMetadata.push(handed);
-      return handed === undefined
-        ? undefined
-        : { documentRevision: { before: "revision-1" }, ...handed };
-    },
+    metadataFor: () => undefined,
     prepareInput: () => {},
     admit: async () => ({ admitted: true }),
     acceptsRevision: () => true,
@@ -231,7 +225,7 @@ const runnerPosting = () => {
       await running;
     });
   };
-  return { posted, handedToMetadata, onError, runUnder };
+  return { posted, onError, runUnder };
 };
 
 /** A tool's own output whose fields share the result's own names. */
@@ -240,39 +234,11 @@ const domainOutput = {
   metadata: { note: "the tool's own metadata field" },
 };
 
-test("the metadata a host hands its call's result reaches the posted result beside the unchanged output", async () => {
-  const { posted, handedToMetadata, onError, runUnder } = runnerPosting();
-  await runUnder(async () => ({
-    output: domainOutput,
-    metadata: { runOmitted: "no-record" },
-  }));
+test("a tool's output is posted as it is, its own fields included", async () => {
+  const { posted, onError, runUnder } = runnerPosting();
+  await runUnder(async () => domainOutput);
 
   expect(onError).not.toHaveBeenCalled();
-  expect(handedToMetadata).toEqual([{ runOmitted: "no-record" }]);
-  expect(posted).toEqual([
-    {
-      capability: "capability",
-      binding: canonicalContent({
-        conversationId: "conversation",
-        documentId: "document",
-      }),
-      toolName: call.toolName,
-      canonicalInput: call.input,
-      output: domainOutput,
-      metadata: {
-        documentRevision: { before: "revision-1" },
-        runOmitted: "no-record",
-      },
-    },
-  ]);
-});
-
-test("an output its host hands no metadata is posted as it is, without metadata", async () => {
-  const { posted, handedToMetadata, onError, runUnder } = runnerPosting();
-  await runUnder(async () => ({ output: domainOutput }));
-
-  expect(onError).not.toHaveBeenCalled();
-  expect(handedToMetadata).toEqual([undefined]);
   expect(posted).toHaveLength(1);
   expect(posted[0]).toMatchObject({ output: domainOutput });
   expect(posted[0]).not.toHaveProperty("metadata");

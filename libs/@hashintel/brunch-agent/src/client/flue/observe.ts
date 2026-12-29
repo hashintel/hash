@@ -10,7 +10,7 @@ import {
   readLiveToolStream,
 } from "@local/flue-aisdk-transport";
 
-import type { ObservedConversation } from "../session/server-record";
+import type { ObservationSnapshot } from "../session/server-record";
 import type { FlueClient, FlueConversationState } from "@flue/sdk";
 import type {
   LiveConversationProjectionOptions,
@@ -21,21 +21,21 @@ import type {
 } from "@local/flue-aisdk-transport";
 
 /** What an observation shows, with the live tool input it laid into the record. */
-export type ObservedLiveConversation = ObservedConversation & {
+export type LiveObservationSnapshot = ObservationSnapshot & {
   readonly liveToolInputs: readonly ParsedLiveToolInput[];
 };
 
 /** A live, read-only observation of one conversation on Brunch's server. */
-export type ConversationObservation = {
+export type ObservationSubscription = {
   /** Returns the same object until something changes. */
-  readonly getSnapshot: () => ObservedLiveConversation;
+  readonly getSnapshot: () => LiveObservationSnapshot;
   readonly subscribe: (listener: () => void) => () => void;
   /** Asks the server again, as after a first send into an absent conversation. */
   readonly refresh: () => void;
   readonly close: () => void;
 };
 
-export type ObserveConversationOptions = {
+export type ObserveFlueOptions = {
   readonly client: FlueClient;
   /** How to reach the conversation's live tool-input channel (`brunchLiveToolStream`). */
   readonly liveToolStream: LiveToolStreamOptions;
@@ -93,11 +93,11 @@ const takeEvent = (taken: Set<string>, event: LiveToolEvent): boolean => {
  * the record shows unsettled, Brunch's live tool-input channel, and keeps the
  * record those two show. Reads only: it sends nothing and answers no call.
  */
-export const observeConversation = ({
+export const observeFlue = ({
   client,
   liveToolStream,
   tools,
-}: ObserveConversationOptions): ConversationObservation => {
+}: ObserveFlueOptions): ObservationSubscription => {
   const observation = client.observe({ live: "sse" });
   const closing = new AbortController();
   const listeners = new Set<() => void>();
@@ -125,7 +125,7 @@ export const observeConversation = ({
   let liveInputs: LiveToolInputs = emptyLiveToolInputs;
   let parsing: Promise<void> = Promise.resolve();
 
-  const snapshotOf = (): ObservedLiveConversation => {
+  const snapshotOf = (): LiveObservationSnapshot => {
     const observed = observation.getSnapshot();
     const liveToolInputs = [...liveInputs.pending.values()].map((input) => ({
       ...input,

@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { offerIn } from "../../../../contracts/conversation/offer-answers";
 import { getMessageRenderItems } from "./get-message-render-items";
 
-import type { PetrinautAiMessage } from "../types";
+import type { PetrinautAiMessage } from "../../../hosts/petrinaut/chat-message";
 
 describe("conversation turn structure", () => {
   test.each([

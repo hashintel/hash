@@ -1,17 +1,14 @@
 import { expect, test, vi } from "vitest";
 
 import { toThreadMessages } from "../thread/to-thread-messages";
-import { ConversationSendRefusal } from "./send-refusal";
-import { createConversationStore } from "./store";
-import { createConversationSource } from "./store-source";
+import { SubmitRefusal } from "./server-adapter";
+import { createSessionStore } from "./store";
+import { sourceFromStore } from "./store-source";
 
 import type { ApprovalOptionKind } from "../thread/view";
-import type { ConversationApprovals } from "./approval-gate";
-import type { ConversationBackend } from "./server-adapter";
-import type {
-  ConversationRecordMessage,
-  ObservedConversation,
-} from "./server-record";
+import type { ApprovalGate } from "./approval-gate";
+import type { ServerAdapter } from "./server-adapter";
+import type { RecordedMessage, ObservationSnapshot } from "./server-record";
 
 const userMessage = (id: string, submissionId: string, text: string) =>
   ({
@@ -21,12 +18,12 @@ const userMessage = (id: string, submissionId: string, text: string) =>
     display: "visible",
     submissionId,
     parts: [{ type: "text", text }],
-  }) satisfies ConversationRecordMessage;
+  }) satisfies RecordedMessage;
 
 const replyMessage = (
   id: string,
   submissionId: string,
-  parts: ConversationRecordMessage["parts"],
+  parts: RecordedMessage["parts"],
 ) =>
   ({
     id,
@@ -35,7 +32,7 @@ const replyMessage = (
     display: "visible",
     submissionId,
     parts,
-  }) satisfies ConversationRecordMessage;
+  }) satisfies RecordedMessage;
 
 /**
  * A live observation holding `messages`, a new observation and record each
@@ -43,9 +40,9 @@ const replyMessage = (
  * message that did not change.
  */
 const observed = (
-  messages: readonly ConversationRecordMessage[],
+  messages: readonly RecordedMessage[],
   settled: readonly string[] = [],
-): ObservedConversation => ({
+): ObservationSnapshot => ({
   phase: "live",
   record: {
     conversationId: "conversation-1",
@@ -68,7 +65,7 @@ const fakeGate = () => {
   /** Each refused call, and whether the person denied it. */
   const refused = new Map<string, boolean>();
   const answers: (readonly [string, ApprovalOptionKind])[] = [];
-  const gate: ConversationApprovals = {
+  const gate: ApprovalGate = {
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -103,32 +100,32 @@ const fakeGate = () => {
   return { gate, hold, refuse, answers };
 };
 
-/** A store over a backend whose observation the test sets, with a source over it. */
+/** A store over a server adapter whose observation the test sets, with a source over it. */
 const sourceWith = ({
   submit = async () => ({ submissionId: "submission-1" }),
-}: { readonly submit?: ConversationBackend["submit"] } = {}) => {
-  let observe: (observation: ObservedConversation) => void = () => {};
-  const backend: ConversationBackend<{ readonly note: string }> = {
+}: { readonly submit?: ServerAdapter["submit"] } = {}) => {
+  let observe: (observation: ObservationSnapshot) => void = () => {};
+  const serverAdapter: ServerAdapter<{ readonly note: string }> = {
     observe: (listener) => {
       observe = listener;
       return () => {};
     },
     submit: vi.fn(submit),
-    stop: vi.fn<ConversationBackend["stop"]>(async () => "stop-requested"),
+    stop: vi.fn<ServerAdapter["stop"]>(async () => "stop-requested"),
     // A started call stays running.
     browserCalls: { run: () => new Promise(() => {}) },
   };
   const { gate, hold, refuse, answers } = fakeGate();
-  const store = createConversationStore({
-    backend,
+  const store = createSessionStore({
+    serverAdapter,
     tools: { runsInBrowser: (toolName) => toolName === "removePlace" },
-    execute: async () => ({ output: undefined }),
+    execute: async () => undefined,
     restoreDraft: () => {},
     report: () => {},
     approvals: gate,
   });
   let ids = 0;
-  const source = createConversationSource(store, {
+  const source = sourceFromStore(store, {
     tools: { runsInBrowser: (toolName) => toolName === "removePlace" },
     approvals: gate,
     contextFor: () => ({ note: "context" }),
@@ -140,11 +137,11 @@ const sourceWith = ({
   return {
     store,
     source,
-    backend,
+    serverAdapter,
     hold,
     refuse,
     answers,
-    observe: (observation: ObservedConversation) => observe(observation),
+    observe: (observation: ObservationSnapshot) => observe(observation),
   };
 };
 
@@ -319,8 +316,8 @@ test.each([
 );
 
 test("an issued call of a submission another page started shows held elsewhere, and never starts here", async () => {
-  const { source, observe, backend } = sourceWith();
-  const run = vi.spyOn(backend.browserCalls, "run");
+  const { source, observe, serverAdapter } = sourceWith();
+  const run = vi.spyOn(serverAdapter.browserCalls, "run");
   observe(waitingOnRemoval());
   await settle();
   expect(source.getView().calls).toEqual({
@@ -329,10 +326,10 @@ test("an issued call of a submission another page started shows held elsewhere, 
   expect(run).not.toHaveBeenCalled();
 });
 
-test("send dispatches a new message with the page's id and the host's context, and Stop asks the backend", async () => {
-  const { source, backend, observe } = sourceWith();
+test("send dispatches a new message with the page's id and the host's context, and Stop asks the server adapter", async () => {
+  const { source, serverAdapter, observe } = sourceWith();
   source.actions.send({ text: "Remove the place." });
-  expect(backend.submit).toHaveBeenCalledWith({
+  expect(serverAdapter.submit).toHaveBeenCalledWith({
     messageId: "page-1",
     text: "Remove the place.",
     context: { note: "context" },
@@ -350,9 +347,7 @@ test("send dispatches a new message with the page's id and the host's context, a
   observe(waitingOnRemoval());
   source.actions.stop();
   await settle();
-  expect(vi.mocked(backend.stop).mock.calls.map(([id]) => id)).toEqual([
-    "submission-1",
-  ]);
+  expect(serverAdapter.stop).toHaveBeenCalledOnce();
 });
 
 test("respondToApproval passes the answer to the gate", () => {
@@ -372,9 +367,9 @@ test("respondToApproval passes the answer to the gate", () => {
 });
 
 test("retrySend sends an unconfirmed message again under its id", async () => {
-  const { source, backend } = sourceWith({
+  const { source, serverAdapter } = sourceWith({
     submit: async () => {
-      throw new ConversationSendRefusal("unconfirmed");
+      throw new SubmitRefusal("unconfirmed");
     },
   });
   source.actions.send({ text: "Hello." });
@@ -383,11 +378,11 @@ test("retrySend sends an unconfirmed message again under its id", async () => {
   expect(source.getView().messages).toEqual([
     expect.objectContaining({ id: "page-1", sendState: "unconfirmed" }),
   ]);
-  expect(backend.submit).toHaveBeenCalledTimes(2);
+  expect(serverAdapter.submit).toHaveBeenCalledTimes(2);
 
   source.actions.retrySend("page-1");
-  expect(backend.submit).toHaveBeenCalledTimes(3);
-  expect(vi.mocked(backend.submit).mock.calls[2]?.[0]).toMatchObject({
+  expect(serverAdapter.submit).toHaveBeenCalledTimes(3);
+  expect(vi.mocked(serverAdapter.submit).mock.calls[2]?.[0]).toMatchObject({
     messageId: "page-1",
     retried: true,
   });
@@ -396,17 +391,16 @@ test("retrySend sends an unconfirmed message again under its id", async () => {
   ]);
 });
 
-test("a notice names its source as the panel's notices do, and dismissing it clears it", async () => {
+test("a notice carries its message, and dismissing it clears it", async () => {
   const { source } = sourceWith({
     submit: async () => {
-      throw new ConversationSendRefusal("not-admitted");
+      throw new SubmitRefusal("not-admitted");
     },
   });
   source.actions.send({ text: "Hello." });
   await settle();
   const { notice } = source.getView();
   expect(notice).toEqual({
-    source: "ai-assistant.send",
     message: "The message was not sent. Its text is back in the composer.",
   });
   source.actions.dismissNotice();
@@ -432,7 +426,6 @@ test("each failure shows a notice of its own, which keeps its object until the n
   const firstState = store.getState().notice;
   const first = source.getView().notice;
   expect(first).toEqual({
-    source: "ai-assistant.send",
     message: "A reply is still running. Send the message once it has finished.",
   });
 

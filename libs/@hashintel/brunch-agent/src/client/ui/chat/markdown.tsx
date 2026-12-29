@@ -5,7 +5,6 @@ import {
   MarkdownErrorTrackerContext,
   type RendererErrorTracker,
 } from "./markdown/load-once";
-import { useLateLayoutSignal } from "./markdown/markdown-late-layout";
 import { markdownPlainTextStyle } from "./markdown/markdown-style";
 
 /**
@@ -53,7 +52,6 @@ export const Markdown = ({
 }) => {
   const errors = use(MarkdownErrorTrackerContext);
   const [renderer, setRenderer] = useState(() => markdownRenderer.current());
-  useLateLayoutSignal(renderer);
 
   useEffect(() => {
     if (renderer !== undefined) {

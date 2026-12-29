@@ -17,7 +17,8 @@ import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import { HashIcon } from "@hashintel/ds-icons";
 
-import { messageTextOf, promptToResend } from "../../thread-runtime";
+import { messageTextOf, promptToResend } from "../../../thread/reading";
+import { isActive, isStopped } from "../../shared/message-status";
 import { Markdown } from "../markdown";
 import { markdownStyle } from "../markdown/markdown-style";
 import { SentUsingVoiceMark } from "./sent-using-voice-mark";
@@ -33,9 +34,7 @@ import {
 import {
   answerFinished,
   answersOf,
-  isActive,
   isPlaceholder,
-  isStopped,
   replyEndedSinceLastSend,
 } from "./thread-rules";
 import { ThreadSettingsContext } from "./thread-settings";
@@ -78,12 +77,7 @@ const SystemMessage = () => {
     </MessagePrimitive.Root>
   ) : (
     <MessagePrimitive.Root>
-      <HostPiece
-        messageId={messageId}
-        place="system-note"
-        active={false}
-        stopped={false}
-      />
+      <HostPiece messageId={messageId} place="system-note" />
     </MessagePrimitive.Root>
   );
 };
@@ -111,14 +105,7 @@ const UserMessage = () => {
           <MessagePrimitive.Parts components={userPartComponents} />
         </div>
       </div>
-      {HostPiece && (
-        <HostPiece
-          messageId={messageId}
-          place="after-user-text"
-          active={false}
-          stopped={false}
-        />
-      )}
+      {HostPiece && <HostPiece messageId={messageId} place="after-user-text" />}
     </MessagePrimitive.Root>
   );
 };
@@ -310,18 +297,9 @@ const AnswerActions = () => {
 const AssistantMessage = () => {
   const { HostPiece } = use(ThreadSettingsContext);
   const messageId = useAuiState((state) => state.message.id);
-  const active = useAuiState((state) => isActive(state.message.status));
-  const stopped = useAuiState((state) => isStopped(state.message.status));
   const voice = useAuiState((state) => isVoice(state.message.metadata.custom));
   const hostPiece = (place: "before-answer" | "after-answer") =>
-    HostPiece && (
-      <HostPiece
-        messageId={messageId}
-        place={place}
-        active={active}
-        stopped={stopped}
-      />
-    );
+    HostPiece && <HostPiece messageId={messageId} place={place} />;
 
   return (
     <>

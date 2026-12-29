@@ -1,9 +1,7 @@
-import { answerCheckRequest } from "../client/hosts/petrinaut/experiments/run-checked-experiment/answer-check-request";
+import { answerCheckRequest } from "../client/hosts/petrinaut/experiments/run-checked-experiment/check-experiment-code";
 
-import type {
-  CheckWorker,
-  CheckWorkerRequest,
-} from "../client/hosts/petrinaut/experiments/run-checked-experiment/check-worker-protocol";
+import type { CheckWorkerRequest } from "../client/hosts/petrinaut/experiments/run-checked-experiment/check-experiment-code";
+import type { CheckWorker } from "../client/hosts/petrinaut/experiments/run-checked-experiment/check-in-worker";
 
 /**
  * The pre-run check's worker, answered in-process: a test environment has no

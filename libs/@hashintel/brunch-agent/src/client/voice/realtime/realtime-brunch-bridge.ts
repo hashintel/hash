@@ -8,12 +8,10 @@ import {
 } from "../../../contracts/voice/voice-diagnostics";
 import { classifyInterruption } from "../shared/classify-interruption";
 
+import type { PetrinautAiComposerSubmitTextResult } from "../../hosts/petrinaut/composer-control";
 import type { BrunchPanelAdmissionTarget } from "../../legacy-use-chat/chat-transport";
-import type {
-  PetrinautAiComposerSubmitTextResult,
-  PetrinautAiVoiceModeContext,
-} from "../../ui/panel/ai-assistant-composer-control";
 import type { CanonicalSpeechSegment } from "../live/canonical-speech";
+import type { PetrinautAiVoiceModeContext } from "../session/voice-mode";
 import type {
   OpenAIRealtimeSession,
   OpenAIRealtimeSessionEvent,

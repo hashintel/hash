@@ -124,3 +124,22 @@ export const checkExperimentCode = ({
 
   return errors.length === 0 ? { ok: true } : { ok: false, errors };
 };
+
+/** What the page sends the check's worker: the net, imports and request as plain data. */
+export type CheckWorkerRequest = Parameters<typeof checkExperimentCode>[0];
+
+/** The worker's answer to a request: the check, or why it threw. */
+export type CheckWorkerAnswer =
+  | { readonly kind: "checked"; readonly check: ExperimentCodeCheck }
+  | { readonly kind: "failed"; readonly message: string };
+
+/** The check's worker's answer to `request`: the check, or why it threw. */
+export const answerCheckRequest = (
+  request: CheckWorkerRequest,
+): CheckWorkerAnswer => {
+  try {
+    return { kind: "checked", check: checkExperimentCode(request) };
+  } catch (error) {
+    return { kind: "failed", message: messageOf(error) };
+  }
+};

@@ -17,19 +17,6 @@ import { useLayoutEffect, useRef } from "react";
  * parent layout effects). If you need to read from those positions, pass the
  * value directly instead of going through this ref.
  *
- * @example
- * ```ts
- * const countRef = useLatest(count);
- *
- * useEffect(() => {
- *   const interval = setInterval(() => {
- *     // Always accesses the latest count value without re-running the effect
- *     console.log(countRef.current);
- *   }, 1000);
- *   return () => clearInterval(interval);
- * }, []); // No need to include count in dependencies
- * ```
- *
  * @param value - The value to keep in the ref
  * @returns A ref object whose `.current` property is always the latest value
  */

@@ -25,14 +25,14 @@ import type {
   UtteranceJudgmentState,
 } from "../../../contracts/voice/live-utterance-judgment";
 import type { VoiceBriefFields } from "../../../contracts/voice/voice-mediation";
-import type { ToolApprovalState } from "../../tools/tool-approval-state";
-import type { PetrinautAiVoiceModeContext } from "../../ui/panel/ai-assistant-composer-control";
-import type { PetrinautAiMessage } from "../../ui/panel/panel";
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
+import type { ToolApprovalState } from "../../tools/approval-policy";
 import type { VoiceMediationHistory } from "../history/voice-mediation-history";
 import type {
   RealtimeBrunchBridge,
   VoiceSubmissionSettlement,
 } from "../realtime/realtime-brunch-bridge";
+import type { PetrinautAiVoiceModeContext } from "../session/voice-mode";
 import type { CanonicalSpeechSegment } from "./canonical-speech";
 import type { SkipReason } from "./live-brunch-bridge/utterance-pipeline";
 import type { FinalizedInput } from "./live-conversation";

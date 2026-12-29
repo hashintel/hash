@@ -8,20 +8,19 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { latestLedgerTurnId } from "@hashintel/brunch-agent";
+import {
+  browserExecutedToolNames,
+  latestLedgerTurnId,
+} from "@hashintel/brunch-agent";
 import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 
 import {
   brunchLiveToolStream,
   createBrunchFlueClient,
-  type BrunchConnection,
+  type FlueConnection,
   type BrunchFetch,
 } from "../../flue/connection";
 import { createHashPetrinautSaveTool } from "../../hosts/hash/hash-petrinaut-save";
-import {
-  brunchEvaluationConversationIdFrom,
-  ordinaryConstructionConversationIdFrom,
-} from "../../hosts/petrinaut/brunch-conversation-id";
 import {
   createCanonicalPetrinautHostTools,
   issuedCanonicalCallsFromHistory,
@@ -29,20 +28,21 @@ import {
   type CanonicalPetrinautHostToolsInput,
   type CanonicalPetrinautReplay,
 } from "../../hosts/petrinaut/brunch-petrinaut-tools";
-import { browserConversationPointer } from "../../hosts/petrinaut/document-conversation";
+import {
+  browserConversationPointer,
+  brunchEvaluationConversationIdFrom,
+  ordinaryConstructionConversationIdFrom,
+  type BrunchConversationPointer,
+} from "../../hosts/petrinaut/document-conversation";
 import {
   BrunchPanelConversationTracker,
   createBrunchPanelTransport,
 } from "../../legacy-use-chat/chat-transport";
 import { createBrunchFlueAdapter } from "../../legacy-use-chat/replay-adapter";
 import { requestFlueStop } from "../../legacy-use-chat/request-stop";
-import {
-  brunchPetrinautClientToolNames,
-  canonicalPetrinautClientToolNames,
-} from "../../tools/brunch-client-tools";
+import { canonicalPetrinautClientToolNames } from "../../tools/brunch-client-tools";
 import { createInBandBrowserCalls } from "../../tools/in-band-browser-call";
 import {
-  type BrunchHostSave,
   createBrunchMutationAdmission,
   createBrunchMutationApprovalCoordinator,
   useBrunchMutationApprovalTools,
@@ -53,9 +53,13 @@ import {
   resolveDraftAuthorityFromHistory,
 } from "../cards/draft-experiment/draft-experiment-card";
 import { BrunchExperimentFollowUp } from "../cards/draft-experiment/experiment-follow-up";
+import { WithBrunchEditorApi } from "../editor-api";
 import { showLedgerComments } from "../ledger/comment-messages";
 import { BrunchLedgerCommentsBar } from "../ledger/comments-bar";
-import { foldBrunchLedgerHistory } from "../ledger/history";
+import {
+  emptyBrunchLedgerHistory,
+  foldBrunchLedgerHistory,
+} from "../ledger/history";
 import { BrunchLedgerTab } from "../ledger/tab";
 import { useLatest } from "../shared/use-latest";
 import { getBrunchVoiceMode } from "../voice/brunch-voice-mode";
@@ -66,7 +70,6 @@ import {
 } from "../voice/session/voice-interview-control";
 import { useConversationWords } from "../voice/use-conversation-words";
 import { WordsHeaderAction } from "../voice/words-configurer";
-import { WithBrunchEditorApi } from "./editor-api-plugin";
 import {
   InterviewBudgetControl,
   InterviewBudgetNote,
@@ -92,9 +95,10 @@ import {
 import { useStopTurnOnLeave } from "./use-brunch-assistant/use-stop-turn-on-leave";
 
 import type { VoiceWord } from "../../../contracts/voice/voice-words";
+import type { BrunchHostSave } from "../../hosts/hash/hash-petrinaut-save";
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
+import type { PetrinautAiComposerControlContext } from "../../hosts/petrinaut/composer-control";
 import type { PetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
-import type { PetrinautAiComposerControlContext } from "./ai-assistant-composer-control";
-import type { PetrinautAiMessage } from "./panel";
 import type { PetrinautAiAssistant } from "./petrinaut";
 import type {
   InterviewBudgetLevel,
@@ -103,11 +107,6 @@ import type {
 } from "@hashintel/brunch-agent";
 
 export type { VersionLoad } from "@hashintel/brunch-agent";
-export type {
-  BrunchDocumentSaveState,
-  BrunchHostSave,
-  ReadBrunchDocumentSaveState,
-} from "../cards/brunch-mutation-approval";
 
 const subscribeToNothing = () => () => {};
 const readNothing = () => undefined;
@@ -177,7 +176,7 @@ const conversationToBind = (
 };
 
 const useProcessAgentSession = (
-  input: BrunchConnection & {
+  input: FlueConnection & {
     readonly binding: ProcessAgentBinding | null;
     readonly brunchSelected: boolean;
   },
@@ -223,29 +222,6 @@ export interface BrunchOpenDocument {
   readonly documentId: string;
   /** Its live handle and title, or `null` while it loads. */
   readonly editor: BrunchEditorDocument | null;
-}
-
-/**
- * Where a host keeps which conversation the open document uses. A host that
- * passes none leaves it in this browser's storage.
- */
-export interface BrunchConversationPointer {
-  /**
-   * The conversation stored for the open document: `undefined` while the host
-   * reads it, `null` when it stores none and the document's first conversation
-   * applies. Brunch binds no conversation until it is read.
-   */
-  readonly conversationId: string | null | undefined;
-  /**
-   * The user sent a message in this conversation. Called for every message,
-   * so a host that records a conversation when it starts ignores the repeats.
-   */
-  readonly start: (conversationId: string) => void;
-  /**
-   * The user cleared the chat: this conversation is bound in place of the
-   * one before it. What becomes of the earlier one is the host's to decide.
-   */
-  readonly replace: (conversationId: string) => void;
 }
 
 /** Brunch's Voice choices, as the host stores them. */
@@ -323,7 +299,7 @@ export const useBrunchAssistant = ({
   versionLoad,
   starterChips,
   highlightCode,
-}: BrunchConnection & {
+}: FlueConnection & {
   /**
    * The editor shows Brunch's assistant. Brunch reads no history, checks no
    * Voice and opens no connection otherwise.
@@ -601,11 +577,9 @@ export const useBrunchAssistant = ({
     [selected, processAgentBinding],
   );
   const dynamicClientToolNames =
-    constructionBrowser === undefined
-      ? undefined
-      : brunchPetrinautClientToolNames;
+    constructionBrowser === undefined ? undefined : browserExecutedToolNames;
   const constructionClientTools = selected
-    ? brunchPetrinautClientToolNames
+    ? browserExecutedToolNames
     : undefined;
   const flueAdapter = useMemo(
     () =>
@@ -874,11 +848,10 @@ export const useBrunchAssistant = ({
             legacyActorHeader,
             fetch: connectionFetch,
             binding: constructionBrowser.binding,
-            metadataFor: (toolCallId, output, handed) =>
+            metadataFor: (toolCallId, output) =>
               canonicalHostTools?.clientToolResultMetadataFor(
                 toolCallId,
                 output,
-                handed,
               ),
             prepareInput: (call) => {
               canonicalHostTools?.mapClientToolInput(call);
@@ -928,6 +901,15 @@ export const useBrunchAssistant = ({
         : undefined,
     [editor, flueClientPromise, inBandBrowserTools, constructionBrowser],
   );
+  const hasConstructionBrowser = constructionBrowser !== undefined;
+  const ledgerMessages = flueHistory.snapshot?.messages;
+  const ledgerHistory = useMemo(
+    () =>
+      hasConstructionBrowser && ledgerMessages !== undefined
+        ? foldBrunchLedgerHistory(ledgerMessages)
+        : undefined,
+    [hasConstructionBrowser, ledgerMessages],
+  );
   const assistant = useMemo((): PetrinautAiAssistant | null => {
     if (flueClientPromise === null || brunchChatTransport === null) {
       return null;
@@ -936,10 +918,7 @@ export const useBrunchAssistant = ({
       constructionBrowser && flueHistory.ready
         ? flueHistory.phase === "absent"
           ? []
-          : flueHistory.snapshot === undefined
-            ? undefined
-            : foldBrunchLedgerHistory(flueHistory.snapshot.messages)
-                .activityIdentities
+          : ledgerHistory?.activityIdentities
         : undefined;
     return {
       actionsInputMode: "voice",
@@ -959,7 +938,7 @@ export const useBrunchAssistant = ({
             content: (
               <BrunchLedgerTab
                 conversationId={constructionBrowser.binding.conversationId}
-                messages={flueHistory.snapshot?.messages ?? []}
+                history={ledgerHistory ?? emptyBrunchLedgerHistory}
                 highlightChanges={highlightChanges}
                 versionLoaded={versionLoad !== undefined}
               />
@@ -1110,6 +1089,7 @@ export const useBrunchAssistant = ({
     flueHistory.phase,
     flueHistory.ready,
     flueHistory.snapshot,
+    ledgerHistory,
     highlightChanges,
     highlightCode,
     hostTools,

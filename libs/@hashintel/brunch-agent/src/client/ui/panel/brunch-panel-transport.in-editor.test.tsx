@@ -30,7 +30,7 @@ import { editorDraftsFor } from "../cards/draft-experiment/drafts";
 import { BrunchExperimentFollowUp } from "../cards/draft-experiment/experiment-follow-up";
 import { pendingCommentsFor } from "../ledger/comments";
 import { BrunchLedgerCommentsBar } from "../ledger/comments-bar";
-import { AiAssistantPanel } from "./panel";
+import { BrunchPanel } from "./panel";
 
 import type { ConversationStreamChunk, FlueClient } from "@flue/sdk";
 
@@ -76,7 +76,7 @@ test("real panel keeps rejected comments and preserves composer text, then clear
   const useHostPlugin: PluginHook<typeof HostAdmissionTestPlugin> = (api) => ({
     assistant: {
       content: (
-        <AiAssistantPanel
+        <BrunchPanel
           api={api}
           aiAssistant={{
             conversationId: "comments",
@@ -217,7 +217,7 @@ test.each([
     ) => ({
       assistant: {
         content: (
-          <AiAssistantPanel
+          <BrunchPanel
             api={api}
             aiAssistant={{
               conversationId: "composer",
@@ -349,7 +349,7 @@ test.each([
     ) => ({
       assistant: {
         content: (
-          <AiAssistantPanel
+          <BrunchPanel
             api={api}
             aiAssistant={{ conversationId: "commit", transport }}
           />
@@ -494,7 +494,7 @@ const renderExperimentFollowUp = (send: FlueClient["send"]) => {
   const useHostPlugin: PluginHook<typeof HostAdmissionTestPlugin> = (api) => ({
     assistant: {
       content: (
-        <AiAssistantPanel
+        <BrunchPanel
           api={api}
           aiAssistant={{
             conversationId: "experiment-follow-up",
@@ -654,7 +654,7 @@ const renderLedgerComments = (
   const useHostPlugin: PluginHook<typeof HostAdmissionTestPlugin> = (api) => ({
     assistant: {
       content: (
-        <AiAssistantPanel
+        <BrunchPanel
           api={api}
           aiAssistant={{
             conversationId: "comment-recovery",
@@ -812,7 +812,7 @@ test("real panel offers experiment delivery retry after ambiguous admission and 
   const useHostPlugin: PluginHook<typeof HostAdmissionTestPlugin> = (api) => ({
     assistant: {
       content: (
-        <AiAssistantPanel
+        <BrunchPanel
           api={api}
           aiAssistant={{
             conversationId: "experiment",

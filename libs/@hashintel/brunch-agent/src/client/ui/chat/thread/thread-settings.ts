@@ -23,10 +23,6 @@ export type ThreadPiecePlace =
 export type ThreadPieceProps = {
   readonly messageId: string;
   readonly place: ThreadPiecePlace;
-  /** The message is still being written: running, or waiting on a decision. */
-  readonly active: boolean;
-  /** The message ended by a Stop. */
-  readonly stopped: boolean;
 };
 
 export type ThreadProps = Omit<

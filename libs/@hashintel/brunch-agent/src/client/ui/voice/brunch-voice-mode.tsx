@@ -8,17 +8,22 @@ import type {
   BrunchPanelAdmissionTarget,
   BrunchPanelConversationTracker,
 } from "../../legacy-use-chat/chat-transport";
-import type { ToolApprovalState } from "../../tools/tool-approval-state";
+import type { ToolApprovalState } from "../../tools/approval-policy";
 import type { VoiceMediationHistory } from "../../voice/history/voice-mediation-history";
-import type {
-  PetrinautAiVoiceMode,
-  PetrinautAiVoiceModeContext,
-} from "../panel/ai-assistant-composer-control";
+import type { PetrinautAiVoiceModeContext } from "../../voice/session/voice-mode";
 import type {
   FlueConversationSettlement,
   FlueConversationState,
 } from "@flue/sdk";
 import type { InterviewBudgetLevel } from "@hashintel/brunch-agent";
+import type { ReactNode } from "react";
+
+/**
+ * Render callback for a persistent host-owned Voice mode.
+ */
+export type PetrinautAiVoiceMode = (
+  context: PetrinautAiVoiceModeContext,
+) => ReactNode;
 
 /**
  * Binds the Voice interview control to one Brunch conversation: the tracker's

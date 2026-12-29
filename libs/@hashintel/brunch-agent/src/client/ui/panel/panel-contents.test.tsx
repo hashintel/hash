@@ -29,20 +29,20 @@ import {
 
 import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
 
-import { hasPendingApproval } from "../../thread/to-thread-messages";
+import { hasPendingApproval } from "../../thread/approval";
 import { definePetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
 import { approvalOptionsFor } from "../../tools/approval-policy";
 import { resolveBrunchToolPresentation } from "../cards/brunch-tool-presentation";
 import { preloadMarkdown } from "../chat/markdown";
-import { FoldTriggerContext } from "../chat/thread/work";
-import { AiAssistantContentsUnderRuntime as AiAssistantContents } from "../testing/contents-under-runtime";
+import { FoldTriggerContext } from "../shared/fold-trigger";
+import { PanelContentsUnderRuntime as PanelContents } from "../testing/contents-under-runtime";
 import {
   createTestEditorApi,
   TestEditorApi,
 } from "../testing/create-test-editor-api";
 import { TestAssistantPanel } from "../testing/test-assistant-panel";
 
-import type { PetrinautAiMessage } from "./types";
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 
 // The contents fill the plugin panel's title bar; a renderer stand-in draws
 // it here, inside a stand-in panel. The editor's panel draws placement,
@@ -202,7 +202,7 @@ const DockingHarness = ({
         Reopen assistant
       </button>
       <TestAssistantPanel isOpen={isOpen} close={() => setOpen(false)}>
-        <AiAssistantContents
+        <PanelContents
           additionalTab={{
             label: "Workpiece",
             content: <p>Saved model account</p>,
@@ -233,7 +233,7 @@ const DockingHarness = ({
   );
 };
 
-describe("AiAssistantContents", () => {
+describe("PanelContents", () => {
   test("host Words controls coexist with Ledger and can be removed without changing user rows", () => {
     const message: PetrinautAiMessage = {
       id: "voice-caption",
@@ -249,21 +249,21 @@ describe("AiAssistantContents", () => {
       additionalTab: { label: "Ledger", content: <p>Ledger stays mounted</p> },
     };
     const view = render(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         headerActions={<button type="button">Words</button>}
       />,
     );
     expect(screen.getByRole("button", { name: "Words" })).toBeDefined();
     expect(screen.getByRole("tab", { name: /Ledger/u })).toBeDefined();
-    view.rerender(<AiAssistantContents {...props} />);
+    view.rerender(<PanelContents {...props} />);
     expect(screen.queryByRole("button", { name: "Words" })).toBeNull();
     expect(screen.getByText("relay desk")).toBeDefined();
   });
 
   test("hides voice-only host actions in Chat", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -294,7 +294,7 @@ describe("AiAssistantContents", () => {
       ),
     });
     const { container, rerender } = render(
-      <AiAssistantContents
+      <PanelContents
         interactiveTools={[card]}
         onStop={noop}
         onSubmit={noop}
@@ -347,7 +347,7 @@ describe("AiAssistantContents", () => {
     fireEvent.click(screen.getByText("Request sent"));
     expect(screen.getByText("Arrival rate")).not.toBeNull();
     rerender(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -393,7 +393,7 @@ describe("AiAssistantContents", () => {
       ...document.querySelectorAll<HTMLElement>("[data-tool-status]"),
     ];
     const { rerender } = render(
-      <AiAssistantContents
+      <PanelContents
         interactiveTools={[card]}
         onStop={noop}
         onSubmit={noop}
@@ -406,7 +406,7 @@ describe("AiAssistantContents", () => {
     expect(screen.queryByRole("button", { name: /^Working/u })).toBeNull();
 
     rerender(
-      <AiAssistantContents
+      <PanelContents
         interactiveTools={[card]}
         onStop={noop}
         onSubmit={noop}
@@ -430,7 +430,7 @@ describe("AiAssistantContents", () => {
 
   test("stopped work counts tools and exposes status dots, arguments and results", async () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -497,7 +497,7 @@ describe("AiAssistantContents", () => {
   test("shows every counted tool without scrolling inside Activity", async () => {
     const toolNames = ["one", "two", "three", "four", "five"];
     const { container } = render(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -536,7 +536,7 @@ describe("AiAssistantContents", () => {
 
   test("marks unfinished tools cancelled after a stop", async () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -568,13 +568,14 @@ describe("AiAssistantContents", () => {
 
   test("holds the transcript and the composer under one thread root", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
         messages={[]}
       />,
     );
+    expect(screen.getByText(/Describe your process/u)).not.toBeNull();
     const roots = document.querySelectorAll("[data-aui-thread-root]");
     expect(roots).toHaveLength(1);
     const root = roots[0];
@@ -588,7 +589,7 @@ describe("AiAssistantContents", () => {
 
   test("keeps the stopped note out of a user turn stopped before any reply", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -610,7 +611,7 @@ describe("AiAssistantContents", () => {
 
   test("ends the transcript with a no-reply note distinct from Stop", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -647,7 +648,7 @@ describe("AiAssistantContents", () => {
 
   test("sets the compact Stop marker while streaming", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={[]}
         onStop={noop}
         onSubmit={noop}
@@ -680,7 +681,7 @@ describe("AiAssistantContents", () => {
         parts: PetrinautAiMessage["parts"],
         status: "streaming" | "ready" = "streaming",
       ) => (
-        <AiAssistantContents
+        <PanelContents
           primaryLabel="Chat"
           onStop={noop}
           onSubmit={noop}
@@ -801,7 +802,7 @@ describe("AiAssistantContents", () => {
       ],
     };
     const { rerender } = render(
-      <AiAssistantContents {...props} messages={[message]} />,
+      <PanelContents {...props} messages={[message]} />,
     );
     const activity = screen.getByRole("button", { name: "Thinking…" });
     fireEvent.click(activity);
@@ -810,7 +811,7 @@ describe("AiAssistantContents", () => {
     );
     await act(async () => {
       rerender(
-        <AiAssistantContents
+        <PanelContents
           {...props}
           messages={[
             {
@@ -902,7 +903,7 @@ describe("AiAssistantContents", () => {
     const turn = (answered: boolean) => (
       <>
         <input aria-label="Elsewhere" />
-        <AiAssistantContents
+        <PanelContents
           onStop={noop}
           onSubmit={noop}
           status={answered ? "ready" : "streaming"}
@@ -1025,7 +1026,7 @@ describe("AiAssistantContents", () => {
       <>
         <button type="button">Trigger</button>
         <FoldTriggerContext value={trigger}>
-          <AiAssistantContents
+          <PanelContents
             interactiveTools={[card]}
             onInteractiveToolSubmit={noop}
             onStop={noop}
@@ -1071,7 +1072,7 @@ describe("AiAssistantContents", () => {
       input: {},
     };
     const turn = (done: boolean) => (
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status={done ? "ready" : "streaming"}
@@ -1111,7 +1112,7 @@ describe("AiAssistantContents", () => {
       input: {},
     };
     const { rerender } = render(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         messages={[
           {
@@ -1128,7 +1129,7 @@ describe("AiAssistantContents", () => {
         .getAttribute("aria-expanded"),
     ).toBe("false");
     rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         messages={[
           {
@@ -1146,7 +1147,7 @@ describe("AiAssistantContents", () => {
       screen.getByText("The model has").closest("[data-work-status]"),
     ).toBeNull();
     rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         messages={[
           {
@@ -1170,7 +1171,7 @@ describe("AiAssistantContents", () => {
 
   test("keeps the prepared brief below, not inside, the user bubble", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -1204,7 +1205,7 @@ describe("AiAssistantContents", () => {
     });
     const resendPrompt = vi.fn();
     render(
-      <AiAssistantContents
+      <PanelContents
         input="Unsent draft"
         onStop={noop}
         onSubmit={noop}
@@ -1258,7 +1259,7 @@ describe("AiAssistantContents", () => {
 
   test("withholds Retry while another answer is streaming", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         resendPrompt={vi.fn()}
@@ -1297,7 +1298,7 @@ describe("AiAssistantContents", () => {
     const onStop = vi.fn();
     const contentMounted = vi.fn();
     render(
-      <AiAssistantContents
+      <PanelContents
         additionalTab={{
           label: "Workpiece",
           content: <HostContent onMount={contentMounted} />,
@@ -1338,7 +1339,7 @@ describe("AiAssistantContents", () => {
 
   test("keeps composer and quick actions off a custom review tab", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         additionalTab={{ label: "Workpiece", content: <p>Saved account</p> }}
         hostTabSelected
         messages={[]}
@@ -1375,7 +1376,7 @@ describe("AiAssistantContents", () => {
       promptChips: [{ id: "review", label: "Review", prompt: "Review" }],
       status: "ready" as const,
     };
-    const view = render(<AiAssistantContents {...props} />);
+    const view = render(<PanelContents {...props} />);
     expect(
       screen.getByRole("textbox", { name: "Message AI assistant" }),
     ).not.toBeNull();
@@ -1404,7 +1405,7 @@ describe("AiAssistantContents", () => {
     );
     expect(onSubmit).not.toHaveBeenCalled();
 
-    view.rerender(<AiAssistantContents {...props} status="submitted" />);
+    view.rerender(<PanelContents {...props} status="submitted" />);
     fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
     expect(onStop).toHaveBeenCalledOnce();
     expect(
@@ -1413,11 +1414,7 @@ describe("AiAssistantContents", () => {
 
     // A focus request on the review tab lands on the panel, not a hidden field.
     view.rerender(
-      <AiAssistantContents
-        {...props}
-        status="submitted"
-        composerFocusRequest={1}
-      />,
+      <PanelContents {...props} status="submitted" composerFocusRequest={1} />,
     );
     expect(document.activeElement).toBe(
       screen.getByRole("complementary", { name: "AI assistant" }),
@@ -1444,7 +1441,7 @@ describe("AiAssistantContents", () => {
       status: "ready" as const,
     };
     const { rerender } = render(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         attentionAnnouncement="2 unseen Ledger updates"
       />,
@@ -1458,11 +1455,11 @@ describe("AiAssistantContents", () => {
       "2 unseen Ledger updates",
     );
 
-    rerender(<AiAssistantContents {...props} attentionAnnouncement="" />);
+    rerender(<PanelContents {...props} attentionAnnouncement="" />);
     expect(tabHeader.getAllByRole("status")).toHaveLength(1);
     expect(tabHeader.getByRole("status").textContent).toBe("");
     rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         attentionAnnouncement="2 unseen Ledger updates"
       />,
@@ -1480,13 +1477,13 @@ describe("AiAssistantContents", () => {
       onSubmit: noop,
     };
     const { rerender } = render(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         additionalTab={{ label: "Notes", content: <p>Host notes</p> }}
       />,
     );
     fireEvent.click(screen.getByRole("tab", { name: "Notes" }));
-    rerender(<AiAssistantContents {...props} />);
+    rerender(<PanelContents {...props} />);
     expect(screen.queryByRole("tab", { name: "Notes" })).toBeNull();
     expect(screen.getByTestId("ai-transcript").hidden).toBe(false);
   });
@@ -1495,7 +1492,7 @@ describe("AiAssistantContents", () => {
     "preserves %s applied/error presentation",
     async (state) => {
       render(
-        <AiAssistantContents
+        <PanelContents
           status="ready"
           onStop={noop}
           onSubmit={noop}
@@ -1548,7 +1545,7 @@ describe("AiAssistantContents", () => {
     "a %s removal's row says whether the person denied it",
     async (_ending, reason, deniedByPerson) => {
       render(
-        <AiAssistantContents
+        <PanelContents
           onStop={noop}
           onSubmit={noop}
           status="ready"
@@ -1604,7 +1601,7 @@ describe("AiAssistantContents", () => {
     const { rerender } = render(
       <>
         <input aria-label="Other input" />
-        <AiAssistantContents {...props} composerFocusRequest={0} />
+        <PanelContents {...props} composerFocusRequest={0} />
       </>,
     );
     const input = screen.getByRole("textbox", { name: "Message AI assistant" });
@@ -1613,7 +1610,7 @@ describe("AiAssistantContents", () => {
     rerender(
       <>
         <input aria-label="Other input" />
-        <AiAssistantContents {...props} composerFocusRequest={1} />
+        <PanelContents {...props} composerFocusRequest={1} />
       </>,
     );
     expect(document.activeElement).toBe(input);
@@ -1670,7 +1667,7 @@ describe("AiAssistantContents", () => {
   test("labels stopped history after a later completed reply without global Stop state", () => {
     render(
       <>
-        <AiAssistantContents
+        <PanelContents
           status="ready"
           stopped={false}
           onStop={noop}
@@ -1705,7 +1702,7 @@ describe("AiAssistantContents", () => {
       <TestEditorApi
         api={createTestEditorApi(undefined, { notify: addNotification })}
       >
-        <AiAssistantContents
+        <PanelContents
           notice={new Error(message)}
           messages={[]}
           onStop={noop}
@@ -1728,7 +1725,7 @@ describe("AiAssistantContents", () => {
 
   test("says it is reconnecting at the end of the transcript, above the composer, while out of date", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         outOfDate
         messages={[
           {
@@ -1770,7 +1767,7 @@ describe("AiAssistantContents", () => {
         messages: PetrinautAiMessage[],
       ) => (
         <TestEditorApi api={api}>
-          <AiAssistantContents
+          <PanelContents
             notice={failure}
             messages={messages}
             onStop={noop}
@@ -1820,7 +1817,7 @@ describe("AiAssistantContents", () => {
       <TestEditorApi
         api={createTestEditorApi(undefined, { notify: addNotification })}
       >
-        <AiAssistantContents
+        <PanelContents
           notice={new Error("The model is unavailable.")}
           messages={[
             {
@@ -1851,7 +1848,7 @@ describe("AiAssistantContents", () => {
 
   test("keeps system notes visible outside assistant activity", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={[
           {
             id: "host-note",
@@ -1873,7 +1870,7 @@ describe("AiAssistantContents", () => {
 
   test("keeps the streaming reply active beneath a trailing system note", () => {
     const { container } = render(
-      <AiAssistantContents
+      <PanelContents
         messages={[
           {
             id: "user",
@@ -1905,7 +1902,7 @@ describe("AiAssistantContents", () => {
   test("uses host presentation only for system notes", () => {
     const renderSystemMessage = vi.fn(() => <span>Custom host note</span>);
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={[
           {
             id: "note",
@@ -1937,7 +1934,7 @@ describe("AiAssistantContents", () => {
   // editor's plugin panel now owns and tests; the chat draws no `aside`.
   test("keeps keyboard drafting available while clearing the conversation is disabled", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         clearMessagesDisabled={true}
         input="Draft answer"
         isOpen={true}
@@ -1969,7 +1966,7 @@ describe("AiAssistantContents", () => {
 
   test("marks only spoken user messages", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={[
           {
             id: "voice-user",
@@ -2025,12 +2022,12 @@ describe("AiAssistantContents", () => {
       },
     ];
     const view = render(
-      <AiAssistantContents {...props} messages={message("I’ll  check")} />,
+      <PanelContents {...props} messages={message("I’ll  check")} />,
     );
     const first = view.container.querySelector("[data-streamed-word]");
     expect(first).not.toBeNull();
     view.rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         messages={message("I’ll  check that.\nThen compare.")}
       />,
@@ -2092,7 +2089,7 @@ describe("AiAssistantContents", () => {
     ] as unknown as PetrinautAiMessage[];
 
     const { container } = render(
-      <AiAssistantContents
+      <PanelContents
         interactiveTools={[hostTool]}
         messages={messages}
         onStop={noop}
@@ -2120,7 +2117,7 @@ describe("AiAssistantContents", () => {
       status: "ready" as const,
     };
 
-    render(<AiAssistantContents {...props} />);
+    render(<PanelContents {...props} />);
 
     expect(renderMarkdown).toHaveBeenCalledOnce();
 
@@ -2134,7 +2131,7 @@ describe("AiAssistantContents", () => {
 
   test("renders a host composer control before the textarea and send button", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         composerControl={
           <button type="button" aria-label="Alternate input">
             Alternate
@@ -2164,7 +2161,7 @@ describe("AiAssistantContents", () => {
     "keeps host controls before the input in the brunch presentation with %s draft and %s status",
     (input, status, actionLabel) => {
       render(
-        <AiAssistantContents
+        <PanelContents
           composerControl={<button type="button">Host setting</button>}
           input={input}
           messages={[]}
@@ -2188,7 +2185,7 @@ describe("AiAssistantContents", () => {
 
   test("keeps one trailing Brunch composer action", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={[]}
         onStop={noop}
         onSubmit={noop}
@@ -2225,16 +2222,13 @@ describe("AiAssistantContents", () => {
       status: "streaming" as const,
     };
     const view = render(
-      <AiAssistantContents
-        {...props}
-        experimentStates={{ run: { active: true } }}
-      />,
+      <PanelContents {...props} experimentStates={{ run: { active: true } }} />,
     );
     expect(screen.getByText("Experiment running")).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
 
     view.rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         experimentStates={undefined}
         messages={
@@ -2258,7 +2252,7 @@ describe("AiAssistantContents", () => {
     );
     expect(screen.getByText("Waiting for your decision")).not.toBeNull();
     view.rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         interactiveTools={[
           definePetrinautAiInteractiveTool({
@@ -2291,7 +2285,7 @@ describe("AiAssistantContents", () => {
 
   test("waits for the person's decision on a static tool's call the host answers in the chat", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         interactiveTools={[
           definePetrinautAiInteractiveTool({
             toolName: "confirm",
@@ -2340,7 +2334,7 @@ describe("AiAssistantContents", () => {
         primaryLabel,
         status: "ready" as const,
       };
-      render(<AiAssistantContents {...props} />);
+      render(<PanelContents {...props} />);
       const send = () =>
         screen.getByRole<HTMLButtonElement>("button", {
           name: "Send message",
@@ -2374,7 +2368,7 @@ describe("AiAssistantContents", () => {
         primaryLabel,
         status: "streaming" as const,
       };
-      const rendered = render(<AiAssistantContents {...props} />);
+      const rendered = render(<PanelContents {...props} />);
 
       expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
@@ -2384,7 +2378,7 @@ describe("AiAssistantContents", () => {
         screen.getByRole("textbox", { name: "Message AI assistant" }),
         { target: { value: "" } },
       );
-      rendered.rerender(<AiAssistantContents {...props} status="ready" />);
+      rendered.rerender(<PanelContents {...props} status="ready" />);
 
       expect(
         screen.getByRole<HTMLButtonElement>("button", {
@@ -2397,7 +2391,7 @@ describe("AiAssistantContents", () => {
   test("does not submit the draft when a host composer button omits its type", () => {
     const onSubmit = vi.fn();
     render(
-      <AiAssistantContents
+      <PanelContents
         composerControl={createElement(
           "button",
           // oxlint-disable-next-line react/button-has-type -- The missing type is the regression under test.
@@ -2483,7 +2477,7 @@ describe("AiAssistantContents", () => {
     ] as unknown as PetrinautAiMessage[];
 
     const { rerender } = render(
-      <AiAssistantContents
+      <PanelContents
         interactiveTools={[hostTool]}
         messages={awaitingMessages}
         onInteractiveToolSubmit={onInteractiveToolSubmit}
@@ -2523,7 +2517,7 @@ describe("AiAssistantContents", () => {
     ] as unknown as PetrinautAiMessage[];
 
     rerender(
-      <AiAssistantContents
+      <PanelContents
         interactiveTools={[hostTool]}
         messages={submittedMessages}
         onInteractiveToolSubmit={onInteractiveToolSubmit}
@@ -2571,7 +2565,7 @@ describe("AiAssistantContents", () => {
     ] as unknown as PetrinautAiMessage[];
 
     render(
-      <AiAssistantContents
+      <PanelContents
         interactiveTools={[hostTool]}
         messages={answeredMessages}
         onInteractiveToolSubmit={onInteractiveToolSubmit}
@@ -2625,7 +2619,7 @@ describe("AiAssistantContents", () => {
       ] as unknown as PetrinautAiMessage[];
 
     const { rerender } = render(
-      <AiAssistantContents
+      <PanelContents
         interactiveTools={[hostTool]}
         messages={createMessages("input-streaming", {})}
         onStop={noop}
@@ -2638,7 +2632,7 @@ describe("AiAssistantContents", () => {
     expect(screen.queryByText("Ship this change?")).toBeNull();
 
     rerender(
-      <AiAssistantContents
+      <PanelContents
         interactiveTools={[hostTool]}
         messages={createMessages("input-available", {
           question: "Ship this change?",
@@ -2689,7 +2683,7 @@ describe("AiAssistantContents", () => {
     ] as unknown as PetrinautAiMessage[];
 
     render(
-      <AiAssistantContents
+      <PanelContents
         interactiveTools={[hostTool]}
         messages={messages}
         onInteractiveToolSubmit={onInteractiveToolSubmit}
@@ -2738,7 +2732,7 @@ describe("AiAssistantContents", () => {
     ] as unknown as PetrinautAiMessage[];
 
     render(
-      <AiAssistantContents
+      <PanelContents
         interactiveTools={[hostTool]}
         messages={messages}
         onInteractiveToolSubmit={onInteractiveToolSubmit}
@@ -2789,7 +2783,7 @@ describe("AiAssistantContents", () => {
     ] as unknown as PetrinautAiMessage[];
 
     render(
-      <AiAssistantContents
+      <PanelContents
         interactiveTools={[hostTool]}
         messages={messages}
         onStop={noop}
@@ -2810,19 +2804,6 @@ describe("AiAssistantContents", () => {
     consoleError.mockRestore();
   });
 
-  test("renders the empty assistant state", () => {
-    render(
-      <AiAssistantContents
-        messages={[]}
-        onStop={noop}
-        onSubmit={noop}
-        status="ready"
-      />,
-    );
-
-    expect(screen.getByText(/Describe your process/u)).not.toBeNull();
-  });
-
   test("holds the Activity row's place while waiting for Brunch", () => {
     const props = {
       messages: [
@@ -2836,14 +2817,12 @@ describe("AiAssistantContents", () => {
       onSubmit: noop,
       primaryLabel: "Chat",
     };
-    const { rerender } = render(
-      <AiAssistantContents {...props} status="ready" />,
-    );
+    const { rerender } = render(<PanelContents {...props} status="ready" />);
     const transcript = screen.getByTestId("ai-transcript");
     expect(screen.queryByTestId("brunch-response-status")).toBeNull();
     expect(within(transcript).queryByRole("status")).toBeNull();
 
-    rerender(<AiAssistantContents {...props} status="submitted" />);
+    rerender(<PanelContents {...props} status="submitted" />);
     const waiting = within(transcript).getByRole("status");
     expect(waiting.textContent).toBe("Working…");
     expect(waiting.closest('[data-work-status="pending"]')).not.toBeNull();
@@ -2852,7 +2831,7 @@ describe("AiAssistantContents", () => {
     expect(screen.queryByTestId("brunch-response-status")).toBeNull();
 
     rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         status="streaming"
         messages={[
@@ -2869,11 +2848,11 @@ describe("AiAssistantContents", () => {
     expect(working.querySelector('[data-work-status="pending"]')).toBeNull();
     expect(document.querySelector('[data-work-status="pending"]')).toBeNull();
 
-    rerender(<AiAssistantContents {...props} status="ready" />);
+    rerender(<PanelContents {...props} status="ready" />);
     expect(within(transcript).queryByRole("status")).toBeNull();
 
     rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         primaryLabel="AI assistant"
         status="submitted"
@@ -2892,7 +2871,7 @@ describe("AiAssistantContents", () => {
     };
     const props = { onStop: noop, onSubmit: noop, primaryLabel: "Chat" };
     const { rerender } = render(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         messages={[request, { id: "response", role: "assistant", parts: [] }]}
         status="streaming"
@@ -2908,7 +2887,7 @@ describe("AiAssistantContents", () => {
     );
 
     rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         messages={[
           request,
@@ -2927,7 +2906,7 @@ describe("AiAssistantContents", () => {
     expect(within(transcript).queryByRole("status")).toBeNull();
 
     rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         messages={[
           request,
@@ -2974,7 +2953,7 @@ describe("AiAssistantContents", () => {
         .getByText("I hear you.")
         .closest<HTMLElement>('[data-role="assistant"]')!;
     const { rerender } = render(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         messages={[request, spokenReply]}
         status="submitted"
@@ -2989,7 +2968,7 @@ describe("AiAssistantContents", () => {
     ).toBeNull();
 
     rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         messages={[
           request,
@@ -3011,7 +2990,7 @@ describe("AiAssistantContents", () => {
     expect(document.querySelector('[data-work-status="pending"]')).toBeNull();
 
     rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         messages={[request, spokenReply]}
         status="ready"
@@ -3026,7 +3005,7 @@ describe("AiAssistantContents", () => {
   test("sends a prompt chip as the composer sends, clearing the draft", async () => {
     const onSubmit = vi.fn();
     render(
-      <AiAssistantContents
+      <PanelContents
         input="Unsent draft"
         messages={[]}
         onStop={noop}
@@ -3055,20 +3034,18 @@ describe("AiAssistantContents", () => {
       primaryLabel: "Chat",
       promptChips: [{ id: "review", label: "Review", prompt: "Review" }],
     };
-    const { rerender } = render(
-      <AiAssistantContents {...props} status="ready" />,
-    );
+    const { rerender } = render(<PanelContents {...props} status="ready" />);
     const dismiss = screen.getByRole("button", {
       name: "Dismiss quick actions",
     });
-    rerender(<AiAssistantContents {...props} status="submitted" />);
+    rerender(<PanelContents {...props} status="submitted" />);
     expect(dismiss.isConnected).toBe(true);
     expect(dismiss.closest("[inert]")).not.toBeNull();
     expect(screen.queryByRole("button", { name: /Review/u })).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Dismiss quick actions" }),
     ).toBeNull();
-    rerender(<AiAssistantContents {...props} status="ready" />);
+    rerender(<PanelContents {...props} status="ready" />);
     expect(screen.getByRole("button", { name: /Review/u })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Dismiss quick actions" })).toBe(
       dismiss,
@@ -3085,24 +3062,24 @@ describe("AiAssistantContents", () => {
       workingLabel: "Brunch is working",
     };
     const { rerender } = render(
-      <AiAssistantContents {...props} status="submitted" />,
+      <PanelContents {...props} status="submitted" />,
     );
 
     expect(screen.getByTestId("brunch-response-status").textContent).toContain(
       "Brunch is working",
     );
-    rerender(<AiAssistantContents {...props} status="streaming" />);
+    rerender(<PanelContents {...props} status="streaming" />);
     expect(screen.getByTestId("brunch-response-status").textContent).toContain(
       "Brunch is working",
     );
 
-    rerender(<AiAssistantContents {...props} status="ready" />);
+    rerender(<PanelContents {...props} status="ready" />);
     expect(screen.queryByText("Brunch is working")).toBeNull();
   });
 
   test("keeps the Brunch working status visible while the host tab is selected", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         additionalTab={{ label: "Ledger", content: <p>Saved account</p> }}
         hostTabSelected
         messages={[
@@ -3130,7 +3107,7 @@ describe("AiAssistantContents", () => {
 
   test("keeps the working label visible while the host tab is selected", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         additionalTab={{ label: "Ledger", content: <p>Saved account</p> }}
         hostTabSelected
         messages={[]}
@@ -3155,12 +3132,12 @@ describe("AiAssistantContents", () => {
       status: "streaming" as const,
       workingLabel: "Working",
     };
-    const { rerender } = render(<AiAssistantContents {...props} />);
+    const { rerender } = render(<PanelContents {...props} />);
     expect(screen.queryByTestId("ai-working-status")).toBeNull();
     expect(screen.getByTestId("ai-transcript").textContent).toContain(
       "Working",
     );
-    rerender(<AiAssistantContents {...props} primaryLabel="Chat" />);
+    rerender(<PanelContents {...props} primaryLabel="Chat" />);
     expect(screen.queryByTestId("ai-working-status")).toBeNull();
   });
 
@@ -3178,7 +3155,7 @@ describe("AiAssistantContents", () => {
       promptChips: [{ id: "review", label: "Review", prompt: "Review" }],
       status: "ready" as const,
     };
-    const { container } = render(<AiAssistantContents {...props} />);
+    const { container } = render(<PanelContents {...props} />);
 
     expect(container.querySelector('[data-answer="brunch"]')).not.toBeNull();
     expect(
@@ -3194,7 +3171,7 @@ describe("AiAssistantContents", () => {
       onSubmit: noop,
       status: "ready" as const,
     };
-    render(<AiAssistantContents {...props} />);
+    render(<PanelContents {...props} />);
     const tablist = () => screen.getByRole("tablist");
     const inactiveTab = () => screen.getByRole("tab", { name: "Ledger" });
 
@@ -3221,7 +3198,7 @@ describe("AiAssistantContents", () => {
       onSubmit: noop,
       status: "ready" as const,
     };
-    const { container } = render(<AiAssistantContents {...props} />);
+    const { container } = render(<PanelContents {...props} />);
     const userMessage = () => container.querySelector('[data-role="user"]');
     const userBubble = () => container.querySelector("[data-user-bubble]");
     const assistantMessage = () =>
@@ -3239,7 +3216,7 @@ describe("AiAssistantContents", () => {
       onSubmit: noop,
       status: "ready" as const,
     };
-    render(<AiAssistantContents {...props} />);
+    render(<PanelContents {...props} />);
     expect(screen.getByText("AI")).not.toBeNull();
   });
 
@@ -3251,7 +3228,7 @@ describe("AiAssistantContents", () => {
       onSubmit: noop,
       status: "ready" as const,
     };
-    render(<AiAssistantContents {...props} primaryLabel="Copilot" />);
+    render(<PanelContents {...props} primaryLabel="Copilot" />);
     expect(screen.getByRole("tab", { name: "Copilot" })).not.toBeNull();
   });
 
@@ -3281,7 +3258,7 @@ describe("AiAssistantContents", () => {
     ];
 
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={messages}
         onStop={noop}
         onSubmit={noop}
@@ -3317,7 +3294,7 @@ describe("AiAssistantContents", () => {
   test("renders no model-written image in a reply or reasoning", async () => {
     const startedAt = Date.parse("2026-05-14T12:00:00Z");
     const { container } = render(
-      <AiAssistantContents
+      <PanelContents
         messages={[
           {
             id: "assistant-1",
@@ -3362,7 +3339,7 @@ describe("AiAssistantContents", () => {
     const onClearMessages = vi.fn();
 
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={[
           {
             id: "user-1",
@@ -3401,7 +3378,7 @@ describe("AiAssistantContents", () => {
     window.cancelAnimationFrame = () => {};
 
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={[
           {
             id: "assistant-1",
@@ -3453,7 +3430,7 @@ describe("AiAssistantContents", () => {
       status: "streaming" as const,
     };
     const view = render(
-      <AiAssistantContents {...props} messages={[messageWithReply("I’ll")]} />,
+      <PanelContents {...props} messages={[messageWithReply("I’ll")]} />,
     );
     await act(async () => {});
     // jsdom lays nothing out: the transcript overflows and sits at its end,
@@ -3472,7 +3449,7 @@ describe("AiAssistantContents", () => {
     });
 
     view.rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         messages={[messageWithReply("I’ll ask Brunch")]}
       />,
@@ -3515,7 +3492,7 @@ describe("AiAssistantContents", () => {
       status: "streaming" as const,
     };
     const view = render(
-      <AiAssistantContents {...props} messages={messages("How many")} />,
+      <PanelContents {...props} messages={messages("How many")} />,
     );
     await act(async () => {});
     // jsdom lays nothing out: the transcript overflows and sits at its end,
@@ -3534,7 +3511,7 @@ describe("AiAssistantContents", () => {
     });
 
     view.rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         messages={messages("How many agents work each shift?")}
       />,
@@ -3550,7 +3527,7 @@ describe("AiAssistantContents", () => {
 
   test("does not show an empty Activity fold above a plain Chat answer", () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={[
           {
             id: "assistant-1",
@@ -3597,7 +3574,7 @@ describe("AiAssistantContents", () => {
       onSubmit: noop,
       status: "streaming" as const,
     };
-    const view = render(<AiAssistantContents {...props} />);
+    const view = render(<PanelContents {...props} />);
     await act(async () => {});
     const transcript = screen.getByTestId("ai-transcript");
     Object.defineProperties(transcript, {
@@ -3611,7 +3588,7 @@ describe("AiAssistantContents", () => {
     scrollTo.mockClear();
 
     view.rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         messages={[
           {
@@ -3638,7 +3615,7 @@ describe("AiAssistantContents", () => {
     });
     const onSubmit = vi.fn();
     render(
-      <AiAssistantContents
+      <PanelContents
         interactiveTools={[question]}
         messages={[
           {
@@ -3724,7 +3701,7 @@ describe("AiAssistantContents", () => {
       onSubmit: noop,
       status: "streaming" as const,
     };
-    const view = render(<AiAssistantContents {...props} />);
+    const view = render(<PanelContents {...props} />);
     await act(async () => {});
     const transcript = screen.getByTestId("ai-transcript");
     Object.defineProperties(transcript, {
@@ -3743,7 +3720,7 @@ describe("AiAssistantContents", () => {
     scrollTo.mockClear();
 
     view.rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         messages={[
           {
@@ -3814,9 +3791,9 @@ describe("AiAssistantContents", () => {
     };
 
     test("follows a diagram that draws after its reply has settled", async () => {
-      const view = render(<AiAssistantContents {...props} messages={[]} />);
+      const view = render(<PanelContents {...props} messages={[]} />);
       view.rerender(
-        <AiAssistantContents
+        <PanelContents
           {...props}
           messages={[diagramReply("flowchart TD\n  A --> B")]}
         />,
@@ -3848,7 +3825,7 @@ describe("AiAssistantContents", () => {
 
     test("leaves a reader who has scrolled up where they are when a diagram draws late", async () => {
       render(
-        <AiAssistantContents
+        <PanelContents
           {...props}
           messages={[diagramReply('pie\n  "Kept" : 3\n  "Sent" : 1')]}
         />,
@@ -3877,7 +3854,7 @@ describe("AiAssistantContents", () => {
     test("doesn't scroll when the reader opens a section in the last turn", async () => {
       const startedAt = Date.parse("2026-05-14T12:00:00Z");
       render(
-        <AiAssistantContents
+        <PanelContents
           {...props}
           messages={[
             {
@@ -3941,7 +3918,7 @@ describe("AiAssistantContents", () => {
     ];
 
     render(
-      <AiAssistantContents
+      <PanelContents
         primaryLabel="Chat"
         messages={messages}
         onStop={noop}
@@ -3974,7 +3951,7 @@ describe("AiAssistantContents", () => {
     ];
 
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={messages}
         onStop={noop}
         onSubmit={noop}
@@ -4006,7 +3983,7 @@ describe("AiAssistantContents", () => {
     ];
 
     const { container } = render(
-      <AiAssistantContents
+      <PanelContents
         messages={messages}
         onStop={noop}
         onSubmit={noop}
@@ -4047,7 +4024,7 @@ describe("AiAssistantContents", () => {
     ];
 
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={messages}
         onStop={noop}
         onSubmit={noop}
@@ -4104,7 +4081,7 @@ describe("AiAssistantContents", () => {
     ];
 
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={messages}
         onSelectToolTarget={onSelectToolTarget}
         onStop={noop}
@@ -4167,7 +4144,7 @@ describe("AiAssistantContents", () => {
     ];
 
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={messages}
         onStop={noop}
         onSubmit={noop}
@@ -4221,7 +4198,7 @@ describe("AiAssistantContents", () => {
     ];
 
     render(
-      <AiAssistantContents
+      <PanelContents
         hiddenToolNames={new Set(["layout_petrinaut_net"])}
         messages={messages}
         onStop={noop}
@@ -4280,7 +4257,7 @@ describe("AiAssistantContents", () => {
     ];
 
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={messages}
         onStop={noop}
         onSubmit={noop}
@@ -4322,7 +4299,7 @@ describe("AiAssistantContents", () => {
     ];
 
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={messages}
         onStop={noop}
         onSubmit={noop}
@@ -4402,7 +4379,7 @@ describe("AiAssistantContents", () => {
     ];
 
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={messages}
         onStop={noop}
         onSubmit={noop}
@@ -4448,7 +4425,7 @@ describe("AiAssistantContents", () => {
     ];
 
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={messages}
         onStop={noop}
         onSubmit={noop}
@@ -4496,7 +4473,7 @@ describe("AiAssistantContents", () => {
     ];
 
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={messages}
         onStop={noop}
         onSubmit={noop}
@@ -4513,7 +4490,7 @@ describe("AiAssistantContents", () => {
   });
 });
 
-describe("AiAssistantContents tool rows", () => {
+describe("PanelContents tool rows", () => {
   const revealTools = expandWork;
   const markers = {
     pending: '[data-tool-status="pending"]',
@@ -4562,7 +4539,7 @@ describe("AiAssistantContents tool rows", () => {
     "renders an explicit $label result as not applied, never requested-value success",
     async ({ output }) => {
       render(
-        <AiAssistantContents
+        <PanelContents
           status="ready"
           onStop={noop}
           onSubmit={noop}
@@ -4638,10 +4615,7 @@ describe("AiAssistantContents tool rows", () => {
       status: "streaming" as const,
     };
     const rendered = render(
-      <AiAssistantContents
-        {...props}
-        messages={createMessages("input-streaming")}
-      />,
+      <PanelContents {...props} messages={createMessages("input-streaming")} />,
     );
 
     await revealTools();
@@ -4653,17 +4627,14 @@ describe("AiAssistantContents tool rows", () => {
     expect(pendingRow.querySelector(markers.pending)).not.toBeNull();
 
     rendered.rerender(
-      <AiAssistantContents
-        {...props}
-        messages={createMessages("input-available")}
-      />,
+      <PanelContents {...props} messages={createMessages("input-available")} />,
     );
 
     expect(screen.queryByText("Preparing…")).toBeNull();
     expect(screen.getByText("Running…")).not.toBeNull();
 
     rendered.rerender(
-      <AiAssistantContents
+      <PanelContents
         {...props}
         messages={createMessages("output-available")}
       />,
@@ -4738,7 +4709,7 @@ describe("AiAssistantContents tool rows", () => {
       },
     ] as PetrinautAiMessage[];
     render(
-      <AiAssistantContents
+      <PanelContents
         messages={messages}
         onStop={noop}
         onSubmit={noop}
@@ -4859,7 +4830,7 @@ describe("AiAssistantContents tool rows", () => {
     };
     const renderTools = (messages: PetrinautAiMessage[]) =>
       render(
-        <AiAssistantContents
+        <PanelContents
           messages={messages}
           onStop={noop}
           onSubmit={noop}
@@ -4985,7 +4956,7 @@ describe("AiAssistantContents tool rows", () => {
   });
 });
 
-describe("AiAssistantContents Markdown and actions", () => {
+describe("PanelContents Markdown and actions", () => {
   test.each([
     { status: "streaming" as const, live: true },
     { status: "error" as const, live: false },
@@ -4993,7 +4964,7 @@ describe("AiAssistantContents Markdown and actions", () => {
     "keeps reasoning live only while its reply streams ($status)",
     async ({ status, live }) => {
       render(
-        <AiAssistantContents
+        <PanelContents
           messages={[
             {
               id: "assistant-1",
@@ -5023,53 +4994,9 @@ describe("AiAssistantContents Markdown and actions", () => {
     },
   );
 
-  test("renders streamed markdown and collapsed reasoning", async () => {
-    const startedAt = Date.parse("2026-05-14T12:00:00Z");
-    const finishedAt = startedAt + 4_500;
-    const messages: PetrinautAiMessage[] = [
-      {
-        id: "assistant-1",
-        role: "assistant",
-        parts: [
-          {
-            type: "reasoning",
-            state: "done",
-            text: "**Planning the net**\n\nUnderstanding the requested model.",
-            providerMetadata: {
-              petrinaut: { startedAt, finishedAt },
-            },
-          },
-          {
-            type: "text",
-            state: "done",
-            text: "**Created** a supply chain model.",
-          },
-        ],
-      },
-    ];
-
-    render(
-      <AiAssistantContents
-        messages={messages}
-        onStop={noop}
-        onSubmit={noop}
-        status="ready"
-      />,
-    );
-
-    expect(screen.getByText("Created")).not.toBeNull();
-    await expandWork();
-    expect(
-      screen
-        .getByRole("button", { name: "Thought for 4s" })
-        .getAttribute("aria-expanded"),
-    ).toBe("false");
-    expect(screen.queryByTestId("reasoning-status")).toBeNull();
-  });
-
   test("renders no model-written image in a reply or reasoning", async () => {
     const { container } = render(
-      <AiAssistantContents
+      <PanelContents
         messages={[
           {
             id: "assistant-1",
@@ -5116,7 +5043,7 @@ describe("AiAssistantContents Markdown and actions", () => {
       onSubmit: vi.fn(),
       status: "streaming" as const,
     };
-    const rendered = render(<AiAssistantContents {...props} />);
+    const rendered = render(<PanelContents {...props} />);
 
     expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
@@ -5126,7 +5053,7 @@ describe("AiAssistantContents Markdown and actions", () => {
       screen.getByRole("textbox", { name: "Message AI assistant" }),
       { target: { value: "" } },
     );
-    rendered.rerender(<AiAssistantContents {...props} status="ready" />);
+    rendered.rerender(<PanelContents {...props} status="ready" />);
 
     expect(
       screen.getByRole<HTMLButtonElement>("button", {
@@ -5143,7 +5070,7 @@ describe("AiAssistantContents Markdown and actions", () => {
       onSubmit,
       status: "ready" as const,
     };
-    render(<AiAssistantContents {...props} />);
+    render(<PanelContents {...props} />);
     const send = () =>
       screen.getByRole<HTMLButtonElement>("button", { name: "Send message" });
     const type = (value: string) =>
@@ -5229,7 +5156,7 @@ describe("interactive ending", () => {
     onInteractiveToolSubmit?: () => void;
   }) =>
     render(
-      <AiAssistantContents
+      <PanelContents
         interactiveTools={[decisionTool(placement)]}
         onInteractiveToolSubmit={onInteractiveToolSubmit}
         onStop={noop}
@@ -5266,7 +5193,7 @@ describe("interactive ending", () => {
 
   test("interactive ending: a work decision whose input its parser rejects does not wait on the person", async () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         interactiveTools={[
           definePetrinautAiInteractiveTool({
             toolName: "decide",
@@ -5408,7 +5335,7 @@ describe("interactive ending", () => {
 
   test("interactive ending: a call left unanswered by a failed response reads as no result, not pending", async () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -5454,7 +5381,7 @@ describe("interactive ending", () => {
 
   test("interactive ending: a call still awaiting its result names the requested action", async () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="streaming"
@@ -5477,7 +5404,7 @@ describe("interactive ending", () => {
 
   test("interactive ending: a call without a result in a settled reply reads as no result, not in progress", async () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -5501,7 +5428,7 @@ describe("interactive ending", () => {
 
   test("interactive ending: a call the failed response completed keeps its result", async () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -5550,7 +5477,7 @@ describe("interactive ending", () => {
             },
           };
     render(
-      <AiAssistantContents
+      <PanelContents
         onStop={noop}
         onSubmit={noop}
         status="ready"
@@ -5583,7 +5510,7 @@ describe("interactive ending", () => {
 
   test("interactive ending: a Brunch-titled call left unanswered by a failed response names its request", async () => {
     render(
-      <AiAssistantContents
+      <PanelContents
         resolveToolPresentation={resolveBrunchToolPresentation}
         onStop={noop}
         onSubmit={noop}
@@ -5631,7 +5558,7 @@ describe("interactive ending", () => {
       },
     ];
     const contents = (toolName: string) => (
-      <AiAssistantContents
+      <PanelContents
         // Titles every tool, so only the transcript's hiding keeps one unnamed.
         resolveToolPresentation={(context) =>
           resolveBrunchToolPresentation(context) ?? {
@@ -5684,11 +5611,11 @@ describe("interactive ending", () => {
     ];
     const contents = (
       configuration: Pick<
-        Parameters<typeof AiAssistantContents>[0],
+        Parameters<typeof PanelContents>[0],
         "resolveToolPresentation" | "hiddenToolNames"
       >,
     ) => (
-      <AiAssistantContents
+      <PanelContents
         {...configuration}
         onStop={noop}
         onSubmit={noop}
@@ -5884,10 +5811,10 @@ describe("questions docked on the composer", () => {
     role: "user",
     parts: [{ type: "text", text: "We quarantine Flowbind on arrival." }],
   };
-  type ContentsProps = Parameters<typeof AiAssistantContents>[0];
+  type ContentsProps = Parameters<typeof PanelContents>[0];
   /** The contents over Brunch's questions; the composer holds its text. */
   const Docked = (props: Partial<ContentsProps>) => (
-    <AiAssistantContents
+    <PanelContents
       messages={[opening, asking([quarantine])]}
       onStop={noop}
       onSubmit={noop}

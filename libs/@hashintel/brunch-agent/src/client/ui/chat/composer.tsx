@@ -1,7 +1,7 @@
 /**
  * Brunch's message composer on assistant-ui's composer: the composer holds the
  * text, and Send and Stop are its own. It reads assistant-ui's state, Brunch's
- * extras and its props alone, under `ConversationRuntimeProvider`.
+ * extras and its props alone, under `ThreadRuntimeProvider`.
  */
 
 import { AuiIf, ComposerPrimitive, useAuiState } from "@assistant-ui/react";
@@ -10,7 +10,7 @@ import { type ReactNode, type RefObject, useCallback } from "react";
 import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import { useConversationExtras } from "../thread-runtime";
+import { useThreadExtras } from "../shared/thread-extras";
 import { ComposerTextField } from "./composer/text-field";
 
 const actionGlyphStyle = css({
@@ -81,7 +81,7 @@ const hintStyle = css({
 });
 
 /** Marks the controls whose submit the form acts on; any other submitter is a host control's. */
-const submitMarker = "data-ai-assistant-submit";
+const submitMarker = "data-composer-submit";
 
 /** What Send does instead of sending the text, while a host takes it over. */
 export type ComposerTakeover = {
@@ -120,7 +120,7 @@ const StopButton = ({
 }: {
   inputRef: RefObject<HTMLTextAreaElement | null>;
 }) => {
-  const pending = useConversationExtras((extras) => extras.stopPending);
+  const pending = useThreadExtras((extras) => extras.stopPending);
   // React detaches the ref before it takes the button out of the document,
   // so the cleanup still sees whether the button holds focus. The callback
   // keeps its identity, so a re-render doesn't detach it.
@@ -194,7 +194,7 @@ export const Composer = ({
         <Button
           {...sendButtonProps}
           aria-label="Send message"
-          data-ai-assistant-submit={canSend || undefined}
+          data-composer-submit={canSend || undefined}
           disabled={!canSend}
           onClick={focusTextField}
           tooltip="Send message"
@@ -209,7 +209,7 @@ export const Composer = ({
             ? (takeover.submitLabel ?? "Send message")
             : "Send message"
         }
-        data-ai-assistant-submit={takeoverActs || undefined}
+        data-composer-submit={takeoverActs || undefined}
         disabled={!takeoverActs}
         onClick={focusTextField}
         tooltip={

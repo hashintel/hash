@@ -4,28 +4,20 @@ import {
   type MessagePrimitive,
   type PartState,
 } from "@assistant-ui/react";
-import {
-  createContext,
-  use,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { use, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Icon, LoadingSpinner } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
+import { collapsibleContentStyle } from "../../shared/collapsible-content-style";
+import { FoldTriggerContext } from "../../shared/fold-trigger";
+import { isStopped } from "../../shared/message-status";
 import { Markdown } from "../markdown";
 import { markdownStyle } from "../markdown/markdown-style";
-import { collapsibleContentStyle } from "./collapsible-content-style";
-import { isStopped } from "./thread-rules";
 import {
   ThreadSettingsContext,
   ToolStatusLabelContext,
 } from "./thread-settings";
-import { useElapsedTime } from "./use-elapsed-time";
 import { WorkIcon, workFoldStyle, workTriggerStyle } from "./work-status";
 
 type GroupPart = MessagePrimitive.GroupedParts.GroupPart;
@@ -52,6 +44,26 @@ const settledSpanOf = (group: GroupPart) =>
   group.timing?.completedAt === undefined
     ? undefined
     : group.timing.completedAt - group.timing.startedAt;
+
+/**
+ * How long a fold has been seen streaming, summed across its streaming spans
+ * so a pause does not restart it. Nothing ticks while it streams, since its
+ * header then names what runs; the total is published each time it stops.
+ * Undefined until it has stopped once.
+ */
+const useStreamedDuration = (streaming: boolean) => {
+  const [duration, setDuration] = useState<number>();
+  const totalRef = useRef(0);
+  useEffect(() => {
+    if (!streaming) return;
+    const startedAt = Date.now();
+    return () => {
+      totalRef.current += Date.now() - startedAt;
+      setDuration(totalRef.current);
+    };
+  }, [streaming]);
+  return duration;
+};
 
 /** What a running fold's header says while its reasoning streams. */
 const thinkingLabel = "Thinking…";
@@ -101,14 +113,6 @@ const useRunningPart = (group: GroupPart): RunningPart | undefined => {
 };
 
 /**
- * The trigger of the fold a call draws in, which a card the person answered
- * hands focus back to as it goes.
- */
-export const FoldTriggerContext = createContext<
-  RefObject<HTMLButtonElement | null> | undefined
->(undefined);
-
-/**
  * Whether a work fold or tool group is open: closed until the person opens it,
  * and open whatever they chose while a call in it awaits their decision. A
  * fold that opened for a decision stays open once it is answered, until the
@@ -151,7 +155,7 @@ export const WorkFold = ({
   const stopped = useAuiState((state) => isStopped(state.message.status));
   const status = workStatusOf(group, stopped);
   const running = useRunningPart(group);
-  const observed = useElapsedTime(status === "streaming");
+  const observed = useStreamedDuration(status === "streaming");
   const duration = observed ?? settledSpanOf(group);
   const disclosure = useFoldDisclosure(awaitsDecision(group));
   const trigger = useRef<HTMLButtonElement>(null);

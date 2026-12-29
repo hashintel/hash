@@ -8,18 +8,12 @@ import { createContext, use } from "react";
 import { Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
-import { collapsibleContentStyle, useElapsedTime } from "../chat/thread";
-import {
-  toolDetailStyle,
-  toolItemCollapsibleStyle,
-  toolSubItemListStyle,
-  toolSubItemStyle,
-  toolTextStyle,
-} from "./tool-call-row-styles";
+import { collapsibleContentStyle } from "../shared/collapsible-content-style";
+import { useElapsedTime } from "../shared/use-elapsed-time";
 import { toToolRenderItem } from "./tool-call-words";
 
 import type { AiToolTarget } from "../../hosts/petrinaut/tool-summaries";
-import type { PetrinautAiToolPresentationResolver } from "../panel/petrinaut";
+import type { PetrinautAiToolPresentationResolver } from "./brunch-tool-presentation";
 
 /** What the panel hands every tool-call row. */
 type ToolCallRowSettings = {
@@ -30,6 +24,41 @@ type ToolCallRowSettings = {
 export const ToolCallRowSettingsContext = createContext<ToolCallRowSettings>(
   {},
 );
+
+const toolItemCollapsibleStyle = css({
+  "& > button": {
+    borderRadius: "[0]",
+  },
+});
+
+const toolTextStyle = css({
+  display: "flex",
+  flex: "[1]",
+  flexDirection: "column",
+  gap: "[2px]",
+});
+
+const toolDetailStyle = css({
+  display: "block",
+  color: "neutral.s80",
+  textStyle: "xs",
+});
+
+const toolSubItemListStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "1",
+  padding: "[4px 8px 8px 30px]",
+  color: "neutral.s80",
+  textStyle: "xs",
+  fontWeight: "medium",
+});
+
+const toolSubItemStyle = css({
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+});
 
 const statusDotStyle = css({
   width: "[6px]",
@@ -130,7 +159,7 @@ export const ToolCallRow = (
           ? "ok"
           : "pending";
   const stateLabel = tool.stateLabel || undefined;
-  const { target, href, items = [] } = tool.summary;
+  const { target, items = [] } = tool.summary;
   const title =
     errored && !tool.hasConfiguredTitle
       ? (tool.errorText ?? "Tool failed")
@@ -180,11 +209,6 @@ export const ToolCallRow = (
       <Collapsible.Content className={collapsibleContentStyle}>
         <div className={toolSubItemListStyle}>
           <strong>{toolName}</strong>
-          {href && !errored && (
-            <a href={href} target="_blank" rel="noopener noreferrer">
-              Open user guide
-            </a>
-          )}
           <strong>Arguments</strong>
           <pre className={toolPayloadStyle}>
             {JSON.stringify(args, null, 2)}

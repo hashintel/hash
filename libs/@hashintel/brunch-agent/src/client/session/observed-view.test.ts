@@ -5,20 +5,20 @@ import {
   petrinautContextualUserMessageBody,
 } from "@hashintel/brunch-agent";
 
-import { selectConversationView } from "./observed-view";
+import { viewFromObservation } from "./observed-view";
 
 import type {
-  ConversationRecord,
-  ConversationRecordMessage,
-  ConversationRecordSettlement,
-  ObservedConversation,
+  ServerRecord,
+  RecordedMessage,
+  RecordedSettlement,
+  ObservationSnapshot,
 } from "./server-record";
 
 const user = (
   id: string,
   submissionId: string,
   text = "Hello.",
-): ConversationRecordMessage => ({
+): RecordedMessage => ({
   id,
   role: "user",
   purpose: "user",
@@ -30,10 +30,10 @@ const user = (
 const assistant = (
   id: string,
   submissionId: string,
-  parts: ConversationRecordMessage["parts"] = [
+  parts: RecordedMessage["parts"] = [
     { type: "text", text: "Hi.", state: "done" },
   ],
-): ConversationRecordMessage => ({
+): RecordedMessage => ({
   id,
   role: "assistant",
   purpose: "assistant",
@@ -43,9 +43,9 @@ const assistant = (
 });
 
 const observed = (
-  record: Partial<ConversationRecord> | undefined,
-  phase: ObservedConversation["phase"] = "live",
-): ObservedConversation => ({
+  record: Partial<ServerRecord> | undefined,
+  phase: ObservationSnapshot["phase"] = "live",
+): ObservationSnapshot => ({
   phase,
   record:
     record === undefined
@@ -59,13 +59,13 @@ const observed = (
   error: undefined,
 });
 
-const statuses = (view: ReturnType<typeof selectConversationView>) =>
+const statuses = (view: ReturnType<typeof viewFromObservation>) =>
   view.messages.map((message) =>
     message.role === "assistant" ? [message.id, message.status] : [message.id],
   );
 
 test("an unsettled submission runs on its last assistant message only", () => {
-  const view = selectConversationView(
+  const view = viewFromObservation(
     observed({
       messages: [
         user("u1", "s1"),
@@ -88,7 +88,7 @@ test("an unsettled submission runs on its last assistant message only", () => {
 });
 
 test("a settlement gives the submission's last assistant message its ending", () => {
-  const view = selectConversationView(
+  const view = viewFromObservation(
     observed({
       messages: [
         user("u1", "s1"),
@@ -126,7 +126,7 @@ test("shows visible user and assistant messages with the human's text, as the br
     diagnosticsContext: "",
     submissionContext: { hostKey: { asked: 1 }, words: ["RelayDesk"] },
   });
-  const view = selectConversationView(
+  const view = viewFromObservation(
     observed({
       messages: [
         { ...user("hidden", "s1"), display: "hidden" },
@@ -176,7 +176,7 @@ test("shows a Ledger comments signal as the person's turn, marked as comments, a
     { id: "n1", records: ["e1"], text: "There are two crews." },
   ]);
   expect(
-    selectConversationView(
+    viewFromObservation(
       observed({
         messages: [
           {
@@ -203,7 +203,7 @@ test("shows a Ledger comments signal as the person's turn, marked as comments, a
 // assistant-ui takes text, file and data parts on a user message and throws on
 // any other, so the view keeps only those.
 test("a user turn keeps its text, file and data parts and leaves out any other", () => {
-  const parts: ConversationRecordMessage["parts"] = [
+  const parts: RecordedMessage["parts"] = [
     { type: "step-start" },
     { type: "text", text: "Hello.", state: "done" },
     { type: "reasoning", text: "Thinking.", state: "done" },
@@ -211,7 +211,7 @@ test("a user turn keeps its text, file and data parts and leaves out any other",
     { type: "data-note", data: { note: "A note." } },
   ];
   expect(
-    selectConversationView(
+    viewFromObservation(
       observed({ messages: [{ ...user("u1", "s1"), parts }] }),
     ).messages[0]?.parts,
   ).toEqual([
@@ -221,11 +221,9 @@ test("a user turn keeps its text, file and data parts and leaves out any other",
   ]);
 });
 
-const emptyEnding = (
-  outcome: ConversationRecordSettlement["outcome"] | undefined,
-) =>
+const emptyEnding = (outcome: RecordedSettlement["outcome"] | undefined) =>
   statuses(
-    selectConversationView(
+    viewFromObservation(
       observed({
         messages: [user("u1", "s1"), assistant("a1", "s1", [])],
         settlements:
@@ -266,10 +264,8 @@ test("leaves out an empty completed assistant message, as the bridge reopens it"
 });
 
 test("is out of date while reconnecting, and empty before any record", () => {
-  expect(selectConversationView(observed({}, "connecting")).outOfDate).toBe(
-    true,
-  );
-  expect(selectConversationView(observed(undefined, "absent"))).toEqual({
+  expect(viewFromObservation(observed({}, "connecting")).outOfDate).toBe(true);
+  expect(viewFromObservation(observed(undefined, "absent"))).toEqual({
     messages: [],
     isRunning: false,
     stopPending: false,
@@ -283,16 +279,14 @@ test("is out of date while reconnecting, and empty before any record", () => {
 test("a record message that keeps its object keeps its view message, until its ending changes", () => {
   const question = user("u1", "s1");
   const reply = assistant("a1", "s1");
-  const running = selectConversationView(
+  const running = viewFromObservation(
     observed({ messages: [question, reply] }),
   );
-  const again = selectConversationView(
-    observed({ messages: [question, reply] }),
-  );
+  const again = viewFromObservation(observed({ messages: [question, reply] }));
   expect(again.messages[0]).toBe(running.messages[0]);
   expect(again.messages[1]).toBe(running.messages[1]);
 
-  const settled = selectConversationView(
+  const settled = viewFromObservation(
     observed({
       messages: [question, reply],
       settlements: [{ submissionId: "s1", outcome: "completed" }],
@@ -303,7 +297,7 @@ test("a record message that keeps its object keeps its view message, until its e
   expect(settled.messages[1]).toMatchObject({ status: { type: "complete" } });
 
   // A record message rebuilt with the same content is a new message.
-  const rebuilt = selectConversationView(
+  const rebuilt = viewFromObservation(
     observed({ messages: [user("u1", "s1"), reply] }),
   );
   expect(rebuilt.messages[0]).not.toBe(running.messages[0]);

@@ -28,11 +28,11 @@ import {
 import { StreamingWords } from "./transcript-host/streaming-words";
 import { VoiceInputProvenance } from "./transcript-host/voice-input-provenance";
 
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 import type { PetrinautAiAssistant } from "./petrinaut";
-import type { PetrinautAiMessage } from "./types";
 
 /** What the host hands the pieces on each render. */
-export type TranscriptHostInputs = {
+type TranscriptHostInputs = {
   /** The display messages the thread's messages came from, by the same ids. */
   readonly messages: readonly PetrinautAiMessage[];
   readonly renderSystemMessage?: PetrinautAiAssistant["renderSystemMessage"];

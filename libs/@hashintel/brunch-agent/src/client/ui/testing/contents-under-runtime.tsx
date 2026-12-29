@@ -1,5 +1,5 @@
 /**
- * Mounts the panel's contents under `ConversationRuntimeProvider` over a
+ * Mounts the panel's contents under `ThreadRuntimeProvider` over a
  * source built from the contents' own props, as the panel's bridge builds one
  * from its controller, so a suite can keep mounting the contents from props.
  */
@@ -10,24 +10,24 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { suggestionOf, type PromptChip } from "../chat/prompt-chips";
 import { useBrunchThreadRuntime } from "../panel/brunch-thread-runtime";
 import {
-  conversationViewOf,
-  createConversationSourceStore,
+  threadViewOf,
+  createUseChatSourceStore,
   responseIndexOf,
   type BridgeHandlers,
   type BridgeViewInputs,
 } from "../panel/legacy-bridge/use-chat-source";
 import {
-  AiAssistantContents,
-  type AiAssistantContentsProps,
+  PanelContents,
+  type PanelContentsProps,
   type OnInteractiveToolSubmit,
 } from "../panel/panel-contents";
 import {
-  ConversationRuntimeProvider,
-  type ConversationRuntimeProviderProps,
+  ThreadRuntimeProvider,
+  type ThreadRuntimeProps,
 } from "../thread-runtime";
 
-export type ContentsUnderRuntimeProps = AiAssistantContentsProps &
-  Pick<ConversationRuntimeProviderProps, "resendPrompt"> & {
+export type ContentsUnderRuntimeProps = PanelContentsProps &
+  Pick<ThreadRuntimeProps, "resendPrompt"> & {
     /** The host's chips, which reach the runtime as its suggestions. */
     promptChips?: readonly PromptChip[];
     /** The composer's text at mount; the composer holds it from then on. */
@@ -39,7 +39,7 @@ export type ContentsUnderRuntimeProps = AiAssistantContentsProps &
     /** The turn ended because a tool follow-up came back with nothing. */
     noReply?: boolean;
     /** Tools whose calls the transcript leaves out, as the panel's hidden automatic tools. */
-    hiddenToolNames?: ConversationRuntimeProviderProps["hiddenToolNames"];
+    hiddenToolNames?: ThreadRuntimeProps["hiddenToolNames"];
     /** An interactive tool's answer reached the panel's submit. */
     onInteractiveToolSubmit?: OnInteractiveToolSubmit;
     /** This page's browser calls and the approval gate's word on them; none by default. */
@@ -60,9 +60,8 @@ const SeedDraft = ({ text }: { text: string | undefined }) => {
   return null;
 };
 
-const noInteractiveTools: NonNullable<
-  AiAssistantContentsProps["interactiveTools"]
-> = [];
+const noInteractiveTools: NonNullable<PanelContentsProps["interactiveTools"]> =
+  [];
 
 const noBrowserCalls: BridgeViewInputs["calls"] = {
   isBrowserTool: () => false,
@@ -95,7 +94,7 @@ const inputsOf = (props: ContentsUnderRuntimeProps): BridgeViewInputs => {
   };
 };
 
-export const AiAssistantContentsUnderRuntime = ({
+export const PanelContentsUnderRuntime = ({
   resendPrompt,
   promptChips,
   noReply,
@@ -127,7 +126,7 @@ export const AiAssistantContentsUnderRuntime = ({
     outOfDate,
   });
   const [store] = useState(() =>
-    createConversationSourceStore(
+    createUseChatSourceStore(
       (): BridgeHandlers => ({
         isRunning: () =>
           propsRef.current.status === "submitted" ||
@@ -142,14 +141,14 @@ export const AiAssistantContentsUnderRuntime = ({
         retrySend: () => {},
         dismissNotice: () => {},
       }),
-      conversationViewOf(inputs),
+      threadViewOf(inputs),
     ),
   );
   const suggestions = useMemo(
     () => promptChips?.map(suggestionOf),
     [promptChips],
   );
-  store.update(conversationViewOf(inputs));
+  store.update(threadViewOf(inputs));
   useLayoutEffect(() => store.publish());
   const threadRuntime = useBrunchThreadRuntime({
     interactiveTools: props.interactiveTools ?? noInteractiveTools,
@@ -157,17 +156,14 @@ export const AiAssistantContentsUnderRuntime = ({
     onInteractiveToolSubmit,
   });
   return (
-    <ConversationRuntimeProvider
+    <ThreadRuntimeProvider
       source={store.source}
       resendPrompt={resendPrompt}
       suggestions={suggestions}
       {...threadRuntime}
     >
       <SeedDraft text={input} />
-      <AiAssistantContents
-        {...props}
-        sendCount={props.sendCount ?? typedSendCount}
-      />
-    </ConversationRuntimeProvider>
+      <PanelContents {...props} sendCount={props.sendCount ?? typedSendCount} />
+    </ThreadRuntimeProvider>
   );
 };

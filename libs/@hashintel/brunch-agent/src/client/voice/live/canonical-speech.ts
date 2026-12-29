@@ -2,7 +2,7 @@ import { offerIn } from "../../../contracts/conversation/offer-answers";
 import { spokenQuestion } from "../../../contracts/conversation/question-kinds";
 import { hashCanonicalSpeechText } from "./canonical-speech/fingerprint";
 
-import type { PetrinautAiMessage } from "../../ui/panel/panel";
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 import type { AgentSendResult } from "@flue/sdk";
 
 export { hashCanonicalSpeechText };

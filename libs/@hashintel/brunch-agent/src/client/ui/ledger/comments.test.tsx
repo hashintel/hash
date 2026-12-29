@@ -19,7 +19,7 @@ import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 import { pendingCommentsFor } from "./comments";
 import { BrunchLedgerCommentsBar } from "./comments-bar";
 
-import type { PetrinautAiComposerControlContext } from "../panel/ai-assistant-composer-control";
+import type { PetrinautAiComposerControlContext } from "../../hosts/petrinaut/composer-control";
 import type { FlueChatAdmissionFailure } from "@local/flue-aisdk-transport";
 
 afterEach(cleanup);

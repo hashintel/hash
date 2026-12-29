@@ -1,6 +1,6 @@
 /**
  * Prompt chips: the runtime's suggestions, drawn on the design system's chip.
- * The host gives its chips to `ConversationRuntimeProvider` as suggestions;
+ * The host gives its chips to `ThreadRuntimeProvider` as suggestions;
  * which chips it offers, their dismissal, and when they are suppressed stay
  * the host's.
  */

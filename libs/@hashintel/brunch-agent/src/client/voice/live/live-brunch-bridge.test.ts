@@ -6,7 +6,7 @@ import { VoiceMediationHistory } from "../history/voice-mediation-history";
 import { LiveBrunchBridge } from "./live-brunch-bridge";
 
 import type { UtteranceJudgment } from "../../../contracts/voice/live-utterance-judgment";
-import type { ToolApprovalState } from "../../tools/tool-approval-state";
+import type { ToolApprovalState } from "../../tools/approval-policy";
 import type { FlueConversationState } from "@flue/sdk";
 import type { MockInstance } from "vitest";
 

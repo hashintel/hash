@@ -1,6 +1,39 @@
-import type { ExperimentCodeCheck } from "./check-experiment-code";
-import type { CheckWorker, CheckWorkerRequest } from "./check-worker-protocol";
+// oxlint-disable-next-line typescript/triple-slash-reference -- an ambient declaration a host must see without importing it
+/// <reference path="./worker-inline-import.d.ts" />
+
+import type {
+  CheckWorkerAnswer,
+  CheckWorkerRequest,
+  ExperimentCodeCheck,
+} from "./check-experiment-code";
 import type { AbortSignalLike } from "@hashintel/petrinaut-core";
+
+/**
+ * What the worker posts: `ready` once its module has loaded, so the page can
+ * time loading and checking apart, then its answer to the one request.
+ */
+export type CheckWorkerReply = { readonly kind: "ready" } | CheckWorkerAnswer;
+
+/** The part of a `Worker` the check uses, so tests can stand in for it. */
+export type CheckWorker = {
+  onmessage: ((event: { readonly data: CheckWorkerReply }) => void) | null;
+  /** A worker whose script fails to load fires this, without a message. */
+  onerror: ((event: { readonly message?: string }) => void) | null;
+  postMessage(request: CheckWorkerRequest): void;
+  terminate(): void;
+};
+
+/**
+ * Starts a worker for one check. The worker's script is inlined into the chunk
+ * this `import()` loads, as Petrinaut's language worker is, so a host bundling
+ * this library has no separate worker file to copy; the chunk, which carries
+ * Petrinaut's TypeScript lowering, loads on the first check.
+ */
+export const createCheckWorker = async (): Promise<CheckWorker> => {
+  const { default: CheckExperimentCodeWorker } =
+    await import("./check-experiment-code.worker.ts?worker&inline");
+  return new CheckExperimentCodeWorker() as CheckWorker;
+};
 
 export type CheckInWorkerOutcome =
   | { readonly kind: "checked"; readonly check: ExperimentCodeCheck }

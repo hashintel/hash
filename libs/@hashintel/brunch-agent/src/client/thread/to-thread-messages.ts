@@ -1,17 +1,18 @@
 import { getToolName, isDataUIPart, isToolUIPart } from "ai";
-import { parsePartialJsonObject } from "assistant-stream/utils";
 
 import { browserToolEnvelopeOf } from "../../contracts/conversation/client-tools/browser-tool-result";
-import { latestReplyOf } from "./latest-reply";
+import { hasPendingApproval } from "./approval";
+import { latestReplyOf } from "./reading";
 
 import type {
-  ConversationAssistantMessage,
-  ConversationCall,
-  ConversationMessage,
-  ConversationMessagePart,
-  ConversationSystemMessage,
-  ConversationUserMessagePart,
-  ConversationView,
+  ApprovalOptionKind,
+  ViewAssistantMessage,
+  ViewCall,
+  ViewMessage,
+  ViewMessagePart,
+  ViewSystemMessage,
+  ViewUserPart,
+  ThreadView,
 } from "./view";
 import type {
   ThreadMessageLike,
@@ -25,10 +26,10 @@ type ThreadApproval = NonNullable<ThreadToolCallPart["approval"]>;
 type JsonObject = NonNullable<ThreadToolCallPart["args"]>;
 type PartStatus = NonNullable<Extract<ThreadPart, { type: "text" }>["status"]>;
 type MessageStatus = NonNullable<ThreadMessageLike["status"]>;
-type ToolPart = Extract<ConversationMessagePart, { toolCallId: string }>;
-type FilePart = Extract<ConversationMessagePart, { type: "file" }>;
-type DataPart = Extract<ConversationMessagePart, { type: `data-${string}` }>;
-type ReasoningPart = Extract<ConversationMessagePart, { type: "reasoning" }>;
+type ToolPart = Extract<ViewMessagePart, { toolCallId: string }>;
+type FilePart = Extract<ViewMessagePart, { type: "file" }>;
+type DataPart = Extract<ViewMessagePart, { type: `data-${string}` }>;
+type ReasoningPart = Extract<ViewMessagePart, { type: "reasoning" }>;
 
 /** How the host's chat reads some calls, which the conversation can't say. */
 export type ToThreadMessagesOptions = {
@@ -60,19 +61,6 @@ const awaitsPersonIn = (part: ToolPart, options: ToThreadMessagesOptions) =>
     input: part.input,
   }) === true;
 
-/**
- * Whether a tool-call part waits on the person's answer, as assistant-ui's core
- * reads it: an approval with no decision and no resolution. The core accepts
- * an answer through a part only then, and a message requires action when one
- * of its parts does, unless it is still writing.
- */
-export const hasPendingApproval = ({
-  approval,
-}: Pick<ThreadToolCallPart, "approval">) =>
-  approval !== undefined &&
-  approval.approved === undefined &&
-  approval.resolution === undefined;
-
 /** A settled call's result. */
 const settlementOf = (part: ToolPart) => {
   switch (part.state) {
@@ -86,20 +74,34 @@ const settlementOf = (part: ToolPart) => {
 };
 
 /**
+ * Whether a browser call held for the person's consent still waits on them:
+ * its message runs, the thread shows the call, and it has no result.
+ */
+const awaitsConsent = (
+  message: ViewAssistantMessage,
+  part: ToolPart,
+  options: ToThreadMessagesOptions,
+) =>
+  message.status.type === "running" &&
+  !isHidden(part, options) &&
+  settlementOf(part) === undefined;
+
+/**
  * A call's approval, from its entry: a browser call held for the person's
- * consent is pending while its message runs and it has no result; an entry
- * that says how the person answered gives a settled one.
+ * consent is pending while it `awaitsConsent`; an entry that says how the
+ * person answered gives a settled one.
  */
 const approvalOf = (
-  message: ConversationAssistantMessage,
+  message: ViewAssistantMessage,
   part: ToolPart,
-  call: ConversationCall | undefined,
+  call: ViewCall | undefined,
+  options: ToThreadMessagesOptions,
 ): ThreadApproval | undefined => {
   if (call === undefined) {
     return undefined;
   }
   if (call.status === "awaiting-consent") {
-    return message.status.type === "running" && settlementOf(part) === undefined
+    return awaitsConsent(message, part, options)
       ? {
           id: part.toolCallId,
           options: call.approval.options.map((kind) => ({ id: kind, kind })),
@@ -111,8 +113,39 @@ const approvalOf = (
     : { id: part.toolCallId, approved: call.approved };
 };
 
+/**
+ * The answers a call whose approval has this id offers while that approval is
+ * pending, as the thread converts it, read from the call's entry and its part
+ * on its current message without converting the thread.
+ */
+export const pendingApprovalOptionsOf = (
+  view: ThreadView,
+  approvalId: string,
+  options: ToThreadMessagesOptions = noOptions,
+): readonly ApprovalOptionKind[] | undefined => {
+  const call = view.calls[approvalId];
+  if (call?.status !== "awaiting-consent") {
+    return undefined;
+  }
+  for (const message of view.messages) {
+    if (message.role !== "assistant") {
+      continue;
+    }
+    const part = message.parts.find(
+      (candidate): candidate is ToolPart =>
+        isToolUIPart(candidate) && candidate.toolCallId === approvalId,
+    );
+    if (part !== undefined) {
+      return awaitsConsent(message, part, options)
+        ? call.approval.options
+        : undefined;
+    }
+  }
+  return undefined;
+};
+
 /** Whether a message's last part is text or reasoning still being written. */
-const isWriting = (message: ConversationAssistantMessage) => {
+const isWriting = (message: ViewAssistantMessage) => {
   const last = message.parts.at(-1);
   return (
     (last?.type === "text" || last?.type === "reasoning") &&
@@ -129,9 +162,9 @@ const isWriting = (message: ConversationAssistantMessage) => {
  * action as complete.
  */
 const messageStatusOf = (
-  message: ConversationAssistantMessage,
+  message: ViewAssistantMessage,
   isLatestReply: boolean,
-  calls: ConversationView["calls"],
+  calls: ThreadView["calls"],
   options: ToThreadMessagesOptions,
 ): MessageStatus => {
   const { status } = message;
@@ -140,7 +173,7 @@ const messageStatusOf = (
       isToolUIPart(part) &&
       !isHidden(part, options) &&
       hasPendingApproval({
-        approval: approvalOf(message, part, calls[part.toolCallId]),
+        approval: approvalOf(message, part, calls[part.toolCallId], options),
       }),
   );
   const awaitsPerson =
@@ -171,7 +204,7 @@ const messageStatusOf = (
  * writing, so its text is complete, which is also how assistant-ui draws it.
  */
 const textStatusOf = (
-  part: Extract<ConversationMessagePart, { type: "text" | "reasoning" }>,
+  part: Extract<ViewMessagePart, { type: "text" | "reasoning" }>,
   isLast: boolean,
   messageStatus: MessageStatus,
 ): PartStatus => {
@@ -203,16 +236,15 @@ const resultOf = (output: unknown) => {
 };
 
 /**
- * A call's arguments, marked complete once the AI SDK says its input is
- * available, so `useToolArgsStatus` can tell a finished input from one still
- * being written while the call runs.
+ * A call's arguments: the input so far while it streams, and its finished
+ * input as raw text once the AI SDK says it is available, which assistant-ui
+ * parses and marks complete, so `useToolArgsStatus` can tell a finished input
+ * from one still being written while the call runs.
  */
-const argsOf = (part: ToolPart): JsonObject => {
-  const input = (part.input ?? {}) as JsonObject;
-  return part.state === "input-streaming"
-    ? input
-    : (parsePartialJsonObject(JSON.stringify(input)) ?? input);
-};
+const argsOf = (part: ToolPart) =>
+  part.state === "input-streaming"
+    ? { args: (part.input ?? {}) as JsonObject }
+    : { argsText: JSON.stringify(part.input ?? {}) };
 
 /** The times Brunch's server stamps on a reasoning part, as assistant-ui's timing. */
 const reasoningTimingOf = (part: ReasoningPart) => {
@@ -245,7 +277,7 @@ const dataPartOf = (part: DataPart) => ({
 });
 
 const toUserThreadPart = (
-  part: ConversationUserMessagePart,
+  part: ViewUserPart,
 ): Extract<ThreadPart, { type: ThreadUserMessagePart["type"] }> => {
   switch (part.type) {
     case "text":
@@ -258,11 +290,11 @@ const toUserThreadPart = (
 };
 
 const toAssistantThreadPart = (
-  message: ConversationAssistantMessage,
-  part: ConversationMessagePart,
+  message: ViewAssistantMessage,
+  part: ViewMessagePart,
   isLast: boolean,
   messageStatus: MessageStatus,
-  calls: ConversationView["calls"],
+  calls: ThreadView["calls"],
   options: ToThreadMessagesOptions,
 ): ThreadPart | undefined => {
   switch (part.type) {
@@ -310,23 +342,23 @@ const toAssistantThreadPart = (
   if (!isToolUIPart(part) || isHidden(part, options)) {
     return undefined;
   }
-  const approval = approvalOf(message, part, calls[part.toolCallId]);
+  const approval = approvalOf(message, part, calls[part.toolCallId], options);
   return {
     type: "tool-call",
     toolCallId: part.toolCallId,
     toolName: getToolName(part),
     // The AI SDK parts carry no raw input text while input streams, so
     // assistant-ui derives `argsText` from `args`.
-    args: argsOf(part),
+    ...argsOf(part),
     ...settlementOf(part),
     ...(approval === undefined ? {} : { approval }),
   };
 };
 
 const toAssistantThreadParts = (
-  message: ConversationAssistantMessage,
+  message: ViewAssistantMessage,
   status: MessageStatus,
-  calls: ConversationView["calls"],
+  calls: ThreadView["calls"],
   options: ToThreadMessagesOptions,
 ) => {
   const content: ThreadPart[] = [];
@@ -347,7 +379,7 @@ const toAssistantThreadParts = (
 };
 
 const systemContentOf = (
-  message: ConversationSystemMessage,
+  message: ViewSystemMessage,
 ): ThreadSystemMessage["content"] => [
   {
     type: "text",
@@ -360,16 +392,13 @@ const systemContentOf = (
 ];
 
 const toThreadMessage = (
-  message: ConversationMessage,
+  message: ViewMessage,
   isLatestReply: boolean,
-  calls: ConversationView["calls"],
+  calls: ThreadView["calls"],
   options: ToThreadMessagesOptions,
 ): ThreadMessageLike => {
   const custom: Record<string, unknown> = { ...message.metadata };
   if (message.role === "user") {
-    if (message.sendState !== undefined) {
-      custom.sendState = message.sendState;
-    }
     return {
       id: message.id,
       role: message.role,
@@ -398,18 +427,15 @@ const toThreadMessage = (
   };
 };
 
-const callsOf = (
-  message: ConversationMessage,
-  calls: ConversationView["calls"],
-) =>
+const callsOf = (message: ViewMessage, calls: ThreadView["calls"]) =>
   message.parts.flatMap((part) =>
     isToolUIPart(part) ? [calls[part.toolCallId]] : [],
   );
 
 const cache = new WeakMap<
-  ConversationMessage,
+  ViewMessage,
   {
-    calls: readonly (ConversationCall | undefined)[];
+    calls: readonly (ViewCall | undefined)[];
     /** Whether it was the latest reply, kept only when a call in it awaits the person. */
     isLatestReply: boolean | undefined;
     options: ToThreadMessagesOptions;
@@ -424,7 +450,7 @@ const cache = new WeakMap<
  * an option changes; keep each option's identity stable.
  */
 export const toThreadMessages = (
-  view: ConversationView,
+  view: ThreadView,
   options: ToThreadMessagesOptions = noOptions,
 ): ThreadMessageLike[] => {
   const latestReply = new Set(latestReplyOf(view.messages));

@@ -15,7 +15,6 @@ import {
   recordedNetChangesInputKey,
   turnIdsOf,
   type LedgerHistory,
-  type LedgerHistoryMessage,
   type RecordedNetChange,
 } from "@hashintel/brunch-agent";
 import { Button, TextArea, Toggle } from "@hashintel/ds-components";
@@ -24,10 +23,9 @@ import { css } from "@hashintel/ds-helpers/css";
 import { selectedLedgerAddresses } from "./comment-anchor";
 import { shortQuote } from "./comment-messages";
 import { BrunchLedgerDocument } from "./document";
-import { foldBrunchLedgerHistory } from "./history";
-import { reflectionsNotInNet } from "./open-net";
 import {
   canvasSelectionBasis,
+  reflectionsNotInNet,
   tracedAddresses,
   type CanvasSelectionBasis,
 } from "./selection";
@@ -39,6 +37,7 @@ import {
 } from "./wording";
 
 import type { PendingComments, PendingCommentsState } from "./comments";
+import type { BrunchLedgerHistory } from "./history";
 import type { SDCPN, SelectionItem } from "@hashintel/petrinaut-core";
 
 const noticeStyle = css({
@@ -297,13 +296,13 @@ export interface LedgerCanvas {
  * elements the open net lacks are marked as not in this version.
  */
 export const BrunchLedgerPane = ({
-  messages,
+  history,
   canvas,
   comments,
   highlightChanges = true,
   versionLoaded = false,
 }: {
-  messages: readonly LedgerHistoryMessage[];
+  history: BrunchLedgerHistory;
   canvas: LedgerCanvas;
   /** The editor's pending comments, which the composer sends to Brunch. */
   comments?: PendingComments;
@@ -322,10 +321,7 @@ export const BrunchLedgerPane = ({
     comments?.subscribe ?? subscribeToNothing,
     comments?.get ?? readNoPending,
   );
-  const { ledger } = useMemo(
-    () => foldBrunchLedgerHistory(messages),
-    [messages],
-  );
+  const { ledger, messages } = history;
   const changed =
     highlightChanges && ledger
       ? latestTurnChanges({ messages }, ledger)

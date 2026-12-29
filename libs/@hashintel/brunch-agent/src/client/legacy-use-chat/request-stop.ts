@@ -1,6 +1,8 @@
-import type { PetrinautAiStopResult } from "../ui/panel/petrinaut";
 import type { BrunchPanelConversationTracker } from "./chat-transport";
 import type { createFlueClient } from "@flue/sdk";
+
+/** What a durable Stop request reports. */
+export type PetrinautAiStopResult = "already-settled" | "stop-requested";
 
 type FlueClientPromise = Promise<ReturnType<typeof createFlueClient>>;
 

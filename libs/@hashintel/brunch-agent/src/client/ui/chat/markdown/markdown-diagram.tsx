@@ -6,7 +6,6 @@ import {
   MarkdownErrorTrackerContext,
   type RendererErrorTracker,
 } from "./load-once";
-import { useLateLayoutSignal } from "./markdown-late-layout";
 import {
   markdownDiagramErrorStyle,
   markdownDiagramPlaceholderStyle,
@@ -173,7 +172,6 @@ export const MarkdownDiagram = ({ code }: { code: string }) => {
     withOutcome({}, drawLoaded(code)),
   );
   const drawnOnMount = useRef(outcome?.code);
-  useLateLayoutSignal(outcome);
 
   useEffect(() => {
     if (drawnOnMount.current === code) {

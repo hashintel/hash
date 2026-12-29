@@ -19,19 +19,6 @@ import {
 
 import type { FlueClient } from "@flue/sdk";
 
-vi.hoisted(() => {
-  window.matchMedia = (media) => ({
-    media,
-    matches: false,
-    onchange: null,
-    addListener() {},
-    removeListener() {},
-    addEventListener() {},
-    removeEventListener() {},
-    dispatchEvent: () => true,
-  });
-});
-
 afterEach(() => vi.unstubAllGlobals());
 
 /**

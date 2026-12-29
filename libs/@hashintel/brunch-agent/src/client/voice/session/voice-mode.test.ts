@@ -1,11 +1,10 @@
 import { expectTypeOf, test } from "vitest";
 
-import type { VoiceSessionActions } from "../voice/voice-session/store";
 import type {
   PetrinautAiVoiceModeContext,
   PetrinautAiVoiceModeControls,
   PetrinautAiVoiceModeSessionControls,
-} from "./ai-assistant-composer-control";
+} from "./voice-mode";
 
 test("keeps legacy Voice controls required while sessions advertise capabilities", () => {
   expectTypeOf<PetrinautAiVoiceModeControls["reconnect"]>().toEqualTypeOf<
@@ -58,10 +57,4 @@ test("exposes optional provider-neutral speaker controls", () => {
   expectTypeOf<
     PetrinautAiVoiceModeSessionControls["setSpeakerVolume"]
   >().toEqualTypeOf<((volume: number) => void) | undefined>();
-  expectTypeOf<VoiceSessionActions["setSpeakerMuted"]>().toEqualTypeOf<
-    ((muted: boolean) => void) | undefined
-  >();
-  expectTypeOf<VoiceSessionActions["setSpeakerVolume"]>().toEqualTypeOf<
-    ((volume: number) => void) | undefined
-  >();
 });

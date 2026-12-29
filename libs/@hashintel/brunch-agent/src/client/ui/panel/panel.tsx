@@ -28,47 +28,26 @@ import { preloadMarkdown } from "../chat/markdown";
 import { MarkdownErrorTrackerContext } from "../chat/markdown/load-once";
 import { MarkdownCodeHighlightingContext } from "../chat/markdown/markdown-code-block";
 import { suggestionOf } from "../chat/prompt-chips";
-import { ConversationRuntimeProvider } from "../thread-runtime";
-import { VoiceSessionProvider } from "../voice/voice-session/provider";
+import { EditorApiContext } from "../editor-api";
+import { ThreadRuntimeProvider } from "../thread-runtime";
 import { useBrunchThreadRuntime } from "./brunch-thread-runtime";
-import {
-  AiAssistantEditorApiContext,
-  type AiAssistantEditorApi,
-} from "./editor-api";
 import {
   usePanelConversation,
   type ComposerHandle,
 } from "./legacy-bridge/use-panel-conversation";
-import { AiAssistantContents, getTranscriptLabel } from "./panel-contents";
+import { PanelContents, getTranscriptLabel } from "./panel-contents";
 import { selectPromptChips } from "./select-prompt-chips";
 
+import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
 import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
 import type { PetrinautAiAssistant } from "./petrinaut";
 
-export type {
-  PetrinautAiMessage,
-  PetrinautAiMessageMetadata,
-  PetrinautAiTransport,
-} from "./types";
-// Owned helpers Brunch's tools use beside the chat, which imports them too.
-export { ExperimentExecutionCard } from "../cards/experiment-execution-card";
-export { executePetrinautAiMutation } from "../../hosts/petrinaut/apply-petrinaut-ai-mutation";
-export {
-  applyPetrinautAiCommand,
-  executeSetNetTitle,
-} from "../../hosts/petrinaut/editor-commands";
-export {
-  addMappedToolOutput,
-  getVoiceToolCallIds,
-  safelyAddToolOutput,
-} from "./legacy-bridge/use-panel-conversation";
-
 const noInteractiveTools: readonly PetrinautAiInteractiveTool[] = [];
 
-interface AiAssistantPanelProps {
+interface BrunchPanelProps {
   aiAssistant: PetrinautAiAssistant;
   /** The Brunch plugin's `api`: the chat's only way into the editor. */
-  api: AiAssistantEditorApi;
+  api: BrunchEditorApi;
   /** Text from the empty-net prompt, sent as a typed message. */
   initialMessage?: string | null;
   onInitialMessageConsumed?: () => void;
@@ -92,25 +71,25 @@ const ComposerHandleBinder = ({ ref }: { ref: Ref<ComposerHandle> }) => {
   return null;
 };
 
-const ConversationAiAssistantPanel = ({
+const ConversationBrunchPanel = ({
   aiAssistant,
   api,
   initialMessage,
   onInitialMessageConsumed,
-}: AiAssistantPanelProps) => {
+}: BrunchPanelProps) => {
   // The panel opts out of the React Compiler until the conversation model
   // replaces its controller.
   "use no memo";
 
   // The panel owns open state. Voice runs inside the open panel; the plugin
   // panel has no compact dock (FE-2046).
-  const { isOpen: isAiAssistantOpen } = useAssistantPanel();
+  const { isOpen: isPanelOpen } = useAssistantPanel();
   const { source, composerHandleRef, panel } = usePanelConversation({
     aiAssistant,
     api,
     initialMessage,
     onInitialMessageConsumed,
-    isOpen: isAiAssistantOpen,
+    isOpen: isPanelOpen,
   });
   const { messages, status, inputMode: interactionMode } = panel;
 
@@ -118,10 +97,10 @@ const ConversationAiAssistantPanel = ({
   // first opens, not while the editor keeps it closed. It loads once a page;
   // a failure reaches the host's tracker.
   useEffect(() => {
-    if (isAiAssistantOpen) {
+    if (isPanelOpen) {
       void preloadMarkdown(api.errors);
     }
-  }, [isAiAssistantOpen, api.errors]);
+  }, [isPanelOpen, api.errors]);
   const revealInEditor = (target: Parameters<typeof api.editor.reveal>[0]) =>
     api.editor.reveal(target);
 
@@ -159,7 +138,7 @@ const ConversationAiAssistantPanel = ({
         previousIdentities.add(identity);
       }
     }
-    if (additions === 0 || (isAiAssistantOpen && hostTabSelected)) {
+    if (additions === 0 || (isPanelOpen && hostTabSelected)) {
       return;
     }
     const nextAttentionCount = hostAttentionCount + additions;
@@ -172,15 +151,11 @@ const ConversationAiAssistantPanel = ({
     hostActivityIdentities,
     hostAttentionCount,
     hostTabSelected,
-    isAiAssistantOpen,
+    isPanelOpen,
   ]);
 
   // The tab in view, or null while the panel is closed.
-  const viewedTab = !isAiAssistantOpen
-    ? null
-    : hostTabSelected
-      ? "host"
-      : "primary";
+  const viewedTab = !isPanelOpen ? null : hostTabSelected ? "host" : "primary";
   // Bringing a tab into view clears its attention marker, once per change of
   // view. React documents this shape for state that follows a changed value:
   // https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes
@@ -199,7 +174,7 @@ const ConversationAiAssistantPanel = ({
     if (
       conversationWasBusyRef.current &&
       !isBusy &&
-      isAiAssistantOpen &&
+      isPanelOpen &&
       hostTabSelected
     ) {
       setPrimaryAttention(true);
@@ -212,7 +187,7 @@ const ConversationAiAssistantPanel = ({
     aiAssistant.primaryLabel,
     hostTabSelected,
     interactionMode,
-    isAiAssistantOpen,
+    isPanelOpen,
     status,
   ]);
 
@@ -259,7 +234,7 @@ const ConversationAiAssistantPanel = ({
   // The composer's Send and Stop, a prompt chip and Retry go through the
   // conversation runtime; every other send goes to the controller directly.
   const contents = (
-    <AiAssistantContents
+    <PanelContents
       additionalTab={aiAssistant.additionalTab}
       headerActions={aiAssistant.headerActions}
       actionsInputMode={aiAssistant.actionsInputMode}
@@ -275,7 +250,7 @@ const ConversationAiAssistantPanel = ({
       hostExperimentRunning={panel.hostExperimentRunning}
       onCancelExperiment={panel.onCancelExperiment}
       interactiveTools={aiAssistant.interactiveTools}
-      isOpen={isAiAssistantOpen}
+      isOpen={isPanelOpen}
       hostAttentionCount={hostAttentionCount}
       hostTabSelected={hostTabSelected}
       messages={panel.displayMessages}
@@ -302,7 +277,7 @@ const ConversationAiAssistantPanel = ({
         deliveries: panel.toolCallDeliveries,
       }}
     >
-      <ConversationRuntimeProvider
+      <ThreadRuntimeProvider
         source={source}
         // Retry sends the answer's prompt as a new message and keeps the draft.
         resendPrompt={({ text }) => {
@@ -319,7 +294,7 @@ const ConversationAiAssistantPanel = ({
             {contents}
           </MarkdownCodeHighlightingContext>
         </MarkdownErrorTrackerContext>
-      </ConversationRuntimeProvider>
+      </ThreadRuntimeProvider>
     </LocalToolCallAuthorityContext>
   );
 };
@@ -327,15 +302,13 @@ const ConversationAiAssistantPanel = ({
 /**
  * Brunch's chat, for the Brunch plugin's `assistant.content`. Replaces every
  * conversation-owned hook and callback together when identity changes; the
- * Voice session store and the plugin `api` outlive that remount.
+ * plugin `api` outlives that remount.
  */
-export const AiAssistantPanel = (props: AiAssistantPanelProps) => (
-  <AiAssistantEditorApiContext value={props.api}>
-    <VoiceSessionProvider>
-      <ConversationAiAssistantPanel
-        key={props.aiAssistant.conversationId ?? "generated-conversation"}
-        {...props}
-      />
-    </VoiceSessionProvider>
-  </AiAssistantEditorApiContext>
+export const BrunchPanel = (props: BrunchPanelProps) => (
+  <EditorApiContext value={props.api}>
+    <ConversationBrunchPanel
+      key={props.aiAssistant.conversationId ?? "generated-conversation"}
+      {...props}
+    />
+  </EditorApiContext>
 );

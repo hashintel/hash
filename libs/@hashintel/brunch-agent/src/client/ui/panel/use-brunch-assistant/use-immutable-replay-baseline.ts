@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
 
+import type { ReplayReadiness } from "../../../hosts/petrinaut/brunch-petrinaut-tools";
 import type { AgentConversationObservationPhase } from "@flue/sdk";
-
-export type ReplayReadiness<Replay> =
-  | { readonly status: "pending" }
-  | { readonly status: "ready"; readonly replay: Replay };
 
 type ReplayBaseline<Snapshot, Replay> = {
   readonly key: string;

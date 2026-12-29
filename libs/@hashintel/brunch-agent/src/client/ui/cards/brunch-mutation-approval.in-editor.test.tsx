@@ -26,7 +26,7 @@ import {
   brunchPlugin,
   BrunchAssistantContext,
 } from "../panel/editor-api-plugin";
-import { AiAssistantPanel } from "../panel/panel";
+import { BrunchPanel } from "../panel/panel";
 import { fixedBrunchAssistant } from "../testing/fixed-brunch-assistant";
 import {
   createBrunchMutationApprovalComponents,
@@ -153,7 +153,7 @@ const useChatWithoutBrunchPlugin: PluginHook<typeof ChatWithoutBrunchPlugin> = (
   if (assistant === null) throw new Error("No assistant to render");
   return {
     assistant: {
-      content: <AiAssistantPanel aiAssistant={assistant} api={api} />,
+      content: <BrunchPanel aiAssistant={assistant} api={api} />,
     },
   };
 };

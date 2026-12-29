@@ -17,8 +17,12 @@ import {
 
 import { Button, Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
-import { AssistantPanelTitle } from "@hashintel/petrinaut/ui/plugin";
+import {
+  AssistantPanelTitle,
+  type AddNotificationInput,
+} from "@hashintel/petrinaut/ui/plugin";
 
+import { latestReplyOf } from "../../thread/reading";
 import {
   ExperimentCardsContext,
   type AiExperimentState,
@@ -31,34 +35,34 @@ import {
 import { Composer } from "../chat/composer";
 import { PromptChips } from "../chat/prompt-chips";
 import { Thread } from "../chat/thread";
-import {
-  latestReplyOf,
-  useConversationExtras,
-  type ConversationExtras,
-} from "../thread-runtime";
+import { useEditorApi } from "../editor-api";
+import { useThreadExtras, type ThreadExtras } from "../shared/thread-extras";
 import { useAnswerDock } from "./answer-dock";
 import { BrunchResponseStatus } from "./brunch-response-status";
-import { ChatTabMark } from "./chat-tab-mark";
 import { ComposerSelection } from "./composer-selection";
-import { useAiAssistantEditorApi } from "./editor-api";
-import { errorNotification } from "./error-notification";
-import { aiFooterMinHeight } from "./footer-height";
 import { HorizontalTabsHeader } from "./horizontal-tabs-container";
 import { BrunchTranscriptHost, BrunchTranscriptPiece } from "./transcript-host";
 
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
+import type { PetrinautAiInputMode } from "../../hosts/petrinaut/composer-control";
 import type { AiToolTarget } from "../../hosts/petrinaut/tool-summaries";
 import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
 import type { OnInteractiveToolSubmit } from "../cards/tool-call-words";
-import type { PetrinautAiInputMode } from "./ai-assistant-composer-control";
 import type { PetrinautAiAssistant } from "./petrinaut";
-import type { PetrinautAiMessage } from "./types";
 import type { ChatStatus } from "ai";
 
 export type { OnInteractiveToolSubmit };
 
 const EMPTY_INTERACTIVE_TOOLS: readonly PetrinautAiInteractiveTool[] = [];
 
-export type AiAssistantContentsProps = {
+const footerMinHeight = 56;
+
+const errorNotification = (
+  message: string,
+  detail?: string,
+): AddNotificationInput => ({ detail, message, tone: "error" });
+
+export type PanelContentsProps = {
   additionalTab?: PetrinautAiAssistant["additionalTab"];
   headerActions?: PetrinautAiAssistant["headerActions"];
   actionsInputMode?: PetrinautAiAssistant["actionsInputMode"];
@@ -121,6 +125,24 @@ const headerButtonStyle = css({
   },
 });
 
+/** The chat tab's speech-bubble mark, beside the host tab's icon. */
+const ChatTabMark = () => (
+  <svg
+    width="12"
+    height="12"
+    viewBox="0 0 16 16"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M3 2.5h10v8H7l-4 3v-11Z"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 const messagesStyle = css({
   display: "flex",
   flexDirection: "column",
@@ -147,7 +169,7 @@ const composerWrapStyle = css({
   maxHeight: "[60%]",
   "& > :not([data-answer-dock])": { flexShrink: 0 },
   boxSizing: "border-box",
-  minHeight: `[${aiFooterMinHeight}px]`,
+  minHeight: `[${footerMinHeight}px]`,
   animationName: "[petrinautVoiceSwap]",
   animationDuration: "[200ms]",
   animationTimingFunction: "[ease-out]",
@@ -227,9 +249,7 @@ const DockedComposer = ({
  * runs in. The thread holds no call of a tool the chat hides.
  */
 const toolStatusLabelOf =
-  (
-    resolveToolPresentation: AiAssistantContentsProps["resolveToolPresentation"],
-  ) =>
+  (resolveToolPresentation: PanelContentsProps["resolveToolPresentation"]) =>
   (toolName: string) =>
     resolveToolPresentation?.({
       toolName,
@@ -244,7 +264,7 @@ export const getTranscriptLabel = (
   inputMode: PetrinautAiInputMode,
 ) => (inputMode === "voice" ? "Voice" : (primaryLabel ?? "AI"));
 
-export const AiAssistantContents = ({
+export const PanelContents = ({
   additionalTab,
   headerActions,
   actionsInputMode,
@@ -274,7 +294,7 @@ export const AiAssistantContents = ({
   renderSystemMessage,
   sendCount,
   workingLabel,
-}: AiAssistantContentsProps) => {
+}: PanelContentsProps) => {
   // A row or card calls the host's handler only when the person acts, so it
   // reads the latest one then, and a new handler draws no finished row again.
   const actions = useRef({ onSelectToolTarget, onCancelExperiment });
@@ -297,7 +317,7 @@ export const AiAssistantContents = ({
   const [internalHostTabSelected, setInternalHostTabSelected] = useState(false);
   const hostTabSelected = controlledHostTabSelected ?? internalHostTabSelected;
   const showingHostTab = additionalTab !== undefined && hostTabSelected;
-  const { notifications } = useAiAssistantEditorApi();
+  const { notifications } = useEditorApi();
   const isBusy = status === "submitted" || status === "streaming";
   // Brunch's host tab (the Ledger) is for review: composing stays in Chat.
   const reviewingHostTab = showingHostTab;
@@ -326,8 +346,8 @@ export const AiAssistantContents = ({
   const [chipsDismissed, setChipsDismissed] = useState(false);
 
   // The source keeps one notice object per failure, so each failure posts once.
-  const notice = useConversationExtras((extras) => extras.notice);
-  const notifiedNoticeRef = useRef<ConversationExtras["notice"]>(undefined);
+  const notice = useThreadExtras((extras) => extras.notice);
+  const notifiedNoticeRef = useRef<ThreadExtras["notice"]>(undefined);
   useEffect(() => {
     if (notice === undefined) {
       notifiedNoticeRef.current = undefined;

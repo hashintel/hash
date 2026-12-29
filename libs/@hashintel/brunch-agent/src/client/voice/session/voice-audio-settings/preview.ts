@@ -1,5 +1,5 @@
 import type { VoiceProvider } from "../../../../contracts/voice/voice-settings";
-import type { PetrinautAiVoiceSessionState } from "../../../ui/panel/ai-assistant-composer-control";
+import type { PetrinautAiVoiceSessionState } from "../voice-session-state";
 
 type PreviewState = Exclude<
   NonNullable<PetrinautAiVoiceSessionState["audioSettings"]>["voicePreview"],

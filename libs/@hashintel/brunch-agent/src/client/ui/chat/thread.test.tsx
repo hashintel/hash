@@ -10,19 +10,16 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
+import { source } from "../../thread/testing/source";
 import {
-  ConversationRuntimeProvider,
-  type ConversationRuntimeProviderProps,
+  ThreadRuntimeProvider,
+  type ThreadRuntimeProps,
 } from "../thread-runtime";
 import { preloadMarkdown } from "./markdown";
 import { Thread, type ThreadPieceProps } from "./thread";
 import { scrollToLatestStyle } from "./thread/styles";
 
-import type {
-  ConversationMessage,
-  ConversationSource,
-  ConversationView,
-} from "../../thread/view";
+import type { ViewMessage, ThreadView } from "../../thread/view";
 
 // Replies draw at once once the Markdown renderer has loaded.
 beforeAll(() => preloadMarkdown(undefined));
@@ -42,9 +39,9 @@ beforeAll(() => {
 afterEach(cleanup);
 
 const viewOf = (
-  messages: readonly ConversationMessage[],
+  messages: readonly ViewMessage[],
   isRunning = false,
-): ConversationView => ({
+): ThreadView => ({
   messages,
   isRunning,
   stopPending: false,
@@ -54,37 +51,11 @@ const viewOf = (
   notice: undefined,
 });
 
-const settableSource = (initial: ConversationView) => {
-  let current = initial;
-  const listeners = new Set<() => void>();
-  const source: ConversationSource = {
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    getView: () => current,
-    actions: {
-      send: vi.fn(),
-      stop: vi.fn(),
-      respondToApproval: vi.fn(),
-      retrySend: vi.fn(),
-      dismissNotice: vi.fn(),
-    },
-  };
-  return {
-    source,
-    set: (next: ConversationView) => {
-      current = next;
-      for (const listener of listeners) listener();
-    },
-  };
-};
-
 const user = (
   id: string,
   text: string,
-  metadata?: ConversationMessage["metadata"],
-): ConversationMessage => ({
+  metadata?: ViewMessage["metadata"],
+): ViewMessage => ({
   id,
   role: "user",
   parts: [{ type: "text", text }],
@@ -93,10 +64,10 @@ const user = (
 
 const assistant = (
   id: string,
-  status: Extract<ConversationMessage, { role: "assistant" }>["status"],
-  parts: ConversationMessage["parts"] = [{ type: "text", text: "An answer" }],
-  metadata?: ConversationMessage["metadata"],
-): ConversationMessage => ({
+  status: Extract<ViewMessage, { role: "assistant" }>["status"],
+  parts: ViewMessage["parts"] = [{ type: "text", text: "An answer" }],
+  metadata?: ViewMessage["metadata"],
+): ViewMessage => ({
   id,
   role: "assistant",
   status,
@@ -104,7 +75,7 @@ const assistant = (
   ...(metadata === undefined ? {} : { metadata }),
 });
 
-const spokenLine = (id: string): ConversationMessage =>
+const spokenLine = (id: string): ViewMessage =>
   assistant(
     id,
     { type: "complete" },
@@ -117,7 +88,7 @@ const spokenLine = (id: string): ConversationMessage =>
     { source: "voice" },
   );
 
-const systemNote = (id: string, ...texts: string[]): ConversationMessage => ({
+const systemNote = (id: string, ...texts: string[]): ViewMessage => ({
   id,
   role: "system",
   parts: texts.map((text) => ({ type: "text" as const, text })),
@@ -129,20 +100,20 @@ const stopped = { type: "incomplete", reason: "cancelled" } as const;
 const failed = { type: "incomplete", reason: "error" } as const;
 
 const mount = (
-  view: ConversationView,
+  view: ThreadView,
   props: Parameters<typeof Thread>[0] = {},
-  { resendPrompt }: Pick<ConversationRuntimeProviderProps, "resendPrompt"> = {},
+  { resendPrompt }: Pick<ThreadRuntimeProps, "resendPrompt"> = {},
 ) => {
-  const { source, set } = settableSource(view);
+  const settable = source(view);
   const result = render(
-    <ConversationRuntimeProvider source={source} resendPrompt={resendPrompt}>
+    <ThreadRuntimeProvider source={settable} resendPrompt={resendPrompt}>
       <Thread {...props} />
-    </ConversationRuntimeProvider>,
+    </ThreadRuntimeProvider>,
   );
   return {
     ...result,
-    source,
-    setView: (next: ConversationView) => act(() => set(next)),
+    source: settable,
+    setView: (next: ThreadView) => act(() => settable.set(next)),
     transcript: () => screen.getByTestId("ai-transcript"),
   };
 };
@@ -155,16 +126,9 @@ const found = (element: Element | null | undefined, what: string) => {
 };
 
 /** A host piece that names its place, so the thread's order shows. */
-const NamedPiece = ({
-  messageId,
-  place,
-  active,
-  stopped: wasStopped,
-}: ThreadPieceProps) => (
+const NamedPiece = ({ messageId, place }: ThreadPieceProps) => (
   <div data-piece={place} data-message={messageId}>
     {place}
-    {active ? " active" : ""}
-    {wasStopped ? " stopped" : ""}
   </div>
 );
 
@@ -193,6 +157,8 @@ describe("Thread", () => {
       ]),
     );
     expect(transcript().textContent).not.toContain("Describe your process");
+    // The thread root is the host's to draw.
+    expect(transcript().closest("[data-aui-thread-root]")).toBeNull();
     const bubbles = container.querySelectorAll("[data-user-bubble]");
     expect(bubbles).toHaveLength(2);
     expect(
@@ -214,28 +180,7 @@ describe("Thread", () => {
     ).toEqual(["user", "assistant", "user"]);
   });
 
-  test("draws each message on assistant-ui's message root, leaving the thread root to the host", () => {
-    const { container, transcript } = mount(
-      viewOf([
-        user("u1", "Go"),
-        assistant("a1", complete),
-        systemNote("n1", "Short interview"),
-      ]),
-    );
-    expect(transcript().closest("[data-aui-thread-root]")).toBeNull();
-    expect(
-      [...container.querySelectorAll("[data-message-id]")].map((element) => [
-        element.getAttribute("data-message-id"),
-        element.getAttribute("data-role"),
-      ]),
-    ).toEqual([
-      ["u1", "user"],
-      ["a1", "assistant"],
-      ["n1", "system"],
-    ]);
-  });
-
-  test("draws a user message's text parts through assistant-ui's text part, and nothing for a data part", () => {
+  test("draws a user message's text parts, and nothing for a data part", () => {
     const { container } = mount(
       viewOf([
         {
@@ -256,13 +201,6 @@ describe("Thread", () => {
       container.querySelector("[data-user-bubble]"),
       "user bubble",
     );
-    const texts = [...bubble.querySelectorAll("[data-status]")];
-    expect(
-      texts.map((text) => [text.textContent, text.getAttribute("data-status")]),
-    ).toEqual([
-      ["Model the clinic", "complete"],
-      ["with two doctors", "complete"],
-    ]);
     expect(bubble.textContent).toBe("Model the clinicwith two doctors");
   });
 
@@ -306,16 +244,6 @@ describe("Thread", () => {
       expect(
         working()?.closest('[data-role="assistant"]')?.previousElementSibling,
       ).toBe(container.querySelector('[data-role="user"]'));
-    });
-
-    test("shows for the first send into an empty thread, before its message shows", () => {
-      mount(viewOf([], true));
-      expect(working()?.textContent).toBe("Working…");
-    });
-
-    test("shows nothing past a spoken line after the user's message", () => {
-      mount(viewOf([user("u1", "Model the clinic"), spokenLine("v1")], true));
-      expect(working()).toBeNull();
     });
 
     test("shows once past a trailing system note, and goes once a reply runs above it", () => {
@@ -376,18 +304,6 @@ describe("Thread", () => {
       expect(working()).toBeNull();
     });
 
-    test("shows nothing under the previous answer while a send runs that the view doesn't show yet", () => {
-      mount(viewOf([user("u1", "Go"), assistant("a1", complete)], true));
-      expect(working()).toBeNull();
-      expect(screen.queryByText("No reply received")).toBeNull();
-      expect(screen.queryByText("Response stopped")).toBeNull();
-    });
-
-    test("shows over a reply that has begun with nothing in it yet", () => {
-      mount(viewOf([user("u1", "Go"), assistant("a1", running, [])], true));
-      expect(working()?.textContent).toBe("Working…");
-    });
-
     test("shows in an automatic follow-up that opens a new message", () => {
       mount(
         viewOf(
@@ -407,103 +323,101 @@ describe("Thread", () => {
       );
     });
 
-    test("shows nothing once the reply has a part", () => {
-      mount(
-        viewOf(
-          [
-            user("u1", "Go"),
-            assistant("a1", running, [
-              { type: "reasoning", text: "Inspect", state: "streaming" },
-            ]),
-          ],
-          true,
-        ),
-      );
-      expect(working()).toBeNull();
+    const go = user("u1", "Go");
+    const note = systemNote("n1", "Short interview");
+    const pendingStop = (messages: readonly ViewMessage[]) => ({
+      ...viewOf(messages, true),
+      stopPending: true,
+    });
+    const inspecting = assistant("a1", running, [
+      { type: "reasoning", text: "Inspect", state: "streaming" },
+    ]);
+    test.each([
+      [
+        "shows for the first send into an empty thread, before its message shows",
+        viewOf([], true),
+        true,
+      ],
+      [
+        "shows nothing past a spoken line after the user's message",
+        viewOf([go, spokenLine("v1")], true),
+        false,
+      ],
+      [
+        "shows nothing under the previous answer while a send runs that the view doesn't show yet",
+        viewOf([go, assistant("a1", complete)], true),
+        false,
+      ],
+      [
+        "shows over a reply that has begun with nothing in it yet",
+        viewOf([go, assistant("a1", running, [])], true),
+        true,
+      ],
+      [
+        "shows nothing once the reply has a part",
+        viewOf([go, inspecting], true),
+        false,
+      ],
+      [
+        "is absent under a stopped reply while the run stays open",
+        viewOf([go, assistant("a1", stopped)], true),
+        false,
+      ],
+      [
+        "is absent under a failed reply while the run stays open",
+        viewOf([go, assistant("a1", failed)], true),
+        false,
+      ],
+      [
+        "is absent past a note under a stopped reply while the run stays open",
+        viewOf([go, assistant("a1", stopped), note], true),
+        false,
+      ],
+      [
+        "is absent past a note under a failed reply while the run stays open",
+        viewOf([go, assistant("a1", failed), note], true),
+        false,
+      ],
+      [
+        "is absent past a note under a stopped reply while its Stop is pending",
+        pendingStop([go, assistant("a1", stopped), note]),
+        false,
+      ],
+      [
+        "is absent under a reply its pending Stop has ended",
+        pendingStop([go, assistant("a1", stopped)]),
+        false,
+      ],
+      [
+        "shows nothing while a Stop is pending on a send whose message isn't shown yet",
+        pendingStop([go, assistant("a1", complete)]),
+        false,
+      ],
+      ["is absent while nothing runs", viewOf([go]), false],
+    ] as const)("%s", (_name, threadView, shows) => {
+      mount(threadView);
+      expect(working()?.textContent ?? null).toBe(shows ? "Working…" : null);
     });
 
     test.each([
-      ["stopped", stopped],
-      ["failed", failed],
-    ])(
-      "is absent under a reply the host ended %s while the run stays open",
-      (_ending, status) => {
-        mount(viewOf([user("u1", "Go"), assistant("a1", status)], true));
-        expect(working()).toBeNull();
-      },
-    );
-
-    test.each([
-      ["stopped", stopped],
-      ["failed", failed],
-    ])(
+      ["stopped", stopped, []],
+      ["failed", failed, []],
+      ["stopped", stopped, [note]],
+      ["failed", failed, [note]],
+    ] as const)(
       "shows for a send under a previous answer that %s once its message shows, not before",
-      (_ending, status) => {
-        const { setView } = mount(
-          viewOf([user("u1", "Go"), assistant("a1", status)], true),
-        );
-        expect(working()).toBeNull();
-        setView(
-          viewOf(
-            [user("u1", "Go"), assistant("a1", status), user("u2", "Again")],
-            true,
-          ),
-        );
-        expect(working()?.textContent).toBe("Working…");
-      },
-    );
-
-    describe.each([
-      ["stopped", stopped],
-      ["failed", failed],
-    ])("past a system note under a reply that %s", (_ending, status) => {
-      const ended = [
-        user("u1", "Go"),
-        assistant("a1", status),
-        systemNote("n1", "Short interview"),
-      ];
-
-      test("is absent while the run stays open", () => {
-        mount(viewOf(ended, true));
-        expect(working()).toBeNull();
-      });
-
-      test("is absent while its Stop is pending", () => {
-        mount({ ...viewOf(ended, true), stopPending: true });
-        expect(working()).toBeNull();
-      });
-
-      test("shows for a new send once its message shows", () => {
+      (_ending, status, notes) => {
+        const ended = [go, assistant("a1", status), ...notes];
         const { setView } = mount(viewOf(ended, true));
+        expect(working()).toBeNull();
         setView(viewOf([...ended, user("u2", "Again")], true));
         expect(working()?.textContent).toBe("Working…");
-      });
-    });
+      },
+    );
 
     test("leaves the previous answer's ending note while a send awaits its reply", () => {
       mount(viewOf([user("u1", "Go"), assistant("a1", stopped)], true));
       expect(screen.getByText("Response stopped")).not.toBeNull();
-    });
-
-    test("is absent under a reply its pending Stop has ended", () => {
-      mount({
-        ...viewOf([user("u1", "Go"), assistant("a1", stopped)], true),
-        stopPending: true,
-      });
-      expect(working()).toBeNull();
-    });
-
-    test("shows nothing while a Stop is pending on a send whose message isn't shown yet", () => {
-      mount({
-        ...viewOf([user("u1", "Go"), assistant("a1", complete)], true),
-        stopPending: true,
-      });
-      expect(working()).toBeNull();
-    });
-
-    test("is absent while nothing runs", () => {
-      mount(viewOf([user("u1", "Model the clinic")]));
-      expect(working()).toBeNull();
     });
   });
 
@@ -689,13 +603,67 @@ describe("Thread", () => {
       "actions",
     ]);
     expect(
-      container.querySelector('[data-piece="before-answer"]')?.textContent,
-    ).toBe("before-answer stopped");
-    expect(
       container
         .querySelector('[data-role="user"] [data-piece]')
         ?.getAttribute("data-piece"),
     ).toBe("after-user-text");
+  });
+
+  test("a work fold counts nothing while it runs and says how long it ran once it ends", () => {
+    vi.useFakeTimers();
+    const intervals = vi.spyOn(globalThis, "setInterval");
+    try {
+      const call = (
+        state: "input-available" | "output-available",
+      ): ViewMessage["parts"][number] =>
+        state === "input-available"
+          ? {
+              type: "dynamic-tool",
+              toolName: "read_net",
+              toolCallId: "r1",
+              state,
+              input: {},
+            }
+          : {
+              type: "dynamic-tool",
+              toolName: "read_net",
+              toolCallId: "r1",
+              state,
+              input: {},
+              output: { ok: true },
+            };
+      const { container, setView } = mount(
+        viewOf(
+          [
+            user("u1", "Go"),
+            assistant("a1", running, [call("input-available")]),
+          ],
+          true,
+        ),
+      );
+      const fold = () =>
+        found(container.querySelector("[data-work-status]"), "work fold");
+      expect(fold().getAttribute("data-work-status")).toBe("streaming");
+      expect(intervals).not.toHaveBeenCalled();
+      act(() => {
+        vi.advanceTimersByTime(3_400);
+      });
+      setView(
+        viewOf([
+          user("u1", "Go"),
+          assistant("a1", complete, [
+            call("output-available"),
+            { type: "text", text: "Read.", state: "done" },
+          ]),
+        ]),
+      );
+      expect(fold().querySelector("[data-label]")?.textContent).toBe(
+        "Activity · 3s",
+      );
+    } finally {
+      intervals.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   test("draws each run of a reply's text as an answer of its own, with its work between them", () => {
@@ -731,7 +699,7 @@ describe("Thread", () => {
 
   test("draws a reply's calls through the toolkit's components", () => {
     const ToolBlock = () => <div data-registered="tool">registered tool</div>;
-    const { source } = settableSource(
+    const fixed = source(
       viewOf([
         user("u1", "Go"),
         assistant("a1", complete, [
@@ -748,12 +716,12 @@ describe("Thread", () => {
       ]),
     );
     const { container } = render(
-      <ConversationRuntimeProvider
-        source={source}
+      <ThreadRuntimeProvider
+        source={fixed}
         toolkit={{ read_net: { type: "backend", render: ToolBlock } }}
       >
         <Thread />
-      </ConversationRuntimeProvider>,
+      </ThreadRuntimeProvider>,
     );
     expect(
       container.querySelector("[data-work-details] [data-registered=tool]"),
@@ -761,16 +729,6 @@ describe("Thread", () => {
     expect(container.querySelector('[data-answer="brunch"]')?.textContent).toBe(
       "Two exits.",
     );
-  });
-
-  test("hands a running message's pieces that it is active", () => {
-    const { container } = mount(
-      viewOf([user("u1", "Go"), assistant("a1", running)], true),
-      { HostPiece: NamedPiece },
-    );
-    expect(
-      container.querySelector('[data-piece="before-answer"]')?.textContent,
-    ).toBe("before-answer active");
   });
 
   test("draws a reply's reasoning in its work fold, and nothing in the host's places, without a host piece", () => {
@@ -1006,14 +964,14 @@ describe("Thread", () => {
       type: "text",
       text: answerText,
       state: "done",
-    } as const satisfies ConversationMessage["parts"][number];
+    } as const satisfies ViewMessage["parts"][number];
     const commit = {
       type: "dynamic-tool",
       toolName: "ledger_commit",
       toolCallId: "c1",
       state: "input-streaming",
       input: { entries: [] },
-    } as const satisfies ConversationMessage["parts"][number];
+    } as const satisfies ViewMessage["parts"][number];
     const toolStatusLabel = (toolName: string) =>
       toolName === "ledger_commit" ? "Record in the Ledger" : undefined;
     /**
@@ -1031,7 +989,7 @@ describe("Thread", () => {
       expect(statuses.length).toBeLessThanOrEqual(1);
       return statuses[0] ?? null;
     };
-    const onTail = (parts: ConversationMessage["parts"]) =>
+    const onTail = (parts: ViewMessage["parts"]) =>
       viewOf([user("u1", "Go"), assistant("a1", running, parts)], true);
 
     const tails = [
@@ -1052,7 +1010,7 @@ describe("Thread", () => {
       ],
     ] as const satisfies readonly (readonly [
       string,
-      ConversationMessage["parts"],
+      ViewMessage["parts"],
       string,
     ])[];
 
@@ -1100,11 +1058,11 @@ describe("Thread", () => {
     });
 
     test("names the running tool again when only the host's naming changes", () => {
-      const { source } = settableSource(onTail([answerPart, commit]));
+      const fixed = source(onTail([answerPart, commit]));
       const thread = (label: (toolName: string) => string | undefined) => (
-        <ConversationRuntimeProvider source={source}>
+        <ThreadRuntimeProvider source={fixed}>
           <Thread toolStatusLabel={label} />
-        </ConversationRuntimeProvider>
+        </ThreadRuntimeProvider>
       );
       const { rerender } = render(thread(toolStatusLabel));
       expect(tailStatus()?.textContent).toBe("Record in the Ledger");
@@ -1139,7 +1097,7 @@ describe("Thread", () => {
         state: "output-available",
         input: {},
         output: { ok: true },
-      } as const satisfies ConversationMessage["parts"][number];
+      } as const satisfies ViewMessage["parts"][number];
       const { container, setView } = mount(onTail([answerPart, settledRead]));
       expect(
         screen.getByRole("button", { name: "Copy answer" }),
@@ -1179,7 +1137,7 @@ describe("Thread", () => {
         state: "output-available",
         input: {},
         output: { ok: true },
-      } as const satisfies ConversationMessage["parts"][number];
+      } as const satisfies ViewMessage["parts"][number];
       const { container, setView } = mount(
         onTail([{ type: "text", text: "Looking", state: "streaming" }]),
       );
@@ -1333,7 +1291,7 @@ describe("Thread", () => {
 
       const answered = [user("u1", "Go"), assistant("a1", complete)];
 
-      const mountScrolledUp = async (view: ConversationView) => {
+      const mountScrolledUp = async (view: ThreadView) => {
         const mounted = mount(view);
         await settle();
         const geometry = withGeometry();
@@ -1344,15 +1302,18 @@ describe("Thread", () => {
       };
 
       test("takes a reader scrolled up to the end when they send", async () => {
-        const { setView, geometry, rerender, source } = await mountScrolledUp(
-          viewOf(answered),
-        );
+        const {
+          setView,
+          geometry,
+          rerender,
+          source: mounted,
+        } = await mountScrolledUp(viewOf(answered));
         geometry.grow(120);
         setView(viewOf([...answered, user("u2", "Next")]));
         rerender(
-          <ConversationRuntimeProvider source={source}>
+          <ThreadRuntimeProvider source={mounted}>
             <Thread sendCount={1} />
-          </ConversationRuntimeProvider>,
+          </ThreadRuntimeProvider>,
         );
         await settle();
         expect(geometry.scrollTop()).toBe(geometry.bottom());

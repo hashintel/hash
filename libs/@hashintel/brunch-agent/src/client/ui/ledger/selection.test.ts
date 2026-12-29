@@ -13,11 +13,11 @@ import {
   sharedIdPlace,
   sharedIdTransition,
 } from "../../../testing/shared-id-net";
-import { reflectionsNotInNet } from "./open-net";
 import {
   canvasSelectionBasis,
   netElementSelectionItems,
   reflectionSelection,
+  reflectionsNotInNet,
 } from "./selection";
 
 import type { RecordedNetChange } from "@hashintel/brunch-agent";

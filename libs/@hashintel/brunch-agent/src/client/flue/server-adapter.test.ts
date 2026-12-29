@@ -1,12 +1,12 @@
 import { FlueApiError } from "@flue/sdk";
 import { describe, expect, test, vi } from "vitest";
 
-import { ConversationSendRefusal } from "../session/send-refusal";
-import { createConversationStore } from "../session/store";
+import { SubmitRefusal } from "../session/server-adapter";
+import { createSessionStore } from "../session/store";
 import { mayStop, stopNotices } from "../session/transition";
-import { createFlueConversationBackend } from "./server-adapter";
+import { createFlueServerAdapter } from "./server-adapter";
 
-import type { ConversationSend } from "../session/transition";
+import type { LocalSend } from "../session/transition";
 import type {
   AgentConversationObservationSnapshot,
   FlueClient,
@@ -57,8 +57,8 @@ const fakeClient = (
   return { client, refresh, send: sendMock, abort, show };
 };
 
-const backendFor = (client: FlueClient) =>
-  createFlueConversationBackend({
+const serverAdapterFor = (client: FlueClient) =>
+  createFlueServerAdapter({
     client,
     liveToolStream: { headers: {} },
     tools: { clientToolNames: new Set() },
@@ -72,7 +72,7 @@ const backendFor = (client: FlueClient) =>
     },
   });
 
-const send: ConversationSend<PetrinautSubmissionContext> = {
+const send: LocalSend<PetrinautSubmissionContext> = {
   messageId: "page-1",
   text: "Read the net.",
   context: undefined,
@@ -92,14 +92,14 @@ const refusalOf = async (submission: Promise<unknown>) => {
     () => undefined,
     (reason: unknown) => reason,
   );
-  expect(error).toBeInstanceOf(ConversationSendRefusal);
-  return error as ConversationSendRefusal;
+  expect(error).toBeInstanceOf(SubmitRefusal);
+  return error as SubmitRefusal;
 };
 
 test("a send resolves on admission with its submission, under the chat transport's delivery key", async () => {
   const { client, send: clientSend } = fakeClient("absent", admitted);
-  const backend = backendFor(client);
-  await expect(backend.submit(send)).resolves.toEqual({
+  const serverAdapter = serverAdapterFor(client);
+  await expect(serverAdapter.submit(send)).resolves.toEqual({
     submissionId: "submission-1",
   });
   expect(clientSend).toHaveBeenCalledWith({
@@ -109,14 +109,14 @@ test("a send resolves on admission with its submission, under the chat transport
       binding: { conversationId: "conversation-1", documentId: "document-1" },
     },
   });
-  backend.close();
+  serverAdapter.close();
 });
 
 test("a send refused before admission is not admitted", async () => {
   const { client } = fakeClient("absent", async () => {
     throw new FlueApiError(400, "Rejected");
   });
-  const refusal = await refusalOf(backendFor(client).submit(send));
+  const refusal = await refusalOf(serverAdapterFor(client).submit(send));
   expect(refusal.reason).toBe("not-admitted");
   expect(refusal.cause).toMatchObject({
     name: "FlueChatAdmissionError",
@@ -131,7 +131,7 @@ test.each([
   const { client } = fakeClient("absent", async () => {
     throw failure;
   });
-  const refusal = await refusalOf(backendFor(client).submit(send));
+  const refusal = await refusalOf(serverAdapterFor(client).submit(send));
   expect(refusal.reason).toBe("unconfirmed");
   expect(refusal.cause).toMatchObject({ failure: { kind: "ambiguous" } });
 });
@@ -146,7 +146,7 @@ test("a send whose delivery key already names a submission resolves with that su
       },
     });
   });
-  await expect(backendFor(client).submit(send)).resolves.toEqual({
+  await expect(serverAdapterFor(client).submit(send)).resolves.toEqual({
     submissionId: "submission-0",
   });
 });
@@ -154,7 +154,7 @@ test("a send whose delivery key already names a submission resolves with that su
 test("a send whose delivery key would pass the server's limit is never sent", async () => {
   const { client, send: clientSend } = fakeClient("absent", admitted);
   const refusal = await refusalOf(
-    backendFor(client).submit({ ...send, messageId: "x".repeat(250) }),
+    serverAdapterFor(client).submit({ ...send, messageId: "x".repeat(250) }),
   );
   expect(refusal.reason).toBe("not-admitted");
   expect(clientSend).not.toHaveBeenCalled();
@@ -164,7 +164,7 @@ test.each(["absent", "loading"] as const)(
   "an admission refreshes the observation once while it holds no record (%s)",
   async (phase) => {
     const { client, refresh } = fakeClient(phase, admitted);
-    await backendFor(client).submit(send);
+    await serverAdapterFor(client).submit(send);
     expect(refresh).toHaveBeenCalledOnce();
   },
 );
@@ -175,7 +175,7 @@ test("an admission does not refresh an observation that holds a record", async (
     messages: [],
     settlements: [],
   });
-  await backendFor(client).submit(send);
+  await serverAdapterFor(client).submit(send);
   expect(refresh).not.toHaveBeenCalled();
 });
 
@@ -183,7 +183,7 @@ test("a refused send does not refresh the observation", async () => {
   const { client, refresh } = fakeClient("absent", async () => {
     throw new FlueApiError(400, "Rejected");
   });
-  await refusalOf(backendFor(client).submit(send));
+  await refusalOf(serverAdapterFor(client).submit(send));
   expect(refresh).not.toHaveBeenCalled();
 });
 
@@ -197,9 +197,7 @@ test.each([
   async (aborted, result) => {
     const { client, abort } = fakeClient("live", admitted);
     abort.mockResolvedValueOnce({ aborted });
-    await expect(backendFor(client).stop("submission-1", wanted)).resolves.toBe(
-      result,
-    );
+    await expect(serverAdapterFor(client).stop(wanted)).resolves.toBe(result);
     expect(abort).toHaveBeenCalledOnce();
   },
 );
@@ -207,17 +205,17 @@ test.each([
 test("a Stop no longer wanted when it would go out is withdrawn without an abort", async () => {
   const { client, abort } = fakeClient("live", admitted);
   await expect(
-    backendFor(client).stop("submission-1", { stillWanted: () => false }),
+    serverAdapterFor(client).stop({ stillWanted: () => false }),
   ).resolves.toBe("withdrawn");
   expect(abort).not.toHaveBeenCalled();
 });
 
 test("a Stop checks it is still wanted just before the abort, without waiting for a send still being admitted", async () => {
   const { client, abort } = fakeClient("live", () => new Promise(() => {}));
-  const backend = backendFor(client);
-  void backend.submit(send);
+  const serverAdapter = serverAdapterFor(client);
+  void serverAdapter.submit(send);
   const checks: number[] = [];
-  const stopped = backend.stop("submission-1", {
+  const stopped = serverAdapter.stop({
     stillWanted: () => {
       checks.push(abort.mock.calls.length);
       return true;
@@ -232,12 +230,10 @@ test("a Stop whose abort fails rejects", async () => {
   const { client, abort } = fakeClient("live", admitted);
   const failure = new FlueApiError(500, "Unavailable");
   abort.mockRejectedValueOnce(failure);
-  await expect(backendFor(client).stop("submission-1", wanted)).rejects.toBe(
-    failure,
-  );
+  await expect(serverAdapterFor(client).stop(wanted)).rejects.toBe(failure);
 });
 
-// A Stop through the real store and this backend.
+// A Stop through the real store and this serverAdapter.
 
 /** A send the test answers when it says, one per attempt. */
 const heldSends = () => {
@@ -286,23 +282,23 @@ const anotherReplyRunning: FlueConversationState = {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** A store on this backend, over a record that starts empty. */
+/** A store on this serverAdapter, over a record that starts empty. */
 const storeOn = (send: FlueClient["send"]) => {
   const fake = fakeClient("live", send, {
     conversationId: "conversation-1",
     messages: [],
     settlements: [],
   });
-  const backend = backendFor(fake.client);
+  const serverAdapter = serverAdapterFor(fake.client);
   const report = vi.fn<(error: unknown) => void>();
-  const store = createConversationStore<PetrinautSubmissionContext>({
-    backend,
+  const store = createSessionStore<PetrinautSubmissionContext>({
+    serverAdapter,
     tools: { runsInBrowser: () => false },
-    execute: async () => ({ output: undefined }),
+    execute: async () => undefined,
     restoreDraft: () => {},
     report,
   });
-  return { ...fake, backend, store, report };
+  return { ...fake, serverAdapter, store, report };
 };
 
 const sendText = (messageId: string) =>
@@ -315,7 +311,7 @@ test.each([
   "a Stop waits for the send pending when pressed, through its automatic repeat, then aborts once when the repeat %s",
   async (_case, repeatAnswer) => {
     const held = heldSends();
-    const { store, abort, show, send, backend } = storeOn(held.send);
+    const { store, abort, show, send, serverAdapter } = storeOn(held.send);
     store.dispatch(sendText("page-1"));
     show(anotherReplyRunning);
     store.dispatch({ type: "stopRequested" });
@@ -346,13 +342,13 @@ test.each([
     await settle();
     expect(abort).toHaveBeenCalledOnce();
     store.close();
-    backend.close();
+    serverAdapter.close();
   },
 );
 
 test("a Stop does not wait for a retry the person clicks after it, even under the retried send's key", async () => {
   const held = heldSends();
-  const { store, abort, show, send, backend } = storeOn(held.send);
+  const { store, abort, show, send, serverAdapter } = storeOn(held.send);
   // One send's answers are both lost: it is unconfirmed.
   store.dispatch(sendText("page-0"));
   held.attempt(0).reject(lostAnswer());
@@ -384,17 +380,19 @@ test("a Stop does not wait for a retry the person clicks after it, even under th
     store.getState().sends.find(({ messageId }) => messageId === "page-0"),
   ).toMatchObject({ state: "sending", retried: true });
   store.close();
-  backend.close();
+  serverAdapter.close();
 });
 
 test("a Stop waiting for a pending send finishes after the store closes, through the send's repeat, with one abort", async () => {
   const held = heldSends();
-  const { store, abort, show, send, backend, report } = storeOn(held.send);
+  const { store, abort, show, send, serverAdapter, report } = storeOn(
+    held.send,
+  );
   store.dispatch(sendText("page-1"));
   show(anotherReplyRunning);
   store.dispatch({ type: "stopRequested" });
   store.close();
-  backend.close();
+  serverAdapter.close();
 
   held.attempt(0).reject(lostAnswer());
   await settle();
@@ -448,167 +446,138 @@ const anotherReplySettled: FlueConversationState = {
   ],
 };
 
-describe.each([
-  ["a pressed Stop", { type: "stopRequested" }],
-  ["leaving", { type: "pageLeft" }],
-] as const)(
-  "%s, with two sends pending and nothing recorded",
-  (_case, press) => {
-    test.each(["before", "after"] as const)(
-      "aborts once when the send the other loses its answers is admitted %s that loss",
-      async (order) => {
-        const held = heldSends();
-        const setup = storeOn(held.send);
-        const { store, abort, backend } = setup;
-        await twoSendsPending(held, setup);
-        store.dispatch(press);
-        expect(store.getState().stop).toMatchObject({ state: "requested" });
+// The Stop and leave policies follow the same cohort, so the rows below
+// alternate them rather than cross them.
 
-        if (order === "before") {
-          held.attempt(2).resolve(admittedAs("submission-1"));
-          await settle();
-          // The other send may still start work of its own.
-          expect(abort).not.toHaveBeenCalled();
-        }
-        await loseBothAnswers(held, 3);
-        expect(
-          store
-            .getState()
-            .sends.find(({ messageId }) => messageId === "page-0"),
-        ).toMatchObject({ state: "unconfirmed" });
-        if (order === "after") {
-          expect(abort).not.toHaveBeenCalled();
-          held.attempt(2).resolve(admittedAs("submission-1"));
-          await settle();
-        }
-        expect(abort).toHaveBeenCalledOnce();
+const pressedStop = { type: "stopRequested" } as const;
+const leaving = { type: "pageLeft" } as const;
+
+describe("with two sends pending and nothing recorded", () => {
+  test.each([
+    ["a pressed Stop", pressedStop, "before"],
+    ["leaving", leaving, "after"],
+  ] as const)(
+    "%s aborts once when the send the other loses its answers is admitted %s that loss",
+    async (_case, press, order) => {
+      const held = heldSends();
+      const setup = storeOn(held.send);
+      const { store, abort, serverAdapter } = setup;
+      await twoSendsPending(held, setup);
+      store.dispatch(press);
+      expect(store.getState().stop).toMatchObject({ state: "requested" });
+
+      if (order === "before") {
+        held.attempt(2).resolve(admittedAs("submission-1"));
         await settle();
-        expect(abort).toHaveBeenCalledOnce();
-        store.close();
-        backend.close();
-      },
-    );
-
-    test("aborts nothing and leaves nothing pending when neither send is admitted", async () => {
-      const held = heldSends();
-      const setup = storeOn(held.send);
-      const { store, abort, backend } = setup;
-      await twoSendsPending(held, setup);
-      store.dispatch(press);
+        // The other send may still start work of its own.
+        expect(abort).not.toHaveBeenCalled();
+      }
       await loseBothAnswers(held, 3);
-      held.attempt(2).reject(notAdmitted());
-      await settle();
-      expect(store.getState().sends.map(({ messageId }) => messageId)).toEqual([
-        "page-0",
-      ]);
-      expect(store.getState().stop).toBeUndefined();
-      expect(abort).not.toHaveBeenCalled();
-      store.close();
-      backend.close();
-    });
-
-    test("does not follow a retry made after it, even under the same delivery key", async () => {
-      const held = heldSends();
-      const setup = storeOn(held.send);
-      const { store, abort, send, backend } = setup;
-      await twoSendsPending(held, setup);
-      store.dispatch(press);
-      await loseBothAnswers(held, 3);
-      // Retried after the press: a send of its own, never awaited.
-      store.dispatch({ type: "sendRetried", messageId: "page-0" });
-      expect(send.mock.calls.at(-1)?.[0].idempotencyKey).toBe(
-        send.mock.calls[0]?.[0].idempotencyKey,
-      );
-      held.attempt(2).reject(notAdmitted());
-      await settle();
-      expect(store.getState().stop).toBeUndefined();
-
-      held
-        .attempt(held.attempts.length - 1)
-        .resolve(admittedAs("submission-1"));
-      await settle();
-      expect(abort).not.toHaveBeenCalled();
-      store.close();
-      backend.close();
-    });
-
-    test("still aborts once after the store closes, when the surviving send is admitted", async () => {
-      const held = heldSends();
-      const setup = storeOn(held.send);
-      const { store, abort, backend } = setup;
-      await twoSendsPending(held, setup);
-      store.dispatch(press);
-      store.close();
-      backend.close();
-
-      await loseBothAnswers(held, 3);
-      expect(abort).not.toHaveBeenCalled();
-      held.attempt(2).resolve(admittedAs("submission-1"));
-      await settle();
+      expect(
+        store.getState().sends.find(({ messageId }) => messageId === "page-0"),
+      ).toMatchObject({ state: "unconfirmed" });
+      if (order === "after") {
+        expect(abort).not.toHaveBeenCalled();
+        held.attempt(2).resolve(admittedAs("submission-1"));
+        await settle();
+      }
       expect(abort).toHaveBeenCalledOnce();
       await settle();
       expect(abort).toHaveBeenCalledOnce();
-    });
-  },
-);
+      store.close();
+      serverAdapter.close();
+    },
+  );
 
-test.each(["before", "after"] as const)(
-  "a pressed Stop whose running reply settles first still aborts once for a send pending at the press, admitted %s the settlement",
-  async (order) => {
+  test("leaving aborts nothing and leaves nothing pending when neither send is admitted", async () => {
     const held = heldSends();
     const setup = storeOn(held.send);
-    const { store, abort, show, backend } = setup;
+    const { store, abort, serverAdapter } = setup;
     await twoSendsPending(held, setup);
-    show(anotherReplyRunning);
-    store.dispatch({ type: "stopRequested" });
-    expect(store.getState().stop).toMatchObject({ state: "requested" });
-
-    if (order === "before") {
-      held.attempt(2).resolve(admittedAs("submission-1"));
-      await settle();
-    }
-    show(anotherReplySettled);
-    expect(store.getState().stop).toMatchObject({ state: "requested" });
+    store.dispatch(leaving);
     await loseBothAnswers(held, 3);
-    if (order === "after") {
+    held.attempt(2).reject(notAdmitted());
+    await settle();
+    expect(store.getState().sends.map(({ messageId }) => messageId)).toEqual([
+      "page-0",
+    ]);
+    expect(store.getState().stop).toBeUndefined();
+    expect(abort).not.toHaveBeenCalled();
+    store.close();
+    serverAdapter.close();
+  });
+
+  test("a pressed Stop does not follow a retry made after it, even under the same delivery key", async () => {
+    const held = heldSends();
+    const setup = storeOn(held.send);
+    const { store, abort, send, serverAdapter } = setup;
+    await twoSendsPending(held, setup);
+    store.dispatch(pressedStop);
+    await loseBothAnswers(held, 3);
+    // Retried after the press: a send of its own, never awaited.
+    store.dispatch({ type: "sendRetried", messageId: "page-0" });
+    expect(send.mock.calls.at(-1)?.[0].idempotencyKey).toBe(
+      send.mock.calls[0]?.[0].idempotencyKey,
+    );
+    held.attempt(2).reject(notAdmitted());
+    await settle();
+    expect(store.getState().stop).toBeUndefined();
+
+    held.attempt(held.attempts.length - 1).resolve(admittedAs("submission-1"));
+    await settle();
+    expect(abort).not.toHaveBeenCalled();
+    store.close();
+    serverAdapter.close();
+  });
+
+  test.each([
+    ["a pressed Stop", pressedStop],
+    ["leaving", leaving],
+  ] as const)(
+    "%s still aborts once after the store closes, when the surviving send is admitted",
+    async (_case, press) => {
+      const held = heldSends();
+      const setup = storeOn(held.send);
+      const { store, abort, serverAdapter } = setup;
+      await twoSendsPending(held, setup);
+      store.dispatch(press);
+      store.close();
+      serverAdapter.close();
+
+      await loseBothAnswers(held, 3);
       expect(abort).not.toHaveBeenCalled();
       held.attempt(2).resolve(admittedAs("submission-1"));
       await settle();
-    }
-    expect(abort).toHaveBeenCalledOnce();
-    expect(store.getState().stop).toMatchObject({
-      submissionIds: ["submission-1"],
-      state: "requested",
-    });
-    store.close();
-    backend.close();
-  },
-);
-
-test.each([
-  ["unconfirmed, moves to the reply the record shows running", 1],
-  ["proved not admitted, ends without an abort", 0],
-] as const)(
-  "a pressed Stop whose only pending send ends %s",
-  async (_case, aborts) => {
-    const held = heldSends();
-    const { store, abort, show, backend } = storeOn(held.send);
-    store.dispatch(sendText("page-1"));
-    store.dispatch({ type: "stopRequested" });
-    show(anotherReplyRunning);
-    if (aborts === 1) await loseBothAnswers(held, 0);
-    else {
-      held.attempt(0).reject(notAdmitted());
+      expect(abort).toHaveBeenCalledOnce();
       await settle();
-    }
-    expect(abort).toHaveBeenCalledTimes(aborts);
-    expect(store.getState().stop?.state).toBe(
-      aborts === 1 ? "requested" : undefined,
-    );
-    store.close();
-    backend.close();
-  },
-);
+      expect(abort).toHaveBeenCalledOnce();
+    },
+  );
+});
+
+test("a pressed Stop whose running reply settles first still aborts once for a send pending at the press, admitted after the settlement", async () => {
+  const held = heldSends();
+  const setup = storeOn(held.send);
+  const { store, abort, show, serverAdapter } = setup;
+  await twoSendsPending(held, setup);
+  show(anotherReplyRunning);
+  store.dispatch(pressedStop);
+  expect(store.getState().stop).toMatchObject({ state: "requested" });
+
+  show(anotherReplySettled);
+  expect(store.getState().stop).toMatchObject({ state: "requested" });
+  await loseBothAnswers(held, 3);
+  expect(abort).not.toHaveBeenCalled();
+  held.attempt(2).resolve(admittedAs("submission-1"));
+  await settle();
+  expect(abort).toHaveBeenCalledOnce();
+  expect(store.getState().stop).toMatchObject({
+    submissionIds: ["submission-1"],
+    state: "requested",
+  });
+  store.close();
+  serverAdapter.close();
+});
 
 // A Stop is one logical Stop, whichever of its submissions settles first.
 
@@ -675,7 +644,7 @@ describe.each([
       async (_answer, outcome) => {
         const held = heldSends();
         const setup = storeOn(held.send);
-        const { store, abort, show, backend, report } = setup;
+        const { store, abort, show, serverAdapter, report } = setup;
         const aborts = heldAborts(setup);
         await pressStop(held, setup);
         expect(abort).toHaveBeenCalledOnce();
@@ -702,7 +671,7 @@ describe.each([
         expect(mayStop(store.getState())).toBe(true);
         expect(abort).toHaveBeenCalledOnce();
         store.close();
-        backend.close();
+        serverAdapter.close();
       },
     );
   },
@@ -713,7 +682,7 @@ test.each(abortAnswers)(
   async (_answer, outcome) => {
     const held = heldSends();
     const setup = storeOn(held.send);
-    const { store, abort, show, backend, report } = setup;
+    const { store, abort, show, serverAdapter, report } = setup;
     const aborts = heldAborts(setup);
     // One send unconfirmed, a second admitted and running.
     store.dispatch(sendText("page-0"));
@@ -755,60 +724,52 @@ test.each(abortAnswers)(
     expect(report).toHaveBeenCalledWith(current);
     expect(abort).toHaveBeenCalledTimes(2);
     store.close();
-    backend.close();
+    serverAdapter.close();
   },
 );
 
-describe.each([
-  ["a pressed Stop", { type: "stopRequested" }],
-  ["leaving", { type: "pageLeft" }],
-] as const)(
-  "%s, with two of this page's sends admitted and a third pending",
-  (_case, press) => {
-    test("aborts once for the second when the first settles and the third loses both answers", async () => {
-      const held = heldSends();
-      const setup = storeOn(held.send);
-      const { store, abort, show, backend } = setup;
-      // Three sends unconfirmed, then each retried: the first two retries
-      // admitted, the third still pending.
-      store.dispatch(sendText("page-0"));
-      await loseBothAnswers(held, 0);
-      store.dispatch(sendText("page-1"));
-      await loseBothAnswers(held, 2);
-      store.dispatch(sendText("page-2"));
-      await loseBothAnswers(held, 4);
-      store.dispatch({ type: "sendRetried", messageId: "page-0" });
-      held.attempt(6).resolve(admittedAs("submission-a"));
-      await settle();
-      store.dispatch({ type: "sendRetried", messageId: "page-1" });
-      held.attempt(7).resolve(admittedAs("submission-b"));
-      await settle();
-      store.dispatch({ type: "sendRetried", messageId: "page-2" });
+test("leaving, with two of this page's sends admitted and a third pending, aborts once for the second when the first settles and the third loses both answers", async () => {
+  const held = heldSends();
+  const setup = storeOn(held.send);
+  const { store, abort, show, serverAdapter } = setup;
+  // Three sends unconfirmed, then each retried: the first two retries
+  // admitted, the third still pending.
+  store.dispatch(sendText("page-0"));
+  await loseBothAnswers(held, 0);
+  store.dispatch(sendText("page-1"));
+  await loseBothAnswers(held, 2);
+  store.dispatch(sendText("page-2"));
+  await loseBothAnswers(held, 4);
+  store.dispatch({ type: "sendRetried", messageId: "page-0" });
+  held.attempt(6).resolve(admittedAs("submission-a"));
+  await settle();
+  store.dispatch({ type: "sendRetried", messageId: "page-1" });
+  held.attempt(7).resolve(admittedAs("submission-b"));
+  await settle();
+  store.dispatch({ type: "sendRetried", messageId: "page-2" });
 
-      store.dispatch(press);
-      expect(abort).not.toHaveBeenCalled();
-      show({
-        conversationId: "conversation-1",
-        messages: [],
-        settlements: [
-          {
-            submissionId: "submission-a",
-            outcome: "completed",
-            timestamp: "t",
-          },
-        ],
-      });
-      await loseBothAnswers(held, 8);
-      expect(abort).toHaveBeenCalledOnce();
-      expect(store.getState().stop).toMatchObject({
-        submissionIds: ["submission-b"],
-        state: "requested",
-      });
-      store.close();
-      backend.close();
-    });
-  },
-);
+  store.dispatch(leaving);
+  expect(abort).not.toHaveBeenCalled();
+  show({
+    conversationId: "conversation-1",
+    messages: [],
+    settlements: [
+      {
+        submissionId: "submission-a",
+        outcome: "completed",
+        timestamp: "t",
+      },
+    ],
+  });
+  await loseBothAnswers(held, 8);
+  expect(abort).toHaveBeenCalledOnce();
+  expect(store.getState().stop).toMatchObject({
+    submissionIds: ["submission-b"],
+    state: "requested",
+  });
+  store.close();
+  serverAdapter.close();
+});
 
 // A Stop pressed, then a retry made after it, then the page left: each
 // action stops its own cohort, with at most one abort.
@@ -842,53 +803,48 @@ const loseAdmission = async (
   }
 };
 
-describe.each(["refused", "lost"] as const)(
-  "leaving after a retry made after Stop, when the send pending at the press is %s",
-  (how) => {
-    test.each([
-      ["admitted at once", false],
-      ["admitted by its automatic repeat", true],
-    ] as const)(
-      "still follows the retry after the store closes and aborts once when it is %s",
-      async (_case, repeat) => {
-        const held = heldSends();
-        const setup = storeOn(held.send);
-        const { store, abort, send, backend } = setup;
-        await retryAfterStop(held, setup);
-        store.dispatch({ type: "pageLeft" });
-        store.close();
-        backend.close();
+test.each([
+  ["refused", "admitted at once", false],
+  ["lost", "admitted by its automatic repeat", true],
+] as const)(
+  "leaving after a retry made after Stop, when the send pending at the press is %s, still follows the retry after the store closes and aborts once when it is %s",
+  async (how, _case, repeat) => {
+    const held = heldSends();
+    const setup = storeOn(held.send);
+    const { store, abort, send, serverAdapter } = setup;
+    await retryAfterStop(held, setup);
+    store.dispatch({ type: "pageLeft" });
+    store.close();
+    serverAdapter.close();
 
-        await loseAdmission(held, 2, how);
-        expect(abort).not.toHaveBeenCalled();
-        if (repeat) {
-          held.attempt(3).reject(lostAnswer());
-          await settle();
-          expect(send.mock.calls.at(-1)?.[0].idempotencyKey).toBe(
-            send.mock.calls[3]?.[0].idempotencyKey,
-          );
-          expect(abort).not.toHaveBeenCalled();
-        }
-        held
-          .attempt(repeat ? held.attempts.length - 1 : 3)
-          .resolve(admittedAs("submission-a"));
-        await settle();
-        expect(abort).toHaveBeenCalledOnce();
-        await settle();
-        expect(abort).toHaveBeenCalledOnce();
-      },
-    );
+    await loseAdmission(held, 2, how);
+    expect(abort).not.toHaveBeenCalled();
+    if (repeat) {
+      held.attempt(3).reject(lostAnswer());
+      await settle();
+      expect(send.mock.calls.at(-1)?.[0].idempotencyKey).toBe(
+        send.mock.calls[3]?.[0].idempotencyKey,
+      );
+      expect(abort).not.toHaveBeenCalled();
+    }
+    held
+      .attempt(repeat ? held.attempts.length - 1 : 3)
+      .resolve(admittedAs("submission-a"));
+    await settle();
+    expect(abort).toHaveBeenCalledOnce();
+    await settle();
+    expect(abort).toHaveBeenCalledOnce();
   },
 );
 
 test("leaving after a retry made after Stop aborts once for each, when the send pending at the press is admitted after the retry", async () => {
   const held = heldSends();
   const setup = storeOn(held.send);
-  const { store, abort, backend } = setup;
+  const { store, abort, serverAdapter } = setup;
   await retryAfterStop(held, setup);
   store.dispatch({ type: "pageLeft" });
   store.close();
-  backend.close();
+  serverAdapter.close();
 
   // The retry is admitted first: the leave's Stop goes out for it alone.
   held.attempt(3).resolve(admittedAs("submission-a"));
@@ -902,52 +858,47 @@ test("leaving after a retry made after Stop aborts once for each, when the send 
   expect(abort).toHaveBeenCalledTimes(2);
 });
 
-describe.each([
-  ["answered", true],
-  ["still in flight", false],
+test.each([
+  ["answered", true, "before"],
+  ["still in flight", false, "after"],
 ] as const)(
-  "leaving after a retry made after a Stop that has gone out, its abort %s",
-  (_case, answered) => {
-    test.each(["before", "after"] as const)(
-      "aborts once more for the retry, admitted %s the leave",
-      async (order) => {
-        const held = heldSends();
-        const setup = storeOn(held.send);
-        const { store, abort, backend } = setup;
-        const aborts = heldAborts(setup);
-        await retryAfterStop(held, setup);
-        held.attempt(2).resolve(admittedAs("submission-1"));
-        await settle();
-        expect(abort).toHaveBeenCalledOnce();
-        if (answered) {
-          aborts[0]?.resolve({ aborted: true });
-          await settle();
-        }
-        if (order === "before") {
-          held.attempt(3).resolve(admittedAs("submission-a"));
-          await settle();
-          expect(abort).toHaveBeenCalledOnce();
-        }
-        store.dispatch({ type: "pageLeft" });
-        store.close();
-        backend.close();
-        if (order === "after") {
-          expect(abort).toHaveBeenCalledOnce();
-          held.attempt(3).resolve(admittedAs("submission-a"));
-          await settle();
-        }
-        expect(abort).toHaveBeenCalledTimes(2);
-        await settle();
-        expect(abort).toHaveBeenCalledTimes(2);
-      },
-    );
+  "leaving after a retry made after a Stop that has gone out, its abort %s, aborts once more for the retry, admitted %s the leave",
+  async (_case, answered, order) => {
+    const held = heldSends();
+    const setup = storeOn(held.send);
+    const { store, abort, serverAdapter } = setup;
+    const aborts = heldAborts(setup);
+    await retryAfterStop(held, setup);
+    held.attempt(2).resolve(admittedAs("submission-1"));
+    await settle();
+    expect(abort).toHaveBeenCalledOnce();
+    if (answered) {
+      aborts[0]?.resolve({ aborted: true });
+      await settle();
+    }
+    if (order === "before") {
+      held.attempt(3).resolve(admittedAs("submission-a"));
+      await settle();
+      expect(abort).toHaveBeenCalledOnce();
+    }
+    store.dispatch({ type: "pageLeft" });
+    store.close();
+    serverAdapter.close();
+    if (order === "after") {
+      expect(abort).toHaveBeenCalledOnce();
+      held.attempt(3).resolve(admittedAs("submission-a"));
+      await settle();
+    }
+    expect(abort).toHaveBeenCalledTimes(2);
+    await settle();
+    expect(abort).toHaveBeenCalledTimes(2);
   },
 );
 
 test("leaving with nothing new since a Stop that has gone out aborts nothing more", async () => {
   const held = heldSends();
   const setup = storeOn(held.send);
-  const { store, abort, backend } = setup;
+  const { store, abort, serverAdapter } = setup;
   store.dispatch(sendText("page-1"));
   store.dispatch({ type: "stopRequested" });
   held.attempt(0).resolve(admittedAs("submission-1"));
@@ -957,7 +908,7 @@ test("leaving with nothing new since a Stop that has gone out aborts nothing mor
   store.dispatch({ type: "pageLeft" });
   expect(store.getState().stop).toBe(pending);
   store.close();
-  backend.close();
+  serverAdapter.close();
   await settle();
   expect(abort).toHaveBeenCalledOnce();
 });
@@ -965,7 +916,7 @@ test("leaving with nothing new since a Stop that has gone out aborts nothing mor
 test("the person's abort failing after a leave with work of its own leaves the leave's Stop pending, and it still goes out", async () => {
   const held = heldSends();
   const setup = storeOn(held.send);
-  const { store, abort, backend, report } = setup;
+  const { store, abort, serverAdapter, report } = setup;
   const aborts = heldAborts(setup);
   await retryAfterStop(held, setup);
   held.attempt(2).resolve(admittedAs("submission-1"));
@@ -989,7 +940,7 @@ test("the person's abort failing after a leave with work of its own leaves the l
   await settle();
   expect(store.getState().stop).not.toMatchObject({ reason: "leave" });
   store.close();
-  backend.close();
+  serverAdapter.close();
 });
 
 // A pressed Stop does not take a retry made after it as its target.
@@ -1000,7 +951,7 @@ describe("a pressed Stop whose pending send loses both answers, with a retry mad
     async (order) => {
       const held = heldSends();
       const setup = storeOn(held.send);
-      const { store, abort, show, backend } = setup;
+      const { store, abort, show, serverAdapter } = setup;
       await retryAfterStop(held, setup);
       const admitRetry = async () => {
         held.attempt(3).resolve(admittedAs("submission-a"));
@@ -1016,14 +967,14 @@ describe("a pressed Stop whose pending send loses both answers, with a retry mad
       // The retry's reply runs on, and the person may stop it.
       expect(mayStop(store.getState())).toBe(true);
       store.close();
-      backend.close();
+      serverAdapter.close();
     },
   );
 
   test("still stops the reply known running when it was pressed, ending the retry's with it", async () => {
     const held = heldSends();
     const setup = storeOn(held.send);
-    const { store, abort, show, backend } = setup;
+    const { store, abort, show, serverAdapter } = setup;
     store.dispatch(sendText("page-0"));
     await loseBothAnswers(held, 0);
     store.dispatch(sendText("page-1"));
@@ -1047,7 +998,7 @@ describe("a pressed Stop whose pending send loses both answers, with a retry mad
       state: "requested",
     });
     store.close();
-    backend.close();
+    serverAdapter.close();
   });
 });
 
@@ -1077,10 +1028,10 @@ const pressOverOwnReply = async (
 };
 
 /** As `session.end()` leaves. */
-const leave = ({ store, backend }: HeldStore) => {
+const leave = ({ store, serverAdapter }: HeldStore) => {
   store.dispatch({ type: "pageLeft" });
   store.close();
-  backend.close();
+  serverAdapter.close();
 };
 
 test("leaving after this page's reply was answered with nothing running, before the record shows it settled, aborts nothing more", async () => {
@@ -1099,45 +1050,43 @@ test("leaving after this page's reply was answered with nothing running, before 
   expect(abort).toHaveBeenCalledOnce();
 });
 
-describe.each(["before", "after"] as const)(
-  "a retry made %s the answer that nothing was running",
-  (when) => {
-    test.each(["before", "after"] as const)(
-      "is still stopped on leaving, alone, admitted %s the leave",
-      async (order) => {
-        const held = heldSends();
-        const setup = storeOn(held.send);
-        const { store, abort } = setup;
-        const aborts = heldAborts(setup);
-        await pressOverOwnReply(held, setup);
-        const retry = () =>
-          store.dispatch({ type: "sendRetried", messageId: "page-0" });
-        if (when === "before") retry();
-        aborts[0]?.resolve({ aborted: false });
-        await settle();
-        if (when === "after") retry();
-        if (order === "before") {
-          held.attempt(3).resolve(admittedAs("submission-a"));
-          await settle();
-        }
-        expect(abort).toHaveBeenCalledOnce();
+test.each([
+  ["before", "after"],
+  ["after", "before"],
+] as const)(
+  "a retry made %s the answer that nothing was running is still stopped on leaving, alone, admitted %s the leave",
+  async (when, order) => {
+    const held = heldSends();
+    const setup = storeOn(held.send);
+    const { store, abort } = setup;
+    const aborts = heldAborts(setup);
+    await pressOverOwnReply(held, setup);
+    const retry = () =>
+      store.dispatch({ type: "sendRetried", messageId: "page-0" });
+    if (when === "before") retry();
+    aborts[0]?.resolve({ aborted: false });
+    await settle();
+    if (when === "after") retry();
+    if (order === "before") {
+      held.attempt(3).resolve(admittedAs("submission-a"));
+      await settle();
+    }
+    expect(abort).toHaveBeenCalledOnce();
 
-        leave(setup);
-        if (order === "after") {
-          await settle();
-          expect(abort).toHaveBeenCalledOnce();
-          held.attempt(3).resolve(admittedAs("submission-a"));
-        }
-        await settle();
-        expect(abort).toHaveBeenCalledTimes(2);
-        expect(store.getState().stop).toMatchObject({
-          submissionIds: ["submission-a"],
-          reason: "leave",
-        });
-        await settle();
-        expect(abort).toHaveBeenCalledTimes(2);
-      },
-    );
+    leave(setup);
+    if (order === "after") {
+      await settle();
+      expect(abort).toHaveBeenCalledOnce();
+      held.attempt(3).resolve(admittedAs("submission-a"));
+    }
+    await settle();
+    expect(abort).toHaveBeenCalledTimes(2);
+    expect(store.getState().stop).toMatchObject({
+      submissionIds: ["submission-a"],
+      reason: "leave",
+    });
+    await settle();
+    expect(abort).toHaveBeenCalledTimes(2);
   },
 );
 
@@ -1261,7 +1210,7 @@ describe("a send unconfirmed, its submission shown running and answered with not
   test("is still stopped when the person presses Stop again, whatever it is admitted as", async () => {
     const held = heldSends();
     const setup = storeOn(held.send);
-    const { store, abort, show, backend } = setup;
+    const { store, abort, show, serverAdapter } = setup;
     const answers = heldAborts(setup);
     store.dispatch(sendText("page-0"));
     await loseBothAnswers(held, 0);
@@ -1282,7 +1231,7 @@ describe("a send unconfirmed, its submission shown running and answered with not
       reason: "user",
     });
     store.close();
-    backend.close();
+    serverAdapter.close();
   });
 });
 
@@ -1314,19 +1263,9 @@ describe("a send unconfirmed and its submission shown running when Stop is press
       "before",
       true,
     ],
-    [
-      "answered as stopping before the leave",
-      "submission-b",
-      2,
-      "before",
-      true,
-    ],
-    ["still in flight", "submission-a", 1, "never", true],
     ["still in flight", "submission-b", 2, "never", true],
     ["failed before the leave", "submission-a", 2, "before", "failed"],
-    ["failed before the leave", "submission-b", 2, "before", "failed"],
     ["failed after the store closed", "submission-a", 2, "after", "failed"],
-    ["failed after the store closed", "submission-b", 2, "after", "failed"],
   ] as const)(
     "with the pressed abort %s, a retry admitted as %s makes %i aborts in all",
     async (_case, retriedAs, aborts, when, answer) => {

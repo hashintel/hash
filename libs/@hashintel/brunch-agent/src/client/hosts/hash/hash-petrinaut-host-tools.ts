@@ -24,14 +24,12 @@ import {
   summariseRun,
 } from "../petrinaut/experiments/experiment-run-summary";
 import { runCheckedExperiment } from "../petrinaut/experiments/run-checked-experiment";
-import { packRunWithin } from "../petrinaut/experiments/stored-experiment-run";
 import { readUserGuidePage } from "../petrinaut/user-guide";
 
 import type {
   PetrinautAiAutomaticTool,
   PetrinautAiAutomaticToolExecuteParams,
 } from "../../tools/ai-automatic-tool";
-import type { StoredRunMetadata } from "../petrinaut/experiments/stored-run-metadata";
 
 type Output = ReturnType<typeof executePetrinautAiMutation>;
 
@@ -105,22 +103,14 @@ const sourceArcExists = (
 
 /**
  * Runs `request`. A settled run's output is Petrinaut's result with a summary
- * of how each metric moved, which the model reads; its reduced copy goes to
- * the result's metadata, which the model doesn't. When a complete run's copy
- * is left out, the metadata's `runOmitted` says why: `"too-large"` for a copy
- * over its budget, `"no-record"` when no record is found (the output then has
- * no summary), `"failed"` when packing it threw. A summary that throws is
- * replaced by a short one of the result's own fields. A cancelled or failed
- * run's output is Petrinaut's result alone.
+ * of how each metric moved, which the model reads; without a record of the
+ * run, it has no summary. A summary that throws is replaced by a short one of
+ * the result's own fields. A cancelled or failed run's output is Petrinaut's
+ * result alone.
  */
 const createExperiment = async (
   request: PetrinautExperimentRequest,
-  {
-    document,
-    experiments,
-    signal,
-    handResultMetadata,
-  }: PetrinautAiAutomaticToolExecuteParams,
+  { document, experiments, signal }: PetrinautAiAutomaticToolExecuteParams,
 ) => {
   const result = await runCheckedExperiment(
     { document, experiments },
@@ -133,14 +123,9 @@ const createExperiment = async (
   const record = experiments.records
     .get()
     .find(({ id }) => id === result.experimentId);
-  if (!record) {
-    const omitted: StoredRunMetadata = { runOmitted: "no-record" };
-    handResultMetadata(omitted);
-    return result;
-  }
-  // The run has finished, so a throw while summarising or packing it still
-  // returns its result: with a summary of the result's own fields, or with
-  // no copy and the reason it is missing.
+  if (!record) return result;
+  // The run has finished, so a throw while summarising it still returns its
+  // result, with a summary of the result's own fields.
   let summary: string;
   try {
     summary = summariseRun(record, request.execution);
@@ -152,22 +137,6 @@ const createExperiment = async (
     );
     summary = summariseResult(result);
   }
-  let stored: StoredRunMetadata;
-  try {
-    const { packed, fits } = packRunWithin(record);
-    // A copy over its budget is left out, and the card shows the run as no
-    // longer available. The copy carries its own
-    // `format: "brunch.petrinaut-run/1"`.
-    stored = fits ? { run: packed } : { runOmitted: "too-large" };
-  } catch (error) {
-    // oxlint-disable-next-line no-console -- a host tool has no error tracker; the call still settles with the run.
-    console.error(
-      "The settled experiment run could not be packed; its result's metadata holds no copy of it.",
-      error,
-    );
-    stored = { runOmitted: "failed" };
-  }
-  handResultMetadata(stored);
   return { ...result, summary };
 };
 

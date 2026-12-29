@@ -4,7 +4,7 @@ import type {
   VoiceBriefFields,
   VoiceLine,
 } from "../../../contracts/voice/voice-mediation";
-import type { PetrinautAiMessage } from "../../ui/panel/panel";
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 import type { FlueConversationState } from "@flue/sdk";
 
 const lineSchema = z.object({

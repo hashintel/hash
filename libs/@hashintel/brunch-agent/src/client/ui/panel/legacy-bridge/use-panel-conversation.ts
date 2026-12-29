@@ -14,7 +14,6 @@ import {
   type ChatStatus,
 } from "ai";
 import {
-  use,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -65,8 +64,7 @@ import {
   toPetrinautAiToolOutput,
 } from "../../../hosts/petrinaut/tool-summaries";
 import { readUserGuidePage } from "../../../hosts/petrinaut/user-guide";
-import { latestReplyOf } from "../../../thread/latest-reply";
-import { messageTextOf } from "../../../thread/message-text";
+import { latestReplyOf, messageTextOf } from "../../../thread/reading";
 import { approvalOptionsFor } from "../../../tools/approval-policy";
 import {
   drawableInteractiveTool,
@@ -74,35 +72,37 @@ import {
   resolveDynamicInteractiveTool,
 } from "../../cards/interactive-tools/registry";
 import { useLatest } from "../../shared/use-latest";
-import { VoiceSessionContext } from "../../voice/voice-session/context";
 import { useTemporaryEditRefusal } from "../temporary-editor-compat";
 import {
   type BridgeHandlers,
-  conversationViewOf,
-  createConversationSourceStore,
+  threadViewOf,
+  createUseChatSourceStore,
 } from "./use-chat-source";
 import { createDiagnosticsAwareAiTransport } from "./use-panel-conversation/create-diagnostics-aware-ai-transport";
 import { createReasoningTimingAwareAiTransport } from "./use-panel-conversation/create-reasoning-timing-aware-ai-transport";
 import { finalizeStreamingMessageParts } from "./use-panel-conversation/finalize-streaming-message-parts";
 
-import type { HostToolResultMetadata } from "../../../../contracts/hosts/petrinaut/browser-metadata";
+import type {
+  PetrinautAiMessage,
+  PetrinautAiTransport,
+} from "../../../hosts/petrinaut/chat-message";
 import type {
   PetrinautAiComposerControlContext,
   PetrinautAiComposerStatus,
   PetrinautAiComposerSubmitText,
   PetrinautAiComposerSubmitTextResult,
   PetrinautAiInputMode,
+} from "../../../hosts/petrinaut/composer-control";
+import type { BrunchEditorApi } from "../../../hosts/petrinaut/editor-api";
+import type {
   PetrinautAiVoiceModeContext,
   PetrinautAiVoiceModeControls,
   PetrinautAiVoiceModeSessionControls,
-  PetrinautAiVoiceSessionState,
-} from "../ai-assistant-composer-control";
-import type { AiAssistantEditorApi } from "../editor-api";
+} from "../../../voice/session/voice-mode";
 import type { OnInteractiveToolSubmit } from "../panel-contents";
 import type { PetrinautAiAssistant } from "../petrinaut";
-import type { PetrinautAiMessage, PetrinautAiTransport } from "../types";
 
-/** The composer's text, reached from above `ConversationRuntimeProvider`. */
+/** The composer's text, reached from above `ThreadRuntimeProvider`. */
 export type ComposerHandle = {
   readonly getText: () => string;
   readonly setText: (text: string) => void;
@@ -127,6 +127,12 @@ type RunnableStaticToolPart = Extract<
   PetrinautAiMessagePart,
   { state: "input-available" }
 > & { type: `tool-${string}` };
+
+/**
+ * Voice mode reports its session state through the context contract, but no
+ * surface under this panel reads it, so the report goes nowhere.
+ */
+const ignoreVoiceSessionState = () => {};
 
 /** A submission is in flight or its reply is streaming. */
 const isBusy = (status: ChatStatus) =>
@@ -651,7 +657,7 @@ export const toolCallsTakingTypedText = ({
 interface UsePanelConversationParams {
   aiAssistant: PetrinautAiAssistant;
   /** The Brunch plugin's `api`: the chat's only way into the editor. */
-  api: AiAssistantEditorApi;
+  api: BrunchEditorApi;
   /** Text from the empty-net prompt, sent as a typed message. */
   initialMessage?: string | null;
   onInitialMessageConsumed?: () => void;
@@ -664,7 +670,7 @@ export const usePanelConversation = ({
   api,
   initialMessage,
   onInitialMessageConsumed,
-  isOpen: isAiAssistantOpen,
+  isOpen: isPanelOpen,
 }: UsePanelConversationParams) => {
   // The wrapped AI transport and language client read their latest host values
   // through refs when `sendMessages` eventually runs. React Compiler can't
@@ -701,7 +707,6 @@ export const usePanelConversation = ({
   // read the editor's latest state; the plugin's edits still check again.
   const editRefusal = useTemporaryEditRefusal();
 
-  const voiceSessionStore = use(VoiceSessionContext);
   const errorTrackerRef = useLatest(api.errors);
   // Operational failures — the stream, tool execution, continuation, Stop —
   // reach the host's tracker at their source. Expected refusals (empty text,
@@ -765,13 +770,13 @@ export const usePanelConversation = ({
   // The panel's content stays mounted while it is closed, so closing it, by
   // its Close or the editor's toggle, pauses Voice rather than leaving it
   // listening out of sight.
-  const wasOpenRef = useRef(isAiAssistantOpen);
+  const wasOpenRef = useRef(isPanelOpen);
   useEffect(() => {
-    if (wasOpenRef.current && !isAiAssistantOpen) {
+    if (wasOpenRef.current && !isPanelOpen) {
       voiceModeControlsRef.current?.pause();
     }
-    wasOpenRef.current = isAiAssistantOpen;
-  }, [isAiAssistantOpen]);
+    wasOpenRef.current = isPanelOpen;
+  }, [isPanelOpen]);
   const queuedVoiceInputRef = useRef<QueuedVoiceInput | null>(null);
   const submittedInitialMessageRef = useRef<string | null>(null);
 
@@ -934,75 +939,16 @@ export const usePanelConversation = ({
     [selectInteractionMode, setVoiceActive],
   );
 
-  // Petrinaut renders the live Voice dock itself from the state the host
-  // reports here, so hosts never draw their own session status.
-  const reportVoiceSessionState = useCallback(
-    (state: PetrinautAiVoiceSessionState | null) => {
-      voiceSessionStore.setState(state);
-    },
-    [voiceSessionStore],
-  );
-
   const registerVoiceModeSessionControls = useCallback(
     (controls: PetrinautAiVoiceModeSessionControls) => {
       voiceModeControlsRef.current = controls;
-      voiceSessionStore.setActions({
-        ...(controls.audioSettings
-          ? { audioSettings: controls.audioSettings }
-          : {}),
-        // Ending returns the composer to text, which is also the path that
-        // invalidates the host's active generation.
-        end: () => requestInputMode("text"),
-        pause: () => controls.pause(),
-        ...(controls.readFullResponse
-          ? { readFullResponse: () => controls.readFullResponse?.() }
-          : {}),
-        ...(controls.reconnect
-          ? { reconnect: () => controls.reconnect?.() }
-          : {}),
-        ...(controls.repeatQuestion
-          ? { repeatQuestion: () => controls.repeatQuestion?.() }
-          : {}),
-        ...(controls.retryPlayback
-          ? { retryPlayback: () => controls.retryPlayback?.() }
-          : {}),
-        ...(controls.resume ? { resume: () => controls.resume?.() } : {}),
-        ...(controls.setInterruptionBySpeaking
-          ? {
-              setInterruptionBySpeaking: (enabled: boolean) =>
-                controls.setInterruptionBySpeaking?.(enabled),
-            }
-          : {}),
-        ...(controls.setMicrophoneMuted
-          ? {
-              setMicrophoneMuted: (muted: boolean) =>
-                controls.setMicrophoneMuted?.(muted),
-            }
-          : {}),
-        ...(controls.setSpeakerMuted
-          ? {
-              setSpeakerMuted: (muted: boolean) =>
-                controls.setSpeakerMuted?.(muted),
-            }
-          : {}),
-        ...(controls.setSpeakerVolume
-          ? {
-              setSpeakerVolume: (volume: number) =>
-                controls.setSpeakerVolume?.(volume),
-            }
-          : {}),
-        ...(controls.takeTurn ? { takeTurn: () => controls.takeTurn?.() } : {}),
-      });
-
       return () => {
         if (voiceModeControlsRef.current === controls) {
           voiceModeControlsRef.current = null;
-          voiceSessionStore.setActions(null);
-          voiceSessionStore.setState(null);
         }
       };
     },
-    [requestInputMode, voiceSessionStore],
+    [],
   );
   const registerVoiceModeControls = useCallback(
     (controls: PetrinautAiVoiceModeControls) =>
@@ -1135,23 +1081,18 @@ export const usePanelConversation = ({
 
   const executeToolCall = async (
     { toolCall }: Parameters<ChatOnToolCallCallback<PetrinautAiMessage>>[0],
-    captureInBandOutput?: (
-      output: unknown,
-      metadata?: HostToolResultMetadata,
-    ) => void,
+    captureInBandOutput?: (output: unknown) => void,
   ) => {
     const generation = submissionGenerationRef.current;
     const executionConversationId = toolHostIdentityRef.current;
     if (executionConversationId === null) {
       throw new Error("The AI assistant tool host is not ready.");
     }
-    // Only an in-band result carries metadata; `addToolOutput` has no place for it.
     const addAutomaticToolOutput = (
       params: Parameters<typeof addAutomaticToolOutputForGeneration>[0],
-      metadata?: HostToolResultMetadata,
     ) =>
       captureInBandOutput
-        ? Promise.resolve(captureInBandOutput(params.output, metadata))
+        ? Promise.resolve(captureInBandOutput(params.output))
         : addAutomaticToolOutputForGeneration(
             params,
             generation,
@@ -1190,7 +1131,6 @@ export const usePanelConversation = ({
             [toolCall.toolCallId]: { active: false },
           }));
         };
-        let handedMetadata: HostToolResultMetadata | undefined;
         let output: unknown;
         try {
           const toolInput = automaticTool.inputParser.parse(toolCall.input);
@@ -1204,9 +1144,6 @@ export const usePanelConversation = ({
               readDiagnosticsContext,
               toolCallId: toolCall.toolCallId,
               signal: abortController.signal,
-              handResultMetadata: (fields) => {
-                handedMetadata = fields;
-              },
             }),
           );
         } catch (error) {
@@ -1222,14 +1159,11 @@ export const usePanelConversation = ({
           );
           return;
         }
-        await addAutomaticToolOutput(
-          {
-            tool: toolCall.toolName,
-            toolCallId: toolCall.toolCallId,
-            output,
-          } as never,
-          handedMetadata,
-        );
+        await addAutomaticToolOutput({
+          tool: toolCall.toolName,
+          toolCallId: toolCall.toolCallId,
+          output,
+        } as never);
         return;
       }
       if (!aiAssistant.inBandBrowserTools?.has(toolCall.toolName)) {
@@ -1256,6 +1190,8 @@ export const usePanelConversation = ({
         executionConversationId === toolHostIdentityRef.current &&
         experimentControllersRef.current.get(toolCall.toolCallId) ===
           controller;
+      // Set once the run's result is shown, which already ends it.
+      let settled = false;
       // eslint-disable-next-line react/todo -- the build skips this hook, which opts out with "use no memo"; oxlint reports bailouts in opted-out functions anyway.
       try {
         const result = await runCheckedExperiment(
@@ -1273,6 +1209,7 @@ export const usePanelConversation = ({
           },
         );
         if (isCurrentRequest()) {
+          settled = true;
           setExperimentStates((states) => ({
             ...states,
             [toolCall.toolCallId]: { active: false, result },
@@ -1284,7 +1221,7 @@ export const usePanelConversation = ({
           output: result,
         });
       } finally {
-        if (isCurrentRequest()) {
+        if (!settled && isCurrentRequest()) {
           setExperimentStates((states) => ({
             ...states,
             [toolCall.toolCallId]: {
@@ -1458,16 +1395,11 @@ export const usePanelConversation = ({
     publishWaitingBrowserCalls();
     const execute = async (issuedInput: unknown) => {
       forgetUnstarted();
-      const outputs: {
-        readonly output: unknown;
-        readonly metadata?: HostToolResultMetadata;
-      }[] = [];
+      const outputs: unknown[] = [];
       const execution = executeToolCall(
         { toolCall: { ...toolCall, input: issuedInput } as typeof toolCall },
-        (output, metadata) => {
-          outputs.push(
-            metadata === undefined ? { output } : { output, metadata },
-          );
+        (output) => {
+          outputs.push(output);
         },
       );
       // A run that captured its source on entry need not hold the lane.
@@ -1480,7 +1412,7 @@ export const usePanelConversation = ({
         throw new Error(
           `In-band tool ${toolCall.toolName} settled without an output.`,
         );
-      return outputs[0] ?? { output: undefined };
+      return outputs[0];
     };
     // Run at the start of this call's document-lane turn, so a Stop while it
     // waits behind another call aborts it before the host lets it start.
@@ -1565,7 +1497,7 @@ export const usePanelConversation = ({
       return false;
     },
     // Without throttling, every reasoning-delta / text-delta chunk triggers a
-    // full re-render of `AiAssistantContents`, and the SDK `structuredClone`s
+    // full re-render of `PanelContents`, and the SDK `structuredClone`s
     // the active message on each one. For a long markdown reply that locks
     // the main thread. 80ms still feels live (≈12 updates/sec) but lets the
     // browser breathe between chunks.
@@ -2573,7 +2505,7 @@ export const usePanelConversation = ({
       return;
     }
 
-    if (!isAiAssistantOpen) {
+    if (!isPanelOpen) {
       return;
     }
 
@@ -2594,7 +2526,7 @@ export const usePanelConversation = ({
     submitUserText(trimmedInitialMessage);
   }, [
     initialMessage,
-    isAiAssistantOpen,
+    isPanelOpen,
     onInitialMessageConsumed,
     selectInteractionMode,
     setInput,
@@ -2625,11 +2557,11 @@ export const usePanelConversation = ({
     ...composerControlContext,
     canAcceptVoiceInput: !voiceInputQueued,
     inputMode: interactionMode,
-    isAiAssistantOpen,
+    isPanelOpen,
     readSelection,
     registerVoiceModeControls,
     registerVoiceModeSessionControls,
-    reportVoiceSessionState,
+    reportVoiceSessionState: ignoreVoiceSessionState,
     setInputMode: requestInputMode,
     setVoiceActive,
     submitVoiceInput,
@@ -2808,7 +2740,7 @@ export const usePanelConversation = ({
   // Rebuilt on every render from the controller's whole state, then kept
   // identical by comparison below rather than memoised on a dependency list.
   // eslint-disable-next-line react/refs -- `deliveredHere` reads the delivery refs while rendering the view, as the panel's contents do when they call it.
-  const candidateView = conversationViewOf({
+  const candidateView = threadViewOf({
     messages: displayMessages,
     isRunning,
     stoppedMessageId: anchoredMessageIdOf(messages, stoppedAnchor),
@@ -2876,10 +2808,7 @@ export const usePanelConversation = ({
   });
   // eslint-disable-next-line react/refs -- the handlers are read when an action runs, not while rendering.
   const [sourceStore] = useState(() =>
-    createConversationSourceStore(
-      () => bridgeHandlersRef.current,
-      candidateView,
-    ),
+    createUseChatSourceStore(() => bridgeHandlersRef.current, candidateView),
   );
   // The published view changes only when something it shows changed.
   const view = sourceStore.update(candidateView);

@@ -1,6 +1,29 @@
-import { messageTextOf } from "./message-text";
-
 import type { ThreadMessage } from "@assistant-ui/react";
+
+/**
+ * The conversation's latest reply: every message after the last user message,
+ * which no later send has superseded.
+ */
+export const latestReplyOf = <Message extends { readonly role: string }>(
+  messages: readonly Message[],
+) =>
+  messages.slice(
+    messages.findLastIndex((message) => message.role === "user") + 1,
+  );
+
+/**
+ * A message's text: its text parts in order, each a paragraph, as
+ * assistant-ui joins a message's text. The composer sends one text part, so
+ * the separator matters only for a message that carries several.
+ */
+export const messageTextOf = (
+  parts: readonly { readonly type: string; readonly text?: string }[],
+): string =>
+  parts
+    .flatMap((part) =>
+      part.type === "text" && part.text !== undefined ? [part.text] : [],
+    )
+    .join("\n\n");
 
 /** Each message's id to the prompt Retry sends for the answer after it. */
 const promptsByMessages = new WeakMap<

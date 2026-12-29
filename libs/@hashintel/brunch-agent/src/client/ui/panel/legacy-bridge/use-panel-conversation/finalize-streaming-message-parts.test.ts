@@ -2,10 +2,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { finalizeStreamingMessageParts } from "./finalize-streaming-message-parts";
 
-import type {
-  PetrinautAiMessage,
-  PetrinautReasoningMetadata,
-} from "../../types";
+import type { PetrinautAiMessage } from "../../../../hosts/petrinaut/chat-message";
+import type { PetrinautReasoningMetadata } from "./finalize-streaming-message-parts";
 
 afterEach(() => {
   vi.useRealTimers();

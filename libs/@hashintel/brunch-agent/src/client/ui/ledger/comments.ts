@@ -7,7 +7,7 @@ import {
   FlueChatAdmissionError,
 } from "@local/flue-aisdk-transport";
 
-import type { PetrinautAiComposerControlContext } from "../panel/ai-assistant-composer-control";
+import type { PetrinautAiComposerControlContext } from "../../hosts/petrinaut/composer-control";
 
 export type PendingCommentsState = {
   /** Comments the user has written but not yet admitted to Brunch. */

@@ -35,10 +35,9 @@ import {
 import { describeBudget, describeExperiment } from "./describe-draft";
 import {
   BrunchDraftExperimentWidget,
-  resetBrunchEditorDrafts,
   type BrunchDraftExperimentApi,
 } from "./draft-experiment-card";
-import { editorDraftsFor } from "./drafts";
+import { editorDraftsFor, resetEditorDrafts } from "./drafts";
 import { BrunchExperimentFollowUp } from "./experiment-follow-up";
 
 // The `/ui` entry pulls in chart code that probes `matchMedia` at import time.
@@ -60,9 +59,9 @@ vi.hoisted(() => {
   });
 });
 
+import type { PetrinautAiMessage } from "../../../hosts/petrinaut/chat-message";
+import type { PetrinautAiComposerControlContext } from "../../../hosts/petrinaut/composer-control";
 import type { PetrinautAiInteractiveToolWidgetProps } from "../../../tools/ai-interactive-tool";
-import type { PetrinautAiComposerControlContext } from "../../panel/ai-assistant-composer-control";
-import type { PetrinautAiMessage } from "../../panel/panel";
 import type { FlueClient } from "@flue/sdk";
 import type {
   DraftPetrinautExperimentInput,
@@ -300,7 +299,7 @@ const checkedRunStartTimeout = 15_000;
 
 describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
   beforeEach(() => {
-    resetBrunchEditorDrafts();
+    resetEditorDrafts();
   });
 
   afterEach(() => {

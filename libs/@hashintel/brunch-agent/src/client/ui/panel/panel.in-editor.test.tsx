@@ -28,9 +28,12 @@ import {
 import { createInBandBrowserCalls } from "../../tools/in-band-browser-call";
 import { fixedBrunchAssistant } from "../testing/fixed-brunch-assistant";
 import { BrunchAssistantContext, brunchPlugin } from "./editor-api-plugin";
-import { AiAssistantPanel } from "./panel";
+import { BrunchPanel } from "./panel";
 
-import type { PetrinautAiMessage, PetrinautAiTransport } from "./panel";
+import type {
+  PetrinautAiMessage,
+  PetrinautAiTransport,
+} from "../../hosts/petrinaut/chat-message";
 import type { PetrinautAiAssistant } from "./petrinaut";
 import type { FlueClient } from "@flue/sdk";
 import type { PetrinautDocHandle } from "@hashintel/petrinaut-core";
@@ -129,7 +132,7 @@ const chatPlugin = (assistant: PetrinautAiAssistant): PetrinautPlugin => {
     return {
       assistant: {
         content: (
-          <AiAssistantPanel
+          <BrunchPanel
             aiAssistant={assistant}
             api={api}
             initialMessage={promptText}

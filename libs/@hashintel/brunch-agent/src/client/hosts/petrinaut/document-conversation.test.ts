@@ -4,7 +4,7 @@ import {
   brunchEvaluationConversationIdFrom,
   getOrCreateBrunchConversationId,
   ordinaryConstructionConversationIdFrom,
-} from "./brunch-conversation-id";
+} from "./document-conversation";
 
 test("reuses one conversation id per net across reloads", () => {
   const storedByKey = new Map<string, string>();

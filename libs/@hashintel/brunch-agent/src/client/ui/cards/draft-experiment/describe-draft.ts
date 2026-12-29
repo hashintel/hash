@@ -74,7 +74,7 @@ export const describeBudget = (request: PetrinautExperimentRequest): string => {
   return `${request.runCount} runs, ${horizon}, seed ${request.seed}.`;
 };
 
-export type MetricRole = {
+type MetricRole = {
   metricId: string;
   name: string;
   role: "objective" | "reported";

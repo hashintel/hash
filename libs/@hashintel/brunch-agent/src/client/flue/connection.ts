@@ -12,7 +12,7 @@ import type { FlueChatTransportOptions } from "@local/flue-aisdk-transport";
 export type BrunchFetch = typeof globalThis.fetch;
 
 /** How the host reaches Brunch's server. */
-export interface BrunchConnection extends ActorHeaderOptions {
+export interface FlueConnection extends ActorHeaderOptions {
   /**
    * With a conversation ID, names the conversation's Flue instance, and is
    * sent as its actor header.
@@ -30,7 +30,7 @@ export interface BrunchConnection extends ActorHeaderOptions {
 
 /** The Flue client for one conversation's instance. */
 export const createBrunchFlueClient = async (
-  connection: BrunchConnection,
+  connection: FlueConnection,
   conversationId: string,
 ): Promise<FlueClient> => {
   const identity = { conversationId, actorKey: connection.actorKey };
@@ -46,10 +46,7 @@ export const createBrunchFlueClient = async (
 
 /** The transport's live-tool stream options for one conversation. */
 export const brunchLiveToolStream = (
-  connection: Pick<
-    BrunchConnection,
-    "actorKey" | "legacyActorHeader" | "fetch"
-  >,
+  connection: Pick<FlueConnection, "actorKey" | "legacyActorHeader" | "fetch">,
   conversationId: string,
 ): NonNullable<FlueChatTransportOptions["liveToolStream"]> => ({
   headers: agentOwnershipHeaders(

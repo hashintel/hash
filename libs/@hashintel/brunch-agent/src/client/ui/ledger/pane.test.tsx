@@ -35,7 +35,7 @@ import {
   reflectionsSwitchLabel,
 } from "./wording";
 
-import type { PetrinautAiComposerControlContext } from "../panel/ai-assistant-composer-control";
+import type { PetrinautAiComposerControlContext } from "../../hosts/petrinaut/composer-control";
 import type { SDCPN } from "@hashintel/petrinaut-core";
 
 // jsdom does not implement scrolling or layout.
@@ -133,7 +133,10 @@ const reservoirPlace = {
 
 test("renders accepted commits as a document whose records carry their addresses, not as visible IDs", () => {
   render(
-    <BrunchLedgerPane canvas={beside()} messages={[assistant(commit("c1"))]} />,
+    <BrunchLedgerPane
+      canvas={beside()}
+      history={foldBrunchLedgerHistory([assistant(commit("c1"))])}
+    />,
   );
   const document = screen.getByTestId("brunch-ledger-document");
   expect(document.textContent).toContain("Hillcrest service reservoir");
@@ -174,9 +177,9 @@ test("shows a threshold's stated timing beside the timing nobody has given yet",
   render(
     <BrunchLedgerPane
       canvas={beside()}
-      messages={[
+      history={foldBrunchLedgerHistory([
         assistant(commit("ledger-1", {}, entries, ["e1", "c1", "c2"])),
-      ]}
+      ])}
     />,
   );
   const sectionUnder = (name: string) =>
@@ -214,7 +217,10 @@ test("never shows refused, failed, pending or unbound commits", () => {
     }),
   ]) {
     const { container, unmount } = render(
-      <BrunchLedgerPane canvas={beside()} messages={[assistant(part)]} />,
+      <BrunchLedgerPane
+        canvas={beside()}
+        history={foldBrunchLedgerHistory([assistant(part)])}
+      />,
     );
     expect(container.textContent).toContain(
       "Nothing is recorded in the Ledger yet.",
@@ -257,7 +263,7 @@ test("counts accepted commits as activity, not net changes or reads", () => {
 test("explains a selected net element from the reflection naming it, and marks the records behind it", () => {
   render(
     <BrunchLedgerPane
-      messages={reflected}
+      history={foldBrunchLedgerHistory(reflected)}
       canvas={beside({ selection: [reservoirPlace] })}
     />,
   );
@@ -283,7 +289,7 @@ test("explains a selected net element from the reflection naming it, and marks t
 test("says no reasoning was recorded for a selected element no reflection names", () => {
   render(
     <BrunchLedgerPane
-      messages={reflected}
+      history={foldBrunchLedgerHistory(reflected)}
       canvas={beside({
         selection: [{ type: "place", id: toPetrinautId("elsewhere") }],
       })}
@@ -302,7 +308,7 @@ test("shows reflections under their entities only when switched on, and selects 
   const onSelectNetElements = vi.fn();
   render(
     <BrunchLedgerPane
-      messages={reflected}
+      history={foldBrunchLedgerHistory(reflected)}
       canvas={beside({ select: onSelectNetElements })}
     />,
   );
@@ -323,7 +329,7 @@ test("shows reflections under their entities only when switched on, and selects 
 test("offers no selection for a reflection whose element the open net lacks", async () => {
   render(
     <BrunchLedgerPane
-      messages={reflected}
+      history={foldBrunchLedgerHistory(reflected)}
       canvas={beside({ net: { ...earlierVersion, places: [] } })}
     />,
   );
@@ -429,7 +435,10 @@ const besideOverflow = (canvas: Partial<LedgerCanvas> = {}): LedgerCanvas =>
 
 test("marks reflections on elements the open version lacks, and leaves the records unchanged", async () => {
   const { rerender } = render(
-    <BrunchLedgerPane messages={reflectedAcrossVersions} canvas={beside()} />,
+    <BrunchLedgerPane
+      history={foldBrunchLedgerHistory(reflectedAcrossVersions)}
+      canvas={beside()}
+    />,
   );
   const document = screen.getByTestId("brunch-ledger-document");
   fireEvent.click(
@@ -444,7 +453,7 @@ test("marks reflections on elements the open version lacks, and leaves the recor
   // The open net alone marks nothing until another saved version is loaded.
   rerender(
     <BrunchLedgerPane
-      messages={reflectedAcrossVersions}
+      history={foldBrunchLedgerHistory(reflectedAcrossVersions)}
       canvas={beside()}
       versionLoaded
     />,
@@ -525,7 +534,11 @@ test("renders a history recorded with kinded addresses with all of its records",
     ),
   ];
   render(
-    <BrunchLedgerPane messages={messages} canvas={beside()} versionLoaded />,
+    <BrunchLedgerPane
+      history={foldBrunchLedgerHistory(messages)}
+      canvas={beside()}
+      versionLoaded
+    />,
   );
   const document = screen.getByTestId("brunch-ledger-document");
   expect(document.textContent).toContain("Overflow channel");
@@ -559,7 +572,7 @@ test("comments on the records a selection touches, and keeps the comment pending
   render(
     <BrunchLedgerPane
       canvas={beside()}
-      messages={reflected}
+      history={foldBrunchLedgerHistory(reflected)}
       comments={comments}
     />,
   );
@@ -628,7 +641,7 @@ test("Send uses the current edit without Save, keeps it on failure, and Cancel b
       <BrunchLedgerPane
         canvas={beside()}
         key={paneKey}
-        messages={reflected}
+        history={foldBrunchLedgerHistory(reflected)}
         comments={comments}
       />
       <BrunchLedgerCommentsBar context={context} net={net} />
@@ -686,7 +699,7 @@ test("shows a pending comment once, though its record appears under several enti
   render(
     <BrunchLedgerPane
       canvas={beside()}
-      messages={[
+      history={foldBrunchLedgerHistory([
         assistant(
           commit(
             "ledger-1",
@@ -719,7 +732,7 @@ test("shows a pending comment once, though its record appears under several enti
             ["e1", "e2", "c1", "o1"],
           ),
         ),
-      ]}
+      ])}
       comments={comments}
     />,
   );
@@ -765,7 +778,7 @@ test.each([false, true])(
     render(
       <BrunchLedgerPane
         canvas={beside()}
-        messages={messages}
+        history={foldBrunchLedgerHistory(messages)}
         comments={comments}
       />,
     );
@@ -786,7 +799,7 @@ test("offers no comment on a selection outside the records", () => {
   render(
     <BrunchLedgerPane
       canvas={beside()}
-      messages={reflected}
+      history={foldBrunchLedgerHistory(reflected)}
       comments={pendingCommentsFor({}, "conversation")}
     />,
   );
@@ -815,7 +828,10 @@ test("marks the records of a sent comment until Brunch resolves it", () => {
     ],
   } satisfies LedgerHistoryMessage;
   const { unmount } = render(
-    <BrunchLedgerPane canvas={beside()} messages={[...reflected, sent]} />,
+    <BrunchLedgerPane
+      canvas={beside()}
+      history={foldBrunchLedgerHistory([...reflected, sent])}
+    />,
   );
   expect(
     screen.getByRole("button", {
@@ -827,7 +843,7 @@ test("marks the records of a sent comment until Brunch resolves it", () => {
   render(
     <BrunchLedgerPane
       canvas={beside()}
-      messages={[
+      history={foldBrunchLedgerHistory([
         ...reflected,
         sent,
         assistant(
@@ -850,7 +866,7 @@ test("marks the records of a sent comment until Brunch resolves it", () => {
             ["c2"],
           ),
         ),
-      ]}
+      ])}
     />,
   );
   expect(
@@ -930,7 +946,10 @@ test("marks every occurrence the latest turn added or changed, but not what a re
     "r2 added",
   ];
   const { unmount } = render(
-    <BrunchLedgerPane canvas={beside()} messages={latestTurn} />,
+    <BrunchLedgerPane
+      canvas={beside()}
+      history={foldBrunchLedgerHistory(latestTurn)}
+    />,
   );
   expect(latestTurnMarks()).toEqual(expected);
   const document = screen.getByTestId("brunch-ledger-document");
@@ -947,32 +966,14 @@ test("marks every occurrence the latest turn added or changed, but not what a re
   }
   unmount();
 
-  // Remounted from the same history, as after a reload or a tab switch.
-  const { unmount: unmountAgain } = render(
-    <BrunchLedgerPane canvas={beside()} messages={latestTurn} />,
-  );
-  expect(latestTurnMarks()).toEqual(expected);
-  unmountAgain();
-
-  // A dismissed latest turn keeps its records and drops only their marks.
-  const { unmount: unmountDismissed } = render(
-    <BrunchLedgerPane
-      canvas={beside()}
-      messages={latestTurn}
-      highlightChanges={false}
-    />,
-  );
-  expect(latestTurnMarks()).toEqual([]);
-  expect(screen.getByTestId("brunch-ledger-document").textContent).toContain(
-    "Booster pump",
-  );
-  unmountDismissed();
-
   // A next turn clears the marks until it changes something.
   render(
     <BrunchLedgerPane
       canvas={beside()}
-      messages={[...latestTurn, user("user-3", "That is all for now.")]}
+      history={foldBrunchLedgerHistory([
+        ...latestTurn,
+        user("user-3", "That is all for now."),
+      ])}
     />,
   );
   expect(latestTurnMarks()).toEqual([]);
@@ -1004,7 +1005,7 @@ test("lists reflections that cite only net elements in their own section when sw
   const onSelectNetElements = vi.fn();
   render(
     <BrunchLedgerPane
-      messages={netOnly}
+      history={foldBrunchLedgerHistory(netOnly)}
       canvas={besideOverflow({ select: onSelectNetElements })}
     />,
   );
@@ -1035,7 +1036,12 @@ test("lists reflections that cite only net elements in their own section when sw
 });
 
 test("has no section for reasoning about the net when every reflection sits under a record", async () => {
-  render(<BrunchLedgerPane messages={reflected} canvas={beside()} />);
+  render(
+    <BrunchLedgerPane
+      history={foldBrunchLedgerHistory(reflected)}
+      canvas={beside()}
+    />,
+  );
   fireEvent.click(
     screen.getByRole("checkbox", { name: reflectionsSwitchName }),
   );
@@ -1056,19 +1062,25 @@ test("labels the reflections switch with how many reflections the Ledger holds a
     screen.getByRole("checkbox", { name: reflectionsSwitchLabel(count) });
 
   const { unmount } = render(
-    <BrunchLedgerPane messages={[assistant(commit("c1"))]} canvas={beside()} />,
+    <BrunchLedgerPane
+      history={foldBrunchLedgerHistory([assistant(commit("c1"))])}
+      canvas={beside()}
+    />,
   );
   expect(reflectionsSwitch({ held: 0, added: 0 })).toBeTruthy();
   unmount();
 
   const { rerender } = render(
-    <BrunchLedgerPane messages={netOnly} canvas={beside()} />,
+    <BrunchLedgerPane
+      history={foldBrunchLedgerHistory(netOnly)}
+      canvas={beside()}
+    />,
   );
   expect(reflectionsSwitch({ held: 2, added: 1 })).toBeTruthy();
   // Once the user has moved past the latest turn, nothing is new.
   rerender(
     <BrunchLedgerPane
-      messages={netOnly}
+      history={foldBrunchLedgerHistory(netOnly)}
       canvas={beside()}
       highlightChanges={false}
     />,
@@ -1085,7 +1097,7 @@ test("announces a commit of reflections that cite no claim or entity where the L
 
   const { rerender } = render(
     <BrunchLedgerPane
-      messages={reflected}
+      history={foldBrunchLedgerHistory(reflected)}
       canvas={beside()}
       highlightChanges={false}
     />,
@@ -1093,7 +1105,12 @@ test("announces a commit of reflections that cite no claim or entity where the L
   const reflectionsSwitch = screen.getByRole("checkbox", {
     name: reflectionsSwitchLabel({ held: 1, added: 0 }),
   });
-  rerender(<BrunchLedgerPane messages={netOnly} canvas={besideOverflow()} />);
+  rerender(
+    <BrunchLedgerPane
+      history={foldBrunchLedgerHistory(netOnly)}
+      canvas={besideOverflow()}
+    />,
+  );
   // With the switch off, its label counts the new reflection.
   expect((reflectionsSwitch as HTMLInputElement).checked).toBe(false);
   expect(reflectionsSwitch).toBe(
@@ -1204,7 +1221,7 @@ const selectionBasis = () =>
 test("says which turn changed a selected element no reflection names, before the first commit", () => {
   render(
     <BrunchLedgerPane
-      messages={queueBuilt}
+      history={foldBrunchLedgerHistory(queueBuilt)}
       canvas={beside({ selection: [queueItem] })}
     />,
   );
@@ -1219,7 +1236,7 @@ test("says which turn changed a selected element no reflection names, before the
 test("says once for each turn that changed selected elements no reflection names", () => {
   render(
     <BrunchLedgerPane
-      messages={[...queueBuilt, ...reflected]}
+      history={foldBrunchLedgerHistory([...queueBuilt, ...reflected])}
       canvas={beside({
         selection: [
           queueItem,
@@ -1263,7 +1280,7 @@ const serveReflected = [
 test("explains a selected arc through the reflection naming its transition, and says it names the transition", () => {
   render(
     <BrunchLedgerPane
-      messages={[...queueBuilt, ...serveReflected]}
+      history={foldBrunchLedgerHistory([...queueBuilt, ...serveReflected])}
       canvas={beside({ selection: [serveArcItem] })}
     />,
   );
@@ -1286,7 +1303,7 @@ test("finds what a selected element is stored on in the open net when history ne
   }) as unknown as SDCPN;
   render(
     <BrunchLedgerPane
-      messages={serveReflected}
+      history={foldBrunchLedgerHistory(serveReflected)}
       canvas={beside({ net: openNet, selection: [serveArcItem] })}
     />,
   );
@@ -1326,7 +1343,7 @@ test("explains a selected element inside a component through the reflection nami
   ];
   render(
     <BrunchLedgerPane
-      messages={deskReflected}
+      history={foldBrunchLedgerHistory(deskReflected)}
       canvas={beside({
         net: openNet,
         selection: [{ type: "place", id: "tray" }],
@@ -1345,7 +1362,7 @@ test("explains a selected element inside a component through the reflection nami
 test("shows the reflections of a mixed selection, then the turns that changed the rest", () => {
   render(
     <BrunchLedgerPane
-      messages={[...queueBuilt, ...reflected]}
+      history={foldBrunchLedgerHistory([...queueBuilt, ...reflected])}
       canvas={beside({ selection: [reservoirPlace, queueItem] })}
     />,
   );
@@ -1409,7 +1426,7 @@ const serveReflectedThenReweighted = (reflectedAgain: boolean) => [
 test("says which turn changed a selected arc again after the reflection naming its transition, without recorded reasoning", () => {
   render(
     <BrunchLedgerPane
-      messages={serveReflectedThenReweighted(false)}
+      history={foldBrunchLedgerHistory(serveReflectedThenReweighted(false))}
       canvas={beside({ selection: [serveArcItem] })}
     />,
   );
@@ -1431,7 +1448,7 @@ test("says which turn changed a selected arc again after the reflection naming i
 test("says nothing of a selected arc's later change when a reflection naming its transition followed it", () => {
   render(
     <BrunchLedgerPane
-      messages={serveReflectedThenReweighted(true)}
+      history={foldBrunchLedgerHistory(serveReflectedThenReweighted(true))}
       canvas={beside({ selection: [serveArcItem] })}
     />,
   );
@@ -1482,7 +1499,7 @@ const queueReflectedThenRenamed = (renamed: boolean) => [
 test("says which turn changed a selected element again after the reflections it shows, without recorded reasoning", () => {
   render(
     <BrunchLedgerPane
-      messages={queueReflectedThenRenamed(true)}
+      history={foldBrunchLedgerHistory(queueReflectedThenRenamed(true))}
       canvas={beside({ selection: [queueItem] })}
     />,
   );
@@ -1498,7 +1515,7 @@ test("says which turn changed a selected element again after the reflections it 
 test("says nothing of later changes when none followed the reflections it shows", () => {
   render(
     <BrunchLedgerPane
-      messages={queueReflectedThenRenamed(false)}
+      history={foldBrunchLedgerHistory(queueReflectedThenRenamed(false))}
       canvas={beside({ selection: [queueItem] })}
     />,
   );
@@ -1524,7 +1541,10 @@ test("shows the Ledger's records and reflections without recorded changes when t
   try {
     render(
       <BrunchLedgerPane
-        messages={[...queueBuiltFromUnreadNet, ...reflected]}
+        history={foldBrunchLedgerHistory([
+          ...queueBuiltFromUnreadNet,
+          ...reflected,
+        ])}
         canvas={beside({ selection: [reservoirPlace, queueItem] })}
       />,
     );
@@ -1548,7 +1568,7 @@ test("shows the recorded change of a selected element and logs nothing when the 
   try {
     render(
       <BrunchLedgerPane
-        messages={[...queueBuilt, ...reflected]}
+        history={foldBrunchLedgerHistory([...queueBuilt, ...reflected])}
         canvas={beside({ selection: [queueItem] })}
       />,
     );

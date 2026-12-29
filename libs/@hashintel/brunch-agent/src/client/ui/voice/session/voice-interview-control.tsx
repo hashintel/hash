@@ -35,10 +35,10 @@ import type {
 } from "../../../../contracts/voice/voice-settings";
 import type { VoiceWord } from "../../../../contracts/voice/voice-words";
 import type { BrunchPanelAdmissionTarget } from "../../../legacy-use-chat/chat-transport";
-import type { ToolApprovalState } from "../../../tools/tool-approval-state";
+import type { ToolApprovalState } from "../../../tools/approval-policy";
 import type { VoiceMediationHistory } from "../../../voice/history/voice-mediation-history";
 import type { CanonicalSpeechSegment } from "../../../voice/live/canonical-speech";
-import type { PetrinautAiVoiceModeContext } from "../../panel/ai-assistant-composer-control";
+import type { PetrinautAiVoiceModeContext } from "../../../voice/session/voice-mode";
 import type { AgentSendResult, FlueConversationState } from "@flue/sdk";
 import type { InterviewBudgetLevel } from "@hashintel/brunch-agent";
 
@@ -453,7 +453,7 @@ const AvailableVoiceInterviewControl = ({
   const handledVoiceSelectionRef = useRef(false);
   const {
     inputMode,
-    isAiAssistantOpen,
+    isPanelOpen,
     registerVoiceModeControls,
     reportVoiceSessionState,
     setVoiceActive,
@@ -558,13 +558,13 @@ const AvailableVoiceInterviewControl = ({
 
   useLayoutEffect(() => {
     if (
-      !isAiAssistantOpen &&
+      !isPanelOpen &&
       (snapshot.connection === "connecting" ||
         (snapshot.connection === "connected" && snapshot.input !== "paused"))
     ) {
       store.controller.pause();
     }
-  }, [isAiAssistantOpen, snapshot.connection, snapshot.input, store]);
+  }, [isPanelOpen, snapshot.connection, snapshot.input, store]);
 
   useEffect(() => {
     if (inputMode === "text") {
@@ -717,7 +717,7 @@ const PinnedVoiceInterviewControl = ({
   // but only pauses Realtime, which keeps its words until it ends.
   const sessionEnded =
     context.inputMode === "text" ||
-    (sessionConfig.provider === "live" && !context.isAiAssistantOpen);
+    (sessionConfig.provider === "live" && !context.isPanelOpen);
   useLayoutEffect(() => {
     wordsReader.current = readWords;
     if (sessionEnded) pinnedWords.current = undefined;

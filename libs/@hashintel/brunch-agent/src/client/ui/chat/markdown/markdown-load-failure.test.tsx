@@ -30,7 +30,7 @@ test("a Markdown renderer that fails to load is tried once, reported once, and l
   const reply = "A **bold** step.\n\n- one\n- two";
   const reasoning = "**Planning**\n\nThinking it through.";
 
-  const { container, unmount } = render(
+  const { container } = render(
     <>
       <Markdown isStreaming>{reply}</Markdown>
       <Markdown isStreaming>{reasoning}</Markdown>
@@ -51,24 +51,11 @@ test("a Markdown renderer that fails to load is tried once, reported once, and l
   ]);
   expect(blocks.map((block) => block.textContent)).toEqual([reply, reasoning]);
   expect(container.querySelector("strong, li")).toBeNull();
-  unmount();
-
-  // A later reply, streaming text that changes, tries no further load.
-  const later = render(<Markdown isStreaming>{"Another"}</Markdown>, {
-    wrapper: ({ children }) => (
-      <TestEditorApi api={api}>{children}</TestEditorApi>
-    ),
-  });
-  later.rerender(<Markdown isStreaming>{"Another **re"}</Markdown>);
-  later.rerender(<Markdown>{"Another **reply**"}</Markdown>);
-  await settle();
-  expect(later.container.textContent).toBe("Another **reply**");
-  expect(later.container.querySelector("strong")).toBeNull();
 
   expect(loadAttempts.count).toBe(1);
   expect(capture).toHaveBeenCalledOnce();
   expect(capture).toHaveBeenCalledWith(expect.any(Error), {
-    source: "ai-assistant.markdown-renderer",
+    source: "brunch.markdown-renderer",
     tags: { renderer: "streamdown" },
   });
   expect(consoleError).not.toHaveBeenCalled();

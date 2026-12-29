@@ -22,8 +22,8 @@ import {
   VoiceInterviewControl,
 } from "../session/voice-interview-control";
 
-import type { ToolApprovalState } from "../../../tools/tool-approval-state";
-import type { PetrinautAiVoiceModeContext } from "../../panel/ai-assistant-composer-control";
+import type { ToolApprovalState } from "../../../tools/approval-policy";
+import type { PetrinautAiVoiceModeContext } from "../../../voice/session/voice-mode";
 import type { FlueClient, FlueConversationState } from "@flue/sdk";
 
 const liveConversationMocks = vi.hoisted(() => ({
@@ -77,7 +77,7 @@ const context = (): PetrinautAiVoiceModeContext => ({
   status: "ready",
   canAcceptVoiceInput: true,
   inputMode: "voice",
-  isAiAssistantOpen: true,
+  isPanelOpen: true,
   readSelection: () => ({ items: [], labels: [] }),
   stop: vi.fn(async () => {}),
   submitText: vi.fn(),
@@ -504,7 +504,7 @@ test("closing the panel ends a Live session, so reopening it reads the current w
   view.rerender(
     <VoiceInterviewControl
       {...props}
-      isAiAssistantOpen={false}
+      isPanelOpen={false}
       config={config}
       readWords={next}
     />,
@@ -1306,11 +1306,7 @@ test("closing the panel ends Live; reopening cannot restart it; stale callbacks 
     .value as ReturnType<typeof createLiveConversation>;
   const onState = vi.mocked(createLiveConversation).mock.calls[0]![0];
   rerender(
-    <VoiceInterviewControl
-      {...props}
-      config={config}
-      isAiAssistantOpen={false}
-    />,
+    <VoiceInterviewControl {...props} config={config} isPanelOpen={false} />,
   );
   await waitFor(() => expect(session.stop).toHaveBeenCalled());
   rerender(<VoiceInterviewControl {...props} config={config} />);

@@ -5,6 +5,7 @@ import { Children, isValidElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
+  browserExecutedToolNames,
   brunchTools,
   hashPetrinautTools,
   ledgerCommentsMessage,
@@ -19,29 +20,24 @@ import {
 import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 
 import {
+  browserConversationPointer,
   brunchEvaluationConversationIdFrom,
   ordinaryConstructionConversationIdFrom,
-} from "../../hosts/petrinaut/brunch-conversation-id";
-import { browserConversationPointer } from "../../hosts/petrinaut/document-conversation";
+} from "../../hosts/petrinaut/document-conversation";
 import { documentRevisionOf } from "../../hosts/petrinaut/document-revision";
-import {
-  brunchPetrinautClientToolNames,
-  canonicalPetrinautClientToolNames,
-} from "../../tools/brunch-client-tools";
+import { canonicalPetrinautClientToolNames } from "../../tools/brunch-client-tools";
 import { OpenAIRealtimeSession } from "../../voice/realtime/openai-realtime-session";
 import { createTestEditorApi } from "../testing/create-test-editor-api";
 import { InterviewBudgetControl } from "./interview-budget-control";
 import { useBrunchAssistant } from "./use-brunch-assistant";
 
+import type { BrunchHostSave } from "../../hosts/hash/hash-petrinaut-save";
 import type {
   BrunchPanelConversationTracker,
   createBrunchPanelTransport,
 } from "../../legacy-use-chat/chat-transport";
 import type { createBrunchFlueAdapter } from "../../legacy-use-chat/replay-adapter";
-import type {
-  BrunchHostSave,
-  BrunchMutationApprovalCoordinator,
-} from "../cards/brunch-mutation-approval";
+import type { BrunchMutationApprovalCoordinator } from "../cards/brunch-mutation-approval";
 import type { PetrinautAiAssistant } from "./petrinaut";
 import type { BrunchOpenDocument } from "./use-brunch-assistant";
 import type {
@@ -228,7 +224,6 @@ const executeAutomaticTool = (
     experiments: api.experiments,
     readDiagnosticsContext: async () => "",
     signal: new AbortController().signal,
-    handResultMetadata: () => {},
   });
 };
 const placeInput = {
@@ -607,7 +602,7 @@ test("a destructive edit waiting for approval settles when the conversation is r
       expect(currentAssistant().inBandBrowserTools).toBeDefined(),
     );
     const assistant = currentAssistant() as PetrinautAiAssistant;
-    const execute = vi.fn(async () => ({ output: { applied: true } }));
+    const execute = vi.fn(async () => ({ applied: true }));
     const run = assistant.inBandBrowserTools?.run(
       {
         toolCallId: "remove-1",
@@ -686,7 +681,7 @@ const handEdit = (handle: PetrinautDocHandle) =>
 /** A bound assistant whose host can save, waiting on an issued save's card. */
 const renderSaveAwaitingCard = async (
   expectedRevisionOf: (handle: PetrinautDocHandle) => string,
-  execute: (issuedInput: unknown) => Promise<{ readonly output: unknown }>,
+  execute: (issuedInput: unknown) => Promise<unknown>,
 ) => {
   flueClientMock.current = {
     url: "http://brunch.local/agents/hash/instance",
@@ -752,7 +747,7 @@ const renderSaveAwaitingCard = async (
 
 test("a save allowed after a hand edit of the net is refused as stale and never runs", async () => {
   try {
-    const execute = vi.fn(async () => ({ output: { saved: true } }));
+    const execute = vi.fn(async () => ({ saved: true }));
     const { handle, posted, run, coordinator } = await renderSaveAwaitingCard(
       (current) => documentRevisionOf(current.doc() ?? emptyDefinition),
       execute,
@@ -786,7 +781,7 @@ test("a hand edit while an allowed save is pending is not credited to the agent"
       (current) => documentRevisionOf(current.doc() ?? emptyDefinition),
       async () => {
         editDuringSave();
-        return { output: saved };
+        return saved;
       },
     );
     editDuringSave = () => handEdit(handle);
@@ -869,7 +864,7 @@ test("mounts document-bound Brunch with canonical overrides and the complete sta
     incarnationId: netOneId,
   });
   expect([...(adapterTools.clientToolNames ?? [])].toSorted()).toEqual(
-    [...brunchPetrinautClientToolNames].toSorted(),
+    [...browserExecutedToolNames].toSorted(),
   );
   expect(aiAssistant.interactiveTools?.map(({ toolName }) => toolName)).toEqual(
     expect.arrayContaining([
@@ -1406,7 +1401,7 @@ test.each(["standard", "thorough", "off"] as const)(
       const voice = assistant.renderVoiceMode?.({
         ...context,
         inputMode: "voice",
-        isAiAssistantOpen: true,
+        isPanelOpen: true,
         readSelection: () => ({ items: [], labels: [] }),
         canAcceptVoiceInput: true,
         registerVoiceModeControls: vi.fn(() => () => {}),
@@ -1562,9 +1557,10 @@ const renderLedgerHighlights = (
   const ledgerTab = () => {
     const content = rendered.assistant().additionalTab?.content;
     if (
-      !isValidElement<{ highlightChanges?: boolean; messages: unknown[] }>(
-        content,
-      )
+      !isValidElement<{
+        highlightChanges?: boolean;
+        history: { messages: readonly unknown[] };
+      }>(content)
     )
       throw new Error("Missing Ledger tab");
     return content.props;
@@ -1629,7 +1625,7 @@ test("a submission clears the Ledger's highlights before admission, until a new 
     await delivery.refuse();
     expect(highlighted()).toBe(false);
   };
-  await waitFor(() => expect(ledgerTab().messages).toHaveLength(2));
+  await waitFor(() => expect(ledgerTab().history.messages).toHaveLength(2));
   expect(highlighted()).toBe(true);
 
   await submitRefused("draft-2", "A pump fills it.");
@@ -1657,7 +1653,7 @@ test("a submission clears the Ledger's highlights before admission, until a new 
 test("delivering the same message again keeps the marks of the turn it opened, while a fresh message clears them", async () => {
   const { ledgerTab, highlighted, publish, submit, send } =
     renderLedgerHighlights(observedHistory(highlightFirstTurn));
-  await waitFor(() => expect(ledgerTab().messages).toHaveLength(2));
+  await waitFor(() => expect(ledgerTab().history.messages).toHaveLength(2));
 
   const delivery = await submit("comments-2", highlightComments.body);
   expect(highlighted()).toBe(false);
@@ -1690,7 +1686,7 @@ test("delivering the same message again keeps the marks of the turn it opened, w
 test("a turn observed in the same render as a submission is newer than the turn it moves past", async () => {
   const { rendered, ledgerTab, highlighted, observe, send } =
     renderLedgerHighlights(observedHistory(highlightFirstTurn));
-  await waitFor(() => expect(ledgerTab().messages).toHaveLength(2));
+  await waitFor(() => expect(ledgerTab().history.messages).toHaveLength(2));
   const external = [
     ...highlightFirstTurn,
     highlightUser("entry_direct_other", "And a valve.", "sub-other"),
@@ -1716,7 +1712,7 @@ test("a turn observed in the same render as a submission is newer than the turn 
     // Another tab's turn arrives before React renders the submission.
     observe(observedHistory(external));
   });
-  expect(ledgerTab().messages).toHaveLength(3);
+  expect(ledgerTab().history.messages).toHaveLength(3);
   expect(highlighted()).toBe(true);
 });
 
@@ -1727,7 +1723,7 @@ test("a message refused before the history is read leaves the turn the history s
   await delivery.refuse();
 
   publish(observedHistory(highlightFirstTurn));
-  expect(ledgerTab().messages).toHaveLength(2);
+  expect(ledgerTab().history.messages).toHaveLength(2);
   expect(highlighted()).toBe(false);
   publish(observedHistory([...highlightFirstTurn]));
   expect(highlighted()).toBe(false);
@@ -1844,7 +1840,7 @@ test("a message Flue admits before the history is read marks the turn it opens",
   const second = await after.submit("draft-2", "A pump fills it.");
   await second.admit("sub-2");
   after.publish(observedHistory(ownTurn));
-  expect(after.ledgerTab().messages).toHaveLength(3);
+  expect(after.ledgerTab().history.messages).toHaveLength(3);
   expect(after.highlighted()).toBe(true);
   cleanup();
 

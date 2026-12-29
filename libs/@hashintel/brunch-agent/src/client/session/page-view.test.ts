@@ -1,19 +1,20 @@
 import { expect, test } from "vitest";
 
-import { selectConversationStateView } from "./page-view";
-import { initialConversationState } from "./transition";
+import { brunchTools } from "@hashintel/brunch-agent";
 
-import type { ConversationApprovalsView } from "./approval-gate";
-import type {
-  ConversationRecordMessage,
-  ConversationRecordSettlement,
-} from "./server-record";
-import type { ConversationState, StartedCallStatus } from "./transition";
+import { approvalOptionsFor } from "../tools/approval-policy";
+import { createBrunchMutationApprovalCoordinator } from "../ui/cards/brunch-mutation-approval";
+import { viewFromSessionState } from "./page-view";
+import { initialSessionState } from "./transition";
+
+import type { ApprovalGateReader } from "./approval-gate";
+import type { RecordedMessage, RecordedSettlement } from "./server-record";
+import type { SessionState, StartedCallStatus } from "./transition";
 
 const message = (
   role: "user" | "assistant",
   submissionId: string,
-): ConversationRecordMessage => ({
+): RecordedMessage => ({
   id: `${role}-${submissionId}`,
   role,
   purpose: role,
@@ -24,9 +25,9 @@ const message = (
 
 /** Another page's submission, running until `settlements` settles it. */
 const withRecord = (
-  settlements: readonly ConversationRecordSettlement[],
-): ConversationState => ({
-  ...initialConversationState,
+  settlements: readonly RecordedSettlement[],
+): SessionState => ({
+  ...initialSessionState,
   observation: {
     phase: "live",
     record: {
@@ -42,7 +43,7 @@ const withRecord = (
 });
 
 test("Stop is offered while a submission another page started runs", () => {
-  expect(selectConversationStateView(withRecord([]))).toMatchObject({
+  expect(viewFromSessionState(withRecord([]))).toMatchObject({
     isRunning: true,
     mayStop: true,
     stopPending: false,
@@ -50,8 +51,8 @@ test("Stop is offered while a submission another page started runs", () => {
 });
 
 test("Stop is offered while this page's send is being admitted", () => {
-  const view = selectConversationStateView({
-    ...initialConversationState,
+  const view = viewFromSessionState({
+    ...initialSessionState,
     sends: [
       {
         messageId: "page-1",
@@ -65,7 +66,7 @@ test("Stop is offered while this page's send is being admitted", () => {
 });
 
 test("Stop is not offered while one waits for the record, which shows it pending", () => {
-  const view = selectConversationStateView({
+  const view = viewFromSessionState({
     ...withRecord([]),
     stop: {
       id: 1,
@@ -79,7 +80,7 @@ test("Stop is not offered while one waits for the record, which shows it pending
 });
 
 test("a failed Stop is not pending, and Stop is offered again", () => {
-  const view = selectConversationStateView({
+  const view = viewFromSessionState({
     ...withRecord([]),
     stop: {
       id: 1,
@@ -92,7 +93,7 @@ test("a failed Stop is not pending, and Stop is offered again", () => {
 });
 
 test("the stopped ending comes from the settlement alone", () => {
-  const view = selectConversationStateView(
+  const view = viewFromSessionState(
     withRecord([{ submissionId: "submission-9", outcome: "aborted" }]),
   );
   expect(view).toMatchObject({
@@ -106,7 +107,7 @@ test("the stopped ending comes from the settlement alone", () => {
 });
 
 test("nothing running offers no Stop", () => {
-  expect(selectConversationStateView(initialConversationState)).toMatchObject({
+  expect(viewFromSessionState(initialSessionState)).toMatchObject({
     mayStop: false,
     stopPending: false,
   });
@@ -124,7 +125,7 @@ const approvalsWith = ({
   readonly pending?: readonly string[];
   readonly refused?: readonly string[];
   readonly deniedByPerson?: readonly string[];
-}): ConversationApprovalsView => ({
+}): ApprovalGateReader => ({
   getPendingSnapshot: () => new Set(pending),
   approvalState: (toolCallId) =>
     pending.includes(toolCallId)
@@ -141,7 +142,7 @@ const approvalsWith = ({
 
 const withCalls = (
   ...calls: readonly (readonly [string, string, StartedCallStatus])[]
-): ConversationState => ({
+): SessionState => ({
   ...withRecord([]),
   calls: new Map(
     calls.map(([toolCallId, toolName, status]) => [
@@ -152,7 +153,7 @@ const withCalls = (
 });
 
 test("a call the approval gate holds awaits consent, with the options its policy offers for the tool", () => {
-  const view = selectConversationStateView(
+  const view = viewFromSessionState(
     withCalls(
       ["call-remove", "removePlace", "running"],
       ["call-save", "appSaveNet", "running"],
@@ -174,7 +175,7 @@ test("a call the approval gate holds awaits consent, with the options its policy
 });
 
 test("a call whose approval was refused or stopped is ended, whatever its runner reported, and only the person's Deny says they refused it", () => {
-  const view = selectConversationStateView(
+  const view = viewFromSessionState(
     withCalls(
       ["call-denied", "removePlace", "done"],
       ["call-stopped", "removePlace", "ended"],
@@ -193,7 +194,7 @@ test("a call whose approval was refused or stopped is ended, whatever its runner
 });
 
 test("without an approval gate, calls show their runner's status", () => {
-  const view = selectConversationStateView(
+  const view = viewFromSessionState(
     withCalls(["call-remove", "removePlace", "running"]),
   );
   expect(view.calls).toEqual({ "call-remove": { status: "running" } });
@@ -210,9 +211,9 @@ const withToolParts = (
     string,
     "input-available" | "output-available",
   ])[],
-  settlements: readonly ConversationRecordSettlement[] = [],
-): ConversationState => ({
-  ...initialConversationState,
+  settlements: readonly RecordedSettlement[] = [],
+): SessionState => ({
+  ...initialSessionState,
   observation: {
     phase: "live",
     record: {
@@ -242,7 +243,7 @@ const withToolParts = (
 });
 
 test("an issued browser call of a submission another page started is held elsewhere", () => {
-  const view = selectConversationStateView(
+  const view = viewFromSessionState(
     withToolParts([
       ["call-waiting", "removePlace", "input-available"],
       ["call-answered", "readNetOutline", "output-available"],
@@ -259,21 +260,21 @@ test("no call is held elsewhere once its submission settled, nor in a submission
     [["call-waiting", "removePlace", "input-available"]],
     [{ submissionId: "submission-9", outcome: "aborted" }],
   );
-  expect(
-    selectConversationStateView(settled, undefined, browserTools).calls,
-  ).toEqual({});
+  expect(viewFromSessionState(settled, undefined, browserTools).calls).toEqual(
+    {},
+  );
 
   const startedHere = {
     ...withToolParts([["call-waiting", "removePlace", "input-available"]]),
     submissionsStartedHere: new Set(["submission-9"]),
   };
   expect(
-    selectConversationStateView(startedHere, undefined, browserTools).calls,
+    viewFromSessionState(startedHere, undefined, browserTools).calls,
   ).toEqual({});
 });
 
 test("no call is held elsewhere while this page's send is being admitted, as it may be that send's", () => {
-  const state: ConversationState = {
+  const state: SessionState = {
     ...withToolParts([["call-waiting", "removePlace", "input-available"]]),
     sends: [
       {
@@ -284,14 +285,14 @@ test("no call is held elsewhere while this page's send is being admitted, as it 
       },
     ],
   };
-  expect(
-    selectConversationStateView(state, undefined, browserTools).calls,
-  ).toEqual({});
+  expect(viewFromSessionState(state, undefined, browserTools).calls).toEqual(
+    {},
+  );
 });
 
 test("without tools, no call is held elsewhere", () => {
   expect(
-    selectConversationStateView(
+    viewFromSessionState(
       withToolParts([["call-waiting", "removePlace", "input-available"]]),
     ).calls,
   ).toEqual({});
@@ -304,21 +305,60 @@ test("a send keeps its message object while the send is unchanged", () => {
     context: undefined,
     state: "sending" as const,
   };
-  const state: ConversationState = {
+  const state: SessionState = {
     ...withRecord([{ submissionId: "submission-9", outcome: "completed" }]),
     sends: [send],
   };
-  const first = selectConversationStateView(state);
-  const second = selectConversationStateView({ ...state });
+  const first = viewFromSessionState(state);
+  const second = viewFromSessionState({ ...state });
   expect(second.messages.at(-1)).toBe(first.messages.at(-1));
   expect(second.messages[0]).toBe(first.messages[0]);
 
-  const unconfirmed = selectConversationStateView({
+  const unconfirmed = viewFromSessionState({
     ...state,
     sends: [{ ...send, state: "unconfirmed" }],
   });
   expect(unconfirmed.messages.at(-1)).not.toBe(first.messages.at(-1));
   expect(unconfirmed.messages.at(-1)).toMatchObject({
     sendState: "unconfirmed",
+  });
+});
+
+test("a save awaiting consent never offers always allow under Brunch's approval gate, and both settle ended once stopped", () => {
+  const coordinator = createBrunchMutationApprovalCoordinator();
+  const approvals: ApprovalGateReader = {
+    ...coordinator,
+    optionsFor: approvalOptionsFor,
+  };
+  const controller = new AbortController();
+  const state = withCalls(
+    ["save-1", brunchTools.appSaveNet, "running"],
+    ["remove-1", "removePlace", "running"],
+  );
+  for (const [toolCallId, toolName] of [
+    ["save-1", brunchTools.appSaveNet],
+    ["remove-1", "removePlace"],
+  ] as const) {
+    void coordinator.request({
+      toolCallId,
+      toolName,
+      signal: controller.signal,
+    });
+  }
+  expect(viewFromSessionState(state, approvals).calls).toEqual({
+    "save-1": {
+      status: "awaiting-consent",
+      approval: { options: ["allow-once", "reject-once"] },
+    },
+    "remove-1": {
+      status: "awaiting-consent",
+      approval: { options: ["allow-once", "allow-always", "reject-once"] },
+    },
+  });
+
+  controller.abort();
+  expect(viewFromSessionState(state, approvals).calls).toEqual({
+    "save-1": { status: "ended" },
+    "remove-1": { status: "ended" },
   });
 });

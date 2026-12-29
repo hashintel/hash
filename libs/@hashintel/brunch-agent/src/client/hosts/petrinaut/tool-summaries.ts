@@ -25,12 +25,6 @@ export type AiToolSummary = {
   detail?: string;
   items?: string[];
   target?: AiToolTarget;
-  /**
-   * External URL the tool row links to (opens in a new tab). Set for
-   * read-only tools that surface a user-guide page so the user can open the
-   * page they saw the assistant consult.
-   */
-  href?: string;
 };
 
 export type AiToolBlockedOutput = {
@@ -167,6 +161,23 @@ const renameDetail = ({
     : undefined;
 };
 
+/**
+ * An update's words: its title by the item's new name, else its current name,
+ * else its id; and, when it renames the item, the previous name.
+ */
+const updateWords = (
+  updated: string,
+  noun: string,
+  item: { definitionName?: string; id: string; update?: unknown },
+): Pick<AiToolSummary, "title" | "detail"> => ({
+  title: `${updated} ${noun} ${updatedOrExistingName(item)}`,
+  detail: renameDetail(item),
+});
+
+/** `count` of `noun`, such as "1 node" or "3 nodes". */
+const countOf = (count: number, noun: string): string =>
+  `${count} ${noun}${count === 1 ? "" : "s"}`;
+
 const targetName = (
   definition: SDCPN | undefined,
   target: SelectionItem,
@@ -208,6 +219,20 @@ const componentPortName = (
   }`;
 };
 
+/** An arc's place end as a reader names it: the place, or the component port. */
+const endpointName = (
+  definition: SDCPN | undefined,
+  input: {
+    placeId?: string;
+    endpoint?: ArcEndpoint;
+  },
+): string => {
+  const endpoint = normalizeArcToolEndpoint(input);
+  return endpoint.kind === "place"
+    ? targetName(definition, { type: "place", id: endpoint.placeId })
+    : componentPortName(definition, endpoint);
+};
+
 const arcEndpointDetail = (
   definition: SDCPN | undefined,
   input: {
@@ -216,17 +241,12 @@ const arcEndpointDetail = (
     transitionId: string;
   },
 ): string => {
-  const endpoint = normalizeArcToolEndpoint(input);
-  const place =
-    endpoint.kind === "place"
-      ? targetName(definition, { type: "place", id: endpoint.placeId })
-      : componentPortName(definition, endpoint);
   const transition = targetName(definition, {
     type: "transition",
     id: input.transitionId,
   });
 
-  return `${place} <-> ${transition}`;
+  return `${endpointName(definition, input)} <-> ${transition}`;
 };
 
 const addArcTitle = (
@@ -266,19 +286,6 @@ const arcTarget = (input: {
         }),
 });
 
-const endpointNameFromUpdateInput = (
-  definition: SDCPN | undefined,
-  input: {
-    placeId?: string;
-    endpoint?: ArcEndpoint;
-  },
-): string => {
-  const endpoint = input.endpoint ?? placeArcEndpoint(input.placeId ?? "");
-  return endpoint.kind === "place"
-    ? targetName(definition, { type: "place", id: endpoint.placeId })
-    : componentPortName(definition, endpoint);
-};
-
 const selectionTarget = (item: SelectionItem): AiToolTarget => ({
   kind: "selection",
   item,
@@ -310,7 +317,7 @@ export const summarizeApplyAutoLayout = (
     title:
       commitCount === 0
         ? "Auto-layout had no effect"
-        : `Auto-laid out ${commitCount} node${commitCount === 1 ? "" : "s"}`,
+        : `Auto-laid out ${countOf(commitCount, "node")}`,
   };
 };
 
@@ -348,19 +355,12 @@ export const summarizePetrinautAiToolCall = (
       };
     case "updatePlace":
       return {
-        title: `${updated} place ${updatedOrExistingName({
+        ...updateWords(updated, "place", {
           definitionName: entityName(definition, {
             type: "place",
             id: input.placeId,
           }),
           id: input.placeId,
-          update: input.update,
-        })}`,
-        detail: renameDetail({
-          definitionName: entityName(definition, {
-            type: "place",
-            id: input.placeId,
-          }),
           update: input.update,
         }),
         target: selectionTarget({ type: "place", id: input.placeId }),
@@ -387,19 +387,12 @@ export const summarizePetrinautAiToolCall = (
       };
     case "updateTransition":
       return {
-        title: `${updated} transition ${updatedOrExistingName({
+        ...updateWords(updated, "transition", {
           definitionName: entityName(definition, {
             type: "transition",
             id: input.transitionId,
           }),
           id: input.transitionId,
-          update: input.update,
-        })}`,
-        detail: renameDetail({
-          definitionName: entityName(definition, {
-            type: "transition",
-            id: input.transitionId,
-          }),
           update: input.update,
         }),
         target: selectionTarget({ type: "transition", id: input.transitionId }),
@@ -445,10 +438,10 @@ export const summarizePetrinautAiToolCall = (
     case "updateArcPlace":
       return {
         title: `${updated} arc endpoint`,
-        detail: `${endpointNameFromUpdateInput(definition, {
+        detail: `${endpointName(definition, {
           placeId: input.oldPlaceId,
           endpoint: input.oldEndpoint,
-        })} -> ${endpointNameFromUpdateInput(definition, {
+        })} -> ${endpointName(definition, {
           placeId: input.newPlaceId,
           endpoint: input.newEndpoint,
         })}`,
@@ -460,19 +453,12 @@ export const summarizePetrinautAiToolCall = (
       };
     case "updateType":
       return {
-        title: `${updated} type ${updatedOrExistingName({
+        ...updateWords(updated, "type", {
           definitionName: entityName(definition, {
             type: "type",
             id: input.typeId,
           }),
           id: input.typeId,
-          update: input.update,
-        })}`,
-        detail: renameDetail({
-          definitionName: entityName(definition, {
-            type: "type",
-            id: input.typeId,
-          }),
           update: input.update,
         }),
         target: selectionTarget({ type: "type", id: input.typeId }),
@@ -529,19 +515,12 @@ export const summarizePetrinautAiToolCall = (
       };
     case "updateDifferentialEquation":
       return {
-        title: `${updated} equation ${updatedOrExistingName({
+        ...updateWords(updated, "equation", {
           definitionName: entityName(definition, {
             type: "differentialEquation",
             id: input.equationId,
           }),
           id: input.equationId,
-          update: input.update,
-        })}`,
-        detail: renameDetail({
-          definitionName: entityName(definition, {
-            type: "differentialEquation",
-            id: input.equationId,
-          }),
           update: input.update,
         }),
         target: selectionTarget({
@@ -563,19 +542,12 @@ export const summarizePetrinautAiToolCall = (
       };
     case "updateParameter":
       return {
-        title: `${updated} parameter ${updatedOrExistingName({
+        ...updateWords(updated, "parameter", {
           definitionName: entityName(definition, {
             type: "parameter",
             id: input.parameterId,
           }),
           id: input.parameterId,
-          update: input.update,
-        })}`,
-        detail: renameDetail({
-          definitionName: entityName(definition, {
-            type: "parameter",
-            id: input.parameterId,
-          }),
           update: input.update,
         }),
         target: selectionTarget({ type: "parameter", id: input.parameterId }),
@@ -594,13 +566,9 @@ export const summarizePetrinautAiToolCall = (
       };
     case "updateScenario":
       return {
-        title: `${updated} scenario ${updatedOrExistingName({
+        ...updateWords(updated, "scenario", {
           definitionName: scenarioName(definition, input.scenarioId),
           id: input.scenarioId,
-          update: input.update,
-        })}`,
-        detail: renameDetail({
-          definitionName: scenarioName(definition, input.scenarioId),
           update: input.update,
         }),
         target: {
@@ -622,13 +590,9 @@ export const summarizePetrinautAiToolCall = (
       };
     case "updateMetric":
       return {
-        title: `${updated} metric ${updatedOrExistingName({
+        ...updateWords(updated, "metric", {
           definitionName: metricName(definition, input.metricId),
           id: input.metricId,
-          update: input.update,
-        })}`,
-        detail: renameDetail({
-          definitionName: metricName(definition, input.metricId),
           update: input.update,
         }),
         target: {
@@ -645,16 +609,12 @@ export const summarizePetrinautAiToolCall = (
       };
     case "deleteItemsByIds":
       return {
-        title: `${deleted} ${input.items.length} item${
-          input.items.length === 1 ? "" : "s"
-        }`,
+        title: `${deleted} ${countOf(input.items.length, "item")}`,
         items: input.items.map((item) => itemLabel(definition, item)),
       };
     case "commitNodePositions":
       return {
-        title: `${moved} ${input.commits.length} node${
-          input.commits.length === 1 ? "" : "s"
-        }`,
+        title: `${moved} ${countOf(input.commits.length, "node")}`,
       };
     case "applyAutoLayout":
       return {
