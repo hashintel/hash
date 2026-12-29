@@ -11,7 +11,13 @@ import { Button, Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { useThreadExtras } from "../shared/thread-extras";
-import { ComposerTextField } from "./composer/text-field";
+import {
+  type ComposerFieldHandle,
+  ComposerRichTextField,
+  type EntityLookup,
+} from "./composer/rich-text-field";
+
+import type { TriggerAdapter } from "@assistant-ui/react";
 
 const actionGlyphStyle = css({
   display: "inline-flex",
@@ -94,15 +100,18 @@ export type ComposerTakeover = {
 
 export type ComposerProps = {
   /** The text field, for the host's focus requests. */
-  readonly inputRef: RefObject<HTMLTextAreaElement | null>;
+  readonly inputRef: RefObject<ComposerFieldHandle | null>;
   /** A host control drawn before the text field. */
   readonly control?: ReactNode;
   /** A status shown beside the actions. */
   readonly hint?: string;
   /** Whether this surface composes messages; false while a review tab shows. */
   readonly textEntry: boolean;
-  readonly isOpen: boolean;
   readonly takeover?: ComposerTakeover;
+  /** `$`: the net's named elements. Without it, `$` is plain text. */
+  readonly netElements?: TriggerAdapter;
+  /** `#`: the host's entity lookup. Without it, `#` is plain text. */
+  readonly lookupEntities?: EntityLookup;
 };
 
 const ActionGlyph = ({ glyph }: { glyph: "arrowUp" | "stopFilled" }) => (
@@ -115,11 +124,7 @@ const ActionGlyph = ({ glyph }: { glyph: "arrowUp" | "stopFilled" }) => (
  * Stop, while a reply runs. When it goes away holding focus, the text field
  * takes focus, if there is one; focus anywhere else stays where it is.
  */
-const StopButton = ({
-  inputRef,
-}: {
-  inputRef: RefObject<HTMLTextAreaElement | null>;
-}) => {
+const StopButton = ({ inputRef }: { inputRef: ComposerProps["inputRef"] }) => {
   const pending = useThreadExtras((extras) => extras.stopPending);
   // React detaches the ref before it takes the button out of the document,
   // so the cleanup still sees whether the button holds focus. The callback
@@ -127,7 +132,7 @@ const StopButton = ({
   const handOverFocus = useCallback(
     (button: HTMLButtonElement | null) => () => {
       if (button?.ownerDocument.activeElement === button) {
-        inputRef.current?.focus({ preventScroll: true });
+        inputRef.current?.focus();
       }
     },
     [inputRef],
@@ -172,8 +177,9 @@ export const Composer = ({
   control,
   hint,
   textEntry,
-  isOpen,
   takeover,
+  netElements,
+  lookupEntities,
 }: ComposerProps) => {
   const running = useAuiState((state) => state.thread.isRunning);
   const canSend = useAuiState((state) => state.composer.canSend);
@@ -182,8 +188,8 @@ export const Composer = ({
     takeover !== undefined && !running && (hasText || takeover.sendable);
   // Pressing Send puts focus in the text field before the send runs: the
   // send clears the text, which disables Send, and a browser drops focus
-  // from a disabled button to the page.
-  const focusTextField = () => inputRef.current?.focus({ preventScroll: true });
+  // from a disabled button to the page. The field's focus doesn't scroll.
+  const focusTextField = () => inputRef.current?.focus();
 
   const send =
     takeover === undefined ? (
@@ -243,30 +249,11 @@ export const Composer = ({
       <div className={textEntry ? boxStyle : reviewControlsStyle} data-brunch>
         {control}
         {textEntry && (
-          <ComposerPrimitive.Input
-            asChild
-            // Escape keeps the draft, and the field takes focus only when the panel gives it.
-            cancelOnEscape={false}
-            unstable_focusOnRunStart={false}
-            unstable_focusOnScrollToBottom={false}
-            unstable_focusOnThreadSwitched={false}
-            onKeyDown={(event) => {
-              // While a reply runs the input sends nothing on Enter but
-              // leaves its default alone, which would add a line to the
-              // text. Shift+Enter and an IME confirmation keep theirs.
-              if (
-                running &&
-                event.key === "Enter" &&
-                !event.shiftKey &&
-                !event.nativeEvent.isComposing &&
-                event.nativeEvent.keyCode !== 229
-              ) {
-                event.preventDefault();
-              }
-            }}
-          >
-            <ComposerTextField ref={inputRef} isOpen={isOpen} />
-          </ComposerPrimitive.Input>
+          <ComposerRichTextField
+            ref={inputRef}
+            netElements={netElements}
+            entities={lookupEntities}
+          />
         )}
         {/* The actions row only while it holds a hint or an action, so a
             review tab with neither leaves the footer empty. */}

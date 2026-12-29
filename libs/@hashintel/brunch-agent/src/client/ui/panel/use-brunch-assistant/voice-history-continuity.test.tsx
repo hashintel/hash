@@ -13,6 +13,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { createJsonDocHandle } from "@hashintel/petrinaut-core";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
 
+import { replaceComposerText } from "../../../../testing/composer-field";
 import { createBrunchFlueAdapter } from "../../../legacy-use-chat/replay-adapter";
 import { definePetrinautAiInteractiveTool } from "../../../tools/ai-interactive-tool";
 import { fixedBrunchAssistant } from "../../testing/fixed-brunch-assistant";
@@ -334,12 +335,10 @@ test("projects typed, in-band tool, and stopped fixture history after remount", 
     name: "Show AI assistant",
   });
   await act(async () => fireEvent.click(showFirstPanel));
-  const composer = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+  const composer = await screen.findByRole("textbox", {
     name: "Message AI assistant",
   });
-  fireEvent.change(composer, {
-    target: { value: "Start a stoppable response" },
-  });
+  await replaceComposerText(composer, "Start a stoppable response");
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
   await screen.findByText("Durably interrupted response");
   await act(async () =>

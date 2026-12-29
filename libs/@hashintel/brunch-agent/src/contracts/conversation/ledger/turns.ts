@@ -2,6 +2,7 @@ import * as v from "valibot";
 
 import { brunchSignals } from "../../constants";
 import { petrinautUserMessageText } from "../../hosts/petrinaut/contextual-user-message";
+import { readableReferenceText } from "../../hosts/petrinaut/references";
 import { parseLedgerComments, type LedgerComment } from "./comments";
 
 import type { LedgerHistoryMessage } from "./commits";
@@ -51,7 +52,9 @@ export const turnOpening = (
       turn: {
         id: message.id,
         // A turn sent with host context is stored as a contextual envelope.
-        excerpt: turnExcerpt(petrinautUserMessageText(messageText(message))),
+        excerpt: turnExcerpt(
+          readableReferenceText(petrinautUserMessageText(messageText(message))),
+        ),
       },
       comments: [],
     };

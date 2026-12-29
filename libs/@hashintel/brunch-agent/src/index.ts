@@ -176,6 +176,16 @@ export {
   shortenedSelectionLabel,
 } from "./contracts/hosts/petrinaut/selection";
 export {
+  boundDirectiveLabel,
+  decodeTypeElementDirectiveId,
+  directiveLabelMaxLength,
+  isReferenceKind,
+  messageReferences,
+  referenceDirectiveFormatter,
+  typeElementDirectiveId,
+  type MessageReference,
+} from "./contracts/hosts/petrinaut/references";
+export {
   petrinautSubmissionContext,
   readPetrinautSubmissionContext,
   type PetrinautSubmissionContext,

@@ -299,6 +299,7 @@ export const useBrunchAssistant = ({
   versionLoad,
   starterChips,
   highlightCode,
+  lookupEntities,
 }: FlueConnection & {
   /**
    * The editor shows Brunch's assistant. Brunch reads no history, checks no
@@ -325,6 +326,12 @@ export const useBrunchAssistant = ({
   readonly hostTools?: readonly PetrinautAiAutomaticTool[];
   /** Host-owned empty-net suggestions; omitted by default. Pass a stable list. */
   readonly starterChips?: PetrinautAiAssistant["starterChips"];
+  /**
+   * The host's entities for the composer's `#`, for a host whose signed-in
+   * person has a graph. Pass one that keeps its identity while that person
+   * and their scope do.
+   */
+  readonly lookupEntities?: PetrinautAiAssistant["lookupEntities"];
   /**
    * The host's own Save, for a host whose agent saves: Brunch offers the
    * agent's save from it, its refusals settle a save before its card, and the
@@ -947,6 +954,7 @@ export const useBrunchAssistant = ({
         : undefined,
       primaryLabel: "Chat",
       starterChips,
+      ...(lookupEntities === undefined ? {} : { lookupEntities }),
       mapMessagesForDisplay: (messages: PetrinautAiMessage[]) => {
         const shown = showLedgerComments(messages);
         const withNotes = withInterviewBudgetLevelChanges(
@@ -1100,6 +1108,7 @@ export const useBrunchAssistant = ({
     interviewBudgetLevelChanges,
     interviewClosing,
     interviewRepliesAsked,
+    lookupEntities,
     mapVoiceMessages,
     mutationApprovalTools,
     setInterviewBudgetLevel,

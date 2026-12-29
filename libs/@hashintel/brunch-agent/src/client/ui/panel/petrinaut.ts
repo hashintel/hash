@@ -12,10 +12,13 @@ import type { PetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
 import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
 import type { BrunchMutationApprovalCoordinator } from "../cards/brunch-mutation-approval";
 import type { PetrinautAiToolPresentationResolver } from "../cards/brunch-tool-presentation";
+import type { EntityLookup } from "../chat/composer/rich-text-field";
 import type { PromptChip } from "../chat/prompt-chips";
 import type { PetrinautAiVoiceMode } from "../voice/brunch-voice-mode";
 import type { PetrinautDocHandle } from "@hashintel/petrinaut-core";
 import type { ReactNode } from "react";
+
+export type { EntityLookup } from "../chat/composer/rich-text-field";
 
 /**
  * A read view of the host's tool approval gate: the calls waiting for a
@@ -150,6 +153,13 @@ export type PetrinautAiAssistant = {
    * panel's local response stream.
    */
   requestStop?: () => Promise<PetrinautAiStopResult>;
+  /**
+   * The host's entities for the composer's `#`: what follows `#`, answered
+   * with matching entities by full id and readable label. Omitted: `#` is
+   * plain text. Keep its identity while the signed-in scope stays the same,
+   * and replace it when that scope changes.
+   */
+  lookupEntities?: EntityLookup;
   /** Render a host-owned control inside the assistant composer. */
   renderComposerControl?: PetrinautAiComposerControl;
   /** Render host-owned status above the text composer or Voice dock. */

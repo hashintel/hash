@@ -21,6 +21,7 @@ import {
 import { responseIndexOf } from "./legacy-bridge/use-chat-source";
 
 import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
+import type { ComposerFieldHandle } from "../chat/composer/rich-text-field";
 
 const dockStyle = css({
   display: "flex",
@@ -238,7 +239,7 @@ export const useAnswerDock = ({
   /** Whether questions can show at all: Chat, settled, composing. */
   enabled: boolean;
   input: string;
-  inputRef: RefObject<HTMLTextAreaElement | null>;
+  inputRef: RefObject<ComposerFieldHandle | null>;
   onInputChange: (value: string) => void;
   onSend: (text: string) => void;
 }) => {
@@ -250,9 +251,7 @@ export const useAnswerDock = ({
   const [focusRequest, setFocusRequest] = useState(0);
   useLayoutEffect(() => {
     if (focusRequest === 0) return;
-    const textarea = inputRef.current;
-    textarea?.focus({ preventScroll: true });
-    textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
+    inputRef.current?.focusEnd();
   }, [focusRequest, inputRef]);
   // The composer's text answers the offer last shown, even while the dock is
   // hidden or a turn failed; a reply that brings other questions discards that

@@ -18,6 +18,11 @@ import {
   ordinaryConstructionConversationIdFrom,
 } from "@hashintel/brunch-agent/client";
 import {
+  composerField,
+  pressInComposer,
+  replaceComposerText,
+} from "@hashintel/brunch-agent/testing/composer-field";
+import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadMonaco,
@@ -193,16 +198,8 @@ test("empty-canvas and composer text share one Brunch conversation and its budge
   expect(send).toHaveBeenCalledOnce();
   expect(screen.getByText("Model RelayDesk", { selector: "div" })).toBeTruthy();
 
-  fireEvent.change(
-    screen.getByRole("textbox", { name: "Message AI assistant" }),
-    { target: { value: "Add a queue" } },
-  );
-  await act(async () =>
-    fireEvent.keyDown(
-      screen.getByRole("textbox", { name: "Message AI assistant" }),
-      { key: "Enter", code: "Enter" },
-    ),
-  );
+  await replaceComposerText(composerField(), "Add a queue");
+  await pressInComposer(composerField(), "Enter", { code: "Enter" });
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
   expect(
     parsePetrinautUserMessageBody(send.mock.calls[1]?.[0].message.body ?? ""),

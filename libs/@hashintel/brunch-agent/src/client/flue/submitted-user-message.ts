@@ -1,5 +1,6 @@
 import {
   ledgerCommentsMessage,
+  messageReferences,
   parseLedgerComments,
   petrinautContextualUserMessageBody,
   petrinautSubmissionContext,
@@ -19,7 +20,9 @@ import type { UIMessage } from "ai";
  * data. Petrinaut's assistant appends a reserved diagnostics message after
  * client tool results; Brunch reads diagnostics through its own tools, so the
  * turn never carries it. A turn marked as Ledger comments goes to Brunch as
- * the comment signal, carrying the host's version load.
+ * the comment signal, carrying the host's version load. The text keeps
+ * its reference directives as written; those of a kind Brunch recognises are
+ * read out of this turn's text alone into its context.
  */
 export const frameUserSubmission = (
   messages: readonly UIMessage[],
@@ -45,7 +48,10 @@ export const frameUserSubmission = (
       ),
     };
   }
-  const submissionContext = petrinautSubmissionContext(context);
+  const submissionContext = petrinautSubmissionContext({
+    ...context,
+    references: messageReferences(submitted.message.body),
+  });
   if (submissionContext === undefined) return submitted;
   return {
     messageId: submitted.messageId,

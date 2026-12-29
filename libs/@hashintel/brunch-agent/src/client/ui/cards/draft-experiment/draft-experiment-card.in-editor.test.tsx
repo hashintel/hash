@@ -14,6 +14,10 @@ import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
 
 import {
+  findComposerField,
+  replaceComposerText,
+} from "../../../../testing/composer-field";
+import {
   InProcessLspWorker,
   NoopResizeObserver,
 } from "../../../../testing/petrinaut-jsdom";
@@ -180,9 +184,9 @@ test("a draft this panel's stream delivers is claimed here", async () => {
         }),
       ),
   });
-  fireEvent.change(
-    await screen.findByRole("textbox", { name: "Message AI assistant" }),
-    { target: { value: "Draft the staffing experiment." } },
+  await replaceComposerText(
+    await findComposerField(),
+    "Draft the staffing experiment.",
   );
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
   await vi.waitFor(() =>

@@ -8,6 +8,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import {
+  composerField,
+  replaceComposerText,
+} from "../../../testing/composer-field";
 import { source } from "../../thread/testing/source";
 import { SaveApprovalFlow, StreamedReplyAndStop } from "./thread.stories";
 
@@ -62,15 +66,14 @@ test("Allow on the save card gives way to the pending row, then the saved net", 
   expect(row()?.closest("button")?.textContent).toContain("Saved the net");
 });
 
-test("a sent prompt streams a reply until a late Stop ends it", () => {
+test("a sent prompt streams a reply until a late Stop ends it", async () => {
   vi.useFakeTimers();
   render(<StreamedReplyAndStop />);
   const transcript = () => screen.getByTestId("ai-transcript").textContent;
-  fireEvent.change(
-    screen.getByRole("textbox", { name: "Message AI assistant" }),
-    { target: { value: "Model the waiting room." } },
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await replaceComposerText(composerField(), "Model the waiting room.");
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  });
   expect(transcript()).toContain("Model the waiting room.");
 
   advance(3500);

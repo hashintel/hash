@@ -48,7 +48,9 @@ import type { PetrinautAiInputMode } from "../../hosts/petrinaut/composer-contro
 import type { AiToolTarget } from "../../hosts/petrinaut/tool-summaries";
 import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
 import type { OnInteractiveToolSubmit } from "../cards/tool-call-words";
+import type { ComposerFieldHandle } from "../chat/composer/rich-text-field";
 import type { PetrinautAiAssistant } from "./petrinaut";
+import type { TriggerAdapter } from "@assistant-ui/react";
 import type { ChatStatus } from "ai";
 
 export type { OnInteractiveToolSubmit };
@@ -62,7 +64,12 @@ const errorNotification = (
   detail?: string,
 ): AddNotificationInput => ({ detail, message, tone: "error" });
 
-export type PanelContentsProps = {
+export type PanelContentsProps = Pick<
+  PetrinautAiAssistant,
+  "lookupEntities"
+> & {
+  /** The composer's `$`: the net's named elements. */
+  netElements?: TriggerAdapter;
   additionalTab?: PetrinautAiAssistant["additionalTab"];
   headerActions?: PetrinautAiAssistant["headerActions"];
   actionsInputMode?: PetrinautAiAssistant["actionsInputMode"];
@@ -201,16 +208,16 @@ const DockedComposer = ({
   control,
   hint,
   inputRef,
-  isOpen,
   textEntry,
-}: {
+  netElements,
+  lookupEntities,
+}: Pick<PanelContentsProps, "netElements" | "lookupEntities"> & {
   messages: PetrinautAiMessage[];
   dockEnabled: boolean;
   onSendAnswer: (answer: string) => void;
   control?: ReactNode;
   hint?: string;
-  inputRef: RefObject<HTMLTextAreaElement | null>;
-  isOpen: boolean;
+  inputRef: RefObject<ComposerFieldHandle | null>;
   textEntry: boolean;
 }) => {
   const aui = useAui();
@@ -230,8 +237,9 @@ const DockedComposer = ({
         control={control}
         hint={hint}
         inputRef={inputRef}
-        isOpen={isOpen}
         textEntry={textEntry}
+        netElements={netElements}
+        lookupEntities={lookupEntities}
         takeover={
           answerDock && {
             onSubmit: answerDock.onSubmit,
@@ -294,6 +302,8 @@ export const PanelContents = ({
   renderSystemMessage,
   sendCount,
   workingLabel,
+  netElements,
+  lookupEntities,
 }: PanelContentsProps) => {
   // A row or card calls the host's handler only when the person acts, so it
   // reads the latest one then, and a new handler draws no finished row again.
@@ -360,7 +370,7 @@ export const PanelContents = ({
     notifications.add(errorNotification("AI assistant error", notice.message));
   }, [notifications, notice]);
 
-  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const inputRef = useRef<ComposerFieldHandle | null>(null);
 
   const showChips = !chipsDismissed && !reviewingHostTab;
   const suppressChips =
@@ -372,7 +382,7 @@ export const PanelContents = ({
     if (isOpen) {
       const target = inputRef.current;
       if (target) {
-        target.focus({ preventScroll: true });
+        target.focus();
       } else {
         // A review tab draws no text field and the panel API names no focus
         // target, so focus falls back to the panel.
@@ -552,8 +562,9 @@ export const PanelContents = ({
               control={composerControl}
               hint={composerHint}
               inputRef={inputRef}
-              isOpen={isOpen}
               textEntry={!reviewingHostTab}
+              netElements={netElements}
+              lookupEntities={lookupEntities}
             />
           </div>
         </div>
