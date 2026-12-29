@@ -1408,6 +1408,7 @@ where
             entity_ids.len(),
         );
         for (index, (mut params, &entity_id)) in params.into_iter().zip(&entity_ids).enumerate() {
+            custom_view::check_create_options(&params)?;
             let entity_type = ClosedMultiEntityType::from_multi_type_closed_schema(
                 stream::iter(&params.entity_type_ids)
                     .then(|entity_type_url| async {

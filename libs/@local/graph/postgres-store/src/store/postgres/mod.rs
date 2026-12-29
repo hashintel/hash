@@ -938,10 +938,10 @@ where
     }
 
     async fn archive_policy_from_database(
-        &mut self,
+        &self,
         policy_id: PolicyId,
     ) -> Result<u64, Report<RemovePolicyError>> {
-        self.as_mut_client()
+        self.as_client()
             .execute(
                 "
                     WITH removed_policy AS (

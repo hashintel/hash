@@ -390,7 +390,7 @@ impl<C: AsClient, A: Send + Sync> PostgresStore<C, InTransaction, A> {
         let PatchEntityParams {
             entity_id,
             expected_edition_id: _,
-            decision_time: _,
+            decision_time,
             entity_type_ids,
             properties,
             draft,
@@ -437,7 +437,7 @@ impl<C: AsClient, A: Send + Sync> PostgresStore<C, InTransaction, A> {
         {
             return Ok(EntityPatchPreparation::Unchanged(Box::new(previous_entity)));
         }
-        let previous_scope = super::custom_view::view_scope(&previous_entity)?.map(str::to_owned);
+        let previous_view = super::custom_view::view_definition(&previous_entity)?;
         let was_archived = previous_entity.metadata.archived;
         let mut entity = previous_entity;
         entity.metadata.record_id.entity_id = entity_id;
@@ -448,8 +448,14 @@ impl<C: AsClient, A: Send + Sync> PostgresStore<C, InTransaction, A> {
         entity.metadata.properties = properties.metadata;
         entity.metadata.archived = archived;
         entity.metadata.confidence = confidence;
-        self.authorize_view_patch(previous_scope.as_deref(), was_archived, &entity, draft)
-            .await?;
+        self.authorize_view_patch(
+            previous_view.as_ref(),
+            was_archived,
+            &entity,
+            draft,
+            decision_time.is_some(),
+        )
+        .await?;
         entity.metadata.provenance.edition = EntityEditionProvenance {
             created_by_id: ActorEntityUuid::from(actor_id),
             archived_by_id: None,
