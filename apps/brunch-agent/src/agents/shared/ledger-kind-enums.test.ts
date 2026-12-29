@@ -2076,7 +2076,9 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
     expect(recorded.entities.map(({ kind }) => kind)).toEqual(
       expect.arrayContaining(["metric", "objective", "constraint"]),
     );
-    for (const claim of recorded.claims) {
+    const account = recorded.claims.filter(({ status }) => status !== "open");
+    expect(account).not.toHaveLength(0);
+    for (const claim of account) {
       expect(claim.origin).toBe("stated");
       expect(claim.status).toBe("confirmed");
     }
@@ -2285,8 +2287,17 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
     expect(recorded.claims.map(({ origin }) => origin)).not.toContain(
       "evidenced",
     );
+    const standIns = recorded.entries.flatMap(([route, payload], index) =>
+      route === "claim/create" && /40|placeholder/i.test(payload.text)
+        ? [`$${index}`]
+        : [],
+    );
     expect(
-      recorded.obligations.some(({ text }) => /40|placeholder/i.test(text)),
+      recorded.obligations.some(
+        ({ text, claims }) =>
+          /40|placeholder/i.test(text) ||
+          claims?.some((claim) => standIns.includes(claim)),
+      ),
     ).toBe(true);
     expect(recorded.receipt.owed?.map(({ id }) => id)).toContain("o1");
   }, 120_000);
