@@ -58,7 +58,7 @@ const isReplyContent = (part: RecordedPart) =>
 const hasReplyText = (parts: readonly RecordedPart[]) =>
   parts.some((part) => part.type === "text" && part.text.trim().length > 0);
 
-/** A recorded `ledger_commit` with `endTurn`, the one call the server ends a turn on. */
+/** A recorded `ledger_commit` with `endTurn`, the commit a turn can close on. */
 const isClosingCommit = (part: RecordedPart) => {
   if (!isToolUIPart(part) || getToolName(part) !== brunchTools.ledgerCommit) {
     return false;
@@ -69,26 +69,24 @@ const isClosingCommit = (part: RecordedPart) => {
   return input?.endTurn === true && output?.status === "recorded";
 };
 
-/** A call that can end a batch: the commit, and answers offered beside it. */
-const mayEndBatch = (part: RecordedPart) =>
+/** An `offer_answers` that offered its questions. */
+const isSuccessfulOffer = (part: RecordedPart) =>
   isToolUIPart(part) &&
-  (getToolName(part) === brunchTools.ledgerCommit ||
-    getToolName(part) === brunchTools.offerAnswers);
+  getToolName(part) === brunchTools.offerAnswers &&
+  part.state === "output-available";
 
 /**
  * Whether a completed turn's last assistant message ended without a reply:
  * its last content is a call that ended, and the turn did not close on it.
- * The record keeps one assistant message per turn and no step markers. Flue
- * ends a batch only when every call in it terminates, and the server's calls
- * terminate only as a recorded `ledger_commit` with `endTurn`, and
- * `offer_answers` beside it, once the turn has replied by text anywhere in its
- * message (`closesWithCommit` in the agent's Ledger tools). So the turn
- * closed only when its message ends in such calls, one a closing commit, with
- * reply text; any part after them, even blank, is a step the model took after
- * the batch, and a final call of any other kind was followed by one that
- * wrote nothing. A nonterminating call just before the closing calls may have
- * shared their batch, followed by an empty step, or not: the record cannot
- * tell, and it reads as closed.
+ * Flue ends a batch only when every call in it terminates, so a turn closes
+ * only on a last call that terminates. Once the turn has replied by text, the
+ * server terminates a recorded `ledger_commit` with `endTurn`, and a
+ * successful `offer_answers` whose own message holds such a commit, wherever
+ * in it (`closesWithCommit` in the agent's Ledger tools). Any part after the
+ * last call, even blank, is a step the model took after the batch. The record
+ * keeps no step markers, so an earlier call that did not terminate may have
+ * shared the last call's batch, followed by an empty step, or not: the record
+ * cannot tell, and it reads as closed.
  */
 const endedWithoutReply = (
   parts: readonly RecordedPart[],
@@ -106,10 +104,10 @@ const endedWithoutReply = (
   if (parts.slice(lastIndex + 1).some((part) => part.type !== "step-start")) {
     return true;
   }
-  const closingCalls = parts.slice(
-    parts.findLastIndex((part) => !mayEndBatch(part)) + 1,
-  );
-  return !(submissionHasReplyText && closingCalls.some(isClosingCommit));
+  const lastCallTerminated =
+    isClosingCommit(last) ||
+    (isSuccessfulOffer(last) && parts.some(isClosingCommit));
+  return !(submissionHasReplyText && lastCallTerminated);
 };
 
 /**

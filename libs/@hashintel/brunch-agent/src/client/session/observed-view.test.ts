@@ -456,7 +456,7 @@ test("a refused commit after reply text did not close the turn, so it has no rep
 });
 
 // Flue ends a batch only when every call in it terminates: `ledger_compile`
-// never does, and `offer_answers` only beside a closing commit. Recorded tails
+// never does, and `offer_answers` only once its message holds a closing commit. Recorded tails
 // from the built server (reliable-chat-endings "a Ledger batch …" cases):
 //   [text, commit, compile]            2 model calls, follow-up empty
 //   [text, commit, compile, " \n "]    2 model calls, follow-up blank
@@ -486,6 +486,33 @@ const offerTool = (toolCallId = "offer-1") =>
     output: { offered: 1 },
     providerExecuted: true,
   }) as RecordedMessage["parts"][number];
+const failedOffer = {
+  type: "dynamic-tool",
+  toolName: "offer_answers",
+  toolCallId: "offer-failed",
+  state: "output-error",
+  input: { questions: [] },
+  errorText: "Offer at least one question.",
+  providerExecuted: true,
+} as RecordedMessage["parts"][number];
+const nonclosingCommit = {
+  type: "dynamic-tool",
+  toolName: "ledger_commit",
+  toolCallId: "commit-open",
+  state: "output-available",
+  input: { entries: [] },
+  output: { status: "recorded", commitId: "commit-open", revision: 2 },
+  providerExecuted: true,
+} as RecordedMessage["parts"][number];
+const refusedCommit = {
+  type: "dynamic-tool",
+  toolName: "ledger_commit",
+  toolCallId: "commit-refused",
+  state: "output-available",
+  input: { entries: [], endTurn: true },
+  output: { status: "refused", applied: false, revision: 1 },
+  providerExecuted: true,
+} as RecordedMessage["parts"][number];
 const reply = text("Recorded the reservoir.");
 
 test.each([
@@ -506,6 +533,36 @@ test.each([
     "a commit and offered answers with no reply text",
     [commitTool(), offerTool()],
   ],
+  [
+    "a refused commit after the closing one",
+    [reply, commitTool(), refusedCommit],
+  ],
+  [
+    "a failed commit after the closing one",
+    [reply, commitTool(), commitTool("refused", "commit-2")],
+  ],
+  [
+    "a commit without endTurn after the closing one",
+    [reply, commitTool(), nonclosingCommit],
+  ],
+  [
+    "a failed offer after the closing commit",
+    [reply, commitTool(), failedOffer],
+  ],
+  ["an offer and no commit", [reply, offerTool()]],
+  ["an offer after a refused commit", [reply, refusedCommit, offerTool()]],
+  [
+    "an offer after a commit without endTurn",
+    [reply, nonclosingCommit, offerTool()],
+  ],
+  [
+    "a blank step after a commit, reply text and an offer",
+    [commitTool(), reply, offerTool(), text(" \n ")],
+  ],
+  [
+    "a nonterminating call after a commit, reply text and an offer",
+    [commitTool(), reply, offerTool(), compileTool()],
+  ],
 ] as const)(
   "a Ledger batch with %s did not end the turn, so it has no reply",
   (_label, parts) => {
@@ -522,11 +579,24 @@ test.each([
     "offered answers before the closing commit",
     [reply, offerTool(), commitTool()],
   ],
+  [
+    "offered answers after a closing commit and then the reply text",
+    [commitTool(), reply, offerTool()],
+  ],
+  ["a closing commit after a failed offer", [reply, failedOffer, commitTool()]],
   // Indistinguishable from the same parts whose one batch was followed by an
   // empty step; read as the turn closing.
   [
     "a nonterminating call before the closing commit",
     [reply, compileTool(), commitTool()],
+  ],
+  [
+    "a nonterminating call between the closing commit and offered answers",
+    [reply, commitTool(), compileTool(), offerTool()],
+  ],
+  [
+    "a refused commit between the closing one and offered answers",
+    [reply, commitTool(), refusedCommit, offerTool()],
   ],
 ] as const)("a turn ending on %s replied", (_label, parts) => {
   expect(endingOfTurn([...parts])).toEqual(replied);
@@ -730,6 +800,23 @@ test("a multi-message submission whose reply text is in an earlier assistant mes
     ["a1-step-1", { type: "complete" }],
     ["a1-step-2", { type: "complete" }],
   ]);
+});
+
+test("a closing commit in an earlier assistant message does not close a turn on a later message's offer", () => {
+  expect(
+    statuses(
+      viewFromObservation(
+        observed({
+          messages: [
+            user("u1", "s1"),
+            assistant("a1-step-1", "s1", [commitTool()]),
+            assistant("a1-step-2", "s1", [reply, offerTool()]),
+          ],
+          settlements: [{ submissionId: "s1", outcome: "completed" }],
+        }),
+      ),
+    ).at(-1),
+  ).toEqual(["a1-step-2", { type: "complete", noReply: true }]);
 });
 
 test("negative control: reply text in an earlier unrelated submission does not satisfy a later submission closing on ledger_commit without its own reply text", () => {

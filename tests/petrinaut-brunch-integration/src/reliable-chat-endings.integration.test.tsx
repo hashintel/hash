@@ -33,7 +33,7 @@ import {
 } from "@hashintel/brunch-agent/testing/petrinaut-jsdom";
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
-import type { FlueClient } from "@flue/sdk";
+import type { FlueClient, FlueConversationPart } from "@flue/sdk";
 import type { SDCPN } from "@hashintel/petrinaut-core";
 
 await vi.hoisted(async () => {
@@ -471,8 +471,8 @@ test.each([
 );
 
 // Flue ends a batch only when every call in it terminates: `ledger_commit`
-// with `endTurn` once the turn has replied, `offer_answers` only beside such a
-// commit, and `ledger_compile` never. The record keeps no step markers, so
+// with `endTurn` once the turn has replied, `offer_answers` only once its message
+// holds such a commit, and `ledger_compile` never. The record keeps no step markers, so
 // the panel reads the ending from the message's tail. One tail it cannot
 // read: [text, ledger_compile, ledger_commit] is both the last row here (the
 // commit closing a later step) and the same calls in one batch followed by an
@@ -480,6 +480,11 @@ test.each([
 const reservoirReply = "Recorded the reservoir.";
 const closingCommit = (id: string) =>
   fauxToolCall("ledger_commit", { entries: [], endTurn: true }, { id });
+const openCommit = (id: string) =>
+  fauxToolCall("ledger_commit", { entries: [] }, { id });
+/** An offer of no questions, which the tool's input refuses. */
+const invalidOffer = (id: string) =>
+  fauxToolCall("offer_answers", { questions: [] }, { id });
 const ledgerMap = (id: string) => fauxToolCall("ledger_compile", {}, { id });
 const offeredAnswers = (id: string) =>
   fauxToolCall(
@@ -495,6 +500,16 @@ const offeredAnswers = (id: string) =>
     },
     { id },
   );
+/** A recorded part's type, or its tool's name with how the call went wrong, if it did. */
+const recordedAs = (part: FlueConversationPart) => {
+  if (part.type !== "dynamic-tool") return part.type;
+  if (part.state !== "output-available")
+    return `${part.toolName} ${part.state}`;
+  const output = part.output as { readonly status?: unknown } | null;
+  return output?.status === "refused"
+    ? `${part.toolName} refused`
+    : part.toolName;
+};
 const batch = (content: Parameters<typeof fauxAssistantMessage>[0]) =>
   fauxAssistantMessage(content, { stopReason: "toolUse" });
 
@@ -563,6 +578,61 @@ test.each([
     tail: ["ledger_commit", "offer_answers"],
     noReply: 1,
   },
+  {
+    name: "a commit before any reply, then the reply beside offered answers",
+    steps: [
+      batch([closingCommit("commit-g")]),
+      batch([fauxText(reservoirReply), offeredAnswers("offer-g")]),
+    ],
+    calls: 2,
+    tail: ["ledger_commit", "text", "offer_answers"],
+    noReply: 0,
+  },
+  {
+    name: "a second commit refused beside the closing one, then an empty step",
+    steps: [
+      batch([
+        fauxText(reservoirReply),
+        closingCommit("commit-h"),
+        closingCommit("commit-h-2"),
+      ]),
+    ],
+    calls: 2,
+    tail: ["text", "ledger_commit", "ledger_commit refused"],
+    noReply: 1,
+  },
+  {
+    name: "a failed offer beside the closing commit, then an empty step",
+    steps: [
+      batch([
+        fauxText(reservoirReply),
+        closingCommit("commit-i"),
+        invalidOffer("offer-i"),
+      ]),
+    ],
+    calls: 2,
+    tail: ["text", "ledger_commit", "offer_answers output-error"],
+    noReply: 1,
+  },
+  {
+    name: "a commit without endTurn after a batch left open, then an empty step",
+    steps: [
+      batch([
+        fauxText(reservoirReply),
+        closingCommit("commit-j"),
+        invalidOffer("offer-j"),
+      ]),
+      batch([openCommit("commit-j-2")]),
+    ],
+    calls: 3,
+    tail: [
+      "text",
+      "ledger_commit",
+      "offer_answers output-error",
+      "ledger_commit",
+    ],
+    noReply: 1,
+  },
 ])(
   "a Ledger batch ending: $name",
   async ({ steps, calls, tail, noReply }) => {
@@ -581,13 +651,7 @@ test.each([
           expect(history?.settlements.map(({ outcome }) => outcome)).toEqual([
             "completed",
           ]);
-          expect(
-            history?.messages
-              .at(-1)
-              ?.parts.map((part) =>
-                part.type === "dynamic-tool" ? part.toolName : part.type,
-              ),
-          ).toEqual(tail);
+          expect(history?.messages.at(-1)?.parts.map(recordedAs)).toEqual(tail);
           expectNotWaiting();
           expect(screen.queryAllByText("No reply received")).toHaveLength(
             noReply,
@@ -600,7 +664,7 @@ test.each([
         screen.queryAllByText(reservoirReply, {
           selector: '[data-role="assistant"] *',
         }),
-      ).toHaveLength(tail[0] === "text" ? 1 : 0);
+      ).toHaveLength(tail.includes("text") ? 1 : 0);
       expect(screen.queryByText("Response failed")).toBeNull();
     } finally {
       unmount();
