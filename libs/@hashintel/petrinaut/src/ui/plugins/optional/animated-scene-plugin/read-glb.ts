@@ -7,6 +7,7 @@
  * that names further files is refused, so loading a model reaches the one
  * URL the scene declares and no other.
  */
+import { readImageSize } from "./read-glb/image-size";
 
 /** The largest file a scene loads. */
 export const maxModelBytes = 16 * 1024 * 1024;
@@ -26,8 +27,21 @@ export const maxModelMeshes = 5_000;
  */
 const maxDeclaredValues = 4_000_000;
 
+/** The most pixels one image of a file unpacks to: 2,048 by 2,048. */
+const maxImagePixels = 2_048 * 2_048;
+
+/** The most pixels all images of a file unpack to: six of 1,024 by 1,024. */
+const maxModelPixels = 6 * 1_024 * 1_024;
+
+/** Red, green, blue and alpha, as the browser unpacks every image. */
+const pixelBytes = 4;
+
+/** The graphics card holds an image at half its size, a quarter, and so on: a third more. */
+const sampledPixelBytes = (pixelBytes * 4) / 3;
+
 const glbMagic = 0x46546c67;
 const jsonChunk = 0x4e4f534a;
+const binaryChunk = 0x004e4942;
 const headerBytes = 12;
 const chunkHeaderBytes = 8;
 
@@ -40,6 +54,7 @@ const unsupportedExtensions: Readonly<Record<string, string>> = {
 
 type GltfJson = {
   bufferViews?: {
+    buffer?: number;
     byteLength: number;
     byteOffset?: number;
     byteStride?: number;
@@ -55,7 +70,12 @@ type GltfJson = {
   nodes?: { mesh?: unknown; extensions?: Record<string, unknown> }[];
   extensionsUsed?: unknown[];
   buffers?: { uri?: unknown }[];
-  images?: { uri?: unknown }[];
+  images?: { uri?: unknown; bufferView?: number }[];
+  textures?: {
+    source?: number;
+    sampler?: number;
+    extensions?: Record<string, { source?: number } | undefined>;
+  }[];
   extensionsRequired?: unknown[];
 };
 
@@ -66,6 +86,9 @@ const tooLarge = (): Error =>
   new Error(
     `The file is larger than ${megabytes(maxModelBytes)}, the most a scene loads.`,
   );
+
+const tooMuchMemory = (): Error =>
+  new Error("This model needs too much memory. Use a smaller model.");
 
 /** The meshes the file places: one for each part of the mesh of each node. */
 const countMeshes = ({ meshes = [], nodes = [] }: GltfJson): number => {
@@ -145,6 +168,98 @@ const decodedBytes = ({
   return bytes;
 };
 
+const unreadableImage = (): Error =>
+  new Error("The images in the file must be PNG or JPEG.");
+
+const dataUrlBytes = (url: unknown): Uint8Array => {
+  const [, base64] = /^data:[^,]*;base64,(.*)$/isu.exec(String(url)) ?? [];
+  if (base64 === undefined) {
+    throw unreadableImage();
+  }
+  try {
+    return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  } catch {
+    throw unreadableImage();
+  }
+};
+
+/**
+ * The bytes the images of the file take once unpacked, no more than `budget`.
+ * It finds each image where the loader does and trusts only its own bytes: the
+ * browser ignores the type the file gives it.
+ */
+const imageBytes = (
+  { buffers = [], bufferViews = [], images = [], textures = [] }: GltfJson,
+  binary: Uint8Array,
+  budget: number,
+): number => {
+  const bufferBytes = new Map<number, Uint8Array>();
+  const readView = (index: number): Uint8Array => {
+    const { buffer = 0, byteOffset = 0, byteLength } = bufferViews[index] ?? {};
+    let bytes = bufferBytes.get(buffer);
+    if (!bytes) {
+      const uri = buffers[buffer]?.uri;
+      bytes = uri === undefined ? binary : dataUrlBytes(uri);
+      bufferBytes.set(buffer, bytes);
+    }
+    return bytes.subarray(byteOffset, byteOffset + (byteLength ?? 0));
+  };
+
+  let bytes = 0;
+  const charge = (amount: number): void => {
+    bytes += Math.ceil(amount);
+    if (bytes > budget) {
+      throw tooMuchMemory();
+    }
+  };
+
+  let modelPixels = 0;
+  const pixelsOf = new Map<number, number>();
+  const readPixels = (source: number): number => {
+    const { uri, bufferView } = images[source] ?? {};
+    const file =
+      bufferView === undefined ? dataUrlBytes(uri) : readView(bufferView);
+    const size = readImageSize(file);
+    if (!size) {
+      throw unreadableImage();
+    }
+    const pixels = size.width * size.height;
+    if (pixels > maxImagePixels) {
+      throw new Error(
+        `The file has an image of ${size.width.toLocaleString("en-US")} × ${size.height.toLocaleString("en-US")} pixels. The largest a model can have is 2,048 × 2,048.`,
+      );
+    }
+    modelPixels += pixels;
+    if (modelPixels > maxModelPixels) {
+      throw new Error(
+        "The images in the file are too large together. A model can have six of 1,024 × 1,024 pixels.",
+      );
+    }
+    charge(file.byteLength + pixels * pixelBytes);
+    return pixels;
+  };
+
+  // The graphics card holds an image again for each way it is sampled.
+  const sampled = new Set<string>();
+  for (const { source, sampler, extensions } of textures) {
+    for (const image of [
+      source,
+      extensions?.EXT_texture_webp?.source,
+      extensions?.EXT_texture_avif?.source,
+    ]) {
+      const use = `${image}:${sampler}`;
+      if (image === undefined || sampled.has(use)) {
+        continue;
+      }
+      sampled.add(use);
+      const pixels = pixelsOf.get(image) ?? readPixels(image);
+      pixelsOf.set(image, pixels);
+      charge(pixels * sampledPixelBytes);
+    }
+  }
+  return bytes;
+};
+
 /** Check the file and return the bytes to reserve before handing it to Three.js. */
 export const checkGlb = (data: ArrayBuffer): number => {
   if (data.byteLength > maxModelBytes) {
@@ -170,6 +285,8 @@ export const checkGlb = (data: ArrayBuffer): number => {
     throw new Error("The file is not a complete binary glTF.");
   }
   // Three.js uses the last JSON chunk. It must read the one we check here.
+  // It uses the last binary chunk too.
+  let binary = new Uint8Array();
   let offset = jsonStart + jsonLength;
   while (offset < data.byteLength) {
     if (
@@ -180,6 +297,13 @@ export const checkGlb = (data: ArrayBuffer): number => {
     }
     if (view.getUint32(offset + 4, true) === jsonChunk) {
       throw new Error("A binary glTF must have only one JSON chunk.");
+    }
+    if (view.getUint32(offset + 4, true) === binaryChunk) {
+      binary = new Uint8Array(
+        data,
+        offset + chunkHeaderBytes,
+        view.getUint32(offset, true),
+      );
     }
     offset += chunkHeaderBytes + view.getUint32(offset, true);
   }
@@ -229,7 +353,11 @@ export const checkGlb = (data: ArrayBuffer): number => {
       );
     }
   }
-  return data.byteLength + decodedBytes(json);
+  const bytes = data.byteLength + decodedBytes(json);
+  if (bytes > maxDecodedBytes) {
+    throw tooMuchMemory();
+  }
+  return bytes + imageBytes(json, binary, maxDecodedBytes - bytes);
 };
 
 /**
