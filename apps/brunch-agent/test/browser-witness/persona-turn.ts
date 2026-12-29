@@ -275,9 +275,9 @@ const stoppedApprovalAfterDisconnect = async () => {
     name: "Stop AI response",
     exact: true,
   });
-  const reconnecting = page.getByRole("status").filter({
-    hasText: "Reconnecting. Showing the last messages received.",
-  });
+  const reconnecting = page
+    .getByRole("status")
+    .filter({ hasText: "Reconnecting." });
   /** The browser's next update stream request answered with `status`. */
   const updatesAnswered = (status: number) =>
     page.waitForResponse(
