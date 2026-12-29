@@ -111,6 +111,19 @@ test.each([true, false])(
   },
 );
 
+test("a detail of a proposed reconciliation is drawn beneath it", () => {
+  const container = renderDocument(projectLedger(ledger), false);
+  const parentOf = (address: string) =>
+    container
+      .querySelector(`[data-ledger-address="${address}"]`)
+      ?.closest("li")
+      ?.parentElement?.closest("li")
+      ?.querySelector("[data-ledger-address]")
+      ?.getAttribute("data-ledger-address");
+  expect(parentOf("c11")).toBe("c10");
+  expect(parentOf("c12")).toBe("c11");
+});
+
 test("first occurrences are found 10,000 refinements deep", () => {
   const depth = 10_000;
   const first = firstShownIn(

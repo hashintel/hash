@@ -121,7 +121,7 @@ export const compileClaims = (claims: readonly ClaimRecord[]) => {
 
   /** Why each stale claim is stale, a reconciled one included. */
   const stale = new Map<string, readonly StaleReason[]>();
-  /** The question a partial answer is shown under, or the answer it adds to. */
+  /** What a claim adds to and is shown under: an open question, a proposed reconciliation, or another such claim. */
   const answers = new Map<string, string>();
   /** Each tentative claim proposed to reconcile a conflict, with that conflict. */
   const candidates = new Map<string, string>();
@@ -191,6 +191,7 @@ export const compileClaims = (claims: readonly ClaimRecord[]) => {
     const question = refines.find(
       (base) =>
         answers.has(base) ||
+        candidates.has(base) ||
         (!retired.has(base) && recordOf(base)?.status === "open"),
     );
     if (question === undefined) standing.add(address);

@@ -754,6 +754,92 @@ describe("combinations the rows leave open", () => {
   });
 });
 
+describe("details of a proposed reconciliation", () => {
+  const detailed: Step[] = [
+    ...row5,
+    ["transfers come from billing", { refines: ["c3"] }],
+  ];
+
+  test("they nest under the proposal while it waits", () => {
+    const result = interview([
+      ...detailed,
+      ["mostly on Mondays", { refines: ["c4"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "",
+      questions: ["conflict c1 c2 + c3(c4(c5))"],
+      notes: [],
+    });
+    expect(result.markdown).toContain(
+      [
+        "  - Proposed to reconcile `c1`, `c2`: 45 external + 7 transfers = 52 \u2014 inferred \u00b7 tentative `c3`",
+        "    - transfers come from billing \u2014 stated \u00b7 confirmed `c4`",
+        "      - mostly on Mondays \u2014 stated \u00b7 confirmed `c5`",
+      ].join("\n"),
+    );
+  });
+
+  test("they stand with the proposal once another claim settles the conflict", () => {
+    const result = interview([
+      ...detailed,
+      ["45 in winter, 52 in summer", { reconciles: both }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "c3(c4) c5",
+      questions: [],
+      notes: [],
+    });
+  });
+
+  test("superseding the proposal makes them stale", () => {
+    const result = interview([
+      ...detailed,
+      ["there are no transfers", { supersedes: ["c3"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "c5",
+      questions: ["conflict c1 c2", "stale c4 stale"],
+      notes: ["c4 is now stale: it refines c3, which was superseded; see c5."],
+    });
+  });
+
+  test("so does the proposal losing an account", () => {
+    const result = interview([
+      ...detailed,
+      ["45 was last year", { supersedes: ["c1"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "c2 c5",
+      questions: ["stale c3 stale", "stale c4 stale"],
+      notes: [
+        "c3 is now stale: it reconciles c1, which was superseded; see c5.",
+        "c4 is now stale: it refines c3, which is stale.",
+      ],
+    });
+  });
+
+  test.each([
+    [
+      ["c3", "c4"],
+      ["conflict c1 c2 + c3(c5)", "open c4"],
+    ],
+    [
+      ["c4", "c3"],
+      ["conflict c1 c2 + c3", "open c4(c5)"],
+    ],
+  ])(
+    "a claim refining a proposal and an open question is shown once, under the first it names: %j",
+    (refines, questions) => {
+      const result = interview([
+        ...row5,
+        ["what are transfers", { status: "open" }],
+        ["calls moved from billing", { refines }],
+      ]);
+      expect(read(result)).toEqual({ stands: "", questions, notes: [] });
+    },
+  );
+});
+
 describe("what a new call may say", () => {
   const issues = (fields: object) =>
     v
@@ -1085,34 +1171,46 @@ test("claims with different successors or accounts keep their own sets and histo
   }
 });
 
-/** Claims whose edges name any earlier claims, each at most once. */
+/** Two accounts in conflict and a proposal to reconcile them, which random edges seldom make. */
+const proposal = [
+  claimRecord(0),
+  claimRecord(1, { contradicts: ["c1"] }),
+  claimRecord(2, { status: "tentative", reconciles: both }),
+];
+
+/** Claims whose edges name any earlier claims, each at most once; half the graphs start with a proposal. */
 const claimGraphs = fc
-  .array(
-    fc.record({
-      status: fc.constantFrom(
-        "confirmed" as const,
-        "confirmed" as const,
-        "tentative" as const,
-        "open" as const,
-        "conflicted" as const,
-        "out-of-scope" as const,
-      ),
-      named: fc.uniqueArray(
-        fc.record({ back: fc.nat(11), edge: fc.constantFrom(...claimEdges) }),
-        { selector: ({ back }) => back, maxLength: 5 },
-      ),
-    }),
-    { minLength: 1, maxLength: 12 },
+  .tuple(
+    fc.constantFrom([], proposal),
+    fc.array(
+      fc.record({
+        status: fc.constantFrom(
+          "confirmed" as const,
+          "confirmed" as const,
+          "tentative" as const,
+          "open" as const,
+          "conflicted" as const,
+          "out-of-scope" as const,
+        ),
+        named: fc.uniqueArray(
+          fc.record({ back: fc.nat(11), edge: fc.constantFrom(...claimEdges) }),
+          { selector: ({ back }) => back, maxLength: 5 },
+        ),
+      }),
+      { minLength: 1, maxLength: 12 },
+    ),
   )
-  .map((claims) =>
-    claims.map(({ status, named }, index) => {
+  .map(([start, claims]) => [
+    ...start,
+    ...claims.map(({ status, named }, position) => {
+      const index = start.length + position;
       const edges: Edges = {};
       for (const { back, edge } of named)
         if (back < index) (edges[edge] ??= []).push(`c${index - back}`);
       if (edges.reconciles?.length === 1) delete edges.reconciles;
       return claimRecord(index, { status, ...edges });
     }),
-  );
+  ]);
 
 test("any claim graph puts each claim in the one place the rules give it", () => {
   fc.assert(
@@ -1124,25 +1222,21 @@ test("any claim graph puts each claim in the one place the rules give it", () =>
         claim.record.address,
         ...claim.refinements.flatMap(nested),
       ];
-      const placed = (place: string, shownClaims: ProjectedClaim[]) =>
-        shownClaims.flatMap(nested).map((address) => `${address} ${place}`);
+      const beneath = ({ record, refinements }: ProjectedClaim): string[] =>
+        refinements.flatMap((claim) => [
+          `${claim.record.address} beneath ${record.address}`,
+          ...beneath(claim),
+        ]);
       const places = [
-        ...placed(
-          "stands",
-          projection.sections.flatMap(({ kinds }) =>
-            kinds.flatMap(({ entities }) =>
-              entities.flatMap((entity) => entity.claims),
-            ),
-          ),
-        ),
+        ...projection.sections
+          .flatMap(({ kinds }) => kinds.flatMap(({ entities }) => entities))
+          .flatMap((entity) => entity.claims.flatMap(nested))
+          .map((address) => `${address} stands`),
         ...projection.questions.flatMap(
           ({ kind, claims: asked, candidates }) => [
             ...asked.map(({ record }) => `${record.address} ${kind}`),
-            ...placed(
-              "partial",
-              asked.flatMap(({ refinements }) => refinements),
-            ),
-            ...placed("candidate", candidates),
+            ...candidates.map(({ record }) => `${record.address} candidate`),
+            ...[...asked, ...candidates].flatMap(beneath),
           ],
         ),
       ];
@@ -1232,11 +1326,11 @@ test("any claim graph puts each claim in the one place the rules give it", () =>
         )
           return "candidate";
         if (status === "open" || status === "conflicted") return status;
-        return refines.some((base) =>
-          ["open", "partial"].includes(placeOf(base)),
-        )
-          ? "partial"
-          : "stands";
+        // A claim that adds to something unsettled is shown with it, and so is what adds to that claim.
+        const base = refines.find((earlier) =>
+          /^(?:open|candidate|beneath .*)$/.test(placeOf(earlier)),
+        );
+        return base === undefined ? "stands" : `beneath ${base}`;
       };
       const replaced = claims
         .map(({ address }) => address)
