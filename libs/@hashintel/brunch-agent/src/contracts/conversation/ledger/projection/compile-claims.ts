@@ -26,17 +26,23 @@ export const add = <Value>(
   else list.push(value);
 };
 
+/** One claim resting on another, before asking whether anything is wrong with that. */
+type Rest = Pick<StaleReason, "rests" | "on"> & { readonly address: string };
+
 /**
  * What the claims' edges come to: which claims are replaced, which conflict,
  * and where each of the others belongs on the map. Every edge names a claim
- * recorded earlier, so no step has to repeat until it settles. Time grows with
- * the claims and edges, plus three costs that can outgrow them in a dense
- * graph: filling the sets of current claims that replaced ones stand under,
- * comparing two of those sets for one edge at a time, and walking back through
- * the edges for each history. A chain shares one set, and so do claims with the
- * same successors; a claim whose several successors stand under different
- * claims needs its own. Claims share a history only when they replace the same
- * claims in the same order.
+ * recorded earlier, but support can come from a later one: a conclusion from a
+ * reconciled claim stands while a claim that reconciles it does. So failure
+ * spreads from its causes to what rests on them, in either direction, and
+ * claims that only rest on each other in a circle hold.
+ *
+ * Time grows with the claims and edges, plus two costs that can outgrow them
+ * in a dense graph: filling each distinct set of current claims that replaced
+ * ones stand under, and comparing each distinct pair of those sets once. A
+ * chain shares one set, and so do claims with the same successors. Histories
+ * cost what is read: each walks back through the edges, and claims share one
+ * only when they replace the same claims in the same order.
  */
 export const compileClaims = (claims: readonly ClaimRecord[]) => {
   const order = new Map(claims.map(({ address }, index) => [address, index]));
@@ -85,17 +91,31 @@ export const compileClaims = (claims: readonly ClaimRecord[]) => {
     under.set(address, shared);
   }
 
+  const compared = new Map<
+    ReadonlySet<string>,
+    Map<ReadonlySet<string>, boolean>
+  >();
+  /** Whether one current claim now stands for both. Only sets of several are worth remembering: any other comparison is a lookup. */
+  const areJoint = (one: string, other: string) => {
+    const [a, b] = [standsUnder(one), standsUnder(other)];
+    if (a === b) return true;
+    if (a.size === 1 || b.size === 1) return !a.isDisjointFrom(b);
+    const known = compared.get(a)?.get(b) ?? compared.get(b)?.get(a);
+    if (known !== undefined) return known;
+    const joint = !a.isDisjointFrom(b);
+    const withA = compared.get(a) ?? new Map<ReadonlySet<string>, boolean>();
+    compared.set(a, withA.set(b, joint));
+    return joint;
+  };
+
   /** Contradictions between claims that no one claim now stands for. */
   const disputes = claims.flatMap(({ address, contradicts = [] }) => {
     if (retired.has(address)) return [];
     return contradicts
-      .filter(
-        (target) =>
-          !retired.has(target) &&
-          standsUnder(target).isDisjointFrom(standsUnder(address)),
-      )
+      .filter((target) => !retired.has(target) && !areJoint(target, address))
       .map((target) => ({ address, target }));
   });
+  /** Each claim contested itself, with what contests it or what it reconciles. */
   const joined = new Map<string, string[]>();
   const join = (one: string, other: string) => {
     add(joined, one, other);
@@ -120,71 +140,128 @@ export const compileClaims = (claims: readonly ClaimRecord[]) => {
     }
   }
 
+  /** Each tentative claim that names an account in a conflict to reconcile, with the earliest such conflict. */
+  const proposals = new Map<string, string>();
+  /** The proposals, and what adds to one at any depth. What refines an open question only answers that. */
+  const proposed = new Set<string>();
+  for (const { address, status, refines = [], reconciles = [] } of claims) {
+    const earliest = reconciles
+      .flatMap((account) => conflicts.get(account) ?? [])
+      .reduce((least, one) => Math.min(least, orderOf(one)), Infinity);
+    const conflict = claims[earliest]?.address;
+    if (status === "tentative" && conflict !== undefined)
+      proposals.set(address, conflict);
+    if (
+      proposals.has(address) ||
+      refines.some(
+        (base) => proposed.has(base) && recordOf(base)?.status !== "open",
+      )
+    )
+      proposed.add(address);
+  }
+
+  /** What each claim that isn't superseded rests on, in the order its reasons are given. */
+  const rests = claims.flatMap((claim): Rest[] => {
+    const { address, refines = [], derivedFrom = [], reconciles = [] } = claim;
+    if (retired.has(address)) return [];
+    const lost = reconciles.filter((account) => retired.has(account));
+    const on = (kind: StaleReason["rests"], bases: readonly string[]) =>
+      bases
+        .flatMap((base) => recordOf(base) ?? [])
+        .map((record) => ({ address, rests: kind, on: record }));
+    return [
+      // Superseding the question a claim partly answers leaves the answer standing.
+      ...on("refines", refines).filter(
+        ({ on: base }) => !retired.has(base.address) || base.status !== "open",
+      ),
+      ...on("was derived from", derivedFrom),
+      // Only a confirmed claim with every account left stands in place of them.
+      ...on(
+        "reconciles",
+        claim.status === "confirmed" && lost.length === 0 ? reconciles : lost,
+      ),
+    ];
+  });
+
+  /** Claims that support no conclusion, but for one that a current claim stands for together with them. */
+  const failing = new Set(joined.keys());
+  for (const { address, status } of current)
+    if (status === "open" || status === "conflicted" || proposed.has(address))
+      failing.add(address);
+  const goneStale = new Set<string>();
+  /** What is wrong with the claim another rests on, if anything is. */
+  const problemWith = ({ address, rests: kind, on }: Rest) => {
+    const base = on.address;
+    if (retired.has(base)) return "was superseded";
+    // One claim stands for a reconciling claim and its accounts.
+    if (kind === "reconciles")
+      return goneStale.has(base) ? "is stale" : undefined;
+    if (kind === "refines" && replacedBy.has(base) && !replacedBy.has(address))
+      return "was reconciled";
+    const fails =
+      (kind === "refines" ? conflicts : failing).has(base) &&
+      !areJoint(base, address);
+    if (fails && conflicts.has(base)) return "is in a conflict";
+    if (goneStale.has(base)) return "is stale";
+    if (!fails) return undefined;
+    if (replacedBy.has(base))
+      return "is reconciled only by a claim that does not stand";
+    if (on.status === "open") return "is an open question";
+    if (on.status === "conflicted") return "has conflicting accounts";
+    return proposals.has(base)
+      ? "only proposes to reconcile a conflict"
+      : "only adds to a proposal to reconcile a conflict";
+  };
+
+  const restingOn = new Map<string, Rest[]>();
+  for (const rest of rests) add(restingOn, rest.on.address, rest);
+  /** For each replaced claim, the claims in its place that don't fail. */
+  const support = new Map(
+    [...replacedBy].map(([address, by]) => [address, new Set(by)]),
+  );
+  const waiting = claims.map(({ address }) => address);
+  // This also visits what is pushed on the way: a claim again once it fails, and once it is stale.
+  for (const base of waiting) {
+    for (const rest of restingOn.get(base) ?? []) {
+      if (goneStale.has(rest.address) || problemWith(rest) === undefined)
+        continue;
+      goneStale.add(rest.address);
+      failing.add(rest.address);
+      waiting.push(rest.address);
+    }
+    if (!failing.has(base)) continue;
+    for (const account of replacedClaims(base)) {
+      const left = support.get(account);
+      left?.delete(base);
+      if (left?.size !== 0 || failing.has(account)) continue;
+      failing.add(account);
+      waiting.push(account);
+    }
+  }
+
   /** Why each stale claim is stale, a reconciled one included. */
-  const stale = new Map<string, readonly StaleReason[]>();
+  const stale = new Map<string, StaleReason[]>();
+  for (const rest of rests) {
+    const problem = problemWith(rest);
+    if (problem === undefined) continue;
+    const see = problem === "is stale" ? undefined : under.get(rest.on.address);
+    add(stale, rest.address, {
+      rests: rest.rests,
+      on: rest.on,
+      problem,
+      see: see ?? new Set(),
+    });
+  }
+
   /** What a claim adds to and is shown under: an open question, a proposed reconciliation, or another such claim. */
   const answers = new Map<string, string>();
   /** Each tentative claim proposed to reconcile a conflict, with that conflict. */
   const candidates = new Map<string, string>();
   const standing = new Set<string>();
-  /** What is wrong with the claim another rests on, if anything is. A conflict doesn't count when one claim now stands for both. */
-  const unsettled = (base: string, address: string, toCurrent: boolean) => {
-    if (retired.has(base)) return "was superseded";
-    if (toCurrent && replacedBy.has(base)) return "was reconciled";
-    if (
-      conflicts.has(base) &&
-      standsUnder(base).isDisjointFrom(standsUnder(address))
-    )
-      return "is in a conflict";
-    return stale.has(base) ? "is stale" : undefined;
-  };
-  const unproven = (address: string) => {
-    if (replacedBy.has(address)) return undefined;
-    const status = recordOf(address)?.status;
-    if (status === "open") return "is an open question";
-    if (status === "conflicted") return "has conflicting accounts";
-    return candidates.has(address)
-      ? "only proposes to reconcile a conflict"
-      : undefined;
-  };
-  for (const claim of claims) {
-    const { address, status, refines = [], derivedFrom = [] } = claim;
-    if (retired.has(address)) continue;
-    const isCurrent = !replacedBy.has(address);
-    const { reconciles = [] } = claim;
-    const reasons: StaleReason[] = [];
-    const rest = (
-      rests: StaleReason["rests"],
-      base: string,
-      otherwise?: string,
-    ) => {
-      const on = recordOf(base);
-      const toCurrent = isCurrent && rests !== "reconciles";
-      const problem = unsettled(base, address, toCurrent) ?? otherwise;
-      if (on === undefined || problem === undefined) return;
-      const see = problem === "is stale" ? undefined : under.get(base);
-      reasons.push({ rests, on, problem, see: see ?? new Set() });
-    };
-    for (const base of refines)
-      // Superseding the question a claim partly answers leaves the answer standing.
-      if (!retired.has(base) || recordOf(base)?.status !== "open")
-        rest("refines", base);
-    for (const base of derivedFrom)
-      rest("was derived from", base, unproven(base));
-    const lost = reconciles.filter((account) => retired.has(account));
-    // Only a confirmed claim with every account left stands in place of them.
-    for (const account of status === "confirmed" && lost.length === 0
-      ? reconciles
-      : lost)
-      rest("reconciles", account);
-    if (reasons.length > 0) stale.set(address, reasons);
-
-    if (!isCurrent || conflicts.has(address) || stale.has(address)) continue;
-    const earliest = reconciles
-      .flatMap((account) => conflicts.get(account) ?? [])
-      .reduce((least, one) => Math.min(least, orderOf(one)), Infinity);
-    const conflict = claims[earliest]?.address;
-    if (status === "tentative" && conflict !== undefined) {
+  for (const { address, status, refines = [] } of current) {
+    if (conflicts.has(address) || stale.has(address)) continue;
+    const conflict = proposals.get(address);
+    if (conflict !== undefined) {
       candidates.set(address, conflict);
       continue;
     }

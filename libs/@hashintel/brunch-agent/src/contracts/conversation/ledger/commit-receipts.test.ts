@@ -7,6 +7,8 @@ import { generatedArcId } from "../../hosts/petrinaut/net-element-ids";
 import { ledgerAppendSchema } from "./append";
 import { foldCommits, prepareAppend, uncheckedChangesNote } from "./commits";
 
+import type { LedgerHistoryMessage } from "./commits";
+
 const netWith = (
   places: string[],
   transitions: { id: string; inputs: string[] }[] = [],
@@ -419,6 +421,60 @@ test("a receipt lists an edit that moved no revision, such as to a description, 
     ],
   ];
   expect(receipt(named)).not.toHaveProperty("unexplainedChanges");
+});
+
+test("a receipt reports a conclusion that lost its support once, and not again on a commit that changes nothing about it", () => {
+  const claim = (text: string, edges: object = {}) => [
+    "claim/create",
+    {
+      text,
+      entities: ["e1"],
+      origin: "stated",
+      status: "confirmed",
+      ...edges,
+    },
+  ];
+  const messages: LedgerHistoryMessage[] = [];
+  const notesOn = (entry: unknown[]) => {
+    const turn = messages.length;
+    const toolCallId = `ledger-${turn}`;
+    const call = pendingCommit(toolCallId, [entry]);
+    messages.push(userTurn(`user-${turn}`, "Go on."));
+    const output = prepareAppend({
+      history: {
+        messages: [...messages, assistantTurn(`assistant-${turn}`, [call])],
+      },
+      toolCallId,
+      entries: entriesOf([entry]),
+    });
+    if (output.status === "refused") throw new Error(output.message);
+    messages.push(
+      assistantTurn(`assistant-${turn}`, [
+        { ...call, state: "output-available", output },
+      ]),
+    );
+    return output.notes ?? [];
+  };
+  const entries = [
+    queueEntity,
+    claim("45/hr"),
+    claim("12 agents", { derivedFrom: ["c1"] }),
+    claim("52/hr", { contradicts: ["c1"] }),
+    claim("45 external + 7 transfers = 52", { reconciles: ["c1", "c3"] }),
+    claim("transfers are disabled", { contradicts: ["c4"] }),
+    claim("the desk opens at 8"),
+    claim("only since May", { refines: ["c5"] }),
+  ];
+  const [, , , contradicted, reconciled, contested, ...later] =
+    entries.map(notesOn);
+  expect(contradicted).toEqual([
+    "c2 is now stale: it was derived from c1, which is in a conflict.",
+  ]);
+  expect(reconciled).toEqual([]);
+  expect(contested).toEqual([
+    "c2 is now stale: it was derived from c1, which is in a conflict; see c4.",
+  ]);
+  expect(later).toEqual([[], []]);
 });
 
 /**

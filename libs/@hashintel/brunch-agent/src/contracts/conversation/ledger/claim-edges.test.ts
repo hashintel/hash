@@ -1,7 +1,7 @@
 import { fc } from "@fast-check/vitest";
 import { ul } from "md-pen";
 import * as v from "valibot";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { ledgerAppendSchema } from "./append";
 import { foldCommits, prepareAppend } from "./commits";
@@ -19,11 +19,9 @@ import type { LedgerHistoryMessage } from "./commits";
 import type { ClaimRecord } from "./projection/records";
 
 type Edges = Partial<Record<ClaimEdge, string[]>>;
-type ClaimFields = Edges & {
-  origin?: string;
-  status?: string;
-  entities?: string[];
-};
+type ClaimFields = Partial<
+  Pick<ClaimRecord, ClaimEdge | "origin" | "status" | "entities">
+>;
 type Step = readonly [text: string, fields?: ClaimFields];
 
 const user = (id: string): LedgerHistoryMessage => ({
@@ -150,8 +148,8 @@ const replacedIn = (result: ReturnType<typeof interview>) =>
     records: result.state.claims.map(({ address }) => address),
   }).superseded;
 
-const tentative = { status: "tentative" };
-const proposed = { origin: "inferred", status: "tentative" };
+const tentative = { status: "tentative" } as const;
+const proposed = { origin: "inferred", status: "tentative" } as const;
 const both = ["c1", "c2"];
 
 const row1: Step[] = [
@@ -615,6 +613,276 @@ describe("accounts that go stale after they were reconciled", () => {
   });
 });
 
+/** A conclusion from `c1`, which `c4` then reconciles with what contradicts it. */
+const supported: Step[] = [
+  ["45/hr"],
+  ["12 agents", { derivedFrom: ["c1"] }],
+  ["52/hr", { contradicts: ["c1"] }],
+  ["45 external + 7 transfers = 52", { reconciles: ["c1", "c3"] }],
+];
+const supportedTwice: Step[] = [
+  ...supported,
+  ["two rooms", { derivedFrom: ["c2"] }],
+];
+/** `c5`, which reconciles the premise of `c2`, is itself derived from `c4`. */
+const supportedByConclusion: Step[] = [
+  ["45/hr"],
+  ["12 agents", { derivedFrom: ["c1"] }],
+  ["52/hr", { contradicts: ["c1"] }],
+  ["transfers are counted"],
+  [
+    "45 external + 7 transfers = 52",
+    { reconciles: ["c1", "c3"], derivedFrom: ["c4"] },
+  ],
+  ["two rooms", { derivedFrom: ["c2"] }],
+];
+const supportedThroughTwo: Step[] = [
+  ...supported,
+  ["38/hr on holidays"],
+  ["it depends on the day", { reconciles: ["c4", "c5"] }],
+];
+const splitBeforeConflict: Step[] = [
+  ["45/hr"],
+  ["12 agents", { derivedFrom: ["c1"] }],
+  ["52/hr with transfers"],
+  ["45 external + 7 transfers = 52", { reconciles: ["c1", "c3"] }],
+  ["38/hr on holidays"],
+  ["45 on workdays, 38 on holidays", { reconciles: ["c1", "c5"] }],
+];
+/** `c4` and `c6` both reconcile the premise of `c2`; only `c6` is contradicted. */
+const split: Step[] = [
+  ...splitBeforeConflict,
+  ["holidays are like workdays", { contradicts: ["c6"] }],
+];
+/** `c4` and `c7` both reconcile the premise of `c2`; only `c7` is stale. */
+const splitWithStale: Step[] = [
+  ...splitBeforeConflict.slice(0, 5),
+  ["are holidays counted", { status: "open" }],
+  [
+    "45 on workdays, 38 on holidays",
+    { reconciles: ["c1", "c5"], derivedFrom: ["c6"] },
+  ],
+];
+/** `c4` reconciles the premise of `c2` and is itself derived from `c2`. */
+const circle: Step[] = [
+  ["45/hr"],
+  ["12 agents", { derivedFrom: ["c1"] }],
+  ["52/hr with transfers"],
+  [
+    "45 external + 7 transfers = 52",
+    { reconciles: ["c1", "c3"], derivedFrom: ["c2"] },
+  ],
+];
+
+const c2InConflict =
+  "c2 is now stale: it was derived from c1, which is in a conflict";
+const c5FollowsC2 = "c5 is now stale: it was derived from c2, which is stale.";
+
+describe("conclusions from a premise that was reconciled", () => {
+  test.each<
+    [
+      name: string,
+      {
+        steps: Step[];
+        stands: string;
+        questions?: string[];
+        notes?: string[];
+      },
+    ]
+  >([
+    [
+      "a conclusion stands while the claim that reconciles its premise does",
+      {
+        steps: supported,
+        stands: "c2 c4",
+      },
+    ],
+    [
+      "so it does when nothing contradicted the premise",
+      {
+        steps: supported.with(2, ["52/hr with transfers"]),
+        stands: "c2 c4",
+      },
+    ],
+    [
+      "and so does what is derived from the conclusion",
+      {
+        steps: supportedTwice,
+        stands: "c2 c4 c5",
+      },
+    ],
+    [
+      "a conclusion recorded after its premise was reconciled stands",
+      {
+        steps: [...settled, ["12 agents", { derivedFrom: ["c1"] }]],
+        stands: "c3 c4",
+      },
+    ],
+    [
+      "contradicting the reconciling claim makes each conclusion stale",
+      {
+        steps: [
+          ...supportedTwice,
+          ["transfers are disabled", { contradicts: ["c4"] }],
+        ],
+        stands: "",
+        questions: ["stale c2 stale", "conflict c4 c6", "stale c5 stale"],
+        notes: [`${c2InConflict}; see c4.`, c5FollowsC2],
+      },
+    ],
+    [
+      "a reconciling claim stands while its own premise does",
+      {
+        steps: supportedByConclusion,
+        stands: "c2 c4 c5 c6",
+      },
+    ],
+    [
+      "a reconciling claim gone stale through its own premise makes each conclusion stale",
+      {
+        steps: [
+          ...supportedByConclusion,
+          ["transfers are not counted", { supersedes: ["c4"] }],
+        ],
+        stands: "c7",
+        questions: ["stale c2 stale", "stale c5 stale", "stale c6 stale"],
+        notes: [
+          "c2 is now stale: it was derived from c1, which is reconciled only by a claim that does not stand; see c5.",
+          "c5 is now stale: it was derived from c4, which was superseded; see c7.",
+          "c6 is now stale: it was derived from c2, which is stale.",
+        ],
+      },
+    ],
+    [
+      "superseding the reconciling claim alone opens the premise's conflict again",
+      {
+        steps: [
+          ...supportedTwice,
+          ["there are no transfers", { supersedes: ["c4"] }],
+        ],
+        stands: "c6",
+        questions: ["conflict c1 c3", "stale c2 stale", "stale c5 stale"],
+        notes: [
+          `${c2InConflict}.`,
+          c5FollowsC2,
+          "c1 and c3 are now in conflict: c3's contradiction of c1 is no longer reconciled.",
+        ],
+      },
+    ],
+    [
+      "a claim that supersedes it and reconciles the same accounts takes its place",
+      {
+        steps: [
+          ...supportedTwice,
+          [
+            "45 in winter, 52 in summer",
+            { supersedes: ["c4"], reconciles: ["c1", "c3"] },
+          ],
+        ],
+        stands: "c2 c5 c6",
+      },
+    ],
+    [
+      "superseding the other account leaves the premise standing",
+      {
+        steps: [...supportedTwice, ["52 was a typo", { supersedes: ["c3"] }]],
+        stands: "c1 c2 c5 c6",
+        questions: ["stale c4 stale"],
+        notes: [
+          "c4 is now stale: it reconciles c3, which was superseded; see c6.",
+        ],
+      },
+    ],
+    [
+      "superseding the premise makes everything that rests on it stale",
+      {
+        steps: [...supportedTwice, ["40/hr", { supersedes: ["c1"] }]],
+        stands: "c3 c6",
+        questions: ["stale c2 stale", "stale c4 stale", "stale c5 stale"],
+        notes: [
+          "c2 is now stale: it was derived from c1, which was superseded; see c6.",
+          "c4 is now stale: it reconciles c1, which was superseded; see c6.",
+          c5FollowsC2,
+        ],
+      },
+    ],
+    [
+      "a conclusion stands when the reconciling claim is reconciled in turn",
+      {
+        steps: supportedThroughTwo,
+        stands: "c2 c6",
+      },
+    ],
+    [
+      "contradicting the last of two reconciling claims makes it stale",
+      {
+        steps: [
+          ...supportedThroughTwo,
+          ["every day is the same", { contradicts: ["c6"] }],
+        ],
+        stands: "",
+        questions: ["stale c2 stale", "conflict c6 c7"],
+        notes: [`${c2InConflict}; see c6.`],
+      },
+    ],
+    [
+      "one reconciling claim that stands is enough",
+      {
+        steps: split,
+        stands: "c2 c4",
+        questions: ["conflict c6 c7"],
+      },
+    ],
+    [
+      "so it is when the other is stale",
+      {
+        steps: splitWithStale,
+        stands: "c2 c4",
+        questions: ["open c6", "stale c7 stale"],
+      },
+    ],
+    [
+      "a conclusion goes stale once every claim that reconciles its premise is contested",
+      {
+        steps: [...split, ["transfers are disabled", { contradicts: ["c4"] }]],
+        stands: "",
+        questions: ["stale c2 stale", "conflict c4 c8", "conflict c6 c7"],
+        notes: [`${c2InConflict}; see c4, c6.`],
+      },
+    ],
+    [
+      "contradicting the premise itself contests every claim that reconciles it",
+      {
+        steps: [...split, ["40/hr", { contradicts: ["c1"] }]],
+        stands: "",
+        questions: ["stale c2 stale", "conflict c4 c6 c7 c8"],
+        notes: [`${c2InConflict}; see c4, c6.`],
+      },
+    ],
+    [
+      "a claim that reconciles its own conclusion's premise makes nothing stale",
+      {
+        steps: circle,
+        stands: "c2 c4",
+      },
+    ],
+    [
+      "a conflict in that circle makes all of it stale",
+      {
+        steps: [...circle, ["20 agents", { contradicts: ["c2"] }]],
+        stands: "",
+        questions: ["conflict c2 stale c5", "stale c4 stale"],
+        notes: [
+          "c2 is now stale: it was derived from c1, which is reconciled only by a claim that does not stand; see c4.",
+          "c4 is now stale: it was derived from c2, which is in a conflict.",
+        ],
+      },
+    ],
+  ])("%s", (_, { steps, stands, questions = [], notes = [] }) => {
+    expect(read(interview(steps))).toEqual({ stands, questions, notes });
+  });
+});
+
 describe("combinations the rows leave open", () => {
   test("a partial answer counts as settled for what is derived from it, and its details nest beneath it", () => {
     const result = interview([
@@ -838,6 +1106,101 @@ describe("details of a proposed reconciliation", () => {
       expect(read(result)).toEqual({ stands: "", questions, notes: [] });
     },
   );
+
+  const adds = (address: string) =>
+    `It was derived from \`${address}\`, which only adds to a proposal to reconcile a conflict.`;
+
+  test("they support no conclusion, however deep", () => {
+    const result = interview([
+      ...detailed,
+      ["billing needs 2 agents", { derivedFrom: ["c4"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "",
+      questions: ["conflict c1 c2 + c3(c4)", "stale c5 stale"],
+      notes: [],
+    });
+    expect(result.markdown).toContain(adds("c4"));
+
+    const deeper = interview([
+      ...detailed,
+      ["mostly on Mondays", { refines: ["c4"] }],
+      ["Mondays need 2 more agents", { derivedFrom: ["c5"] }],
+    ]);
+    expect(read(deeper)).toEqual({
+      stands: "",
+      questions: ["conflict c1 c2 + c3(c4(c5))", "stale c6 stale"],
+      notes: [],
+    });
+    expect(deeper.markdown).toContain(adds("c5"));
+  });
+
+  test("a conclusion from one stands once another claim settles the conflict", () => {
+    const result = interview([
+      ...detailed,
+      ["billing needs 2 agents", { derivedFrom: ["c4"] }],
+      ["45 in winter, 52 in summer", { reconciles: both }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "c3(c4) c5 c6",
+      questions: [],
+      notes: [],
+    });
+  });
+
+  test.each([
+    [
+      ["c3", "c4"],
+      ["conflict c1 c2 + c3(c5)", "open c4", "stale c6 stale"],
+    ],
+    [
+      ["c4", "c3"],
+      ["conflict c1 c2 + c3", "open c4(c5)", "stale c6 stale"],
+    ],
+  ])(
+    "one that also partly answers an open question supports no conclusion: %j",
+    (refines, questions) => {
+      const result = interview([
+        ...row5,
+        ["what are transfers", { status: "open" }],
+        ["calls moved from billing", { refines }],
+        ["billing needs 2 agents", { derivedFrom: ["c5"] }],
+      ]);
+      expect(read(result)).toEqual({ stands: "", questions, notes: [] });
+      expect(result.markdown).toContain(adds("c5"));
+    },
+  );
+
+  test("a partial answer to an open question about the proposal supports a conclusion", () => {
+    const result = interview([
+      ...row5,
+      ["where do transfers come from", { status: "open", refines: ["c3"] }],
+      ["some come from billing", { refines: ["c4"] }],
+      ["billing needs 2 agents", { derivedFrom: ["c5"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "c6",
+      questions: ["conflict c1 c2 + c3", "open c4(c5)"],
+      notes: [],
+    });
+  });
+
+  test("one that reconciles a premise doesn't support its conclusion", () => {
+    const result = interview([
+      ...row5,
+      ["billing moves 5 calls"],
+      ["billing needs 2 agents", { derivedFrom: ["c4"] }],
+      ["sales moves 2 calls"],
+      ["7 calls move in all", { reconciles: ["c4", "c6"], refines: ["c3"] }],
+    ]);
+    expect(read(result)).toEqual({
+      stands: "",
+      questions: ["conflict c1 c2 + c3(c7)", "stale c5 stale"],
+      notes: [
+        "c5 is now stale: it was derived from c4, which is reconciled only by a claim that does not stand; see c7.",
+      ],
+    });
+  });
 });
 
 describe("what a new call may say", () => {
@@ -1171,17 +1534,42 @@ test("claims with different successors or accounts keep their own sets and histo
   }
 });
 
-/** Two accounts in conflict and a proposal to reconcile them, which random edges seldom make. */
-const proposal = [
-  claimRecord(0),
-  claimRecord(1, { contradicts: ["c1"] }),
-  claimRecord(2, { status: "tentative", reconciles: both }),
+/** Conclusions from two claims that refine an open question about a proposal; the second refines the proposal too. */
+const proposalDetails: Step[] = [
+  ...row5,
+  ["where do transfers come from", { status: "open", refines: ["c3"] }],
+  ["some come from billing", { refines: ["c4"] }],
+  ["billing needs 2 agents", { derivedFrom: ["c5"] }],
+  ["some come from sales", { refines: ["c4", "c3"] }],
+  ["sales needs 1 agent", { derivedFrom: ["c7"] }],
+];
+/** One contradicted claim reconciles a premise with its conclusion. */
+const reconciledTogether: Step[] = [
+  ["8-hour shift"],
+  ["160 a shift", { derivedFrom: ["c1"] }],
+  ["20 an hour", { reconciles: both }],
+  ["15 an hour", { contradicts: ["c3"] }],
 ];
 
-/** Claims whose edges name any earlier claims, each at most once; half the graphs start with a proposal. */
+/** Graphs that random edges seldom make, for random claims to land on. */
+const startingGraphs = [
+  row5,
+  proposalDetails,
+  reconciledTogether,
+  supportedTwice,
+  supportedByConclusion,
+  splitBeforeConflict,
+  split,
+  split,
+  splitWithStale,
+  splitWithStale,
+  circle,
+].map((steps) => steps.map(([, fields], index) => claimRecord(index, fields)));
+
+/** Claims whose edges name any earlier claims, each at most once; most graphs start with one of those above. */
 const claimGraphs = fc
   .tuple(
-    fc.constantFrom([], proposal),
+    fc.constantFrom([], ...startingGraphs),
     fc.array(
       fc.record({
         status: fc.constantFrom(
@@ -1251,6 +1639,8 @@ test("any claim graph puts each claim in the one place the rules give it", () =>
         claims.find((claim) => claim.address === address)?.status;
       const names = (edge: ClaimEdge, address: string) =>
         claims.filter((claim) => claim[edge]?.includes(address));
+      const namedBy = (edge: ClaimEdge, address: string) =>
+        claims.find((claim) => claim.address === address)?.[edge] ?? [];
       const isRetired = (address: string) =>
         names("supersedes", address).length > 0;
       const foldedBy = (address: string) =>
@@ -1266,17 +1656,21 @@ test("any claim graph puts each claim in the one place the rules give it", () =>
         address,
         ...foldedBy(address).flatMap((claim) => upFrom(claim.address)),
       ];
-      const conflicts = claims
-        .flatMap(({ address, contradicts = [] }) =>
-          contradicts.flatMap((target) => {
-            if (isRetired(address) || isRetired(target)) return [];
-            const one = upFrom(address);
-            const other = upFrom(target);
-            return one.some((up) => other.includes(up))
-              ? []
-              : [[...one, ...other].filter((up) => !isFolded(up))];
-          }),
-        )
+      /** For each live contradiction, its two claims and all that stand for either. */
+      const contested = claims.flatMap(({ address, contradicts = [] }) =>
+        contradicts.flatMap((target) => {
+          if (isRetired(address) || isRetired(target)) return [];
+          const one = upFrom(address);
+          const other = upFrom(target);
+          return one.some((up) => other.includes(up))
+            ? []
+            : [[...one, ...other]];
+        }),
+      );
+      const isContestedItself = (address: string) =>
+        contested.some((sides) => sides.includes(address));
+      const conflicts = contested
+        .map((sides) => sides.filter((up) => !isFolded(up)))
         .reduce<string[][]>((groups, sides) => {
           const meets = (group: string[]) =>
             group.some((address) => sides.includes(address));
@@ -1287,44 +1681,86 @@ test("any claim graph puts each claim in the one place the rules give it", () =>
         }, []);
       const isContested = (address: string) =>
         conflicts.some((group) => group.includes(address));
-      const isStale = (claim: ClaimRecord): boolean => {
-        const { refines = [], derivedFrom = [], reconciles = [] } = claim;
-        const goneStale = (address: string) =>
-          claims.some((other) => other.address === address && isStale(other));
-        const above = upFrom(claim.address);
-        const shaken = (base: string) =>
-          isRetired(base) ||
-          (isFolded(base) && !isFolded(claim.address)) ||
-          (upFrom(base).some(isContested) &&
-            !upFrom(base).some((up) => above.includes(up))) ||
-          goneStale(base);
-        return (
-          refines.some(
-            (base) =>
-              shaken(base) && !(isRetired(base) && statusOf(base) === "open"),
-          ) ||
-          derivedFrom.some(
-            (base) =>
-              shaken(base) ||
-              (!isFolded(base) &&
-                ["open", "conflicted", "candidate"].includes(placeOf(base))),
-          ) ||
-          reconciles.some(isRetired) ||
-          (claim.status === "confirmed" && reconciles.some(goneStale))
+      const isUnderConflict = (address: string) =>
+        upFrom(address).some(isContested);
+      const areJoint = (one: string, other: string) =>
+        upFrom(one).some((up) => upFrom(other).includes(up));
+      const isProposal = (address: string) =>
+        statusOf(address) === "tentative" &&
+        namedBy("reconciles", address).some(isUnderConflict);
+      const addsToProposal = (address: string): boolean =>
+        namedBy("refines", address).some(
+          (base) =>
+            statusOf(base) !== "open" &&
+            (isProposal(base) || addsToProposal(base)),
         );
+
+      // Both follow a chain of causes back from the claim. A question met
+      // again on the way answers no, so a circle is no cause of itself.
+      type Path = readonly string[];
+      const isStale = (address: string, path: Path = []): boolean => {
+        const question = `is ${address} stale`;
+        if (path.includes(question)) return false;
+        const on = [...path, question];
+        const reconciles = namedBy("reconciles", address);
+        return (
+          reconciles.some(isRetired) ||
+          (statusOf(address) === "confirmed" &&
+            reconciles.some((account) => isStale(account, on))) ||
+          namedBy("refines", address).some((base) =>
+            isRetired(base)
+              ? statusOf(base) !== "open"
+              : (isFolded(base) && !isFolded(address)) ||
+                (isUnderConflict(base) && !areJoint(base, address)) ||
+                isStale(base, on),
+          ) ||
+          namedBy("derivedFrom", address).some(
+            (premise) =>
+              isRetired(premise) ||
+              isStale(premise, on) ||
+              (!areJoint(premise, address) && isFailing(premise, on)),
+          )
+        );
+      };
+      const isFailing = (premise: string, path: Path = []): boolean => {
+        const question = `does ${premise} fail`;
+        if (path.includes(question)) return false;
+        const on = [...path, question];
+        return (
+          isRetired(premise) ||
+          isContestedItself(premise) ||
+          (isFolded(premise)
+            ? foldedBy(premise).every(({ address }) => isFailing(address, on))
+            : ["open", "conflicted"].includes(statusOf(premise) ?? "") ||
+              isProposal(premise) ||
+              addsToProposal(premise)) ||
+          isStale(premise, on)
+        );
+      };
+      /** What is wrong with a premise, in the words of a stale reason. */
+      const problemWith = (premise: string, conclusion: string) => {
+        if (isRetired(premise)) return ["was superseded"];
+        const fails = !areJoint(premise, conclusion) && isFailing(premise);
+        if (fails && isUnderConflict(premise)) return ["is in a conflict"];
+        if (isStale(premise)) return ["is stale"];
+        if (!fails) return [];
+        if (isFolded(premise))
+          return ["is reconciled only by a claim that does not stand"];
+        if (statusOf(premise) === "open") return ["is an open question"];
+        if (statusOf(premise) === "conflicted")
+          return ["has conflicting accounts"];
+        return isProposal(premise)
+          ? ["only proposes to reconcile a conflict"]
+          : ["only adds to a proposal to reconcile a conflict"];
       };
       const placeOf = (address: string): string => {
         const claim = claims.find((other) => other.address === address);
         if (claim === undefined || isRetired(address) || isFolded(address))
           return "replaced";
-        const { status, refines = [], reconciles = [] } = claim;
+        const { status, refines = [] } = claim;
         if (isContested(address)) return "conflict";
-        if (isStale(claim)) return "stale";
-        if (
-          status === "tentative" &&
-          reconciles.some((account) => upFrom(account).some(isContested))
-        )
-          return "candidate";
+        if (isStale(address)) return "stale";
+        if (isProposal(address)) return "candidate";
         if (status === "open" || status === "conflicted") return status;
         // A claim that adds to something unsettled is shown with it, and so is what adds to that claim.
         const base = refines.find((earlier) =>
@@ -1357,7 +1793,23 @@ test("any claim graph puts each claim in the one place the rules give it", () =>
       for (const { record, stale } of shownConflicts.flatMap(
         (question) => question.claims,
       ))
-        expect(stale.length > 0).toBe(isStale(record));
+        expect(stale.length > 0).toBe(isStale(record.address));
+
+      const { stale: compiledStale } = compileClaims(claims);
+      for (const { address, derivedFrom = [] } of claims.filter(
+        (claim) => !isRetired(claim.address),
+      ))
+        expect(
+          (compiledStale.get(address) ?? [])
+            .filter(({ rests }) => rests === "was derived from")
+            .map(({ on, problem }) => `${on.address} ${problem}`),
+        ).toEqual(
+          derivedFrom.flatMap((premise) =>
+            problemWith(premise, address).map(
+              (problem) => `${premise} ${problem}`,
+            ),
+          ),
+        );
 
       // Nothing recorded is unreachable: every replaced claim is in a history.
       const shown = projection.sections
@@ -1377,7 +1829,7 @@ test("any claim graph puts each claim in the one place the rules give it", () =>
         replaced.toSorted(),
       );
     }),
-    { numRuns: 1000 },
+    { numRuns: 2000 },
   );
 });
 
@@ -1400,6 +1852,82 @@ const chains = (size: number) =>
     ];
     return claimRecord(index, edges[index % 10]);
   });
+
+test("claims that share accounts are compared no more often than there are claims and edges", () => {
+  const width = 100;
+  const groupOf = (group: number) => addresses(group * width + 1, width);
+  const [accounts, others] = [groupOf(0), groupOf(1)];
+  const edges: Edges[] = [
+    {},
+    { contradicts: accounts },
+    { reconciles: accounts },
+    { reconciles: others },
+  ];
+  const claims = Array.from({ length: 4 * width }, (_, index) =>
+    claimRecord(index, edges[Math.floor(index / width)]),
+  );
+
+  const compare = vi.spyOn(Set.prototype, "isDisjointFrom");
+  let compared = 0;
+  const compile = () => {
+    try {
+      return compileClaims(claims);
+    } finally {
+      const { calls, contexts } = compare.mock;
+      for (const [index, [other]] of calls.entries())
+        compared += Math.min(
+          (contexts[index] as ReadonlySet<unknown>).size,
+          other.size,
+        );
+      compare.mockRestore();
+    }
+  };
+  const compiled = compile();
+  expect(compiled.questions.map(({ address }) => address)).toEqual(["c201"]);
+  expect([...compiled.standsUnder("c1")]).toEqual(groupOf(2));
+  expect(compiled.disputes).toHaveLength(width ** 2);
+  expect(compared).toBeLessThanOrEqual(claims.length + 3 * width ** 2);
+});
+
+test("Markdown, which shows no history, reads few edges to supersede, and each history is still complete", () => {
+  const width = 800;
+  let reads = 0;
+  // A chain, as many claims with no edge, and as many that each supersede the chain's last claim and one of those.
+  const claims = Array.from({ length: 3 * width }, (_, index): ClaimRecord => {
+    const supersedes =
+      index >= 2 * width
+        ? [`c${width}`, `c${index + 1 - width}`]
+        : index > 0 && index < width
+          ? [`c${index}`]
+          : undefined;
+    return {
+      ...claimRecord(index),
+      get supersedes() {
+        reads += 1;
+        return supersedes;
+      },
+    };
+  });
+  const limit = 20 * claims.length;
+  const projection = projectLedger(ledgerOf(claims));
+  const markdown = renderLedgerMarkdown(projection);
+  const readForMarkdown = reads;
+  expect(markdown.match(/`c\d+`$/gm)).toHaveLength(width);
+  expect(readForMarkdown).toBeLessThanOrEqual(limit);
+
+  const shown = projection.sections.flatMap(({ kinds }) =>
+    kinds.flatMap(({ entities }) =>
+      entities.flatMap((entity) => entity.claims),
+    ),
+  );
+  const chain = addresses(1, width).join(" ");
+  expect(
+    shown.map(({ history }) =>
+      history.map(({ record }) => record.address).join(" "),
+    ),
+  ).toEqual(addresses(width + 1, width).map((own) => `${chain} ${own}`));
+  expect(reads - readForMarkdown).toBeGreaterThan(limit);
+});
 
 /** Two accounts: a third of the claims reconcile them, a third contradict one, a third propose to reconcile them. */
 const sharedAccounts = (size: number) =>
