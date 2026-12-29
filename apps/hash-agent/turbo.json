@@ -2,7 +2,42 @@
   "extends": ["//"],
   "tasks": {
     "start": {
-      "dependsOn": ["$TURBO_EXTENDS$", "^build"]
+      "dependsOn": ["$TURBO_EXTENDS$", "^build"],
+      "passThroughEnv": [
+        "API_ORIGIN",
+        "HASH_AGENT_CORS_ALLOWED_ORIGINS",
+        "HASH_AGENT_MODEL",
+        "HASH_AGENT_HOST",
+        "PORT",
+        "HASH_AGENT_MAX_TURNS",
+        "NODE_ENV",
+        "HASH_AGENT_POSTGRES_HOST",
+        "HASH_AGENT_POSTGRES_PORT",
+        "HASH_AGENT_POSTGRES_DATABASE",
+        "HASH_AGENT_POSTGRES_USER",
+        "HASH_AGENT_POSTGRES_AUTH_MODE",
+        "HASH_AGENT_POSTGRES_PASSWORD",
+        "HASH_AGENT_POSTGRES_AWS_REGION",
+        "HASH_AGENT_POSTGRES_TLS_CA_PATH",
+        "HASH_AGENT_POSTGRES_SCHEMA",
+        "POSTGRES_PORT",
+        "POSTGRES_USER",
+        "POSTGRES_PASSWORD",
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
+        "AWS_PROFILE",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_SESSION_TOKEN",
+        "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+        "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+        "AWS_CONTAINER_AUTHORIZATION_TOKEN",
+        "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE",
+        "AWS_WEB_IDENTITY_TOKEN_FILE",
+        "AWS_ROLE_ARN"
+      ]
     },
     // `test/brunch-agent-package.test.ts` runs and types the built package.
     "test:unit": {
