@@ -1,5 +1,5 @@
-import { seedUnitGroups } from "./034-add-si-unit-data-types/seed-unit-groups";
-import { siUnitGroups } from "./034-add-si-unit-data-types/si-unit-groups";
+import { seedUnitGroups } from "./shared/seed-unit-groups";
+import { siUnitGroups } from "./shared/si-unit-groups";
 
 import type { MigrationFunction } from "../types";
 

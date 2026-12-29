@@ -1,17 +1,11 @@
 import { systemDataTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
-import {
-  affineConversion,
-  scaledConversion,
-} from "../034-add-si-unit-data-types/shared/conversions";
-import { siUnitGroups } from "../034-add-si-unit-data-types/si-unit-groups";
+import { affineConversion, scaledConversion } from "../shared/conversions";
+import { siUnitGroups } from "../shared/si-unit-groups";
 
-import type {
-  SiUnitDefinition,
-  SiUnitGroup,
-} from "../034-add-si-unit-data-types/si-unit-groups";
+import type { UnitDefinition, UnitGroup } from "../shared/unit-types";
 
-const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
+const additionalUnits: Partial<Record<string, UnitDefinition[]>> = {
   "Radionuclide Activity": [
     {
       title: "Curie",
@@ -22,7 +16,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.becquerel.dataTypeBaseUrl]: scaledConversion({
           factor: 37000000000,
-          divisor: 1,
         }),
       },
     },
@@ -36,7 +29,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.gray.dataTypeBaseUrl]: scaledConversion({
           factor: 0.01,
-          divisor: 1,
         }),
       },
     },
@@ -50,7 +42,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.sievert.dataTypeBaseUrl]: scaledConversion({
           factor: 0.01,
-          divisor: 1,
         }),
       },
     },
@@ -66,7 +57,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.meters.dataTypeBaseUrl]: scaledConversion({
           factor: 1852,
-          divisor: 1,
         }),
       },
     },
@@ -80,7 +70,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.squareMetres.dataTypeBaseUrl]: scaledConversion({
           factor: 10000,
-          divisor: 1,
         }),
       },
     },
@@ -94,7 +83,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.kilograms.dataTypeBaseUrl]: scaledConversion({
           factor: 0.0002,
-          divisor: 1,
         }),
       },
     },
@@ -123,7 +111,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.pascal.dataTypeBaseUrl]: scaledConversion({
           factor: 100,
-          divisor: 1,
         }),
       },
     },
@@ -149,7 +136,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.pascal.dataTypeBaseUrl]: scaledConversion({
           factor: 133.322387415,
-          divisor: 1,
         }),
       },
     },
@@ -163,7 +149,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.pascal.dataTypeBaseUrl]: scaledConversion({
           factor: 249.08891,
-          divisor: 1,
         }),
       },
     },
@@ -202,7 +187,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.joule.dataTypeBaseUrl]: scaledConversion({
           factor: 4.184,
-          divisor: 1,
         }),
       },
     },
@@ -215,7 +199,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.joule.dataTypeBaseUrl]: scaledConversion({
           factor: 4184,
-          divisor: 1,
         }),
       },
     },
@@ -227,7 +210,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.joule.dataTypeBaseUrl]: scaledConversion({
           factor: 4.1868,
-          divisor: 1,
         }),
       },
     },
@@ -240,7 +222,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.joule.dataTypeBaseUrl]: scaledConversion({
           factor: 4186.8,
-          divisor: 1,
         }),
       },
     },
@@ -253,7 +234,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.joule.dataTypeBaseUrl]: scaledConversion({
           factor: 105480400,
-          divisor: 1,
         }),
       },
     },
@@ -266,7 +246,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.joule.dataTypeBaseUrl]: scaledConversion({
           factor: 105506000,
-          divisor: 1,
         }),
       },
     },
@@ -281,7 +260,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.watts.dataTypeBaseUrl]: scaledConversion({
           factor: 735.49875,
-          divisor: 1,
         }),
       },
     },
@@ -319,7 +297,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.degree.dataTypeBaseUrl]: scaledConversion({
           factor: 360,
-          divisor: 1,
         }),
       },
     },
@@ -360,7 +337,7 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
         "A unit of acceleration equal to the standard acceleration of free fall, exactly 9.80665 meters per second squared.",
       conversions: {
         [systemDataTypes.meterPerSecondSquared.dataTypeBaseUrl]:
-          scaledConversion({ factor: 9.80665, divisor: 1 }),
+          scaledConversion({ factor: 9.80665 }),
       },
     },
   ],
@@ -374,7 +351,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.newton.dataTypeBaseUrl]: scaledConversion({
           factor: 9.80665,
-          divisor: 1,
         }),
       },
     },
@@ -389,7 +365,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.pascalSecond.dataTypeBaseUrl]: scaledConversion({
           factor: 0.1,
-          divisor: 1,
         }),
       },
     },
@@ -401,7 +376,6 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
       conversions: {
         [systemDataTypes.pascalSecond.dataTypeBaseUrl]: scaledConversion({
           factor: 0.001,
-          divisor: 1,
         }),
       },
     },
@@ -415,7 +389,7 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
         "A unit of mass per volume equal to 0.01 kilograms per cubic meter; used for mass concentration.",
       conversions: {
         [systemDataTypes.kilogramPerCubicMeter.dataTypeBaseUrl]:
-          scaledConversion({ factor: 0.01, divisor: 1 }),
+          scaledConversion({ factor: 0.01 }),
       },
     },
     {
@@ -426,7 +400,7 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
         "A unit of mass per volume equal to 0.001 kilograms per cubic meter; used for mass concentration.",
       conversions: {
         [systemDataTypes.kilogramPerCubicMeter.dataTypeBaseUrl]:
-          scaledConversion({ factor: 0.001, divisor: 1 }),
+          scaledConversion({ factor: 0.001 }),
       },
     },
     {
@@ -437,7 +411,7 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
         "A unit of mass per volume equal to one kilogram per cubic meter; used for mass concentration.",
       conversions: {
         [systemDataTypes.kilogramPerCubicMeter.dataTypeBaseUrl]:
-          scaledConversion({ factor: 1, divisor: 1 }),
+          scaledConversion({ factor: 1 }),
       },
     },
   ],
@@ -470,7 +444,7 @@ const additionalUnits: Partial<Record<string, SiUnitDefinition[]>> = {
   ],
 };
 
-const additionalGroups: SiUnitGroup[] = [
+const additionalGroups: UnitGroup[] = [
   {
     title: "Temperature Difference",
     titlePlural: "Temperature Differences",
@@ -545,7 +519,7 @@ const additionalGroups: SiUnitGroup[] = [
           "A unit of kinematic viscosity equal to 1e-06 square meters per second.",
         conversions: {
           [systemDataTypes.squareMeterPerSecond.dataTypeBaseUrl]:
-            scaledConversion({ factor: 1e-6, divisor: 1 }),
+            scaledConversion({ factor: 1e-6 }),
         },
       },
       {
@@ -556,7 +530,7 @@ const additionalGroups: SiUnitGroup[] = [
           "A unit of kinematic viscosity equal to 0.0001 square meters per second.",
         conversions: {
           [systemDataTypes.squareMeterPerSecond.dataTypeBaseUrl]:
-            scaledConversion({ factor: 0.0001, divisor: 1 }),
+            scaledConversion({ factor: 0.0001 }),
         },
       },
       {
@@ -567,7 +541,7 @@ const additionalGroups: SiUnitGroup[] = [
           "A unit of kinematic viscosity equal to 1e-06 square meters per second.",
         conversions: {
           [systemDataTypes.squareMeterPerSecond.dataTypeBaseUrl]:
-            scaledConversion({ factor: 1e-6, divisor: 1 }),
+            scaledConversion({ factor: 1e-6 }),
         },
       },
     ],
@@ -592,7 +566,6 @@ const additionalGroups: SiUnitGroup[] = [
         conversions: {
           [systemDataTypes.one.dataTypeBaseUrl]: scaledConversion({
             factor: 0.01,
-            divisor: 1,
           }),
         },
       },
@@ -605,7 +578,6 @@ const additionalGroups: SiUnitGroup[] = [
         conversions: {
           [systemDataTypes.one.dataTypeBaseUrl]: scaledConversion({
             factor: 1e-6,
-            divisor: 1,
           }),
         },
       },
@@ -618,7 +590,6 @@ const additionalGroups: SiUnitGroup[] = [
         conversions: {
           [systemDataTypes.one.dataTypeBaseUrl]: scaledConversion({
             factor: 1e-9,
-            divisor: 1,
           }),
         },
       },
@@ -656,7 +627,7 @@ const additionalGroups: SiUnitGroup[] = [
           "A unit of volume flow rate at the measurement conditions; one unit equals 0.001/1 cubic meters per second.",
         conversions: {
           [systemDataTypes.cubicMeterPerSecond.dataTypeBaseUrl]:
-            scaledConversion({ factor: 0.001, divisor: 1 }),
+            scaledConversion({ factor: 0.001 }),
         },
       },
       {
@@ -786,7 +757,6 @@ const additionalGroups: SiUnitGroup[] = [
         conversions: {
           [systemDataTypes.bel.dataTypeBaseUrl]: scaledConversion({
             factor: 0.1,
-            divisor: 1,
           }),
         },
       },
@@ -849,7 +819,7 @@ const additionalGroups: SiUnitGroup[] = [
   },
 ];
 
-export const commonUnitGroups: SiUnitGroup[] = [
+export const commonUnitGroups: UnitGroup[] = [
   ...siUnitGroups.map((group) => ({
     ...group,
     units: [...group.units, ...(additionalUnits[group.title] ?? [])],

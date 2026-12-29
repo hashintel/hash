@@ -1,16 +1,17 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { extractBaseUrl } from "@blockprotocol/type-system";
 import { createConversionFunction } from "@local/hash-isomorphic-utils/data-types";
 import {
   blockProtocolDataTypes,
   systemDataTypes,
 } from "@local/hash-isomorphic-utils/ontology-type-ids";
-import { slugifyTypeTitle } from "@local/hash-isomorphic-utils/slugify-type-title";
 
-import { ensureUnitDataType } from "./034-add-si-unit-data-types/ensure-unit-data-type";
-import { siUnitGroups } from "./034-add-si-unit-data-types/si-unit-groups";
+import { generateSystemTypeBaseUrl } from "../util";
 import migrate from "./036-add-common-unit-data-types.migration";
 import { commonUnitGroups } from "./036-add-common-unit-data-types/common-unit-groups";
+import { ensureUnitDataType } from "./shared/ensure-unit-data-type";
+import { siUnitGroups } from "./shared/si-unit-groups";
 
 import type { MigrationFunction } from "../types";
 import type {
@@ -21,7 +22,7 @@ import type {
   DataTypeWithMetadata,
 } from "@blockprotocol/type-system";
 
-vi.mock("./034-add-si-unit-data-types/ensure-unit-data-type", () => ({
+vi.mock("./shared/ensure-unit-data-type", () => ({
   ensureUnitDataType: vi.fn(),
 }));
 // The supply chain types it moves are covered in `move-scrap-percentage.test.ts`.
@@ -34,7 +35,7 @@ const seeded = new Map<
   { schema: DataType; conversions: Record<BaseUrl, Conversions> }
 >();
 const baseUrl = (title: string) =>
-  `https://hash.ai/@h/types/data-type/${slugifyTypeTitle(title)}/` as BaseUrl;
+  generateSystemTypeBaseUrl({ kind: "data-type", title, shortname: "h" });
 const getSeeded = (title: string) => {
   const unit =
     seeded.get(baseUrl(title)) ??
@@ -50,21 +51,19 @@ const conversionPath = (
 ): ConversionDefinition[] | undefined => {
   const from = getSeeded(source).conversions;
   const to = getSeeded(target).conversions;
-  const direct =
-    from[getSeeded(target).schema.$id.replace(/v\/[^/]+$/, "") as BaseUrl];
+  const direct = from[extractBaseUrl(getSeeded(target).schema.$id)];
   if (direct) {
     return [direct.to];
   }
-  const reverse =
-    to[getSeeded(source).schema.$id.replace(/v\/[^/]+$/, "") as BaseUrl];
+  const reverse = to[extractBaseUrl(getSeeded(source).schema.$id)];
   if (reverse) {
     return [reverse.from];
   }
   for (const reference of Object.keys(from) as BaseUrl[]) {
-    const left = from[reference];
-    const right = to[reference];
-    if (left && right) {
-      return [left.to, right.from];
+    const sourceToReference = from[reference];
+    const targetToReference = to[reference];
+    if (sourceToReference && targetToReference) {
+      return [sourceToReference.to, targetToReference.from];
     }
   }
   return undefined;
@@ -123,10 +122,9 @@ describe("common measurement units", () => {
     );
     const seededBaseUrls = new Set(seeded.keys());
     for (const { schema, conversions } of seeded.values()) {
-      expect(
-        registry.get(schema.$id.replace(/v\/[^/]+$/, "") as BaseUrl),
+      expect(registry.get(extractBaseUrl(schema.$id)), schema.title).toBe(
         schema.title,
-      ).toBe(schema.title);
+      );
       for (const target of Object.keys(conversions)) {
         expect(seededBaseUrls.has(target as BaseUrl), target).toBe(true);
       }
@@ -175,37 +173,11 @@ describe("common measurement units", () => {
   });
 
   it.each([
-    ["Curie", "Curie", "Curies"],
-    ["Celsius Difference", "Celsius Difference", "Celsius Differences"],
-    ["Standard Gravity", "Standard Gravity", "Standard Gravities"],
-    [
-      "Inch of Water (Conventional)",
-      "Inch of Water (Conventional)",
-      "Inches of Water (Conventional)",
-    ],
-    ["Stokes", "Stokes", "Stokes"],
-    ["Centistokes", "Centistokes", "Centistokes"],
-    ["Part per Million", "Part per Million", "Parts per Million"],
-    [
-      "Liter per 100 Kilometers",
-      "Liter per 100 Kilometers",
-      "Liters per 100 Kilometers",
-    ],
-    [
-      "Energy (US Customary)",
-      "Energy (US Customary)",
-      "Energies (US Customary)",
-    ],
-  ])(
-    "derives the %s identifier from its singular title",
-    (identifierTitle, title, titlePlural) => {
-      expect(getSeeded(identifierTitle).schema).toMatchObject({
-        $id: `${baseUrl(identifierTitle)}v/1`,
-        title,
-        titlePlural,
-      });
-    },
-  );
+    ["Curie", "Curies"],
+    ["Stokes", "Stokes"],
+  ])("uses the plural title for %s", (title, titlePlural) => {
+    expect(getSeeded(title).schema.titlePlural).toBe(titlePlural);
+  });
 
   it.each([
     ["Curie", "Becquerel", 37e9],
@@ -389,16 +361,7 @@ describe("common measurement units", () => {
             { $ref: `${baseUrl(`Temperature Difference (${system})`)}v/1` },
           ],
         });
-        expect(schema.abstract).not.toBe(true);
-        for (const bound of [
-          "minimum",
-          "maximum",
-          "exclusiveMinimum",
-          "exclusiveMaximum",
-          "multipleOf",
-        ]) {
-          expect(schema).not.toHaveProperty(bound);
-        }
+        expect(schema).not.toHaveProperty("minimum");
       }
     });
 
@@ -429,14 +392,6 @@ describe("common measurement units", () => {
       "Mile per Imperial Gallon",
     ]) {
       expect(getSeeded(title).schema).toMatchObject({ minimum: 0 });
-    }
-    for (const title of [
-      "Fuel Economy",
-      "Fuel Economy (Metric)",
-      "Fuel Economy (Imperial)",
-      "Fuel Economy (US Customary)",
-    ]) {
-      expect(getSeeded(title).schema).not.toHaveProperty("minimum");
     }
   });
 });

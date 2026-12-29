@@ -3,12 +3,12 @@ import { blockProtocolDataTypes } from "@local/hash-isomorphic-utils/ontology-ty
 import { ensureUnitDataType } from "./ensure-unit-data-type";
 
 import type { MigrationFunction } from "../../types";
-import type { SiUnitGroup, UnitSystem } from "./si-unit-groups";
+import type { UnitGroup, UnitSystem } from "./unit-types";
 import type { BaseUrl, VersionedUrl } from "@blockprotocol/type-system";
 
 export const seedUnitGroups = async (
   { context, authentication, migrationState }: Parameters<MigrationFunction>[0],
-  groups: SiUnitGroup[],
+  groups: UnitGroup[],
 ): ReturnType<MigrationFunction> => {
   const unitDefinitions = new Map(
     groups.flatMap((group) =>

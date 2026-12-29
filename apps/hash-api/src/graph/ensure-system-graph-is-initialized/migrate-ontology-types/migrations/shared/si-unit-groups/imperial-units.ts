@@ -1,10 +1,10 @@
 import { systemDataTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
-import { scaledConversion } from "../shared/conversions";
+import { scaledConversion } from "../conversions";
 
-import type { SiUnitDefinition } from "../si-unit-groups";
+import type { UnitDefinition } from "../unit-types";
 
-export const imperialUnits: Record<string, SiUnitDefinition[]> = {
+export const imperialUnits: Record<string, UnitDefinition[]> = {
   Length: [
     {
       dataTypeBaseUrl: systemDataTypes.inches.dataTypeBaseUrl,
