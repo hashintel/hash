@@ -9,7 +9,7 @@ unchanged in Node and inside workers. The visual editor package,
 
 ## Compiler dependency
 
-Applications using the `hir`, `compiled-model`, or `diagnostics` entry points must install the optional `@typescript/typescript6` peer dependency. The main entry does not load the compiler, and the browser language-service worker bundles the compiler with its standard-library declarations.
+Applications using the `hir`, `compiled-model`, `diagnostics`, or `language-server` entry points must install the optional `@typescript/typescript6` peer dependency. The main entry does not load the compiler, and the browser language-service worker bundles the compiler with its standard-library declarations.
 
 ## Simulation from Node
 
@@ -40,6 +40,48 @@ adaptive at its default error bound. `initialMarking`, `parameterValues` and
 `metrics` are the ones `run` takes. The same simulator, parameter values and
 seed give the run the editor plays, so a verdict read here is the one the
 editor shows.
+
+## Type checking from Node
+
+`createPetrinaut` gives an instance a language service when it is passed a
+language server. `createInProcessLanguageServer`, from the `language-server`
+entry, runs that server in the calling thread, with no worker, so a script or
+an agent can edit a document and read what the edit broke:
+
+```ts
+import {
+  createJsonDocHandle,
+  createPetrinaut,
+} from "@hashintel/petrinaut-core";
+import { bakeryCounter } from "@hashintel/petrinaut-core/examples";
+import { createInProcessLanguageServer } from "@hashintel/petrinaut-core/language-server";
+
+const instance = createPetrinaut({
+  document: createJsonDocHandle({ initial: bakeryCounter.petriNetDefinition }),
+  languageServer: createInProcessLanguageServer,
+});
+
+const [bake] = instance.definition.get().transitions;
+instance.mutations.updateTransition({
+  transitionId: bake.id,
+  update: { lambdaCode: "return parameters.missing;" },
+});
+
+const { errorCount, byUri } = await instance.language.diagnose();
+// errorCount: 1
+// byUri: one entry, for the rate of `Bake`:
+//   "Property 'missing' does not exist on type 'Parameters'."
+
+instance.dispose();
+```
+
+`diagnose()` checks the document as it stands, with the components of its
+imports inlined, and also returns the net it checked. `parseDocumentUri` names
+the entity each key of `byUri` belongs to. In a browser, pass
+`createLanguageServerWorker` from the `workers/lsp` entry, which runs the same
+server in a Web Worker. The architecture docs give the recipe for a thread of
+Node:
+[Language service](https://github.com/hashintel/hash/blob/main/libs/%40hashintel/petrinaut-core/src/instance/language-service.mdx).
 
 ## Handle Creation
 

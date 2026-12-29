@@ -28,7 +28,7 @@ const usePluginEditorSnapshot = (): PluginEditorSnapshot => {
   const { experiments } = use(ExperimentsContext);
   const { optimizationUnavailableReason = null } = use(OptimizationsContext);
   const { runExperiment } = use(ExperimentHostContext);
-  const { diagnostics, requestDiagnostics } = use(LanguageClientContext);
+  const { diagnostics } = use(LanguageClientContext);
   const { addNotification } = use(NotificationsContext);
   const { captureException } = use(ErrorTrackerContext);
   const readOnlyReason = useReadOnlyReason();
@@ -42,7 +42,6 @@ const usePluginEditorSnapshot = (): PluginEditorSnapshot => {
       setTitle,
       navigate: navigation.navigate,
       reveal,
-      requestDiagnostics,
       runExperiment,
       addNotification,
       captureException,

@@ -8,7 +8,7 @@ import { Sequence } from "@diagrams/sequence";
 
 The language server worker checks the code of a net and answers the code
 editor. `protocol.ts` in this folder defines every message,
-`language-server.worker.ts` is the worker's end, and `createLanguageClient` in
+`language-server.ts` is the server's end, and `createLanguageClient` in
 `../language-client.ts` is the host's end. The checks themselves are in
 [the language service](layer:core.lsp.service).
 
@@ -25,7 +25,7 @@ without one is a notification, which gets no answer.
 | --------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `initialize`                                                                      | `sdcpn`, `extensions`                     | Creates the language services, loads the net into them, adds the sessions that arrived first, and publishes. |
 | `sdcpn/didChange`                                                                 | `sdcpn`, `extensions`                     | Loads the changed net, rebuilds the files of every session against it, and publishes.                        |
-| `textDocument/didChange`                                                          | `textDocument`, `text`                    | Replaces the text of one document and publishes.                                                             |
+| `textDocument/didChange`                                                          | `textDocument`, `text`                    | Replaces the text of one document and publishes. A text the worker already holds changes nothing.            |
 | `temp/scenario/initialize`, `temp/scenario/didChange`, `temp/scenario/kill`       | `ScenarioSessionParams`, or `sessionId`   | Opens, updates or ends a session over a scenario's expressions.                                              |
 | `temp/adhoc/initialize`, `temp/adhoc/didChange`, `temp/adhoc/kill`                | `AdHocSessionParams`, or `sessionId`      | The same for the values of an ad-hoc scenario form.                                                          |
 | `temp/metric/initialize`, `temp/metric/didChange`, `temp/metric/kill`             | `MetricSessionParams`, or `sessionId`     | The same for the code of one metric.                                                                         |
@@ -82,6 +82,13 @@ the net and of every open session, then a `sdcpn/netAnalysis`. The worker
 keeps the net's own diagnostics until the net or one of its documents
 changes, so a keystroke in a session checks that session's files and reuses
 the rest.
+
+A `textDocument/didChange` with the text the worker already holds is the
+exception: it checks nothing and publishes nothing. The language service of
+an instance sends the net before each request, so the editor's message
+usually carries a text the worker holds. The test "checks nothing again for a
+document whose text did not change" in `in-process-language-server.test.ts`
+holds it.
 
 The client keeps the array of a document whose diagnostics did not change,
 and leaves the store alone when no document changed. The tests "notifies
@@ -224,8 +231,13 @@ rest.
 ## Lifecycle
 
 `createLanguageClient` takes a worker factory or a transport.
-`createWorkerLspTransport` in `../transport.ts` queues the messages sent
-before the worker has booted, so a client is usable as soon as it is created.
+`createWorkerLspTransport` in `../transport.ts` creates the worker a turn
+after the first message, and queues the messages sent before the worker has
+booted. So a client is usable as soon as it is created, and one that sends
+nothing, or is disposed in the turn of its first message, starts no worker.
+When the worker cannot be created, each request is answered with the reason
+as its error, and the client's `failure` store holds it: a notification has
+no answer to carry it.
 
 Before the first net the worker holds no language service. It answers a
 completion with an empty list and a hover or signature help with `null`,
@@ -239,6 +251,14 @@ A second `initialize` creates the language services anew.
 `dispose()` rejects every pending request and terminates the transport. It is
 safe to call twice. A notification sent after it is dropped.
 
-The worker is created by `createLanguageServerWorker` in
-`create-language-server-worker.ts`, which the package publishes as
-`@hashintel/petrinaut-core/workers/lsp`.
+The server is `attachLanguageServer` in `language-server.ts`. It takes the
+runtime of the thread it runs on, and keeps its state in its closure, so one
+process can run several. `language-server.worker.ts` attaches it to a worker
+thread, and `createLanguageServerWorker` in `create-language-server-worker.ts`
+starts that worker: the package publishes it as
+`@hashintel/petrinaut-core/workers/lsp`. `createInProcessLanguageServer` in
+`in-process-language-server.ts` runs the same server in the caller's thread,
+for a host with no worker. The package publishes it, and
+`attachLanguageServer`, as `@hashintel/petrinaut-core/language-server`.
+[The language service of an instance](doc:core.instance/language-service)
+says which a host passes where.

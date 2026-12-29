@@ -1,5 +1,5 @@
 import { SDCPNContext } from "../../../../../react/document/sdcpn-context";
-import { LanguageClientProvider } from "../../../../../react/lsp/provider";
+import { LanguageClientStoryProvider } from "../../../../../react/lsp/language-client-story-provider";
 import { PetrinautNavigationProvider } from "../../../../../react/navigation/navigation-provider";
 import { MonacoProvider } from "../../../../monaco/provider";
 import {
@@ -27,7 +27,7 @@ const meta = {
   render: ({ experiments }) => (
     <PetrinautNavigationProvider initialState={{ mode: "simulate" }}>
       <SDCPNContext value={sirSdcpnContextValue}>
-        <LanguageClientProvider>
+        <LanguageClientStoryProvider>
           <MonacoProvider>
             <FakeEditorProvider>
               <FakeExperimentsProvider initialExperiments={experiments}>
@@ -35,7 +35,7 @@ const meta = {
               </FakeExperimentsProvider>
             </FakeEditorProvider>
           </MonacoProvider>
-        </LanguageClientProvider>
+        </LanguageClientStoryProvider>
       </SDCPNContext>
     </PetrinautNavigationProvider>
   ),

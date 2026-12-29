@@ -7,7 +7,7 @@
  * `@hashintel/petrinaut-core` to include DOM types.
  *
  * @layerRoot core.environment
- * @role The worker and abort-signal shapes Core is typed against, so it needs no DOM types, and the one file that reads the real worker and abort globals
+ * @role The worker and abort-signal shapes Core is typed against, so it needs no DOM types, the one file that reads the real worker and abort globals, and a loopback that runs a worker's protocol in the caller's thread
  */
 
 export type WorkerMessageEnvelope<TMessage = unknown> = {

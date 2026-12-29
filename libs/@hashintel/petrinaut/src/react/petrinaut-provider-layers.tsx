@@ -16,6 +16,7 @@ import {
   type NetManagement,
 } from "./host/net-management-context";
 import { ReadOnlyActionContext } from "./host/read-only-action-context";
+import { LanguageServerFailureNotice } from "./lsp/language-server-failure-notice";
 import { LanguageClientProvider } from "./lsp/provider";
 import { NotificationsProvider } from "./notifications/provider";
 import { OptimizationsProvider } from "./optimizations/provider";
@@ -28,8 +29,8 @@ import { PanelSizesProvider } from "./state/panel-sizes-provider";
 import { UserSettingsProvider } from "./state/user-settings-provider";
 
 import type {
-  LspWorkerFactory,
   Petrinaut,
+  PetrinautLanguage,
   PlaybackSpeed,
   SimulatorRegistration,
   WorkerFactory,
@@ -75,30 +76,33 @@ export const PetrinautDocumentProvider: React.FC<
 
 export type PetrinautRuntimeProviderProps = {
   children: ReactNode;
-  lspWorkerFactory?: LspWorkerFactory;
+  /** The language service of the instance above. */
+  language: PetrinautLanguage;
   eventSimulationWorkerFactory?: WorkerFactory;
   monteCarloWorkerFactory?: WorkerFactory;
   simulators?: readonly SimulatorRegistration[];
 };
 
 /**
- * The providers that start a worker or keep a run: the language client, the
- * notices, the simulators, the Quick Simulation, the experiments, the
- * optimizations and the experiment host. Each reads the document and the
- * location above it, and the providers before it in this order. The Preview
- * mounts three of them itself, and only when it plays a run.
+ * The providers that start a worker or keep a run: the language client, which
+ * has the instance's language server follow the document, the notices, the
+ * simulators, the Quick Simulation, the experiments, the optimizations and
+ * the experiment host. Each reads the document and the location above it, and
+ * the providers before it in this order. The Preview mounts three of them
+ * itself, and only when it plays a run.
  */
 export const PetrinautRuntimeProvider: React.FC<
   PetrinautRuntimeProviderProps
 > = ({
   children,
-  lspWorkerFactory,
+  language,
   eventSimulationWorkerFactory,
   monteCarloWorkerFactory,
   simulators,
 }) => (
-  <LanguageClientProvider workerFactory={lspWorkerFactory}>
+  <LanguageClientProvider language={language}>
     <NotificationsProvider>
+      <LanguageServerFailureNotice language={language} />
       <SimulatorsProvider
         runWorkerFactory={eventSimulationWorkerFactory}
         experimentWorkerFactory={monteCarloWorkerFactory}

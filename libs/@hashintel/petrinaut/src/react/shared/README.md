@@ -15,6 +15,7 @@ file holds one helper, and the other folders import the file by its path.
 | `use-latest.ts`             | A ref that holds the latest value, for a handler or an effect.                                                                           |
 | `use-stable-callback.ts`    | A callback that keeps one identity and calls the latest function.                                                                        |
 | `use-block-window-close.ts` | The browser's warning before the window closes.                                                                                          |
+| `lease.ts`                  | `createLease` creates a value when it is first read and disposes it when its last holder lets go. `useLeased` holds it for a component.  |
 | `error-message.ts`          | The message of a thrown value.                                                                                                           |
 
 ## Protocol
@@ -41,3 +42,7 @@ state.
 - **`useStableCallback` returns one function that calls the callback of the
   latest commit.** An effect can then depend on it without running again.
   Held by `use-stable-callback.test.tsx`.
+- **A component never renders with a value its lease has disposed.** React
+  runs an effect's cleanup and then shows the component again, on each mount
+  under StrictMode, so a value created with `useMemo` and disposed in a
+  cleanup stays in use after it is disposed. Held by `lease.test.tsx`.

@@ -4,6 +4,7 @@ import { type ReactNode, use, useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createReadableStore } from "@hashintel/petrinaut-core";
+import { createInProcessLanguageServer } from "@hashintel/petrinaut-core/language-server";
 
 import { LanguageClientContext } from "../../react/lsp/context";
 import {
@@ -244,28 +245,17 @@ describe("plugin editor", () => {
     unsubscribe();
   });
 
-  it("returns the net it checked, which tells a caller the document changed meanwhile", async () => {
-    const diagnostics = deferred<DiagnosticsSnapshot>();
-    const requestDiagnostics = vi.fn(() => diagnostics.promise);
-    const FakeLanguageClient = ({ children }: { children: ReactNode }) => (
-      <LanguageClientContext
-        value={{ ...use(LanguageClientContext), requestDiagnostics }}
-      >
-        {children}
-      </LanguageClientContext>
-    );
-    renderPlugins([documentPlugin], <Probe />, { Around: FakeLanguageClient });
+  it("checks the document with the instance's language server, and returns the net it checked", async () => {
+    renderPlugins([documentPlugin], <Probe />, {
+      languageServer: createInProcessLanguageServer,
+    });
     const checked = documentOf().net.get();
 
     const result = documentOf().diagnose();
     documentOf().edit.addPlace(place);
-    diagnostics.resolve({ byUri: new Map(), total: 0, errorCount: 0 });
-    const { net } = await result;
+    const { net, total } = await result;
 
-    expect(requestDiagnostics).toHaveBeenCalledWith(
-      checked,
-      documentOf().extensions,
-    );
+    expect(total).toBe(0);
     expect(net).toBe(checked);
     expect(net).not.toBe(documentOf().net.get());
   });

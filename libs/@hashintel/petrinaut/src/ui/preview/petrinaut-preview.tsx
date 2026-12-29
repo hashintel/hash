@@ -7,7 +7,6 @@ import "@fontsource-variable/jetbrains-mono";
 import "@xyflow/react/dist/style.css";
 import "../index.css";
 import {
-  useEffect,
   useId,
   useMemo,
   useRef,
@@ -22,7 +21,6 @@ import {
   createJsonDocHandle,
   createPetrinaut,
   FIXED_STEP_SIMULATOR_ID,
-  type Petrinaut as PetrinautInstance,
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
@@ -34,6 +32,7 @@ import {
   PetrinautCanvasProvider,
   PetrinautDocumentProvider,
 } from "../../react/petrinaut-provider-layers";
+import { createLease, useLeased } from "../../react/shared/lease";
 import { SimulationProvider } from "../../react/simulation/provider";
 import { SimulatorsProvider } from "../../react/simulators/provider";
 import { PetrinautPresentationProvider } from "../presentation/presentation-provider";
@@ -228,10 +227,12 @@ export const PetrinautPreview: FunctionComponent<PetrinautPreviewProps> = ({
     // the precompiled scenarios are keyed by.
     validatePreviewQuickSimulation(handle.doc() ?? definition, quickSimulation);
   }
-  const instance = useMemo<PetrinautInstance>(
-    () => createPetrinaut({ document: handle, readonly: true }),
+  const instanceLease = useMemo(
+    () =>
+      createLease(() => createPetrinaut({ document: handle, readonly: true })),
     [handle],
   );
+  const instance = useLeased(instanceLease);
   const hirArtifacts = quickSimulation?.hirArtifacts;
   const scenarioHirById = quickSimulation?.scenarioHirById;
   // `useMemo`: SimulationProvider's lowering effect keys on the compiler's
@@ -243,8 +244,6 @@ export const PetrinautPreview: FunctionComponent<PetrinautPreviewProps> = ({
         : undefined,
     [hirArtifacts, scenarioHirById],
   );
-
-  useEffect(() => () => instance.dispose(), [instance]);
 
   /**
    * `handle` is rebuilt whenever the host swaps the model, while `handle.id`

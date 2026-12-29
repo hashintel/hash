@@ -1,0 +1,25 @@
+# Hand-written; rendered by the arch-docs build.
+direction: down
+
+classes: {
+  core: {style.fill: "#dcecff"; style.stroke: "#3676b8"}
+  host: {style.fill: "#f7f4ff"; style.stroke: "#7051b5"}
+}
+
+caller: "Caller\nan editor, a script or an agent" {class: host}
+instance: "Instance" {
+  class: core
+  document: "definition, imports\nthe document and its libraries" {class: core}
+  language: "language\nthe language service" {class: core}
+}
+client: "Language client\nrequests and pushed stores" {class: core}
+server: "Language server\nattachLanguageServer" {class: core}
+worker: "A worker\nWeb Worker or worker_threads" {class: host}
+thread: "The caller's thread\ncreateInProcessLanguageServer" {class: host}
+
+caller -> instance.language: "calls, subscribes to"
+instance.language -> instance.document: "reads, follows"
+instance.language -> client: "sends the net that runs"
+client -> server: "posts messages to"
+server -> worker: "runs in"
+server -> thread: "runs in"

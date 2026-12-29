@@ -45,14 +45,14 @@ section.
 
 ## What it leaves out
 
-| Not mounted                                                                                       | Mounted in the editor by   | Why the preview does without                                                                                               |
-| ------------------------------------------------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `LanguageClientProvider`                                                                          | `PetrinautRuntimeProvider` | It starts the language worker. The preview shows no code, and a quick simulation runs on artifacts compiled at build time. |
-| `ExperimentsProvider`, `OptimizationsProvider`, `ExperimentHostProvider`                          | `PetrinautRuntimeProvider` | An embed plays one run and creates no experiment.                                                                          |
-| `NotificationsProvider`, `SimulatorsProvider` and `SimulationProvider`, without `quickSimulation` | `PetrinautRuntimeProvider` | A preview that only shows a net starts no simulation worker. The canvas providers read the inert default.                  |
-| `MonacoProvider`                                                                                  | `Petrinaut`                | No code editor is shown: `showSourceCode` is off in the `preview` profile.                                                 |
-| `PetrinautPluginsProvider`, `CommandRegistryProvider`, `PetrinautSlotsContext`                    | `Petrinaut`                | Plugins, commands and host parts belong to the editor.                                                                     |
-| `EditorView`                                                                                      | `Petrinaut`                | The preview has a shell of its own.                                                                                        |
+| Not mounted                                                                                       | Mounted in the editor by   | Why the preview does without                                                                              |
+| ------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `LanguageClientProvider`, and a language server for the instance                                  | `PetrinautRuntimeProvider` | The preview shows no code, and a quick simulation runs on artifacts compiled at build time.               |
+| `ExperimentsProvider`, `OptimizationsProvider`, `ExperimentHostProvider`                          | `PetrinautRuntimeProvider` | An embed plays one run and creates no experiment.                                                         |
+| `NotificationsProvider`, `SimulatorsProvider` and `SimulationProvider`, without `quickSimulation` | `PetrinautRuntimeProvider` | A preview that only shows a net starts no simulation worker. The canvas providers read the inert default. |
+| `MonacoProvider`                                                                                  | `Petrinaut`                | No code editor is shown: `showSourceCode` is off in the `preview` profile.                                |
+| `PetrinautPluginsProvider`, `CommandRegistryProvider`, `PetrinautSlotsContext`                    | `Petrinaut`                | Plugins, commands and host parts belong to the editor.                                                    |
+| `EditorView`                                                                                      | `Petrinaut`                | The preview has a shell of its own.                                                                       |
 
 [The React layer](doc:react/react-layer) lists the providers of each group.
 
