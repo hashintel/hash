@@ -31,12 +31,18 @@ export interface GuidanceSources {
 
 /** Whole folders, so a new module is covered without being named here. */
 const sharedGuidance = {
-  files: [`${library}/src/contracts/constants.ts`, "yarn.lock"],
+  files: [
+    "apps/brunch-agent/src/app.ts",
+    // Which agent each route serves.
+    `${agents}/index.ts`,
+    "yarn.lock",
+  ],
   directories: [
-    "apps/brunch-agent/src/agents/shared",
+    `${agents}/shared`,
     "apps/brunch-agent/src/shared",
-    `${library}/src/contracts/conversation`,
-    `${library}/src/contracts/hosts/petrinaut`,
+    "apps/brunch-agent/src/server",
+    `${library}/src/client`,
+    `${library}/src/contracts`,
     // Petrinaut's own tool descriptions and schemas. `yarn.lock` holds no
     // fingerprint of a workspace package's source.
     "libs/@hashintel/petrinaut-core/src",
@@ -77,8 +83,6 @@ export const hashAgentGuidance: GuidanceSources = {
     hashGuidance,
     `${agents}/hash/tools`,
     `${agents}/hash/petrinaut`,
-    // Its tool descriptions, and its meaning of `evidenced` in the Ledger's schema.
-    `${library}/src/contracts/hosts/hash`,
     ...sharedGuidance.directories,
   ],
 };

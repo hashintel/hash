@@ -159,9 +159,47 @@ test.each([
     path: "libs/@hashintel/petrinaut-core/src/ai.ts",
     readBy: ["petrinaut", "hash"],
   },
-  { path: `${contracts}/hash/evidenced-description.ts`, readBy: ["hash"] },
-  { path: `${contracts}/hash/graph-reads-for-model.ts`, readBy: ["hash"] },
-  { path: `${contracts}/hash/petrinaut-tools.ts`, readBy: ["hash"] },
+  {
+    path: `${contracts}/hash/evidenced-description.ts`,
+    readBy: ["petrinaut", "hash"],
+  },
+  {
+    path: `${contracts}/hash/graph-reads-for-model.ts`,
+    readBy: ["petrinaut", "hash"],
+  },
+  {
+    path: `${contracts}/hash/petrinaut-tools.ts`,
+    readBy: ["petrinaut", "hash"],
+  },
+  {
+    path: "libs/@hashintel/brunch-agent/src/client/flue/submitted-user-message.ts",
+    readBy: ["petrinaut", "hash"],
+  },
+  {
+    path: "libs/@hashintel/brunch-agent/src/client/ui/panel/use-brunch-assistant/interview-replies.ts",
+    readBy: ["petrinaut", "hash"],
+  },
+  {
+    path: "apps/brunch-agent/src/server/trailing-net-block.ts",
+    readBy: ["petrinaut", "hash"],
+  },
+  {
+    path: "apps/brunch-agent/src/server/short-ids.ts",
+    readBy: ["petrinaut", "hash"],
+  },
+  { path: "apps/brunch-agent/src/app.ts", readBy: ["petrinaut", "hash"] },
+  {
+    path: "apps/brunch-agent/src/agents/index.ts",
+    readBy: ["petrinaut", "hash"],
+  },
+  {
+    path: "apps/brunch-agent/src/agents/hash/tools/hash-graph-reads.ts",
+    readBy: ["hash"],
+  },
+  {
+    path: "apps/brunch-agent/src/agents/petrinaut/prompts/system.md",
+    readBy: ["petrinaut"],
+  },
 ])(
   "changing $path changes the fingerprint of $readBy",
   async ({ path, readBy }) => {

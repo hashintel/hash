@@ -106,7 +106,7 @@ Stopping a run sends SIGTERM to the `yarn` process that leads each service it st
 
 ## Guidance provenance
 
-`run.json` records a fingerprint of the agent's guidance and Ledger sources (`guidance-manifest.ts`), the case hash and the model settings. Guidance drift is checked before each subsequent persona turn, and a resume refuses changed guidance. These are source fingerprints, not a complete environment snapshot.
+`run.json` records the case hash, the model settings and a fingerprint of the sources that shape what the agent is told (`guidance-manifest.ts`): its own prompts, skills and tools, and the code around it. That code is taken by whole folder, so an edit to a test or to the chat interface also counts as a change. The fingerprint doesn't cover Petrinaut's user-guide pages, the HASH app's own graph reads and Save, or settings from the environment. Guidance drift is checked before each subsequent persona turn, and a resume refuses changed guidance.
 
 For a matched comparison keep the case, objective, initial net, Brunch model and thinking, and persona model and thinking identical. Every run gets a fresh database, browser profile and conversation.
 
