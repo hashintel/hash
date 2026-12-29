@@ -101,6 +101,29 @@ test("the outline keeps the id and the name of a metric and of a constraint and 
   });
 });
 
+test("both levels list the visualizers of the net and of its components, without their code", () => {
+  const visualizer = {
+    id: "v1",
+    name: "FloorPlan",
+    title: "Floor plan",
+    code: "return <Visualizer.Svg />;",
+  };
+  const visualized = {
+    ...definition,
+    visualizers: [visualizer],
+    components: [{ ...definition, id: "desk", visualizers: [visualizer] }],
+  };
+  const listed = [{ id: "v1", name: "FloorPlan", title: "Floor plan" }];
+  for (const level of ["outline", "structure"] as const) {
+    const projected = projectNetDefinition(visualized, level);
+    expect(projected).toMatchObject({
+      visualizers: listed,
+      components: [{ id: "desk", visualizers: listed }],
+    });
+    expect(JSON.stringify(projected)).not.toMatch(/Visualizer\.Svg/u);
+  }
+});
+
 const sharedValue = (expression: string) => ({ expression, optimize: null });
 
 const scenarioDefinition = {

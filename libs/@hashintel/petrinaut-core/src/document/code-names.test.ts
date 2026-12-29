@@ -296,6 +296,45 @@ describe("followNameChanges", () => {
     );
   });
 
+  it("carries the names of a net into its visualizers", () => {
+    const code =
+      "const { Served } = places;\nreturn <b>{places.Queue.tokens[0].wait * parameters.service_rate}{places.Queue.count + Served.count}</b>;";
+    const { sdcpn, effects } = rename((net) => {
+      net.visualizers = [{ id: "visualizer-floor", name: "Floor", code }];
+      net.places[0]!.name = "Lobby";
+      net.places[1]!.name = "Done";
+      net.parameters[0]!.name = "pace";
+      net.types[0]!.elements[0]!.name = "patience";
+    });
+    // Parcels carry a `wait` of their own, so whose it is stays open.
+    expect(sdcpn.visualizers![0]!.code).toBe(
+      "const { Done: Served } = places;\nreturn <b>{places.Lobby.tokens[0].wait * parameters.pace}{places.Lobby.count + Served.count}</b>;",
+    );
+    expect(effects.unrewritten).toContainEqual(
+      expect.objectContaining({
+        itemId: "visualizer-floor",
+        part: "visualizer",
+        cause: "ambiguous attribute",
+      }),
+    );
+  });
+
+  it("carries the names of a component into its own visualizers alone", () => {
+    const code = "return <b>{places.In.count * parameters.speed}</b>;";
+    const { sdcpn } = rename((net) => {
+      net.visualizers = [{ id: "visualizer-floor", name: "Floor", code }];
+      net.components![0]!.visualizers = [
+        { id: "visualizer-desk", name: "Desk", code },
+      ];
+      net.components![0]!.places[0]!.name = "Tray";
+      net.components![0]!.parameters[0]!.name = "pace";
+    });
+    expect(sdcpn.components![0]!.visualizers![0]!.code).toBe(
+      "return <b>{places.Tray.count * parameters.pace}</b>;",
+    );
+    expect(sdcpn.visualizers![0]!.code).toBe(code);
+  });
+
   it("carries the name of a parameter of a component into that component alone", () => {
     const { sdcpn } = rename((net) => {
       net.components![0]!.parameters[0]!.name = "pace";

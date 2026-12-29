@@ -69,6 +69,13 @@ const parameter = (id: string) => ({
   type: "real",
   defaultValue: "1",
 });
+const visualizer = (id: string) => ({
+  id,
+  name: `View${id}`,
+  title: `View ${id}`,
+  description: "The whole floor.",
+  code: "return null;",
+});
 const sample = {
   description: "A sample net.",
   metadata: { source: "test" },
@@ -116,6 +123,7 @@ const sample = {
       parameters: [parameter("speed")],
       componentInstances: [],
       fusions: [],
+      visualizers: [visualizer("bench")],
     },
   ],
   componentInstances: [
@@ -132,6 +140,7 @@ const sample = {
       y: 6,
     },
   ],
+  visualizers: [visualizer("floor")],
   fusions: [
     {
       id: "shared",
@@ -162,6 +171,7 @@ const elementPaths: readonly (string | number)[][] = [
     [...net, "types", 0, "elements", 0],
     [...net, "differentialEquations", 0],
     [...net, "parameters", 0],
+    [...net, "visualizers", 0],
   ]),
   ["scenarios", 0],
   ["scenarios", 0, "scenarioParameters", 0],

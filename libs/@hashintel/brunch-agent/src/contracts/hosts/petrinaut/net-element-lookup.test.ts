@@ -192,6 +192,7 @@ test("the indexed lookup agrees with a `namesId` scan of every kind's stored IDs
       },
     ],
     fusions: [{ id: toPetrinautId("merge"), members: [] }],
+    visualizers: [{ id: toPetrinautId("chart"), name: "Chart", code: "" }],
     scenarios: [
       {
         id: toPetrinautId("busy"),
@@ -220,6 +221,7 @@ test("the indexed lookup agrees with a `namesId` scan of every kind's stored IDs
     type: ["case"],
     differentialEquation: ["decay"],
     parameter: ["rate"],
+    visualizer: ["chart"],
     typeElement: ["age"],
     scenario: ["busy"],
     metric: ["wait"],

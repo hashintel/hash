@@ -26,6 +26,13 @@ return <Visualizer.Svg origin="center">
   <circle r={Math.min(width, height) * 0.4} stroke="black" strokeWidth="3" fill="red" />
 </Visualizer.Svg>;`;
 
+export const DEFAULT_NET_VISUALIZER_CODE = `// This function draws the state of the whole net.
+// \`places\` holds every place by name, each with its \`count\` and its \`tokens\`.
+// \`parameters\` holds the net's parameters. \`width\` and \`height\` track the window.
+return <Visualizer.Svg>
+  <text x={width / 2} y={height / 2} textAnchor="middle">Draw the net here</text>
+</Visualizer.Svg>;`;
+
 /** `a`, `b`, … `z`, then `t26`, `t27`, … for the tokens of a coupled equation. */
 const tokenParameterName = (position: number): string =>
   position < 26 ? String.fromCharCode(97 + position) : `t${position}`;

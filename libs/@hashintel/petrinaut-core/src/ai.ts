@@ -21,6 +21,7 @@ export {
   componentInstanceSchema,
   differentialEquationSchema,
   metricSchema,
+  netVisualizerSchema,
   parameterSchema,
   mutationActionInputSchemas,
   placeSchema,

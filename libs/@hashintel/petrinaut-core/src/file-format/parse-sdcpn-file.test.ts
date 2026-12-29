@@ -65,6 +65,45 @@ describe("parseSDCPNFile", () => {
       expect(result.sdcpn.title).toBe("Test Net");
     });
 
+    it("refuses two visualizers of one id, in one net or in two", () => {
+      const visualizer = (name: string, id: string) => ({ id, name, code: "" });
+      const component = {
+        id: "desk",
+        name: "Desk",
+        places: [],
+        transitions: [],
+        visualizers: [visualizer("Beta", "view")],
+      };
+      const parse = (parts: object) =>
+        parseSDCPNFile({ version: 1, ...minimalSDCPN, ...parts });
+      const refusal = {
+        ok: false,
+        error:
+          "Invalid SDCPN file: the ID of the visualizer `Beta` is the ID of another visualizer. Every visualizer has its own ID.",
+      };
+
+      expect(
+        parse({
+          visualizers: [
+            visualizer("Alpha", "view"),
+            visualizer("Beta", "view"),
+          ],
+        }),
+      ).toEqual(refusal);
+      expect(
+        parse({
+          visualizers: [visualizer("Alpha", "view")],
+          components: [component],
+        }),
+      ).toEqual(refusal);
+      expect(
+        parse({
+          visualizers: [visualizer("Alpha", "own")],
+          components: [component],
+        }).ok,
+      ).toBe(true);
+    });
+
     it("defaults optional arrays (types, parameters, differentialEquations)", () => {
       const result = parseSDCPNFile({
         version: 1,
