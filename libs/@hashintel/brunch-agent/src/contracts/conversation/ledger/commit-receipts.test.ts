@@ -1,6 +1,8 @@
 import * as v from "valibot";
 import { expect, test } from "vitest";
 
+import { toPetrinautId } from "@hashintel/petrinaut-core";
+
 import { generatedArcId } from "../../hosts/petrinaut/net-element-ids";
 import { ledgerAppendSchema } from "./append";
 import { foldCommits, prepareAppend, uncheckedChangesNote } from "./commits";
@@ -532,3 +534,149 @@ test("a receipt lists neither change when a reflection names an ID a place and a
   expect(output.status).toBe("recorded");
   expect(output).not.toHaveProperty("unexplainedChanges");
 });
+
+/** A net of types, each with the attributes given, and places. */
+const typedNet = (types: Record<string, string[]>, places: string[] = []) => ({
+  ...netWith(places),
+  types: Object.entries(types).map(([id, attributes]) => ({
+    id,
+    name: id,
+    iconSlug: "circle",
+    displayColor: "#000",
+    elements: attributes.map((attribute) => ({
+      id: attribute,
+      name: attribute,
+      type: "real",
+    })),
+  })),
+});
+const bare = typedNet({ order: [], package: [] });
+const orderSized = typedNet({ order: ["size"], package: [] });
+const bothSized = typedNet({ order: ["size"], package: ["size"] });
+const packageSized = typedNet({ order: [], package: ["size"] });
+const [storedOrder, storedPackage, storedSize] = [
+  toPetrinautId("order"),
+  toPetrinautId("package"),
+  toPetrinautId("size"),
+] as const;
+
+const listedType = (id: string, attribute = "size") => ({
+  kind: "type",
+  id,
+  name: id,
+  typeElements: 1,
+  typeElementIds: [attribute],
+});
+const sizePlace = { kind: "place", id: "size", name: "size", change: "added" };
+
+/** Each net follows the one before by one change; the last turn's receipt lists what its reflection leaves unexplained. */
+test.each([
+  {
+    name: "Order's names no change to Package's in a turn of its own",
+    earlier: [bare, orderSized],
+    turn: [bothSized],
+    address: { id: "size", typeId: "order" },
+    listed: [listedType("package")],
+  },
+  {
+    name: "Package's names the change to Package's in a turn of its own",
+    earlier: [bare, orderSized],
+    turn: [bothSized],
+    address: { id: "size", typeId: "package" },
+    listed: undefined,
+  },
+  {
+    name: "Order's names only Order's when one turn changes both",
+    earlier: [bare],
+    turn: [orderSized, bothSized],
+    address: { id: "size", typeId: "order" },
+    listed: [listedType("package")],
+  },
+  {
+    name: "an address without a type names both",
+    earlier: [bare],
+    turn: [orderSized, bothSized],
+    address: { id: "size" },
+    listed: undefined,
+  },
+  {
+    name: "the type's own address names its attribute",
+    earlier: [bare],
+    turn: [orderSized, bothSized],
+    address: { id: "order" },
+    listed: [listedType("package")],
+  },
+  {
+    name: "Order's names no place of the same ID",
+    earlier: [bare],
+    turn: [orderSized, typedNet({ order: ["size"], package: [] }, ["size"])],
+    address: { id: "size", typeId: "order" },
+    listed: [sizePlace],
+  },
+  {
+    name: "an address without a type names a place of the same ID too",
+    earlier: [bare],
+    turn: [orderSized, typedNet({ order: ["size"], package: [] }, ["size"])],
+    address: { id: "size" },
+    listed: undefined,
+  },
+  {
+    name: "invented IDs name the attribute Petrinaut stored under UUIDs",
+    earlier: [typedNet({ [storedOrder]: [], [storedPackage]: [] })],
+    turn: [
+      typedNet({ [storedOrder]: [storedSize], [storedPackage]: [storedSize] }),
+    ],
+    address: { id: "size", typeId: "order" },
+    listed: [listedType(storedPackage, storedSize)],
+  },
+  {
+    name: "Order's names the removal of Order's",
+    earlier: [bothSized],
+    turn: [packageSized],
+    address: { id: "size", typeId: "order" },
+    listed: undefined,
+  },
+  {
+    name: "Package's does not name the removal of Order's",
+    earlier: [bothSized],
+    turn: [packageSized],
+    address: { id: "size", typeId: "package" },
+    listed: [listedType("order")],
+  },
+])(
+  "where two types hold an attribute of one ID, $name",
+  ({ earlier, turn, address, listed }) => {
+    const entries = [
+      ["reflection/create", { text: "Sized.", netElements: [address] }],
+    ];
+    const nets = [...earlier, ...turn];
+    const calls = nets.map((net, index) =>
+      index === 0
+        ? netRead("read", "r0", net)
+        : netChange(
+            `change-${index}`,
+            "addTypeElement",
+            `r${index - 1}`,
+            `r${index}`,
+            net,
+          ),
+    );
+    const output = prepareAppend({
+      history: {
+        messages: [
+          userTurn("user-1", "Orders."),
+          assistantTurn("assistant-1", calls.slice(0, earlier.length)),
+          userTurn("user-2", "Sizes."),
+          assistantTurn("assistant-2", [
+            ...calls.slice(earlier.length),
+            pendingCommit("ledger-1", entries),
+          ]),
+        ],
+      },
+      toolCallId: "ledger-1",
+      entries: entriesOf(entries),
+    });
+    if (output.status === "refused") throw new Error(output.message);
+    expect(output.unexplainedChanges).toEqual(listed);
+  },
+);

@@ -16,9 +16,16 @@ export const netElementAddressSchema = v.pipe(
         "The ID you gave the element when you created it, or for an element you did not create the ID from an inspection; never a display name or Ledger entity ID.",
       ),
     ),
+    typeId: v.optional(
+      v.pipe(
+        v.string(),
+        v.minLength(1),
+        v.description("For a type element: its type's ID."),
+      ),
+    ),
   }),
   v.description(
-    "An address of an observed net element by its ID. The system looks up the element's kind.",
+    "An address of an observed net element: its ID, and for a type element its type's ID too. The system looks up the element's kind.",
   ),
 );
 

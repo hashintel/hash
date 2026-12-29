@@ -2,13 +2,13 @@ import { defineTool } from "@flue/runtime";
 import * as v from "valibot";
 
 import {
+  addressNamesElement,
   basisDeclaredAlsoThroughParentReason,
   basisDeclaredThroughParentReason,
   basisQueryReasons,
   brunchTools,
   foldCommits,
   isSameElement,
-  namesId,
   netElementParentIn,
   parentChainOf,
   queryBasisToolDescription,
@@ -35,6 +35,7 @@ import type { FlueConversationSnapshot } from "@flue/sdk";
 import type {
   BasisQuerySelector,
   BrowserContext,
+  NetElementParent,
   RecordedNetChange,
   ReflectionRecord,
   ScopedNetElement,
@@ -166,18 +167,15 @@ export const queryBasis = (input: {
   const changes = recordedChangesOf(input.snapshot, element, recorded);
   const state = foldCommits(input.snapshot).state;
   const turns = turnIdsOf(input.snapshot);
-  const names = (
-    reflection: ReflectionRecord,
-    named: { readonly id: string },
-  ) =>
+  const names = (reflection: ReflectionRecord, named: NetElementParent) =>
     (reflection.netElements ?? []).some((address) =>
-      namesId(address.id, named.id),
+      addressNamesElement(address, named),
     );
-  // A reflection joins the basis when one of its addresses names the target's
-  // ID. An address carries only an ID, so where elements of two kinds share
-  // it, a reflection naming it is the basis of both.
+  const chain = parentChainOf(netElementParentIn(latest.definition, element));
+  const stored = { ...element, parent: chain[0] };
+  // A reflection joins the basis when one of its addresses names the target.
   const own = state.reflections.filter((reflection) =>
-    names(reflection, target),
+    names(reflection, stored),
   );
   // Petrinaut stores an arc on its transition, a type element on its type, and
   // a component's contents in the component, and the commit receipt counts a
@@ -188,7 +186,6 @@ export const queryBasis = (input: {
   // naming a parent admitted that way, the reflections naming its nearest
   // named parent answer, and changesWithoutReasoning lists what they leave
   // unexplained.
-  const chain = parentChainOf(netElementParentIn(latest.definition, element));
   const namesChange = reflectionNamesChangeWith({ turns });
   const elementChanges = recorded.filter(
     (change) =>
@@ -197,7 +194,7 @@ export const queryBasis = (input: {
   );
   const explaining = state.reflections.filter(
     (reflection) =>
-      !names(reflection, target) &&
+      !names(reflection, stored) &&
       chain.some((parent) => names(reflection, parent)) &&
       elementChanges.some((change) => namesChange(reflection, change)),
   );

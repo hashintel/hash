@@ -1,6 +1,6 @@
 import {
+  addressNamesElement,
   isSameElement,
-  namesId,
   netElementParentIn,
   parentChainOf,
   reflectionNamesChangeWith,
@@ -39,6 +39,8 @@ export const netElementSelectionItems = (
     isSelectionItemType(kind) ? [{ type: kind, id }] : [],
   );
 
+const elementOf = ({ type, id }: SelectionItem) => ({ kind: type, id });
+
 /** A conversation turn, by its ID and the opening of the user's words. */
 type Turn = LedgerTrace["turns"][number];
 
@@ -73,8 +75,8 @@ export type CanvasSelectionBasis = {
  * changes by the commit receipt's rule; for an element none of those name,
  * the reflections naming its nearest named parent; else the turn that last
  * changed it.
- * A reflection names an element by its ID alone, so where two kinds share an
- * ID it names both. Absent while nothing is selected.
+ * `addressNamesElement` says which elements a reflection names. Absent while
+ * nothing is selected.
  */
 export const canvasSelectionBasis = (input: {
   /** The folded Ledger; absent before the first commit. */
@@ -88,18 +90,16 @@ export const canvasSelectionBasis = (input: {
 }): CanvasSelectionBasis | undefined => {
   if (input.selection.length === 0) return undefined;
   const reflections = input.ledger?.reflections ?? [];
-  const names = (reflection: ReflectionRecord, id: string) =>
-    (reflection.netElements ?? []).some((address) => namesId(address.id, id));
+  const names = (reflection: ReflectionRecord, element: NetElementParent) =>
+    (reflection.netElements ?? []).some((address) =>
+      addressNamesElement(address, element),
+    );
   const namesChange = reflectionNamesChangeWith({ turns: input.turns });
   const changesOf = (item: SelectionItem) =>
     input.changes.filter(
       (change): change is RecordedElementChange =>
         change.element !== undefined &&
-        isSameElement(
-          { kind: item.type, id: item.id },
-          change.element,
-          change.parent,
-        ),
+        isSameElement(elementOf(item), change.element, change.parent),
     );
 
   const direct: SelectionItem[] = [];
@@ -107,19 +107,19 @@ export const canvasSelectionBasis = (input: {
   const parentNamedBy = new Map<string, NetElementParent>();
   const uncovered: SelectionItem[] = [];
   for (const item of input.selection) {
-    const own = reflections.filter((reflection) => names(reflection, item.id));
+    const selected = elementOf(item);
+    const own = reflections.filter((reflection) => names(reflection, selected));
     if (own.length > 0) direct.push(item);
     for (const { address } of own) traced.add(address);
     const changes = changesOf(item);
     const storedOn =
       (input.net === undefined
         ? undefined
-        : netElementParentIn(input.net, { kind: item.type, id: item.id })) ??
-      changes.at(-1)?.parent;
+        : netElementParentIn(input.net, selected)) ?? changes.at(-1)?.parent;
     const chain = parentChainOf(storedOn);
     const viaParent = reflections.flatMap((reflection) => {
-      if (names(reflection, item.id)) return [];
-      const parent = chain.find((candidate) => names(reflection, candidate.id));
+      if (names(reflection, selected)) return [];
+      const parent = chain.find((candidate) => names(reflection, candidate));
       return parent !== undefined &&
         changes.some((change) => namesChange(reflection, change))
         ? [{ reflection, parent }]
@@ -127,12 +127,12 @@ export const canvasSelectionBasis = (input: {
     });
     if (own.length === 0 && viaParent.length === 0) {
       const nearest = chain.find((candidate) =>
-        reflections.some((reflection) => names(reflection, candidate.id)),
+        reflections.some((reflection) => names(reflection, candidate)),
       );
       if (nearest === undefined) uncovered.push(item);
       else
         for (const reflection of reflections)
-          if (names(reflection, nearest.id))
+          if (names(reflection, nearest))
             viaParent.push({ reflection, parent: nearest });
     }
     for (const { reflection, parent } of viaParent) {
@@ -148,7 +148,7 @@ export const canvasSelectionBasis = (input: {
       : traceLedger(input.ledger, { records: [...traced] });
   const namedThrough = new Map<string, NetElementParent>();
   for (const reflection of trace?.reflections ?? []) {
-    if (direct.some((item) => names(reflection, item.id))) continue;
+    if (direct.some((item) => names(reflection, elementOf(item)))) continue;
     const parent = parentNamedBy.get(reflection.address);
     if (parent !== undefined) namedThrough.set(reflection.address, parent);
   }
@@ -165,7 +165,7 @@ export const canvasSelectionBasis = (input: {
   for (const item of input.selection) {
     if (uncovered.includes(item)) continue;
     const unexplained = unexplainedChangesTo({
-      element: { kind: item.type, id: item.id },
+      element: elementOf(item),
       changes: input.changes,
       reflections,
       turns: input.turns,

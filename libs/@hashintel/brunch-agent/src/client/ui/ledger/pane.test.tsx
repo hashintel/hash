@@ -470,6 +470,53 @@ test("marks reflections on elements the open version lacks, and leaves the recor
   expect(document.textContent.replace(" not in this version", "")).toBe(before);
 });
 
+test("marks a reflection on a type's attribute once that type lost it, though another type holds its ID", async () => {
+  const type = (id: string, attributes: string[]) => ({
+    id: toPetrinautId(id),
+    name: id,
+    iconSlug: "circle",
+    displayColor: "#000",
+    elements: attributes.map((attribute) => ({
+      id: toPetrinautId(attribute),
+      name: attribute,
+      type: "real" as const,
+    })),
+  });
+  const onSizeOf = (typeId: string) => [
+    "reflection/create",
+    { text: `Sized ${typeId}.`, netElements: [{ id: "size", typeId }] },
+  ];
+  render(
+    <LedgerPane
+      history={foldLedgerHistory([
+        ...reflected,
+        assistant(
+          commit(
+            "ledger-2",
+            {},
+            [onSizeOf("order"), onSizeOf("package")],
+            ["r2", "r3"],
+          ),
+        ),
+      ])}
+      canvas={beside({
+        net: {
+          ...earlierVersion,
+          types: [type("order", []), type("package", ["size"])],
+        },
+      })}
+      versionLoaded
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: reflectionsSwitchName }),
+  );
+  const row = async (text: string) =>
+    (await screen.findByText(text)).closest("li")?.textContent;
+  expect(await row("Sized order.")).toContain("not in this version");
+  expect(await row("Sized package.")).not.toContain("not in this version");
+});
+
 test("renders a history recorded with kinded addresses with all of its records", async () => {
   const messages = [
     user("user-1", "The reservoir holds a day of supply."),

@@ -1507,7 +1507,7 @@ test("Flue's tool schema asks for a reflection's net elements by ID, not kind", 
     "properties",
   ]);
   expect(address).toBeDefined();
-  expect(Object.keys(address ?? {})).toEqual(["id"]);
+  expect(Object.keys(address ?? {})).toEqual(["id", "typeId"]);
 });
 
 test("the commit tool shows the model the schema Flue showed for it, which has no kind", () => {
@@ -1854,7 +1854,7 @@ describe("a kind the model sends on a net element address", () => {
       notes: [droppedKindsNote(2)],
     });
     expect(droppedKindsNote(2)).toBe(
-      "Ignored the kind on 2 net element addresses: an address names its element by ID alone, so give only the ID.",
+      "Ignored the kind on 2 net element addresses: the system looks it up, so leave it out.",
     );
   });
 
@@ -1931,7 +1931,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
   });
   /**
    * Sends one message with the commit tool; fails unless the call parses and
-   * names each net element by ID alone. The tool drops a kind written on an
+   * names no net element's kind. The tool drops a kind written on an
    * address, but the model is shown a schema without one, so a kind here is
    * drift from what it was shown.
    */

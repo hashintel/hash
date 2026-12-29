@@ -13,7 +13,7 @@ import {
   sharedIdTransition,
 } from "../../../testing/shared-id-net";
 import { generatedArcId, namesId } from "./net-element-ids";
-import { addressNamesElement, netElementLookupOf } from "./net-element-lookup";
+import { netElementLookupOf } from "./net-element-lookup";
 import { netElementKinds } from "./petrinaut-tool-effects";
 
 import type { SDCPN } from "@hashintel/petrinaut-core";
@@ -119,12 +119,50 @@ test("an ID a place and a transition share names both, by written or stored ID",
   const lookUp = netElementLookupOf(sharedIdNet);
   for (const id of [sharedId, toPetrinautId(sharedId)]) {
     expect(lookUp({ id }), id).toEqual([sharedIdPlace, sharedIdTransition]);
-    expect(addressNamesElement(lookUp, { id }, sharedIdPlace)).toBe(true);
-    expect(addressNamesElement(lookUp, { id }, sharedIdTransition)).toBe(true);
   }
-  expect(addressNamesElement(lookUp, { id: "serve" }, sharedIdTransition)).toBe(
-    false,
-  );
+  expect(lookUp({ id: "serve" })).not.toContainEqual(sharedIdTransition);
+});
+
+test("an address with a type finds an attribute only where that type holds it", () => {
+  const type = (id: string, attributes: string[]) => ({
+    id: toPetrinautId(id),
+    name: id,
+    iconSlug: "circle",
+    displayColor: "#000000",
+    elements: attributes.map((attribute) => ({
+      id: toPetrinautId(attribute),
+      name: attribute,
+      type: "real" as const,
+    })),
+  });
+  const typed = {
+    ...empty,
+    places: [place("size")],
+    types: [type("order", ["size"]), type("package", ["size", "weight"])],
+  } satisfies SDCPN;
+  const lookUp = netElementLookupOf(typed);
+  const size = { kind: "typeElement", id: toPetrinautId("size") };
+  for (const typeId of ["order", "package", toPetrinautId("order")])
+    expect(lookUp({ id: "size", typeId }), typeId).toEqual([size]);
+  expect(lookUp({ id: "size" })).toEqual([
+    { kind: "place", id: toPetrinautId("size") },
+    size,
+  ]);
+  expect(lookUp({ id: "weight", typeId: "order" })).toEqual([]);
+  expect(lookUp({ id: "order", typeId: "order" })).toEqual([]);
+
+  const component = {
+    id: toPetrinautId("desk"),
+    name: "Desk",
+    ...empty,
+    types: [type("parcel", ["depth"])],
+  };
+  expect(
+    netElementLookupOf({ ...typed, components: [component] })({
+      id: "depth",
+      typeId: "parcel",
+    }),
+  ).toEqual([{ kind: "typeElement", id: toPetrinautId("depth") }]);
 });
 
 test("places that share an ID are found once, as the editor selects them by kind and ID", () => {

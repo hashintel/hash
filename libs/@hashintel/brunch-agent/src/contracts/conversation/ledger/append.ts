@@ -209,9 +209,9 @@ const mapPayloads = (
     : input;
 
 /**
- * A batch as the model wrote it, with each net element its reflections name
- * addressed by ID alone. An address names its element by ID, so a kind beside
- * the ID is dropped here, before the batch meets {@link ledgerAppendSchema},
+ * A batch as the model wrote it, with no kind on the net element addresses of
+ * its reflections. The system looks the kind up, so one an address carries
+ * is dropped here, before the batch meets {@link ledgerAppendSchema},
  * which has no kind: a call that sends one is recorded as if it had not. Takes
  * whatever was written, so it reads no more of the shape than those addresses
  * and leaves the rest for the schema to judge.

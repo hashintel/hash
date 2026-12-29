@@ -447,7 +447,7 @@ assert.partialDeepStrictEqual(
     revision: 2,
     ids: ["c2", "r1"],
     notes: [
-      "Ignored the kind on 1 net element address: an address names its element by ID alone, so give only the ID.",
+      "Ignored the kind on 1 net element address: the system looks it up, so leave it out.",
     ],
   },
   "A later call in the same turn sees the earlier accepted commit, and a kind on an address is dropped with a note.",
@@ -470,7 +470,7 @@ assert.partialDeepStrictEqual(
 assert.partialDeepStrictEqual(
   observed.reflections,
   [{ address: "r1", netElements: [{ id: "loading-bay" }] }],
-  "The fold reads the address by ID alone.",
+  "The fold reads the address without its kind.",
 );
 assert.deepEqual(
   (observed.reflections as { netElements?: unknown[] }[])[0]?.netElements,

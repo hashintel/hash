@@ -5,9 +5,10 @@
 
 import * as v from "valibot";
 
-import { namesId, storedIdForms } from "../../hosts/petrinaut/net-element-ids";
+import { storedIdForms } from "../../hosts/petrinaut/net-element-ids";
 import { netElementKinds } from "../../hosts/petrinaut/petrinaut-tool-effects";
 import {
+  addressNamesElement,
   isSameElement,
   netElementKey,
   parentChainOf,
@@ -31,12 +32,11 @@ export interface NetChangeCoverage {
 /**
  * Whether a reflection names a change, given the conversation's turns. It
  * does when it was recorded in the change's turn or a later one and one of its
- * addresses names the ID of the element or of any parent along the chain
- * Petrinaut stores it on: an arc's transition, a type element's type, the
- * component either sits in. An address carries only an ID, so where elements
- * of two kinds share it, the reflection names changes to both; the changes
- * keep their own kind, so no net is needed and a removed element is matched
- * too. A change with no established element is named by none.
+ * addresses names the element, by `addressNamesElement`, or any parent along
+ * the chain Petrinaut stores it on: an arc's transition, a type element's
+ * type, the component either sits in. The changes keep their own kind and
+ * parent, so no net is needed and a removed element is matched too. A change
+ * with no established element is named by none.
  */
 export const reflectionNamesChangeWith = (options: {
   /** Turn IDs in conversation order. */
@@ -48,12 +48,15 @@ export const reflectionNamesChangeWith = (options: {
   return (reflection, change) => {
     const { element } = change;
     if (element === undefined) return false;
-    const via = [element, ...parentChainOf(change.parent)];
+    const via = [
+      { ...element, parent: change.parent },
+      ...parentChainOf(change.parent),
+    ];
     return (
       positionOf(reflection.turn === "" ? undefined : reflection.turn) >=
         positionOf(change.turn?.id) &&
       (reflection.netElements ?? []).some((address) =>
-        via.some((candidate) => namesId(address.id, candidate.id)),
+        via.some((candidate) => addressNamesElement(address, candidate)),
       )
     );
   };

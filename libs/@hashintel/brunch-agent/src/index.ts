@@ -207,6 +207,7 @@ export {
   type NetStructure,
 } from "./contracts/hosts/petrinaut/net-readers";
 export {
+  addressNamesElement,
   isSameElement,
   netElementKey,
   netElementParentIn,
@@ -226,7 +227,6 @@ export {
   type ArcElement,
 } from "./contracts/hosts/petrinaut/net-element-ids";
 export {
-  addressNamesElement,
   netElementLookupOf,
   type NetElement,
   type NetElementLookup,

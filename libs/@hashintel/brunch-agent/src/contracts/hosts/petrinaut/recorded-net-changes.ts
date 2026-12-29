@@ -41,6 +41,7 @@ import {
 import { readRecordedCall, recordedCanonicalCallsOf } from "./recorded-calls";
 
 import type { LedgerHistory } from "../../conversation/ledger/commits";
+import type { NetElementAddress } from "../../conversation/ledger/construction/reflections";
 import type { Turn } from "../../conversation/ledger/projection/records";
 import type { CanonicalPetrinautCall } from "./browser-executed-tools";
 import type { NetElement } from "./net-element-lookup";
@@ -94,6 +95,23 @@ export const parentChainOf = (
   parent: NetElementParent | undefined,
 ): NetElementParent[] =>
   parent === undefined ? [] : [parent, ...parentChainOf(parent.parent)];
+
+/**
+ * Whether a reflection's address names an element, given with its parent. With
+ * a `typeId` it names only the type element of its ID on that type; without one,
+ * any element of its ID.
+ */
+export const addressNamesElement = (
+  address: NetElementAddress,
+  element: NetElementParent,
+): boolean =>
+  address.typeId === undefined
+    ? namesId(address.id, element.id)
+    : isSameElement(
+        { ...address, kind: "typeElement" },
+        element,
+        element.parent,
+      );
 
 interface RecordedCall {
   readonly toolCallId: string;

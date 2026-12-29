@@ -8,10 +8,10 @@ import {
 
 import { generatedArcId, namesId } from "../../hosts/petrinaut/net-element-ids";
 import {
-  addressNamesElement,
   netElementLookupOf,
   type NetElement,
 } from "../../hosts/petrinaut/net-element-lookup";
+import { addressNamesElement } from "../../hosts/petrinaut/recorded-net-changes";
 import { listsChange, netChangeCoverage } from "./net-change-coverage";
 
 import type { RecordedNetChange } from "../../hosts/petrinaut/recorded-net-changes";
@@ -110,10 +110,9 @@ test.each(cases)(
       listsChange: listsChange([
         { kind: element.kind, id: written, change: "added" },
       ])(change),
-      addressNamesElement: addressNamesElement(
-        netElementLookupOf(net),
-        { id: written },
-        element,
+      addressNamesElement: addressNamesElement({ id: written }, element),
+      lookup: netElementLookupOf(net)({ id: written }).some(
+        ({ kind, id }) => kind === element.kind && id === element.id,
       ),
     };
     const expected = written !== "desk";
@@ -122,6 +121,7 @@ test.each(cases)(
       coverage: expected,
       listsChange: expected,
       addressNamesElement: expected,
+      lookup: expected,
     });
   },
 );

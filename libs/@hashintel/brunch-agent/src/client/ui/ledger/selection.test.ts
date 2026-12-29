@@ -521,3 +521,56 @@ test("selecting an element changed after its turn's last commit, or in a turn wi
     changedAgainIn: [],
   });
 });
+
+/** A Ledger with one reflection on this address. */
+const reflectingOn = (address: { id: string; typeId?: string }) => ({
+  ...ledger,
+  reflections: [
+    { address: "r1", text: "Why.", netElements: [address], turn: "user-1" },
+  ],
+});
+
+/** `sharedIdNet`, whose place and transition share an ID, with types that hold an attribute of that ID too. */
+const typedSharedIdNet = (...typeIds: string[]) => ({
+  ...sharedIdNet,
+  types: ["order", "package"].map((id) => ({
+    id: toPetrinautId(id),
+    name: id,
+    iconSlug: "circle",
+    displayColor: "#000",
+    elements: typeIds.includes(id)
+      ? [{ id: toPetrinautId(sharedId), name: sharedId, type: "real" as const }]
+      : [],
+  })),
+});
+
+test("a reflection on a type's attribute is no basis of a selected place or type of either ID", () => {
+  const reflectionsBehind = (
+    address: { id: string; typeId?: string },
+    item: SelectionItem,
+  ) =>
+    canvasSelectionBasis({
+      ledger: reflectingOn(address),
+      selection: [item],
+      changes: [],
+      turns: ["user-1"],
+      net: typedSharedIdNet("order"),
+    })?.trace?.reflections.length ?? 0;
+  const order: SelectionItem = { type: "type", id: toPetrinautId("order") };
+  const attribute = { id: sharedId, typeId: "order" };
+  expect(reflectionsBehind(attribute, asItem(sharedIdPlace))).toBe(0);
+  expect(reflectionsBehind(attribute, order)).toBe(0);
+  expect(reflectionsBehind({ id: sharedId }, asItem(sharedIdPlace))).toBe(1);
+  expect(reflectionsBehind({ id: "order" }, order)).toBe(1);
+});
+
+test("a reflection on a type's attribute is marked once that type lost it, though another type and a place hold its ID", () => {
+  const marked = (address: { id: string; typeId?: string }) =>
+    reflectionsNotInNet(
+      reflectingOn(address),
+      netElementLookupOf(typedSharedIdNet("package")),
+    ).size;
+  expect(marked({ id: sharedId, typeId: "order" })).toBe(1);
+  expect(marked({ id: sharedId, typeId: "package" })).toBe(0);
+  expect(marked({ id: sharedId })).toBe(0);
+});
