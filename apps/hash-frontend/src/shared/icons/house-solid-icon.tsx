@@ -5,6 +5,13 @@ import type { FunctionComponent } from "react";
 
 export const HouseSolidIcon: FunctionComponent<SvgIconProps> = (props) => {
   return (
-    <HashSvgIcon {...props} width="576" height="512" fill="none" icon="home" />
+    <HashSvgIcon
+      {...props}
+      width="576"
+      height="512"
+      fill="none"
+      variant="filled"
+      icon="home"
+    />
   );
 };

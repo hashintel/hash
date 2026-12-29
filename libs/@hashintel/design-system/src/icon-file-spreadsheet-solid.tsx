@@ -12,6 +12,7 @@ export const SpreadsheetFileSolidIcon: FunctionComponent<SvgIconProps> = (
       height="512"
       fill="none"
       {...props}
+      variant="filled"
       icon="fileSpreadsheet"
     />
   );

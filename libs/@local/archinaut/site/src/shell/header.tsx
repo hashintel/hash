@@ -1,9 +1,9 @@
-import { Link } from "@tanstack/react-router";
 /**
  * The fixed header: the sidebar toggle, the site title, the diff badges on
  * a diff build, the sidebar resize handle, search and the theme select. The fade bands under the header and over the sidebar live here
  * too, since they are positioned against the viewport, not laid out.
  */
+import { Link } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 
 import { StaticHashIcon } from "@hashintel/ds-icons/static";

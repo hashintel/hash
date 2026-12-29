@@ -56,7 +56,7 @@ export const HashSvgIcon = ({
         width="24"
         height="24"
         stroke="none"
-        style={{ fill: ink }}
+        style={{ fill: ink ?? "currentColor" }}
         mask={`url(#${id})`}
       />
       {children}

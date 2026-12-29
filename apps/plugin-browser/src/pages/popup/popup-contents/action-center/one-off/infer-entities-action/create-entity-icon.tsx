@@ -10,8 +10,18 @@ export const CreateEntityIcon: FunctionComponent<SvgIconProps> = (props) => {
       width="17.82"
       height="15.78"
       fill="none"
-      icon="asteriskBolt"
+      icon="asterisk"
       ink="#91A5BA"
-    />
+    >
+      <HashSvgIcon
+        x="11"
+        y="10"
+        width="14"
+        height="14"
+        icon="lightning"
+        variant="filled"
+        ink="currentColor"
+      />
+    </HashSvgIcon>
   );
 };

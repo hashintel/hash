@@ -1,4 +1,4 @@
-import { HashSvgIcon } from "../../../../hash-svg-icon";
+import { SvgIcon } from "@mui/material";
 
 import type { SvgIconProps } from "@mui/material";
 import type { FunctionComponent } from "react";
@@ -8,7 +8,7 @@ export const CheckboxBlankIcon: FunctionComponent<SvgIconProps> = ({
   ...otherProps
 }) => {
   return (
-    <HashSvgIcon
+    <SvgIcon
       {...otherProps}
       sx={[
         {
@@ -19,8 +19,11 @@ export const CheckboxBlankIcon: FunctionComponent<SvgIconProps> = ({
         },
         ...(Array.isArray(sx) ? sx : [sx]),
       ]}
+      viewBox="0 0 18 18"
       fill="none"
-      icon="transition"
-    />
+    >
+      <rect x="0.5" y="0.5" width="17" height="17" rx="3.5" fill="white" />
+      <rect x="0.5" y="0.5" width="17" height="17" rx="3.5" stroke="#DDE7F0" />
+    </SvgIcon>
   );
 };
