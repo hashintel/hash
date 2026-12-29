@@ -6,13 +6,18 @@ Every table with its columns, and a diagram of how the tables refer to each othe
 
 ## Tables
 
-This describes `source.v1.yaml`: 3 tables, 120 columns and 5 references. It has run against one Slack developer sandbox: 9 channels, 10 users, and the 81 messages of 4 channels with their 34 replies, in 20 requests.
+This describes `source.v1.yaml`: 3 tables, 118 columns and 5 references. It has run against one Slack developer sandbox: 9 channels, 10 users, and the 81 messages of 4 channels with their 34 replies, in 20 requests.
 
 | Table      | Read from                                                                                   | Key                | Refers to                 |
 | ---------- | ------------------------------------------------------------------------------------------- | ------------------ | ------------------------- |
 | `channels` | the method `conversations.list`                                                             | `id`               | users                     |
 | `users`    | the method `users.list`                                                                     | `id`               |                           |
 | `messages` | `conversations.history` per channel and `conversations.replies` per thread, by `history.py` | `channel_id`, `ts` | channels, users, messages |
+
+## The text of a message
+
+- **`text` is Slack's own text, or the text of the message's blocks when Slack's is empty.** An app can post a message as blocks alone. `history.py` then joins what is written in the blocks, a line for each piece, and leaves pictures and buttons out.
+- **The blocks are not collected,** and neither is `root`, the copy of a thread's first message in a reply that was also sent to the channel. Slack gives a block a new ID in each answer, so the same message would differ from one collection to the next.
 
 ## Where the columns come from
 

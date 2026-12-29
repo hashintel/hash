@@ -73,7 +73,10 @@ tables:
 #
 # User groups are a feature of Slack's paid plans. On another plan the list answers `ok: false`,
 # which fails every table of the collection. No workspace with user groups has been collected.
-skip: [user_groups, user_group_users]
+#
+# The blocks of a message are not collected. Its `text` holds what is written in them, and
+# `root` is a copy of a thread's first message with its blocks.
+skip: [user_groups, user_group_users, messages.blocks, messages.root]
 
 # The references that the description does not state. Slack names a user by the id alone, in a
 # field that does not end in `_id`. The two references of `user_group_users` follow from its
