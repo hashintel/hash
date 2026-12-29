@@ -233,6 +233,45 @@ describe("modelStore", () => {
     }
   });
 
+  it("does not let models on this site change when another site is asked", async () => {
+    const picture = new AbortController();
+    const show = modelStore.subscribe(vi.fn(), picture.signal);
+    const status = (url: string) => modelStore.getStates().get(url)?.status;
+    const requests = (url: string) =>
+      fetchFile.mock.calls.filter(([requested]) => requested === url).length;
+    const large = "https://elsewhere.example/large.glb";
+    const slow = Promise.withResolvers<{ data: ArrayBuffer; bytes: number }>();
+    modelStore.allowHost("elsewhere.example");
+    parseFile.mockImplementation(() => Promise.resolve({ scene: new Mesh() }));
+    fetchFile.mockImplementation((url) =>
+      url === large
+        ? Promise.resolve({ data: new ArrayBuffer(1), bytes: 60 })
+        : slow.promise,
+    );
+    try {
+      // Two slow files on this site do not hold the other site's file back.
+      show(["/slow-a", "/slow-b", large], true);
+      expect(requests(large)).toBe(1);
+      await vi.waitFor(() => expect(status(large)).toBe("ready"));
+      show([], false);
+      slow.resolve({ data: new ArrayBuffer(1), bytes: 50 });
+
+      // It does not fit beside this one, and is not asked for again when it would.
+      show(["/filling"], true);
+      await vi.waitFor(() => expect(status("/filling")).toBe("ready"));
+      show(["/filling", large], true);
+      await vi.waitFor(() => expect(status(large)).toBe("failed"));
+      const asked = requests(large);
+      show([large], true);
+      show([large], true);
+      await Promise.resolve();
+      expect(requests(large)).toBe(asked);
+      expect(status(large)).toBe("failed");
+    } finally {
+      picture.abort();
+    }
+  });
+
   it("aborts abandoned requests and discards a parse that finishes after reopening", async () => {
     const url = "/reopened.glb";
     const picture = new AbortController();

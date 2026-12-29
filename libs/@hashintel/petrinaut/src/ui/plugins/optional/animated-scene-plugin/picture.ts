@@ -9,7 +9,7 @@
  * first canvas.
  */
 import { colorOf } from "./color";
-import { modelNotices, modelStore } from "./model-store";
+import { isOnOtherSite, modelNotices, modelStore } from "./model-store";
 import { dragOrbit, homeOrbit, wheelOrbit } from "./orbit";
 import { readSceneState } from "./read-scene-state";
 import { disposeScene, drawScene } from "./renderer";
@@ -44,12 +44,18 @@ const describeDuplicates = (keys: readonly SceneKey[]): string | null => {
   return `${named} A key names one thing in the whole scene, so only the first element moves.`;
 };
 
-/** What there is to say about the files of a scene's models. */
-const describeModels = (models: SceneModels): VisualizerNotice[] => {
-  const { blockedHosts, failures } = modelNotices(
-    models,
-    modelStore.getStates(),
-  );
+/**
+ * What there is to say about the files of the models a scene shows, and the
+ * hosts to allow for all it declares: a request for permission that waited for
+ * a model to show would tell its host when it did.
+ */
+const describeModels = (
+  models: SceneModels,
+  declared: SceneModels,
+): VisualizerNotice[] => {
+  const states = modelStore.getStates();
+  const { blockedHosts } = modelNotices(declared, states);
+  const { failures } = modelNotices(models, states);
   return [
     // A file on another host waits for the person's word: fetching it tells
     // that host that someone opened this net.
@@ -89,12 +95,16 @@ export const mountAnimatedScene = ({
   /** What was last told, to tell it again only when it changes. */
   let told = "";
 
-  const tell = (models: SceneModels, missingModel: string | null) => {
+  const tell = (
+    models: SceneModels,
+    declared: SceneModels,
+    missingModel: string | null,
+  ) => {
     const notices = [
       ...[unread, describeDuplicates(duplicateKeys), undrawn, missingModel]
         .filter((message) => message !== null)
         .map((message): VisualizerNotice => ({ message })),
-      ...describeModels(models),
+      ...describeModels(models, declared),
     ];
     const telling = notices.map(({ message }) => message).join("\n");
     if (telling !== told) {
@@ -207,6 +217,8 @@ export const mountAnimatedScene = ({
   );
   // A model that arrives, or a host that is allowed, changes what is drawn.
   const requestModels = modelStore.subscribe(redraw, signal);
+  /** The files on other sites that the code declares. */
+  let elsewhere: readonly string[] = [];
   signal.addEventListener("abort", () => disposeScene(canvas), { once: true });
 
   return (frame) => {
@@ -305,7 +317,11 @@ export const mountAnimatedScene = ({
       }
     };
     collect(scene.nodes);
-    requestModels(models.values(), sameCode);
+    // Another site must not learn from a request what the scene shows.
+    if (!sameCode) {
+      elsewhere = [...compiled.models.values()].filter(isOnOtherSite);
+    }
+    requestModels([...elsewhere, ...models.values()], sameCode);
     undrawn = drawScene(canvas, {
       scene,
       // A viewer the code does not place stands back for what stays, so the
@@ -316,7 +332,7 @@ export const mountAnimatedScene = ({
       orbit,
       pixelRatio: size.pixelRatio,
     });
-    tell(models, missingModel);
+    tell(models, compiled.models, missingModel);
 
     movedAt = motion.moving ? now : null;
     if (motion.moving) {
