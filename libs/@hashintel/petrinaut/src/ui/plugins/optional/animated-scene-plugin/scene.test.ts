@@ -105,7 +105,7 @@ describe("the nodes of a scene", () => {
           ? tooltips(node.children)
           : node.kind === "label"
             ? []
-            : [node.tooltip],
+            : [node.tooltip?.text],
       );
     expect(
       tooltips(
@@ -124,7 +124,7 @@ describe("the nodes of a scene", () => {
       "2 on the dock",
       "Lid",
       "2 on the dock",
-      "",
+      undefined,
       undefined,
     ]);
   });

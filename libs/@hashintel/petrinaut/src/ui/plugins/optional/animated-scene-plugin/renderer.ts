@@ -135,11 +135,12 @@ export const tooltipAt = (
     return null;
   }
   raycaster.setFromCamera(new Vector2(x * 2 - 1, 1 - y * 2), picture.camera);
-  const text = picture.meshes.tooltipAlong(raycaster);
-  if (text === null) {
+  const tooltip = picture.meshes.tooltipAlong(raycaster);
+  if (tooltip === null) {
     return null;
   }
-  const area = picture.meshes.areaOf(text, picture.camera);
+  const { text } = tooltip;
+  const area = picture.meshes.areaOf(tooltip, picture.camera);
   return area
     ? {
         text,

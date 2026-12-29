@@ -159,7 +159,7 @@ return (
 );
 ```
 
-- A group's `tooltip` is for everything inside it. An element inside with a `tooltip` of its own shows that one instead, and `tooltip=""` shows none.
+- A group's `tooltip` is for everything inside it. An element inside with a `tooltip` of its own shows that one instead, and `tooltip=""` shows none. Separate objects with the same tooltip text each get an arrow to the hovered object when there is room.
 - `\n` starts a new line. Numbers go inside a template string, as above.
 - What stands in front counts. An object with no `tooltip` hides those behind it, unless it is see-through. A label is never in the way.
 - To describe one part of a model, put a solid with `opacity={0}` and a `tooltip` around that part. It draws nothing, and does not change the view or the light.

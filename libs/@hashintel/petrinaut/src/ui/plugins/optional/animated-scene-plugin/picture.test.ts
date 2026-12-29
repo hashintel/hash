@@ -603,7 +603,7 @@ describe("the picture of an animated scene", () => {
       const [node] = drawn.mock.lastCall?.[1].scene.nodes ?? [];
       return x > 0.5 && node?.kind === "box" && node.tooltip
         ? {
-            text: node.tooltip,
+            text: node.tooltip.text,
             around: { left: 0.5, top: 0, right: 1, bottom: 0.75 },
           }
         : null;

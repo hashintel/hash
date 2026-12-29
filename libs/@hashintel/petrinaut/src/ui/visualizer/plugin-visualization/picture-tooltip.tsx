@@ -102,9 +102,10 @@ const placeText = (
       };
     }
   }
+  const top = y > view.height / 2 ? y - gap - text.height : y + gap;
   return {
     left: x > view.width / 2 ? x - gap - text.width : x + gap,
-    top: y > view.height / 2 ? y - gap - text.height : y + gap,
+    top: Math.max(0, Math.min(top, view.height - text.height)),
   };
 };
 

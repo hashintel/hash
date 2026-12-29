@@ -128,20 +128,21 @@ describe("the tooltip along a ray", () => {
     x: number,
     z: number,
     rest: { tooltip?: string; opacity?: number },
-  ): SceneNode => ({
+  ): Extract<SceneNode, { kind: "box" }> => ({
     kind: "box",
     ...at(x, z),
     size: [1, 1, 1],
     color: "#336699",
     opacity: 1,
     ...rest,
+    tooltip: rest.tooltip ? { text: rest.tooltip } : undefined,
   });
   const crate = (x: number, tooltip: string): SceneNode => ({
     kind: "model",
     ...at(x),
     name: "Crate",
     size: null,
-    tooltip,
+    tooltip: { text: tooltip },
   });
   const models = new Map([["Crate", "/crate.glb"]]);
   /** An L of two boxes: the corner at the upper right is empty. */
@@ -192,7 +193,7 @@ describe("the tooltip along a ray", () => {
       const { x: across, y: up } = new Vector3(x, y, 0.5).project(camera);
       const ray = new Raycaster();
       ray.setFromCamera(new Vector2(across, up), camera);
-      return picture.tooltipAlong(ray);
+      return picture.tooltipAlong(ray)?.text ?? null;
     };
   };
 
@@ -239,11 +240,12 @@ describe("the tooltip along a ray", () => {
 
   it("has an area around every part it is for, on screen", () => {
     const picture = createMeshes();
+    const tooltip = { text: "machine" };
     const draws = drawsOf(
       buildDrawList([
-        cube(-3, 0, { tooltip: "machine" }),
-        cube(1, 0, { tooltip: "machine" }),
-        cube(6, 0, { tooltip: "other" }),
+        { ...cube(-3, 0, {}), tooltip },
+        { ...cube(1, 0, {}), tooltip },
+        cube(6, 0, { tooltip: "machine" }),
       ]),
       models,
       ready,
@@ -254,7 +256,7 @@ describe("the tooltip along a ray", () => {
       const camera = new OrthographicCamera(-10, 10, 5, -5, 0, 100);
       camera.position.set(0, 0, z);
       camera.updateMatrixWorld();
-      return picture.areaOf("machine", camera);
+      return picture.areaOf(tooltip, camera);
     };
     const area = areaFrom(20);
     expect(area?.min.x).toBeCloseTo(-0.35);
@@ -284,9 +286,9 @@ describe("the tooltip along a ray", () => {
     const show = (...nodes: SceneNode[]) =>
       picture.update(drawsOf(buildDrawList(nodes), models, ready));
     show(cube(0, 0, { tooltip: "before" }));
-    expect(picture.tooltipAlong(ray)).toBe("before");
+    expect(picture.tooltipAlong(ray)?.text).toBe("before");
     show(cube(3, 0, { tooltip: "gone by" }), cube(0, 0, { tooltip: "after" }));
-    expect(picture.tooltipAlong(ray)).toBe("after");
+    expect(picture.tooltipAlong(ray)?.text).toBe("after");
     show(cube(3, 0, { tooltip: "gone by" }));
     expect(picture.tooltipAlong(ray)).toBeNull();
   });

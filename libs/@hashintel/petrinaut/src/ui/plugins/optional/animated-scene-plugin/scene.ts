@@ -49,7 +49,9 @@ type Painted = { color: string; opacity: number };
  * The text shown while the pointer is over the node: its own, or that of the
  * nearest group around it that has one.
  */
-export type Hoverable = { tooltip?: string };
+export type SceneTooltip = { text: string };
+
+export type Hoverable = { tooltip?: SceneTooltip };
 
 export type SceneNode =
   | (Placed & { kind: "group"; children: readonly SceneNode[] })
@@ -344,11 +346,12 @@ type OnNode = (node: SceneNode, element: ViewElementValue) => void;
 const readNode = (
   element: ViewElementValue,
   onNode?: OnNode,
-  inherited?: string,
+  inherited?: SceneTooltip,
 ): SceneNode => {
   const { tag, children } = element;
   const attributes = new Attributes(element);
-  const tooltip = attributes.text("tooltip", inherited);
+  const text = attributes.text("tooltip", undefined);
+  const tooltip = text === undefined ? inherited : text ? { text } : undefined;
   switch (tag) {
     case "group":
       return {
@@ -411,7 +414,7 @@ const readNode = (
 export const readSceneNodes = (
   children: readonly ViewValue[],
   onNode?: OnNode,
-  inherited?: string,
+  inherited?: SceneTooltip,
 ): SceneNode[] =>
   children.flatMap((child): SceneNode[] => {
     if (child === null || typeof child === "boolean") {

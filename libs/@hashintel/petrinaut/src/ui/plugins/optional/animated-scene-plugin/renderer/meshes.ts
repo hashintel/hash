@@ -24,7 +24,7 @@ import { cornersOf } from "../scene-camera";
 
 import type { DrawList, SolidDraw, SolidShape } from "../draw-list";
 import type { ModelPrimitive, ModelStates } from "../model-store";
-import type { Hoverable, SceneModels } from "../scene";
+import type { Hoverable, SceneModels, SceneTooltip } from "../scene";
 import type { BufferGeometry, Camera, Color, Object3D, Raycaster } from "three";
 
 const unitGeometries: Record<SolidShape, BufferGeometry> = {
@@ -255,7 +255,7 @@ export const createMeshes = () => {
    * The tooltip of the first thing `ray` meets. What lets light through and
    * has no tooltip, such as a window, does not hide what is behind it.
    */
-  const tooltipAlong = (ray: Raycaster): string | null => {
+  const tooltipAlong = (ray: Raycaster): SceneTooltip | null => {
     if (
       ![...entriesOf.values()].some((entries) =>
         entries.some(({ tooltip }) => tooltip),
@@ -284,7 +284,7 @@ export const createMeshes = () => {
    * for: all parts of a machine, not only the one the pointer is on. `null`
    * when some of it is behind the camera.
    */
-  const areaOf = (tooltip: string, camera: Camera): Box2 | null => {
+  const areaOf = (tooltip: SceneTooltip, camera: Camera): Box2 | null => {
     const area = new Box2();
     const seen = new Vector3();
     for (const mesh of batches.values()) {
