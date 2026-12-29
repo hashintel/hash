@@ -279,10 +279,15 @@ export const BrunchDraftExperimentWidget = ({
   readDraftAuthority: (toolCallId: string) => Promise<string>;
   /**
    * Claim the issued call, then submit what `prepareOutput` resolves to, so
-   * the lease covers preparation. Rejects unless the result was delivered.
+   * the lease covers preparation. `prepareOutput` gets the claim's signal.
+   * `onDelivered` runs only for a delivered result whose claim still stands;
+   * otherwise this rejects.
    */
   claimAndSubmit: (
-    prepareOutput: () => Promise<DraftPetrinautExperimentOutput>,
+    prepareOutput: (
+      signal: AbortSignal,
+    ) => Promise<DraftPetrinautExperimentOutput>,
+    onDelivered: () => void,
   ) => Promise<void>;
   api: BrunchDraftExperimentApi;
 }) => {
@@ -345,11 +350,15 @@ export const BrunchDraftExperimentWidget = ({
       return;
     }
     let candidate: Parameters<typeof editorDrafts.register>[0] | undefined;
-    const prepareOutput = async (): Promise<DraftPetrinautExperimentOutput> => {
+    const prepareOutput = async (
+      signal: AbortSignal,
+    ): Promise<DraftPetrinautExperimentOutput> => {
+      signal.throwIfAborted();
       let definition: SDCPN = initialDefinition;
       let outcome: ReturnType<typeof prepareOrExplain>;
       try {
         const readRevision = await readDraftAuthority(toolCallId);
+        signal.throwIfAborted();
         const latestDefinition = handle.doc();
         if (latestDefinition) definition = latestDefinition;
         outcome =
@@ -362,6 +371,8 @@ export const BrunchDraftExperimentWidget = ({
                   "The model changed since the AI assistant read it. Ask it to draft again.",
               };
       } catch (caught) {
+        // A draft whose claim ended is dropped, not reported as invalid.
+        signal.throwIfAborted();
         outcome = {
           prepared: null,
           error: caught instanceof Error ? caught.message : String(caught),
@@ -409,7 +420,9 @@ export const BrunchDraftExperimentWidget = ({
     };
     const submitAndRegister = async () => {
       try {
-        await claimAndSubmit(prepareOutput);
+        await claimAndSubmit(prepareOutput, () => {
+          if (candidate) editorDrafts.register(candidate);
+        });
       } catch (caught) {
         setPreparationFailure({
           kind: "submit",
@@ -418,7 +431,6 @@ export const BrunchDraftExperimentWidget = ({
         setPreparation("finished");
         return;
       }
-      if (candidate) editorDrafts.register(candidate);
       setPreparation("finished");
     };
     void submitAndRegister();
@@ -789,25 +801,31 @@ type DraftBrowserCalls = Pick<PageSession, "claim">;
  * under its renewed lease, then settle it with the preparation result. A draft
  * changes no document, so a failed settlement is reported as failed, never as
  * an unknown document effect. Rejects when the claim ends first, so a draft
- * that was stopped is never taken as delivered.
+ * that was stopped is never taken as delivered; `onDelivered` runs in the same
+ * step as the last check of that. Exported for direct use in tests.
  */
-const settleIssuedDraft = async (
+export const settleIssuedDraft = async (
   browserCalls: DraftBrowserCalls,
   call: { readonly toolCallId: string; readonly input: unknown },
-  prepareOutput: () => Promise<DraftPetrinautExperimentOutput>,
+  prepareOutput: (
+    signal: AbortSignal,
+  ) => Promise<DraftPetrinautExperimentOutput>,
+  onDelivered: () => void,
 ) => {
   const issued = await browserCalls.claim({
     ...call,
     toolName: brunchTools.draftPetrinautExperiment,
   });
   try {
-    await issued.submit(await prepareOutput());
+    await issued.submit(await prepareOutput(issued.signal));
+    issued.signal.throwIfAborted();
   } catch (error) {
     await issued.fail("failed").catch(() => {});
     throw error;
   } finally {
     issued.release();
   }
+  onDelivered();
 };
 
 /**
@@ -845,11 +863,12 @@ export const createBrunchDraftExperimentInteractiveTool = ({
           <BrunchDraftExperimentWidget
             {...props}
             api={api}
-            claimAndSubmit={(prepareOutput) =>
+            claimAndSubmit={(prepareOutput, onDelivered) =>
               settleIssuedDraft(
                 browserCalls,
                 { toolCallId: props.toolCallId, input: props.args },
                 prepareOutput,
+                onDelivered,
               )
             }
             readTitle={readTitle}

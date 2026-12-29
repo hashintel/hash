@@ -736,8 +736,11 @@ test.each(draftEndings)(
       draft.claimAnswer.resolve();
       const issued = await draft.claim();
       expect(vi.getTimerCount()).toBe(1);
+      expect(issued.signal.aborted).toBe(false);
 
       endDraft(draft);
+
+      expect(issued.signal.aborted).toBe(true);
 
       expect(vi.getTimerCount()).toBe(0);
       await expect(issued.submit({ status: "drafted" })).rejects.toThrow(
@@ -791,6 +794,7 @@ test.each([
     draft.resultAnswer.resolve();
 
     await expect(submitted).resolves.toBeUndefined();
+    expect(issued.signal.aborted).toBe(false);
     draft.session.end();
   },
 );

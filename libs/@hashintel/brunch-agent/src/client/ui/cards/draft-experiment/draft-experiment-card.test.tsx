@@ -32,6 +32,7 @@ import {
 import { describeBudget, describeExperiment } from "./describe-draft";
 import {
   BrunchDraftExperimentWidget,
+  settleIssuedDraft,
   type BrunchDraftExperimentApi,
 } from "./draft-experiment-card";
 import { editorDraftsFor, resetEditorDrafts } from "./drafts";
@@ -199,6 +200,8 @@ const renderWidget = ({
   optimizationUnavailableReason = null,
   submitOutput = async () => {},
   claim = async () => {},
+  signal = new AbortController().signal,
+  readTitle = () => "Support desk",
   readDraftAuthority,
   instance: suppliedInstance,
   authority,
@@ -212,6 +215,9 @@ const renderWidget = ({
   optimizationUnavailableReason?: string | null;
   submitOutput?: (output: DraftPetrinautExperimentOutput) => Promise<void>;
   claim?: () => Promise<void>;
+  /** The claim's own, aborted once it ends. */
+  signal?: AbortSignal;
+  readTitle?: () => string;
   readDraftAuthority?: (toolCallId: string) => Promise<string>;
   instance?: Petrinaut;
   authority?: LocalToolCallAuthority;
@@ -219,12 +225,29 @@ const renderWidget = ({
   owner?: string;
 }) => {
   const submit = vi.fn(submitOutput);
-  const claimAndSubmit = async (
-    prepareOutput: () => Promise<DraftPetrinautExperimentOutput>,
-  ) => {
-    await claim();
-    await submit(await prepareOutput());
-  };
+  const claimAndSubmit = (
+    prepareOutput: (
+      claimSignal: AbortSignal,
+    ) => Promise<DraftPetrinautExperimentOutput>,
+    onDelivered: () => void,
+  ) =>
+    settleIssuedDraft(
+      {
+        claim: async () => {
+          await claim();
+          return {
+            signal,
+            submit: (output) =>
+              submit(output as DraftPetrinautExperimentOutput),
+            fail: async () => {},
+            release: () => {},
+          };
+        },
+      },
+      { toolCallId, input },
+      prepareOutput,
+      onDelivered,
+    );
   const instance =
     suppliedInstance ??
     ({
@@ -252,7 +275,7 @@ const renderWidget = ({
       {...widgetState}
       api={api}
       args={input}
-      readTitle={() => "Support desk"}
+      readTitle={readTitle}
       handle={instance.handle}
       readDraftAuthority={
         readDraftAuthority ?? (async () => revisionOfHandle(instance))
@@ -668,6 +691,89 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     expect(readDraftAuthority).toHaveBeenCalledWith("claim-before-authority");
     expect(submit.mock.calls[0]?.[0]).toMatchObject({ status: "drafted" });
+  });
+
+  it.each(["arrives", "fails"])(
+    "prepares nothing for a claim that ended before its history %s",
+    async (historyOutcome) => {
+      const claimed = new AbortController();
+      const history = Promise.withResolvers<string>();
+      const definition = createReadableStore(makeDefinition());
+      const doc = vi.fn(() => definition.get());
+      const readTitle = vi.fn(() => "Support desk");
+      const readDraftAuthority = vi.fn(() => history.promise);
+      const { submit, net } = renderWidget({
+        input: makeInput(),
+        toolCallId: "ended-during-history",
+        state: awaiting,
+        definition,
+        instance: { definition, handle: { doc } } as unknown as Petrinaut,
+        runExperiment: vi.fn(),
+        signal: claimed.signal,
+        readTitle,
+        readDraftAuthority,
+      });
+      await waitFor(() => expect(readDraftAuthority).toHaveBeenCalledOnce());
+      doc.mockClear();
+
+      claimed.abort(new Error("The call ended."));
+      await act(async () => {
+        if (historyOutcome === "arrives")
+          history.resolve(documentRevisionOf(makeDefinition()));
+        else history.reject(new Error("The history is unavailable."));
+      });
+
+      await waitFor(() =>
+        expect(heading()).toEqual(["Draft could not be submitted"]),
+      );
+      expect(screen.getByText(/The call ended\./u)).toBeTruthy();
+      expect(doc).not.toHaveBeenCalled();
+      expect(readTitle).not.toHaveBeenCalled();
+      expect(submit).not.toHaveBeenCalled();
+      expect(editorDraftsFor(net, "conversation").get().drafts.size).toBe(0);
+    },
+  );
+
+  it("reads no history for a claim that ended as it was given", async () => {
+    const readDraftAuthority = vi.fn(async () => "unread");
+    const { submit, net } = renderWidget({
+      input: makeInput(),
+      toolCallId: "ended-at-claim",
+      state: awaiting,
+      definition: createReadableStore(makeDefinition()),
+      runExperiment: vi.fn(),
+      signal: AbortSignal.abort(new Error("The call ended.")),
+      readDraftAuthority,
+    });
+
+    await waitFor(() =>
+      expect(heading()).toEqual(["Draft could not be submitted"]),
+    );
+    expect(readDraftAuthority).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    expect(editorDraftsFor(net, "conversation").get().drafts.size).toBe(0);
+  });
+
+  it("keeps no draft whose claim ends between its submission and its registration", async () => {
+    const claimed = new AbortController();
+    const { submit, net } = renderWidget({
+      input: makeInput(),
+      toolCallId: "ended-after-submit",
+      state: awaiting,
+      definition: createReadableStore(makeDefinition()),
+      runExperiment: vi.fn(),
+      signal: claimed.signal,
+      // Fulfils, with the claim ended before anything awaiting it resumes.
+      submitOutput: async () => {
+        queueMicrotask(() => claimed.abort(new Error("The call ended.")));
+      },
+    });
+
+    await waitFor(() =>
+      expect(heading()).toEqual(["Draft could not be submitted"]),
+    );
+    expect(submit).toHaveBeenCalledOnce();
+    expect(editorDraftsFor(net, "conversation").get().drafts.size).toBe(0);
   });
 
   it("claims a call only once its panel records the delivery, even after its first effect ran", async () => {

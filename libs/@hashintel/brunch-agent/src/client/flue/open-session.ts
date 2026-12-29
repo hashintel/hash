@@ -117,11 +117,16 @@ export type PageSession = {
    * with the session, with a Stop of the call's turn, or when the record
    * shows the call over without this claim's result. It then rejects, or its
    * `submit` does even if the server accepted the result, and nothing more is
-   * posted. The caller releases a claim it was given, however that went.
+   * posted. Its `signal` aborts as it ends, for the caller to check across
+   * its own work. The caller releases a claim it was given, however that went.
    */
   readonly claim: (
     call: Omit<Parameters<FlueServerAdapter["claim"]>[0], "signal">,
-  ) => Promise<Pick<ClaimedCall, "submit" | "fail" | "release">>;
+  ) => Promise<
+    Pick<ClaimedCall, "submit" | "fail" | "release"> & {
+      readonly signal: AbortSignal;
+    }
+  >;
   /**
    * The page leaves the session: its browser calls and claims end, its own running
    * reply is stopped (another page's runs on), and its approvals settle as
@@ -297,6 +302,7 @@ export const openSession = async <
       throw signal.reason;
     }
     return {
+      signal,
       submit: async (output) => {
         signal.throwIfAborted();
         submitting = true;
