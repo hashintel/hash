@@ -32,10 +32,10 @@ import {
   sdcpnInitialDataSchema,
 } from "@hashintel/brunch-agent";
 import { hashSystemPrompt } from "@hashintel/brunch-agent/agent/hash-guidance";
+import { hashSessionCookie } from "@hashintel/brunch-agent/server/http";
 import { liveToolRouteSegment } from "@local/flue-aisdk-transport/server";
 
 import { brunchEnv } from "../../env.ts";
-import { hashSessionCookie } from "../../server/http/hash-session-actor.ts";
 import { flueConversationId } from "../../shared/conversation/identity.ts";
 
 import type { Server } from "node:http";
@@ -228,8 +228,6 @@ const unlistedChangeHistory = {
     },
   ],
 };
-/** The system prompt the library packages for the HASH agent. */
-const systemPrompt = async () => hashSystemPrompt;
 /** The system prompt's opening of its paragraph on the HASH graph. */
 const hashGraphParagraph = "You work inside HASH. The _user_'s HASH graph";
 /** The signed-in user's web, which is their actor, as hash-api names it. */
@@ -336,7 +334,7 @@ afterEach(() => {
 test("a document binding mounts the guidance, the Ledger, HASH's graph reads and Save, and HASH's own Petrinaut tools, with no canonical Petrinaut tool left", async () => {
   mounted.initialData = bound;
   const { HashAgent: renderAgent } = await import("./agent.ts");
-  expect(renderAgent({ id: "bound" })).toBe(await systemPrompt());
+  expect(renderAgent({ id: "bound" })).toBe(hashSystemPrompt);
   expect(mounted.contextProjections).toBe(1);
   expect(mounted.skills).toEqual([
     "eliciting",
@@ -403,7 +401,7 @@ test("a document binding mounts the guidance, the Ledger, HASH's graph reads and
   expect(await validates({ ...place, editor_id: hashProcessEditorId })).toBe(
     true,
   );
-  expect(await systemPrompt()).toContain(
+  expect(hashSystemPrompt).toContain(
     `The net is open in one editor, whose \`editor_id\` is \`"${hashProcessEditorId}"\``,
   );
   // The save names the bound net, the one the editor that sent the turn has open.

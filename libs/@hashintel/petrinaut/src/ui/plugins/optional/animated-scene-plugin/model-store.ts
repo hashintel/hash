@@ -143,6 +143,44 @@ const disposeModel = ({ primitives }: LoadedModel): void => {
   }
 };
 
+/** The files each picture shows now. It can keep others that it showed before. */
+const shown = new Map<() => void, ReadonlySet<string>>();
+
+const isShown = (url: string): boolean =>
+  [...shown.values()].some((urls) => urls.has(url));
+
+/** Forgets a file: stops its load, or frees its model. */
+const release = (url: string): void => {
+  consumers.delete(url);
+  queued.delete(url);
+  pending.get(url)?.abort();
+  pending.delete(url);
+  const state = states.get(url);
+  states.delete(url);
+  if (state?.status === "ready") {
+    reservedBytes -= state.bytes;
+    disposeModel(state.model);
+  }
+};
+
+/** The loaded models that no picture shows now, oldest first. */
+const spareModels = (): { url: string; bytes: number }[] =>
+  [...states].flatMap(([url, state]) =>
+    state.status === "ready" && !isShown(url)
+      ? [{ url, bytes: state.bytes }]
+      : [],
+  );
+
+/** Whether `bytes` fit for `url`. Only a file on screen may take the place of spare models. */
+const canFit = (url: string, bytes: number): boolean => {
+  const free = maxDecodedBytes - reservedBytes;
+  return (
+    bytes <= free ||
+    (isShown(url) &&
+      bytes <= spareModels().reduce((sum, spare) => sum + spare.bytes, free))
+  );
+};
+
 const load = async (url: string): Promise<void> => {
   const controller = new AbortController();
   pending.set(url, controller);
@@ -157,11 +195,17 @@ const load = async (url: string): Promise<void> => {
     if (bytes > maxDecodedBytes) {
       throw new Error("This model needs too much memory. Use a smaller model.");
     }
-    if (bytes > maxDecodedBytes - reservedBytes) {
+    if (!canFit(url, bytes)) {
       queued.set(url, bytes);
       throw new Error(
         "Petrinaut will try again when there is enough memory. Close another scene or use a smaller model.",
       );
+    }
+    for (const spare of spareModels()) {
+      if (bytes <= maxDecodedBytes - reservedBytes) {
+        break;
+      }
+      release(spare.url);
     }
     // Parsing cannot be cancelled. Even an abandoned parse owns its space
     // until it settles, independently of a new request for the same URL.
@@ -195,9 +239,7 @@ const startNext = (): void => {
   if (activeLoads >= maxConcurrentLoads) {
     return;
   }
-  const next = Array.from(queued).find(
-    ([, bytes]) => bytes <= maxDecodedBytes - reservedBytes,
-  );
+  const next = Array.from(queued).find(([url, bytes]) => canFit(url, bytes));
   if (!next) {
     return;
   }
@@ -233,37 +275,40 @@ const hostToAllow = (url: string): string | null => {
 };
 
 export const modelStore = {
-  /** Replace the files used by this picture on each edit, releasing them on unmount. */
+  /**
+   * Replace the files this picture shows, releasing them on unmount. With
+   * `keep`, the files it showed before stay, loaded or on their way, until a
+   * file on screen needs their space: a model that comes and goes as the net
+   * runs loads once, however short each visit is.
+   */
   subscribe: (redraw: () => void, signal: AbortSignal) => {
     const listener = () => redraw();
     let current = new Set<string>();
-    const update = (urls: Iterable<string>) => {
+    const update = (urls: Iterable<string>, keep: boolean) => {
       const next = new Set(urls);
-      const reservedBefore = reservedBytes;
+      const kept = new Set(next);
+      shown.set(listener, next);
       for (const url of current) {
         if (next.has(url)) {
           continue;
         }
         const users = consumers.get(url);
-        users?.delete(listener);
-        if (users?.size === 0) {
-          consumers.delete(url);
-          queued.delete(url);
-          pending.get(url)?.abort();
-          pending.delete(url);
-          const state = states.get(url);
-          states.delete(url);
-          if (state?.status === "ready") {
-            reservedBytes -= state.bytes;
-            disposeModel(state.model);
-          }
+        if (!users?.has(listener)) {
+          continue; // It made room for another file.
+        }
+        const status = states.get(url)?.status;
+        if (keep && (status === "loading" || status === "ready")) {
+          kept.add(url);
+          continue;
+        }
+        users.delete(listener);
+        if (users.size === 0) {
+          release(url);
         }
       }
+      current = kept;
       // Remove all abandoned requests before waking a waiting model.
-      if (reservedBytes < reservedBefore) {
-        startNext();
-      }
-      current = next;
+      startNext();
       for (const url of next) {
         const users = consumers.get(url);
         if (users) {
@@ -288,10 +333,17 @@ export const modelStore = {
         }
       }
     };
-    signal.addEventListener("abort", () => update([]), { once: true });
-    return (urls: Iterable<string>) => {
+    signal.addEventListener(
+      "abort",
+      () => {
+        update([], false);
+        shown.delete(listener);
+      },
+      { once: true },
+    );
+    return (urls: Iterable<string>, keep = false) => {
       if (!signal.aborted) {
-        update(urls);
+        update(urls, keep);
       }
     };
   },

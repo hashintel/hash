@@ -16,6 +16,7 @@ import type { EventSimulation } from "@hashintel/petrinaut-core";
 
 interface PictureStateProps {
   driver: PictureDriver;
+  /** The net as the code on the canvas was read against it. */
   net: VisualizedNet;
   /**
    * The component instances that lead from the root net to the state drawn:
@@ -29,7 +30,8 @@ interface PictureStateProps {
  *
  * The view moves at frame rate, so nothing here renders for it: the driver
  * is told from the stores themselves. What the states are read with is the
- * latest the component rendered with.
+ * latest the component rendered with, and another net has the state read
+ * again, as a paused view does not move.
  */
 const FollowedRun: React.FC<
   PictureStateProps & { simulation: EventSimulation; animateSteps: boolean }
@@ -72,7 +74,7 @@ const FollowedRun: React.FC<
       stopPlayback();
       stopTrace();
     };
-  }, [driver, simulation, playbackStore, animations, animateSteps]);
+  }, [driver, simulation, playbackStore, animations, animateSteps, net]);
 
   return null;
 };

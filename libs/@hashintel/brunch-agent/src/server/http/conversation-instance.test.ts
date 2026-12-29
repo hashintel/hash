@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 import { expect, test } from "vitest";
 
 import { flueConversationIdWeb } from "@hashintel/brunch-agent";
@@ -9,37 +7,39 @@ import {
   ownsConversationInstance,
 } from "./conversation-instance";
 
-const identities = [
-  { actorKey: "brunch-owner", conversationId: "conversation-1" },
-  { actorKey: "hash:web-ü", conversationId: "会話-🙂" },
-  { actorKey: "", conversationId: "" },
-];
+const brunchOwner = {
+  actorKey: "brunch-owner",
+  conversationId: "conversation-1",
+};
+const hashUser = { actorKey: "hash:web-ü", conversationId: "会話-🙂" };
+const empty = { actorKey: "", conversationId: "" };
+
+/**
+ * Each identity's instance ID, computed outside this package: the SHA-256 of
+ * the actor key's UTF-8, one NUL byte and the conversation ID's UTF-8.
+ */
+const knownInstanceIds = [
+  [
+    brunchOwner,
+    "569d4642dc746a69137ad2c10ee75f79c2be15df09b14a665fb497937063f1a6",
+  ],
+  [
+    hashUser,
+    "b02ff4b059fb172d97c0b71bb2d1ecaddf92a875ef13dcf638e105fd1fc3fff7",
+  ],
+  // One NUL byte alone.
+  [empty, "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"],
+] as const;
 
 test("a stored conversation keeps its instance ID, the browser's, for any code points", async () => {
-  expect(conversationInstanceId(identities[0]!)).toBe(
-    "569d4642dc746a69137ad2c10ee75f79c2be15df09b14a665fb497937063f1a6",
-  );
-  for (const identity of identities) {
-    expect(conversationInstanceId(identity)).toBe(
-      await flueConversationIdWeb(identity),
-    );
-    // The actor key's UTF-8, one NUL byte, the conversation ID's UTF-8.
-    expect(conversationInstanceId(identity)).toBe(
-      createHash("sha256")
-        .update(
-          Buffer.concat([
-            Buffer.from(identity.actorKey, "utf8"),
-            Buffer.from([0]),
-            Buffer.from(identity.conversationId, "utf8"),
-          ]),
-        )
-        .digest("hex"),
-    );
+  for (const [identity, instanceId] of knownInstanceIds) {
+    expect(conversationInstanceId(identity)).toBe(instanceId);
+    expect(await flueConversationIdWeb(identity)).toBe(instanceId);
   }
 });
 
 test("only the identity that hashed an instance ID owns it", () => {
-  const identity = identities[1]!;
+  const identity = hashUser;
   const instanceId = conversationInstanceId(identity);
   expect(ownsConversationInstance(identity, instanceId)).toBe(true);
   expect(

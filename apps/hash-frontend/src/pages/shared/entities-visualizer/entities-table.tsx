@@ -12,6 +12,7 @@ import { formatNumber } from "@local/hash-isomorphic-utils/format-number";
 import { stringifyPropertyValue } from "@local/hash-isomorphic-utils/stringify-property-value";
 
 import { Grid } from "../../../components/grid/grid";
+import { listGridSpacing } from "../../../components/grid/utils";
 import { useGetOwnerForEntity } from "../../../components/hooks/use-get-owner-for-entity";
 import { findDataTypeConversionTargetsQuery } from "../../../graphql/queries/ontology/data-type.queries";
 import { generateCsvFile as buildCsvFile } from "../../../shared/table-header/generate-csv-file";
@@ -26,6 +27,7 @@ import { createRenderChipCell } from "../chip-cell";
 import { getReferencedDataTypeIds } from "../format-value";
 import { createRenderTextIconCell } from "../text-icon-cell";
 import { createRenderUrlCell } from "../url-cell";
+import { useListCellTransition } from "../use-list-cell-transition";
 import {
   createRenderEntitiesTableValueCell,
   type EntitiesTableValueCellProps,
@@ -46,6 +48,7 @@ import type { GenerateCsvFileFunction } from "../../../shared/table-header/expor
 import type { ChipCellProps } from "../chip-cell";
 import type { TextIconCell } from "../text-icon-cell";
 import type { UrlCellProps } from "../url-cell";
+import type { TableGroupBy } from "../use-table-view";
 import type {
   EntitiesTableData,
   EntitiesTableRow,
@@ -72,8 +75,6 @@ import type {
   RefObject,
   SetStateAction,
 } from "react";
-
-const firstColumnLeftPadding = 16;
 
 const sortableColumns: SortableEntitiesTableColumnKey[] = [
   "archived",
@@ -107,6 +108,8 @@ export const EntitiesTable: FunctionComponent<{
   isFiltered: boolean;
   loading: boolean;
   isViewingOnlyPages: boolean;
+  fullWidth?: boolean;
+  groupBy?: TableGroupBy;
   maxHeight: string | number;
   hasMoreRowsAvailable: boolean;
   loadMoreRows?: () => void;
@@ -122,6 +125,9 @@ export const EntitiesTable: FunctionComponent<{
   showSearch: boolean;
   sort: GridSort<SortableEntitiesTableColumnKey>;
   setSort: (sort: GridSort<SortableEntitiesTableColumnKey>) => void;
+  columns: EntitiesTableData["columns"];
+  freezeColumns: number;
+  onFreezeLimitChange?: (limit: number) => void;
   tableData: EntitiesTableData | null;
   totalResultCount: number | null;
 }> = ({
@@ -135,6 +141,8 @@ export const EntitiesTable: FunctionComponent<{
   isFiltered,
   loading: entityDataLoading,
   isViewingOnlyPages,
+  fullWidth = false,
+  groupBy = "none",
   maxHeight,
   hasMoreRowsAvailable,
   loadMoreRows,
@@ -147,6 +155,9 @@ export const EntitiesTable: FunctionComponent<{
   setSort,
   sort,
   tableData,
+  columns,
+  freezeColumns,
+  onFreezeLimitChange,
   totalResultCount,
 }) => {
   const router = useRouter();
@@ -154,7 +165,6 @@ export const EntitiesTable: FunctionComponent<{
   const getOwnerForEntity = useGetOwnerForEntity();
 
   const {
-    columns,
     dataTypeDefinitions,
     entityTypesWithMultipleVersionsPresent,
     rows,
@@ -204,6 +214,54 @@ export const EntitiesTable: FunctionComponent<{
 
     return webNameByOwner;
   }, [getOwnerForEntity, rows]);
+
+  const getRowGroup = useMemo(() => {
+    switch (groupBy) {
+      case "none":
+        return undefined;
+      case "type":
+        return ({ entityTypes }: EntitiesTableRow) => {
+          const types = [...entityTypes].sort(
+            (a, b) =>
+              a.title.localeCompare(b.title) ||
+              a.entityTypeId.localeCompare(b.entityTypeId),
+          );
+          return {
+            key: JSON.stringify(types.map(({ entityTypeId }) => entityTypeId)),
+            label:
+              types
+                .map(({ title, entityTypeId, version }) =>
+                  entityTypesWithMultipleVersionsPresent.has(entityTypeId)
+                    ? `${title} v${version}`
+                    : title,
+                )
+                .join(" + ") || "No type",
+          };
+        };
+      case "web":
+        return ({ webId }: EntitiesTableRow) => ({
+          key: webId,
+          label: webNameByWebId[webId]
+            ? `@${webNameByWebId[webId]}`
+            : "Unknown web",
+        });
+      case "createdBy":
+      case "lastEditedBy":
+        return (row: EntitiesTableRow) => {
+          const id =
+            groupBy === "createdBy" ? row.createdById : row.lastEditedById;
+          return {
+            key: id,
+            label: actorsByAccountId[id]?.displayName ?? "Unknown user",
+          };
+        };
+    }
+  }, [
+    groupBy,
+    actorsByAccountId,
+    entityTypesWithMultipleVersionsPresent,
+    webNameByWebId,
+  ]);
 
   const visibleDataTypeIds = useMemoCompare(
     () => {
@@ -329,6 +387,7 @@ export const EntitiesTable: FunctionComponent<{
   currentlyDisplayedColumnsRef.current = columns;
 
   const theme = useTheme();
+  const drawCell = useListCellTransition(fullWidth ? "entities" : undefined);
 
   const createGetCellContent = useCallback(
     (entityRows: EntitiesTableRow[]) =>
@@ -714,6 +773,9 @@ export const EntitiesTable: FunctionComponent<{
     [activeConversions, setActiveConversions],
   );
 
+  const firstColumnLeftPadding = fullWidth
+    ? listGridSpacing.firstColumnLeftPadding
+    : 16;
   const customRenderers = useMemo(() => {
     return [
       createRenderTextIconCell({ firstColumnLeftPadding }),
@@ -721,7 +783,7 @@ export const EntitiesTable: FunctionComponent<{
       createRenderChipCell({ firstColumnLeftPadding }),
       createRenderEntitiesTableValueCell({ firstColumnLeftPadding }),
     ];
-  }, []);
+  }, [firstColumnLeftPadding]);
 
   const generateCsvFile = useCallback<GenerateCsvFileFunction>(() => {
     const csvColumns = currentlyDisplayedColumnsRef.current;
@@ -765,6 +827,9 @@ export const EntitiesTable: FunctionComponent<{
   generateCsvFileRef.current = generateCsvFile;
 
   const loadMoreRowHeight = 60;
+  const gridHeight = hasMoreRowsAvailable
+    ? `calc(${maxHeight} - ${loadMoreRowHeight}px)`
+    : maxHeight;
 
   return (
     <Stack
@@ -788,6 +853,10 @@ export const EntitiesTable: FunctionComponent<{
       }}
     >
       <Grid
+        flat={fullWidth}
+        drawCell={drawCell}
+        getRowGroup={getRowGroup}
+        groupsPartiallyLoaded={hasMoreRowsAvailable}
         activeConversions={activeConversions}
         columns={columns}
         conversionTargetsByColumnKey={conversionTargetsByColumnKey}
@@ -796,8 +865,10 @@ export const EntitiesTable: FunctionComponent<{
         customRenderers={customRenderers}
         dataLoading={entityDataLoading}
         enableCheckboxSelection
+        rowMarkerWidth={fullWidth ? listGridSpacing.rowMarkerWidth : undefined}
         firstColumnLeftPadding={firstColumnLeftPadding}
-        freezeColumns={1}
+        freezeColumns={freezeColumns}
+        onFreezeLimitChange={onFreezeLimitChange}
         height={
           /**
            * When the 'Show more entities' bar is visible it takes up part of the
@@ -805,9 +876,7 @@ export const EntitiesTable: FunctionComponent<{
            * The bar must not be overlaid on top of the grid, because it would cover
            * the grid's horizontal scrollbar.
            */
-          hasMoreRowsAvailable
-            ? `min(calc(${maxHeight} - ${loadMoreRowHeight}px), 600px)`
-            : `min(${maxHeight}, 600px)`
+          fullWidth ? gridHeight : `min(${gridHeight}, 600px)`
         }
         noResultsMessage={
           isFiltered

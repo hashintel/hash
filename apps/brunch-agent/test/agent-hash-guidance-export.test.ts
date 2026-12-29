@@ -7,23 +7,17 @@
  * skill and resource; this checks that a host resolves the entry and reads
  * the shipped guidance through it.
  */
-import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 
 import { expect, test } from "vitest";
 
-const appRoot = fileURLToPath(new URL("..", import.meta.url));
-const consumer = fileURLToPath(
-  new URL("agent-hash-guidance-export/consumer.ts", import.meta.url),
-);
-const typescriptCompiler = join(
-  dirname(createRequire(import.meta.url).resolve("typescript/package.json")),
-  "bin",
-  "tsc",
+import { consumerTypeFiles, runBuiltConsumer } from "./built-consumer.ts";
+
+const consumer = new URL(
+  "agent-hash-guidance-export/consumer.ts",
+  import.meta.url,
 );
 
 /** The shipped modelling skill's directory, through the public skill export. */
@@ -35,16 +29,7 @@ const modellingDirectory = dirname(
 );
 
 test("plain Node loads the built entry by name and reads the shipped guidance", async () => {
-  const { stdout } = await promisify(execFile)(
-    process.execPath,
-    [
-      "--experimental-strip-types",
-      "--disable-warning=ExperimentalWarning",
-      consumer,
-    ],
-    { cwd: appRoot },
-  );
-  const output = JSON.parse(stdout) as Record<string, unknown>;
+  const output = (await runBuiltConsumer(consumer)) as Record<string, unknown>;
 
   expect(output.resolved).toMatch(
     /\/libs\/@hashintel\/brunch-agent\/dist\/agent\/hash-guidance\.js$/,
@@ -77,30 +62,7 @@ test("plain Node loads the built entry by name and reads the shipped guidance", 
 });
 
 test("a NodeNext consumer without DOM types the entry from its built declarations", async () => {
-  const { stdout } = await promisify(execFile)(
-    process.execPath,
-    [
-      typescriptCompiler,
-      "--ignoreConfig",
-      "--noEmit",
-      "--listFiles",
-      "--module",
-      "NodeNext",
-      "--moduleResolution",
-      "NodeNext",
-      "--target",
-      "ESNext",
-      "--lib",
-      "ESNext",
-      "--types",
-      "node",
-      "--strict",
-      "--noUncheckedIndexedAccess",
-      consumer,
-    ],
-    { cwd: appRoot },
-  );
-  const files = stdout.split("\n").filter((line) => line.trim() !== "");
+  const files = await consumerTypeFiles(consumer);
 
   expect(files).toContainEqual(
     expect.stringMatching(

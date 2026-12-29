@@ -23,9 +23,9 @@ import {
   pauseFlowScheduleMutation,
   resumeFlowScheduleMutation,
 } from "../../graphql/queries/knowledge/flow.queries";
-import { FlowsEmptyState } from "../flows.page/flows-empty-state";
 import { useAuthenticatedUser } from "../shared/auth-info-context";
 import { DsComponentsScope } from "../shared/ds-components-scope";
+import { ListEmptyState } from "../shared/list-empty-state";
 import { getProcessesLayout } from "../shared/processes-layout";
 import { useFlowSchedules } from "../shared/use-flow-schedules";
 import { DeleteTriggerDialog } from "./triggers.page/delete-trigger-dialog";
@@ -370,7 +370,7 @@ const TriggersPage: NextPageWithLayout = () => {
         </div>
         {!loaded ? (
           error ? (
-            <FlowsEmptyState
+            <ListEmptyState
               title="Couldn't load the triggers"
               description="Something went wrong reading them."
             >
@@ -384,19 +384,19 @@ const TriggersPage: NextPageWithLayout = () => {
               >
                 Try again
               </Button>
-            </FlowsEmptyState>
+            </ListEmptyState>
           ) : (
             <div className={loading}>
               <LoadingSpinner size="lg" />
             </div>
           )
         ) : rows.length === 0 && flowEntityId === null && !adding ? (
-          <FlowsEmptyState
+          <ListEmptyState
             title="No triggers yet"
             description="Schedules that start your flows are listed here."
           >
             {addTrigger}
-          </FlowsEmptyState>
+          </ListEmptyState>
         ) : (
           <div className={body}>
             <Tabs value={tab} onChange={setTab} variant="pill" size="sm">
@@ -497,7 +497,7 @@ const TriggersPage: NextPageWithLayout = () => {
               </Banner>
             )}
             {shown.length === 0 && !adding ? (
-              <FlowsEmptyState
+              <ListEmptyState
                 title={
                   flowWithoutTriggers ? "No triggers yet" : "No triggers match"
                 }

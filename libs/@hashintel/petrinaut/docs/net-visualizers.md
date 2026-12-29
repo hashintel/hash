@@ -11,6 +11,8 @@ The **Visualizers** group of the left sidebar lists those of the net that is ope
 
 **Back to the net** above the picture closes the visualizer and shows the canvas where you left it. Escape does the same. You can edit and delete a visualizer during a simulation.
 
+While a picture is open, the [keyboard shortcuts](drawing-a-net.md#keyboard-shortcuts) that act on the canvas do nothing. **Cmd+C** (Ctrl+C on Windows/Linux) copies the text selected in the picture.
+
 ## Write the code
 
 The code is written as a [place's visualizer](petri-net-extensions.md#visualizer) is, with `places` in scope in place of `tokens`. `places` holds every place of the net by name. Each has a `count`, the number of tokens it holds, and `tokens`, one object per token with the dimensions of the place's type. A place with no type has tokens that carry nothing: read its `count`, or map over its `tokens` to draw one mark each.
@@ -56,6 +58,7 @@ A [plugin](visual-settings.md#plugins) can draw a net's visualizers in a picture
 
 - While such a plugin runs, the **+** of the **Visualizers** group opens a menu: **Drawn by the editor**, then one entry per plugin. A visualizer added from a plugin's entry starts with no code.
 - The properties panel shows the plugin under **Drawn by**. The code is written in the plugin's language.
+- Renaming a place or a parameter updates the code. Renaming a token attribute does not, since the plugin's language can use the same word for something else: change the code yourself.
 - The plugin reads the code. What it finds wrong is underlined in the editor, and the first problem shows over the picture, which keeps the last code that read. These problems are not listed in the Diagnostics tab.
 - During playback, the plugin can animate each firing. Some plugins also animate **Next event** while paused. **Previous event**, pausing and scrubbing show the selected state immediately. At the fastest speed, with **Animations** off in [User settings](visual-settings.md) or with reduced motion on, every change appears immediately.
 - A plugin that is switched off, stopped on an error or absent from the editor draws nothing: the picture says which plugin is missing. The visualizer and its code stay in the file.
@@ -162,7 +165,7 @@ A model is a binary glTF file (`.glb`) made in another tool. The net stores its 
 - `size` scales the model so that its longest side has that length, centres it, and stands it on its position. Without `size` the model keeps the units and the origin of its file.
 - Petrinaut loads a model only when the scene displays it. A pale box stands in for it until it loads. If the name is missing from `models`, the picture tells you which name to check. If the page cannot resolve a model's URL, the other models still load.
 - A file on the site that serves Petrinaut, or inside a `data:` URL, needs no permission. A file on another site loads after you press **Load models from** that site on the picture. Loading it tells that site this net was opened, so Petrinaut asks once for each site, and again after the page reloads.
-- Petrinaut loads up to two files at a time. Open scenes share a 64 MiB limit on the estimated size of models being decoded or kept for display. Actual browser and graphics memory use can be higher. If a model has to wait for space, closing another scene can free enough for Petrinaut to try again automatically.
+- Petrinaut loads up to two files at a time. Open scenes share a 64 MiB limit on the estimated size of models being decoded or kept for display. Actual browser and graphics memory use can be higher. If a model has to wait for space, closing another scene can free enough for Petrinaut to try again automatically. A model that goes out of view stays loaded, so that it can come back at once, until a model on screen needs its space, its scene closes or you edit the code.
 - Use a direct URL. Petrinaut does not follow redirects. Each model name must point to the same URL in every branch of the scene.
 - The file must hold its meshes and textures itself, be no larger than 16 MB, and be on a site that lets other sites read it. Files using GPU instancing or compressed with Draco, Meshopt or Basis Universal are not supported, and animations inside a file do not play. A model that cannot be loaded shows the reason on the picture.
 - A scene declares at most 50 models, and one file places at most 5,000 meshes. A scene whose copies come to more than 50,000 meshes or 50,000,000 vertices shows a box for each model, and says so over the picture.
@@ -173,4 +176,4 @@ In **Load example → PET Bottling Line**, open **Rotary filler** and start the 
 
 ## Names and files
 
-When a place, a parameter or a token attribute takes a new name, the visualizers that read it follow in the same edit, as [other code does](drawing-a-net.md#names-and-titles). A file in which two visualizers have the same `id` does not open, and the message names the visualizer.
+When a place, a parameter or a token attribute takes a new name, the visualizers that read it follow in the same edit, as [other code does](drawing-a-net.md#names-and-titles). The one exception is a token attribute in [code a plugin reads](#visualizers-drawn-by-a-plugin). A file in which two visualizers have the same `id` does not open, and the message names the visualizer.
