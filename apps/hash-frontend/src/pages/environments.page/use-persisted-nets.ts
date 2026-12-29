@@ -7,6 +7,7 @@ import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/gra
 import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import { queryEntitySubgraphQuery } from "../../graphql/queries/knowledge/entity.queries";
+import { recentEntities } from "../shared/recent-entities";
 
 import type {
   QueryEntitySubgraphQuery,
@@ -75,13 +76,14 @@ export const getPersistedNetsFromSubgraph = (
  * from a list that has finished loading as not saved: a cached list can
  * predate a save from another tab, and would open that net's draft blank.
  */
-export const usePersistedNets = () => {
+export const usePersistedNets = (limit?: number) => {
   const { data, error, loading, refetch } = useQuery<
     QueryEntitySubgraphQuery,
     QueryEntitySubgraphQueryVariables
   >(queryEntitySubgraphQuery, {
     variables: {
       request: {
+        ...recentEntities(limit),
         filter: {
           equal: [
             {

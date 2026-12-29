@@ -84,7 +84,12 @@ vi.mock("../../../shared/open-input-requests-count-context", async () => {
     openInputRequestsPollIntervalMultiplier: 3,
     useOpenInputRequestsCount: () => {
       const [count, setListCount] = useState<number>();
-      return { count, setListCount, answered: useRef<string[]>([]) };
+      return {
+        count,
+        setListCount,
+        registerList: () => () => {},
+        answered: useRef<string[]>([]),
+      };
     },
   };
 });

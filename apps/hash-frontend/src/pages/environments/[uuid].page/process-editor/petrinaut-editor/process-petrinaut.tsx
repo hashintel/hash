@@ -21,6 +21,7 @@ import { PetrinautOptimizationContext } from "@hashintel/petrinaut/react";
 
 import { brunchAgentOrigin } from "../../../../../lib/public-env";
 import { useAuthInfo } from "../../../../shared/auth-info-context";
+import { useBrunchHashEntityLookup } from "./process-petrinaut/brunch-hash-entity-lookup";
 import { useBrunchHashGraphReadTools } from "./process-petrinaut/brunch-hash-graph-reads";
 import { topBarPlugin } from "./process-petrinaut/top-bar-plugin";
 
@@ -182,6 +183,7 @@ export const ProcessPetrinaut = ({
 }) => {
   const brunch = useBrunchConnection();
   const graphReads = useBrunchHashGraphReadTools();
+  const lookupEntities = useBrunchHashEntityLookup();
   const hostTools = useMemo(
     () => [...graphReads, ...hashPetrinautHostTools],
     [graphReads],
@@ -212,6 +214,7 @@ export const ProcessPetrinaut = ({
           hostTools,
           hostSave,
           ...(versionLoad === undefined ? {} : { versionLoad }),
+          ...(lookupEntities === null ? {} : { lookupEntities }),
         };
 
   return (

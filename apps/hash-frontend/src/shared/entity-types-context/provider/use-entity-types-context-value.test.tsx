@@ -49,7 +49,11 @@ test("stops loading when the types cannot be loaded", async () => {
     await expect(result.current.refetch()).rejects.toThrow("Network error");
   });
 
-  expect(result.current).toMatchObject({ entityTypes: null, loading: false });
+  expect(result.current).toMatchObject({
+    entityTypes: null,
+    loading: false,
+    error: new Error("Network error"),
+  });
 });
 
 test("keeps loading while a newer request replaces one which failed", async () => {

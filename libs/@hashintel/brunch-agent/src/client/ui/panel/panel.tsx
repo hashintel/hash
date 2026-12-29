@@ -1,0 +1,322 @@
+/**
+ * Brunch's chat, copied from Petrinaut's built-in assistant panel and drawn
+ * as the Brunch plugin's `assistant.content`: the transcript, composer, tools
+ * and Voice. It reaches the editor only through the plugin `api` it is given
+ * and the assistant panel's `useAssistantPanel` and `AssistantPanelTitle`.
+ *
+ * @layerRoot website.plugins.brunch-chat
+ * @role Brunch's chat: transcript, composer, tools and Voice, through the plugin `api`
+ */
+
+import { useAui } from "@assistant-ui/react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
+
+import {
+  useAssistantPanel,
+  useStore,
+  useStoreSelector,
+} from "@hashintel/petrinaut/ui/plugin";
+
+import { netElementReferences } from "../../hosts/petrinaut/net-element-references";
+import { LocalToolCallAuthorityContext } from "../cards/local-tool-call-authority";
+import { preloadMarkdown } from "../chat/markdown";
+import { MarkdownErrorTrackerContext } from "../chat/markdown/load-once";
+import { MarkdownCodeHighlightingContext } from "../chat/markdown/markdown-code-block";
+import { suggestionOf } from "../chat/prompt-chips";
+import { EditorApiContext } from "../editor-api";
+import { ThreadRuntimeProvider } from "../thread-runtime";
+import { useBrunchThreadRuntime } from "./brunch-thread-runtime";
+import {
+  usePanelConversation,
+  type ComposerHandle,
+} from "./legacy-bridge/use-panel-conversation";
+import { PanelContents, getTranscriptLabel } from "./panel-contents";
+import { selectPromptChips } from "./select-prompt-chips";
+
+import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
+import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
+import type { PetrinautAiAssistant } from "./petrinaut";
+
+const noInteractiveTools: readonly PetrinautAiInteractiveTool[] = [];
+
+interface BrunchPanelProps {
+  aiAssistant: PetrinautAiAssistant;
+  /** The Brunch plugin's `api`: the chat's only way into the editor. */
+  api: BrunchEditorApi;
+  /** Text from the empty-net prompt, sent as a typed message. */
+  initialMessage?: string | null;
+  onInitialMessageConsumed?: () => void;
+}
+
+/**
+ * Gives the bridge, which runs above the provider, the composer's text. It
+ * binds for the provider's whole life, so a write is dropped only before the
+ * provider's first commit or after it unmounts.
+ */
+const ComposerHandleBinder = ({ ref }: { ref: Ref<ComposerHandle> }) => {
+  const aui = useAui();
+  useImperativeHandle(
+    ref,
+    () => ({
+      getText: () => aui.composer().getState().text,
+      setText: (text) => aui.composer().setText(text),
+    }),
+    [aui],
+  );
+  return null;
+};
+
+const ConversationBrunchPanel = ({
+  aiAssistant,
+  api,
+  initialMessage,
+  onInitialMessageConsumed,
+}: BrunchPanelProps) => {
+  // The panel opts out of the React Compiler until the conversation model
+  // replaces its controller.
+  "use no memo";
+
+  // The panel owns open state. Voice runs inside the open panel; the plugin
+  // panel has no compact dock (FE-2046).
+  const { isOpen: isPanelOpen } = useAssistantPanel();
+  const { source, composerHandleRef, panel } = usePanelConversation({
+    aiAssistant,
+    api,
+    initialMessage,
+    onInitialMessageConsumed,
+    isOpen: isPanelOpen,
+  });
+  const { messages, status, inputMode: interactionMode } = panel;
+
+  // Replies need Streamdown, which loads on demand: start it when the panel
+  // first opens, not while the editor keeps it closed. It loads once a page;
+  // a failure reaches the host's tracker.
+  useEffect(() => {
+    if (isPanelOpen) {
+      void preloadMarkdown(api.errors);
+    }
+  }, [isPanelOpen, api.errors]);
+  const revealInEditor = (target: Parameters<typeof api.editor.reveal>[0]) =>
+    api.editor.reveal(target);
+
+  // The composer's `$` offers the net open now, read from the editor's own
+  // store: a new list only when the net changes.
+  const net = useStore(api.document.net);
+  const netElements = useMemo(() => netElementReferences(net), [net]);
+  const isNetEmpty = useStoreSelector(
+    api.document.net,
+    (net) => net.places.length === 0 && net.transitions.length === 0,
+  );
+  const [hostTabSelected, setHostTabSelected] = useState(false);
+  const [hostAttentionCount, setHostAttentionCount] = useState(0);
+  const [primaryAttention, setPrimaryAttention] = useState(false);
+  const [attentionAnnouncement, setAttentionAnnouncement] = useState("");
+  const seenHostActivityRef = useRef<Set<string> | undefined>(undefined);
+  const conversationWasBusyRef = useRef(false);
+  const hostActivityIdentities = aiAssistant.additionalTab?.activityIdentities;
+
+  useEffect(() => {
+    if (hostActivityIdentities === undefined) {
+      return;
+    }
+    const currentIdentities = new Set(
+      hostActivityIdentities.map(
+        (identity) => `${typeof identity}:${String(identity)}`,
+      ),
+    );
+    const previousIdentities = seenHostActivityRef.current;
+    if (previousIdentities === undefined) {
+      seenHostActivityRef.current = currentIdentities;
+      return;
+    }
+
+    let additions = 0;
+    for (const identity of currentIdentities) {
+      if (!previousIdentities.has(identity)) {
+        additions += 1;
+        previousIdentities.add(identity);
+      }
+    }
+    if (additions === 0 || (isPanelOpen && hostTabSelected)) {
+      return;
+    }
+    const nextAttentionCount = hostAttentionCount + additions;
+    setHostAttentionCount(nextAttentionCount);
+    setAttentionAnnouncement(
+      `${nextAttentionCount} unseen ${aiAssistant.additionalTab?.label ?? "tab"} update${nextAttentionCount === 1 ? "" : "s"}`,
+    );
+  }, [
+    aiAssistant.additionalTab?.label,
+    hostActivityIdentities,
+    hostAttentionCount,
+    hostTabSelected,
+    isPanelOpen,
+  ]);
+
+  // The tab in view, or null while the panel is closed.
+  const viewedTab = !isPanelOpen ? null : hostTabSelected ? "host" : "primary";
+  // Bringing a tab into view clears its attention marker, once per change of
+  // view. React documents this shape for state that follows a changed value:
+  // https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes
+  const [lastViewedTab, setLastViewedTab] = useState(viewedTab);
+  if (viewedTab !== lastViewedTab) {
+    setLastViewedTab(viewedTab);
+    if (viewedTab === "host") {
+      setHostAttentionCount(0);
+    } else if (viewedTab === "primary") {
+      setPrimaryAttention(false);
+    }
+  }
+
+  useEffect(() => {
+    const isBusy = status === "submitted" || status === "streaming";
+    if (
+      conversationWasBusyRef.current &&
+      !isBusy &&
+      isPanelOpen &&
+      hostTabSelected
+    ) {
+      setPrimaryAttention(true);
+      setAttentionAnnouncement(
+        `${getTranscriptLabel(aiAssistant.primaryLabel, interactionMode)} needs your attention`,
+      );
+    }
+    conversationWasBusyRef.current = isBusy;
+  }, [
+    aiAssistant.primaryLabel,
+    hostTabSelected,
+    interactionMode,
+    isPanelOpen,
+    status,
+  ]);
+
+  useEffect(() => {
+    if (attentionAnnouncement.length === 0) {
+      return;
+    }
+    const timeout = setTimeout(() => setAttentionAnnouncement(""), 0);
+    return () => clearTimeout(timeout);
+  }, [attentionAnnouncement]);
+
+  // Host starters disappear after the first turn; model-review chips remain
+  // available whenever the net has content.
+  const hasConversation = messages.length > 0;
+
+  const promptChips = selectPromptChips({
+    hasConversation,
+    isNetEmpty,
+    starterChips: aiAssistant.starterChips,
+  });
+  const suggestions = useMemo(
+    () => promptChips.map(suggestionOf),
+    [promptChips],
+  );
+
+  // The thread converts a finished message again when this set changes, so it
+  // changes only with the tools: not on a keystroke or a streamed chunk.
+  const { automaticTools } = aiAssistant;
+  const hiddenAutomaticToolNames = useMemo(
+    () =>
+      new Set(
+        automaticTools
+          ?.filter(({ visibility }) => visibility === "hidden")
+          .map(({ toolName }) => toolName),
+      ),
+    [automaticTools],
+  );
+  const threadRuntime = useBrunchThreadRuntime({
+    interactiveTools: aiAssistant.interactiveTools ?? noInteractiveTools,
+    hiddenToolNames: hiddenAutomaticToolNames,
+    onInteractiveToolSubmit: panel.onInteractiveToolSubmit,
+  });
+
+  // The composer's Send and Stop, a prompt chip and Retry go through the
+  // conversation runtime; every other send goes to the controller directly.
+  const contents = (
+    <PanelContents
+      additionalTab={aiAssistant.additionalTab}
+      headerActions={aiAssistant.headerActions}
+      actionsInputMode={aiAssistant.actionsInputMode}
+      attentionAnnouncement={attentionAnnouncement}
+      clearMessagesDisabled={
+        panel.voiceActive || aiAssistant.canClearMessages === false
+      }
+      composerFocusRequest={panel.composerFocusRequest}
+      sendCount={panel.sendCount}
+      composerControl={panel.composerControl}
+      composerStatus={panel.composerStatus}
+      experimentStates={panel.experimentStates}
+      hostExperimentRunning={panel.hostExperimentRunning}
+      onCancelExperiment={panel.onCancelExperiment}
+      interactiveTools={aiAssistant.interactiveTools}
+      isOpen={isPanelOpen}
+      hostAttentionCount={hostAttentionCount}
+      hostTabSelected={hostTabSelected}
+      messages={panel.displayMessages}
+      renderSystemMessage={aiAssistant.renderSystemMessage}
+      onClearMessages={panel.onClearMessages}
+      onHostTabSelectedChange={setHostTabSelected}
+      onSelectToolTarget={revealInEditor}
+      onSendAnswer={(answer) => {
+        panel.submitUserText(answer, "message");
+      }}
+      primaryAttention={primaryAttention}
+      primaryLabel={aiAssistant.primaryLabel}
+      status={status}
+      stopped={panel.stopped}
+      typedTextAnswersTool={panel.typedTextAnswersTool}
+      resolveToolPresentation={aiAssistant.resolveToolPresentation}
+      workingLabel={aiAssistant.workingLabel}
+      netElements={netElements}
+      lookupEntities={aiAssistant.lookupEntities}
+    />
+  );
+  return (
+    <LocalToolCallAuthorityContext
+      value={{
+        deliveredHere: panel.deliveredHere,
+        deliveries: panel.toolCallDeliveries,
+      }}
+    >
+      <ThreadRuntimeProvider
+        source={source}
+        // Retry sends the answer's prompt as a new message and keeps the draft.
+        resendPrompt={({ text }) => {
+          panel.submitUserText(text, "message", true);
+        }}
+        suggestions={suggestions}
+        {...threadRuntime}
+      >
+        <ComposerHandleBinder ref={composerHandleRef} />
+        <MarkdownErrorTrackerContext value={api.errors}>
+          <MarkdownCodeHighlightingContext
+            value={aiAssistant.highlightCode ?? false}
+          >
+            {contents}
+          </MarkdownCodeHighlightingContext>
+        </MarkdownErrorTrackerContext>
+      </ThreadRuntimeProvider>
+    </LocalToolCallAuthorityContext>
+  );
+};
+
+/**
+ * Brunch's chat, for the Brunch plugin's `assistant.content`. Replaces every
+ * conversation-owned hook and callback together when identity changes; the
+ * plugin `api` outlives that remount.
+ */
+export const BrunchPanel = (props: BrunchPanelProps) => (
+  <EditorApiContext value={props.api}>
+    <ConversationBrunchPanel
+      key={props.aiAssistant.conversationId ?? "generated-conversation"}
+      {...props}
+    />
+  </EditorApiContext>
+);

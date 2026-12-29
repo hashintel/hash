@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { VoiceError } from "../../../shared/voice-diagnostics";
+import { VoiceError } from "../../../contracts/voice/voice-diagnostics";
 import { VoiceTurnController } from "./voice-turn-controller";
 
 import type { CanonicalSpeechSegment } from "../live/canonical-speech";

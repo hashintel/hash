@@ -3,8 +3,11 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   VOICE_ERROR_CODE_HEADER,
   VOICE_REQUEST_ID_HEADER,
-} from "../../shared/voice-diagnostics";
-import { encodeVoiceWords, voiceWordsHeader } from "../../shared/voice-words";
+} from "../../contracts/voice/voice-diagnostics";
+import {
+  encodeVoiceWords,
+  voiceWordsHeader,
+} from "../../contracts/voice/voice-words";
 import { createOpenAIRealtimeCallHandler } from "./openai-realtime-call";
 
 const enabledEnvironment = {

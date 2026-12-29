@@ -10,6 +10,13 @@ import {
   SENTRY_ENVIRONMENT,
   SENTRY_REPLAYS_SESSION_SAMPLE_RATE,
 } from "./src/lib/public-env";
+import {
+  filterRecording,
+  filterBreadcrumb,
+  filterRouteSpan,
+  listFilterPrivacy,
+  urlQueryParams,
+} from "./src/lib/sentry-list-filters";
 
 Sentry.init({
   dsn: SENTRY_DSN,
@@ -19,16 +26,19 @@ Sentry.init({
   // pending work, such as when an editor unmounts.
   ignoreErrors: [/^Canceled: Canceled$/],
   attachStacktrace: false,
+  dataCollection: { urlQueryParams },
+  beforeBreadcrumb: filterBreadcrumb,
   integrations: [
     Sentry.browserApiErrorsIntegration(),
     Sentry.browserProfilingIntegration(),
     Sentry.browserSessionIntegration({ lifecycle: "route" }),
-    Sentry.browserTracingIntegration(),
+    Sentry.browserTracingIntegration({ beforeStartSpan: filterRouteSpan }),
     Sentry.graphqlClientIntegration({
       endpoints: [/\/graphql$/],
     }),
-    Sentry.replayIntegration(),
+    Sentry.replayIntegration({ beforeAddRecordingEvent: filterRecording }),
     Sentry.userTimingIntegration(),
+    listFilterPrivacy,
   ],
   release: buildStamp,
   replaysOnErrorSampleRate: 1,

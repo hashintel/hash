@@ -1,9 +1,4 @@
-import {
-  breadcrumbsClasses,
-  buttonClasses,
-  Container,
-  Typography,
-} from "@mui/material";
+import { breadcrumbsClasses, buttonClasses, Container } from "@mui/material";
 import { NextSeo } from "next-seo";
 
 import { BellLightIcon } from "@hashintel/design-system";
@@ -36,10 +31,7 @@ const MessagesPage: NextPageWithLayout = () => {
           },
         }}
       />
-      <Container sx={{ paddingY: 6 }}>
-        <Typography variant="h5" sx={{ marginBottom: 4 }}>
-          Messages
-        </Typography>
+      <Container sx={{ paddingY: 3 }}>
         <NotificationsWithLinksContextProvider>
           <NotificationsTable />
         </NotificationsWithLinksContextProvider>

@@ -1088,7 +1088,7 @@ describe("assistant selection", () => {
       canAcceptVoiceInput: true,
       conversationId: "labs-test",
       inputMode: "text",
-      isAiAssistantOpen: true,
+      isPanelOpen: true,
       messages: [],
       readSelection: () => ({ items: [], labels: [] }),
       registerVoiceModeControls: vi.fn(() => () => {}),
@@ -1261,7 +1261,7 @@ describe("assistant selection", () => {
         const voice = assistant.renderVoiceMode?.({
           ...context,
           inputMode: "voice",
-          isAiAssistantOpen: true,
+          isPanelOpen: true,
           canAcceptVoiceInput: true,
           readSelection: () => ({ items: [], labels: [] }),
           registerVoiceModeControls: vi.fn(() => () => {}),
