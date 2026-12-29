@@ -3,8 +3,8 @@ import { z } from "zod";
 import type {
   VoiceBriefFields,
   VoiceLine,
-} from "../../../shared/voice-mediation";
-import type { PetrinautAiMessage } from "../../../ui/chat/ai-assistant-panel";
+} from "../../../contracts/voice/voice-mediation";
+import type { PetrinautAiMessage } from "../../ui/panel/panel";
 import type { FlueConversationState } from "@flue/sdk";
 
 const lineSchema = z.object({

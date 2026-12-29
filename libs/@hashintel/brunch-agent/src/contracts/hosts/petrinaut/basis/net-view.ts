@@ -15,7 +15,7 @@ import {
   parseClientToolResultMetadata,
 } from "@hashintel/brunch-agent";
 
-import type { NetStructure } from "../../../../petrinaut/net-readers";
+import type { NetStructure } from "../net-readers";
 
 /** Whether a settled result of this tool can show the model the net. */
 export const mayShowNet = (toolName: string): boolean => {

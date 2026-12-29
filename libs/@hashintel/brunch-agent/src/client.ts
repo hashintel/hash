@@ -6,13 +6,13 @@
  * Realtime session, the Realtime bridge, and the conversation session with
  * the source and view it gives a host; the rest of `src/client/` is
  * internal. Imports the contracts root by package name, its own entry, and
- * `src/shared/` by relative path; the one allowed exception is a type-only
- * import from `./ui/chat` by relative path (see the README).
+ * `src/contracts/` by relative path; the one allowed exception is a type-only
+ * import from `src/client/ui/` by relative path (see the README).
  */
 
-export * from "./client/brunch-flue-adapter";
-export * from "./client/brunch-panel-transport";
-export * from "./client/conversation/brunch-conversation-id";
+export * from "./client/legacy-use-chat/replay-adapter";
+export * from "./client/legacy-use-chat/chat-transport";
+export * from "./client/hosts/petrinaut/brunch-conversation-id";
 export * from "./client/tools/brunch-client-tools";
 export { createInBandBrowserCalls } from "./client/tools/in-band-browser-call";
 export * from "./client/voice/live/canonical-speech";
@@ -21,5 +21,5 @@ export * from "./client/voice/realtime/realtime-brunch-bridge";
 export type {
   ConversationSource,
   ConversationView,
-} from "./client/conversation/conversation-view";
-export * from "./client/flue/conversation-session";
+} from "./client/thread/view";
+export * from "./client/flue/open-session";

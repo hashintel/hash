@@ -2,13 +2,13 @@ import {
   isSupportedVoice,
   voiceNames,
   type VoiceProvider,
-} from "../../../shared/voice-settings";
+} from "../../../contracts/voice/voice-settings";
 import { previewVoice } from "./voice-audio-settings/preview";
 
 import type {
   PetrinautAiVoiceModeControls,
   PetrinautAiVoiceSessionState,
-} from "../../../ui/chat/ai-assistant-composer-control";
+} from "../../ui/panel/ai-assistant-composer-control";
 import type { PreviewOutput } from "./voice-audio-settings/preview";
 
 type SettingsState = NonNullable<PetrinautAiVoiceSessionState["audioSettings"]>;

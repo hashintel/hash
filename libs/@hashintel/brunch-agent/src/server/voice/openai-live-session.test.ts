@@ -1,7 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { liveQuestionBlockHeading } from "../../shared/live-question-block";
-import { encodeVoiceWords, voiceWordsHeader } from "../../shared/voice-words";
+import { liveQuestionBlockHeading } from "../../contracts/voice/live-question-block";
+import {
+  encodeVoiceWords,
+  voiceWordsHeader,
+} from "../../contracts/voice/voice-words";
 import { createOpenAILiveSessionHandler } from "./openai-live-session";
 import { createOpenAIVoiceConfigHandler } from "./openai-voice-config";
 
@@ -44,7 +47,7 @@ test("adds a validated budget to startup instructions and leaves Off byte-for-by
   const baseline = await instructionsFor();
   expect(await instructionsFor("off")).toBe(baseline);
   expect(await instructionsFor("quick")).toBe(
-    `${baseline}\n\n${(await import("../../petrinaut/interview-budget-levels")).liveInterviewBudgetInstruction("quick")}`,
+    `${baseline}\n\n${(await import("../../contracts/hosts/petrinaut/interview-budget-levels")).liveInterviewBudgetInstruction("quick")}`,
   );
   const invalid = request();
   invalid.headers.set(

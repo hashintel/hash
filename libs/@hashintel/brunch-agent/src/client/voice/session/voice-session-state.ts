@@ -1,4 +1,4 @@
-import type { PetrinautAiVoiceSessionState } from "../../../ui/chat/ai-assistant-composer-control";
+import type { PetrinautAiVoiceSessionState } from "../../ui/panel/ai-assistant-composer-control";
 import type { VoiceTurnSnapshot } from "./voice-turn-controller";
 
 type RecoveryErrorFamily = "connection" | "microphone" | "voice";

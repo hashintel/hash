@@ -2,11 +2,11 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { brunchTools, canonicalContent } from "@hashintel/brunch-agent";
 
-import { executeSetNetTitle } from "../../ui/chat/ai-assistant-panel/editor-commands";
+import { executeSetNetTitle } from "../hosts/petrinaut/editor-commands";
 import {
   summarizePetrinautAiToolCall,
   toPetrinautAiToolOutput,
-} from "../../ui/chat/ai-assistant-panel/tool-summaries";
+} from "../hosts/petrinaut/tool-summaries";
 import { createInBandBrowserCalls } from "./in-band-browser-call";
 
 import type { FlueClient } from "@flue/sdk";

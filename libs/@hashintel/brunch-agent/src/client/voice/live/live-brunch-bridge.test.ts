@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { liveQuestionBlockHeading } from "../../../shared/live-question-block";
-import { prepareVoiceBrief } from "../../../shared/voice-mediation";
+import { liveQuestionBlockHeading } from "../../../contracts/voice/live-question-block";
+import { prepareVoiceBrief } from "../../../contracts/voice/voice-mediation";
 import { VoiceMediationHistory } from "../history/voice-mediation-history";
 import { LiveBrunchBridge } from "./live-brunch-bridge";
 
-import type { UtteranceJudgment } from "../../../shared/live-utterance-judgment";
+import type { UtteranceJudgment } from "../../../contracts/voice/live-utterance-judgment";
 import type { ToolApprovalState } from "../../tools/tool-approval-state";
 import type { FlueConversationState } from "@flue/sdk";
 import type { MockInstance } from "vitest";

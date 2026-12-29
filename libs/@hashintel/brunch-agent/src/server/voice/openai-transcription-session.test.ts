@@ -1,8 +1,11 @@
 import { createCustomAbortControllerSignal } from "@whatwg-node/server";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { voiceTranscriptionPrompt } from "../../shared/voice-transcription";
-import { encodeVoiceWords, voiceWordsHeader } from "../../shared/voice-words";
+import { voiceTranscriptionPrompt } from "../../contracts/voice/voice-transcription";
+import {
+  encodeVoiceWords,
+  voiceWordsHeader,
+} from "../../contracts/voice/voice-words";
 import { createOpenAITranscriptionSessionHandler } from "./openai-transcription-session";
 
 const environment = {

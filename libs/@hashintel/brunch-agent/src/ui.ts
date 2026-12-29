@@ -1,5 +1,5 @@
 // oxlint-disable-next-line typescript/triple-slash-reference -- an ambient declaration a host must see without importing it
-/// <reference path="./ui/markdown-raw.d.ts" />
+/// <reference path="./client/hosts/petrinaut/markdown-raw.d.ts" />
 
 /**
  * `@hashintel/brunch-agent/ui`: Brunch's React client: its Petrinaut plugin,
@@ -7,22 +7,22 @@
  * `panda.buildinfo.json` for hosts' Panda extraction.
  */
 
-export * from "./ui/brunch-provider";
-export * from "./ui/chat/ai-assistant-panel";
-export * from "./ui/chat/ai-automatic-tool";
-export * from "./ui/chat/petrinaut";
-export * from "./ui/editor-api-plugin";
-export * from "./ui/interview-budget/interview-budget-control";
-export * from "./ui/tools/brunch-petrinaut-tools";
-export * from "./ui/tools/brunch-tool-presentation";
-export { hashPetrinautHostTools } from "./ui/tools/hash-petrinaut-host-tools";
-export { createHashPetrinautSaveTool } from "./ui/tools/hash-petrinaut-save";
-export * from "./ui/tools/shared/document-revision";
-export * from "./ui/use-brunch-assistant";
-export * from "./ui/voice/session/voice-interview-control";
-export * from "./ui/words/conversation-words";
+export * from "./client/ui/panel/brunch-provider";
+export * from "./client/ui/panel/panel";
+export * from "./client/tools/ai-automatic-tool";
+export * from "./client/ui/panel/petrinaut";
+export * from "./client/ui/panel/editor-api-plugin";
+export * from "./client/ui/panel/interview-budget-control";
+export * from "./client/hosts/petrinaut/brunch-petrinaut-tools";
+export * from "./client/ui/cards/brunch-tool-presentation";
+export { hashPetrinautHostTools } from "./client/hosts/hash/hash-petrinaut-host-tools";
+export { createHashPetrinautSaveTool } from "./client/hosts/hash/hash-petrinaut-save";
+export * from "./client/hosts/petrinaut/document-revision";
+export * from "./client/ui/panel/use-brunch-assistant";
+export * from "./client/ui/voice/session/voice-interview-control";
+export * from "./client/ui/voice/use-conversation-words";
 export {
   createBrunchMutationAdmission,
   createBrunchMutationApprovalCoordinator,
-} from "./ui/tools/brunch-mutation-approval";
-export { approvalOptionsFor } from "./ui/tools/brunch-mutation-approval/approval-policy";
+} from "./client/ui/cards/brunch-mutation-approval";
+export { approvalOptionsFor } from "./client/tools/approval-policy";

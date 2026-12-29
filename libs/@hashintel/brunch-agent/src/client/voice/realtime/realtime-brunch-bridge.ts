@@ -5,14 +5,14 @@ import {
   reportVoiceDiagnostic,
   voiceDurationMs,
   type VoiceDiagnosticReporter,
-} from "../../../shared/voice-diagnostics";
+} from "../../../contracts/voice/voice-diagnostics";
 import { classifyInterruption } from "../shared/classify-interruption";
 
+import type { BrunchPanelAdmissionTarget } from "../../legacy-use-chat/chat-transport";
 import type {
   PetrinautAiComposerSubmitTextResult,
   PetrinautAiVoiceModeContext,
-} from "../../../ui/chat/ai-assistant-composer-control";
-import type { BrunchPanelAdmissionTarget } from "../../brunch-panel-transport";
+} from "../../ui/panel/ai-assistant-composer-control";
 import type { CanonicalSpeechSegment } from "../live/canonical-speech";
 import type {
   OpenAIRealtimeSession,

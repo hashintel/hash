@@ -1,9 +1,9 @@
 import {
   VoiceError,
   type VoiceErrorCode,
-} from "../../../shared/voice-diagnostics";
+} from "../../../contracts/voice/voice-diagnostics";
 
-import type { PetrinautAiComposerControlContext } from "../../../ui/chat/ai-assistant-composer-control";
+import type { PetrinautAiComposerControlContext } from "../../ui/panel/ai-assistant-composer-control";
 import type { CanonicalSpeechSegment } from "../live/canonical-speech";
 import type {
   OpenAIRealtimeSession,
