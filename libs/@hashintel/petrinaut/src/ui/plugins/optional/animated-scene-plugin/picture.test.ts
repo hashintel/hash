@@ -413,6 +413,36 @@ describe("the picture of an animated scene", () => {
     ).toBe("blocked");
   });
 
+  it("keeps loading a model that leaves the scene, until the code changes", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(new Error("The load was cancelled.")),
+          );
+        }),
+    );
+    const { draw } = await mount(
+      `return (
+        <Visualizer.Scene models={{ Crate: "/crate.glb" }}>
+          {places.Dock.count > 0 && <model name="Crate" />}
+        </Visualizer.Scene>
+      );`,
+      holding({ Dock: [7n] }),
+    );
+    const status = () => modelStore.getStates().get("/crate.glb")?.status;
+
+    draw(16, { state: holding({}), animate: false });
+    expect(drawn.mock.lastCall?.[1].models.size).toBe(0);
+    expect(status()).toBe("loading");
+
+    draw(16, {
+      compiled: await compileScene("return <Visualizer.Scene />;"),
+      animate: false,
+    });
+    expect(status()).toBeUndefined();
+  });
+
   it("turns the view with a drag and the wheel, and goes back on a double click", async () => {
     const { draw, canvas, redraw } = await mount(
       dockAndTruck,

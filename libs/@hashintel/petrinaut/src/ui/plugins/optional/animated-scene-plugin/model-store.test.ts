@@ -181,6 +181,58 @@ describe("modelStore", () => {
     expect(modelStore.getStates().has(url)).toBe(false);
   });
 
+  it("finishes a load that is kept while hidden, and shows it again without another", async () => {
+    const picture = new AbortController();
+    const show = modelStore.subscribe(vi.fn(), picture.signal);
+    const status = (url: string) => modelStore.getStates().get(url)?.status;
+    parseFile.mockResolvedValue({ scene: new Mesh() });
+    try {
+      show(["/brief"]);
+      show([], true);
+      expect(fetchFile.mock.calls[0]?.[1]?.aborted).toBe(false);
+      await vi.waitFor(() => expect(status("/brief")).toBe("ready"));
+      show(["/brief"], true);
+      show([], true);
+      expect(fetchFile).toHaveBeenCalledOnce();
+      show([]);
+      expect(status("/brief")).toBeUndefined();
+    } finally {
+      picture.abort();
+    }
+  });
+
+  it("gives the space of hidden models to one on screen, and never of shown ones", async () => {
+    const first = new AbortController();
+    const second = new AbortController();
+    const show = modelStore.subscribe(vi.fn(), first.signal);
+    const showElsewhere = modelStore.subscribe(vi.fn(), second.signal);
+    const status = (url: string) => modelStore.getStates().get(url)?.status;
+    fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 40 });
+    parseFile.mockImplementation(() => Promise.resolve({ scene: new Mesh() }));
+    try {
+      show(["/hidden", "/shared"]);
+      showElsewhere(["/shared"]);
+      await vi.waitFor(() => expect(status("/hidden")).toBe("ready"));
+      await vi.waitFor(() => expect(status("/shared")).toBe("ready"));
+      show(["/wanted"], true);
+      await vi.waitFor(() => expect(status("/wanted")).toBe("ready"));
+      expect(status("/hidden")).toBeUndefined();
+      expect(status("/shared")).toBe("ready");
+
+      // Everything loaded is on screen now, so this one waits...
+      show(["/wanted", "/waiting"], true);
+      await vi.waitFor(() => expect(status("/waiting")).toBe("failed"));
+      expect(status("/wanted")).toBe("ready");
+      // ...until another goes out of view.
+      show(["/waiting"], true);
+      await vi.waitFor(() => expect(status("/waiting")).toBe("ready"));
+      expect(status("/wanted")).toBeUndefined();
+    } finally {
+      first.abort();
+      second.abort();
+    }
+  });
+
   it("aborts abandoned requests and discards a parse that finishes after reopening", async () => {
     const url = "/reopened.glb";
     const picture = new AbortController();
