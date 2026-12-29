@@ -994,6 +994,97 @@ test("text of several lines is indented as md-pen indents a nested list", () => 
   );
 });
 
+/** What each claim's history names, in order. */
+const historyIn = (claims: readonly ClaimRecord[]) => {
+  const { historyOf: compiledHistoryOf } = compileClaims(claims);
+  return (index: number) =>
+    compiledHistoryOf(claims[index] ?? claimRecord(index)).map(
+      ({ record }) => record.address,
+    );
+};
+
+test("claims that each supersede the whole layer before share one set and one history", () => {
+  const width = 200;
+  const layer = (index: number) => Math.floor(index / width);
+  const claims = Array.from({ length: 3 * width }, (_, index) =>
+    claimRecord(
+      index,
+      layer(index) === 0
+        ? {}
+        : { supersedes: addresses((layer(index) - 1) * width + 1, width) },
+    ),
+  );
+  const compiled = compileClaims(claims);
+  const last = addresses(2 * width + 1, width);
+  const [set] = addresses(1, 1).map(compiled.standsUnder);
+  expect([...(set ?? [])]).toEqual(last);
+  for (const address of addresses(1, 2 * width))
+    expect(compiled.standsUnder(address)).toBe(set);
+
+  for (const [from, earlier] of [
+    [width, width],
+    [2 * width, 2 * width],
+  ] as const) {
+    const [first, ...others] = claims
+      .slice(from, from + width)
+      .map(compiled.historyOf);
+    expect(first?.map(({ record }) => record.address)).toEqual(
+      addresses(1, earlier),
+    );
+    for (const history of others) expect(history).toBe(first);
+  }
+});
+
+test("claims with different successors or accounts keep their own sets and histories", () => {
+  const width = 6;
+  // Each claim of the second and third rows supersedes the row before but for the claim in its own column.
+  const rows = Array.from({ length: 3 * width }, (_, index) => {
+    const column = index % width;
+    const before = addresses(index - column - width + 1, width);
+    return claimRecord(
+      index,
+      index < width ? {} : { supersedes: before.toSpliced(column, 1) },
+    );
+  });
+  const { standsUnder } = compileClaims(rows);
+  const rowHistory = historyIn(rows);
+  for (let column = 0; column < width; column += 1) {
+    expect([...standsUnder(`c${width + column + 1}`)].toSorted()).toEqual(
+      addresses(2 * width + 1, width)
+        .toSpliced(column, 1)
+        .toSorted(),
+    );
+    expect([...standsUnder(`c${column + 1}`)].toSorted()).toEqual(
+      addresses(2 * width + 1, width).toSorted(),
+    );
+    expect(rowHistory(width + column)).toEqual(
+      addresses(1, width).toSpliced(column, 1),
+    );
+    expect(rowHistory(2 * width + column)).toEqual([
+      ...addresses(1, width),
+      ...addresses(width + 1, width).toSpliced(column, 1),
+    ]);
+  }
+
+  // A chain of four, split into four leaves that each also supersede a claim of their own.
+  const split = Array.from({ length: 12 }, (_, index) => {
+    if (index >= 8)
+      return claimRecord(index, { supersedes: ["c4", `c${index - 3}`] });
+    return claimRecord(
+      index,
+      index > 0 && index < 4 ? { supersedes: [`c${index}`] } : {},
+    );
+  });
+  const compiled = compileClaims(split);
+  const splitHistory = historyIn(split);
+  for (const address of addresses(1, 4))
+    expect([...compiled.standsUnder(address)]).toEqual(addresses(9, 4));
+  for (let leaf = 8; leaf < 12; leaf += 1) {
+    expect([...compiled.standsUnder(`c${leaf - 3}`)]).toEqual([`c${leaf + 1}`]);
+    expect(splitHistory(leaf)).toEqual([...addresses(1, 4), `c${leaf - 3}`]);
+  }
+});
+
 /** Claims whose edges name any earlier claims, each at most once. */
 const claimGraphs = fc
   .array(

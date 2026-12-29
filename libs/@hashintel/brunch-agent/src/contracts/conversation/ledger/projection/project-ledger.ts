@@ -41,7 +41,7 @@ export interface ProjectedClaim {
   /** What it is to the question it is shown under, such as a partial answer; empty when it needs no saying. */
   lead: string;
   /** The earlier claims it stands in place of, oldest first. */
-  history: ReplacedClaim[];
+  history: readonly ReplacedClaim[];
   /** Why it is stale; empty when it isn't. */
   stale: readonly StaleReason[];
   /** The claims shown beneath it that refine it. */

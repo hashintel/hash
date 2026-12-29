@@ -29,9 +29,13 @@ export const add = <Value>(
 /**
  * What the claims' edges come to: which claims are replaced, which conflict,
  * and where each of the others belongs on the map. Every edge names a claim
- * recorded earlier, so no step has to repeat until it settles. Each replaced
- * claim lists the current claims it stands under, so the work grows with the
- * claims and edges while those are few.
+ * recorded earlier, so no step has to repeat until it settles. Finding what
+ * stands takes time in proportion to the claims and edges, plus filling and
+ * comparing the sets of current claims that replaced ones stand under. A chain
+ * shares one set, and so do claims with the same successors; a claim whose
+ * several successors stand under different claims needs its own. Listing
+ * histories adds the size of what is listed, which can be larger when many
+ * claims share ancestors.
  */
 export const compileClaims = (claims: readonly ClaimRecord[]) => {
   const order = new Map(claims.map(({ address }, index) => [address, index]));
@@ -56,20 +60,28 @@ export const compileClaims = (claims: readonly ClaimRecord[]) => {
       add(replacedBy, earlier, address);
   const current = claims.filter(({ address }) => !replacedBy.has(address));
 
-  // Claims under one successor share its set, so a long chain copies nothing.
+  // Claims with the same successors share one set, and so do successors that
+  // all stand under the same claims, so chains and joins copy nothing.
   const under = new Map<string, ReadonlySet<string>>();
+  const underAll = new Map<string, ReadonlySet<string>>();
   /** The current claims a claim now stands under: itself while nothing replaces it. */
   const standsUnder = (address: string) =>
     under.get(address) ?? new Set([address]);
   for (const { address } of claims.toReversed()) {
-    const [first, ...others] = replacedBy.get(address) ?? [];
-    if (first !== undefined)
-      under.set(
-        address,
-        others.length === 0
-          ? standsUnder(first)
-          : new Set([first, ...others].flatMap((one) => [...standsUnder(one)])),
-      );
+    const successors = replacedBy.get(address);
+    if (successors === undefined) continue;
+    const key = successors.join(" ");
+    let shared = underAll.get(key);
+    if (shared === undefined) {
+      const sets = new Set(successors.map(standsUnder));
+      const [first] = sets;
+      shared =
+        first !== undefined && sets.size === 1
+          ? first
+          : new Set([...sets].flatMap((one) => [...one]));
+      underAll.set(key, shared);
+    }
+    under.set(address, shared);
   }
 
   /** Contradictions between claims that no one claim now stands for. */
@@ -195,18 +207,25 @@ export const compileClaims = (claims: readonly ClaimRecord[]) => {
     ({ address }) => !standing.has(address) && shownWith(address) === address,
   );
 
-  /** What a claim stands in place of, directly or through other claims, oldest first. */
-  const historyOf = (claim: ClaimRecord): ReplacedClaim[] => {
-    const earlier = new Set(replacedClaims(claim.address));
+  const histories = new Map<string, readonly ReplacedClaim[]>();
+  /** What a claim stands in place of, directly or through other claims, oldest first. Claims that replace the same list share one history. */
+  const historyOf = (claim: ClaimRecord): readonly ReplacedClaim[] => {
+    const replaced = replacedClaims(claim.address);
+    const key = replaced.join(" ");
+    const known = histories.get(key);
+    if (known !== undefined) return known;
+    const earlier = new Set(replaced);
     for (const address of earlier)
       for (const next of replacedClaims(address)) earlier.add(next);
-    return [...earlier]
+    const history = [...earlier]
       .toSorted((one, other) => orderOf(one) - orderOf(other))
-      .flatMap((address) => {
+      .flatMap((address): ReplacedClaim[] => {
         const record = recordOf(address);
         const by = retired.has(address) ? "superseded" : "reconciled";
         return record ? [{ record, by }] : [];
       });
+    histories.set(key, history);
+    return history;
   };
 
   return {
