@@ -20,7 +20,15 @@ import type { BufferGeometry, Material } from "three";
 const markGrain = (geometry: BufferGeometry, place: Matrix4): void => {
   const { position } = geometry.attributes;
   const { index } = geometry;
-  if (!position || geometry.hasAttribute("grainAxis")) {
+  const corners = index?.count ?? position?.count ?? 0;
+  // Many meshes of a file can share one long list of vertices and each draw a
+  // few. Going through the list for every one could take hours, so the work is
+  // held to what a mesh draws. Without marks, its grain runs level.
+  if (
+    !position ||
+    position.count > corners ||
+    geometry.hasAttribute("grainAxis")
+  ) {
     return;
   }
   const parents = Uint32Array.from({ length: position.count }, (_, at) => at);
@@ -32,7 +40,6 @@ const markGrain = (geometry: BufferGeometry, place: Matrix4): void => {
     }
     return at;
   };
-  const corners = index?.count ?? position.count;
   const cornerAt = (at: number) => index?.getX(at) ?? at;
   for (let at = 0; at + 2 < corners; at += 3) {
     const triangle = [

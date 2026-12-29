@@ -487,6 +487,20 @@ describe("brushed steel", () => {
     picture.dispose();
   });
 
+  it("does not go through vertices a mesh leaves out", () => {
+    const picture = createMeshes();
+    const geometry = new BoxGeometry(0.1, 2, 0.1);
+    const read = vi.spyOn(geometry.getAttribute("position"), "getX");
+    geometry.setIndex([0, 1, 2]);
+    picture.update(
+      drawsOfParts([{ geometry, material: new MeshStandardMaterial(metal) }]),
+      { realisticMaterials: true },
+    );
+    expect(read).not.toHaveBeenCalled();
+    expect(picture.group.children).toHaveLength(1);
+    picture.dispose();
+  });
+
   it("finds its place in the shaders of the 3D library", () => {
     const picture = createMeshes();
     picture.update(
