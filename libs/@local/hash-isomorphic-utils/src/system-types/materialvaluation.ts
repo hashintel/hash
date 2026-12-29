@@ -5,80 +5,128 @@
 import type {
   AEDDataType,
   AEDDataTypeWithMetadata,
-  AFNDataType,
-  AFNDataTypeWithMetadata,
+  AFNDataTypeWithMetadataV1,
+  AFNDataTypeWithMetadataV2,
+  AFNV1DataType,
+  AFNV2DataType,
   ALLDataType,
   ALLDataTypeWithMetadata,
-  AMDDataType,
-  AMDDataTypeWithMetadata,
+  AMDDataTypeWithMetadataV1,
+  AMDDataTypeWithMetadataV2,
+  AMDV1DataType,
+  AMDV2DataType,
   ANGDataType,
   ANGDataTypeWithMetadata,
-  AOADataType,
-  AOADataTypeWithMetadata,
-  ARSDataType,
-  ARSDataTypeWithMetadata,
-  AUDDataType,
-  AUDDataTypeWithMetadata,
+  AOADataTypeWithMetadataV1,
+  AOADataTypeWithMetadataV2,
+  AOAV1DataType,
+  AOAV2DataType,
+  ARSDataTypeWithMetadataV1,
+  ARSDataTypeWithMetadataV2,
+  ARSV1DataType,
+  ARSV2DataType,
+  AUDDataTypeWithMetadataV1,
+  AUDDataTypeWithMetadataV2,
+  AUDV1DataType,
+  AUDV2DataType,
   AWGDataType,
   AWGDataTypeWithMetadata,
-  AZNDataType,
-  AZNDataTypeWithMetadata,
+  AZNDataTypeWithMetadataV1,
+  AZNDataTypeWithMetadataV2,
+  AZNV1DataType,
+  AZNV2DataType,
   AreaDataType,
   AreaDataTypeWithMetadata,
   AreaImperialDataType,
   AreaImperialDataTypeWithMetadata,
   AreaMetricDataType,
   AreaMetricDataTypeWithMetadata,
-  BAMDataType,
-  BAMDataTypeWithMetadata,
-  BBDDataType,
-  BBDDataTypeWithMetadata,
-  BDTDataType,
-  BDTDataTypeWithMetadata,
+  BAMDataTypeWithMetadataV1,
+  BAMDataTypeWithMetadataV2,
+  BAMV1DataType,
+  BAMV2DataType,
+  BBDDataTypeWithMetadataV1,
+  BBDDataTypeWithMetadataV2,
+  BBDV1DataType,
+  BBDV2DataType,
+  BDTDataTypeWithMetadataV1,
+  BDTDataTypeWithMetadataV2,
+  BDTV1DataType,
+  BDTV2DataType,
   BGNDataType,
   BGNDataTypeWithMetadata,
   BHDDataType,
   BHDDataTypeWithMetadata,
   BIFDataType,
   BIFDataTypeWithMetadata,
-  BMDDataType,
-  BMDDataTypeWithMetadata,
-  BNDDataType,
-  BNDDataTypeWithMetadata,
-  BOBDataType,
-  BOBDataTypeWithMetadata,
-  BRLDataType,
-  BRLDataTypeWithMetadata,
-  BSDDataType,
-  BSDDataTypeWithMetadata,
+  BMDDataTypeWithMetadataV1,
+  BMDDataTypeWithMetadataV2,
+  BMDV1DataType,
+  BMDV2DataType,
+  BNDDataTypeWithMetadataV1,
+  BNDDataTypeWithMetadataV2,
+  BNDV1DataType,
+  BNDV2DataType,
+  BOBDataTypeWithMetadataV1,
+  BOBDataTypeWithMetadataV2,
+  BOBV1DataType,
+  BOBV2DataType,
+  BRLDataTypeWithMetadataV1,
+  BRLDataTypeWithMetadataV2,
+  BRLV1DataType,
+  BRLV2DataType,
+  BSDDataTypeWithMetadataV1,
+  BSDDataTypeWithMetadataV2,
+  BSDV1DataType,
+  BSDV2DataType,
   BTNDataType,
   BTNDataTypeWithMetadata,
-  BWPDataType,
-  BWPDataTypeWithMetadata,
+  BWPDataTypeWithMetadataV1,
+  BWPDataTypeWithMetadataV2,
+  BWPV1DataType,
+  BWPV2DataType,
   BYNDataType,
   BYNDataTypeWithMetadata,
-  BZDDataType,
-  BZDDataTypeWithMetadata,
-  CADDataType,
-  CADDataTypeWithMetadata,
+  BZDDataTypeWithMetadataV1,
+  BZDDataTypeWithMetadataV2,
+  BZDV1DataType,
+  BZDV2DataType,
+  CADDataTypeWithMetadataV1,
+  CADDataTypeWithMetadataV2,
+  CADV1DataType,
+  CADV2DataType,
   CDFDataType,
   CDFDataTypeWithMetadata,
-  CHFDataType,
-  CHFDataTypeWithMetadata,
-  CLPDataType,
-  CLPDataTypeWithMetadata,
-  CNYDataType,
-  CNYDataTypeWithMetadata,
-  COPDataType,
-  COPDataTypeWithMetadata,
-  CRCDataType,
-  CRCDataTypeWithMetadata,
-  CUPDataType,
-  CUPDataTypeWithMetadata,
+  CHFDataTypeWithMetadataV1,
+  CHFDataTypeWithMetadataV2,
+  CHFV1DataType,
+  CHFV2DataType,
+  CLPDataTypeWithMetadataV1,
+  CLPDataTypeWithMetadataV2,
+  CLPV1DataType,
+  CLPV2DataType,
+  CNYDataTypeWithMetadataV1,
+  CNYDataTypeWithMetadataV2,
+  CNYV1DataType,
+  CNYV2DataType,
+  COPDataTypeWithMetadataV1,
+  COPDataTypeWithMetadataV2,
+  COPV1DataType,
+  COPV2DataType,
+  CRCDataTypeWithMetadataV1,
+  CRCDataTypeWithMetadataV2,
+  CRCV1DataType,
+  CRCV2DataType,
+  CUPDataTypeWithMetadataV1,
+  CUPDataTypeWithMetadataV2,
+  CUPV1DataType,
+  CUPV2DataType,
   CVEDataType,
   CVEDataTypeWithMetadata,
-  CZKDataType,
-  CZKDataTypeWithMetadata,
+  CZKDataTypeWithMetadataV1,
+  CZKDataTypeWithMetadataV2,
+  CZKV1DataType,
+  CZKV2DataType,
   CalendarYearDataType,
   CalendarYearDataTypeWithMetadata,
   CentimetersDataType,
@@ -97,10 +145,14 @@ import type {
   CurrencyDataTypeWithMetadata,
   DJFDataType,
   DJFDataTypeWithMetadata,
-  DKKDataType,
-  DKKDataTypeWithMetadata,
-  DOPDataType,
-  DOPDataTypeWithMetadata,
+  DKKDataTypeWithMetadataV1,
+  DKKDataTypeWithMetadataV2,
+  DKKV1DataType,
+  DKKV2DataType,
+  DOPDataTypeWithMetadataV1,
+  DOPDataTypeWithMetadataV2,
+  DOPV1DataType,
+  DOPV2DataType,
   DZDDataType,
   DZDDataTypeWithMetadata,
   DateDataType,
@@ -115,18 +167,26 @@ import type {
   DurationDataTypeWithMetadata,
   DurationMetricDataType,
   DurationMetricDataTypeWithMetadata,
-  EGPDataType,
-  EGPDataTypeWithMetadata,
+  EGPDataTypeWithMetadataV1,
+  EGPDataTypeWithMetadataV2,
+  EGPV1DataType,
+  EGPV2DataType,
   ERNDataType,
   ERNDataTypeWithMetadata,
   ETBDataType,
   ETBDataTypeWithMetadata,
-  EURDataType,
-  EURDataTypeWithMetadata,
-  FJDDataType,
-  FJDDataTypeWithMetadata,
-  FKPDataType,
-  FKPDataTypeWithMetadata,
+  EURDataTypeWithMetadataV1,
+  EURDataTypeWithMetadataV2,
+  EURV1DataType,
+  EURV2DataType,
+  FJDDataTypeWithMetadataV1,
+  FJDDataTypeWithMetadataV2,
+  FJDV1DataType,
+  FJDV2DataType,
+  FKPDataTypeWithMetadataV1,
+  FKPDataTypeWithMetadataV2,
+  FKPV1DataType,
+  FKPV2DataType,
   FeetDataType,
   FeetDataTypeWithMetadata,
   FiscalYearPropertyValue,
@@ -137,34 +197,54 @@ import type {
   FluidPermeabilityImperialDataTypeWithMetadata,
   FluidPermeabilityMetricDataType,
   FluidPermeabilityMetricDataTypeWithMetadata,
-  GBPDataType,
-  GBPDataTypeWithMetadata,
-  GELDataType,
-  GELDataTypeWithMetadata,
-  GHSDataType,
-  GHSDataTypeWithMetadata,
-  GIPDataType,
-  GIPDataTypeWithMetadata,
+  GBPDataTypeWithMetadataV1,
+  GBPDataTypeWithMetadataV2,
+  GBPV1DataType,
+  GBPV2DataType,
+  GELDataTypeWithMetadataV1,
+  GELDataTypeWithMetadataV2,
+  GELV1DataType,
+  GELV2DataType,
+  GHSDataTypeWithMetadataV1,
+  GHSDataTypeWithMetadataV2,
+  GHSV1DataType,
+  GHSV2DataType,
+  GIPDataTypeWithMetadataV1,
+  GIPDataTypeWithMetadataV2,
+  GIPV1DataType,
+  GIPV2DataType,
   GMDDataType,
   GMDDataTypeWithMetadata,
-  GNFDataType,
-  GNFDataTypeWithMetadata,
-  GTQDataType,
-  GTQDataTypeWithMetadata,
-  GYDDataType,
-  GYDDataTypeWithMetadata,
+  GNFDataTypeWithMetadataV1,
+  GNFDataTypeWithMetadataV2,
+  GNFV1DataType,
+  GNFV2DataType,
+  GTQDataTypeWithMetadataV1,
+  GTQDataTypeWithMetadataV2,
+  GTQV1DataType,
+  GTQV2DataType,
+  GYDDataTypeWithMetadataV1,
+  GYDDataTypeWithMetadataV2,
+  GYDV1DataType,
+  GYDV2DataType,
   GramsDataType,
   GramsDataTypeWithMetadata,
   GrossWeightPropertyValue,
   GrossWeightPropertyValueWithMetadata,
-  HKDDataType,
-  HKDDataTypeWithMetadata,
-  HNLDataType,
-  HNLDataTypeWithMetadata,
+  HKDDataTypeWithMetadataV1,
+  HKDDataTypeWithMetadataV2,
+  HKDV1DataType,
+  HKDV2DataType,
+  HNLDataTypeWithMetadataV1,
+  HNLDataTypeWithMetadataV2,
+  HNLV1DataType,
+  HNLV2DataType,
   HTGDataType,
   HTGDataTypeWithMetadata,
-  HUFDataType,
-  HUFDataTypeWithMetadata,
+  HUFDataTypeWithMetadataV1,
+  HUFDataTypeWithMetadataV2,
+  HUFV1DataType,
+  HUFV2DataType,
   HasMaterial,
   HasMaterialOutgoingLinkAndTarget,
   HasMaterialOutgoingLinksByLinkEntityTypeId,
@@ -172,60 +252,94 @@ import type {
   HasMaterialPropertiesWithMetadata,
   HoursDataType,
   HoursDataTypeWithMetadata,
-  IDRDataType,
-  IDRDataTypeWithMetadata,
-  ILSDataType,
-  ILSDataTypeWithMetadata,
-  INRDataType,
-  INRDataTypeWithMetadata,
+  IDRDataTypeWithMetadataV1,
+  IDRDataTypeWithMetadataV2,
+  IDRV1DataType,
+  IDRV2DataType,
+  ILSDataTypeWithMetadataV1,
+  ILSDataTypeWithMetadataV2,
+  ILSV1DataType,
+  ILSV2DataType,
+  INRDataTypeWithMetadataV1,
+  INRDataTypeWithMetadataV2,
+  INRV1DataType,
+  INRV2DataType,
   IQDDataType,
   IQDDataTypeWithMetadata,
   IRRDataType,
   IRRDataTypeWithMetadata,
-  ISKDataType,
-  ISKDataTypeWithMetadata,
+  ISKDataTypeWithMetadataV1,
+  ISKDataTypeWithMetadataV2,
+  ISKV1DataType,
+  ISKV2DataType,
   InchesDataType,
   InchesDataTypeWithMetadata,
   IntegerDataType,
   IntegerDataTypeWithMetadata,
   ItemCategoryGroupPropertyValue,
   ItemCategoryGroupPropertyValueWithMetadata,
-  JMDDataType,
-  JMDDataTypeWithMetadata,
+  JMDDataTypeWithMetadataV1,
+  JMDDataTypeWithMetadataV2,
+  JMDV1DataType,
+  JMDV2DataType,
   JODDataType,
   JODDataTypeWithMetadata,
-  JPYDataType,
-  JPYDataTypeWithMetadata,
+  JPYDataTypeWithMetadataV1,
+  JPYDataTypeWithMetadataV2,
+  JPYV1DataType,
+  JPYV2DataType,
   KESDataType,
   KESDataTypeWithMetadata,
-  KGSDataType,
-  KGSDataTypeWithMetadata,
-  KHRDataType,
-  KHRDataTypeWithMetadata,
-  KMFDataType,
-  KMFDataTypeWithMetadata,
-  KPWDataType,
-  KPWDataTypeWithMetadata,
-  KRWDataType,
-  KRWDataTypeWithMetadata,
+  KGSDataTypeWithMetadataV1,
+  KGSDataTypeWithMetadataV2,
+  KGSV1DataType,
+  KGSV2DataType,
+  KHRDataTypeWithMetadataV1,
+  KHRDataTypeWithMetadataV2,
+  KHRV1DataType,
+  KHRV2DataType,
+  KMFDataTypeWithMetadataV1,
+  KMFDataTypeWithMetadataV2,
+  KMFV1DataType,
+  KMFV2DataType,
+  KPWDataTypeWithMetadataV1,
+  KPWDataTypeWithMetadataV2,
+  KPWV1DataType,
+  KPWV2DataType,
+  KRWDataTypeWithMetadataV1,
+  KRWDataTypeWithMetadataV2,
+  KRWV1DataType,
+  KRWV2DataType,
   KWDDataType,
   KWDDataTypeWithMetadata,
-  KYDDataType,
-  KYDDataTypeWithMetadata,
-  KZTDataType,
-  KZTDataTypeWithMetadata,
+  KYDDataTypeWithMetadataV1,
+  KYDDataTypeWithMetadataV2,
+  KYDV1DataType,
+  KYDV2DataType,
+  KZTDataTypeWithMetadataV1,
+  KZTDataTypeWithMetadataV2,
+  KZTV1DataType,
+  KZTV2DataType,
   KilogramsDataType,
   KilogramsDataTypeWithMetadata,
   KilometersDataType,
   KilometersDataTypeWithMetadata,
-  LAKDataType,
-  LAKDataTypeWithMetadata,
-  LBPDataType,
-  LBPDataTypeWithMetadata,
-  LKRDataType,
-  LKRDataTypeWithMetadata,
-  LRDDataType,
-  LRDDataTypeWithMetadata,
+  LAKDataTypeWithMetadataV1,
+  LAKDataTypeWithMetadataV2,
+  LAKV1DataType,
+  LAKV2DataType,
+  LBPDataTypeWithMetadataV1,
+  LBPDataTypeWithMetadataV2,
+  LBPV1DataType,
+  LBPV2DataType,
+  LKRDataTypeWithMetadataV1,
+  LKRDataTypeWithMetadataV2,
+  LKRV1DataType,
+  LKRV2DataType,
+  LRDDataTypeWithMetadataV1,
+  LRDDataTypeWithMetadataV2,
+  LRDV1DataType,
+  LRDV2DataType,
   LSLDataType,
   LSLDataTypeWithMetadata,
   LYDDataType,
@@ -254,30 +368,42 @@ import type {
   MADDataTypeWithMetadata,
   MDLDataType,
   MDLDataTypeWithMetadata,
-  MGADataType,
-  MGADataTypeWithMetadata,
+  MGADataTypeWithMetadataV1,
+  MGADataTypeWithMetadataV2,
+  MGAV1DataType,
+  MGAV2DataType,
   MKDDataType,
   MKDDataTypeWithMetadata,
-  MMKDataType,
-  MMKDataTypeWithMetadata,
-  MNTDataType,
-  MNTDataTypeWithMetadata,
+  MMKDataTypeWithMetadataV1,
+  MMKDataTypeWithMetadataV2,
+  MMKV1DataType,
+  MMKV2DataType,
+  MNTDataTypeWithMetadataV1,
+  MNTDataTypeWithMetadataV2,
+  MNTV1DataType,
+  MNTV2DataType,
   MOPDataType,
   MOPDataTypeWithMetadata,
   MRPControllerPropertyValue,
   MRPControllerPropertyValueWithMetadata,
   MRUDataType,
   MRUDataTypeWithMetadata,
-  MURDataType,
-  MURDataTypeWithMetadata,
+  MURDataTypeWithMetadataV1,
+  MURDataTypeWithMetadataV2,
+  MURV1DataType,
+  MURV2DataType,
   MVRDataType,
   MVRDataTypeWithMetadata,
   MWKDataType,
   MWKDataTypeWithMetadata,
-  MXNDataType,
-  MXNDataTypeWithMetadata,
-  MYRDataType,
-  MYRDataTypeWithMetadata,
+  MXNDataTypeWithMetadataV1,
+  MXNDataTypeWithMetadataV2,
+  MXNV1DataType,
+  MXNV2DataType,
+  MYRDataTypeWithMetadataV1,
+  MYRDataTypeWithMetadataV2,
+  MYRV1DataType,
+  MYRV2DataType,
   MZNDataType,
   MZNDataTypeWithMetadata,
   MassDataType,
@@ -309,18 +435,30 @@ import type {
   MillilitresDataTypeWithMetadata,
   MillimetersDataType,
   MillimetersDataTypeWithMetadata,
-  NADDataType,
-  NADDataTypeWithMetadata,
-  NGNDataType,
-  NGNDataTypeWithMetadata,
-  NIODataType,
-  NIODataTypeWithMetadata,
-  NOKDataType,
-  NOKDataTypeWithMetadata,
-  NPRDataType,
-  NPRDataTypeWithMetadata,
-  NZDDataType,
-  NZDDataTypeWithMetadata,
+  NADDataTypeWithMetadataV1,
+  NADDataTypeWithMetadataV2,
+  NADV1DataType,
+  NADV2DataType,
+  NGNDataTypeWithMetadataV1,
+  NGNDataTypeWithMetadataV2,
+  NGNV1DataType,
+  NGNV2DataType,
+  NIODataTypeWithMetadataV1,
+  NIODataTypeWithMetadataV2,
+  NIOV1DataType,
+  NIOV2DataType,
+  NOKDataTypeWithMetadataV1,
+  NOKDataTypeWithMetadataV2,
+  NOKV1DataType,
+  NOKV2DataType,
+  NPRDataTypeWithMetadataV1,
+  NPRDataTypeWithMetadataV2,
+  NPRV1DataType,
+  NPRV2DataType,
+  NZDDataTypeWithMetadataV1,
+  NZDDataTypeWithMetadataV2,
+  NZDV1DataType,
+  NZDV2DataType,
   NamePropertyValue,
   NamePropertyValueWithMetadata,
   NetWeightPropertyValue,
@@ -335,14 +473,22 @@ import type {
   PENDataTypeWithMetadata,
   PGKDataType,
   PGKDataTypeWithMetadata,
-  PHPDataType,
-  PHPDataTypeWithMetadata,
-  PKRDataType,
-  PKRDataTypeWithMetadata,
-  PLNDataType,
-  PLNDataTypeWithMetadata,
-  PYGDataType,
-  PYGDataTypeWithMetadata,
+  PHPDataTypeWithMetadataV1,
+  PHPDataTypeWithMetadataV2,
+  PHPV1DataType,
+  PHPV2DataType,
+  PKRDataTypeWithMetadataV1,
+  PKRDataTypeWithMetadataV2,
+  PKRV1DataType,
+  PKRV2DataType,
+  PLNDataTypeWithMetadataV1,
+  PLNDataTypeWithMetadataV2,
+  PLNV1DataType,
+  PLNV2DataType,
+  PYGDataTypeWithMetadataV1,
+  PYGDataTypeWithMetadataV2,
+  PYGV1DataType,
+  PYGV2DataType,
   PostalCodePropertyValue,
   PostalCodePropertyValueWithMetadata,
   PoundsDataType,
@@ -353,44 +499,66 @@ import type {
   PurchasingOrganizationPropertyValueWithMetadata,
   QARDataType,
   QARDataTypeWithMetadata,
-  RONDataType,
-  RONDataTypeWithMetadata,
+  RONDataTypeWithMetadataV1,
+  RONDataTypeWithMetadataV2,
+  RONV1DataType,
+  RONV2DataType,
   RSDDataType,
   RSDDataTypeWithMetadata,
-  RUBDataType,
-  RUBDataTypeWithMetadata,
-  RWFDataType,
-  RWFDataTypeWithMetadata,
+  RUBDataTypeWithMetadataV1,
+  RUBDataTypeWithMetadataV2,
+  RUBV1DataType,
+  RUBV2DataType,
+  RWFDataTypeWithMetadataV1,
+  RWFDataTypeWithMetadataV2,
+  RWFV1DataType,
+  RWFV2DataType,
   RegionPropertyValue,
   RegionPropertyValueWithMetadata,
   SARDataType,
   SARDataTypeWithMetadata,
-  SBDDataType,
-  SBDDataTypeWithMetadata,
+  SBDDataTypeWithMetadataV1,
+  SBDDataTypeWithMetadataV2,
+  SBDV1DataType,
+  SBDV2DataType,
   SCRDataType,
   SCRDataTypeWithMetadata,
   SDGDataType,
   SDGDataTypeWithMetadata,
-  SEKDataType,
-  SEKDataTypeWithMetadata,
-  SGDDataType,
-  SGDDataTypeWithMetadata,
-  SHPDataType,
-  SHPDataTypeWithMetadata,
+  SEKDataTypeWithMetadataV1,
+  SEKDataTypeWithMetadataV2,
+  SEKV1DataType,
+  SEKV2DataType,
+  SGDDataTypeWithMetadataV1,
+  SGDDataTypeWithMetadataV2,
+  SGDV1DataType,
+  SGDV2DataType,
+  SHPDataTypeWithMetadataV1,
+  SHPDataTypeWithMetadataV2,
+  SHPV1DataType,
+  SHPV2DataType,
   SLEDataType,
   SLEDataTypeWithMetadata,
   SOSDataType,
   SOSDataTypeWithMetadata,
-  SRDDataType,
-  SRDDataTypeWithMetadata,
-  SSPDataType,
-  SSPDataTypeWithMetadata,
-  STNDataType,
-  STNDataTypeWithMetadata,
+  SRDDataTypeWithMetadataV1,
+  SRDDataTypeWithMetadataV2,
+  SRDV1DataType,
+  SRDV2DataType,
+  SSPDataTypeWithMetadataV1,
+  SSPDataTypeWithMetadataV2,
+  SSPV1DataType,
+  SSPV2DataType,
+  STNDataTypeWithMetadataV1,
+  STNDataTypeWithMetadataV2,
+  STNV1DataType,
+  STNV2DataType,
   SVCDataType,
   SVCDataTypeWithMetadata,
-  SYPDataType,
-  SYPDataTypeWithMetadata,
+  SYPDataTypeWithMetadataV1,
+  SYPDataTypeWithMetadataV2,
+  SYPV1DataType,
+  SYPV2DataType,
   SZLDataType,
   SZLDataTypeWithMetadata,
   SalesOrganizationPropertyValue,
@@ -420,34 +588,50 @@ import type {
   StorageLocationPropertyValueWithMetadata,
   StreetAddressPropertyValue,
   StreetAddressPropertyValueWithMetadata,
-  THBDataType,
-  THBDataTypeWithMetadata,
+  THBDataTypeWithMetadataV1,
+  THBDataTypeWithMetadataV2,
+  THBV1DataType,
+  THBV2DataType,
   TJSDataType,
   TJSDataTypeWithMetadata,
   TMTDataType,
   TMTDataTypeWithMetadata,
   TNDDataType,
   TNDDataTypeWithMetadata,
-  TOPDataType,
-  TOPDataTypeWithMetadata,
-  TRYDataType,
-  TRYDataTypeWithMetadata,
-  TTDDataType,
-  TTDDataTypeWithMetadata,
-  TWDDataType,
-  TWDDataTypeWithMetadata,
+  TOPDataTypeWithMetadataV1,
+  TOPDataTypeWithMetadataV2,
+  TOPV1DataType,
+  TOPV2DataType,
+  TRYDataTypeWithMetadataV1,
+  TRYDataTypeWithMetadataV2,
+  TRYV1DataType,
+  TRYV2DataType,
+  TTDDataTypeWithMetadataV1,
+  TTDDataTypeWithMetadataV2,
+  TTDV1DataType,
+  TTDV2DataType,
+  TWDDataTypeWithMetadataV1,
+  TWDDataTypeWithMetadataV2,
+  TWDV1DataType,
+  TWDV2DataType,
   TZSDataType,
   TZSDataTypeWithMetadata,
   TextDataType,
   TextDataTypeWithMetadata,
-  UAHDataType,
-  UAHDataTypeWithMetadata,
+  UAHDataTypeWithMetadataV1,
+  UAHDataTypeWithMetadataV2,
+  UAHV1DataType,
+  UAHV2DataType,
   UGXDataType,
   UGXDataTypeWithMetadata,
-  USDDataType,
-  USDDataTypeWithMetadata,
-  UYUDataType,
-  UYUDataTypeWithMetadata,
+  USDDataTypeWithMetadataV1,
+  USDDataTypeWithMetadataV2,
+  USDV1DataType,
+  USDV2DataType,
+  UYUDataTypeWithMetadataV1,
+  UYUDataTypeWithMetadataV2,
+  UYUV1DataType,
+  UYUV2DataType,
   UZSDataType,
   UZSDataTypeWithMetadata,
   UnitDataType,
@@ -456,8 +640,10 @@ import type {
   UnitOfMeasurePropertyValueWithMetadata,
   VESDataType,
   VESDataTypeWithMetadata,
-  VNDDataType,
-  VNDDataTypeWithMetadata,
+  VNDDataTypeWithMetadataV1,
+  VNDDataTypeWithMetadataV2,
+  VNDV1DataType,
+  VNDV2DataType,
   VUVDataType,
   VUVDataTypeWithMetadata,
   ValueDataType,
@@ -472,24 +658,38 @@ import type {
   VolumeUSCustomaryDataTypeWithMetadata,
   WSTDataType,
   WSTDataTypeWithMetadata,
-  XAFDataType,
-  XAFDataTypeWithMetadata,
-  XCDDataType,
-  XCDDataTypeWithMetadata,
-  XCGDataType,
-  XCGDataTypeWithMetadata,
-  XOFDataType,
-  XOFDataTypeWithMetadata,
-  XPFDataType,
-  XPFDataTypeWithMetadata,
+  XAFDataTypeWithMetadataV1,
+  XAFDataTypeWithMetadataV2,
+  XAFV1DataType,
+  XAFV2DataType,
+  XCDDataTypeWithMetadataV1,
+  XCDDataTypeWithMetadataV2,
+  XCDV1DataType,
+  XCDV2DataType,
+  XCGDataTypeWithMetadataV1,
+  XCGDataTypeWithMetadataV2,
+  XCGV1DataType,
+  XCGV2DataType,
+  XOFDataTypeWithMetadataV1,
+  XOFDataTypeWithMetadataV2,
+  XOFV1DataType,
+  XOFV2DataType,
+  XPFDataTypeWithMetadataV1,
+  XPFDataTypeWithMetadataV2,
+  XPFV1DataType,
+  XPFV2DataType,
   YERDataType,
   YERDataTypeWithMetadata,
   YardsDataType,
   YardsDataTypeWithMetadata,
-  ZARDataType,
-  ZARDataTypeWithMetadata,
-  ZMWDataType,
-  ZMWDataTypeWithMetadata,
+  ZARDataTypeWithMetadataV1,
+  ZARDataTypeWithMetadataV2,
+  ZARV1DataType,
+  ZARV2DataType,
+  ZMWDataTypeWithMetadataV1,
+  ZMWDataTypeWithMetadataV2,
+  ZMWV1DataType,
+  ZMWV2DataType,
   ZWGDataType,
   ZWGDataTypeWithMetadata,
 } from "./shared.js";
@@ -498,96 +698,144 @@ import type { ObjectMetadata } from "@blockprotocol/type-system";
 export type {
   AEDDataType,
   AEDDataTypeWithMetadata,
-  AFNDataType,
-  AFNDataTypeWithMetadata,
+  AFNDataTypeWithMetadataV1,
+  AFNDataTypeWithMetadataV2,
+  AFNV1DataType,
+  AFNV2DataType,
   ALLDataType,
   ALLDataTypeWithMetadata,
-  AMDDataType,
-  AMDDataTypeWithMetadata,
+  AMDDataTypeWithMetadataV1,
+  AMDDataTypeWithMetadataV2,
+  AMDV1DataType,
+  AMDV2DataType,
   ANGDataType,
   ANGDataTypeWithMetadata,
-  AOADataType,
-  AOADataTypeWithMetadata,
+  AOADataTypeWithMetadataV1,
+  AOADataTypeWithMetadataV2,
+  AOAV1DataType,
+  AOAV2DataType,
   AreaDataType,
   AreaDataTypeWithMetadata,
   AreaImperialDataType,
   AreaImperialDataTypeWithMetadata,
   AreaMetricDataType,
   AreaMetricDataTypeWithMetadata,
-  ARSDataType,
-  ARSDataTypeWithMetadata,
-  AUDDataType,
-  AUDDataTypeWithMetadata,
+  ARSDataTypeWithMetadataV1,
+  ARSDataTypeWithMetadataV2,
+  ARSV1DataType,
+  ARSV2DataType,
+  AUDDataTypeWithMetadataV1,
+  AUDDataTypeWithMetadataV2,
+  AUDV1DataType,
+  AUDV2DataType,
   AWGDataType,
   AWGDataTypeWithMetadata,
-  AZNDataType,
-  AZNDataTypeWithMetadata,
-  BAMDataType,
-  BAMDataTypeWithMetadata,
-  BBDDataType,
-  BBDDataTypeWithMetadata,
-  BDTDataType,
-  BDTDataTypeWithMetadata,
+  AZNDataTypeWithMetadataV1,
+  AZNDataTypeWithMetadataV2,
+  AZNV1DataType,
+  AZNV2DataType,
+  BAMDataTypeWithMetadataV1,
+  BAMDataTypeWithMetadataV2,
+  BAMV1DataType,
+  BAMV2DataType,
+  BBDDataTypeWithMetadataV1,
+  BBDDataTypeWithMetadataV2,
+  BBDV1DataType,
+  BBDV2DataType,
+  BDTDataTypeWithMetadataV1,
+  BDTDataTypeWithMetadataV2,
+  BDTV1DataType,
+  BDTV2DataType,
   BGNDataType,
   BGNDataTypeWithMetadata,
   BHDDataType,
   BHDDataTypeWithMetadata,
   BIFDataType,
   BIFDataTypeWithMetadata,
-  BMDDataType,
-  BMDDataTypeWithMetadata,
-  BNDDataType,
-  BNDDataTypeWithMetadata,
-  BOBDataType,
-  BOBDataTypeWithMetadata,
-  BRLDataType,
-  BRLDataTypeWithMetadata,
-  BSDDataType,
-  BSDDataTypeWithMetadata,
+  BMDDataTypeWithMetadataV1,
+  BMDDataTypeWithMetadataV2,
+  BMDV1DataType,
+  BMDV2DataType,
+  BNDDataTypeWithMetadataV1,
+  BNDDataTypeWithMetadataV2,
+  BNDV1DataType,
+  BNDV2DataType,
+  BOBDataTypeWithMetadataV1,
+  BOBDataTypeWithMetadataV2,
+  BOBV1DataType,
+  BOBV2DataType,
+  BRLDataTypeWithMetadataV1,
+  BRLDataTypeWithMetadataV2,
+  BRLV1DataType,
+  BRLV2DataType,
+  BSDDataTypeWithMetadataV1,
+  BSDDataTypeWithMetadataV2,
+  BSDV1DataType,
+  BSDV2DataType,
   BTNDataType,
   BTNDataTypeWithMetadata,
-  BWPDataType,
-  BWPDataTypeWithMetadata,
+  BWPDataTypeWithMetadataV1,
+  BWPDataTypeWithMetadataV2,
+  BWPV1DataType,
+  BWPV2DataType,
   BYNDataType,
   BYNDataTypeWithMetadata,
-  BZDDataType,
-  BZDDataTypeWithMetadata,
-  CADDataType,
-  CADDataTypeWithMetadata,
+  BZDDataTypeWithMetadataV1,
+  BZDDataTypeWithMetadataV2,
+  BZDV1DataType,
+  BZDV2DataType,
+  CADDataTypeWithMetadataV1,
+  CADDataTypeWithMetadataV2,
+  CADV1DataType,
+  CADV2DataType,
   CalendarYearDataType,
   CalendarYearDataTypeWithMetadata,
   CDFDataType,
   CDFDataTypeWithMetadata,
   CentimetersDataType,
   CentimetersDataTypeWithMetadata,
-  CHFDataType,
-  CHFDataTypeWithMetadata,
+  CHFDataTypeWithMetadataV1,
+  CHFDataTypeWithMetadataV2,
+  CHFV1DataType,
+  CHFV2DataType,
   CityPropertyValue,
   CityPropertyValueWithMetadata,
-  CLPDataType,
-  CLPDataTypeWithMetadata,
-  CNYDataType,
-  CNYDataTypeWithMetadata,
-  COPDataType,
-  COPDataTypeWithMetadata,
+  CLPDataTypeWithMetadataV1,
+  CLPDataTypeWithMetadataV2,
+  CLPV1DataType,
+  CLPV2DataType,
+  CNYDataTypeWithMetadataV1,
+  CNYDataTypeWithMetadataV2,
+  CNYV1DataType,
+  CNYV2DataType,
+  COPDataTypeWithMetadataV1,
+  COPDataTypeWithMetadataV2,
+  COPV1DataType,
+  COPV2DataType,
   CountryPropertyValue,
   CountryPropertyValueWithMetadata,
-  CRCDataType,
-  CRCDataTypeWithMetadata,
+  CRCDataTypeWithMetadataV1,
+  CRCDataTypeWithMetadataV2,
+  CRCV1DataType,
+  CRCV2DataType,
   CubicFeetDataType,
   CubicFeetDataTypeWithMetadata,
   CubicMetresDataType,
   CubicMetresDataTypeWithMetadata,
-  CUPDataType,
-  CUPDataTypeWithMetadata,
+  CUPDataTypeWithMetadataV1,
+  CUPDataTypeWithMetadataV2,
+  CUPV1DataType,
+  CUPV2DataType,
   CurrencyCodePropertyValue,
   CurrencyCodePropertyValueWithMetadata,
   CurrencyDataType,
   CurrencyDataTypeWithMetadata,
   CVEDataType,
   CVEDataTypeWithMetadata,
-  CZKDataType,
-  CZKDataTypeWithMetadata,
+  CZKDataTypeWithMetadataV1,
+  CZKDataTypeWithMetadataV2,
+  CZKV1DataType,
+  CZKV2DataType,
   DateDataType,
   DateDataTypeWithMetadata,
   DaysDataType,
@@ -598,125 +846,187 @@ export type {
   DivisionPropertyValueWithMetadata,
   DJFDataType,
   DJFDataTypeWithMetadata,
-  DKKDataType,
-  DKKDataTypeWithMetadata,
-  DOPDataType,
-  DOPDataTypeWithMetadata,
+  DKKDataTypeWithMetadataV1,
+  DKKDataTypeWithMetadataV2,
+  DKKV1DataType,
+  DKKV2DataType,
+  DOPDataTypeWithMetadataV1,
+  DOPDataTypeWithMetadataV2,
+  DOPV1DataType,
+  DOPV2DataType,
   DurationDataType,
   DurationDataTypeWithMetadata,
   DurationMetricDataType,
   DurationMetricDataTypeWithMetadata,
   DZDDataType,
   DZDDataTypeWithMetadata,
-  EGPDataType,
-  EGPDataTypeWithMetadata,
+  EGPDataTypeWithMetadataV1,
+  EGPDataTypeWithMetadataV2,
+  EGPV1DataType,
+  EGPV2DataType,
   ERNDataType,
   ERNDataTypeWithMetadata,
   ETBDataType,
   ETBDataTypeWithMetadata,
-  EURDataType,
-  EURDataTypeWithMetadata,
+  EURDataTypeWithMetadataV1,
+  EURDataTypeWithMetadataV2,
+  EURV1DataType,
+  EURV2DataType,
   FeetDataType,
   FeetDataTypeWithMetadata,
   FiscalYearPropertyValue,
   FiscalYearPropertyValueWithMetadata,
-  FJDDataType,
-  FJDDataTypeWithMetadata,
-  FKPDataType,
-  FKPDataTypeWithMetadata,
+  FJDDataTypeWithMetadataV1,
+  FJDDataTypeWithMetadataV2,
+  FJDV1DataType,
+  FJDV2DataType,
+  FKPDataTypeWithMetadataV1,
+  FKPDataTypeWithMetadataV2,
+  FKPV1DataType,
+  FKPV2DataType,
   FluidPermeabilityDataType,
   FluidPermeabilityDataTypeWithMetadata,
   FluidPermeabilityImperialDataType,
   FluidPermeabilityImperialDataTypeWithMetadata,
   FluidPermeabilityMetricDataType,
   FluidPermeabilityMetricDataTypeWithMetadata,
-  GBPDataType,
-  GBPDataTypeWithMetadata,
-  GELDataType,
-  GELDataTypeWithMetadata,
-  GHSDataType,
-  GHSDataTypeWithMetadata,
-  GIPDataType,
-  GIPDataTypeWithMetadata,
+  GBPDataTypeWithMetadataV1,
+  GBPDataTypeWithMetadataV2,
+  GBPV1DataType,
+  GBPV2DataType,
+  GELDataTypeWithMetadataV1,
+  GELDataTypeWithMetadataV2,
+  GELV1DataType,
+  GELV2DataType,
+  GHSDataTypeWithMetadataV1,
+  GHSDataTypeWithMetadataV2,
+  GHSV1DataType,
+  GHSV2DataType,
+  GIPDataTypeWithMetadataV1,
+  GIPDataTypeWithMetadataV2,
+  GIPV1DataType,
+  GIPV2DataType,
   GMDDataType,
   GMDDataTypeWithMetadata,
-  GNFDataType,
-  GNFDataTypeWithMetadata,
+  GNFDataTypeWithMetadataV1,
+  GNFDataTypeWithMetadataV2,
+  GNFV1DataType,
+  GNFV2DataType,
   GramsDataType,
   GramsDataTypeWithMetadata,
   GrossWeightPropertyValue,
   GrossWeightPropertyValueWithMetadata,
-  GTQDataType,
-  GTQDataTypeWithMetadata,
-  GYDDataType,
-  GYDDataTypeWithMetadata,
+  GTQDataTypeWithMetadataV1,
+  GTQDataTypeWithMetadataV2,
+  GTQV1DataType,
+  GTQV2DataType,
+  GYDDataTypeWithMetadataV1,
+  GYDDataTypeWithMetadataV2,
+  GYDV1DataType,
+  GYDV2DataType,
   HasMaterial,
   HasMaterialOutgoingLinkAndTarget,
   HasMaterialOutgoingLinksByLinkEntityTypeId,
   HasMaterialProperties,
   HasMaterialPropertiesWithMetadata,
-  HKDDataType,
-  HKDDataTypeWithMetadata,
-  HNLDataType,
-  HNLDataTypeWithMetadata,
+  HKDDataTypeWithMetadataV1,
+  HKDDataTypeWithMetadataV2,
+  HKDV1DataType,
+  HKDV2DataType,
+  HNLDataTypeWithMetadataV1,
+  HNLDataTypeWithMetadataV2,
+  HNLV1DataType,
+  HNLV2DataType,
   HoursDataType,
   HoursDataTypeWithMetadata,
   HTGDataType,
   HTGDataTypeWithMetadata,
-  HUFDataType,
-  HUFDataTypeWithMetadata,
-  IDRDataType,
-  IDRDataTypeWithMetadata,
-  ILSDataType,
-  ILSDataTypeWithMetadata,
+  HUFDataTypeWithMetadataV1,
+  HUFDataTypeWithMetadataV2,
+  HUFV1DataType,
+  HUFV2DataType,
+  IDRDataTypeWithMetadataV1,
+  IDRDataTypeWithMetadataV2,
+  IDRV1DataType,
+  IDRV2DataType,
+  ILSDataTypeWithMetadataV1,
+  ILSDataTypeWithMetadataV2,
+  ILSV1DataType,
+  ILSV2DataType,
   InchesDataType,
   InchesDataTypeWithMetadata,
-  INRDataType,
-  INRDataTypeWithMetadata,
+  INRDataTypeWithMetadataV1,
+  INRDataTypeWithMetadataV2,
+  INRV1DataType,
+  INRV2DataType,
   IntegerDataType,
   IntegerDataTypeWithMetadata,
   IQDDataType,
   IQDDataTypeWithMetadata,
   IRRDataType,
   IRRDataTypeWithMetadata,
-  ISKDataType,
-  ISKDataTypeWithMetadata,
+  ISKDataTypeWithMetadataV1,
+  ISKDataTypeWithMetadataV2,
+  ISKV1DataType,
+  ISKV2DataType,
   ItemCategoryGroupPropertyValue,
   ItemCategoryGroupPropertyValueWithMetadata,
-  JMDDataType,
-  JMDDataTypeWithMetadata,
+  JMDDataTypeWithMetadataV1,
+  JMDDataTypeWithMetadataV2,
+  JMDV1DataType,
+  JMDV2DataType,
   JODDataType,
   JODDataTypeWithMetadata,
-  JPYDataType,
-  JPYDataTypeWithMetadata,
+  JPYDataTypeWithMetadataV1,
+  JPYDataTypeWithMetadataV2,
+  JPYV1DataType,
+  JPYV2DataType,
   KESDataType,
   KESDataTypeWithMetadata,
-  KGSDataType,
-  KGSDataTypeWithMetadata,
-  KHRDataType,
-  KHRDataTypeWithMetadata,
+  KGSDataTypeWithMetadataV1,
+  KGSDataTypeWithMetadataV2,
+  KGSV1DataType,
+  KGSV2DataType,
+  KHRDataTypeWithMetadataV1,
+  KHRDataTypeWithMetadataV2,
+  KHRV1DataType,
+  KHRV2DataType,
   KilogramsDataType,
   KilogramsDataTypeWithMetadata,
   KilometersDataType,
   KilometersDataTypeWithMetadata,
-  KMFDataType,
-  KMFDataTypeWithMetadata,
-  KPWDataType,
-  KPWDataTypeWithMetadata,
-  KRWDataType,
-  KRWDataTypeWithMetadata,
+  KMFDataTypeWithMetadataV1,
+  KMFDataTypeWithMetadataV2,
+  KMFV1DataType,
+  KMFV2DataType,
+  KPWDataTypeWithMetadataV1,
+  KPWDataTypeWithMetadataV2,
+  KPWV1DataType,
+  KPWV2DataType,
+  KRWDataTypeWithMetadataV1,
+  KRWDataTypeWithMetadataV2,
+  KRWV1DataType,
+  KRWV2DataType,
   KWDDataType,
   KWDDataTypeWithMetadata,
-  KYDDataType,
-  KYDDataTypeWithMetadata,
-  KZTDataType,
-  KZTDataTypeWithMetadata,
-  LAKDataType,
-  LAKDataTypeWithMetadata,
+  KYDDataTypeWithMetadataV1,
+  KYDDataTypeWithMetadataV2,
+  KYDV1DataType,
+  KYDV2DataType,
+  KZTDataTypeWithMetadataV1,
+  KZTDataTypeWithMetadataV2,
+  KZTV1DataType,
+  KZTV2DataType,
+  LAKDataTypeWithMetadataV1,
+  LAKDataTypeWithMetadataV2,
+  LAKV1DataType,
+  LAKV2DataType,
   LanguagePropertyValue,
   LanguagePropertyValueWithMetadata,
-  LBPDataType,
-  LBPDataTypeWithMetadata,
+  LBPDataTypeWithMetadataV1,
+  LBPDataTypeWithMetadataV2,
+  LBPV1DataType,
+  LBPV2DataType,
   LengthDataType,
   LengthDataTypeWithMetadata,
   LengthImperialDataType,
@@ -730,15 +1040,19 @@ export type {
   LinkPropertiesWithMetadata,
   LitresDataType,
   LitresDataTypeWithMetadata,
-  LKRDataType,
-  LKRDataTypeWithMetadata,
+  LKRDataTypeWithMetadataV1,
+  LKRDataTypeWithMetadataV2,
+  LKRV1DataType,
+  LKRV2DataType,
   LocatedAt,
   LocatedAtOutgoingLinkAndTarget,
   LocatedAtOutgoingLinksByLinkEntityTypeId,
   LocatedAtProperties,
   LocatedAtPropertiesWithMetadata,
-  LRDDataType,
-  LRDDataTypeWithMetadata,
+  LRDDataTypeWithMetadataV1,
+  LRDDataTypeWithMetadataV2,
+  LRDV1DataType,
+  LRDV2DataType,
   LSLDataType,
   LSLDataTypeWithMetadata,
   LYDDataType,
@@ -770,8 +1084,10 @@ export type {
   MetersDataTypeWithMetadata,
   MetricTonnesDataType,
   MetricTonnesDataTypeWithMetadata,
-  MGADataType,
-  MGADataTypeWithMetadata,
+  MGADataTypeWithMetadataV1,
+  MGADataTypeWithMetadataV2,
+  MGAV1DataType,
+  MGAV2DataType,
   MilesDataType,
   MilesDataTypeWithMetadata,
   MillilitresDataType,
@@ -780,46 +1096,68 @@ export type {
   MillimetersDataTypeWithMetadata,
   MKDDataType,
   MKDDataTypeWithMetadata,
-  MMKDataType,
-  MMKDataTypeWithMetadata,
-  MNTDataType,
-  MNTDataTypeWithMetadata,
+  MMKDataTypeWithMetadataV1,
+  MMKDataTypeWithMetadataV2,
+  MMKV1DataType,
+  MMKV2DataType,
+  MNTDataTypeWithMetadataV1,
+  MNTDataTypeWithMetadataV2,
+  MNTV1DataType,
+  MNTV2DataType,
   MOPDataType,
   MOPDataTypeWithMetadata,
   MRPControllerPropertyValue,
   MRPControllerPropertyValueWithMetadata,
   MRUDataType,
   MRUDataTypeWithMetadata,
-  MURDataType,
-  MURDataTypeWithMetadata,
+  MURDataTypeWithMetadataV1,
+  MURDataTypeWithMetadataV2,
+  MURV1DataType,
+  MURV2DataType,
   MVRDataType,
   MVRDataTypeWithMetadata,
   MWKDataType,
   MWKDataTypeWithMetadata,
-  MXNDataType,
-  MXNDataTypeWithMetadata,
-  MYRDataType,
-  MYRDataTypeWithMetadata,
+  MXNDataTypeWithMetadataV1,
+  MXNDataTypeWithMetadataV2,
+  MXNV1DataType,
+  MXNV2DataType,
+  MYRDataTypeWithMetadataV1,
+  MYRDataTypeWithMetadataV2,
+  MYRV1DataType,
+  MYRV2DataType,
   MZNDataType,
   MZNDataTypeWithMetadata,
-  NADDataType,
-  NADDataTypeWithMetadata,
+  NADDataTypeWithMetadataV1,
+  NADDataTypeWithMetadataV2,
+  NADV1DataType,
+  NADV2DataType,
   NamePropertyValue,
   NamePropertyValueWithMetadata,
   NetWeightPropertyValue,
   NetWeightPropertyValueWithMetadata,
-  NGNDataType,
-  NGNDataTypeWithMetadata,
-  NIODataType,
-  NIODataTypeWithMetadata,
-  NOKDataType,
-  NOKDataTypeWithMetadata,
-  NPRDataType,
-  NPRDataTypeWithMetadata,
+  NGNDataTypeWithMetadataV1,
+  NGNDataTypeWithMetadataV2,
+  NGNV1DataType,
+  NGNV2DataType,
+  NIODataTypeWithMetadataV1,
+  NIODataTypeWithMetadataV2,
+  NIOV1DataType,
+  NIOV2DataType,
+  NOKDataTypeWithMetadataV1,
+  NOKDataTypeWithMetadataV2,
+  NOKV1DataType,
+  NOKV2DataType,
+  NPRDataTypeWithMetadataV1,
+  NPRDataTypeWithMetadataV2,
+  NPRV1DataType,
+  NPRV2DataType,
   NumberDataType,
   NumberDataTypeWithMetadata,
-  NZDDataType,
-  NZDDataTypeWithMetadata,
+  NZDDataTypeWithMetadataV1,
+  NZDDataTypeWithMetadataV2,
+  NZDV1DataType,
+  NZDV2DataType,
   OMRDataType,
   OMRDataTypeWithMetadata,
   PABDataType,
@@ -828,12 +1166,18 @@ export type {
   PENDataTypeWithMetadata,
   PGKDataType,
   PGKDataTypeWithMetadata,
-  PHPDataType,
-  PHPDataTypeWithMetadata,
-  PKRDataType,
-  PKRDataTypeWithMetadata,
-  PLNDataType,
-  PLNDataTypeWithMetadata,
+  PHPDataTypeWithMetadataV1,
+  PHPDataTypeWithMetadataV2,
+  PHPV1DataType,
+  PHPV2DataType,
+  PKRDataTypeWithMetadataV1,
+  PKRDataTypeWithMetadataV2,
+  PKRV1DataType,
+  PKRV2DataType,
+  PLNDataTypeWithMetadataV1,
+  PLNDataTypeWithMetadataV2,
+  PLNV1DataType,
+  PLNV2DataType,
   PostalCodePropertyValue,
   PostalCodePropertyValueWithMetadata,
   PoundsDataType,
@@ -842,38 +1186,54 @@ export type {
   ProcurementTypePropertyValueWithMetadata,
   PurchasingOrganizationPropertyValue,
   PurchasingOrganizationPropertyValueWithMetadata,
-  PYGDataType,
-  PYGDataTypeWithMetadata,
+  PYGDataTypeWithMetadataV1,
+  PYGDataTypeWithMetadataV2,
+  PYGV1DataType,
+  PYGV2DataType,
   QARDataType,
   QARDataTypeWithMetadata,
   RegionPropertyValue,
   RegionPropertyValueWithMetadata,
-  RONDataType,
-  RONDataTypeWithMetadata,
+  RONDataTypeWithMetadataV1,
+  RONDataTypeWithMetadataV2,
+  RONV1DataType,
+  RONV2DataType,
   RSDDataType,
   RSDDataTypeWithMetadata,
-  RUBDataType,
-  RUBDataTypeWithMetadata,
-  RWFDataType,
-  RWFDataTypeWithMetadata,
+  RUBDataTypeWithMetadataV1,
+  RUBDataTypeWithMetadataV2,
+  RUBV1DataType,
+  RUBV2DataType,
+  RWFDataTypeWithMetadataV1,
+  RWFDataTypeWithMetadataV2,
+  RWFV1DataType,
+  RWFV2DataType,
   SalesOrganizationPropertyValue,
   SalesOrganizationPropertyValueWithMetadata,
   SARDataType,
   SARDataTypeWithMetadata,
-  SBDDataType,
-  SBDDataTypeWithMetadata,
+  SBDDataTypeWithMetadataV1,
+  SBDDataTypeWithMetadataV2,
+  SBDV1DataType,
+  SBDV2DataType,
   SCRDataType,
   SCRDataTypeWithMetadata,
   SDGDataType,
   SDGDataTypeWithMetadata,
-  SEKDataType,
-  SEKDataTypeWithMetadata,
-  SGDDataType,
-  SGDDataTypeWithMetadata,
+  SEKDataTypeWithMetadataV1,
+  SEKDataTypeWithMetadataV2,
+  SEKV1DataType,
+  SEKV2DataType,
+  SGDDataTypeWithMetadataV1,
+  SGDDataTypeWithMetadataV2,
+  SGDV1DataType,
+  SGDV2DataType,
   ShippingPointPropertyValue,
   ShippingPointPropertyValueWithMetadata,
-  SHPDataType,
-  SHPDataTypeWithMetadata,
+  SHPDataTypeWithMetadataV1,
+  SHPDataTypeWithMetadataV2,
+  SHPV1DataType,
+  SHPV2DataType,
   Site,
   SiteCodePropertyValue,
   SiteCodePropertyValueWithMetadata,
@@ -893,14 +1253,20 @@ export type {
   SquareFeetDataTypeWithMetadata,
   SquareMetresDataType,
   SquareMetresDataTypeWithMetadata,
-  SRDDataType,
-  SRDDataTypeWithMetadata,
-  SSPDataType,
-  SSPDataTypeWithMetadata,
+  SRDDataTypeWithMetadataV1,
+  SRDDataTypeWithMetadataV2,
+  SRDV1DataType,
+  SRDV2DataType,
+  SSPDataTypeWithMetadataV1,
+  SSPDataTypeWithMetadataV2,
+  SSPV1DataType,
+  SSPV2DataType,
   StatusPropertyValue,
   StatusPropertyValueWithMetadata,
-  STNDataType,
-  STNDataTypeWithMetadata,
+  STNDataTypeWithMetadataV1,
+  STNDataTypeWithMetadataV2,
+  STNV1DataType,
+  STNV2DataType,
   StorageBinPropertyValue,
   StorageBinPropertyValueWithMetadata,
   StorageLocationPropertyValue,
@@ -909,50 +1275,70 @@ export type {
   StreetAddressPropertyValueWithMetadata,
   SVCDataType,
   SVCDataTypeWithMetadata,
-  SYPDataType,
-  SYPDataTypeWithMetadata,
+  SYPDataTypeWithMetadataV1,
+  SYPDataTypeWithMetadataV2,
+  SYPV1DataType,
+  SYPV2DataType,
   SZLDataType,
   SZLDataTypeWithMetadata,
   TextDataType,
   TextDataTypeWithMetadata,
-  THBDataType,
-  THBDataTypeWithMetadata,
+  THBDataTypeWithMetadataV1,
+  THBDataTypeWithMetadataV2,
+  THBV1DataType,
+  THBV2DataType,
   TJSDataType,
   TJSDataTypeWithMetadata,
   TMTDataType,
   TMTDataTypeWithMetadata,
   TNDDataType,
   TNDDataTypeWithMetadata,
-  TOPDataType,
-  TOPDataTypeWithMetadata,
-  TRYDataType,
-  TRYDataTypeWithMetadata,
-  TTDDataType,
-  TTDDataTypeWithMetadata,
-  TWDDataType,
-  TWDDataTypeWithMetadata,
+  TOPDataTypeWithMetadataV1,
+  TOPDataTypeWithMetadataV2,
+  TOPV1DataType,
+  TOPV2DataType,
+  TRYDataTypeWithMetadataV1,
+  TRYDataTypeWithMetadataV2,
+  TRYV1DataType,
+  TRYV2DataType,
+  TTDDataTypeWithMetadataV1,
+  TTDDataTypeWithMetadataV2,
+  TTDV1DataType,
+  TTDV2DataType,
+  TWDDataTypeWithMetadataV1,
+  TWDDataTypeWithMetadataV2,
+  TWDV1DataType,
+  TWDV2DataType,
   TZSDataType,
   TZSDataTypeWithMetadata,
-  UAHDataType,
-  UAHDataTypeWithMetadata,
+  UAHDataTypeWithMetadataV1,
+  UAHDataTypeWithMetadataV2,
+  UAHV1DataType,
+  UAHV2DataType,
   UGXDataType,
   UGXDataTypeWithMetadata,
   UnitDataType,
   UnitDataTypeWithMetadata,
   UnitOfMeasurePropertyValue,
   UnitOfMeasurePropertyValueWithMetadata,
-  USDDataType,
-  USDDataTypeWithMetadata,
-  UYUDataType,
-  UYUDataTypeWithMetadata,
+  USDDataTypeWithMetadataV1,
+  USDDataTypeWithMetadataV2,
+  USDV1DataType,
+  USDV2DataType,
+  UYUDataTypeWithMetadataV1,
+  UYUDataTypeWithMetadataV2,
+  UYUV1DataType,
+  UYUV2DataType,
   UZSDataType,
   UZSDataTypeWithMetadata,
   ValueDataType,
   ValueDataTypeWithMetadata,
   VESDataType,
   VESDataTypeWithMetadata,
-  VNDDataType,
-  VNDDataTypeWithMetadata,
+  VNDDataTypeWithMetadataV1,
+  VNDDataTypeWithMetadataV2,
+  VNDV1DataType,
+  VNDV2DataType,
   VolumeDataType,
   VolumeDataTypeWithMetadata,
   VolumeImperialDataType,
@@ -965,24 +1351,38 @@ export type {
   VUVDataTypeWithMetadata,
   WSTDataType,
   WSTDataTypeWithMetadata,
-  XAFDataType,
-  XAFDataTypeWithMetadata,
-  XCDDataType,
-  XCDDataTypeWithMetadata,
-  XCGDataType,
-  XCGDataTypeWithMetadata,
-  XOFDataType,
-  XOFDataTypeWithMetadata,
-  XPFDataType,
-  XPFDataTypeWithMetadata,
+  XAFDataTypeWithMetadataV1,
+  XAFDataTypeWithMetadataV2,
+  XAFV1DataType,
+  XAFV2DataType,
+  XCDDataTypeWithMetadataV1,
+  XCDDataTypeWithMetadataV2,
+  XCDV1DataType,
+  XCDV2DataType,
+  XCGDataTypeWithMetadataV1,
+  XCGDataTypeWithMetadataV2,
+  XCGV1DataType,
+  XCGV2DataType,
+  XOFDataTypeWithMetadataV1,
+  XOFDataTypeWithMetadataV2,
+  XOFV1DataType,
+  XOFV2DataType,
+  XPFDataTypeWithMetadataV1,
+  XPFDataTypeWithMetadataV2,
+  XPFV1DataType,
+  XPFV2DataType,
   YardsDataType,
   YardsDataTypeWithMetadata,
   YERDataType,
   YERDataTypeWithMetadata,
-  ZARDataType,
-  ZARDataTypeWithMetadata,
-  ZMWDataType,
-  ZMWDataTypeWithMetadata,
+  ZARDataTypeWithMetadataV1,
+  ZARDataTypeWithMetadataV2,
+  ZARV1DataType,
+  ZARV2DataType,
+  ZMWDataTypeWithMetadataV1,
+  ZMWDataTypeWithMetadataV2,
+  ZMWV1DataType,
+  ZMWV2DataType,
   ZWGDataType,
   ZWGDataTypeWithMetadata,
 };
@@ -1001,161 +1401,261 @@ export type FuturePricePropertyValue = AEDDataType;
 
 export type FuturePricePropertyValueWithMetadata =
   | AEDDataTypeWithMetadata
-  | AUDDataTypeWithMetadata
-  | BRLDataTypeWithMetadata
-  | CADDataTypeWithMetadata
-  | CHFDataTypeWithMetadata
-  | CNYDataTypeWithMetadata
-  | EURDataTypeWithMetadata
-  | GBPDataTypeWithMetadata
-  | IDRDataTypeWithMetadata
-  | JPYDataTypeWithMetadata
-  | KRWDataTypeWithMetadata
+  | AUDDataTypeWithMetadataV2
+  | BRLDataTypeWithMetadataV2
+  | CADDataTypeWithMetadataV2
+  | CHFDataTypeWithMetadataV2
+  | CNYDataTypeWithMetadataV2
+  | EURDataTypeWithMetadataV2
+  | GBPDataTypeWithMetadataV2
+  | IDRDataTypeWithMetadataV2
+  | JPYDataTypeWithMetadataV2
+  | KRWDataTypeWithMetadataV2
   | KWDDataTypeWithMetadata
-  | MXNDataTypeWithMetadata
+  | MXNDataTypeWithMetadataV2
   | OMRDataTypeWithMetadata
   | PENDataTypeWithMetadata
   | QARDataTypeWithMetadata
-  | RUBDataTypeWithMetadata
-  | SGDDataTypeWithMetadata
-  | UAHDataTypeWithMetadata
-  | USDDataTypeWithMetadata
-  | ZARDataTypeWithMetadata
-  | AFNDataTypeWithMetadata
+  | RUBDataTypeWithMetadataV2
+  | SGDDataTypeWithMetadataV2
+  | UAHDataTypeWithMetadataV2
+  | USDDataTypeWithMetadataV2
+  | ZARDataTypeWithMetadataV2
+  | AFNDataTypeWithMetadataV2
   | ALLDataTypeWithMetadata
-  | AMDDataTypeWithMetadata
+  | AMDDataTypeWithMetadataV2
   | ANGDataTypeWithMetadata
-  | AOADataTypeWithMetadata
-  | ARSDataTypeWithMetadata
+  | AOADataTypeWithMetadataV2
+  | ARSDataTypeWithMetadataV2
   | AWGDataTypeWithMetadata
-  | AZNDataTypeWithMetadata
-  | BAMDataTypeWithMetadata
-  | BBDDataTypeWithMetadata
-  | BDTDataTypeWithMetadata
+  | AZNDataTypeWithMetadataV2
+  | BAMDataTypeWithMetadataV2
+  | BBDDataTypeWithMetadataV2
+  | BDTDataTypeWithMetadataV2
   | BGNDataTypeWithMetadata
   | BHDDataTypeWithMetadata
   | BIFDataTypeWithMetadata
-  | BMDDataTypeWithMetadata
-  | BNDDataTypeWithMetadata
-  | BOBDataTypeWithMetadata
-  | BSDDataTypeWithMetadata
+  | BMDDataTypeWithMetadataV2
+  | BNDDataTypeWithMetadataV2
+  | BOBDataTypeWithMetadataV2
+  | BSDDataTypeWithMetadataV2
   | BTNDataTypeWithMetadata
-  | BWPDataTypeWithMetadata
+  | BWPDataTypeWithMetadataV2
   | BYNDataTypeWithMetadata
-  | BZDDataTypeWithMetadata
+  | BZDDataTypeWithMetadataV2
   | CDFDataTypeWithMetadata
-  | CLPDataTypeWithMetadata
-  | COPDataTypeWithMetadata
-  | CRCDataTypeWithMetadata
-  | CUPDataTypeWithMetadata
+  | CLPDataTypeWithMetadataV2
+  | COPDataTypeWithMetadataV2
+  | CRCDataTypeWithMetadataV2
+  | CUPDataTypeWithMetadataV2
   | CVEDataTypeWithMetadata
-  | CZKDataTypeWithMetadata
+  | CZKDataTypeWithMetadataV2
   | DJFDataTypeWithMetadata
-  | DKKDataTypeWithMetadata
-  | DOPDataTypeWithMetadata
+  | DKKDataTypeWithMetadataV2
+  | DOPDataTypeWithMetadataV2
   | DZDDataTypeWithMetadata
-  | EGPDataTypeWithMetadata
+  | EGPDataTypeWithMetadataV2
   | ERNDataTypeWithMetadata
   | ETBDataTypeWithMetadata
-  | FJDDataTypeWithMetadata
-  | FKPDataTypeWithMetadata
-  | GELDataTypeWithMetadata
-  | GHSDataTypeWithMetadata
-  | GIPDataTypeWithMetadata
+  | FJDDataTypeWithMetadataV2
+  | FKPDataTypeWithMetadataV2
+  | GELDataTypeWithMetadataV2
+  | GHSDataTypeWithMetadataV2
+  | GIPDataTypeWithMetadataV2
   | GMDDataTypeWithMetadata
-  | GNFDataTypeWithMetadata
-  | GTQDataTypeWithMetadata
-  | GYDDataTypeWithMetadata
-  | HKDDataTypeWithMetadata
-  | HNLDataTypeWithMetadata
+  | GNFDataTypeWithMetadataV2
+  | GTQDataTypeWithMetadataV2
+  | GYDDataTypeWithMetadataV2
+  | HKDDataTypeWithMetadataV2
+  | HNLDataTypeWithMetadataV2
   | HTGDataTypeWithMetadata
-  | HUFDataTypeWithMetadata
-  | ILSDataTypeWithMetadata
-  | INRDataTypeWithMetadata
+  | HUFDataTypeWithMetadataV2
+  | ILSDataTypeWithMetadataV2
+  | INRDataTypeWithMetadataV2
   | IQDDataTypeWithMetadata
   | IRRDataTypeWithMetadata
-  | ISKDataTypeWithMetadata
-  | JMDDataTypeWithMetadata
+  | ISKDataTypeWithMetadataV2
+  | JMDDataTypeWithMetadataV2
   | JODDataTypeWithMetadata
   | KESDataTypeWithMetadata
-  | KGSDataTypeWithMetadata
-  | KHRDataTypeWithMetadata
-  | KMFDataTypeWithMetadata
-  | KPWDataTypeWithMetadata
-  | KYDDataTypeWithMetadata
-  | KZTDataTypeWithMetadata
-  | LAKDataTypeWithMetadata
-  | LBPDataTypeWithMetadata
-  | LKRDataTypeWithMetadata
-  | LRDDataTypeWithMetadata
+  | KGSDataTypeWithMetadataV2
+  | KHRDataTypeWithMetadataV2
+  | KMFDataTypeWithMetadataV2
+  | KPWDataTypeWithMetadataV2
+  | KYDDataTypeWithMetadataV2
+  | KZTDataTypeWithMetadataV2
+  | LAKDataTypeWithMetadataV2
+  | LBPDataTypeWithMetadataV2
+  | LKRDataTypeWithMetadataV2
+  | LRDDataTypeWithMetadataV2
   | LSLDataTypeWithMetadata
   | LYDDataTypeWithMetadata
   | MADDataTypeWithMetadata
   | MDLDataTypeWithMetadata
-  | MGADataTypeWithMetadata
+  | MGADataTypeWithMetadataV2
   | MKDDataTypeWithMetadata
-  | MMKDataTypeWithMetadata
-  | MNTDataTypeWithMetadata
+  | MMKDataTypeWithMetadataV2
+  | MNTDataTypeWithMetadataV2
   | MOPDataTypeWithMetadata
   | MRUDataTypeWithMetadata
-  | MURDataTypeWithMetadata
+  | MURDataTypeWithMetadataV2
   | MVRDataTypeWithMetadata
   | MWKDataTypeWithMetadata
-  | MYRDataTypeWithMetadata
+  | MYRDataTypeWithMetadataV2
   | MZNDataTypeWithMetadata
-  | NADDataTypeWithMetadata
-  | NGNDataTypeWithMetadata
-  | NIODataTypeWithMetadata
-  | NOKDataTypeWithMetadata
-  | NPRDataTypeWithMetadata
-  | NZDDataTypeWithMetadata
+  | NADDataTypeWithMetadataV2
+  | NGNDataTypeWithMetadataV2
+  | NIODataTypeWithMetadataV2
+  | NOKDataTypeWithMetadataV2
+  | NPRDataTypeWithMetadataV2
+  | NZDDataTypeWithMetadataV2
   | PABDataTypeWithMetadata
   | PGKDataTypeWithMetadata
-  | PHPDataTypeWithMetadata
-  | PKRDataTypeWithMetadata
-  | PLNDataTypeWithMetadata
-  | PYGDataTypeWithMetadata
-  | RONDataTypeWithMetadata
+  | PHPDataTypeWithMetadataV2
+  | PKRDataTypeWithMetadataV2
+  | PLNDataTypeWithMetadataV2
+  | PYGDataTypeWithMetadataV2
+  | RONDataTypeWithMetadataV2
   | RSDDataTypeWithMetadata
-  | RWFDataTypeWithMetadata
+  | RWFDataTypeWithMetadataV2
   | SARDataTypeWithMetadata
-  | SBDDataTypeWithMetadata
+  | SBDDataTypeWithMetadataV2
   | SCRDataTypeWithMetadata
   | SDGDataTypeWithMetadata
-  | SEKDataTypeWithMetadata
-  | SHPDataTypeWithMetadata
+  | SEKDataTypeWithMetadataV2
+  | SHPDataTypeWithMetadataV2
   | SLEDataTypeWithMetadata
   | SOSDataTypeWithMetadata
-  | SRDDataTypeWithMetadata
-  | SSPDataTypeWithMetadata
-  | STNDataTypeWithMetadata
+  | SRDDataTypeWithMetadataV2
+  | SSPDataTypeWithMetadataV2
+  | STNDataTypeWithMetadataV2
   | SVCDataTypeWithMetadata
-  | SYPDataTypeWithMetadata
+  | SYPDataTypeWithMetadataV2
   | SZLDataTypeWithMetadata
-  | THBDataTypeWithMetadata
+  | THBDataTypeWithMetadataV2
   | TJSDataTypeWithMetadata
   | TMTDataTypeWithMetadata
   | TNDDataTypeWithMetadata
-  | TOPDataTypeWithMetadata
-  | TRYDataTypeWithMetadata
-  | TTDDataTypeWithMetadata
-  | TWDDataTypeWithMetadata
+  | TOPDataTypeWithMetadataV2
+  | TRYDataTypeWithMetadataV2
+  | TTDDataTypeWithMetadataV2
+  | TWDDataTypeWithMetadataV2
   | TZSDataTypeWithMetadata
   | UGXDataTypeWithMetadata
-  | UYUDataTypeWithMetadata
+  | UYUDataTypeWithMetadataV2
   | UZSDataTypeWithMetadata
   | VESDataTypeWithMetadata
-  | VNDDataTypeWithMetadata
+  | VNDDataTypeWithMetadataV2
   | VUVDataTypeWithMetadata
   | WSTDataTypeWithMetadata
-  | XAFDataTypeWithMetadata
-  | XCDDataTypeWithMetadata
-  | XCGDataTypeWithMetadata
-  | XOFDataTypeWithMetadata
-  | XPFDataTypeWithMetadata
+  | XAFDataTypeWithMetadataV2
+  | XCDDataTypeWithMetadataV2
+  | XCGDataTypeWithMetadataV2
+  | XOFDataTypeWithMetadataV2
+  | XPFDataTypeWithMetadataV2
   | YERDataTypeWithMetadata
-  | ZMWDataTypeWithMetadata
-  | ZWGDataTypeWithMetadata;
+  | ZMWDataTypeWithMetadataV2
+  | ZWGDataTypeWithMetadata
+  | AUDDataTypeWithMetadataV1
+  | BRLDataTypeWithMetadataV1
+  | CADDataTypeWithMetadataV1
+  | CHFDataTypeWithMetadataV1
+  | CNYDataTypeWithMetadataV1
+  | EURDataTypeWithMetadataV1
+  | GBPDataTypeWithMetadataV1
+  | IDRDataTypeWithMetadataV1
+  | JPYDataTypeWithMetadataV1
+  | KRWDataTypeWithMetadataV1
+  | MXNDataTypeWithMetadataV1
+  | RUBDataTypeWithMetadataV1
+  | SGDDataTypeWithMetadataV1
+  | UAHDataTypeWithMetadataV1
+  | USDDataTypeWithMetadataV1
+  | ZARDataTypeWithMetadataV1
+  | AFNDataTypeWithMetadataV1
+  | AMDDataTypeWithMetadataV1
+  | AOADataTypeWithMetadataV1
+  | ARSDataTypeWithMetadataV1
+  | AZNDataTypeWithMetadataV1
+  | BAMDataTypeWithMetadataV1
+  | BBDDataTypeWithMetadataV1
+  | BDTDataTypeWithMetadataV1
+  | BMDDataTypeWithMetadataV1
+  | BNDDataTypeWithMetadataV1
+  | BOBDataTypeWithMetadataV1
+  | BSDDataTypeWithMetadataV1
+  | BWPDataTypeWithMetadataV1
+  | BZDDataTypeWithMetadataV1
+  | CLPDataTypeWithMetadataV1
+  | COPDataTypeWithMetadataV1
+  | CRCDataTypeWithMetadataV1
+  | CUPDataTypeWithMetadataV1
+  | CZKDataTypeWithMetadataV1
+  | DKKDataTypeWithMetadataV1
+  | DOPDataTypeWithMetadataV1
+  | EGPDataTypeWithMetadataV1
+  | FJDDataTypeWithMetadataV1
+  | FKPDataTypeWithMetadataV1
+  | GELDataTypeWithMetadataV1
+  | GHSDataTypeWithMetadataV1
+  | GIPDataTypeWithMetadataV1
+  | GNFDataTypeWithMetadataV1
+  | GTQDataTypeWithMetadataV1
+  | GYDDataTypeWithMetadataV1
+  | HKDDataTypeWithMetadataV1
+  | HNLDataTypeWithMetadataV1
+  | HUFDataTypeWithMetadataV1
+  | ILSDataTypeWithMetadataV1
+  | INRDataTypeWithMetadataV1
+  | ISKDataTypeWithMetadataV1
+  | JMDDataTypeWithMetadataV1
+  | KGSDataTypeWithMetadataV1
+  | KHRDataTypeWithMetadataV1
+  | KMFDataTypeWithMetadataV1
+  | KPWDataTypeWithMetadataV1
+  | KYDDataTypeWithMetadataV1
+  | KZTDataTypeWithMetadataV1
+  | LAKDataTypeWithMetadataV1
+  | LBPDataTypeWithMetadataV1
+  | LKRDataTypeWithMetadataV1
+  | LRDDataTypeWithMetadataV1
+  | MGADataTypeWithMetadataV1
+  | MMKDataTypeWithMetadataV1
+  | MNTDataTypeWithMetadataV1
+  | MURDataTypeWithMetadataV1
+  | MYRDataTypeWithMetadataV1
+  | NADDataTypeWithMetadataV1
+  | NGNDataTypeWithMetadataV1
+  | NIODataTypeWithMetadataV1
+  | NOKDataTypeWithMetadataV1
+  | NPRDataTypeWithMetadataV1
+  | NZDDataTypeWithMetadataV1
+  | PHPDataTypeWithMetadataV1
+  | PKRDataTypeWithMetadataV1
+  | PLNDataTypeWithMetadataV1
+  | PYGDataTypeWithMetadataV1
+  | RONDataTypeWithMetadataV1
+  | RWFDataTypeWithMetadataV1
+  | SBDDataTypeWithMetadataV1
+  | SEKDataTypeWithMetadataV1
+  | SHPDataTypeWithMetadataV1
+  | SRDDataTypeWithMetadataV1
+  | SSPDataTypeWithMetadataV1
+  | STNDataTypeWithMetadataV1
+  | SYPDataTypeWithMetadataV1
+  | THBDataTypeWithMetadataV1
+  | TOPDataTypeWithMetadataV1
+  | TRYDataTypeWithMetadataV1
+  | TTDDataTypeWithMetadataV1
+  | TWDDataTypeWithMetadataV1
+  | UYUDataTypeWithMetadataV1
+  | VNDDataTypeWithMetadataV1
+  | XAFDataTypeWithMetadataV1
+  | XCDDataTypeWithMetadataV1
+  | XCGDataTypeWithMetadataV1
+  | XOFDataTypeWithMetadataV1
+  | XPFDataTypeWithMetadataV1
+  | ZMWDataTypeWithMetadataV1;
 
 /**
  * The date on which a price was last changed.
@@ -1250,161 +1750,261 @@ export type MovingAveragePricePropertyValue = AEDDataType;
 
 export type MovingAveragePricePropertyValueWithMetadata =
   | AEDDataTypeWithMetadata
-  | AUDDataTypeWithMetadata
-  | BRLDataTypeWithMetadata
-  | CADDataTypeWithMetadata
-  | CHFDataTypeWithMetadata
-  | CNYDataTypeWithMetadata
-  | EURDataTypeWithMetadata
-  | GBPDataTypeWithMetadata
-  | IDRDataTypeWithMetadata
-  | JPYDataTypeWithMetadata
-  | KRWDataTypeWithMetadata
+  | AUDDataTypeWithMetadataV2
+  | BRLDataTypeWithMetadataV2
+  | CADDataTypeWithMetadataV2
+  | CHFDataTypeWithMetadataV2
+  | CNYDataTypeWithMetadataV2
+  | EURDataTypeWithMetadataV2
+  | GBPDataTypeWithMetadataV2
+  | IDRDataTypeWithMetadataV2
+  | JPYDataTypeWithMetadataV2
+  | KRWDataTypeWithMetadataV2
   | KWDDataTypeWithMetadata
-  | MXNDataTypeWithMetadata
+  | MXNDataTypeWithMetadataV2
   | OMRDataTypeWithMetadata
   | PENDataTypeWithMetadata
   | QARDataTypeWithMetadata
-  | RUBDataTypeWithMetadata
-  | SGDDataTypeWithMetadata
-  | UAHDataTypeWithMetadata
-  | USDDataTypeWithMetadata
-  | ZARDataTypeWithMetadata
-  | AFNDataTypeWithMetadata
+  | RUBDataTypeWithMetadataV2
+  | SGDDataTypeWithMetadataV2
+  | UAHDataTypeWithMetadataV2
+  | USDDataTypeWithMetadataV2
+  | ZARDataTypeWithMetadataV2
+  | AFNDataTypeWithMetadataV2
   | ALLDataTypeWithMetadata
-  | AMDDataTypeWithMetadata
+  | AMDDataTypeWithMetadataV2
   | ANGDataTypeWithMetadata
-  | AOADataTypeWithMetadata
-  | ARSDataTypeWithMetadata
+  | AOADataTypeWithMetadataV2
+  | ARSDataTypeWithMetadataV2
   | AWGDataTypeWithMetadata
-  | AZNDataTypeWithMetadata
-  | BAMDataTypeWithMetadata
-  | BBDDataTypeWithMetadata
-  | BDTDataTypeWithMetadata
+  | AZNDataTypeWithMetadataV2
+  | BAMDataTypeWithMetadataV2
+  | BBDDataTypeWithMetadataV2
+  | BDTDataTypeWithMetadataV2
   | BGNDataTypeWithMetadata
   | BHDDataTypeWithMetadata
   | BIFDataTypeWithMetadata
-  | BMDDataTypeWithMetadata
-  | BNDDataTypeWithMetadata
-  | BOBDataTypeWithMetadata
-  | BSDDataTypeWithMetadata
+  | BMDDataTypeWithMetadataV2
+  | BNDDataTypeWithMetadataV2
+  | BOBDataTypeWithMetadataV2
+  | BSDDataTypeWithMetadataV2
   | BTNDataTypeWithMetadata
-  | BWPDataTypeWithMetadata
+  | BWPDataTypeWithMetadataV2
   | BYNDataTypeWithMetadata
-  | BZDDataTypeWithMetadata
+  | BZDDataTypeWithMetadataV2
   | CDFDataTypeWithMetadata
-  | CLPDataTypeWithMetadata
-  | COPDataTypeWithMetadata
-  | CRCDataTypeWithMetadata
-  | CUPDataTypeWithMetadata
+  | CLPDataTypeWithMetadataV2
+  | COPDataTypeWithMetadataV2
+  | CRCDataTypeWithMetadataV2
+  | CUPDataTypeWithMetadataV2
   | CVEDataTypeWithMetadata
-  | CZKDataTypeWithMetadata
+  | CZKDataTypeWithMetadataV2
   | DJFDataTypeWithMetadata
-  | DKKDataTypeWithMetadata
-  | DOPDataTypeWithMetadata
+  | DKKDataTypeWithMetadataV2
+  | DOPDataTypeWithMetadataV2
   | DZDDataTypeWithMetadata
-  | EGPDataTypeWithMetadata
+  | EGPDataTypeWithMetadataV2
   | ERNDataTypeWithMetadata
   | ETBDataTypeWithMetadata
-  | FJDDataTypeWithMetadata
-  | FKPDataTypeWithMetadata
-  | GELDataTypeWithMetadata
-  | GHSDataTypeWithMetadata
-  | GIPDataTypeWithMetadata
+  | FJDDataTypeWithMetadataV2
+  | FKPDataTypeWithMetadataV2
+  | GELDataTypeWithMetadataV2
+  | GHSDataTypeWithMetadataV2
+  | GIPDataTypeWithMetadataV2
   | GMDDataTypeWithMetadata
-  | GNFDataTypeWithMetadata
-  | GTQDataTypeWithMetadata
-  | GYDDataTypeWithMetadata
-  | HKDDataTypeWithMetadata
-  | HNLDataTypeWithMetadata
+  | GNFDataTypeWithMetadataV2
+  | GTQDataTypeWithMetadataV2
+  | GYDDataTypeWithMetadataV2
+  | HKDDataTypeWithMetadataV2
+  | HNLDataTypeWithMetadataV2
   | HTGDataTypeWithMetadata
-  | HUFDataTypeWithMetadata
-  | ILSDataTypeWithMetadata
-  | INRDataTypeWithMetadata
+  | HUFDataTypeWithMetadataV2
+  | ILSDataTypeWithMetadataV2
+  | INRDataTypeWithMetadataV2
   | IQDDataTypeWithMetadata
   | IRRDataTypeWithMetadata
-  | ISKDataTypeWithMetadata
-  | JMDDataTypeWithMetadata
+  | ISKDataTypeWithMetadataV2
+  | JMDDataTypeWithMetadataV2
   | JODDataTypeWithMetadata
   | KESDataTypeWithMetadata
-  | KGSDataTypeWithMetadata
-  | KHRDataTypeWithMetadata
-  | KMFDataTypeWithMetadata
-  | KPWDataTypeWithMetadata
-  | KYDDataTypeWithMetadata
-  | KZTDataTypeWithMetadata
-  | LAKDataTypeWithMetadata
-  | LBPDataTypeWithMetadata
-  | LKRDataTypeWithMetadata
-  | LRDDataTypeWithMetadata
+  | KGSDataTypeWithMetadataV2
+  | KHRDataTypeWithMetadataV2
+  | KMFDataTypeWithMetadataV2
+  | KPWDataTypeWithMetadataV2
+  | KYDDataTypeWithMetadataV2
+  | KZTDataTypeWithMetadataV2
+  | LAKDataTypeWithMetadataV2
+  | LBPDataTypeWithMetadataV2
+  | LKRDataTypeWithMetadataV2
+  | LRDDataTypeWithMetadataV2
   | LSLDataTypeWithMetadata
   | LYDDataTypeWithMetadata
   | MADDataTypeWithMetadata
   | MDLDataTypeWithMetadata
-  | MGADataTypeWithMetadata
+  | MGADataTypeWithMetadataV2
   | MKDDataTypeWithMetadata
-  | MMKDataTypeWithMetadata
-  | MNTDataTypeWithMetadata
+  | MMKDataTypeWithMetadataV2
+  | MNTDataTypeWithMetadataV2
   | MOPDataTypeWithMetadata
   | MRUDataTypeWithMetadata
-  | MURDataTypeWithMetadata
+  | MURDataTypeWithMetadataV2
   | MVRDataTypeWithMetadata
   | MWKDataTypeWithMetadata
-  | MYRDataTypeWithMetadata
+  | MYRDataTypeWithMetadataV2
   | MZNDataTypeWithMetadata
-  | NADDataTypeWithMetadata
-  | NGNDataTypeWithMetadata
-  | NIODataTypeWithMetadata
-  | NOKDataTypeWithMetadata
-  | NPRDataTypeWithMetadata
-  | NZDDataTypeWithMetadata
+  | NADDataTypeWithMetadataV2
+  | NGNDataTypeWithMetadataV2
+  | NIODataTypeWithMetadataV2
+  | NOKDataTypeWithMetadataV2
+  | NPRDataTypeWithMetadataV2
+  | NZDDataTypeWithMetadataV2
   | PABDataTypeWithMetadata
   | PGKDataTypeWithMetadata
-  | PHPDataTypeWithMetadata
-  | PKRDataTypeWithMetadata
-  | PLNDataTypeWithMetadata
-  | PYGDataTypeWithMetadata
-  | RONDataTypeWithMetadata
+  | PHPDataTypeWithMetadataV2
+  | PKRDataTypeWithMetadataV2
+  | PLNDataTypeWithMetadataV2
+  | PYGDataTypeWithMetadataV2
+  | RONDataTypeWithMetadataV2
   | RSDDataTypeWithMetadata
-  | RWFDataTypeWithMetadata
+  | RWFDataTypeWithMetadataV2
   | SARDataTypeWithMetadata
-  | SBDDataTypeWithMetadata
+  | SBDDataTypeWithMetadataV2
   | SCRDataTypeWithMetadata
   | SDGDataTypeWithMetadata
-  | SEKDataTypeWithMetadata
-  | SHPDataTypeWithMetadata
+  | SEKDataTypeWithMetadataV2
+  | SHPDataTypeWithMetadataV2
   | SLEDataTypeWithMetadata
   | SOSDataTypeWithMetadata
-  | SRDDataTypeWithMetadata
-  | SSPDataTypeWithMetadata
-  | STNDataTypeWithMetadata
+  | SRDDataTypeWithMetadataV2
+  | SSPDataTypeWithMetadataV2
+  | STNDataTypeWithMetadataV2
   | SVCDataTypeWithMetadata
-  | SYPDataTypeWithMetadata
+  | SYPDataTypeWithMetadataV2
   | SZLDataTypeWithMetadata
-  | THBDataTypeWithMetadata
+  | THBDataTypeWithMetadataV2
   | TJSDataTypeWithMetadata
   | TMTDataTypeWithMetadata
   | TNDDataTypeWithMetadata
-  | TOPDataTypeWithMetadata
-  | TRYDataTypeWithMetadata
-  | TTDDataTypeWithMetadata
-  | TWDDataTypeWithMetadata
+  | TOPDataTypeWithMetadataV2
+  | TRYDataTypeWithMetadataV2
+  | TTDDataTypeWithMetadataV2
+  | TWDDataTypeWithMetadataV2
   | TZSDataTypeWithMetadata
   | UGXDataTypeWithMetadata
-  | UYUDataTypeWithMetadata
+  | UYUDataTypeWithMetadataV2
   | UZSDataTypeWithMetadata
   | VESDataTypeWithMetadata
-  | VNDDataTypeWithMetadata
+  | VNDDataTypeWithMetadataV2
   | VUVDataTypeWithMetadata
   | WSTDataTypeWithMetadata
-  | XAFDataTypeWithMetadata
-  | XCDDataTypeWithMetadata
-  | XCGDataTypeWithMetadata
-  | XOFDataTypeWithMetadata
-  | XPFDataTypeWithMetadata
+  | XAFDataTypeWithMetadataV2
+  | XCDDataTypeWithMetadataV2
+  | XCGDataTypeWithMetadataV2
+  | XOFDataTypeWithMetadataV2
+  | XPFDataTypeWithMetadataV2
   | YERDataTypeWithMetadata
-  | ZMWDataTypeWithMetadata
-  | ZWGDataTypeWithMetadata;
+  | ZMWDataTypeWithMetadataV2
+  | ZWGDataTypeWithMetadata
+  | AUDDataTypeWithMetadataV1
+  | BRLDataTypeWithMetadataV1
+  | CADDataTypeWithMetadataV1
+  | CHFDataTypeWithMetadataV1
+  | CNYDataTypeWithMetadataV1
+  | EURDataTypeWithMetadataV1
+  | GBPDataTypeWithMetadataV1
+  | IDRDataTypeWithMetadataV1
+  | JPYDataTypeWithMetadataV1
+  | KRWDataTypeWithMetadataV1
+  | MXNDataTypeWithMetadataV1
+  | RUBDataTypeWithMetadataV1
+  | SGDDataTypeWithMetadataV1
+  | UAHDataTypeWithMetadataV1
+  | USDDataTypeWithMetadataV1
+  | ZARDataTypeWithMetadataV1
+  | AFNDataTypeWithMetadataV1
+  | AMDDataTypeWithMetadataV1
+  | AOADataTypeWithMetadataV1
+  | ARSDataTypeWithMetadataV1
+  | AZNDataTypeWithMetadataV1
+  | BAMDataTypeWithMetadataV1
+  | BBDDataTypeWithMetadataV1
+  | BDTDataTypeWithMetadataV1
+  | BMDDataTypeWithMetadataV1
+  | BNDDataTypeWithMetadataV1
+  | BOBDataTypeWithMetadataV1
+  | BSDDataTypeWithMetadataV1
+  | BWPDataTypeWithMetadataV1
+  | BZDDataTypeWithMetadataV1
+  | CLPDataTypeWithMetadataV1
+  | COPDataTypeWithMetadataV1
+  | CRCDataTypeWithMetadataV1
+  | CUPDataTypeWithMetadataV1
+  | CZKDataTypeWithMetadataV1
+  | DKKDataTypeWithMetadataV1
+  | DOPDataTypeWithMetadataV1
+  | EGPDataTypeWithMetadataV1
+  | FJDDataTypeWithMetadataV1
+  | FKPDataTypeWithMetadataV1
+  | GELDataTypeWithMetadataV1
+  | GHSDataTypeWithMetadataV1
+  | GIPDataTypeWithMetadataV1
+  | GNFDataTypeWithMetadataV1
+  | GTQDataTypeWithMetadataV1
+  | GYDDataTypeWithMetadataV1
+  | HKDDataTypeWithMetadataV1
+  | HNLDataTypeWithMetadataV1
+  | HUFDataTypeWithMetadataV1
+  | ILSDataTypeWithMetadataV1
+  | INRDataTypeWithMetadataV1
+  | ISKDataTypeWithMetadataV1
+  | JMDDataTypeWithMetadataV1
+  | KGSDataTypeWithMetadataV1
+  | KHRDataTypeWithMetadataV1
+  | KMFDataTypeWithMetadataV1
+  | KPWDataTypeWithMetadataV1
+  | KYDDataTypeWithMetadataV1
+  | KZTDataTypeWithMetadataV1
+  | LAKDataTypeWithMetadataV1
+  | LBPDataTypeWithMetadataV1
+  | LKRDataTypeWithMetadataV1
+  | LRDDataTypeWithMetadataV1
+  | MGADataTypeWithMetadataV1
+  | MMKDataTypeWithMetadataV1
+  | MNTDataTypeWithMetadataV1
+  | MURDataTypeWithMetadataV1
+  | MYRDataTypeWithMetadataV1
+  | NADDataTypeWithMetadataV1
+  | NGNDataTypeWithMetadataV1
+  | NIODataTypeWithMetadataV1
+  | NOKDataTypeWithMetadataV1
+  | NPRDataTypeWithMetadataV1
+  | NZDDataTypeWithMetadataV1
+  | PHPDataTypeWithMetadataV1
+  | PKRDataTypeWithMetadataV1
+  | PLNDataTypeWithMetadataV1
+  | PYGDataTypeWithMetadataV1
+  | RONDataTypeWithMetadataV1
+  | RWFDataTypeWithMetadataV1
+  | SBDDataTypeWithMetadataV1
+  | SEKDataTypeWithMetadataV1
+  | SHPDataTypeWithMetadataV1
+  | SRDDataTypeWithMetadataV1
+  | SSPDataTypeWithMetadataV1
+  | STNDataTypeWithMetadataV1
+  | SYPDataTypeWithMetadataV1
+  | THBDataTypeWithMetadataV1
+  | TOPDataTypeWithMetadataV1
+  | TRYDataTypeWithMetadataV1
+  | TTDDataTypeWithMetadataV1
+  | TWDDataTypeWithMetadataV1
+  | UYUDataTypeWithMetadataV1
+  | VNDDataTypeWithMetadataV1
+  | XAFDataTypeWithMetadataV1
+  | XCDDataTypeWithMetadataV1
+  | XCGDataTypeWithMetadataV1
+  | XOFDataTypeWithMetadataV1
+  | XPFDataTypeWithMetadataV1
+  | ZMWDataTypeWithMetadataV1;
 
 /**
  * An accounting period within a fiscal year.
@@ -1450,161 +2050,261 @@ export type StandardPricePropertyValue = AEDDataType;
 
 export type StandardPricePropertyValueWithMetadata =
   | AEDDataTypeWithMetadata
-  | AUDDataTypeWithMetadata
-  | BRLDataTypeWithMetadata
-  | CADDataTypeWithMetadata
-  | CHFDataTypeWithMetadata
-  | CNYDataTypeWithMetadata
-  | EURDataTypeWithMetadata
-  | GBPDataTypeWithMetadata
-  | IDRDataTypeWithMetadata
-  | JPYDataTypeWithMetadata
-  | KRWDataTypeWithMetadata
+  | AUDDataTypeWithMetadataV2
+  | BRLDataTypeWithMetadataV2
+  | CADDataTypeWithMetadataV2
+  | CHFDataTypeWithMetadataV2
+  | CNYDataTypeWithMetadataV2
+  | EURDataTypeWithMetadataV2
+  | GBPDataTypeWithMetadataV2
+  | IDRDataTypeWithMetadataV2
+  | JPYDataTypeWithMetadataV2
+  | KRWDataTypeWithMetadataV2
   | KWDDataTypeWithMetadata
-  | MXNDataTypeWithMetadata
+  | MXNDataTypeWithMetadataV2
   | OMRDataTypeWithMetadata
   | PENDataTypeWithMetadata
   | QARDataTypeWithMetadata
-  | RUBDataTypeWithMetadata
-  | SGDDataTypeWithMetadata
-  | UAHDataTypeWithMetadata
-  | USDDataTypeWithMetadata
-  | ZARDataTypeWithMetadata
-  | AFNDataTypeWithMetadata
+  | RUBDataTypeWithMetadataV2
+  | SGDDataTypeWithMetadataV2
+  | UAHDataTypeWithMetadataV2
+  | USDDataTypeWithMetadataV2
+  | ZARDataTypeWithMetadataV2
+  | AFNDataTypeWithMetadataV2
   | ALLDataTypeWithMetadata
-  | AMDDataTypeWithMetadata
+  | AMDDataTypeWithMetadataV2
   | ANGDataTypeWithMetadata
-  | AOADataTypeWithMetadata
-  | ARSDataTypeWithMetadata
+  | AOADataTypeWithMetadataV2
+  | ARSDataTypeWithMetadataV2
   | AWGDataTypeWithMetadata
-  | AZNDataTypeWithMetadata
-  | BAMDataTypeWithMetadata
-  | BBDDataTypeWithMetadata
-  | BDTDataTypeWithMetadata
+  | AZNDataTypeWithMetadataV2
+  | BAMDataTypeWithMetadataV2
+  | BBDDataTypeWithMetadataV2
+  | BDTDataTypeWithMetadataV2
   | BGNDataTypeWithMetadata
   | BHDDataTypeWithMetadata
   | BIFDataTypeWithMetadata
-  | BMDDataTypeWithMetadata
-  | BNDDataTypeWithMetadata
-  | BOBDataTypeWithMetadata
-  | BSDDataTypeWithMetadata
+  | BMDDataTypeWithMetadataV2
+  | BNDDataTypeWithMetadataV2
+  | BOBDataTypeWithMetadataV2
+  | BSDDataTypeWithMetadataV2
   | BTNDataTypeWithMetadata
-  | BWPDataTypeWithMetadata
+  | BWPDataTypeWithMetadataV2
   | BYNDataTypeWithMetadata
-  | BZDDataTypeWithMetadata
+  | BZDDataTypeWithMetadataV2
   | CDFDataTypeWithMetadata
-  | CLPDataTypeWithMetadata
-  | COPDataTypeWithMetadata
-  | CRCDataTypeWithMetadata
-  | CUPDataTypeWithMetadata
+  | CLPDataTypeWithMetadataV2
+  | COPDataTypeWithMetadataV2
+  | CRCDataTypeWithMetadataV2
+  | CUPDataTypeWithMetadataV2
   | CVEDataTypeWithMetadata
-  | CZKDataTypeWithMetadata
+  | CZKDataTypeWithMetadataV2
   | DJFDataTypeWithMetadata
-  | DKKDataTypeWithMetadata
-  | DOPDataTypeWithMetadata
+  | DKKDataTypeWithMetadataV2
+  | DOPDataTypeWithMetadataV2
   | DZDDataTypeWithMetadata
-  | EGPDataTypeWithMetadata
+  | EGPDataTypeWithMetadataV2
   | ERNDataTypeWithMetadata
   | ETBDataTypeWithMetadata
-  | FJDDataTypeWithMetadata
-  | FKPDataTypeWithMetadata
-  | GELDataTypeWithMetadata
-  | GHSDataTypeWithMetadata
-  | GIPDataTypeWithMetadata
+  | FJDDataTypeWithMetadataV2
+  | FKPDataTypeWithMetadataV2
+  | GELDataTypeWithMetadataV2
+  | GHSDataTypeWithMetadataV2
+  | GIPDataTypeWithMetadataV2
   | GMDDataTypeWithMetadata
-  | GNFDataTypeWithMetadata
-  | GTQDataTypeWithMetadata
-  | GYDDataTypeWithMetadata
-  | HKDDataTypeWithMetadata
-  | HNLDataTypeWithMetadata
+  | GNFDataTypeWithMetadataV2
+  | GTQDataTypeWithMetadataV2
+  | GYDDataTypeWithMetadataV2
+  | HKDDataTypeWithMetadataV2
+  | HNLDataTypeWithMetadataV2
   | HTGDataTypeWithMetadata
-  | HUFDataTypeWithMetadata
-  | ILSDataTypeWithMetadata
-  | INRDataTypeWithMetadata
+  | HUFDataTypeWithMetadataV2
+  | ILSDataTypeWithMetadataV2
+  | INRDataTypeWithMetadataV2
   | IQDDataTypeWithMetadata
   | IRRDataTypeWithMetadata
-  | ISKDataTypeWithMetadata
-  | JMDDataTypeWithMetadata
+  | ISKDataTypeWithMetadataV2
+  | JMDDataTypeWithMetadataV2
   | JODDataTypeWithMetadata
   | KESDataTypeWithMetadata
-  | KGSDataTypeWithMetadata
-  | KHRDataTypeWithMetadata
-  | KMFDataTypeWithMetadata
-  | KPWDataTypeWithMetadata
-  | KYDDataTypeWithMetadata
-  | KZTDataTypeWithMetadata
-  | LAKDataTypeWithMetadata
-  | LBPDataTypeWithMetadata
-  | LKRDataTypeWithMetadata
-  | LRDDataTypeWithMetadata
+  | KGSDataTypeWithMetadataV2
+  | KHRDataTypeWithMetadataV2
+  | KMFDataTypeWithMetadataV2
+  | KPWDataTypeWithMetadataV2
+  | KYDDataTypeWithMetadataV2
+  | KZTDataTypeWithMetadataV2
+  | LAKDataTypeWithMetadataV2
+  | LBPDataTypeWithMetadataV2
+  | LKRDataTypeWithMetadataV2
+  | LRDDataTypeWithMetadataV2
   | LSLDataTypeWithMetadata
   | LYDDataTypeWithMetadata
   | MADDataTypeWithMetadata
   | MDLDataTypeWithMetadata
-  | MGADataTypeWithMetadata
+  | MGADataTypeWithMetadataV2
   | MKDDataTypeWithMetadata
-  | MMKDataTypeWithMetadata
-  | MNTDataTypeWithMetadata
+  | MMKDataTypeWithMetadataV2
+  | MNTDataTypeWithMetadataV2
   | MOPDataTypeWithMetadata
   | MRUDataTypeWithMetadata
-  | MURDataTypeWithMetadata
+  | MURDataTypeWithMetadataV2
   | MVRDataTypeWithMetadata
   | MWKDataTypeWithMetadata
-  | MYRDataTypeWithMetadata
+  | MYRDataTypeWithMetadataV2
   | MZNDataTypeWithMetadata
-  | NADDataTypeWithMetadata
-  | NGNDataTypeWithMetadata
-  | NIODataTypeWithMetadata
-  | NOKDataTypeWithMetadata
-  | NPRDataTypeWithMetadata
-  | NZDDataTypeWithMetadata
+  | NADDataTypeWithMetadataV2
+  | NGNDataTypeWithMetadataV2
+  | NIODataTypeWithMetadataV2
+  | NOKDataTypeWithMetadataV2
+  | NPRDataTypeWithMetadataV2
+  | NZDDataTypeWithMetadataV2
   | PABDataTypeWithMetadata
   | PGKDataTypeWithMetadata
-  | PHPDataTypeWithMetadata
-  | PKRDataTypeWithMetadata
-  | PLNDataTypeWithMetadata
-  | PYGDataTypeWithMetadata
-  | RONDataTypeWithMetadata
+  | PHPDataTypeWithMetadataV2
+  | PKRDataTypeWithMetadataV2
+  | PLNDataTypeWithMetadataV2
+  | PYGDataTypeWithMetadataV2
+  | RONDataTypeWithMetadataV2
   | RSDDataTypeWithMetadata
-  | RWFDataTypeWithMetadata
+  | RWFDataTypeWithMetadataV2
   | SARDataTypeWithMetadata
-  | SBDDataTypeWithMetadata
+  | SBDDataTypeWithMetadataV2
   | SCRDataTypeWithMetadata
   | SDGDataTypeWithMetadata
-  | SEKDataTypeWithMetadata
-  | SHPDataTypeWithMetadata
+  | SEKDataTypeWithMetadataV2
+  | SHPDataTypeWithMetadataV2
   | SLEDataTypeWithMetadata
   | SOSDataTypeWithMetadata
-  | SRDDataTypeWithMetadata
-  | SSPDataTypeWithMetadata
-  | STNDataTypeWithMetadata
+  | SRDDataTypeWithMetadataV2
+  | SSPDataTypeWithMetadataV2
+  | STNDataTypeWithMetadataV2
   | SVCDataTypeWithMetadata
-  | SYPDataTypeWithMetadata
+  | SYPDataTypeWithMetadataV2
   | SZLDataTypeWithMetadata
-  | THBDataTypeWithMetadata
+  | THBDataTypeWithMetadataV2
   | TJSDataTypeWithMetadata
   | TMTDataTypeWithMetadata
   | TNDDataTypeWithMetadata
-  | TOPDataTypeWithMetadata
-  | TRYDataTypeWithMetadata
-  | TTDDataTypeWithMetadata
-  | TWDDataTypeWithMetadata
+  | TOPDataTypeWithMetadataV2
+  | TRYDataTypeWithMetadataV2
+  | TTDDataTypeWithMetadataV2
+  | TWDDataTypeWithMetadataV2
   | TZSDataTypeWithMetadata
   | UGXDataTypeWithMetadata
-  | UYUDataTypeWithMetadata
+  | UYUDataTypeWithMetadataV2
   | UZSDataTypeWithMetadata
   | VESDataTypeWithMetadata
-  | VNDDataTypeWithMetadata
+  | VNDDataTypeWithMetadataV2
   | VUVDataTypeWithMetadata
   | WSTDataTypeWithMetadata
-  | XAFDataTypeWithMetadata
-  | XCDDataTypeWithMetadata
-  | XCGDataTypeWithMetadata
-  | XOFDataTypeWithMetadata
-  | XPFDataTypeWithMetadata
+  | XAFDataTypeWithMetadataV2
+  | XCDDataTypeWithMetadataV2
+  | XCGDataTypeWithMetadataV2
+  | XOFDataTypeWithMetadataV2
+  | XPFDataTypeWithMetadataV2
   | YERDataTypeWithMetadata
-  | ZMWDataTypeWithMetadata
-  | ZWGDataTypeWithMetadata;
+  | ZMWDataTypeWithMetadataV2
+  | ZWGDataTypeWithMetadata
+  | AUDDataTypeWithMetadataV1
+  | BRLDataTypeWithMetadataV1
+  | CADDataTypeWithMetadataV1
+  | CHFDataTypeWithMetadataV1
+  | CNYDataTypeWithMetadataV1
+  | EURDataTypeWithMetadataV1
+  | GBPDataTypeWithMetadataV1
+  | IDRDataTypeWithMetadataV1
+  | JPYDataTypeWithMetadataV1
+  | KRWDataTypeWithMetadataV1
+  | MXNDataTypeWithMetadataV1
+  | RUBDataTypeWithMetadataV1
+  | SGDDataTypeWithMetadataV1
+  | UAHDataTypeWithMetadataV1
+  | USDDataTypeWithMetadataV1
+  | ZARDataTypeWithMetadataV1
+  | AFNDataTypeWithMetadataV1
+  | AMDDataTypeWithMetadataV1
+  | AOADataTypeWithMetadataV1
+  | ARSDataTypeWithMetadataV1
+  | AZNDataTypeWithMetadataV1
+  | BAMDataTypeWithMetadataV1
+  | BBDDataTypeWithMetadataV1
+  | BDTDataTypeWithMetadataV1
+  | BMDDataTypeWithMetadataV1
+  | BNDDataTypeWithMetadataV1
+  | BOBDataTypeWithMetadataV1
+  | BSDDataTypeWithMetadataV1
+  | BWPDataTypeWithMetadataV1
+  | BZDDataTypeWithMetadataV1
+  | CLPDataTypeWithMetadataV1
+  | COPDataTypeWithMetadataV1
+  | CRCDataTypeWithMetadataV1
+  | CUPDataTypeWithMetadataV1
+  | CZKDataTypeWithMetadataV1
+  | DKKDataTypeWithMetadataV1
+  | DOPDataTypeWithMetadataV1
+  | EGPDataTypeWithMetadataV1
+  | FJDDataTypeWithMetadataV1
+  | FKPDataTypeWithMetadataV1
+  | GELDataTypeWithMetadataV1
+  | GHSDataTypeWithMetadataV1
+  | GIPDataTypeWithMetadataV1
+  | GNFDataTypeWithMetadataV1
+  | GTQDataTypeWithMetadataV1
+  | GYDDataTypeWithMetadataV1
+  | HKDDataTypeWithMetadataV1
+  | HNLDataTypeWithMetadataV1
+  | HUFDataTypeWithMetadataV1
+  | ILSDataTypeWithMetadataV1
+  | INRDataTypeWithMetadataV1
+  | ISKDataTypeWithMetadataV1
+  | JMDDataTypeWithMetadataV1
+  | KGSDataTypeWithMetadataV1
+  | KHRDataTypeWithMetadataV1
+  | KMFDataTypeWithMetadataV1
+  | KPWDataTypeWithMetadataV1
+  | KYDDataTypeWithMetadataV1
+  | KZTDataTypeWithMetadataV1
+  | LAKDataTypeWithMetadataV1
+  | LBPDataTypeWithMetadataV1
+  | LKRDataTypeWithMetadataV1
+  | LRDDataTypeWithMetadataV1
+  | MGADataTypeWithMetadataV1
+  | MMKDataTypeWithMetadataV1
+  | MNTDataTypeWithMetadataV1
+  | MURDataTypeWithMetadataV1
+  | MYRDataTypeWithMetadataV1
+  | NADDataTypeWithMetadataV1
+  | NGNDataTypeWithMetadataV1
+  | NIODataTypeWithMetadataV1
+  | NOKDataTypeWithMetadataV1
+  | NPRDataTypeWithMetadataV1
+  | NZDDataTypeWithMetadataV1
+  | PHPDataTypeWithMetadataV1
+  | PKRDataTypeWithMetadataV1
+  | PLNDataTypeWithMetadataV1
+  | PYGDataTypeWithMetadataV1
+  | RONDataTypeWithMetadataV1
+  | RWFDataTypeWithMetadataV1
+  | SBDDataTypeWithMetadataV1
+  | SEKDataTypeWithMetadataV1
+  | SHPDataTypeWithMetadataV1
+  | SRDDataTypeWithMetadataV1
+  | SSPDataTypeWithMetadataV1
+  | STNDataTypeWithMetadataV1
+  | SYPDataTypeWithMetadataV1
+  | THBDataTypeWithMetadataV1
+  | TOPDataTypeWithMetadataV1
+  | TRYDataTypeWithMetadataV1
+  | TTDDataTypeWithMetadataV1
+  | TWDDataTypeWithMetadataV1
+  | UYUDataTypeWithMetadataV1
+  | VNDDataTypeWithMetadataV1
+  | XAFDataTypeWithMetadataV1
+  | XCDDataTypeWithMetadataV1
+  | XCGDataTypeWithMetadataV1
+  | XOFDataTypeWithMetadataV1
+  | XPFDataTypeWithMetadataV1
+  | ZMWDataTypeWithMetadataV1;
 
 /**
  * The total monetary value of stock on hand.
@@ -1613,161 +2313,261 @@ export type StockValuePropertyValue = AEDDataType;
 
 export type StockValuePropertyValueWithMetadata =
   | AEDDataTypeWithMetadata
-  | AUDDataTypeWithMetadata
-  | BRLDataTypeWithMetadata
-  | CADDataTypeWithMetadata
-  | CHFDataTypeWithMetadata
-  | CNYDataTypeWithMetadata
-  | EURDataTypeWithMetadata
-  | GBPDataTypeWithMetadata
-  | IDRDataTypeWithMetadata
-  | JPYDataTypeWithMetadata
-  | KRWDataTypeWithMetadata
+  | AUDDataTypeWithMetadataV2
+  | BRLDataTypeWithMetadataV2
+  | CADDataTypeWithMetadataV2
+  | CHFDataTypeWithMetadataV2
+  | CNYDataTypeWithMetadataV2
+  | EURDataTypeWithMetadataV2
+  | GBPDataTypeWithMetadataV2
+  | IDRDataTypeWithMetadataV2
+  | JPYDataTypeWithMetadataV2
+  | KRWDataTypeWithMetadataV2
   | KWDDataTypeWithMetadata
-  | MXNDataTypeWithMetadata
+  | MXNDataTypeWithMetadataV2
   | OMRDataTypeWithMetadata
   | PENDataTypeWithMetadata
   | QARDataTypeWithMetadata
-  | RUBDataTypeWithMetadata
-  | SGDDataTypeWithMetadata
-  | UAHDataTypeWithMetadata
-  | USDDataTypeWithMetadata
-  | ZARDataTypeWithMetadata
-  | AFNDataTypeWithMetadata
+  | RUBDataTypeWithMetadataV2
+  | SGDDataTypeWithMetadataV2
+  | UAHDataTypeWithMetadataV2
+  | USDDataTypeWithMetadataV2
+  | ZARDataTypeWithMetadataV2
+  | AFNDataTypeWithMetadataV2
   | ALLDataTypeWithMetadata
-  | AMDDataTypeWithMetadata
+  | AMDDataTypeWithMetadataV2
   | ANGDataTypeWithMetadata
-  | AOADataTypeWithMetadata
-  | ARSDataTypeWithMetadata
+  | AOADataTypeWithMetadataV2
+  | ARSDataTypeWithMetadataV2
   | AWGDataTypeWithMetadata
-  | AZNDataTypeWithMetadata
-  | BAMDataTypeWithMetadata
-  | BBDDataTypeWithMetadata
-  | BDTDataTypeWithMetadata
+  | AZNDataTypeWithMetadataV2
+  | BAMDataTypeWithMetadataV2
+  | BBDDataTypeWithMetadataV2
+  | BDTDataTypeWithMetadataV2
   | BGNDataTypeWithMetadata
   | BHDDataTypeWithMetadata
   | BIFDataTypeWithMetadata
-  | BMDDataTypeWithMetadata
-  | BNDDataTypeWithMetadata
-  | BOBDataTypeWithMetadata
-  | BSDDataTypeWithMetadata
+  | BMDDataTypeWithMetadataV2
+  | BNDDataTypeWithMetadataV2
+  | BOBDataTypeWithMetadataV2
+  | BSDDataTypeWithMetadataV2
   | BTNDataTypeWithMetadata
-  | BWPDataTypeWithMetadata
+  | BWPDataTypeWithMetadataV2
   | BYNDataTypeWithMetadata
-  | BZDDataTypeWithMetadata
+  | BZDDataTypeWithMetadataV2
   | CDFDataTypeWithMetadata
-  | CLPDataTypeWithMetadata
-  | COPDataTypeWithMetadata
-  | CRCDataTypeWithMetadata
-  | CUPDataTypeWithMetadata
+  | CLPDataTypeWithMetadataV2
+  | COPDataTypeWithMetadataV2
+  | CRCDataTypeWithMetadataV2
+  | CUPDataTypeWithMetadataV2
   | CVEDataTypeWithMetadata
-  | CZKDataTypeWithMetadata
+  | CZKDataTypeWithMetadataV2
   | DJFDataTypeWithMetadata
-  | DKKDataTypeWithMetadata
-  | DOPDataTypeWithMetadata
+  | DKKDataTypeWithMetadataV2
+  | DOPDataTypeWithMetadataV2
   | DZDDataTypeWithMetadata
-  | EGPDataTypeWithMetadata
+  | EGPDataTypeWithMetadataV2
   | ERNDataTypeWithMetadata
   | ETBDataTypeWithMetadata
-  | FJDDataTypeWithMetadata
-  | FKPDataTypeWithMetadata
-  | GELDataTypeWithMetadata
-  | GHSDataTypeWithMetadata
-  | GIPDataTypeWithMetadata
+  | FJDDataTypeWithMetadataV2
+  | FKPDataTypeWithMetadataV2
+  | GELDataTypeWithMetadataV2
+  | GHSDataTypeWithMetadataV2
+  | GIPDataTypeWithMetadataV2
   | GMDDataTypeWithMetadata
-  | GNFDataTypeWithMetadata
-  | GTQDataTypeWithMetadata
-  | GYDDataTypeWithMetadata
-  | HKDDataTypeWithMetadata
-  | HNLDataTypeWithMetadata
+  | GNFDataTypeWithMetadataV2
+  | GTQDataTypeWithMetadataV2
+  | GYDDataTypeWithMetadataV2
+  | HKDDataTypeWithMetadataV2
+  | HNLDataTypeWithMetadataV2
   | HTGDataTypeWithMetadata
-  | HUFDataTypeWithMetadata
-  | ILSDataTypeWithMetadata
-  | INRDataTypeWithMetadata
+  | HUFDataTypeWithMetadataV2
+  | ILSDataTypeWithMetadataV2
+  | INRDataTypeWithMetadataV2
   | IQDDataTypeWithMetadata
   | IRRDataTypeWithMetadata
-  | ISKDataTypeWithMetadata
-  | JMDDataTypeWithMetadata
+  | ISKDataTypeWithMetadataV2
+  | JMDDataTypeWithMetadataV2
   | JODDataTypeWithMetadata
   | KESDataTypeWithMetadata
-  | KGSDataTypeWithMetadata
-  | KHRDataTypeWithMetadata
-  | KMFDataTypeWithMetadata
-  | KPWDataTypeWithMetadata
-  | KYDDataTypeWithMetadata
-  | KZTDataTypeWithMetadata
-  | LAKDataTypeWithMetadata
-  | LBPDataTypeWithMetadata
-  | LKRDataTypeWithMetadata
-  | LRDDataTypeWithMetadata
+  | KGSDataTypeWithMetadataV2
+  | KHRDataTypeWithMetadataV2
+  | KMFDataTypeWithMetadataV2
+  | KPWDataTypeWithMetadataV2
+  | KYDDataTypeWithMetadataV2
+  | KZTDataTypeWithMetadataV2
+  | LAKDataTypeWithMetadataV2
+  | LBPDataTypeWithMetadataV2
+  | LKRDataTypeWithMetadataV2
+  | LRDDataTypeWithMetadataV2
   | LSLDataTypeWithMetadata
   | LYDDataTypeWithMetadata
   | MADDataTypeWithMetadata
   | MDLDataTypeWithMetadata
-  | MGADataTypeWithMetadata
+  | MGADataTypeWithMetadataV2
   | MKDDataTypeWithMetadata
-  | MMKDataTypeWithMetadata
-  | MNTDataTypeWithMetadata
+  | MMKDataTypeWithMetadataV2
+  | MNTDataTypeWithMetadataV2
   | MOPDataTypeWithMetadata
   | MRUDataTypeWithMetadata
-  | MURDataTypeWithMetadata
+  | MURDataTypeWithMetadataV2
   | MVRDataTypeWithMetadata
   | MWKDataTypeWithMetadata
-  | MYRDataTypeWithMetadata
+  | MYRDataTypeWithMetadataV2
   | MZNDataTypeWithMetadata
-  | NADDataTypeWithMetadata
-  | NGNDataTypeWithMetadata
-  | NIODataTypeWithMetadata
-  | NOKDataTypeWithMetadata
-  | NPRDataTypeWithMetadata
-  | NZDDataTypeWithMetadata
+  | NADDataTypeWithMetadataV2
+  | NGNDataTypeWithMetadataV2
+  | NIODataTypeWithMetadataV2
+  | NOKDataTypeWithMetadataV2
+  | NPRDataTypeWithMetadataV2
+  | NZDDataTypeWithMetadataV2
   | PABDataTypeWithMetadata
   | PGKDataTypeWithMetadata
-  | PHPDataTypeWithMetadata
-  | PKRDataTypeWithMetadata
-  | PLNDataTypeWithMetadata
-  | PYGDataTypeWithMetadata
-  | RONDataTypeWithMetadata
+  | PHPDataTypeWithMetadataV2
+  | PKRDataTypeWithMetadataV2
+  | PLNDataTypeWithMetadataV2
+  | PYGDataTypeWithMetadataV2
+  | RONDataTypeWithMetadataV2
   | RSDDataTypeWithMetadata
-  | RWFDataTypeWithMetadata
+  | RWFDataTypeWithMetadataV2
   | SARDataTypeWithMetadata
-  | SBDDataTypeWithMetadata
+  | SBDDataTypeWithMetadataV2
   | SCRDataTypeWithMetadata
   | SDGDataTypeWithMetadata
-  | SEKDataTypeWithMetadata
-  | SHPDataTypeWithMetadata
+  | SEKDataTypeWithMetadataV2
+  | SHPDataTypeWithMetadataV2
   | SLEDataTypeWithMetadata
   | SOSDataTypeWithMetadata
-  | SRDDataTypeWithMetadata
-  | SSPDataTypeWithMetadata
-  | STNDataTypeWithMetadata
+  | SRDDataTypeWithMetadataV2
+  | SSPDataTypeWithMetadataV2
+  | STNDataTypeWithMetadataV2
   | SVCDataTypeWithMetadata
-  | SYPDataTypeWithMetadata
+  | SYPDataTypeWithMetadataV2
   | SZLDataTypeWithMetadata
-  | THBDataTypeWithMetadata
+  | THBDataTypeWithMetadataV2
   | TJSDataTypeWithMetadata
   | TMTDataTypeWithMetadata
   | TNDDataTypeWithMetadata
-  | TOPDataTypeWithMetadata
-  | TRYDataTypeWithMetadata
-  | TTDDataTypeWithMetadata
-  | TWDDataTypeWithMetadata
+  | TOPDataTypeWithMetadataV2
+  | TRYDataTypeWithMetadataV2
+  | TTDDataTypeWithMetadataV2
+  | TWDDataTypeWithMetadataV2
   | TZSDataTypeWithMetadata
   | UGXDataTypeWithMetadata
-  | UYUDataTypeWithMetadata
+  | UYUDataTypeWithMetadataV2
   | UZSDataTypeWithMetadata
   | VESDataTypeWithMetadata
-  | VNDDataTypeWithMetadata
+  | VNDDataTypeWithMetadataV2
   | VUVDataTypeWithMetadata
   | WSTDataTypeWithMetadata
-  | XAFDataTypeWithMetadata
-  | XCDDataTypeWithMetadata
-  | XCGDataTypeWithMetadata
-  | XOFDataTypeWithMetadata
-  | XPFDataTypeWithMetadata
+  | XAFDataTypeWithMetadataV2
+  | XCDDataTypeWithMetadataV2
+  | XCGDataTypeWithMetadataV2
+  | XOFDataTypeWithMetadataV2
+  | XPFDataTypeWithMetadataV2
   | YERDataTypeWithMetadata
-  | ZMWDataTypeWithMetadata
-  | ZWGDataTypeWithMetadata;
+  | ZMWDataTypeWithMetadataV2
+  | ZWGDataTypeWithMetadata
+  | AUDDataTypeWithMetadataV1
+  | BRLDataTypeWithMetadataV1
+  | CADDataTypeWithMetadataV1
+  | CHFDataTypeWithMetadataV1
+  | CNYDataTypeWithMetadataV1
+  | EURDataTypeWithMetadataV1
+  | GBPDataTypeWithMetadataV1
+  | IDRDataTypeWithMetadataV1
+  | JPYDataTypeWithMetadataV1
+  | KRWDataTypeWithMetadataV1
+  | MXNDataTypeWithMetadataV1
+  | RUBDataTypeWithMetadataV1
+  | SGDDataTypeWithMetadataV1
+  | UAHDataTypeWithMetadataV1
+  | USDDataTypeWithMetadataV1
+  | ZARDataTypeWithMetadataV1
+  | AFNDataTypeWithMetadataV1
+  | AMDDataTypeWithMetadataV1
+  | AOADataTypeWithMetadataV1
+  | ARSDataTypeWithMetadataV1
+  | AZNDataTypeWithMetadataV1
+  | BAMDataTypeWithMetadataV1
+  | BBDDataTypeWithMetadataV1
+  | BDTDataTypeWithMetadataV1
+  | BMDDataTypeWithMetadataV1
+  | BNDDataTypeWithMetadataV1
+  | BOBDataTypeWithMetadataV1
+  | BSDDataTypeWithMetadataV1
+  | BWPDataTypeWithMetadataV1
+  | BZDDataTypeWithMetadataV1
+  | CLPDataTypeWithMetadataV1
+  | COPDataTypeWithMetadataV1
+  | CRCDataTypeWithMetadataV1
+  | CUPDataTypeWithMetadataV1
+  | CZKDataTypeWithMetadataV1
+  | DKKDataTypeWithMetadataV1
+  | DOPDataTypeWithMetadataV1
+  | EGPDataTypeWithMetadataV1
+  | FJDDataTypeWithMetadataV1
+  | FKPDataTypeWithMetadataV1
+  | GELDataTypeWithMetadataV1
+  | GHSDataTypeWithMetadataV1
+  | GIPDataTypeWithMetadataV1
+  | GNFDataTypeWithMetadataV1
+  | GTQDataTypeWithMetadataV1
+  | GYDDataTypeWithMetadataV1
+  | HKDDataTypeWithMetadataV1
+  | HNLDataTypeWithMetadataV1
+  | HUFDataTypeWithMetadataV1
+  | ILSDataTypeWithMetadataV1
+  | INRDataTypeWithMetadataV1
+  | ISKDataTypeWithMetadataV1
+  | JMDDataTypeWithMetadataV1
+  | KGSDataTypeWithMetadataV1
+  | KHRDataTypeWithMetadataV1
+  | KMFDataTypeWithMetadataV1
+  | KPWDataTypeWithMetadataV1
+  | KYDDataTypeWithMetadataV1
+  | KZTDataTypeWithMetadataV1
+  | LAKDataTypeWithMetadataV1
+  | LBPDataTypeWithMetadataV1
+  | LKRDataTypeWithMetadataV1
+  | LRDDataTypeWithMetadataV1
+  | MGADataTypeWithMetadataV1
+  | MMKDataTypeWithMetadataV1
+  | MNTDataTypeWithMetadataV1
+  | MURDataTypeWithMetadataV1
+  | MYRDataTypeWithMetadataV1
+  | NADDataTypeWithMetadataV1
+  | NGNDataTypeWithMetadataV1
+  | NIODataTypeWithMetadataV1
+  | NOKDataTypeWithMetadataV1
+  | NPRDataTypeWithMetadataV1
+  | NZDDataTypeWithMetadataV1
+  | PHPDataTypeWithMetadataV1
+  | PKRDataTypeWithMetadataV1
+  | PLNDataTypeWithMetadataV1
+  | PYGDataTypeWithMetadataV1
+  | RONDataTypeWithMetadataV1
+  | RWFDataTypeWithMetadataV1
+  | SBDDataTypeWithMetadataV1
+  | SEKDataTypeWithMetadataV1
+  | SHPDataTypeWithMetadataV1
+  | SRDDataTypeWithMetadataV1
+  | SSPDataTypeWithMetadataV1
+  | STNDataTypeWithMetadataV1
+  | SYPDataTypeWithMetadataV1
+  | THBDataTypeWithMetadataV1
+  | TOPDataTypeWithMetadataV1
+  | TRYDataTypeWithMetadataV1
+  | TTDDataTypeWithMetadataV1
+  | TWDDataTypeWithMetadataV1
+  | UYUDataTypeWithMetadataV1
+  | VNDDataTypeWithMetadataV1
+  | XAFDataTypeWithMetadataV1
+  | XCDDataTypeWithMetadataV1
+  | XCGDataTypeWithMetadataV1
+  | XOFDataTypeWithMetadataV1
+  | XPFDataTypeWithMetadataV1
+  | ZMWDataTypeWithMetadataV1;
 
 /**
  * The quantity of stock to which a valuation applies.

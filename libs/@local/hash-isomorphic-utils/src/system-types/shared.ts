@@ -25,20 +25,35 @@ export type AEDDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/aed/v/1";
 };
 
-/**
- * An amount denominated in Afghani (ISO 4217 AFN).
- */
-export type AFNDataType = CurrencyDataType;
-
-export type AFNDataTypeWithMetadata = {
-  value: AFNDataType;
-  metadata: AFNDataTypeMetadata;
+export type AFNDataTypeWithMetadataV1 = {
+  value: AFNV1DataType;
+  metadata: AFNV1DataTypeMetadata;
 };
-export type AFNDataTypeMetadata = {
+export type AFNV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/afn/v/1";
+};
+
+export type AFNDataTypeWithMetadataV2 = {
+  value: AFNV2DataType;
+  metadata: AFNV2DataTypeMetadata;
+};
+export type AFNV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/afn/v/2";
 };
+
+/**
+ * An amount denominated in Afghani (ISO 4217 AFN).
+ */
+export type AFNV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Afghani (ISO 4217 AFN).
+ */
+export type AFNV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Lek (ISO 4217 ALL).
@@ -55,20 +70,35 @@ export type ALLDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/all/v/1";
 };
 
-/**
- * An amount denominated in Armenian Dram (ISO 4217 AMD).
- */
-export type AMDDataType = CurrencyDataType;
-
-export type AMDDataTypeWithMetadata = {
-  value: AMDDataType;
-  metadata: AMDDataTypeMetadata;
+export type AMDDataTypeWithMetadataV1 = {
+  value: AMDV1DataType;
+  metadata: AMDV1DataTypeMetadata;
 };
-export type AMDDataTypeMetadata = {
+export type AMDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/amd/v/1";
+};
+
+export type AMDDataTypeWithMetadataV2 = {
+  value: AMDV2DataType;
+  metadata: AMDV2DataTypeMetadata;
+};
+export type AMDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/amd/v/2";
 };
+
+/**
+ * An amount denominated in Armenian Dram (ISO 4217 AMD).
+ */
+export type AMDV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Armenian Dram (ISO 4217 AMD).
+ */
+export type AMDV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Netherlands Antillean Guilder (ISO 4217 ANG).
@@ -85,50 +115,95 @@ export type ANGDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/ang/v/1";
 };
 
-/**
- * An amount denominated in Kwanza (ISO 4217 AOA).
- */
-export type AOADataType = CurrencyDataType;
-
-export type AOADataTypeWithMetadata = {
-  value: AOADataType;
-  metadata: AOADataTypeMetadata;
+export type AOADataTypeWithMetadataV1 = {
+  value: AOAV1DataType;
+  metadata: AOAV1DataTypeMetadata;
 };
-export type AOADataTypeMetadata = {
+export type AOAV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/aoa/v/1";
+};
+
+export type AOADataTypeWithMetadataV2 = {
+  value: AOAV2DataType;
+  metadata: AOAV2DataTypeMetadata;
+};
+export type AOAV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/aoa/v/2";
 };
 
 /**
- * An amount denominated in Argentine Peso (ISO 4217 ARS).
+ * An amount denominated in Kwanza (ISO 4217 AOA).
  */
-export type ARSDataType = CurrencyDataType;
+export type AOAV1DataType = CurrencyDataType;
 
-export type ARSDataTypeWithMetadata = {
-  value: ARSDataType;
-  metadata: ARSDataTypeMetadata;
+/**
+ * An amount denominated in Kwanza (ISO 4217 AOA).
+ */
+export type AOAV2DataType = CurrencyDataType;
+
+export type ARSDataTypeWithMetadataV1 = {
+  value: ARSV1DataType;
+  metadata: ARSV1DataTypeMetadata;
 };
-export type ARSDataTypeMetadata = {
+export type ARSV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/ars/v/1";
+};
+
+export type ARSDataTypeWithMetadataV2 = {
+  value: ARSV2DataType;
+  metadata: ARSV2DataTypeMetadata;
+};
+export type ARSV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/ars/v/2";
 };
 
 /**
- * An amount denominated in Australian Dollar (ISO 4217 AUD).
+ * An amount denominated in Argentine Peso (ISO 4217 ARS).
  */
-export type AUDDataType = CurrencyDataType;
+export type ARSV1DataType = CurrencyDataType;
 
-export type AUDDataTypeWithMetadata = {
-  value: AUDDataType;
-  metadata: AUDDataTypeMetadata;
+/**
+ * An amount denominated in Argentine Peso (ISO 4217 ARS).
+ */
+export type ARSV2DataType = CurrencyDataType;
+
+export type AUDDataTypeWithMetadataV1 = {
+  value: AUDV1DataType;
+  metadata: AUDV1DataTypeMetadata;
 };
-export type AUDDataTypeMetadata = {
+export type AUDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/aud/v/1";
+};
+
+export type AUDDataTypeWithMetadataV2 = {
+  value: AUDV2DataType;
+  metadata: AUDV2DataTypeMetadata;
+};
+export type AUDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/aud/v/2";
 };
+
+/**
+ * An amount denominated in Australian Dollar (ISO 4217 AUD).
+ */
+export type AUDV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Australian Dollar (ISO 4217 AUD).
+ */
+export type AUDV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Aruban Florin (ISO 4217 AWG).
@@ -145,20 +220,35 @@ export type AWGDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/awg/v/1";
 };
 
-/**
- * An amount denominated in Azerbaijan Manat (ISO 4217 AZN).
- */
-export type AZNDataType = CurrencyDataType;
-
-export type AZNDataTypeWithMetadata = {
-  value: AZNDataType;
-  metadata: AZNDataTypeMetadata;
+export type AZNDataTypeWithMetadataV1 = {
+  value: AZNV1DataType;
+  metadata: AZNV1DataTypeMetadata;
 };
-export type AZNDataTypeMetadata = {
+export type AZNV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/azn/v/1";
+};
+
+export type AZNDataTypeWithMetadataV2 = {
+  value: AZNV2DataType;
+  metadata: AZNV2DataTypeMetadata;
+};
+export type AZNV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/azn/v/2";
 };
+
+/**
+ * An amount denominated in Azerbaijan Manat (ISO 4217 AZN).
+ */
+export type AZNV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Azerbaijan Manat (ISO 4217 AZN).
+ */
+export type AZNV2DataType = CurrencyDataType;
 
 /**
  * Someone or something that can perform actions in the system
@@ -442,50 +532,95 @@ export type AutomaticInferenceConfigurationPropertyValue = ObjectDataType;
 export type AutomaticInferenceConfigurationPropertyValueWithMetadata =
   ObjectDataTypeWithMetadata;
 
-/**
- * An amount denominated in Convertible Mark (ISO 4217 BAM).
- */
-export type BAMDataType = CurrencyDataType;
-
-export type BAMDataTypeWithMetadata = {
-  value: BAMDataType;
-  metadata: BAMDataTypeMetadata;
+export type BAMDataTypeWithMetadataV1 = {
+  value: BAMV1DataType;
+  metadata: BAMV1DataTypeMetadata;
 };
-export type BAMDataTypeMetadata = {
+export type BAMV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/bam/v/1";
+};
+
+export type BAMDataTypeWithMetadataV2 = {
+  value: BAMV2DataType;
+  metadata: BAMV2DataTypeMetadata;
+};
+export type BAMV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/bam/v/2";
 };
 
 /**
- * An amount denominated in Barbados Dollar (ISO 4217 BBD).
+ * An amount denominated in Convertible Mark (ISO 4217 BAM).
  */
-export type BBDDataType = CurrencyDataType;
+export type BAMV1DataType = CurrencyDataType;
 
-export type BBDDataTypeWithMetadata = {
-  value: BBDDataType;
-  metadata: BBDDataTypeMetadata;
+/**
+ * An amount denominated in Convertible Mark (ISO 4217 BAM).
+ */
+export type BAMV2DataType = CurrencyDataType;
+
+export type BBDDataTypeWithMetadataV1 = {
+  value: BBDV1DataType;
+  metadata: BBDV1DataTypeMetadata;
 };
-export type BBDDataTypeMetadata = {
+export type BBDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/bbd/v/1";
+};
+
+export type BBDDataTypeWithMetadataV2 = {
+  value: BBDV2DataType;
+  metadata: BBDV2DataTypeMetadata;
+};
+export type BBDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/bbd/v/2";
 };
 
 /**
- * An amount denominated in Taka (ISO 4217 BDT).
+ * An amount denominated in Barbados Dollar (ISO 4217 BBD).
  */
-export type BDTDataType = CurrencyDataType;
+export type BBDV1DataType = CurrencyDataType;
 
-export type BDTDataTypeWithMetadata = {
-  value: BDTDataType;
-  metadata: BDTDataTypeMetadata;
+/**
+ * An amount denominated in Barbados Dollar (ISO 4217 BBD).
+ */
+export type BBDV2DataType = CurrencyDataType;
+
+export type BDTDataTypeWithMetadataV1 = {
+  value: BDTV1DataType;
+  metadata: BDTV1DataTypeMetadata;
 };
-export type BDTDataTypeMetadata = {
+export type BDTV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/bdt/v/1";
+};
+
+export type BDTDataTypeWithMetadataV2 = {
+  value: BDTV2DataType;
+  metadata: BDTV2DataTypeMetadata;
+};
+export type BDTV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/bdt/v/2";
 };
+
+/**
+ * An amount denominated in Taka (ISO 4217 BDT).
+ */
+export type BDTV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Taka (ISO 4217 BDT).
+ */
+export type BDTV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Bulgarian Lev (ISO 4217 BGN).
@@ -532,80 +667,155 @@ export type BIFDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/bif/v/1";
 };
 
-/**
- * An amount denominated in Bermudian Dollar (ISO 4217 BMD).
- */
-export type BMDDataType = CurrencyDataType;
-
-export type BMDDataTypeWithMetadata = {
-  value: BMDDataType;
-  metadata: BMDDataTypeMetadata;
+export type BMDDataTypeWithMetadataV1 = {
+  value: BMDV1DataType;
+  metadata: BMDV1DataTypeMetadata;
 };
-export type BMDDataTypeMetadata = {
+export type BMDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/bmd/v/1";
+};
+
+export type BMDDataTypeWithMetadataV2 = {
+  value: BMDV2DataType;
+  metadata: BMDV2DataTypeMetadata;
+};
+export type BMDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/bmd/v/2";
 };
 
 /**
- * An amount denominated in Brunei Dollar (ISO 4217 BND).
+ * An amount denominated in Bermudian Dollar (ISO 4217 BMD).
  */
-export type BNDDataType = CurrencyDataType;
+export type BMDV1DataType = CurrencyDataType;
 
-export type BNDDataTypeWithMetadata = {
-  value: BNDDataType;
-  metadata: BNDDataTypeMetadata;
+/**
+ * An amount denominated in Bermudian Dollar (ISO 4217 BMD).
+ */
+export type BMDV2DataType = CurrencyDataType;
+
+export type BNDDataTypeWithMetadataV1 = {
+  value: BNDV1DataType;
+  metadata: BNDV1DataTypeMetadata;
 };
-export type BNDDataTypeMetadata = {
+export type BNDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/bnd/v/1";
+};
+
+export type BNDDataTypeWithMetadataV2 = {
+  value: BNDV2DataType;
+  metadata: BNDV2DataTypeMetadata;
+};
+export type BNDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/bnd/v/2";
 };
 
 /**
- * An amount denominated in Boliviano (ISO 4217 BOB).
+ * An amount denominated in Brunei Dollar (ISO 4217 BND).
  */
-export type BOBDataType = CurrencyDataType;
+export type BNDV1DataType = CurrencyDataType;
 
-export type BOBDataTypeWithMetadata = {
-  value: BOBDataType;
-  metadata: BOBDataTypeMetadata;
+/**
+ * An amount denominated in Brunei Dollar (ISO 4217 BND).
+ */
+export type BNDV2DataType = CurrencyDataType;
+
+export type BOBDataTypeWithMetadataV1 = {
+  value: BOBV1DataType;
+  metadata: BOBV1DataTypeMetadata;
 };
-export type BOBDataTypeMetadata = {
+export type BOBV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/bob/v/1";
+};
+
+export type BOBDataTypeWithMetadataV2 = {
+  value: BOBV2DataType;
+  metadata: BOBV2DataTypeMetadata;
+};
+export type BOBV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/bob/v/2";
 };
 
 /**
- * An amount denominated in Brazilian Real (ISO 4217 BRL).
+ * An amount denominated in Boliviano (ISO 4217 BOB).
  */
-export type BRLDataType = CurrencyDataType;
+export type BOBV1DataType = CurrencyDataType;
 
-export type BRLDataTypeWithMetadata = {
-  value: BRLDataType;
-  metadata: BRLDataTypeMetadata;
+/**
+ * An amount denominated in Boliviano (ISO 4217 BOB).
+ */
+export type BOBV2DataType = CurrencyDataType;
+
+export type BRLDataTypeWithMetadataV1 = {
+  value: BRLV1DataType;
+  metadata: BRLV1DataTypeMetadata;
 };
-export type BRLDataTypeMetadata = {
+export type BRLV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/brl/v/1";
+};
+
+export type BRLDataTypeWithMetadataV2 = {
+  value: BRLV2DataType;
+  metadata: BRLV2DataTypeMetadata;
+};
+export type BRLV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/brl/v/2";
 };
 
 /**
- * An amount denominated in Bahamian Dollar (ISO 4217 BSD).
+ * An amount denominated in Brazilian Real (ISO 4217 BRL).
  */
-export type BSDDataType = CurrencyDataType;
+export type BRLV1DataType = CurrencyDataType;
 
-export type BSDDataTypeWithMetadata = {
-  value: BSDDataType;
-  metadata: BSDDataTypeMetadata;
+/**
+ * An amount denominated in Brazilian Real (ISO 4217 BRL).
+ */
+export type BRLV2DataType = CurrencyDataType;
+
+export type BSDDataTypeWithMetadataV1 = {
+  value: BSDV1DataType;
+  metadata: BSDV1DataTypeMetadata;
 };
-export type BSDDataTypeMetadata = {
+export type BSDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/bsd/v/1";
+};
+
+export type BSDDataTypeWithMetadataV2 = {
+  value: BSDV2DataType;
+  metadata: BSDV2DataTypeMetadata;
+};
+export type BSDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/bsd/v/2";
 };
+
+/**
+ * An amount denominated in Bahamian Dollar (ISO 4217 BSD).
+ */
+export type BSDV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Bahamian Dollar (ISO 4217 BSD).
+ */
+export type BSDV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Ngultrum (ISO 4217 BTN).
@@ -622,20 +832,35 @@ export type BTNDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/btn/v/1";
 };
 
-/**
- * An amount denominated in Pula (ISO 4217 BWP).
- */
-export type BWPDataType = CurrencyDataType;
-
-export type BWPDataTypeWithMetadata = {
-  value: BWPDataType;
-  metadata: BWPDataTypeMetadata;
+export type BWPDataTypeWithMetadataV1 = {
+  value: BWPV1DataType;
+  metadata: BWPV1DataTypeMetadata;
 };
-export type BWPDataTypeMetadata = {
+export type BWPV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/bwp/v/1";
+};
+
+export type BWPDataTypeWithMetadataV2 = {
+  value: BWPV2DataType;
+  metadata: BWPV2DataTypeMetadata;
+};
+export type BWPV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/bwp/v/2";
 };
+
+/**
+ * An amount denominated in Pula (ISO 4217 BWP).
+ */
+export type BWPV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Pula (ISO 4217 BWP).
+ */
+export type BWPV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Belarusian Ruble (ISO 4217 BYN).
@@ -652,20 +877,35 @@ export type BYNDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/byn/v/1";
 };
 
-/**
- * An amount denominated in Belize Dollar (ISO 4217 BZD).
- */
-export type BZDDataType = CurrencyDataType;
-
-export type BZDDataTypeWithMetadata = {
-  value: BZDDataType;
-  metadata: BZDDataTypeMetadata;
+export type BZDDataTypeWithMetadataV1 = {
+  value: BZDV1DataType;
+  metadata: BZDV1DataTypeMetadata;
 };
-export type BZDDataTypeMetadata = {
+export type BZDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/bzd/v/1";
+};
+
+export type BZDDataTypeWithMetadataV2 = {
+  value: BZDV2DataType;
+  metadata: BZDV2DataTypeMetadata;
+};
+export type BZDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/bzd/v/2";
 };
+
+/**
+ * An amount denominated in Belize Dollar (ISO 4217 BZD).
+ */
+export type BZDV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Belize Dollar (ISO 4217 BZD).
+ */
+export type BZDV2DataType = CurrencyDataType;
 
 /**
  * A specific lot of a material, tracked through production, storage, and movement.
@@ -920,20 +1160,35 @@ export type BytesDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/bytes/v/1";
 };
 
-/**
- * An amount denominated in Canadian Dollar (ISO 4217 CAD).
- */
-export type CADDataType = CurrencyDataType;
-
-export type CADDataTypeWithMetadata = {
-  value: CADDataType;
-  metadata: CADDataTypeMetadata;
+export type CADDataTypeWithMetadataV1 = {
+  value: CADV1DataType;
+  metadata: CADV1DataTypeMetadata;
 };
-export type CADDataTypeMetadata = {
+export type CADV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/cad/v/1";
+};
+
+export type CADDataTypeWithMetadataV2 = {
+  value: CADV2DataType;
+  metadata: CADV2DataTypeMetadata;
+};
+export type CADV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/cad/v/2";
 };
+
+/**
+ * An amount denominated in Canadian Dollar (ISO 4217 CAD).
+ */
+export type CADV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Canadian Dollar (ISO 4217 CAD).
+ */
+export type CADV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Congolese Franc (ISO 4217 CDF).
@@ -950,95 +1205,185 @@ export type CDFDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/cdf/v/1";
 };
 
-/**
- * An amount denominated in Swiss Franc (ISO 4217 CHF).
- */
-export type CHFDataType = CurrencyDataType;
-
-export type CHFDataTypeWithMetadata = {
-  value: CHFDataType;
-  metadata: CHFDataTypeMetadata;
+export type CHFDataTypeWithMetadataV1 = {
+  value: CHFV1DataType;
+  metadata: CHFV1DataTypeMetadata;
 };
-export type CHFDataTypeMetadata = {
+export type CHFV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/chf/v/1";
+};
+
+export type CHFDataTypeWithMetadataV2 = {
+  value: CHFV2DataType;
+  metadata: CHFV2DataTypeMetadata;
+};
+export type CHFV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/chf/v/2";
 };
 
 /**
- * An amount denominated in Chilean Peso (ISO 4217 CLP).
+ * An amount denominated in Swiss Franc (ISO 4217 CHF).
  */
-export type CLPDataType = CurrencyDataType;
+export type CHFV1DataType = CurrencyDataType;
 
-export type CLPDataTypeWithMetadata = {
-  value: CLPDataType;
-  metadata: CLPDataTypeMetadata;
+/**
+ * An amount denominated in Swiss Franc (ISO 4217 CHF).
+ */
+export type CHFV2DataType = CurrencyDataType;
+
+export type CLPDataTypeWithMetadataV1 = {
+  value: CLPV1DataType;
+  metadata: CLPV1DataTypeMetadata;
 };
-export type CLPDataTypeMetadata = {
+export type CLPV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/clp/v/1";
+};
+
+export type CLPDataTypeWithMetadataV2 = {
+  value: CLPV2DataType;
+  metadata: CLPV2DataTypeMetadata;
+};
+export type CLPV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/clp/v/2";
 };
 
 /**
- * An amount denominated in Yuan Renminbi (ISO 4217 CNY).
+ * An amount denominated in Chilean Peso (ISO 4217 CLP).
  */
-export type CNYDataType = CurrencyDataType;
+export type CLPV1DataType = CurrencyDataType;
 
-export type CNYDataTypeWithMetadata = {
-  value: CNYDataType;
-  metadata: CNYDataTypeMetadata;
+/**
+ * An amount denominated in Chilean Peso (ISO 4217 CLP).
+ */
+export type CLPV2DataType = CurrencyDataType;
+
+export type CNYDataTypeWithMetadataV1 = {
+  value: CNYV1DataType;
+  metadata: CNYV1DataTypeMetadata;
 };
-export type CNYDataTypeMetadata = {
+export type CNYV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/cny/v/1";
+};
+
+export type CNYDataTypeWithMetadataV2 = {
+  value: CNYV2DataType;
+  metadata: CNYV2DataTypeMetadata;
+};
+export type CNYV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/cny/v/2";
 };
 
 /**
- * An amount denominated in Colombian Peso (ISO 4217 COP).
+ * An amount denominated in Yuan Renminbi (ISO 4217 CNY).
  */
-export type COPDataType = CurrencyDataType;
+export type CNYV1DataType = CurrencyDataType;
 
-export type COPDataTypeWithMetadata = {
-  value: COPDataType;
-  metadata: COPDataTypeMetadata;
+/**
+ * An amount denominated in Yuan Renminbi (ISO 4217 CNY).
+ */
+export type CNYV2DataType = CurrencyDataType;
+
+export type COPDataTypeWithMetadataV1 = {
+  value: COPV1DataType;
+  metadata: COPV1DataTypeMetadata;
 };
-export type COPDataTypeMetadata = {
+export type COPV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/cop/v/1";
+};
+
+export type COPDataTypeWithMetadataV2 = {
+  value: COPV2DataType;
+  metadata: COPV2DataTypeMetadata;
+};
+export type COPV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/cop/v/2";
 };
 
 /**
- * An amount denominated in Costa Rican Colon (ISO 4217 CRC).
+ * An amount denominated in Colombian Peso (ISO 4217 COP).
  */
-export type CRCDataType = CurrencyDataType;
+export type COPV1DataType = CurrencyDataType;
 
-export type CRCDataTypeWithMetadata = {
-  value: CRCDataType;
-  metadata: CRCDataTypeMetadata;
+/**
+ * An amount denominated in Colombian Peso (ISO 4217 COP).
+ */
+export type COPV2DataType = CurrencyDataType;
+
+export type CRCDataTypeWithMetadataV1 = {
+  value: CRCV1DataType;
+  metadata: CRCV1DataTypeMetadata;
 };
-export type CRCDataTypeMetadata = {
+export type CRCV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/crc/v/1";
+};
+
+export type CRCDataTypeWithMetadataV2 = {
+  value: CRCV2DataType;
+  metadata: CRCV2DataTypeMetadata;
+};
+export type CRCV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/crc/v/2";
 };
 
 /**
- * An amount denominated in Cuban Peso (ISO 4217 CUP).
+ * An amount denominated in Costa Rican Colon (ISO 4217 CRC).
  */
-export type CUPDataType = CurrencyDataType;
+export type CRCV1DataType = CurrencyDataType;
 
-export type CUPDataTypeWithMetadata = {
-  value: CUPDataType;
-  metadata: CUPDataTypeMetadata;
+/**
+ * An amount denominated in Costa Rican Colon (ISO 4217 CRC).
+ */
+export type CRCV2DataType = CurrencyDataType;
+
+export type CUPDataTypeWithMetadataV1 = {
+  value: CUPV1DataType;
+  metadata: CUPV1DataTypeMetadata;
 };
-export type CUPDataTypeMetadata = {
+export type CUPV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/cup/v/1";
+};
+
+export type CUPDataTypeWithMetadataV2 = {
+  value: CUPV2DataType;
+  metadata: CUPV2DataTypeMetadata;
+};
+export type CUPV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/cup/v/2";
 };
+
+/**
+ * An amount denominated in Cuban Peso (ISO 4217 CUP).
+ */
+export type CUPV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Cuban Peso (ISO 4217 CUP).
+ */
+export type CUPV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Cabo Verde Escudo (ISO 4217 CVE).
@@ -1055,20 +1400,35 @@ export type CVEDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/cve/v/1";
 };
 
-/**
- * An amount denominated in Czech Koruna (ISO 4217 CZK).
- */
-export type CZKDataType = CurrencyDataType;
-
-export type CZKDataTypeWithMetadata = {
-  value: CZKDataType;
-  metadata: CZKDataTypeMetadata;
+export type CZKDataTypeWithMetadataV1 = {
+  value: CZKV1DataType;
+  metadata: CZKV1DataTypeMetadata;
 };
-export type CZKDataTypeMetadata = {
+export type CZKV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/czk/v/1";
+};
+
+export type CZKDataTypeWithMetadataV2 = {
+  value: CZKV2DataType;
+  metadata: CZKV2DataTypeMetadata;
+};
+export type CZKV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/czk/v/2";
 };
+
+/**
+ * An amount denominated in Czech Koruna (ISO 4217 CZK).
+ */
+export type CZKV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Czech Koruna (ISO 4217 CZK).
+ */
+export type CZKV2DataType = CurrencyDataType;
 
 /**
  * A year in the Gregorian calendar.
@@ -1401,20 +1761,35 @@ export type DJFDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/djf/v/1";
 };
 
-/**
- * An amount denominated in Danish Krone (ISO 4217 DKK).
- */
-export type DKKDataType = CurrencyDataType;
-
-export type DKKDataTypeWithMetadata = {
-  value: DKKDataType;
-  metadata: DKKDataTypeMetadata;
+export type DKKDataTypeWithMetadataV1 = {
+  value: DKKV1DataType;
+  metadata: DKKV1DataTypeMetadata;
 };
-export type DKKDataTypeMetadata = {
+export type DKKV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/dkk/v/1";
+};
+
+export type DKKDataTypeWithMetadataV2 = {
+  value: DKKV2DataType;
+  metadata: DKKV2DataTypeMetadata;
+};
+export type DKKV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/dkk/v/2";
 };
+
+/**
+ * An amount denominated in Danish Krone (ISO 4217 DKK).
+ */
+export type DKKV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Danish Krone (ISO 4217 DKK).
+ */
+export type DKKV2DataType = CurrencyDataType;
 
 /**
  * A DOI (Digital Object Identifier), used to identify digital objects such as journal articles or datasets.
@@ -1445,20 +1820,35 @@ export type DOIPropertyValue = DOIDataType;
 
 export type DOIPropertyValueWithMetadata = DOIDataTypeWithMetadata;
 
-/**
- * An amount denominated in Dominican Peso (ISO 4217 DOP).
- */
-export type DOPDataType = CurrencyDataType;
-
-export type DOPDataTypeWithMetadata = {
-  value: DOPDataType;
-  metadata: DOPDataTypeMetadata;
+export type DOPDataTypeWithMetadataV1 = {
+  value: DOPV1DataType;
+  metadata: DOPV1DataTypeMetadata;
 };
-export type DOPDataTypeMetadata = {
+export type DOPV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/dop/v/1";
+};
+
+export type DOPDataTypeWithMetadataV2 = {
+  value: DOPV2DataType;
+  metadata: DOPV2DataTypeMetadata;
+};
+export type DOPV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/dop/v/2";
 };
+
+/**
+ * An amount denominated in Dominican Peso (ISO 4217 DOP).
+ */
+export type DOPV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Dominican Peso (ISO 4217 DOP).
+ */
+export type DOPV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Algerian Dinar (ISO 4217 DZD).
@@ -1918,20 +2308,35 @@ export type DurationMetricDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/duration-metric/v/1";
 };
 
-/**
- * An amount denominated in Egyptian Pound (ISO 4217 EGP).
- */
-export type EGPDataType = CurrencyDataType;
-
-export type EGPDataTypeWithMetadata = {
-  value: EGPDataType;
-  metadata: EGPDataTypeMetadata;
+export type EGPDataTypeWithMetadataV1 = {
+  value: EGPV1DataType;
+  metadata: EGPV1DataTypeMetadata;
 };
-export type EGPDataTypeMetadata = {
+export type EGPV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/egp/v/1";
+};
+
+export type EGPDataTypeWithMetadataV2 = {
+  value: EGPV2DataType;
+  metadata: EGPV2DataTypeMetadata;
+};
+export type EGPV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/egp/v/2";
 };
+
+/**
+ * An amount denominated in Egyptian Pound (ISO 4217 EGP).
+ */
+export type EGPV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Egyptian Pound (ISO 4217 EGP).
+ */
+export type EGPV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Nakfa (ISO 4217 ERN).
@@ -1963,20 +2368,35 @@ export type ETBDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/etb/v/1";
 };
 
-/**
- * An amount denominated in Euro (ISO 4217 EUR).
- */
-export type EURDataType = CurrencyDataType;
-
-export type EURDataTypeWithMetadata = {
-  value: EURDataType;
-  metadata: EURDataTypeMetadata;
+export type EURDataTypeWithMetadataV1 = {
+  value: EURV1DataType;
+  metadata: EURV1DataTypeMetadata;
 };
-export type EURDataTypeMetadata = {
+export type EURV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/eur/v/1";
+};
+
+export type EURDataTypeWithMetadataV2 = {
+  value: EURV2DataType;
+  metadata: EURV2DataTypeMetadata;
+};
+export type EURV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/eur/v/2";
 };
+
+/**
+ * An amount denominated in Euro (ISO 4217 EUR).
+ */
+export type EURV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Euro (ISO 4217 EUR).
+ */
+export type EURV2DataType = CurrencyDataType;
 
 /**
  * An identifier for an email box to which messages are delivered.
@@ -2031,35 +2451,65 @@ export type ExpiryDatePropertyValue = DateDataType;
 
 export type ExpiryDatePropertyValueWithMetadata = DateDataTypeWithMetadata;
 
-/**
- * An amount denominated in Fiji Dollar (ISO 4217 FJD).
- */
-export type FJDDataType = CurrencyDataType;
-
-export type FJDDataTypeWithMetadata = {
-  value: FJDDataType;
-  metadata: FJDDataTypeMetadata;
+export type FJDDataTypeWithMetadataV1 = {
+  value: FJDV1DataType;
+  metadata: FJDV1DataTypeMetadata;
 };
-export type FJDDataTypeMetadata = {
+export type FJDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/fjd/v/1";
+};
+
+export type FJDDataTypeWithMetadataV2 = {
+  value: FJDV2DataType;
+  metadata: FJDV2DataTypeMetadata;
+};
+export type FJDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/fjd/v/2";
 };
 
 /**
- * An amount denominated in Falkland Islands Pound (ISO 4217 FKP).
+ * An amount denominated in Fiji Dollar (ISO 4217 FJD).
  */
-export type FKPDataType = CurrencyDataType;
+export type FJDV1DataType = CurrencyDataType;
 
-export type FKPDataTypeWithMetadata = {
-  value: FKPDataType;
-  metadata: FKPDataTypeMetadata;
+/**
+ * An amount denominated in Fiji Dollar (ISO 4217 FJD).
+ */
+export type FJDV2DataType = CurrencyDataType;
+
+export type FKPDataTypeWithMetadataV1 = {
+  value: FKPV1DataType;
+  metadata: FKPV1DataTypeMetadata;
 };
-export type FKPDataTypeMetadata = {
+export type FKPV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/fkp/v/1";
+};
+
+export type FKPDataTypeWithMetadataV2 = {
+  value: FKPV2DataType;
+  metadata: FKPV2DataTypeMetadata;
+};
+export type FKPV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/fkp/v/2";
 };
+
+/**
+ * An amount denominated in Falkland Islands Pound (ISO 4217 FKP).
+ */
+export type FKPV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Falkland Islands Pound (ISO 4217 FKP).
+ */
+export type FKPV2DataType = CurrencyDataType;
 
 /**
  * The name of a feature
@@ -2442,65 +2892,125 @@ export type FulfillsPropertiesWithMetadata = LinkPropertiesWithMetadata & {
   value: {};
 };
 
-/**
- * An amount denominated in Pound Sterling (ISO 4217 GBP).
- */
-export type GBPDataType = CurrencyDataType;
-
-export type GBPDataTypeWithMetadata = {
-  value: GBPDataType;
-  metadata: GBPDataTypeMetadata;
+export type GBPDataTypeWithMetadataV1 = {
+  value: GBPV1DataType;
+  metadata: GBPV1DataTypeMetadata;
 };
-export type GBPDataTypeMetadata = {
+export type GBPV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/gbp/v/1";
+};
+
+export type GBPDataTypeWithMetadataV2 = {
+  value: GBPV2DataType;
+  metadata: GBPV2DataTypeMetadata;
+};
+export type GBPV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/gbp/v/2";
 };
 
 /**
- * An amount denominated in Lari (ISO 4217 GEL).
+ * An amount denominated in Pound Sterling (ISO 4217 GBP).
  */
-export type GELDataType = CurrencyDataType;
+export type GBPV1DataType = CurrencyDataType;
 
-export type GELDataTypeWithMetadata = {
-  value: GELDataType;
-  metadata: GELDataTypeMetadata;
+/**
+ * An amount denominated in Pound Sterling (ISO 4217 GBP).
+ */
+export type GBPV2DataType = CurrencyDataType;
+
+export type GELDataTypeWithMetadataV1 = {
+  value: GELV1DataType;
+  metadata: GELV1DataTypeMetadata;
 };
-export type GELDataTypeMetadata = {
+export type GELV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/gel/v/1";
+};
+
+export type GELDataTypeWithMetadataV2 = {
+  value: GELV2DataType;
+  metadata: GELV2DataTypeMetadata;
+};
+export type GELV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/gel/v/2";
 };
 
 /**
- * An amount denominated in Ghana Cedi (ISO 4217 GHS).
+ * An amount denominated in Lari (ISO 4217 GEL).
  */
-export type GHSDataType = CurrencyDataType;
+export type GELV1DataType = CurrencyDataType;
 
-export type GHSDataTypeWithMetadata = {
-  value: GHSDataType;
-  metadata: GHSDataTypeMetadata;
+/**
+ * An amount denominated in Lari (ISO 4217 GEL).
+ */
+export type GELV2DataType = CurrencyDataType;
+
+export type GHSDataTypeWithMetadataV1 = {
+  value: GHSV1DataType;
+  metadata: GHSV1DataTypeMetadata;
 };
-export type GHSDataTypeMetadata = {
+export type GHSV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/ghs/v/1";
+};
+
+export type GHSDataTypeWithMetadataV2 = {
+  value: GHSV2DataType;
+  metadata: GHSV2DataTypeMetadata;
+};
+export type GHSV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/ghs/v/2";
 };
 
 /**
- * An amount denominated in Gibraltar Pound (ISO 4217 GIP).
+ * An amount denominated in Ghana Cedi (ISO 4217 GHS).
  */
-export type GIPDataType = CurrencyDataType;
+export type GHSV1DataType = CurrencyDataType;
 
-export type GIPDataTypeWithMetadata = {
-  value: GIPDataType;
-  metadata: GIPDataTypeMetadata;
+/**
+ * An amount denominated in Ghana Cedi (ISO 4217 GHS).
+ */
+export type GHSV2DataType = CurrencyDataType;
+
+export type GIPDataTypeWithMetadataV1 = {
+  value: GIPV1DataType;
+  metadata: GIPV1DataTypeMetadata;
 };
-export type GIPDataTypeMetadata = {
+export type GIPV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/gip/v/1";
+};
+
+export type GIPDataTypeWithMetadataV2 = {
+  value: GIPV2DataType;
+  metadata: GIPV2DataTypeMetadata;
+};
+export type GIPV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/gip/v/2";
 };
+
+/**
+ * An amount denominated in Gibraltar Pound (ISO 4217 GIP).
+ */
+export type GIPV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Gibraltar Pound (ISO 4217 GIP).
+ */
+export type GIPV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Dalasi (ISO 4217 GMD).
@@ -2517,50 +3027,95 @@ export type GMDDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/gmd/v/1";
 };
 
-/**
- * An amount denominated in Guinean Franc (ISO 4217 GNF).
- */
-export type GNFDataType = CurrencyDataType;
-
-export type GNFDataTypeWithMetadata = {
-  value: GNFDataType;
-  metadata: GNFDataTypeMetadata;
+export type GNFDataTypeWithMetadataV1 = {
+  value: GNFV1DataType;
+  metadata: GNFV1DataTypeMetadata;
 };
-export type GNFDataTypeMetadata = {
+export type GNFV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/gnf/v/1";
+};
+
+export type GNFDataTypeWithMetadataV2 = {
+  value: GNFV2DataType;
+  metadata: GNFV2DataTypeMetadata;
+};
+export type GNFV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/gnf/v/2";
 };
 
 /**
- * An amount denominated in Quetzal (ISO 4217 GTQ).
+ * An amount denominated in Guinean Franc (ISO 4217 GNF).
  */
-export type GTQDataType = CurrencyDataType;
+export type GNFV1DataType = CurrencyDataType;
 
-export type GTQDataTypeWithMetadata = {
-  value: GTQDataType;
-  metadata: GTQDataTypeMetadata;
+/**
+ * An amount denominated in Guinean Franc (ISO 4217 GNF).
+ */
+export type GNFV2DataType = CurrencyDataType;
+
+export type GTQDataTypeWithMetadataV1 = {
+  value: GTQV1DataType;
+  metadata: GTQV1DataTypeMetadata;
 };
-export type GTQDataTypeMetadata = {
+export type GTQV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/gtq/v/1";
+};
+
+export type GTQDataTypeWithMetadataV2 = {
+  value: GTQV2DataType;
+  metadata: GTQV2DataTypeMetadata;
+};
+export type GTQV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/gtq/v/2";
 };
 
 /**
- * An amount denominated in Guyana Dollar (ISO 4217 GYD).
+ * An amount denominated in Quetzal (ISO 4217 GTQ).
  */
-export type GYDDataType = CurrencyDataType;
+export type GTQV1DataType = CurrencyDataType;
 
-export type GYDDataTypeWithMetadata = {
-  value: GYDDataType;
-  metadata: GYDDataTypeMetadata;
+/**
+ * An amount denominated in Quetzal (ISO 4217 GTQ).
+ */
+export type GTQV2DataType = CurrencyDataType;
+
+export type GYDDataTypeWithMetadataV1 = {
+  value: GYDV1DataType;
+  metadata: GYDV1DataTypeMetadata;
 };
-export type GYDDataTypeMetadata = {
+export type GYDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/gyd/v/1";
+};
+
+export type GYDDataTypeWithMetadataV2 = {
+  value: GYDV2DataType;
+  metadata: GYDV2DataTypeMetadata;
+};
+export type GYDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/gyd/v/2";
 };
+
+/**
+ * An amount denominated in Guyana Dollar (ISO 4217 GYD).
+ */
+export type GYDV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Guyana Dollar (ISO 4217 GYD).
+ */
+export type GYDV2DataType = CurrencyDataType;
 
 /**
  * A natural language description of the objective of something.
@@ -2631,35 +3186,65 @@ export type GrossWeightPropertyValueWithMetadata =
   | MetricTonnesDataTypeWithMetadata
   | PoundsDataTypeWithMetadata;
 
-/**
- * An amount denominated in Hong Kong Dollar (ISO 4217 HKD).
- */
-export type HKDDataType = CurrencyDataType;
-
-export type HKDDataTypeWithMetadata = {
-  value: HKDDataType;
-  metadata: HKDDataTypeMetadata;
+export type HKDDataTypeWithMetadataV1 = {
+  value: HKDV1DataType;
+  metadata: HKDV1DataTypeMetadata;
 };
-export type HKDDataTypeMetadata = {
+export type HKDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/hkd/v/1";
+};
+
+export type HKDDataTypeWithMetadataV2 = {
+  value: HKDV2DataType;
+  metadata: HKDV2DataTypeMetadata;
+};
+export type HKDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/hkd/v/2";
 };
 
 /**
- * An amount denominated in Lempira (ISO 4217 HNL).
+ * An amount denominated in Hong Kong Dollar (ISO 4217 HKD).
  */
-export type HNLDataType = CurrencyDataType;
+export type HKDV1DataType = CurrencyDataType;
 
-export type HNLDataTypeWithMetadata = {
-  value: HNLDataType;
-  metadata: HNLDataTypeMetadata;
+/**
+ * An amount denominated in Hong Kong Dollar (ISO 4217 HKD).
+ */
+export type HKDV2DataType = CurrencyDataType;
+
+export type HNLDataTypeWithMetadataV1 = {
+  value: HNLV1DataType;
+  metadata: HNLV1DataTypeMetadata;
 };
-export type HNLDataTypeMetadata = {
+export type HNLV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/hnl/v/1";
+};
+
+export type HNLDataTypeWithMetadataV2 = {
+  value: HNLV2DataType;
+  metadata: HNLV2DataTypeMetadata;
+};
+export type HNLV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/hnl/v/2";
 };
+
+/**
+ * An amount denominated in Lempira (ISO 4217 HNL).
+ */
+export type HNLV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Lempira (ISO 4217 HNL).
+ */
+export type HNLV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Gourde (ISO 4217 HTG).
@@ -2676,20 +3261,35 @@ export type HTGDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/htg/v/1";
 };
 
-/**
- * An amount denominated in Forint (ISO 4217 HUF).
- */
-export type HUFDataType = CurrencyDataType;
-
-export type HUFDataTypeWithMetadata = {
-  value: HUFDataType;
-  metadata: HUFDataTypeMetadata;
+export type HUFDataTypeWithMetadataV1 = {
+  value: HUFV1DataType;
+  metadata: HUFV1DataTypeMetadata;
 };
-export type HUFDataTypeMetadata = {
+export type HUFV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/huf/v/1";
+};
+
+export type HUFDataTypeWithMetadataV2 = {
+  value: HUFV2DataType;
+  metadata: HUFV2DataTypeMetadata;
+};
+export type HUFV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/huf/v/2";
 };
+
+/**
+ * An amount denominated in Forint (ISO 4217 HUF).
+ */
+export type HUFV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Forint (ISO 4217 HUF).
+ */
+export type HUFV2DataType = CurrencyDataType;
 
 /**
  * Something that something has
@@ -3032,50 +3632,95 @@ export type ICAOCodePropertyValue = TextDataType;
 
 export type ICAOCodePropertyValueWithMetadata = TextDataTypeWithMetadata;
 
-/**
- * An amount denominated in Rupiah (ISO 4217 IDR).
- */
-export type IDRDataType = CurrencyDataType;
-
-export type IDRDataTypeWithMetadata = {
-  value: IDRDataType;
-  metadata: IDRDataTypeMetadata;
+export type IDRDataTypeWithMetadataV1 = {
+  value: IDRV1DataType;
+  metadata: IDRV1DataTypeMetadata;
 };
-export type IDRDataTypeMetadata = {
+export type IDRV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/idr/v/1";
+};
+
+export type IDRDataTypeWithMetadataV2 = {
+  value: IDRV2DataType;
+  metadata: IDRV2DataTypeMetadata;
+};
+export type IDRV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/idr/v/2";
 };
 
 /**
- * An amount denominated in New Israeli Sheqel (ISO 4217 ILS).
+ * An amount denominated in Rupiah (ISO 4217 IDR).
  */
-export type ILSDataType = CurrencyDataType;
+export type IDRV1DataType = CurrencyDataType;
 
-export type ILSDataTypeWithMetadata = {
-  value: ILSDataType;
-  metadata: ILSDataTypeMetadata;
+/**
+ * An amount denominated in Rupiah (ISO 4217 IDR).
+ */
+export type IDRV2DataType = CurrencyDataType;
+
+export type ILSDataTypeWithMetadataV1 = {
+  value: ILSV1DataType;
+  metadata: ILSV1DataTypeMetadata;
 };
-export type ILSDataTypeMetadata = {
+export type ILSV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/ils/v/1";
+};
+
+export type ILSDataTypeWithMetadataV2 = {
+  value: ILSV2DataType;
+  metadata: ILSV2DataTypeMetadata;
+};
+export type ILSV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/ils/v/2";
 };
 
 /**
- * An amount denominated in Indian Rupee (ISO 4217 INR).
+ * An amount denominated in New Israeli Sheqel (ISO 4217 ILS).
  */
-export type INRDataType = CurrencyDataType;
+export type ILSV1DataType = CurrencyDataType;
 
-export type INRDataTypeWithMetadata = {
-  value: INRDataType;
-  metadata: INRDataTypeMetadata;
+/**
+ * An amount denominated in New Israeli Sheqel (ISO 4217 ILS).
+ */
+export type ILSV2DataType = CurrencyDataType;
+
+export type INRDataTypeWithMetadataV1 = {
+  value: INRV1DataType;
+  metadata: INRV1DataTypeMetadata;
 };
-export type INRDataTypeMetadata = {
+export type INRV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/inr/v/1";
+};
+
+export type INRDataTypeWithMetadataV2 = {
+  value: INRV2DataType;
+  metadata: INRV2DataTypeMetadata;
+};
+export type INRV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/inr/v/2";
 };
+
+/**
+ * An amount denominated in Indian Rupee (ISO 4217 INR).
+ */
+export type INRV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Indian Rupee (ISO 4217 INR).
+ */
+export type INRV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Iraqi Dinar (ISO 4217 IQD).
@@ -3107,20 +3752,35 @@ export type IRRDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/irr/v/1";
 };
 
-/**
- * An amount denominated in Iceland Krona (ISO 4217 ISK).
- */
-export type ISKDataType = CurrencyDataType;
-
-export type ISKDataTypeWithMetadata = {
-  value: ISKDataType;
-  metadata: ISKDataTypeMetadata;
+export type ISKDataTypeWithMetadataV1 = {
+  value: ISKV1DataType;
+  metadata: ISKV1DataTypeMetadata;
 };
-export type ISKDataTypeMetadata = {
+export type ISKV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/isk/v/1";
+};
+
+export type ISKDataTypeWithMetadataV2 = {
+  value: ISKV2DataType;
+  metadata: ISKV2DataTypeMetadata;
+};
+export type ISKV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/isk/v/2";
 };
+
+/**
+ * An amount denominated in Iceland Krona (ISO 4217 ISK).
+ */
+export type ISKV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Iceland Krona (ISO 4217 ISK).
+ */
+export type ISKV2DataType = CurrencyDataType;
 
 /**
  * An emoji icon.
@@ -3420,20 +4080,35 @@ export type ItemNumberPropertyValue = TextDataType;
 
 export type ItemNumberPropertyValueWithMetadata = TextDataTypeWithMetadata;
 
-/**
- * An amount denominated in Jamaican Dollar (ISO 4217 JMD).
- */
-export type JMDDataType = CurrencyDataType;
-
-export type JMDDataTypeWithMetadata = {
-  value: JMDDataType;
-  metadata: JMDDataTypeMetadata;
+export type JMDDataTypeWithMetadataV1 = {
+  value: JMDV1DataType;
+  metadata: JMDV1DataTypeMetadata;
 };
-export type JMDDataTypeMetadata = {
+export type JMDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/jmd/v/1";
+};
+
+export type JMDDataTypeWithMetadataV2 = {
+  value: JMDV2DataType;
+  metadata: JMDV2DataTypeMetadata;
+};
+export type JMDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/jmd/v/2";
 };
+
+/**
+ * An amount denominated in Jamaican Dollar (ISO 4217 JMD).
+ */
+export type JMDV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Jamaican Dollar (ISO 4217 JMD).
+ */
+export type JMDV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Jordanian Dinar (ISO 4217 JOD).
@@ -3450,20 +4125,35 @@ export type JODDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/jod/v/1";
 };
 
-/**
- * An amount denominated in Yen (ISO 4217 JPY).
- */
-export type JPYDataType = CurrencyDataType;
-
-export type JPYDataTypeWithMetadata = {
-  value: JPYDataType;
-  metadata: JPYDataTypeMetadata;
+export type JPYDataTypeWithMetadataV1 = {
+  value: JPYV1DataType;
+  metadata: JPYV1DataTypeMetadata;
 };
-export type JPYDataTypeMetadata = {
+export type JPYV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/jpy/v/1";
+};
+
+export type JPYDataTypeWithMetadataV2 = {
+  value: JPYV2DataType;
+  metadata: JPYV2DataTypeMetadata;
+};
+export type JPYV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/jpy/v/2";
 };
+
+/**
+ * An amount denominated in Yen (ISO 4217 JPY).
+ */
+export type JPYV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Yen (ISO 4217 JPY).
+ */
+export type JPYV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Kenyan Shilling (ISO 4217 KES).
@@ -3480,80 +4170,155 @@ export type KESDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/kes/v/1";
 };
 
-/**
- * An amount denominated in Som (ISO 4217 KGS).
- */
-export type KGSDataType = CurrencyDataType;
-
-export type KGSDataTypeWithMetadata = {
-  value: KGSDataType;
-  metadata: KGSDataTypeMetadata;
+export type KGSDataTypeWithMetadataV1 = {
+  value: KGSV1DataType;
+  metadata: KGSV1DataTypeMetadata;
 };
-export type KGSDataTypeMetadata = {
+export type KGSV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/kgs/v/1";
+};
+
+export type KGSDataTypeWithMetadataV2 = {
+  value: KGSV2DataType;
+  metadata: KGSV2DataTypeMetadata;
+};
+export type KGSV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/kgs/v/2";
 };
 
 /**
- * An amount denominated in Riel (ISO 4217 KHR).
+ * An amount denominated in Som (ISO 4217 KGS).
  */
-export type KHRDataType = CurrencyDataType;
+export type KGSV1DataType = CurrencyDataType;
 
-export type KHRDataTypeWithMetadata = {
-  value: KHRDataType;
-  metadata: KHRDataTypeMetadata;
+/**
+ * An amount denominated in Som (ISO 4217 KGS).
+ */
+export type KGSV2DataType = CurrencyDataType;
+
+export type KHRDataTypeWithMetadataV1 = {
+  value: KHRV1DataType;
+  metadata: KHRV1DataTypeMetadata;
 };
-export type KHRDataTypeMetadata = {
+export type KHRV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/khr/v/1";
+};
+
+export type KHRDataTypeWithMetadataV2 = {
+  value: KHRV2DataType;
+  metadata: KHRV2DataTypeMetadata;
+};
+export type KHRV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/khr/v/2";
 };
 
 /**
- * An amount denominated in Comorian Franc (ISO 4217 KMF).
+ * An amount denominated in Riel (ISO 4217 KHR).
  */
-export type KMFDataType = CurrencyDataType;
+export type KHRV1DataType = CurrencyDataType;
 
-export type KMFDataTypeWithMetadata = {
-  value: KMFDataType;
-  metadata: KMFDataTypeMetadata;
+/**
+ * An amount denominated in Riel (ISO 4217 KHR).
+ */
+export type KHRV2DataType = CurrencyDataType;
+
+export type KMFDataTypeWithMetadataV1 = {
+  value: KMFV1DataType;
+  metadata: KMFV1DataTypeMetadata;
 };
-export type KMFDataTypeMetadata = {
+export type KMFV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/kmf/v/1";
+};
+
+export type KMFDataTypeWithMetadataV2 = {
+  value: KMFV2DataType;
+  metadata: KMFV2DataTypeMetadata;
+};
+export type KMFV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/kmf/v/2";
 };
 
 /**
- * An amount denominated in North Korean Won (ISO 4217 KPW).
+ * An amount denominated in Comorian Franc (ISO 4217 KMF).
  */
-export type KPWDataType = CurrencyDataType;
+export type KMFV1DataType = CurrencyDataType;
 
-export type KPWDataTypeWithMetadata = {
-  value: KPWDataType;
-  metadata: KPWDataTypeMetadata;
+/**
+ * An amount denominated in Comorian Franc (ISO 4217 KMF).
+ */
+export type KMFV2DataType = CurrencyDataType;
+
+export type KPWDataTypeWithMetadataV1 = {
+  value: KPWV1DataType;
+  metadata: KPWV1DataTypeMetadata;
 };
-export type KPWDataTypeMetadata = {
+export type KPWV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/kpw/v/1";
+};
+
+export type KPWDataTypeWithMetadataV2 = {
+  value: KPWV2DataType;
+  metadata: KPWV2DataTypeMetadata;
+};
+export type KPWV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/kpw/v/2";
 };
 
 /**
- * An amount denominated in Won (ISO 4217 KRW).
+ * An amount denominated in North Korean Won (ISO 4217 KPW).
  */
-export type KRWDataType = CurrencyDataType;
+export type KPWV1DataType = CurrencyDataType;
 
-export type KRWDataTypeWithMetadata = {
-  value: KRWDataType;
-  metadata: KRWDataTypeMetadata;
+/**
+ * An amount denominated in North Korean Won (ISO 4217 KPW).
+ */
+export type KPWV2DataType = CurrencyDataType;
+
+export type KRWDataTypeWithMetadataV1 = {
+  value: KRWV1DataType;
+  metadata: KRWV1DataTypeMetadata;
 };
-export type KRWDataTypeMetadata = {
+export type KRWV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/krw/v/1";
+};
+
+export type KRWDataTypeWithMetadataV2 = {
+  value: KRWV2DataType;
+  metadata: KRWV2DataTypeMetadata;
+};
+export type KRWV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/krw/v/2";
 };
+
+/**
+ * An amount denominated in Won (ISO 4217 KRW).
+ */
+export type KRWV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Won (ISO 4217 KRW).
+ */
+export type KRWV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Kuwaiti Dinar (ISO 4217 KWD).
@@ -3570,35 +4335,65 @@ export type KWDDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/kwd/v/1";
 };
 
-/**
- * An amount denominated in Cayman Islands Dollar (ISO 4217 KYD).
- */
-export type KYDDataType = CurrencyDataType;
-
-export type KYDDataTypeWithMetadata = {
-  value: KYDDataType;
-  metadata: KYDDataTypeMetadata;
+export type KYDDataTypeWithMetadataV1 = {
+  value: KYDV1DataType;
+  metadata: KYDV1DataTypeMetadata;
 };
-export type KYDDataTypeMetadata = {
+export type KYDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/kyd/v/1";
+};
+
+export type KYDDataTypeWithMetadataV2 = {
+  value: KYDV2DataType;
+  metadata: KYDV2DataTypeMetadata;
+};
+export type KYDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/kyd/v/2";
 };
 
 /**
- * An amount denominated in Tenge (ISO 4217 KZT).
+ * An amount denominated in Cayman Islands Dollar (ISO 4217 KYD).
  */
-export type KZTDataType = CurrencyDataType;
+export type KYDV1DataType = CurrencyDataType;
 
-export type KZTDataTypeWithMetadata = {
-  value: KZTDataType;
-  metadata: KZTDataTypeMetadata;
+/**
+ * An amount denominated in Cayman Islands Dollar (ISO 4217 KYD).
+ */
+export type KYDV2DataType = CurrencyDataType;
+
+export type KZTDataTypeWithMetadataV1 = {
+  value: KZTV1DataType;
+  metadata: KZTV1DataTypeMetadata;
 };
-export type KZTDataTypeMetadata = {
+export type KZTV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/kzt/v/1";
+};
+
+export type KZTDataTypeWithMetadataV2 = {
+  value: KZTV2DataType;
+  metadata: KZTV2DataTypeMetadata;
+};
+export type KZTV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/kzt/v/2";
 };
+
+/**
+ * An amount denominated in Tenge (ISO 4217 KZT).
+ */
+export type KZTV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Tenge (ISO 4217 KZT).
+ */
+export type KZTV2DataType = CurrencyDataType;
 
 /**
  * The SI base unit of mass, equal to 1000 grams.
@@ -3638,65 +4433,125 @@ export type KratosIdentityIdPropertyValue = TextDataType;
 export type KratosIdentityIdPropertyValueWithMetadata =
   TextDataTypeWithMetadata;
 
-/**
- * An amount denominated in Lao Kip (ISO 4217 LAK).
- */
-export type LAKDataType = CurrencyDataType;
-
-export type LAKDataTypeWithMetadata = {
-  value: LAKDataType;
-  metadata: LAKDataTypeMetadata;
+export type LAKDataTypeWithMetadataV1 = {
+  value: LAKV1DataType;
+  metadata: LAKV1DataTypeMetadata;
 };
-export type LAKDataTypeMetadata = {
+export type LAKV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/lak/v/1";
+};
+
+export type LAKDataTypeWithMetadataV2 = {
+  value: LAKV2DataType;
+  metadata: LAKV2DataTypeMetadata;
+};
+export type LAKV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/lak/v/2";
 };
 
 /**
- * An amount denominated in Lebanese Pound (ISO 4217 LBP).
+ * An amount denominated in Lao Kip (ISO 4217 LAK).
  */
-export type LBPDataType = CurrencyDataType;
+export type LAKV1DataType = CurrencyDataType;
 
-export type LBPDataTypeWithMetadata = {
-  value: LBPDataType;
-  metadata: LBPDataTypeMetadata;
+/**
+ * An amount denominated in Lao Kip (ISO 4217 LAK).
+ */
+export type LAKV2DataType = CurrencyDataType;
+
+export type LBPDataTypeWithMetadataV1 = {
+  value: LBPV1DataType;
+  metadata: LBPV1DataTypeMetadata;
 };
-export type LBPDataTypeMetadata = {
+export type LBPV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/lbp/v/1";
+};
+
+export type LBPDataTypeWithMetadataV2 = {
+  value: LBPV2DataType;
+  metadata: LBPV2DataTypeMetadata;
+};
+export type LBPV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/lbp/v/2";
 };
 
 /**
- * An amount denominated in Sri Lanka Rupee (ISO 4217 LKR).
+ * An amount denominated in Lebanese Pound (ISO 4217 LBP).
  */
-export type LKRDataType = CurrencyDataType;
+export type LBPV1DataType = CurrencyDataType;
 
-export type LKRDataTypeWithMetadata = {
-  value: LKRDataType;
-  metadata: LKRDataTypeMetadata;
+/**
+ * An amount denominated in Lebanese Pound (ISO 4217 LBP).
+ */
+export type LBPV2DataType = CurrencyDataType;
+
+export type LKRDataTypeWithMetadataV1 = {
+  value: LKRV1DataType;
+  metadata: LKRV1DataTypeMetadata;
 };
-export type LKRDataTypeMetadata = {
+export type LKRV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/lkr/v/1";
+};
+
+export type LKRDataTypeWithMetadataV2 = {
+  value: LKRV2DataType;
+  metadata: LKRV2DataTypeMetadata;
+};
+export type LKRV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/lkr/v/2";
 };
 
 /**
- * An amount denominated in Liberian Dollar (ISO 4217 LRD).
+ * An amount denominated in Sri Lanka Rupee (ISO 4217 LKR).
  */
-export type LRDDataType = CurrencyDataType;
+export type LKRV1DataType = CurrencyDataType;
 
-export type LRDDataTypeWithMetadata = {
-  value: LRDDataType;
-  metadata: LRDDataTypeMetadata;
+/**
+ * An amount denominated in Sri Lanka Rupee (ISO 4217 LKR).
+ */
+export type LKRV2DataType = CurrencyDataType;
+
+export type LRDDataTypeWithMetadataV1 = {
+  value: LRDV1DataType;
+  metadata: LRDV1DataTypeMetadata;
 };
-export type LRDDataTypeMetadata = {
+export type LRDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/lrd/v/1";
+};
+
+export type LRDDataTypeWithMetadataV2 = {
+  value: LRDV2DataType;
+  metadata: LRDV2DataTypeMetadata;
+};
+export type LRDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/lrd/v/2";
 };
+
+/**
+ * An amount denominated in Liberian Dollar (ISO 4217 LRD).
+ */
+export type LRDV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Liberian Dollar (ISO 4217 LRD).
+ */
+export type LRDV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Loti (ISO 4217 LSL).
@@ -3888,20 +4743,35 @@ export type MDLDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/mdl/v/1";
 };
 
-/**
- * An amount denominated in Malagasy Ariary (ISO 4217 MGA).
- */
-export type MGADataType = CurrencyDataType;
-
-export type MGADataTypeWithMetadata = {
-  value: MGADataType;
-  metadata: MGADataTypeMetadata;
+export type MGADataTypeWithMetadataV1 = {
+  value: MGAV1DataType;
+  metadata: MGAV1DataTypeMetadata;
 };
-export type MGADataTypeMetadata = {
+export type MGAV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/mga/v/1";
+};
+
+export type MGADataTypeWithMetadataV2 = {
+  value: MGAV2DataType;
+  metadata: MGAV2DataTypeMetadata;
+};
+export type MGAV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/mga/v/2";
 };
+
+/**
+ * An amount denominated in Malagasy Ariary (ISO 4217 MGA).
+ */
+export type MGAV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Malagasy Ariary (ISO 4217 MGA).
+ */
+export type MGAV2DataType = CurrencyDataType;
 
 /**
  * A MIME (Multipurpose Internet Mail Extensions) type.
@@ -3927,35 +4797,65 @@ export type MKDDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/mkd/v/1";
 };
 
-/**
- * An amount denominated in Kyat (ISO 4217 MMK).
- */
-export type MMKDataType = CurrencyDataType;
-
-export type MMKDataTypeWithMetadata = {
-  value: MMKDataType;
-  metadata: MMKDataTypeMetadata;
+export type MMKDataTypeWithMetadataV1 = {
+  value: MMKV1DataType;
+  metadata: MMKV1DataTypeMetadata;
 };
-export type MMKDataTypeMetadata = {
+export type MMKV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/mmk/v/1";
+};
+
+export type MMKDataTypeWithMetadataV2 = {
+  value: MMKV2DataType;
+  metadata: MMKV2DataTypeMetadata;
+};
+export type MMKV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/mmk/v/2";
 };
 
 /**
- * An amount denominated in Tugrik (ISO 4217 MNT).
+ * An amount denominated in Kyat (ISO 4217 MMK).
  */
-export type MNTDataType = CurrencyDataType;
+export type MMKV1DataType = CurrencyDataType;
 
-export type MNTDataTypeWithMetadata = {
-  value: MNTDataType;
-  metadata: MNTDataTypeMetadata;
+/**
+ * An amount denominated in Kyat (ISO 4217 MMK).
+ */
+export type MMKV2DataType = CurrencyDataType;
+
+export type MNTDataTypeWithMetadataV1 = {
+  value: MNTV1DataType;
+  metadata: MNTV1DataTypeMetadata;
 };
-export type MNTDataTypeMetadata = {
+export type MNTV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/mnt/v/1";
+};
+
+export type MNTDataTypeWithMetadataV2 = {
+  value: MNTV2DataType;
+  metadata: MNTV2DataTypeMetadata;
+};
+export type MNTV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/mnt/v/2";
 };
+
+/**
+ * An amount denominated in Tugrik (ISO 4217 MNT).
+ */
+export type MNTV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Tugrik (ISO 4217 MNT).
+ */
+export type MNTV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Pataca (ISO 4217 MOP).
@@ -3994,20 +4894,35 @@ export type MRUDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/mru/v/1";
 };
 
-/**
- * An amount denominated in Mauritius Rupee (ISO 4217 MUR).
- */
-export type MURDataType = CurrencyDataType;
-
-export type MURDataTypeWithMetadata = {
-  value: MURDataType;
-  metadata: MURDataTypeMetadata;
+export type MURDataTypeWithMetadataV1 = {
+  value: MURV1DataType;
+  metadata: MURV1DataTypeMetadata;
 };
-export type MURDataTypeMetadata = {
+export type MURV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/mur/v/1";
+};
+
+export type MURDataTypeWithMetadataV2 = {
+  value: MURV2DataType;
+  metadata: MURV2DataTypeMetadata;
+};
+export type MURV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/mur/v/2";
 };
+
+/**
+ * An amount denominated in Mauritius Rupee (ISO 4217 MUR).
+ */
+export type MURV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Mauritius Rupee (ISO 4217 MUR).
+ */
+export type MURV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Rufiyaa (ISO 4217 MVR).
@@ -4039,35 +4954,65 @@ export type MWKDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/mwk/v/1";
 };
 
-/**
- * An amount denominated in Mexican Peso (ISO 4217 MXN).
- */
-export type MXNDataType = CurrencyDataType;
-
-export type MXNDataTypeWithMetadata = {
-  value: MXNDataType;
-  metadata: MXNDataTypeMetadata;
+export type MXNDataTypeWithMetadataV1 = {
+  value: MXNV1DataType;
+  metadata: MXNV1DataTypeMetadata;
 };
-export type MXNDataTypeMetadata = {
+export type MXNV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/mxn/v/1";
+};
+
+export type MXNDataTypeWithMetadataV2 = {
+  value: MXNV2DataType;
+  metadata: MXNV2DataTypeMetadata;
+};
+export type MXNV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/mxn/v/2";
 };
 
 /**
- * An amount denominated in Malaysian Ringgit (ISO 4217 MYR).
+ * An amount denominated in Mexican Peso (ISO 4217 MXN).
  */
-export type MYRDataType = CurrencyDataType;
+export type MXNV1DataType = CurrencyDataType;
 
-export type MYRDataTypeWithMetadata = {
-  value: MYRDataType;
-  metadata: MYRDataTypeMetadata;
+/**
+ * An amount denominated in Mexican Peso (ISO 4217 MXN).
+ */
+export type MXNV2DataType = CurrencyDataType;
+
+export type MYRDataTypeWithMetadataV1 = {
+  value: MYRV1DataType;
+  metadata: MYRV1DataTypeMetadata;
 };
-export type MYRDataTypeMetadata = {
+export type MYRV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/myr/v/1";
+};
+
+export type MYRDataTypeWithMetadataV2 = {
+  value: MYRV2DataType;
+  metadata: MYRV2DataTypeMetadata;
+};
+export type MYRV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/myr/v/2";
 };
+
+/**
+ * An amount denominated in Malaysian Ringgit (ISO 4217 MYR).
+ */
+export type MYRV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Malaysian Ringgit (ISO 4217 MYR).
+ */
+export type MYRV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Mozambique Metical (ISO 4217 MZN).
@@ -4308,95 +5253,185 @@ export type MillimetersDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/millimeters/v/2";
 };
 
-/**
- * An amount denominated in Namibia Dollar (ISO 4217 NAD).
- */
-export type NADDataType = CurrencyDataType;
-
-export type NADDataTypeWithMetadata = {
-  value: NADDataType;
-  metadata: NADDataTypeMetadata;
+export type NADDataTypeWithMetadataV1 = {
+  value: NADV1DataType;
+  metadata: NADV1DataTypeMetadata;
 };
-export type NADDataTypeMetadata = {
+export type NADV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/nad/v/1";
+};
+
+export type NADDataTypeWithMetadataV2 = {
+  value: NADV2DataType;
+  metadata: NADV2DataTypeMetadata;
+};
+export type NADV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/nad/v/2";
 };
 
 /**
- * An amount denominated in Naira (ISO 4217 NGN).
+ * An amount denominated in Namibia Dollar (ISO 4217 NAD).
  */
-export type NGNDataType = CurrencyDataType;
+export type NADV1DataType = CurrencyDataType;
 
-export type NGNDataTypeWithMetadata = {
-  value: NGNDataType;
-  metadata: NGNDataTypeMetadata;
+/**
+ * An amount denominated in Namibia Dollar (ISO 4217 NAD).
+ */
+export type NADV2DataType = CurrencyDataType;
+
+export type NGNDataTypeWithMetadataV1 = {
+  value: NGNV1DataType;
+  metadata: NGNV1DataTypeMetadata;
 };
-export type NGNDataTypeMetadata = {
+export type NGNV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/ngn/v/1";
+};
+
+export type NGNDataTypeWithMetadataV2 = {
+  value: NGNV2DataType;
+  metadata: NGNV2DataTypeMetadata;
+};
+export type NGNV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/ngn/v/2";
 };
 
 /**
- * An amount denominated in Cordoba Oro (ISO 4217 NIO).
+ * An amount denominated in Naira (ISO 4217 NGN).
  */
-export type NIODataType = CurrencyDataType;
+export type NGNV1DataType = CurrencyDataType;
 
-export type NIODataTypeWithMetadata = {
-  value: NIODataType;
-  metadata: NIODataTypeMetadata;
+/**
+ * An amount denominated in Naira (ISO 4217 NGN).
+ */
+export type NGNV2DataType = CurrencyDataType;
+
+export type NIODataTypeWithMetadataV1 = {
+  value: NIOV1DataType;
+  metadata: NIOV1DataTypeMetadata;
 };
-export type NIODataTypeMetadata = {
+export type NIOV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/nio/v/1";
+};
+
+export type NIODataTypeWithMetadataV2 = {
+  value: NIOV2DataType;
+  metadata: NIOV2DataTypeMetadata;
+};
+export type NIOV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/nio/v/2";
 };
 
 /**
- * An amount denominated in Norwegian Krone (ISO 4217 NOK).
+ * An amount denominated in Cordoba Oro (ISO 4217 NIO).
  */
-export type NOKDataType = CurrencyDataType;
+export type NIOV1DataType = CurrencyDataType;
 
-export type NOKDataTypeWithMetadata = {
-  value: NOKDataType;
-  metadata: NOKDataTypeMetadata;
+/**
+ * An amount denominated in Cordoba Oro (ISO 4217 NIO).
+ */
+export type NIOV2DataType = CurrencyDataType;
+
+export type NOKDataTypeWithMetadataV1 = {
+  value: NOKV1DataType;
+  metadata: NOKV1DataTypeMetadata;
 };
-export type NOKDataTypeMetadata = {
+export type NOKV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/nok/v/1";
+};
+
+export type NOKDataTypeWithMetadataV2 = {
+  value: NOKV2DataType;
+  metadata: NOKV2DataTypeMetadata;
+};
+export type NOKV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/nok/v/2";
 };
 
 /**
- * An amount denominated in Nepalese Rupee (ISO 4217 NPR).
+ * An amount denominated in Norwegian Krone (ISO 4217 NOK).
  */
-export type NPRDataType = CurrencyDataType;
+export type NOKV1DataType = CurrencyDataType;
 
-export type NPRDataTypeWithMetadata = {
-  value: NPRDataType;
-  metadata: NPRDataTypeMetadata;
+/**
+ * An amount denominated in Norwegian Krone (ISO 4217 NOK).
+ */
+export type NOKV2DataType = CurrencyDataType;
+
+export type NPRDataTypeWithMetadataV1 = {
+  value: NPRV1DataType;
+  metadata: NPRV1DataTypeMetadata;
 };
-export type NPRDataTypeMetadata = {
+export type NPRV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/npr/v/1";
+};
+
+export type NPRDataTypeWithMetadataV2 = {
+  value: NPRV2DataType;
+  metadata: NPRV2DataTypeMetadata;
+};
+export type NPRV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/npr/v/2";
 };
 
 /**
- * An amount denominated in New Zealand Dollar (ISO 4217 NZD).
+ * An amount denominated in Nepalese Rupee (ISO 4217 NPR).
  */
-export type NZDDataType = CurrencyDataType;
+export type NPRV1DataType = CurrencyDataType;
 
-export type NZDDataTypeWithMetadata = {
-  value: NZDDataType;
-  metadata: NZDDataTypeMetadata;
+/**
+ * An amount denominated in Nepalese Rupee (ISO 4217 NPR).
+ */
+export type NPRV2DataType = CurrencyDataType;
+
+export type NZDDataTypeWithMetadataV1 = {
+  value: NZDV1DataType;
+  metadata: NZDV1DataTypeMetadata;
 };
-export type NZDDataTypeMetadata = {
+export type NZDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/nzd/v/1";
+};
+
+export type NZDDataTypeWithMetadataV2 = {
+  value: NZDV2DataType;
+  metadata: NZDV2DataTypeMetadata;
+};
+export type NZDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/nzd/v/2";
 };
+
+/**
+ * An amount denominated in New Zealand Dollar (ISO 4217 NZD).
+ */
+export type NZDV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in New Zealand Dollar (ISO 4217 NZD).
+ */
+export type NZDV2DataType = CurrencyDataType;
 
 /**
  * A word or set of words by which something is known, addressed, or referred to.
@@ -4412,161 +5447,261 @@ export type NetValuePropertyValue = AEDDataType;
 
 export type NetValuePropertyValueWithMetadata =
   | AEDDataTypeWithMetadata
-  | AUDDataTypeWithMetadata
-  | BRLDataTypeWithMetadata
-  | CADDataTypeWithMetadata
-  | CHFDataTypeWithMetadata
-  | CNYDataTypeWithMetadata
-  | EURDataTypeWithMetadata
-  | GBPDataTypeWithMetadata
-  | IDRDataTypeWithMetadata
-  | JPYDataTypeWithMetadata
-  | KRWDataTypeWithMetadata
+  | AUDDataTypeWithMetadataV2
+  | BRLDataTypeWithMetadataV2
+  | CADDataTypeWithMetadataV2
+  | CHFDataTypeWithMetadataV2
+  | CNYDataTypeWithMetadataV2
+  | EURDataTypeWithMetadataV2
+  | GBPDataTypeWithMetadataV2
+  | IDRDataTypeWithMetadataV2
+  | JPYDataTypeWithMetadataV2
+  | KRWDataTypeWithMetadataV2
   | KWDDataTypeWithMetadata
-  | MXNDataTypeWithMetadata
+  | MXNDataTypeWithMetadataV2
   | OMRDataTypeWithMetadata
   | PENDataTypeWithMetadata
   | QARDataTypeWithMetadata
-  | RUBDataTypeWithMetadata
-  | SGDDataTypeWithMetadata
-  | UAHDataTypeWithMetadata
-  | USDDataTypeWithMetadata
-  | ZARDataTypeWithMetadata
-  | AFNDataTypeWithMetadata
+  | RUBDataTypeWithMetadataV2
+  | SGDDataTypeWithMetadataV2
+  | UAHDataTypeWithMetadataV2
+  | USDDataTypeWithMetadataV2
+  | ZARDataTypeWithMetadataV2
+  | AFNDataTypeWithMetadataV2
   | ALLDataTypeWithMetadata
-  | AMDDataTypeWithMetadata
+  | AMDDataTypeWithMetadataV2
   | ANGDataTypeWithMetadata
-  | AOADataTypeWithMetadata
-  | ARSDataTypeWithMetadata
+  | AOADataTypeWithMetadataV2
+  | ARSDataTypeWithMetadataV2
   | AWGDataTypeWithMetadata
-  | AZNDataTypeWithMetadata
-  | BAMDataTypeWithMetadata
-  | BBDDataTypeWithMetadata
-  | BDTDataTypeWithMetadata
+  | AZNDataTypeWithMetadataV2
+  | BAMDataTypeWithMetadataV2
+  | BBDDataTypeWithMetadataV2
+  | BDTDataTypeWithMetadataV2
   | BGNDataTypeWithMetadata
   | BHDDataTypeWithMetadata
   | BIFDataTypeWithMetadata
-  | BMDDataTypeWithMetadata
-  | BNDDataTypeWithMetadata
-  | BOBDataTypeWithMetadata
-  | BSDDataTypeWithMetadata
+  | BMDDataTypeWithMetadataV2
+  | BNDDataTypeWithMetadataV2
+  | BOBDataTypeWithMetadataV2
+  | BSDDataTypeWithMetadataV2
   | BTNDataTypeWithMetadata
-  | BWPDataTypeWithMetadata
+  | BWPDataTypeWithMetadataV2
   | BYNDataTypeWithMetadata
-  | BZDDataTypeWithMetadata
+  | BZDDataTypeWithMetadataV2
   | CDFDataTypeWithMetadata
-  | CLPDataTypeWithMetadata
-  | COPDataTypeWithMetadata
-  | CRCDataTypeWithMetadata
-  | CUPDataTypeWithMetadata
+  | CLPDataTypeWithMetadataV2
+  | COPDataTypeWithMetadataV2
+  | CRCDataTypeWithMetadataV2
+  | CUPDataTypeWithMetadataV2
   | CVEDataTypeWithMetadata
-  | CZKDataTypeWithMetadata
+  | CZKDataTypeWithMetadataV2
   | DJFDataTypeWithMetadata
-  | DKKDataTypeWithMetadata
-  | DOPDataTypeWithMetadata
+  | DKKDataTypeWithMetadataV2
+  | DOPDataTypeWithMetadataV2
   | DZDDataTypeWithMetadata
-  | EGPDataTypeWithMetadata
+  | EGPDataTypeWithMetadataV2
   | ERNDataTypeWithMetadata
   | ETBDataTypeWithMetadata
-  | FJDDataTypeWithMetadata
-  | FKPDataTypeWithMetadata
-  | GELDataTypeWithMetadata
-  | GHSDataTypeWithMetadata
-  | GIPDataTypeWithMetadata
+  | FJDDataTypeWithMetadataV2
+  | FKPDataTypeWithMetadataV2
+  | GELDataTypeWithMetadataV2
+  | GHSDataTypeWithMetadataV2
+  | GIPDataTypeWithMetadataV2
   | GMDDataTypeWithMetadata
-  | GNFDataTypeWithMetadata
-  | GTQDataTypeWithMetadata
-  | GYDDataTypeWithMetadata
-  | HKDDataTypeWithMetadata
-  | HNLDataTypeWithMetadata
+  | GNFDataTypeWithMetadataV2
+  | GTQDataTypeWithMetadataV2
+  | GYDDataTypeWithMetadataV2
+  | HKDDataTypeWithMetadataV2
+  | HNLDataTypeWithMetadataV2
   | HTGDataTypeWithMetadata
-  | HUFDataTypeWithMetadata
-  | ILSDataTypeWithMetadata
-  | INRDataTypeWithMetadata
+  | HUFDataTypeWithMetadataV2
+  | ILSDataTypeWithMetadataV2
+  | INRDataTypeWithMetadataV2
   | IQDDataTypeWithMetadata
   | IRRDataTypeWithMetadata
-  | ISKDataTypeWithMetadata
-  | JMDDataTypeWithMetadata
+  | ISKDataTypeWithMetadataV2
+  | JMDDataTypeWithMetadataV2
   | JODDataTypeWithMetadata
   | KESDataTypeWithMetadata
-  | KGSDataTypeWithMetadata
-  | KHRDataTypeWithMetadata
-  | KMFDataTypeWithMetadata
-  | KPWDataTypeWithMetadata
-  | KYDDataTypeWithMetadata
-  | KZTDataTypeWithMetadata
-  | LAKDataTypeWithMetadata
-  | LBPDataTypeWithMetadata
-  | LKRDataTypeWithMetadata
-  | LRDDataTypeWithMetadata
+  | KGSDataTypeWithMetadataV2
+  | KHRDataTypeWithMetadataV2
+  | KMFDataTypeWithMetadataV2
+  | KPWDataTypeWithMetadataV2
+  | KYDDataTypeWithMetadataV2
+  | KZTDataTypeWithMetadataV2
+  | LAKDataTypeWithMetadataV2
+  | LBPDataTypeWithMetadataV2
+  | LKRDataTypeWithMetadataV2
+  | LRDDataTypeWithMetadataV2
   | LSLDataTypeWithMetadata
   | LYDDataTypeWithMetadata
   | MADDataTypeWithMetadata
   | MDLDataTypeWithMetadata
-  | MGADataTypeWithMetadata
+  | MGADataTypeWithMetadataV2
   | MKDDataTypeWithMetadata
-  | MMKDataTypeWithMetadata
-  | MNTDataTypeWithMetadata
+  | MMKDataTypeWithMetadataV2
+  | MNTDataTypeWithMetadataV2
   | MOPDataTypeWithMetadata
   | MRUDataTypeWithMetadata
-  | MURDataTypeWithMetadata
+  | MURDataTypeWithMetadataV2
   | MVRDataTypeWithMetadata
   | MWKDataTypeWithMetadata
-  | MYRDataTypeWithMetadata
+  | MYRDataTypeWithMetadataV2
   | MZNDataTypeWithMetadata
-  | NADDataTypeWithMetadata
-  | NGNDataTypeWithMetadata
-  | NIODataTypeWithMetadata
-  | NOKDataTypeWithMetadata
-  | NPRDataTypeWithMetadata
-  | NZDDataTypeWithMetadata
+  | NADDataTypeWithMetadataV2
+  | NGNDataTypeWithMetadataV2
+  | NIODataTypeWithMetadataV2
+  | NOKDataTypeWithMetadataV2
+  | NPRDataTypeWithMetadataV2
+  | NZDDataTypeWithMetadataV2
   | PABDataTypeWithMetadata
   | PGKDataTypeWithMetadata
-  | PHPDataTypeWithMetadata
-  | PKRDataTypeWithMetadata
-  | PLNDataTypeWithMetadata
-  | PYGDataTypeWithMetadata
-  | RONDataTypeWithMetadata
+  | PHPDataTypeWithMetadataV2
+  | PKRDataTypeWithMetadataV2
+  | PLNDataTypeWithMetadataV2
+  | PYGDataTypeWithMetadataV2
+  | RONDataTypeWithMetadataV2
   | RSDDataTypeWithMetadata
-  | RWFDataTypeWithMetadata
+  | RWFDataTypeWithMetadataV2
   | SARDataTypeWithMetadata
-  | SBDDataTypeWithMetadata
+  | SBDDataTypeWithMetadataV2
   | SCRDataTypeWithMetadata
   | SDGDataTypeWithMetadata
-  | SEKDataTypeWithMetadata
-  | SHPDataTypeWithMetadata
+  | SEKDataTypeWithMetadataV2
+  | SHPDataTypeWithMetadataV2
   | SLEDataTypeWithMetadata
   | SOSDataTypeWithMetadata
-  | SRDDataTypeWithMetadata
-  | SSPDataTypeWithMetadata
-  | STNDataTypeWithMetadata
+  | SRDDataTypeWithMetadataV2
+  | SSPDataTypeWithMetadataV2
+  | STNDataTypeWithMetadataV2
   | SVCDataTypeWithMetadata
-  | SYPDataTypeWithMetadata
+  | SYPDataTypeWithMetadataV2
   | SZLDataTypeWithMetadata
-  | THBDataTypeWithMetadata
+  | THBDataTypeWithMetadataV2
   | TJSDataTypeWithMetadata
   | TMTDataTypeWithMetadata
   | TNDDataTypeWithMetadata
-  | TOPDataTypeWithMetadata
-  | TRYDataTypeWithMetadata
-  | TTDDataTypeWithMetadata
-  | TWDDataTypeWithMetadata
+  | TOPDataTypeWithMetadataV2
+  | TRYDataTypeWithMetadataV2
+  | TTDDataTypeWithMetadataV2
+  | TWDDataTypeWithMetadataV2
   | TZSDataTypeWithMetadata
   | UGXDataTypeWithMetadata
-  | UYUDataTypeWithMetadata
+  | UYUDataTypeWithMetadataV2
   | UZSDataTypeWithMetadata
   | VESDataTypeWithMetadata
-  | VNDDataTypeWithMetadata
+  | VNDDataTypeWithMetadataV2
   | VUVDataTypeWithMetadata
   | WSTDataTypeWithMetadata
-  | XAFDataTypeWithMetadata
-  | XCDDataTypeWithMetadata
-  | XCGDataTypeWithMetadata
-  | XOFDataTypeWithMetadata
-  | XPFDataTypeWithMetadata
+  | XAFDataTypeWithMetadataV2
+  | XCDDataTypeWithMetadataV2
+  | XCGDataTypeWithMetadataV2
+  | XOFDataTypeWithMetadataV2
+  | XPFDataTypeWithMetadataV2
   | YERDataTypeWithMetadata
-  | ZMWDataTypeWithMetadata
-  | ZWGDataTypeWithMetadata;
+  | ZMWDataTypeWithMetadataV2
+  | ZWGDataTypeWithMetadata
+  | AUDDataTypeWithMetadataV1
+  | BRLDataTypeWithMetadataV1
+  | CADDataTypeWithMetadataV1
+  | CHFDataTypeWithMetadataV1
+  | CNYDataTypeWithMetadataV1
+  | EURDataTypeWithMetadataV1
+  | GBPDataTypeWithMetadataV1
+  | IDRDataTypeWithMetadataV1
+  | JPYDataTypeWithMetadataV1
+  | KRWDataTypeWithMetadataV1
+  | MXNDataTypeWithMetadataV1
+  | RUBDataTypeWithMetadataV1
+  | SGDDataTypeWithMetadataV1
+  | UAHDataTypeWithMetadataV1
+  | USDDataTypeWithMetadataV1
+  | ZARDataTypeWithMetadataV1
+  | AFNDataTypeWithMetadataV1
+  | AMDDataTypeWithMetadataV1
+  | AOADataTypeWithMetadataV1
+  | ARSDataTypeWithMetadataV1
+  | AZNDataTypeWithMetadataV1
+  | BAMDataTypeWithMetadataV1
+  | BBDDataTypeWithMetadataV1
+  | BDTDataTypeWithMetadataV1
+  | BMDDataTypeWithMetadataV1
+  | BNDDataTypeWithMetadataV1
+  | BOBDataTypeWithMetadataV1
+  | BSDDataTypeWithMetadataV1
+  | BWPDataTypeWithMetadataV1
+  | BZDDataTypeWithMetadataV1
+  | CLPDataTypeWithMetadataV1
+  | COPDataTypeWithMetadataV1
+  | CRCDataTypeWithMetadataV1
+  | CUPDataTypeWithMetadataV1
+  | CZKDataTypeWithMetadataV1
+  | DKKDataTypeWithMetadataV1
+  | DOPDataTypeWithMetadataV1
+  | EGPDataTypeWithMetadataV1
+  | FJDDataTypeWithMetadataV1
+  | FKPDataTypeWithMetadataV1
+  | GELDataTypeWithMetadataV1
+  | GHSDataTypeWithMetadataV1
+  | GIPDataTypeWithMetadataV1
+  | GNFDataTypeWithMetadataV1
+  | GTQDataTypeWithMetadataV1
+  | GYDDataTypeWithMetadataV1
+  | HKDDataTypeWithMetadataV1
+  | HNLDataTypeWithMetadataV1
+  | HUFDataTypeWithMetadataV1
+  | ILSDataTypeWithMetadataV1
+  | INRDataTypeWithMetadataV1
+  | ISKDataTypeWithMetadataV1
+  | JMDDataTypeWithMetadataV1
+  | KGSDataTypeWithMetadataV1
+  | KHRDataTypeWithMetadataV1
+  | KMFDataTypeWithMetadataV1
+  | KPWDataTypeWithMetadataV1
+  | KYDDataTypeWithMetadataV1
+  | KZTDataTypeWithMetadataV1
+  | LAKDataTypeWithMetadataV1
+  | LBPDataTypeWithMetadataV1
+  | LKRDataTypeWithMetadataV1
+  | LRDDataTypeWithMetadataV1
+  | MGADataTypeWithMetadataV1
+  | MMKDataTypeWithMetadataV1
+  | MNTDataTypeWithMetadataV1
+  | MURDataTypeWithMetadataV1
+  | MYRDataTypeWithMetadataV1
+  | NADDataTypeWithMetadataV1
+  | NGNDataTypeWithMetadataV1
+  | NIODataTypeWithMetadataV1
+  | NOKDataTypeWithMetadataV1
+  | NPRDataTypeWithMetadataV1
+  | NZDDataTypeWithMetadataV1
+  | PHPDataTypeWithMetadataV1
+  | PKRDataTypeWithMetadataV1
+  | PLNDataTypeWithMetadataV1
+  | PYGDataTypeWithMetadataV1
+  | RONDataTypeWithMetadataV1
+  | RWFDataTypeWithMetadataV1
+  | SBDDataTypeWithMetadataV1
+  | SEKDataTypeWithMetadataV1
+  | SHPDataTypeWithMetadataV1
+  | SRDDataTypeWithMetadataV1
+  | SSPDataTypeWithMetadataV1
+  | STNDataTypeWithMetadataV1
+  | SYPDataTypeWithMetadataV1
+  | THBDataTypeWithMetadataV1
+  | TOPDataTypeWithMetadataV1
+  | TRYDataTypeWithMetadataV1
+  | TTDDataTypeWithMetadataV1
+  | TWDDataTypeWithMetadataV1
+  | UYUDataTypeWithMetadataV1
+  | VNDDataTypeWithMetadataV1
+  | XAFDataTypeWithMetadataV1
+  | XCDDataTypeWithMetadataV1
+  | XCGDataTypeWithMetadataV1
+  | XOFDataTypeWithMetadataV1
+  | XPFDataTypeWithMetadataV1
+  | ZMWDataTypeWithMetadataV1;
 
 /**
  * The weight of an object excluding its packaging or container.
@@ -4982,65 +6117,125 @@ export type PGKDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/pgk/v/1";
 };
 
-/**
- * An amount denominated in Philippine Peso (ISO 4217 PHP).
- */
-export type PHPDataType = CurrencyDataType;
-
-export type PHPDataTypeWithMetadata = {
-  value: PHPDataType;
-  metadata: PHPDataTypeMetadata;
+export type PHPDataTypeWithMetadataV1 = {
+  value: PHPV1DataType;
+  metadata: PHPV1DataTypeMetadata;
 };
-export type PHPDataTypeMetadata = {
+export type PHPV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/php/v/1";
+};
+
+export type PHPDataTypeWithMetadataV2 = {
+  value: PHPV2DataType;
+  metadata: PHPV2DataTypeMetadata;
+};
+export type PHPV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/php/v/2";
 };
 
 /**
- * An amount denominated in Pakistan Rupee (ISO 4217 PKR).
+ * An amount denominated in Philippine Peso (ISO 4217 PHP).
  */
-export type PKRDataType = CurrencyDataType;
+export type PHPV1DataType = CurrencyDataType;
 
-export type PKRDataTypeWithMetadata = {
-  value: PKRDataType;
-  metadata: PKRDataTypeMetadata;
+/**
+ * An amount denominated in Philippine Peso (ISO 4217 PHP).
+ */
+export type PHPV2DataType = CurrencyDataType;
+
+export type PKRDataTypeWithMetadataV1 = {
+  value: PKRV1DataType;
+  metadata: PKRV1DataTypeMetadata;
 };
-export type PKRDataTypeMetadata = {
+export type PKRV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/pkr/v/1";
+};
+
+export type PKRDataTypeWithMetadataV2 = {
+  value: PKRV2DataType;
+  metadata: PKRV2DataTypeMetadata;
+};
+export type PKRV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/pkr/v/2";
 };
 
 /**
- * An amount denominated in Zloty (ISO 4217 PLN).
+ * An amount denominated in Pakistan Rupee (ISO 4217 PKR).
  */
-export type PLNDataType = CurrencyDataType;
+export type PKRV1DataType = CurrencyDataType;
 
-export type PLNDataTypeWithMetadata = {
-  value: PLNDataType;
-  metadata: PLNDataTypeMetadata;
+/**
+ * An amount denominated in Pakistan Rupee (ISO 4217 PKR).
+ */
+export type PKRV2DataType = CurrencyDataType;
+
+export type PLNDataTypeWithMetadataV1 = {
+  value: PLNV1DataType;
+  metadata: PLNV1DataTypeMetadata;
 };
-export type PLNDataTypeMetadata = {
+export type PLNV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/pln/v/1";
+};
+
+export type PLNDataTypeWithMetadataV2 = {
+  value: PLNV2DataType;
+  metadata: PLNV2DataTypeMetadata;
+};
+export type PLNV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/pln/v/2";
 };
 
 /**
- * An amount denominated in Guarani (ISO 4217 PYG).
+ * An amount denominated in Zloty (ISO 4217 PLN).
  */
-export type PYGDataType = CurrencyDataType;
+export type PLNV1DataType = CurrencyDataType;
 
-export type PYGDataTypeWithMetadata = {
-  value: PYGDataType;
-  metadata: PYGDataTypeMetadata;
+/**
+ * An amount denominated in Zloty (ISO 4217 PLN).
+ */
+export type PLNV2DataType = CurrencyDataType;
+
+export type PYGDataTypeWithMetadataV1 = {
+  value: PYGV1DataType;
+  metadata: PYGV1DataTypeMetadata;
 };
-export type PYGDataTypeMetadata = {
+export type PYGV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/pyg/v/1";
+};
+
+export type PYGDataTypeWithMetadataV2 = {
+  value: PYGV2DataType;
+  metadata: PYGV2DataTypeMetadata;
+};
+export type PYGV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/pyg/v/2";
 };
+
+/**
+ * An amount denominated in Guarani (ISO 4217 PYG).
+ */
+export type PYGV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Guarani (ISO 4217 PYG).
+ */
+export type PYGV2DataType = CurrencyDataType;
 
 /**
  * A page for displaying and potentially interacting with data.
@@ -5638,20 +6833,35 @@ export type QualityInspectionStockPropertyValueWithMetadata =
   | DaysDataTypeWithMetadata
   | UnitDataTypeWithMetadata;
 
-/**
- * An amount denominated in Romanian Leu (ISO 4217 RON).
- */
-export type RONDataType = CurrencyDataType;
-
-export type RONDataTypeWithMetadata = {
-  value: RONDataType;
-  metadata: RONDataTypeMetadata;
+export type RONDataTypeWithMetadataV1 = {
+  value: RONV1DataType;
+  metadata: RONV1DataTypeMetadata;
 };
-export type RONDataTypeMetadata = {
+export type RONV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/ron/v/1";
+};
+
+export type RONDataTypeWithMetadataV2 = {
+  value: RONV2DataType;
+  metadata: RONV2DataTypeMetadata;
+};
+export type RONV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/ron/v/2";
 };
+
+/**
+ * An amount denominated in Romanian Leu (ISO 4217 RON).
+ */
+export type RONV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Romanian Leu (ISO 4217 RON).
+ */
+export type RONV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Serbian Dinar (ISO 4217 RSD).
@@ -5668,35 +6878,65 @@ export type RSDDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/rsd/v/1";
 };
 
-/**
- * An amount denominated in Russian Ruble (ISO 4217 RUB).
- */
-export type RUBDataType = CurrencyDataType;
-
-export type RUBDataTypeWithMetadata = {
-  value: RUBDataType;
-  metadata: RUBDataTypeMetadata;
+export type RUBDataTypeWithMetadataV1 = {
+  value: RUBV1DataType;
+  metadata: RUBV1DataTypeMetadata;
 };
-export type RUBDataTypeMetadata = {
+export type RUBV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/rub/v/1";
+};
+
+export type RUBDataTypeWithMetadataV2 = {
+  value: RUBV2DataType;
+  metadata: RUBV2DataTypeMetadata;
+};
+export type RUBV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/rub/v/2";
 };
 
 /**
- * An amount denominated in Rwanda Franc (ISO 4217 RWF).
+ * An amount denominated in Russian Ruble (ISO 4217 RUB).
  */
-export type RWFDataType = CurrencyDataType;
+export type RUBV1DataType = CurrencyDataType;
 
-export type RWFDataTypeWithMetadata = {
-  value: RWFDataType;
-  metadata: RWFDataTypeMetadata;
+/**
+ * An amount denominated in Russian Ruble (ISO 4217 RUB).
+ */
+export type RUBV2DataType = CurrencyDataType;
+
+export type RWFDataTypeWithMetadataV1 = {
+  value: RWFV1DataType;
+  metadata: RWFV1DataTypeMetadata;
 };
-export type RWFDataTypeMetadata = {
+export type RWFV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/rwf/v/1";
+};
+
+export type RWFDataTypeWithMetadataV2 = {
+  value: RWFV2DataType;
+  metadata: RWFV2DataTypeMetadata;
+};
+export type RWFV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/rwf/v/2";
 };
+
+/**
+ * An amount denominated in Rwanda Franc (ISO 4217 RWF).
+ */
+export type RWFV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Rwanda Franc (ISO 4217 RWF).
+ */
+export type RWFV2DataType = CurrencyDataType;
 
 /**
  * The timestamp of when something was read.
@@ -5800,20 +7040,35 @@ export type SARDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/sar/v/1";
 };
 
-/**
- * An amount denominated in Solomon Islands Dollar (ISO 4217 SBD).
- */
-export type SBDDataType = CurrencyDataType;
-
-export type SBDDataTypeWithMetadata = {
-  value: SBDDataType;
-  metadata: SBDDataTypeMetadata;
+export type SBDDataTypeWithMetadataV1 = {
+  value: SBDV1DataType;
+  metadata: SBDV1DataTypeMetadata;
 };
-export type SBDDataTypeMetadata = {
+export type SBDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/sbd/v/1";
+};
+
+export type SBDDataTypeWithMetadataV2 = {
+  value: SBDV2DataType;
+  metadata: SBDV2DataTypeMetadata;
+};
+export type SBDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/sbd/v/2";
 };
+
+/**
+ * An amount denominated in Solomon Islands Dollar (ISO 4217 SBD).
+ */
+export type SBDV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Solomon Islands Dollar (ISO 4217 SBD).
+ */
+export type SBDV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Seychelles Rupee (ISO 4217 SCR).
@@ -5845,50 +7100,95 @@ export type SDGDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/sdg/v/1";
 };
 
-/**
- * An amount denominated in Swedish Krona (ISO 4217 SEK).
- */
-export type SEKDataType = CurrencyDataType;
-
-export type SEKDataTypeWithMetadata = {
-  value: SEKDataType;
-  metadata: SEKDataTypeMetadata;
+export type SEKDataTypeWithMetadataV1 = {
+  value: SEKV1DataType;
+  metadata: SEKV1DataTypeMetadata;
 };
-export type SEKDataTypeMetadata = {
+export type SEKV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/sek/v/1";
+};
+
+export type SEKDataTypeWithMetadataV2 = {
+  value: SEKV2DataType;
+  metadata: SEKV2DataTypeMetadata;
+};
+export type SEKV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/sek/v/2";
 };
 
 /**
- * An amount denominated in Singapore Dollar (ISO 4217 SGD).
+ * An amount denominated in Swedish Krona (ISO 4217 SEK).
  */
-export type SGDDataType = CurrencyDataType;
+export type SEKV1DataType = CurrencyDataType;
 
-export type SGDDataTypeWithMetadata = {
-  value: SGDDataType;
-  metadata: SGDDataTypeMetadata;
+/**
+ * An amount denominated in Swedish Krona (ISO 4217 SEK).
+ */
+export type SEKV2DataType = CurrencyDataType;
+
+export type SGDDataTypeWithMetadataV1 = {
+  value: SGDV1DataType;
+  metadata: SGDV1DataTypeMetadata;
 };
-export type SGDDataTypeMetadata = {
+export type SGDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/sgd/v/1";
+};
+
+export type SGDDataTypeWithMetadataV2 = {
+  value: SGDV2DataType;
+  metadata: SGDV2DataTypeMetadata;
+};
+export type SGDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/sgd/v/2";
 };
 
 /**
- * An amount denominated in Saint Helena Pound (ISO 4217 SHP).
+ * An amount denominated in Singapore Dollar (ISO 4217 SGD).
  */
-export type SHPDataType = CurrencyDataType;
+export type SGDV1DataType = CurrencyDataType;
 
-export type SHPDataTypeWithMetadata = {
-  value: SHPDataType;
-  metadata: SHPDataTypeMetadata;
+/**
+ * An amount denominated in Singapore Dollar (ISO 4217 SGD).
+ */
+export type SGDV2DataType = CurrencyDataType;
+
+export type SHPDataTypeWithMetadataV1 = {
+  value: SHPV1DataType;
+  metadata: SHPV1DataTypeMetadata;
 };
-export type SHPDataTypeMetadata = {
+export type SHPV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/shp/v/1";
+};
+
+export type SHPDataTypeWithMetadataV2 = {
+  value: SHPV2DataType;
+  metadata: SHPV2DataTypeMetadata;
+};
+export type SHPV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/shp/v/2";
 };
+
+/**
+ * An amount denominated in Saint Helena Pound (ISO 4217 SHP).
+ */
+export type SHPV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Saint Helena Pound (ISO 4217 SHP).
+ */
+export type SHPV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Leone (ISO 4217 SLE).
@@ -5920,50 +7220,95 @@ export type SOSDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/sos/v/1";
 };
 
-/**
- * An amount denominated in Surinam Dollar (ISO 4217 SRD).
- */
-export type SRDDataType = CurrencyDataType;
-
-export type SRDDataTypeWithMetadata = {
-  value: SRDDataType;
-  metadata: SRDDataTypeMetadata;
+export type SRDDataTypeWithMetadataV1 = {
+  value: SRDV1DataType;
+  metadata: SRDV1DataTypeMetadata;
 };
-export type SRDDataTypeMetadata = {
+export type SRDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/srd/v/1";
+};
+
+export type SRDDataTypeWithMetadataV2 = {
+  value: SRDV2DataType;
+  metadata: SRDV2DataTypeMetadata;
+};
+export type SRDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/srd/v/2";
 };
 
 /**
- * An amount denominated in South Sudanese Pound (ISO 4217 SSP).
+ * An amount denominated in Surinam Dollar (ISO 4217 SRD).
  */
-export type SSPDataType = CurrencyDataType;
+export type SRDV1DataType = CurrencyDataType;
 
-export type SSPDataTypeWithMetadata = {
-  value: SSPDataType;
-  metadata: SSPDataTypeMetadata;
+/**
+ * An amount denominated in Surinam Dollar (ISO 4217 SRD).
+ */
+export type SRDV2DataType = CurrencyDataType;
+
+export type SSPDataTypeWithMetadataV1 = {
+  value: SSPV1DataType;
+  metadata: SSPV1DataTypeMetadata;
 };
-export type SSPDataTypeMetadata = {
+export type SSPV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/ssp/v/1";
+};
+
+export type SSPDataTypeWithMetadataV2 = {
+  value: SSPV2DataType;
+  metadata: SSPV2DataTypeMetadata;
+};
+export type SSPV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/ssp/v/2";
 };
 
 /**
- * An amount denominated in Dobra (ISO 4217 STN).
+ * An amount denominated in South Sudanese Pound (ISO 4217 SSP).
  */
-export type STNDataType = CurrencyDataType;
+export type SSPV1DataType = CurrencyDataType;
 
-export type STNDataTypeWithMetadata = {
-  value: STNDataType;
-  metadata: STNDataTypeMetadata;
+/**
+ * An amount denominated in South Sudanese Pound (ISO 4217 SSP).
+ */
+export type SSPV2DataType = CurrencyDataType;
+
+export type STNDataTypeWithMetadataV1 = {
+  value: STNV1DataType;
+  metadata: STNV1DataTypeMetadata;
 };
-export type STNDataTypeMetadata = {
+export type STNV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/stn/v/1";
+};
+
+export type STNDataTypeWithMetadataV2 = {
+  value: STNV2DataType;
+  metadata: STNV2DataTypeMetadata;
+};
+export type STNV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/stn/v/2";
 };
+
+/**
+ * An amount denominated in Dobra (ISO 4217 STN).
+ */
+export type STNV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Dobra (ISO 4217 STN).
+ */
+export type STNV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in El Salvador Colon (ISO 4217 SVC).
@@ -5980,20 +7325,35 @@ export type SVCDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/svc/v/1";
 };
 
-/**
- * An amount denominated in Syrian Pound (ISO 4217 SYP).
- */
-export type SYPDataType = CurrencyDataType;
-
-export type SYPDataTypeWithMetadata = {
-  value: SYPDataType;
-  metadata: SYPDataTypeMetadata;
+export type SYPDataTypeWithMetadataV1 = {
+  value: SYPV1DataType;
+  metadata: SYPV1DataTypeMetadata;
 };
-export type SYPDataTypeMetadata = {
+export type SYPV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/syp/v/1";
+};
+
+export type SYPDataTypeWithMetadataV2 = {
+  value: SYPV2DataType;
+  metadata: SYPV2DataTypeMetadata;
+};
+export type SYPV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/syp/v/2";
 };
+
+/**
+ * An amount denominated in Syrian Pound (ISO 4217 SYP).
+ */
+export type SYPV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Syrian Pound (ISO 4217 SYP).
+ */
+export type SYPV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Lilangeni (ISO 4217 SZL).
@@ -6620,20 +7980,35 @@ export type SummaryPropertyValue = TextDataType;
 
 export type SummaryPropertyValueWithMetadata = TextDataTypeWithMetadata;
 
-/**
- * An amount denominated in Baht (ISO 4217 THB).
- */
-export type THBDataType = CurrencyDataType;
-
-export type THBDataTypeWithMetadata = {
-  value: THBDataType;
-  metadata: THBDataTypeMetadata;
+export type THBDataTypeWithMetadataV1 = {
+  value: THBV1DataType;
+  metadata: THBV1DataTypeMetadata;
 };
-export type THBDataTypeMetadata = {
+export type THBV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/thb/v/1";
+};
+
+export type THBDataTypeWithMetadataV2 = {
+  value: THBV2DataType;
+  metadata: THBV2DataTypeMetadata;
+};
+export type THBV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/thb/v/2";
 };
+
+/**
+ * An amount denominated in Baht (ISO 4217 THB).
+ */
+export type THBV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Baht (ISO 4217 THB).
+ */
+export type THBV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Somoni (ISO 4217 TJS).
@@ -6680,65 +8055,125 @@ export type TNDDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/tnd/v/1";
 };
 
-/**
- * An amount denominated in Pa'anga (ISO 4217 TOP).
- */
-export type TOPDataType = CurrencyDataType;
-
-export type TOPDataTypeWithMetadata = {
-  value: TOPDataType;
-  metadata: TOPDataTypeMetadata;
+export type TOPDataTypeWithMetadataV1 = {
+  value: TOPV1DataType;
+  metadata: TOPV1DataTypeMetadata;
 };
-export type TOPDataTypeMetadata = {
+export type TOPV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/top/v/1";
+};
+
+export type TOPDataTypeWithMetadataV2 = {
+  value: TOPV2DataType;
+  metadata: TOPV2DataTypeMetadata;
+};
+export type TOPV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/top/v/2";
 };
 
 /**
- * An amount denominated in Turkish Lira (ISO 4217 TRY).
+ * An amount denominated in Pa'anga (ISO 4217 TOP).
  */
-export type TRYDataType = CurrencyDataType;
+export type TOPV1DataType = CurrencyDataType;
 
-export type TRYDataTypeWithMetadata = {
-  value: TRYDataType;
-  metadata: TRYDataTypeMetadata;
+/**
+ * An amount denominated in Pa'anga (ISO 4217 TOP).
+ */
+export type TOPV2DataType = CurrencyDataType;
+
+export type TRYDataTypeWithMetadataV1 = {
+  value: TRYV1DataType;
+  metadata: TRYV1DataTypeMetadata;
 };
-export type TRYDataTypeMetadata = {
+export type TRYV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/try/v/1";
+};
+
+export type TRYDataTypeWithMetadataV2 = {
+  value: TRYV2DataType;
+  metadata: TRYV2DataTypeMetadata;
+};
+export type TRYV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/try/v/2";
 };
 
 /**
- * An amount denominated in Trinidad and Tobago Dollar (ISO 4217 TTD).
+ * An amount denominated in Turkish Lira (ISO 4217 TRY).
  */
-export type TTDDataType = CurrencyDataType;
+export type TRYV1DataType = CurrencyDataType;
 
-export type TTDDataTypeWithMetadata = {
-  value: TTDDataType;
-  metadata: TTDDataTypeMetadata;
+/**
+ * An amount denominated in Turkish Lira (ISO 4217 TRY).
+ */
+export type TRYV2DataType = CurrencyDataType;
+
+export type TTDDataTypeWithMetadataV1 = {
+  value: TTDV1DataType;
+  metadata: TTDV1DataTypeMetadata;
 };
-export type TTDDataTypeMetadata = {
+export type TTDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/ttd/v/1";
+};
+
+export type TTDDataTypeWithMetadataV2 = {
+  value: TTDV2DataType;
+  metadata: TTDV2DataTypeMetadata;
+};
+export type TTDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/ttd/v/2";
 };
 
 /**
- * An amount denominated in New Taiwan Dollar (ISO 4217 TWD).
+ * An amount denominated in Trinidad and Tobago Dollar (ISO 4217 TTD).
  */
-export type TWDDataType = CurrencyDataType;
+export type TTDV1DataType = CurrencyDataType;
 
-export type TWDDataTypeWithMetadata = {
-  value: TWDDataType;
-  metadata: TWDDataTypeMetadata;
+/**
+ * An amount denominated in Trinidad and Tobago Dollar (ISO 4217 TTD).
+ */
+export type TTDV2DataType = CurrencyDataType;
+
+export type TWDDataTypeWithMetadataV1 = {
+  value: TWDV1DataType;
+  metadata: TWDV1DataTypeMetadata;
 };
-export type TWDDataTypeMetadata = {
+export type TWDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/twd/v/1";
+};
+
+export type TWDDataTypeWithMetadataV2 = {
+  value: TWDV2DataType;
+  metadata: TWDV2DataTypeMetadata;
+};
+export type TWDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/twd/v/2";
 };
+
+/**
+ * An amount denominated in New Taiwan Dollar (ISO 4217 TWD).
+ */
+export type TWDV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in New Taiwan Dollar (ISO 4217 TWD).
+ */
+export type TWDV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Tanzanian Shilling (ISO 4217 TZS).
@@ -6893,20 +8328,35 @@ export type TriggeredByUserPropertiesWithMetadata =
     value: {};
   };
 
-/**
- * An amount denominated in Hryvnia (ISO 4217 UAH).
- */
-export type UAHDataType = CurrencyDataType;
-
-export type UAHDataTypeWithMetadata = {
-  value: UAHDataType;
-  metadata: UAHDataTypeMetadata;
+export type UAHDataTypeWithMetadataV1 = {
+  value: UAHV1DataType;
+  metadata: UAHV1DataTypeMetadata;
 };
-export type UAHDataTypeMetadata = {
+export type UAHV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/uah/v/1";
+};
+
+export type UAHDataTypeWithMetadataV2 = {
+  value: UAHV2DataType;
+  metadata: UAHV2DataTypeMetadata;
+};
+export type UAHV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/uah/v/2";
 };
+
+/**
+ * An amount denominated in Hryvnia (ISO 4217 UAH).
+ */
+export type UAHV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Hryvnia (ISO 4217 UAH).
+ */
+export type UAHV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Uganda Shilling (ISO 4217 UGX).
@@ -6938,35 +8388,65 @@ export type URIDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/uri/v/1";
 };
 
-/**
- * An amount denominated in US Dollar (ISO 4217 USD).
- */
-export type USDDataType = CurrencyDataType;
-
-export type USDDataTypeWithMetadata = {
-  value: USDDataType;
-  metadata: USDDataTypeMetadata;
+export type USDDataTypeWithMetadataV1 = {
+  value: USDV1DataType;
+  metadata: USDV1DataTypeMetadata;
 };
-export type USDDataTypeMetadata = {
+export type USDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/usd/v/1";
+};
+
+export type USDDataTypeWithMetadataV2 = {
+  value: USDV2DataType;
+  metadata: USDV2DataTypeMetadata;
+};
+export type USDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/usd/v/2";
 };
 
 /**
- * An amount denominated in Peso Uruguayo (ISO 4217 UYU).
+ * An amount denominated in US Dollar (ISO 4217 USD).
  */
-export type UYUDataType = CurrencyDataType;
+export type USDV1DataType = CurrencyDataType;
 
-export type UYUDataTypeWithMetadata = {
-  value: UYUDataType;
-  metadata: UYUDataTypeMetadata;
+/**
+ * An amount denominated in US Dollar (ISO 4217 USD).
+ */
+export type USDV2DataType = CurrencyDataType;
+
+export type UYUDataTypeWithMetadataV1 = {
+  value: UYUV1DataType;
+  metadata: UYUV1DataTypeMetadata;
 };
-export type UYUDataTypeMetadata = {
+export type UYUV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/uyu/v/1";
+};
+
+export type UYUDataTypeWithMetadataV2 = {
+  value: UYUV2DataType;
+  metadata: UYUV2DataTypeMetadata;
+};
+export type UYUV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/uyu/v/2";
 };
+
+/**
+ * An amount denominated in Peso Uruguayo (ISO 4217 UYU).
+ */
+export type UYUV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Peso Uruguayo (ISO 4217 UYU).
+ */
+export type UYUV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Uzbekistan Sum (ISO 4217 UZS).
@@ -7228,20 +8708,35 @@ export type VESDataTypeMetadata = {
   dataTypeId: "https://hash.ai/@h/types/data-type/ves/v/1";
 };
 
-/**
- * An amount denominated in Dong (ISO 4217 VND).
- */
-export type VNDDataType = CurrencyDataType;
-
-export type VNDDataTypeWithMetadata = {
-  value: VNDDataType;
-  metadata: VNDDataTypeMetadata;
+export type VNDDataTypeWithMetadataV1 = {
+  value: VNDV1DataType;
+  metadata: VNDV1DataTypeMetadata;
 };
-export type VNDDataTypeMetadata = {
+export type VNDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/vnd/v/1";
+};
+
+export type VNDDataTypeWithMetadataV2 = {
+  value: VNDV2DataType;
+  metadata: VNDV2DataTypeMetadata;
+};
+export type VNDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/vnd/v/2";
 };
+
+/**
+ * An amount denominated in Dong (ISO 4217 VND).
+ */
+export type VNDV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Dong (ISO 4217 VND).
+ */
+export type VNDV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Vatu (ISO 4217 VUV).
@@ -7410,80 +8905,155 @@ export type WorkflowIDPropertyValue = TextDataType;
 
 export type WorkflowIDPropertyValueWithMetadata = TextDataTypeWithMetadata;
 
-/**
- * An amount denominated in CFA Franc BEAC (ISO 4217 XAF).
- */
-export type XAFDataType = CurrencyDataType;
-
-export type XAFDataTypeWithMetadata = {
-  value: XAFDataType;
-  metadata: XAFDataTypeMetadata;
+export type XAFDataTypeWithMetadataV1 = {
+  value: XAFV1DataType;
+  metadata: XAFV1DataTypeMetadata;
 };
-export type XAFDataTypeMetadata = {
+export type XAFV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/xaf/v/1";
+};
+
+export type XAFDataTypeWithMetadataV2 = {
+  value: XAFV2DataType;
+  metadata: XAFV2DataTypeMetadata;
+};
+export type XAFV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/xaf/v/2";
 };
 
 /**
- * An amount denominated in East Caribbean Dollar (ISO 4217 XCD).
+ * An amount denominated in CFA Franc BEAC (ISO 4217 XAF).
  */
-export type XCDDataType = CurrencyDataType;
+export type XAFV1DataType = CurrencyDataType;
 
-export type XCDDataTypeWithMetadata = {
-  value: XCDDataType;
-  metadata: XCDDataTypeMetadata;
+/**
+ * An amount denominated in CFA Franc BEAC (ISO 4217 XAF).
+ */
+export type XAFV2DataType = CurrencyDataType;
+
+export type XCDDataTypeWithMetadataV1 = {
+  value: XCDV1DataType;
+  metadata: XCDV1DataTypeMetadata;
 };
-export type XCDDataTypeMetadata = {
+export type XCDV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/xcd/v/1";
+};
+
+export type XCDDataTypeWithMetadataV2 = {
+  value: XCDV2DataType;
+  metadata: XCDV2DataTypeMetadata;
+};
+export type XCDV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/xcd/v/2";
 };
 
 /**
- * An amount denominated in Caribbean Guilder (ISO 4217 XCG).
+ * An amount denominated in East Caribbean Dollar (ISO 4217 XCD).
  */
-export type XCGDataType = CurrencyDataType;
+export type XCDV1DataType = CurrencyDataType;
 
-export type XCGDataTypeWithMetadata = {
-  value: XCGDataType;
-  metadata: XCGDataTypeMetadata;
+/**
+ * An amount denominated in East Caribbean Dollar (ISO 4217 XCD).
+ */
+export type XCDV2DataType = CurrencyDataType;
+
+export type XCGDataTypeWithMetadataV1 = {
+  value: XCGV1DataType;
+  metadata: XCGV1DataTypeMetadata;
 };
-export type XCGDataTypeMetadata = {
+export type XCGV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/xcg/v/1";
+};
+
+export type XCGDataTypeWithMetadataV2 = {
+  value: XCGV2DataType;
+  metadata: XCGV2DataTypeMetadata;
+};
+export type XCGV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/xcg/v/2";
 };
 
 /**
- * An amount denominated in CFA Franc BCEAO (ISO 4217 XOF).
+ * An amount denominated in Caribbean Guilder (ISO 4217 XCG).
  */
-export type XOFDataType = CurrencyDataType;
+export type XCGV1DataType = CurrencyDataType;
 
-export type XOFDataTypeWithMetadata = {
-  value: XOFDataType;
-  metadata: XOFDataTypeMetadata;
+/**
+ * An amount denominated in Caribbean Guilder (ISO 4217 XCG).
+ */
+export type XCGV2DataType = CurrencyDataType;
+
+export type XOFDataTypeWithMetadataV1 = {
+  value: XOFV1DataType;
+  metadata: XOFV1DataTypeMetadata;
 };
-export type XOFDataTypeMetadata = {
+export type XOFV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/xof/v/1";
+};
+
+export type XOFDataTypeWithMetadataV2 = {
+  value: XOFV2DataType;
+  metadata: XOFV2DataTypeMetadata;
+};
+export type XOFV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/xof/v/2";
 };
 
 /**
- * An amount denominated in CFP Franc (ISO 4217 XPF).
+ * An amount denominated in CFA Franc BCEAO (ISO 4217 XOF).
  */
-export type XPFDataType = CurrencyDataType;
+export type XOFV1DataType = CurrencyDataType;
 
-export type XPFDataTypeWithMetadata = {
-  value: XPFDataType;
-  metadata: XPFDataTypeMetadata;
+/**
+ * An amount denominated in CFA Franc BCEAO (ISO 4217 XOF).
+ */
+export type XOFV2DataType = CurrencyDataType;
+
+export type XPFDataTypeWithMetadataV1 = {
+  value: XPFV1DataType;
+  metadata: XPFV1DataTypeMetadata;
 };
-export type XPFDataTypeMetadata = {
+export type XPFV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/xpf/v/1";
+};
+
+export type XPFDataTypeWithMetadataV2 = {
+  value: XPFV2DataType;
+  metadata: XPFV2DataTypeMetadata;
+};
+export type XPFV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/xpf/v/2";
 };
+
+/**
+ * An amount denominated in CFP Franc (ISO 4217 XPF).
+ */
+export type XPFV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in CFP Franc (ISO 4217 XPF).
+ */
+export type XPFV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Yemeni Rial (ISO 4217 YER).
@@ -7538,35 +9108,65 @@ export type YieldsPropertiesWithMetadata = LinkPropertiesWithMetadata & {
   value: {};
 };
 
-/**
- * An amount denominated in Rand (ISO 4217 ZAR).
- */
-export type ZARDataType = CurrencyDataType;
-
-export type ZARDataTypeWithMetadata = {
-  value: ZARDataType;
-  metadata: ZARDataTypeMetadata;
+export type ZARDataTypeWithMetadataV1 = {
+  value: ZARV1DataType;
+  metadata: ZARV1DataTypeMetadata;
 };
-export type ZARDataTypeMetadata = {
+export type ZARV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/zar/v/1";
+};
+
+export type ZARDataTypeWithMetadataV2 = {
+  value: ZARV2DataType;
+  metadata: ZARV2DataTypeMetadata;
+};
+export type ZARV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/zar/v/2";
 };
 
 /**
- * An amount denominated in Zambian Kwacha (ISO 4217 ZMW).
+ * An amount denominated in Rand (ISO 4217 ZAR).
  */
-export type ZMWDataType = CurrencyDataType;
+export type ZARV1DataType = CurrencyDataType;
 
-export type ZMWDataTypeWithMetadata = {
-  value: ZMWDataType;
-  metadata: ZMWDataTypeMetadata;
+/**
+ * An amount denominated in Rand (ISO 4217 ZAR).
+ */
+export type ZARV2DataType = CurrencyDataType;
+
+export type ZMWDataTypeWithMetadataV1 = {
+  value: ZMWV1DataType;
+  metadata: ZMWV1DataTypeMetadata;
 };
-export type ZMWDataTypeMetadata = {
+export type ZMWV1DataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/zmw/v/1";
+};
+
+export type ZMWDataTypeWithMetadataV2 = {
+  value: ZMWV2DataType;
+  metadata: ZMWV2DataTypeMetadata;
+};
+export type ZMWV2DataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
   dataTypeId: "https://hash.ai/@h/types/data-type/zmw/v/2";
 };
+
+/**
+ * An amount denominated in Zambian Kwacha (ISO 4217 ZMW).
+ */
+export type ZMWV1DataType = CurrencyDataType;
+
+/**
+ * An amount denominated in Zambian Kwacha (ISO 4217 ZMW).
+ */
+export type ZMWV2DataType = CurrencyDataType;
 
 /**
  * An amount denominated in Zimbabwe Gold (ISO 4217 ZWG).
