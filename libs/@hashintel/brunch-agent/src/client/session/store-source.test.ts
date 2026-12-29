@@ -112,6 +112,7 @@ const sourceWith = ({
     },
     submit: vi.fn(submit),
     stop: vi.fn<ServerAdapter["stop"]>(async () => "stop-requested"),
+    reconnect: () => {},
     // A started call stays running.
     browserCalls: { run: () => new Promise(() => {}) },
   };

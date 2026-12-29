@@ -137,10 +137,16 @@ export const ThreadRuntimeProvider = ({
   const runtimeRef = useRef<AssistantRuntime | null>(null);
   const { actions } = source;
   const { stopPending, outOfDate, notice } = view;
-  const { retrySend } = actions;
+  const { retrySend, reconnect } = actions;
   const extras = useMemo(
-    (): ThreadExtras => ({ stopPending, outOfDate, notice, retrySend }),
-    [stopPending, outOfDate, notice, retrySend],
+    (): ThreadExtras => ({
+      stopPending,
+      outOfDate,
+      notice,
+      retrySend,
+      reconnect,
+    }),
+    [stopPending, outOfDate, notice, retrySend, reconnect],
   );
   // The thread and the approval handler convert with the same options, so
   // the handler takes an answer only for a call the thread shows.

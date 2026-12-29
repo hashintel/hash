@@ -336,7 +336,9 @@ export const viewFromObservation = (
     calls: {},
     outOfDate:
       observed.phase === "connecting"
-        ? "reconnecting"
+        ? record === undefined
+          ? "connecting"
+          : "reconnecting"
         : // A failed observation keeps the record it had, which may be stale.
           observed.phase === "error" && record !== undefined
           ? "failed"

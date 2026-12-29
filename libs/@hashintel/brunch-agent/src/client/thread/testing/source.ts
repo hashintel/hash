@@ -14,6 +14,7 @@ const noActions: ThreadActions = {
   stop: ignore,
   respondToApproval: ignore,
   retrySend: ignore,
+  reconnect: ignore,
   dismissNotice: ignore,
 };
 

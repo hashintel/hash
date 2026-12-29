@@ -425,13 +425,14 @@ test("says the transcript may be stale while Flue's observation reconnects or af
     expect(status()).toBe("Reconnecting. Showing the last messages received."),
   );
   act(() => server.trouble(url, { phase: "error", error: new Error("Cut") }));
-  await waitFor(() =>
-    expect(status()).toBe(
-      "Brunch can no longer follow this conversation. Showing the last messages received.",
-    ),
-  );
+  const failed =
+    "Brunch can no longer follow this conversation. Showing the last messages received. Reconnect";
+  await waitFor(() => expect(status()).toBe(failed));
   expect(within(panel).getByText("A queue it is.")).toBeTruthy();
   act(() => server.trouble(url, undefined));
+  await settle();
+  expect(status()).toBe(failed);
+  fireEvent.click(within(panel).getByRole("button", { name: "Reconnect" }));
   await waitFor(() => expect(status()).toBeUndefined());
 });
 

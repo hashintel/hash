@@ -267,6 +267,9 @@ test("is out of date while reconnecting, and empty before any record", () => {
   expect(viewFromObservation(observed({}, "connecting")).outOfDate).toBe(
     "reconnecting",
   );
+  expect(viewFromObservation(observed(undefined, "connecting")).outOfDate).toBe(
+    "connecting",
+  );
   expect(viewFromObservation(observed(undefined, "absent"))).toEqual({
     messages: [],
     isRunning: false,

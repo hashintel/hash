@@ -131,6 +131,7 @@ const createTestSource = (initial: ThreadView) => {
       stop: () => {},
       respondToApproval: () => {},
       retrySend: () => {},
+      reconnect: () => {},
       dismissNotice: () => {},
     },
   };

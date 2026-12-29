@@ -419,3 +419,37 @@ test("a turn with no reply shows it until this page sends again, whatever became
     expect(view.messages[1]).not.toHaveProperty("status.noReply");
   }
 });
+
+test.each([
+  ["no send", undefined, false],
+  ["a send still being admitted", "sending", false],
+  ["an unconfirmed send", "unconfirmed", false],
+  ["an admitted send", "admitted", "unreceived"],
+] as const)(
+  "a conversation that failed before any record, with %s, is out of date only once a send of this page was admitted",
+  (_case, sendState, outOfDate) => {
+    const view = viewFromSessionState({
+      ...initialSessionState,
+      observation: {
+        phase: "error",
+        record: undefined,
+        error: new Error("Cut off"),
+      },
+      sends:
+        sendState === undefined
+          ? []
+          : [
+              {
+                messageId: "page-1",
+                text: "Hello.",
+                context: undefined,
+                state: sendState,
+              },
+            ],
+    });
+    expect(view.outOfDate).toBe(outOfDate);
+    expect(view.messages.map(({ id }) => id)).toEqual(
+      sendState === undefined ? [] : ["page-1"],
+    );
+  },
+);

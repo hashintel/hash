@@ -75,6 +75,7 @@ const sourceOf = (isRunning = false) =>
     stop: vi.fn(),
     respondToApproval: vi.fn(),
     retrySend: vi.fn(),
+    reconnect: vi.fn(),
     dismissNotice: vi.fn(),
   });
 

@@ -47,6 +47,7 @@ const renderComposer = (
     stop: vi.fn(),
     respondToApproval: vi.fn(),
     retrySend: vi.fn(),
+    reconnect: vi.fn(),
     dismissNotice: vi.fn(),
   });
   const result = render(

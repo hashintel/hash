@@ -7,7 +7,7 @@ export type ThreadExtras = Pick<
   ThreadView,
   "stopPending" | "outOfDate" | "notice"
 > &
-  Pick<ThreadActions, "retrySend">;
+  Pick<ThreadActions, "retrySend" | "reconnect">;
 
 /** Reads Brunch's extras from inside `ThreadRuntimeProvider`. */
 export const useThreadExtras = <Selected>(

@@ -20,6 +20,7 @@ const storeWith = (
     observe: () => () => {},
     submit: vi.fn(submit),
     stop: vi.fn(stop),
+    reconnect: () => {},
     browserCalls: { run: async () => {} },
   };
   const restoreDraft = vi.fn<(text: string) => void>();
@@ -366,6 +367,7 @@ const storeWithApprovals = () => {
     },
     submit: async () => ({ submissionId: "submission-1" }),
     stop: vi.fn(async () => "stop-requested" as const),
+    reconnect: () => {},
     browserCalls: {
       run: async (call, runCall) => {
         if (!(await request(call))) return;

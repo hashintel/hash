@@ -142,6 +142,7 @@ export const sourceFromStore = <Context>(
     respondToApproval: (response) => store.respondToApproval(response),
     retrySend: (messageId) =>
       store.dispatch({ type: "sendRetried", messageId }),
+    reconnect: store.reconnect,
     dismissNotice: () => store.dispatch({ type: "noticeDismissed" }),
   };
 

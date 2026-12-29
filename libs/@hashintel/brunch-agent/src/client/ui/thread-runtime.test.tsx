@@ -58,6 +58,7 @@ const actionsSpy = (): ThreadActions => ({
   stop: vi.fn(),
   respondToApproval: vi.fn(),
   retrySend: vi.fn(),
+  reconnect: vi.fn(),
   dismissNotice: vi.fn(),
 });
 
@@ -107,6 +108,7 @@ test("wires the source's view and actions into the runtime", async () => {
       outOfDate: false,
       notice: undefined,
       retrySend: source.actions.retrySend,
+      reconnect: source.actions.reconnect,
     },
     false,
   );

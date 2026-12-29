@@ -1270,6 +1270,12 @@ test.each([
     expect(rendered.view().messages).toHaveLength(1);
 
     act(() => server.trouble(url, undefined));
+    if (phase === "error") {
+      await settle();
+      expect(rendered.view().outOfDate).toBe("failed");
+      act(() => rendered.assistant().session.source.actions.reconnect());
+    }
     await waitFor(() => expect(rendered.view().outOfDate).toBe(false));
+    expect(server.clients.at(-1)?.refreshes).toBe(phase === "error" ? 1 : 0);
   },
 );

@@ -271,6 +271,7 @@ const ConversationBrunchPanel = ({
         respondToApproval: (response) =>
           source.actions.respondToApproval(response),
         retrySend: (messageId) => source.actions.retrySend(messageId),
+        reconnect: () => source.actions.reconnect(),
         dismissNotice: () => source.actions.dismissNotice(),
       },
     }),

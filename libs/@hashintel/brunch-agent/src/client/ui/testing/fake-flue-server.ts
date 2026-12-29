@@ -45,6 +45,8 @@ export interface FakeFlueClient {
   readonly observations: { closed: boolean }[];
   /** Each `history()` read; the session's one observation should make none. */
   historyReads: number;
+  /** Each `refresh()` the page asked of an open observation. */
+  refreshes: number;
 }
 
 /**
@@ -114,6 +116,7 @@ export const createFakeFlueServer = () => {
       aborts: 0,
       observations: [],
       historyReads: 0,
+      refreshes: 0,
     };
     clients.push(entry);
     const record = recordOf(url);
@@ -126,35 +129,56 @@ export const createFakeFlueServer = () => {
         let snapshot: AgentConversationObservationSnapshot | undefined;
         let snapshotOf: FlueConversationState | undefined;
         let snapshotHeld = historyHeld;
+        // Flue's observation gives up on an error: it keeps the error and the
+        // record it had, whatever the server does next, until `refresh()`.
+        let failed:
+          | {
+              readonly trouble: NonNullable<typeof record.trouble>;
+              readonly state: FlueConversationState | undefined;
+            }
+          | undefined;
+        const visibleTrouble = () => failed?.trouble ?? record.trouble;
         let snapshotTrouble = record.trouble;
         // Flue's observation of an absent conversation has no live stream:
         // once it sees no record on the server, later records appear only
         // after `refresh()` asks the server again (FE-2335).
         let awaitingRefresh = record.state === undefined && !historyHeld;
-        const visibleState = () => (awaitingRefresh ? undefined : record.state);
+        const visibleState = () =>
+          failed !== undefined
+            ? failed.state
+            : awaitingRefresh
+              ? undefined
+              : record.state;
+        const failOnError = () => {
+          if (failed === undefined && record.trouble?.phase === "error") {
+            failed = { trouble: record.trouble, state: visibleState() };
+          }
+        };
+        failOnError();
         const getSnapshot = (): AgentConversationObservationSnapshot => {
           if (observed.closed && snapshot !== undefined) return snapshot;
           const state = visibleState();
+          const trouble = visibleTrouble();
           if (
             snapshot === undefined ||
             snapshotOf !== state ||
             snapshotHeld !== historyHeld ||
-            snapshotTrouble !== record.trouble
+            snapshotTrouble !== trouble
           ) {
             snapshotOf = state;
             snapshotHeld = historyHeld;
-            snapshotTrouble = record.trouble;
+            snapshotTrouble = trouble;
             snapshot = {
               conversation: state,
               offset: undefined,
               phase:
-                record.trouble?.phase ??
+                trouble?.phase ??
                 (state !== undefined
                   ? "live"
                   : historyHeld
                     ? "loading"
                     : "absent"),
-              error: record.trouble?.error,
+              error: trouble?.error,
             };
           }
           return snapshot;
@@ -163,6 +187,8 @@ export const createFakeFlueServer = () => {
           for (const listener of listeners) listener();
         };
         const onRecordChange = () => {
+          if (failed !== undefined) return;
+          failOnError();
           if (record.state === undefined && !historyHeld) {
             awaitingRefresh = true;
           }
@@ -178,8 +204,11 @@ export const createFakeFlueServer = () => {
         const refresh = () => {
           if (observed.closed) return;
           const wasAwaiting = awaitingRefresh;
+          const wasFailed = failed !== undefined;
           awaitingRefresh = false;
-          if (wasAwaiting && record.state !== undefined) {
+          failed = undefined;
+          failOnError();
+          if (wasFailed || (wasAwaiting && record.state !== undefined)) {
             notify();
           }
         };
@@ -191,7 +220,10 @@ export const createFakeFlueServer = () => {
             listeners.add(listener);
             return () => listeners.delete(listener);
           },
-          refresh,
+          refresh: () => {
+            if (!observed.closed) entry.refreshes += 1;
+            refresh();
+          },
           // As Flue's: once, it shows itself closed, then drops its listeners.
           close: () => {
             if (observed.closed) return;
@@ -275,10 +307,11 @@ export const createFakeFlueServer = () => {
     },
     /** The record the conversation at `url` shows now. */
     recordAt: (url: string) => recordOf(url).state,
-    /** Shows `state` as the conversation's record to every observation of it. */
     /**
-     * Shows every observation of the conversation at `url` reconnecting or
-     * failed with `error`, keeping the record it had; `undefined` clears it.
+     * Puts the server in trouble at `url`: every observation of it shows
+     * itself reconnecting, or failed with `error`, keeping the record it had.
+     * `undefined` ends the trouble: a reconnecting observation is then live
+     * again, and a failed one stays failed until it is refreshed.
      */
     trouble: (
       url: string,
@@ -290,6 +323,7 @@ export const createFakeFlueServer = () => {
       record.trouble = trouble;
       for (const listener of record.listeners) listener();
     },
+    /** Shows `state` as the conversation's record to every observation of it. */
     publish: (url: string, state: FlueConversationState) => {
       const record = recordOf(url);
       record.state = state;

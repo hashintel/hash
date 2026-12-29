@@ -766,6 +766,7 @@ describe("Thread", () => {
       stop: () => {},
       respondToApproval: () => {},
       retrySend,
+      reconnect: () => {},
       dismissNotice: () => {},
     });
     render(

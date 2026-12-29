@@ -1037,6 +1037,68 @@ test.each([
   },
 );
 
+const reconnect = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+
+test.each([
+  ["kept", { messages: [], settlements: [] }, "can no longer follow"],
+  ["never received", undefined, "could not load this conversation"],
+] as const)(
+  "a send admitted before its conversation failed, its history %s, stays shown after Stop and gets its reply by Reconnect, sent once",
+  async (_case, record, words) => {
+    const panel = await mountPanel(
+      record === undefined ? {} : { record: { messages: [], settlements: [] } },
+    );
+    const client = panel.client();
+    if (client === undefined) throw new Error("The panel built no client.");
+    const messageId = await sendTyped("Add a queue");
+    await waitFor(() =>
+      expect(panel.session.source.getView().mayStop).toBe(true),
+    );
+    act(() =>
+      flue.trouble(client.url, { phase: "error", error: new Error("Cut") }),
+    );
+    const status = () =>
+      screen
+        .queryAllByRole("status")
+        .map(({ textContent }) => textContent)
+        .find((text) => text.includes(words));
+    await waitFor(() => expect(status()).toBeDefined());
+
+    // The server is still failing: Stop, then Reconnect, change nothing shown.
+    act(() => panel.session.source.actions.stop());
+    await waitFor(() => expect(client.aborts).toBe(1));
+    await waitFor(() => expect(status()).toBeDefined());
+    const refreshed = client.refreshes;
+    reconnect();
+    expect(client.refreshes).toBe(refreshed + 1);
+    await waitFor(() => expect(status()).toBeDefined());
+    expect(screen.getByText("Add a queue")).toBeTruthy();
+
+    // The server recovers; only Reconnect shows it.
+    act(() => flue.trouble(client.url, undefined));
+    await panel.publish({
+      messages: [
+        userTurn(messageId, "submission-1", "Add a queue"),
+        reply("reply-1", "submission-1", [
+          { type: "text", text: "A queue it is.", state: "done" },
+        ]),
+      ],
+      settlements: [
+        { submissionId: "submission-1", outcome: "completed", timestamp: "t" },
+      ],
+    });
+    expect(status()).toBeDefined();
+    expect(screen.queryByText("A queue it is.")).toBeNull();
+    reconnect();
+    await screen.findByText("A queue it is.");
+    expect(status()).toBeUndefined();
+    expect(screen.getAllByText("Add a queue")).toHaveLength(1);
+    expect(flue.sends).toHaveLength(1);
+    expect(client.observations).toHaveLength(1);
+  },
+);
+
 test("a prompt chip clicked twice sends its prompt once", async () => {
   await mountPanel({ initial: { ...emptyNet, places: [newPlace] } });
   const chip = screen.getByRole("button", { name: /Suggest improvements/u });

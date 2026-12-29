@@ -1,10 +1,11 @@
-import { FlueApiError } from "@flue/sdk";
+import { createFlueClient, FlueApiError } from "@flue/sdk";
 import { describe, expect, test, vi } from "vitest";
 
 import { ledgerCommentsMessage } from "@hashintel/brunch-agent";
 
 import { SubmitRefusal } from "../session/server-adapter";
 import { createSessionStore } from "../session/store";
+import { sourceFromStore } from "../session/store-source";
 import { mayStop, stopNotices } from "../session/transition";
 import { createFlueServerAdapter } from "./server-adapter";
 
@@ -235,6 +236,42 @@ test("a refused send does not refresh the observation", async () => {
 });
 
 const wanted = { stillWanted: () => true };
+
+const emptyRecord: FlueConversationState = {
+  conversationId: "conversation-1",
+  messages: [],
+  settlements: [],
+};
+
+test.each([
+  ["error", 1],
+  ["connecting", 0],
+  ["live", 0],
+] as const)(
+  "with a record kept and the observation %s, an admission, an answered Stop and Reconnect each refresh it %i times",
+  async (phase, times) => {
+    const { client, refresh, abort } = fakeClient(phase, admitted, emptyRecord);
+    const serverAdapter = serverAdapterFor(client);
+    await serverAdapter.submit(send);
+    expect(refresh).toHaveBeenCalledTimes(times);
+    await serverAdapter.stop(wanted);
+    expect(refresh).toHaveBeenCalledTimes(times * 2);
+    abort.mockResolvedValueOnce({ aborted: false });
+    await serverAdapter.stop(wanted);
+    expect(refresh).toHaveBeenCalledTimes(times * 3);
+    serverAdapter.reconnect();
+    expect(refresh).toHaveBeenCalledTimes(times * 4);
+  },
+);
+
+test("a Stop that is withdrawn or fails does not refresh a failed observation", async () => {
+  const { client, refresh, abort } = fakeClient("error", admitted, emptyRecord);
+  const serverAdapter = serverAdapterFor(client);
+  await serverAdapter.stop({ stillWanted: () => false });
+  abort.mockRejectedValueOnce(new FlueApiError(500, "Unavailable"));
+  await expect(serverAdapter.stop(wanted)).rejects.toThrow();
+  expect(refresh).not.toHaveBeenCalled();
+});
 
 test.each([
   [true, "stop-requested"],
@@ -1349,4 +1386,199 @@ describe("a send unconfirmed and its submission shown running when Stop is press
       ).toHaveLength(answer === "failed" ? 1 : 0);
     },
   );
+});
+
+// Following again after Flue's own observation gave up on an error.
+
+/**
+ * Flue's own client over a conversation server the test breaks: while
+ * `failing` names a read, that read is answered 400, which the observation
+ * does not try again. `requests` names each request in order.
+ */
+const flueServer = (failing?: "history" | "updates") => {
+  const server = {
+    failing,
+    aborted: true,
+    messages: [] as FlueConversationState["messages"],
+    requests: [] as string[],
+    /** Ends the updates read that is open with a 400. */
+    cutUpdates: () => {},
+  };
+  const rejected = () => Response.json({ error: {} }, { status: 400 });
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const { pathname, searchParams } = new URL(request.url);
+    const kind =
+      request.method === "GET"
+        ? (searchParams.get("view") ?? "")
+        : pathname.endsWith("/abort")
+          ? "abort"
+          : "send";
+    server.requests.push(kind);
+    if (kind === "abort") return Response.json({ aborted: server.aborted });
+    if (kind === "send") {
+      return Response.json(admittedAs("submission-1"), { status: 202 });
+    }
+    if (server.failing === kind) return rejected();
+    if (kind === "history") {
+      return Response.json({
+        ...emptyRecord,
+        messages: server.messages,
+        offset: "0",
+      });
+    }
+    return new Promise((resolve, reject) => {
+      server.cutUpdates = () => resolve(rejected());
+      request.signal.addEventListener("abort", () =>
+        reject(request.signal.reason),
+      );
+    });
+  };
+  const serverAdapter = serverAdapterFor(
+    createFlueClient({
+      url: "http://brunch.test/agents/petrinaut/instance",
+      fetch,
+    }),
+    { liveToolStream: { headers: {}, fetch: () => new Promise(() => {}) } },
+  );
+  const tools = { runsInBrowser: () => false };
+  const store = createSessionStore<PetrinautSubmissionContext>({
+    serverAdapter,
+    tools,
+    execute: async () => undefined,
+    restoreDraft: () => {},
+    report: () => {},
+  });
+  const source = sourceFromStore(store, {
+    tools,
+    newMessageId: () => "page-1",
+  });
+  return {
+    server,
+    store,
+    source,
+    phase: () => store.getState().observation.phase,
+    shown: () => source.getView().messages.map(({ id }) => id),
+    close: () => {
+      store.close();
+      serverAdapter.close();
+    },
+  };
+};
+
+/** Long enough for a read that is tried again at once, as a spin would. */
+const quiet = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+const replyShown = ownReplyRunning("submission-1").messages;
+
+test("a send admitted after the observation gave up is followed again, sent once", async () => {
+  const { server, source, phase, shown, close } = flueServer("updates");
+  await vi.waitFor(() => expect(phase()).toBe("error"));
+  await quiet();
+  expect(server.requests).toEqual(["history", "updates"]);
+  expect(source.getView().outOfDate).toBe("failed");
+
+  server.failing = undefined;
+  server.messages = replyShown;
+  source.actions.send({ text: "Read the net." });
+  await vi.waitFor(() => expect(shown()).toEqual(["user-submission-1"]));
+  await vi.waitFor(() => expect(phase()).toBe("live"));
+  expect(source.getView().outOfDate).toBe(false);
+  await quiet();
+  expect(server.requests).toEqual([
+    "history",
+    "updates",
+    "send",
+    "history",
+    "updates",
+  ]);
+  close();
+});
+
+describe.each([
+  ["had work to stop", true],
+  ["had nothing to stop", false],
+])("a Stop the server says it %s", (_case, aborted) => {
+  test("follows again an observation that gave up after the send was admitted", async () => {
+    const { server, source, phase, shown, close } = flueServer();
+    server.aborted = aborted;
+    await vi.waitFor(() => expect(server.requests).toHaveLength(2));
+    source.actions.send({ text: "Read the net." });
+    await vi.waitFor(() => expect(server.requests).toHaveLength(3));
+    server.cutUpdates();
+    await vi.waitFor(() => expect(phase()).toBe("error"));
+    expect(shown()).toEqual(["page-1"]);
+
+    server.messages = replyShown;
+    source.actions.stop();
+    await vi.waitFor(() => expect(shown()).toEqual(["user-submission-1"]));
+    await vi.waitFor(() => expect(phase()).toBe("live"));
+    await quiet();
+    expect(server.requests).toEqual([
+      "history",
+      "updates",
+      "send",
+      "abort",
+      "history",
+      "updates",
+    ]);
+    close();
+  });
+
+  test("reads nothing more while the observation is live", async () => {
+    const { server, source, phase, close } = flueServer();
+    server.aborted = aborted;
+    await vi.waitFor(() => expect(server.requests).toHaveLength(2));
+    source.actions.send({ text: "Read the net." });
+    await vi.waitFor(() => expect(server.requests).toHaveLength(3));
+    source.actions.stop();
+    await quiet();
+    source.actions.reconnect();
+    await quiet();
+    expect(phase()).toBe("live");
+    expect(server.requests).toEqual(["history", "updates", "send", "abort"]);
+    close();
+  });
+});
+
+test("a send admitted while history can't be read stays shown until Reconnect reads it, one read per press", async () => {
+  const { server, source, phase, shown, close } = flueServer("history");
+  await vi.waitFor(() => expect(phase()).toBe("error"));
+  expect(source.getView().outOfDate).toBe(false);
+
+  source.actions.send({ text: "Read the net." });
+  await vi.waitFor(() => expect(source.getView().outOfDate).toBe("unreceived"));
+  await quiet();
+  expect(server.requests).toEqual(["history", "send", "history"]);
+
+  source.actions.reconnect();
+  await quiet();
+  expect(source.getView().outOfDate).toBe("unreceived");
+  expect(shown()).toEqual(["page-1"]);
+  expect(server.requests).toEqual(["history", "send", "history", "history"]);
+
+  // The server recovers: nothing is read until the person asks.
+  server.failing = undefined;
+  server.messages = replyShown;
+  await quiet();
+  expect(server.requests).toHaveLength(4);
+  source.actions.reconnect();
+  await vi.waitFor(() => expect(shown()).toEqual(["user-submission-1"]));
+  await vi.waitFor(() => expect(phase()).toBe("live"));
+  expect(source.getView().outOfDate).toBe(false);
+  expect(server.requests.filter((kind) => kind === "send")).toHaveLength(1);
+  close();
+});
+
+test("a closed session is never followed again, by a Stop still finishing or by Reconnect", async () => {
+  const { server, store, source, phase, close } = flueServer("updates");
+  await vi.waitFor(() => expect(phase()).toBe("error"));
+  source.actions.send({ text: "Read the net." });
+  await vi.waitFor(() => expect(server.requests).toHaveLength(5));
+  await vi.waitFor(() => expect(phase()).toBe("error"));
+  store.dispatch({ type: "pageLeft" });
+  close();
+  source.actions.reconnect();
+  await quiet();
+  expect(server.requests.slice(5)).toEqual(["abort"]);
 });

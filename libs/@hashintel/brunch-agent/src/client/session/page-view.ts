@@ -136,6 +136,13 @@ export const viewFromSessionState = (
     stopPending: pendingStopsOf(state).length > 0,
     mayStop: mayStop(state),
     calls,
+    // An admitted send waits for a record that no read is on its way to give.
+    outOfDate:
+      state.observation.phase === "error" &&
+      state.observation.record === undefined &&
+      state.sends.some((send) => send.state === "admitted")
+        ? "unreceived"
+        : view.outOfDate,
     notice: state.notice,
   };
 };

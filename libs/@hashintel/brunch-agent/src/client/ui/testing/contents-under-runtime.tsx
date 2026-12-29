@@ -241,6 +241,7 @@ const createHarness = (
     stop: () => handlers.onStop?.(),
     respondToApproval: () => {},
     retrySend: () => {},
+    reconnect: () => {},
     dismissNotice: () => {},
   };
   return {
