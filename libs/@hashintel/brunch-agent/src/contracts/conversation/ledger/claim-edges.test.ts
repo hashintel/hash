@@ -1,4 +1,5 @@
 import { fc } from "@fast-check/vitest";
+import { ul } from "md-pen";
 import * as v from "valibot";
 import { describe, expect, test } from "vitest";
 
@@ -932,6 +933,65 @@ const claimRecord = (
   status: "confirmed",
   turn: "turn-0",
   ...fields,
+});
+
+const addresses = (from: number, count: number) =>
+  Array.from({ length: count }, (_, index) => `c${from + index}`);
+
+test("a chain of 2,500 refinements renders with each claim one level below its base", () => {
+  const depth = 2_500;
+  const lines = renderLedgerMarkdown(
+    projectLedger(
+      ledgerOf(
+        Array.from({ length: depth }, (_, index) =>
+          claimRecord(index, index === 0 ? {} : { refines: [`c${index}`] }),
+        ),
+      ),
+    ),
+  ).split("\n");
+  const levelOf = (address: string) =>
+    (lines.find((line) => line.endsWith(` \`${address}\``))?.search(/\S/) ??
+      NaN) / 2;
+  expect(levelOf("c1")).toBe(1);
+  expect(levelOf("c2")).toBe(2);
+  expect(levelOf(`c${depth}`)).toBe(depth);
+});
+
+test("text of several lines is indented as md-pen indents a nested list", () => {
+  const text = "First\r\nsecond\rthird\n\n  - last";
+  const shown = `${text} \u2014 stated \u00b7 confirmed`;
+  const markdown = renderLedgerMarkdown(
+    projectLedger(
+      ledgerOf([
+        claimRecord(0, { text }),
+        claimRecord(1, { text, refines: ["c1"] }),
+        claimRecord(2, { text, refines: ["c2"] }),
+        claimRecord(3, { text, refines: ["c1"] }),
+        claimRecord(4, { text, status: "open" }),
+        claimRecord(5, { text, refines: ["c5"] }),
+        claimRecord(6, { text, refines: ["c6"] }),
+      ]),
+    ),
+  );
+  expect(markdown).toContain(
+    ul([
+      "**Calls** \u2014 stated \u00b7 confirmed `e1`",
+      [
+        `${shown} \`c1\``,
+        [`${shown} \`c2\``, [`${shown} \`c3\``], `${shown} \`c4\``],
+      ],
+    ]),
+  );
+  expect(markdown).toContain(
+    ul([
+      `${text} \`c5\``,
+      [
+        "It matters and is not settled yet. Concerns: Calls.",
+        `Partial answer: ${shown} \`c6\``,
+        [`${shown} \`c7\``],
+      ],
+    ]),
+  );
 });
 
 /** Claims whose edges name any earlier claims, each at most once. */

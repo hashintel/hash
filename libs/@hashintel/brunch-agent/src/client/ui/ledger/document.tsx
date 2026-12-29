@@ -162,7 +162,7 @@ interface DocumentContext extends LedgerDocumentOptions {
  * The first occurrence of each record, in document order. Claims include
  * the path they are shown at: one can appear in the history of several.
  */
-const firstShownIn = (
+export const firstShownIn = (
   projection: LedgerProjection,
   showReflections: boolean,
 ): ReadonlyMap<string, string> => {
@@ -170,19 +170,24 @@ const firstShownIn = (
   const show = (within: string, address: string) => {
     if (!first.has(address)) first.set(address, within);
   };
-  const showClaim = (
-    within: string,
-    { record, history, refinements }: ProjectedClaim,
-  ) => {
-    const path = `${within}/${record.address}`;
-    show(path, record.address);
-    for (const { record: earlier } of history)
-      show(`${path}/${earlier.address}`, earlier.address);
-    for (const claim of refinements) showClaim(path, claim);
+  const showClaims = (under: string, claims: readonly ProjectedClaim[]) => {
+    // Refinements can nest thousands deep, so this keeps its own stack.
+    const waiting = claims
+      .map((claim) => ({ within: under, claim }))
+      .toReversed();
+    for (let next = waiting.pop(); next; next = waiting.pop()) {
+      const { record, history, refinements } = next.claim;
+      const path = `${next.within}/${record.address}`;
+      show(path, record.address);
+      for (const { record: earlier } of history)
+        show(`${path}/${earlier.address}`, earlier.address);
+      for (const claim of refinements.toReversed())
+        waiting.push({ within: path, claim });
+    }
   };
   const showEntity = ({ record, claims, reflections }: ProjectedEntity) => {
     show(record.address, record.address);
-    for (const claim of claims) showClaim(record.address, claim);
+    showClaims(record.address, claims);
     if (showReflections)
       for (const reflection of reflections)
         show(record.address, reflection.address);
@@ -190,8 +195,7 @@ const firstShownIn = (
   for (const section of projection.sections)
     for (const group of section.kinds) group.entities.forEach(showEntity);
   for (const { claims, candidates } of projection.questions)
-    for (const claim of [...claims, ...candidates])
-      showClaim("questions", claim);
+    showClaims("questions", [...claims, ...candidates]);
   for (const { record } of projection.owed) show("owed", record.address);
   for (const { record, dischargedBy } of projection.met) {
     show("met", record.address);

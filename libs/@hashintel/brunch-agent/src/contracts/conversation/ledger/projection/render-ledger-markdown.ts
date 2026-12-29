@@ -9,8 +9,6 @@ import type {
   ProjectedQuestion,
 } from "./project-ledger";
 
-type ListItems = (string | ListItems)[];
-
 const codes = (addresses: readonly string[]) =>
   addresses.map((address) => code(address)).join(", ");
 
@@ -26,23 +24,33 @@ const claimLine = ({ record, lead, stale }: ProjectedClaim) => {
   return `${lead}${record.text} \u2014 ${record.origin} \u00b7 ${record.status}${mark}${tag(record.address)}`;
 };
 
-const itemsBeneath = ({ stale, refinements }: ProjectedClaim): ListItems => [
-  ...stale.map(staleReason),
-  ...refinements.flatMap(claimItems),
-];
-
-const claimItems = (claim: ProjectedClaim): ListItems => {
-  const beneath = itemsBeneath(claim);
-  return [claimLine(claim), ...(beneath.length > 0 ? [beneath] : [])];
+/** One list item as `ul` writes it, `depth` levels down. */
+const item = (text: string, depth = 0) => {
+  const indent = "  ".repeat(depth);
+  return `${indent}${ul([text]).replaceAll("\n", `\n${indent}`)}`;
 };
 
-const entityItems = (entity: ProjectedEntity, withKind = false): ListItems => {
+/** The claims with what is beneath each. Refinements can nest thousands deep, so this and `item` stand in for a nested `ul`, which recurses. */
+const claimItems = (claims: readonly ProjectedClaim[], depth: number) => {
+  const items: string[] = [];
+  const waiting = claims.map((claim) => ({ claim, depth })).toReversed();
+  for (let next = waiting.pop(); next; next = waiting.pop()) {
+    const { claim, depth: level } = next;
+    items.push(item(claimLine(claim), level));
+    for (const reason of claim.stale)
+      items.push(item(staleReason(reason), level + 1));
+    for (const refinement of claim.refinements.toReversed())
+      waiting.push({ claim: refinement, depth: level + 1 });
+  }
+  return items;
+};
+
+const entityItems = (entity: ProjectedEntity, withKind = false): string[] => {
   const { record, claims } = entity;
   const kindNote = withKind ? `${record.kind} \u00b7 ` : "";
   const externalNote = record.external ? "external \u00b7 " : "";
   const heading = `**${record.name}** \u2014 ${kindNote}${externalNote}${record.origin} \u00b7 ${record.status}${tag(record.address)}`;
-  if (claims.length === 0) return [heading];
-  return [heading, claims.flatMap(claimItems)];
+  return [item(heading), ...claimItems(claims, 1)];
 };
 
 const questionItems = ({
@@ -50,18 +58,22 @@ const questionItems = ({
   claims,
   candidates,
   context,
-}: ProjectedQuestion): ListItems => {
+}: ProjectedQuestion): string[] => {
   const proposals = candidates.map((claim) => ({
     ...claim,
     lead: `Proposed to reconcile ${codes(claim.record.reconciles ?? [])}: `,
   }));
   if (kind === "conflict")
-    return [context, [...claims, ...proposals].flatMap(claimItems)];
+    return [item(context), ...claimItems([...claims, ...proposals], 1)];
   return claims.flatMap((claim) => [
-    kind === "stale"
-      ? claimLine(claim)
-      : `${claim.record.text}${tag(claim.record.address)}`,
-    [context, ...itemsBeneath(claim)],
+    item(
+      kind === "stale"
+        ? claimLine(claim)
+        : `${claim.record.text}${tag(claim.record.address)}`,
+    ),
+    item(context, 1),
+    ...claim.stale.map((reason) => item(staleReason(reason), 1)),
+    ...claimItems(claim.refinements, 1),
   ]);
 };
 
@@ -85,13 +97,17 @@ export const renderLedgerMarkdown = (projection: LedgerProjection): string => {
     blocks.push(h2(section.title));
     for (const group of section.kinds) {
       blocks.push(h3(`${group.label} ${code(group.kind)}`));
-      blocks.push(ul(group.entities.flatMap((entity) => entityItems(entity))));
+      blocks.push(
+        group.entities.flatMap((entity) => entityItems(entity)).join("\n"),
+      );
     }
   }
   if (projection.questions.length > 0) {
     blocks.push(h2("Open questions"));
     blocks.push(
-      ul(projection.questions.flatMap((question) => questionItems(question))),
+      projection.questions
+        .flatMap((question) => questionItems(question))
+        .join("\n"),
     );
   }
   if (projection.owed.length > 0) {
@@ -127,7 +143,9 @@ export const renderLedgerMarkdown = (projection: LedgerProjection): string => {
   if (projection.excluded.length > 0) {
     blocks.push(h2("Excluded from the model"));
     blocks.push(
-      ul(projection.excluded.flatMap((entity) => entityItems(entity, true))),
+      projection.excluded
+        .flatMap((entity) => entityItems(entity, true))
+        .join("\n"),
     );
   }
   return blocks.join("\n\n");
