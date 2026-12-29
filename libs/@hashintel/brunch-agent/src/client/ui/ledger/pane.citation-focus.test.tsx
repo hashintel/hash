@@ -1,5 +1,11 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { projectLedger } from "@hashintel/brunch-agent";
@@ -147,11 +153,12 @@ const addressesOf = (selector: string) => [
   ),
 ];
 const traced = () => addressesOf("[data-traced]");
-const reflectionsShown = () =>
+const reflectionsSwitch = () =>
   screen.getByRole<HTMLInputElement>("checkbox", {
     name: (name) =>
       name.startsWith(reflectionsSwitchLabel({ held: 0, added: 0 })),
-  }).checked;
+  });
+const reflectionsShown = () => reflectionsSwitch().checked;
 const clearControl = () =>
   screen.queryByRole("button", { name: "Clear highlight" });
 
@@ -254,4 +261,37 @@ test("a citation withdrawn by the chat ends", () => {
   rerender(pane());
   expect(traced()).toEqual([]);
   expect(clearControl()).toBeNull();
+});
+
+/** Works the reflections switch and waits until the Ledger draws or drops them. */
+const showReflections = async (shown: boolean) => {
+  fireEvent.click(reflectionsSwitch());
+  await waitFor(() =>
+    expect(addressesOf("[data-ledger-address]").includes("r3")).toBe(shown),
+  );
+};
+
+test("hiding reflections ends the citation of one they hid, until it is cited again", async () => {
+  const { rerender } = render(pane(undefined, [selected]));
+  const canvasTrace = traced();
+  expect(canvasTrace).toContain("e1");
+  rerender(pane({ address: "r3" }, [selected]));
+  expect(traced()).toEqual(["r3"]);
+
+  await showReflections(false);
+  expect(clearControl()).toBeNull();
+  expect(traced()).toEqual(canvasTrace);
+
+  rerender(pane({ address: "r3" }, [selected]));
+  expect(reflectionsShown()).toBe(true);
+  expect(traced()).toEqual(["r3"]);
+  expect(clearControl()).not.toBeNull();
+});
+
+test("hiding reflections keeps the citation of one still shown under Checks met", async () => {
+  render(pane({ address: "r1" }, [selected]));
+  await showReflections(true);
+  await showReflections(false);
+  expect(traced()).toEqual(["r1"]);
+  expect(clearControl()).not.toBeNull();
 });

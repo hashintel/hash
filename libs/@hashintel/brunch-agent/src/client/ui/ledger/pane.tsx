@@ -375,14 +375,12 @@ export const LedgerPane = ({
     citation?: LedgerCitation;
     selectionKey?: string;
   }>({});
+  const needsReflections = (address: string) =>
+    projection && !shownLedgerAddresses(projection, false).has(address);
   const citedAddress = cited.selectionKey && cited.citation?.address;
   if (citation !== cited.citation) {
     setCited({ citation, selectionKey });
-    if (
-      citation &&
-      projection &&
-      !shownLedgerAddresses(projection, false).has(citation.address)
-    )
+    if (citation && needsReflections(citation.address))
       setShowReflections(true);
   } else if (citedAddress && selectionKey !== cited.selectionKey) {
     setCited({ citation });
@@ -439,7 +437,6 @@ export const LedgerPane = ({
         position: "relative",
         minWidth: "0",
         userSelect: "text",
-        outline: "none",
         color: "neutral.s110",
         paddingX: "2",
         paddingBottom: "3",
@@ -456,6 +453,7 @@ export const LedgerPane = ({
             className={css({
               display: "flex",
               alignItems: "center",
+              flexWrap: "wrap",
               gap: "2",
               fontSize: "xs",
               color: "neutral.s90",
@@ -466,7 +464,11 @@ export const LedgerPane = ({
               aria-labelledby={`${id}-reflections`}
               size="xs"
               value={showReflections}
-              onChange={setShowReflections}
+              onChange={(show) => {
+                setShowReflections(show);
+                if (!show && citedAddress && needsReflections(citedAddress))
+                  setCited({ citation });
+              }}
             />
             <span id={`${id}-reflections`}>
               {reflectionsSwitchLabel(reflectionCount)}

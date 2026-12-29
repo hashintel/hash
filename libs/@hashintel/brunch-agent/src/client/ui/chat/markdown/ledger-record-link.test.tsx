@@ -73,6 +73,13 @@ test.each([
   "```mermaid\nflowchart TD\n  c2 --> r1\n```",
   "[c2](https://site.com)",
   "https://site.com/c2",
+  "`k * c1 / r1`",
+  "`x = c2`",
+  "`Math.min(c2, r1)`",
+  "`c2, r1`",
+  "`[c2, r1]`",
+  "`[c2`",
+  "`c2]`",
   ...expressions.flatMap((text) => [text, `\`${text}\``]),
 ])("leaves %s without a link", (text) => {
   const { container } = render(answer(text));
@@ -81,6 +88,18 @@ test.each([
   expect(plain).not.toBe("");
   expect(container.textContent).toBe(plain);
 });
+
+test.each(["<button>c2</button>", "Typed <code>c2</code> here"])(
+  "draws the raw HTML %s as its literal text with links on",
+  (text) => {
+    const { container } = render(answer(text));
+    expect(container.textContent).toBe(text);
+    expect(container.querySelector("code")).toBeNull();
+    expect(
+      screen.queryAllByRole("button", { name: "Show c2 in the Ledger" }),
+    ).toEqual(screen.queryAllByRole("button"));
+  },
+);
 
 test("links nothing unless asked to", () => {
   render(
