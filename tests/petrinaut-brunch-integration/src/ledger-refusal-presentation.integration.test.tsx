@@ -15,7 +15,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { getToolName, isToolUIPart, readUIMessageStream } from "ai";
+import { getToolName, isToolUIPart } from "ai";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { loadBuiltBrunchApplication } from "@apps/brunch-agent/testing/load-built-application";
@@ -23,27 +23,25 @@ import {
   agentOwnershipHeaders,
   flueConversationIdWeb,
 } from "@hashintel/brunch-agent";
-import {
-  createBrunchFlueAdapter,
-  BrunchPanelConversationTracker,
-  createBrunchPanelTransport,
-} from "@hashintel/brunch-agent/client";
+import { openSession, type PageSession } from "@hashintel/brunch-agent/client";
 import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadMonaco,
 } from "@hashintel/brunch-agent/testing/petrinaut-jsdom";
 import {
+  approvalOptionsFor,
   BrunchAssistantContext,
   brunchPlugin,
+  createBrunchMutationApprovalCoordinator,
   resolveBrunchToolPresentation,
 } from "@hashintel/brunch-agent/ui";
 import { createJsonDocHandle } from "@hashintel/petrinaut-core";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
 
 import type {
-  PetrinautAiMessage,
-  PetrinautAiAssistant,
+  BrunchPanelConfig,
+  BrunchPanelSession,
 } from "@hashintel/brunch-agent/ui";
 
 await vi.hoisted(async () => {
@@ -51,8 +49,6 @@ await vi.hoisted(async () => {
     await import("@hashintel/brunch-agent/testing/petrinaut-jsdom");
   installPetrinautDomShims();
 });
-
-const adapter = createBrunchFlueAdapter({ clientToolNames: new Set() });
 
 const originalFetch = globalThis.fetch;
 
@@ -81,17 +77,32 @@ afterAll(() => {
 afterEach(cleanup);
 
 /**
- * Opens Brunch's own chat on `messages` in the real editor, as the website
+ * Adapts a real `PageSession` to the panel's `BrunchPanelSession` shape.
+ */
+const panelSessionOf = (session: PageSession): BrunchPanelSession => {
+  const ignore = () => {};
+  const noExperiments = {};
+  return {
+    source: session.source,
+    ownCalls: session.ownCalls,
+    experiments: {
+      subscribe: () => ignore,
+      getSnapshot: () => noExperiments,
+      cancel: ignore,
+    },
+    send: session.send,
+    registerComposer: () => ignore,
+  };
+};
+
+/**
+ * Opens Brunch's own chat on `session` in the real editor, as the website
  * does: the host provides the assistant and the Brunch plugin renders it.
  */
-const renderAssistant = (messages: readonly PetrinautAiMessage[]) => {
-  const assistant: PetrinautAiAssistant = {
-    messages: [...messages],
+const renderAssistant = (session: PageSession) => {
+  const assistant: BrunchPanelConfig = {
     resolveToolPresentation: resolveBrunchToolPresentation,
-    transport: {
-      sendMessages: () => new Promise(() => {}),
-      reconnectToStream: async () => null,
-    },
+    session: panelSessionOf(session),
   };
   render(
     <BrunchAssistantContext value={{ assistant, show: () => () => {} }}>
@@ -184,59 +195,84 @@ test("presents pending calls as pending, and renders applied green, typed refusa
     headers,
     url: `http://brunch.test/agents/petrinaut/${instanceId}`,
   });
-  const tracker = new BrunchPanelConversationTracker();
-  const transport = createBrunchPanelTransport(
-    Promise.resolve(client),
-    tracker,
-    {
-      adapter,
-      initialData: {
-        binding: {
-          conversationId: identity.conversationId,
-          documentId: "TEST-document",
-        },
+  const open = () =>
+    openSession({
+      connection: {
+        actorKey: identity.actorKey,
+        chatEndpoint: "http://brunch.test/agents/petrinaut",
+        fetch: () => fetchApplication,
       },
-    },
-  );
+      binding: {
+        conversationId: identity.conversationId,
+        documentId: "TEST-document",
+      },
+      tools: { clientToolNames: new Set() },
+      editor: {
+        metadataFor: () => undefined,
+        prepareInput: () => {},
+        acceptsRevision: () => true,
+        execute: async () => ({ applied: false }),
+      },
+      approvals: {
+        createCoordinator: createBrunchMutationApprovalCoordinator,
+        optionsFor: approvalOptionsFor,
+        admissionFor: () => async () => ({ admitted: true }),
+      },
+      restoreDraft: () => {},
+      report: () => {},
+    });
+
+  const session = await open();
+  let reopened: PageSession | undefined;
 
   try {
-    const stream = await transport.sendMessages({
-      abortSignal: new AbortController().signal,
-      chatId: identity.conversationId,
-      messageId: undefined,
-      messages: [
-        {
-          id: "user-ledger-refusal",
-          parts: [
-            { type: "text", text: "Record, refuse, correct, then fail." },
-          ],
-          role: "user",
-        },
-      ],
-      trigger: "submit-message",
-    });
     const pendingInputById = new Map<string, unknown>();
-    let terminalMessage: PetrinautAiMessage | undefined;
-    for await (const message of readUIMessageStream<PetrinautAiMessage>({
-      stream,
-    })) {
-      terminalMessage = structuredClone(message);
-      for (const part of message.parts) {
-        if (
-          !isToolUIPart(part) ||
-          getToolName(part) !== commitName ||
-          (part.state !== "input-streaming" && part.state !== "input-available")
-        ) {
-          continue;
-        }
-        if (!pendingInputById.has(part.toolCallId)) {
-          pendingInputById.set(part.toolCallId, structuredClone(part.input));
+    const recordPending = () => {
+      for (const message of session.source.getView().messages) {
+        if (message.role !== "assistant") continue;
+        for (const part of message.parts) {
+          if (
+            !isToolUIPart(part) ||
+            getToolName(part) !== commitName ||
+            (part.state !== "input-streaming" &&
+              part.state !== "input-available")
+          ) {
+            continue;
+          }
+          if (!pendingInputById.has(part.toolCallId)) {
+            pendingInputById.set(part.toolCallId, structuredClone(part.input));
+          }
         }
       }
-    }
-    if (terminalMessage === undefined) {
-      throw new Error("The UI stream produced no assistant message.");
-    }
+    };
+    const unsubscribe = session.source.subscribe(recordPending);
+    const outcome = await session.send({
+      messageId: "user-ledger-refusal",
+      text: "Record, refuse, correct, then fail.",
+    });
+    expect(outcome).toBe("admitted");
+
+    await waitFor(
+      () => {
+        const view = session.source.getView();
+        expect(view.isRunning).toBe(false);
+        expect(
+          view.messages.some(
+            (message) =>
+              message.role === "assistant" &&
+              message.parts.some(
+                (part) =>
+                  part.type === "text" &&
+                  part.text.includes(
+                    "TEST applied, refused, corrected, and thrown outcomes.",
+                  ),
+              ),
+          ),
+        ).toBe(true);
+      },
+      { timeout: 15_000 },
+    );
+    unsubscribe();
 
     for (const toolCallId of [
       "applied-first",
@@ -247,8 +283,6 @@ test("presents pending calls as pending, and renders applied green, typed refusa
         pendingInputById.has(toolCallId),
         `pending call missing for ${toolCallId}`,
       ).toBe(true);
-      // Petrinaut draws a pending row only while its own chat streams, which
-      // its public props cannot set; the tone it draws is Brunch's, from here.
       expect(
         resolveBrunchToolPresentation({
           toolName: commitName,
@@ -261,7 +295,7 @@ test("presents pending calls as pending, and renders applied green, typed refusa
     }
 
     cleanup();
-    renderAssistant([terminalMessage]);
+    renderAssistant(session);
     await expandSettledTools();
     const appliedRows = screen.getAllByRole("button", {
       name: /Recorded in the Ledger/u,
@@ -325,7 +359,10 @@ test("presents pending calls as pending, and renders applied green, typed refusa
       );
     expect(thrownPart).toMatchObject({ state: "output-error" });
 
-    const reopened = adapter.reopen(history);
+    reopened = await open();
+    await waitFor(() =>
+      expect(reopened?.source.getView().messages.length).toBeGreaterThan(0),
+    );
     cleanup();
     renderAssistant(reopened);
     await expandSettledTools();
@@ -339,6 +376,8 @@ test("presents pending calls as pending, and renders applied green, typed refusa
       screen.getByRole("button", { name: /Could not record in the Ledger/u }),
     ).not.toBeNull();
   } finally {
+    session.end();
+    reopened?.end();
     await client.abort().catch(() => undefined);
     await application.stop();
   }

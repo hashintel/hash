@@ -181,7 +181,7 @@ const fillDockedAnswers = async (
       await expect(
         composer,
         `Picking "${answer.label}" wrote no answer into the composer`,
-      ).not.toHaveValue("", { timeout: 5_000 });
+      ).not.toHaveText("", { timeout: 5_000 });
     }
     // eslint-disable-next-line no-await-in-loop -- As above.
     else if (answer.kind === "text") await composer.fill(answer.text);
@@ -241,7 +241,7 @@ export const submitPersonaBrowserTurn = async (
   assert(!(await stop.isVisible()), "The browser already has an active turn");
   // Whitespace alone is not a draft; `fill` replaces it.
   assert.equal(
-    (await composer.inputValue()).trim(),
+    (await composer.innerText()).trim(),
     "",
     "Refusing to overwrite an existing browser draft",
   );

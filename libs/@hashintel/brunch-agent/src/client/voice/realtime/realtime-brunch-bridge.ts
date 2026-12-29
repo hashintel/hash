@@ -5,15 +5,12 @@ import {
   reportVoiceDiagnostic,
   voiceDurationMs,
   type VoiceDiagnosticReporter,
-} from "../../../shared/voice-diagnostics";
+} from "../../../contracts/voice/voice-diagnostics";
 import { classifyInterruption } from "../shared/classify-interruption";
 
-import type {
-  PetrinautAiComposerSubmitTextResult,
-  PetrinautAiVoiceModeContext,
-} from "../../../ui/chat/ai-assistant-composer-control";
-import type { BrunchPanelAdmissionTarget } from "../../brunch-panel-transport";
+import type { PetrinautAiComposerSubmitTextResult } from "../../hosts/petrinaut/composer-control";
 import type { CanonicalSpeechSegment } from "../live/canonical-speech";
+import type { PetrinautAiVoiceModeContext } from "../session/voice-mode";
 import type {
   OpenAIRealtimeSession,
   OpenAIRealtimeSessionEvent,
@@ -24,7 +21,13 @@ import type {
   FlueChatAdmissionFailure,
   FlueChatResponseMessageCompletedEvent,
   FlueChatResponseMessageStartedEvent,
+  FlueChatTransportOptions,
 } from "@local/flue-aisdk-transport";
+
+export type VoiceAdmissionTarget = Pick<
+  Parameters<NonNullable<FlueChatTransportOptions["onAdmission"]>>[0],
+  "kind" | "messageId"
+>;
 
 export type VoiceSubmissionSettlement = Pick<
   FlueConversationSettlement,
@@ -59,7 +62,7 @@ type SubmitInterviewAnswerInput = Pick<
   SubmitVoiceInput,
   "text" | "selection"
 > & {
-  readonly admissionTarget: BrunchPanelAdmissionTarget;
+  readonly admissionTarget: VoiceAdmissionTarget;
   readonly id: string;
   readonly onAdmission: (submissionId: AgentSendResult["submissionId"]) => void;
   readonly signal: AbortSignal;
