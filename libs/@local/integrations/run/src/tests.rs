@@ -142,15 +142,16 @@ async fn assert_ended(storage: &Storage, run: RunId, failed: bool) {
         .expect("should read current.json");
     assert_eq!(
         (
-            record.finished,
+            record.stages.into_keys().collect(),
             record.failure.map(|failure| failure.stage),
             current.active,
             current.last_completed,
+            current.last_number,
         ),
         if failed {
-            (vec![Collect], Some(Capture), Some(run), None)
+            (vec![Collect], Some(Capture), Some(run), None, 1)
         } else {
-            (vec![Collect, Capture], None, None, Some(run))
+            (vec![Collect, Capture], None, None, Some(run), 1)
         }
     );
 }

@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 pub use self::{
     current::complete,
-    record::{Failure, Input, RunRecord, Stage},
+    record::{Failure, FinishedStage, Input, RunRecord, Stage},
     start::{StartInput, start},
 };
 use crate::storage::Storage;
@@ -33,14 +33,14 @@ use crate::storage::Storage;
 pub struct RunId(Uuid);
 
 impl RunId {
-    /// A new run id, a random UUID.
+    /// A new run id, a UUID of version 7.
     #[expect(
         clippy::new_without_default,
         reason = "a run id is made for a new run, it has no default"
     )]
     #[must_use]
     pub fn new() -> Self {
-        Self(Uuid::new_v4())
+        Self(Uuid::now_v7())
     }
 }
 

@@ -30,8 +30,8 @@ pub struct StartInput {
 /// # Errors
 ///
 /// - [`RunError::RunActive`] if another run of the integration is active. Nothing is written.
-/// - [`RunError::Changed`] if `current.json` changed since it was read. Starting the same run again
-///   can succeed.
+/// - [`RunError::Changed`] if `current.json` or `run.json` changed since it was read. Starting the
+///   same run again can succeed.
 /// - [`RunError::Unreadable`] if `current.json` is not valid. It has to be fixed by hand.
 /// - [`RunError::Storage`] if the bucket cannot be read or written. Starting the same run again can
 ///   succeed.
@@ -49,8 +49,10 @@ pub async fn start(storage: &Storage, input: StartInput) -> Result<(), Report<Ru
 
     // `run.json` is written before the run becomes active, so that every stage of an active run
     // finds its record.
+    let number = current.last_number + 1;
     let record = RunRecord::new(Input {
         run,
+        number,
         integration: storage.integration().clone(),
         submitted_at: input.submitted_at,
         source_version: input.source_version,
@@ -60,9 +62,14 @@ pub async fn start(storage: &Storage, input: StartInput) -> Result<(), Report<Ru
         // start can have stopped before it activated the run, and this one goes on. Otherwise the
         // run was active before: making it active again would put it after runs that came later.
         Err(report) if *report.current_context() == RunError::Changed => {
-            let (earlier, _) = load(storage, run).await?;
+            let (mut earlier, version) = load(storage, run).await?;
             if !earlier.is_new() {
                 return Ok(());
+            }
+            // Another run can have started since, with the number that this one was given then.
+            if earlier.input.number != number {
+                earlier.input.number = number;
+                save(storage, &earlier, Some(version)).await?;
             }
         }
         result => result?,
@@ -70,6 +77,7 @@ pub async fn start(storage: &Storage, input: StartInput) -> Result<(), Report<Ru
     // If another start wrote `current.json` since it was read above, this one is refused.
     let activated = Current {
         active: Some(run),
+        last_number: number,
         ..current
     };
     write(storage, CURRENT_FILE, &activated, version).await

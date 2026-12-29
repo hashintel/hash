@@ -2,26 +2,29 @@
 
 Records the runs of an integration in S3 and runs their stages.
 
-An integration connects a web to a vendor, such as one Linear workspace. Its ID is the UUID of the entity in the Graph that holds its settings. A web can have several integrations of one vendor. A run takes it through two stages: collect, which reads the vendor, and capture, which marks each row as created or edited.
+An integration connects a web to a vendor, such as one Linear workspace. Its ID is the UUID of the entity in the Graph that holds its settings. A web can have several integrations of one vendor. A run takes it through two stages: collect, which reads the vendor, and capture, which adds the rows that changed to the integration's DuckLake.
 
 ## What is stored
 
 ```text
 tenants/{web}/integrations/{vendor}/{integration}/
-  current.json          the active run and the last completed run
+  current.json          the active run, the last completed run and the last number
   runs/{run}/run.json   what the run works with and which stages finished
+  lake/                 the DuckLake of the integration
 ```
 
-Both files are written only if they are unchanged since they were read.
+The first two files are written only if they are unchanged since they were read.
 
 > [!WARNING]
 > Only this crate may write these two files. A stage gets a copy of `run.json` to read, and must never write the one in the bucket. The exceptions are made by a person, to continue a run or to give it up.
 
 `run.json` is what a run continues from:
 
-- `input` is written by the start and stays the same: the run, the integration, when the run was asked for, and the version of the vendor's source file. What a tenant sets for an integration, such as its key or the tables it selected, is not part of a run.
-- `finished` lists the stages that are done. A stage that is not in the list has to run, and a stage that is in it is not run again.
-- `failure` is written when a stage fails for good, with the reason.
+- `input` is written by the start and stays the same: the run, its number, the integration, when the run was asked for, and the version of the vendor's source file. What a tenant sets for an integration, such as its key or the tables it selected, is not part of a run.
+- `stages` has an entry for each stage that is done, with the times its last attempt started and finished. A stage without an entry has to run, and a stage with one is not run again.
+- `failure` is written when a stage fails for good, with the time and the reason.
+
+Runs are numbered from 1, and a run that starts later has a higher number. `current.json` keeps the last number, so a run that was given up keeps its own.
 
 ## A run
 
@@ -61,7 +64,7 @@ A stage reads and writes its data in the bucket itself. Its files are named by t
 
 | Exit code     | The stage                      | Recorded in `run.json`                                      |
 | ------------- | ------------------------------ | ----------------------------------------------------------- |
-| 0             | is done                        | the stage, in `finished`                                    |
+| 0             | is done                        | the stage, in `stages`                                      |
 | 65            | failed for good                | `failure`, with the text of the reason file if there is one |
 | anything else | can succeed when it runs again | nothing                                                     |
 
@@ -74,12 +77,46 @@ Four rules for a stage follow from this:
 
 The reason must not hold a credential.
 
+## The lake
+
+Each integration has a DuckLake of its own. For each table of the vendor's source file, such as `issues`, it has:
+
+- **`history.issues`, a table with every version of every row.** A change adds a row, and no row is updated or removed.
+- **`bronze.issues`, a view of the latest version of each row,** without the rows that were deleted.
+
+The table has the columns of the source file, and three more:
+
+| Column       | Holds                                                                         |
+| ------------ | ----------------------------------------------------------------------------- |
+| `_run`       | The number of the run that wrote the version                                  |
+| `_operation` | `create`, `update` or `delete`                                                |
+| `_hash`      | A hash of the row's values, to tell whether a row changed. `NULL` in a delete |
+
+The source file's `primary_key` tells rows apart. It can be one column, such as `id`, or several that count together, such as `issue_id` and `label_id`. A run writes at most one version of a row. DuckLake does not enforce keys, so whoever writes has to keep to that. The rows as they were after a run are the latest ones up to its number:
+
+```sql
+SELECT * FROM (
+    SELECT * FROM history.issues WHERE _run <= 12
+    QUALIFY row_number() OVER (PARTITION BY id ORDER BY _run DESC) = 1
+) WHERE _operation <> 'delete'
+```
+
+```rust,ignore
+let mut lake = Lake::open(&storage).await?;
+lake.create_tables(&SourceFile::parse(&yaml)?)?;
+lake.save(&storage).await?;
+```
+
+- `open` fetches the catalog file, `graph.ducklake`, or makes an empty lake. The catalog is a file only until it is kept in Postgres. DuckDB reads and writes the data files in the bucket itself.
+- `create_tables` adds the tables and views that are missing. A table that exists is left as it is.
+- `save` writes the catalog back, only if it is unchanged since `open`. Data files that no saved catalog names are not part of the lake. They stay in the bucket.
+
 ## Settings
 
-`Storage::s3` reads the region, the endpoint and the credentials from the `AWS_*` environment variables. For MinIO, set `AWS_ENDPOINT_URL` and `AWS_ALLOW_HTTP=true`.
+`Storage::s3` reads the region, the endpoint and the credentials from the `AWS_*` environment variables. For MinIO, set `AWS_ENDPOINT_URL` and `AWS_ALLOW_HTTP=true`. The lake needs `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`: it cannot use the role of an ECS task.
 
 ## Tests
 
-The storage tests start a MinIO container and need a running Docker daemon.
+The tests of the storage and the lake start a MinIO container and need a running Docker daemon. The lake downloads DuckDB's extensions for DuckLake and S3 once per machine, which needs the network.
 
 [`src/tests.rs`](src/tests.rs) has a table of what each call does in each state of a run. A new stage adds its states and a column to it. The other tests there take a run through its life while every access to the bucket fails in turn, and while two callers run at the same time.

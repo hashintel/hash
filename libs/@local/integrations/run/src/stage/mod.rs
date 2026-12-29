@@ -4,11 +4,12 @@ pub(crate) mod tests;
 
 use error_stack::Report;
 use object_store::UpdateVersion;
+use time::OffsetDateTime;
 use tokio::process::Command;
 
 use self::command::CommandError;
 use crate::{
-    run::{self, Failure, RunError, RunId, RunRecord, Stage, current},
+    run::{self, Failure, FinishedStage, RunError, RunId, RunRecord, Stage, current},
     storage::Storage,
 };
 
@@ -51,9 +52,16 @@ pub async fn run_stage(
     let Some((mut record, version)) = begin(storage, run, stage).await? else {
         return Ok(());
     };
-    let result = match command::execute(storage, &record, command).await {
+    let started_at = OffsetDateTime::now_utc();
+    let ended = command::execute(storage, &record, command).await;
+    let ended_at = OffsetDateTime::now_utc();
+    let result = match ended {
         Ok(()) => {
-            record.finished.push(stage);
+            let finished = FinishedStage {
+                started_at,
+                finished_at: ended_at,
+            };
+            record.stages.insert(stage, finished);
             Ok(())
         }
         Err(report) => {
@@ -62,6 +70,7 @@ pub async fn run_stage(
             };
             record.failure = Some(Failure {
                 stage,
+                failed_at: ended_at,
                 message: message.clone(),
             });
             Err(report.change_context(StageError::Failed))

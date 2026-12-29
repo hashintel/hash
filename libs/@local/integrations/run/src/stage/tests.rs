@@ -6,7 +6,7 @@ use tokio::{process::Command, time};
 
 use super::{StageError, run_stage};
 use crate::{
-    run::{self, Failure, RunId, RunRecord, Stage},
+    run::{self, RunId, RunRecord, Stage},
     storage::Storage,
     testing::{error_of, memory, started},
 };
@@ -48,13 +48,8 @@ async fn failed_run(#[case] stage: Stage, #[case] script: &str, #[case] reason: 
     let (mut failed, version) = run::load(&storage, run)
         .await
         .expect("should load run.json");
-    assert_eq!(
-        failed.failure.take(),
-        Some(Failure {
-            stage,
-            message: reason.into(),
-        })
-    );
+    let failure = failed.failure.take().expect("should record the failure");
+    assert_eq!((failure.stage, &*failure.message), (stage, reason));
 
     run::save(&storage, &failed, Some(version))
         .await
@@ -91,8 +86,11 @@ async fn retry(
     run_stage(&storage, run, stage, shell(FINISH))
         .await
         .expect("a later attempt should finish the stage");
-    expected.finished.push(stage);
-    assert_eq!(record(&storage, run).await, expected);
+    let recorded = record(&storage, run).await;
+    let finished = recorded.stages[&stage];
+    assert!(finished.started_at <= finished.finished_at);
+    expected.stages.insert(stage, finished);
+    assert_eq!(recorded, expected);
 }
 
 /// Of two attempts at the same time, the first to end is recorded. The other can only say that
@@ -135,7 +133,7 @@ async fn last_completed_run_unfinished_stage() {
     let (mut unfinished, version) = run::load(&storage, run)
         .await
         .expect("should load run.json");
-    unfinished.finished = vec![Stage::Collect];
+    unfinished.stages.remove(&Stage::Capture);
     run::save(&storage, &unfinished, Some(version))
         .await
         .expect("should save run.json");
