@@ -12,12 +12,12 @@ const ExamplesPlugin = definePetrinautPlugin({
     "Load example in the menu: the nets Petrinaut ships and this website's own models.",
   author: "HASH",
   access: { nets: "write" },
-  menuItems: { loadExample: { label: "Load example" } },
+  menuItems: { "load-example": { label: "Load example" } },
 });
 
 const useExamplesPlugin: PluginHook<typeof ExamplesPlugin> = (api) => ({
   menuItems: {
-    loadExample: {
+    "load-example": {
       items: exampleList.map((example) => ({
         id: example.id,
         label: example.label,
