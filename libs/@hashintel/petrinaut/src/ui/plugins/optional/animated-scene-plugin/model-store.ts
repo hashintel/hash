@@ -9,9 +9,12 @@
  * That host may learn that the document was opened, and nothing of what the
  * net holds. So what it is asked for, and when, must not depend on what a scene
  * shows: a scene asks for all of its files there at once, they load in slots of
- * their own, and one that finds no room is not fetched again.
+ * their own, one that finds no room is not fetched again, and all go when the
+ * last picture using them ends.
  *
- * Only the permission outlives the last picture using a file.
+ * Any other loaded model outlives the pictures that use it while memory allows,
+ * and by a minute the last picture of all, so switching between views of a net
+ * loads nothing twice. Only the permission outlives that.
  */
 import { Box3, LoadingManager, Matrix4, Texture, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -187,6 +190,29 @@ const release = (url: string): void => {
   }
 };
 
+/**
+ * Lets go of a file a picture no longer uses. Once no picture uses it, a
+ * loaded model stays, last in line to make room, so that the next picture to
+ * show it, such as another view of the same net, draws it without loading it
+ * again. Any other state is forgotten, and so is a model from another site: how
+ * long it could stay would depend on what other scenes show, and its host would
+ * see when it is gone.
+ */
+const letGo = (url: string): void => {
+  const state = states.get(url);
+  if (state?.status !== "ready" || isOnOtherSite(url)) {
+    release(url);
+    return;
+  }
+  consumers.delete(url);
+  states.delete(url);
+  states.set(url, state);
+};
+
+/** How long models no picture uses outlive the last picture. */
+const unusedModelLifetime = 60_000;
+let releaseUnused: ReturnType<typeof setTimeout> | undefined;
+
 /** The loaded models that no picture shows now, oldest first. */
 const spareModels = (): { url: string; bytes: number }[] =>
   [...states].flatMap(([url, state]) =>
@@ -325,7 +351,7 @@ export const modelStore = {
         }
         users.delete(listener);
         if (users.size === 0) {
-          release(url);
+          letGo(url);
         }
       }
       current = kept;
@@ -338,6 +364,9 @@ export const modelStore = {
           continue;
         }
         consumers.set(url, new Set([listener]));
+        if (states.get(url)?.status === "ready") {
+          continue;
+        }
         let host: string | null;
         try {
           host = hostToAllow(url);
@@ -355,11 +384,21 @@ export const modelStore = {
         }
       }
     };
+    clearTimeout(releaseUnused);
     signal.addEventListener(
       "abort",
       () => {
         update([], false);
         shown.delete(listener);
+        if (shown.size === 0) {
+          releaseUnused = setTimeout(() => {
+            for (const url of states.keys()) {
+              if (!consumers.has(url)) {
+                release(url);
+              }
+            }
+          }, unusedModelLifetime);
+        }
       },
       { once: true },
     );

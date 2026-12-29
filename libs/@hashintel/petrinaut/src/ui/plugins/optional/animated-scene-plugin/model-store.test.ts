@@ -36,9 +36,15 @@ vi.mock("three/addons/loaders/GLTFLoader.js", () => ({
 
 describe("modelStore", () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 1 });
   });
-  afterEach(() => vi.resetAllMocks());
+  afterEach(() => {
+    // Every picture is closed by now: free the models they left behind.
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+    vi.resetAllMocks();
+  });
 
   it("releases a failed embedded texture even when the model still loads", async () => {
     const picture = new AbortController();
@@ -148,7 +154,7 @@ describe("modelStore", () => {
     expect(modelStore.getStates().has(url)).toBe(false);
   });
 
-  it("keeps a shared file until the last picture edits it out", async () => {
+  it("keeps a shared file until a minute after the last picture closes", async () => {
     const first = new AbortController();
     const second = new AbortController();
     const texture = new Texture();
@@ -175,10 +181,61 @@ describe("modelStore", () => {
     }
     edit([]);
     second.abort();
+    vi.advanceTimersByTime(59_000);
+    for (const dispose of disposed) {
+      expect(dispose).not.toHaveBeenCalled();
+    }
+    vi.advanceTimersByTime(1_000);
     for (const dispose of disposed) {
       expect(dispose).toHaveBeenCalledTimes(1);
     }
     expect(modelStore.getStates().has(url)).toBe(false);
+  });
+
+  it("shows a model the last picture left behind without loading it again", async () => {
+    const closed = new AbortController();
+    const reopened = new AbortController();
+    parseFile.mockResolvedValue({ scene: new Mesh() });
+    const url = "/left-behind.glb";
+    modelStore.subscribe(vi.fn(), closed.signal)([url]);
+    await vi.waitFor(() =>
+      expect(modelStore.getStates().get(url)?.status).toBe("ready"),
+    );
+    closed.abort();
+    vi.advanceTimersByTime(59_000);
+    try {
+      modelStore.subscribe(vi.fn(), reopened.signal)([url]);
+      expect(modelStore.getStates().get(url)?.status).toBe("ready");
+      // The new picture keeps it past the minute the last one started.
+      vi.advanceTimersByTime(60_000);
+      expect(modelStore.getStates().get(url)?.status).toBe("ready");
+      expect(fetchFile).toHaveBeenCalledOnce();
+    } finally {
+      reopened.abort();
+    }
+  });
+
+  it("makes room by dropping the model that went unused first", async () => {
+    const picture = new AbortController();
+    const show = modelStore.subscribe(vi.fn(), picture.signal);
+    const status = (url: string) => modelStore.getStates().get(url)?.status;
+    fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 30 });
+    parseFile.mockImplementation(() => Promise.resolve({ scene: new Mesh() }));
+    try {
+      show(["/early"]);
+      await vi.waitFor(() => expect(status("/early")).toBe("ready"));
+      show(["/early", "/late"]);
+      await vi.waitFor(() => expect(status("/late")).toBe("ready"));
+      show(["/early"]);
+      show([]);
+      fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 50 });
+      show(["/new"]);
+      await vi.waitFor(() => expect(status("/new")).toBe("ready"));
+      expect(status("/late")).toBeUndefined();
+      expect(status("/early")).toBe("ready");
+    } finally {
+      picture.abort();
+    }
   });
 
   it("finishes a load that is kept while hidden, and shows it again without another", async () => {
@@ -195,7 +252,8 @@ describe("modelStore", () => {
       show([], true);
       expect(fetchFile).toHaveBeenCalledOnce();
       show([]);
-      expect(status("/brief")).toBeUndefined();
+      expect(status("/brief")).toBe("ready");
+      expect(fetchFile).toHaveBeenCalledOnce();
     } finally {
       picture.abort();
     }
@@ -231,6 +289,20 @@ describe("modelStore", () => {
       first.abort();
       second.abort();
     }
+  });
+
+  it("lets go of a model from another site with its last picture, and keeps one from this site", async () => {
+    const elsewhere = "https://let-go.example/model.glb";
+    modelStore.allowHost("let-go.example");
+    parseFile.mockImplementation(() => Promise.resolve({ scene: new Mesh() }));
+    const status = (url: string) => modelStore.getStates().get(url)?.status;
+    const picture = new AbortController();
+    modelStore.subscribe(vi.fn(), picture.signal)(["/stays.glb", elsewhere]);
+    await vi.waitFor(() => expect(status("/stays.glb")).toBe("ready"));
+    await vi.waitFor(() => expect(status(elsewhere)).toBe("ready"));
+    picture.abort();
+    expect(status("/stays.glb")).toBe("ready");
+    expect(status(elsewhere)).toBeUndefined();
   });
 
   it("does not let models on this site change when another site is asked", async () => {
