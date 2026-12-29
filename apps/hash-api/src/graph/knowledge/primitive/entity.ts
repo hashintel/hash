@@ -471,6 +471,7 @@ type UpdateEntityFunction<Properties extends TypeIdsAndPropertiesForEntity> =
     {
       entity: HashEntity<Properties>;
       entityTypeIds?: [VersionedUrl, ...VersionedUrl[]];
+      expectedEditionId?: EntityEditionId;
       propertyPatches?: PropertyPatchOperation[];
       draft?: boolean;
       archived?: boolean;
@@ -520,6 +521,7 @@ const prepareEntityUpdate: ImpureGraphFunction<
 
   return {
     entityTypeIds,
+    expectedEditionId: params.expectedEditionId,
     draft: params.draft,
     propertyPatches,
     provenance: context.provenance,
@@ -585,6 +587,7 @@ export const updateEntities: ImpureGraphFunction<
       const params = isEntityLinkEntity(update.entity)
         ? {
             propertyPatches: update.propertyPatches,
+            expectedEditionId: update.expectedEditionId,
             draft: update.draft,
             provenance: context.provenance,
           }

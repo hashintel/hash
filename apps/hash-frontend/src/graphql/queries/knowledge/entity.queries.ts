@@ -73,8 +73,11 @@ export const updateEntitiesMutation = gql`
 `;
 
 export const archiveEntityMutation = gql`
-  mutation archiveEntity($entityId: EntityId!) {
-    archiveEntity(entityId: $entityId)
+  mutation archiveEntity(
+    $entityId: EntityId!
+    $expectedEditionId: EntityEditionId
+  ) {
+    archiveEntity(entityId: $entityId, expectedEditionId: $expectedEditionId)
   }
 `;
 

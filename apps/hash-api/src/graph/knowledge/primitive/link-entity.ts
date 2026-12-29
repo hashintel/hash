@@ -5,6 +5,7 @@ import { afterCreateEntityHooks } from "./entity/after-create-entity-hooks";
 
 import type { ImpureGraphFunction } from "../../context-types";
 import type {
+  EntityEditionId,
   LinkData,
   PropertyPatchOperation,
   TypeIdsAndPropertiesForEntity,
@@ -71,6 +72,7 @@ export const createLinkEntity = async <
 export const updateLinkEntity: ImpureGraphFunction<
   {
     linkEntity: HashLinkEntity;
+    expectedEditionId?: EntityEditionId;
     propertyPatches?: PropertyPatchOperation[];
     draft?: boolean;
   },
@@ -83,6 +85,7 @@ export const updateLinkEntity: ImpureGraphFunction<
     { actorId },
     {
       propertyPatches,
+      expectedEditionId: params.expectedEditionId,
       draft: params.draft,
       provenance,
     },

@@ -1429,10 +1429,12 @@ export class HashEntity<
     graphAPI: GraphApi,
     authentication: AuthenticationContext,
     provenance: ProvidedEntityEditionProvenance,
+    expectedEditionId?: EntityEditionId,
   ): Promise<void> {
     await graphAPI.patchEntity(
       {
         entityId: this.entityId,
+        expectedEditionId,
         archived: true,
         provenance,
       },

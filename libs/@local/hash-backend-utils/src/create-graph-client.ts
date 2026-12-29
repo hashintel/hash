@@ -3,7 +3,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { Agent } from "undici";
 
 import { getGraph } from "@local/hash-graph-client";
-import { convertHttpCodeToStatusCode, isStatus } from "@local/status";
+import {
+  convertHttpCodeToStatusCode,
+  isStatus,
+  StatusCode,
+} from "@local/status";
 
 import { getRequiredEnv } from "./environment.js";
 
@@ -73,6 +77,9 @@ class GraphApiError extends Error {
     this.status = status;
   }
 }
+
+export const isGraphConflict = (error: unknown) =>
+  error instanceof GraphApiError && error.status.code === StatusCode.Aborted;
 
 /**
  * Builds the error for a non-2xx response. The Graph answers with a `Status`
