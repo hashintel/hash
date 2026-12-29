@@ -2214,27 +2214,6 @@
     "height": "512"
   },
   {
-    "file": "apps/hash-frontend/public/pdf-annotations/annotation-insert.svg",
-    "name": "triangle",
-    "size": 24,
-    "width": "64",
-    "height": "64"
-  },
-  {
-    "file": "apps/hash-frontend/public/pdf-annotations/annotation-key.svg",
-    "name": "key",
-    "size": 24,
-    "width": "64",
-    "height": "64"
-  },
-  {
-    "file": "apps/hash-frontend/public/pdf-annotations/annotation-newparagraph.svg",
-    "name": "triangle",
-    "size": 24,
-    "width": "64",
-    "height": "64"
-  },
-  {
     "file": "apps/hash-frontend/public/pdf-annotations/annotation-paperclip.svg",
     "name": "paperclip",
     "size": 24,
@@ -2462,7 +2441,8 @@
     "file": "libs/@hashintel/ds-components/src/components/Icon/svgs/solid/chevron-down.svg",
     "name": "chevronDown",
     "variant": "filled",
-    "size": 24
+    "size": 24,
+    "weight": 700
   },
   {
     "file": "libs/@hashintel/ds-components/src/components/Icon/svgs/regular/chevron-left.svg",
@@ -2474,7 +2454,8 @@
     "file": "libs/@hashintel/ds-components/src/components/Icon/svgs/solid/chevron-left.svg",
     "name": "chevronLeft",
     "variant": "filled",
-    "size": 24
+    "size": 24,
+    "weight": 700
   },
   {
     "file": "libs/@hashintel/ds-components/src/components/Icon/svgs/regular/chevron-right.svg",
@@ -2486,7 +2467,8 @@
     "file": "libs/@hashintel/ds-components/src/components/Icon/svgs/solid/chevron-right.svg",
     "name": "chevronRight",
     "variant": "filled",
-    "size": 24
+    "size": 24,
+    "weight": 700
   },
   {
     "file": "libs/@hashintel/ds-components/src/components/Icon/svgs/regular/chevron-up.svg",
@@ -2498,7 +2480,8 @@
     "file": "libs/@hashintel/ds-components/src/components/Icon/svgs/solid/chevron-up.svg",
     "name": "chevronUp",
     "variant": "filled",
-    "size": 24
+    "size": 24,
+    "weight": 700
   },
   {
     "file": "libs/@hashintel/ds-components/src/components/Icon/svgs/regular/circle.svg",

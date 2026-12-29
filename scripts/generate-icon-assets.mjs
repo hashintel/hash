@@ -12,6 +12,15 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const inventory = JSON.parse(
   await fs.readFile(new URL("./icon-assets.json", import.meta.url), "utf8"),
 );
+const destinations = new Set();
+for (const { file } of inventory) {
+  const destination = path.resolve(root, file);
+  if (destinations.has(destination)) {
+    throw new Error(`Duplicate icon destination: ${file}`);
+  }
+  destinations.add(destination);
+}
+
 const check = process.argv.includes("--check");
 const outdated = [];
 for (const { file, ...props } of inventory) {
