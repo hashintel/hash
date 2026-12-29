@@ -10,7 +10,6 @@ import {
 import { css } from "@hashintel/ds-helpers/css";
 
 import { ErrorTrackerContext } from "../../../react/host/error-tracker-context";
-import { settlePausedSteps } from "../../plugins/plugin-visualizer";
 import { VisualizerLoading } from "../visualizer-loading";
 import { PictureCode } from "./picture-code";
 import {
@@ -19,7 +18,6 @@ import {
   type PictureStatus,
 } from "./picture-driver";
 import { PictureNotice } from "./picture-notice";
-import { PictureState } from "./picture-state";
 
 import type {
   PluginVisualizer,
@@ -92,9 +90,9 @@ const noNotices: readonly VisualizerNotice[] = [];
  * One picture of a plugin: what holds its canvas, the driver that has it
  * draw, and what there is to say over it, by the editor or by the picture.
  *
- * The parts under it tell the driver what to draw. `PictureCode` reads the
- * code, `PictureState` gives the state in view. A code that does not read
- * leaves the last one that did on the canvas, under its first problem.
+ * `PictureCode`, under it, tells the driver what to draw: the code, and the
+ * state in view. A code that does not read leaves the last one that did on
+ * the canvas, under its first problem.
  */
 export const PluginPicture: React.FC<PluginPictureProps> = ({
   pluginId,
@@ -163,14 +161,6 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
         role="group"
         aria-label={`Visualizer drawn by the ${pluginName} plugin`}
       />
-      {driver ? (
-        <PictureState
-          driver={driver}
-          net={net}
-          path={path}
-          animateSteps={!visualizer[settlePausedSteps]}
-        />
-      ) : null}
       <div className={overlayStyle}>
         {driver ? (
           <Suspense fallback={<VisualizerLoading />}>
@@ -179,6 +169,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
               visualizer={visualizer}
               net={net}
               code={code}
+              path={path}
             />
             {status.kind === "loading" ? <VisualizerLoading /> : null}
           </Suspense>

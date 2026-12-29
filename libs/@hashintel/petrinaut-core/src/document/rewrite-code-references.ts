@@ -28,7 +28,8 @@ export type CodeRenames = {
   /**
    * Places by the name code reads them by: a key of `input`, of
    * `state.places`, of the `places` of a net's visualizer, and of the record
-   * a kernel or a scenario's code returns.
+   * a kernel or a scenario's code returns. A net's visualizer returns a
+   * picture, so the keys of its records are its own.
    * A port of an instance is named `<instance>::<port>`.
    */
   places?: ReadonlyMap<string, string>;
@@ -457,8 +458,9 @@ export type CodeForm = {
   jsx?: boolean;
   /**
    * The places of the net under the word `places`, as the visualizer of a
-   * net reads them. Everywhere else they are under `state.places`, and a
-   * `places` alone is a name the code gave.
+   * net reads them, where the key of a record names no place. Everywhere
+   * else they are under `state.places`, and a `places` alone is a name the
+   * code gave.
    */
   readsPlaces?: boolean;
 };
@@ -498,6 +500,9 @@ export const rewriteCodeReferences = (
   if (tokens === null) {
     return { code, count: 0, read: false };
   }
+
+  /** The places a key can name in a record, or in a pattern of nothing the net gives. */
+  const placesByKey = readsPlaces ? undefined : renames.places;
 
   const edits: Edit[] = [];
   /** The tokens an edit already covers, by index. */
@@ -974,8 +979,7 @@ export const rewriteCodeReferences = (
           continue;
         }
         const renamed =
-          renames.places?.get(token.text) ??
-          renames.attributes?.get(token.text);
+          placesByKey?.get(token.text) ?? renames.attributes?.get(token.text);
         if (renamed === undefined || renamed === token.text) {
           continue;
         }
@@ -1014,7 +1018,7 @@ export const rewriteCodeReferences = (
     const owner = patternOwners.get(enclosing[index] ?? -1);
     const renamed =
       owner === undefined
-        ? (renames.places?.get(key) ?? renames.attributes?.get(key))
+        ? (placesByKey?.get(key) ?? renames.attributes?.get(key))
         : owner.get(key);
     if (renamed === undefined || renamed === key) {
       continue;
