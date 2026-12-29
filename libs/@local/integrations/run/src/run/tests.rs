@@ -12,9 +12,9 @@ use super::{
     load, run_file, save, start,
 };
 use crate::{
-    stage::{StageError, run_stage},
+    stage::StageError,
     storage::Storage,
-    testing::{Fault, FaultyStore, error_of, linear, memory, start_input, started},
+    testing::{Fault, FaultyStore, error_of, linear, memory, run_command, start_input, started},
 };
 
 pub(crate) const FIRST: RunId = RunId(Uuid::from_u128(1));
@@ -88,7 +88,7 @@ async fn unknown_field(#[case] key: String) {
         RunError::Unreadable
     );
     assert_eq!(
-        error_of(run_stage(&storage, FIRST, Stage::Collect, Command::new("true")).await),
+        error_of(run_command(&storage, FIRST, Stage::Collect, Command::new("true")).await),
         StageError::Refused
     );
 }

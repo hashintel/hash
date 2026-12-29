@@ -171,6 +171,15 @@ uv run sources.py run github --secret-from GITHUB_TOKEN --select issues,issues/u
 
 A path that is not in the tree is refused. Without a selection, everything is collected.
 
+## Collecting as a stage of a run
+
+`sources.py collect --secret-from VAR` is the step for production. [`hash-integrations-run`](../run/README.md#what-a-stage-is-given) starts it and does everything in S3.
+
+- It goes on from the cursors in the folder it is given, and writes only the rows of this collection, as Parquet files in a folder per table. A row that the vendor returns again is written again.
+- If one table fails, the collection fails. The cursors of all tables move together.
+- It fails for good on a selection that is not valid, on a value of the wrong type, and on a required value that is missing. After any other failure it can run again.
+- An object or a list in a text column is kept as its JSON text.
+
 ## References
 
 A reference says that a column of one table holds the key of a row of another table: `issues.assignee_id` holds a `users.id`. Later joins are built from references.

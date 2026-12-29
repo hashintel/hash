@@ -4,7 +4,7 @@ use core::{
 };
 
 use async_trait::async_trait;
-use futures_util::stream::BoxStream;
+use futures_util::stream::{self, BoxStream, StreamExt as _};
 use object_store::{
     CopyOptions, Error, GetOptions, GetResult, ListResult, MultipartUpload, ObjectMeta,
     ObjectStore, PutMultipartOptions, PutOptions, PutPayload, PutResult, Result, memory::InMemory,
@@ -91,8 +91,18 @@ impl ObjectStore for FaultyStore {
         unimplemented!()
     }
 
-    fn list(&self, _: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> {
-        unimplemented!()
+    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> {
+        let number = self.accesses.fetch_add(1, Ordering::Relaxed);
+        if self.fault.accesses.contains(&number) {
+            return stream::once(async {
+                Err(Error::NotImplemented {
+                    operation: "list".to_owned(),
+                    implementer: "FaultyStore".to_owned(),
+                })
+            })
+            .boxed();
+        }
+        self.inner.list(prefix)
     }
 
     async fn list_with_delimiter(&self, _: Option<&Path>) -> Result<ListResult> {

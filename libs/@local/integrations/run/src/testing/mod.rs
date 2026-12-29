@@ -3,7 +3,7 @@ mod faulty;
 use alloc::sync::Arc;
 use core::error::Error;
 
-use error_stack::Report;
+use error_stack::{Report, ResultExt as _};
 use object_store::{aws::AmazonS3Builder, memory::InMemory};
 use testcontainers::{
     ContainerAsync, ImageExt as _,
@@ -12,11 +12,15 @@ use testcontainers::{
 };
 use testcontainers_modules::minio::MinIO;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use tokio::process::Command;
 use type_system::{knowledge::entity::id::EntityUuid, principal::actor_group::WebId};
 use uuid::Uuid;
 
 pub(crate) use self::faulty::{Fault, FaultyStore};
-use crate::{Integration, RunId, StartInput, Storage, start};
+use crate::{
+    Integration, RunId, Stage, StageError, StartInput, Storage, WorkError, run_stage,
+    stage::command::execute, start,
+};
 
 const WEB: Uuid = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0001);
 const INTEGRATION: Uuid = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0002);
@@ -44,6 +48,29 @@ pub(crate) async fn started(storage: &Storage, run: RunId) {
     start(storage, start_input(run))
         .await
         .expect("should start the run");
+}
+
+/// A stand-in for dlt: counts on from the cursor it is given, and writes a row for the new count.
+pub(crate) const COLLECT: &str = "
+    cd $HASH_STAGE_FOLDER
+    mkdir -p collect/_dlt_pipeline_state collect/_dlt_version collect/issues; cd collect
+    [ -f init ] && read count < _dlt_pipeline_state/cursor
+    count=$((count + 1))
+    for file in init _dlt_pipeline_state/cursor _dlt_version/$count issues/$count
+    do echo $count > $file; done";
+
+/// Runs `command` as the whole work of `stage`.
+pub(crate) async fn run_command(
+    storage: &Storage,
+    run: RunId,
+    stage: Stage,
+    command: Command,
+) -> Result<(), Report<StageError>> {
+    run_stage(storage, run, stage, async |record, _| {
+        let directory = tempfile::tempdir().change_context(WorkError::LocalFile)?;
+        execute(command, directory.path(), record).await
+    })
+    .await
 }
 
 /// `result` without the report around its error.

@@ -7145,6 +7145,7 @@ dependencies = [
  "tokio",
  "type-system",
  "uuid",
+ "walkdir",
 ]
 
 [[package]]

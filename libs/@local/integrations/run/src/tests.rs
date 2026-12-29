@@ -21,15 +21,14 @@ use crate::{
     RunId,
     Stage::{self, Capture, Collect},
     StageError::{self, Failed, NotReady, Refused},
-    Storage, complete,
+    Storage, collect, complete,
     run::{
         current, load,
         tests::{FIRST, SECOND},
     },
-    run_stage,
     stage::tests::{FAIL, FINISH, shell},
     start,
-    testing::{Fault, FaultyStore, linear, memory, plain, start_input},
+    testing::{COLLECT, Fault, FaultyStore, linear, memory, plain, run_command, start_input},
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -49,11 +48,11 @@ async fn after(steps: &[Step]) -> Storage {
             Start => start(&storage, start_input(FIRST))
                 .await
                 .expect("should start the run"),
-            Finish(stage) => run_stage(&storage, FIRST, stage, shell(FINISH))
+            Finish(stage) => run_command(&storage, FIRST, stage, shell(FINISH))
                 .await
                 .expect("should finish the stage"),
             Fail(stage) => assert_eq!(
-                plain(run_stage(&storage, FIRST, stage, shell(FAIL)).await),
+                plain(run_command(&storage, FIRST, stage, shell(FAIL)).await),
                 Err(Failed)
             ),
             Complete => complete(&storage, FIRST)
@@ -99,7 +98,7 @@ async fn every_call_in_every_state(
         let directory = tempfile::tempdir().expect("should create a directory");
         let mut command = shell(&format!("touch ran; {FINISH}"));
         command.current_dir(&directory);
-        let result = plain(run_stage(&storage, FIRST, stage, command).await);
+        let result = plain(run_command(&storage, FIRST, stage, command).await);
         let ran = directory.path().join("ran").exists();
         assert_eq!(result.map(|()| ran), expected, "running {stage}");
     }
@@ -120,9 +119,13 @@ async fn started(storage: &Storage, run: RunId) -> Result<(), RunError> {
 /// Takes `run` from its start to its end, with `capture` as the command of its last stage.
 async fn drive(storage: &Storage, run: RunId, capture: &str) -> Result<(), StageError> {
     started(storage, run).await.expect("the run should start");
-    for (stage, script) in [(Collect, FINISH), (Capture, capture)] {
+    for stage in [Collect, Capture] {
         loop {
-            match plain(run_stage(storage, run, stage, shell(script)).await) {
+            let result = match stage {
+                Collect => collect(storage, run, shell(COLLECT)).await,
+                Capture => run_command(storage, run, stage, shell(capture)).await,
+            };
+            match plain(result) {
                 Err(StageError::Retryable) => {}
                 result => break result?,
             }
@@ -134,50 +137,64 @@ async fn drive(storage: &Storage, run: RunId, capture: &str) -> Result<(), Stage
     Ok(())
 }
 
-/// Asserts that `run` left the integration as a run without any fault does.
-async fn assert_ended(storage: &Storage, run: RunId, failed: bool) {
+/// Asserts that `run`, which came after `before`, left the integration as a run without any fault
+/// does.
+async fn assert_ended(storage: &Storage, before: Option<RunId>, run: RunId, failed: bool) {
     let (record, _) = load(storage, run).await.expect("should load run.json");
     let (current, _) = current::read(storage)
         .await
         .expect("should read current.json");
+    let cursor = format!("runs/{run}/collect/_dlt_pipeline_state/cursor");
+    let (cursor, _) = storage
+        .read_versioned(&cursor)
+        .await
+        .expect("should reach the store")
+        .expect("collect should store its cursor");
+    let number = record.input.number;
+    assert_eq!(current.last_number, number);
+    assert_eq!(cursor, format!("{number}\n"), "each run counts on by 1");
     assert_eq!(
         (
             record.stages.into_keys().collect(),
             record.failure.map(|failure| failure.stage),
             current.active,
             current.last_completed,
-            current.last_number,
         ),
         if failed {
-            (vec![Collect], Some(Capture), Some(run), None, 1)
+            (vec![Collect], Some(Capture), Some(run), before)
         } else {
-            (vec![Collect, Capture], None, None, Some(run), 1)
+            (vec![Collect, Capture], None, None, Some(run))
         }
     );
 }
 
 /// Each access to the bucket fails in turn, alone and with the two after it, before or after it
-/// takes effect. The run ends the same way every time.
+/// takes effect. Two runs end the same way every time, and the second goes on from the first.
+#[rstest]
+#[case::completes(FINISH, Ok(()))]
+#[case::fails(FAIL, Err(Failed))]
 #[tokio::test]
-async fn bucket_fails_at_any_access() {
-    for (capture, expected) in [(FINISH, Ok(())), (FAIL, Err(Failed))] {
-        for (length, answer_lost) in [(1, false), (1, true), (3, false), (3, true)] {
-            for first in 0.. {
-                let store = Arc::new(FaultyStore::new(Fault {
-                    accesses: first..first + length,
-                    answer_lost,
-                }));
-                let storage = Storage::new(Arc::<FaultyStore>::clone(&store), linear());
-                let run = RunId::new();
+async fn bucket_fails_at_any_access(
+    #[case] capture: &str,
+    #[case] expected: Result<(), StageError>,
+    #[values(1, 3)] length: usize,
+    #[values(false, true)] answer_lost: bool,
+) {
+    for first in 0.. {
+        let store = Arc::new(FaultyStore::new(Fault {
+            accesses: first..first + length,
+            answer_lost,
+        }));
+        let storage = Storage::new(Arc::<FaultyStore>::clone(&store), linear());
+        let (before, run) = (RunId::new(), RunId::new());
 
-                assert_eq!(drive(&storage, run, capture).await, expected);
-                if !store.has_failed() {
-                    assert!(first >= 9, "a run should access the bucket more often");
-                    break;
-                }
-                assert_ended(&storage, run, expected.is_err()).await;
-            }
+        assert_eq!(drive(&storage, before, FINISH).await, Ok(()));
+        assert_eq!(drive(&storage, run, capture).await, expected);
+        if !store.has_failed() {
+            assert!(first >= 20, "two runs should access the bucket more often");
+            break;
         }
+        assert_ended(&storage, Some(before), run, expected.is_err()).await;
     }
 }
 
@@ -194,7 +211,7 @@ async fn callers_of_one_run() {
             drive(&storage, run, FINISH).await
         });
         assert_eq!((first, second), (Ok(()), Ok(())));
-        assert_ended(&storage, run, false).await;
+        assert_ended(&storage, None, run, false).await;
     }
 }
 
@@ -234,7 +251,7 @@ async fn stalled_caller() {
     started(&storage, run).await.expect("the run should start");
 
     // The store yields once before each access, so the second poll ends before the second read.
-    let mut stalled = pin!(run_stage(&storage, run, Collect, shell("exit 1")));
+    let mut stalled = pin!(run_command(&storage, run, Collect, shell("exit 1")));
     for _ in 0..2 {
         poll_fn(|context| {
             assert!(stalled.as_mut().poll(context).is_pending());

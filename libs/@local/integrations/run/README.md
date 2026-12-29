@@ -10,10 +10,11 @@ An integration connects a web to a vendor, such as one Linear workspace. Its ID 
 tenants/{web}/integrations/{vendor}/{integration}/
   current.json          the active run, the last completed run and the last number
   runs/{run}/run.json   what the run works with and which stages finished
+  runs/{run}/collect/   the rows the run collected, and dlt's cursors after it
   lake/                 the DuckLake of the integration
 ```
 
-The first two files are written only if they are unchanged since they were read.
+`current.json` and `run.json` are written only if they are unchanged since they were read.
 
 > [!WARNING]
 > Only this crate may write these two files. A stage gets a copy of `run.json` to read, and must never write the one in the bucket. The exceptions are made by a person, to continue a run or to give it up.
@@ -29,8 +30,10 @@ Runs are numbered from 1, and a run that starts later has a higher number. `curr
 ## A run
 
 1. `start` creates the run. It is refused while another run of the integration is active.
-2. `run_stage` runs the command of a stage, first for collect and then for capture.
+2. Each stage does its work, first collect and then capture.
 3. `complete` ends the run after its last stage, so that the next one can start.
+
+`run_stage` is the same for every stage: it checks that the stage may run, does the work it is given, and records how that ended. What a stage does is in a module of its own below `stage`, such as `collect`. A new stage needs a place in the order of `Stage` and such a module.
 
 The crate does not retry by itself. Its errors tell the caller what helps:
 
@@ -46,19 +49,19 @@ Until the next run completes, every call can be repeated: a `start` that was int
 
 A run that failed for good stays active and blocks its integration. To continue it, remove `failure` from its `run.json` by hand and run the stage again.
 
-To give a run up instead, set `active` to `null` in `current.json` by hand. What the run collected and did not capture is then skipped, because dlt's cursors have already moved past it.
+To give a run up instead, set `active` to `null` in `current.json` by hand. The next run collects its rows again, because it starts from the cursors of the last completed run.
 
 ## What a stage is given
 
-The command of a stage inherits the environment, and gets three variables:
+A stage can run a command, as collect does. The command inherits the environment, and gets three variables:
 
-| Variable                 | Holds                                                         |
-| ------------------------ | ------------------------------------------------------------- |
-| `HASH_STAGE_STORAGE_URI` | The address of the integration's place, as `s3://bucket/path` |
-| `HASH_STAGE_RUN_FILE`    | The path of a copy of `run.json`, to read only                |
-| `HASH_STAGE_REASON_FILE` | The path to write to why the stage failed for good            |
+| Variable                 | Holds                                              |
+| ------------------------ | -------------------------------------------------- |
+| `HASH_STAGE_FOLDER`      | The path of a local folder for the stage's files   |
+| `HASH_STAGE_RUN_FILE`    | The path of a copy of `run.json`, to read only     |
+| `HASH_STAGE_REASON_FILE` | The path to write to why the stage failed for good |
 
-A stage reads and writes its data in the bucket itself. Its files are named by the run, so that the next stage finds them.
+For `collect`, the folder `collect` in it holds dlt's cursors as the last completed run left them. After the command, everything in `collect` is stored with the run. Rows of earlier runs are not in it, so they are not stored again. The command is the [`collect` step of the sources](../sources/README.md#collecting-as-a-stage-of-a-run).
 
 ## What its exit means
 
@@ -70,9 +73,9 @@ A stage reads and writes its data in the bucket itself. Its files are named by t
 
 Four rules for a stage follow from this:
 
-- **It ends with 0 only when everything it wrote is in the bucket.** Nothing checks its files after that.
-- **It can run again after it stopped at any point.** It has to account for what an earlier attempt left in the bucket.
-- **Two attempts can run at the same time.** Nothing locks a stage, so an earlier attempt can still be running. They must not damage each other's files.
+- **It ends with 0 only when everything it wrote is complete.** Nothing checks its files after that.
+- **It can run again after it stopped at any point.** An upload that stopped halfway leaves its files, so capture can find a row twice.
+- **Its caller runs one attempt at a time.** Nothing locks a stage. If a second attempt to collect ends after capture started, its rows can be missed.
 - **Its command is the program that does the work,** such as `.venv/bin/python collect.py`, and not a wrapper such as `uv run`. When the caller stops waiting, only the program it started is stopped.
 
 The reason must not hold a credential.

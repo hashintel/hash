@@ -4,11 +4,11 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 use tokio::{process::Command, time};
 
-use super::{StageError, run_stage};
+use super::StageError;
 use crate::{
     run::{self, RunId, RunRecord, Stage},
     storage::Storage,
-    testing::{error_of, memory, started},
+    testing::{error_of, memory, run_command, started},
 };
 
 pub(crate) const FINISH: &str = "exit 0";
@@ -36,13 +36,13 @@ async fn failed_run(#[case] stage: Stage, #[case] script: &str, #[case] reason: 
     let run = RunId::new();
     started(&storage, run).await;
     if let Some(before) = stage.before() {
-        run_stage(&storage, run, before, shell(FINISH))
+        run_command(&storage, run, before, shell(FINISH))
             .await
             .expect("should finish the stage before");
     }
 
     assert_eq!(
-        error_of(run_stage(&storage, run, stage, shell(script)).await),
+        error_of(run_command(&storage, run, stage, shell(script)).await),
         StageError::Failed
     );
     let (mut failed, version) = run::load(&storage, run)
@@ -54,7 +54,7 @@ async fn failed_run(#[case] stage: Stage, #[case] script: &str, #[case] reason: 
     run::save(&storage, &failed, Some(version))
         .await
         .expect("should remove the failure");
-    run_stage(&storage, run, stage, shell(FINISH))
+    run_command(&storage, run, stage, shell(FINISH))
         .await
         .expect("the run should continue at the stage that failed");
 }
@@ -70,7 +70,7 @@ async fn retry(
     let run = RunId::new();
     started(&storage, run).await;
     if let Some(before) = stage.before() {
-        run_stage(&storage, run, before, shell(FINISH))
+        run_command(&storage, run, before, shell(FINISH))
             .await
             .expect("should finish the stage before");
     }
@@ -78,12 +78,12 @@ async fn retry(
 
     for _ in 0..3 {
         assert_eq!(
-            error_of(run_stage(&storage, run, stage, shell(script)).await),
+            error_of(run_command(&storage, run, stage, shell(script)).await),
             StageError::Retryable
         );
         assert_eq!(record(&storage, run).await, expected);
     }
-    run_stage(&storage, run, stage, shell(FINISH))
+    run_command(&storage, run, stage, shell(FINISH))
         .await
         .expect("a later attempt should finish the stage");
     let recorded = record(&storage, run).await;
@@ -102,8 +102,8 @@ async fn slower_attempt_failed() {
     started(&storage, run).await;
 
     let (first, second) = tokio::join!(
-        run_stage(&storage, run, Stage::Collect, shell(FINISH)),
-        run_stage(
+        run_command(&storage, run, Stage::Collect, shell(FINISH)),
+        run_command(
             &storage,
             run,
             Stage::Collect,
@@ -123,7 +123,7 @@ async fn last_completed_run_unfinished_stage() {
     let run = RunId::new();
     started(&storage, run).await;
     for stage in [Stage::Collect, Stage::Capture] {
-        run_stage(&storage, run, stage, shell(FINISH))
+        run_command(&storage, run, stage, shell(FINISH))
             .await
             .expect("should finish the stage");
     }
@@ -139,7 +139,7 @@ async fn last_completed_run_unfinished_stage() {
         .expect("should save run.json");
 
     assert_eq!(
-        error_of(run_stage(&storage, run, Stage::Capture, shell(FINISH)).await),
+        error_of(run_command(&storage, run, Stage::Capture, shell(FINISH)).await),
         StageError::Refused
     );
 }
@@ -151,17 +151,16 @@ async fn command_environment() {
     started(&storage, run).await;
     let directory = tempfile::tempdir().expect("should create a directory");
 
-    let mut command = shell(
-        r#"cp "$HASH_STAGE_RUN_FILE" run.json; printf %s "$HASH_STAGE_STORAGE_URI" > uri; exit 1"#,
-    );
+    let mut command =
+        shell(r#"cp "$HASH_STAGE_RUN_FILE" run.json; ls -a "$HASH_STAGE_FOLDER" > folder; exit 1"#);
     command.current_dir(&directory);
     assert_eq!(
-        error_of(run_stage(&storage, run, Stage::Collect, command).await),
+        error_of(run_command(&storage, run, Stage::Collect, command).await),
         StageError::Retryable
     );
 
     let read = |name| std::fs::read(directory.path().join(name)).expect("should read the file");
-    assert_eq!(read("uri"), storage.uri().as_bytes());
+    assert_eq!(read("folder"), b".\n..\n");
     assert_eq!(
         serde_json::from_slice::<RunRecord>(&read("run.json")).expect("should be a run record"),
         record(&storage, run).await
@@ -178,7 +177,7 @@ async fn command_stopped_with_caller() {
 
     let mut command = shell("touch started; sleep 0.4; touch finished");
     command.current_dir(&directory);
-    let stage = run_stage(&storage, run, Stage::Collect, command);
+    let stage = run_command(&storage, run, Stage::Collect, command);
     let _elapsed = time::timeout(Duration::from_millis(200), stage)
         .await
         .expect_err("the command should take longer than its caller waits");
