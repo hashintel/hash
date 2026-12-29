@@ -35,9 +35,18 @@ const markGrain = (geometry: BufferGeometry, place: Matrix4): void => {
   const corners = index?.count ?? position.count;
   const cornerAt = (at: number) => index?.getX(at) ?? at;
   for (let at = 0; at + 2 < corners; at += 3) {
-    const piece = pieceOf(cornerAt(at));
-    parents[pieceOf(cornerAt(at + 1))] = piece;
-    parents[pieceOf(cornerAt(at + 2))] = piece;
+    const triangle = [
+      cornerAt(at),
+      cornerAt(at + 1),
+      cornerAt(at + 2),
+    ] as const;
+    // A file can name a vertex it does not hold, which is part of no piece.
+    if (Math.max(...triangle) >= position.count) {
+      continue;
+    }
+    const piece = pieceOf(triangle[0]);
+    parents[pieceOf(triangle[1])] = piece;
+    parents[pieceOf(triangle[2])] = piece;
   }
 
   const pieces = new Map<number, { min: Vector3; max: Vector3 }>();

@@ -475,6 +475,18 @@ describe("brushed steel", () => {
     picture.dispose();
   });
 
+  it("draws a model whose file names a vertex it does not hold", () => {
+    const picture = createMeshes();
+    const geometry = new BoxGeometry(0.1, 2, 0.1);
+    geometry.setIndex([...(geometry.getIndex()?.array ?? []), 0, 1, 999]);
+    picture.update(
+      drawsOfParts([{ geometry, material: new MeshStandardMaterial(metal) }]),
+      { brushedSteel: true },
+    );
+    expect(geometry.getAttribute("grainAxis").getX(0)).toBe(1);
+    picture.dispose();
+  });
+
   it("finds its place in the shaders of the 3D library", () => {
     const picture = createMeshes();
     picture.update(
