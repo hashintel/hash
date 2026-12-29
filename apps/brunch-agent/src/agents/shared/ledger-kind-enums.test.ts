@@ -1,5 +1,5 @@
 // Live probes need BRUNCH_LIVE_MODEL_TESTS=1 and the chat model's API key.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 import { createModels, type Context } from "@earendil-works/pi-ai";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
@@ -1322,6 +1322,44 @@ test("the mapping guide lists every kind under the stage the map groups it by", 
   expect(listed.toSorted()).toEqual(grouped.toSorted());
 });
 
+const retiredKinds = [
+  "threshold",
+  "limit",
+  "direction",
+  "target",
+  "optimum",
+  "externality",
+  "flow",
+  "actor",
+  "location",
+];
+
+test.each([
+  [
+    "HASH's and the shared",
+    "../../../../../libs/@hashintel/brunch-agent/src/server/guidance/hash/",
+  ],
+  ["Petrinaut's", "../petrinaut/"],
+])("%s guidance names no retired kind or status", (_whose, directory) => {
+  const root = new URL(directory, import.meta.url);
+  const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter(
+    (name) => name.endsWith(".md"),
+  );
+  expect(files).toContain("prompts/system.md");
+  const retired = new RegExp(
+    `\`(?:${retiredKinds.join("|")})\`|\\bconflicted\\b`,
+    "gu",
+  );
+  const found = files.flatMap((name) =>
+    [...readFileSync(new URL(name, root), "utf8").matchAll(retired)].map(
+      ([match]) => `${name}: ${match}`,
+    ),
+  );
+  // The HASH reads take a field called `limit`.
+  const readField = "skills/hash-graph/SKILL.md: `limit`";
+  expect(found.filter((match) => match !== readField)).toEqual([]);
+});
+
 test("a restriction's kind asks when it must hold, and leaves unstated timing open", () => {
   const described = (kind: string) => {
     const option = entityKindSchema.options.find(
@@ -1643,17 +1681,7 @@ describe("a refused commit names the field that is wrong", () => {
     expect(refusal).not.toMatch(/entity\\\/update|claim\/create|"text"/u);
   });
 
-  test.each([
-    "threshold",
-    "limit",
-    "direction",
-    "target",
-    "optimum",
-    "externality",
-    "flow",
-    "actor",
-    "location",
-  ])("an entity of the retired kind %s", async (kind) => {
+  test.each(retiredKinds)("an entity of the retired kind %s", async (kind) => {
     const refusals = await Promise.all(
       ["entity/create", "entity/update/e1"].map((route) =>
         refusalOf(input, { entries: [[route, { name: "Rework", kind }]] }),

@@ -23,7 +23,7 @@ When Petrinaut construction tools are mounted, their accepted schemas and the in
 
 ## Reading an entity
 
-An entity's kind suggests a representation; its claims decide it. The map lists each current claim under every entity it concerns, so read all of an entity's claims together before choosing structure for it. One entity can become several net elements, and one element can carry several entities: a `resource` whose count the USER wants to vary is also behind a `lever`, and a `rule` the USER wants to compare becomes a parameter that selects between paths.
+An entity's kind suggests a representation; its claims decide it. The map lists the claims that stand under every entity they concern, and open, conflicting and stale ones under Open questions, so read both before choosing structure for an entity. One entity can become several net elements, and one element can carry several entities: a `resource` whose count the USER wants to vary is also behind a `lever`, and a `rule` the USER wants to compare becomes a parameter that selects between paths.
 
 A kind's stage, listed under Kind hints, tells you which layer of the net it usually reaches:
 
@@ -43,20 +43,22 @@ A kind's stage, listed under Kind hints, tells you which layer of the net it usu
 | scope   | `horizon`    | An experiment's `maxTime`                                                                          | Its unit, and the simulation time unit it converts to                                                                               |
 | scope   | `boundary`   | Source and sink transitions, externally supplied input places, scenario initial state              | What crosses it in each direction                                                                                                   |
 | input   | `lever`      | A net parameter; a scenario parameter when it varies between runs or regimes                       | A count is an `integer` parameter, a proportion a `ratio`, a continuous quantity a `real`                                           |
-| system  | `thing`      | A token type, with colour elements when its attributes change behaviour                            | Distinctions that change nothing stay in the Ledger                                                                                 |
-| system  | `signal`     | A token in a place of its own, apart from the condition it reports or the effect it commands       | Age, loss and delay; what acts on it                                                                                                |
-| system  | `resource`   | A place whose tokens are acquired and returned, its capacity as initial tokens                     | Consumed, reserved or read; a location counts only when its capacity can run out                                                    |
-| system  | `variable`   | A continuous token attribute changed by dynamics                                                   | What happens at a certain level; one that never changes is a parameter                                                              |
+| system | `thing` | Tokens of a type, with colour elements when its attributes change behaviour | Distinctions that change nothing stay in the Ledger |
+| system | `signal` | A token in a place of its own, reached by read arcs, apart from the condition it reports or the effect it commands | Age, loss and delay; what acts on it |
+| system | `resource` | A place whose initial tokens are its capacity, acquired at the start of work and returned on every exit | Consumed, reserved or read; a place whose capacity cannot run out is separate places, or a transfer activity, where position changes behaviour |
+| system | `variable` | A continuous token attribute changed by dynamics; a varying demand is a rate that reads one | What happens at a certain level; one that never changes is a parameter |
 | system  | `activity`   | A transition; start, in-progress place and completion when its duration matters                    | What it holds while it runs                                                                                                         |
-| system  | `person`     | A resource when only how many are free matters; a rule when it decides                             | When their approval is needed                                                                                                       |
-| system  | `device`     | The rules it carries out; a state place only when it can fail, drift or be busy                    | Which readings or settings it goes by                                                                                               |
+| system | `person` | A resource when only how many are free matters; a guard or rule for what they decide or approve | When their approval is needed |
+| system | `device` | The rules it carries out; a state place with failure and fallback transitions only when it can fail, drift or be busy | Which readings or settings it goes by |
 | system  | `rule`       | A guard, predicate lambda or priority                                                              | Posted and practiced versions; a rule the USER compares is a lever                                                                  |
-| system  | `event`      | A transition that takes no time; a source transition or stochastic rate when it comes from outside | What it interrupts, and what survives it                                                                                            |
+| system | `event` | A transition that takes no time; from outside, a source transition, with a stochastic rate only when its timing is random | What it interrupts, and what survives it |
 | system  | `sequence`   | A path through places and transitions, not one element                                             | Checked as a candidate structural path                                                                                              |
-| output  | `metric`     | A saved metric                                                                                     | Last-frame, accumulated or peak; accumulation needs a place or attribute                                                            |
+| output | `metric` | A saved metric | Last-frame, accumulated or peak; accumulation needs a place or attribute; an effect outside the model that the net cannot measure is a recorded loss |
 | output  | `objective`  | The objective metric and direction of an experiment                                                | Which metric, and which way; when it balances several, the USER says how                                                            |
-| output  | `constraint` | A metric reported against its bound; for a lever, its range                                        | Never an objective penalty; a bound across several levers cannot reach an experiment; an operation that acts at the level is a rule |
+| output | `constraint` | On the state or a metric, a model constraint with its timing; on a figure for the whole run, a metric reported against it; on one lever, its scenario parameter's range | Across several levers it cannot be expressed: say so, and keep it `unsupported` in an experiment |
 | case    | `case`       | A scenario or fixed scenario values, and the metric values a run under them should show            | The run must reproduce it before options are compared                                                                               |
+
+`external` on a system entity means a driver nobody here controls: a source transition or a fixed scenario input, never a lever.
 
 Waiting, availability and occupied state are places derived from the activities and conditions on either side, not separately elicited queue nodes. A simulation scenario is assembled from initial state, boundary conditions, parameters and candidate policies rather than represented as one process node; when the USER names such a regime, save it as a scenario so later runs and experiments can name it. Data bindings and validation criteria stay in the Ledger until a separate integration represents them.
 
@@ -67,7 +69,7 @@ Waiting, availability and occupied state are places derived from the activities 
 | `confirmed`    | Built; an `inferred` or `assumed` origin stays named in its reflection                                         |
 | `tentative`    | Built, with a reflection naming what awaits the USER's agreement                                               |
 | `open`         | A placeholder parameter or externally supplied input, named as provisional                                     |
-| `conflicted`   | Each account kept visible: alternative paths gated on a parameter, or the element held back, with a reflection |
+| In conflict | Each account kept visible: alternative paths gated on a parameter, or the element held back, with a reflection |
 | `out-of-scope` | Omitted; where something crosses that line, it is a `boundary`                                                 |
 
 ## Construction patterns
@@ -98,7 +100,7 @@ Confirm that the target's actual arc semantics implement the intended use; synta
 
 ### Gate, release, trigger, or prerequisite
 
-Represent the observable enabling condition and the event or actor that changes it. Use a guard, state place, external source, or timed event appropriate to the account. Preserve overrides rather than silently weakening the gate.
+Represent the observable enabling condition and the event, person or device that changes it. Use a guard, state place, external source, or timed event appropriate to the account. Preserve overrides rather than silently weakening the gate.
 
 ### Batch, lot, load, or grouped movement
 
@@ -116,13 +118,19 @@ Represent disruptions separately from normal progress when they befall the proce
 
 Carry a changing quantity in state with the supported evolution law. Fire consequential behavior at the recorded threshold and add a reset only when one is supported. Omit a floating continuous variable that affects no objective or process behavior.
 
+### Restriction on the state or a metric
+
+Add it as a model constraint through the mounted constraint tools, with the timing its claims give: throughout the run, within a window, or at some point. The event a window runs from must show in the net's state. An unstated timing is a question for the USER: a condition written without one is judged at every instant. For that reason a bound on a figure for the whole run, such as an average or a total, is a metric reported against the bound instead. The expression cannot read `scenario.*`.
+
+Name every restriction you could not express, and why. Never weaken one to fit, or turn it into an objective.
+
 ### Observation and command
 
 When the account lets a physical condition and what the system knows of it diverge, represent them apart: the condition, the latest reading with its age, and the decision taken on that reading. Likewise separate issuing a command from its delivery, acceptance and physical effect where any of these can fail or lag. Collapse them only as a labelled simplification when no objective depends on the gap.
 
 A stated mechanism is enough to build it. Whether it caused a particular incident is what runs of the model then test, not a precondition for representing it. When it arrives, replace any stand-in that was carrying its effect, such as a fixed overshoot, rather than keeping both.
 
-Sensors, controllers and actuators are actors; readings and commands are signals. A link's delay and loss are claims on the signals it carries: when delay matters, transmission is an activity with that duration and a loss outcome. A link is an entity of its own only when it has state: a `resource` whose token transmission acquires and returns when its capacity is contended or it can go down, with outages as events that take and restore that token.
+Sensors, controllers and actuators are devices; readings and commands are signals. A link's delay and loss are claims on the signals it carries: when delay matters, transmission is an activity with that duration and a loss outcome. A link is an entity of its own only when it has state: a `resource` whose token transmission acquires and returns when its capacity is contended or it can go down, with outages as events that take and restore that token.
 
 ### Spatial transfer
 
@@ -134,7 +142,7 @@ Derive waiting from unavailable resources, unmet prerequisites, calendar state, 
 
 ## Inference, approximation, and target loss
 
-Name every representational choice not directly supported by the operational account. Preserve its reason, consequence, and route to checking as a reflection anchored to the net elements, claims and entities it concerns.
+Name every representational choice not directly supported by the operational account. Record each as a reflection on the net elements, claims and entities it concerns.
 
 Acceptable when visible:
 
