@@ -116,7 +116,7 @@ export const allowDestructiveEdits = async (
     assert(allow, "The approval panel has no Allow button");
     try {
       await allow.click();
-      // The panel leaves once its call is admitted; wait so it is not counted twice.
+      // The panel leaves once it is answered; wait so it is not counted twice.
       await allow.waitForElementState("hidden");
     } finally {
       await allow.dispose();
