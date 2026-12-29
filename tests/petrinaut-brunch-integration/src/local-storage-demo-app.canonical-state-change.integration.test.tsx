@@ -240,10 +240,7 @@ test("real panel scenario and metric add/update/remove calls produce persisted r
     const handle = fixture.handle;
     if (!handle)
       throw new Error("The real editor did not receive a document handle");
-    const openedDefinition = handle.doc();
-    if (!openedDefinition)
-      throw new Error("The real editor opened without a document");
-    const initialRevision = documentRevisionOf(openedDefinition);
+    const initialRevision = documentRevisionOf(handle.doc());
     const changes: {
       revision: string;
       scenarios: { id: string; name: string }[];
