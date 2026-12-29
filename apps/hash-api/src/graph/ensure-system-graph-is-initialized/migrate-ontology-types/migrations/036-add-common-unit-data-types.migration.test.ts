@@ -25,10 +25,6 @@ import type {
 vi.mock("./shared/ensure-unit-data-type", () => ({
   ensureUnitDataType: vi.fn(),
 }));
-// The supply chain types it moves are covered in `move-scrap-percentage.test.ts`.
-vi.mock("./036-add-common-unit-data-types/move-scrap-percentage", () => ({
-  moveScrapPercentage: vi.fn(),
-}));
 
 const seeded = new Map<
   string,
