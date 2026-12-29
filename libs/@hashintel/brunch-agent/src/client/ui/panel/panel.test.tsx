@@ -1041,11 +1041,11 @@ const reconnect = () =>
   fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
 
 test.each([
-  ["kept", { messages: [], settlements: [] }, "can no longer follow"],
-  ["never received", undefined, "could not load this conversation"],
+  ["kept", { messages: [], settlements: [] }],
+  ["never received", undefined],
 ] as const)(
   "a send admitted before its conversation failed, its history %s, stays shown after Stop and gets its reply by Reconnect, sent once",
-  async (_case, record, words) => {
+  async (_case, record) => {
     const panel = await mountPanel(
       record === undefined ? {} : { record: { messages: [], settlements: [] } },
     );
@@ -1062,7 +1062,7 @@ test.each([
       screen
         .queryAllByRole("status")
         .map(({ textContent }) => textContent)
-        .find((text) => text.includes(words));
+        .find((text) => text.includes("can no longer follow"));
     await waitFor(() => expect(status()).toBeDefined());
 
     // The server is still failing: Stop, then Reconnect, change nothing shown.

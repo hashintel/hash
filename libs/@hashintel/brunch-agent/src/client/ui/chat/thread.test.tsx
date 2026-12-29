@@ -510,7 +510,7 @@ describe("Thread", () => {
   });
 
   describe("while the conversation is out of date", () => {
-    const reconnecting = "Reconnecting. Showing the last messages received.";
+    const reconnecting = "Reconnecting. Recent messages may be missing.";
     const answered = [user("u1", "Go"), assistant("a1", complete)];
 
     test("says it is reconnecting in one status line at the end, until it is up to date", () => {

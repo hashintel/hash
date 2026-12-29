@@ -141,7 +141,7 @@ export const viewFromSessionState = (
       state.observation.phase === "error" &&
       state.observation.record === undefined &&
       state.sends.some((send) => send.state === "admitted")
-        ? "unreceived"
+        ? "failed"
         : view.outOfDate,
     notice: state.notice,
   };

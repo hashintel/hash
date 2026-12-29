@@ -424,7 +424,7 @@ test.each([
   ["no send", undefined, false],
   ["a send still being admitted", "sending", false],
   ["an unconfirmed send", "unconfirmed", false],
-  ["an admitted send", "admitted", "unreceived"],
+  ["an admitted send", "admitted", "failed"],
 ] as const)(
   "a conversation that failed before any record, with %s, is out of date only once a send of this page was admitted",
   (_case, sendState, outOfDate) => {

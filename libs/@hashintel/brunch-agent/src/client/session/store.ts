@@ -95,7 +95,7 @@ export type SessionStore<Context = unknown> = {
     readonly toolCallId: string;
     readonly kind: ApprovalOptionKind;
   }) => void;
-  /** Follows the conversation again once its observation has failed; sends nothing. */
+  /** Follows the conversation again once its observation has failed; sends nothing, and does nothing after `close`. */
   readonly reconnect: () => void;
   /**
    * Stops observing, notifying and starting anything new: a send or retry
@@ -399,7 +399,9 @@ export const createSessionStore = <Context>({
       if (closed) return;
       approvals?.resolve(toolCallId, kind);
     },
-    reconnect: serverAdapter.reconnect,
+    reconnect: () => {
+      if (!closed) serverAdapter.reconnect();
+    },
     close: () => {
       closed = true;
       // Nothing new goes out after this: a send or retry still queued, the

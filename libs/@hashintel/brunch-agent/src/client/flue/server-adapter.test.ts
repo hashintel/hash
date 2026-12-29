@@ -1547,13 +1547,13 @@ test("a send admitted while history can't be read stays shown until Reconnect re
   expect(source.getView().outOfDate).toBe(false);
 
   source.actions.send({ text: "Read the net." });
-  await vi.waitFor(() => expect(source.getView().outOfDate).toBe("unreceived"));
+  await vi.waitFor(() => expect(source.getView().outOfDate).toBe("failed"));
   await quiet();
   expect(server.requests).toEqual(["history", "send", "history"]);
 
   source.actions.reconnect();
   await quiet();
-  expect(source.getView().outOfDate).toBe("unreceived");
+  expect(source.getView().outOfDate).toBe("failed");
   expect(shown()).toEqual(["page-1"]);
   expect(server.requests).toEqual(["history", "send", "history", "history"]);
 

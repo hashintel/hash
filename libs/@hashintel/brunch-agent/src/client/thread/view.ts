@@ -140,17 +140,11 @@ export type ThreadView = {
   /** Browser calls by `toolCallId`. A tool call absent here has no browser status. */
   readonly calls: Readonly<Record<string, ViewCall>>;
   /**
-   * Whether the observation can't keep the thread current. With a record to
-   * show: `reconnecting` while it reconnects, `failed` once it has failed.
-   * With none received: `connecting` while it tries again, `unreceived` once
-   * it has failed and a message this page sent waits for it. Otherwise `false`.
+   * Whether the observation can't keep the thread current: `reconnecting`
+   * while it reconnects, `failed` once it has failed with a record to show or
+   * with a message this page sent waiting for one, otherwise `false`.
    */
-  readonly outOfDate:
-    | false
-    | "reconnecting"
-    | "failed"
-    | "connecting"
-    | "unreceived";
+  readonly outOfDate: false | "reconnecting" | "failed";
   /**
    * The last operational failure to show, until dismissed or superseded. A
    * source keeps the same object while it is the same failure, and gives a new

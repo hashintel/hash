@@ -90,16 +90,10 @@ const reconnectButton = () =>
   screen.queryByRole("button", { name: "Reconnect" });
 
 test.each([
-  ["reconnecting", "Reconnecting. Showing the last messages received.", false],
+  ["reconnecting", "Reconnecting. Recent messages may be missing.", false],
   [
     "failed",
-    "Brunch can no longer follow this conversation. Showing the last messages received. Reconnect",
-    true,
-  ],
-  ["connecting", "Connecting to this conversation.", false],
-  [
-    "unreceived",
-    "Your message was sent, but Brunch could not load this conversation. Reconnect",
+    "Brunch can no longer follow this conversation. Recent messages may be missing. Reconnect",
     true,
   ],
 ] as const)(

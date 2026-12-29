@@ -1769,7 +1769,7 @@ describe("PanelContents", () => {
       "status",
     );
     expect(status.textContent).toBe(
-      "Reconnecting. Showing the last messages received.",
+      "Reconnecting. Recent messages may be missing.",
     );
     expect(
       status.compareDocumentPosition(

@@ -20,7 +20,7 @@ const storeWith = (
     observe: () => () => {},
     submit: vi.fn(submit),
     stop: vi.fn(stop),
-    reconnect: () => {},
+    reconnect: vi.fn(),
     browserCalls: { run: async () => {} },
   };
   const restoreDraft = vi.fn<(text: string) => void>();
@@ -38,6 +38,7 @@ const storeWith = (
     store,
     submit: serverAdapter.submit,
     stop: serverAdapter.stop,
+    reconnect: serverAdapter.reconnect,
     restoreDraft,
     report,
     events,
@@ -876,4 +877,16 @@ test("a retry or send a listener asks for as the store closes never goes out, wh
     await settle();
     expect(submit).toHaveBeenCalledTimes(2);
   }
+});
+
+test("reconnect reaches the server adapter while the store is open, and never after it closes", () => {
+  const { store, submit, reconnect } = storeWith(async () => ({
+    submissionId: "submission-1",
+  }));
+  store.reconnect();
+  expect(reconnect).toHaveBeenCalledOnce();
+  store.close();
+  store.reconnect();
+  expect(reconnect).toHaveBeenCalledOnce();
+  expect(submit).not.toHaveBeenCalled();
 });
