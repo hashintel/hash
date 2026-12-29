@@ -22,6 +22,7 @@ resources:
       due_date: { data_type: date }
       updated_at: { data_type: timestamp }
       extra: { data_type: json }
+      deleted: { data_type: bool, hard_delete: true }
   - name: issue_labels
     primary_key: [issue_id, label_id]
     columns:

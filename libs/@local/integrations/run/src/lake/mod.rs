@@ -99,7 +99,8 @@ impl Lake {
     /// Creates what the lake does not have yet for each table of `source`: the table in `history`
     /// that holds every version of its rows, and the view in `bronze` of the latest ones.
     ///
-    /// A table that exists is left as it is, also if its columns differ.
+    /// A table that exists is left as it is, also if its columns differ. The column that marks a
+    /// row as deleted is not a column of the lake.
     ///
     /// # Errors
     ///
@@ -180,7 +181,8 @@ fn create_table(table: &Table) -> String {
     let columns: Vec<_> = table
         .columns
         .iter()
-        .map(|(column, Column { data_type })| {
+        .filter(|(_, column)| !column.hard_delete)
+        .map(|(column, Column { data_type, .. })| {
             let required = if table.key().contains(column) {
                 " NOT NULL"
             } else {

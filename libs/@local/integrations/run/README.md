@@ -90,7 +90,7 @@ Each integration has a DuckLake of its own. For each table of the vendor's sourc
 - **`history.issues`, a table with every version of every row.** A change adds a row, and no row is updated or removed.
 - **`bronze.issues`, a view of the latest version of each row,** without the rows that were deleted.
 
-The table has the columns of the source file, and three more:
+The table has the columns of the source file, without the one that marks a row as deleted, and three more:
 
 | Column       | Holds                                                                         |
 | ------------ | ----------------------------------------------------------------------------- |

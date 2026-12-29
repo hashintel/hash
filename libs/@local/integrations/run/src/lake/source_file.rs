@@ -50,6 +50,9 @@ impl Table {
 #[derive(Debug, Deserialize)]
 pub(super) struct Column {
     pub data_type: DataType,
+    /// Whether `true` in this column says that the vendor deleted the row. The word is dlt's.
+    #[serde(default)]
+    pub hard_delete: bool,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
