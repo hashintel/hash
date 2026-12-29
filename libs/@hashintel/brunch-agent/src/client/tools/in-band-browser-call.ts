@@ -33,11 +33,19 @@ type IssuedCall = {
 };
 
 /**
+ * Renews the call's lease and resolves only while the server's acceptance is
+ * recent enough to act on. Rejects when that can't be established, which
+ * doesn't say the lease expired, or when the call is stopped.
+ */
+export type ConfirmLease = () => Promise<void>;
+
+/**
  * Decides, after the claim and before `prepareInput`, whether a call may
- * start. A refused call settles with the given output and never starts.
+ * start. A refused call settles with the given output and never starts. An
+ * admission that waited for a person awaits `confirmLease` before it admits.
  */
 export type InBandBrowserCallAdmission = (
-  call: IssuedCall,
+  call: IssuedCall & { readonly confirmLease: ConfirmLease },
 ) => Promise<
   | { readonly admitted: true }
   | { readonly admitted: false; readonly output: unknown }
@@ -45,6 +53,16 @@ export type InBandBrowserCallAdmission = (
 
 const browserCallStaleMessage =
   "The document changed by other means after the agent's last view of the net; the call was not started.";
+
+/**
+ * How long after a renewal is sent its acceptance still counts. The server
+ * extends the lease by 25 seconds from when it handles the renewal, which is
+ * no earlier than the send, so most of the lease is left.
+ */
+const leaseConfirmationMs = 6_000;
+
+const leaseUnconfirmedMessage =
+  "The browser call's lease could not be confirmed; the call was not started.";
 
 /**
  * The page's side of Brunch's in-band browser calls. A browser tool's call
@@ -135,24 +153,51 @@ export const createInBandBrowserCalls = (
     )
       throw new Error("Issued browser input does not match the admitted call.");
     const claimed = issued;
-    const lease = setInterval(() => {
-      if (call.signal.aborted) return;
-      void request(`${url}/lease`, {
+    const renew = (signal: AbortSignal) =>
+      request(`${url}/lease`, {
         method: "POST",
         headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify({
           capability: claimed.capability,
           binding: claimed.binding,
         } satisfies BrowserCallLeaseBody),
-        signal: call.signal,
-      }).catch(() => {});
+        signal,
+      });
+    const lease = setInterval(() => {
+      if (call.signal.aborted) return;
+      void renew(call.signal).catch(() => {});
     }, 5_000);
     call.signal.addEventListener("abort", () => clearInterval(lease), {
       once: true,
     });
     let stale = false;
+    const confirmLease: ConfirmLease = async () => {
+      call.signal.throwIfAborted();
+      const sentAt = Date.now();
+      let cause: unknown;
+      try {
+        const response = await renew(
+          AbortSignal.any([
+            call.signal,
+            AbortSignal.timeout(leaseConfirmationMs),
+          ]),
+        );
+        if (!response.ok)
+          cause = `The renewal was refused (${response.status}).`;
+        // Timers can stop while the page is suspended, so the reply's age is
+        // read from the clock as well.
+        else if (Date.now() - sentAt >= leaseConfirmationMs)
+          cause = "The renewal's reply arrived too late.";
+      } catch (error) {
+        cause = error;
+      }
+      call.signal.throwIfAborted();
+      if (cause !== undefined)
+        throw new Error(leaseUnconfirmedMessage, { cause });
+    };
     return {
       input: claimed.input,
+      confirmLease,
       prepare: () => {
         // Checked at the start of this call's document-lane turn, after the
         // same proposal's earlier changes have settled.
@@ -235,7 +280,10 @@ export const createInBandBrowserCalls = (
       let started = false;
       try {
         if (call.signal.aborted) return;
-        const admission = await input.admit(call);
+        const admission = await input.admit({
+          ...call,
+          confirmLease: issued.confirmLease,
+        });
         if (!admission.admitted) {
           await issued.submit(admission.output);
           return;

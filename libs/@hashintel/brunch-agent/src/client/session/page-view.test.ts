@@ -343,6 +343,7 @@ test("a save awaiting consent never offers always allow under Brunch's approval 
       toolCallId,
       toolName,
       signal: controller.signal,
+      confirmLease: async () => {},
     });
   }
   expect(viewFromSessionState(state, approvals).calls).toEqual({

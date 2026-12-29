@@ -176,9 +176,12 @@ const renderAssistant = (
           request.startsWith("GET ") &&
           request.endsWith(`/browser-calls/${toolCallId}`),
       ),
+    /** The results and failures posted for a call, apart from its lease renewals. */
     postedFor: (toolCallId: string) =>
-      browser.bodies.filter(({ path }) =>
-        path.includes(`/browser-calls/${toolCallId}`),
+      browser.bodies.filter(
+        ({ path }) =>
+          path.includes(`/browser-calls/${toolCallId}`) &&
+          !path.endsWith("/lease"),
       ),
   };
 };
@@ -515,6 +518,10 @@ test("a host that can save offers the save card, and the agent's allowed save ru
   const [posted] = rendered.postedFor("save-1");
   expect(posted?.path).toMatch(/\/browser-calls\/save-1$/u);
   expect(posted?.body).toMatchObject({ output: outcome });
+  // Its lease was confirmed before the save ran.
+  expect(
+    rendered.browser.bodies.map(({ path }) => path.replace(/^.*\//u, "")),
+  ).toEqual(["lease", "save-1"]);
 });
 
 test("a save allowed after a hand edit of the net is refused as stale and never runs", async () => {
