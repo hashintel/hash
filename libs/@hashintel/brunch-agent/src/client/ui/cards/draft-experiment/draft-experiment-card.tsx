@@ -38,9 +38,9 @@ import {
 } from "./describe-draft";
 import { editorDraftsFor, type PreparedExperiment } from "./drafts";
 
+import type { PageSession } from "../../../flue/open-session";
 import type { BrunchEditorApi } from "../../../hosts/petrinaut/editor-api";
-import type { createInBandBrowserCalls } from "../../../tools/in-band-browser-call";
-import type { FlueConversationState } from "@flue/sdk";
+import type { CommittedMessage } from "../../../session/server-record";
 import type {
   PetrinautDocHandle,
   PetrinautExperimentRequest,
@@ -145,7 +145,7 @@ const actionsStyle = css({
 
 /** Resolve only the history before the exact issued call, never a model-supplied citation. */
 export const resolveDraftAuthorityFromHistory = async (
-  snapshot: FlueConversationState,
+  snapshot: { readonly messages: readonly CommittedMessage[] },
   draftCallId: string,
 ): Promise<string> => {
   const positions = snapshot.messages.flatMap((message, messageIndex) =>
@@ -165,12 +165,11 @@ export const resolveDraftAuthorityFromHistory = async (
   const message = snapshot.messages[position.messageIndex];
   if (!message) throw new Error("Draft history is incomplete.");
   const prefix = {
-    ...snapshot,
     messages: [
       ...snapshot.messages.slice(0, position.messageIndex),
       { ...message, parts: message.parts.slice(0, position.partIndex) },
     ],
-  } satisfies FlueConversationState;
+  };
   const calls = prefix.messages.flatMap((entry) =>
     entry.role === "assistant" && entry.purpose === "assistant"
       ? entry.parts.filter((part) => part.type === "dynamic-tool")
@@ -265,9 +264,12 @@ export const BrunchDraftExperimentWidget = ({
   readDraftAuthority,
   claimAndSubmit,
   toolCallId,
+  owner,
   api,
 }: WidgetProps & {
   readTitle: () => string;
+  /** Whom this call was issued to: the actor, endpoint and conversation. */
+  owner: string;
   /**
    * The open document's handle. Brunch hashes `handle.doc()`, disabled-extension
    * data included; `api.document.net` leaves that data out, so it cannot check
@@ -275,9 +277,17 @@ export const BrunchDraftExperimentWidget = ({
    */
   handle: Pick<PetrinautDocHandle, "doc">;
   readDraftAuthority: (toolCallId: string) => Promise<string>;
-  /** Claim the issued call, then submit what `prepareOutput` resolves to, so the lease covers preparation. */
+  /**
+   * Claim the issued call, then submit what `prepareOutput` resolves to, so
+   * the lease covers preparation. `prepareOutput` gets the claim's signal.
+   * `onDelivered` runs only for a delivered result whose claim still stands;
+   * otherwise this rejects.
+   */
   claimAndSubmit: (
-    prepareOutput: () => Promise<DraftPetrinautExperimentOutput>,
+    prepareOutput: (
+      signal: AbortSignal,
+    ) => Promise<DraftPetrinautExperimentOutput>,
+    onDelivered: () => void,
   ) => Promise<void>;
   api: BrunchDraftExperimentApi;
 }) => {
@@ -291,7 +301,7 @@ export const BrunchDraftExperimentWidget = ({
     input.experiment.execution.mode === "optimize"
       ? optimizationUnavailableReason
       : null;
-  const editorDrafts = editorDraftsFor(api.document.net);
+  const editorDrafts = editorDraftsFor(api.document.net, owner);
   const { draft, isCurrent } = useEditorDraft(editorDrafts, toolCallId);
   const preparedOnceRef = useRef(false);
   const [reviewed, setReviewed] = useState<{
@@ -340,11 +350,15 @@ export const BrunchDraftExperimentWidget = ({
       return;
     }
     let candidate: Parameters<typeof editorDrafts.register>[0] | undefined;
-    const prepareOutput = async (): Promise<DraftPetrinautExperimentOutput> => {
+    const prepareOutput = async (
+      signal: AbortSignal,
+    ): Promise<DraftPetrinautExperimentOutput> => {
+      signal.throwIfAborted();
       let definition: SDCPN = initialDefinition;
       let outcome: ReturnType<typeof prepareOrExplain>;
       try {
         const readRevision = await readDraftAuthority(toolCallId);
+        signal.throwIfAborted();
         const latestDefinition = handle.doc();
         if (latestDefinition) definition = latestDefinition;
         outcome =
@@ -357,6 +371,8 @@ export const BrunchDraftExperimentWidget = ({
                   "The model changed since the AI assistant read it. Ask it to draft again.",
               };
       } catch (caught) {
+        // A draft whose claim ended is dropped, not reported as invalid.
+        signal.throwIfAborted();
         outcome = {
           prepared: null,
           error: caught instanceof Error ? caught.message : String(caught),
@@ -404,7 +420,9 @@ export const BrunchDraftExperimentWidget = ({
     };
     const submitAndRegister = async () => {
       try {
-        await claimAndSubmit(prepareOutput);
+        await claimAndSubmit(prepareOutput, () => {
+          if (candidate) editorDrafts.register(candidate);
+        });
       } catch (caught) {
         setPreparationFailure({
           kind: "submit",
@@ -413,7 +431,6 @@ export const BrunchDraftExperimentWidget = ({
         setPreparation("finished");
         return;
       }
-      if (candidate) editorDrafts.register(candidate);
       setPreparation("finished");
     };
     void submitAndRegister();
@@ -776,28 +793,39 @@ export const BrunchDraftExperimentWidget = ({
   );
 };
 
+/** How the draft claims the issued call it settles itself. */
+type DraftBrowserCalls = Pick<PageSession, "claim">;
+
 /**
  * The server awaits the draft call in band: claim the issued call, prepare
  * under its renewed lease, then settle it with the preparation result. A draft
  * changes no document, so a failed settlement is reported as failed, never as
- * an unknown document effect.
+ * an unknown document effect. Rejects when the claim ends first, so a draft
+ * that was stopped is never taken as delivered; `onDelivered` runs in the same
+ * step as the last check of that. Exported for direct use in tests.
  */
-const settleIssuedDraft = async (
-  browserCalls: ReturnType<typeof createInBandBrowserCalls>,
+export const settleIssuedDraft = async (
+  browserCalls: DraftBrowserCalls,
   call: { readonly toolCallId: string; readonly input: unknown },
-  prepareOutput: () => Promise<DraftPetrinautExperimentOutput>,
+  prepareOutput: (
+    signal: AbortSignal,
+  ) => Promise<DraftPetrinautExperimentOutput>,
+  onDelivered: () => void,
 ) => {
   const issued = await browserCalls.claim({
     ...call,
     toolName: brunchTools.draftPetrinautExperiment,
-    signal: new AbortController().signal,
   });
   try {
-    await issued.submit(await prepareOutput());
+    await issued.submit(await prepareOutput(issued.signal));
+    issued.signal.throwIfAborted();
   } catch (error) {
     await issued.fail("failed").catch(() => {});
     throw error;
+  } finally {
+    issued.release();
   }
+  onDelivered();
 };
 
 /**
@@ -812,10 +840,13 @@ export const createBrunchDraftExperimentInteractiveTool = ({
   readTitle,
   handle,
   readDraftAuthority,
+  owner,
 }: {
-  browserCalls: ReturnType<typeof createInBandBrowserCalls>;
+  browserCalls: DraftBrowserCalls;
   readTitle: () => string;
   handle: Pick<PetrinautDocHandle, "doc">;
+  /** Whom the session issues calls to: the actor, endpoint and conversation. */
+  owner: string;
   readDraftAuthority: (toolCallId: string) => Promise<string>;
 }) =>
   definePetrinautAiInteractiveTool<
@@ -832,16 +863,18 @@ export const createBrunchDraftExperimentInteractiveTool = ({
           <BrunchDraftExperimentWidget
             {...props}
             api={api}
-            claimAndSubmit={(prepareOutput) =>
+            claimAndSubmit={(prepareOutput, onDelivered) =>
               settleIssuedDraft(
                 browserCalls,
                 { toolCallId: props.toolCallId, input: props.args },
                 prepareOutput,
+                onDelivered,
               )
             }
             readTitle={readTitle}
             handle={handle}
             readDraftAuthority={readDraftAuthority}
+            owner={owner}
           />
         )}
       </WithBrunchEditorApi>

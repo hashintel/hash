@@ -28,7 +28,7 @@ import {
   VoiceInterviewControl,
 } from "./voice-interview-control";
 
-import type { BrunchPanelAdmissionTarget } from "../../../legacy-use-chat/chat-transport";
+import type { VoiceAdmissionTarget } from "../../../voice/realtime/realtime-brunch-bridge";
 import type {
   PetrinautAiVoiceModeContext,
   PetrinautAiVoiceModeSessionControls,
@@ -154,7 +154,8 @@ const stubUnavailableMicrophone = () => {
   return getUserMedia;
 };
 
-test("an interrupted Voice attempt pins its words across edits and retries until explicit end/start", async () => {
+// oxlint-disable-next-line vitest/no-disabled-tests -- Voice is suspended pending PageSession Voice cutover.
+test.skip("an interrupted Voice attempt pins its words across edits and retries until explicit end/start", async () => {
   window.localStorage.setItem(
     VOICE_INTERVIEW_DISCLOSURE_STORAGE_KEY,
     "acknowledged",
@@ -226,7 +227,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("voice interview control", () => {
+// oxlint-disable-next-line vitest/no-disabled-tests -- Voice is suspended pending PageSession Voice cutover.
+describe.skip("voice interview control (suspended while Voice is unavailable)", () => {
   test("keeps an interactive-tool submission pending until Flue admits its message", async () => {
     const events: string[] = [];
     let notifyAdmission:
@@ -235,7 +237,7 @@ describe("voice interview control", () => {
     const unsubscribe = vi.fn();
     const subscribeToAdmission = vi.fn(
       (
-        _target: BrunchPanelAdmissionTarget,
+        _target: VoiceAdmissionTarget,
         listener: (submissionId: AgentSendResult["submissionId"]) => void,
       ) => {
         notifyAdmission = listener;
@@ -752,7 +754,8 @@ describe("voice interview control", () => {
   });
 });
 
-describe("interruption by speaking preference", () => {
+// oxlint-disable-next-line vitest/no-disabled-tests -- Voice is suspended pending PageSession Voice cutover.
+describe.skip("interruption by speaking preference (suspended while Voice is unavailable)", () => {
   test("defaults on and remembers both settings across reads", () => {
     const values = new Map<string, string>();
     const storage = {

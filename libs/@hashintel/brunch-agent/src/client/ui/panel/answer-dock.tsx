@@ -18,7 +18,7 @@ import {
   pickedOption,
   pickOption,
 } from "../../../contracts/conversation/question-kinds";
-import { responseIndexOf } from "./legacy-bridge/use-chat-source";
+import { responseIndexOf } from "../../thread/reading";
 
 import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 import type { ComposerFieldHandle } from "../chat/composer/rich-text-field";
@@ -328,6 +328,9 @@ export const useAnswerDock = ({
       if (draftOffer.current?.messageId === found.messageId) {
         draftOffer.current.sent = true;
       }
+      // Before the send, so a refusal finds the composer empty and puts the
+      // whole message back.
+      onInputChange("");
       onSend(message);
     },
     /**

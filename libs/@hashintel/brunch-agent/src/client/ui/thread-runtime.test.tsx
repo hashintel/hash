@@ -58,6 +58,7 @@ const actionsSpy = (): ThreadActions => ({
   stop: vi.fn(),
   respondToApproval: vi.fn(),
   retrySend: vi.fn(),
+  reconnect: vi.fn(),
   dismissNotice: vi.fn(),
 });
 
@@ -102,7 +103,13 @@ test("wires the source's view and actions into the runtime", async () => {
   );
 
   expect(onRead).toHaveBeenLastCalledWith(
-    { stopPending: false, outOfDate: false, notice: undefined },
+    {
+      stopPending: false,
+      outOfDate: false,
+      notice: undefined,
+      retrySend: source.actions.retrySend,
+      reconnect: source.actions.reconnect,
+    },
     false,
   );
 
@@ -374,13 +381,13 @@ describe("a Stop reads whether this page may stop when it is pressed", () => {
   });
 });
 
-const Sender = () => {
+const Sender = ({ text = "Hello" }: { readonly text?: string }) => {
   const aui = useAui();
   return (
     <button
       type="button"
       onClick={() => {
-        aui.composer().setText("Hello");
+        aui.composer().setText(text);
         aui.composer().send();
       }}
     >
@@ -405,6 +412,26 @@ test("sending from the composer reaches actions.send with its text", async () =>
     screen.getByRole("button", { name: "Send" }).click();
   });
   expect(source.actions.send).toHaveBeenCalledWith({ text: "Hello" });
+});
+
+test("a composer send goes out trimmed", async () => {
+  const source = threadSource(
+    { ...view, messages: [], calls: {}, isRunning: false },
+    actionsSpy(),
+  );
+
+  render(
+    <ThreadRuntimeProvider source={source}>
+      <Sender text={"  Hello \n"} />
+    </ThreadRuntimeProvider>,
+  );
+
+  await act(async () => {
+    screen.getByRole("button", { name: "Send" }).click();
+  });
+  expect(source.actions.send).toHaveBeenCalledWith({
+    text: "Hello",
+  });
 });
 
 test("a composer send while a reply runs does not reach actions.send", async () => {

@@ -59,6 +59,11 @@ export type ServerAdapter<Context = unknown> = {
   readonly stop: (options: {
     readonly stillWanted: () => boolean;
   }) => Promise<SessionStopResult>;
+  /**
+   * Follows the conversation again after the observation failed for good
+   * (`error`). It only reads, and does nothing in any other phase.
+   */
+  readonly reconnect: () => void;
   readonly browserCalls: {
     /** Claims one issued call, runs it through `execute`, and posts what happened. */
     readonly run: (

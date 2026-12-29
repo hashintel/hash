@@ -343,6 +343,7 @@ test("a save awaiting consent never offers always allow under Brunch's approval 
       toolCallId,
       toolName,
       signal: controller.signal,
+      confirmLease: async () => {},
     });
   }
   expect(viewFromSessionState(state, approvals).calls).toEqual({
@@ -362,3 +363,93 @@ test("a save awaiting consent never offers always allow under Brunch's approval 
     "remove-1": { status: "ended" },
   });
 });
+
+/** A completed turn whose step after its read wrote nothing. */
+const withUnansweredRead = (): SessionState => ({
+  ...initialSessionState,
+  observation: {
+    phase: "live",
+    record: {
+      conversationId: "conversation-1",
+      messages: [
+        message("user", "submission-9"),
+        {
+          ...message("assistant", "submission-9"),
+          parts: [
+            {
+              type: "dynamic-tool",
+              toolName: "getLatestNetDefinition",
+              toolCallId: "read-1",
+              state: "output-available",
+              input: {},
+              output: {},
+            },
+          ],
+        },
+      ],
+      settlements: [{ submissionId: "submission-9", outcome: "completed" }],
+    },
+    error: undefined,
+  },
+});
+
+test("a turn with no reply shows it until this page sends again, whatever became of the send", () => {
+  const state = withUnansweredRead();
+  expect(viewFromSessionState(state).messages.at(-1)).toMatchObject({
+    status: { type: "complete", noReply: true },
+  });
+  for (const sendState of ["sending", "unconfirmed"] as const) {
+    const view = viewFromSessionState({
+      ...state,
+      sends: [
+        {
+          messageId: "page-1",
+          text: "Please reply now.",
+          context: undefined,
+          state: sendState,
+        },
+      ],
+    });
+    expect(view.messages.map(({ id }) => id)).toEqual([
+      "user-submission-9",
+      "assistant-submission-9",
+      "page-1",
+    ]);
+    expect(view.messages[1]).toMatchObject({ status: { type: "complete" } });
+    expect(view.messages[1]).not.toHaveProperty("status.noReply");
+  }
+});
+
+test.each([
+  ["no send", undefined, false],
+  ["a send still being admitted", "sending", false],
+  ["an unconfirmed send", "unconfirmed", false],
+  ["an admitted send", "admitted", "failed"],
+] as const)(
+  "a conversation that failed before any record, with %s, is out of date only once a send of this page was admitted",
+  (_case, sendState, outOfDate) => {
+    const view = viewFromSessionState({
+      ...initialSessionState,
+      observation: {
+        phase: "error",
+        record: undefined,
+        error: new Error("Cut off"),
+      },
+      sends:
+        sendState === undefined
+          ? []
+          : [
+              {
+                messageId: "page-1",
+                text: "Hello.",
+                context: undefined,
+                state: sendState,
+              },
+            ],
+    });
+    expect(view.outOfDate).toBe(outOfDate);
+    expect(view.messages.map(({ id }) => id)).toEqual(
+      sendState === undefined ? [] : ["page-1"],
+    );
+  },
+);

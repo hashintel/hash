@@ -337,10 +337,9 @@ const libraryModuleOf = (modulePath: string): LibraryModule | undefined => {
   if (uiOwner !== undefined) {
     return { layer: "UI", owner: uiOwner };
   }
-  const clientOwner =
-    /^client\/(session|flue|legacy-use-chat|thread|tools|hosts|voice)\//.exec(
-      path,
-    )?.[1];
+  const clientOwner = /^client\/(session|flue|thread|tools|hosts|voice)\//.exec(
+    path,
+  )?.[1];
   if (path === "client.ts" || clientOwner !== undefined) {
     return { layer: "headless client", owner: clientOwner ?? "entry" };
   }
@@ -871,7 +870,6 @@ describe("Brunch library layers", () => {
         "server/",
         "headless client/session",
         "headless client/flue",
-        "headless client/legacy-use-chat",
         "headless client/thread",
         "headless client/hosts",
         "UI/entry",

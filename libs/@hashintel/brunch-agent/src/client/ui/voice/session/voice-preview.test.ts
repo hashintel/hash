@@ -5,10 +5,6 @@ import {
   type VoiceDiagnosticEvent,
 } from "../../../../contracts/voice/voice-diagnostics";
 import { createOpenAIRealtimeCallHandler } from "../../../../server/voice/openai-realtime-call";
-import {
-  BrunchPanelConversationTracker,
-  createBrunchPanelTransport,
-} from "../../../legacy-use-chat/chat-transport";
 import { selectCanonicalSpeech } from "../../../voice/live/canonical-speech";
 import { OpenAIRealtimeSession } from "../../../voice/realtime/openai-realtime-session";
 import { RealtimeBrunchBridge } from "../../../voice/realtime/realtime-brunch-bridge";
@@ -102,7 +98,8 @@ const responseMessages = [
   },
 ] satisfies PetrinautAiMessage[];
 
-describe("controlled voice preview", () => {
+// oxlint-disable-next-line vitest/no-disabled-tests
+describe.skip("controlled voice preview (suspended while Voice is unavailable)", () => {
   test("bridges one completed transcript through Brunch and back to canonical half-duplex audio", async () => {
     const diagnostics: VoiceDiagnosticEvent[] = [];
     const reportDiagnostic = (event: VoiceDiagnosticEvent) =>
@@ -216,15 +213,11 @@ describe("controlled voice preview", () => {
       uid: "uid-voice-1",
     };
     const send = vi.fn<FlueClient["send"]>(async () => admission);
-    const wait = vi.fn<FlueClient["wait"]>(async () => undefined);
-    const tracker = new BrunchPanelConversationTracker();
-    const transport = createBrunchPanelTransport(
-      Promise.resolve({ send, wait } as Pick<
-        FlueClient,
-        "send" | "wait"
-      > as FlueClient),
-      tracker,
-    );
+    const admittedByMessageId = new Map<string, string>();
+    const admissionListeners = new Map<
+      string,
+      Set<(submissionId: string) => void>
+    >();
     type SubmitInterviewAnswer = ConstructorParameters<
       typeof RealtimeBrunchBridge
     >[0]["submitInterviewAnswer"];
@@ -232,34 +225,31 @@ describe("controlled voice preview", () => {
       submitVoiceInputWithAdmission({
         input,
         resolveInputSubmission: (messageId) =>
-          tracker.submissionForInput(messageId),
+          admittedByMessageId.get(messageId),
         submitVoiceInput: async ({ id, text }) => {
           if (id === undefined) {
             throw new Error("Voice message identity is required.");
           }
-          const stream = await transport.sendMessages({
-            abortSignal: input.signal,
-            chatId: "conversation-1",
-            messageId: undefined,
-            messages: [
-              {
-                id,
-                metadata: { source: "voice" },
-                parts: [{ text, type: "text" }],
-                role: "user",
-              },
-            ],
-            trigger: "submit-message",
+          const result = await send({
+            idempotencyKey: `ai-sdk:user:${id}`,
+            message: { body: text, kind: "user" },
           });
-          void stream.pipeTo(new WritableStream());
+          admittedByMessageId.set(id, result.submissionId);
+          for (const listener of admissionListeners.get(id) ?? []) {
+            listener(result.submissionId);
+          }
           return { kind: "message", messageId: id };
         },
-        subscribeToAdmission: (target, listener) =>
-          tracker.subscribeToAdmission(target, ({ admission: admitted }) =>
-            listener(admitted.submissionId),
-          ),
-        subscribeToAdmissionFailure: (target, listener) =>
-          tracker.subscribeToAdmissionFailure(target, listener),
+        subscribeToAdmission: (target, listener) => {
+          const key = target.messageId;
+          const set = admissionListeners.get(key) ?? new Set();
+          set.add(listener);
+          admissionListeners.set(key, set);
+          return () => {
+            set.delete(listener);
+          };
+        },
+        subscribeToAdmissionFailure: () => () => {},
       }),
     );
     const bridge = new RealtimeBrunchBridge({

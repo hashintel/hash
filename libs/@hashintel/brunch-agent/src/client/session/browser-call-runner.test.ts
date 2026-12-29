@@ -243,3 +243,123 @@ test("a tool's output is posted as it is, its own fields included", async () => 
   expect(posted[0]).toMatchObject({ output: domainOutput });
   expect(posted[0]).not.toHaveProperty("metadata");
 });
+
+/**
+ * A runner whose `run` waits for `admit(toolCallId)` before it executes the
+ * claimed call, and whose `execute` holds each call until `finish(toolCallId)`:
+ * the order calls begin executing in, and each call's signal.
+ */
+const laneRunner = (releasesDocumentLane?: (toolName: string) => boolean) => {
+  const admissions = new Map<string, PromiseWithResolvers<void>>();
+  const finishes = new Map<string, PromiseWithResolvers<void>>();
+  const gate = (
+    gates: Map<string, PromiseWithResolvers<void>>,
+    toolCallId: string,
+  ) => {
+    const existing = gates.get(toolCallId);
+    if (existing !== undefined) return existing;
+    const created = Promise.withResolvers<void>();
+    gates.set(toolCallId, created);
+    return created;
+  };
+  const executing: string[] = [];
+  const signals = new Map<string, AbortSignal>();
+  const onStatus = vi.fn<(id: string, status: StartedCallStatus) => void>();
+  const runner = createBrowserCallRunner({
+    run: async (issued, executeClaimed) => {
+      await gate(admissions, issued.toolCallId).promise;
+      await executeClaimed(issued.input);
+    },
+    execute: async ({ toolCallId, signal }) => {
+      executing.push(toolCallId);
+      signals.set(toolCallId, signal);
+      await gate(finishes, toolCallId).promise;
+      return { done: toolCallId };
+    },
+    ...(releasesDocumentLane === undefined ? {} : { releasesDocumentLane }),
+    onStatus,
+    onError: () => {},
+  });
+  const start = (toolCallId: string, toolName: string) =>
+    runner.start({
+      toolCallId,
+      toolName,
+      submissionId: "submission-1",
+      input: {},
+    });
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  return {
+    runner,
+    start,
+    flush,
+    executing,
+    signals,
+    onStatus,
+    admit: (toolCallId: string) => gate(admissions, toolCallId).resolve(),
+    reject: (toolCallId: string) =>
+      gate(admissions, toolCallId).reject(new Error("The person declined.")),
+    finish: (toolCallId: string) => gate(finishes, toolCallId).resolve(),
+  };
+};
+
+test("a tool whose policy releases the document lane frees the lane once it executes, and stays abortable until it settles", async () => {
+  const lane = laneRunner((toolName) => toolName === "customLongTool");
+  lane.start("experiment", "customLongTool");
+  lane.start("read", "getNetCompilationErrors");
+  lane.start("edit", "addPlace");
+  lane.admit("read");
+  lane.admit("edit");
+  await lane.flush();
+  // Waiting for its admission, the experiment still holds the lane.
+  expect(lane.executing).toEqual([]);
+
+  lane.admit("experiment");
+  await vi.waitFor(() =>
+    expect(lane.executing).toEqual(["experiment", "read"]),
+  );
+  // The edit after the read still waits for the read.
+  await lane.flush();
+  expect(lane.executing).toEqual(["experiment", "read"]);
+  lane.finish("read");
+  await vi.waitFor(() =>
+    expect(lane.executing).toEqual(["experiment", "read", "edit"]),
+  );
+
+  lane.runner.abort("experiment");
+  expect(lane.signals.get("experiment")?.aborted).toBe(true);
+});
+
+test("without a policy releasing the lane, even createExperiment holds the lane until it settles", async () => {
+  const lane = laneRunner();
+  lane.start("read", "createExperiment");
+  lane.start("edit", "addPlace");
+  lane.admit("read");
+  lane.admit("edit");
+  await vi.waitFor(() => expect(lane.executing).toEqual(["read"]));
+  await lane.flush();
+  expect(lane.executing).toEqual(["read"]);
+  lane.finish("read");
+  await vi.waitFor(() => expect(lane.executing).toEqual(["read", "edit"]));
+});
+
+test("a lane-releasing tool stopped or refused before it executes frees the lane once, and never runs", async () => {
+  const lane = laneRunner((toolName) => toolName === "createExperiment");
+  lane.start("stopped", "createExperiment");
+  lane.start("refused", "createExperiment");
+  lane.start("read", "getNetCompilationErrors");
+  lane.admit("read");
+  lane.runner.abort("stopped");
+  await lane.flush();
+  expect(lane.executing).toEqual([]);
+  lane.reject("refused");
+  await vi.waitFor(() => expect(lane.executing).toEqual(["read"]));
+  lane.finish("read");
+  await lane.flush();
+  expect(lane.executing).toEqual(["read"]);
+  expect(lane.onStatus.mock.calls).toEqual([
+    ["refused", "running"],
+    ["refused", "failed"],
+    ["read", "running"],
+    ["read", "done"],
+  ]);
+});
