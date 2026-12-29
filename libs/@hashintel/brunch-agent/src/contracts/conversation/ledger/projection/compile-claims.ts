@@ -40,11 +40,12 @@ type Rest = Pick<StaleReason, "rests" | "on"> & { readonly address: string };
  * Time grows with the claims and edges, plus two costs that can outgrow them
  * in a dense graph: filling a set of current claims for each distinct list of
  * successors, by reading every distinct set those successors stand under, and
- * comparing each distinct pair of the filled sets once, or once per edge when
- * either holds a single claim. The reading can far exceed the size of the sets
- * it fills. A chain shares one set, and so do claims with the same successors.
- * Histories cost what is read: each walks back through the edges, and claims
- * share one only when they replace the same claims in the same order.
+ * comparing each distinct pair of filled sets once when both hold several
+ * claims. A set of one claim takes a lookup whenever an edge is checked. The
+ * reading can far exceed the size of the sets it fills. A chain shares one
+ * set, and so do claims with the same successors. Histories cost what is read:
+ * each walks back through the edges, and claims share one only when they
+ * replace the same claims in the same order.
  */
 export const compileClaims = (claims: readonly ClaimRecord[]) => {
   const order = new Map(claims.map(({ address }, index) => [address, index]));
