@@ -27,9 +27,10 @@ one of these.
 | `getRunningEquationIds`, `withoutDifferentialEquations` | `place-dynamics.ts`          | The differential equations a place runs, and a place without some of them         |
 | `isSupportedArity`                                      | `equation-arity.ts`          | Whether one differential equation may couple that many tokens                     |
 | `resolveNetParameterValues`                             | `parameter-values.ts`        | The value of each parameter for a run, from its default and the inputs of the run |
+| `copyValue`                                             | `copy-value.ts`              | A copy that shares nothing with the document it came from                         |
+| `deepEqual`, `isSDCPNEqual`                             | `deep-equal.ts`              | Whether two documents, or two parts of them, hold the same                        |
 | `canonicalizeSelection`                                 | `selection.ts`               | The one order of a selection, without duplicates                                  |
 | `GRID_SIZE`                                             | `grid-size.ts`               | The grid unit the node positions of the bundled examples are multiples of         |
-| `isSDCPNEqual`                                          | `deep-equal.ts`              | Whether two documents are equal                                                   |
 | `hashPetrinautDocument`                                 | `hash-petrinaut-document.ts` | A hash of a document, or of the part of it that a simulation reads                |
 
 ## Protocol: the id rule

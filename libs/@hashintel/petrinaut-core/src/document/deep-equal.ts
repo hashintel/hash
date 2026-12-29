@@ -11,7 +11,7 @@ import type { SDCPN } from "../types/sdcpn";
  * semantics. SDCPN definitions are persisted as JSON, which drops such keys,
  * so `{ metrics: undefined }` and `{}` describe the same saved document.
  */
-const deepEqual = (a: unknown, b: unknown): boolean => {
+export const deepEqual = (a: unknown, b: unknown): boolean => {
   // Same reference or identical primitive
   if (a === b) {
     return true;
