@@ -54,6 +54,7 @@ HIR checks and emitters.
 | Metric            | plain function body                                                      | Main thread (timeline) and MC worker (experiments) |
 | Scenario          | per-place expressions, or one code-mode body                             | HIR interpreter, on the main thread before a run   |
 | Place visualizer  | function body returning `Visualizer.Svg` (or legacy `Visualization(fn)`) | Main thread, at render                             |
+| Net visualizer    | function body returning `Visualizer.Svg`                                 | Main thread, at render                             |
 
 Lambda, kernel, dynamics and visualizer code is classified per piece of code
 (`hir/user-code-form.ts`): any top-level `export` marks the legacy module
@@ -64,6 +65,8 @@ text.
 
 Visualizers compile in the headless core to view HIR, a tree of SVG elements
 and HIR expressions. The editor interprets that tree and renders it with React.
+Each picture has a budget of steps, so code whose loops multiply ends with an
+error in place of holding the main thread.
 
 Metrics must return a finite number; NaN and infinity throw rather than
 propagating into a chart.

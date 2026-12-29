@@ -33,6 +33,7 @@ const playback = (time: number, coveredTime: number) =>
       time,
       speed: 1,
       mode: "computeBuffer",
+      continues: false,
     }),
     setTime,
     stepToEvent,

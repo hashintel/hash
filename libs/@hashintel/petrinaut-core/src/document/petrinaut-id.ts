@@ -239,6 +239,7 @@ type PetrinautIdNet = Pick<
       | "scenarios"
       | "metrics"
       | "constraints"
+      | "visualizers"
       | "components"
       | "fusions"
       | "implementations"
@@ -282,6 +283,9 @@ export const canonicalizePetrinautIds = <Net extends PetrinautIdNet>(
     ),
     constraints: mapOptional(net.constraints, (constraint) =>
       assignChanged(constraint, { id: toPetrinautId(constraint.id) }),
+    ),
+    visualizers: mapOptional(net.visualizers, (visualizer) =>
+      assignChanged(visualizer, { id: toPetrinautId(visualizer.id) }),
     ),
     components: mapOptional(net.components, (component) =>
       assignChanged(canonicalizePetrinautIds(component), {

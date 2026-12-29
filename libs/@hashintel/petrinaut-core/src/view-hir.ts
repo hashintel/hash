@@ -12,7 +12,10 @@ export { checkViewHir } from "./view-hir/check-view";
 export {
   interpretViewHir,
   ViewElementValue,
+  type ViewPlaces,
   type ViewProps,
+  type ViewSubject,
+  type ViewTokens,
   type ViewValue,
 } from "./view-hir/interpret-view";
 export { lowerViewHir, type LowerViewResult } from "./view-hir/lower-view";
@@ -39,6 +42,12 @@ export {
   type ViewText,
 } from "./view-hir/view-hir";
 export { viewHirSchema, viewNodeSchema } from "./view-hir/view-hir-schema";
+export {
+  checkViewInLanguage,
+  type ViewAttributeKind,
+  type ViewLanguage,
+  type ViewLanguageElement,
+} from "./view-hir/view-language";
 export {
   lowerVisualizerToHir,
   type VisualizerHir,

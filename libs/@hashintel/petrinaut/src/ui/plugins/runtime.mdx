@@ -13,7 +13,8 @@ The code is in `petrinaut/src/ui/plugins/`.
 Plugin code imports `ui/plugin.ts` alone, and
 [the reference](doc:ui.plugins/reference) lists what it exports. The plugins
 the editor always runs, in [`ui.plugins.built-in`](layer:ui.plugins.built-in),
-take the plugin API from it too.
+take the plugin API from it too. So do the plugins a host chooses to pass, in
+[`ui.plugins.optional`](layer:ui.plugins.optional).
 
 The rest of the UI imports the files below. Every other file of the folder is
 the runtime's own.
@@ -23,12 +24,15 @@ the runtime's own.
 | `plugins-provider.tsx`                     | `PetrinautPluginsProvider`, which `<Petrinaut>` mounts.                                                                                            |
 | `plugin-outlets.tsx`                       | `PluginRoots`, which the editor view renders, and `PluginToolbarItems`, which the top bar and the viewport controls render.                        |
 | `use-plugin-bottom-panel-views.tsx`        | `usePluginBottomPanelViews`, the tabs plugins add to the bottom panel.                                                                             |
+| `plugin-menu-items.ts`                     | `usePluginMenuItems`, the items plugins add to the menu. The Menu plugin reads it through `ui/plugin.ts`.                                          |
 | `plugin-settings-rows.tsx`                 | `PluginSettingsRows`, the rows plugins add to the settings dialog.                                                                                 |
 | `plugin-assistant.ts`                      | `usePluginAssistant` and `useAssistantChoice`, and the contexts the assistant panel fills, `AssistantPanelContext` and `AssistantTitleBarContext`. |
 | `running-plugins.ts`, `plugin-statuses.ts` | `usePluginStatuses` and `PluginStatus` for the Plugins section of the settings, and `usePluginOverlay` for the prompt of an empty net.             |
 | `plugin-contributions.ts`                  | `describePluginContributions`, what a manifest declares, for a row of that section.                                                                |
 | `plugin-editor.ts`                         | `useCanvasRegistration`, where the canvas registers its controller.                                                                                |
 | `plugin-boundary.tsx`                      | `PluginBoundary`, around the content of the assistant panel.                                                                                       |
+| `visualizer-plugins.ts`                    | `useVisualizerPlugins` and `useVisualizerPlugin`: which plugins draw a net's visualizers, and what a visualizer's plugin is.                       |
+| `plugin-visualizer.ts`                     | The contract of a plugin's visualizer, which [`ui.visualizer`](layer:ui.visualizer) calls: `PluginVisualizer`, its surface and its frames.         |
 | `define-petrinaut-plugin.ts`               | The types `PetrinautPlugin` and `PetrinautPluginManifest`.                                                                                         |
 
 ## Hosts
@@ -117,6 +121,14 @@ the plugin off and on, or a re-created plugin.
 A hook that throws marks its plugin `failed` until the user switches it off
 and on, its module is replaced (a new `hostKey`), or another document opens. A
 `readonly` toggle keeps it failed.
+
+A plugin's visualizer is no React contribution, so no boundary wraps it. The
+picture driver in [`ui.visualizer`](layer:ui.visualizer) is the only caller
+of `mount` and `draw`. One that throws ends the picture: the driver aborts its
+`signal`, the editor reports the error with the place `visualizer` and shows a
+line over the canvas, and the next code that compiles mounts another picture.
+A `compile` that throws is not reported: it becomes one error diagnostic of
+the code, since code a plugin does not expect is the usual cause.
 
 ## Settings storage
 

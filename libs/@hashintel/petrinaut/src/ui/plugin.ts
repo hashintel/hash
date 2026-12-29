@@ -6,6 +6,7 @@
 export {
   definePetrinautPlugin,
   pluginCommandId,
+  pluginMenuItemId,
   pluginService,
 } from "./plugins/define-petrinaut-plugin";
 export type {
@@ -25,6 +26,9 @@ export type {
   PluginDefinitionRef,
   PluginHook,
   PluginImplementation,
+  PluginMenuItem,
+  PluginMenuItemSpec,
+  PluginMenuSubItem,
   PluginReadOnlyAction,
   PluginService,
   PluginSettingSection,
@@ -33,6 +37,21 @@ export type {
   PluginTopBarPlace,
   ServiceOf,
 } from "./plugins/define-petrinaut-plugin";
+export { defineVisualizer } from "./plugins/plugin-visualizer";
+export type {
+  DrawVisualizer,
+  PluginVisualizer,
+  VisualizerCanvasSize,
+  VisualizerCompilation,
+  VisualizerCompileContext,
+  VisualizerDiagnostic,
+  VisualizerFiring,
+  VisualizerFrame,
+  VisualizerNet,
+  VisualizerNotice,
+  VisualizerState,
+  VisualizerSurface,
+} from "./plugins/plugin-visualizer";
 export { describeRefusal } from "./plugins/plugin-access";
 export type {
   AccessApi,
@@ -49,8 +68,12 @@ export type {
   PluginErrors,
   PluginExperiments,
   PluginExperimentsReader,
+  PluginNets,
+  PluginNetsReader,
   PluginNotifications,
 } from "./plugins/plugin-access";
+export { usePluginMenuItems } from "./plugins/plugin-menu-items";
+export type { PluginMenuEntry } from "./plugins/plugin-menu-items";
 export { usePluginService } from "./plugins/running-plugins";
 export {
   textEditMessages,
@@ -74,12 +97,28 @@ export {
 export { useStore, useStoreSelector } from "../react/shared/use-store";
 export type { PetrinautRevealTarget } from "../react/state/use-reveal-in-editor";
 export type { AddNotificationInput } from "../react/notifications/context";
+export {
+  changedNamesMessage,
+  unrewrittenCodeMessage,
+} from "./views/Editor/shared/name-change-messages";
 export type { ReadOnlyReason } from "../react/editing/use-read-only-reason";
-export { parseDocumentUri } from "@hashintel/petrinaut-core";
+export {
+  interpretViewHir,
+  parseDocumentUri,
+  ViewElementValue,
+} from "@hashintel/petrinaut-core";
 export type {
   DiagnosticsSnapshot,
   DocChangeEvent,
+  MinimalNetMetadata,
   PetrinautPatch,
   ReadableStore,
   SelectionItem,
+  ViewAttributeKind,
+  ViewHir,
+  ViewLanguage,
+  ViewLanguageElement,
+  ViewPlaces,
+  ViewValue,
+  VisualizerHir,
 } from "@hashintel/petrinaut-core";

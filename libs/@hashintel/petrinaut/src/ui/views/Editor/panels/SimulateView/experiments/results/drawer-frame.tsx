@@ -22,7 +22,7 @@ import { type ReactNode, useRef } from "react";
 
 import { css } from "@hashintel/ds-helpers/css";
 
-import { useAnimationsEnabled } from "../../../../../shared/use-animations-enabled";
+import { useAnimationsEnabled } from "../../../../../../shared/use-animations-enabled";
 import {
   SimulationPanel,
   SimulationPanelControls,

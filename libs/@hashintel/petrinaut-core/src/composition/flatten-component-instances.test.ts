@@ -692,6 +692,62 @@ describe("flattenComponentInstancesForSimulation with fusions", () => {
     ).toBe("line::feed");
   });
 
+  it("reads a net's instances and an interface's places a few times, however many fusions reach a port", () => {
+    const size = 500;
+    const indices = Array.from({ length: size }, (_, index) => index);
+    let idReads = 0;
+    const counted = <Item extends { id: string }>(item: Item): Item => {
+      const { id } = item;
+      return Object.defineProperty(item, "id", {
+        enumerable: true,
+        get: () => {
+          idReads += 1;
+          return id;
+        },
+      });
+    };
+    const definition = sdcpn({
+      places: indices.map((index) => place(`root_${index}`)),
+      componentInstances: indices.map((index) =>
+        counted(componentInstance(`s${index}`, "wide")),
+      ),
+      components: [
+        component("wide", {
+          interface: true,
+          places: [
+            ...indices.map((index) => counted(place(`inner_${index}`))),
+            counted(place("wide_in", { name: "In", isPort: true })),
+          ],
+        }),
+        component("small", {
+          implements: ["wide"],
+          places: [place("small_in", { name: "In", isPort: true })],
+        }),
+      ],
+      implementations: [
+        { interface: { id: "wide" }, component: { id: "small" } },
+      ],
+      fusions: indices.map((index) => ({
+        id: `f${index}`,
+        members: [
+          { kind: "place", placeId: `root_${index}` },
+          {
+            kind: "componentPort",
+            componentInstanceId: `s${index}`,
+            portPlaceId: "wide_in",
+          },
+        ],
+      })),
+    });
+
+    const result = flatten({ definition });
+
+    expect(result.fusedPlaceAliases.size).toBe(size);
+    // A search of either list for every fusion reads over a hundred ids for
+    // each item of it.
+    expect(idReads).toBeLessThan(10 * 2 * size);
+  });
+
   it("rejects a fusion member that is not a port", () => {
     const definition = sdcpn({
       places: [place("buffer")],

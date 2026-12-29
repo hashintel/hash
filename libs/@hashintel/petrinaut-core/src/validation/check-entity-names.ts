@@ -4,10 +4,11 @@
  * cannot stand.
  *
  * A net is one namespace, whatever the kind: its places, transitions,
- * component instances, token types, differential equations and parameters,
- * and for the root net the metrics, constraints and scenarios of the
- * document too. The attributes of a token type are a namespace of their own,
- * and so are the parameters of a scenario and the components of a document.
+ * component instances, token types, differential equations, parameters and
+ * visualizers, and for the root net the metrics, constraints and scenarios of
+ * the document too. The attributes of a token type are a namespace of their
+ * own, and so are the parameters of a scenario and the components of a
+ * document.
  */
 
 import {
@@ -26,7 +27,8 @@ export type NetEntityNameKind =
   | "componentInstance"
   | "type"
   | "differentialEquation"
-  | "parameter";
+  | "parameter"
+  | "visualizer";
 
 /**
  * Where an entity is named. `componentId` is the component whose net holds
@@ -85,6 +87,7 @@ export type NamedNet = {
   differentialEquations: readonly Named[];
   parameters: readonly Named[];
   componentInstances?: readonly Named[];
+  visualizers?: readonly Named[];
   metrics?: readonly Named[];
   constraints?: readonly Named[];
   scenarios?: readonly Named[];
@@ -106,6 +109,7 @@ const netEntries = (net: NamedNet): Entry[] => [
   ...entriesOf("type", net.types),
   ...entriesOf("differentialEquation", net.differentialEquations),
   ...entriesOf("parameter", net.parameters),
+  ...entriesOf("visualizer", net.visualizers),
   ...entriesOf("metric", net.metrics),
   ...entriesOf("constraint", net.constraints),
   ...entriesOf("scenario", net.scenarios),
@@ -124,7 +128,14 @@ type DocumentNet = Pick<
   "places" | "transitions" | "types" | "differentialEquations" | "parameters"
 > &
   Partial<
-    Pick<SDCPN, "componentInstances" | "metrics" | "constraints" | "scenarios">
+    Pick<
+      SDCPN,
+      | "componentInstances"
+      | "visualizers"
+      | "metrics"
+      | "constraints"
+      | "scenarios"
+    >
   >;
 
 const netOf = (

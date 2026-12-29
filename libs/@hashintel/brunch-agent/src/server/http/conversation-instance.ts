@@ -11,7 +11,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 // reach the root entry's sources.
 import { identityPayload } from "@hashintel/brunch-agent";
 
-import type { ConversationIdentity } from "../../conversation-identity";
+import type { ConversationIdentity } from "../../contracts/conversation/identity";
 
 export type { ConversationIdentity };
 
