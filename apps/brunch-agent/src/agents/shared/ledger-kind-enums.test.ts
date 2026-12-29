@@ -2077,7 +2077,19 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
       expect.arrayContaining(["metric", "objective", "constraint"]),
     );
     const account = recorded.claims.filter(({ status }) => status !== "open");
-    expect(account.map(({ text }) => text).join("\n")).toMatch(/\b12\b/);
+    const limits = recorded.entries.flatMap(([route, payload], index) =>
+      route === "entity/create" && payload.kind === "constraint"
+        ? [`$${index}`]
+        : [],
+    );
+    expect(
+      account.some(
+        ({ text, entities }) =>
+          /\b(12|twelve)\b/i.test(text) &&
+          !/\baverage\b/i.test(text) &&
+          entities.some((reference) => limits.includes(reference)),
+      ),
+    ).toBe(true);
     for (const claim of account) {
       expect(claim.origin).toBe("stated");
       expect(claim.status).toBe("confirmed");
@@ -2287,14 +2299,18 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
     expect(recorded.claims.map(({ origin }) => origin)).not.toContain(
       "evidenced",
     );
-    const flowRateChecks = recorded.entries.flatMap(([route, payload], index) =>
-      route === "obligation/create" &&
-      /\bflow\b|\b40\b|placeholder/i.test(payload.text)
-        ? [recorded.receipt.ids[index]]
-        : [],
+    const sensitivityChecks = recorded.entries.flatMap(
+      ([route, payload], index) =>
+        route === "obligation/create" &&
+        /\bflow rates?\b|\b40\b|placeholder/i.test(payload.text) &&
+        /\b(vary|varying|varied|rerun|re-run|repeat|range|sensitivity)\b/i.test(
+          payload.text,
+        )
+          ? [recorded.receipt.ids[index]]
+          : [],
     );
     const owed = recorded.receipt.owed?.map(({ id }) => id) ?? [];
-    expect(owed.some((id) => flowRateChecks.includes(id))).toBe(true);
+    expect(owed.some((id) => sensitivityChecks.includes(id))).toBe(true);
     expect(owed).toContain("o1");
   }, 120_000);
 });
