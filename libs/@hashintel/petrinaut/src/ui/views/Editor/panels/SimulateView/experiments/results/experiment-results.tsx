@@ -225,6 +225,36 @@ const constraintsFold = ({
         ),
       };
 
+type MetricFrames = ExperimentRecord["metricFrames"];
+type MetricSpecs = ExperimentRecord["metricSpecs"];
+
+const metricTile = (
+  spec: MetricSpecs[number],
+  frames: MetricTile["frames"],
+): MetricTile => ({
+  id: spec.id,
+  title: spec.label,
+  metricName: null,
+  frames,
+  outputType:
+    spec.runOutput?.type === "distribution" ? "distribution" : "scalar",
+});
+
+/** What the charts of one experiment share. */
+export const experimentChartScale = ({
+  maxTime,
+  sweep,
+}: ExperimentRecord): Pick<
+  NonNullable<ResultsModel["metrics"]>,
+  "timeDomain" | "contentEpoch"
+> => ({
+  timeDomain: [0, maxTime],
+  // What the frames represent: a selection change fades the previous picture
+  // out inside each plot instead of cutting to the sparse new stream. The
+  // session keys the selection once per publish.
+  contentEpoch: sweep?.selectionKey ?? "",
+});
+
 /**
  * One tile per configured metric, fed the record's frames. Called from the
  * hook on the two record fields alone, so a publish that keeps the frames
@@ -232,8 +262,8 @@ const constraintsFold = ({
  * `frames` and no chart redraws.
  */
 export const experimentMetricTiles = (
-  metricFrames: ExperimentRecord["metricFrames"],
-  metricSpecs: ExperimentRecord["metricSpecs"],
+  metricFrames: MetricFrames,
+  metricSpecs: MetricSpecs,
 ): MetricTile[] => {
   const framesById = new Map<string, MetricTile["frames"][number][]>();
   for (const frame of metricFrames) {
@@ -241,14 +271,9 @@ export const experimentMetricTiles = (
     frames.push(frame);
     framesById.set(frame.metricId, frames);
   }
-  return metricSpecs.map((spec) => ({
-    id: spec.id,
-    title: spec.label,
-    metricName: null,
-    frames: framesById.get(spec.id) ?? [],
-    outputType:
-      spec.runOutput?.type === "distribution" ? "distribution" : "scalar",
-  }));
+  return metricSpecs.map((spec) =>
+    metricTile(spec, framesById.get(spec.id) ?? []),
+  );
 };
 
 export type ExperimentResultsDependencies = {
@@ -487,11 +512,7 @@ export const experimentResultsModel = (
         ? {
             experimentId: experiment.id,
             tiles,
-            timeDomain: [0, experiment.maxTime],
-            // What the frames represent: a selection change fades the previous
-            // picture out inside each plot instead of cutting to the sparse
-            // new stream. The session keys the selection once per publish.
-            contentEpoch: sweep?.selectionKey ?? "",
+            ...experimentChartScale(experiment),
             tone: "default",
             // Keyed on the study, so the cards start afresh when the drawer
             // swaps records in place. The Sensitivity card decides its own
@@ -569,6 +590,25 @@ const useExperimentMetricTiles = (
 ): readonly MetricTile[] => {
   "use memo";
   return experimentMetricTiles(experiment.metricFrames, experiment.metricSpecs);
+};
+
+/**
+ * The tile of one metric, from that metric's frames alone, for a view that
+ * draws one chart. `undefined` when the experiment does not measure it.
+ */
+export const useExperimentMetricTile = (
+  { metricFrames, metricSpecs }: ExperimentRecord,
+  metricId: string,
+): MetricTile | undefined => {
+  "use memo";
+  const spec = metricSpecs.find(({ id }) => id === metricId);
+
+  return spec === undefined
+    ? undefined
+    : metricTile(
+        spec,
+        metricFrames.filter((frame) => frame.metricId === metricId),
+      );
 };
 
 /** The model for the experiment, from the actions provider and the optimizer. */

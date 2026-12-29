@@ -4,9 +4,23 @@
  * `ui/views/Editor/editor-view/editor-windows/window-kinds.ts`, which gives
  * the component that draws it.
  */
+import type { MetricViewSettings } from "./metric-view-settings";
+
 export type WindowTargets = {
   /** An experiment's results. */
   experiment: { readonly experimentId: string };
+  /** One metric card of an experiment's results. */
+  "experiment-card": {
+    readonly experimentId: string;
+    /** The metric the card charts. */
+    readonly metricId: string;
+    /**
+     * How the metric is drawn. The card gives its choice when it opens in
+     * the window, the window changes it here, and the card takes it back
+     * when the window closes.
+     */
+    readonly view: MetricViewSettings;
+  };
 };
 
 export type WindowKindName = keyof WindowTargets;
@@ -24,14 +38,27 @@ export type OpenWindow = OpenWindowOf<WindowKindName>;
  * entries that show the same thing have the same key, whatever else they
  * carry.
  */
-export const windowKey = (window: OpenWindow): string =>
-  `${window.kind}:${window.experimentId}`;
+export const windowKey = (window: OpenWindow): string => {
+  switch (window.kind) {
+    case "experiment":
+      return `experiment:${window.experimentId}`;
+    case "experiment-card":
+      return `experiment-card:${window.experimentId}:${window.metricId}`;
+  }
+};
+
+/** The open window of this key, if there is one. */
+export const windowOf = (
+  windows: readonly OpenWindow[],
+  key: string,
+): OpenWindow | undefined =>
+  windows.find((window) => windowKey(window) === key);
 
 /** Whether the window of this key is open. */
 export const isWindowOpen = (
   windows: readonly OpenWindow[],
   key: string,
-): boolean => windows.some((window) => windowKey(window) === key);
+): boolean => windowOf(windows, key) !== undefined;
 
 /**
  * The windows with the one of this key in front. The same list when it is
@@ -42,7 +69,7 @@ export const raiseWindow = (
   key: string,
 ): readonly OpenWindow[] => {
   const last = windows.at(-1);
-  const raised = windows.find((window) => windowKey(window) === key);
+  const raised = windowOf(windows, key);
   if (raised === undefined || raised === last) {
     return windows;
   }
@@ -71,3 +98,30 @@ export const closeWindow = (
   isWindowOpen(windows, key)
     ? windows.filter((window) => windowKey(window) !== key)
     : windows;
+
+/**
+ * The windows with this entry in place of the one of its key, where it was
+ * in the stack: what the window shows changed, such as the view of a chart.
+ * The same list when no window of that key is open.
+ */
+export const replaceWindow = (
+  windows: readonly OpenWindow[],
+  window: OpenWindow,
+): readonly OpenWindow[] => {
+  const key = windowKey(window);
+  return isWindowOpen(windows, key)
+    ? windows.map((open) => (windowKey(open) === key ? window : open))
+    : windows;
+};
+
+/** The open window of this kind that shows what `shows` accepts, if there is one. */
+export const findWindow = <Kind extends WindowKindName>(
+  windows: readonly OpenWindow[],
+  kind: Kind,
+  shows: (window: Extract<OpenWindow, { kind: Kind }>) => boolean,
+): Extract<OpenWindow, { kind: Kind }> | undefined =>
+  windows.find(
+    (window): window is Extract<OpenWindow, { kind: Kind }> =>
+      window.kind === kind &&
+      shows(window as Extract<OpenWindow, { kind: Kind }>),
+  );

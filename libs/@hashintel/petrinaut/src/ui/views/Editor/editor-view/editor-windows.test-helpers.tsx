@@ -9,10 +9,13 @@ import {
   type OpenWindow,
   openWindow,
   raiseWindow,
+  replaceWindow,
+  windowOf,
 } from "../../../../react/state/open-windows";
 import {
   chooseCard,
   chooseSurface,
+  takeBackView,
 } from "../../../../react/state/results-choices";
 
 /**
@@ -42,8 +45,12 @@ export const WindowsEditor = ({
         openWindows,
         openWindow: (window) =>
           setOpenWindows((windows) => openWindow(windows, window)),
-        closeWindow: (key) =>
-          setOpenWindows((windows) => closeWindow(windows, key)),
+        closeWindow: (key) => {
+          setOpenWindows((windows) => closeWindow(windows, key));
+          setResultsChoices((choices) =>
+            takeBackView(choices, windowOf(openWindows, key)),
+          );
+        },
         bringWindowToFront: (key) =>
           setOpenWindows((windows) => raiseWindow(windows, key)),
         resultsChoices,
@@ -55,6 +62,8 @@ export const WindowsEditor = ({
           setResultsChoices((choices) =>
             chooseSurface(choices, experimentId, change),
           ),
+        updateWindow: (window) =>
+          setOpenWindows((windows) => replaceWindow(windows, window)),
       }}
     >
       {children}
