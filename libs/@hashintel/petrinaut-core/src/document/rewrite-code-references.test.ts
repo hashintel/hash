@@ -476,3 +476,35 @@ describe("rewriteCodeReferences in JSX", () => {
     ).toBe("const first = <Token>input.Backlog[0]; return first.wait_time;");
   });
 });
+
+describe("rewriteCodeReferences in the visualizer of a net", () => {
+  const rewriteVisualizer = (code: string) =>
+    rewriteCodeReferences(
+      code,
+      { places, parameters, attributes },
+      { jsx: true, readsPlaces: true },
+    ).code;
+
+  it("renames what the code reads off `places`, a pattern of it included", () => {
+    expect(
+      rewriteVisualizer(
+        "const { Queue } = places; return <b>{Queue.count + places.Queue.count}</b>;",
+      ),
+    ).toBe(
+      "const { Backlog: Queue } = places; return <b>{Queue.count + places.Backlog.count}</b>;",
+    );
+  });
+
+  it("leaves the keys of the code's own records that match a place", () => {
+    expect(
+      rewriteVisualizer(
+        'const labels = { Queue: "Waiting" }; return <b>{labels.Queue}{places.Queue.count}</b>;',
+      ),
+    ).toBe(
+      'const labels = { Queue: "Waiting" }; return <b>{labels.Queue}{places.Backlog.count}</b>;',
+    );
+    const ownRecord =
+      "const label = ({ Queue }) => Queue; return <b>{label({ Queue: 1 })}</b>;";
+    expect(rewriteVisualizer(ownRecord)).toBe(ownRecord);
+  });
+});
