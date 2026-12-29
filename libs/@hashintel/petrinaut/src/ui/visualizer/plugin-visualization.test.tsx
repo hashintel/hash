@@ -163,9 +163,9 @@ const Contexts = ({
   );
 };
 
-const picture = (code: string, plugin = "example.floor") => (
+const picture = (code: string, plugin = "example.floor", net = definition) => (
   <NetStateVisualization
-    net={definition}
+    net={net}
     code={code}
     plugin={plugin}
     path={[]}
@@ -325,6 +325,93 @@ describe("a visualizer that names a plugin", () => {
         { time: 1, transitions: ["Load"] },
         { time: 2, transitions: ["Load"] },
       ],
+    });
+  });
+
+  describe.each([
+    ["a run", loadingRun()],
+    ["a net without a run", null],
+  ])("whose code names a place, over %s", (_case, eventSimulation) => {
+    const renamed: SDCPN = {
+      ...definition,
+      places: definition.places.map((place) =>
+        place.id === "dock" ? { ...place, name: "Bay" } : place,
+      ),
+    };
+
+    /** A picture of the place its code names, in a view that is put where a test says. */
+    const drawPlace = async () => {
+      const surfaces: VisualizerSurface[] = [];
+      const drawn: string[] = [];
+      const visualizer = defineVisualizer<string>({
+        compile: (code, { net }) =>
+          net.places.some(({ name }) => name === code)
+            ? { ok: true, compiled: code }
+            : { ok: false, diagnostics: [{ message: `No place ${code}.` }] },
+        mount(surface) {
+          surfaces.push(surface);
+          return ({ compiled, state }) => {
+            const place = state.places[compiled];
+            if (!place) {
+              throw new Error(`no place ${compiled}`);
+            }
+            drawn.push(`${compiled}=${place.count}`);
+          };
+        },
+      });
+      const playbackStore = createReadableStore<EventPlaybackSnapshot>({
+        playState: "Paused",
+        time: 0,
+        speed: 1,
+        mode: "viewOnly",
+        continues: false,
+      });
+      const view = (code: string, net: SDCPN) => (
+        <Contexts
+          initialMarking={{ dock: 3 }}
+          eventSimulation={eventSimulation}
+          playbackStore={playbackStore}
+        >
+          {picture(code, "example.floor", net)}
+        </Contexts>
+      );
+      const { rerender } = await paintAfter(() =>
+        renderPlugins([floorPlugin(visualizer)], view("Dock", definition)),
+      );
+      return {
+        surfaces,
+        drawn,
+        show: (code: string, net: SDCPN) =>
+          paintAfter(() => rerender(undefined, view(code, net))),
+        moveTo: (time: number) =>
+          paintAfter(() => playbackStore.set({ ...playbackStore.get(), time })),
+      };
+    };
+
+    it("draws on through a rename the code follows, and its undo", async () => {
+      const { surfaces, drawn, show } = await drawPlace();
+      expect(drawn.at(-1)).toBe("Dock=3");
+      await show("Bay", renamed);
+      expect(drawn.at(-1)).toBe("Bay=3");
+      await show("Dock", definition);
+      expect(drawn.at(-1)).toBe("Dock=3");
+
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(surfaces).toHaveLength(1);
+      expect(surfaces[0]?.signal.aborted).toBe(false);
+    });
+
+    it("goes on with the names of before a rename the code does not follow", async () => {
+      const { surfaces, drawn, show, moveTo } = await drawPlace();
+      await show("Dock", renamed);
+      await moveTo(1);
+
+      expect(drawn.at(-1)).toBe(eventSimulation ? "Dock=2" : "Dock=3");
+      expect(
+        screen.getAllByRole("alert").map((notice) => notice.textContent),
+      ).toEqual(["No place Dock."]);
+      expect(surfaces).toHaveLength(1);
+      expect(surfaces[0]?.signal.aborted).toBe(false);
     });
   });
 
