@@ -4,6 +4,7 @@ import {
   BoxGeometry,
   type BufferGeometry,
   Color,
+  Float32BufferAttribute,
   InstancedMesh,
   Matrix4,
   MeshPhysicalMaterial,
@@ -475,17 +476,27 @@ describe("brushed steel", () => {
     picture.dispose();
   });
 
-  it("draws a model whose file names a vertex it does not hold", () => {
-    const picture = createMeshes();
-    const geometry = new BoxGeometry(0.1, 2, 0.1);
-    geometry.setIndex([...(geometry.getIndex()?.array ?? []), 0, 1, 999]);
-    picture.update(
-      drawsOfParts([{ geometry, material: new MeshStandardMaterial(metal) }]),
-      { realisticMaterials: true },
-    );
-    expect(geometry.getAttribute("grainAxis").getX(0)).toBe(1);
-    picture.dispose();
-  });
+  it.each([999, 24, -1, 0.5, NaN, Infinity])(
+    "draws a model whose file names a vertex it does not hold: %s",
+    (missing) => {
+      const picture = createMeshes();
+      const geometry = new BoxGeometry(0.1, 2, 0.1);
+      const held = geometry.getIndex()?.array ?? [];
+      // Each corner of a triangle can be the one that is missing.
+      geometry.setIndex(
+        new Float32BufferAttribute(
+          [...held, missing, 0, 1, 0, missing, 1, 0, 1, missing],
+          1,
+        ),
+      );
+      picture.update(
+        drawsOfParts([{ geometry, material: new MeshStandardMaterial(metal) }]),
+        { realisticMaterials: true },
+      );
+      expect(geometry.getAttribute("grainAxis").getX(0)).toBe(1);
+      picture.dispose();
+    },
+  );
 
   it("does not go through vertices a mesh leaves out", () => {
     const picture = createMeshes();

@@ -47,8 +47,9 @@ const markGrain = (geometry: BufferGeometry, place: Matrix4): void => {
       cornerAt(at + 1),
       cornerAt(at + 2),
     ] as const;
-    // A file can name a vertex it does not hold, which is part of no piece.
-    if (Math.max(...triangle) >= position.count) {
+    // A file can name a vertex it does not hold, such as 999 or -1, which is
+    // part of no piece. Looking for its piece would never end.
+    if (triangle.some((corner) => parents[corner] === undefined)) {
       continue;
     }
     const piece = pieceOf(triangle[0]);
