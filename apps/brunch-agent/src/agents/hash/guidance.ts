@@ -6,7 +6,10 @@ import {
   ledgerAppendSchemaWith,
   originSchemaWith,
 } from "@hashintel/brunch-agent";
-import { hashSystemPrompt } from "@hashintel/brunch-agent/agent/hash-guidance";
+import {
+  hashSystemPrompt,
+  selectionInstruction,
+} from "@hashintel/brunch-agent/agent/hash-guidance";
 import eliciting from "@hashintel/brunch-agent/agent/hash-guidance/skills/eliciting/SKILL.md";
 import hashGraph from "@hashintel/brunch-agent/agent/hash-guidance/skills/hash-graph/SKILL.md";
 import modelling from "@hashintel/brunch-agent/agent/hash-guidance/skills/modelling/SKILL.md";
@@ -16,7 +19,6 @@ import { interviewBudgetInstruction } from "../shared/interview-budget-instructi
 import { createLedgerTools } from "../shared/ledger-tools.ts";
 import { createOfferAnswersTool } from "../shared/offer-answers.ts";
 import { createQueryBasisTool } from "../shared/query-basis.ts";
-import { selectionInstruction } from "../shared/selection-instruction.ts";
 import { wordsInstruction } from "../shared/words-instruction.ts";
 
 import type {
@@ -54,7 +56,8 @@ export const useGuidance = (
     interviewBudgetInstruction(hostContext.interviewBudget),
     wordsInstruction(hostContext.words ?? []),
     selectionInstruction(hostContext.selection ?? [], {
-      basisQueryTool: brunchTools.ledgerQueryBasis,
+      basisToolName: brunchTools.ledgerQueryBasis,
+      hasEditor: true,
     }),
   ])
     if (instruction) useInstruction(instruction);

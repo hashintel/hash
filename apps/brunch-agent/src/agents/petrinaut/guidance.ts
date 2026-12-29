@@ -7,14 +7,16 @@ import {
 } from "@flue/runtime";
 
 import { brunchTools } from "@hashintel/brunch-agent";
-import { readHashSkillResource } from "@hashintel/brunch-agent/agent/hash-guidance";
+import {
+  readHashSkillResource,
+  selectionInstruction,
+} from "@hashintel/brunch-agent/agent/hash-guidance";
 import eliciting from "@hashintel/brunch-agent/agent/hash-guidance/skills/eliciting/SKILL.md";
 
 import { interviewBudgetInstruction } from "../shared/interview-budget-instruction.ts";
 import { createLedgerTools } from "../shared/ledger-tools.ts";
 import { createOfferAnswersTool } from "../shared/offer-answers.ts";
 import { createQueryBasisTool } from "../shared/query-basis.ts";
-import { selectionInstruction } from "../shared/selection-instruction.ts";
 import { wordsInstruction } from "../shared/words-instruction.ts";
 import system from "./prompts/system.md?raw";
 // `instructions.md`, not `SKILL.md`: Flue refuses `SKILL.md?raw` in the dev server.
@@ -98,7 +100,8 @@ export const useGuidance = (
     interviewBudgetInstruction(hostContext.interviewBudget),
     wordsInstruction(hostContext.words ?? []),
     selectionInstruction(hostContext.selection ?? [], {
-      basisQueryTool: brunchTools.queryBasis,
+      basisToolName: brunchTools.queryBasis,
+      hasEditor: true,
     }),
   ])
     if (instruction) useInstruction(instruction);
