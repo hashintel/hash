@@ -80,7 +80,6 @@ export default defineConfig(({ command }) => ({
         // Node consumers need the compiler's real built-ins, not Vite's browser stubs.
         "@typescript/typescript6",
         "elkjs",
-        "immer",
         "js-yaml",
         "uuid",
         "vscode-languageserver-types",

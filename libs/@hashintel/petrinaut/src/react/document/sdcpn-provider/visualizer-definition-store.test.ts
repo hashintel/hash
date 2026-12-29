@@ -53,7 +53,7 @@ it("keeps each real document mutation while coalescing sanitized UI snapshots", 
   const before = view.get();
   for (let index = 0; index < 20; index++) {
     edit(`code ${index}`);
-    expect(instance.handle.doc()?.places[0]?.visualizerCode).toBe(
+    expect(instance.handle.doc().places[0]?.visualizerCode).toBe(
       `code ${index}`,
     );
     expect(instance.definition.get().places[0]?.visualizerCode).toBe(
@@ -129,34 +129,31 @@ it("coalesces component visualizers and flushes changes to other component field
   instance.dispose();
 });
 
-it.each([undefined, "remote"] as const)(
-  "immediately publishes snapshots without local patches (%s)",
-  (source) => {
-    const definition = createReadableStore(initial);
-    let notify = (_event: DocChangeEvent) => {};
-    const view = createVisualizerDefinitionStore(definition, {
-      subscribe: (listener) => {
-        notify = listener;
-        return () => {};
+it("publishes a visualizer somebody else edited at once", () => {
+  const definition = createReadableStore(initial);
+  let notify = (_event: DocChangeEvent) => {};
+  const view = createVisualizerDefinitionStore(definition, {
+    subscribe: (listener) => {
+      notify = listener;
+      return () => {};
+    },
+  });
+  const unsubscribe = view.subscribe(vi.fn());
+  const next = structuredClone(initial);
+  definition.set(next);
+  notify({
+    next,
+    source: "remote",
+    changes: [],
+    patches: [
+      {
+        op: "replace",
+        path: ["places", "place", "visualizerCode"],
+        previous: "code",
+        value: "remote code",
       },
-    });
-    const unsubscribe = view.subscribe(vi.fn());
-    const next = structuredClone(initial);
-    definition.set(next);
-    notify({
-      next,
-      source,
-      patches: source
-        ? [
-            {
-              op: "replace",
-              path: ["places", 0, "visualizerCode"],
-              value: "remote code",
-            },
-          ]
-        : undefined,
-    });
-    expect(view.get()).toBe(next);
-    unsubscribe();
-  },
-);
+    ],
+  });
+  expect(view.get()).toBe(next);
+  unsubscribe();
+});

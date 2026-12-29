@@ -258,8 +258,7 @@ test("undoes in Simulate mode, where scenario and metric edits can be undone", (
         redo: vi.fn(),
         canUndo: constantStore(true),
         canRedo: constantStore(false),
-        history: constantStore({ entries: [], currentIndex: 0 }),
-        goToIndex: vi.fn(),
+        restore: vi.fn(),
       }}
     >
       <Shortcuts />

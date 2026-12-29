@@ -3,59 +3,65 @@ import { use, useState } from "react";
 import { Button, Icon, Menu, type MenuItem } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import {
-  UndoRedoContext,
-  type UndoHistory,
-} from "../../../../../react/document/undo-redo-context";
+import { UndoRedoContext } from "../../../../../react/document/undo-redo-context";
 import { constantStore, useStore } from "../../../../../react/shared/use-store";
 
-function formatTime(timestamp: string): string {
-  const date = new Date(timestamp);
-  return date.toLocaleTimeString("en-GB", {
+import type { NetChange } from "@hashintel/petrinaut-core";
+
+/** The time of a change, with its day when that is not today. */
+const formatTime = (time: number): string => {
+  const date = new Date(time);
+  return date.toLocaleString("en-GB", {
+    ...(date.toDateString() !== new Date().toDateString() && {
+      day: "numeric",
+      month: "short",
+    }),
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
   });
-}
+};
+
+/** How many changes the menu lists. A document can hold every one ever made. */
+const listLimit = 50;
 
 const menuMaxHeightStyle = css({ maxHeight: "[310px]", minWidth: "[170px]" });
 
-const noHistory = constantStore<UndoHistory>({ entries: [], currentIndex: 0 });
+const noChanges = constantStore<readonly NetChange[]>([]);
 
 // The menu draws no popup for an empty list, so a closed menu keeps one row.
-// It is replaced by the entries as the menu opens and is never shown.
+// It is replaced by the changes as the menu opens and is never shown.
 const closedMenuItems: MenuItem[] = [
   { id: "closed", text: "Recent changes", onClick: () => {} },
 ];
 
+/** Lists the last changes made to the net. Choosing one brings back the net it made. */
 export const VersionHistoryButton = () => {
-  const undoRedo = use(UndoRedoContext);
-  // Every edit adds an entry. The list is read only while the menu shows it,
+  const history = use(UndoRedoContext);
+  // Every edit adds a change. The list is read only while the menu shows it,
   // so a closed menu renders nothing as the user types.
   const [isOpen, setIsOpen] = useState(false);
-  const { entries, currentIndex } = useStore(
-    isOpen && undoRedo ? undoRedo.history : noHistory,
-  );
+  const changes = useStore((isOpen && history?.changes) || noChanges);
 
-  if (!undoRedo) {
+  if (!history?.changes) {
     return null;
   }
 
-  const { goToIndex } = undoRedo;
+  const { restore } = history;
 
-  const menuItems: MenuItem[] = [...entries]
+  const menuItems = changes
+    .slice(-listLimit)
     .reverse()
-    .map((entry, reversedIdx) => {
-      const realIndex = entries.length - 1 - reversedIdx;
-      const isCurrent = realIndex === currentIndex;
+    .map(({ id, time }, index): MenuItem => {
+      const isLatest = index === 0;
       return {
-        id: `version-${String(realIndex)}`,
-        text: formatTime(entry.timestamp),
-        suffix: isCurrent && <Icon name="check" size="xs" />,
-        selected: isCurrent,
-        tone: isCurrent ? "brand" : "neutral",
+        id,
+        text: formatTime(time),
+        suffix: isLatest && <Icon name="check" size="xs" />,
+        selected: isLatest,
+        tone: isLatest ? "brand" : "neutral",
         keepOpenOnSelect: true,
-        onClick: () => goToIndex(realIndex),
+        onClick: () => restore(id),
       };
     });
 

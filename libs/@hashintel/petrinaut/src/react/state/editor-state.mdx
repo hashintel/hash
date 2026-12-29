@@ -24,19 +24,19 @@ editor that only composes, which `useComposesOnly` answers, the mode is
 
 ## State
 
-| State                                                                                                                 | Owner                                                             | Written by                                       | Read through                                         |
-| --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------------- |
-| Mode, Edit view, Simulate view and drawer, selection                                                                  | The location                                                      | `useEditorActions`, which navigate               | `useEditorState`, `useEditorFields`, `useIsSelected` |
-| The other fields of `EditorState`: open panels, tool, cursor, hovered item, search, timeline view, visualizer windows | A `useState` of `EditorProvider`                                  | `useEditorActions`                               | `useEditorState`, `useEditorFields`                  |
-| User settings                                                                                                         | `UserSettingsProvider`, saved in `localStorage`                   | The setters of `useUserSettingsFields`           | `useUserSettings`, `useUserSettingsFields`           |
-| Panel sizes, and how far each panel is in view                                                                        | Motion values, see [Panel geometry](doc:react.state/panel-sizes)  | A resize drag, `PanelPresenceProvider`           | `usePanelSizes`, `usePanelPresence`                  |
-| Read-only reason                                                                                                      | `ReadOnlyReasonProvider`, from the document, the mode and the run | Nothing: it is derived                           | `useReadOnlyReason`, `useIsReadOnly`                 |
-| Undo history                                                                                                          | The history of the Core handle                                    | `undo`, `redo`, `goToIndex` of `UndoRedoContext` | `useStore` on `canUndo`, `canRedo` or `history`      |
-| Active net                                                                                                            | The location's component id                                       | `setActiveComponentId`                           | `ActiveNetContext`                                   |
-| Saved canvas viewport                                                                                                 | User settings, one entry per document                             | `rememberViewport`                               | `CanvasViewportContext`                              |
-| Title, list of nets and callbacks of the host                                                                         | The host                                                          | The props of `Petrinaut`                         | `NetManagementContext`                               |
-| The action offered with the notice of a blocked edit, where the host made the document read-only                      | The first running plugin that declares `readOnlyAction`           | That plugin                                      | `ReadOnlyActionContext`                              |
-| Imports, libraries and the host's rules                                                                               | The Core instance                                                 | Core                                             | `CompositionContext`, `useComposesOnly`              |
+| State                                                                                                                 | Owner                                                             | Written by                                     | Read through                                         |
+| --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------- |
+| Mode, Edit view, Simulate view and drawer, selection                                                                  | The location                                                      | `useEditorActions`, which navigate             | `useEditorState`, `useEditorFields`, `useIsSelected` |
+| The other fields of `EditorState`: open panels, tool, cursor, hovered item, search, timeline view, visualizer windows | A `useState` of `EditorProvider`                                  | `useEditorActions`                             | `useEditorState`, `useEditorFields`                  |
+| User settings                                                                                                         | `UserSettingsProvider`, saved in `localStorage`                   | The setters of `useUserSettingsFields`         | `useUserSettings`, `useUserSettingsFields`           |
+| Panel sizes, and how far each panel is in view                                                                        | Motion values, see [Panel geometry](doc:react.state/panel-sizes)  | A resize drag, `PanelPresenceProvider`         | `usePanelSizes`, `usePanelPresence`                  |
+| Read-only reason                                                                                                      | `ReadOnlyReasonProvider`, from the document, the mode and the run | Nothing: it is derived                         | `useReadOnlyReason`, `useIsReadOnly`                 |
+| Undo history                                                                                                          | The history of the Core instance                                  | `undo`, `redo`, `restore` of `UndoRedoContext` | `useStore` on `canUndo`, `canRedo` or `history`      |
+| Active net                                                                                                            | The location's component id                                       | `setActiveComponentId`                         | `ActiveNetContext`                                   |
+| Saved canvas viewport                                                                                                 | User settings, one entry per document                             | `rememberViewport`                             | `CanvasViewportContext`                              |
+| Title, list of nets and callbacks of the host                                                                         | The host                                                          | The props of `Petrinaut`                       | `NetManagementContext`                               |
+| The action offered with the notice of a blocked edit, where the host made the document read-only                      | The first running plugin that declares `readOnlyAction`           | That plugin                                    | `ReadOnlyActionContext`                              |
+| Imports, libraries and the host's rules                                                                               | The Core instance                                                 | Core                                           | `CompositionContext`, `useComposesOnly`              |
 
 The table names every piece of state a component of the editor reads,
 whichever block publishes it. The read-only reason belongs to
@@ -50,7 +50,7 @@ them back. Search and the assistant start closed and are not saved. In
 Actual mode with a timeline, the bottom panel starts open on that timeline
 whatever the setting.
 
-`UndoRedoContext` is null where the Core handle keeps no history.
+`UndoRedoContext` is null in a read-only editor.
 
 ## Data flow
 
@@ -82,9 +82,9 @@ Clicking a row of a list:
   `select-from-context.test.tsx`, which pins that a reader renders only when
   its part changes.
 - **What changes on every edit is handed out as a store.** `UndoRedoContext`
-  carries its actions, and `canUndo`, `canRedo` and `history` as stores, so a
+  carries its actions, and `canUndo`, `canRedo` and `changes` as stores, so a
   reader that only undoes never renders for an edit. The type
-  `UndoRedoContextValue` holds it: the three fields are `ReadableStore`.
+  `PetrinautHistory` holds it: the three fields are `ReadableStore`.
 - **The same rules hold for the settings.** A reader of one setting does not
   render when another is saved. Held by `user-settings-provider.test.tsx`.
 

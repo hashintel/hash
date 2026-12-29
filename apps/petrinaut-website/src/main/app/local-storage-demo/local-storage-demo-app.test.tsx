@@ -30,7 +30,7 @@ import {
   brunchPlugin,
   InterviewBudgetControl,
 } from "@hashintel/brunch-agent/ui";
-import { toPetrinautId } from "@hashintel/petrinaut-core";
+import { toPetrinautId, editNet } from "@hashintel/petrinaut-core";
 import {
   defaultPetrinautNavigationHistoryPolicy,
   useCommandRegistry,
@@ -586,16 +586,18 @@ describe("local documents in Automerge", () => {
     const firstHandle = editorProps.current?.handle as PetrinautDocHandle;
 
     act(() => {
-      firstHandle.change((draft) => {
-        draft.places.push({
-          id: toPetrinautId("direct-place"),
-          name: "DirectPlace",
-          colorId: null,
-          dynamicsEnabled: false,
-          x: 0,
-          y: 0,
-        });
-      });
+      firstHandle.apply(
+        editNet(firstHandle.doc(), (draft) => {
+          draft.places.push({
+            id: toPetrinautId("direct-place"),
+            name: "DirectPlace",
+            colorId: null,
+            dynamicsEnabled: false,
+            x: 0,
+            y: 0,
+          });
+        }),
+      );
     });
     const stored = await storedNet(netOneId);
     expect(stored.petriNetDefinition.places.map(({ name }) => name)).toEqual([
@@ -610,7 +612,7 @@ describe("local documents in Automerge", () => {
     const reopenedHandle = editorProps.current?.handle as PetrinautDocHandle;
 
     expect(reopenedHandle).not.toBe(firstHandle);
-    expect(reopenedHandle.doc()?.places.map((place) => place.name)).toEqual([
+    expect(reopenedHandle.doc().places.map((place) => place.name)).toEqual([
       "DirectPlace",
     ]);
   });
@@ -660,7 +662,7 @@ describe("local documents in Automerge", () => {
     await waitFor(() => expect(editorProps.current).not.toBeNull());
     const handle = editorProps.current?.handle as PetrinautDocHandle;
     expect(handle.id).toBe(netOneId);
-    expect(handle.doc()?.places.map((place) => place.name)).toEqual([
+    expect(handle.doc().places.map((place) => place.name)).toEqual([
       "SavedPlace",
     ]);
     expect(editorProps.current?.title).toBe("Saved before");
@@ -681,16 +683,18 @@ describe("local documents in Automerge", () => {
 
     const handle = editorProps.current?.handle as PetrinautDocHandle;
     act(() => {
-      handle.change((draft) => {
-        draft.places.push({
-          id: "listed-place",
-          name: "Listed place",
-          colorId: null,
-          dynamicsEnabled: false,
-          x: 0,
-          y: 0,
-        });
-      });
+      handle.apply(
+        editNet(handle.doc(), (draft) => {
+          draft.places.push({
+            id: "listed-place",
+            name: "Listed place",
+            colorId: null,
+            dynamicsEnabled: false,
+            x: 0,
+            y: 0,
+          });
+        }),
+      );
     });
 
     await waitFor(() => {
@@ -743,7 +747,7 @@ describe("local documents in Automerge", () => {
     });
 
     expect(editorProps.current?.handle).toBe(handle);
-    expect(handle.doc()?.places.map((place) => place.name)).toEqual([
+    expect(handle.doc().places.map((place) => place.name)).toEqual([
       "RemotePlace",
     ]);
     expect(sources).toEqual(["remote"]);
@@ -843,16 +847,18 @@ describe("local documents in Automerge", () => {
     );
     const handle = editorProps.current?.handle as PetrinautDocHandle;
     act(() => {
-      handle.change((draft) => {
-        draft.places.push({
-          id: "first-place",
-          name: "First place",
-          colorId: null,
-          dynamicsEnabled: false,
-          x: 0,
-          y: 0,
-        });
-      });
+      handle.apply(
+        editNet(handle.doc(), (draft) => {
+          draft.places.push({
+            id: "first-place",
+            name: "First place",
+            colorId: null,
+            dynamicsEnabled: false,
+            x: 0,
+            y: 0,
+          });
+        }),
+      );
     });
     expect(editorProps.current?.bridgedAssistant?.documentHandle).toBe(handle);
 

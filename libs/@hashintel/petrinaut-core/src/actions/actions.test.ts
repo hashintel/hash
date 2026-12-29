@@ -8,6 +8,7 @@ import {
 import { toPetrinautId } from "../document/petrinaut-id";
 import { createJsonDocHandle } from "../handle";
 import { createPetrinaut } from "../instance/instance";
+import { editNet } from "../patches";
 import {
   componentInstanceSchema,
   componentSchema,
@@ -1639,9 +1640,11 @@ describe("Petrinaut core actions", () => {
         initial: cloneSDCPN({ ...emptySDCPN, places: [queue] }),
       });
       // What a host or a merge writes to the document passes no action.
-      document.change((draft) => {
-        draft.places.push({ ...queue, id: toPetrinautId("place-queue-2") });
-      });
+      document.apply(
+        editNet(document.doc(), (draft) => {
+          draft.places.push({ ...queue, id: toPetrinautId("place-queue-2") });
+        }),
+      );
       const instance = createPetrinaut({ document });
 
       // Another field of an entity that shares its name can change.
@@ -1818,13 +1821,15 @@ describe("Petrinaut core actions", () => {
         initial: cloneSDCPN({ ...emptySDCPN, places: [queue] }),
       });
       // What a host or a merge writes to the document passes no action.
-      document.change((draft) => {
-        draft.places.push({
-          ...queue,
-          id: toPetrinautId(queue.id),
-          name: "Done",
-        });
-      });
+      document.apply(
+        editNet(document.doc(), (draft) => {
+          draft.places.push({
+            ...queue,
+            id: toPetrinautId(queue.id),
+            name: "Done",
+          });
+        }),
+      );
       const instance = createPetrinaut({ document });
 
       // Another entity can be added, and a holder of the id renamed.
@@ -1965,7 +1970,7 @@ describe("Petrinaut core actions", () => {
         placeId: "place-queue",
         update: { name: "Lobby" },
       });
-      instance.handle.history!.undo();
+      instance.history!.undo();
 
       expect(instance.definition.get().places[0]?.name).toBe("Queue");
       expect(codeOf(instance)).toEqual(written);
@@ -2033,9 +2038,7 @@ describe("Petrinaut core actions", () => {
     /** The patches of the edits made after the call. */
     const patchesOf = (instance: ReturnType<typeof createInstance>) => {
       const patches: unknown[] = [];
-      instance.handle.subscribe((event) =>
-        patches.push(...(event.patches ?? [])),
-      );
+      instance.handle.subscribe((event) => patches.push(...event.patches));
       return patches;
     };
 
@@ -2051,7 +2054,10 @@ describe("Petrinaut core actions", () => {
       });
 
       expect(patches).toEqual([
-        expect.objectContaining({ op: "add", path: ["parameters", 0] }),
+        expect.objectContaining({
+          op: "add",
+          path: ["parameters", idOf("parameter-1")],
+        }),
       ]);
     });
 
@@ -2067,7 +2073,8 @@ describe("Petrinaut core actions", () => {
       expect(patches).toEqual([
         {
           op: "replace",
-          path: ["metrics", 0, "expression"],
+          path: ["metrics", idOf("metric-load"), "expression"],
+          previous: "Queue * rate",
           value: "Queue + 1",
         },
       ]);
@@ -2357,7 +2364,7 @@ describe("Petrinaut core fusion actions", () => {
         members: [{ kind: "place", placeId: idOf("buffer") }, port("m2", "in")],
       },
     ]);
-    instance.handle.history!.undo();
+    instance.history!.undo();
     expect(instance.definition.get().fusions?.[0]?.members).toEqual([
       { kind: "place", placeId: idOf("buffer") },
       port("m1", "in"),
@@ -3090,9 +3097,7 @@ describe("Petrinaut core interface actions", () => {
       implementations: [defaultOf("stage", "other")],
     });
     const patches: unknown[] = [];
-    instance.handle.subscribe((event) =>
-      patches.push(...(event.patches ?? [])),
-    );
+    instance.handle.subscribe((event) => patches.push(...event.patches));
 
     instance.mutations.updateComponent({
       componentId: "slow",

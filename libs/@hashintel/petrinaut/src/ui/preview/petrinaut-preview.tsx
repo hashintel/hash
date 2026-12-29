@@ -226,7 +226,7 @@ export const PetrinautPreview: FunctionComponent<PetrinautPreviewProps> = ({
   if (quickSimulation) {
     // The handle holds the definition with its ids converted, which is what
     // the precompiled scenarios are keyed by.
-    validatePreviewQuickSimulation(handle.doc() ?? definition, quickSimulation);
+    validatePreviewQuickSimulation(handle.doc(), quickSimulation);
   }
   const instance = useMemo<PetrinautInstance>(
     () => createPetrinaut({ document: handle, readonly: true }),

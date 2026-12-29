@@ -15,8 +15,8 @@ export interface DocumentRecord {
 export interface OpenDocument {
   readonly handle: PetrinautDocHandle;
   /**
-   * Why the editor does not show the stored document as it is now, or `null`.
-   * While there is a reason, the editor shows the last version it could show.
+   * Why the document takes no edit, or `null`. While there is a reason, the
+   * editor shows the last version it could show.
    */
   readonly problem: ReadableStore<string | null>;
   /** The document's title as stored now. */

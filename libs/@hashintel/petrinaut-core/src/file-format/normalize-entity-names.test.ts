@@ -389,17 +389,13 @@ describe("normalizeEntityNames", () => {
     expect(sdcpn.places[0]).not.toHaveProperty("title");
   });
 
-  it("leaves the document it was given as it is, and its result open to edits", () => {
+  it("leaves the document it was given as it is", () => {
     const document = olderNet();
     const before = JSON.stringify(document);
 
-    const { sdcpn } = normalizeEntityNames(document);
+    normalizeEntityNames(document);
 
     expect(JSON.stringify(document)).toBe(before);
-    // What did not change is shared with the document it came from.
-    expect(sdcpn.places[1]).toBe(document.places[1]);
-    expect(Object.isFrozen(sdcpn)).toBe(false);
-    expect(Object.isFrozen(sdcpn.places[0])).toBe(false);
   });
 
   it("changes nothing the second time", () => {

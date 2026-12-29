@@ -190,7 +190,7 @@ const openSession = (
   return {
     load,
     handle,
-    definition: handle.doc() ?? load.definition,
+    definition: handle.doc(),
     title: load.title,
     mode: load.mode,
     savedSnapshot: asLoaded(load.savedSnapshot),
@@ -307,10 +307,7 @@ export const PetrinautEditor = ({
           ? current
           : { ...current, definition },
       );
-    const current = handle.doc();
-    if (current) {
-      mirror(current);
-    }
+    mirror(handle.doc());
     return handle.subscribe((event) => mirror(event.next));
   }, [handle, updateSession]);
 
@@ -453,7 +450,7 @@ export const PetrinautEditor = ({
       }
       const { handle: savedHandle, mode, title } = live;
       const wasDraft = mode.kind === "draft";
-      const definition = savedHandle.doc() ?? live.definition;
+      const definition = savedHandle.doc();
       updateSession(savedHandle, (current) => ({
         ...current,
         savePending: true,
@@ -526,11 +523,7 @@ export const PetrinautEditor = ({
               (live.savePending || agentSave.occupies(live.handle)),
             isDirty:
               live !== null &&
-              computeIsDirty(
-                live.handle.doc() ?? live.definition,
-                live.title,
-                live.savedSnapshot,
-              ),
+              computeIsDirty(live.handle.doc(), live.title, live.savedSnapshot),
           },
           documentId,
         ),

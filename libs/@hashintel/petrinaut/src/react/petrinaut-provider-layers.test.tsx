@@ -9,13 +9,14 @@ import {
   screen,
 } from "@testing-library/react";
 import { use } from "react";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
   createJsonDocHandle,
   createPetrinaut,
   toPetrinautId,
   type Library,
+  type NetChange,
   type Petrinaut,
   type PetrinautDocHandle,
 } from "@hashintel/petrinaut-core";
@@ -26,17 +27,7 @@ import { ReadOnlyActionContext } from "./host/read-only-action-context";
 import { PetrinautDocumentProvider } from "./petrinaut-provider-layers";
 import { constantStore, useStore } from "./shared/use-store";
 
-// A history entry is told from the others by its timestamp, so each change
-// of a test is made at a time of its own.
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
-});
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
-const tick = () => vi.setSystemTime(Date.now() + 1000);
+afterEach(cleanup);
 
 const warehouse: Library = {
   id: "@hashintel/warehouse",
@@ -57,7 +48,7 @@ const netManagement = {
   loadPetriNet: () => {},
 };
 
-const handleWithAPlace = (historyLimit?: number) =>
+const handleWithAPlace = () =>
   createJsonDocHandle({
     initial: {
       places: [
@@ -72,18 +63,14 @@ const handleWithAPlace = (historyLimit?: number) =>
       ],
       transitions: [],
     },
-    historyLimit,
   });
 
 /** A change a composing editor cannot make. */
-const removeThePlace = (instance: Petrinaut) => {
-  tick();
+const removeThePlace = (instance: Petrinaut) =>
   act(() => instance.mutations.removePlace({ placeId: "stock" }));
-};
 
 /** A change a composing editor makes. */
-const placeInstance = (instance: Petrinaut, id: string) => {
-  tick();
+const placeInstance = (instance: Petrinaut, id: string) =>
   act(() =>
     instance.mutations.addComponentInstance({
       id,
@@ -94,7 +81,6 @@ const placeInstance = (instance: Petrinaut, id: string) => {
       y: 0,
     }),
   );
-};
 
 const composingOn = (handle: PetrinautDocHandle) =>
   createPetrinaut({
@@ -104,42 +90,34 @@ const composingOn = (handle: PetrinautDocHandle) =>
     rules: { edit: "compose" },
   });
 
-const placeCount = (handle: PetrinautDocHandle) => handle.doc()?.places.length;
+const placeCount = (handle: PetrinautDocHandle) => handle.doc().places.length;
 const instanceCount = (handle: PetrinautDocHandle) =>
-  handle.doc()?.componentInstances?.length ?? 0;
-
-const noHistory = constantStore({ entries: [], currentIndex: 0 });
+  handle.doc().componentInstances?.length ?? 0;
 
 /** The history as the top bar reads it, with a control for each move. */
 const HistoryControls = () => {
-  const undoRedo = use(UndoRedoContext);
-  const canUndo = useStore(undoRedo?.canUndo ?? constantStore(false));
-  const { entries, currentIndex } = useStore(undoRedo?.history ?? noHistory);
-  if (!undoRedo) {
+  const history = use(UndoRedoContext);
+  const canUndo = useStore(history?.canUndo ?? constantStore(false));
+  const changes = useStore(
+    history?.changes ?? constantStore<readonly NetChange[]>([]),
+  );
+  if (!history) {
     return null;
   }
-  const { undo, redo, goToIndex } = undoRedo;
   return (
     <>
       <output>
-        {`at ${currentIndex} of ${entries.length}, ${canUndo ? "can" : "cannot"} undo`}
+        {`${changes.length} changes, ${canUndo ? "can" : "cannot"} undo`}
       </output>
-      <button type="button" onClick={undo}>
+      <button type="button" onClick={history.undo}>
         Undo
       </button>
-      <button type="button" onClick={redo}>
+      <button type="button" onClick={history.redo}>
         Redo
       </button>
-      <button type="button" onClick={() => goToIndex(-1)}>
-        Before the first
-      </button>
-      {entries.map((entry, index) => (
-        <button
-          key={entry.timestamp}
-          type="button"
-          onClick={() => goToIndex(index)}
-        >
-          {`Entry ${index}`}
+      {changes.map(({ id }, index) => (
+        <button key={id} type="button" onClick={() => history.restore(id)}>
+          {`Change ${index}`}
         </button>
       ))}
     </>
@@ -156,102 +134,57 @@ const shown = () => screen.getByRole("status").textContent;
 const click = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
 
-describe("the history of an editor that only composes", () => {
-  test("starts where the editor took the handle", () => {
+describe("the history of the editor", () => {
+  test("is the one of the instance", () => {
     const handle = handleWithAPlace();
-    removeThePlace(createPetrinaut({ document: handle }));
-    render(<Editor instance={composingOn(handle)} />);
-
-    expect(shown()).toBe("at 0 of 1, cannot undo");
-
-    // Neither an undo nor a jump brings back the place removed before.
-    click("Undo");
-    click("Before the first");
-    expect(placeCount(handle)).toBe(0);
-  });
-
-  test("moves through the changes made since, and no further back", () => {
-    const handle = handleWithAPlace();
-    removeThePlace(createPetrinaut({ document: handle }));
-    const instance = composingOn(handle);
+    const instance = createPetrinaut({ document: handle });
     render(<Editor instance={instance} />);
+    expect(shown()).toBe("1 changes, cannot undo");
 
-    placeInstance(instance, "a");
-    placeInstance(instance, "b");
-    expect(shown()).toBe("at 2 of 3, can undo");
+    removeThePlace(instance);
+    expect(shown()).toBe("2 changes, can undo");
 
     click("Undo");
-    expect(instanceCount(handle)).toBe(1);
+    expect(placeCount(handle)).toBe(1);
+    expect(shown()).toBe("3 changes, cannot undo");
     click("Redo");
-    expect(instanceCount(handle)).toBe(2);
-
-    click("Entry 0");
-    expect(instanceCount(handle)).toBe(0);
-    expect(shown()).toBe("at 0 of 3, cannot undo");
-
-    click("Undo");
     expect(placeCount(handle)).toBe(0);
-    // The handle's own history is as it was: all of it is still there.
-    expect(handle.history?.entries.get()).toHaveLength(4);
+    click("Change 0");
+    expect(placeCount(handle)).toBe(1);
   });
 
-  test("starts where the mode was switched on over an editor in use", () => {
+  test("starts where the editor took the handle, for one that only composes", () => {
     const handle = handleWithAPlace();
     const drawing = createPetrinaut({ document: handle });
     const view = render(<Editor instance={drawing} />);
     removeThePlace(drawing);
-    expect(shown()).toBe("at 1 of 2, can undo");
 
-    view.rerender(<Editor instance={composingOn(handle)} />);
-    expect(shown()).toBe("at 0 of 1, cannot undo");
+    const composing = composingOn(handle);
+    view.rerender(<Editor instance={composing} />);
+    expect(shown()).toBe("1 changes, cannot undo");
     click("Undo");
     expect(placeCount(handle)).toBe(0);
 
-    // Back out of the mode, the whole history is the editor's again.
-    view.rerender(<Editor instance={drawing} />);
-    expect(shown()).toBe("at 1 of 2, can undo");
+    placeInstance(composing, "a");
+    placeInstance(composing, "b");
     click("Undo");
-    expect(placeCount(handle)).toBe(1);
-  });
-
-  test("still starts there once the handle has dropped older entries", () => {
-    // Room for three changes after the entry the history starts at.
-    const handle = handleWithAPlace(3);
-    removeThePlace(createPetrinaut({ document: handle }));
-    const instance = composingOn(handle);
-    render(<Editor instance={instance} />);
-
-    placeInstance(instance, "a");
-    placeInstance(instance, "b");
-    placeInstance(instance, "c");
-    // The handle has dropped its first entry: the one the editor started at
-    // is its oldest, one index down.
-    expect(handle.history?.entries.get()).toHaveLength(4);
-    expect(shown()).toBe("at 3 of 4, can undo");
-
-    click("Entry 0");
-    click("Undo");
+    expect(instanceCount(handle)).toBe(1);
+    click("Change 0");
     expect(instanceCount(handle)).toBe(0);
     expect(placeCount(handle)).toBe(0);
-
-    // Once that entry is dropped too, every entry left is the editor's own.
-    click("Entry 3");
-    placeInstance(instance, "d");
-    expect(shown()).toBe("at 3 of 4, can undo");
-    click("Entry 0");
-    expect(instanceCount(handle)).toBe(1);
-    expect(placeCount(handle)).toBe(0);
   });
 
-  test("an editor that does more than compose keeps the whole history", () => {
-    const handle = handleWithAPlace();
-    const instance = createPetrinaut({ document: handle });
-    removeThePlace(instance);
-    render(<Editor instance={instance} />);
+  test("is absent from a read-only editor", () => {
+    render(
+      <Editor
+        instance={createPetrinaut({
+          document: handleWithAPlace(),
+          readonly: true,
+        })}
+      />,
+    );
 
-    expect(shown()).toBe("at 1 of 2, can undo");
-    click("Undo");
-    expect(placeCount(handle)).toBe(1);
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });
 

@@ -89,8 +89,8 @@ export type PluginDiagnostics = DiagnosticsSnapshot & { readonly net: SDCPN };
 
 /**
  * The document's handle, read: `doc()` is the net as the handle holds it,
- * `undefined` until it is ready, and `subscribe` reports each change with
- * its patches. Unlike `net`, it keeps the data of disabled extensions.
+ * and `subscribe` reports each change with its patches. Unlike `net`, it
+ * keeps the data of disabled extensions.
  */
 export type PluginDocumentHandle = Pick<
   PetrinautDocHandle,
@@ -103,7 +103,7 @@ export interface PluginDocumentReader {
   readonly id: string;
   /** What the handle holds and reports; see {@link PluginDocumentHandle}. */
   readonly handle: PluginDocumentHandle;
-  /** The net without the data of disabled extensions; an empty net until the handle is ready. */
+  /** The net without the data of disabled extensions. */
   readonly net: ReadableStore<SDCPN>;
   /**
    * The state of each import of the net and of each library the host offers,
@@ -222,11 +222,10 @@ const readDocument = ({
   diagnostics,
 }: PluginEditorPorts): PluginDocumentReader => ({
   id: instance.handle.id,
-  // Only what a reader may call: the handle itself also holds `change` and
-  // `history`.
+  // Only what a reader may call: the handle itself also holds `apply`.
   handle: {
-    doc: () => instance.handle.doc(),
-    subscribe: (listener) => instance.handle.subscribe(listener),
+    doc: instance.handle.doc,
+    subscribe: instance.handle.subscribe,
   },
   net: instance.definition,
   imports: instance.imports,

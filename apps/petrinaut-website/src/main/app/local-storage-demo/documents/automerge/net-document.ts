@@ -1,3 +1,5 @@
+import { normalizeSDCPN } from "@hashintel/petrinaut-core";
+
 import { Automerge } from "./automerge";
 
 import type { SDCPN } from "@hashintel/petrinaut-core";
@@ -25,7 +27,10 @@ export type NetDocument = {
   petriNetDefinition: SDCPN;
 };
 
-/** The document a net starts as. It shares nothing with `definition`. */
+/**
+ * The document a net starts as, brought up to date the way Core reads any
+ * net. It shares nothing with `definition`.
+ */
 export const netDocumentOf = (net: {
   title: string;
   definition: SDCPN;
@@ -33,7 +38,9 @@ export const netDocumentOf = (net: {
   "@patchwork": { type: "petrinaut-petrinet" },
   layoutVersion: netDocumentLayoutVersion,
   title: net.title,
-  petriNetDefinition: JSON.parse(JSON.stringify(net.definition)) as SDCPN,
+  petriNetDefinition: JSON.parse(
+    JSON.stringify(normalizeSDCPN(net.definition)),
+  ) as SDCPN,
 });
 
 const changeThatStarts = (

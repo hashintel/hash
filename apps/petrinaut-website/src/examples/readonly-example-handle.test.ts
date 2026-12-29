@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { editNet } from "@hashintel/petrinaut-core";
+
 import { exampleCatalog, type LoadedExample } from "./catalog";
 import { getReadonlyExampleHandle } from "./readonly-example-handle";
 
@@ -15,17 +17,19 @@ const example: LoadedExample = {
 };
 
 describe("read-only example handles", () => {
-  it("reuses a history-free, read-only handle per example", () => {
+  it("reuses a log-free, read-only handle per example", () => {
     const handle = getReadonlyExampleHandle(example);
 
     expect(getReadonlyExampleHandle(example)).toBe(handle);
     expect(handle.capabilities?.readonly).toBe(true);
-    expect(handle.history).toBeUndefined();
+    expect(handle.log).toBeUndefined();
 
-    handle.change((draft) => {
-      draft.components = [];
-    });
+    handle.apply(
+      editNet(handle.doc(), (draft) => {
+        draft.components = [];
+      }),
+    );
 
-    expect(handle.doc()?.components).toBeUndefined();
+    expect(handle.doc().components).toBeUndefined();
   });
 });

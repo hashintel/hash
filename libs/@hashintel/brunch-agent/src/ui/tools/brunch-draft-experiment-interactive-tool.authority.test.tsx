@@ -91,7 +91,6 @@ const history = () => {
   });
   const metadata = host.clientToolResultMetadataFor("read-1", output);
   const definition = instance.handle.doc();
-  if (!definition) throw new Error("The test document is unavailable.");
   const readCall = {
     type: "dynamic-tool",
     toolCallId: "read-1",

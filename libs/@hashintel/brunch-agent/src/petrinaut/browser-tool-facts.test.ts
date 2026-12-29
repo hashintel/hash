@@ -7,7 +7,11 @@
  */
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { createJsonDocHandle, type SDCPN } from "@hashintel/petrinaut-core";
+import {
+  createJsonDocHandle,
+  editNet,
+  type SDCPN,
+} from "@hashintel/petrinaut-core";
 
 import { createInBandBrowserCalls } from "../client/tools/in-band-browser-call";
 import { brunchTools } from "../constants";
@@ -124,15 +128,17 @@ const revisionRecordOf = (toolName: string): RevisionRecord => {
     },
   });
   host.mapClientToolInput({ toolCallId: "call", toolName, input: {} });
-  handle.change((draft) => {
-    draft.parameters.push({
-      id: "rate",
-      name: "rate",
-      title: "Rate",
-      type: "real",
-      defaultValue: "1",
-    });
-  });
+  handle.apply(
+    editNet(handle.doc(), (draft) => {
+      draft.parameters.push({
+        id: "rate",
+        name: "rate",
+        title: "Rate",
+        type: "real",
+        defaultValue: "1",
+      });
+    }),
+  );
   const metadata = host.clientToolResultMetadataFor("call");
   if (metadata === undefined) return "nothing";
   return metadata.documentRevision.after !== undefined &&

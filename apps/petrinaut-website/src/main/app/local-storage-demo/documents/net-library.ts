@@ -1,8 +1,8 @@
 import { emptySDCPN } from "../../shared/empty-sdcpn";
 
-import type { WritableCapabilities } from "./automerge/create-automerge-doc-handle";
 import type {
   PetrinautDocHandle,
+  PetrinautHandleCapabilities,
   ReadableStore,
   SDCPN,
 } from "@hashintel/petrinaut-core";
@@ -19,8 +19,8 @@ export type NetRecord = {
 export type OpenLibraryNet = {
   readonly handle: PetrinautDocHandle;
   /**
-   * Why the editor does not show the stored net as it is now, or `null`.
-   * While there is a reason, the editor shows the last version it could show.
+   * Why the net takes no edit, or `null`. While there is a reason, the editor
+   * shows the last version it could show.
    */
   readonly problem: ReadableStore<string | null>;
   /** The net's title as stored now. */
@@ -54,7 +54,7 @@ export type NetLibrary = {
   /** Opens a listed net for editing. The caller closes it. */
   readonly open: (net: {
     readonly id: string;
-    readonly capabilities: WritableCapabilities;
+    readonly capabilities: PetrinautHandleCapabilities;
   }) => Promise<OpenLibraryNet>;
 };
 

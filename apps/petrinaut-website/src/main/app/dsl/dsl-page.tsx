@@ -15,7 +15,7 @@ import {
 
 import { Button } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
-import { createJsonDocHandle } from "@hashintel/petrinaut-core";
+import { createJsonDocHandle, diffNets } from "@hashintel/petrinaut-core";
 import {
   analyzeDsl,
   dslExamples,
@@ -32,7 +32,7 @@ import {
   readDslFile,
   saveDslDraft,
 } from "./dsl-page/dsl-file";
-import { createNetLayout, replaceNet } from "./dsl-page/net-layout";
+import { createNetLayout } from "./dsl-page/net-layout";
 import { ProblemList } from "./dsl-page/problem-list";
 import { statusOf } from "./dsl-page/status";
 
@@ -190,7 +190,7 @@ export const DslPage = () => {
     layOut(net).then(
       (laidOut) => {
         if (current) {
-          handle.change((draft) => replaceNet(draft, laidOut));
+          handle.apply(diffNets(handle.doc(), laidOut));
           setFramed(read.loaded);
         }
       },

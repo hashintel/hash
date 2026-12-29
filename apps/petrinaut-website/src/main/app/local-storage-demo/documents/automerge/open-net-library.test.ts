@@ -1,6 +1,8 @@
 import { Repo } from "@automerge/automerge-repo/slim";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { editNet } from "@hashintel/petrinaut-core";
+
 import { Automerge } from "./automerge";
 import { documentUrlOf } from "./net-address";
 import { type NetDocument, netDocumentOf } from "./net-document";
@@ -138,9 +140,11 @@ describe("a library of nets", () => {
     const { id } = await library.create({ title: "Queueing", definition: net });
 
     const opened = await library.open({ id, capabilities });
-    opened.handle.change((draft) => {
-      draft.places[0]!.name = "Desk";
-    });
+    opened.handle.apply(
+      editNet(opened.handle.doc(), (draft) => {
+        draft.places[0]!.name = "Desk";
+      }),
+    );
 
     expect(opened.handle.id).toBe(id);
     expect((await stored(id)).petriNetDefinition.places[0]!.name).toBe("Desk");
@@ -153,9 +157,11 @@ describe("a library of nets", () => {
     const opened = await library.open({ id, capabilities });
     const lastUpdated = () => library.nets.get()[0]!.lastUpdated;
     const edit = (x: number) =>
-      opened.handle.change((draft) => {
-        draft.places[0]!.x = x;
-      });
+      opened.handle.apply(
+        editNet(opened.handle.doc(), (draft) => {
+          draft.places[0]!.x = x;
+        }),
+      );
 
     vi.setSystemTime(new Date("2020-01-01T00:01:00.000Z"));
     edit(1);
@@ -175,9 +181,11 @@ describe("a library of nets", () => {
     const { id } = await library.create({ title: "Queueing", definition: net });
     const opened = await library.open({ id, capabilities });
     const edit = (x: number) =>
-      opened.handle.change((draft) => {
-        draft.places[0]!.x = x;
-      });
+      opened.handle.apply(
+        editNet(opened.handle.doc(), (draft) => {
+          draft.places[0]!.x = x;
+        }),
+      );
     edit(1);
     vi.setSystemTime(new Date("2020-01-01T00:00:05.000Z"));
     edit(2);
@@ -268,9 +276,11 @@ describe("importing a net saved before the library", () => {
     await library.importNet(saved);
 
     const opened = await library.open({ id: savedId, capabilities });
-    opened.handle.change((draft) => {
-      draft.places[0]!.name = "Desk";
-    });
+    opened.handle.apply(
+      editNet(opened.handle.doc(), (draft) => {
+        draft.places[0]!.name = "Desk";
+      }),
+    );
 
     expect((await stored(savedId)).petriNetDefinition.places[0]!.name).toBe(
       "Desk",

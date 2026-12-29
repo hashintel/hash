@@ -9,13 +9,12 @@
  * as it does when an action renames.
  */
 
-import { Immer } from "immer";
-
 import {
   followNameChanges,
   readCodeNames,
   type UnrewrittenCode,
 } from "../document/code-names";
+import { copyNet } from "../document/copy-value";
 import {
   settleEntityNames,
   type EntityNameKind,
@@ -141,12 +140,6 @@ const settledNames = (sdcpn: SDCPN): string[][] =>
   );
 
 /**
- * The result shares what did not change with the document it came from, and
- * is left unfrozen: a host can hand it on as it would the document.
- */
-const { produce } = new Immer({ autoFreeze: false });
-
-/**
  * `document` with every name brought to the rule, and what that did.
  *
  * A name that is a name of its kind stays where no entity before it in the
@@ -170,40 +163,36 @@ export const normalizeEntityNames = <Document extends SDCPN>(
 
   const namesBefore = readCodeNames(document);
   const renamed: EntityNameChange[] = [];
-  let unrewritten: UnrewrittenCode[] = [];
-  const sdcpn = produce(document, (draft) => {
-    namespacesOf(draft as SDCPN).forEach(
-      ({ componentId, ownerId, entries }, scope) => {
-        entries.forEach(({ kind, entity, titled }, index) => {
-          const from = textOf(entity.name);
-          const to = names[scope]![index]!;
-          if (entity.name === to) {
-            return;
-          }
-          renamed.push({
-            kind,
-            componentId,
-            ...(ownerId === undefined ? {} : { ownerId }),
-            id: entity.id,
-            from,
-            to,
-          });
-          // eslint-disable-next-line no-param-reassign -- the entity of a draft
-          entity.name = to;
-          const formerName = from.trim();
-          if (
-            titled &&
-            entity.title === undefined &&
-            formerName !== "" &&
-            formerName !== to
-          ) {
-            // eslint-disable-next-line no-param-reassign -- the entity of a draft
-            entity.title = formerName;
-          }
-        });
-      },
-    );
-    unrewritten = followNameChanges(draft as SDCPN, namesBefore).unrewritten;
+  const sdcpn = copyNet(document);
+  namespacesOf(sdcpn).forEach(({ componentId, ownerId, entries }, scope) => {
+    entries.forEach(({ kind, entity, titled }, index) => {
+      const from = textOf(entity.name);
+      const to = names[scope]![index]!;
+      if (entity.name === to) {
+        return;
+      }
+      renamed.push({
+        kind,
+        componentId,
+        ...(ownerId === undefined ? {} : { ownerId }),
+        id: entity.id,
+        from,
+        to,
+      });
+      // eslint-disable-next-line no-param-reassign -- the entity of a copy
+      entity.name = to;
+      const formerName = from.trim();
+      if (
+        titled &&
+        entity.title === undefined &&
+        formerName !== "" &&
+        formerName !== to
+      ) {
+        // eslint-disable-next-line no-param-reassign -- the entity of a copy
+        entity.title = formerName;
+      }
+    });
   });
+  const { unrewritten } = followNameChanges(sdcpn, namesBefore);
   return { sdcpn, nameChanges: { renamed, unrewritten } };
 };

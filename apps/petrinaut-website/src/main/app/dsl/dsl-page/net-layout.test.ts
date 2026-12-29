@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { analyzeDsl } from "@hashintel/petrinaut-core/dsl";
 
-import { createNetLayout, replaceNet, structureKeyOf } from "./net-layout";
+import { createNetLayout, structureKeyOf } from "./net-layout";
 
 import type { SDCPN } from "@hashintel/petrinaut-core";
 
@@ -76,15 +76,5 @@ describe("createNetLayout", () => {
 
     await layOut(reversed);
     expect(layout).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe("replaceNet", () => {
-  it("leaves the draft holding the next net and nothing else", () => {
-    const draft: SDCPN = { ...moving, metrics: [] };
-    replaceNet(draft, reversed);
-
-    expect(draft).toEqual(reversed);
-    expect("metrics" in draft).toBe(false);
   });
 });

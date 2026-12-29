@@ -1,11 +1,8 @@
-import { composesOnly } from "@hashintel/petrinaut-core";
-
 import { ActiveNetProvider } from "./document/active-net-provider";
 import { CompositionProvider } from "./document/composition-provider";
 import { PetrinautInstanceContext } from "./document/instance-context";
 import { SDCPNProvider } from "./document/sdcpn-provider";
 import { UndoRedoContext } from "./document/undo-redo-context";
-import { useHandleHistoryAsUndoRedo } from "./document/use-handle-history-as-undo-redo";
 import { ReadOnlyReasonProvider } from "./editing/read-only-reason-provider";
 import { EventPlaybackProvider } from "./event-playback/provider";
 import { ExecutionFrameProvider } from "./execution-frame/provider";
@@ -50,28 +47,21 @@ export type PetrinautDocumentProviderProps = {
  */
 export const PetrinautDocumentProvider: React.FC<
   PetrinautDocumentProviderProps
-> = ({ children, instance, netManagement }) => {
-  const handleHistoryUndoRedo = useHandleHistoryAsUndoRedo(
-    instance.handle.history,
-    { sinceTaken: composesOnly(instance.rules) },
-  );
-
-  return (
-    <PetrinautInstanceContext value={instance}>
-      <NetManagementContext value={netManagement}>
-        <ReadOnlyActionContext value={netManagement.readOnlyAction}>
-          <UndoRedoContext value={handleHistoryUndoRedo ?? null}>
-            <UserSettingsProvider>
-              <CompositionProvider instance={instance}>
-                <SDCPNProvider>{children}</SDCPNProvider>
-              </CompositionProvider>
-            </UserSettingsProvider>
-          </UndoRedoContext>
-        </ReadOnlyActionContext>
-      </NetManagementContext>
-    </PetrinautInstanceContext>
-  );
-};
+> = ({ children, instance, netManagement }) => (
+  <PetrinautInstanceContext value={instance}>
+    <NetManagementContext value={netManagement}>
+      <ReadOnlyActionContext value={netManagement.readOnlyAction}>
+        <UndoRedoContext value={instance.history}>
+          <UserSettingsProvider>
+            <CompositionProvider instance={instance}>
+              <SDCPNProvider>{children}</SDCPNProvider>
+            </CompositionProvider>
+          </UserSettingsProvider>
+        </UndoRedoContext>
+      </ReadOnlyActionContext>
+    </NetManagementContext>
+  </PetrinautInstanceContext>
+);
 
 export type PetrinautRuntimeProviderProps = {
   children: ReactNode;

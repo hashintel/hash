@@ -1,6 +1,6 @@
 /**
  * @layerRoot core.instance
- * @role The live document instance a host creates: its handle, mutations, commands and patch stream, under the rules the host sets
+ * @role The live document instance a host creates: its handle, mutations, commands, undo and history, under the rules the host sets
  */
 
 import {
@@ -22,8 +22,11 @@ import {
   sanitizeSDCPNForExtensions,
   stripDisabledExtensionData,
 } from "../extensions/extensions";
+import { editNet } from "../patches";
+import { createHistory, type PetrinautHistory } from "./history";
 import {
   commandRefusal,
+  composesOnly,
   enforceHostRules,
   enforceHostRulesOnCommands,
   mutationRefusal,
@@ -34,24 +37,16 @@ import type {
   PetrinautExtensionSettings,
   ResolvedPetrinautHandleCapabilities,
 } from "../extensions/extensions";
-import type { PetrinautDocHandle, PetrinautPatch } from "../handle";
-import type { EventStream, ReadableStore } from "../store";
+import type { PetrinautDocHandle } from "../handle";
+import type { ReadableStore } from "../store";
 import type { SDCPN } from "../types/sdcpn";
-
-const EMPTY_SDCPN: SDCPN = {
-  places: [],
-  transitions: [],
-  types: [],
-  parameters: [],
-  differentialEquations: [],
-};
 
 export type PetrinautMutations = MutationHelperFunctions;
 export type PetrinautCommands = CommandHelperFunctions;
 
 /**
  * The live document instance. Owns the handle, mutations, commands, and
- * patch stream.
+ * undo.
  *
  * Mutations and commands are namespaced:
  *
@@ -74,11 +69,11 @@ export type PetrinautCommands = CommandHelperFunctions;
 export type Petrinaut = {
   readonly handle: PetrinautDocHandle;
 
-  /** Current SDCPN snapshot store. Falls back to an empty SDCPN until the handle is ready. */
+  /**
+   * The net of the handle, without the data of the extensions that are off.
+   * What is left out here stays in the handle.
+   */
   readonly definition: ReadableStore<SDCPN>;
-
-  /** Patch event stream. Only fires for handles that produce patches. */
-  readonly patches: EventStream<PetrinautPatch[]>;
 
   readonly capabilities: ResolvedPetrinautHandleCapabilities;
 
@@ -89,6 +84,9 @@ export type Petrinaut = {
 
   /** Composite host operations (clipboard paste, auto-layout, ...). */
   readonly commands: PetrinautCommands;
+
+  /** Undo, redo and the versions of the net. `null` on a read-only instance. */
+  readonly history: PetrinautHistory | null;
 
   readonly readonly: boolean;
 
@@ -161,22 +159,8 @@ function createDefinitionStore(
   let unsubscribe: (() => void) | undefined;
   let disposed = false;
 
-  const observeHandle = () => {
-    if (unsubscribe !== undefined || disposed) {
-      return;
-    }
-    unsubscribe = handle.subscribe((event) => {
-      latestSource = event.next;
-      const sanitized = sanitizeSDCPNForExtensions(event.next, extensions);
-      latestSanitized = sanitized;
-      for (const listener of listeners) {
-        listener(sanitized);
-      }
-    });
-  };
-
   const read = (): SDCPN => {
-    const source = handle.doc() ?? EMPTY_SDCPN;
+    const source = handle.doc();
     if (latestSource !== source || latestSanitized === undefined) {
       latestSource = source;
       latestSanitized = sanitizeSDCPNForExtensions(source, extensions);
@@ -184,57 +168,23 @@ function createDefinitionStore(
     return latestSanitized;
   };
 
-  return {
-    store: {
-      get: read,
-      subscribe(listener) {
-        if (disposed) {
-          return () => {};
-        }
-        listeners.add(listener);
-        observeHandle();
-        return () => {
-          listeners.delete(listener);
-          if (listeners.size === 0) {
-            unsubscribe?.();
-            unsubscribe = undefined;
-          }
-        };
-      },
-    },
-    dispose: () => {
-      disposed = true;
-      unsubscribe?.();
-      unsubscribe = undefined;
-      listeners.clear();
-    },
-  };
-}
-
-function createPatchStream(handle: PetrinautDocHandle): {
-  stream: EventStream<PetrinautPatch[]>;
-  dispose: () => void;
-} {
-  const listeners = new Set<(event: PetrinautPatch[]) => void>();
-  let unsubscribe: (() => void) | undefined;
-  let disposed = false;
-
   const observeHandle = () => {
     if (unsubscribe !== undefined || disposed) {
       return;
     }
-    unsubscribe = handle.subscribe((event) => {
-      if (!event.patches) {
-        return;
-      }
+    // Read again rather than taken from the event: a subscriber before this
+    // one may have changed the net in answer to it.
+    unsubscribe = handle.subscribe(() => {
+      const net = read();
       for (const listener of listeners) {
-        listener(event.patches);
+        listener(net);
       }
     });
   };
 
   return {
-    stream: {
+    store: {
+      get: read,
       subscribe(listener) {
         if (disposed) {
           return () => {};
@@ -279,9 +229,7 @@ export function createPetrinaut(config: CreatePetrinautConfig): Petrinaut {
     handle,
     capabilities.extensions,
   );
-  const patchesResource = createPatchStream(handle);
   const definition = definitionResource.store;
-  const patches = patchesResource.stream;
   const importsResource = createImportStore({
     definition,
     resolveImport,
@@ -291,21 +239,27 @@ export function createPetrinaut(config: CreatePetrinautConfig): Petrinaut {
   const disposers: Array<() => void> = [
     importsResource.dispose,
     definitionResource.dispose,
-    patchesResource.dispose,
   ];
-  const shouldSanitizeAfterMutation =
-    capabilities.disabledExtensions.length > 0;
+
+  const { history, write } = createHistory({
+    handle,
+    shownAs: (net) => sanitizeSDCPNForExtensions(net, capabilities.extensions),
+    // An instance that only composes could not make an older change itself.
+    sinceNow: composesOnly(rules),
+  });
 
   const mutate = (fn: (draft: SDCPN) => void) => {
     if (capabilities.readonly) {
       return;
     }
-    handle.change((draft) => {
-      fn(draft);
-      if (shouldSanitizeAfterMutation) {
+    write(
+      editNet(definition.get(), (draft) => {
+        fn(draft);
+        // With every extension on, this still removes the code an edit left
+        // on a transition that can have none.
         stripDisabledExtensionData(draft, capabilities.extensions);
-      }
-    });
+      }),
+    );
   };
 
   const mutations = enforceHostRules(
@@ -328,11 +282,11 @@ export function createPetrinaut(config: CreatePetrinautConfig): Petrinaut {
   return {
     handle,
     definition,
-    patches,
     capabilities,
     extensions: capabilities.extensions,
     mutations,
     commands,
+    history: capabilities.readonly ? null : history,
     readonly: capabilities.readonly,
     imports,
     libraries,

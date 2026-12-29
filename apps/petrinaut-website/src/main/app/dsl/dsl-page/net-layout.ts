@@ -46,13 +46,3 @@ export const createNetLayout = (layout: Layout = calculateGraphLayout) => {
     return withPositions(net, positions);
   };
 };
-
-/** Writes `next` over the whole of `draft`, the document of a handle. */
-export const replaceNet = (draft: SDCPN, next: SDCPN): void => {
-  for (const key of Object.keys(draft)) {
-    if (!(key in next)) {
-      Reflect.deleteProperty(draft, key);
-    }
-  }
-  Object.assign(draft, next);
-};

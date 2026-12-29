@@ -18,21 +18,24 @@ HASH frontend embedding it over entity storage) has to do.
 interface PetrinautDocHandle {
   readonly id: DocumentId;
   readonly capabilities?: PetrinautHandleCapabilities;
-  readonly state: ReadableStore<DocHandleState>;
-  whenReady(): Promise<void>;
-  doc(): SDCPN | undefined;
-  change(fn: (draft: SDCPN) => void): void;
+  doc(): SDCPN;
+  version(): NetVersion;
+  apply(patches: readonly NetPatch[]): NetChange | null;
   subscribe(listener: (event: DocChangeEvent) => void): () => void;
-  readonly history?: PetrinautHistory;
+  readonly log?: NetLog;
 }
 
 type DocChangeEvent = {
+  source: "local" | "remote";
+  changes: readonly NetChange[];
+  patches: readonly NetPatch[];
   next: SDCPN;
-  patches?: PetrinautPatch[];
-  source?: "local" | "remote";
-  restored?: { index: number };
 };
 ```
+
+A handle holds a net and applies patches to it. Undo, the host's rules and the
+extensions that are off are the business of the instance that `createPetrinaut`
+builds on the handle, so a host writes none of them.
 
 <Sequence
   title="One document, two directions of change"
@@ -42,42 +45,72 @@ type DocChangeEvent = {
     {
       direction: "left",
       label: "`doc()`",
-      note: "Pulled synchronously. `undefined` renders as an empty net, no loading screen.",
+      note: "Read at once. A host shows its own loading screen until it has a net to make a handle on.",
     },
     { phase: "Editor-originated edit" },
     {
       direction: "left",
-      label: "`change(fn)`",
-      note: "`fn` mutates a draft; the adapter applies it and maps it back into the host store",
+      label: "`apply(patches)`",
+      note: "The adapter writes the patches to the host store and returns the change it made",
     },
     {
       direction: "right",
       label: '`DocChangeEvent { source: "local" }`',
-      note: "The editor re-renders from `next`",
+      note: "The editor re-renders from `doc()`",
     },
     { phase: "Host-originated update (another tab, a server, a collaborator)" },
     {
       direction: "right",
       label: '`DocChangeEvent { source: "remote" }`',
-      note: "The editor re-renders; the adapter's own persistence listener skips these",
+      note: "The editor re-renders; undo leaves this change alone",
     },
   ]}
 />
 
 ## What the editor does with each member
 
-Per member, on the current code:
+| Member         | Use                                                                                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `doc()`        | Read by the definition store in `petrinaut-core/src/instance/instance.ts`, which hides the data of the extensions that are off and caches by identity. |
+| `version()`    | Names the net `doc()` gives. The editor shows no version of its own; a host compares it to know whether what it saved is what is open.                 |
+| `apply()`      | The only write. Every mutation, command, undo, redo and restore of the editor ends in one call of it.                                                  |
+| `subscribe`    | Tells the definition store that the net changed. Plugins receive the event as it is.                                                                   |
+| `capabilities` | Resolved once at instance creation and merged with the `readonly` prop. Decides the extensions that are on and whether the net can be edited.          |
+| `id`           | Keys per-net worker state: the simulation and language-server providers remount when it changes. Also shown to the UI as the net id.                   |
+| `log`          | Fills the **Recent changes** menu and lets it bring back a version. Without it the menu is absent, and undo and redo work as before.                   |
 
-| Member         | Consumption                                                                                                                                                                |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `doc()`        | Read by the definition store in `petrinaut-core/src/instance/instance.ts`, sanitized per extensions, cached by object identity. `undefined` falls back to an empty net.    |
-| `subscribe`    | Two internal subscribers: the definition store (re-render pipeline) and the patch stream (`instance.patches`). Events without `patches` are dropped from the patch stream. |
-| `change(fn)`   | The single write path. Every mutation and command in the editor funnels through it; commands capture return values inside `fn`.                                            |
-| `capabilities` | Resolved once at instance creation and merged with the `readonly` prop. Drives extension sanitization and the readonly check.                                              |
-| `id`           | Keys per-net worker state: the simulation and language-server providers remount when it changes. Also shown to the UI as the net id.                                       |
-| `history`      | Adapted to the undo/redo UI (buttons, Cmd/Ctrl+Z, version-history menu). When absent, that UI disappears and the shortcuts are inert.                                      |
-| `state`        | Not consumed by the editor today. `useDocumentState()` / `useIsDocumentReady()` are exported for hosts.                                                                    |
-| `whenReady()`  | Never called by the editor today.                                                                                                                                          |
+## Patches
+
+An edit reaches the handle as a list of patches. A patch names what it changes
+by id, and holds the value that was there with the one that is there now:
+
+```ts
+const rename: NetPatch = {
+  op: "replace",
+  path: ["places", "5b0c8f0e-…", "name"],
+  previous: "Queue",
+  value: "Waiting",
+};
+```
+
+| `op`      | Says                                                              | Reversed by        |
+| --------- | ----------------------------------------------------------------- | ------------------ |
+| `add`     | An item joined a list at `index`, or a key got a value.           | `remove`           |
+| `remove`  | An item left the list, or a key was dropped. Holds what was lost. | `add`              |
+| `replace` | A value took the place of `previous`.                             | `replace`, swapped |
+| `move`    | An item went from one place in its list to another.               | `move`, swapped    |
+
+Core has the functions an adapter needs, all exported from
+`@hashintel/petrinaut-core`:
+
+| Function                               | Gives                                                                                                         |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `applyPatches(net, patches)`           | Another net, which shares with the first whatever the patches leave alone.                                    |
+| `writePatches(draft, patches, write?)` | Nothing: it writes into a draft, such as Automerge's. `write` receives a changed text, to merge it by letter. |
+| `diffNets(before, after)`              | The patches from one net to another.                                                                          |
+| `editNet(net, edit)`                   | The patches of an edit written as code on a copy of the net.                                                  |
+| `invertPatches(patches)`               | The patches that undo them.                                                                                   |
+| `applicablePatches(net, patches)`      | Those of the patches that still make sense on a net somebody else changed since.                              |
 
 ## Requirements a custom handle must keep
 
@@ -87,27 +120,25 @@ against yours.
 [Contract gaps](doc:core.handle/contract-gaps) tracks moving them into the contract
 proper.
 
-- **`change(fn)` is synchronous and atomic.** `fn` must run before `change()`
-  returns, and `doc()` must reflect the result at that point. Commands such as
-  clipboard paste capture ids assigned inside `fn` and return them on the next
-  line. `fn` may also throw (paste validation does); a throw must leave the
-  document unchanged and emit nothing.
+- **`apply` is synchronous and all or nothing.** `doc()` and `version()` give
+  the new net before it returns, and every subscriber has been called. If a
+  patch cannot be applied it throws, and the net stays as it was.
+- **`apply` returns `null` when it made no change**: the handle is read-only,
+  the list is empty, or the store no longer takes a write. The instance then
+  keeps nothing to undo.
 - **`doc()` is referentially stable.** Return the same object until the
   document changes, and a new object after each change. The definition store
-  caches sanitization on object identity, and React's `useSyncExternalStore`
-  loops if every call returns a fresh object. Materialising the SDCPN from the
-  host model on each `doc()` call is the natural implementation and it is
-  wrong; cache the current snapshot.
-- **Emit one `DocChangeEvent` per applied change**, including changes the host
-  applies from outside. Nothing notifies the editor on `state` transitions, so
-  a handle that loads asynchronously must emit an event when the document
-  first becomes available; otherwise the editor stays on the empty net until
-  something unrelated forces a re-render.
-- **Set `restored` on a change that moves through the history.** An undo, a
-  redo or a jump puts the document at an entry of `history.entries`, and
-  `restored: { index }` names that entry, so a listener can tell the move from
-  an edit. `createJsonDocHandle` sets it. A handle without `history` never
-  does.
+  caches on object identity, and React's `useSyncExternalStore` loops if every
+  call returns a fresh object. Making the SDCPN from the host model on each
+  `doc()` call breaks this; keep the current one.
+- **Every change of the net is one event**, including the ones the host
+  receives from outside, with `source: "remote"` for those. `patches` say how
+  the net differs from the one the event before gave.
+- **A change has an id that nothing else has**, in `NetChange.id`. A handle
+  over a store that names its changes uses those names: the Automerge handle
+  gives the hash of the change.
+- **A handle exists once its net does.** There is no loading state: the host
+  opens its document, then makes the handle.
 - **`id` is unique per document and immutable for the handle's lifetime.**
   Reusing one id across documents leaks simulation and language-server state
   between them; deriving it from mutable state resets that state mid-session.
@@ -242,10 +273,9 @@ function fromSDCPN(sdcpn: SDCPN, base: WorkflowGraph): WorkflowGraph {
 
 ## When `createJsonDocHandle` is enough
 
-`createJsonDocHandle()` is the in-memory reference implementation: Immer-backed,
-emits patches, ships undo/redo history, and sanitizes for disabled extensions.
-Use it when Petrinaut can own the working copy and the host only seeds it and
-saves snapshots.
+`createJsonDocHandle()` keeps a net in memory as plain JSON. Use it when
+Petrinaut can own the working copy and the host only gives the first net and
+saves what comes out.
 
 ```ts
 import { createJsonDocHandle, toPetrinautId } from "@hashintel/petrinaut-core";
@@ -254,124 +284,112 @@ const handle = createJsonDocHandle({
   id: toPetrinautId(graph.id),
   initial: toSDCPN(graph), // SDCPNInput; normalized internally
   capabilities: { disabledExtensions: ["colors", "stochasticity"] },
-  historyLimit: 50, // default 50; 0 disables history entirely
+  historyLimit: 50, // how many changes `log` keeps; 0 for no `log`
 });
 ```
 
 Every event it emits carries `source: "local"`, and it has no method for
-injecting an external update. Two consequences:
+receiving an update from outside. Two consequences:
 
 - To save, subscribe and persist `event.next` (the HASH process editor
   deep-compares against the last saved snapshot to drive a dirty flag and an
   explicit save button).
 - To load different content, create a new handle and pass it to the component.
-  Swapping the `handle` prop rebuilds the editor instance; keeping one handle
-  per document alive (as the Storybook provider does) preserves each
-  document's undo history across switches.
+  Swapping the `handle` prop rebuilds the editor instance. What can be undone
+  is kept with the handle, so keeping one handle per document (as the
+  Storybook provider does) keeps the undo of each across switches.
 
 If the host store must stay the source of truth while the editor is open,
-write a custom adapter.
+write a handle on it.
 
-## A custom adapter
+## A handle on your own store
 
-The adapter translates in both directions and tags each event with its origin.
-The editor does not read `source` today, and the tag is still required: the
-host's own persistence listener uses it to skip updates it already has, which
-is what prevents an echo loop through the host store.
+The handle writes the editor's patches to the store, and reports what arrives
+from the store as patches of its own.
 
 <Pipeline
-  title="Both write paths converge on one snapshot"
+  title="Both ways in end on one net"
   steps={[
-    { label: "`change(fn)`", note: "editor edit, applied via `produce`" },
-    {
-      label: "`current: SDCPN`",
-      note: "one cached snapshot; `doc()` returns it",
-    },
+    { label: "`apply(patches)`", note: "an edit of the editor" },
+    { label: "`net: SDCPN`", note: "one net kept; `doc()` returns it" },
     {
       label: "`emit(event)`",
-      note: "`local` from `change`, `remote` from `applyExternal`",
+      note: "`local` from `apply`, `remote` from `receive`",
     },
   ]}
 />
 
 ```ts
-import { produce } from "immer";
 import {
-  isSDCPNEqual,
+  applyPatches,
+  diffNets,
+  generatePetrinautId,
   normalizeSDCPN,
   type DocChangeEvent,
-  type DocHandleState,
+  type NetChange,
   type PetrinautDocHandle,
-  type ReadableStore,
-  type SDCPN,
 } from "@hashintel/petrinaut-core";
 
 type WorkflowHandle = PetrinautDocHandle & {
-  applyExternal(graph: WorkflowGraph): void;
+  receive(graph: WorkflowGraph): void;
 };
 
-// The store factory is not exported from petrinaut-core, so a constant
-// "ready" store is hand-rolled. See "Contract gaps".
-function readyStore(): ReadableStore<DocHandleState> {
-  return { get: () => "ready", subscribe: () => () => {} };
-}
-
-function createWorkflowHandle(
+const createWorkflowHandle = (
   initialGraph: WorkflowGraph,
   onGraphChange: (graph: WorkflowGraph) => void,
-): WorkflowHandle {
-  let current: SDCPN = normalizeSDCPN(toSDCPN(initialGraph));
-  let latestGraph = initialGraph;
+): WorkflowHandle => {
+  let net = normalizeSDCPN(toSDCPN(initialGraph));
+  let graph = initialGraph;
+  let latest: NetChange = { id: generatePetrinautId(), time: Date.now() };
   const subscribers = new Set<(event: DocChangeEvent) => void>();
 
-  const emit = (event: DocChangeEvent) => {
-    for (const subscriber of subscribers) {
-      subscriber(event);
+  const change = (
+    source: DocChangeEvent["source"],
+    patches: DocChangeEvent["patches"],
+  ): NetChange | null => {
+    if (patches.length === 0) {
+      return null;
     }
+    net = applyPatches(net, patches);
+    latest = { id: generatePetrinautId(), time: Date.now() };
+    for (const subscriber of subscribers) {
+      subscriber({ source, changes: [latest], patches, next: net });
+    }
+    return latest;
   };
 
   return {
     id: initialGraph.id,
-    state: readyStore(),
-    whenReady: () => Promise.resolve(),
-    doc: () => current,
-    change(fn) {
-      const next = produce(current, fn);
-      if (next === current) {
-        return; // structural no-op: emit nothing
+    doc: () => net,
+    version: () => [latest.id],
+    apply: (patches) => {
+      const made = change("local", patches);
+      if (made !== null) {
+        graph = fromSDCPN(net, graph);
+        onGraphChange(graph);
       }
-      current = next;
-      latestGraph = fromSDCPN(current, latestGraph);
-      emit({ next: current, source: "local" });
-      onGraphChange(latestGraph);
+      return made;
     },
-    subscribe(listener) {
+    subscribe: (listener) => {
       subscribers.add(listener);
-      return () => {
-        subscribers.delete(listener);
-      };
+      return () => subscribers.delete(listener);
     },
-    applyExternal(graph) {
-      const next = normalizeSDCPN(toSDCPN(graph));
-      if (isSDCPNEqual(next, current)) {
-        return; // the update round-tripped from our own change(): no event
-      }
-      current = next;
-      latestGraph = graph;
-      emit({ next: current, source: "remote" });
+    receive: (next) => {
+      graph = next;
+      change("remote", diffNets(net, normalizeSDCPN(toSDCPN(next))));
     },
   };
-}
+};
 ```
 
-The `isSDCPNEqual` guard in `applyExternal` closes the loop: when
-`onGraphChange` updates the host store and the new graph flows back in as a
-prop, it normalizes to a document equal to `current` and no event fires.
+`diffNets` closes the loop in `receive`: when `onGraphChange` updates the host
+store and the graph comes back as a prop, it differs in nothing, and no event
+fires.
 
-This adapter omits `history`, so the editor shows no undo/redo controls.
-Implement `PetrinautHistory` only when the backing store can support it; the
-[Contract gaps](doc:core.handle/contract-gaps#history-under-collaboration) page
-covers why that is hard over a synced store.
+This handle has no `log`, so the editor shows no **Recent changes** menu. Undo
+and redo work: the instance keeps the patches of its own edits and applies
+their reverse as a new change. An undo leaves alone what somebody else changed
+since.
 
 ## Mount the editor
 
@@ -394,9 +412,9 @@ export function WorkflowEditor({
   );
 
   // Later host-store updates for the same document. The initial call after
-  // mount is a structural no-op thanks to the isSDCPNEqual guard.
+  // mount changes nothing: the graph is the one the handle was made on.
   useEffect(() => {
-    handle.applyExternal(graph);
+    handle.receive(graph);
   }, [graph, handle]);
 
   return (
@@ -662,14 +680,12 @@ A document that already holds places and transitions shows them. They can be
 moved and fused with ports, and nothing else of them changes. With no
 `libraries`, the editor places nothing and still wires what the document
 holds. The rule binds the instance's mutations and commands: code that holds
-the document handle can still change the document through `handle.change`.
+the document handle can still change the document through `handle.apply`.
 
-The editor's history starts where it took the handle. Undoing an earlier
-change would make a change the rule refuses, so an undo, or a jump from
-Recent changes, goes back no further than the entry `handle.history` was at
-when the editor was given the handle with `edit: "compose"`, and Recent
-changes lists the entries from that one on. The handle's own history is left
-whole: `handle.history` still moves through all of it.
+The history of such an instance starts where it took the handle. Bringing back
+an earlier version would make a change the rule refuses, so **Recent changes**
+lists the changes from that point on, and `history.restore` refuses the ones
+before it. `handle.log` still holds all of them.
 
 ## Capabilities
 
@@ -696,26 +712,19 @@ The five extensions are `"colors"`, `"stochasticity"`, `"dynamics"`,
 also disables `"dynamics"`, and disabling `"components"` removes component-port
 arcs along with `components` and `componentInstances`.
 
-Sanitization is destructive and runs early. `createJsonDocHandle` strips
-disabled-extension data from the initial document at construction and after
-every change: type and equation and parameter arrays are emptied, lambda and
-kernel code is blanked where no longer applicable, scenario overrides are
-cleared. A host that loads a full document into a restricted handle and then
-persists `doc()` writes the stripped version back. Restrict capabilities only
-on handles whose persisted document should also be restricted; for a read-only
-view of a richer document, prefer `readonly: true` with all extensions
-enabled.
+The instance hides the data of an extension that is off, and the handle keeps
+it. `instance.definition` gives the net without it, patches are made between
+two such nets, and no patch then names what is hidden. A host that saves
+`handle.doc()` from a restricted editor saves the whole net, and two people can
+edit one net with different extensions on.
 
-The pass after a change also runs when no extension is disabled. It is what
+The pass after an edit also runs when no extension is disabled. It is what
 blanks a kernel on a transition with no coloured output place, and a lambda
-of a kind the transition cannot have, so `createJsonDocHandle` cannot leave
-it out. The test "drops the kernel a direct change writes on a transition
-with no coloured output place, with every extension enabled" in
-`create-json-doc-handle.test.ts` holds that.
+of a kind the transition cannot have.
 
 ### What the pass after a change costs
 
-The pass runs inside every `change()`, so every edit pays for it. Its cost
+The pass runs on every edit, before the edit becomes patches. Its cost
 must follow the size of the net, and never the number of places times the
 number of transitions.
 
@@ -756,12 +765,10 @@ it either.
 | Pattern                                                                                                                   | Where                                                                                                                        |
 | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | In-memory handle, explicit save button, dirty flag via `isSDCPNEqual`                                                     | `apps/hash-frontend/src/pages/environments/[uuid].page/process-editor/petrinaut-editor.tsx`                                  |
-| Net kept in an Automerge document and shared live between tabs: a JSON handle and the document write to each other        | `apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/create-automerge-doc-handle.ts`                  |
-| One live handle per net, history survives switching                                                                       | `petrinaut/src/ui/stories/petrinaut-story-provider.tsx`                                                                      |
+| Net kept in an Automerge document and shared live between tabs                                                            | `apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/create-automerge-doc-handle.ts`                  |
+| One live handle per net, undo survives switching                                                                          | `petrinaut/src/ui/stories/petrinaut-story-provider.tsx`                                                                      |
 | Host plugin: top-bar items reading page state from a host context above `<Petrinaut>`, so the plugin is a module constant | `apps/hash-frontend/src/pages/environments/[uuid].page/process-editor/petrinaut-editor/process-petrinaut/top-bar-plugin.tsx` |
 
-The handles among them all wrap `createJsonDocHandle`. The website keeps its
-net in an external store, but beside a JSON handle rather than as a handle of
-its own: no adapter that implements the handle over an external store has
-shipped yet, which is part of why the contract still has the gaps the
-[next page](doc:core.handle/contract-gaps) lists.
+The first and the third use `createJsonDocHandle`. The second is a handle on a
+store of its own, written against this page: it shares no code with the JSON
+handle beyond the functions of [Patches](#patches).

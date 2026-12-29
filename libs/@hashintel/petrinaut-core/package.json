@@ -108,7 +108,6 @@
     "@csstools/css-tokenizer": "4.0.2",
     "@noble/hashes": "2.0.1",
     "elkjs": "0.11.1",
-    "immer": "10.2.0",
     "js-yaml": "4.3.2",
     "uuid": "14.0.0",
     "vscode-languageserver-types": "3.17.5",

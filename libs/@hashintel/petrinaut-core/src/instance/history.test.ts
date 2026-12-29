@@ -1,0 +1,201 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { toPetrinautId } from "../document/petrinaut-id";
+import { createJsonDocHandle } from "../handle";
+import { editNet } from "../patches";
+import { createPetrinaut, type Petrinaut } from "./instance";
+
+import type { DocChangeEvent, PetrinautDocHandle } from "../handle";
+import type { SDCPN } from "../types/sdcpn";
+
+const addPlace = (instance: Petrinaut, name: string) =>
+  instance.mutations.addPlace({
+    id: toPetrinautId(name),
+    name,
+    colorId: null,
+    dynamicsEnabled: false,
+    x: 0,
+    y: 0,
+  });
+
+const move = (instance: Petrinaut, name: string, x: number) =>
+  instance.mutations.updatePlacePosition({
+    placeId: toPetrinautId(name),
+    position: { x, y: 0 },
+  });
+
+describe("the history of an instance", () => {
+  let handle: PetrinautDocHandle;
+  let instance: Petrinaut;
+  const history = () => instance.history!;
+  /** The places as `name@x`. */
+  const places = () =>
+    instance.definition.get().places.map(({ name, x }) => `${name}@${x}`);
+  /** A change by somebody else: it does not go through the instance. */
+  const elsewhere = (edit: (net: SDCPN) => void) =>
+    handle.apply(editNet(handle.doc(), edit));
+
+  beforeEach(() => {
+    handle = createJsonDocHandle({
+      initial: { places: [], transitions: [] },
+    });
+    instance = createPetrinaut({ document: handle });
+    addPlace(instance, "A");
+    addPlace(instance, "B");
+  });
+
+  it("undoes and redoes one change at a time", () => {
+    move(instance, "A", 10);
+
+    expect(history().undo()).toBe(true);
+    expect(places()).toEqual(["A@0", "B@0"]);
+    expect(history().undo()).toBe(true);
+    expect(places()).toEqual(["A@0"]);
+    expect(history().redo()).toBe(true);
+    expect(history().redo()).toBe(true);
+    expect(places()).toEqual(["A@10", "B@0"]);
+    expect(history().redo()).toBe(false);
+  });
+
+  it("says whether there is something to undo and to redo", () => {
+    const flags = () => [history().canUndo.get(), history().canRedo.get()];
+
+    expect(flags()).toEqual([true, false]);
+    history().undo();
+    expect(flags()).toEqual([true, true]);
+    history().undo();
+    expect(flags()).toEqual([false, true]);
+    addPlace(instance, "C");
+    expect(flags()).toEqual([true, false]);
+  });
+
+  it("makes a new change of each undo and redo", () => {
+    const events: DocChangeEvent[] = [];
+    handle.subscribe((event) => events.push(event));
+    const before = history().changes!.get().length;
+
+    history().undo();
+    history().redo();
+
+    expect(events.map(({ patches }) => patches.map(({ op }) => op))).toEqual([
+      ["remove"],
+      ["add"],
+    ]);
+    expect(history().changes!.get()).toHaveLength(before + 2);
+  });
+
+  it("leaves a change by somebody else where it is", () => {
+    move(instance, "A", 10);
+    elsewhere((draft) => {
+      draft.places[1]!.x = 77;
+    });
+
+    history().undo();
+    expect(places()).toEqual(["A@0", "B@77"]);
+  });
+
+  it("does not undo what somebody else changed since, and goes on to the change before", () => {
+    move(instance, "A", 10);
+    elsewhere((draft) => {
+      draft.places[0]!.x = 77;
+    });
+
+    expect(history().undo()).toBe(true);
+    expect(places()).toEqual(["A@77"]);
+  });
+
+  it("does not take back an item somebody else changed since it was added", () => {
+    elsewhere((draft) => {
+      draft.places[1]!.x = 77;
+    });
+
+    history().undo();
+    expect(places()).toEqual(["B@77"]);
+  });
+
+  it("does not undo a change made past the instance", () => {
+    elsewhere((draft) => {
+      draft.places.pop();
+    });
+
+    expect(history().undo()).toBe(true);
+    expect(history().undo()).toBe(false);
+    expect(history().canUndo.get()).toBe(false);
+    expect(places()).toEqual([]);
+  });
+
+  it("brings back the net of an earlier change, as a change that can be undone", () => {
+    const first = history().changes!.get()[1]!;
+    move(instance, "A", 10);
+
+    expect(history().restore(first.id)).toBe(true);
+    expect(places()).toEqual(["A@0"]);
+    expect(history().restore(first.id)).toBe(false);
+    expect(history().restore("unknown")).toBe(false);
+    history().undo();
+    expect(places()).toEqual(["A@10", "B@0"]);
+  });
+
+  it("puts an edit made in answer to an edit after it", () => {
+    const stop = handle.subscribe(() => {
+      stop();
+      move(instance, "B", 5);
+    });
+    move(instance, "A", 10);
+
+    expect(places()).toEqual(["A@10", "B@5"]);
+    history().undo();
+    expect(places()).toEqual(["A@10", "B@0"]);
+    history().undo();
+    expect(places()).toEqual(["A@0", "B@0"]);
+  });
+
+  it("remembers nothing of an edit the handle does not make", () => {
+    const refusing = createPetrinaut({
+      document: { ...handle, apply: vi.fn(() => null) },
+    });
+    addPlace(refusing, "C");
+
+    expect(refusing.history!.canUndo.get()).toBe(false);
+  });
+
+  it("undoes the last fifty changes", () => {
+    for (let x = 1; x <= 60; x++) {
+      move(instance, "A", x);
+    }
+    let undone = 0;
+    while (history().undo()) {
+      undone += 1;
+    }
+
+    expect(undone).toBe(50);
+    expect(places()).toEqual(["A@10", "B@0"]);
+  });
+
+  it("goes on undoing in the next instance on the same handle", () => {
+    move(instance, "A", 10);
+    instance.dispose();
+    instance = createPetrinaut({ document: handle, readonly: true });
+    expect(instance.history).toBeNull();
+    instance = createPetrinaut({ document: handle });
+
+    expect(history().undo()).toBe(true);
+    expect(places()).toEqual(["A@0", "B@0"]);
+  });
+
+  it("starts where an instance that only composes starts", () => {
+    const composing = createPetrinaut({
+      document: handle,
+      rules: { edit: "compose" },
+    });
+    const { changes, restore, undo } = composing.history!;
+    const [initial] = handle.log!.changes.get();
+
+    expect(changes!.get()).toEqual(handle.log!.changes.get().slice(-1));
+    expect(undo()).toBe(false);
+    expect(restore(initial!.id)).toBe(false);
+    move(instance, "A", 10);
+    expect(changes!.get()).toHaveLength(2);
+    expect(changes!.get()).toBe(changes!.get());
+  });
+});

@@ -79,7 +79,7 @@ export { parseDocumentUri } from "@hashintel/petrinaut-core";
 export type {
   DiagnosticsSnapshot,
   DocChangeEvent,
-  PetrinautPatch,
+  NetPatch,
   ReadableStore,
   SelectionItem,
 } from "@hashintel/petrinaut-core";

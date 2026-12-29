@@ -1,4 +1,5 @@
 import type { PetrinautHandleCapabilities } from "../extensions/extensions";
+import type { NetPatch } from "../patches";
 import type { ReadableStore } from "../store";
 import type { SDCPN } from "../types/sdcpn";
 
@@ -8,64 +9,71 @@ import type { SDCPN } from "../types/sdcpn";
  */
 export type DocumentId = string;
 
-export type DocHandleState = "loading" | "ready" | "deleted" | "unavailable";
+/** What a handle calls one change: the hash of the change in Automerge. */
+export type ChangeId = string;
 
-export type PetrinautPatch = {
-  op: "add" | "remove" | "replace";
-  path: (string | number)[];
-  value?: unknown;
+/**
+ * A version of a net: the ids of the changes it ends on. One id, unless two
+ * people changed the net at once and nobody has changed it since. Automerge
+ * calls these the heads of a document.
+ */
+export type NetVersion = readonly ChangeId[];
+
+/** One change made to a net. */
+export type NetChange = {
+  readonly id: ChangeId;
+  /** When it was made, in milliseconds since 1970. */
+  readonly time: number;
 };
 
+/** What a handle reports each time its net changes. */
 export type DocChangeEvent = {
-  next: SDCPN;
-  patches?: PetrinautPatch[];
-  source?: "local" | "remote";
-  /**
-   * Present when the change put the document at an entry of the handle's
-   * history instead of editing it: an undo, a redo or a jump. `index` is the
-   * entry's place in `history.entries`.
-   */
-  restored?: { index: number };
+  /** `remote` for a change that did not come through this handle. */
+  readonly source: "local" | "remote";
+  /** The changes that arrived: one, or as many as somebody else made meanwhile. */
+  readonly changes: readonly NetChange[];
+  /** How the net differs from the one reported before. */
+  readonly patches: readonly NetPatch[];
+  /** The net as it is now. */
+  readonly next: SDCPN;
 };
 
-export type HistoryEntry = {
-  timestamp: string;
+/** The changes a handle keeps, and the nets they made. */
+export type NetLog = {
+  /** Every change kept, oldest first. */
+  readonly changes: ReadableStore<readonly NetChange[]>;
+  /** The net as it was at `version`, or `undefined` for one that is not kept. */
+  at(this: void, version: NetVersion): SDCPN | undefined;
 };
 
-export interface PetrinautHistory {
-  /** Apply the most recent inverse patches. Returns true if anything was undone. */
-  undo(): boolean;
-  /** Re-apply the most recently undone patches. Returns true if anything was redone. */
-  redo(): boolean;
-  /** Jump to an arbitrary point in history. Returns true if the index changed. */
-  goToIndex(index: number): boolean;
-  /** Drop the entire history. */
-  clear(): void;
-
-  readonly canUndo: ReadableStore<boolean>;
-  readonly canRedo: ReadableStore<boolean>;
-
-  /**
-   * Ordered timestamps of the history checkpoints. Index 0 is the initial
-   * state; index N is the state after the Nth mutation.
-   */
-  readonly entries: ReadableStore<readonly HistoryEntry[]>;
-
-  /** Position of the current state within {@link entries}. */
-  readonly currentIndex: ReadableStore<number>;
-}
-
+/**
+ * A net, wherever it is kept. The host makes one: `createJsonDocHandle` keeps
+ * a net in memory, and a host with a store of its own writes a handle on it.
+ *
+ * A handle holds a net and applies patches to it. Undo, the rules of the
+ * host and the extensions that are off are the business of the instance that
+ * `createPetrinaut` builds on it.
+ */
 export interface PetrinautDocHandle {
   readonly id: DocumentId;
   readonly capabilities?: PetrinautHandleCapabilities;
-  readonly state: ReadableStore<DocHandleState>;
-  whenReady(): Promise<void>;
-  doc(): SDCPN | undefined;
-  change(fn: (draft: SDCPN) => void): void;
-  subscribe(listener: (event: DocChangeEvent) => void): () => void;
+
   /**
-   * Optional. Present on handles that track local history (Immer-backed,
-   * Automerge-backed, ...). Read-only mirror handles omit it.
+   * The net as it is now. It never changes in place: another net is another
+   * object, and the same net the same one.
    */
-  readonly history?: PetrinautHistory;
+  doc(this: void): SDCPN;
+  /** Which version of the net `doc` gives. */
+  version(this: void): NetVersion;
+  /**
+   * Makes one change to the net out of `patches`, and reports it to every
+   * subscriber before it returns. `null` when the net stays as it is: for a
+   * handle that is read-only, or that can no longer keep a change.
+   */
+  apply(this: void, patches: readonly NetPatch[]): NetChange | null;
+  /** Calls `listener` on each change until the function it returns is called. */
+  subscribe(this: void, listener: (event: DocChangeEvent) => void): () => void;
+
+  /** Absent on a handle that keeps no past change. */
+  readonly log?: NetLog;
 }

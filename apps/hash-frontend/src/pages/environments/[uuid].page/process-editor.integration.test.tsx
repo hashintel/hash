@@ -16,7 +16,7 @@ import { StrictMode, use, useLayoutEffect } from "react";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { brunchTools, hashPetrinautTools } from "@hashintel/brunch-agent";
-import { canonicalizePetrinautIds } from "@hashintel/petrinaut-core";
+import { canonicalizePetrinautIds, editNet } from "@hashintel/petrinaut-core";
 
 import { exampleTileBySlug } from "../../environments.page/example-tiles-data";
 import ProcessRoutePage from "../[uuid].page";
@@ -1031,11 +1031,13 @@ const leaveIsBlocked = () => {
 const editTitle = (title: string) => act(() => topBar().onTitleChange(title));
 
 const renamePlace = (name: string) =>
-  act(() =>
-    editor().handle.change((draft) => {
-      draft.places[0]!.name = name;
-    }),
-  );
+  act(() => {
+    editor().handle.apply(
+      editNet(editor().handle.doc(), (draft) => {
+        draft.places[0]!.name = name;
+      }),
+    );
+  });
 
 test("each deliberate load opens a fresh handle; rerenders, history, permission and save completion keep it", async () => {
   graph.listPending = true;
@@ -1167,7 +1169,7 @@ test("unsaved edits guard the tab and the switch; declining keeps them, discardi
   expect(observed.alert).toBeNull();
   expect(url()).toBe(`/environments/${uuidA}`);
   expect(editor().handle).toBe(handleA);
-  expect(handleA.doc()?.places[0]?.name).toBe("edited");
+  expect(handleA.doc().places[0]?.name).toBe("edited");
   expect(topBar().isDirty).toBe(true);
   expect(leaveIsBlocked()).toBe(true);
 
@@ -1204,7 +1206,7 @@ test("Save persists the net as pressed, returns its history, and keeps edits mad
     },
   ]);
   // The legacy id goes out converted.
-  expect(submitted?.places[0]?.id).not.toBe("place-A");
+  expect(submitted.places[0]?.id).not.toBe("place-A");
 
   renamePlace("later");
   editTitle("A later");

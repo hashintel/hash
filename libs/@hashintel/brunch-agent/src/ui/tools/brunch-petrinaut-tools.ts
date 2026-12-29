@@ -92,19 +92,12 @@ export interface CanonicalPetrinautHostToolsInput {
   readonly replayReadiness: CanonicalPetrinautReplayReadiness;
 }
 
-const currentRevision = (
-  handle: PetrinautDocHandle,
-): DocumentRevision | undefined => {
-  const definition = handle.doc();
-  return definition === undefined ? undefined : documentRevisionOf(definition);
-};
+const currentRevision = (handle: PetrinautDocHandle): DocumentRevision =>
+  documentRevisionOf(handle.doc());
 
 const currentWholeNetRevision = (
   handle: PetrinautDocHandle,
-): WholeNetRevision | undefined => {
-  const definition = handle.doc();
-  return definition === undefined ? undefined : wholeNetRevisionOf(definition);
-};
+): WholeNetRevision => wholeNetRevisionOf(handle.doc());
 
 /**
  * Whether the net has nothing an auto layout would move: no place, transition
@@ -152,10 +145,7 @@ export const netReadOutput = ({
   readonly detail: NetReaderLevel | "full";
   readonly imports: ImportStates;
 }) => {
-  const definition = handle.doc();
-  if (!definition)
-    throw new Error("The bound browser document is unavailable.");
-  const copy = structuredClone(definition);
+  const copy = structuredClone(handle.doc());
   return {
     title,
     definition: detail === "full" ? copy : projectNetDefinition(copy, detail),
@@ -173,12 +163,8 @@ export const createCanonicalPetrinautHostTools = (
   const before = new Map<string, DocumentRevision>();
   const wholeNetBefore = new Map<string, WholeNetRevision>();
   const stampBefore = (toolCallId: string, handle: PetrinautDocHandle) => {
-    const revision = currentRevision(handle);
-    if (revision === undefined) before.delete(toolCallId);
-    else before.set(toolCallId, revision);
-    const whole = currentWholeNetRevision(handle);
-    if (whole === undefined) wholeNetBefore.delete(toolCallId);
-    else wholeNetBefore.set(toolCallId, whole);
+    before.set(toolCallId, currentRevision(handle));
+    wholeNetBefore.set(toolCallId, currentWholeNetRevision(handle));
   };
   /**
    * The whole net, positions and descriptions included, as the model's last
@@ -375,12 +361,7 @@ export const createCanonicalPetrinautHostTools = (
       if (input.replayReadiness.status === "pending")
         throw new Error("Conversation history is not ready.");
       const parsed = mutationActionInputSchemas[toolName].parse(rawInput);
-      const definition = () => {
-        const current = handle.doc();
-        if (!current)
-          throw new Error("The bound browser document is unavailable.");
-        return current;
-      };
+      const definition = () => handle.doc();
       stampBefore(toolCallId, handle);
       toolNames.set(toolCallId, toolName);
       const aiToolCall =
@@ -488,11 +469,7 @@ export const createCanonicalPetrinautHostTools = (
       prepared.add(toolCallId);
       toolNames.set(toolCallId, toolName);
       stampBefore(toolCallId, input.handle);
-      const definition = input.handle.doc();
-      emptyBefore.set(
-        toolCallId,
-        definition !== undefined && hasNoNodes(definition),
-      );
+      emptyBefore.set(toolCallId, hasNoNodes(input.handle.doc()));
       if (browserToolFacts(toolName).documentRevision === "change")
         watchChanges(toolCallId, input.handle);
       return rawInput;
@@ -526,7 +503,6 @@ export const createCanonicalPetrinautHostTools = (
       const revisionAfter = currentRevision(input.handle);
       const changed =
         revisionBefore !== undefined &&
-        revisionAfter !== undefined &&
         revisionBefore !== revisionAfter &&
         recorded === "change";
       if (changed) producedFrom.set(revisionAfter, revisionBefore);
