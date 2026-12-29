@@ -1,9 +1,9 @@
 import { systemDataTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 import { slugifyTypeTitle } from "@local/hash-isomorphic-utils/slugify-type-title";
 
-import { scaledConversion } from "../shared/conversions";
+import { scaledConversion } from "../conversions";
 
-import type { SiUnitDefinition } from "../si-unit-groups";
+import type { UnitDefinition } from "../unit-types";
 import type { BaseUrl, Conversions } from "@blockprotocol/type-system";
 
 const prefixes = [
@@ -112,9 +112,7 @@ const usSpelling = (text: string) =>
     .replace(/litre/g, "liter")
     .replace(/Litre/g, "Liter");
 
-export const expandSiPrefixes = (
-  units: SiUnitDefinition[],
-): SiUnitDefinition[] => {
+export const expandSiPrefixes = (units: UnitDefinition[]): UnitDefinition[] => {
   const baseUrls = new Set(
     units.map(
       ({ dataTypeBaseUrl, title }) =>

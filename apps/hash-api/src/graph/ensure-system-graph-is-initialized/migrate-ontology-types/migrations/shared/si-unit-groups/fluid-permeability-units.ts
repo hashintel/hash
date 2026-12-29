@@ -1,8 +1,8 @@
 import { systemDataTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
-import type { SiUnitDefinition } from "../si-unit-groups";
+import type { UnitDefinition } from "../unit-types";
 
-export const fluidPermeabilityUnits: SiUnitDefinition[] = [
+export const fluidPermeabilityUnits: UnitDefinition[] = [
   {
     title: "Darcy",
     titlePlural: "Darcies",

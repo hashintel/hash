@@ -718,7 +718,7 @@ export type BatchStoredAtLink = { linkEntity: StoredAt; rightEntity: Site };
  */
 export type BillOfMaterialsItem = {
   entityTypeIds: [
-    "https://hash.ai/@h/types/entity-type/bill-of-materials-item/v/2",
+    "https://hash.ai/@h/types/entity-type/bill-of-materials-item/v/3",
   ];
   properties: BillOfMaterialsItemProperties;
   propertiesWithMetadata: BillOfMaterialsItemPropertiesWithMetadata;
@@ -1787,6 +1787,36 @@ export type DeliveryTypePropertyValueWithMetadata = TextDataTypeWithMetadata;
 export type DescriptionPropertyValue = TextDataType;
 
 export type DescriptionPropertyValueWithMetadata = TextDataTypeWithMetadata;
+
+/**
+ * A numerical ratio whose numerator and denominator have the same quantity kind; the property specifies the basis.
+ */
+export type DimensionlessRatioDataType = NumberDataType;
+
+export type DimensionlessRatioDataTypeWithMetadata = {
+  value: DimensionlessRatioDataType;
+  metadata: DimensionlessRatioDataTypeMetadata;
+};
+export type DimensionlessRatioDataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/dimensionless-ratio/v/1";
+};
+
+/**
+ * Dimensionless Ratio expressed in metric units, including SI units and their accepted companions.
+ */
+export type DimensionlessRatioMetricDataType = DimensionlessRatioDataType;
+
+export type DimensionlessRatioMetricDataTypeWithMetadata = {
+  value: DimensionlessRatioMetricDataType;
+  metadata: DimensionlessRatioMetricDataTypeMetadata;
+};
+export type DimensionlessRatioMetricDataTypeMetadata = {
+  provenance?: PropertyProvenance;
+  confidence?: Confidence;
+  dataTypeId: "https://hash.ai/@h/types/data-type/dimensionless-ratio-metric/v/1";
+};
 
 /**
  * A human-friendly display name for something
@@ -5085,7 +5115,7 @@ export type PagePropertiesWithMetadata =
 /**
  * A measure of the proportion of a whole.
  */
-export type PercentageDataType = NumberDataType;
+export type PercentageDataType = DimensionlessRatioMetricDataType;
 
 export type PercentageDataTypeWithMetadata = {
   value: PercentageDataType;
@@ -5094,7 +5124,7 @@ export type PercentageDataTypeWithMetadata = {
 export type PercentageDataTypeMetadata = {
   provenance?: PropertyProvenance;
   confidence?: Confidence;
-  dataTypeId: "https://hash.ai/@h/types/data-type/percentage/v/1";
+  dataTypeId: "https://hash.ai/@h/types/data-type/percentage/v/2";
 };
 
 /**

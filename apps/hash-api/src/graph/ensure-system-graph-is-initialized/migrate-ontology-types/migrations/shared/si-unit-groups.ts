@@ -1,35 +1,13 @@
 import { systemDataTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
-import { affineConversion, scaledConversion } from "./shared/conversions";
+import { affineConversion, scaledConversion } from "./conversions";
 import { expandSiPrefixes } from "./si-unit-groups/expand-si-prefixes";
 import { fluidPermeabilityUnits } from "./si-unit-groups/fluid-permeability-units";
 import { imperialUnits } from "./si-unit-groups/imperial-units";
 
-import type { BaseUrl, Conversions } from "@blockprotocol/type-system";
+import type { UnitGroup } from "./unit-types";
 
-export type UnitSystem = "Metric" | "Imperial" | "US Customary";
-
-export type SiUnitDefinition = {
-  systems?: UnitSystem[];
-  dataTypeBaseUrl?: BaseUrl;
-  title: string;
-  titlePlural?: string;
-  singularTitle?: string;
-  description: string;
-  symbol: string;
-  minimum?: number;
-  conversions?: Record<BaseUrl, Conversions>;
-};
-
-type SiUnitGroup = {
-  title: string;
-  titlePlural?: string;
-  description: string;
-  units: SiUnitDefinition[];
-  sharedUnits?: string[];
-};
-
-const unprefixedGroups: SiUnitGroup[] = [
+const unprefixedGroups: UnitGroup[] = [
   {
     title: "Length",
     titlePlural: "Lengths",
@@ -1683,7 +1661,7 @@ const unprefixedGroups: SiUnitGroup[] = [
   },
 ];
 
-export const siUnitGroups: SiUnitGroup[] = unprefixedGroups.map((group) => ({
+export const siUnitGroups: UnitGroup[] = unprefixedGroups.map((group) => ({
   ...group,
   units: [
     ...expandSiPrefixes(group.units),

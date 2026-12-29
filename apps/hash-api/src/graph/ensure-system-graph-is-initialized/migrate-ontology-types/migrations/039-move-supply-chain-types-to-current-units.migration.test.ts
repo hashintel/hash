@@ -28,13 +28,17 @@ import statusMentionsMigration from "./030-add-status-mentions.migration";
 import flowDefinitionMigration from "./032-update-flow-definition-type.migration";
 import openInputRequestsMigration from "./033-add-open-input-requests-to-flow-run.migration";
 import siUnitMigration from "./034-add-si-unit-data-types.migration";
-import { ensureUnitDataType } from "./034-add-si-unit-data-types/ensure-unit-data-type";
+import commonUnitMigration from "./036-add-common-unit-data-types.migration";
 import migrate, {
   archivedLengthGroupBaseUrls,
   upgradedEntityTypeKeys,
   upgradedPropertyTypeKeys,
   upgradedUnitKeys,
 } from "./039-move-supply-chain-types-to-current-units.migration";
+import moveScrapPercentage, {
+  scrapPercentageEntityTypeKeys,
+} from "./044-move-scrap-percentage.migration";
+import { ensureUnitDataType } from "./shared/ensure-unit-data-type";
 
 import type { MigrationFunction, MigrationState } from "../types";
 import type {
@@ -83,7 +87,7 @@ vi.mock("../seed-flow-definitions", () => ({
   seedFlowDefinitions: vi.fn(),
 }));
 
-vi.mock("./034-add-si-unit-data-types/ensure-unit-data-type", () => ({
+vi.mock("./shared/ensure-unit-data-type", () => ({
   ensureUnitDataType: vi.fn(),
 }));
 
@@ -111,7 +115,6 @@ const nextVersionOf = (typeId: VersionedUrl) => {
   );
 };
 
-/** The version before a type's version in the registry, which holds the version 039 creates. */
 const previousVersionOf = (typeId: VersionedUrl) => {
   const { baseUrl, version } = componentsFromVersionedUrl(typeId);
   return versionedUrlFromComponents(
@@ -137,13 +140,10 @@ const typeMigrations = [
   openInputRequestsMigration,
 ];
 
-/** Every version of the property and entity types those migrations, then 039, create. */
-type OntologyTypes = {
+/** Every version of the property and entity types created through migration 044. */
+type OntologyTypes = MigrationState & {
   propertyTypes: Map<VersionedUrl, PropertyType>;
   entityTypes: Map<VersionedUrl, EntityType>;
-  /** The version of each of them before 039. */
-  propertyTypeVersions: Record<BaseUrl, OntologyTypeVersion>;
-  entityTypeVersions: Record<BaseUrl, OntologyTypeVersion>;
 };
 
 /** Records the types created and updated through the mocked type functions, as the real ones would. */
@@ -187,15 +187,18 @@ const recordTypeChanges = ({ propertyTypes, entityTypes }: OntologyTypes) => {
   );
 };
 
-/** Runs the migrations from 024 to 033 with type creation mocked, to read the types they create or change. */
+/**
+ * Runs migrations 024 to 033 with type creation mocked.
+ */
 const readTypes = async (): Promise<OntologyTypes> => {
   const types: OntologyTypes = {
+    dataTypeVersions: {},
     propertyTypes: new Map(),
     entityTypes: new Map(),
     propertyTypeVersions: {},
     entityTypeVersions: {},
   };
-  const dataTypeVersions: Record<BaseUrl, OntologyTypeVersion> = {};
+  const { dataTypeVersions } = types;
 
   /**
    * Types from earlier migrations are given their first version: these migrations refer to them, but the version
@@ -281,6 +284,12 @@ const readTypes = async (): Promise<OntologyTypes> => {
         },
       }) as unknown as EntityTypeWithMetadata,
   );
+  vi.mocked(getPropertyTypeById).mockImplementation(
+    async (_graphApi, _authentication, { propertyTypeId }) =>
+      ({
+        schema: types.propertyTypes.get(propertyTypeId),
+      }) as unknown as PropertyTypeWithMetadata,
+  );
   recordTypeChanges(types);
 
   for (const typeMigration of typeMigrations) {
@@ -319,23 +328,60 @@ const entityTypeReferences = (schema: EntityType) => [
   ]),
 ];
 
+const dependentEntityTypeIds = (
+  entityTypes: [VersionedUrl, EntityType][],
+  propertyTypeIds: VersionedUrl[],
+) => {
+  const upgradedPropertyTypes = new Set(propertyTypeIds);
+  const usingProperties = entityTypes
+    .filter(([, schema]) =>
+      propertyReferences(schema).some((typeId) =>
+        upgradedPropertyTypes.has(typeId),
+      ),
+    )
+    .map(([typeId]) => typeId);
+
+  const closure = new Set(usingProperties);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const [typeId, schema] of entityTypes) {
+      if (
+        !closure.has(typeId) &&
+        entityTypeReferences(schema).some((reference) => closure.has(reference))
+      ) {
+        closure.add(typeId);
+        grew = true;
+      }
+    }
+  }
+
+  return closure;
+};
+
 const dataTypeReferences = (schema: PropertyType) =>
   schema.oneOf.flatMap((value) => ("$ref" in value ? [value.$ref] : []));
 
 const upgradedPropertyTypeIds = upgradedPropertyTypeKeys.map(
   (key) => systemPropertyTypes[key].propertyTypeId,
 );
-const upgradedEntityTypeIds: VersionedUrl[] = upgradedEntityTypeKeys.map(
-  (key) =>
+const billTypeIds: VersionedUrl[] = scrapPercentageEntityTypeKeys.map(
+  (key) => systemEntityTypes[key].entityTypeId,
+);
+// The registry includes the further upgrade in 044. Here we need the IDs written by 039.
+const upgradedEntityTypeIds: VersionedUrl[] = upgradedEntityTypeKeys
+  .map((key) =>
     key in systemLinkEntityTypes
       ? systemLinkEntityTypes[key as keyof typeof systemLinkEntityTypes]
           .linkEntityTypeId
       : systemEntityTypes[key as keyof typeof systemEntityTypes].entityTypeId,
-);
+  )
+  .map((id) => (billTypeIds.includes(id) ? previousVersionOf(id) : id));
 
-/** The state before 039: units at the versions 034 created, other types at the versions 024 to 033 leave. */
+/** Include the units from 034 alongside the versions reached so far. */
 const stateBeforeMigration = (types: OntologyTypes): MigrationState => ({
   dataTypeVersions: Object.fromEntries([
+    ...Object.entries(types.dataTypeVersions),
     ...archivedLengthGroupBaseUrls.map((baseUrl) => [baseUrl, v1]),
     ...upgradedUnitKeys.map((key) => {
       const { baseUrl, version } = componentsFromVersionedUrl(
@@ -348,8 +394,7 @@ const stateBeforeMigration = (types: OntologyTypes): MigrationState => ({
   entityTypeVersions: { ...types.entityTypeVersions },
 });
 
-/** Runs 039, and returns the state it leaves. */
-const runMigration = async (types: OntologyTypes) => {
+const mockGraph = (types: OntologyTypes) => {
   vi.mocked(getPropertyTypeById).mockImplementation(
     async (_graphApi, _authentication, { propertyTypeId }) => {
       const schema = types.propertyTypes.get(propertyTypeId);
@@ -365,22 +410,36 @@ const runMigration = async (types: OntologyTypes) => {
     },
   );
   recordTypeChanges(types);
-
-  return migrate({
-    context: {} as Parameters<MigrationFunction>[0]["context"],
-    authentication: {} as Parameters<MigrationFunction>[0]["authentication"],
-    migrationState: stateBeforeMigration(types),
-  });
 };
 
-/** Runs 034 with unit creation mocked, to read the base URLs of the units it creates or gives new versions. */
-const readUnitsSeededBy034 = async () => {
-  const seededBy034 = new Set<string>();
+const run = (migration: MigrationFunction, migrationState: MigrationState) =>
+  migration({
+    context: {} as Parameters<MigrationFunction>[0]["context"],
+    authentication: {} as Parameters<MigrationFunction>[0]["authentication"],
+    migrationState,
+  });
+
+const runMigration = (types: OntologyTypes) => {
+  mockGraph(types);
+  return run(migrate, stateBeforeMigration(types));
+};
+
+/** Run the catalogue migration with graph writes returning the registered data type versions. */
+const runUnitMigration = async (
+  migration: MigrationFunction,
+  migrationState: MigrationState,
+) => {
+  const versions = new Map(
+    Object.values(systemDataTypes).map(({ dataTypeId }) => {
+      const { baseUrl, version } = componentsFromVersionedUrl(dataTypeId);
+      return [baseUrl, version] as const;
+    }),
+  );
   vi.mocked(ensureUnitDataType).mockImplementation(
     async (
       _context,
       _authentication,
-      { dataTypeDefinition, dataTypeBaseUrl },
+      { dataTypeDefinition, dataTypeBaseUrl, migrationState: state },
     ) => {
       const baseUrl =
         dataTypeBaseUrl ??
@@ -389,26 +448,31 @@ const readUnitsSeededBy034 = async () => {
           title: dataTypeDefinition.title,
           shortname: "h",
         });
-      seededBy034.add(baseUrl);
+      const version = versions.get(baseUrl);
+      if (!version) {
+        throw new Error(`Missing unit in registry: ${baseUrl}`);
+      }
+      const { dataTypeVersions } = state;
+      dataTypeVersions[baseUrl] = version;
       return {
-        schema: {
+        schema: util.generateSystemDataTypeSchema({
           ...dataTypeDefinition,
-          $id: versionedUrlFromComponents(baseUrl, v1),
-        },
-        metadata: { recordId: { baseUrl, version: v1 } },
+          dataTypeId: versionedUrlFromComponents(baseUrl, version),
+        }),
+        metadata: { recordId: { baseUrl, version } },
       } as unknown as DataTypeWithMetadata;
     },
   );
-  await siUnitMigration({
-    context: {} as Parameters<MigrationFunction>[0]["context"],
-    authentication: {} as Parameters<MigrationFunction>[0]["authentication"],
-    migrationState: {
-      dataTypeVersions: {},
-      propertyTypeVersions: {},
-      entityTypeVersions: {},
-    },
+  return run(migration, migrationState);
+};
+
+const readUnitsSeededBy034 = async () => {
+  const { dataTypeVersions } = await runUnitMigration(siUnitMigration, {
+    dataTypeVersions: {},
+    propertyTypeVersions: {},
+    entityTypeVersions: {},
   });
-  return seededBy034;
+  return new Set(Object.keys(dataTypeVersions));
 };
 
 describe("moving types to current units", () => {
@@ -545,38 +609,10 @@ describe("moving types to current units", () => {
   });
 
   it("upgrades every entity type that uses them, and every type that refers to those", () => {
-    const upgradedPropertyTypes = new Set<VersionedUrl>(
+    const closure = dependentEntityTypeIds(
+      atVersions(types.entityTypes, types.entityTypeVersions),
       upgradedPropertyTypeIds.map(previousVersionOf),
     );
-    const entityTypesBefore039 = atVersions(
-      types.entityTypes,
-      types.entityTypeVersions,
-    );
-    const usingProperties = entityTypesBefore039
-      .filter(([, schema]) =>
-        propertyReferences(schema).some((typeId) =>
-          upgradedPropertyTypes.has(typeId),
-        ),
-      )
-      .map(([typeId]) => typeId);
-
-    const closure = new Set(usingProperties);
-    let grew = true;
-    while (grew) {
-      grew = false;
-      for (const [typeId, schema] of entityTypesBefore039) {
-        if (
-          !closure.has(typeId) &&
-          entityTypeReferences(schema).some((reference) =>
-            closure.has(reference),
-          )
-        ) {
-          closure.add(typeId);
-          grew = true;
-        }
-      }
-    }
-
     expect(new Set(upgradedEntityTypeIds.map(previousVersionOf))).toEqual(
       closure,
     );
@@ -736,5 +772,112 @@ describe("moving types to current units", () => {
         ).toBe(false);
       }
     }
+  });
+});
+
+describe("moving Scrap Percentage after the unit upgrades in 039", () => {
+  const { propertyTypeId } = systemPropertyTypes.scrapPercentage;
+  const itemId = systemEntityTypes.billOfMaterialsItem.entityTypeId;
+  const billId = systemEntityTypes.billOfMaterials.entityTypeId;
+
+  const freshInstall = async () => {
+    const types = await readTypes();
+    await runUnitMigration(commonUnitMigration, types);
+    const after039 = await runMigration(types);
+    const state = await run(moveScrapPercentage, after039);
+    return { types, state };
+  };
+
+  it("covers all types that depend on the original Scrap Percentage after 039", async () => {
+    const types = await readTypes();
+    const after039 = await runMigration(types);
+    const previousPropertyId = previousVersionOf(propertyTypeId);
+    expect(
+      dependentEntityTypeIds(
+        atVersions(types.entityTypes, after039.entityTypeVersions),
+        [previousPropertyId],
+      ),
+    ).toEqual(new Set(billTypeIds.map(previousVersionOf)));
+    const percentage = componentsFromVersionedUrl(
+      systemDataTypes.percentage.dataTypeId,
+    );
+    expect(percentage.version).toEqual(makeOntologyTypeVersion({ major: 2 }));
+    expect(types.propertyTypes.get(previousPropertyId)?.oneOf).toEqual([
+      { $ref: versionedUrlFromComponents(percentage.baseUrl, v1) },
+    ]);
+  });
+
+  it("writes identical intermediate and final schemas whether 036 or 039 ran first", async () => {
+    const fresh = await freshInstall();
+    const existing = await readTypes();
+    const after039 = await runMigration(existing);
+    const after036 = await runUnitMigration(commonUnitMigration, after039);
+    const upgraded = await run(moveScrapPercentage, after036);
+
+    expect(upgraded).toEqual(fresh.state);
+    expect(existing.propertyTypes).toEqual(fresh.types.propertyTypes);
+    expect(existing.entityTypes).toEqual(fresh.types.entityTypes);
+
+    const previousPropertyId = previousVersionOf(propertyTypeId);
+    const previous = existing.propertyTypes.get(previousPropertyId);
+    expect(existing.propertyTypes.get(propertyTypeId)).toEqual({
+      ...previous,
+      $id: propertyTypeId,
+      oneOf: [{ $ref: systemDataTypes.percentage.dataTypeId }],
+    });
+    expect(
+      propertyReferences(existing.entityTypes.get(previousVersionOf(itemId))!),
+    ).toContain(previousPropertyId);
+    expect(propertyReferences(existing.entityTypes.get(itemId)!)).toContain(
+      propertyTypeId,
+    );
+    expect(entityTypeReferences(existing.entityTypes.get(billId)!)).toContain(
+      itemId,
+    );
+  });
+
+  it("reuses a v2 item written before 039 was interrupted and upgrades it in 044", async () => {
+    const fresh = await freshInstall();
+    const types = await readTypes();
+    const saved = stateBeforeMigration(types);
+    mockGraph(types);
+    const writeEntity = vi
+      .mocked(util.updateSystemEntityType)
+      .getMockImplementation()!;
+    const itemV2 = previousVersionOf(itemId);
+    vi.mocked(util.updateSystemEntityType).mockImplementation(
+      async (...args) => {
+        const result = await writeEntity(...args);
+        if (result.updatedEntityTypeId === itemV2) {
+          throw new Error("Interrupted after writing the item");
+        }
+        return result;
+      },
+    );
+    await expect(run(migrate, structuredClone(saved))).rejects.toThrow(
+      "Interrupted after writing the item",
+    );
+    const written = types.entityTypes.get(itemV2);
+    expect(written).toBeDefined();
+    expect(types.entityTypes.has(previousVersionOf(billId))).toBe(false);
+
+    // The runner saved the pre-039 state. Use the real retry path for writes
+    // that reached the graph before the process stopped.
+    const actual = await vi.importActual<typeof util>("../util");
+    vi.mocked(util.updateSystemPropertyType).mockImplementation(
+      actual.updateSystemPropertyType,
+    );
+    vi.mocked(util.updateSystemEntityType).mockImplementation((...args) =>
+      types.entityTypes.has(nextVersionOf(args[2].currentEntityTypeId))
+        ? actual.updateSystemEntityType(...args)
+        : writeEntity(...args),
+    );
+    const after036 = await runUnitMigration(commonUnitMigration, saved);
+    const after039 = await run(migrate, after036);
+    recordTypeChanges(types);
+    expect(await run(moveScrapPercentage, after039)).toEqual(fresh.state);
+    expect(types.entityTypes.get(itemV2)).toBe(written);
+    expect(types.entityTypes).toEqual(fresh.types.entityTypes);
+    expect(types.propertyTypes).toEqual(fresh.types.propertyTypes);
   });
 });
