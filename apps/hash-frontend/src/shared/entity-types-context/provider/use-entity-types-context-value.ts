@@ -63,7 +63,11 @@ export const useEntityTypesContextValue = (): EntityTypesContextValue => {
     controllerRef.current = controller;
     fetched.current = true;
 
-    setTypes((currentTypes) => ({ ...currentTypes, loading: true }));
+    setTypes((currentTypes) => ({
+      ...currentTypes,
+      loading: true,
+      error: undefined,
+    }));
 
     try {
       const res = await queryEntityTypes({
@@ -77,6 +81,11 @@ export const useEntityTypesContextValue = (): EntityTypesContextValue => {
         throw new Error("Request was aborted");
       }
 
+      if (!res.data && res.errors?.length) {
+        throw new Error(
+          res.errors[0]?.message ?? "Could not load entity types",
+        );
+      }
       const subgraph = res.data;
       const entityTypes = subgraph ? getEntityTypes(subgraph) : [];
 
@@ -158,7 +167,11 @@ export const useEntityTypesContextValue = (): EntityTypesContextValue => {
        * which was replaced leaves this to the one that replaced it.
        */
       if (controllerRef.current === controller) {
-        setTypes((currentTypes) => ({ ...currentTypes, loading: false }));
+        setTypes((currentTypes) => ({
+          ...currentTypes,
+          loading: false,
+          error: error instanceof Error ? error : new Error(String(error)),
+        }));
       }
       throw error;
     }
@@ -167,7 +180,9 @@ export const useEntityTypesContextValue = (): EntityTypesContextValue => {
   const ensureFetched = useCallback(() => {
     if (!fetched.current) {
       fetched.current = true;
-      void fetch();
+      void fetch().catch(() => {
+        // The provider exposes the error to consumers.
+      });
     }
   }, [fetch]);
 

@@ -131,7 +131,7 @@ test("this app's NodeNext compiler types the package from its emitted declaratio
     packageFiles.filter(
       (file) =>
         !file.startsWith("dist/") &&
-        file !== "src/petrinaut/interview-budget.ts",
+        file !== "src/contracts/hosts/petrinaut/interview-budget.ts",
     ),
   ).toEqual([]);
 });

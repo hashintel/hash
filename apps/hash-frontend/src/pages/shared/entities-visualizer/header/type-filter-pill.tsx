@@ -9,6 +9,7 @@ import { AsteriskLightIcon } from "../../../../shared/icons/asterisk-light-icon"
 import { FilterPill } from "../../filter-bar";
 import { resolveTypeColor, typeColorRanks } from "../shared/type-colors";
 import { triggerSwatchSize, TypeColorSelector } from "./type-color-selector";
+import { getTypeOptions } from "./type-filter-pill/type-options";
 
 import type { EntitiesFilterState } from "../shared/filter-state";
 import type { TypeColorOverrides } from "../shared/type-colors";
@@ -36,58 +37,10 @@ type TypeFilterPillProps = {
   hiddenTypeIds?: ReadonlySet<VersionedUrl>;
 };
 
-/** Whether every id in `availableIds` is selected (a subset check that ignores
- * any selected id outside that set, e.g. a hidden or unknown type). */
-const allTypesSelected = ({
-  selectedTypeIds,
-  availableIds,
-}: {
-  selectedTypeIds: Set<VersionedUrl> | null;
-  availableIds: VersionedUrl[];
-}) => {
-  if (selectedTypeIds === null) {
-    return true;
-  }
-  if (availableIds.length === 0) {
-    return false;
-  }
-  return availableIds.every((id) => selectedTypeIds.has(id));
-};
-
-const buildLabel = ({
-  availableTypes,
-  selectedTypeIds,
-  availableIds,
-}: {
-  availableTypes: AvailableType[];
-  selectedTypeIds: Set<VersionedUrl> | null;
-  availableIds: VersionedUrl[];
-}): string => {
-  if (allTypesSelected({ selectedTypeIds, availableIds })) {
-    return "any";
-  }
-
-  const selectedIds = selectedTypeIds
-    ? availableIds.filter((id) => selectedTypeIds.has(id))
-    : availableIds;
-
-  if (selectedIds.length === 0) {
-    return "none";
-  }
-
-  if (selectedIds.length === 1) {
-    const [only] = selectedIds;
-    const match = availableTypes.find((type) => type.entityTypeId === only);
-    return match?.title ?? `1 of ${availableIds.length}`;
-  }
-
-  return `${selectedIds.length} of ${availableIds.length}`;
-};
-
 type TypeFilterMenuItemProps = {
   entityTypeId: VersionedUrl;
   title: string;
-  count: number;
+  count: number | undefined;
   checked: boolean;
   onToggle: (entityTypeId: VersionedUrl) => void;
   onSelectOnly: (entityTypeId: VersionedUrl) => void;
@@ -157,7 +110,7 @@ const TypeFilterMenuItem: FunctionComponent<TypeFilterMenuItemProps> = ({
           fontSize: 12,
         }}
       >
-        {formatNumber(count)}
+        {count === undefined ? null : formatNumber(count)}
       </Typography>
       <Box
         className="type-filter-only-button"
@@ -217,32 +170,28 @@ export const TypeFilterPill: FunctionComponent<TypeFilterPillProps> = ({
     [availableTypes],
   );
 
-  // The types the menu actually shows and the label / count reflect: everything
-  // but the hidden (link) types.
-  const visibleTypes = useMemo(
+  const {
+    options: visibleTypes,
+    allSelected,
+    label,
+  } = useMemo(
     () =>
-      hiddenTypeIds
-        ? availableTypes.filter((type) => !hiddenTypeIds.has(type.entityTypeId))
-        : availableTypes,
-    [availableTypes, hiddenTypeIds],
-  );
-  const visibleAvailableIds = useMemo(
-    () => visibleTypes.map((type) => type.entityTypeId),
-    [visibleTypes],
+      getTypeOptions(availableTypes, typeState.selectedTypeIds, hiddenTypeIds),
+    [availableTypes, typeState.selectedTypeIds, hiddenTypeIds],
   );
 
   // Default colour rank by entity count: the most common types get the distinct
   // palette colours (regardless of the list's alphabetical order or any search
   // filter), and the long tail falls through to grey.
   const colorIndexByType = useMemo(
-    () => typeColorRanks(visibleTypes),
-    [visibleTypes],
+    () =>
+      typeColorRanks(
+        availableTypes.filter(
+          ({ entityTypeId }) => !hiddenTypeIds?.has(entityTypeId),
+        ),
+      ),
+    [availableTypes, hiddenTypeIds],
   );
-
-  const allSelected = allTypesSelected({
-    selectedTypeIds: typeState.selectedTypeIds,
-    availableIds: visibleAvailableIds,
-  });
 
   const isChecked = useCallback(
     (entityTypeId: VersionedUrl) => {
@@ -290,25 +239,6 @@ export const TypeFilterPill: FunctionComponent<TypeFilterPillProps> = ({
     setTypeState(() => ({ selectedTypeIds: null }));
   }, [setTypeState]);
 
-  const label = buildLabel({
-    availableTypes: visibleTypes,
-    selectedTypeIds: typeState.selectedTypeIds,
-    availableIds: visibleAvailableIds,
-  });
-
-  // A selected id that isn't in the full universe at all (e.g. a type from a
-  // different web). Hidden types are part of the universe, so they never surface
-  // here — they are omitted from the menu silently.
-  const unknownSelectedIds = useMemo<VersionedUrl[]>(() => {
-    if (typeState.selectedTypeIds === null) {
-      return [];
-    }
-    const availableIdSet = new Set(allAvailableIds);
-    return [...typeState.selectedTypeIds].filter(
-      (id) => !availableIdSet.has(id),
-    );
-  }, [typeState.selectedTypeIds, allAvailableIds]);
-
   const filteredTypes = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) {
@@ -322,8 +252,7 @@ export const TypeFilterPill: FunctionComponent<TypeFilterPillProps> = ({
   const isActive = !allSelected;
 
   const renderListContent = () => {
-    const showEmpty =
-      filteredTypes.length === 0 && unknownSelectedIds.length === 0 && !loading;
+    const showEmpty = filteredTypes.length === 0 && !loading;
 
     if (showEmpty) {
       return (
@@ -339,60 +268,29 @@ export const TypeFilterPill: FunctionComponent<TypeFilterPillProps> = ({
       return <TypeFilterMessage text="Loading…" />;
     }
 
-    const showUnknownTypes = !searchQuery;
-
-    /**
-     * MUI's `Menu` iterates over its children to manage focus and keyboard
-     * navigation, and warns if any child is a `Fragment`. We therefore return a
-     * flat array of menu items rather than wrapping them in a `Fragment`.
-     */
-    return [
-      ...(showUnknownTypes
-        ? unknownSelectedIds.map((id) => (
-            <MenuCheckboxItem
-              key={`unknown-${id}`}
-              selected
-              onClick={() => toggle(id)}
-              sx={{ minWidth: 260 }}
-            >
-              <ListItemText
-                primary="Unknown type"
-                primaryTypographyProps={{
-                  sx: {
-                    fontStyle: "italic",
-                    color: ({ palette }) => palette.gray[60],
-                  },
-                }}
-              />
-            </MenuCheckboxItem>
-          ))
-        : []),
-      ...filteredTypes.map(({ entityTypeId, title, count }) => (
-        <TypeFilterMenuItem
-          key={entityTypeId}
-          entityTypeId={entityTypeId}
-          title={title}
-          count={count}
-          checked={isChecked(entityTypeId)}
-          onToggle={toggle}
-          onSelectOnly={selectOnly}
-          color={
-            showColors
-              ? resolveTypeColor({
-                  entityTypeId,
-                  index: colorIndexByType.get(entityTypeId) ?? Infinity,
-                  overrides: typeColorOverrides,
-                })
-              : undefined
-          }
-          onColorChange={
-            showColors
-              ? (color) => setTypeColor(entityTypeId, color)
-              : undefined
-          }
-        />
-      )),
-    ];
+    return filteredTypes.map(({ entityTypeId, title, count }) => (
+      <TypeFilterMenuItem
+        key={entityTypeId}
+        entityTypeId={entityTypeId}
+        title={title}
+        count={count}
+        checked={isChecked(entityTypeId)}
+        onToggle={toggle}
+        onSelectOnly={selectOnly}
+        color={
+          showColors
+            ? resolveTypeColor({
+                entityTypeId,
+                index: colorIndexByType.get(entityTypeId) ?? Infinity,
+                overrides: typeColorOverrides,
+              })
+            : undefined
+        }
+        onColorChange={
+          showColors ? (color) => setTypeColor(entityTypeId, color) : undefined
+        }
+      />
+    ));
   };
 
   return (

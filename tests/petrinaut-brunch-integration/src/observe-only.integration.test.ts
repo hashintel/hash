@@ -15,25 +15,16 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { loadBuiltBrunchApplication } from "@apps/brunch-agent/testing/load-built-application";
 import {
   agentOwnershipHeaders,
-  browserToolFacts,
   brunchRoutes,
-  brunchTools,
   flueConversationIdWeb,
   netReaderToolNames,
 } from "@hashintel/brunch-agent";
 import {
   canonicalPetrinautClientToolNames,
-  createConversationSession,
+  openSession,
   createInBandBrowserCalls,
 } from "@hashintel/brunch-agent/client";
-import {
-  createConversationSource,
-  createConversationStore,
-  createFlueConversationBackend,
-  initialConversationState,
-  selectConversationStateView,
-  toThreadMessages,
-} from "@hashintel/brunch-agent/testing/conversation-layers";
+import { toThreadMessages } from "@hashintel/brunch-agent/testing/conversation-layers";
 import {
   approvalOptionsFor,
   createBrunchMutationAdmission,
@@ -43,21 +34,11 @@ import { installFauxProvider } from "@local/pi-faux-providers/install-faux-provi
 
 import type {
   AgentConversationObservationSnapshot,
-  FlueClient,
   FlueConversationMessage,
   FlueConversationPart,
 } from "@flue/sdk";
 import type { BrowserContext } from "@hashintel/brunch-agent";
-import type { ConversationView } from "@hashintel/brunch-agent/client";
-import type {
-  ConversationApprovals,
-  ConversationCommand,
-  ConversationEvent,
-  ConversationState,
-  ConversationStoreOptions,
-  ConversationTools,
-  FlueConversationBackendOptions,
-} from "@hashintel/brunch-agent/testing/conversation-layers";
+import type { ThreadView } from "@hashintel/brunch-agent/client";
 
 process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
 process.env.BRUNCH_CHAT_THINKING = "low";
@@ -233,9 +214,7 @@ const startDriver = (
             input: part.input,
             signal: record.controller.signal,
           };
-          await calls.run(call, async () => ({
-            output: await options.execute(call),
-          }));
+          await calls.run(call, async () => options.execute(call));
           record.outcome = "resolved";
         } catch (error) {
           record.outcome = {
@@ -269,9 +248,12 @@ beforeAll(async () => {
     );
   };
   application = await loadBuiltBrunchApplication();
+  // A session resolves its chat endpoint against the page's origin.
+  vi.stubGlobal("window", { location: { origin: "http://brunch.test" } });
 });
 
 afterAll(async () => {
+  vi.unstubAllGlobals();
   for (const conversation of opened) {
     conversation.close();
   }
@@ -782,7 +764,156 @@ test("a retried model attempt, aborting a call whose part leaves the observed re
   expect(finalText(conversation)).toBe("Read after the retry.");
 }, 60_000);
 
-test("the conversation store carries one send and one browser call to a settled turn", async () => {
+/** What a session's editor does with a browser call. */
+type ExecuteCall = Parameters<typeof openSession>[0]["editor"]["execute"];
+
+type Coordinator = ReturnType<typeof createBrunchMutationApprovalCoordinator>;
+
+/**
+ * A page session of `conversation` opened through `openSession`, as the page
+ * opens one, with Brunch's approval gate and admission and no document open.
+ * It records every view its source shows, with when, what it restored or
+ * reported, and every answer its gate is given, with whether the gate took it.
+ */
+const sessionFor = async (
+  conversation: Conversation,
+  {
+    fetch = conversation.fetch,
+    execute = async () => outline,
+  }: {
+    /** Carries every request the session makes. */
+    readonly fetch?: typeof globalThis.fetch;
+    readonly execute?: ExecuteCall;
+  } = {},
+) => {
+  const restored: string[] = [];
+  const reported: unknown[] = [];
+  const answers: {
+    readonly kind: Parameters<Coordinator["resolve"]>[1];
+    readonly took: boolean;
+  }[] = [];
+  const coordinators: Coordinator[] = [];
+  const session = await openSession({
+    connection: {
+      actorKey: conversation.identity.actorKey,
+      chatEndpoint: "http://brunch.test/agents/petrinaut",
+      fetch: () => fetch,
+    },
+    binding: conversation.initialData.binding,
+    tools: { clientToolNames: canonicalPetrinautClientToolNames },
+    editor: {
+      // A read carries the revision it saw, which the server issues a change against.
+      metadataFor: () => ({ documentRevision: { before: "revision-1" } }),
+      prepareInput: () => {},
+      acceptsRevision: () => true,
+      execute,
+    },
+    approvals: {
+      createCoordinator: () => {
+        const created = createBrunchMutationApprovalCoordinator();
+        const coordinator: Coordinator = {
+          ...created,
+          resolve: (toolCallId, kind) => {
+            const took = created.resolve(toolCallId, kind);
+            answers.push({ kind, took });
+            return took;
+          },
+        };
+        coordinators.push(coordinator);
+        return coordinator;
+      },
+      optionsFor: approvalOptionsFor,
+      admissionFor: (approval) =>
+        createBrunchMutationAdmission({
+          approval,
+          readDefinition: () => undefined,
+          netIsAsModelBuiltIt: () => false,
+          forgetModelChange: () => {},
+        }),
+    },
+    restoreDraft: (text) => restored.push(text),
+    report: (error) => reported.push(error),
+  });
+  const [coordinator] = coordinators;
+  if (coordinator === undefined) {
+    throw new Error("The session opened without an approval coordinator.");
+  }
+  const views: { readonly at: number; readonly view: ThreadView }[] = [];
+  session.source.subscribe(() => {
+    const view = session.source.getView();
+    if (views.at(-1)?.view !== view) {
+      views.push({ at: now(), view });
+    }
+  });
+  return { ...session, coordinator, views, restored, reported, answers };
+};
+
+const recordedUserSubmissions = (conversation: Conversation) =>
+  conversation
+    .latest()
+    .conversation?.messages.filter(({ purpose }) => purpose === "user")
+    .map(({ submissionId }) => submissionId);
+
+/**
+ * The settlement of the last submission the record holds, as this test's own
+ * observation reads it. That observation opened before the conversation
+ * existed, so it is refreshed until it shows the conversation.
+ */
+const lastSettlement = async (conversation: Conversation) => {
+  const submissionId = await vi.waitFor(
+    () => {
+      if (conversation.latest().phase === "absent") {
+        conversation.observation.refresh();
+      }
+      const last = recordedUserSubmissions(conversation)?.at(-1);
+      if (last === undefined) {
+        throw new Error("The record shows no submission yet.");
+      }
+      return last;
+    },
+    { timeout: 10_000, interval: 50 },
+  );
+  return settled(conversation, submissionId);
+};
+
+/** The status each view showed for `toolCallId`, in order, without repeats. */
+const callStatusesIn = (
+  views: readonly { readonly view: ThreadView }[],
+  toolCallId: string,
+) => {
+  const statuses: string[] = [];
+  for (const { view } of views) {
+    const status = view.calls[toolCallId]?.status;
+    if (status !== undefined && statuses.at(-1) !== status) {
+      statuses.push(status);
+    }
+  }
+  return statuses;
+};
+
+/**
+ * Pending from the Stop until the record settled the submission: every view
+ * from `stoppedAt` shows the Stop pending until the first that shows the reply
+ * ended as stopped.
+ */
+const expectStopPendingUntilSettled = (
+  views: readonly { readonly at: number; readonly view: ThreadView }[],
+  stoppedAt: number,
+) => {
+  const fromStop = views.filter(({ at }) => at >= stoppedAt);
+  const cleared = fromStop.findIndex(({ view }) => !view.stopPending);
+  expect(cleared).toBeGreaterThan(0);
+  expect(fromStop.slice(0, cleared).every(({ view }) => view.stopPending)).toBe(
+    true,
+  );
+  expect(fromStop[cleared]?.view).toMatchObject({ isRunning: false });
+  expect(fromStop[cleared]?.view.messages.at(-1)).toMatchObject({
+    role: "assistant",
+    status: { type: "incomplete", reason: "cancelled" },
+  });
+};
+
+test("a session carries one send and one browser call to a settled turn", async () => {
   const conversation = await conversationFor("store");
   faux.setResponses([
     fauxAssistantMessage(
@@ -791,106 +922,38 @@ test("the conversation store carries one send and one browser call to a settled 
     ),
     fauxAssistantMessage([fauxText("The net is empty.")]),
   ]);
-  const sendSpy = vi.spyOn(conversation.client, "send");
-  const waitSpy = vi.spyOn(conversation.client, "wait");
-  const readSpy = vi.spyOn(conversation.client, "read");
-  const backend = createFlueConversationBackend({
-    client: conversation.client,
-    liveToolStream: {
-      headers: agentOwnershipHeaders(conversation.identity),
-      fetch: conversation.fetch,
-    },
-    tools: { clientToolNames: canonicalPetrinautClientToolNames },
-    actorKey: conversation.identity.actorKey,
-    fetch: conversation.fetch,
-    binding: conversation.initialData.binding,
-    browserCalls: {
-      // Builds the result's metadata from the fields its call handed it.
-      metadataFor: (_toolCallId, _output, fields) =>
-        fields === undefined
-          ? undefined
-          : { documentRevision: { before: "revision-1" }, ...fields },
-      prepareInput: () => {},
-      admit: async () => ({ admitted: true }),
-      acceptsRevision: () => true,
-    },
-  });
-  // What the editor hands its call's result, apart from the output.
-  const handed = { runOmitted: "no-record" } as const;
-  const steps: {
-    readonly at: number;
-    readonly event: ConversationEvent;
-    readonly commands: readonly ConversationCommand[];
-  }[] = [];
+  const sendPath = new URL(conversation.client.url).pathname;
+  const sends: number[] = [];
   const executed: string[] = [];
-  const reported: unknown[] = [];
-  const store = createConversationStore({
-    backend,
-    tools: {
-      runsInBrowser: (toolName) => browserToolFacts(toolName).automatic,
+  const session = await sessionFor(conversation, {
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      if (
+        request.method === "POST" &&
+        new URL(request.url).pathname === sendPath
+      ) {
+        sends.push(now());
+      }
+      return conversation.fetch(request);
     },
     execute: async (call) => {
       executed.push(call.toolCallId);
-      return { output: outline, metadata: handed };
+      return outline;
     },
-    restoreDraft: (text) => reported.push(new Error(`Restored: ${text}`)),
-    report: (error) => reported.push(error),
-    onStep: (event, commands) => steps.push({ at: now(), event, commands }),
   });
   try {
+    session.source.actions.send({ text: "Read the net." });
     await vi.waitFor(
-      () => expect(store.getState().observation.phase).toBe("absent"),
-      { timeout: 5_000, interval: 10 },
-    );
-    const messageId = `page-message-${crypto.randomUUID()}`;
-    store.dispatch({ type: "sendRequested", messageId, text: "Read the net." });
-    const settlement = await vi.waitFor(
-      () => {
-        const entry = store
-          .getState()
-          .observation.record?.settlements.find(({ submissionId }) =>
-            store.getState().submissionsStartedHere.has(submissionId),
-          );
-        if (entry === undefined) {
-          throw new Error("The store's submission has not settled.");
-        }
-        return entry;
-      },
+      () =>
+        expect(session.source.getView()).toMatchObject({
+          isRunning: false,
+          calls: { "o8-outline": { status: "done" } },
+        }),
       { timeout: 20_000, interval: 10 },
     );
+    const settlement = await lastSettlement(conversation);
 
-    const commandsOf = (type: ConversationCommand["type"]) =>
-      steps.flatMap((step) =>
-        step.commands
-          .filter((command) => command.type === type)
-          .map((command) => ({ event: step.event.type, command })),
-      );
-    expect(sendSpy).toHaveBeenCalledOnce();
-    expect(waitSpy).not.toHaveBeenCalled();
-    expect(readSpy).not.toHaveBeenCalled();
-    expect(commandsOf("submit")).toHaveLength(1);
-    const admitted = steps.find((step) => step.event.type === "sendAdmitted");
-    expect(admitted?.event).toEqual({
-      type: "sendAdmitted",
-      messageId,
-      submissionId: settlement.submissionId,
-    });
-
-    // Started once, by the record showing the call waiting.
-    expect(commandsOf("startCall")).toEqual([
-      {
-        event: "observed",
-        command: {
-          type: "startCall",
-          call: {
-            toolCallId: "o8-outline",
-            toolName: "readNetOutline",
-            submissionId: settlement.submissionId,
-            input: {},
-          },
-        },
-      },
-    ]);
+    expect(sends).toHaveLength(1);
     // Claimed (after any polls the server answered before it issued the
     // call), run, and its result posted, once each.
     expect(
@@ -902,44 +965,28 @@ test("the conversation store carries one send and one browser call to a settled 
       ["POST", 200],
     ]);
     expect(executed).toEqual(["o8-outline"]);
-    expect(reported).toEqual([]);
     expect(settlement.outcome).toBe("completed");
     expect(faux.getPendingResponseCount()).toBe(0);
-
-    const state = store.getState();
-    expect(state.sends).toEqual([]);
-    // The record ties its message to the page's send by the admitted submission.
-    expect(
-      state.observation.record?.messages
-        .filter((message) => message.purpose === "user")
-        .map((message) => message.submissionId),
-    ).toEqual([settlement.submissionId]);
+    expect(recordedUserSubmissions(conversation)).toEqual([
+      settlement.submissionId,
+    ]);
     // The server records the output as the editor gave it, and beside it
-    // the metadata built from the fields the editor handed it.
-    expect(
-      state.observation.record?.messages
-        .flatMap((message) => message.parts)
-        .find(
-          (part) => "toolCallId" in part && part.toolCallId === "o8-outline",
-        ),
-    ).toMatchObject({
+    // the metadata the page built for its call.
+    expect(partOf(conversation, "o8-outline")).toMatchObject({
       state: "output-available",
       output: {
         brunchBrowserResult: true,
         output: outline,
-        metadata: {
-          documentRevision: { before: "revision-1" },
-          runOmitted: "no-record",
-        },
+        metadata: { documentRevision: { before: "revision-1" } },
       },
     });
-    const view = selectConversationStateView(state);
-    expect(view.isRunning).toBe(false);
-    expect(view.calls).toEqual({ "o8-outline": { status: "done" } });
+
+    const view = session.source.getView();
     const userMessages = view.messages.filter(
       (message) => message.role === "user",
     );
     expect(userMessages).toHaveLength(1);
+    expect(userMessages[0]?.sendState).toBeUndefined();
     expect(userMessages[0]?.parts).toMatchObject([
       { type: "text", text: "Read the net." },
     ]);
@@ -957,168 +1004,77 @@ test("the conversation store carries one send and one browser call to a settled 
         expect.objectContaining({ type: "text", text: "The net is empty." }),
       ]),
     );
+    expect(session.restored).toEqual([]);
+    expect(session.reported).toEqual([]);
   } finally {
-    store.close();
-    backend.close();
+    session.end();
   }
 }, 30_000);
 
-/** The browser tools the page runs on its own, as the store's tools name them. */
-const browserTools: ConversationTools = {
-  runsInBrowser: (toolName) => browserToolFacts(toolName).automatic,
-};
-
-/** A second Flue client for `conversation` whose requests go through `fetch`. */
-const clientThrough = (
-  conversation: Conversation,
-  fetch: typeof globalThis.fetch,
-) =>
-  createFlueClient({
-    fetch,
-    headers: agentOwnershipHeaders(conversation.identity),
-    url: conversation.client.url,
-  });
-
-/**
- * A conversation store over the Flue backend, through `client`, recording
- * what it does; with `gate`, its browser calls pass that admission and the
- * store shows and answers that approval gate.
- */
-const storeFor = (
-  conversation: Conversation,
-  client: FlueClient = conversation.client,
-  execute: ConversationStoreOptions<unknown>["execute"] = async () => ({
-    output: outline,
-  }),
-  gate?: {
-    readonly admit: ReturnType<typeof createBrunchMutationAdmission>;
-    readonly approvals: ConversationApprovals;
-    readonly metadataFor: FlueConversationBackendOptions["browserCalls"]["metadataFor"];
-  },
-) => {
-  const backend = createFlueConversationBackend({
-    client,
-    liveToolStream: {
-      headers: agentOwnershipHeaders(conversation.identity),
-      fetch: conversation.fetch,
-    },
-    tools: { clientToolNames: canonicalPetrinautClientToolNames },
-    actorKey: conversation.identity.actorKey,
-    fetch: conversation.fetch,
-    binding: conversation.initialData.binding,
-    browserCalls: {
-      metadataFor: gate?.metadataFor ?? (() => undefined),
-      prepareInput: () => {},
-      admit: gate?.admit ?? (async () => ({ admitted: true })),
-      acceptsRevision: () => true,
-    },
-  });
-  const steps: {
-    readonly event: ConversationEvent;
-    readonly commands: readonly ConversationCommand[];
-  }[] = [];
-  const restored: string[] = [];
-  const reported: unknown[] = [];
-  const store = createConversationStore({
-    backend,
-    tools: {
-      runsInBrowser: (toolName) => browserToolFacts(toolName).automatic,
-    },
-    execute,
-    restoreDraft: (text) => restored.push(text),
-    report: (error) => reported.push(error),
-    onStep: (event, commands) => steps.push({ event, commands }),
-    ...(gate === undefined ? {} : { approvals: gate.approvals }),
-  });
-  const settledHere = () =>
-    vi.waitFor(
-      () => {
-        const entry = store
-          .getState()
-          .observation.record?.settlements.find(({ submissionId }) =>
-            store.getState().submissionsStartedHere.has(submissionId),
-          );
-        if (entry === undefined) {
-          throw new Error("The store's submission has not settled.");
-        }
-        return entry;
-      },
-      { timeout: 20_000, interval: 10 },
-    );
-  const recordedUserSubmissions = () =>
-    store
-      .getState()
-      .observation.record?.messages.filter(
-        (message) => message.purpose === "user",
-      )
-      .map((message) => message.submissionId);
-  return {
-    store,
-    steps,
-    restored,
-    reported,
-    settledHere,
-    recordedUserSubmissions,
-    close: () => {
-      store.close();
-      backend.close();
-    },
-  };
-};
-
-test("the store sees a first send made while its first read of the conversation is still in flight", async () => {
+test("a session sees a first send made while its first read of the conversation is still in flight", async () => {
   const conversation = await conversationFor("store-first-read");
   faux.setResponses([fauxAssistantMessage([fauxText("Seen.")])]);
+  const sendPath = new URL(conversation.client.url).pathname;
   const firstRead = Promise.withResolvers<number>();
+  const sendAnswered = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   let reads = 0;
   // The observation's first read gets its answer before the send, that the
   // conversation does not exist, but lands only after the send's admission.
-  const client = clientThrough(conversation, async (input, init) => {
-    const request = new Request(input, init);
-    const response = await conversation.fetch(request);
-    if (new URL(request.url).searchParams.get("view") === "history") {
-      reads += 1;
-      if (reads === 1) {
-        firstRead.resolve(response.status);
-        await release.promise;
+  const session = await sessionFor(conversation, {
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      const response = await conversation.fetch(request);
+      if (url.searchParams.get("view") === "history") {
+        reads += 1;
+        if (reads === 1) {
+          firstRead.resolve(response.status);
+          await release.promise;
+        }
+      } else if (
+        request.method === "POST" &&
+        url.pathname === sendPath &&
+        response.ok
+      ) {
+        sendAnswered.resolve();
       }
-    }
-    return response;
+      return response;
+    },
   });
-  const { store, steps, restored, reported, settledHere, close } = storeFor(
-    conversation,
-    client,
-  );
   try {
     expect(await firstRead.promise).toBe(404);
-    expect(store.getState().observation.phase).toBe("loading");
-    store.dispatch({
-      type: "sendRequested",
-      messageId: `page-message-${crypto.randomUUID()}`,
-      text: "Hello.",
-    });
-    await vi.waitFor(
-      () =>
-        expect(steps.map(({ event }) => event.type)).toContain("sendAdmitted"),
-      { timeout: 5_000, interval: 10 },
-    );
+    session.source.actions.send({ text: "Hello." });
+    await sendAnswered.promise;
+    // Lets the admission reach the session before the read lands.
+    await sleep(50);
     release.resolve();
 
-    const settlement = await settledHere();
+    await vi.waitFor(
+      () => {
+        const view = session.source.getView();
+        expect(view.isRunning).toBe(false);
+        expect(view.messages.at(-1)).toMatchObject({
+          role: "assistant",
+          parts: [expect.objectContaining({ type: "text", text: "Seen." })],
+        });
+      },
+      { timeout: 20_000, interval: 10 },
+    );
+    const settlement = await lastSettlement(conversation);
     expect(settlement.outcome).toBe("completed");
     expect(reads).toBeGreaterThanOrEqual(2);
-    const view = selectConversationStateView(store.getState());
+    const view = session.source.getView();
     expect(view.messages.filter(({ role }) => role === "user")).toHaveLength(1);
     expect(view.messages.at(-1)).toMatchObject({
       role: "assistant",
       parts: [expect.objectContaining({ type: "text", text: "Seen." })],
     });
-    expect(restored).toEqual([]);
-    expect(reported).toEqual([]);
+    expect(session.restored).toEqual([]);
+    expect(session.reported).toEqual([]);
   } finally {
     release.resolve();
-    close();
+    session.end();
   }
 }, 30_000);
 
@@ -1127,14 +1083,20 @@ test("a send whose answer is lost is repeated once under the same delivery key a
   faux.setResponses([fauxAssistantMessage([fauxText("Sent once.")])]);
   const sendPath = new URL(conversation.client.url).pathname;
   const answered: number[] = [];
+  const attempts: unknown[] = [];
+  let secondBody: unknown;
   // The first send reaches the server and is answered, and the answer is lost.
-  const client = clientThrough(conversation, async (input, init) => {
-    const request = new Request(input, init);
-    const response = await conversation.fetch(request);
-    if (
-      request.method === "POST" &&
-      new URL(request.url).pathname === sendPath
-    ) {
+  const session = await sessionFor(conversation, {
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      if (
+        request.method !== "POST" ||
+        new URL(request.url).pathname !== sendPath
+      ) {
+        return conversation.fetch(request);
+      }
+      attempts.push(await request.clone().json());
+      const response = await conversation.fetch(request);
       answered.push(response.status);
       if (answered.length === 1) {
         await response.body?.cancel();
@@ -1142,70 +1104,50 @@ test("a send whose answer is lost is repeated once under the same delivery key a
           "The network connection was lost after the server answered.",
         );
       }
-    }
-    return response;
+      secondBody = await response.clone().json();
+      return response;
+    },
   });
-  const sendSpy = vi.spyOn(client, "send");
-  const {
-    store,
-    steps,
-    restored,
-    reported,
-    settledHere,
-    recordedUserSubmissions,
-    close,
-  } = storeFor(conversation, client);
   try {
-    const messageId = `page-message-${crypto.randomUUID()}`;
-    store.dispatch({ type: "sendRequested", messageId, text: "Add a place." });
-    const settlement = await settledHere();
+    session.source.actions.send({ text: "Add a place." });
+    const optimistic = session.source
+      .getView()
+      .messages.find(({ role }) => role === "user");
+    expect(optimistic).toMatchObject({ sendState: "sending" });
+    await vi.waitFor(
+      () => {
+        const view = session.source.getView();
+        expect(view.isRunning).toBe(false);
+        expect(view.messages.at(-1)).toMatchObject({
+          role: "assistant",
+          parts: [
+            expect.objectContaining({ type: "text", text: "Sent once." }),
+          ],
+        });
+      },
+      { timeout: 20_000, interval: 10 },
+    );
+    const settlement = await lastSettlement(conversation);
 
+    expect(settlement.outcome).toBe("completed");
     expect(answered).toHaveLength(2);
     expect(answered.every((status) => status >= 200 && status < 300)).toBe(
       true,
     );
-    expect(sendSpy).toHaveBeenCalledTimes(2);
-    const [first, repeat] = sendSpy.mock.calls.map(([options]) => options);
-    expect(first?.idempotencyKey).toBe(`ai-sdk:user:${messageId}`);
-    expect(repeat).toEqual(first);
-    expect(sendSpy.mock.settledResults[1]?.value).toMatchObject({
+    expect(attempts).toHaveLength(2);
+    expect(attempts[0]).toMatchObject({
+      idempotencyKey: `ai-sdk:user:${optimistic?.id}`,
+    });
+    expect(attempts[1]).toEqual(attempts[0]);
+    expect(secondBody).toMatchObject({
       submissionId: settlement.submissionId,
       deduplicated: true,
     });
-
-    expect(
-      steps
-        .filter(({ event }) => event.type.startsWith("send"))
-        .map(({ event }) => event),
-    ).toEqual([
-      { type: "sendRequested", messageId, text: "Add a place." },
-      expect.objectContaining({
-        type: "sendRefused",
-        messageId,
-        reason: "unconfirmed",
-      }),
-      {
-        type: "sendAdmitted",
-        messageId,
-        submissionId: settlement.submissionId,
-      },
-    ]);
-    const submits = steps.flatMap(({ commands }) =>
-      commands.flatMap((command) =>
-        command.type === "submit" ? [command.send] : [],
-      ),
-    );
-    expect(submits.map(({ messageId: id, state }) => [id, state])).toEqual([
-      [messageId, "sending"],
-      [messageId, "confirming"],
+    expect(recordedUserSubmissions(conversation)).toEqual([
+      settlement.submissionId,
     ]);
 
-    expect(settlement.outcome).toBe("completed");
-    expect(recordedUserSubmissions()).toEqual([settlement.submissionId]);
-    const state = store.getState();
-    expect(state.sends).toEqual([]);
-    const view = selectConversationStateView(state);
-    expect(view.isRunning).toBe(false);
+    const view = session.source.getView();
     expect(view.notice).toBeUndefined();
     expect(view.messages.filter(({ role }) => role === "user")).toEqual([
       expect.objectContaining({
@@ -1216,32 +1158,20 @@ test("a send whose answer is lost is repeated once under the same delivery key a
       role: "assistant",
       status: { type: "complete" },
     });
-    expect(restored).toEqual([]);
-    expect(reported).toEqual([]);
+    expect(session.restored).toEqual([]);
+    expect(session.reported).toEqual([]);
   } finally {
-    close();
+    session.end();
   }
 }, 30_000);
 
-/** The store's view, each time it changes, with when it did; with `approvals`, as that gate shows its calls. */
-const viewsOf = (
-  store: ReturnType<typeof storeFor>["store"],
-  approvals?: ConversationApprovals,
-) => {
-  const views: {
-    readonly at: number;
-    readonly view: ReturnType<typeof selectConversationStateView>;
-  }[] = [];
-  const unsubscribe = store.subscribe(() =>
-    views.push({
-      at: now(),
-      view: selectConversationStateView(store.getState(), approvals),
-    }),
+const abortPosts = (requests: readonly Request[]) =>
+  requests.filter(
+    ({ method, url }) =>
+      method === "POST" && new URL(url).pathname.endsWith("/abort"),
   );
-  return { views, unsubscribe };
-};
 
-test("the store stops its reply while its browser call runs, and shows it stopped once the record settles it", async () => {
+test("a session stops its reply while its browser call runs, and shows it stopped once the record settles it", async () => {
   const conversation = await conversationFor("store-stop-running");
   faux.setResponses([
     fauxAssistantMessage(
@@ -1253,28 +1183,27 @@ test("the store stops its reply while its browser call runs, and shows it stoppe
   const entered = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   let callSignal: AbortSignal | undefined;
-  const { store, steps, restored, reported, settledHere, close } = storeFor(
-    conversation,
-    conversation.client,
-    async ({ signal }) => {
+  const requests: Request[] = [];
+  const session = await sessionFor(conversation, {
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      requests.push(request);
+      return conversation.fetch(request);
+    },
+    execute: async ({ signal }) => {
       callSignal = signal;
       entered.resolve();
       // The editor finishes its work after the Stop: `run` must post nothing.
       await release.promise;
-      return { output: outline };
+      return outline;
     },
-  );
-  const { views, unsubscribe } = viewsOf(store);
+  });
   try {
-    store.dispatch({
-      type: "sendRequested",
-      messageId: `page-message-${crypto.randomUUID()}`,
-      text: "Read the net.",
-    });
+    session.source.actions.send({ text: "Read the net." });
     await entered.promise;
     await vi.waitFor(
       () =>
-        expect(selectConversationStateView(store.getState())).toMatchObject({
+        expect(session.source.getView()).toMatchObject({
           isRunning: true,
           mayStop: true,
           calls: { "o9-running": { status: "running" } },
@@ -1283,8 +1212,8 @@ test("the store stops its reply while its browser call runs, and shows it stoppe
     );
 
     const stoppedAt = now();
-    store.dispatch({ type: "stopRequested" });
-    const pending = selectConversationStateView(store.getState());
+    session.source.actions.stop();
+    const pending = session.source.getView();
     expect(callSignal?.aborted).toBe(true);
     expect(pending).toMatchObject({
       isRunning: true,
@@ -1297,66 +1226,27 @@ test("the store stops its reply while its browser call runs, and shows it stoppe
       status: { type: "running" },
     });
 
-    const settlement = await settledHere();
-    const settledAt = now();
+    const settlement = await lastSettlement(conversation);
+    await vi.waitFor(
+      () => expect(session.source.getView().stopPending).toBe(false),
+      { timeout: 10_000, interval: 10 },
+    );
     release.resolve();
     await sleep(500);
     faux.setResponses([]);
 
     expect(settlement.outcome).toBe("aborted");
-    const stopCommands = steps.flatMap(({ event, commands }) =>
-      commands
-        .filter(({ type }) => type === "abortCall" || type === "stop")
-        .map((command) => ({ event: event.type, command })),
-    );
-    expect(stopCommands).toEqual([
-      {
-        event: "stopRequested",
-        command: { type: "abortCall", toolCallId: "o9-running" },
-      },
-      {
-        event: "stopRequested",
-        command: {
-          type: "stop",
-          stopId: 1,
-          submissionId: settlement.submissionId,
-          reason: "user",
-        },
-      },
-    ]);
-    expect(
-      steps.find(({ event }) => event.type === "stopAnswered")?.event,
-    ).toEqual({
-      type: "stopAnswered",
-      stopId: 1,
-      result: "stop-requested",
+    expect(abortPosts(requests)).toHaveLength(1);
+    expectStopPendingUntilSettled(session.views, stoppedAt);
+    expect(partOf(conversation, "o9-running")).toMatchObject({
+      state: "output-error",
     });
-    // Pending from the click until the record settled the submission.
-    const clearedAt = views.find(
-      ({ at, view }) => at >= stoppedAt && !view.stopPending,
-    )?.at;
-    expect(clearedAt).toBeDefined();
-    expect(clearedAt).toBeLessThanOrEqual(settledAt);
-    expect(
-      views
-        .filter(({ at }) => at >= stoppedAt && at < (clearedAt ?? 0))
-        .every(({ view }) => view.stopPending),
-    ).toBe(true);
-
-    expect(
-      store
-        .getState()
-        .observation.record?.messages.flatMap(({ parts }) => parts)
-        .find(
-          (part) => "toolCallId" in part && part.toolCallId === "o9-running",
-        ),
-    ).toMatchObject({ state: "output-error" });
     expect(
       conversation.wire.filter(
         (event) => event.startedAt >= stoppedAt && event.method === "POST",
       ),
     ).toEqual([]);
-    const view = selectConversationStateView(store.getState());
+    const view = session.source.getView();
     expect(view).toMatchObject({
       isRunning: false,
       mayStop: false,
@@ -1367,16 +1257,15 @@ test("the store stops its reply while its browser call runs, and shows it stoppe
       role: "assistant",
       status: { type: "incomplete", reason: "cancelled" },
     });
-    expect(restored).toEqual([]);
-    expect(reported).toEqual([]);
+    expect(session.restored).toEqual([]);
+    expect(session.reported).toEqual([]);
   } finally {
     release.resolve();
-    unsubscribe();
-    close();
+    session.end();
   }
 }, 30_000);
 
-test("the store stops a reply another page started", async () => {
+test("a session stops a reply another page started", async () => {
   const conversation = await conversationFor("store-stop-other");
   faux.setResponses([
     fauxAssistantMessage(
@@ -1400,81 +1289,53 @@ test("the store stops a reply another page started", async () => {
     { timeout: 10_000, interval: 10 },
   );
 
-  // This page, on its own client.
-  const { store, steps, restored, reported, close } = storeFor(
-    conversation,
-    clientThrough(conversation, conversation.fetch),
-  );
-  const { views, unsubscribe } = viewsOf(store);
+  // This page, with a session of its own.
+  const requests: Request[] = [];
+  const session = await sessionFor(conversation, {
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      requests.push(request);
+      return conversation.fetch(request);
+    },
+  });
   try {
     await vi.waitFor(
       () =>
-        expect(selectConversationStateView(store.getState())).toMatchObject({
+        expect(session.source.getView()).toMatchObject({
           isRunning: true,
           mayStop: true,
           stopPending: false,
+          // The other page's issued call shows here as held elsewhere.
+          calls: { "o10-elsewhere": { status: "held-elsewhere" } },
         }),
       { timeout: 5_000, interval: 10 },
     );
-    expect(store.getState().submissionsStartedHere.size).toBe(0);
-    expect(store.getState().calls.size).toBe(0);
-    // The other page's issued call shows here as held elsewhere.
-    expect(
-      createConversationSource(store, { tools: browserTools }).getView().calls,
-    ).toEqual({ "o10-elsewhere": { status: "held-elsewhere" } });
 
     const stoppedAt = now();
-    store.dispatch({ type: "stopRequested" });
-    expect(selectConversationStateView(store.getState())).toMatchObject({
+    session.source.actions.stop();
+    expect(session.source.getView()).toMatchObject({
       mayStop: false,
       stopPending: true,
     });
 
-    const settlement = await vi.waitFor(
-      () => {
-        const entry = store
-          .getState()
-          .observation.record?.settlements.find(
-            ({ submissionId }) => submissionId === admission.submissionId,
-          );
-        if (entry === undefined) {
-          throw new Error("The other page's submission has not settled.");
-        }
-        return entry;
-      },
-      { timeout: 20_000, interval: 10 },
+    const settlement = await settled(conversation, admission.submissionId);
+    await vi.waitFor(
+      () => expect(session.source.getView().stopPending).toBe(false),
+      { timeout: 10_000, interval: 10 },
     );
-    const settledAt = now();
     await sleep(200);
     faux.setResponses([]);
 
     expect(settlement.outcome).toBe("aborted");
-    expect(
-      steps.flatMap(({ commands }) =>
-        commands.filter(({ type }) => type === "stop"),
-      ),
-    ).toEqual([
-      {
-        type: "stop",
-        stopId: 1,
-        submissionId: admission.submissionId,
-        reason: "user",
-      },
-    ]);
-    expect(
-      steps.find(({ event }) => event.type === "stopAnswered")?.event,
-    ).toMatchObject({ result: "stop-requested" });
-    const clearedAt = views.find(
-      ({ at, view }) => at >= stoppedAt && !view.stopPending,
-    )?.at;
-    expect(clearedAt).toBeLessThanOrEqual(settledAt);
+    expect(abortPosts(requests)).toHaveLength(1);
+    expectStopPendingUntilSettled(session.views, stoppedAt);
     // No call of the other page's was claimed from here.
     expect(
       wireFor(conversation, "o10-elsewhere").filter(
         ({ method }) => method === "POST",
       ),
     ).toEqual([]);
-    const view = selectConversationStateView(store.getState());
+    const view = session.source.getView();
     expect(view).toMatchObject({
       isRunning: false,
       mayStop: false,
@@ -1484,48 +1345,12 @@ test("the store stops a reply another page started", async () => {
       role: "assistant",
       status: { type: "incomplete", reason: "cancelled" },
     });
-    expect(restored).toEqual([]);
-    expect(reported).toEqual([]);
+    expect(session.restored).toEqual([]);
+    expect(session.reported).toEqual([]);
   } finally {
-    unsubscribe();
-    close();
+    session.end();
   }
 }, 30_000);
-
-/**
- * Brunch's approval gate and admission, wired as the page wires them, with no
- * document open; every answer the gate is given is recorded with whether it
- * took it.
- */
-const approvalGateFor = () => {
-  const coordinator = createBrunchMutationApprovalCoordinator();
-  const answers: {
-    readonly kind: Parameters<ConversationApprovals["resolve"]>[1];
-    readonly took: boolean;
-  }[] = [];
-  const approvals: ConversationApprovals = {
-    ...coordinator,
-    optionsFor: approvalOptionsFor,
-    resolve: (toolCallId, kind) => {
-      const took = coordinator.resolve(toolCallId, kind);
-      answers.push({ kind, took });
-      return took;
-    },
-  };
-  return {
-    coordinator,
-    approvals,
-    answers,
-    admit: createBrunchMutationAdmission({
-      approval: coordinator,
-      readDefinition: () => undefined,
-      netIsAsModelBuiltIt: () => false,
-      forgetModelChange: () => {},
-    }),
-    // A read carries the revision it saw, which the server issues a change against.
-    metadataFor: () => ({ documentRevision: { before: "revision-1" } }),
-  };
-};
 
 /** The model reads the net, removes a place, and answers. */
 const removalScript = (prefix: string) => [
@@ -1551,99 +1376,60 @@ const awaitingRemoval = {
   approval: { options: ["allow-once", "allow-always", "reject-once"] },
 };
 
-test("a save awaiting consent never offers always allow under Brunch's approval gate", () => {
-  const { coordinator, approvals } = approvalGateFor();
-  const controller = new AbortController();
-  for (const [toolCallId, toolName] of [
-    ["save-1", brunchTools.appSaveNet],
-    ["remove-1", "removePlace"],
-  ] as const) {
-    void coordinator.request({
-      toolCallId,
-      toolName,
-      signal: controller.signal,
-    });
-  }
-  const state: ConversationState = {
-    ...initialConversationState,
-    calls: new Map(
-      [
-        ["save-1", brunchTools.appSaveNet],
-        ["remove-1", "removePlace"],
-      ].map(([toolCallId = "", toolName = ""]) => [
-        toolCallId,
-        {
-          toolCallId,
-          toolName,
-          submissionId: "submission-1",
-          status: "running",
-        },
-      ]),
-    ),
-  };
-  expect(selectConversationStateView(state, approvals).calls).toEqual({
-    "save-1": {
-      status: "awaiting-consent",
-      approval: { options: ["allow-once", "reject-once"] },
+/** A session whose editor records the tools it runs, and a removal applies. */
+const removalSessionFor = async (conversation: Conversation) => {
+  const executed: string[] = [];
+  const session = await sessionFor(conversation, {
+    execute: async ({ toolName }) => {
+      executed.push(toolName);
+      return toolName === "removePlace" ? { applied: true } : outline;
     },
-    "remove-1": awaitingRemoval,
   });
+  return { ...session, executed };
+};
 
-  controller.abort();
-  expect(selectConversationStateView(state, approvals).calls).toEqual({
-    "save-1": { status: "ended" },
-    "remove-1": { status: "ended" },
-  });
-});
-
-test("the store shows a removal awaiting consent, and runs it once the person allows it", async () => {
+test("a session shows a removal awaiting consent, and runs it once the person allows it", async () => {
   const conversation = await conversationFor("store-approval-allowed");
   faux.setResponses(removalScript("o11"));
-  const gate = approvalGateFor();
-  const executed: string[] = [];
-  const { store, restored, reported, settledHere, close } = storeFor(
-    conversation,
-    conversation.client,
-    async ({ toolName }) => {
-      executed.push(toolName);
-      return {
-        output: toolName === "removePlace" ? { applied: true } : outline,
-      };
-    },
-    gate,
-  );
-  const { views, unsubscribe } = viewsOf(store, gate.approvals);
-  const view = () =>
-    selectConversationStateView(store.getState(), gate.approvals);
+  const session = await removalSessionFor(conversation);
   try {
-    store.dispatch({
-      type: "sendRequested",
-      messageId: `page-message-${crypto.randomUUID()}`,
-      text: "Remove the place.",
-    });
+    session.source.actions.send({ text: "Remove the place." });
     await vi.waitFor(
-      () => expect(view().calls["o11-remove"]).toEqual(awaitingRemoval),
+      () =>
+        expect(session.source.getView().calls["o11-remove"]).toEqual(
+          awaitingRemoval,
+        ),
       { timeout: 10_000, interval: 10 },
     );
-    expect(view()).toMatchObject({ isRunning: true, mayStop: true });
-    expect(executed).toEqual(["readNetOutline"]);
+    expect(session.source.getView()).toMatchObject({
+      isRunning: true,
+      mayStop: true,
+    });
+    expect(session.executed).toEqual(["readNetOutline"]);
 
-    store.respondToApproval({ toolCallId: "o11-remove", kind: "allow-once" });
-    expect(gate.answers).toEqual([{ kind: "allow-once", took: true }]);
-    const settlement = await settledHere();
+    session.source.actions.respondToApproval({
+      toolCallId: "o11-remove",
+      kind: "allow-once",
+    });
+    expect(session.answers).toEqual([{ kind: "allow-once", took: true }]);
+    await vi.waitFor(
+      () => expect(session.source.getView().isRunning).toBe(false),
+      { timeout: 20_000, interval: 10 },
+    );
+    const settlement = await lastSettlement(conversation);
 
     expect(settlement.outcome).toBe("completed");
-    expect(executed).toEqual(["readNetOutline", "removePlace"]);
+    expect(session.executed).toEqual(["readNetOutline", "removePlace"]);
     // The view followed the gate: running while claimed, awaiting consent
     // while the gate held it, then running once allowed.
-    const statuses = views.flatMap(({ view: { calls } }) => {
-      const status = calls["o11-remove"]?.status;
-      return status === undefined ? [] : [status];
-    });
-    expect(
-      statuses.filter((status, index) => statuses[index - 1] !== status),
-    ).toEqual(["waiting", "running", "awaiting-consent", "running", "done"]);
-    const finalView = view();
+    expect(callStatusesIn(session.views, "o11-remove")).toEqual([
+      "waiting",
+      "running",
+      "awaiting-consent",
+      "running",
+      "done",
+    ]);
+    const finalView = session.source.getView();
     expect(finalView).toMatchObject({
       isRunning: false,
       calls: { "o11-remove": { status: "done" } },
@@ -1652,66 +1438,57 @@ test("the store shows a removal awaiting consent, and runs it once the person al
       role: "assistant",
       status: { type: "complete" },
     });
-    expect(restored).toEqual([]);
-    expect(reported).toEqual([]);
+    expect(session.restored).toEqual([]);
+    expect(session.reported).toEqual([]);
   } finally {
-    unsubscribe();
-    close();
+    session.end();
   }
 }, 30_000);
 
 test("a Stop while a removal awaits consent ends it, and an answer after that changes nothing and runs nothing", async () => {
   const conversation = await conversationFor("store-approval-stopped");
   faux.setResponses(removalScript("o12"));
-  const gate = approvalGateFor();
-  const executed: string[] = [];
-  const { store, restored, reported, settledHere, close } = storeFor(
-    conversation,
-    conversation.client,
-    async ({ toolName }) => {
-      executed.push(toolName);
-      return {
-        output: toolName === "removePlace" ? { applied: true } : outline,
-      };
-    },
-    gate,
-  );
-  const view = () =>
-    selectConversationStateView(store.getState(), gate.approvals);
+  const session = await removalSessionFor(conversation);
   try {
-    store.dispatch({
-      type: "sendRequested",
-      messageId: `page-message-${crypto.randomUUID()}`,
-      text: "Remove the place.",
-    });
+    session.source.actions.send({ text: "Remove the place." });
     await vi.waitFor(
-      () => expect(view().calls["o12-remove"]).toEqual(awaitingRemoval),
+      () =>
+        expect(session.source.getView().calls["o12-remove"]).toEqual(
+          awaitingRemoval,
+        ),
       { timeout: 10_000, interval: 10 },
     );
 
     const stoppedAt = now();
-    store.dispatch({ type: "stopRequested" });
-    expect(view()).toMatchObject({
+    session.source.actions.stop();
+    expect(session.source.getView()).toMatchObject({
       stopPending: true,
       calls: { "o12-remove": { status: "ended" } },
     });
-    expect(gate.coordinator.approvalState("o12-remove")).toBe("refused");
+    expect(session.coordinator.approvalState("o12-remove")).toBe("refused");
 
-    const settlement = await settledHere();
+    const settlement = await lastSettlement(conversation);
     faux.setResponses([]);
     expect(settlement.outcome).toBe("aborted");
+    await vi.waitFor(
+      () => expect(session.source.getView().stopPending).toBe(false),
+      { timeout: 10_000, interval: 10 },
+    );
 
-    store.respondToApproval({ toolCallId: "o12-remove", kind: "allow-once" });
-    expect(gate.answers).toEqual([{ kind: "allow-once", took: false }]);
+    session.source.actions.respondToApproval({
+      toolCallId: "o12-remove",
+      kind: "allow-once",
+    });
+    expect(session.answers).toEqual([{ kind: "allow-once", took: false }]);
     await sleep(300);
 
-    expect(executed).toEqual(["readNetOutline"]);
+    expect(session.executed).toEqual(["readNetOutline"]);
     expect(
       wireUnder(conversation, "o12-remove").filter(
         (event) => event.startedAt >= stoppedAt && event.method === "POST",
       ),
     ).toEqual([]);
-    const finalView = view();
+    const finalView = session.source.getView();
     expect(finalView).toMatchObject({
       isRunning: false,
       stopPending: false,
@@ -1721,57 +1498,41 @@ test("a Stop while a removal awaits consent ends it, and an answer after that ch
       role: "assistant",
       status: { type: "incomplete", reason: "cancelled" },
     });
-    expect(restored).toEqual([]);
-    expect(reported).toEqual([]);
+    expect(session.restored).toEqual([]);
+    expect(session.reported).toEqual([]);
   } finally {
-    close();
+    session.end();
   }
 }, 30_000);
 
 test("a removal the person denies shows their refusal to the thread, and a Stop's ending shows none", async () => {
   const conversation = await conversationFor("store-approval-denied");
   faux.setResponses(removalScript("o12-denied"));
-  const gate = approvalGateFor();
-  const executed: string[] = [];
-  const { store, restored, reported, settledHere, close } = storeFor(
-    conversation,
-    conversation.client,
-    async ({ toolName }) => {
-      executed.push(toolName);
-      return {
-        output: toolName === "removePlace" ? { applied: true } : outline,
-      };
-    },
-    gate,
-  );
-  const source = createConversationSource(store, {
-    tools: browserTools,
-    approvals: gate.approvals,
-  });
+  const session = await removalSessionFor(conversation);
   try {
-    store.dispatch({
-      type: "sendRequested",
-      messageId: `page-message-${crypto.randomUUID()}`,
-      text: "Remove the place.",
-    });
+    session.source.actions.send({ text: "Remove the place." });
     await vi.waitFor(
       () =>
-        expect(source.getView().calls["o12-denied-remove"]).toEqual(
+        expect(session.source.getView().calls["o12-denied-remove"]).toEqual(
           awaitingRemoval,
         ),
       { timeout: 10_000, interval: 10 },
     );
 
-    source.actions.respondToApproval({
+    session.source.actions.respondToApproval({
       toolCallId: "o12-denied-remove",
       kind: "reject-once",
     });
-    expect(gate.answers).toEqual([{ kind: "reject-once", took: true }]);
-    const settlement = await settledHere();
+    expect(session.answers).toEqual([{ kind: "reject-once", took: true }]);
+    await vi.waitFor(
+      () => expect(session.source.getView().isRunning).toBe(false),
+      { timeout: 20_000, interval: 10 },
+    );
+    const settlement = await lastSettlement(conversation);
 
     expect(settlement.outcome).toBe("completed");
-    expect(executed).toEqual(["readNetOutline"]);
-    const view = source.getView();
+    expect(session.executed).toEqual(["readNetOutline"]);
+    const view = session.source.getView();
     expect(view.calls["o12-denied-remove"]).toStrictEqual({
       status: "ended",
       approved: false,
@@ -1786,167 +1547,88 @@ test("a removal the person denies shows their refusal to the thread, and a Stop'
     expect(removal).toMatchObject({
       approval: { id: "o12-denied-remove", approved: false },
     });
-    expect(restored).toEqual([]);
-    expect(reported).toEqual([]);
+    expect(session.restored).toEqual([]);
+    expect(session.reported).toEqual([]);
   } finally {
-    close();
+    session.end();
   }
 }, 30_000);
 
 test("a Stop right after the person allows a removal, before its admission resumes, runs nothing and posts nothing", async () => {
   const conversation = await conversationFor("store-approval-allowed-stopped");
   faux.setResponses(removalScript("o12-allowed"));
-  const gate = approvalGateFor();
-  const executed: string[] = [];
-  const { store, restored, reported, settledHere, close } = storeFor(
-    conversation,
-    conversation.client,
-    async ({ toolName }) => {
-      executed.push(toolName);
-      return {
-        output: toolName === "removePlace" ? { applied: true } : outline,
-      };
-    },
-    gate,
-  );
-  const view = () =>
-    selectConversationStateView(store.getState(), gate.approvals);
+  const session = await removalSessionFor(conversation);
   try {
-    store.dispatch({
-      type: "sendRequested",
-      messageId: `page-message-${crypto.randomUUID()}`,
-      text: "Remove the place.",
-    });
+    session.source.actions.send({ text: "Remove the place." });
     await vi.waitFor(
-      () => expect(view().calls["o12-allowed-remove"]).toEqual(awaitingRemoval),
+      () =>
+        expect(session.source.getView().calls["o12-allowed-remove"]).toEqual(
+          awaitingRemoval,
+        ),
       { timeout: 10_000, interval: 10 },
     );
 
     // Both land in one task: the admission's answer reaches the call after the Stop.
     const stoppedAt = now();
-    store.respondToApproval({
+    session.source.actions.respondToApproval({
       toolCallId: "o12-allowed-remove",
       kind: "allow-once",
     });
-    store.dispatch({ type: "stopRequested" });
-    expect(gate.answers).toEqual([{ kind: "allow-once", took: true }]);
+    session.source.actions.stop();
+    expect(session.answers).toEqual([{ kind: "allow-once", took: true }]);
 
-    const settlement = await settledHere();
+    const settlement = await lastSettlement(conversation);
     faux.setResponses([]);
     expect(settlement.outcome).toBe("aborted");
+    await vi.waitFor(
+      () => expect(session.source.getView().stopPending).toBe(false),
+      { timeout: 10_000, interval: 10 },
+    );
     await sleep(300);
 
-    expect(executed).toEqual(["readNetOutline"]);
+    expect(session.executed).toEqual(["readNetOutline"]);
     expect(
       wireUnder(conversation, "o12-allowed-remove").filter(
         (event) => event.startedAt >= stoppedAt && event.method === "POST",
       ),
     ).toEqual([]);
-    expect(view().calls["o12-allowed-remove"]).toStrictEqual({
+    expect(session.source.getView().calls["o12-allowed-remove"]).toStrictEqual({
       status: "ended",
     });
-    expect(restored).toEqual([]);
-    expect(reported).toEqual([]);
+    expect(session.restored).toEqual([]);
+    expect(session.reported).toEqual([]);
   } finally {
-    close();
+    session.end();
   }
 }, 30_000);
 
-/** The status each view showed for `toolCallId`, in order, without repeats. */
-const callStatusesIn = (
-  views: readonly ConversationView[],
-  toolCallId: string,
-) => {
-  const statuses: string[] = [];
-  for (const view of views) {
-    const status = view.calls[toolCallId]?.status;
-    if (status !== undefined && statuses.at(-1) !== status) {
-      statuses.push(status);
-    }
-  }
-  return statuses;
-};
-
 test("a session rebuilt mid-turn stops the reply it left, asks again for a tool it always allowed, and runs nothing after it ended", async () => {
   const conversation = await conversationFor("session-rebuilt");
-  // The session resolves its chat endpoint against the page's origin.
-  vi.stubGlobal("window", { location: { origin: "http://brunch.test" } });
-  const coordinators: ReturnType<
-    typeof createBrunchMutationApprovalCoordinator
-  >[] = [];
   const executed: {
     readonly session: string;
     readonly toolCallId: string;
     readonly at: number;
   }[] = [];
-  const restored: string[] = [];
-  const reported: unknown[] = [];
   const heldCall = "o13-second-remove";
   const entered = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
-  const sessionFor = (name: string) =>
-    createConversationSession({
-      connection: {
-        actorKey: conversation.identity.actorKey,
-        chatEndpoint: "http://brunch.test/agents/petrinaut",
-        fetch: () => conversation.fetch,
+  const sessionNamed = (name: string) =>
+    sessionFor(conversation, {
+      execute: async ({ toolCallId, toolName }) => {
+        executed.push({ session: name, toolCallId, at: now() });
+        if (toolCallId === heldCall) {
+          entered.resolve();
+          // The editor finishes after the session ended: nothing is posted.
+          await release.promise;
+        }
+        return toolName === "removePlace" ? { applied: true } : outline;
       },
-      binding: conversation.initialData.binding,
-      tools: { clientToolNames: canonicalPetrinautClientToolNames },
-      editor: {
-        // A read carries the revision it saw, which the server issues a change against.
-        metadataFor: () => ({ documentRevision: { before: "revision-1" } }),
-        prepareInput: () => {},
-        acceptsRevision: () => true,
-        execute: async ({ toolCallId, toolName }) => {
-          executed.push({ session: name, toolCallId, at: now() });
-          if (toolCallId === heldCall) {
-            entered.resolve();
-            // The editor finishes after the session ended: nothing is posted.
-            await release.promise;
-          }
-          return {
-            output: toolName === "removePlace" ? { applied: true } : outline,
-          };
-        },
-      },
-      approvals: {
-        createCoordinator: () => {
-          const coordinator = createBrunchMutationApprovalCoordinator();
-          coordinators.push(coordinator);
-          return coordinator;
-        },
-        optionsFor: approvalOptionsFor,
-        admissionFor: (coordinator) =>
-          createBrunchMutationAdmission({
-            approval: coordinator,
-            readDefinition: () => undefined,
-            netIsAsModelBuiltIt: () => false,
-            forgetModelChange: () => {},
-          }),
-      },
-      restoreDraft: (text) => restored.push(text),
-      report: (error) => reported.push(error),
     });
-  /** Every view `session` shows, as its source changes. */
-  const viewsOfSession = (session: Awaited<ReturnType<typeof sessionFor>>) => {
-    const views: ConversationView[] = [];
-    session.source.subscribe(() => {
-      const view = session.source.getView();
-      if (views.at(-1) !== view) views.push(view);
-    });
-    return views;
-  };
-  const lastSubmission = () =>
-    conversation
-      .latest()
-      .conversation?.messages.findLast(({ purpose }) => purpose === "user")
-      ?.submissionId;
+  const lastSubmission = () => recordedUserSubmissions(conversation)?.at(-1);
 
-  const first = await sessionFor("first");
-  let second: Awaited<ReturnType<typeof sessionFor>> | undefined;
+  const first = await sessionNamed("first");
+  let second: Awaited<ReturnType<typeof sessionNamed>> | undefined;
   try {
-    const firstViews = viewsOfSession(first);
     await vi.waitFor(() => expect(conversation.latest().phase).toBe("absent"), {
       timeout: 5_000,
       interval: 10,
@@ -1974,21 +1656,9 @@ test("a session rebuilt mid-turn stops the reply it left, asks again for a tool 
         }),
       { timeout: 20_000, interval: 10 },
     );
-    // This test's own observation opened before the conversation existed.
-    conversation.observation.refresh();
-    const firstSubmission = await vi.waitFor(
-      () => {
-        const submissionId = lastSubmission();
-        if (submissionId === undefined) {
-          throw new Error("The record shows no submission yet.");
-        }
-        return submissionId;
-      },
-      { timeout: 5_000, interval: 10 },
-    );
-    expect((await settled(conversation, firstSubmission)).outcome).toBe(
-      "completed",
-    );
+    const firstSettlement = await lastSettlement(conversation);
+    expect(firstSettlement.outcome).toBe("completed");
+    const firstSubmission = firstSettlement.submissionId;
 
     // A later turn of the same session: the same tool runs without asking,
     // and the editor is still running it when the session ends.
@@ -2001,7 +1671,7 @@ test("a session rebuilt mid-turn stops the reply it left, asks again for a tool 
     ]);
     first.source.actions.send({ text: "Remove place two." });
     await entered.promise;
-    expect(callStatusesIn(firstViews, heldCall)).toEqual([
+    expect(callStatusesIn(first.views, heldCall)).toEqual([
       "waiting",
       "running",
     ]);
@@ -2022,15 +1692,14 @@ test("a session rebuilt mid-turn stops the reply it left, asks again for a tool 
     const endedAt = now();
     first.end();
     const firstEndedView = first.source.getView();
-    second = await sessionFor("second");
-    const secondViews = viewsOfSession(second);
+    second = await sessionNamed("second");
 
     // (a) The first session's leave stopped its running reply.
     const settlement = await settled(conversation, secondSubmission);
     release.resolve();
     expect(settlement.outcome).toBe("aborted");
     expect(firstEndedView.calls[heldCall]).toEqual({ status: "ended" });
-    expect(coordinators[0]?.getPendingSnapshot().size).toBe(0);
+    expect(first.coordinator.getPendingSnapshot().size).toBe(0);
 
     // (b) In the new session, the same tool asks again.
     await vi.waitFor(
@@ -2050,8 +1719,10 @@ test("a session rebuilt mid-turn stops the reply it left, asks again for a tool 
         ),
       { timeout: 10_000, interval: 10 },
     );
-    expect(coordinators).toHaveLength(2);
-    expect(coordinators[1]?.approvalState("o13-third-remove")).toBe("awaiting");
+    expect(second.coordinator).not.toBe(first.coordinator);
+    expect(second.coordinator.approvalState("o13-third-remove")).toBe(
+      "awaiting",
+    );
     second.source.actions.respondToApproval({
       toolCallId: "o13-third-remove",
       kind: "allow-once",
@@ -2087,20 +1758,21 @@ test("a session rebuilt mid-turn stops the reply it left, asks again for a tool 
       "second o13-third-read",
       "second o13-third-remove",
     ]);
-    expect(callStatusesIn(secondViews, "o13-third-remove")).toEqual([
+    expect(callStatusesIn(second.views, "o13-third-remove")).toEqual([
       "waiting",
       "running",
       "awaiting-consent",
       "running",
       "done",
     ]);
-    expect(restored).toEqual([]);
-    expect(reported).toEqual([]);
+    for (const session of [first, second]) {
+      expect(session.restored).toEqual([]);
+      expect(session.reported).toEqual([]);
+    }
   } finally {
     release.resolve();
     first.end();
     second?.end();
-    vi.unstubAllGlobals();
   }
 }, 60_000);
 
@@ -2150,8 +1822,8 @@ const steeredSse = (
   });
 };
 
-/** Every part of the store's view for `toolCallId`. */
-const viewPartsOf = (view: ConversationView, toolCallId: string) =>
+/** Every part of `view` for `toolCallId`. */
+const viewPartsOf = (view: ThreadView, toolCallId: string) =>
   view.messages.flatMap(({ parts }) =>
     parts.filter(
       (part) => "toolCallId" in part && part.toolCallId === toolCallId,
@@ -2177,66 +1849,56 @@ test("a live tool-input stream cut mid-input is reopened, and the input reaches 
     readonly submissionId: string | null;
   }[] = [];
   let cutAt: number | undefined;
-  // The first live stream is cut right after the frame that starts the
-  // call's input, so the rest of the input comes only on a stream reopened.
-  const liveFetch: typeof fetch = async (input, init) => {
-    const request = new Request(input, init);
-    const url = new URL(request.url);
-    const response = await conversation.fetch(request);
-    if (!url.pathname.endsWith("/live")) return response;
-    liveRequests.push({
-      at: at(),
-      submissionId: url.searchParams.get("submissionId"),
-    });
-    return steeredSse(response, async (frame) => {
-      if (
-        cutAt === undefined &&
-        frame.includes('"tool-input-start"') &&
-        frame.includes(toolCallId)
-      ) {
-        cutAt = at();
-        return "pass-and-cut";
-      }
-      return "pass";
-    });
-  };
-  // The record's frames are held from the first that names the call, so
-  // the record cannot hold the call until the test lets it.
   const recordReleased = Promise.withResolvers<void>();
   let recordHeldAt: number | undefined;
-  const client = clientThrough(conversation, async (input, init) => {
-    const request = new Request(input, init);
-    const response = await conversation.fetch(request);
-    if (new URL(request.url).searchParams.get("view") !== "updates") {
-      return response;
-    }
-    return steeredSse(response, async (frame) => {
-      if (frame.includes(toolCallId)) {
-        recordHeldAt ??= at();
-        await recordReleased.promise;
-      }
-      return "pass";
-    });
-  });
   const executed: string[] = [];
-  const { store, restored, reported, settledHere, close } = storeFor(
-    { ...conversation, fetch: liveFetch },
-    client,
-    async (call) => {
-      executed.push(call.toolCallId);
-      return { output: outline };
+  const session = await sessionFor(conversation, {
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      const response = await conversation.fetch(request);
+      // The first live stream is cut right after the frame that starts the
+      // call's input, so the rest of the input comes only on a stream reopened.
+      if (url.pathname.endsWith("/live")) {
+        liveRequests.push({
+          at: at(),
+          submissionId: url.searchParams.get("submissionId"),
+        });
+        return steeredSse(response, async (frame) => {
+          if (
+            cutAt === undefined &&
+            frame.includes('"tool-input-start"') &&
+            frame.includes(toolCallId)
+          ) {
+            cutAt = at();
+            return "pass-and-cut";
+          }
+          return "pass";
+        });
+      }
+      // The record's frames are held from the first that names the call, so
+      // the record cannot hold the call until the test lets it.
+      if (url.searchParams.get("view") === "updates") {
+        return steeredSse(response, async (frame) => {
+          if (frame.includes(toolCallId)) {
+            recordHeldAt ??= at();
+            await recordReleased.promise;
+          }
+          return "pass";
+        });
+      }
+      return response;
     },
-  );
-  const source = createConversationSource(store, { tools: browserTools });
+    execute: async (call) => {
+      executed.push(call.toolCallId);
+      return outline;
+    },
+  });
   try {
-    store.dispatch({
-      type: "sendRequested",
-      messageId: `page-message-${crypto.randomUUID()}`,
-      text: "Read the net.",
-    });
+    session.source.actions.send({ text: "Read the net." });
     const shown = await vi.waitFor(
       () => {
-        const parts = viewPartsOf(source.getView(), toolCallId);
+        const parts = viewPartsOf(session.source.getView(), toolCallId);
         expect(parts).toEqual([
           expect.objectContaining({ state: "input-streaming", input: {} }),
         ]);
@@ -2244,19 +1906,7 @@ test("a live tool-input stream cut mid-input is reopened, and the input reaches 
       },
       { timeout: 10_000, interval: 5 },
     );
-    // The record does not hold the call yet: its frames are held.
-    expect(
-      store
-        .getState()
-        .observation.record?.messages.some(({ parts }) =>
-          parts.some(
-            (part) =>
-              "toolCallId" in part &&
-              part.toolCallId === toolCallId &&
-              part.state !== "input-streaming",
-          ),
-        ),
-    ).toBe(false);
+    // The record does not hold the call yet: its first frame naming it is held.
     expect(recordHeldAt).toBeDefined();
     // Shown after the cut, by the one stream reopened for the submission.
     expect(cutAt).toBeDefined();
@@ -2267,12 +1917,20 @@ test("a live tool-input stream cut mid-input is reopened, and the input reaches 
     );
     recordReleased.resolve();
 
-    const settlement = await settledHere();
+    await vi.waitFor(
+      () =>
+        expect(session.source.getView()).toMatchObject({
+          isRunning: false,
+          calls: { [toolCallId]: { status: "done" } },
+        }),
+      { timeout: 20_000, interval: 10 },
+    );
+    const settlement = await lastSettlement(conversation);
     expect(settlement.outcome).toBe("completed");
     expect(executed).toEqual([toolCallId]);
     // Nothing reopened the stream once its submission finished.
     expect(liveRequests).toHaveLength(2);
-    const view = source.getView();
+    const view = session.source.getView();
     expect(viewPartsOf(view, toolCallId)).toEqual([
       expect.objectContaining({ state: "output-available" }),
     ]);
@@ -2282,11 +1940,11 @@ test("a live tool-input stream cut mid-input is reopened, and the input reaches 
         expect.objectContaining({ type: "text", text: "The net is empty." }),
       ]),
     );
-    expect(restored).toEqual([]);
-    expect(reported).toEqual([]);
+    expect(session.restored).toEqual([]);
+    expect(session.reported).toEqual([]);
   } finally {
     recordReleased.resolve();
-    close();
+    session.end();
   }
 }, 30_000);
 
@@ -2306,119 +1964,101 @@ test("the view is out of date while its observation reconnects, keeps the last r
   const openBodies = new Set<ReadableStreamDefaultController<Uint8Array>>();
   let refusals = 0;
   let refused = 0;
-  // A cut errors the open update stream at once, and the next `refusals`
-  // attempts to reconnect fail as a lost network would.
-  const client = clientThrough(conversation, async (input, init) => {
-    const request = new Request(input, init);
-    if (new URL(request.url).searchParams.get("view") !== "updates") {
-      return conversation.fetch(request);
-    }
-    if (refusals > 0) {
-      refusals -= 1;
-      refused += 1;
-      throw new TypeError("fetch failed");
-    }
-    const response = await conversation.fetch(request);
-    if (response.body === null) return response;
-    const reader = response.body.getReader();
-    let tracked: ReadableStreamDefaultController<Uint8Array> | undefined;
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        tracked = controller;
-        openBodies.add(controller);
-      },
-      async pull(controller) {
-        const chunk = await reader.read();
-        if (tracked === undefined || !openBodies.has(tracked)) return;
-        if (chunk.done) {
-          openBodies.delete(tracked);
-          controller.close();
-        } else {
-          controller.enqueue(chunk.value);
-        }
-      },
-      cancel(reason) {
-        if (tracked !== undefined) openBodies.delete(tracked);
-        return reader.cancel(reason);
-      },
-    });
-    return new Response(body, {
-      headers: response.headers,
-      status: response.status,
-      statusText: response.statusText,
-    });
-  });
   const release = Promise.withResolvers<void>();
   const executed: string[] = [];
-  const { store, restored, reported, settledHere, close } = storeFor(
-    conversation,
-    client,
-    async (call) => {
+  // A cut errors the open update stream at once, and the next `refusals`
+  // attempts to reconnect fail as a lost network would.
+  const session = await sessionFor(conversation, {
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      if (new URL(request.url).searchParams.get("view") !== "updates") {
+        return conversation.fetch(request);
+      }
+      if (refusals > 0) {
+        refusals -= 1;
+        refused += 1;
+        throw new TypeError("fetch failed");
+      }
+      const response = await conversation.fetch(request);
+      if (response.body === null) return response;
+      const reader = response.body.getReader();
+      let tracked: ReadableStreamDefaultController<Uint8Array> | undefined;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          tracked = controller;
+          openBodies.add(controller);
+        },
+        async pull(controller) {
+          const chunk = await reader.read();
+          if (tracked === undefined || !openBodies.has(tracked)) return;
+          if (chunk.done) {
+            openBodies.delete(tracked);
+            controller.close();
+          } else {
+            controller.enqueue(chunk.value);
+          }
+        },
+        cancel(reason) {
+          if (tracked !== undefined) openBodies.delete(tracked);
+          return reader.cancel(reason);
+        },
+      });
+      return new Response(body, {
+        headers: response.headers,
+        status: response.status,
+        statusText: response.statusText,
+      });
+    },
+    execute: async (call) => {
       executed.push(call.toolCallId);
       await release.promise;
-      return { output: outline };
+      return outline;
     },
-  );
-  const source = createConversationSource(store, { tools: browserTools });
-  const startedAt = now();
-  const views: {
-    readonly at: number;
-    readonly phase: string;
-    readonly view: ConversationView;
-  }[] = [];
-  const unsubscribe = source.subscribe(() =>
-    views.push({
-      at: Math.round(now() - startedAt),
-      phase: store.getState().observation.phase,
-      view: source.getView(),
-    }),
-  );
+  });
   try {
-    store.dispatch({
-      type: "sendRequested",
-      messageId: `page-message-${crypto.randomUUID()}`,
-      text: "Read the net.",
-    });
+    session.source.actions.send({ text: "Read the net." });
     await vi.waitFor(
       () =>
-        expect(source.getView()).toMatchObject({
+        expect(session.source.getView()).toMatchObject({
           outOfDate: false,
           calls: { [toolCallId]: { status: "running" } },
         }),
       { timeout: 10_000, interval: 10 },
     );
-    const before = source.getView();
+    const before = session.source.getView();
     expect(before.messages.at(-1)?.parts).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ type: "text", text: "Reading the net." }),
       ]),
     );
-    const cutAt = Math.round(now() - startedAt);
+    const cutAt = now();
     refusals = 1;
     for (const body of openBodies) body.error(new TypeError("terminated"));
     openBodies.clear();
-    await vi.waitFor(() => expect(source.getView().outOfDate).toBe(true), {
-      timeout: 10_000,
-      interval: 5,
-    });
-    const outOfDate = source.getView();
-    expect(store.getState().observation.phase).toBe("connecting");
+    await vi.waitFor(
+      () => expect(session.source.getView().outOfDate).toBe(true),
+      { timeout: 10_000, interval: 5 },
+    );
+    const outOfDate = session.source.getView();
     // The last record stays, each message the same object.
     expect(outOfDate.messages).toHaveLength(before.messages.length);
     outOfDate.messages.forEach((message, index) => {
       expect(message).toBe(before.messages[index]);
     });
 
-    await vi.waitFor(() => expect(source.getView().outOfDate).toBe(false), {
-      timeout: 10_000,
-      interval: 10,
-    });
-    expect(store.getState().observation.phase).toBe("live");
+    await vi.waitFor(
+      () => expect(session.source.getView().outOfDate).toBe(false),
+      { timeout: 10_000, interval: 10 },
+    );
     release.resolve();
-    const settlement = await settledHere();
+    await vi.waitFor(
+      () => expect(session.source.getView().isRunning).toBe(false),
+      { timeout: 20_000, interval: 10 },
+    );
+    const settlement = await lastSettlement(conversation);
     expect(settlement.outcome).toBe("completed");
 
-    const view = source.getView();
+    const view = session.source.getView();
     expect(view.outOfDate).toBe(false);
     expect(refused).toBe(1);
     expect(executed).toEqual([toolCallId]);
@@ -2439,20 +2079,16 @@ test("the view is out of date while its observation reconnects, keeps the last r
       "The net is empty.",
     ]);
     expect(viewPartsOf(view, toolCallId)).toHaveLength(1);
-    // From the cut: out of date while connecting, then up to date once live.
-    const phases = views
+    // From the cut: out of date while reconnecting, then up to date again.
+    const staleness = session.views
       .filter(({ at }) => at >= cutAt)
-      .map(({ phase, view: { outOfDate: stale } }) => `${phase} ${stale}`)
-      .filter((entry, index, all) => entry !== all[index - 1]);
-    expect(phases.slice(phases.indexOf("connecting true"))).toEqual([
-      "connecting true",
-      "live false",
-    ]);
-    expect(restored).toEqual([]);
-    expect(reported).toEqual([]);
+      .map(({ view: { outOfDate: stale } }) => stale)
+      .filter((stale, index, all) => stale !== all[index - 1]);
+    expect(staleness.slice(staleness.indexOf(true))).toEqual([true, false]);
+    expect(session.restored).toEqual([]);
+    expect(session.reported).toEqual([]);
   } finally {
     release.resolve();
-    unsubscribe();
-    close();
+    session.end();
   }
 }, 30_000);

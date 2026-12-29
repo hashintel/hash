@@ -86,7 +86,9 @@ export const completeSignup = async (
   await page.getByRole("button", { name: "Continue" }).click();
 
   await page.waitForURL("/");
-  await expect(page.locator("text=Get support")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^Welcome back/ }),
+  ).toBeVisible();
 };
 
 /**

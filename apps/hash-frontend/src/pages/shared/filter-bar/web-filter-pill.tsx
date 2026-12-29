@@ -16,6 +16,8 @@ export type InternalWeb = {
 };
 
 export type WebFilterState = {
+  /** Keep explicit IDs in shared URLs even when they coincide with all of the viewer's webs. */
+  explicitSelection?: boolean;
   selectedInternalWebIds: Set<WebId>;
   includeOtherWebs: boolean;
 };
@@ -27,12 +29,14 @@ type WebFilterPillProps = {
 };
 
 const buildLabel = ({
+  hasSharedWebs,
   internalWebs,
   selectedInternalWebIds,
   includeOtherWebs,
 }: {
   internalWebs: InternalWeb[];
   selectedInternalWebIds: Set<WebId>;
+  hasSharedWebs: boolean;
   includeOtherWebs: boolean;
 }): string => {
   const selectedWebs = internalWebs.filter(({ webId }) =>
@@ -40,7 +44,7 @@ const buildLabel = ({
   );
   const selectedCount = selectedWebs.length;
   const totalCount = internalWebs.length;
-  const allSelected = selectedCount === totalCount;
+  const allSelected = selectedCount === totalCount && !hasSharedWebs;
   const selectedWebName =
     selectedCount === 1 ? selectedWebs[0]!.name : undefined;
 
@@ -67,7 +71,9 @@ const buildLabel = ({
   if (selectedWebName) {
     return selectedWebName;
   }
-  return `${selectedCount} of ${totalCount}`;
+  return hasSharedWebs
+    ? `${selectedCount} webs`
+    : `${selectedCount} of ${totalCount}`;
 };
 
 export const WebFilterPill: FunctionComponent<WebFilterPillProps> = ({
@@ -80,14 +86,19 @@ export const WebFilterPill: FunctionComponent<WebFilterPillProps> = ({
     popupId: "entities-visualizer-web-filter-pill",
   });
 
-  const webItems = useMemo(
-    () =>
-      internalWebs.map(({ webId, name }) => ({
+  const webItems = useMemo(() => {
+    const known = new Set(internalWebs.map(({ webId }) => webId));
+    const sharedWebs = [...webState.selectedInternalWebIds].filter(
+      (id) => !known.has(id),
+    );
+    return [
+      ...internalWebs,
+      ...sharedWebs.map((webId) => ({
         webId,
-        label: name,
+        name: `Shared web · ${webId.slice(0, 8)}`,
       })),
-    [internalWebs],
-  );
+    ];
+  }, [internalWebs, webState.selectedInternalWebIds]);
 
   const toggleInternalWeb = useCallback(
     (webId: WebId) => {
@@ -98,7 +109,10 @@ export const WebFilterPill: FunctionComponent<WebFilterPillProps> = ({
         } else {
           next.add(webId);
         }
-        return { ...prev, selectedInternalWebIds: next };
+        return {
+          includeOtherWebs: prev.includeOtherWebs,
+          selectedInternalWebIds: next,
+        };
       });
     },
     [setWebState],
@@ -112,7 +126,8 @@ export const WebFilterPill: FunctionComponent<WebFilterPillProps> = ({
   }, [setWebState]);
 
   const label = buildLabel({
-    internalWebs,
+    internalWebs: webItems,
+    hasSharedWebs: webItems.length !== internalWebs.length,
     selectedInternalWebIds: webState.selectedInternalWebIds,
     includeOtherWebs: webState.includeOtherWebs,
   });
@@ -139,7 +154,7 @@ export const WebFilterPill: FunctionComponent<WebFilterPillProps> = ({
         anchorOrigin={{ vertical: 30, horizontal: "left" }}
         transformOrigin={{ vertical: "top", horizontal: "left" }}
       >
-        {webItems.map(({ webId, label: itemLabel }) => (
+        {webItems.map(({ webId, name: itemLabel }) => (
           <MenuCheckboxItem
             key={webId}
             selected={webState.selectedInternalWebIds.has(webId)}

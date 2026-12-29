@@ -12,9 +12,9 @@
  */
 import { readFileSync } from "node:fs";
 
-import { listedSelection } from "../../petrinaut/selection";
+import { listedSelection } from "../../contracts/hosts/petrinaut/selection";
 
-import type { InterviewBudget } from "../../petrinaut/interview-budget";
+import type { InterviewBudget } from "../../contracts/hosts/petrinaut/interview-budget";
 import type { SelectionItem } from "@hashintel/petrinaut-core/selection";
 
 /** One skill as the model first sees it, before activating it. */

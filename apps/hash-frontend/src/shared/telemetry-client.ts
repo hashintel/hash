@@ -2,6 +2,11 @@ import { v4 as uuid } from "uuid";
 
 import { apiOrigin } from "@local/hash-isomorphic-utils/environment";
 
+import {
+  hasPrivateQueryParam,
+  privateQueryParams,
+} from "./private-query-params";
+
 import type { TelemetryRequest } from "@local/hash-isomorphic-utils/telemetry/types";
 
 /**
@@ -57,7 +62,21 @@ export const sendTelemetry = (
 };
 
 /** Report a page view. */
-export const trackPageView = (path: string): void => {
+export const trackPageView = (asPath: string): void => {
+  let path = asPath;
+  if (asPath.includes("?")) {
+    try {
+      const url = new URL(asPath, apiOrigin);
+      if (hasPrivateQueryParam(url.searchParams)) {
+        for (const key of privateQueryParams) {
+          url.searchParams.delete(key);
+        }
+        path = url.pathname + url.search + url.hash;
+      }
+    } catch {
+      return;
+    }
+  }
   sendTelemetry({
     events: [{ type: "page", name: path, properties: { path } }],
   });

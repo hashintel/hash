@@ -6,28 +6,38 @@ import {
   Tooltip,
 } from "@mui/material";
 
-import type { ReactElement } from "react";
+import { SegmentedControl } from "@hashintel/ds-components";
 
-type TableHeaderToggleProps<Option extends string> = {
-  options: {
-    label: string;
-    icon: ReactElement;
-    value: Option;
-  }[];
+import { type ViewLayout, viewLayouts } from "./visualizer-views";
+
+type TableHeaderToggleProps<Option extends ViewLayout> = {
+  inPanel: boolean;
+  options: Option[];
   setValue: (value: Option) => void;
   value: Option;
 };
 
-/**
- * A segmented control: the options share one track and the selected option is
- * shown as a raised (pressed) white pill. Built on MUI's `ToggleButtonGroup` so
- * it stays in step with the surrounding MUI-styled toolbar.
- */
-export const TableHeaderToggle = <Option extends string>({
+export const TableHeaderToggle = <Option extends ViewLayout>({
+  inPanel,
   options,
   setValue,
   value: selectedValue,
 }: TableHeaderToggleProps<Option>) => {
+  if (inPanel) {
+    return (
+      <SegmentedControl
+        aria-label="Layout"
+        size="sm"
+        value={selectedValue}
+        onChange={setValue}
+        items={options.map((value) => {
+          const { label, iconName } = viewLayouts[value];
+          return { value, label, iconName };
+        })}
+      />
+    );
+  }
+
   return (
     <ToggleButtonGroup
       value={selectedValue}
@@ -82,18 +92,21 @@ export const TableHeaderToggle = <Option extends string>({
         },
       }}
     >
-      {options.map(({ icon, label, value: optionValue }) => (
-        <ToggleButton
-          key={optionValue}
-          disableRipple
-          value={optionValue}
-          aria-label={label}
-        >
-          <Tooltip title={label} placement="top">
-            <Box sx={{ lineHeight: 0 }}>{icon}</Box>
-          </Tooltip>
-        </ToggleButton>
-      ))}
+      {options.map((optionValue) => {
+        const { icon, tooltip } = viewLayouts[optionValue];
+        return (
+          <ToggleButton
+            key={optionValue}
+            disableRipple
+            value={optionValue}
+            aria-label={tooltip}
+          >
+            <Tooltip title={tooltip} placement="top">
+              <Box sx={{ lineHeight: 0 }}>{icon}</Box>
+            </Tooltip>
+          </ToggleButton>
+        );
+      })}
     </ToggleButtonGroup>
   );
 };
