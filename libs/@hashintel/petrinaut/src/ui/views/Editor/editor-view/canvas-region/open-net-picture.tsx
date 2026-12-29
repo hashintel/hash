@@ -90,6 +90,7 @@ export const OpenNetPicture: React.FC<{ visualizer: NetVisualizer }> = ({
               <NetStateVisualization
                 net={net}
                 code={visualizer.code}
+                plugin={visualizer.plugin}
                 path={statePath}
                 size={size}
               />
