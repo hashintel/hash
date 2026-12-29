@@ -8,7 +8,7 @@ import {
   type PluginHook,
 } from "@hashintel/petrinaut/ui/plugin";
 
-import { saveNetInStorage } from "../main/app/local-storage-demo/use-local-storage-sdcpns";
+import { tabNetLibrary } from "../main/app/local-storage-demo/documents/net-library";
 import { navigationStateToSharedSearch } from "./navigation-search";
 
 const copyFailedStyle = css({
@@ -28,25 +28,26 @@ const LocalCopyPlugin = definePetrinautPlugin({
   readOnlyAction: { label: "Make a local copy" },
 });
 
-/** Saves the net under its title plus "(copy)", then opens it at `/local/$netId` with the current view. */
+/** Saves the net under its title plus "(copy)", then opens it at `/local/$netId` with the current view, once the browser has stored it. */
 const useLocalCopyPlugin: PluginHook<typeof LocalCopyPlugin> = (api) => {
   const navigate = useNavigate();
   const [copyFailed, setCopyFailed] = useState(false);
 
   const makeLocalCopy = () => {
-    try {
-      const net = saveNetInStorage(window.localStorage, {
-        petriNetDefinition: api.document.net.get(),
-        title: `${api.document.title.get()} (copy)`,
-      });
-      void navigate({
-        to: "/local/$netId",
-        params: { netId: net.id },
-        search: navigationStateToSharedSearch(api.editor.navigation.get()),
-      });
-    } catch {
-      setCopyFailed(true);
-    }
+    const definition = api.document.net.get();
+    const title = `${api.document.title.get()} (copy)`;
+    tabNetLibrary()
+      .then((library) => library.create({ definition, title }))
+      .then(
+        (net) => {
+          void navigate({
+            to: "/local/$netId",
+            params: { netId: net.id },
+            search: navigationStateToSharedSearch(api.editor.navigation.get()),
+          });
+        },
+        () => setCopyFailed(true),
+      );
   };
 
   return {

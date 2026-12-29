@@ -842,6 +842,9 @@ __metadata:
     "@ark-ui/react": "npm:5.40.0"
     "@automerge/automerge": "npm:3.6.0"
     "@automerge/automerge-repo": "npm:3.0.0"
+    "@automerge/automerge-repo-subduction": "npm:3.0.0"
+    "@automerge/automerge-repo-subduction-network-messagechannel": "npm:3.0.0"
+    "@automerge/automerge-repo-subduction-storage-indexeddb": "npm:3.0.0"
     "@fast-check/vitest": "catalog:"
     "@flue/sdk": "npm:2.3.0"
     "@hashintel/brunch-agent": "workspace:*"
@@ -1148,6 +1151,38 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@automerge/automerge-repo-subduction-network-messagechannel@npm:3.0.0":
+  version: 3.0.0
+  resolution: "@automerge/automerge-repo-subduction-network-messagechannel@npm:3.0.0"
+  dependencies:
+    "@automerge/subduction": "npm:0.29.0-automerge-repo-niceties.3"
+  peerDependencies:
+    "@automerge/automerge-repo": 3.0.0
+    "@automerge/automerge-repo-subduction": 3.0.0
+  checksum: 10c0/1b8d5a17cc7dd6f4c13a6117eaabe168833fe11b346d9804a8609cc1d2becfe77cc572b6c07345afa098bf1dda3b5a2b4fa3d057701c6d3467af08089a98c0ad
+  languageName: node
+  linkType: hard
+
+"@automerge/automerge-repo-subduction-storage-indexeddb@npm:3.0.0":
+  version: 3.0.0
+  resolution: "@automerge/automerge-repo-subduction-storage-indexeddb@npm:3.0.0"
+  peerDependencies:
+    "@automerge/automerge-repo-subduction": 3.0.0
+  checksum: 10c0/1db8cbf4c07a654e6f60926d9cd8afc5894b334bd55b67e593ae71da5829de8de8d52c2f9e850ba6e68ba7364d5845caea9d7909bda7f63080e319f82c84f8ae
+  languageName: node
+  linkType: hard
+
+"@automerge/automerge-repo-subduction@npm:3.0.0":
+  version: 3.0.0
+  resolution: "@automerge/automerge-repo-subduction@npm:3.0.0"
+  dependencies:
+    "@automerge/automerge-repo": "npm:3.0.0"
+    "@automerge/subduction": "npm:0.29.0-automerge-repo-niceties.3"
+    cbor-x: "npm:^1.6.6"
+  checksum: 10c0/e449808f754f94ce2a17932ab888c908ca57061fa37565650c05f8576a0ee66035fe8aa0b9340e8909c4a13b626fba658e6e69f4c05c070e08ec277e19d12a36
+  languageName: node
+  linkType: hard
+
 "@automerge/automerge-repo@npm:3.0.0":
   version: 3.0.0
   resolution: "@automerge/automerge-repo@npm:3.0.0"
@@ -1165,6 +1200,13 @@ __metadata:
   version: 3.6.0
   resolution: "@automerge/automerge@npm:3.6.0"
   checksum: 10c0/33d35e15e5a1b38a416c659a1a63ef951a61b9a7b33bca8f5d2d7401bfef0c263b41ae641f9691b9613b06e9decd1c6deced31a1ac7ee55944fab56f56307d1c
+  languageName: node
+  linkType: hard
+
+"@automerge/subduction@npm:0.29.0-automerge-repo-niceties.3":
+  version: 0.29.0-automerge-repo-niceties.3
+  resolution: "@automerge/subduction@npm:0.29.0-automerge-repo-niceties.3"
+  checksum: 10c0/03075122057fb05335ef0bb9e03807b060a1e8700c0d8807063284df150e7028318f230bbac49ea4fd8690eb0818523c355e9d4b5ea065540c2619d18fb8c9b8
   languageName: node
   linkType: hard
 

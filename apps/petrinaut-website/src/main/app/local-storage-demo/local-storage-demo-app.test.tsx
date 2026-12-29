@@ -16,6 +16,7 @@ import {
   useLayoutEffect,
   useState,
   type ComponentProps,
+  type ReactElement,
   type ReactNode,
 } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -45,8 +46,18 @@ import {
   parseAssistantSelection,
   resolveDefaultAssistantSelection,
 } from "./assistant-selection";
+import {
+  blockTabRepo,
+  forgetTabRepo,
+  refuseTabRepoWrites,
+} from "./documents/automerge/testing/memory-tab-repo";
+import {
+  listedNets,
+  netDocumentHandle,
+  storedNet,
+  storeNet,
+} from "./documents/automerge/testing/stored-nets";
 import { LocalStorageDemoApp } from "./local-storage-demo-app";
-import { latestOrNewNetInStorage } from "./use-local-storage-sdcpns";
 import { voicePreferenceStorageKey } from "./voice-preference";
 
 import type {
@@ -107,6 +118,8 @@ const editorProps = vi.hoisted(() => ({
     loadPetriNet?: unknown;
     navigation?: unknown;
     plugins?: readonly PetrinautPlugin[];
+    readonly?: boolean;
+    setTitle?: (title: string) => void;
     slots?: { settingsLabs?: ReactNode };
     title?: string;
   } | null,
@@ -170,6 +183,18 @@ const FakeEditorView = (props: Record<string, unknown>) => {
   );
 };
 
+// Each test has a repo of its own, kept in memory.
+vi.mock(
+  "./documents/automerge/tab-repo",
+  () => import("./documents/automerge/testing/memory-tab-repo"),
+);
+/** The nets a test stored, for the demo to open the one edited last. */
+const seededNets: { id: string; lastUpdated: string }[] = [];
+afterEach(() => {
+  forgetTabRepo();
+  seededNets.length = 0;
+});
+
 vi.mock("@hashintel/petrinaut/ui", async (importOriginal) => ({
   // Brunch's chat uses the editor's public UI exports; only the editor is mocked.
   ...(await importOriginal<typeof import("@hashintel/petrinaut/ui")>()),
@@ -200,47 +225,50 @@ const stubStorage = () => {
   } satisfies Storage);
 };
 
-/**
- * The `storage` event another tab's write raises. Built by hand because the
- * stubbed store is not a jsdom `Storage`, which `StorageEvent` insists on.
- */
-const otherTabStorageEvent = (key: string): Event =>
-  Object.defineProperties(new Event("storage"), {
-    key: { value: key },
-    storageArea: { value: localStorage },
+/** Stores empty nets in this browser, as if it had saved them. */
+const seedNets = async (
+  ...nets: { id: string; lastUpdated: string; title: string }[]
+) => {
+  stubStorage();
+  for (const net of nets) {
+    seededNets.push(net);
+    await storeNet({
+      ...net,
+      definition: {
+        places: [],
+        transitions: [],
+        types: [],
+        parameters: [],
+        differentialEquations: [],
+      },
+    });
+  }
+};
+
+const seedStoredNet = () =>
+  seedNets({
+    id: netOneId,
+    lastUpdated: "2020-01-01T00:00:00.000Z",
+    title: "Seeded net",
   });
 
-const storedNet = (params: {
-  id: string;
-  lastUpdated: string;
-  revisionId?: string;
-  title: string;
-}) => ({
-  id: params.id,
-  title: params.title,
-  lastUpdated: params.lastUpdated,
-  ...(params.revisionId === undefined ? {} : { revisionId: params.revisionId }),
-  sdcpn: {
-    places: [],
-    transitions: [],
-    types: [],
-    parameters: [],
-    differentialEquations: [],
-  },
-});
+/** The stored net that was edited last. */
+const latestSeededNetId = () => {
+  const [latest] = seededNets.toSorted(
+    (left, right) =>
+      new Date(right.lastUpdated).getTime() -
+      new Date(left.lastUpdated).getTime(),
+  );
+  if (latest === undefined) {
+    throw new Error("The test stored no net for the demo to open");
+  }
+  return latest.id;
+};
 
-const seedStoredNet = (revisionId?: string) => {
-  stubStorage();
-  localStorage.setItem(
-    "petrinaut-sdcpn",
-    JSON.stringify({
-      [netOneId]: storedNet({
-        id: netOneId,
-        lastUpdated: "2020-01-01T00:00:00.000Z",
-        revisionId,
-        title: "Seeded net",
-      }),
-    }),
+/** What a browser does when its storage is full. */
+const refuseToStore = () => {
+  refuseTabRepoWrites(
+    new DOMException("The quota has been exceeded.", "QuotaExceededError"),
   );
 };
 
@@ -254,6 +282,17 @@ const seedBrunchChoice = () => {
 };
 
 /**
+ * Mounts the demo and waits for the editor, which it shows once the open net's
+ * Automerge document is open.
+ */
+const mountDemo = async (demo: ReactElement) => {
+  editorProps.current = null;
+  const view = render(demo);
+  await waitFor(() => expect(editorProps.current).not.toBeNull());
+  return view;
+};
+
+/**
  * The demo as `/local/$netId` mounts it: open on the most recently edited net,
  * and following its own requests to open another.
  */
@@ -263,9 +302,7 @@ const DemoApp = (
     "netId" | "onOpenNet"
   >,
 ) => {
-  const [netId, setNetId] = useState(
-    () => latestOrNewNetInStorage(localStorage).id,
-  );
+  const [netId, setNetId] = useState(latestSeededNetId);
   return <LocalStorageDemoApp {...props} netId={netId} onOpenNet={setNetId} />;
 };
 
@@ -289,10 +326,10 @@ describe("local storage demo URL navigation", () => {
     return navigation as PetrinautNavigationController;
   };
 
-  test("resolves a URL-borne location into the controller it hands the editor", () => {
-    seedStoredNet();
+  test("resolves a URL-borne location into the controller it hands the editor", async () => {
+    await seedStoredNet();
 
-    render(
+    await mountDemo(
       <DemoApp
         onSearchChange={() => {}}
         search={{
@@ -310,11 +347,11 @@ describe("local storage demo URL navigation", () => {
     ]);
   });
 
-  test("writes an editor navigation back to the URL", () => {
-    seedStoredNet();
+  test("writes an editor navigation back to the URL", async () => {
+    await seedStoredNet();
     const onSearchChange = vi.fn();
 
-    render(<DemoApp onSearchChange={onSearchChange} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={onSearchChange} search={{}} />);
 
     mountedNavigation().onNavigate(
       (current) => ({ ...current, componentId: "component-2" }),
@@ -330,10 +367,10 @@ describe("local storage demo URL navigation", () => {
     );
   });
 
-  test("leaves history to the library default, so a discrete click pushes", () => {
-    seedStoredNet();
+  test("leaves history to the library default, so a discrete click pushes", async () => {
+    await seedStoredNet();
 
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
 
     // Constraining this page's policy once made selections replace, which left
     // the page with no history entries at all and sent the first Back press
@@ -356,12 +393,12 @@ describe("local storage demo URL navigation", () => {
     ).toBe("replace");
   });
 
-  test("opens a new net at its own URL", () => {
-    seedStoredNet();
+  test("opens a new net at its own URL", async () => {
+    await seedStoredNet();
     const onOpenNet = vi.fn();
     const onSearchChange = vi.fn();
 
-    render(
+    await mountDemo(
       <LocalStorageDemoApp
         netId={netOneId}
         onOpenNet={onOpenNet}
@@ -389,16 +426,18 @@ describe("local storage demo URL navigation", () => {
 
     // The route opens the new net with an empty search, so the old net's
     // location goes with its URL rather than through a search write.
+    await waitFor(() => expect(onOpenNet).toHaveBeenCalled());
     const [createdId] = onOpenNet.mock.lastCall as [string];
     expect(createdId).not.toBe(netOneId);
-    expect(localStorage.getItem("petrinaut-sdcpn")).toContain(createdId);
+    expect((await listedNets())[createdId]?.title).toBe("Another net");
+    expect((await storedNet(createdId)).title).toBe("Another net");
     expect(onSearchChange).not.toHaveBeenCalled();
   });
 
-  test("stays on the open net and says why when the browser refuses a new one", () => {
-    seedStoredNet();
+  test("stays on the open net and says why when the browser refuses a new one", async () => {
+    await seedStoredNet();
     const onOpenNet = vi.fn();
-    render(
+    await mountDemo(
       <LocalStorageDemoApp
         netId={netOneId}
         onOpenNet={onOpenNet}
@@ -406,12 +445,7 @@ describe("local storage demo URL navigation", () => {
         search={{}}
       />,
     );
-    localStorage.setItem = () => {
-      throw new DOMException(
-        "The quota has been exceeded.",
-        "QuotaExceededError",
-      );
-    };
+    refuseToStore();
 
     act(() => {
       editorProps.current?.createNewNet?.({
@@ -426,43 +460,34 @@ describe("local storage demo URL navigation", () => {
       });
     });
 
-    expect(onOpenNet).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert").textContent).toContain(
+    expect((await screen.findByRole("alert")).textContent).toContain(
       "Couldn't save the new net: browser storage is full or blocked",
     );
+    expect(onOpenNet).not.toHaveBeenCalled();
   });
 
-  test("clears a refused new net's notice when another net opens", () => {
-    stubStorage();
-    localStorage.setItem(
-      "petrinaut-sdcpn",
-      JSON.stringify({
-        [netOneId]: storedNet({
-          id: netOneId,
-          lastUpdated: "2020-01-01T00:00:00.000Z",
-          title: "Seeded net",
-        }),
-        [netTwoId]: storedNet({
-          id: netTwoId,
-          lastUpdated: "2020-01-02T00:00:00.000Z",
-          title: "Other net",
-        }),
-      }),
+  test("clears a refused new net's notice when another net opens", async () => {
+    await seedNets(
+      {
+        id: netOneId,
+        lastUpdated: "2020-01-01T00:00:00.000Z",
+        title: "Seeded net",
+      },
+      {
+        id: netTwoId,
+        lastUpdated: "2020-01-02T00:00:00.000Z",
+        title: "Other net",
+      },
     );
     const props = {
       onOpenNet: () => {},
       onSearchChange: () => {},
       search: {},
     };
-    const { rerender } = render(
+    const { rerender } = await mountDemo(
       <LocalStorageDemoApp netId={netOneId} {...props} />,
     );
-    localStorage.setItem = () => {
-      throw new DOMException(
-        "The quota has been exceeded.",
-        "QuotaExceededError",
-      );
-    };
+    refuseToStore();
     act(() => {
       editorProps.current?.createNewNet?.({
         petriNetDefinition: {
@@ -475,7 +500,7 @@ describe("local storage demo URL navigation", () => {
         title: "Another net",
       });
     });
-    expect(screen.getByRole("alert").textContent).toContain(
+    expect((await screen.findByRole("alert")).textContent).toContain(
       "Couldn't save the new net",
     );
 
@@ -485,8 +510,8 @@ describe("local storage demo URL navigation", () => {
     expect(screen.queryByText(/Couldn't save the new net/)).toBeNull();
   });
 
-  test("explains a net the browser does not hold", () => {
-    seedStoredNet();
+  test("explains a net the browser does not hold", async () => {
+    await seedStoredNet();
 
     render(
       <LocalStorageDemoApp
@@ -497,14 +522,14 @@ describe("local storage demo URL navigation", () => {
       />,
     );
 
-    expect(screen.getByText("Local document not found")).toBeTruthy();
+    expect(await screen.findByText("Local document not found")).toBeTruthy();
   });
 
-  test("clears a multi-item selection the URL never carried", () => {
-    seedStoredNet();
+  test("clears a multi-item selection the URL never carried", async () => {
+    await seedStoredNet();
     const onSearchChange = vi.fn();
 
-    render(<DemoApp onSearchChange={onSearchChange} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={onSearchChange} search={{}} />);
 
     // A selection of more than one item projects to an empty search, so the
     // URL is already empty and writing `{}` to it changes no prop. Clearing
@@ -537,28 +562,31 @@ describe("local storage demo URL navigation", () => {
       });
     });
 
-    expect(mountedNavigation().state.selection).toEqual([]);
+    // The editor is back once the new net's document is open.
+    await waitFor(() =>
+      expect(mountedNavigation().state.selection).toEqual([]),
+    );
   });
 });
 
-describe("local document revision persistence", () => {
+describe("local documents in Automerge", () => {
   afterEach(() => {
     cleanup();
     editorProps.current = null;
   });
 
-  test("retains direct document changes across handle reopen", async () => {
-    flueClientOptions.current = null;
-    seedStoredNet("local-revision-1");
-    seedBrunchChoice();
-    const firstView = render(<DemoApp onSearchChange={() => {}} search={{}} />);
+  test("keeps a change in the net's Automerge document, and shows it when the net opens again", async () => {
+    await seedStoredNet();
+    const firstView = await mountDemo(
+      <DemoApp onSearchChange={() => {}} search={{}} />,
+    );
     const firstHandle = editorProps.current?.handle as PetrinautDocHandle;
 
     act(() => {
       firstHandle.change((draft) => {
         draft.places.push({
           id: toPetrinautId("direct-place"),
-          name: "Direct place",
+          name: "DirectPlace",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -566,56 +594,27 @@ describe("local document revision persistence", () => {
         });
       });
     });
-    await waitFor(() => {
-      const stored = JSON.parse(
-        localStorage.getItem("petrinaut-sdcpn") ?? "{}",
-      ) as Record<
-        string,
-        { revisionId?: string; sdcpn: { places: { id: string }[] } }
-      >;
-      expect(stored[netOneId]?.revisionId).toBeTypeOf("string");
-      expect(stored[netOneId]?.revisionId).not.toBe("local-revision-1");
-      expect(stored[netOneId]?.sdcpn.places.map((place) => place.id)).toEqual([
-        toPetrinautId("direct-place"),
-      ]);
-    });
+    const stored = await storedNet(netOneId);
+    expect(stored.petriNetDefinition.places.map(({ name }) => name)).toEqual([
+      "DirectPlace",
+    ]);
+    expect((await listedNets())[netOneId]?.lastUpdated).toBeGreaterThan(
+      new Date("2020-01-01T00:00:00.000Z").getTime(),
+    );
 
     firstView.unmount();
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
     const reopenedHandle = editorProps.current?.handle as PetrinautDocHandle;
-    expect(reopenedHandle).not.toBe(firstHandle);
-    expect(reopenedHandle.doc()?.places.map((place) => place.id)).toEqual([
-      toPetrinautId("direct-place"),
-    ]);
 
-    // The reopened handle chains from the record revision it opened at.
-    act(() => {
-      reopenedHandle.change((draft) => {
-        draft.places.push({
-          id: toPetrinautId("reopened-place"),
-          name: "Reopened place",
-          colorId: null,
-          dynamicsEnabled: false,
-          x: 0,
-          y: 0,
-        });
-      });
-    });
-    await waitFor(() => {
-      const stored = JSON.parse(
-        localStorage.getItem("petrinaut-sdcpn") ?? "{}",
-      ) as Record<string, { sdcpn: { places: { id: string }[] } }>;
-      expect(stored[netOneId]?.sdcpn.places.map((place) => place.id)).toEqual([
-        toPetrinautId("direct-place"),
-        toPetrinautId("reopened-place"),
-      ]);
-    });
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(reopenedHandle).not.toBe(firstHandle);
+    expect(reopenedHandle.doc()?.places.map((place) => place.name)).toEqual([
+      "DirectPlace",
+    ]);
   });
 
   test("lists each stored net with the time it was last written", async () => {
-    seedStoredNet("local-revision-1");
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    await seedStoredNet();
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
 
     expect(editorProps.current?.existingNets).toEqual([
       {
@@ -647,214 +646,39 @@ describe("local document revision persistence", () => {
     });
   });
 
-  test("lists stored nets with the most recently updated first", () => {
-    stubStorage();
-    localStorage.setItem(
-      "petrinaut-sdcpn",
-      JSON.stringify({
-        [staleNetId]: storedNet({
-          id: staleNetId,
-          lastUpdated: "2020-01-01T00:00:00.000Z",
-          revisionId: "stale-revision",
-          title: "Stale net",
-        }),
-        [freshNetId]: storedNet({
-          id: freshNetId,
-          lastUpdated: "2024-06-01T00:00:00.000Z",
-          revisionId: "fresh-revision",
-          title: "Fresh net",
-        }),
-      }),
+  test("lists stored nets with the most recently updated first", async () => {
+    await seedNets(
+      {
+        id: staleNetId,
+        lastUpdated: "2020-01-01T00:00:00.000Z",
+        title: "Stale net",
+      },
+      {
+        id: freshNetId,
+        lastUpdated: "2024-06-01T00:00:00.000Z",
+        title: "Fresh net",
+      },
     );
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
 
     const nets = editorProps.current?.existingNets as MinimalNetMetadata[];
     expect(nets.map(({ netId }) => netId)).toEqual([freshNetId, staleNetId]);
   });
 
-  test("adopts another tab's revision of the open document and chains later changes from it", async () => {
-    seedStoredNet("local-revision-1");
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
-    const firstHandle = editorProps.current?.handle as PetrinautDocHandle;
-
-    const otherTabPlace = {
-      id: toPetrinautId("other-tab-place"),
-      name: "Other tab place",
-      colorId: null,
-      dynamicsEnabled: false,
-      x: 0,
-      y: 0,
-    };
-    const stored = JSON.parse(
-      localStorage.getItem("petrinaut-sdcpn") ?? "{}",
-    ) as Record<string, { sdcpn: { places: unknown[] } }>;
-    localStorage.setItem(
-      "petrinaut-sdcpn",
-      JSON.stringify({
-        ...stored,
-        [netOneId]: {
-          ...stored[netOneId],
-          revisionId: "other-tab-revision",
-          lastUpdated: "2026-01-01T00:00:00.000Z",
-          sdcpn: { ...stored[netOneId]?.sdcpn, places: [otherTabPlace] },
-        },
-      }),
-    );
-    act(() => {
-      window.dispatchEvent(otherTabStorageEvent("petrinaut-sdcpn"));
-    });
-
-    await waitFor(() =>
-      expect(editorProps.current?.handle).not.toBe(firstHandle),
-    );
-    const adoptedHandle = editorProps.current?.handle as PetrinautDocHandle;
-    expect(adoptedHandle.doc()?.places.map((place) => place.id)).toEqual([
-      toPetrinautId("other-tab-place"),
-    ]);
-
-    act(() => {
-      adoptedHandle.change((draft) => {
-        draft.places.push({
-          ...otherTabPlace,
-          id: toPetrinautId("this-tab-place"),
-        });
-      });
-    });
-    await waitFor(() => {
-      const persisted = JSON.parse(
-        localStorage.getItem("petrinaut-sdcpn") ?? "{}",
-      ) as Record<
-        string,
-        { revisionId?: string; sdcpn: { places: { id: string }[] } }
-      >;
-      expect(persisted[netOneId]?.revisionId).toBeTypeOf("string");
-      expect(persisted[netOneId]?.revisionId).not.toBe("other-tab-revision");
-      expect(
-        persisted[netOneId]?.sdcpn.places.map((place) => place.id),
-      ).toEqual([
-        toPetrinautId("other-tab-place"),
-        toPetrinautId("this-tab-place"),
-      ]);
-    });
-    expect(editorProps.current?.handle).toBe(adoptedHandle);
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  test("reports a refused change and reopens the editor from the repository's record so the next change is accepted", async () => {
-    seedStoredNet("local-revision-1");
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
-    const refusedHandle = editorProps.current?.handle as PetrinautDocHandle;
-    const addPlace = (handle: PetrinautDocHandle, id: string) =>
-      act(() => {
-        handle.change((draft) => {
-          draft.places.push({
-            id,
-            name: id,
-            colorId: null,
-            dynamicsEnabled: false,
-            x: 0,
-            y: 0,
-          });
-        });
-      });
-
-    // Another tab moves net-1 on; its storage event has not reached this tab,
-    // so the open handle's next change names a predecessor the store no
-    // longer holds. A handle kept after the refusal would name its refused
-    // revision as the predecessor and be refused again.
-    const stored = JSON.parse(
-      localStorage.getItem("petrinaut-sdcpn") ?? "{}",
-    ) as Record<string, Record<string, unknown>>;
-    localStorage.setItem(
-      "petrinaut-sdcpn",
-      JSON.stringify({
-        ...stored,
-        [netOneId]: { ...stored[netOneId], revisionId: "other-tab-revision" },
-      }),
-    );
-
-    addPlace(refusedHandle, "refused-place");
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("not saved");
-    expect(alert.textContent).toContain(
-      "revision does not follow its predecessor",
-    );
-    // The refused change is dropped: the editor reopens from the record.
-    await waitFor(() =>
-      expect(editorProps.current?.handle).not.toBe(refusedHandle),
-    );
-    const reopenedHandle = editorProps.current?.handle as PetrinautDocHandle;
-    expect(reopenedHandle.doc()?.places).toEqual([]);
-    // The notice outlives the handle it was raised for.
-    expect(screen.getByRole("alert").textContent).toContain(
-      "revision does not follow its predecessor",
-    );
-
-    addPlace(reopenedHandle, "accepted-place");
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    expect(editorProps.current?.handle).toBe(reopenedHandle);
-    const persisted = JSON.parse(
-      localStorage.getItem("petrinaut-sdcpn") ?? "{}",
-    ) as Record<
-      string,
-      { revisionId?: string; sdcpn: { places: { id: string }[] } }
-    >;
-    expect(persisted[netOneId]?.revisionId).toBeTypeOf("string");
-    expect(persisted[netOneId]?.revisionId).not.toBe("other-tab-revision");
-    expect(persisted[netOneId]?.sdcpn.places.map((place) => place.id)).toEqual([
-      "accepted-place",
-    ]);
-  });
-
-  test("forgets a refused change once another document is opened", async () => {
-    seedStoredNet("local-revision-1");
-    const stored = JSON.parse(
-      localStorage.getItem("petrinaut-sdcpn") ?? "{}",
-    ) as Record<string, Record<string, unknown>>;
-    localStorage.setItem(
-      "petrinaut-sdcpn",
-      JSON.stringify({
-        ...stored,
-        [netTwoId]: {
-          ...stored[netOneId],
-          id: netTwoId,
-          title: "Second net",
-          revisionId: "second-revision",
-          lastUpdated: "2019-01-01T00:00:00.000Z",
-        },
-      }),
-    );
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+  test("shows a change made to the open net elsewhere, in the editor that is open", async () => {
+    await seedStoredNet();
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
     const handle = editorProps.current?.handle as PetrinautDocHandle;
+    const sources: (string | undefined)[] = [];
+    handle.subscribe((event) => sources.push(event.source));
+    const document = await netDocumentHandle(netOneId);
 
-    // Another tab moves net-1 on; its storage event has not reached this tab.
-    const otherTabPlace = {
-      id: toPetrinautId("other-tab-place"),
-      name: "Other tab place",
-      colorId: null,
-      dynamicsEnabled: false,
-      x: 0,
-      y: 0,
-    };
-    const current = JSON.parse(
-      localStorage.getItem("petrinaut-sdcpn") ?? "{}",
-    ) as Record<string, { sdcpn: Record<string, unknown> }>;
-    localStorage.setItem(
-      "petrinaut-sdcpn",
-      JSON.stringify({
-        ...current,
-        [netOneId]: {
-          ...current[netOneId],
-          revisionId: "other-tab-revision",
-          sdcpn: { ...current[netOneId]?.sdcpn, places: [otherTabPlace] },
-        },
-      }),
-    );
-    act(() => {
-      handle.change((draft) => {
-        draft.places.push({
-          id: "refused-place",
-          name: "Refused place",
+    // What a change from another tab does to this tab's document.
+    await act(async () => {
+      await document.change((draft) => {
+        draft.petriNetDefinition.places.push({
+          id: toPetrinautId("remote-place"),
+          name: "RemotePlace",
           colorId: null,
           dynamicsEnabled: false,
           x: 0,
@@ -862,35 +686,91 @@ describe("local document revision persistence", () => {
         });
       });
     });
-    await screen.findByRole("alert");
 
-    // Read on each call: the editor hands over a fresh callback per render.
-    const loadPetriNet = (petriNetId: string) =>
-      (
-        editorProps.current?.loadPetriNet as
-          | ((petriNetId: string) => void)
-          | undefined
-      )?.(petriNetId);
-    act(() => loadPetriNet(netTwoId));
-    await waitFor(() => expect(editorProps.current?.title).toBe("Second net"));
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(editorProps.current?.handle).toBe(handle);
+    expect(handle.doc()?.places.map((place) => place.name)).toEqual([
+      "RemotePlace",
+    ]);
+    expect(sources).toEqual(["remote"]);
+  });
 
-    act(() => loadPetriNet(netOneId));
-    await waitFor(() => expect(editorProps.current?.title).toBe("Seeded net"));
-    expect(screen.queryByRole("alert")).toBeNull();
+  test("gives the open net another title, in its document and in the list", async () => {
+    await seedStoredNet();
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
+
+    act(() => editorProps.current?.setTitle?.("Renamed net"));
+
+    expect(editorProps.current?.title).toBe("Renamed net");
+    expect((await storedNet(netOneId)).title).toBe("Renamed net");
+    expect((await listedNets())[netOneId]?.title).toBe("Renamed net");
+  });
+
+  test("pauses editing and says why when a change made elsewhere cannot be shown", async () => {
+    await seedStoredNet();
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
+    expect(editorProps.current?.readonly).toBe(false);
+    const document = await netDocumentHandle(netOneId);
+
+    // A later build may store what this one cannot read as a net.
+    await act(async () => {
+      await document.change((draft) => {
+        (draft.petriNetDefinition as { places: unknown }).places = "none";
+      });
+    });
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "A change made elsewhere cannot be shown",
+    );
+    expect(editorProps.current?.readonly).toBe(true);
+  });
+
+  test("says why when the open net was saved by a later build", async () => {
+    await seedStoredNet();
+    const document = await netDocumentHandle(netOneId);
+    await document.change((draft) => {
+      draft.layoutVersion = 2;
+    });
+
+    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+
+    expect(await screen.findByText("Couldn't open this document")).toBeTruthy();
+    expect(
+      screen.getByText(/saved by a newer version of Petrinaut/u),
+    ).toBeTruthy();
+  });
+
+  test("says why when the browser's storage cannot be opened", async () => {
+    stubStorage();
+    blockTabRepo(new Error("The database is blocked"));
+
+    render(
+      <LocalStorageDemoApp
+        netId={netOneId}
+        onOpenNet={() => {}}
+        onSearchChange={() => {}}
+        search={{}}
+      />,
+    );
+
+    expect(
+      await screen.findByText("Couldn't open your documents"),
+    ).toBeTruthy();
+    expect(screen.getByText(/The database is blocked/u)).toBeTruthy();
   });
 
   test("keeps Brunch bound to the editor's active handle across saves and document switches", async () => {
-    seedStoredNet("first-revision");
-    const stored = JSON.parse(
-      localStorage.getItem("petrinaut-sdcpn") ?? "{}",
-    ) as Record<string, unknown>;
-    stored[netTwoId] = storedNet({
-      id: netTwoId,
-      lastUpdated: "2019-01-01T00:00:00.000Z",
-      title: "Second net",
-    });
-    localStorage.setItem("petrinaut-sdcpn", JSON.stringify(stored));
+    await seedNets(
+      {
+        id: netOneId,
+        lastUpdated: "2020-01-01T00:00:00.000Z",
+        title: "Seeded net",
+      },
+      {
+        id: netTwoId,
+        lastUpdated: "2019-01-01T00:00:00.000Z",
+        title: "Second net",
+      },
+    );
     seedBrunchChoice();
     flueClientMock.current = {
       observe: () => ({
@@ -900,7 +780,7 @@ describe("local document revision persistence", () => {
         subscribe: () => () => undefined,
       }),
     };
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
     await waitFor(() =>
       expect(editorProps.current?.bridgedAssistant?.documentHandle).toBe(
         editorProps.current?.handle,
@@ -918,18 +798,6 @@ describe("local document revision persistence", () => {
           y: 0,
         });
       });
-    });
-    await waitFor(() => {
-      const persisted = JSON.parse(
-        localStorage.getItem("petrinaut-sdcpn") ?? "{}",
-      ) as Record<
-        string,
-        { revisionId?: string; sdcpn: { places: { id: string }[] } }
-      >;
-      expect(persisted[netOneId]?.revisionId).not.toBe("first-revision");
-      expect(
-        persisted[netOneId]?.sdcpn.places.map((place) => place.id),
-      ).toEqual(["first-place"]);
     });
     expect(editorProps.current?.bridgedAssistant?.documentHandle).toBe(handle);
 
@@ -954,7 +822,7 @@ describe("local storage demo Brunch controls", () => {
   });
 
   test("clearing ordinary Brunch starts a persisted fresh conversation without replacing the model", async () => {
-    seedStoredNet();
+    await seedStoredNet();
     seedBrunchChoice();
     flueClientMock.current = {
       history: async () => ({
@@ -968,7 +836,9 @@ describe("local storage demo Brunch controls", () => {
         subscribe: () => () => {},
       }),
     };
-    const view = render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    const view = await mountDemo(
+      <DemoApp onSearchChange={() => {}} search={{}} />,
+    );
     await waitFor(() =>
       expect(editorProps.current?.bridgedAssistant).toBeDefined(),
     );
@@ -986,7 +856,7 @@ describe("local storage demo Brunch controls", () => {
     expect(editorProps.current?.handle).toBe(handle);
     const nextId = next.conversationId;
     view.unmount();
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
     await waitFor(() =>
       expect(editorProps.current?.bridgedAssistant?.conversationId).toBe(
         nextId,
@@ -995,7 +865,7 @@ describe("local storage demo Brunch controls", () => {
   });
 
   test("bridges document-bound Brunch through context with the editor's handle", async () => {
-    seedStoredNet();
+    await seedStoredNet();
     seedBrunchChoice();
     flueClientMock.current = {
       history: async () => ({
@@ -1014,7 +884,7 @@ describe("local storage demo Brunch controls", () => {
       }),
     };
 
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
     await waitFor(() =>
       expect(editorProps.current?.bridgedAssistant).toBeDefined(),
     );
@@ -1113,14 +983,14 @@ describe("assistant selection", () => {
     vi.unstubAllGlobals();
   });
 
-  test("ordinary Stock is the default and never mounts Flue history", () => {
-    seedStoredNet("stock-revision");
+  test("ordinary Stock is the default and never mounts Flue history", async () => {
+    await seedStoredNet();
     const observe = vi.fn();
     const history = vi.fn();
     flueClientMock.current = { history, observe };
     flueClientOptions.current = null;
 
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
 
     expect(currentAssistant()).toBeUndefined();
     expect(editorProps.current?.plugins).toContain(petrinautAiPlugin);
@@ -1136,7 +1006,7 @@ describe("assistant selection", () => {
   });
 
   test("choosing Brunch keeps the Voice choice and persists the opt-in Realtime choice", async () => {
-    seedStoredNet();
+    await seedStoredNet();
     localStorage.setItem(voicePreferenceStorageKey, "false");
     flueClientMock.current = flueHistoryClient();
     vi.stubGlobal("PointerEvent", MouseEvent);
@@ -1151,7 +1021,9 @@ describe("assistant selection", () => {
       ),
     );
 
-    const firstView = render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    const firstView = await mountDemo(
+      <DemoApp onSearchChange={() => {}} search={{}} />,
+    );
     const firstVoiceToggle = await screen.findByRole("checkbox", {
       name: "Enable Voice",
     });
@@ -1181,7 +1053,7 @@ describe("assistant selection", () => {
     await waitFor(() => expect(currentVoiceProvider()).toBe("realtime"));
 
     firstView.unmount();
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
     const restoredVoiceToggle = await screen.findByRole("checkbox", {
       name: "Enable Voice",
     });
@@ -1218,7 +1090,7 @@ describe("assistant selection", () => {
   ] as const)(
     "gates interview length separately from saved level %s",
     async (savedLevel, expectedLevel) => {
-      seedStoredNet();
+      await seedStoredNet();
       seedBrunchChoice();
       if (savedLevel)
         localStorage.setItem("petrinaut-website:interview-budget", savedLevel);
@@ -1278,7 +1150,7 @@ describe("assistant selection", () => {
           throw new Error("Missing Voice control");
         expect(voice.props.interviewBudgetLevel).toBe(level);
       };
-      const firstView = render(
+      const firstView = await mountDemo(
         <DemoApp onSearchChange={() => {}} search={{}} />,
       );
       const toggle = await screen.findByRole("checkbox", {
@@ -1295,7 +1167,7 @@ describe("assistant selection", () => {
         localStorage.getItem("petrinaut-website:interview-budget-enabled"),
       ).toBe("true");
       firstView.unmount();
-      const restoredView = render(
+      const restoredView = await mountDemo(
         <DemoApp onSearchChange={() => {}} search={{}} />,
       );
       await waitFor(() => expectBudget(true));
@@ -1312,16 +1184,16 @@ describe("assistant selection", () => {
         savedLevel ?? null,
       );
       restoredView.unmount();
-      render(<DemoApp onSearchChange={() => {}} search={{}} />);
+      await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
       await waitFor(() => expectBudget(false));
     },
   );
 
   test("a saved Brunch choice shows Brunch, and choosing Stock mounts nothing of Brunch", async () => {
-    seedStoredNet();
+    await seedStoredNet();
     seedBrunchChoice();
     flueClientMock.current = flueHistoryClient();
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
     await waitFor(() => expect(currentAssistant()?.requestStop).toBeDefined());
     expect(currentAssistant()?.executeMutation).toBeUndefined();
     expect(localStorage.getItem(assistantSelectionStorageKey)).toBe("brunch");
@@ -1337,14 +1209,14 @@ describe("assistant selection", () => {
   });
 
   test("defaults Voice on for saved Brunch, preserves an explicit opt-out, and removes it for Stock", async () => {
-    seedStoredNet();
+    await seedStoredNet();
     seedBrunchChoice();
     flueClientMock.current = flueHistoryClient();
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
       Response.json({ available: true, connectionTimeoutMs: 10_000 }),
     );
     vi.stubGlobal("fetch", fetch);
-    const defaultView = render(
+    const defaultView = await mountDemo(
       <DemoApp onSearchChange={() => {}} search={{}} />,
     );
     await waitFor(() => {
@@ -1358,14 +1230,14 @@ describe("assistant selection", () => {
 
     defaultView.unmount();
     localStorage.setItem(voicePreferenceStorageKey, "false");
-    const disabledView = render(
+    const disabledView = await mountDemo(
       <DemoApp onSearchChange={() => {}} search={{}} />,
     );
     await waitFor(() => expect(currentVoiceCapability()).toBeDefined());
     expect(currentAssistant()?.renderVoiceMode).toBeUndefined();
     disabledView.unmount();
     localStorage.setItem(voicePreferenceStorageKey, "true");
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
     await waitFor(() =>
       expect(currentAssistant()?.renderVoiceMode).toBeDefined(),
     );
@@ -1383,7 +1255,7 @@ describe("assistant selection", () => {
   });
 
   test("does not render Voice when the persisted preference is on but capability is unavailable", async () => {
-    seedStoredNet();
+    await seedStoredNet();
     seedBrunchChoice();
     localStorage.setItem(voicePreferenceStorageKey, "true");
     flueClientMock.current = flueHistoryClient();
@@ -1394,7 +1266,7 @@ describe("assistant selection", () => {
       ),
     );
 
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
     await waitFor(() => expect(currentVoiceCapability()).toBeNull());
     expect(currentAssistant()?.renderVoiceMode).toBeUndefined();
     expect(
@@ -1404,7 +1276,7 @@ describe("assistant selection", () => {
   });
 
   test("clears cached Voice capability during each Stock to Brunch check", async () => {
-    seedStoredNet();
+    await seedStoredNet();
     localStorage.setItem(assistantSelectionStorageKey, "stock");
     localStorage.setItem(voicePreferenceStorageKey, "true");
     flueClientMock.current = flueHistoryClient();
@@ -1415,7 +1287,7 @@ describe("assistant selection", () => {
       .mockReturnValueOnce(firstCapability.promise)
       .mockReturnValueOnce(secondCapability.promise);
     vi.stubGlobal("fetch", fetch);
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
 
     expect(currentAssistant()?.renderVoiceMode).toBeUndefined();
     renderedAssistants.length = 0;
@@ -1462,7 +1334,7 @@ describe("assistant selection", () => {
   });
 
   test("each assistant keeps its own history: stock messages stay in the local store and are never handed to Brunch", async () => {
-    seedStoredNet();
+    await seedStoredNet();
     localStorage.setItem(assistantSelectionStorageKey, "stock");
     const stockMessage = {
       id: "stock-1",
@@ -1475,7 +1347,7 @@ describe("assistant selection", () => {
       JSON.stringify({ [netOneId]: [stockMessage] }),
     );
     flueClientMock.current = flueHistoryClient();
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
     expect(currentAssistant()).toBeUndefined();
 
     chooseAssistant("website.brunch");
@@ -1499,9 +1371,9 @@ describe("assistant selection", () => {
     expect(editorProps.current?.plugins).toContain(petrinautAiPlugin);
   });
 
-  test("gives the editor the demo's plugins and both assistants, Stock first by default", () => {
-    seedStoredNet();
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+  test("gives the editor the demo's plugins and both assistants, Stock first by default", async () => {
+    await seedStoredNet();
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
     expect(editorProps.current?.plugins).toEqual([
       ...demoPlugins,
       petrinautAiPlugin,
@@ -1511,10 +1383,10 @@ describe("assistant selection", () => {
   });
 
   test("lists a saved Brunch first, and connects it only while the editor shows it", async () => {
-    seedStoredNet();
+    await seedStoredNet();
     localStorage.setItem(assistantSelectionStorageKey, "brunch");
     flueClientMock.current = flueHistoryClient();
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
     expect(editorProps.current?.plugins).toEqual([
       ...demoPlugins,
       brunchPlugin,
@@ -1528,11 +1400,11 @@ describe("assistant selection", () => {
     await waitFor(() => expect(currentAssistant()).toBeUndefined());
   });
 
-  test("without a configured Brunch endpoint there is no choice to make", () => {
+  test("without a configured Brunch endpoint there is no choice to make", async () => {
     brunchPreviewConfig.isBrunchConfigured = false;
-    seedStoredNet();
+    await seedStoredNet();
     localStorage.setItem(assistantSelectionStorageKey, "brunch");
-    render(<DemoApp onSearchChange={() => {}} search={{}} />);
+    await mountDemo(<DemoApp onSearchChange={() => {}} search={{}} />);
     expect(currentAssistant()).toBeUndefined();
     expect(editorProps.current?.plugins).toEqual([
       ...demoPlugins,

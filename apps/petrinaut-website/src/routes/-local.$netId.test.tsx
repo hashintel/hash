@@ -16,10 +16,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import {
-  emptySDCPN,
-  saveNetInStorage,
-} from "../main/app/local-storage-demo/use-local-storage-sdcpns";
+import { forgetTabRepo } from "../main/app/local-storage-demo/documents/automerge/testing/memory-tab-repo";
+import { listedNets } from "../main/app/local-storage-demo/documents/automerge/testing/stored-nets";
+import { tabNetLibrary } from "../main/app/local-storage-demo/documents/net-library";
+import { emptySDCPN } from "../main/app/shared/empty-sdcpn";
 import { routeTree } from "../routeTree.gen";
 
 import type { ReactNode } from "react";
@@ -53,6 +53,12 @@ vi.mock("../main/app/optimization-demo/browser-optimization-provider", () => ({
   BrowserOptimizationProvider: ({ children }: { children: ReactNode }) =>
     children,
 }));
+// Each test has a repo of its own, kept in memory.
+vi.mock(
+  "../main/app/local-storage-demo/documents/automerge/tab-repo",
+  () =>
+    import("../main/app/local-storage-demo/documents/automerge/testing/memory-tab-repo"),
+);
 
 /**
  * Node 25 and later supply their own `localStorage` global, which shadows
@@ -76,6 +82,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  forgetTabRepo();
   vi.unstubAllGlobals();
 });
 
@@ -91,14 +98,14 @@ const open = async (path: string) => {
   return router;
 };
 
-const save = (title: string) =>
-  saveNetInStorage(localStorage, { petriNetDefinition: emptySDCPN, title });
+const save = async (title: string) =>
+  (await tabNetLibrary()).create({ definition: emptySDCPN, title });
 
 const openDocument = () => screen.getByTestId("document").textContent;
 
 test("opens the net the URL names, not the most recently edited one", async () => {
-  const first = save("First");
-  save("Second");
+  const first = await save("First");
+  await save("Second");
 
   await open(`/local/${first.id}`);
 
@@ -106,8 +113,8 @@ test("opens the net the URL names, not the most recently edited one", async () =
 });
 
 test("opening another net pushes its URL without the old search, and Back and Forward reopen the net each URL names", async () => {
-  const first = save("First");
-  const second = save("Second");
+  const first = await save("First");
+  const second = await save("Second");
   const router = await open(`/local/${first.id}?component=component-1`);
   opening.netId = second.id;
 
@@ -127,9 +134,9 @@ test("opening another net pushes its URL without the old search, and Back and Fo
 test("the home page opens the most recently edited net at its URL", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(0);
-  save("First");
+  await save("First");
   vi.setSystemTime(1_000);
-  const second = save("Second");
+  const second = await save("Second");
   vi.useRealTimers();
 
   const router = await open("/?component=component-1");
@@ -143,7 +150,7 @@ test("the home page saves a net when the browser holds none", async () => {
 
   const netId = router.state.location.pathname.split("/").at(-1) ?? "";
   expect(router.state.location.pathname).toMatch(/^\/local\/[0-9a-f-]{36}$/u);
-  expect(localStorage.getItem("petrinaut-sdcpn")).toContain(netId);
+  expect(Object.keys(await listedNets())).toEqual([netId]);
   expect((await screen.findByTestId("document")).textContent).toBe(netId);
 });
 

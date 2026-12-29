@@ -1,6 +1,9 @@
 import { StatusPage } from "../shared/status-page";
 
-/** Shown when the browser refuses to save the net a route was opening. */
+/**
+ * Shown when a route could not open the browser's storage, or the browser
+ * refused to save the net the route was opening.
+ */
 export const StorageErrorPage = () => (
   <StatusPage
     title="Couldn't save a document"
