@@ -663,6 +663,9 @@ export const gatedPool = () => {
         .filter((statement) => statement.checkout === checkout)
         .map(({ text, rowBytes, rowCount }) => ({ text, rowBytes, rowCount }));
     },
+    /** The rows each statement containing `matching` returned, in order. */
+    rowCounts: (matching: string) =>
+      statements.flatMap((s) => (s.text.includes(matching) ? s.rowCount : [])),
     /** How many statements have begun, on any checkout. */
     statementCount: () => statements.length,
     /** The statements begun on `checkout`, in order. */

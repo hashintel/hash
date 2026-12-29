@@ -1221,7 +1221,7 @@ test("structured context sections render per round, persist words across comment
   await withServer(
     async (server) => {
       await sendOk(server, alice, "ctx-1", {
-        text: "Walk through intake",
+        text: 'Walk through "comments": intake',
         context: {
           interviewBudget: budget,
           words: ["  Triage   Queue "],
@@ -1266,7 +1266,13 @@ test("structured context sections render per round, persist words across comment
           .filter((m) => m.role === "user")
           .map((r) => r.parts),
       ).toEqual([
-        [{ type: "text", text: "Walk through intake", partial: false }],
+        [
+          {
+            type: "text",
+            text: 'Walk through "comments": intake',
+            partial: false,
+          },
+        ],
         [{ type: "ledgerComments", comments: [comment] }],
       ]);
       expect(JSON.stringify(frame.record)).not.toContain("Triage Queue");
@@ -1313,7 +1319,7 @@ test("versionLoad advances only on placed entries across queued withdrawal, queu
   const qComment = {
     id: "n2",
     records: ["e1"],
-    text: "Queued comment",
+    text: 'Queued, not a "versionLoad": key',
   } as const;
   const alice = aliceFor("version-loads");
   const key = keyOf(alice.conversationId);
@@ -1449,23 +1455,56 @@ test("versionLoad advances only on placed entries across queued withdrawal, queu
     { provider: scripted },
   );
 
-  // Reopen after compaction: Turn 5 (load2) emits versionLoadNote(load2) on its exact entry; terminal write excluded from scans & cutoff.
+  // Reopen after compaction: 11 comment turns after a spoken one keep its words and compact further, the last
+  // repeating load1 from before the head without a note.
+  // Turn 5 (load2) emits versionLoadNote(load2) on its exact entry; terminal write excluded from scans & cutoff.
+  const gated = gatedPool();
   const reopened = scriptedProvider(75_000);
-  reopened.script([reopened.step("Reply 5.")]);
+  const isSummary = (texts: readonly string[]) =>
+    texts[0]?.startsWith("<conversation>") === true;
+  const reply = reopened.step((messages) =>
+    isSummary(userTextsOf(messages)) ? "Summary." : "c".repeat(30_000),
+  );
+  reopened.script(Array.from({ length: 30 }, () => reply));
   await withServer(
     async (server) => {
+      for (let i = 0; i < 12; i += 1) {
+        const loaded = i === 11 ? { context: { versionLoad: load1 } } : {};
+        const input =
+          i === 0
+            ? { text: 'Not a "comments": key', context: { words: ["ER"] } }
+            : { comments: [qComment], ...loaded };
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Sequential turns.
+        await sendOk(server, alice, `vl-long-${i}`, input);
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Each turn settles before the next.
+        await waitIdle(server);
+      }
       await sendOk(server, alice, "vl-5", {
         text: "same",
         context: { versionLoad: load2 },
       });
       await waitIdle(server);
-      const t5Users = userTextsOf(reopened.requests[0] ?? []);
+      const requests = reopened.requests.filter(
+        (messages) => !isSummary(userTextsOf(messages)),
+      );
+      expect(
+        requests.map((sent) => replaySectionsOf(sent).has("words")),
+      ).toEqual(Array.from({ length: 13 }, (_, i) => i < 12));
+      const rounds = requests.map(userTextsOf);
+      const t5Users = rounds.at(-1) ?? [];
       expect(t5Users.at(-1)).toBe(`${versionLoadNote(load2)}\n\nsame`);
       expect(
         t5Users
           .slice(0, -1)
           .every((text) => !text.includes(versionLoadNote(load2))),
       ).toBe(true);
+      expect(t5Users.join()).not.toContain(versionLoadNote(load1));
+      // Each round reads only the user entries it shows after the head summary, and one row per latest-entry lookup.
+      expect(t5Users.length).toBeLessThan(8);
+      expect(gated.rowCounts("AND id >= $4 AND id <= $5")).toEqual(
+        rounds.map((texts) => texts.length - 1),
+      );
+      expect(new Set(gated.rowCounts("AND kind = $3"))).toEqual(new Set([1]));
       const final = await observedFrame(server, alice);
       expect(final.record.settlements).toContainEqual({
         submissionId: final.record.sendReceipts["vl-5"]?.submissionId,
@@ -1508,7 +1547,7 @@ test("versionLoad advances only on placed entries across queued withdrawal, queu
         await store.close(context);
       }
     },
-    { provider: reopened },
+    { provider: reopened, pool: gated.pool },
   );
 });
 

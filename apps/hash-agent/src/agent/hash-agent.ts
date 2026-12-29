@@ -167,31 +167,24 @@ const isCommentEntry = (entry: EntryRecord): boolean =>
   isObject(entry.data) && Array.isArray(entry.data.comments);
 
 const entryContextOf = (
-  entry: EntryRecord,
+  entry: EntryRecord | undefined,
 ): PetrinautSubmissionContext | undefined =>
-  isObject(entry.data) && isObject(entry.data.context)
+  isObject(entry?.data) && isObject(entry.data.context)
     ? (entry.data.context as unknown as PetrinautSubmissionContext)
     : undefined;
 
 /** The latest placed `versionLoad` in `conversationId` (strictly before `before` when given). */
 export const currentPlacedVersionLoad = async (
-  snapshot: Pick<PostgresSnapshot, "entriesByKinds">,
+  snapshot: Pick<PostgresSnapshot, "latestEntry">,
   conversationId: ConversationId,
   before?: EntryId,
-): Promise<VersionLoad | undefined> => {
-  const entries = await snapshot.entriesByKinds(
-    conversationId,
-    [userInputEntryKind],
-    before,
-  );
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const load = entryContextOf(entries[i]!)?.versionLoad;
-    if (load !== undefined) {
-      return load;
-    }
-  }
-  return undefined;
-};
+): Promise<VersionLoad | undefined> =>
+  entryContextOf(
+    await snapshot.latestEntry(conversationId, userInputEntryKind, {
+      before,
+      withKey: "versionLoad",
+    }),
+  )?.versionLoad;
 
 type TurnContext = {
   readonly allowance?: PetrinautSubmissionContext["interviewBudget"];
@@ -229,23 +222,25 @@ const readTurnContext = (
           }
         }
       }
-      const entries = await reads.entriesByKinds(
+      const before =
+        cutoff === undefined ? undefined : ((cutoff + 1) as EntryId);
+      const latest = await reads.latestEntry(
         input.conversationId,
-        [userInputEntryKind],
-        cutoff === undefined ? undefined : ((cutoff + 1) as EntryId),
+        userInputEntryKind,
+        { before },
       );
-      const latest = entries.at(-1);
-      const latestSpoken = entries.findLast((entry) => !isCommentEntry(entry));
-      const latestContext =
-        latest !== undefined && !isCommentEntry(latest)
-          ? entryContextOf(latest)
-          : undefined;
+      if (latest !== undefined && isCommentEntry(latest)) {
+        const spoken = await reads.latestEntry(
+          input.conversationId,
+          userInputEntryKind,
+          { before, withoutKey: "comments" },
+        );
+        return { words: entryContextOf(spoken)?.words ?? [], selection: [] };
+      }
+      const latestContext = entryContextOf(latest);
       return {
         allowance: latestContext?.interviewBudget,
-        words:
-          latestSpoken === undefined
-            ? []
-            : (entryContextOf(latestSpoken)?.words ?? []),
+        words: latestContext?.words ?? [],
         selection: latestContext?.selection ?? [],
       };
     }, context);
@@ -291,12 +286,16 @@ const versionLoadNotesHook = hook(GenerationTask, {
         }
         const head = await reads.latestHeadMarker(api.conversationId, cutoff);
         const start = head?.head;
-        const userEntries = await reads.entriesByKinds(
+        const prior =
+          start === undefined
+            ? undefined
+            : await currentPlacedVersionLoad(reads, api.conversationId, start);
+        const activeEntries = await reads.entriesByKinds(
           api.conversationId,
           [userInputEntryKind, UserEntry.kind],
-          (cutoff + 1) as EntryId,
+          start,
+          cutoff,
         );
-        let priorAnnounced: string | undefined;
         const contributors: (VersionLoad | undefined)[] = Array.from(
           {
             length:
@@ -305,23 +304,16 @@ const versionLoadNotesHook = hook(GenerationTask, {
           },
           () => undefined,
         );
-        for (const entry of userEntries) {
-          if (entry.head !== undefined) {
-            continue;
+        for (const entry of activeEntries) {
+          if (entry.head === undefined) {
+            contributors.push(
+              entry.kind === userInputEntryKind
+                ? entryContextOf(entry)?.versionLoad
+                : undefined,
+            );
           }
-          const load =
-            entry.kind === userInputEntryKind
-              ? entryContextOf(entry)?.versionLoad
-              : undefined;
-          if (start !== undefined && entry.id < start) {
-            if (load !== undefined && load.id !== priorAnnounced) {
-              priorAnnounced = load.id;
-            }
-            continue;
-          }
-          contributors.push(load);
         }
-        return { priorAnnounced, contributors };
+        return { priorAnnounced: prior?.id, contributors };
       },
       context,
     );

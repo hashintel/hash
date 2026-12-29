@@ -2186,12 +2186,26 @@ export type PostgresSnapshot = {
       readonly assistantId?: EntryId;
     }[]
   >;
-  /** `conversationId`'s entries of one of `kinds` (strictly before `before` when given), oldest first, in one query. */
+  /** `conversationId`'s entries of one of `kinds` from `from` (the first when absent) through `through`, oldest first. */
   entriesByKinds(
     conversationId: ConversationId,
     kinds: readonly string[],
-    before?: EntryId,
+    from: EntryId | undefined,
+    through: EntryId,
   ): Promise<readonly EntryRecord[]>;
+  /**
+   * `conversationId`'s newest entry of `kind`, strictly before `before` when given. `withKey` and `withoutKey` match a
+   * JSON object key at any depth, as serialized text: a quote inside a JSON string is escaped, so text never matches.
+   */
+  latestEntry(
+    conversationId: ConversationId,
+    kind: string,
+    query: {
+      readonly before?: EntryId;
+      readonly withKey?: string;
+      readonly withoutKey?: string;
+    },
+  ): Promise<EntryRecord | undefined>;
   /** The newest head-marker entry of `conversationId` at or before `at` (any when absent). */
   latestHeadMarker(
     conversationId: ConversationId,
@@ -2324,17 +2338,38 @@ export const readPostgresSnapshot = async <T>(
                 ids,
               ),
             tasks: (ids) => recordMap<TaskId, StoredTask>(tables.tasks, ids),
-            entriesByKinds: (conversationId, kinds, before) => {
-              const params: unknown[] = [storageId, conversationId, kinds];
-              const below =
-                before === undefined ? "" : `AND id < ${bind(params, before)}`;
-              return queryRecords<EntryRecord>(
+            entriesByKinds: (conversationId, kinds, from, through) =>
+              queryRecords<EntryRecord>(
                 `SELECT record FROM ${tables.entries}
                   WHERE storage_id = $1 AND conversation_id = $2
-                    AND kind = ANY($3::text[]) ${below}
+                    AND kind = ANY($3::text[]) AND id >= $4 AND id <= $5
                   ORDER BY id ASC`,
+                [storageId, conversationId, kinds, from ?? 0, through],
+              ),
+            latestEntry: async (
+              conversationId,
+              kind,
+              { before, withKey, withoutKey },
+            ) => {
+              const params: unknown[] = [storageId, conversationId, kind];
+              const below =
+                before === undefined ? "" : `AND id < ${bind(params, before)}`;
+              const having =
+                withKey === undefined
+                  ? ""
+                  : `AND strpos(record, ${bind(params, `${JSON.stringify(withKey)}:`)}) > 0`;
+              const lacking =
+                withoutKey === undefined
+                  ? ""
+                  : `AND strpos(record, ${bind(params, `${JSON.stringify(withoutKey)}:`)}) = 0`;
+              const [latest] = await queryRecords<EntryRecord>(
+                `SELECT record FROM ${tables.entries}
+                  WHERE storage_id = $1 AND conversation_id = $2 AND kind = $3
+                    ${below} ${having} ${lacking}
+                  ORDER BY id DESC LIMIT 1`,
                 params,
               );
+              return latest;
             },
             latestHeadMarker: async (conversationId, at) => {
               const params: unknown[] = [storageId, conversationId];
