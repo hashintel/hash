@@ -2,7 +2,7 @@
  * A thread source for stories and tests: the caller writes each view whole,
  * keeping unchanged objects as a real source must. Every `set` publishes,
  * even an equal view, since a new notice object is a new failure. A fixed
- * source is one never set.
+ * source is one never set. An action the caller doesn't give does nothing.
  */
 
 import type { ThreadActions, ThreadSource, ThreadView } from "../view";
@@ -28,7 +28,7 @@ export type SettableSource = ThreadSource & {
 
 export const source = (
   initial: ThreadView,
-  actions: ThreadActions = noActions,
+  actions: Partial<ThreadActions> = {},
 ): SettableSource => {
   let view = initial;
   const listeners = new Set<() => void>();
@@ -42,6 +42,6 @@ export const source = (
       view = next;
       if (notify) for (const listener of listeners) listener();
     },
-    actions,
+    actions: { ...noActions, ...actions },
   };
 };
