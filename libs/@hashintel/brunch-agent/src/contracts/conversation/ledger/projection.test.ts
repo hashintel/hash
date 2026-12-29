@@ -101,7 +101,7 @@ test("a question that names no entity drops its concerns clause", () => {
     }),
   );
   expect(rendered).toContain(
-    "- Who owns the overnight queue? `c99`\n  - It matters and nobody knows yet.\n",
+    "- Who owns the overnight queue? `c99`\n  - It matters and is not settled yet.\n",
   );
   expect(rendered).not.toContain("Concerns: .");
 });

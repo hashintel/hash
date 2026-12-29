@@ -74,7 +74,7 @@ exports[`the worked example renders the approved markdown structure 1`] = `
 - Is the current six one agent too many on the peak block? \`c10\`
   - Accounts disagree and nobody has said which holds. Concerns: Agents on the block, Agents on the phones.
 - Is there a pattern inside the two-hour block beyond “it builds after ten”? \`c11\`
-  - It matters and nobody knows yet. Concerns: Weekday morning peak, Callers.
+  - It matters and is not settled yet. Concerns: Weekday morning peak, Callers.
 
 ## Checks still owed
 

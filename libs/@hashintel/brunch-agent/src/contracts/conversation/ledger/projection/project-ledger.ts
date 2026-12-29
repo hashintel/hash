@@ -269,7 +269,7 @@ export const projectLedger = (ledger: LedgerState): LedgerProjection => {
 };
 
 const questionContexts: Record<ProjectedQuestion["kind"], string> = {
-  open: "It matters and nobody knows yet.",
+  open: "It matters and is not settled yet.",
   conflicted: "Accounts disagree and nobody has said which holds.",
   conflict: "Accounts disagree and nobody has said which holds.",
   stale: "It rests on a claim that does not stand.",

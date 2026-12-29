@@ -38,7 +38,9 @@ export const statusSchema = v.pipe(
   v.union([
     v.pipe(
       v.literal("open"),
-      v.description("It matters and nobody knows yet."),
+      v.description(
+        "It matters and is not settled: unknown, declined or put off.",
+      ),
     ),
     v.pipe(
       v.literal("tentative"),
