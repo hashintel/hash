@@ -17,6 +17,7 @@ import {
   type LedgerHistoryMessage,
   type LedgerState,
   prepareAppend,
+  type ProjectedClaim,
   projectLedger,
   renderLedgerMarkdown,
   claimSchema,
@@ -1342,14 +1343,14 @@ test.each([
     "../../../../../libs/@hashintel/brunch-agent/src/server/guidance/hash/",
   ],
   ["Petrinaut's", "../petrinaut/"],
-])("%s guidance names no retired kind or status", (_whose, directory) => {
+])("%s guidance names no retired kind, status or rule", (_whose, directory) => {
   const root = new URL(directory, import.meta.url);
   const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter(
     (name) => name.endsWith(".md"),
   );
   expect(files).toContain("prompts/system.md");
   const retired = new RegExp(
-    `\`(?:${retiredKinds.join("|")})s?\`|\\bconflicted\\b`,
+    `\`(?:${retiredKinds.join("|")})s?\`|\\bconflicted\\b|nothing beyond the request|skill is listed`,
     "giu",
   );
   const found = files.flatMap((name) =>
@@ -1952,18 +1953,31 @@ const commitAndFold = async (prior: readonly Batch[], entries: Batch) => {
   return { receipt, state };
 };
 
-const currentClaims = (state: LedgerState) => {
-  const { claims, superseded } = traceLedger(state, {
-    records: state.claims.map(({ address }) => address),
-  });
-  return claims.filter(({ address }) => !(address in superseded));
+/** The claims that stand: none replaced, stale, open or in a conflict. */
+const standingClaims = (state: LedgerState) => {
+  const { sections, excluded } = projectLedger(state);
+  const standing = new Set<LedgerState["claims"][0]>();
+  const visit = (claims: readonly ProjectedClaim[]) => {
+    for (const { record, refinements } of claims) {
+      standing.add(record);
+      visit(refinements);
+    }
+  };
+  for (const { claims } of [
+    ...sections.flatMap(({ kinds }) =>
+      kinds.flatMap(({ entities }) => entities),
+    ),
+    ...excluded,
+  ])
+    visit(claims);
+  return [...standing];
 };
 
 const claimsOn = (state: LedgerState, kind: string) => {
   const ofKind = state.entities
     .filter((entity) => entity.kind === kind)
     .map(({ address }) => address);
-  return currentClaims(state).filter(({ entities }) =>
+  return standingClaims(state).filter(({ entities }) =>
     entities.some((address) => ofKind.includes(address)),
   );
 };
@@ -1971,7 +1985,7 @@ const claimsOn = (state: LedgerState, kind: string) => {
 const isStatedAndConfirmed = ({ origin, status }: LedgerState["claims"][0]) =>
   origin === "stated" && status === "confirmed";
 
-/** Whether a metric is recorded, an objective and a constraint each have a stated, confirmed claim, and only open claims are anything else. */
+/** Whether a metric is recorded, an objective and a constraint each have a standing stated, confirmed claim, and only open claims are anything else. */
 const hasStatedObjectiveAndConstraint = (state: LedgerState) =>
   state.entities.some(({ kind }) => kind === "metric") &&
   ["objective", "constraint"].every((kind) =>
@@ -1994,9 +2008,9 @@ const newlyOwed = ({ receipt, state }: Committed) => {
   );
 };
 
-/** Whether the last commit issued an obligation, still owed, that cites an assumed, tentative claim it also issued and nothing replaced. */
+/** Whether the last commit issued an obligation, still owed, that cites an assumed, tentative claim it also issued and that stands. */
 const owesCheckOnNewStandIn = (committed: Committed) => {
-  const standIns = currentClaims(committed.state)
+  const standIns = standingClaims(committed.state)
     .filter(
       ({ address, origin, status }) =>
         committed.receipt.ids.includes(address) &&
@@ -2025,6 +2039,12 @@ const reopening = (claim: string, entity: string) => [
     status: "open",
     supersedes: [claim],
   },
+];
+
+/** A stated, confirmed claim on `entity`. */
+const onEntity = (text: string, entity: string, edges: object = {}) => [
+  "claim/create",
+  { text, entities: [entity], origin: "stated", status: "confirmed", ...edges },
 ];
 
 const waitRecords = ({
@@ -2063,6 +2083,15 @@ test.each([
     { added: [reopening("$3", "$1")] },
     false,
   ],
+  [
+    "a maximum another account contradicts",
+    {
+      added: [
+        onEntity("Some wait up to 16 hours.", "$2", { contradicts: ["$4"] }),
+      ],
+    },
+    false,
+  ],
 ])(
   "the check for a stated objective and constraint judges %s",
   async (_case, records, expected) => {
@@ -2077,6 +2106,40 @@ test.each([
     "two restrictions, one superseded by an open claim",
     [reopening("$3", "$1")],
     false,
+  ],
+  [
+    "a contradicting pair of restrictions",
+    [
+      reopening("$3", "$1"),
+      onEntity("A logger may reach 12 °C.", "$0", { contradicts: ["$2"] }),
+    ],
+    false,
+  ],
+  [
+    "two restrictions once the USER has settled which holds",
+    [
+      onEntity("A logger may reach 12 °C.", "$0", { contradicts: ["$2"] }),
+      onEntity("A logger stays between 2 and 12 °C.", "$0", {
+        supersedes: ["$2", "$4"],
+      }),
+    ],
+    true,
+  ],
+  [
+    "two restrictions, one resting on an open claim",
+    [
+      reopening("$3", "$1"),
+      onEntity("Proof is late after 54 hours.", "$1", { derivedFrom: ["$4"] }),
+    ],
+    false,
+  ],
+  [
+    "two restrictions, one resting on a claim that stands",
+    [
+      reopening("$3", "$1"),
+      onEntity("A logger past 8 °C fails.", "$0", { derivedFrom: ["$2"] }),
+    ],
+    true,
   ],
 ])(
   "the check for two stated constraints judges %s",
@@ -2196,6 +2259,11 @@ test.each([
   [
     "a stand-in an open claim superseded",
     { added: [reopening("$1", "$0")] },
+    false,
+  ],
+  [
+    "a stand-in the USER's account contradicts",
+    { added: [onEntity("It moves 55 l/s.", "$0", { contradicts: ["$1"] })] },
     false,
   ],
   ["a confirmed stand-in", { status: "confirmed" }, false],
@@ -2426,7 +2494,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
     );
     const horizons = state.entities.filter(({ kind }) => kind === "horizon");
     expect(horizons).toHaveLength(2);
-    expect(currentClaims(state).flatMap(({ entities }) => entities)).toEqual(
+    expect(standingClaims(state).flatMap(({ entities }) => entities)).toEqual(
       expect.arrayContaining(horizons.map(({ address }) => address)),
     );
   }, 120_000);
