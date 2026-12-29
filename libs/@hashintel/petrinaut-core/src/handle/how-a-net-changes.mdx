@@ -1,0 +1,229 @@
+---
+title: How a net changes
+description: Every edit is a list of patches, which a document handle keeps in memory or in Automerge, each on its own.
+sidebar_order: 5
+---
+
+## In short
+
+- **An edit is data.** Core runs a mutation on a copy of the net and turns the
+  result into patches, which name what they change by id.
+- **A store has one write.** `apply(patches)` is all a document handle does to
+  change its net. The handle in memory and the one on Automerge each implement
+  it, and neither contains the other.
+- **Undo is a new change.** The editor reverses the patches of your last edit
+  and applies them. What somebody else changed in the meantime stays.
+- **A change says what it is.** It has an id, a time, an author and an action.
+  A version of the net is the ids of the changes it ends on.
+
+The first half of this page is how it works. The second half is
+[what it replaced](#before-and-after) and [why](#why-patches).
+[Embedding in a host application](doc:core.handle/host-integration) is the
+reference for writing a handle.
+
+## The parts
+
+![An edit goes from the editor to the instance, which hands patches to the document handle, and the handle is either the JSON one or the Automerge one](./net-change-parts.d2)
+
+| Part             | Folder                                      | Owns                                                                   |
+| ---------------- | ------------------------------------------- | ---------------------------------------------------------------------- |
+| Patches          | `petrinaut-core/src/patches`                | The format, and pure functions that make, apply and reverse a patch.   |
+| Instance         | `petrinaut-core/src/instance`               | Mutations, the rules of the host, undo and redo.                       |
+| Contract         | `petrinaut-core/src/handle`                 | `PetrinautDocHandle`, the only thing the two sides know of each other. |
+| JSON handle      | `petrinaut-core/src/handle/json-doc-handle` | A net in memory, for tests, stories and a host that saves it itself.   |
+| Automerge handle | `petrinaut-website/…/documents/automerge`   | Merging, storing, and sending changes to the other tabs.               |
+
+Core does not depend on Automerge. The Automerge handle takes types and the
+patch functions from Core, and no handle.
+
+## One edit, line by line
+
+```ts
+const net = instance.definition.get(); // the net on screen
+const patches = editNet(net, rename); // the edit, made on a copy
+const change = handle.apply(patches, { author, action }); // the store takes it
+if (change === null) return; // refused: nothing to undo
+
+done.push(patches); // what undo will reverse
+```
+
+`apply` is synchronous, so the canvas shows the edit in the same frame. What
+it does inside is the whole difference between the two stores:
+
+```ts
+// In memory: another object, which shares what the patches leave alone.
+net = applyPatches(net, patches);
+
+// In Automerge: the same patches, written into the document.
+document.change(
+  (draft) => writePatches(draft.petriNetDefinition, patches, updateText),
+  { message: messageOf(details) },
+);
+```
+
+A patch holds the value before and the value after:
+
+```ts
+{ op: "replace", path: ["places", "5b0c…", "name"], previous: "Queue", value: "Waiting" }
+```
+
+The id in the path is what makes two people possible: a position in a list
+points at another item as soon as somebody adds one above it. The value
+before makes a patch reversible, and lets undo see that somebody changed the
+same thing since.
+
+## Undo
+
+![You move a place, Ada renames another, and your undo is a third change that moves the place back and keeps the new name](./undo-as-a-change.d2)
+
+```ts
+const last = done.pop();
+const back = applicablePatches(net, invertPatches(last)); // without what others changed since
+handle.apply(back, { author, action: "undo" });
+```
+
+- **Yours only.** The instance remembers the edits made through it, an
+  assistant's included. A change from another tab is never on that list.
+- **No overwriting.** If somebody moved your place after you did, your undo
+  leaves it where they put it and goes on to your edit before.
+- **The same for both stores.** Undo is in the instance, so a new handle has it
+  without writing any.
+
+Bringing back a version from **Recent changes** works the same way: the
+difference between the net now and the net then is applied as a new change.
+
+## Versions and authors
+
+![Two people change the net at once, so the version is two ids until the next change builds on both](./net-versions.d2)
+
+```ts
+type NetVersion = readonly ChangeId[];
+
+type NetChange = {
+  id: ChangeId;
+  time: number;
+  author?: { id: string; name: string };
+  action?: string; // "addPlace", "applyAutoLayout", "undo", …
+};
+```
+
+|                   | In memory           | In Automerge                                        |
+| ----------------- | ------------------- | --------------------------------------------------- |
+| Id of a change    | A new UUID          | The hash Automerge gives the change                 |
+| `version()`       | Always one id       | Automerge's heads: one id, or several after a merge |
+| Author and action | On the change       | In the change's message, as JSON                    |
+| `log` goes back   | The last 50 changes | To the first change                                 |
+| Two edits at once | Cannot happen       | Both stand; text merges letter by letter            |
+
+The host names its user with the `author` prop. An assistant signs its own
+edits with the id and the name of its plugin, so **Recent changes** can say
+that Petrinaut AI added a place and that Ada moved it.
+
+## Before and after
+
+![Before, the Automerge handle held a JSON handle with a second net and compared the two; after, the instance hands patches to the Automerge handle, which holds the only net](./automerge-handle-before-after.d2)
+
+- **Before**, the Automerge handle contained a JSON handle, because undo and
+  Immer lived there. Each edit was found by comparing the two nets, and each
+  change from elsewhere was compared again on its way in.
+- **After**, a page that opens an Automerge net runs no JSON handle, and a host
+  that keeps its nets in memory loads nothing of Automerge.
+
+### The contract
+
+```ts
+// Before
+interface PetrinautDocHandle {
+  state: ReadableStore<"loading" | "ready" | "deleted" | "unavailable">;
+  whenReady(): Promise<void>;
+  doc(): SDCPN | undefined;
+  change(fn: (draft: SDCPN) => void): void;
+  subscribe(listener): () => void;
+  history?: PetrinautHistory; // undo, redo, goToIndex, clear, entries, currentIndex, …
+}
+
+// After
+interface PetrinautDocHandle {
+  doc(): SDCPN;
+  version(): NetVersion;
+  apply(
+    patches: readonly NetPatch[],
+    details?: ChangeDetails,
+  ): NetChange | null;
+  subscribe(listener): () => void;
+  log?: NetLog; // the changes, and the net at a version
+}
+```
+
+Both also have `id` and `capabilities`.
+
+### For code that uses a handle
+
+| Before                                        | After                                                  |
+| --------------------------------------------- | ------------------------------------------------------ |
+| `handle.change(fn)`                           | `handle.apply(editNet(handle.doc(), fn))`              |
+| `await handle.whenReady()`, `handle.state`    | Nothing: a handle is made once its net is there.       |
+| `handle.doc()` may be `undefined`             | Always a net                                           |
+| `handle.history.undo()`                       | `instance.history.undo()`                              |
+| `history.goToIndex(index)`                    | `history.restore(changeId)`                            |
+| `history.entries`, `currentIndex`             | `history.changes`                                      |
+| `event.restored`                              | A change whose `action` is `undo`, `redo` or `restore` |
+| `event.patches` by position, sometimes absent | Always there, by id, with the value before             |
+
+The mutations themselves did not change: `instance.mutations.addPlace(…)` is
+the same call. A net already stored opens as it did.
+
+### What a new store has to write
+
+Before, a store supplied undo, redo, jumps and a list of entries, or gave them
+up by wrapping the JSON handle. Now it supplies `apply`, `doc`, `version` and
+`subscribe`, and optionally `log`. The
+[example handle](doc:core.handle/host-integration#a-handle-on-your-own-store)
+shows a whole one.
+
+## Why patches
+
+**The former undo could not be shared.** It moved a pointer in a list of
+versions that one handle kept. A change from elsewhere made that list wrong,
+so the Automerge handle cleared it: one edit in another tab, and nothing could
+be undone.
+
+**A draft of Automerge's document is not a plain net.** The other way to have
+one write is to run each mutation on the draft that Automerge hands out. That
+was tried and measured:
+
+- Renaming a place failed. The mutation puts back into the net an object that is
+  already in it, which Automerge refuses.
+- Each read of a draft goes through a proxy. Adding a place to the supply chain
+  example took 23 ms, and 0.9 ms on a plain net.
+
+Every mutation would have had to follow Automerge's rules. With patches, the
+mutations are plain code, and one small function, `writePatches`, knows about
+drafts.
+
+**In memory it costs less than Immer did.** One edit through an instance, from
+the call to its return, in milliseconds:
+
+| Net                                     | Store             | Move a place | Rename a place |  Undo |
+| --------------------------------------- | ----------------- | -----------: | -------------: | ----: |
+| Supply chain: 18 places, 21 transitions | In memory, before |         0.37 |           3.73 |  0.57 |
+|                                         | In memory         |         0.55 |           2.31 |  0.10 |
+|                                         | Automerge         |         1.89 |           3.36 |  1.30 |
+| 1000 places, 1000 transitions           | In memory, before |        12.82 |          43.16 |  5.73 |
+|                                         | In memory         |         7.25 |          15.20 |  0.63 |
+|                                         | Automerge         |        23.77 |          31.91 | 16.27 |
+
+Medians of up to 25 runs on one laptop, without storage. Moving a place on a
+small net is the one case that got slower, by 0.2 ms. The former Automerge
+handle was not measured.
+
+## What is not settled
+
+- **An arc can lose its place** when one person deletes a place while another
+  draws an arc to it.
+- **Undo leaves a whole text alone** once somebody else typed one letter in it.
+- **An author is a claim.** Anybody who can write to the store can write any
+  name.
+
+[Handle contract gaps](doc:core.handle/contract-gaps) has the whole list, with
+what each one calls for.
