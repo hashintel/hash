@@ -112,7 +112,7 @@ const assistant = (
   parts,
 });
 
-const reflectionOf = (ids: { id: string }[]) => [
+const reflectionOf = (ids: { id: string; typeId?: string }[]) => [
   "reflection/create",
   { text: "Why.", netElements: ids },
 ];
@@ -543,6 +543,27 @@ test("type elements with one ID in two types count as two elements, each named o
     elementsChanged: 2,
     namedThroughParent: 1,
     listedInReceipt: 1,
+  });
+});
+
+test("a type element named with its type counts by own id, and one with the same ID named by its type alone counts through a parent", () => {
+  const resized = [
+    opened,
+    assistant("assistant-1", "sub-1", [
+      read("r0", withSizedTypes("real")),
+      change("resize", "updateTypeElement", "r0", "r1", withSizedTypes("int")),
+    ]),
+  ];
+  const typeHistory = {
+    messages: withCommit(resized, "commit-1", [
+      reflectionOf([{ id: "size", typeId: "order" }, { id: "package" }]),
+    ]),
+  };
+  expect(netChangeAccountsOf(typeHistory).get("sub-1")).toEqual({
+    ...zero,
+    elementsChanged: 2,
+    namedByOwnId: 1,
+    namedThroughParent: 1,
   });
 });
 

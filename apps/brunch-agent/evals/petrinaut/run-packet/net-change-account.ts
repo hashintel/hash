@@ -1,6 +1,7 @@
 import * as v from "valibot";
 
 import {
+  addressNamesElement,
   brunchTools,
   foldCommits,
   ledgerAppendOutputSchema,
@@ -8,6 +9,7 @@ import {
   netChangeCoverage,
   netElementKey,
   recordedNetChanges,
+  reflectionNamesChangeWith,
   turnIdsOf,
   unexplainedChangesSchema,
   type LedgerHistoryMessage,
@@ -176,6 +178,7 @@ export const netChangeAccountsOf = (
 
   const { reflections } = foldCommits(history).state;
   const changes = recordedNetChanges(history);
+  const namesChange = reflectionNamesChangeWith({ turns });
   const submissionOf = (turnId: string | undefined) =>
     turnId === undefined ? undefined : submissionOfTurn.get(turnId);
 
@@ -194,22 +197,19 @@ export const netChangeAccountsOf = (
         turns,
       }).named,
     );
-    // The same rule with no parent to name the element through.
-    const originalOf = new Map<RecordedNetChange, RecordedNetChange>(
-      inExchange.map((change) => [
-        change.element === undefined
-          ? change
-          : { ...change, parent: undefined },
-        change,
-      ]),
-    );
-    const namedOwn = new Set(
-      netChangeCoverage({
-        changes: [...originalOf.keys()],
-        reflections: ownReflections,
-        turns,
-      }).named.map((change) => originalOf.get(change)),
-    );
+    const isNamedOwn = (change: RecordedNetChange) => {
+      const { element, parent } = change;
+      return (
+        element !== undefined &&
+        ownReflections.some(
+          (reflection) =>
+            namesChange(reflection, change) &&
+            (reflection.netElements ?? []).some((address) =>
+              addressNamesElement(address, { ...element, parent }),
+            ),
+        )
+      );
+    };
     const namedAny = new Set(
       netChangeCoverage({ changes: inExchange, reflections, turns }).named,
     );
@@ -243,8 +243,7 @@ export const netChangeAccountsOf = (
       if (elementChanges.some((change) => change.element === undefined))
         counts.unestablished += 1;
       if (elementChanges.every((change) => namedHere.has(change))) {
-        if (elementChanges.every((change) => namedOwn.has(change)))
-          counts.namedByOwnId += 1;
+        if (elementChanges.every(isNamedOwn)) counts.namedByOwnId += 1;
         else counts.namedThroughParent += 1;
         continue;
       }
