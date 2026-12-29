@@ -15,7 +15,7 @@ class Connection:
     describes them; without it, every table is stored.
     """
 
-    secret: str | None = None
+    secret: str | None = field(default=None, repr=False)
     values: Mapping[str, str] = field(default_factory=dict)
     since: str | None = None
     select: tuple[str, ...] | None = None
