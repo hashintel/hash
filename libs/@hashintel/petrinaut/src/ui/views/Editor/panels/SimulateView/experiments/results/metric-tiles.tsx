@@ -8,11 +8,15 @@
  * the row height, the cards after it fill the cells its row has left, and
  * the rest move below.
  */
-import { type ReactNode, useState } from "react";
 
 import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
+import {
+  useEditorActions,
+  useEditorState,
+} from "../../../../../../../react/state/editor-context";
+import { cardChoiceOf } from "../../../../../../../react/state/results-choices";
 import { ChartCard, ChartCardGrid, type ChartCardTone } from "./chart-card";
 import {
   CHART_CARD_GRID_GAP,
@@ -24,9 +28,9 @@ import {
 import { describeMetricView } from "./metric-timeline/describe-metric-view";
 import { ExperimentMetricTimeline } from "./metric-timeline/experiment-metric-timeline";
 import { MetricViewMenu } from "./metric-timeline/metric-view-menu";
-import { DEFAULT_METRIC_VIEW_SETTINGS } from "./metric-timeline/view-state";
 
 import type { MonteCarloUserDefinedMetricFrame } from "@hashintel/petrinaut-core";
+import type { ReactNode } from "react";
 
 /** One metric timeline card. */
 export type MetricTile = {
@@ -48,25 +52,29 @@ const largeTileStyle = css({
 });
 
 /**
- * One card. It holds its own view choice and size, so changing either
+ * One card. It reads its own view choice and size, so changing either
  * renders this card alone. Large spans the grid's full row and two of its
  * rows.
  */
 const MetricTileCard = ({
+  experimentId,
   tile,
   timeDomain,
   contentEpoch,
   largePlotHeight,
   tone,
 }: {
+  experimentId: string;
   tile: MetricTile;
   timeDomain: readonly [number, number];
   contentEpoch: string;
   largePlotHeight: number;
   tone: ChartCardTone;
 }) => {
-  const [settings, setSettings] = useState(DEFAULT_METRIC_VIEW_SETTINGS);
-  const [large, setLarge] = useState(false);
+  const { chooseCard } = useEditorActions();
+  const { view: settings, large } = useEditorState((editor) =>
+    cardChoiceOf(editor.resultsChoices, experimentId, tile.id),
+  );
   const view = describeMetricView(settings, tile.outputType);
   const tilePlotHeight = large ? largePlotHeight : METRIC_PLOT_HEIGHT;
   const sizeLabel = large ? "Shrink" : "Enlarge";
@@ -82,7 +90,9 @@ const MetricTileCard = ({
           <MetricViewMenu
             outputType={tile.outputType}
             value={settings}
-            onChange={setSettings}
+            onChange={(next) =>
+              chooseCard(experimentId, tile.id, { view: next })
+            }
           />
           <Button
             iconName={large ? "collapse" : "expand"}
@@ -91,7 +101,7 @@ const MetricTileCard = ({
             aria-pressed={large}
             aria-label={sizeLabel}
             tooltip={sizeLabel}
-            onClick={() => setLarge(!large)}
+            onClick={() => chooseCard(experimentId, tile.id, { large: !large })}
           />
         </>
       }
@@ -112,12 +122,15 @@ const MetricTileCard = ({
 };
 
 export const MetricTiles = ({
+  experimentId,
   tiles,
   timeDomain,
   contentEpoch,
   tone,
   children,
 }: {
+  /** The experiment the tiles chart, whose results the cards' choices belong to. */
+  experimentId: string;
   tiles: readonly MetricTile[];
   timeDomain: readonly [number, number];
   /**
@@ -141,6 +154,7 @@ export const MetricTiles = ({
       {tiles.map((tile) => (
         <MetricTileCard
           key={tile.id}
+          experimentId={experimentId}
           tile={tile}
           timeDomain={timeDomain}
           contentEpoch={contentEpoch}
