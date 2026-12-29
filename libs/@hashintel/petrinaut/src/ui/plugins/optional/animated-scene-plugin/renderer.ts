@@ -193,7 +193,7 @@ export const drawScene = (
   const { renderer, rig, post } = stage;
   const meshes = pictures.get(canvas)?.meshes ?? createMeshes();
   pictures.set(canvas, { meshes, camera });
-  meshes.update(draws);
+  meshes.update(draws, frame.sunlight);
   const shared = renderer.domElement;
   if (shared.width < width || shared.height < height) {
     // A wide picture and a tall one would grow the stage to a square that
@@ -222,7 +222,10 @@ export const drawScene = (
         : colorOf(backgroundColor);
   // An entering truck can start well off screen. Keep shadow texels and
   // occlusion distances stable while it approaches the fixed scenery.
-  const lighting = rig.fit(fit && !fit.isEmpty() ? fit : draws.bounds);
+  const lighting = rig.fit(
+    fit && !fit.isEmpty() ? fit : draws.bounds,
+    frame.sunlight,
+  );
   rig.scene.add(meshes.group);
   try {
     post.render(rig.scene, camera, lighting, { width, height });
@@ -273,6 +276,8 @@ type SceneFrame = {
   /** How much of each model that has just arrived shows, by its file. */
   arriving?: ReadonlyMap<string, number>;
   orbit: Orbit;
+  /** Warm, low sun in place of the soft studio light. */
+  sunlight: boolean;
   /** Device pixels per CSS pixel, which is what a label's size is counted in. */
   pixelRatio: number;
 };

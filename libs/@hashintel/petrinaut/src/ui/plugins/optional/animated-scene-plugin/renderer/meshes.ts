@@ -246,7 +246,11 @@ export const createMeshes = () => {
     batches.delete(key);
   };
 
-  const update = ({ solids, instanced }: Draws) => {
+  /**
+   * Under `sunlight`, the see-through parts of a model, such as the glass of
+   * a window, cast no shadow. The faint shadows of studio light keep them.
+   */
+  const update = ({ solids, instanced }: Draws, sunlight = false) => {
     for (const mesh of batches.values()) {
       mesh.count = 0;
     }
@@ -291,7 +295,6 @@ export const createMeshes = () => {
               : key.material.clone(),
             capacity,
           );
-          mesh.castShadow = true;
         } else if ("shape" in first) {
           const { opacity, shape, color } = first;
           mesh = new InstancedMesh(
@@ -317,7 +320,9 @@ export const createMeshes = () => {
         const shown = ("shown" in first ? first.shown : undefined) ?? 1;
         fadeBatch(mesh, key.material, shown);
         // A shadow has no half: it comes with the whole model.
-        mesh.castShadow = shown === 1;
+        mesh.castShadow =
+          shown === 1 &&
+          (!sunlight || [key.material].flat().some((met) => !met.transparent));
       }
       if ("shape" in first && !Array.isArray(mesh.material)) {
         mesh.material.opacity = first.opacity;

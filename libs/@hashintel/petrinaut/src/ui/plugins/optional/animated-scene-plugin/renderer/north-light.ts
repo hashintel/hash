@@ -1,6 +1,8 @@
 /**
  * The light every animated scene is drawn under: a key light that casts
  * shadows, a bounce light, a sky light, and the room the surfaces reflect.
+ * The person viewing it chooses between soft studio light and sunlight, which
+ * set the same lights differently.
  */
 import {
   DataTexture,
@@ -93,31 +95,53 @@ const environment = (renderer: WebGLRenderer) => {
   return map;
 };
 
+const looks = {
+  studio: {
+    key: { color: 0xf9fbff, intensity: 1.83 },
+    direction: new Vector3(-12, 24, -13).normalize(),
+    shadow: { radius: 8.7, intensity: 0.721 },
+    sky: { color: 0xf1f6ff, ground: 0xc4b9a9, intensity: 0.612 },
+    bounce: 0.536,
+    reflections: 1.04,
+  },
+  /** From behind and to the left, so shadows fall towards the viewer. */
+  sunlight: {
+    key: { color: 0xffebd0, intensity: 2.6 },
+    direction: new Vector3(-8, 14, -13).normalize(),
+    shadow: { radius: 2, intensity: 0.9 },
+    sky: { color: 0xdfeaff, ground: 0xc9b79c, intensity: 0.4 },
+    bounce: 0.2,
+    reflections: 0.75,
+  },
+};
+
 export const northLight = (renderer: WebGLRenderer) => {
   const scene = new Scene();
   const map = environment(renderer);
   scene.environment = map.texture;
-  scene.environmentIntensity = 1.04;
-  const key = new DirectionalLight(0xf9fbff, 1.83);
-  const bounce = new DirectionalLight(0xebf4ff, 0.536);
+  const key = new DirectionalLight();
+  const bounce = new DirectionalLight(0xebf4ff);
+  const sky = new HemisphereLight();
   bounce.position.set(11, 9, 10);
-  scene.add(
-    key,
-    key.target,
-    bounce,
-    new HemisphereLight(0xf1f6ff, 0xc4b9a9, 0.612),
-  );
+  scene.add(key, key.target, bounce, sky);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  key.shadow.radius = 8.7;
-  key.shadow.intensity = 0.721;
   key.shadow.bias = -0.000129;
-  const direction = new Vector3(-12, 24, -13).normalize();
-  const fit = (bounds: Box3) => {
+  const fit = (bounds: Box3, sunlight: boolean) => {
+    const look = looks[sunlight ? "sunlight" : "studio"];
+    // Pictures of several editors can share the rig, so every frame sets it.
+    key.color.set(look.key.color);
+    key.intensity = look.key.intensity;
+    Object.assign(key.shadow, look.shadow);
+    sky.color.set(look.sky.color);
+    sky.groundColor.set(look.sky.ground);
+    sky.intensity = look.sky.intensity;
+    bounce.intensity = look.bounce;
+    scene.environmentIntensity = look.reflections;
     const { center, radius } = bounds.getBoundingSphere(new Sphere());
     const extent = Math.max(0.001, radius * 1.05);
     key.target.position.copy(center);
-    key.position.copy(center).addScaledVector(direction, extent * 2);
+    key.position.copy(center).addScaledVector(look.direction, extent * 2);
     key.shadow.normalBias = extent * 0.0009;
     const camera = key.shadow.camera;
     Object.assign(camera, {

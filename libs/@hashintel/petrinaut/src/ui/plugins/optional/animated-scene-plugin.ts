@@ -42,6 +42,13 @@ const AnimatedScenePlugin = definePetrinautPlugin({
     "Draw a 3D scene with shapes, models and labels. Give an element a key to animate it between states.",
   author: "HASH",
   settings: {
+    sunlight: {
+      type: "boolean",
+      default: false,
+      label: "Sunlight",
+      description:
+        "Light 3D scenes with warm, low sun and longer shadows instead of soft studio light.",
+    },
     loadingScreen: {
       type: "boolean",
       default: false,
@@ -51,6 +58,10 @@ const AnimatedScenePlugin = definePetrinautPlugin({
     },
   },
   commands: {
+    toggleSunlight: {
+      label: "Toggle sunlight in 3D scenes",
+      keywords: ["light", "lighting", "shadows", "studio"],
+    },
     toggleLoadingScreen: {
       label: "Toggle loading screen in 3D scenes",
       keywords: ["loader", "progress", "progressive", "models"],
@@ -62,17 +73,24 @@ const AnimatedScenePlugin = definePetrinautPlugin({
 const useAnimatedScenePlugin: PluginHook<typeof AnimatedScenePlugin> = (
   api,
 ) => {
+  const sunlight = api.settings.get("sunlight");
   const loadingScreen = api.settings.get("loadingScreen");
   // One visualizer for as long as the plugin runs: another one would start
   // every picture again and lose its camera.
   const [look] = useState(() =>
-    createReadableStore<SceneLook>({ loadingScreen }),
+    createReadableStore<SceneLook>({ sunlight, loadingScreen }),
   );
   const [visualizer] = useState(() => animatedScene(look));
-  useLayoutEffect(() => look.set({ loadingScreen }), [look, loadingScreen]);
+  useLayoutEffect(
+    () => look.set({ sunlight, loadingScreen }),
+    [look, sunlight, loadingScreen],
+  );
 
   return {
     commands: {
+      toggleSunlight: {
+        run: () => api.settings.set("sunlight", !api.settings.get("sunlight")),
+      },
       toggleLoadingScreen: {
         run: () =>
           api.settings.set("loadingScreen", !api.settings.get("loadingScreen")),

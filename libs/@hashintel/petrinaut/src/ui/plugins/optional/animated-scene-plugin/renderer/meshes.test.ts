@@ -374,3 +374,30 @@ describe("the tooltip along a ray", () => {
     expect(picture.tooltipAlong(ray)).toBeNull();
   });
 });
+
+it("lets sunlight through the glass of a model and not through its frame", () => {
+  const picture = createMeshes();
+  const part = (transparent: boolean) => ({
+    geometry: new BoxGeometry(),
+    material: new MeshStandardMaterial({ transparent }),
+    matrix: new Matrix4(),
+  });
+  const draws = {
+    bounds: new Box3(),
+    solids: [],
+    instanced: new Map(
+      [part(true), part(false)].map((primitive) => [
+        primitive,
+        [{ matrix: new Matrix4() }],
+      ]),
+    ),
+  };
+  const shadows = () => picture.group.children.map((mesh) => mesh.castShadow);
+
+  picture.update(draws, true);
+  expect(shadows()).toEqual([false, true]);
+  // The same meshes serve both lights.
+  picture.update(draws, false);
+  expect(shadows()).toEqual([true, true]);
+  picture.dispose();
+});

@@ -93,7 +93,7 @@ const mount = async (
   const redraw = vi.fn();
   const controller = new AbortController();
   ending.push(controller);
-  const look = createReadableStore({ loadingScreen });
+  const look = createReadableStore({ sunlight: false, loadingScreen });
   const draw = mountAnimatedScene(
     {
       canvas,
@@ -355,21 +355,25 @@ describe("the picture of an animated scene", () => {
     canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
     draw(16);
     const turned = drawn.mock.lastCall?.[1].orbit;
+    expect(drawn.mock.lastCall?.[1].sunlight).toBe(false);
 
     redraw.mockClear();
-    look.set({ loadingScreen: true });
+    look.set({ sunlight: true, loadingScreen: false });
     expect(redraw).toHaveBeenCalledOnce();
     draw(16);
-    expect(drawn.mock.lastCall?.[1].orbit).toEqual(turned);
+    expect(drawn.mock.lastCall?.[1]).toMatchObject({
+      sunlight: true,
+      orbit: turned,
+    });
 
     end();
     redraw.mockClear();
-    look.set({ loadingScreen: false });
+    look.set({ sunlight: false, loadingScreen: false });
     expect(redraw).not.toHaveBeenCalled();
   });
 
   it("listens to no look when its canvas is gone before it is mounted", () => {
-    const look = createReadableStore({ loadingScreen: false });
+    const look = createReadableStore({ sunlight: false, loadingScreen: false });
     const redraw = vi.fn();
     mountAnimatedScene(
       {
@@ -383,7 +387,7 @@ describe("the picture of an animated scene", () => {
       },
       look,
     );
-    look.set({ loadingScreen: true });
+    look.set({ sunlight: true, loadingScreen: false });
     expect(redraw).not.toHaveBeenCalled();
   });
 

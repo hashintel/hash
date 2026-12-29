@@ -55,6 +55,7 @@ it("finds a tooltip, and the area it is for, from the top left corner of the can
     models: new Map(),
     modelStates: new Map(),
     orbit: homeOrbit,
+    sunlight: false,
     pixelRatio: 1,
   });
 

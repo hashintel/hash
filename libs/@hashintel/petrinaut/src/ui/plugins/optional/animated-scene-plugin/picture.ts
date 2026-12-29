@@ -553,6 +553,7 @@ export const mountAnimatedScene = (
       modelStates: modelStore.getStates(),
       arriving,
       orbit,
+      sunlight: look.get().sunlight,
       pixelRatio: size.pixelRatio,
     });
     tell(models, compiled.models, missingModel);
