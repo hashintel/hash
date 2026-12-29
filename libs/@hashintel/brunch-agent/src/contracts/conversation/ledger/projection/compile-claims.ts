@@ -38,11 +38,13 @@ type Rest = Pick<StaleReason, "rests" | "on"> & { readonly address: string };
  * claims that only rest on each other in a circle hold.
  *
  * Time grows with the claims and edges, plus two costs that can outgrow them
- * in a dense graph: filling each distinct set of current claims that replaced
- * ones stand under, and comparing each distinct pair of those sets once. A
- * chain shares one set, and so do claims with the same successors. Histories
- * cost what is read: each walks back through the edges, and claims share one
- * only when they replace the same claims in the same order.
+ * in a dense graph: filling a set of current claims for each distinct list of
+ * successors, by reading every distinct set those successors stand under, and
+ * comparing each distinct pair of the filled sets once. The reading can far
+ * exceed the size of the sets it fills. A chain shares one set, and so do
+ * claims with the same successors. Histories cost what is read: each walks
+ * back through the edges, and claims share one only when they replace the same
+ * claims in the same order.
  */
 export const compileClaims = (claims: readonly ClaimRecord[]) => {
   const order = new Map(claims.map(({ address }, index) => [address, index]));
