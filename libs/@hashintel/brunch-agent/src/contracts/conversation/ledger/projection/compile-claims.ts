@@ -29,13 +29,14 @@ export const add = <Value>(
 /**
  * What the claims' edges come to: which claims are replaced, which conflict,
  * and where each of the others belongs on the map. Every edge names a claim
- * recorded earlier, so no step has to repeat until it settles. Finding what
- * stands takes time in proportion to the claims and edges, plus filling and
- * comparing the sets of current claims that replaced ones stand under. A chain
- * shares one set, and so do claims with the same successors; a claim whose
- * several successors stand under different claims needs its own. Listing
- * histories adds the size of what is listed, which can be larger when many
- * claims share ancestors.
+ * recorded earlier, so no step has to repeat until it settles. Time grows with
+ * the claims and edges, plus three costs that can outgrow them in a dense
+ * graph: filling the sets of current claims that replaced ones stand under,
+ * comparing two of those sets for one edge at a time, and walking back through
+ * the edges for each history. A chain shares one set, and so do claims with the
+ * same successors; a claim whose several successors stand under different
+ * claims needs its own. Claims share a history only when they replace the same
+ * claims in the same order.
  */
 export const compileClaims = (claims: readonly ClaimRecord[]) => {
   const order = new Map(claims.map(({ address }, index) => [address, index]));
