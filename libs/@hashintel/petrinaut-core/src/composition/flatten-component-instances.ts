@@ -8,6 +8,7 @@ import {
   bindingKey,
   describeMissingComponent,
   describeUnboundInstance,
+  indexById,
   indexDocument,
   resolveImplementation,
   runningComponent,
@@ -209,46 +210,48 @@ const requireRunningComponent = (
   return running;
 };
 
+/** The component instances of the net being flattened, by id. */
+type InstancesById = ReadonlyMap<ID, ComponentInstance>;
+
 /**
- * The flat place behind a port of one of `net`'s instances, for the arc or
+ * The flat place behind a port of one of a net's instances, for the arc or
  * the fusion `referrer` names. Throws when the instance, its component or the
  * port does not exist, and when the place is not marked as a port.
  */
 const flatPortPlace = ({
   ctx,
-  net,
+  instancesById,
   path,
   endpoint,
   referrer,
 }: {
   ctx: FlattenContext;
-  net: SDCPN | Component;
+  instancesById: InstancesById;
   path: readonly ID[];
   endpoint: Extract<ArcEndpoint, { kind: "componentPort" }>;
-  referrer: string;
+  referrer: () => string;
 }): { instance: ComponentInstance; port: Place; placeId: ID } => {
-  const instance = (net.componentInstances ?? []).find(
-    (candidate) => candidate.id === endpoint.componentInstanceId,
-  );
+  const instance = instancesById.get(endpoint.componentInstanceId);
   if (!instance) {
     throw new Error(
-      `${referrer} references component instance ID \`${endpoint.componentInstanceId}\` which does not exist in the containing net.`,
+      `${referrer()} references component instance ID \`${endpoint.componentInstanceId}\` which does not exist in the containing net.`,
     );
   }
 
   const { declared, portId } = requireRunningComponent(ctx, instance);
 
-  const port = declared.places.find(
-    (place) => place.id === endpoint.portPlaceId,
-  );
+  const port = ctx.index
+    .componentIndex(declared)
+    .places()
+    .get(endpoint.portPlaceId);
   if (!port) {
     throw new Error(
-      `${referrer} references component port place ID \`${endpoint.portPlaceId}\` which does not exist in component \`${declared.name}\`.`,
+      `${referrer()} references component port place ID \`${endpoint.portPlaceId}\` which does not exist in component \`${declared.name}\`.`,
     );
   }
   if (!port.isPort) {
     throw new Error(
-      `${referrer} references component place \`${port.name}\`, but only places marked \`isPort\` can be used as component ports.`,
+      `${referrer()} references component place \`${port.name}\`, but only places marked \`isPort\` can be used as component ports.`,
     );
   }
 
@@ -261,14 +264,14 @@ const flatPortPlace = ({
 
 const mapArcToFlatPlace = ({
   ctx,
-  net,
+  instancesById,
   path,
   placeIdMap,
   transitionId,
   arc,
 }: {
   ctx: FlattenContext;
-  net: SDCPN | Component;
+  instancesById: InstancesById;
   path: readonly ID[];
   placeIdMap: ReadonlyMap<ID, ID>;
   transitionId: ID;
@@ -280,10 +283,10 @@ const mapArcToFlatPlace = ({
   }
   const { instance, port, placeId } = flatPortPlace({
     ctx,
-    net,
+    instancesById,
     path,
     endpoint,
-    referrer: "Arc",
+    referrer: () => "Arc",
   });
   ctx.arcPlaceNameOverrides.set(
     getArcPlaceNameOverrideKey({ transitionId, placeId }),
@@ -294,14 +297,14 @@ const mapArcToFlatPlace = ({
 
 const cloneInputArc = ({
   ctx,
-  net,
+  instancesById,
   path,
   placeIdMap,
   transitionId,
   arc,
 }: {
   ctx: FlattenContext;
-  net: SDCPN | Component;
+  instancesById: InstancesById;
   path: readonly ID[];
   placeIdMap: ReadonlyMap<ID, ID>;
   transitionId: ID;
@@ -309,7 +312,7 @@ const cloneInputArc = ({
 }): InputArc | null => {
   const placeId = mapArcToFlatPlace({
     ctx,
-    net,
+    instancesById,
     path,
     placeIdMap,
     transitionId,
@@ -320,14 +323,14 @@ const cloneInputArc = ({
 
 const cloneOutputArc = ({
   ctx,
-  net,
+  instancesById,
   path,
   placeIdMap,
   transitionId,
   arc,
 }: {
   ctx: FlattenContext;
-  net: SDCPN | Component;
+  instancesById: InstancesById;
   path: readonly ID[];
   placeIdMap: ReadonlyMap<ID, ID>;
   transitionId: ID;
@@ -335,7 +338,7 @@ const cloneOutputArc = ({
 }): OutputArc | null => {
   const placeId = mapArcToFlatPlace({
     ctx,
-    net,
+    instancesById,
     path,
     placeIdMap,
     transitionId,
@@ -354,27 +357,29 @@ const collectFusionGroups = ({
   net,
   path,
   placeIdMap,
+  instancesById,
 }: {
   ctx: FlattenContext;
   net: SDCPN | Component;
   path: readonly ID[];
   placeIdMap: ReadonlyMap<ID, ID>;
+  instancesById: InstancesById;
 }): void => {
   // A place or port in two fusions would chain them, and with them their
   // anchors, into one place.
   const fusedEndpoints = new Set<string>();
   for (const fusion of net.fusions ?? []) {
-    const name = fusionLabel(ctx.source, net, fusion) ?? "";
-    const label = `The fusion of \`${name}\``;
+    const label = () => fusionLabel(ctx.source, net, fusion) ?? "";
+    const referrer = () => `The fusion of \`${label()}\``;
     if (fusionMemberIssues(fusion.members).multipleAnchors) {
       throw new Error(
-        `${label} holds more than one place of its net: they would become one place.`,
+        `${referrer()} holds more than one place of its net: they would become one place.`,
       );
     }
     for (const key of new Set(fusion.members.map(getArcEndpointKey))) {
       if (fusedEndpoints.has(key)) {
         throw new Error(
-          `${label} shares a member with another fusion of its net: a place or port belongs to one fusion.`,
+          `${referrer()} shares a member with another fusion of its net: a place or port belongs to one fusion.`,
         );
       }
       fusedEndpoints.add(key);
@@ -383,21 +388,21 @@ const collectFusionGroups = ({
       if (member.kind === "componentPort") {
         return flatPortPlace({
           ctx,
-          net,
+          instancesById,
           path,
           endpoint: member,
-          referrer: label,
+          referrer,
         }).placeId;
       }
       const placeId = placeIdMap.get(member.placeId);
       if (placeId === undefined) {
         throw new Error(
-          `${label} references place ID \`${member.placeId}\` which does not exist in its net.`,
+          `${referrer()} references place ID \`${member.placeId}\` which does not exist in its net.`,
         );
       }
       return placeId;
     });
-    ctx.fusionGroups.push({ name, placeIds });
+    ctx.fusionGroups.push({ label, placeIds });
   }
 };
 
@@ -507,6 +512,7 @@ const flattenNet = ({
   const typeIdMap = new Map<ID, ID>();
   const equationIdMap = new Map<ID, ID>();
   const placeIdMap = new Map<ID, ID>();
+  const instancesById = indexById(net.componentInstances ?? []);
 
   for (const type of net.types) {
     const id = scopedId([...path, type.id]);
@@ -571,7 +577,7 @@ const flattenNet = ({
         .map((arc) =>
           cloneInputArc({
             ctx,
-            net,
+            instancesById,
             path,
             placeIdMap,
             transitionId: id,
@@ -583,7 +589,7 @@ const flattenNet = ({
         .map((arc) =>
           cloneOutputArc({
             ctx,
-            net,
+            instancesById,
             path,
             placeIdMap,
             transitionId: id,
@@ -640,7 +646,7 @@ const flattenNet = ({
     });
   }
 
-  collectFusionGroups({ ctx, net, path, placeIdMap });
+  collectFusionGroups({ ctx, net, path, placeIdMap, instancesById });
 };
 
 /**
