@@ -192,9 +192,6 @@ const load = async (url: string): Promise<void> => {
       signal,
     );
     signal.throwIfAborted();
-    if (bytes > maxDecodedBytes) {
-      throw new Error("This model needs too much memory. Use a smaller model.");
-    }
     if (!canFit(url, bytes)) {
       queued.set(url, bytes);
       throw new Error(
