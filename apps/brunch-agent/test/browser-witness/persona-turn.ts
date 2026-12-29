@@ -10,6 +10,7 @@ import {
   fauxText,
   type JsonObject,
 } from "@earendil-works/pi-ai";
+import { expect } from "@playwright/test";
 
 import { brunchTools } from "@hashintel/brunch-agent";
 import { toPetrinautId, type SDCPN } from "@hashintel/petrinaut-core";
@@ -259,8 +260,12 @@ const layoutApproval = async () => {
   await page.context().close();
 };
 
-/** An unanswered panel can survive a failed stream, but must not poison the next persona turn. */
-const staleApprovalAfterDisconnect = async () => {
+/**
+ * A lost stream hides neither an unanswered approval nor Stop, since the turn
+ * still runs. Once the page follows again and Stop ends that turn, the
+ * approval goes with it and cannot reach the next persona turn.
+ */
+const stoppedApprovalAfterDisconnect = async () => {
   const page = await openNet();
   const approval = page.getByRole("region", {
     name: "Approve destructive edits",
@@ -270,6 +275,17 @@ const staleApprovalAfterDisconnect = async () => {
     name: "Stop AI response",
     exact: true,
   });
+  const reconnecting = page.getByRole("status").filter({
+    hasText: "Reconnecting. Showing the last messages received.",
+  });
+  /** The browser's next update stream request answered with `status`. */
+  const updatesAnswered = (status: number) =>
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).searchParams.get("view") === "updates" &&
+        response.status() === status,
+      { timeout: 15_000 },
+    );
   faux.setResponses([
     toolCall("getLatestNetDefinition", {}, "stale-read"),
     toolCall(
@@ -279,26 +295,40 @@ const staleApprovalAfterDisconnect = async () => {
     ),
   ]);
   // A normal composer turn leaves the approval unanswered. No fabricated panel.
-  await fixture.send(page, "Read the net and remove Victim.");
+  const delivery = await fixture.send(page, "Read the net and remove Victim.");
   await approval.waitFor({ state: "visible", timeout: 15_000 });
-  assert(await stop.isVisible());
+  const { client } = await fixture.conversationOf(page, delivery);
+  const recordedOutcomes = async () =>
+    (await client.history()).settlements.map(({ outcome }) => outcome);
+
+  const refused = updatesAnswered(410);
   fixture.cutStreams(10);
-  try {
-    await stop.waitFor({ state: "hidden", timeout: 20_000 });
-    assert(
-      await approval.isVisible(),
-      "The failed turn must leave the real pending approval visible",
-    );
-  } finally {
-    fixture.restoreStreams();
-  }
+  await refused;
+  await reconnecting.waitFor({ state: "visible", timeout: 5_000 });
+  assert(await stop.isVisible(), "A lost stream must not hide Stop");
+  assert(
+    await approval.isVisible(),
+    "A lost stream must not hide the pending approval",
+  );
+  assert.deepEqual(
+    await recordedOutcomes(),
+    [],
+    "The first turn must still be running",
+  );
+  const followed = updatesAnswered(200);
+  fixture.restoreStreams();
+  await followed;
+
+  await reconnecting.waitFor({ state: "hidden", timeout: 5_000 });
+  assert(await approval.isVisible(), "Only Stop may end the pending approval");
+
+  await stop.click();
+  await expect.poll(recordedOutcomes, { timeout: 15_000 }).toEqual(["aborted"]);
+  await approval.waitFor({ state: "hidden", timeout: 5_000 });
+  await stop.waitFor({ state: "hidden", timeout: 5_000 });
 
   const answer = "No old edit approved.";
-  // The new utterance may join the still-running server submission or start its own.
-  faux.setResponses([
-    fauxAssistantMessage([fauxText(answer)]),
-    fauxAssistantMessage([fauxText(answer)]),
-  ]);
+  faux.setResponses([fauxAssistantMessage([fauxText(answer)])]);
   const allowed: PersonaAllowedEdit[] = [];
   const result = await submitPersonaBrowserTurn(
     page,
@@ -340,7 +370,7 @@ try {
     dockedAnswers,
     currentApproval,
     layoutApproval,
-    staleApprovalAfterDisconnect,
+    stoppedApprovalAfterDisconnect,
   ]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Cases share the scripted provider queue.
     await witness();
