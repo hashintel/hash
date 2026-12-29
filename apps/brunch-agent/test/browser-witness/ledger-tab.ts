@@ -794,7 +794,7 @@ const ledgerSubmissionClearsHighlights = async () => {
 
 /** Old history arriving after submission is not itself a new turn. */
 const ledgerHighlightsAfterHydration = async (
-  admission: "refused" | "accepted" | "accepted-then-refused",
+  admission: "refused" | "accepted" | "accepted-then-held",
 ) => {
   const page = await fixture.openAssistant();
   page.setDefaultTimeout(15_000);
@@ -804,6 +804,7 @@ const ledgerHighlightsAfterHydration = async (
     releaseHistory = resolve;
   });
   let heldReads = 0;
+  let submissions = 0;
   let refuseNext = admission === "refused";
   try {
     const client = await recordReservoir(page);
@@ -822,14 +823,17 @@ const ledgerHighlightsAfterHydration = async (
       ) {
         heldReads += 1;
         await historyGate;
-      } else if (route.request().method() === "POST" && refuseNext) {
-        refuseNext = false;
-        await route.fulfill({
-          status: 403,
-          contentType: "application/json",
-          body: JSON.stringify({ error: "Witness admission refused" }),
-        });
-        return;
+      } else if (route.request().method() === "POST") {
+        submissions += 1;
+        if (refuseNext) {
+          refuseNext = false;
+          await route.fulfill({
+            status: 403,
+            contentType: "application/json",
+            body: JSON.stringify({ error: "Witness admission refused" }),
+          });
+          return;
+        }
       }
       await route.fallback();
     });
@@ -891,23 +895,19 @@ const ledgerHighlightsAfterHydration = async (
         signal: AbortSignal.timeout(30_000),
       });
     }
-    if (admission === "accepted-then-refused") {
-      // The response stream can finish while initial history is still delayed.
-      // A newer intent must supersede the previous receipt, even before hydration.
-      await page
-        .getByText("Recorded the pump from the new turn.", { exact: true })
-        .waitFor();
-      refuseNext = true;
-      await composer.fill("A later submission the server will refuse.");
-      const refused = page.waitForResponse(
-        (response) =>
-          response.status() === 403 && response.url().includes("/agents/"),
-      );
+    const stop = page.getByRole("button", {
+      name: "Stop AI response",
+      exact: true,
+    });
+    const laterDraft = "A later submission the server will refuse.";
+    if (admission === "accepted-then-held") {
+      // The panel cannot show the reply until history arrives, so it still
+      // counts as running and Enter keeps the draft instead of sending it.
+      await stop.waitFor();
+      await composer.fill(laterDraft);
       await composer.press("Enter");
-      await refused;
-      await page
-        .getByRole("button", { name: "Stop AI response", exact: true })
-        .waitFor({ state: "hidden" });
+      observed.heldDraft = await composer.innerText();
+      assert.equal(observed.heldDraft, laterDraft);
     }
     await ledgerTab.click();
     observed.beforeHydration = await latestTurnMarks(page);
@@ -922,7 +922,7 @@ const ledgerHighlightsAfterHydration = async (
       )
       .first()
       .waitFor();
-    const expected = admission === "accepted" ? ['e2 added "New"'] : [];
+    const expected = admission === "refused" ? [] : ['e2 added "New"'];
     observed.afterHydration = await marksSettleOn(page, expected);
     assert.deepEqual(observed.afterHydration, expected);
     observed.recordCount = await page
@@ -932,6 +932,31 @@ const ledgerHighlightsAfterHydration = async (
       Number(observed.recordCount) > 0,
       "dismissal must not hide the Ledger",
     );
+    if (admission === "accepted-then-held") {
+      await chatTab.click();
+      await stop.waitFor({ state: "hidden" });
+      observed.draftAfterHydration = await composer.innerText();
+      observed.submissionsBeforeLaterSend = submissions;
+      assert.equal(observed.draftAfterHydration, laterDraft);
+      assert.equal(submissions, 1, "the held draft must not have been sent");
+
+      // The same key press now sends the draft, and its refusal does not bring
+      // back the marks of the turn admitted before it.
+      refuseNext = true;
+      const refused = page.waitForResponse(
+        (laterResponse) =>
+          laterResponse.request().method() === "POST" &&
+          laterResponse.status() === 403,
+      );
+      await composer.press("Enter");
+      await refused;
+      await stop.waitFor({ state: "hidden" });
+      observed.submissionsAfterLaterSend = submissions;
+      assert.equal(submissions, 2);
+      await ledgerTab.click();
+      observed.afterLaterRefusal = await marksSettleOn(page, []);
+      assert.deepEqual(observed.afterLaterRefusal, []);
+    }
     if (admission === "refused") {
       // Another client can open the next turn; it need not be admitted by this
       // panel's tracker to restore highlighting after the refused local send.
@@ -957,10 +982,14 @@ const ledgerRefusalBeforeHydration = () =>
   ledgerHighlightsAfterHydration("refused");
 const ledgerAdmissionBeforeHydration = () =>
   ledgerHighlightsAfterHydration("accepted");
-const ledgerLaterRefusalBeforeHydration = () =>
-  ledgerHighlightsAfterHydration("accepted-then-refused");
+const ledgerLaterDraftHeldBeforeHydration = () =>
+  ledgerHighlightsAfterHydration("accepted-then-held");
 
-/** Rechecking a lost acknowledgement must not dismiss the already-observed turn. */
+/**
+ * The panel repeats a delivery by itself when its acknowledgement is lost. When
+ * the repeat's is lost too, the user's Retry must not dismiss the turn already
+ * observed.
+ */
 const ledgerRetryPreservesHighlights = async () => {
   const page = await fixture.openAssistant();
   page.setDefaultTimeout(15_000);
@@ -995,15 +1024,15 @@ const ledgerRetryPreservesHighlights = async () => {
       .getByRole("textbox", { name: "Comment" })
       .fill("Add the booster pump.");
     await dialog.getByRole("button", { name: "Add comment" }).click();
-    let loseAcknowledgement = true;
+    let acknowledgementsToLose = 2;
     const deliveries: string[] = [];
     await page.route("**/agents/**", async (route) => {
       if (route.request().method() === "POST") {
         deliveries.push(route.request().postData() ?? "");
-        if (loseAcknowledgement) {
-          loseAcknowledgement = false;
+        if (acknowledgementsToLose > 0) {
+          acknowledgementsToLose -= 1;
           const response = await route.fetch({ maxRetries: 0 });
-          assert(response.ok(), "the server must admit the original delivery");
+          assert(response.ok(), "the server must admit each delivery");
           await route.abort("failed");
           return;
         }
@@ -1035,6 +1064,8 @@ const ledgerRetryPreservesHighlights = async () => {
       .getByRole("button", { name: "Send", exact: true })
       .click();
     await commentsBar.getByText(/Delivery unconfirmed/u).waitFor();
+    observed.deliveriesBeforeRetry = deliveries.length;
+    assert.equal(observed.deliveriesBeforeRetry, 2);
     await page.getByText("Booster pump", { exact: true }).first().waitFor();
     observed.beforeRetry = await marksSettleOn(page, ['e2 added "New"']);
     assert.deepEqual(observed.beforeRetry, ['e2 added "New"']);
@@ -1052,8 +1083,9 @@ const ledgerRetryPreservesHighlights = async () => {
     const after = await client.history();
     observed.sameHistory =
       JSON.stringify(before.messages) === JSON.stringify(after.messages);
-    observed.sameDelivery =
-      deliveries.length === 2 && deliveries[0] === deliveries[1];
+    observed.deliveriesAfterRetry = deliveries.length;
+    observed.sameDelivery = new Set(deliveries).size === 1;
+    assert.equal(observed.deliveriesAfterRetry, 3);
     assert.equal(observed.sameDelivery, true);
     assert.equal(observed.sameHistory, true);
     assert.deepEqual(observed.afterRetry, ['e2 added "New"']);
@@ -1337,7 +1369,7 @@ const witnesses = [
   ledgerSubmissionClearsHighlights,
   ledgerRefusalBeforeHydration,
   ledgerAdmissionBeforeHydration,
-  ledgerLaterRefusalBeforeHydration,
+  ledgerLaterDraftHeldBeforeHydration,
   ledgerRetryPreservesHighlights,
   ledgerShowInNet,
   experimentTimings,
