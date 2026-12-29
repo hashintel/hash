@@ -137,3 +137,7 @@ it("penalizes an SLA order still open past its deadline at the Friday cutoff", (
 
   expect(simulate(108).metrics.SLAsBroken).toBe(0);
 });
+
+it("opens on the late-sugar plan, also where no scenario is chosen", () => {
+  expect(definition.scenarios![0]!.name).toBe("LateSugarOriginalPlan");
+});

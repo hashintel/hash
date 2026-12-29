@@ -26,9 +26,7 @@ const initialSearch = (
     return search;
   }
   return {
-    scenario: example.definition.scenarios?.find(
-      (scenario) => scenario.name === "LateSugarOriginalPlan",
-    )?.id,
+    scenario: example.definition.scenarios?.[0]?.id,
     itemType: "visualizer",
     itemId: example.definition.visualizers?.[0]?.id,
   };

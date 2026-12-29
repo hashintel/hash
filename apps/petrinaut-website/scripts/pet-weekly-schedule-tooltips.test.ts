@@ -110,6 +110,11 @@ it.each<[string, Marking, string]>([
     "Filler\nWaiting for sugar for the next order",
   ],
   ["done", { FillerIdle: [job] }, "Filler\nNo more orders to fill"],
+  [
+    "not started, as when the example opens",
+    { OrdersToMake: [{ order: 1 }] },
+    "Filler\nNot started",
+  ],
 ])("says why the filler is %s", (_state, marking, text) => {
   expect(tooltipOf("Factory", "Filler", marking)).toBe(text);
 });
@@ -178,6 +183,14 @@ it("follows a load from the wrapper onto the truck", () => {
       "Truck\nOrder 5: Lemonade",
     ]),
   );
+});
+
+it("says when the empty tanker is leaving the bay", () => {
+  const tankerText = (left: number, load: number) =>
+    tooltipOf("Intake", "Sugar tanker", { SugarTankerAtBay: [{ left, load }] });
+  expect(tankerText(0.05, 25)).toBe("Sugar tanker\nAt the bay");
+  expect(tankerText(0.08, 0)).toBe("Sugar tanker\nAt the bay");
+  expect(tankerText(0.03, 0)).toBe("Sugar tanker\nLeaving");
 });
 
 it("has something to say in every view", () => {
