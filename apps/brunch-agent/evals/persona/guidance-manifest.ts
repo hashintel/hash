@@ -30,7 +30,7 @@ export interface GuidanceSources {
 
 const sharedGuidance = {
   files: [
-    `${library}/src/ledger.ts`,
+    `${library}/src/contracts/conversation/ledger.ts`,
     // Both agents' basis query selects its element and shows its trace through
     // the library's basis rules.
     `${library}/src/contracts/hosts/petrinaut/basis.ts`,
@@ -40,7 +40,7 @@ const sharedGuidance = {
   directories: [
     "apps/brunch-agent/src/agents/shared",
     // The Ledger lives in the library so the website can render it.
-    `${library}/src/ledger`,
+    `${library}/src/contracts/conversation/ledger`,
     `${library}/src/contracts/hosts/petrinaut/basis`,
   ],
 };

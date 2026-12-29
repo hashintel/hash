@@ -125,6 +125,14 @@ vi.mock("./petrinaut-editor/process-petrinaut/brunch-hash-graph-reads", () => ({
   useBrunchHashGraphReadTools: () => observed.hashGraphReadTools,
 }));
 
+// The `#` lookup's wiring has its own suite.
+vi.mock(
+  "./petrinaut-editor/process-petrinaut/brunch-hash-entity-lookup",
+  () => ({
+    useBrunchHashEntityLookup: () => null,
+  }),
+);
+
 vi.mock("./petrinaut-editor/use-agent-conversation", () => {
   // Stable, as the hook's is while the open conversation is unchanged.
   const conversation = {

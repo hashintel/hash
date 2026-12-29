@@ -27,13 +27,13 @@
       "import": "./dist/server.js"
     },
     "./interview-budget": {
-      "types": "./src/petrinaut/interview-budget.ts",
-      "@dev/source": "./src/petrinaut/interview-budget.ts",
+      "types": "./src/contracts/hosts/petrinaut/interview-budget.ts",
+      "@dev/source": "./src/contracts/hosts/petrinaut/interview-budget.ts",
       "import": "./dist/interview-budget.js"
     },
     "./words": {
-      "types": "./src/petrinaut/words.ts",
-      "@dev/source": "./src/petrinaut/words.ts",
+      "types": "./src/contracts/hosts/petrinaut/words.ts",
+      "@dev/source": "./src/contracts/hosts/petrinaut/words.ts",
       "import": "./dist/words.js"
     },
     "./agent/basis": {
@@ -58,30 +58,39 @@
       "import": "./src/testing/shared-id-net.ts"
     },
     "./testing/*": {
-      "types": "./src/ui/testing/*.ts",
-      "@dev/source": "./src/ui/testing/*.ts",
-      "import": "./src/ui/testing/*.ts"
+      "types": "./src/testing/*.ts",
+      "@dev/source": "./src/testing/*.ts",
+      "import": "./src/testing/*.ts"
     },
     "./panda.buildinfo.json": "./dist/panda.buildinfo.json"
   },
   "scripts": {
     "build": "vite build && yarn build:buildinfo",
     "build:buildinfo": "panda ship --outfile dist/panda.buildinfo.json",
+    "dev": "aesop serve --port ${PORT:-61001}",
     "fix:eslint": "oxlint --fix --type-aware --type-check --report-unused-disable-directives-severity=error .",
     "lint:eslint": "oxlint --type-aware --type-check --report-unused-disable-directives-severity=error .",
     "lint:tsc": "tsc --noEmit",
     "test:unit": "vitest run"
   },
   "dependencies": {
-    "@ai-sdk/react": "3.0.289",
     "@ark-ui/react": "5.40.0",
+    "@assistant-ui/core": "0.3.38",
     "@assistant-ui/react": "0.15.38",
+    "@assistant-ui/react-lexical": "0.2.25",
+    "@assistant-ui/store": "0.3.25",
+    "@assistant-ui/tap": "0.9.27",
     "@flue/sdk": "2.3.0",
     "@hashintel/petrinaut-core": "workspace:*",
+    "@lexical/history": "0.54.0",
+    "@lexical/plain-text": "0.54.0",
+    "@lexical/react": "0.54.0",
+    "@lexical/utils": "0.54.0",
     "@local/flue-aisdk-transport": "workspace:*",
     "@pierre/highlights": "0.6.0",
     "ai": "6.0.286",
     "assistant-stream": "0.3.59",
+    "lexical": "0.54.0",
     "md-pen": "1.2.0",
     "p-memoize": "9.0.0",
     "pele": "1.13.0",
@@ -96,9 +105,11 @@
     "@hashintel/ds-icons": "workspace:*",
     "@hashintel/petrinaut": "workspace:*",
     "@local/tsconfig": "workspace:*",
+    "@lunelson/aesop": "0.1.1",
     "@pandacss/dev": "1.11.1",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.2",
+    "@testing-library/user-event": "14.6.8",
     "@tsconfig/bases": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "19.3.0",
