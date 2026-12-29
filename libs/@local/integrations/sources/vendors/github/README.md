@@ -86,3 +86,7 @@ The way to close both gaps is GitHub's webhooks: a webhook reports each change a
 
 - **A read of several pages can skip a row.** `issues`, `issue_comments` and `pull_request_review_comments` are read oldest first, page by page. A row that changes during the read moves to the end of the list, and the row at the start of the next page moves up onto a page already read. That row is read again only when it changes next. A later collection that finds fewer than 100 changed rows reads one page, so this concerns a first collection and a long catch-up. The lists are read oldest first because of the end after 30,000 rows, below.
 - **The lists of events and of comments end after 30,000 rows.** On public repositories GitHub returned nothing past page 300 of `/issues/events` and of `/issues/comments`, and it documents no such end. A first collection of a repository with more rows holds only the first 30,000 that each list returns.
+
+## The recorded answers
+
+The cases in [`cases`](cases) were recorded from a private repository made for them. `github-samples`, GitHub's account for examples, stands in for the repository's owner and for the person who worked in it, in the answers and in the addresses of the requests. The repository does not exist under that name: to record a new case, put the real owner into its `values` and its `requests`, and replace the owner and the person again afterwards.

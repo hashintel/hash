@@ -2,7 +2,7 @@ case: A collection that follows another at once writes nothing. The row at a cur
 
 clock: 1797350000
 # `org` fills the paths of the tables of an organization, which no case selects.
-values: { owner: petscheit, repo: sources-sandbox, org: petscheit }
+values: { owner: github-samples, repo: sources-sandbox, org: github-samples }
 select:
   [
     issues,
@@ -27,10 +27,10 @@ expect:
 again:
   expect:
     requests:
-      /repos/petscheit/sources-sandbox/issues: 1
-      /repos/petscheit/sources-sandbox/issues/comments: 1
-      /repos/petscheit/sources-sandbox/issues/events: 1
-      /repos/petscheit/sources-sandbox/pulls: 1
+      /repos/github-samples/sources-sandbox/issues: 1
+      /repos/github-samples/sources-sandbox/issues/comments: 1
+      /repos/github-samples/sources-sandbox/issues/events: 1
+      /repos/github-samples/sources-sandbox/pulls: 1
     rows:
       issues: 0
       issue_comments: 0

@@ -2,7 +2,7 @@ case: A list that is read newest first is read answer by answer, and not past th
 
 clock: 1797350000
 # `org` fills the paths of the tables of an organization, which no case selects.
-values: { owner: petscheit, repo: sources-sandbox, org: petscheit }
+values: { owner: github-samples, repo: sources-sandbox, org: github-samples }
 select: [issue_events]
 
 # The last collection ended on 14 December at 08:41:21. The 107 events fill two answers.
@@ -18,7 +18,7 @@ state:
 # first two, of 08:41:26, are newer, and the other 5 are not written.
 expect:
   requests:
-    /repos/petscheit/sources-sandbox/issues/events: 1
+    /repos/github-samples/sources-sandbox/issues/events: 1
     /repositories/1496044176/issues/events: 1
   rows:
     issue_events: 102

@@ -2,7 +2,7 @@ case: A later collection asks for what changed since its cursors, and reads what
 
 clock: 1797350000
 # `org` fills the paths of the tables of an organization, which no case selects.
-values: { owner: petscheit, repo: sources-sandbox, org: petscheit }
+values: { owner: github-samples, repo: sources-sandbox, org: github-samples }
 select:
   [
     issues,
@@ -57,13 +57,13 @@ state:
 # second answer is not asked for. The one pull request is newer than noon.
 expect:
   requests:
-    /repos/petscheit/sources-sandbox/issues: 1
-    /repos/petscheit/sources-sandbox/issues/comments: 1
-    /repos/petscheit/sources-sandbox/issues/events: 1
-    /repos/petscheit/sources-sandbox/pulls: 1
-    /repos/petscheit/sources-sandbox/pulls/comments: 1
-    /repos/petscheit/sources-sandbox/pulls/7/reviews: 1
-    /repos/petscheit/sources-sandbox/pulls/7/commits: 1
+    /repos/github-samples/sources-sandbox/issues: 1
+    /repos/github-samples/sources-sandbox/issues/comments: 1
+    /repos/github-samples/sources-sandbox/issues/events: 1
+    /repos/github-samples/sources-sandbox/pulls: 1
+    /repos/github-samples/sources-sandbox/pulls/comments: 1
+    /repos/github-samples/sources-sandbox/pulls/7/reviews: 1
+    /repos/github-samples/sources-sandbox/pulls/7/commits: 1
   rows:
     issues: 5
     issue_labels: 1

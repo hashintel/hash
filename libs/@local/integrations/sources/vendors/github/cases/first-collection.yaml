@@ -2,7 +2,7 @@ case: The first collection reads every issue with what hangs below it, every com
 
 clock: 1797350000
 # `org` fills the paths of the tables of an organization, which no case selects.
-values: { owner: petscheit, repo: sources-sandbox, org: petscheit }
+values: { owner: github-samples, repo: sources-sandbox, org: github-samples }
 select:
   [
     issues,
@@ -35,14 +35,14 @@ select:
 # One person did everything, so `users` has one row, however many rows name that user.
 expect:
   requests:
-    /repos/petscheit/sources-sandbox/issues: 1
-    /repos/petscheit/sources-sandbox/issues/comments: 1
-    /repos/petscheit/sources-sandbox/issues/events: 1
+    /repos/github-samples/sources-sandbox/issues: 1
+    /repos/github-samples/sources-sandbox/issues/comments: 1
+    /repos/github-samples/sources-sandbox/issues/events: 1
     /repositories/1496044176/issues/events: 1
-    /repos/petscheit/sources-sandbox/pulls: 1
-    /repos/petscheit/sources-sandbox/pulls/comments: 1
-    /repos/petscheit/sources-sandbox/pulls/7/reviews: 1
-    /repos/petscheit/sources-sandbox/pulls/7/commits: 1
+    /repos/github-samples/sources-sandbox/pulls: 1
+    /repos/github-samples/sources-sandbox/pulls/comments: 1
+    /repos/github-samples/sources-sandbox/pulls/7/reviews: 1
+    /repos/github-samples/sources-sandbox/pulls/7/commits: 1
   rows:
     issues: 8
     users: 1
@@ -79,11 +79,11 @@ expect:
     issues:
       - { number: 7, id: 7021669201 }
     users:
-      - { id: 10947187 }
+      - { id: 190547141 }
     issue_labels:
       - { issue_id: 7003067603, label_id: 13469260356 }
     issue_assignees:
-      - { issue_id: 7003067603, user_id: 10947187 }
+      - { issue_id: 7003067603, user_id: 190547141 }
     issue_comments:
       - { id: 7728427738 }
     pull_request_reviews:

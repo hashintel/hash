@@ -2,7 +2,7 @@ case: A sub-issue or a blocker that is added to an issue does not make the issue
 
 clock: 1797350000
 # `org` fills the paths of the tables of an organization, which no case selects.
-values: { owner: petscheit, repo: sources-sandbox, org: petscheit }
+values: { owner: github-samples, repo: sources-sandbox, org: github-samples }
 select: [issues, issue_events]
 
 # The last collection ended on 15 December at 08:22:30. At 08:22:39 the issue 5 was made a
@@ -30,8 +30,8 @@ state:
 # events of the issue 8.
 expect:
   requests:
-    /repos/petscheit/sources-sandbox/issues: 1
-    /repos/petscheit/sources-sandbox/issues/events: 1
+    /repos/github-samples/sources-sandbox/issues: 1
+    /repos/github-samples/sources-sandbox/issues/events: 1
   rows:
     issues: 1
     issue_events: 85
