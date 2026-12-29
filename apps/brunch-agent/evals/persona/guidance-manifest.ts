@@ -29,24 +29,17 @@ export interface GuidanceSources {
   readonly directories: readonly string[];
 }
 
+/** Whole folders, so a new module is covered without being named here. */
 const sharedGuidance = {
-  files: [
-    `${library}/src/contracts/conversation/ledger.ts`,
-    // Both agents' basis query selects its element and shows its trace through
-    // the library's basis rules.
-    `${library}/src/contracts/hosts/petrinaut/basis.ts`,
-    // The net changes the basis query traces.
-    `${library}/src/contracts/hosts/petrinaut/recorded-net-changes.ts`,
-    // Which selected elements the selection instruction lists.
-    `${library}/src/contracts/hosts/petrinaut/selection.ts`,
-    "apps/brunch-agent/src/shared/petrinaut-tools.ts",
-    "yarn.lock",
-  ],
+  files: [`${library}/src/contracts/constants.ts`, "yarn.lock"],
   directories: [
     "apps/brunch-agent/src/agents/shared",
-    // The Ledger lives in the library so the website can render it.
-    `${library}/src/contracts/conversation/ledger`,
-    `${library}/src/contracts/hosts/petrinaut/basis`,
+    "apps/brunch-agent/src/shared",
+    `${library}/src/contracts/conversation`,
+    `${library}/src/contracts/hosts/petrinaut`,
+    // Petrinaut's own tool descriptions and schemas. `yarn.lock` holds no
+    // fingerprint of a workspace package's source.
+    "libs/@hashintel/petrinaut-core/src",
   ],
 };
 
@@ -75,8 +68,6 @@ export const hashAgentGuidance: GuidanceSources = {
   files: [
     `${agents}/hash/agent.ts`,
     `${agents}/hash/guidance.ts`,
-    // Its meaning of `evidenced` in the Ledger's schema.
-    `${library}/src/contracts/hosts/hash/evidenced-description.ts`,
     // The library reads and trims the prompt it packages beside it.
     `${hashGuidance}.ts`,
     ...sharedGuidance.files,
@@ -86,6 +77,8 @@ export const hashAgentGuidance: GuidanceSources = {
     hashGuidance,
     `${agents}/hash/tools`,
     `${agents}/hash/petrinaut`,
+    // Its tool descriptions, and its meaning of `evidenced` in the Ledger's schema.
+    `${library}/src/contracts/hosts/hash`,
     ...sharedGuidance.directories,
   ],
 };

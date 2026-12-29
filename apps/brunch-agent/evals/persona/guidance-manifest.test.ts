@@ -139,7 +139,29 @@ test.each([
     path: "libs/@hashintel/brunch-agent/src/server/guidance/hash.ts",
     readBy: ["petrinaut", "hash"],
   },
+  {
+    path: `${contracts}/petrinaut/draft-experiment.ts`,
+    readBy: ["petrinaut", "hash"],
+  },
+  {
+    path: "libs/@hashintel/brunch-agent/src/contracts/conversation/offer-answers.ts",
+    readBy: ["petrinaut", "hash"],
+  },
+  {
+    path: "libs/@hashintel/brunch-agent/src/contracts/constants.ts",
+    readBy: ["petrinaut", "hash"],
+  },
+  {
+    path: "apps/brunch-agent/src/shared/context-projection.ts",
+    readBy: ["petrinaut", "hash"],
+  },
+  {
+    path: "libs/@hashintel/petrinaut-core/src/ai.ts",
+    readBy: ["petrinaut", "hash"],
+  },
   { path: `${contracts}/hash/evidenced-description.ts`, readBy: ["hash"] },
+  { path: `${contracts}/hash/graph-reads-for-model.ts`, readBy: ["hash"] },
+  { path: `${contracts}/hash/petrinaut-tools.ts`, readBy: ["hash"] },
 ])(
   "changing $path changes the fingerprint of $readBy",
   async ({ path, readBy }) => {
