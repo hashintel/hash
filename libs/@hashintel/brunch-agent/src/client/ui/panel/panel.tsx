@@ -215,12 +215,16 @@ const ConversationBrunchPanel = ({
   const view = useSyncExternalStore(source.subscribe, source.getView);
   const messages = chatMessagesOf(view.messages);
   const { mapMessagesForDisplay } = config;
+  // The panel renders on every net edit; the host maps the whole transcript
+  // again only when the messages or its mapping change.
   const displayMessages = useMemo(
     () => mapMessagesForDisplay?.(messages) ?? messages,
     [mapMessagesForDisplay, messages],
   );
   // The thread draws the host's display of the session's messages; the
   // session's own view stays what the controls, the Ledger and the server see.
+  // A display that differs from the view is a new array each time it is made,
+  // and the thread runtime converts the whole transcript for a new array.
   const threadMessages = useMemo(
     () => shownMessagesOf(displayMessages, view.messages),
     [displayMessages, view.messages],
@@ -246,6 +250,8 @@ const ConversationBrunchPanel = ({
     session.ownCalls.subscribe,
     session.ownCalls.getSnapshot,
   );
+  // Every draft card reads this context: a new object draws them all again and
+  // re-runs the effect in which an unclaimed one asks `deliveredHere`.
   const toolCallAuthority = useMemo(
     () => ({
       deliveredHere: (toolCallId: string) => ownCalls.has(toolCallId),
@@ -255,9 +261,11 @@ const ConversationBrunchPanel = ({
   );
   // How many sends this page's person made, so the thread follows each: the
   // composer's Send, a prompt chip and Retry go through the thread runtime's
-  // source, the answer dock and the empty-net prompt through `sendText`, and
+  // source, the answer dock and the empty-net prompt send on it here, and
   // every one of them counts.
   const [sendCount, setSendCount] = useState(0);
+  // Cached because the initial-message effect below depends on it; without a
+  // cache that effect would run after every render.
   const countedSource = useMemo(
     (): ThreadSource => ({
       subscribe: source.subscribe,
@@ -277,10 +285,7 @@ const ConversationBrunchPanel = ({
     }),
     [source],
   );
-  const sendText = useCallback(
-    (text: string) => countedSource.actions.send({ text }),
-    [countedSource],
-  );
+  const sendText = (text: string) => countedSource.actions.send({ text });
   // The empty-net prompt's text goes out once, as a typed message, while the
   // panel is open: the host clears it only after this render, so the same
   // text seen again is the one already sent.
@@ -294,9 +299,12 @@ const ConversationBrunchPanel = ({
     if (!isPanelOpen || sentInitialMessage.current === text) return;
     sentInitialMessage.current = text;
     onInitialMessageConsumed?.();
-    sendText(text);
-  }, [initialMessage, isPanelOpen, onInitialMessageConsumed, sendText]);
+    countedSource.actions.send({ text });
+  }, [countedSource, initialMessage, isPanelOpen, onInitialMessageConsumed]);
   // Host controls that run an experiment report it, so the composer waits.
+  // The follow-up control reports from an effect that depends on this
+  // callback, and each report and its cleanup set state here: a new callback
+  // on each render would unregister and register a running experiment forever.
   const [experimentReports, setExperimentReports] = useState<
     ReadonlySet<object>
   >(() => new Set());
@@ -311,40 +319,29 @@ const ConversationBrunchPanel = ({
         return remaining;
       });
   }, []);
-  const composerContext = useMemo(
-    (): PetrinautAiComposerControlContext => ({
-      conversationId: config.conversationId ?? "",
-      inputMode: interactionMode,
-      messages,
-      status,
-      stopped,
-      stop: async () => source.actions.stop(),
-      // A host control's text goes out as a host turn of the session; the
-      // session reads the editor's selection when it sends.
-      submitText: async ({ id, text, ledgerComments }) => {
-        const messageId = id ?? crypto.randomUUID();
-        const outcome = await session.send({
-          messageId,
-          text,
-          ...(ledgerComments === undefined ? {} : { ledgerComments }),
-        });
-        if (outcome !== "admitted") {
-          throw new Error(`Brunch did not take the message: ${outcome}`);
-        }
-        return { kind: "message", messageId };
-      },
-      reportExperimentRunning,
-    }),
-    [
-      config.conversationId,
-      messages,
-      reportExperimentRunning,
-      session,
-      source,
-      status,
-      stopped,
-    ],
-  );
+  const composerContext: PetrinautAiComposerControlContext = {
+    conversationId: config.conversationId ?? "",
+    inputMode: interactionMode,
+    messages,
+    status,
+    stopped,
+    stop: async () => source.actions.stop(),
+    // A host control's text goes out as a host turn of the session; the
+    // session reads the editor's selection when it sends.
+    submitText: async ({ id, text, ledgerComments }) => {
+      const messageId = id ?? crypto.randomUUID();
+      const outcome = await session.send({
+        messageId,
+        text,
+        ...(ledgerComments === undefined ? {} : { ledgerComments }),
+      });
+      if (outcome !== "admitted") {
+        throw new Error(`Brunch did not take the message: ${outcome}`);
+      }
+      return { kind: "message", messageId };
+    },
+    reportExperimentRunning,
+  };
   const composerControl = config.renderComposerControl?.(composerContext);
   const composerStatus = config.renderComposerStatus?.(composerContext);
 

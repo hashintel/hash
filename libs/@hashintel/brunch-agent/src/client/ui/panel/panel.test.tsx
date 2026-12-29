@@ -31,7 +31,10 @@ import {
 import { NotificationsProvider } from "@hashintel/petrinaut/react";
 
 import { hashProcessEditorId } from "../../../contracts/hosts/hash/petrinaut-tools";
-import { replaceComposerText } from "../../../testing/composer-field";
+import {
+  readComposerText,
+  replaceComposerText,
+} from "../../../testing/composer-field";
 import { openSession } from "../../flue/open-session";
 import { hashPetrinautHostTools } from "../../hosts/hash/hash-petrinaut-host-tools";
 import { definePetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
@@ -1125,6 +1128,83 @@ test("the empty-net prompt's text goes out once, and only once the panel is open
   panel.rerender({ ...panel.assistant }, { isOpen: true });
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
   expect(flue.sends).toHaveLength(1);
+});
+
+test("Retry sends the answer's prompt again as one new message and keeps the draft", async () => {
+  await mountPanel({
+    record: {
+      messages: [
+        userTurn("user-1", "submission-0", "Add a queue"),
+        reply("reply-1", "submission-0", [
+          { type: "text", text: "A queue it is.", state: "done" },
+        ]),
+      ],
+      settlements: [{ submissionId: "submission-0", outcome: "completed" }],
+    },
+  });
+  await screen.findByText("A queue it is.");
+  await replaceComposerText(textbox(), "My draft");
+
+  fireEvent.click(screen.getByRole("button", { name: "Retry answer" }));
+
+  await waitFor(() => expect(flue.sends).toHaveLength(1));
+  await waitFor(() =>
+    expect(screen.getAllByText("Add a queue")).toHaveLength(2),
+  );
+  expect(sentMessageId(0)).not.toBe("user-1");
+  expect(await readComposerText()).toBe("My draft");
+});
+
+test("an answer picked in the dock goes out as one new message", async () => {
+  const closed = (toolCallId: string, toolName: string, input: unknown) =>
+    ({
+      type: "dynamic-tool",
+      toolCallId,
+      toolName,
+      state: "output-available",
+      input,
+      output: { status: "recorded" },
+    }) as RecordPart;
+  await mountPanel({
+    record: {
+      messages: [
+        userTurn("user-1", "submission-0", "Ask me"),
+        reply("reply-1", "submission-0", [
+          { type: "text", text: "One question.", state: "done" },
+          closed("offer-1", brunchTools.offerAnswers, {
+            questions: [
+              {
+                kind: "choose",
+                label: "Arrivals",
+                text: "How do jobs arrive?",
+                options: [{ label: "In batches" }, { label: "One at a time" }],
+              },
+            ],
+          }),
+          closed("commit-1", brunchTools.ledgerCommit, {
+            entries: [],
+            endTurn: true,
+          }),
+        ]),
+      ],
+      settlements: [{ submissionId: "submission-0", outcome: "completed" }],
+    },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: /In batches/u }));
+  await waitFor(async () =>
+    expect(await readComposerText()).toBe("In batches"),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+  await waitFor(() => expect(flue.sends).toHaveLength(1));
+  await waitFor(() =>
+    expect(
+      document.querySelector(
+        `[data-role="user"][data-message-id="${sentMessageId(0)}"]`,
+      )?.textContent,
+    ).toContain("In batches"),
+  );
 });
 
 /** A host control that reports a running experiment while it is mounted. */

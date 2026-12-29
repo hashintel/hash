@@ -101,6 +101,9 @@ export const BrunchProvider = ({
   }, [documentId, handleId]);
 
   const [shownOn, setShownOn] = useState<BrunchShownOn | null>(null);
+  // The content's layout effect depends on this callback, and its call and
+  // cleanup each set `shownOn` here: a new callback on each render would hide
+  // and show the content until React stops the update loop.
   const show = useCallback((editor: SessionEditor) => {
     const openOn = openOnRef.current;
     setShownOn({

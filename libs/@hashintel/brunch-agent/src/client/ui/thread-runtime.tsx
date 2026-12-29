@@ -125,6 +125,8 @@ export const ThreadRuntimeProvider = ({
   children,
 }: ThreadRuntimeProps) => {
   const sourceView = useSyncExternalStore(source.subscribe, source.getView);
+  // `messages` below is converted again for a new view, and assistant-ui then
+  // syncs its whole thread, so shown messages keep one view until they change.
   const view = useMemo(
     () =>
       shownMessages === undefined || shownMessages === sourceView.messages

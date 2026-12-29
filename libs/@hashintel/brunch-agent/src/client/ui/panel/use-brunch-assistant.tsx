@@ -527,6 +527,8 @@ export const useBrunchAssistant = ({
     current?.session.committed.getSnapshot ?? readNothing,
   );
   const committedMessages = committed?.messages;
+  // The layout effect that syncs the Voice history depends on this object, and
+  // each sync searches the messages for every saved spoken turn.
   const conversation = useMemo(
     () =>
       committedMessages === undefined
@@ -842,6 +844,9 @@ export const useBrunchAssistant = ({
           { actorKey, legacyActorHeader, chatEndpoint },
           current.binding.conversationId,
         );
+  // The tool carries its card's component type: a new tool remounts every
+  // draft card, and one remounted while it prepares its draft shows the draft
+  // as another editor's.
   const draftInteractiveTool = useMemo(() => {
     if (current === null || sessionOwner === undefined) return undefined;
     const { session, document } = current;
@@ -870,6 +875,8 @@ export const useBrunchAssistant = ({
         : foldLedgerHistory(ledgerMessages),
     [ledgerMessages],
   );
+  // `BrunchProvider` publishes this from a layout effect when it changes, which
+  // renders the whole panel again with it.
   const assistant = useMemo((): BrunchPanelConfig | null => {
     if (current === null || sessionOwner === undefined) {
       return null;
