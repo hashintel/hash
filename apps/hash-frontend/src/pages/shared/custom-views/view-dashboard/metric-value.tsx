@@ -1,22 +1,15 @@
-import { useApolloClient } from "@apollo/client";
 import { useEffect, useState } from "react";
 
 import { Button, LoadingSpinner } from "@hashintel/ds-components";
-import { deserializeQueryEntitiesResponse } from "@local/hash-graph-sdk/entity";
 
-import { queryEntitiesQuery } from "../../../../graphql/queries/knowledge/entity.queries";
 import { useSlideStack } from "../../slide-stack";
 import { summarizeValues } from "../lookup";
-import { countConnections, rank, RankingTooLarge } from "../rank";
+import { rank, RankingTooLarge } from "../rank";
 import { hint, row } from "../styles";
 import { displayValue } from "./display-value";
 import { metricTitle, scores } from "./metrics";
 import { Stat } from "./stats";
 
-import type {
-  QueryEntitiesQuery,
-  QueryEntitiesQueryVariables,
-} from "../../../../graphql/api-types.gen";
 import type { Metric } from "../model";
 import type { LinkRank, Score } from "../rank";
 import type { MetricContext, Result } from "./metrics";
@@ -83,8 +76,7 @@ const ConnectionWinner = ({
   label: string;
   context: MetricContext;
 }) => {
-  const client = useApolloClient();
-  const { results } = context;
+  const { results, connections } = context;
   const { linkType, direction } = metric;
   const [attempt, retry] = useState(0);
   const [response, setResponse] = useState<{
@@ -93,34 +85,20 @@ const ConnectionWinner = ({
     error?: string;
   }>();
   useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
+    if (!connections) {
+      return;
+    }
+    let active = true;
+    const scan = connections({ direction, linkType });
     setResponse(undefined);
-    void countConnections(
-      async (request) => {
-        signal.throwIfAborted();
-        const { data } = await client.query<
-          QueryEntitiesQuery,
-          QueryEntitiesQueryVariables
-        >({
-          query: queryEntitiesQuery,
-          variables: { request },
-          fetchPolicy: "no-cache",
-          context: { fetchOptions: { signal }, queryDeduplication: false },
-        });
-        signal.throwIfAborted();
-        return deserializeQueryEntitiesResponse(data.queryEntities);
-      },
-      results.map(({ item }) => item.entityId),
-      { linkType, direction },
-    )
+    void scan.counts
       .then((counts) => {
-        if (!signal.aborted) {
+        if (active) {
           setResponse({ results, counts });
         }
       })
       .catch((error: unknown) => {
-        if (!signal.aborted) {
+        if (active) {
           setResponse({
             results,
             error:
@@ -130,8 +108,11 @@ const ConnectionWinner = ({
           });
         }
       });
-    return () => controller.abort();
-  }, [client, results, linkType, direction, attempt]);
+    return () => {
+      active = false;
+      scan.release();
+    };
+  }, [connections, results, linkType, direction, attempt]);
   if (!response || response.results !== results) {
     return (
       <span className={row} role="status">
@@ -185,8 +166,12 @@ export const MetricValue = ({
         icon="list"
         editing={editing}
         label={label}
-        value={displayValue(results.length)}
-        detail={hasMore ? "Rows loaded so far" : undefined}
+        value={displayValue(context.total ?? results.length)}
+        detail={
+          hasMore && (context.total === undefined || !results.length)
+            ? "Rows counted so far"
+            : undefined
+        }
       />
     );
   }

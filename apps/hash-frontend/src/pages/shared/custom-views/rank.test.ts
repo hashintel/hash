@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { lookupSnapshot } from "./lookup-page";
 import { layoutSchema } from "./model";
-import { countConnections, rank } from "./rank";
+import { countConnections, createConnectionScans, rank } from "./rank";
 
 import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
 import type {
@@ -61,10 +62,19 @@ describe("ranked view metrics", () => {
         .mockResolvedValueOnce({ entities: [edge(3), edge(5)] })
         .mockResolvedValueOnce({ entities: [row(3)], cursor: ["people"] })
         .mockResolvedValueOnce({ entities: [row(5)] });
-      const result = await countConnections(read, [id(1), id(2)], {
-        direction,
-        linkType,
-      });
+      const snapshot = lookupSnapshot();
+      const result = await countConnections(
+        read,
+        [id(1), id(2)],
+        {
+          direction,
+          linkType,
+        },
+        snapshot,
+      );
+      expect(
+        read.mock.calls.every(([query]) => query.temporalAxes === snapshot),
+      ).toBe(true);
       expect(result).toEqual(
         new Map([
           [id(1), 2],
@@ -84,6 +94,61 @@ describe("ranked view metrics", () => {
       );
     },
   );
+
+  it("shares a full scan between cards and cancels only when the last card leaves", async () => {
+    const read = vi
+      .fn<
+        (
+          request: QueryEntitiesRequest,
+          signal: AbortSignal,
+        ) => Promise<QueryEntitiesResponse>
+      >()
+      .mockResolvedValueOnce({ entities: [link(1, 2)] })
+      .mockResolvedValueOnce({ entities: [row(2)] });
+    const relation = { direction: "outgoing", linkType } as const;
+    const connections = createConnectionScans(read, [id(1)], lookupSnapshot());
+    const most = connections(relation);
+    const least = connections(relation);
+    expect(most.counts).toBe(least.counts);
+    const signal = read.mock.calls[0]![1];
+    most.release();
+    expect(signal.aborted).toBe(false);
+    expect(await least.counts).toEqual(new Map([[id(1), 1]]));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(read.mock.calls[1]![1]).toBe(signal);
+    least.release();
+    expect(signal.aborted).toBe(true);
+  });
+
+  it("evicts failed scans and isolates directions and refreshes", async () => {
+    const read = vi
+      .fn<
+        (
+          request: QueryEntitiesRequest,
+          signal: AbortSignal,
+        ) => Promise<QueryEntitiesResponse>
+      >()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue({ entities: [] });
+    const relation = { direction: "incoming", linkType } as const;
+    const connections = createConnectionScans(read, [id(1)], lookupSnapshot());
+    const first = connections(relation);
+    await expect(first.counts).rejects.toThrow("offline");
+    const retry = connections(relation);
+    first.release();
+    const other = connections({ ...relation, direction: "outgoing" });
+    const fresh = createConnectionScans(
+      read,
+      [id(1)],
+      lookupSnapshot(),
+    )(relation);
+    await Promise.all([retry.counts, other.counts, fresh.counts]);
+    expect(read).toHaveBeenCalledTimes(4);
+    expect(read.mock.calls[1]![1].aborted).toBe(false);
+    retry.release();
+    other.release();
+    fresh.release();
+  });
 
   it("persists a ranking without a table and rejects incomplete criteria", () => {
     const lookup = {

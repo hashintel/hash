@@ -1,19 +1,28 @@
 import { mergeDeep } from "@apollo/client/utilities";
 
-import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
-
 import { linkedEndpoints, lookupFilter, visibleLinkFilter } from "./lookup";
 
 import type { Lookup } from "./model";
-import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
+import type { BaseUrl, EntityId, Timestamp } from "@blockprotocol/type-system";
 import type {
   QueryEntitiesRequest,
   QueryEntitiesResponse,
 } from "@local/hash-graph-sdk/entity";
 
-const page = {
+export const lookupSnapshot = () => {
+  const now = new Date().toISOString() as Timestamp;
+  const bound = { kind: "inclusive" as const, limit: now };
+  return {
+    pinned: { axis: "transactionTime" as const, timestamp: now },
+    variable: {
+      axis: "decisionTime" as const,
+      interval: { start: bound, end: bound },
+    },
+  };
+};
+
+const defaults = {
   limit: 200,
-  temporalAxes: currentTimeInstantTemporalAxes,
   includePermissions: false,
   includeDrafts: false,
 };
@@ -23,6 +32,9 @@ const maxLinkedRequestsPerLoad = 6;
 export type LookupRequest = Lookup & { linkType?: BaseUrl };
 
 export type LookupPage = QueryEntitiesResponse & {
+  snapshot: ReturnType<typeof lookupSnapshot>;
+  total?: number;
+  countedIds?: Set<EntityId>;
   // A link page and its endpoints have independent cursors. Keep the exact
   // authorized IDs when resuming partway through an endpoint query.
   pendingEndpoints?: {
@@ -49,27 +61,57 @@ export const loadLookupPage = async (
   entityId?: EntityId,
   sourceValue?: unknown,
   previous?: LookupPage,
+  summary?: {
+    only: boolean;
+    count: (
+      filter: QueryEntitiesRequest["filter"],
+      snapshot: ReturnType<typeof lookupSnapshot>,
+    ) => Promise<number>;
+  },
 ): Promise<LookupPage> => {
   const { direction } = lookup;
+  const snapshot = previous?.snapshot ?? lookupSnapshot();
+  const page = { ...defaults, temporalAxes: snapshot };
   let cursor = previous?.cursor;
   if (!entityId || (direction !== "outgoing" && direction !== "incoming")) {
-    return append(
-      previous,
-      await read({
-        ...page,
-        cursor,
-        includeEntityTypes: "closed",
-        filter: lookupFilter(lookup, entityId, sourceValue),
-      }),
-    );
+    const filter = lookupFilter(lookup, entityId, sourceValue);
+    const [total, rows] = await Promise.all([
+      previous?.total ?? summary?.count(filter, snapshot),
+      summary?.only
+        ? { entities: [] }
+        : read({
+            ...page,
+            cursor,
+            includeEntityTypes: "closed",
+            filter,
+          }),
+    ]);
+    return { ...append(previous, rows), snapshot, total };
   }
 
   // Even pages with no matches consume the request budget for this action.
-  const seen = new Set(previous?.entities.map((item) => item.entityId));
+  // A link count alone can include duplicates and inaccessible endpoints.
+  // For count-only cards summarize distinct endpoints of readable links.
+  const seen = new Set(
+    previous?.countedIds ?? previous?.entities.map((item) => item.entityId),
+  );
+  let total = previous?.total ?? 0;
   let pendingEndpoints = previous?.pendingEndpoints;
   let rows: QueryEntitiesResponse | undefined;
   for (let requests = 0; requests < maxLinkedRequestsPerLoad; requests++) {
-    if (pendingEndpoints) {
+    if (pendingEndpoints && summary?.only) {
+      const filter = lookupFilter(
+        lookup,
+        entityId,
+        undefined,
+        pendingEndpoints.ids,
+      );
+      total += await summary.count(filter, snapshot);
+      for (const id of pendingEndpoints.ids) {
+        seen.add(id);
+      }
+      pendingEndpoints = undefined;
+    } else if (pendingEndpoints) {
       const next = await read({
         ...page,
         filter: lookupFilter(lookup, entityId, undefined, pendingEndpoints.ids),
@@ -97,5 +139,11 @@ export const loadLookupPage = async (
     }
   }
   const result = rows ? append(previous, rows) : (previous ?? { entities: [] });
-  return { ...result, cursor, pendingEndpoints };
+  return {
+    ...result,
+    cursor,
+    pendingEndpoints,
+    snapshot,
+    ...(summary?.only ? { total, countedIds: seen } : {}),
+  };
 };

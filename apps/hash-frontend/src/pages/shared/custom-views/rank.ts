@@ -1,8 +1,7 @@
 import { splitEntityId } from "@blockprotocol/type-system";
-import {
-  currentTimeInstantTemporalAxes,
-  generateEntityIdFilter,
-} from "@local/hash-isomorphic-utils/graph-queries";
+import { generateEntityIdFilter } from "@local/hash-isomorphic-utils/graph-queries";
+
+import { lookupSnapshot } from "./lookup-page";
 
 import type { Metric } from "./model";
 import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
@@ -39,14 +38,16 @@ export const rank = <T>(order: "highest" | "lowest", entries: Score<T>[]) => {
 };
 
 type Read = (query: QueryEntitiesRequest) => Promise<QueryEntitiesResponse>;
+type Relation = Pick<LinkRank, "linkType" | "direction">;
 
-// Bound work per card. Never present a winner from an incomplete set of links.
+// Bound work per relation. Never present a winner from an incomplete set of links.
 export class RankingTooLarge extends Error {}
 
 export const countConnections = async (
   read: Read,
   ids: EntityId[],
-  { direction, linkType }: Pick<LinkRank, "linkType" | "direction">,
+  { direction, linkType }: Relation,
+  temporalAxes = lookupSnapshot(),
 ) => {
   const peers = new Map(ids.map((id) => [id, new Set<EntityId>()]));
   const incoming = direction === "incoming";
@@ -67,7 +68,7 @@ export const countConnections = async (
         limit: 200,
         includeDrafts: false,
         includePermissions: false,
-        temporalAxes: currentTimeInstantTemporalAxes,
+        temporalAxes,
       });
       for (const entity of data.entities) {
         visit(entity);
@@ -134,4 +135,53 @@ export const countConnections = async (
       [...others].filter((peer) => visible.has(peer)).length,
     ]),
   );
+};
+
+type Scan = {
+  counts: ReturnType<typeof countConnections>;
+  controller: AbortController;
+  subscribers: number;
+};
+
+// One cache per set of rows. Highest and lowest share the same counts, but
+// changing the filter or refreshing the view starts a new snapshot.
+export const createConnectionScans = (
+  read: (
+    query: QueryEntitiesRequest,
+    signal: AbortSignal,
+  ) => Promise<QueryEntitiesResponse>,
+  ids: EntityId[],
+  snapshot: ReturnType<typeof lookupSnapshot>,
+) => {
+  const scans = new Map<string, Scan>();
+  return (relation: Relation) => {
+    const key = relation.direction + relation.linkType;
+    let scan = scans.get(key);
+    if (!scan) {
+      const controller = new AbortController();
+      const counts = countConnections(
+        (query) => read(query, controller.signal),
+        ids,
+        relation,
+        snapshot,
+      );
+      scan = { counts, controller, subscribers: 0 };
+      scans.set(key, scan);
+      void counts.catch(() => {
+        if (scans.get(key) === scan) {
+          scans.delete(key);
+        }
+      });
+    }
+    scan.subscribers++;
+    return {
+      counts: scan.counts,
+      release: () => {
+        if (--scan.subscribers === 0 && scans.get(key) === scan) {
+          scans.delete(key);
+          scan.controller.abort();
+        }
+      },
+    };
+  };
 };

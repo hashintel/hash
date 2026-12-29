@@ -87,11 +87,18 @@ export const LookupResults = ({
     lookup.direction === "matching" && !isMatchValue(sourceValue);
   const skip = noSample || incomplete || missingValue;
   // Reuse the view's page unless table filters require an independent cursor.
+  const needsRows =
+    !!builder ||
+    (showTable && !separateTable) ||
+    metrics.some(({ operation }) => operation !== "count");
+  const needsCount =
+    !!builder || metrics.some(({ operation }) => operation === "count");
   const viewPage = useLookupPage(
     shared,
     entityId,
     sourceValue,
-    skip || (separateTable && !metrics.length && !builder),
+    skip || (!needsRows && !needsCount),
+    needsCount ? (needsRows ? "withRows" : "only") : undefined,
   );
   const filteredPage = useLookupPage(
     lookup,
@@ -120,7 +127,6 @@ export const LookupResults = ({
       ...editor.current.layout,
       lookup: {
         ...lookup,
-        metric: undefined,
         metrics,
         columns,
         ...parts,
@@ -147,6 +153,8 @@ export const LookupResults = ({
       : null;
   const context: MetricContext = {
     results,
+    total: data?.total,
+    connections: viewPage.connections,
     title,
     singular: type?.title ?? "entity",
     titleFor,

@@ -27,6 +27,139 @@ const mockQuery = () =>
   vi.fn<(request: QueryEntitiesRequest) => Promise<QueryEntitiesResponse>>();
 
 describe("linked dashboard pagination", () => {
+  it("keeps the same transaction and decision time across continuations", async () => {
+    const read = mockQuery()
+      .mockResolvedValueOnce({ entities: [row(1)], cursor: ["next"] })
+      .mockResolvedValueOnce({ entities: [row(2)] });
+    const instances = { ...lookup, direction: "instances" as const };
+    const first = await loadLookupPage(read, instances);
+    await loadLookupPage(read, instances, undefined, undefined, first);
+    const snapshot = first.snapshot;
+    expect(snapshot.pinned.timestamp).toBeTruthy();
+    expect(snapshot.variable.interval.end).toEqual({
+      kind: "inclusive",
+      limit: snapshot.pinned.timestamp,
+    });
+    expect(read.mock.calls.map(([request]) => request.temporalAxes)).toEqual([
+      snapshot,
+      snapshot,
+    ]);
+  });
+
+  it("summarizes count-only directories without reading entities", async () => {
+    const read = mockQuery();
+    const count = vi.fn().mockResolvedValue(720);
+    const result = await loadLookupPage(
+      read,
+      { ...lookup, direction: "instances" },
+      undefined,
+      undefined,
+      undefined,
+      { only: true, count },
+    );
+    expect(result.total).toBe(720);
+    expect(read).not.toHaveBeenCalled();
+    expect(count).toHaveBeenCalledOnce();
+  });
+
+  it("counts authorized linked endpoints once across link pages", async () => {
+    const read = mockQuery()
+      .mockResolvedValueOnce({ entities: [link(1)], cursor: ["more"] })
+      .mockResolvedValueOnce({ entities: [link(1), link(2)] });
+    const count = vi.fn().mockResolvedValue(1);
+    const result = await loadLookupPage(
+      read,
+      lookup,
+      source,
+      undefined,
+      undefined,
+      { only: true, count },
+    );
+    expect(result.total).toBe(2);
+    expect(count).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(count.mock.calls[1])).not.toContain(
+      id(1).split("~")[1]!,
+    );
+    expect(count.mock.calls.map(([, snapshot]) => snapshot)).toEqual([
+      result.snapshot,
+      result.snapshot,
+    ]);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+  it("keeps a fixed total and snapshot when loading a directory table beside a count", async () => {
+    const read = mockQuery()
+      .mockResolvedValueOnce({ entities: [row(1)], cursor: ["next"] })
+      .mockResolvedValueOnce({ entities: [row(2)] });
+    const instances = { ...lookup, direction: "instances" as const };
+    const count = vi.fn().mockResolvedValue(2);
+    const summary = { only: false, count };
+    const first = await loadLookupPage(
+      read,
+      instances,
+      undefined,
+      undefined,
+      undefined,
+      summary,
+    );
+    expect(first.total).toBe(2);
+    expect(count).toHaveBeenCalledWith(
+      read.mock.calls[0]![0].filter,
+      first.snapshot,
+    );
+    const next = await loadLookupPage(
+      read,
+      instances,
+      undefined,
+      undefined,
+      first,
+      summary,
+    );
+    expect(count).toHaveBeenCalledOnce();
+    expect(next.total).toBe(2);
+    expect(next.entities).toHaveLength(2);
+  });
+
+  it("resumes distinct linked counts after the request budget without re-counting old destinations", async () => {
+    const read = mockQuery()
+      .mockResolvedValueOnce({ entities: [link(1)], cursor: [1] })
+      .mockResolvedValueOnce({ entities: [link(2)], cursor: [2] })
+      .mockResolvedValueOnce({ entities: [link(3)], cursor: [3] })
+      .mockResolvedValueOnce({ entities: [link(1), link(4)] });
+    const count = vi.fn().mockResolvedValue(1);
+    const summary = { only: true, count };
+    const first = await loadLookupPage(
+      read,
+      lookup,
+      source,
+      undefined,
+      undefined,
+      summary,
+    );
+    expect(first.total).toBe(3);
+    expect(first.cursor).toEqual([3]);
+    const last = await loadLookupPage(
+      read,
+      lookup,
+      source,
+      undefined,
+      first,
+      summary,
+    );
+    expect(last.total).toBe(4);
+    expect(last.cursor).toBeUndefined();
+    expect(JSON.stringify(count.mock.calls[3])).not.toContain(
+      id(1).split("~")[1]!,
+    );
+    expect(
+      count.mock.calls.every(([, snapshot]) => snapshot === first.snapshot),
+    ).toBe(true);
+    expect(
+      read.mock.calls.every(
+        ([request]) => request.temporalAxes === first.snapshot,
+      ),
+    ).toBe(true);
+  });
+
   it("pauses and resumes across 1,200 unrelated incoming links without losing matches", async () => {
     const read = mockQuery();
     for (let page = 0; page < 6; page++) {

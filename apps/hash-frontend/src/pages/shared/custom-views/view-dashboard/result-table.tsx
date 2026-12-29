@@ -6,6 +6,7 @@ import { css, cx } from "@hashintel/ds-helpers/css";
 import { useSlideStack } from "../../slide-stack";
 import { hint, surface } from "../styles";
 import { displayValue } from "./display-value";
+import { numericUnit } from "./metrics";
 import { EditableItem, Reorder } from "./sortable";
 import { groupTableRows } from "./table-rows";
 
@@ -162,13 +163,13 @@ export const ResultTable = ({
               {!onColumnsChange && <th aria-label="Open" />}
             </tr>
           </thead>
-          {groups.map(({ key, value: groupValue, rows }) => (
+          {groups.map(({ key, value: groupValue, unit, rows }) => (
             <RowGroup
               key={JSON.stringify([groupBy, key])}
               title={
                 groupBy
                   ? key
-                    ? `${titleFor(groupBy)} · ${displayValue(groupValue, groupBy)}`
+                    ? `${titleFor(groupBy)} · ${displayValue(groupValue, groupBy)} ${unit?.label ?? ""}`.trim()
                     : `No ${titleFor(groupBy)}`
                   : undefined
               }
@@ -232,7 +233,8 @@ export const ResultTable = ({
                               />
                             </span>
                           )}
-                        {displayValue(value, field)}
+                        {displayValue(value, field)}{" "}
+                        {numericUnit(item, field)?.label}
                       </td>
                     );
                   })}

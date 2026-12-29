@@ -1,5 +1,5 @@
 import { useApolloClient } from "@apollo/client";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   deserializeQueryEntitiesResponse,
@@ -7,23 +7,31 @@ import {
 } from "@local/hash-graph-sdk/entity";
 import { generateEntityLabel } from "@local/hash-isomorphic-utils/generate-entity-label";
 
-import { queryEntitiesQuery } from "../../../../graphql/queries/knowledge/entity.queries";
+import {
+  queryEntitiesQuery,
+  summarizeEntitiesQuery,
+} from "../../../../graphql/queries/knowledge/entity.queries";
 import {
   loadLookupPage,
   type LookupPage,
   type LookupRequest,
 } from "../lookup-page";
+import { createConnectionScans } from "../rank";
 
 import type {
   QueryEntitiesQuery,
   QueryEntitiesQueryVariables,
+  SummarizeEntitiesQuery,
+  SummarizeEntitiesQueryVariables,
 } from "../../../../graphql/api-types.gen";
 import type { EntityId } from "@blockprotocol/type-system";
+import type { QueryEntitiesRequest } from "@local/hash-graph-sdk/entity";
 
 type Request = {
   lookup: LookupRequest;
   entityId?: EntityId;
   sourceValue?: unknown;
+  count?: "only" | "withRows";
 };
 
 export const useLookupPage = (
@@ -31,8 +39,26 @@ export const useLookupPage = (
   entityId: EntityId | undefined,
   sourceValue: unknown,
   skip: boolean,
+  count?: "only" | "withRows",
 ) => {
   const client = useApolloClient();
+  const read = useCallback(
+    async (variables: QueryEntitiesRequest, signal: AbortSignal) => {
+      signal.throwIfAborted();
+      const { data } = await client.query<
+        QueryEntitiesQuery,
+        QueryEntitiesQueryVariables
+      >({
+        query: queryEntitiesQuery,
+        variables: { request: variables },
+        fetchPolicy: "no-cache",
+        context: { fetchOptions: { signal }, queryDeduplication: false },
+      });
+      signal.throwIfAborted();
+      return deserializeQueryEntitiesResponse(data.queryEntities);
+    },
+    [client],
+  );
   const { direction, linkType, typeBaseUrl, filters, match, comparison } =
     lookup;
   const tableFilters = lookup.table?.filters;
@@ -54,6 +80,7 @@ export const useLookupPage = (
       },
       entityId,
       sourceValue,
+      count,
     }),
     [
       direction,
@@ -66,6 +93,7 @@ export const useLookupPage = (
       comparison,
       entityId,
       sourceValue,
+      count,
     ],
   );
   const [attempt, setAttempt] = useState<{
@@ -88,24 +116,38 @@ export const useLookupPage = (
       attempt?.request === request ? attempt.previous : undefined;
     setResponse({ request, data: previous, loading: true });
     void loadLookupPage(
-      async (variables) => {
-        signal.throwIfAborted();
-        const { data } = await client.query<
-          QueryEntitiesQuery,
-          QueryEntitiesQueryVariables
-        >({
-          query: queryEntitiesQuery,
-          variables: { request: variables },
-          fetchPolicy: "no-cache",
-          context: { fetchOptions: { signal }, queryDeduplication: false },
-        });
-        signal.throwIfAborted();
-        return deserializeQueryEntitiesResponse(data.queryEntities);
-      },
+      (variables) => read(variables, signal),
       request.lookup,
       request.entityId,
       request.sourceValue,
       previous,
+      request.count && {
+        only: request.count === "only",
+        count: async (filter, temporalAxes) => {
+          signal.throwIfAborted();
+          const { data } = await client.query<
+            SummarizeEntitiesQuery,
+            SummarizeEntitiesQueryVariables
+          >({
+            query: summarizeEntitiesQuery,
+            variables: {
+              request: {
+                filter,
+                temporalAxes,
+                includeDrafts: false,
+                includeCount: true,
+              },
+            },
+            fetchPolicy: "no-cache",
+            context: { fetchOptions: { signal }, queryDeduplication: false },
+          });
+          const total = data.summarizeEntities.count;
+          if (total == null) {
+            throw new Error("The graph did not return a count.");
+          }
+          return total;
+        },
+      },
     )
       .then((data) => {
         if (!signal.aborted) {
@@ -118,7 +160,7 @@ export const useLookupPage = (
         }
       });
     return () => controller.abort();
-  }, [client, request, attempt, skip]);
+  }, [client, read, request, attempt, skip]);
   const current = !skip && request === response?.request ? response : undefined;
   const data = current?.data;
   const results = useMemo(() => {
@@ -144,8 +186,20 @@ export const useLookupPage = (
       );
   }, [data]);
   const hasMore = !!(data?.cursor ?? data?.pendingEndpoints);
+  const connections = useMemo(
+    () =>
+      data && !hasMore
+        ? createConnectionScans(
+            read,
+            data.entities.map((item) => item.entityId),
+            data.snapshot,
+          )
+        : undefined,
+    [read, data, hasMore],
+  );
   return {
     data,
+    connections,
     results,
     hasMore,
     loading: !skip && (!current || !!current.loading),
