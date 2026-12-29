@@ -2,6 +2,7 @@ import { browserToolFacts } from "../../contracts/hosts/petrinaut/browser-execut
 import { recordedCallsOf } from "../session/server-record";
 import { createSessionStore } from "../session/store";
 import { sourceFromStore } from "../session/store-source";
+import { cardCallStanding, ownCallOf } from "../session/transition";
 import { brunchLiveToolStream, createBrunchFlueClient } from "./connection";
 import { createFlueServerAdapter } from "./server-adapter";
 
@@ -84,6 +85,8 @@ export type OpenSessionOptions<Coordinator extends SessionApprovalCoordinator> =
     readonly report: (error: unknown) => void;
   };
 
+type ClaimedCall = Awaited<ReturnType<FlueServerAdapter["claim"]>>;
+
 /** One page's session. */
 export type PageSession = {
   readonly source: ThreadSource;
@@ -109,10 +112,18 @@ export type PageSession = {
     readonly subscribe: (listener: () => void) => () => void;
     readonly getSnapshot: () => ReadonlySet<string>;
   };
-  /** Claims an issued call a card runs itself; see `ownCalls`. */
-  readonly claim: FlueServerAdapter["claim"];
   /**
-   * The page leaves the session: its browser calls end, its own running
+   * Claims an issued call a card runs itself; see `ownCalls`. The claim ends
+   * with the session, with a Stop of the call's turn, or when the record
+   * shows the call over without this claim's result. It then rejects, or its
+   * `submit` does even if the server accepted the result, and nothing more is
+   * posted. The caller releases a claim it was given, however that went.
+   */
+  readonly claim: (
+    call: Omit<Parameters<FlueServerAdapter["claim"]>[0], "signal">,
+  ) => Promise<Pick<ClaimedCall, "submit" | "fail" | "release">>;
+  /**
+   * The page leaves the session: its browser calls and claims end, its own running
    * reply is stopped (another page's runs on), and its approvals settle as
    * stopped, so none of its actions runs after this.
    */
@@ -247,14 +258,68 @@ export const openSession = async <
     return ownCallsFrom.calls;
   };
 
+  const leaving = new AbortController();
+  const claim: PageSession["claim"] = async (call) => {
+    const endedError = () =>
+      new Error("The call ended before its result was delivered.");
+    const own = ownCallOf(store.getState(), call.toolCallId);
+    if (
+      leaving.signal.aborted ||
+      own === undefined ||
+      cardCallStanding(store.getState(), own) !== "open"
+    ) {
+      throw endedError();
+    }
+    const callEnded = new AbortController();
+    const signal = AbortSignal.any([leaving.signal, callEnded.signal]);
+    let submitting = false;
+    const unfollow = store.subscribe(() => {
+      const standing = cardCallStanding(store.getState(), own);
+      if (standing === "open") return;
+      unfollow();
+      // The record can show this claim's own result before the server's
+      // answer to it arrives; the call is then delivered, not cut short.
+      if (standing === "ended" || !submitting) callEnded.abort(endedError());
+    });
+    let issued: ClaimedCall;
+    try {
+      issued = await serverAdapter.claim({ ...call, signal });
+    } catch (error) {
+      unfollow();
+      throw error;
+    }
+    const release = () => {
+      unfollow();
+      issued.release();
+    };
+    if (signal.aborted) {
+      release();
+      throw signal.reason;
+    }
+    return {
+      submit: async (output) => {
+        signal.throwIfAborted();
+        submitting = true;
+        await issued.submit(output);
+        // An aborted submit can still fulfil.
+        signal.throwIfAborted();
+      },
+      fail: issued.fail,
+      release,
+    };
+  };
+
   return {
     source,
     committed: serverAdapter.committed,
     ownCalls: { subscribe: store.subscribe, getSnapshot: ownCalls },
-    claim: serverAdapter.claim,
+    claim,
     send: (turn) => store.sendFromHost(turn, contextFor),
     end: () => {
       if (ended) return;
+      leaving.abort(
+        new Error("The session ended before the call's result was delivered."),
+      );
       store.dispatch({ type: "pageLeft" });
       ended = true;
       store.close();

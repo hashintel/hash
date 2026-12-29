@@ -680,6 +680,52 @@ export const mayStop = (state: SessionState<unknown>): boolean =>
   pendingStopsOf(state).length === 0 &&
   (stopTargetsOf(state).length > 0 || state.sends.some(isBeingAdmitted));
 
+/** One recorded call; a later turn may reuse the call id, so its submission is part of it. */
+type RecordedCallId = {
+  readonly toolCallId: string;
+  readonly submissionId: string;
+};
+
+/** The latest call the record holds under `toolCallId` in a submission this page started. */
+export const ownCallOf = (
+  state: SessionState<unknown>,
+  toolCallId: string,
+): RecordedCallId | undefined => {
+  const submissionId = recordedCallsOf(state.observation.record).findLast(
+    (call) =>
+      call.toolCallId === toolCallId &&
+      call.submissionId !== undefined &&
+      state.submissionsStartedHere.has(call.submissionId),
+  )?.submissionId;
+  return submissionId === undefined ? undefined : { toolCallId, submissionId };
+};
+
+/**
+ * Where a call that a card runs itself stands: `answered` once the record
+ * holds its output, and otherwise `ended` once it failed or left the record,
+ * its submission settled, or a Stop that has not failed covers it.
+ */
+export const cardCallStanding = (
+  state: SessionState<unknown>,
+  { toolCallId, submissionId }: RecordedCallId,
+): "open" | "answered" | "ended" => {
+  const call = recordedCallsOf(state.observation.record).findLast(
+    (recorded) =>
+      recorded.toolCallId === toolCallId &&
+      recorded.submissionId === submissionId,
+  );
+  if (call?.state === "output-available") return "answered";
+  return call === undefined ||
+    call.state.startsWith("output-") ||
+    settledSubmissionsOf(state).has(submissionId) ||
+    state.answeredNotRunning.has(submissionId) ||
+    pendingStopsOf(state).some((stop) =>
+      stop.submissionIds.includes(submissionId),
+    )
+    ? "ended"
+    : "open";
+};
+
 /** Ends each started call `which` picks that has not finished, aborting it. */
 const endCalls = <Context>(
   state: SessionState<Context>,

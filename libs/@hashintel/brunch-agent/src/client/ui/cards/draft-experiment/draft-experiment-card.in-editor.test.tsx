@@ -159,11 +159,26 @@ const issued = (toolCallId: string, binding: string | null) =>
  */
 const renderPage = (initial: SDCPN) => {
   const browser = createBrowserCallFetch(issued);
+  /** While set, the draft call's `GET` or `POST` answers wait for it, whatever became of their signal. */
+  const held: { GET?: Promise<void>; POST?: Promise<void> } = {};
+  const heldFetch: typeof fetch = async (input, init) => {
+    const response = await browser.fetch(input, init);
+    const url = input instanceof Request ? input.url : String(input);
+    if (new URL(url, "http://page.test").pathname.endsWith(`/${draftCallId}`)) {
+      await held[init?.method === "POST" ? "POST" : "GET"];
+    }
+    return response;
+  };
   const handle = createJsonDocHandle({ initial });
-  const session: BrunchProviderSession = {
+  const sessionOn = (
+    openHandle: PetrinautDocHandle,
+  ): BrunchProviderSession => ({
     ...scope,
-    fetch: browser.fetch,
-    openDocument: { documentId, editor: { handle, readTitle: () => "Net" } },
+    fetch: heldFetch,
+    openDocument: {
+      documentId,
+      editor: { handle: openHandle, readTitle: () => "Net" },
+    },
     conversationPointer: {
       conversationId: null,
       start: () => {},
@@ -172,15 +187,23 @@ const renderPage = (initial: SDCPN) => {
     voice: { enabled: false, realtime: false },
     interviewBudget: { enabled: false, level: "off", setLevel: () => {} },
     words: { enabled: false },
-  };
-  const { container } = render(
+  });
+  const pageOn = (openHandle: PetrinautDocHandle) => (
     <ErrorTrackerContext value={{ captureException: () => {} }}>
-      <BrunchProvider session={session}>
-        <Petrinaut handle={handle} plugins={[brunchPlugin]} />
+      <BrunchProvider session={sessionOn(openHandle)}>
+        <Petrinaut handle={openHandle} plugins={[brunchPlugin]} />
       </BrunchProvider>
-    </ErrorTrackerContext>,
+    </ErrorTrackerContext>
   );
-  return { browser, handle, container };
+  const { container, rerender } = render(pageOn(handle));
+  return {
+    browser,
+    handle,
+    container,
+    held,
+    /** Opens the same document in a new editor, which ends the page's session. */
+    replaceEditor: () => rerender(pageOn(createJsonDocHandle({ initial }))),
+  };
 };
 
 type Page = ReturnType<typeof renderPage>;
@@ -221,10 +244,13 @@ const draftIssued = ({
   submissionId,
   readRevision,
   read = true,
+  drafted = false,
 }: {
   submissionId: string;
   readRevision: string;
   read?: boolean;
+  /** The server recorded the draft's own result. */
+  drafted?: boolean;
 }): FlueConversationState =>
   ({
     conversationId,
@@ -264,8 +290,20 @@ const draftIssued = ({
             type: "dynamic-tool",
             toolName: brunchTools.draftPetrinautExperiment,
             toolCallId: draftCallId,
-            state: "input-available",
             input: draftInput,
+            ...(drafted
+              ? {
+                  state: "output-available",
+                  output: {
+                    brunchBrowserResult: true,
+                    output: {
+                      status: "drafted",
+                      summary: "Drafted.",
+                      diagnostics: [],
+                    },
+                  },
+                }
+              : { state: "input-available" }),
           },
         ],
       },
@@ -387,4 +425,109 @@ test("the claiming page drafts only after a recorded net read in the call's own 
   expect(JSON.stringify(result?.body)).toContain("read the latest model");
   await settle();
   expect(claimsOf(pageB)).toHaveLength(0);
+});
+
+/** Page A's own draft, issued while the answers to `method` are held. */
+const issueHeldDraft = async (method: "GET" | "POST") => {
+  const { pageA, url } = await sendFromA();
+  const answer = Promise.withResolvers<void>();
+  pageA.held[method] = answer.promise;
+  const readRevision = documentRevisionOf(pageA.handle.doc()!);
+  const publish = (drafted: boolean) =>
+    act(async () => {
+      server.publish(
+        url,
+        draftIssued({ submissionId: "submission-1", readRevision, drafted }),
+      );
+    });
+  await publish(false);
+  await vi.waitFor(() =>
+    expect(method === "GET" ? claimsOf(pageA) : resultsOf(pageA)).toHaveLength(
+      1,
+    ),
+  );
+  return {
+    page: pageA,
+    recordDrafted: () => publish(true),
+    release: () => act(async () => answer.resolve()),
+  };
+};
+
+const pressStop = (page: Page) =>
+  act(async () => {
+    fireEvent.click(
+      within(page.container).getByRole("button", { name: "Stop AI response" }),
+    );
+  });
+
+/** Shown only for a draft this editor keeps; this harness has no optimizer, so Run isn't. */
+const dismissButton = (page: Page) => {
+  const card = within(page.container).queryByRole("region", {
+    name: "Drafted experiment",
+  });
+  return card && within(card).queryByRole("button", { name: "Dismiss" });
+};
+
+test("a draft stopped while its claim waits posts no result and is not kept here", async () => {
+  const { page, release } = await issueHeldDraft("GET");
+  await pressStop(page);
+  await release();
+  await settle();
+
+  expect(resultsOf(page)).toHaveLength(0);
+  expect(renderedCall(page)?.textContent).toContain(
+    "Draft could not be submitted",
+  );
+  expect(dismissButton(page)).toBeNull();
+});
+
+test("a draft stopped while its result is on its way is not kept here, though the server accepts it", async () => {
+  const { page, recordDrafted, release } = await issueHeldDraft("POST");
+  await pressStop(page);
+  await release();
+  await settle();
+  await recordDrafted();
+  await settle();
+
+  expect(resultsOf(page)).toHaveLength(1);
+  expect(renderedCall(page)?.textContent).not.toContain("Drafted — not run");
+  expect(dismissButton(page)).toBeNull();
+});
+
+test("a draft whose editor is replaced while its claim waits posts no result", async () => {
+  const { page, release } = await issueHeldDraft("GET");
+  await act(async () => page.replaceEditor());
+  await release();
+  await settle();
+
+  expect(resultsOf(page)).toHaveLength(0);
+  expect(dismissButton(page)).toBeNull();
+});
+
+test("a draft the record shows delivered before the server answers is kept, and a later Stop leaves it so", async () => {
+  const { page, recordDrafted, release } = await issueHeldDraft("POST");
+  await recordDrafted();
+  await release();
+
+  await vi.waitFor(() => expect(dismissButton(page)).not.toBeNull());
+  expect(resultsOf(page)).toHaveLength(1);
+  await pressStop(page);
+  await settle();
+  expect(dismissButton(page)).not.toBeNull();
+});
+
+test("a draft delivered while the panel is collapsed is kept once it reopens", async () => {
+  const { page, recordDrafted, release } = await issueHeldDraft("POST");
+  await act(async () => {
+    fireEvent.click(
+      within(page.container).getByRole("button", { name: "Hide AI assistant" }),
+    );
+  });
+  await recordDrafted();
+  await release();
+  await openBrunch(page);
+
+  await vi.waitFor(() => expect(dismissButton(page)).not.toBeNull());
+  expect(claimsOf(page)).toHaveLength(1);
+  expect(resultsOf(page)).toHaveLength(1);
 });

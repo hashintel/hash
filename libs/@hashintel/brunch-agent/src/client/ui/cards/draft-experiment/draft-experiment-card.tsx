@@ -38,9 +38,9 @@ import {
 } from "./describe-draft";
 import { editorDraftsFor, type PreparedExperiment } from "./drafts";
 
+import type { PageSession } from "../../../flue/open-session";
 import type { BrunchEditorApi } from "../../../hosts/petrinaut/editor-api";
 import type { CommittedMessage } from "../../../session/server-record";
-import type { createInBandBrowserCalls } from "../../../tools/in-band-browser-call";
 import type {
   PetrinautDocHandle,
   PetrinautExperimentRequest,
@@ -277,7 +277,10 @@ export const BrunchDraftExperimentWidget = ({
    */
   handle: Pick<PetrinautDocHandle, "doc">;
   readDraftAuthority: (toolCallId: string) => Promise<string>;
-  /** Claim the issued call, then submit what `prepareOutput` resolves to, so the lease covers preparation. */
+  /**
+   * Claim the issued call, then submit what `prepareOutput` resolves to, so
+   * the lease covers preparation. Rejects unless the result was delivered.
+   */
   claimAndSubmit: (
     prepareOutput: () => Promise<DraftPetrinautExperimentOutput>,
   ) => Promise<void>;
@@ -779,16 +782,14 @@ export const BrunchDraftExperimentWidget = ({
 };
 
 /** How the draft claims the issued call it settles itself. */
-type DraftBrowserCalls = Pick<
-  ReturnType<typeof createInBandBrowserCalls>,
-  "claim"
->;
+type DraftBrowserCalls = Pick<PageSession, "claim">;
 
 /**
  * The server awaits the draft call in band: claim the issued call, prepare
  * under its renewed lease, then settle it with the preparation result. A draft
  * changes no document, so a failed settlement is reported as failed, never as
- * an unknown document effect.
+ * an unknown document effect. Rejects when the claim ends first, so a draft
+ * that was stopped is never taken as delivered.
  */
 const settleIssuedDraft = async (
   browserCalls: DraftBrowserCalls,
@@ -798,13 +799,14 @@ const settleIssuedDraft = async (
   const issued = await browserCalls.claim({
     ...call,
     toolName: brunchTools.draftPetrinautExperiment,
-    signal: new AbortController().signal,
   });
   try {
     await issued.submit(await prepareOutput());
   } catch (error) {
     await issued.fail("failed").catch(() => {});
     throw error;
+  } finally {
+    issued.release();
   }
 };
 
