@@ -158,7 +158,9 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
       <div
         ref={attach}
         className={canvasHolderStyle}
-        role="img"
+        // Not role="img": it would hide from a screen reader what the plugin's
+        // canvas offers, such as an orbit with the keyboard.
+        role="group"
         aria-label={`Visualizer drawn by the ${pluginName} plugin`}
       />
       {driver ? (

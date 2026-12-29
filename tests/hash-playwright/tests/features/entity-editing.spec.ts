@@ -85,7 +85,9 @@ const clickOnValueCell = async (
 /** This is a temporary test to commit the progress made on testing `Grid` component. */
 test("user can update values on property table", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("text=Get support")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^Welcome back/ }),
+  ).toBeVisible();
 
   await page.goto(`/new/entity`);
 
@@ -128,7 +130,9 @@ test("both the link and properties tables render some content", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(page.locator("text=Get support")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^Welcome back/ }),
+  ).toBeVisible();
 
   await page.goto(`/new/entity`);
 

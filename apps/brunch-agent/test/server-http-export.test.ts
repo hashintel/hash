@@ -5,35 +5,14 @@
  * here against `consumer.ts`, through the built package that this task's
  * `^build` refreshes, never its source.
  */
-import { execFile } from "node:child_process";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-
 import { expect, test } from "vitest";
 
-const appRoot = fileURLToPath(new URL("..", import.meta.url));
-const consumer = fileURLToPath(
-  new URL("server-http-export/consumer.ts", import.meta.url),
-);
-const typescriptCompiler = join(
-  dirname(createRequire(import.meta.url).resolve("typescript/package.json")),
-  "bin",
-  "tsc",
-);
+import { consumerTypeFiles, runBuiltConsumer } from "./built-consumer.ts";
+
+const consumer = new URL("server-http-export/consumer.ts", import.meta.url);
 
 test("plain Node loads the built entry by name and calls each helper", async () => {
-  const { stdout } = await promisify(execFile)(
-    process.execPath,
-    [
-      "--experimental-strip-types",
-      "--disable-warning=ExperimentalWarning",
-      consumer,
-    ],
-    { cwd: appRoot },
-  );
-  const { resolved, ...output } = JSON.parse(stdout) as {
+  const { resolved, ...output } = (await runBuiltConsumer(consumer)) as {
     resolved: string;
   } & Record<string, unknown>;
 
@@ -60,30 +39,7 @@ test("plain Node loads the built entry by name and calls each helper", async () 
 });
 
 test("a NodeNext consumer without DOM types the entry from its built declarations alone", async () => {
-  const { stdout } = await promisify(execFile)(
-    process.execPath,
-    [
-      typescriptCompiler,
-      "--ignoreConfig",
-      "--noEmit",
-      "--listFiles",
-      "--module",
-      "NodeNext",
-      "--moduleResolution",
-      "NodeNext",
-      "--target",
-      "ESNext",
-      "--lib",
-      "ESNext",
-      "--types",
-      "node",
-      "--strict",
-      "--noUncheckedIndexedAccess",
-      consumer,
-    ],
-    { cwd: appRoot },
-  );
-  const files = stdout.split("\n").filter((line) => line.trim() !== "");
+  const files = await consumerTypeFiles(consumer);
 
   expect(files).toContainEqual(
     expect.stringMatching(
