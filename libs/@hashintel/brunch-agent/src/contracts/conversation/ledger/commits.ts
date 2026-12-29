@@ -125,7 +125,7 @@ const ledgerCalls = (history: LedgerHistory): LedgerCall[] =>
     event.kind === "call" ? [event] : [],
   );
 
-export const ledgerAppendRefusalCodes = [
+const ledgerAppendRefusalCodes = [
   "unknown-address",
   "concurrent-commit",
   "claim-without-entity",
@@ -246,10 +246,12 @@ const countAddresses = (
 /** The new claim that names an earlier claim twice, by ID or `$index`, if one does. */
 const repeatedClaim = (claims: readonly ClaimRecord[]): string | undefined => {
   for (const claim of claims) {
-    const named = claimEdges.flatMap((edge) => claim[edge] ?? []);
-    if (new Set(named).size === named.length) continue;
-    const repeated = named.find((target, at) => named.indexOf(target) !== at);
-    return `Claim ${claim.address} names ${repeated} more than once; name each earlier claim once, under the one of ${claimEdges.join(", ")} that fits.`;
+    const named = new Set<string>();
+    for (const target of claimEdges.flatMap((edge) => claim[edge] ?? [])) {
+      if (named.has(target))
+        return `Claim ${claim.address} names ${target} more than once; name each earlier claim once, under the one of ${claimEdges.join(", ")} that fits.`;
+      named.add(target);
+    }
   }
   return undefined;
 };

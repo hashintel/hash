@@ -304,7 +304,7 @@ export const listsChange = (
 };
 
 /** History up to a tool call, without it or anything after it. */
-export const historyBeforeCall = (
+const historyBeforeCall = (
   history: LedgerHistory,
   toolCallId: string,
 ): LedgerHistory => {

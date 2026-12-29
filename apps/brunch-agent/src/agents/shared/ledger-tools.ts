@@ -24,7 +24,7 @@ const textPartSchema = v.object({ type: v.literal("text"), text: v.string() });
 const callPartSchema = v.object({ toolCallId: v.string() });
 
 /** The parts of the assistant message, one per turn, that holds this call. */
-export const turnPartsWith = (history: LedgerHistory, toolCallId: string) =>
+const turnPartsWith = (history: LedgerHistory, toolCallId: string) =>
   history.messages.find((message) =>
     message.parts.some(
       (part) => v.is(callPartSchema, part) && part.toolCallId === toolCallId,
