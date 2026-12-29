@@ -246,6 +246,35 @@ test("a receipt has no field when its turn's changes are all named", () => {
   expect(output).not.toHaveProperty("unexplainedChanges");
 });
 
+test("a receipt has no field when a reflection names the constraint its turn added", () => {
+  const id = toPetrinautId("wait-limit");
+  const entries = [
+    [
+      "reflection/create",
+      { text: "Holds the user's limit.", netElements: [{ id }] },
+    ],
+  ];
+  const output = prepareAppend({
+    history: {
+      messages: [
+        userTurn("user-1", "Never more than ten in the queue."),
+        assistantTurn("assistant-1", [
+          netRead("read", "r1", netWith(["queue"])),
+          netChange("limit", "petrinaut_create_constraint", "r1", "r2", {
+            ...netWith(["queue"]),
+            constraints: [{ id, name: "WaitLimit", expression: "queue <= 10" }],
+          }),
+          pendingCommit("ledger-1", entries),
+        ]),
+      ],
+    },
+    toolCallId: "ledger-1",
+    entries: entriesOf(entries),
+  });
+  expect(output.status).toBe("recorded");
+  expect(output).not.toHaveProperty("unexplainedChanges");
+});
+
 test("the fold reads a recorded receipt with and without the unexplained changes", () => {
   const recorded = (toolCallId: string, ids: string[], extra: object = {}) => ({
     type: "dynamic-tool",

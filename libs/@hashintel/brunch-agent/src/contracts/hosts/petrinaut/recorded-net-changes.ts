@@ -351,6 +351,7 @@ const collectElements = (net: NetStructure): Map<string, ComparedElement> => {
     ...netElementsIn(net, net),
     ...named("scenario", net.scenarios),
     ...named("metric", net.metrics),
+    ...named("constraint", net.constraints),
     ...named("component", net.components, {
       omitted: componentCollections,
     }),
