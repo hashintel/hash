@@ -107,9 +107,4 @@ export const entityUpdateSchemaWith = ({ origin, status }: EpistemicSchemas) =>
     ),
   );
 
-export const entityUpdateSchema = entityUpdateSchemaWith({
-  origin: originSchema,
-  status: statusSchema,
-});
-
 export type Entity = v.InferOutput<typeof entitySchema>;
