@@ -101,15 +101,6 @@ vi.mock(
     default: { name: "hash-graph" },
   }),
 );
-vi.mock("../petrinaut/skills/eliciting/SKILL.md", () => ({
-  default: { name: "eliciting" },
-}));
-vi.mock("../petrinaut/skills/modelling/SKILL.md", () => ({
-  default: { name: "modelling" },
-}));
-vi.mock("../petrinaut/skills/petrinaut/SKILL.md", () => ({
-  default: { name: "petrinaut" },
-}));
 vi.mock("../../server/telemetry-bootstrap.ts", () => ({}));
 // A production app checks its chat model's credential before serving; these
 // tests cover routing, and `chat-model-configuration.test.ts` that check.

@@ -85,7 +85,7 @@ test("both agents' manifests fingerprint the basis query's library rules", async
   }
 });
 
-test("the Petrinaut agent's manifest leaves out the HASH agent's guidance", async () => {
+test("of the HASH agent's guidance, the Petrinaut agent's manifest holds only the files it shares", async () => {
   const paths = (await guidanceManifest(petrinautAgentGuidance)).files.map(
     ({ path }) => path,
   );
@@ -95,5 +95,11 @@ test("the Petrinaut agent's manifest leaves out the HASH agent's guidance", asyn
         path.startsWith("apps/brunch-agent/src/agents/hash/") ||
         path.startsWith("libs/@hashintel/brunch-agent/src/server/guidance/"),
     ),
-  ).toEqual([]);
+  ).toEqual([
+    "libs/@hashintel/brunch-agent/src/server/guidance/hash.ts",
+    "libs/@hashintel/brunch-agent/src/server/guidance/hash/skills/eliciting/SKILL.md",
+    "libs/@hashintel/brunch-agent/src/server/guidance/hash/skills/modelling/references/checks.md",
+    "libs/@hashintel/brunch-agent/src/server/guidance/hash/skills/modelling/references/mapping.md",
+    "libs/@hashintel/brunch-agent/src/server/guidance/hash/skills/petrinaut/references/expressions.md",
+  ]);
 });

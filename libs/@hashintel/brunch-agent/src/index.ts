@@ -3,7 +3,7 @@
  * the Petrinaut website and HASH agree on. Browser-safe throughout; no part of
  * the library imports the Flue runtime, which
  * `apps/brunch-agent/test/architecture/import-direction.test.ts` enforces.
- * Flue tool definitions, the Petrinaut agent's guidance, routes and Hono
+ * Flue tool definitions, the Petrinaut agent's own guidance, routes and Hono
  * middleware live in the app; net-basis helpers, packaged HASH guidance and
  * Node HTTP helpers sit on `./agent/basis`, `./agent/hash-guidance` and
  * `./server/http`.

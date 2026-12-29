@@ -1,12 +1,12 @@
 "use agent";
 /**
- * Brunch for HASH: the Petrinaut agent's guidance (prompt and skills, copied
- * to `@hashintel/brunch-agent/agent/hash-guidance` so they can diverge and
- * other HASH hosts can read them), the Ledger, quick-answers and basis-query
- * tools both agents mount from `../shared/` (under HASH's names: `ledger_query`,
- * `ledger_query_basis`), HASH's own Petrinaut tools over the shared browser
- * calls, net freshness and transport, plus reads of the HASH graph and Save
- * that HASH's process page executes. HASH's process page talks to it.
+ * Brunch for HASH: its guidance (prompt and skills, in
+ * `@hashintel/brunch-agent/agent/hash-guidance`, where other HASH hosts can
+ * read them), the Ledger, quick-answers and basis-query tools both agents mount
+ * from `../shared/` (under HASH's names: `ledger_query`, `ledger_query_basis`),
+ * HASH's own Petrinaut tools over the shared browser calls, net freshness and
+ * transport, plus reads of the HASH graph and Save that HASH's process page
+ * executes. HASH's process page talks to it.
  */
 
 import {

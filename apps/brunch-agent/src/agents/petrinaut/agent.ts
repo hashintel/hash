@@ -2,8 +2,9 @@
 /**
  * Brunch for Petrinaut: its guidance (prompt, skills, Ledger tools and
  * `query_basis`) over the shared Petrinaut browser tools, net freshness and
- * transport. Everything the model reads and every Ledger tool lives in this
- * directory; a candidate agent is a copy of it with its own `agentName`,
+ * transport. Its prompt and its own skills live in this directory; what it
+ * shares with the HASH agent it mounts from `../shared/` and the library. A
+ * candidate agent is a copy of the directory with its own `agentName`,
  * registered in `../index.ts`.
  */
 

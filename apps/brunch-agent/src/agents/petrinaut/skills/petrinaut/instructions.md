@@ -1,8 +1,3 @@
----
-name: petrinaut
-description: Using the Petrinaut tools and writing net code. Use before the first net change, before writing lambda, kernel, dynamics, visualizer or scenario code, before writing the expression of a metric or a constraint, before drafting or creating an experiment, and when the USER asks how something in the Petrinaut UI works.
----
-
 # Petrinaut
 
 ## Routing

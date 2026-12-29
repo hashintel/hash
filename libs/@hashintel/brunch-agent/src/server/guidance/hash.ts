@@ -4,6 +4,8 @@
  * them, each skill's instructions with the names of its resources, and a
  * reader for one resource a skill names. The Brunch app mounts the same files
  * natively, through `@hashintel/brunch-agent/agent/hash-guidance/skills/*`.
+ * Its Petrinaut agent mounts `eliciting` from there too, and reads the
+ * references both agents share through `readHashSkillResource`.
  *
  * Every file is read from this package's own copy, found through that public
  * skill export, so the module reads the same files whether it runs from the

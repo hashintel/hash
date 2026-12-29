@@ -45,16 +45,13 @@ vi.mock("@flue/runtime", async (importOriginal) => ({
     mounted.tools.push(tool.name);
   },
 }));
-// Only the Flue build packages skills; these tests exercise the composition around them.
-vi.mock("./skills/eliciting/SKILL.md", () => ({
-  default: { name: "eliciting" },
-}));
-vi.mock("./skills/modelling/SKILL.md", () => ({
-  default: { name: "modelling" },
-}));
-vi.mock("./skills/petrinaut/SKILL.md", () => ({
-  default: { name: "petrinaut" },
-}));
+// Only the Flue build packages an imported `SKILL.md`; the other two skills are defined in code.
+vi.mock(
+  "@hashintel/brunch-agent/agent/hash-guidance/skills/eliciting/SKILL.md",
+  () => ({
+    default: { name: "eliciting" },
+  }),
+);
 
 const bound = {
   binding: {

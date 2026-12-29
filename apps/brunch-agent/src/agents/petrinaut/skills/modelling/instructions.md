@@ -1,8 +1,3 @@
----
-name: modelling
-description: Maps the operational account to a Petrinaut SDCPN, and revises, checks and delivers it. Use before any net mutation, net revision, construction-led analysis, experiment proposal or net delivery.
----
-
 # Modelling the operation
 
 Consume the attributed operational account without manufacturing source facts. Construction and elicitation recur together: build from available meaning, expose representation choices, and revise as the account changes.

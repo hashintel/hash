@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const agents = "apps/brunch-agent/src/agents";
 const library = "libs/@hashintel/brunch-agent";
+const hashGuidance = `${library}/src/server/guidance/hash`;
 const filesWithin = async (directory: string): Promise<string[]> => {
   const entries = await readdir(directory, { withFileTypes: true });
   return (
@@ -50,6 +51,12 @@ export const petrinautAgentGuidance: GuidanceSources = {
   files: [
     `${agents}/petrinaut/agent.ts`,
     `${agents}/petrinaut/guidance.ts`,
+    // What it shares with the HASH agent, and the module that reads it.
+    `${hashGuidance}.ts`,
+    `${hashGuidance}/skills/eliciting/SKILL.md`,
+    `${hashGuidance}/skills/modelling/references/checks.md`,
+    `${hashGuidance}/skills/modelling/references/mapping.md`,
+    `${hashGuidance}/skills/petrinaut/references/expressions.md`,
     ...sharedGuidance.files,
   ],
   directories: [
@@ -65,12 +72,12 @@ export const hashAgentGuidance: GuidanceSources = {
     `${agents}/hash/agent.ts`,
     `${agents}/hash/guidance.ts`,
     // The library reads and trims the prompt it packages beside it.
-    `${library}/src/server/guidance/hash.ts`,
+    `${hashGuidance}.ts`,
     ...sharedGuidance.files,
   ],
   directories: [
     // Its prompt and skills live in the library, which other HASH hosts read too.
-    `${library}/src/server/guidance/hash`,
+    hashGuidance,
     `${agents}/hash/tools`,
     `${agents}/hash/petrinaut`,
     ...sharedGuidance.directories,

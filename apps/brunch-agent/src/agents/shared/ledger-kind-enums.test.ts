@@ -1288,48 +1288,39 @@ test("each entity kind's description gives an example and does not open with a s
   }
 });
 
-test.each([
-  [
-    "HASH",
-    "../../../../../libs/@hashintel/brunch-agent/src/server/guidance/hash",
-  ],
-  ["Petrinaut", "../petrinaut"],
-])(
-  "the %s mapping guide lists every kind under the stage the map groups it by",
-  (_agent, guidance) => {
-    const guide = readFileSync(
-      new URL(
-        `${guidance}/skills/modelling/references/mapping.md`,
-        import.meta.url,
-      ),
-      "utf8",
-    );
-    const listed = [...guide.matchAll(/^\| (\w+) +\| `(\w+)` +\|/gm)].map(
-      ([, stage, kind]) => `${stage}: ${kind}`,
-    );
-    const oneOfEach = toBatch(
-      entityKindSchema.options.map(({ literal }) => [
-        "entity/create",
-        { name: literal, kind: literal },
-      ]),
-    );
-    const stageOf: Record<string, string> = {
-      Framing: "framing",
-      Scope: "scope",
-      Inputs: "input",
-      "The system": "system",
-      Outputs: "output",
-      Cases: "case",
-    };
-    const grouped = projectLedger(
-      foldCommits(settledHistory([oneOfEach])).state,
-    ).sections.flatMap(({ title, kinds }) =>
-      kinds.map(({ kind }) => `${stageOf[title]}: ${kind}`),
-    );
-    expect(grouped).toHaveLength(entityKindSchema.options.length);
-    expect(listed.toSorted()).toEqual(grouped.toSorted());
-  },
-);
+test("the mapping guide lists every kind under the stage the map groups it by", () => {
+  const guide = readFileSync(
+    new URL(
+      "../../../../../libs/@hashintel/brunch-agent/src/server/guidance/hash/skills/modelling/references/mapping.md",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const listed = [...guide.matchAll(/^\| (\w+) +\| `(\w+)` +\|/gm)].map(
+    ([, stage, kind]) => `${stage}: ${kind}`,
+  );
+  const oneOfEach = toBatch(
+    entityKindSchema.options.map(({ literal }) => [
+      "entity/create",
+      { name: literal, kind: literal },
+    ]),
+  );
+  const stageOf: Record<string, string> = {
+    Framing: "framing",
+    Scope: "scope",
+    Inputs: "input",
+    "The system": "system",
+    Outputs: "output",
+    Cases: "case",
+  };
+  const grouped = projectLedger(
+    foldCommits(settledHistory([oneOfEach])).state,
+  ).sections.flatMap(({ title, kinds }) =>
+    kinds.map(({ kind }) => `${stageOf[title]}: ${kind}`),
+  );
+  expect(grouped).toHaveLength(entityKindSchema.options.length);
+  expect(listed.toSorted()).toEqual(grouped.toSorted());
+});
 
 test("a restriction's kind asks when it must hold, and leaves unstated timing open", () => {
   const described = (kind: string) => {
