@@ -193,7 +193,7 @@ class Subject:
                 held = ", ".join(
                     f'"{name}"' if name in existing else f'null as "{name}"' for name in columns
                 )
-                selects.append(f"select {held} from {dataset}.{table}")
+                selects.append(f'select {held} from {dataset}."{table}"')
         return " union ".join(selects) if selects else None
 
     def differing(self, table: str, dataset: str) -> list[str]:
@@ -220,7 +220,8 @@ class Subject:
         # it queries the local DuckDB file of the comparison.
         # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query, python.lang.security.audit.formatted-sql-query.formatted-sql-query
         found = self.execute(
-            f"select {counts} from {dataset}.{table} part join {WHOLE}.{table} whole on {same_key}"
+            f'select {counts} from {dataset}."{table}" part '
+            f'join {WHOLE}."{table}" whole on {same_key}'
         )[0]
         return [name for name, count in zip(in_both, found, strict=True) if count]
 

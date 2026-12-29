@@ -366,7 +366,7 @@ class Case:
                 for row in rows:
                     where = " and ".join(starmap(condition, row.items()))
                     try:
-                        statement = f"select count(*) from {run.DATASET}.{table} where {where}"
+                        statement = f'select count(*) from {run.DATASET}."{table}" where {where}'
                         held = execute(statement)[0][0]
                     except DatabaseUndefinedRelation:
                         # A table without rows is not created.

@@ -21,8 +21,8 @@ def repeated_keys(spec: dict, tables: set[str], execute: Execute) -> list[str]:
         if name not in tables:
             continue
         key = table["primary_key"]
-        columns = f"({', '.join(key)})" if isinstance(key, list) else key
-        if execute(f"select count(*) - count(distinct {columns}) from {name}")[0][0]:
+        columns = ", ".join(f'"{column}"' for column in (key if isinstance(key, list) else [key]))
+        if execute(f'select count(*) - count(distinct ({columns})) from "{name}"')[0][0]:
             repeated.append(name)
     return repeated
 
@@ -77,15 +77,15 @@ def check_data(spec: dict, loaded: list[str], stored: Plan, execute: Execute, da
                 not_exercised.append(label)
                 continue
             same = " and ".join(
-                f"target.{there} = part.{here}"
+                f'target."{there}" = part."{here}"'
                 for here, there in zip(columns, target_columns, strict=True)
             )
-            found = f"exists (select 1 from {target} target where {same})"
-            present = " and ".join(f"part.{column} is not null" for column in columns)
+            found = f'exists (select 1 from "{target}" target where {same})'
+            present = " and ".join(f'part."{column}" is not null' for column in columns)
             values, missing = execute(
                 "select count(*), count(*) filter (where not found) from "
                 f"(select {found if target in existing else 'false'} as found "
-                f"from {name} part where {present})"
+                f'from "{name}" part where {present})'
             )[0]
             if not values:
                 not_exercised.append(label)
