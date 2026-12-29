@@ -195,6 +195,8 @@ it.each([
     expect(described("This run is no longer available in the editor.")).toEqual(
       names,
     );
+    for (const button of screen.getAllByRole("button"))
+      expect(button).toHaveProperty("disabled", true);
 
     view.rerender(
       <ExperimentExecutionCard

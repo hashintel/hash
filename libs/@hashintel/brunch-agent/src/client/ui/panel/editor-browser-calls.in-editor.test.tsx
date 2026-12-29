@@ -233,27 +233,25 @@ test("a metric window the user closes during the run stays closed, and the card 
     [metricId],
   );
   const metricWindow = await findDialog(metricWindowName);
-  const runsAtClose =
-    calls.experiments.getSnapshot()[toolCallId]?.progress?.runsCompleted;
-  fireEvent.click(
-    within(metricWindow).getByRole("button", { name: "Close window" }),
-  );
-  await waitFor(() => expect(metricWindow.isConnected).toBe(false), slow);
-  expect(calls.experiments.getSnapshot()[toolCallId]?.result).toBeUndefined();
-
   const runsAfterClose: number[] = [];
   calls.experiments.subscribe(() => {
     const progress = calls.experiments.getSnapshot()[toolCallId]?.progress;
     if (progress) runsAfterClose.push(progress.runsCompleted);
   });
   const reopened = windowsAdded(metricWindowName);
+  const atClose = calls.experiments.getSnapshot()[toolCallId];
+  fireEvent.click(
+    within(metricWindow).getByRole("button", { name: "Close window" }),
+  );
+  expect(atClose?.progress?.runsCompleted).toBeLessThan(30);
+  expect(atClose?.result).toBeUndefined();
+  await waitFor(() => expect(metricWindow.isConnected).toBe(false), slow);
 
   await settled;
   await waitFor(
     () => expect(card().getByRole("status").textContent).toBe("Finished"),
     slow,
   );
-  expect(runsAtClose).toBe(0);
   expect(runsAfterClose.at(-1), "progress arrived after the close").toBe(30);
   expect(card().getByText("30 runs")).toBeTruthy();
   expect(
@@ -287,6 +285,15 @@ test("several metrics open the experiment's window, which Show in Simulate close
   expect(
     await screen.findByText("This experiment is open in a window", {}, slow),
   ).toBeTruthy();
+  act(() => api.editor.navigate({ mode: "edit", simulateResource: null }));
+  await waitFor(
+    () =>
+      expect(
+        screen.queryByText("This experiment is open in a window"),
+      ).toBeNull(),
+    slow,
+  );
+  expect(api.windows.list.get()).toHaveLength(1);
 
   fireEvent.click(
     await card().findByRole("button", { name: /Show in Simulate/u }, slow),

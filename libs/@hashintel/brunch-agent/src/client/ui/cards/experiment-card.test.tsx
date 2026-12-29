@@ -456,25 +456,37 @@ it("tells the user when too many windows are open", () => {
   });
 });
 
-it("keeps the results and disables the window actions once the experiment is gone", () => {
-  const open = vi.spyOn(api.windows, "open");
-  render(<ExperimentCard part={{ ...part, result }} />);
-  expect(screen.getByText("12")).toBeTruthy();
-  expect(
-    screen.getByText("This run is no longer available in the editor."),
-  ).toBeTruthy();
-  const buttons = [
-    screen.getByRole("button", { name: "Open window" }),
-    metricButton("Count", "Heatmap"),
-    metricButton("Count", "Bands"),
-  ];
-  for (const button of buttons) {
-    expect(button).toHaveProperty("disabled", true);
-    fireEvent.click(button);
-  }
-  expect(open).not.toHaveBeenCalled();
-  open.mockRestore();
-});
+it.each([
+  ["completed", result, ["Open window", "Heatmap", "Bands"]],
+  [
+    "cancelled",
+    { ...result, status: "cancelled", metrics: [] },
+    ["Open window"],
+  ],
+  [
+    "failed",
+    { ...result, status: "error", metrics: [], message: "Worker failed" },
+    ["Open window"],
+  ],
+] satisfies [string, PetrinautExperimentResult, string[]][])(
+  "keeps a %s run's results and disables its window actions once the experiment is gone",
+  (_, settled, names) => {
+    const open = vi.spyOn(api.windows, "open");
+    render(<ExperimentCard part={{ ...part, result: settled }} />);
+    expect(screen.queryAllByText("12")).toHaveLength(settled.metrics.length);
+    expect(
+      screen.getByText("This run is no longer available in the editor."),
+    ).toBeTruthy();
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.map(({ textContent }) => textContent)).toEqual(names);
+    for (const button of buttons) {
+      expect(button).toHaveProperty("disabled", true);
+      fireEvent.click(button);
+    }
+    expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
+  },
+);
 
 describe("a call to HASH's experiment tool", () => {
   const optimization = {

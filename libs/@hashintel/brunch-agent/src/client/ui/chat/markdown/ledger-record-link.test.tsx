@@ -95,9 +95,10 @@ test.each(["<button>c2</button>", "Typed <code>c2</code> here"])(
     const { container } = render(answer(text));
     expect(container.textContent).toBe(text);
     expect(container.querySelector("code")).toBeNull();
+    expect(linked()).toEqual(["c2"]);
     expect(
-      screen.queryAllByRole("button", { name: "Show c2 in the Ledger" }),
-    ).toEqual(screen.queryAllByRole("button"));
+      screen.getByRole("button", { name: "Show c2 in the Ledger" }),
+    ).toBeTruthy();
   },
 );
 
