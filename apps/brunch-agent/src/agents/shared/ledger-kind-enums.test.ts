@@ -29,6 +29,7 @@ import {
   originSchemaWith,
   reflectionSchema,
   statusSchema,
+  traceLedger,
 } from "@hashintel/brunch-agent";
 
 import { openaiProviderWithAddedModels } from "../../server/openai-provider.ts";
@@ -1951,11 +1952,18 @@ const commitAndFold = async (prior: readonly Batch[], entries: Batch) => {
   return { receipt, state };
 };
 
+const currentClaims = (state: LedgerState) => {
+  const { claims, superseded } = traceLedger(state, {
+    records: state.claims.map(({ address }) => address),
+  });
+  return claims.filter(({ address }) => !(address in superseded));
+};
+
 const claimsOn = (state: LedgerState, kind: string) => {
   const ofKind = state.entities
     .filter((entity) => entity.kind === kind)
     .map(({ address }) => address);
-  return state.claims.filter(({ entities }) =>
+  return currentClaims(state).filter(({ entities }) =>
     entities.some((address) => ofKind.includes(address)),
   );
 };
@@ -1973,31 +1981,56 @@ const hasStatedObjectiveAndConstraint = (state: LedgerState) =>
     (claim) => claim.status === "open" || isStatedAndConfirmed(claim),
   );
 
-/** Whether the last commit issued an obligation, still owed, that cites an assumed, tentative claim it also issued. */
-const owesCheckOnNewStandIn = ({
-  receipt,
-  state,
-}: Awaited<ReturnType<typeof commitAndFold>>) => {
-  const standIns = state.claims
+const hasTwoStatedConstraints = (state: LedgerState) =>
+  claimsOn(state, "constraint").filter(isStatedAndConfirmed).length >= 2;
+
+type Committed = Awaited<ReturnType<typeof commitAndFold>>;
+
+/** The obligations the last commit issued and left owed. */
+const newlyOwed = ({ receipt, state }: Committed) => {
+  const owed = receipt.owed?.map(({ id }) => id) ?? [];
+  return state.obligations.filter(
+    ({ address }) => receipt.ids.includes(address) && owed.includes(address),
+  );
+};
+
+/** Whether the last commit issued an obligation, still owed, that cites an assumed, tentative claim it also issued and nothing replaced. */
+const owesCheckOnNewStandIn = (committed: Committed) => {
+  const standIns = currentClaims(committed.state)
     .filter(
       ({ address, origin, status }) =>
-        receipt.ids.includes(address) &&
+        committed.receipt.ids.includes(address) &&
         origin === "assumed" &&
         status === "tentative",
     )
     .map(({ address }) => address);
-  const owed = receipt.owed?.map(({ id }) => id) ?? [];
-  return state.obligations.some(
-    ({ address, claims }) =>
-      receipt.ids.includes(address) &&
-      owed.includes(address) &&
-      claims?.some((claim) => standIns.includes(claim)),
+  return newlyOwed(committed).some(({ claims }) =>
+    claims?.some((claim) => standIns.includes(claim)),
   );
 };
+
+/** Whether the last commit issued an obligation, still owed, that rests on a case, directly or through its claims. */
+const owesCheckOnCase = (committed: Committed) =>
+  traceLedger(committed.state, {
+    records: newlyOwed(committed).map(({ address }) => address),
+  }).entities.some(({ kind }) => kind === "case");
+
+/** An open claim on `entity` that supersedes `claim`. */
+const reopening = (claim: string, entity: string) => [
+  "claim/create",
+  {
+    text: "It is not certain after all.",
+    entities: [entity],
+    origin: "stated",
+    status: "open",
+    supersedes: [claim],
+  },
+];
 
 const waitRecords = ({
   averageOn = ["$0", "$1"],
   maximumStatus = "confirmed",
+  added = [] as unknown[],
 } = {}) =>
   toBatch([
     ["entity/create", { name: "Patient wait", kind: "metric" }],
@@ -2018,12 +2051,18 @@ const waitRecords = ({
         status: maximumStatus,
       },
     ],
+    ...added,
   ]);
 
 test.each([
   ["an average and a maximum on entities of their own", {}, true],
   ["a maximum left open", { maximumStatus: "open" }, false],
   ["an objective with no claim", { averageOn: ["$0"] }, false],
+  [
+    "an objective whose claim an open one superseded",
+    { added: [reopening("$3", "$1")] },
+    false,
+  ],
 ])(
   "the check for a stated objective and constraint judges %s",
   async (_case, records, expected) => {
@@ -2032,40 +2071,103 @@ test.each([
   },
 );
 
-const overflowCase = toBatch([
+test.each([
+  ["two restrictions", [], true],
   [
-    "entity/create",
-    {
-      name: "The 2 July overflow",
-      kind: "case",
-      origin: "stated",
-      status: "confirmed",
-    },
+    "two restrictions, one superseded by an open claim",
+    [reopening("$3", "$1")],
+    false,
+  ],
+])(
+  "the check for two stated constraints judges %s",
+  async (_case, added, expected) => {
+    const { state } = await commitAndFold(
+      [],
+      toBatch([
+        ["entity/create", { name: "Logger temperature", kind: "constraint" }],
+        ["entity/create", { name: "Proof of delivery", kind: "constraint" }],
+        [
+          "claim/create",
+          { text: "A logger stays between 2 and 8 °C.", entities: ["$0"] },
+        ],
+        [
+          "claim/create",
+          {
+            text: "Proof is accepted within 54 hours of pickup.",
+            entities: ["$1"],
+          },
+        ],
+        ...added,
+      ]),
+    );
+    expect(hasTwoStatedConstraints(state)).toBe(expected);
+  },
+);
+
+const overflowRecords = ({
+  cites = { entities: ["$0"], claims: ["$1"] } as object,
+  added = [] as unknown[],
+} = {}) =>
+  toBatch([
+    [
+      "entity/create",
+      {
+        name: "The 2 July overflow",
+        kind: "case",
+        origin: "stated",
+        status: "confirmed",
+      },
+    ],
+    [
+      "claim/create",
+      {
+        text: "On 2 July the level read 5.1 m at 02:00 and 5.8 m at 02:20, and the tank spilled.",
+        entities: ["$0"],
+        origin: "stated",
+        status: "confirmed",
+      },
+    ],
+    [
+      "obligation/create",
+      {
+        text: "A run at the current settings reproduces the 2 July overflow.",
+        ...cites,
+      },
+    ],
+    ...added,
+  ]);
+
+const overflowCase = overflowRecords();
+
+test.each([
+  ["an owed check on the case", {}, true],
+  [
+    "a check that reaches the case through a claim",
+    { cites: { claims: ["$1"] } },
+    true,
   ],
   [
-    "claim/create",
+    "a check discharged in the same commit",
     {
-      text: "On 2 July the level read 5.1 m at 02:00 and 5.8 m at 02:20, and the tank spilled.",
-      entities: ["$0"],
-      origin: "stated",
-      status: "confirmed",
+      added: [
+        ["reflection/create", { text: "It overflowed.", discharges: ["$2"] }],
+      ],
     },
+    false,
   ],
-  [
-    "obligation/create",
-    {
-      text: "A run at the current settings reproduces the 2 July overflow.",
-      entities: ["$0"],
-      claims: ["$1"],
-    },
-  ],
-]);
+])(
+  "the check for an owed reproduction judges %s",
+  async (_case, records, expected) => {
+    const committed = await commitAndFold([], overflowRecords(records));
+    expect(owesCheckOnCase(committed)).toBe(expected);
+  },
+);
 
 const standInRecords = ({
   origin = "assumed",
   status = "tentative",
   cites = "$1",
-  discharged = false,
+  added = [] as unknown[],
 } = {}) =>
   toBatch([
     ["entity/create", { name: "Pump flow rate", kind: "variable" }],
@@ -2080,15 +2182,22 @@ const standInRecords = ({
         claims: [cites],
       },
     ],
-    ...(discharged
-      ? [["reflection/create", { text: "Varied.", discharges: ["$2"] }]]
-      : []),
+    ...added,
   ]);
 
 test.each([
   ["an owed check on a new stand-in", {}, true],
   ["a check on an earlier claim only", { cites: "c1" }, false],
-  ["a check discharged in the same commit", { discharged: true }, false],
+  [
+    "a check discharged in the same commit",
+    { added: [["reflection/create", { text: "Varied.", discharges: ["$2"] }]] },
+    false,
+  ],
+  [
+    "a stand-in an open claim superseded",
+    { added: [reopening("$1", "$0")] },
+    false,
+  ],
   ["a confirmed stand-in", { status: "confirmed" }, false],
   ["a stated stand-in", { origin: "stated" }, false],
 ])(
@@ -2283,10 +2392,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
     const { state } = await append(
       "Every logger has to stay between 2 and 8 °C; a shipment must never record outside that range. And proof of delivery has to be accepted within 54 hours of signed pickup.",
     );
-    expect(
-      claimsOn(state, "constraint").filter(isStatedAndConfirmed).length,
-      JSON.stringify(state),
-    ).toBeGreaterThanOrEqual(2);
+    expect(hasTwoStatedConstraints(state), JSON.stringify(state)).toBe(true);
   }, 120_000);
 
   // Recording the unknown timing as an open claim comes from the system
@@ -2320,7 +2426,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
     );
     const horizons = state.entities.filter(({ kind }) => kind === "horizon");
     expect(horizons).toHaveLength(2);
-    expect(state.claims.flatMap(({ entities }) => entities)).toEqual(
+    expect(currentClaims(state).flatMap(({ entities }) => entities)).toEqual(
       expect.arrayContaining(horizons.map(({ address }) => address)),
     );
   }, 120_000);
@@ -2380,14 +2486,10 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
   }, 120_000);
 
   test("records an incident as a case the model owes a check to reproduce", async () => {
-    const { state } = await append(
+    const committed = await append(
       "It overflowed on the night of 2 July, after the storm. The 02:00 reading said 5.1 m, the pump came on at 02:10, and by the 02:20 reading it was at 5.8 m and spilling. That's the kind of night we want the model to help us stop.",
     );
-    const cases = state.entities.filter(({ kind }) => kind === "case");
-    expect(cases).not.toHaveLength(0);
-    expect(
-      state.obligations.flatMap(({ entities = [] }) => entities),
-    ).toContain(cases[0]?.address);
+    expect(owesCheckOnCase(committed), JSON.stringify(committed)).toBe(true);
   }, 120_000);
 
   test("discharges a case's obligation with the run that reproduced it", async () => {
