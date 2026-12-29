@@ -2,17 +2,17 @@ import {
   interviewBudgetHeader,
   isInterviewBudgetLevel,
   liveInterviewBudgetInstruction,
-} from "../../petrinaut/interview-budget-levels.js";
-import { liveQuestionBlockHeading } from "../../shared/live-question-block.js";
+} from "../../contracts/hosts/petrinaut/interview-budget-levels.js";
+import { liveQuestionBlockHeading } from "../../contracts/voice/live-question-block.js";
 import {
   isSupportedVoice,
   voicePreferenceHeader,
-} from "../../shared/voice-settings.js";
+} from "../../contracts/voice/voice-settings.js";
 import {
   decodeVoiceWords,
   pronunciationInstructions,
   voiceWordsHeader,
-} from "../../shared/voice-words.js";
+} from "../../contracts/voice/voice-words.js";
 import { getVoiceProvider } from "./openai-voice-config.js";
 import { getOpenAIVoiceAvailability } from "./openai-voice-policy.js";
 import { readBoundedBody } from "./read-bounded-body.js";

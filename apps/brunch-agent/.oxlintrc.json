@@ -35,7 +35,7 @@
             "message": "Import another workspace package by its package name, not a relative path into it."
           },
           {
-            "group": ["@hashintel/petrinaut/*"],
+            "group": ["@hashintel/petrinaut/**"],
             "message": "The Brunch server must remain independent of Petrinaut UI. Import catalogs from @hashintel/petrinaut-core, not the editor package."
           }
         ]

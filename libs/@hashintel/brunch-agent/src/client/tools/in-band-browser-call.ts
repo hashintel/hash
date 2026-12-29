@@ -6,14 +6,13 @@ import {
   canonicalContent,
 } from "@hashintel/brunch-agent";
 
-import { browserToolResultSchema } from "../../client-tools/browser-tool-result";
+import { browserToolResultSchema } from "../../contracts/conversation/client-tools/browser-tool-result";
 import {
   browserExecutedTools,
   browserToolFacts,
-} from "../../petrinaut/browser-executed-tools";
+} from "../../contracts/hosts/petrinaut/browser-executed-tools";
 
-import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
-import type { BrunchConnection, BrunchFetch } from "../brunch-flue-client";
+import type { FlueConnection, BrunchFetch } from "../flue/connection";
 import type { FlueClient } from "@flue/sdk";
 import type {
   BrowserCallClaim,
@@ -34,18 +33,36 @@ type IssuedCall = {
 };
 
 /**
+ * Renews the call's lease and resolves only while the server's acceptance is
+ * recent enough to act on. Rejects when that can't be established, which
+ * doesn't say the lease expired, or when the call is stopped.
+ */
+export type ConfirmLease = () => Promise<void>;
+
+/**
  * Decides, after the claim and before `prepareInput`, whether a call may
- * start. A refused call settles with the given output and never starts.
+ * start. A refused call settles with the given output and never starts. An
+ * admission that waited for a person awaits `confirmLease` before it admits.
  */
 export type InBandBrowserCallAdmission = (
-  call: IssuedCall,
+  call: IssuedCall & { readonly confirmLease: ConfirmLease },
 ) => Promise<
   | { readonly admitted: true }
   | { readonly admitted: false; readonly output: unknown }
 >;
 
-export const BROWSER_CALL_STALE_MESSAGE =
+const browserCallStaleMessage =
   "The document changed by other means after the agent's last view of the net; the call was not started.";
+
+/**
+ * How long after a renewal is sent its acceptance still counts. The server
+ * extends the lease by 25 seconds from when it handles the renewal, which is
+ * no earlier than the send, so most of the lease is left.
+ */
+const leaseConfirmationMs = 6_000;
+
+const leaseUnconfirmedMessage =
+  "The browser call's lease could not be confirmed; the call was not started.";
 
 /**
  * The page's side of Brunch's in-band browser calls. A browser tool's call
@@ -57,14 +74,12 @@ export const BROWSER_CALL_STALE_MESSAGE =
  * a deploy overlaps old and new tasks, finds no call (FE-2149).
  */
 export const createInBandBrowserCalls = (
-  input: Pick<BrunchConnection, "actorKey" | "legacyActorHeader" | "fetch"> & {
+  input: Pick<FlueConnection, "actorKey" | "legacyActorHeader" | "fetch"> & {
     readonly client: Promise<FlueClient>;
     readonly binding: BrowserContext["binding"];
-    /** Builds the metadata of a call's result from `handed`, the fields its tool handed it. */
     readonly metadataFor: (
       toolCallId: string,
       output: unknown,
-      handed?: HostToolResultMetadata,
     ) => ClientToolResultMetadata | undefined;
     readonly prepareInput: (call: {
       toolCallId: string;
@@ -138,24 +153,57 @@ export const createInBandBrowserCalls = (
     )
       throw new Error("Issued browser input does not match the admitted call.");
     const claimed = issued;
-    const lease = setInterval(() => {
-      if (call.signal.aborted) return;
-      void request(`${url}/lease`, {
+    const renew = (signal: AbortSignal) =>
+      request(`${url}/lease`, {
         method: "POST",
         headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify({
           capability: claimed.capability,
           binding: claimed.binding,
         } satisfies BrowserCallLeaseBody),
-        signal: call.signal,
-      }).catch(() => {});
+        signal,
+      });
+    const lease = setInterval(() => {
+      if (call.signal.aborted) return;
+      void renew(call.signal).catch(() => {});
     }, 5_000);
     call.signal.addEventListener("abort", () => clearInterval(lease), {
       once: true,
     });
     let stale = false;
+    const confirmLease: ConfirmLease = async () => {
+      call.signal.throwIfAborted();
+      const sentAt = { wall: Date.now(), monotonic: performance.now() };
+      let confirmed = false;
+      let cause: unknown;
+      try {
+        const response = await renew(
+          AbortSignal.any([
+            call.signal,
+            AbortSignal.timeout(leaseConfirmationMs),
+          ]),
+        );
+        if (!response.ok)
+          cause = `The renewal was refused (${response.status}).`;
+        // The monotonic clock can stop while the page is suspended, and the
+        // wall clock can be set back, so the reply must be timely on both.
+        else if (
+          [
+            Date.now() - sentAt.wall,
+            performance.now() - sentAt.monotonic,
+          ].every((elapsed) => elapsed >= 0 && elapsed < leaseConfirmationMs)
+        )
+          confirmed = true;
+        else cause = "The renewal's reply could not be shown to be recent.";
+      } catch (error) {
+        cause = error;
+      }
+      call.signal.throwIfAborted();
+      if (!confirmed) throw new Error(leaseUnconfirmedMessage, { cause });
+    };
     return {
       input: claimed.input,
+      confirmLease,
       prepare: () => {
         // Checked at the start of this call's document-lane turn, after the
         // same proposal's earlier changes have settled.
@@ -164,7 +212,7 @@ export const createInBandBrowserCalls = (
           !input.acceptsRevision(claimed.expectedRevision)
         ) {
           stale = true;
-          throw new Error(BROWSER_CALL_STALE_MESSAGE);
+          throw new Error(browserCallStaleMessage);
         }
         input.prepareInput({
           toolCallId: call.toolCallId,
@@ -195,10 +243,10 @@ export const createInBandBrowserCalls = (
             `Browser call failure was not accepted (${response.status}).`,
           );
       },
-      submit: async (output: unknown, handed?: HostToolResultMetadata) => {
+      submit: async (output: unknown) => {
         clearInterval(lease);
         if (call.signal.aborted) return;
-        const metadata = input.metadataFor(call.toolCallId, output, handed);
+        const metadata = input.metadataFor(call.toolCallId, output);
         const result = v.parse(browserToolResultSchema, {
           output,
           ...(metadata === undefined ? {} : { metadata }),
@@ -232,24 +280,23 @@ export const createInBandBrowserCalls = (
      */
     run: async (
       call: IssuedCall,
-      execute: (issuedInput: unknown) => Promise<{
-        readonly output: unknown;
-        readonly metadata?: HostToolResultMetadata;
-      }>,
+      execute: (issuedInput: unknown) => Promise<unknown>,
     ) => {
       const issued = await claim(call);
       let started = false;
       try {
         if (call.signal.aborted) return;
-        const admission = await input.admit(call);
+        const admission = await input.admit({
+          ...call,
+          confirmLease: issued.confirmLease,
+        });
         if (!admission.admitted) {
           await issued.submit(admission.output);
           return;
         }
         issued.prepare();
         started = true;
-        const { output, metadata } = await execute(issued.input);
-        await issued.submit(output, metadata);
+        await issued.submit(await execute(issued.input));
       } catch (error) {
         if (!call.signal.aborted)
           await issued.fail(started ? "failed" : "unstarted").catch(() => {});

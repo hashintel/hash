@@ -9,14 +9,14 @@ import {
   type VoiceDiagnosticReporter,
   type VoiceErrorCode,
   type VoiceOperation,
-} from "../../../shared/voice-diagnostics";
-import { voicePreferenceHeader } from "../../../shared/voice-settings";
-import { buildVoiceTranscriptionPrompt } from "../../../shared/voice-transcription";
+} from "../../../contracts/voice/voice-diagnostics";
+import { voicePreferenceHeader } from "../../../contracts/voice/voice-settings";
+import { buildVoiceTranscriptionPrompt } from "../../../contracts/voice/voice-transcription";
 import {
   encodeVoiceWords,
   voiceWordsHeader,
   type VoiceWord,
-} from "../../../shared/voice-words";
+} from "../../../contracts/voice/voice-words";
 
 import type { CanonicalSpeechSegment } from "../live/canonical-speech";
 import type { VoiceAudioSettings } from "../session/voice-audio-settings";
