@@ -23,7 +23,12 @@ import type {
   VisualizerSurface,
 } from "../../plugin-visualizer";
 import type { AnimatedSceneProgram } from "./compile";
-import type { SceneModels, SceneNode } from "./scene";
+import type {
+  SceneCamera,
+  SceneModels,
+  SceneNode,
+  VisualizerScene,
+} from "./scene";
 import type { SceneLook } from "./scene-look";
 import type { SceneKey, SceneState } from "./scene-motion";
 import type { ReadableStore } from "@hashintel/petrinaut-core";
@@ -83,6 +88,39 @@ const describeModels = (
   ];
 };
 
+/** `nodes` without the ones in a layer of `hidden`, and without what those hold. */
+const withoutLayers = (
+  nodes: readonly SceneNode[],
+  hidden: ReadonlySet<string>,
+): readonly SceneNode[] =>
+  hidden.size === 0
+    ? nodes
+    : nodes.flatMap((node): SceneNode[] => {
+        if (node.layer !== undefined && hidden.has(node.layer)) {
+          return [];
+        }
+        return node.kind === "group"
+          ? [{ ...node, children: withoutLayers(node.children, hidden) }]
+          : [node];
+      });
+
+/** `scene` as `camera` sees it: its view in place of the root's, and its layers left out. */
+const throughCamera = (
+  scene: VisualizerScene,
+  camera: SceneCamera | undefined,
+): VisualizerScene =>
+  camera
+    ? {
+        options: {
+          ...scene.options,
+          projection: camera.projection ?? scene.options.projection,
+          camera: camera.camera ?? scene.options.camera,
+          target: camera.target ?? scene.options.target,
+        },
+        nodes: withoutLayers(scene.nodes, camera.hide),
+      }
+    : scene;
+
 export const mountAnimatedScene = (
   {
     canvas,
@@ -91,6 +129,7 @@ export const mountAnimatedScene = (
     notify,
     showTooltip,
     showProgress,
+    showChoice,
   }: VisualizerSurface,
   look: ReadableStore<SceneLook>,
 ): DrawVisualizer<AnimatedSceneProgram> => {
@@ -191,6 +230,36 @@ export const mountAnimatedScene = (
       cover,
     });
     return cover;
+  };
+
+  /** The camera the person picked, by name. Until then, the scene's first. */
+  let picked: string | null = null;
+  /** The choice of cameras last offered, to offer it again only when it changes. */
+  let offered = "";
+  /** The camera to look through: `undefined` for the root's view. Offers the others. */
+  const chooseCamera = (): SceneCamera | undefined => {
+    const cameras = motion.options.cameras ?? new Map<string, SceneCamera>();
+    const names = [...cameras.keys()];
+    const selected = picked !== null && cameras.has(picked) ? picked : names[0];
+    const offering = names.length > 1 ? `${selected}\n${names.join("\n")}` : "";
+    if (offering !== offered) {
+      offered = offering;
+      showChoice(
+        selected !== undefined && names.length > 1
+          ? {
+              label: "Camera",
+              options: names,
+              selected,
+              select: (name) => {
+                picked = name;
+                orbit = homeOrbit;
+                redraw();
+              },
+            }
+          : null,
+      );
+    }
+    return selected === undefined ? undefined : cameras.get(selected);
   };
 
   let dragged: { pointer: number; x: number; y: number } | null = null;
@@ -470,11 +539,12 @@ export const mountAnimatedScene = (
     covered = tellProgress(urls);
     // The loading screen lifts from models that are all there, not on their way in.
     fadeIn(urls, now, animate && !covered && !wasCovered);
+    const camera = chooseCamera();
     undrawn = drawScene(canvas, {
-      scene,
+      scene: throughCamera(scene, camera),
       // A viewer the code does not place stands back for what stays, so the
       // view holds still while the rest moves.
-      fitTo: motion.fixed,
+      fitTo: camera ? withoutLayers(motion.fixed, camera.hide) : motion.fixed,
       models,
       modelStates: modelStore.getStates(),
       arriving,

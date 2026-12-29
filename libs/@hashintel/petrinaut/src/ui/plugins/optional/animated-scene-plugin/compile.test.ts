@@ -36,7 +36,7 @@ describe("the code of an animated scene", () => {
     const examples = Array.from(
       section.matchAll(/```[jt]sx\n(?<code>[\s\S]*?)```/gu),
     );
-    expect(examples).toHaveLength(3);
+    expect(examples).toHaveLength(4);
     for (const example of examples) {
       const code = example.groups?.code ?? "";
       expect(code).toContain("<Visualizer.Scene");

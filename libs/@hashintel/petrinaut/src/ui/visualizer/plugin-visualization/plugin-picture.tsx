@@ -11,6 +11,7 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { ErrorTrackerContext } from "../../../react/host/error-tracker-context";
 import { VisualizerLoading } from "../visualizer-loading";
+import { PictureChoice } from "./picture-choice";
 import { PictureCode } from "./picture-code";
 import {
   createPictureDriver,
@@ -23,6 +24,7 @@ import { PictureTooltip } from "./picture-tooltip";
 
 import type {
   PluginVisualizer,
+  VisualizerChoice,
   VisualizerNotice,
   VisualizerProgress,
   VisualizerTooltip,
@@ -113,6 +115,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
   const [notices, setNotices] = useState(noNotices);
   const [tooltip, setTooltip] = useState<VisualizerTooltip | null>(null);
   const [progress, setProgress] = useState<VisualizerProgress | null>(null);
+  const [choice, setChoice] = useState<VisualizerChoice | null>(null);
 
   // A callback of another identity ends the picture and starts one, which
   // loses what the plugin kept in it. The compiler does not know that, so
@@ -137,6 +140,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
           setProgress((shown) =>
             JSON.stringify(shown) === JSON.stringify(next) ? shown : next,
           ),
+        onChoice: setChoice,
       });
       setDriver(created);
       return () => {
@@ -146,6 +150,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
         setNotices(noNotices);
         setTooltip(null);
         setProgress(null);
+        setChoice(null);
       };
     },
     [visualizer],
@@ -179,6 +184,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
         aria-label={`Visualizer drawn by the ${pluginName} plugin`}
       />
       {progress ? <PictureProgress progress={progress} /> : null}
+      {choice ? <PictureChoice choice={choice} /> : null}
       <div className={overlayStyle}>
         {driver ? (
           <Suspense fallback={<VisualizerLoading />}>

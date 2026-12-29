@@ -49,6 +49,7 @@ export type {
   VisualizerFrame,
   VisualizerNet,
   VisualizerNotice,
+  VisualizerChoice,
   VisualizerProgress,
   VisualizerState,
   VisualizerSurface,

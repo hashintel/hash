@@ -10,6 +10,7 @@ import { mountAnimatedScene } from "./picture";
 import { disposeScene, drawScene, tooltipAt } from "./renderer";
 
 import type {
+  VisualizerChoice,
   VisualizerFrame,
   VisualizerNotice,
   VisualizerProgress,
@@ -87,6 +88,7 @@ const mount = async (
   const notify = vi.fn<(notices: readonly VisualizerNotice[]) => void>();
   const showTooltip = vi.fn<(tooltip: VisualizerTooltip | null) => void>();
   const showProgress = vi.fn<(progress: VisualizerProgress | null) => void>();
+  const showChoice = vi.fn<(choice: VisualizerChoice | null) => void>();
   const redraw = vi.fn();
   const controller = new AbortController();
   ending.push(controller);
@@ -99,6 +101,7 @@ const mount = async (
       notify,
       showTooltip,
       showProgress,
+      showChoice,
     },
     look,
   );
@@ -119,6 +122,7 @@ const mount = async (
     notify,
     showTooltip,
     showProgress,
+    showChoice,
     redraw,
     look,
     end: () => controller.abort(),
@@ -176,10 +180,11 @@ describe("the picture of an animated scene", () => {
   });
 
   it("draws the state it is given, and asks for no other draw while nothing moves", async () => {
-    const { canvas, redraw } = await mount(
+    const { canvas, redraw, showChoice } = await mount(
       dockAndTruck,
       holding({ Dock: [7n] }),
     );
+    expect(showChoice).not.toHaveBeenCalled();
 
     expect(drawn).toHaveBeenCalledExactlyOnceWith(
       canvas,
@@ -191,6 +196,84 @@ describe("the picture of an animated scene", () => {
       drawn.mock.lastCall?.[1].fitTo?.map((node) => node.position[0]),
     ).toEqual([-9]);
     expect(redraw).not.toHaveBeenCalled();
+  });
+
+  it("looks through the camera the person picks, and goes on with the move under way", async () => {
+    const { canvas, draw, redraw, showChoice } = await mount(
+      `return (
+        <Visualizer.Scene navigation="orbit" camera={[6, 5, 8]} target={[0, 0, 0]} cameras={{
+          Overview: {},
+          "Truck close up": { camera: [4, 1, 2], target: [4, 0, 0], projection: "orthographic", hide: { walls: true } },
+        }}>
+          <group layer="walls"><box position={[-9, 0, 0]} /></group>
+          {places.Dock.tokens.map((part) => (
+            <box key={part.id} position={[0, 0, 0]} />
+          ))}
+          {places.Truck.tokens.map((part) => (
+            <box key={part.id} position={[4, 0, 0]} move={{ duration: 1, ease: "linear" }} />
+          ))}
+        </Visualizer.Scene>
+      );`,
+      holding({ Dock: [7n] }),
+    );
+    expect(showChoice).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        label: "Camera",
+        options: ["Overview", "Truck close up"],
+        selected: "Overview",
+      }),
+    );
+    expect(drawn.mock.lastCall?.[1].scene.options).toMatchObject({
+      camera: [6, 5, 8],
+      projection: "perspective",
+    });
+
+    draw(1000, loaded(holding({ Truck: [7n] })));
+    // A draw moves things on by a tenth of a second at most.
+    const play = (seconds: number) => {
+      for (let step = 0; step < seconds * 10; step += 1) {
+        draw(100);
+      }
+    };
+    play(0.5);
+    expect(drawnAlongX()).toEqual([0, 2]);
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+    redraw.mockClear();
+    showChoice.mock.lastCall?.[0]?.select("Truck close up");
+    expect(redraw).toHaveBeenCalledOnce();
+
+    draw(0);
+    expect(drawn.mock.lastCall?.[1]).toMatchObject({
+      scene: {
+        options: {
+          camera: [4, 1, 2],
+          target: [4, 0, 0],
+          projection: "orthographic",
+        },
+      },
+      orbit: { yaw: 0, pitch: 0, zoom: 1 },
+    });
+    // The walls are left out of the picture and of the view it fits.
+    expect(drawnAlongX()).toEqual([2]);
+    expect(drawn.mock.lastCall?.[1].fitTo).toEqual([]);
+    expect(showChoice.mock.lastCall?.[0]?.selected).toBe("Truck close up");
+    play(1);
+    expect(drawnAlongX()).toEqual([4]);
+  });
+
+  it("looks through a scene's only camera without offering a choice", async () => {
+    const { showChoice } = await mount(
+      `return (
+        <Visualizer.Scene camera={[6, 5, 8]} cameras={{ Side: { camera: [9, 0, 0], hide: { walls: true } } }}>
+          <box layer="walls" />
+          <box position={[1, 0, 0]} />
+        </Visualizer.Scene>
+      );`,
+      holding({}),
+    );
+    expect(showChoice).not.toHaveBeenCalled();
+    expect(drawn.mock.lastCall?.[1].scene.options.camera).toEqual([9, 0, 0]);
+    expect(drawnAlongX()).toEqual([1]);
   });
 
   it("asks for a draw when the look changes, and keeps the camera", async () => {
@@ -225,6 +308,7 @@ describe("the picture of an animated scene", () => {
         notify: vi.fn(),
         showTooltip: vi.fn(),
         showProgress: vi.fn(),
+        showChoice: vi.fn(),
       },
       look,
     );

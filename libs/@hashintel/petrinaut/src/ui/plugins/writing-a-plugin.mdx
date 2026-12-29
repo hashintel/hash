@@ -512,6 +512,12 @@ A picture that loads files says how far it is with
 `showProgress({ label, done, total })`, and `null` when it is done. Add `cover`
 to hide the picture until then.
 
+A picture that can be seen in more than one way, such as from several cameras,
+offers the choice with `showChoice({ label, options, selected, select })`. The
+editor shows a menu over the picture and calls `select` with the option the
+person picks. Offer the choice again with the new `selected`, and `null` to take
+it away.
+
 What a picture cannot show it says with `notify`: a state the code cannot
 draw, a file that did not load. The editor shows the notices over the picture.
 A `mount` or a `draw` that throws ends the picture: the editor reports the

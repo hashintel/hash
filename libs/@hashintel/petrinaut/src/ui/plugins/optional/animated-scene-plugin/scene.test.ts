@@ -133,6 +133,23 @@ describe("the nodes of a scene", () => {
     ]);
   });
 
+  it("are in the layer of the nearest group with one, unless they name their own", () => {
+    const layers = (nodes: readonly SceneNode[]): (string | undefined)[] =>
+      nodes.flatMap((node) => [
+        node.layer,
+        ...(node.kind === "group" ? layers(node.children) : []),
+      ]);
+    expect(
+      layers(
+        nodesOf(`<group layer="walls">
+          {places.Dock.tokens.map((part) => <box key={part.id} />)}
+          <label layer="signs">Dock</label>
+        </group>
+        <box />`),
+      ),
+    ).toEqual(["walls", "walls", "walls", "signs", undefined]);
+  });
+
   it("refuse a value the code could not be checked for", () => {
     // The length of a mapped array is not known until it is drawn.
     expect(() =>
@@ -162,6 +179,35 @@ describe("the options of a scene", () => {
       navigation: "none",
       projection: "perspective",
     });
+  });
+
+  it("name cameras in the order the code writes them, each with the layers it hides", () => {
+    const { cameras } = readSceneOptions(
+      rootOf(
+        `return <Visualizer.Scene cameras={{
+          Overview: {},
+          "Dock close up": { camera: [1, places.Dock.count, 2], projection: "orthographic", hide: { walls: true, roof: false } },
+        }} />;`,
+      ),
+    );
+    expect([...(cameras ?? [])]).toEqual([
+      ["Overview", { hide: new Set() }],
+      [
+        "Dock close up",
+        {
+          camera: [1, 2, 2],
+          projection: "orthographic",
+          hide: new Set(["walls"]),
+        },
+      ],
+    ]);
+    expect(() =>
+      readSceneOptions(
+        rootOf(
+          `return <Visualizer.Scene cameras={{ Side: { target: places.Dock.tokens.map((part) => part.weight) } }} />;`,
+        ),
+      ),
+    ).toThrow("`target` of the camera `Side` takes three numbers");
   });
 });
 

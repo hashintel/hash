@@ -493,6 +493,29 @@ describe("a visualizer that names a plugin", () => {
     expect(covered()).toBeNull();
   });
 
+  it("shows the choice a picture offers in its corner, until it takes it away", async () => {
+    const { visualizer, surfaces } = recordingVisualizer();
+    await paintAfter(() =>
+      renderPlugins(
+        [floorPlugin(visualizer)],
+        <Contexts>{picture("return <Floor.Plan />;")}</Contexts>,
+      ),
+    );
+    const menu = () => document.querySelector("[data-picture-choice]");
+    act(() =>
+      surfaces[0]?.showChoice({
+        label: "Camera",
+        options: ["Overview", "Close up"],
+        selected: "Close up",
+        select: () => {},
+      }),
+    );
+    expect(menu()?.textContent).toContain("Camera");
+    expect(menu()?.textContent).toContain("Close up");
+    act(() => surfaces[0]?.showChoice(null));
+    expect(menu()).toBeNull();
+  });
+
   describe.each([
     ["a run", loadingRun()],
     ["a net without a run", null],
