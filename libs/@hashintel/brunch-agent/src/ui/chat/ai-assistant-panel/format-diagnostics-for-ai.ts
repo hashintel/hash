@@ -51,6 +51,15 @@ const getDiagnosticEntityLabel = (uri: DocumentUri, definition: SDCPN) => {
     return `Differential Equation: ${differentialEquation?.name ?? parsed.itemId}`;
   }
 
+  if (parsed.itemType === "net-visualizer") {
+    // A component has visualizers of its own, beside the root net's.
+    const visualizer = [definition, ...(definition.components ?? [])]
+      .flatMap((net) => net.visualizers ?? [])
+      .find((item) => item.id === parsed.itemId);
+
+    return `Visualizer: ${visualizer?.name ?? parsed.itemId}`;
+  }
+
   if (parsed.itemType === "metric") {
     const metric = definition.metrics?.find(
       (item) => item.id === parsed.itemId,

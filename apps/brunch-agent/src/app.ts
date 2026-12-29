@@ -39,10 +39,7 @@ import {
   parseCorsAllowedOrigins,
 } from "./server/http/cors.ts";
 import { hashSessionActor } from "./server/http/hash-session-actor.ts";
-import {
-  hashTurnLimit,
-  type TurnWindows,
-} from "./server/http/hash-turn-limit.ts";
+import { hashTurnLimit } from "./server/http/hash-turn-limit.ts";
 import { agentOwnershipGuard } from "./server/http/ownership.ts";
 import { logger } from "./server/logger.ts";
 import { createModelCallScope } from "./server/model-call-scope.ts";
@@ -67,6 +64,7 @@ import { installTrailingNetBlock } from "./server/trailing-net-block.ts";
 import { netViews } from "./shared/conversation/net-freshness.ts";
 
 import type { Provider } from "@earendil-works/pi-ai";
+import type { TurnWindows } from "@hashintel/brunch-agent/server/http";
 
 // Failed runtime events (tools, turns, tasks, compaction, operations,
 // settlement, recovery) reach the server log with their runtime IDs; the

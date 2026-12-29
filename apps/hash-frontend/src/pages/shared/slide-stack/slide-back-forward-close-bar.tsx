@@ -21,7 +21,7 @@ export const SlideBackForwardCloseBar = ({
   return (
     <Box
       sx={{
-        width: "100%",
+        right: 0,
         position: "absolute",
         top: 0,
         display: "flex",

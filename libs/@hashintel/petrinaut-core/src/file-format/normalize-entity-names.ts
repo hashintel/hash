@@ -94,7 +94,7 @@ const entriesOf = (
 /**
  * The namespace of a net, then one for the attributes of each of its token
  * types. What code reads by name comes first, so where two entities share a
- * name the place or the instance keeps it.
+ * name the place, the instance or the metric keeps it.
  */
 const namespacesOfNet = (
   net: DocumentNet,
@@ -109,8 +109,8 @@ const namespacesOfNet = (
       ...entriesOf("transition", net.transitions),
       ...entriesOf("type", net.types),
       ...entriesOf("differentialEquation", net.differentialEquations),
-      ...entriesOf("visualizer", net.visualizers),
       ...entriesOf("metric", net.metrics),
+      ...entriesOf("visualizer", net.visualizers),
       ...entriesOf("constraint", net.constraints),
       ...entriesOf("scenario", net.scenarios),
     ],

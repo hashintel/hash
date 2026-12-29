@@ -148,14 +148,14 @@ export const PageSidebar: FunctionComponent = () => {
       enabledSections.processes
         ? [
             {
-              title: "Processes",
+              title: "Flows",
               path: "/flows",
               icon: <BoltLightIcon sx={{ fontSize: 16 }} />,
               tooltipTitle: "",
               activeIfPathMatches: /^\/@([^/]+)\/(flows|agents|workers)\//,
               children: [
                 {
-                  title: "Flows",
+                  title: "All flows",
                   path: "/flows",
                   activeIfPathMatches: /^\/@([^/]+)\/flows\//,
                 },

@@ -319,6 +319,45 @@ describe("followNameChanges", () => {
     );
   });
 
+  it("leaves the attributes in the code a plugin reads, and lists it", () => {
+    const code =
+      "return <Floor.Plan>{places.Queue.tokens.map((token) => <crate size={token.wait * parameters.service_rate} enter={{ wait: 2 }} />)}</Floor.Plan>;";
+    const { sdcpn, effects } = rename((net) => {
+      net.visualizers = [
+        {
+          id: "visualizer-floor",
+          name: "Floor",
+          plugin: "example.floor",
+          code,
+        },
+      ];
+      net.places[0]!.name = "Lobby";
+      net.parameters[0]!.name = "pace";
+      for (const type of net.types) {
+        type.elements.find(({ name }) => name === "wait")!.name = "patience";
+      }
+    });
+
+    // `wait` of the record is the plugin's, and `token.wait` the net's: the
+    // code does not say which is which.
+    expect(sdcpn.visualizers![0]!.code).toBe(
+      "return <Floor.Plan>{places.Lobby.tokens.map((token) => <crate size={token.wait * parameters.pace} enter={{ wait: 2 }} />)}</Floor.Plan>;",
+    );
+    expect(
+      effects.unrewritten.filter(({ itemId }) => itemId === "visualizer-floor"),
+    ).toEqual([
+      {
+        itemId: "visualizer-floor",
+        part: "visualizer",
+        cause: "ambiguous attribute",
+        reason:
+          "A plugin reads this code, where `wait` can be a word of the plugin's own and not the attribute, so the code was left as it is.",
+        resolves: false,
+        names: [{ from: "wait", to: "patience" }],
+      },
+    ]);
+  });
+
   it("carries the names of a component into its own visualizers alone", () => {
     const code = "return <b>{places.In.count * parameters.speed}</b>;";
     const { sdcpn } = rename((net) => {

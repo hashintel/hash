@@ -11,6 +11,8 @@ The **Visualizers** group of the left sidebar lists those of the net that is ope
 
 **Back to the net** above the picture closes the visualizer and shows the canvas where you left it. Escape does the same. You can edit and delete a visualizer during a simulation.
 
+While a picture is open, the [keyboard shortcuts](drawing-a-net.md#keyboard-shortcuts) that act on the canvas do nothing. **Cmd+C** (Ctrl+C on Windows/Linux) copies the text selected in the picture.
+
 ## Write the code
 
 The code is written as a [place's visualizer](petri-net-extensions.md#visualizer) is, with `places` in scope in place of `tokens`. `places` holds every place of the net by name. Each has a `count`, the number of tokens it holds, and `tokens`, one object per token with the dimensions of the place's type. A place with no type has tokens that carry nothing: read its `count`, or map over its `tokens` to draw one mark each.
@@ -56,6 +58,7 @@ A [plugin](visual-settings.md#plugins) can draw a net's visualizers in a picture
 
 - While such a plugin runs, the **+** of the **Visualizers** group opens a menu: **Drawn by the editor**, then one entry per plugin. A visualizer added from a plugin's entry starts with no code.
 - The properties panel shows the plugin under **Drawn by**. The code is written in the plugin's language.
+- Renaming a place or a parameter updates the code. Renaming a token attribute does not, since the plugin's language can use the same word for something else: change the code yourself.
 - The plugin reads the code. What it finds wrong is underlined in the editor, and the first problem shows over the picture, which keeps the last code that read. These problems are not listed in the Diagnostics tab.
 - During a simulation the plugin is given each firing as play passes it or as you step to it, so it can animate from one state to the next. A scrub, a pause, a move back and the fastest speed show the state at once. So does every move while **Animations** is off in [User settings](visual-settings.md), or while your system asks for reduced motion.
 - A plugin that is switched off, stopped on an error or absent from the editor draws nothing: the picture says which plugin is missing. The visualizer and its code stay in the file.
@@ -168,4 +171,4 @@ The scene uses soft lighting and faint shadows. Drag to orbit a scene with `navi
 
 ## Names and files
 
-When a place, a parameter or a token attribute takes a new name, the visualizers that read it follow in the same edit, as [other code does](drawing-a-net.md#names-and-titles). A file in which two visualizers have the same `id` does not open, and the message names the visualizer.
+When a place, a parameter or a token attribute takes a new name, the visualizers that read it follow in the same edit, as [other code does](drawing-a-net.md#names-and-titles). The one exception is a token attribute in [code a plugin reads](#visualizers-drawn-by-a-plugin). A file in which two visualizers have the same `id` does not open, and the message names the visualizer.

@@ -201,6 +201,16 @@ const violationsFrom = (edges: readonly ImportEdge[]): string[] =>
     ) {
       reasons.push("internal import could not be resolved");
     }
+    if (
+      edge.dependency.module.startsWith(`${libraryManifest.name}/`) &&
+      edge.dependency.module
+        .slice(libraryManifest.name.length + 1)
+        .split("/")
+        .some((segment) => segment === "" || segment === "..")
+    ) {
+      // The alias can resolve a malformed package subpath to a real file.
+      reasons.push("package specifier has an empty or '..' segment");
+    }
 
     return reasons.map((reason) => `${reason}: ${describeEdge(edge)}`);
   });
@@ -228,6 +238,28 @@ const cruiseModules = async (): Promise<readonly IModule[]> => {
 
   return (result.output as ICruiseResult).modules;
 };
+// The segment rule judges only the specifier, whatever it resolved to.
+const badSegment = "package specifier has an empty or '..' segment";
+test.each([
+  ["agent/hash-guidance/skills/eliciting/../modelling/SKILL.md", [badSegment]],
+  ["agent/hash-guidance/skills//modelling/SKILL.md", [badSegment]],
+  ["server/http/", [badSegment]],
+  ["agent/hash-guidance/skills/modelling/SKILL.md", []],
+])(
+  "classifies the package specifier '%s' by its segments",
+  (subpath, rules) => {
+    const violations = violationsFrom([
+      importEdge(
+        `${appRoot}/src/app.ts`,
+        `${libraryManifest.name}/${subpath}`,
+        `${libraryRoot}/src/server/guidance/hash/skills/modelling/SKILL.md`,
+      ),
+    ]);
+    expect(violations.map((violation) => violation.split(":")[0])).toEqual(
+      rules,
+    );
+  },
+);
 
 describe("Brunch import direction", () => {
   test.each([
