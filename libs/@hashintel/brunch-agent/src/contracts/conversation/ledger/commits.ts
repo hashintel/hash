@@ -12,6 +12,7 @@ import {
   unexplainedChangesSchema,
 } from "./net-change-coverage";
 import {
+  add,
   compileClaims,
   type CompiledClaims,
 } from "./projection/compile-claims";
@@ -20,6 +21,7 @@ import { turnOpening, type TurnOpening } from "./turns";
 
 import type {
   ClaimRecord,
+  CommentRecord,
   EntityRecord,
   LedgerState,
   ObligationRecord,
@@ -102,20 +104,18 @@ const ledgerEvents = (history: LedgerHistory): LedgerEvent[] => {
         : [];
     }
     if (message.role !== "assistant") return [];
-    const parts = message.parts.flatMap((candidate) => {
+    let followsUnsettledCall = false;
+    return message.parts.flatMap((candidate): LedgerEvent[] => {
       const parsed = v.safeParse(toolPartSchema, candidate);
-      return parsed.success &&
-        parsed.output.toolName === brunchTools.ledgerCommit
-        ? [parsed.output]
-        : [];
-    });
-    return parts.map((part, index): LedgerEvent => {
-      const followsUnsettledCall = parts
-        .slice(0, index)
-        .some((earlier) => !isSettled(earlier));
-      return turn === undefined
-        ? { kind: "call", part, followsUnsettledCall }
-        : { kind: "call", part, followsUnsettledCall, turn };
+      if (
+        !parsed.success ||
+        parsed.output.toolName !== brunchTools.ledgerCommit
+      )
+        return [];
+      const part = parsed.output;
+      const call = { kind: "call", part, followsUnsettledCall, turn } as const;
+      followsUnsettledCall ||= !isSettled(part);
+      return [call];
     });
   });
 };
@@ -191,79 +191,56 @@ export interface AcceptedCommit {
   readonly ids: readonly string[];
 }
 
-const emptyState = (): LedgerState => ({
-  title: "Ledger",
-  turns: [],
-  entities: [],
-  claims: [],
-  reflections: [],
-  obligations: [],
-  comments: [],
-});
-
-const highestAddress = (records: readonly { address: string }[]) =>
-  records.reduce(
-    (highest, { address }) => Math.max(highest, Number(address.slice(1))),
-    0,
-  );
-
-/** The highest address issued per record type. */
-interface AddressCounters {
-  readonly entity: number;
-  readonly claim: number;
-  readonly reflection: number;
-  readonly obligation: number;
+/** The Ledger as one fold builds it, changed in place by each accepted commit; records by address, in the order they were created. */
+interface WorkingLedger {
+  readonly turns: Map<string, Turn>;
+  readonly entities: Map<string, EntityRecord>;
+  readonly claims: Map<string, ClaimRecord>;
+  readonly reflections: ReflectionRecord[];
+  readonly obligations: Map<string, ObligationRecord>;
+  readonly comments: CommentRecord[];
+  /** By the ID they were sent under, which several can share: the comments not resolved yet. */
+  readonly unresolved: Map<string, CommentRecord[]>;
+  /** The highest address issued or reserved per record type, by its letter. */
+  readonly counters: Map<string, number>;
 }
 
-const noReservedAddresses: AddressCounters = {
-  entity: 0,
-  claim: 0,
-  reflection: 0,
-  obligation: 0,
-};
-
-const countersOf = (
-  state: LedgerState,
-  reserved: AddressCounters,
-): AddressCounters => ({
-  entity: Math.max(highestAddress(state.entities), reserved.entity),
-  claim: Math.max(highestAddress(state.claims), reserved.claim),
-  reflection: Math.max(highestAddress(state.reflections), reserved.reflection),
-  obligation: Math.max(highestAddress(state.obligations), reserved.obligation),
+const emptyLedger = (): WorkingLedger => ({
+  turns: new Map(),
+  entities: new Map(),
+  claims: new Map(),
+  reflections: [],
+  obligations: new Map(),
+  comments: [],
+  unresolved: new Map(),
+  counters: new Map(["e", "c", "r", "o"].map((letter) => [letter, 0])),
 });
 
-const counterOf = (address: string): keyof AddressCounters | undefined => {
-  switch (address.charAt(0)) {
-    case "e":
-      return "entity";
-    case "c":
-      return "claim";
-    case "r":
-      return "reflection";
-    case "o":
-      return "obligation";
-    default:
-      return undefined;
-  }
-};
+const stateOf = (ledger: WorkingLedger): LedgerState => ({
+  title: "Ledger",
+  turns: [...ledger.turns.values()],
+  entities: [...ledger.entities.values()],
+  claims: [...ledger.claims.values()],
+  reflections: ledger.reflections,
+  obligations: [...ledger.obligations.values()],
+  comments: ledger.comments,
+});
 
 /**
- * Reserve the addresses a rejected commit occupied, so later commits keep the
- * IDs they were issued and no ID is issued twice. Only an address that
- * continues its type's sequence counts, so no receipt reserves past what an
- * honest commit could have issued.
+ * Count the addresses a commit issued or, if it was rejected, occupied, so
+ * later commits keep the IDs they were issued and no ID is issued twice. Only
+ * an address that continues its type's sequence counts, so no receipt reserves
+ * past what an honest commit could have issued.
  */
-const reserveAddresses = (
-  counters: AddressCounters,
+const countAddresses = (
+  counters: Map<string, number>,
   ids: readonly string[],
-): AddressCounters => {
-  const next = { ...counters };
+) => {
   for (const id of ids) {
-    const counter = counterOf(id);
-    if (counter !== undefined && id.slice(1) === String(next[counter] + 1))
-      next[counter] += 1;
+    const highest = counters.get(id.charAt(0));
+    if (highest !== undefined && id.slice(1) === String(highest + 1))
+      counters.set(id.charAt(0), highest + 1);
   }
-  return next;
 };
 
 /** The new claim that names an earlier claim twice, by ID or `$index`, if one does. */
@@ -291,66 +268,52 @@ const claimWithoutEntity = (
   return undefined;
 };
 
+/** What a commit would add to the Ledger; records by address. */
+interface DerivedBatch {
+  readonly ids: string[];
+  /** New entities, and the updated form of earlier ones. */
+  readonly entities: Map<string, EntityRecord>;
+  readonly claims: Map<string, ClaimRecord>;
+  readonly reflections: ReflectionRecord[];
+  readonly obligations: Map<string, ObligationRecord>;
+  /** By comment ID: the address of the first entry that resolves it. */
+  readonly resolvers: Map<string, string>;
+}
+
 type Derivation =
-  | { readonly ids: string[]; readonly state: LedgerState }
+  | DerivedBatch
   | { readonly refusal: { code: "unknown-address"; message: string } };
 
 /**
  * Assign queue-aligned addresses and resolve every reference against the
- * state before this batch plus the batch's own records. Addresses are
- * deterministic from prior state and the addresses rejected commits reserve,
- * so re-deriving an interrupted commit yields the same IDs.
+ * Ledger before this batch plus the batch's own records, changing nothing.
+ * Addresses are deterministic from the Ledger's counters, so re-deriving an
+ * interrupted commit yields the same IDs.
  */
 const deriveBatch = (
-  state: LedgerState,
+  ledger: WorkingLedger,
   entries: LedgerAppend["entries"],
-  anchor: Turn | undefined,
-  reserved: AddressCounters,
+  turn = "",
 ): Derivation => {
-  const turn = anchor?.id ?? "";
-  const counters = { ...countersOf(state, reserved) };
+  const counters = new Map(ledger.counters);
+  const created = new Set<string>();
   const addressed = entries.map((entry) => {
     const [route] = entry;
-    let address: string;
-    if (route === "entity/create") {
-      counters.entity += 1;
-      address = `e${counters.entity}`;
-    } else if (route === "claim/create") {
-      counters.claim += 1;
-      address = `c${counters.claim}`;
-    } else if (route === "reflection/create") {
-      counters.reflection += 1;
-      address = `r${counters.reflection}`;
-    } else if (route === "obligation/create") {
-      counters.obligation += 1;
-      address = `o${counters.obligation}`;
-    } else {
-      address = route.slice("entity/update/".length);
-    }
-    return { entry, address };
+    if (route.startsWith("entity/update/"))
+      return { entry, address: route.slice("entity/update/".length) };
+    const letter = route.charAt(0);
+    const next = (counters.get(letter) ?? 0) + 1;
+    counters.set(letter, next);
+    created.add(`${letter}${next}`);
+    return { entry, address: `${letter}${next}` };
   });
 
-  const priorEntities = new Map(
-    state.entities.map((record) => [record.address, record]),
-  );
-  const priorClaims = new Set(state.claims.map((record) => record.address));
-  const priorObligations = new Set(
-    state.obligations.map((record) => record.address),
-  );
-  const createdEntities = new Set<string>();
-  const createdClaims = new Set<string>();
-  const createdObligations = new Set<string>();
-  for (const { entry, address } of addressed) {
-    if (entry[0] === "entity/create") createdEntities.add(address);
-    if (entry[0] === "claim/create") createdClaims.add(address);
-    if (entry[0] === "obligation/create") createdObligations.add(address);
-  }
   const entityKnown = (address: string) =>
-    priorEntities.has(address) || createdEntities.has(address);
+    ledger.entities.has(address) || created.has(address);
   const claimKnown = (address: string) =>
-    priorClaims.has(address) || createdClaims.has(address);
+    ledger.claims.has(address) || created.has(address);
   const obligationKnown = (address: string) =>
-    priorObligations.has(address) || createdObligations.has(address);
+    ledger.obligations.has(address) || created.has(address);
   const resolveReference = (reference: string) =>
     reference.startsWith("$")
       ? (addressed[Number(reference.slice(1))]?.address ?? reference)
@@ -360,19 +323,19 @@ const deriveBatch = (
     refusal: { code: "unknown-address", message },
   });
 
-  const sentComments = new Set(state.comments.map(({ id }) => id));
-  const resolvers = new Map<string, string>();
+  const batch: DerivedBatch = {
+    ids: addressed.map(({ address }) => address),
+    entities: new Map(),
+    claims: new Map(),
+    reflections: [],
+    obligations: new Map(),
+    resolvers: new Map(),
+  };
   for (const { entry, address } of addressed)
     for (const id of entry[1].resolves ?? []) {
-      if (!sentComments.has(id)) return refusal(`Unknown comment ${id}.`);
-      if (!resolvers.has(id)) resolvers.set(id, address);
+      if (!ledger.unresolved.has(id)) return refusal(`Unknown comment ${id}.`);
+      if (!batch.resolvers.has(id)) batch.resolvers.set(id, address);
     }
-
-  const entityUpdates = new Map<string, EntityRecord>();
-  const newEntities: EntityRecord[] = [];
-  const newClaims: ClaimRecord[] = [];
-  const newReflections: ReflectionRecord[] = [];
-  const newObligations: ObligationRecord[] = [];
 
   for (const { entry, address } of addressed) {
     const [route, payload] = entry;
@@ -389,17 +352,14 @@ const deriveBatch = (
             return refusal(
               `Claim ${address} cannot name ${reference} in ${edge}; there is no claim ${reference}.`,
             );
-          if (
-            !priorClaims.has(reference) &&
-            !newClaims.some((claim) => claim.address === reference)
-          )
+          if (!ledger.claims.has(reference) && !batch.claims.has(reference))
             return refusal(
               `Claim ${address} cannot name ${reference} in ${edge}; ${edge} names an earlier claim.`,
             );
         }
         if (targets.length > 0) edges[edge] = targets;
       }
-      newClaims.push({
+      batch.claims.set(address, {
         address,
         text: payload.text,
         entities,
@@ -421,7 +381,7 @@ const deriveBatch = (
       for (const reference of discharges)
         if (!obligationKnown(reference))
           return refusal(`Unknown obligation ${reference}.`);
-      newReflections.push({
+      batch.reflections.push({
         address,
         text: payload.text,
         ...(payload.netElements === undefined
@@ -441,7 +401,7 @@ const deriveBatch = (
       for (const reference of entities)
         if (!entityKnown(reference))
           return refusal(`Unknown entity ${reference}.`);
-      newObligations.push({
+      batch.obligations.set(address, {
         address,
         text: payload.text,
         ...(claims.length > 0 ? { claims } : {}),
@@ -450,9 +410,11 @@ const deriveBatch = (
       });
     } else if (route === "entity/create") {
       const { resolves: _resolves, ...fields } = payload;
-      newEntities.push({ address, ...fields, turn });
+      batch.entities.set(address, { address, ...fields, turn });
     } else {
-      const prior = entityUpdates.get(address) ?? priorEntities.get(address);
+      const prior = created.has(address)
+        ? undefined
+        : (batch.entities.get(address) ?? ledger.entities.get(address));
       if (!prior)
         return refusal(
           `Unknown entity ${address}; entity/update addresses an existing record.`,
@@ -460,7 +422,7 @@ const deriveBatch = (
       // The entity keeps the turn it was created in; the log keeps the update's.
       const { resolves: _resolves, external, ...changes } = payload;
       const { external: wasExternal, ...kept } = prior;
-      entityUpdates.set(address, {
+      batch.entities.set(address, {
         ...kept,
         ...changes,
         ...((external ?? wasExternal) ? { external: true } : {}),
@@ -468,34 +430,31 @@ const deriveBatch = (
     }
   }
 
-  const turns =
-    anchor !== undefined &&
-    !state.turns.some((existing) => existing.id === anchor.id)
-      ? [...state.turns, anchor]
-      : state.turns;
+  return batch;
+};
 
-  return {
-    ids: addressed.map(({ address }) => address),
-    state: {
-      title: state.title,
-      turns,
-      entities: [
-        ...state.entities.map(
-          (record) => entityUpdates.get(record.address) ?? record,
-        ),
-        ...newEntities,
-      ],
-      claims: [...state.claims, ...newClaims],
-      reflections: [...state.reflections, ...newReflections],
-      obligations: [...state.obligations, ...newObligations],
-      comments: state.comments.map((comment) => {
-        const resolvedBy = resolvers.get(comment.id);
-        return comment.resolvedBy === undefined && resolvedBy !== undefined
-          ? { ...comment, resolvedBy }
-          : comment;
-      }),
-    },
-  };
+/** Add an accepted batch to the Ledger. */
+const applyBatch = (
+  ledger: WorkingLedger,
+  batch: DerivedBatch,
+  turn: Turn | undefined,
+) => {
+  if (turn !== undefined && !ledger.turns.has(turn.id))
+    ledger.turns.set(turn.id, turn);
+  // An address set again keeps its place, so an updated entity stays where it was.
+  for (const [address, record] of batch.entities)
+    ledger.entities.set(address, record);
+  for (const [address, record] of batch.claims)
+    ledger.claims.set(address, record);
+  for (const record of batch.reflections) ledger.reflections.push(record);
+  for (const [address, record] of batch.obligations)
+    ledger.obligations.set(address, record);
+  for (const [id, resolvedBy] of batch.resolvers) {
+    for (const comment of ledger.unresolved.get(id) ?? [])
+      comment.resolvedBy = resolvedBy;
+    ledger.unresolved.set(id, []);
+  }
+  countAddresses(ledger.counters, batch.ids);
 };
 
 export interface FoldedLedger {
@@ -506,26 +465,17 @@ export interface FoldedLedger {
   readonly rejected: readonly string[];
 }
 
-const foldWithReservations = (
-  history: LedgerHistory,
-  before?: string,
-): FoldedLedger & { readonly reserved: AddressCounters } => {
-  let state = emptyState();
-  let reserved = noReservedAddresses;
+const foldLedger = (history: LedgerHistory, before?: string) => {
+  const ledger = emptyLedger();
   const commits: AcceptedCommit[] = [];
   const rejected: string[] = [];
   for (const event of ledgerEvents(history)) {
     if (event.kind === "comments") {
-      state = {
-        ...state,
-        comments: [
-          ...state.comments,
-          ...event.comments.map((comment) => ({
-            ...comment,
-            turn: event.turn.id,
-          })),
-        ],
-      };
+      for (const sent of event.comments) {
+        const comment = { ...sent, turn: event.turn.id };
+        ledger.comments.push(comment);
+        add(ledger.unresolved, sent.id, comment);
+      }
       continue;
     }
     const call = event;
@@ -540,7 +490,7 @@ const foldWithReservations = (
       readRecordedLedgerAppend(call.part.input),
     );
     const derived = input.success
-      ? deriveBatch(state, input.output.entries, call.turn, reserved)
+      ? deriveBatch(ledger, input.output.entries, call.turn?.id)
       : undefined;
     const derivedIds =
       derived === undefined || "refusal" in derived ? undefined : derived.ids;
@@ -550,10 +500,7 @@ const foldWithReservations = (
       derivedIds.every((id, index) => recorded.ids[index] === id);
     if (!agrees || derived === undefined || "refusal" in derived) {
       rejected.push(call.part.toolCallId);
-      reserved = reserveAddresses(countersOf(state, reserved), [
-        ...(derivedIds ?? []),
-        ...recorded.ids,
-      ]);
+      countAddresses(ledger.counters, [...(derivedIds ?? []), ...recorded.ids]);
       continue;
     }
     commits.push({
@@ -562,9 +509,9 @@ const foldWithReservations = (
       ...(call.turn === undefined ? {} : { afterMessageId: call.turn.id }),
       ids: derived.ids,
     });
-    state = derived.state;
+    applyBatch(ledger, derived, call.turn);
   }
-  return { state, commits, revision: commits.length, rejected, reserved };
+  return { ledger, commits, revision: commits.length, rejected };
 };
 
 /**
@@ -580,11 +527,8 @@ export const foldCommits = (
   history: LedgerHistory,
   before?: string,
 ): FoldedLedger => {
-  const { state, commits, revision, rejected } = foldWithReservations(
-    history,
-    before,
-  );
-  return { state, commits, revision, rejected };
+  const { ledger, ...folded } = foldLedger(history, before);
+  return { state: stateOf(ledger), ...folded };
 };
 
 /** The receipt's note when its list of unexplained changes could not be derived. */
@@ -606,10 +550,7 @@ export const prepareAppend = (call: {
     throw new Error(
       `Conversation history does not contain ledger_commit ${call.toolCallId}.`,
     );
-  const { state, revision, reserved } = foldWithReservations(
-    call.history,
-    call.toolCallId,
-  );
+  const { ledger, revision } = foldLedger(call.history, call.toolCallId);
   if (own.followsUnsettledCall)
     return {
       status: "refused",
@@ -631,7 +572,7 @@ export const prepareAppend = (call: {
   // Refuse ambiguous references in new proposals without invalidating commits
   // already recorded by an older browser that issued colliding numeric IDs.
   const commentCounts = new Map<string, number>();
-  for (const { id } of state.comments)
+  for (const { id } of ledger.comments)
     commentCounts.set(id, (commentCounts.get(id) ?? 0) + 1);
   for (const [, entry] of call.entries)
     for (const id of entry.resolves ?? [])
@@ -643,7 +584,7 @@ export const prepareAppend = (call: {
           message: `Comment ${id} identifies more than one correction and cannot be resolved unambiguously. Ask the USER to resend those corrections as new comments.`,
           revision,
         };
-  const derived = deriveBatch(state, call.entries, own.turn, reserved);
+  const derived = deriveBatch(ledger, call.entries, own.turn?.id);
   if ("refusal" in derived)
     return {
       status: "refused",
@@ -652,9 +593,7 @@ export const prepareAppend = (call: {
       message: derived.refusal.message,
       revision,
     };
-  const repeated = repeatedClaim(
-    derived.state.claims.slice(state.claims.length),
-  );
+  const repeated = repeatedClaim([...derived.claims.values()]);
   if (repeated !== undefined)
     return {
       status: "refused",
@@ -663,21 +602,24 @@ export const prepareAppend = (call: {
       message: repeated,
       revision,
     };
-  const owed = owedObligations(derived.state).map(({ address, text }) => ({
+  const earlierClaims = [...ledger.claims.values()];
+  applyBatch(ledger, derived, own.turn);
+  const state = stateOf(ledger);
+  const owed = owedObligations(state).map(({ address, text }) => ({
     id: address,
     text,
   }));
-  const compiled = compileClaims(derived.state.claims);
+  const compiled = compileClaims(state.claims);
   const notes = [
-    ...accountDisplacements(derived.state, derived.ids),
-    ...unsettledClaims(state.claims, compiled),
+    ...accountDisplacements(state, derived.ids),
+    ...unsettledClaims(earlierClaims, compiled),
   ];
   let unexplainedChanges: ReturnType<typeof receiptUnexplainedChanges> = [];
   try {
     unexplainedChanges = receiptUnexplainedChanges({
       history: call.history,
       toolCallId: call.toolCallId,
-      reflections: derived.state.reflections,
+      reflections: state.reflections,
       turnId: own.turn?.id,
     });
   } catch (error) {
@@ -687,7 +629,7 @@ export const prepareAppend = (call: {
     call.reportUnexplainedChangesFailure?.(error);
     notes.push(uncheckedChangesNote);
   }
-  const stillOpen = openComments(derived.state).map(({ id, text }) => ({
+  const stillOpen = openComments(state).map(({ id, text }) => ({
     id,
     text,
   }));

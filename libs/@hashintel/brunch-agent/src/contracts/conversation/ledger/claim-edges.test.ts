@@ -1170,6 +1170,7 @@ test.each([
   ["many claims on the same two accounts", sharedAccounts],
 ])(
   "a graph of %s takes time roughly proportional to its size, up to 20,000 claims",
+  { timeout: 30_000 },
   (_, graph) => {
     const timed = (size: number) => {
       const ledger = ledgerOf(graph(size));
@@ -1180,7 +1181,7 @@ test.each([
         return performance.now() - start;
       };
     };
-    const [small, large] = [timed(5_000), timed(20_000)];
+    const [small, large] = [timed(2_500), timed(20_000)];
     // Other suites run beside this one, so it compares the best times of
     // alternating runs, and for a while takes more of them before it fails.
     const started = performance.now();
@@ -1190,10 +1191,10 @@ test.each([
       most = Math.min(most, large());
       runs += 1;
     } while (
-      (runs < 5 || most / least >= 9) &&
-      performance.now() - started < 3_000
+      (runs < 5 || most / least >= 24) &&
+      performance.now() - started < 8_000
     );
-    // Four times the claims: about 4 times as long if linear, 16 if quadratic.
-    expect(most / least).toBeLessThan(9);
+    // Eight times the claims: about 8 times as long if linear, 64 if quadratic.
+    expect(most / least).toBeLessThan(24);
   },
 );
