@@ -35,7 +35,7 @@ export const reflectionSchema = v.pipe(
       v.string(),
       v.minLength(1),
       v.description(
-        "The reflection itself: why an accepted change was made, what referenced net elements represent, and any consequential approximation or omission, not a restatement of the change or its element descriptions. A stand-in or approximation a reported result rests on also gets an obligation entry in the same call, naming the run that would test it. Do not repeat tool outcomes (accepted, read back, diagnostics clean, not yet run) or revision IDs.",
+        "One clause of about twenty words: why an accepted change was made, or what the referenced net elements stand in for, approximate or omit. Leave out what is recorded elsewhere: the change itself, element descriptions, the claims it cites, tool outcomes (accepted, read back, diagnostics clean, not yet run) and revision IDs. A stand-in or approximation a reported result rests on also gets an obligation entry in the same call, naming the run that would test it.",
       ),
     ),
     netElements: v.optional(
