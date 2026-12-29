@@ -10,6 +10,7 @@ import type { PetrinautHandleCapabilities } from "../../extensions/extensions";
 import type { SDCPNInput } from "../../file-format/sdcpn-input";
 import type { SDCPN } from "../../types/sdcpn";
 import type {
+  ChangeDetails,
   DocChangeEvent,
   DocumentId,
   NetChange,
@@ -51,7 +52,8 @@ export const createJsonDocHandle = ({
   historyLimit = 50,
 }: CreateJsonDocHandleOptions): PetrinautDocHandle => {
   const subscribers = new Set<(event: DocChangeEvent) => void>();
-  const newChange = (): NetChange => ({
+  const newChange = (details?: ChangeDetails): NetChange => ({
+    ...details,
     id: generatePetrinautId(),
     time: Date.now(),
   });
@@ -67,11 +69,11 @@ export const createJsonDocHandle = ({
     capabilities,
     doc: () => net,
     version: () => [latest.id],
-    apply: (patches) => {
+    apply: (patches, details) => {
       if (capabilities?.readonly || patches.length === 0) {
         return null;
       }
-      const change = newChange();
+      const change = newChange(details);
       net = applyPatches(net, patches);
       latest = change;
       if (historyLimit > 0) {

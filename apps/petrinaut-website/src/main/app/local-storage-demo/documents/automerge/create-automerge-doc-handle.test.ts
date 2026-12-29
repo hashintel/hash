@@ -166,6 +166,31 @@ describe("createAutomergeDocHandle", () => {
     expect(handle.log!.changes.get()).toHaveLength(3);
   });
 
+  it.each([
+    ["not JSON", {}],
+    ["[1]", {}],
+    ['{"author":"Ada","action":"renamed"}', { action: "renamed" }],
+    ['{"author":{"id":"a"},"action":3}', {}],
+  ])(
+    "reads what it can of the message another program wrote: %s",
+    async (message, details) => {
+      const { document, handle } = await open();
+      await document.change(
+        (draft) => {
+          draft.petriNetDefinition.places[0]!.x = 40;
+        },
+        { message },
+      );
+
+      const { id, time, ...rest } = handle.log!.changes.get().at(-1)!;
+      expect([id, time]).toEqual([
+        handle.version()[0],
+        expect.any(Number) as number,
+      ]);
+      expect(rest).toEqual(details);
+    },
+  );
+
   it("merges an edit made at the same time elsewhere", async () => {
     const { copy, mergeFrom, stored, handle } = await open();
     const elsewhere = Automerge.change(copy(), (draft) => {

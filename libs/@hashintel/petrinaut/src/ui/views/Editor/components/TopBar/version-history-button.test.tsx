@@ -29,6 +29,7 @@ afterEach(() => {
 
 const changeAt = (second: number): NetChange => ({
   id: `change-${second}`,
+  action: "addPlace",
   time: new Date(2026, 0, 1, 12, 0, second).getTime(),
 });
 
@@ -82,6 +83,26 @@ it("lists the changes, newest first, once the menu opens", async () => {
   ]);
 });
 
+it("says what each change did and who made it", async () => {
+  renderButton([
+    { id: "first", time: 0 },
+    { ...changeAt(1), author: { id: "ada", name: "Ada" } },
+    { ...changeAt(2), action: "undo" },
+    { ...changeAt(3), action: "toString" },
+  ]);
+  open();
+
+  await listed();
+  expect(
+    screen.getAllByRole("menuitem").map((item) => item.textContent),
+  ).toEqual([
+    "Edited the net12:00:03",
+    "Undid a change12:00:02",
+    "Added a placeAda · 12:00:01",
+    "First version",
+  ]);
+});
+
 it("follows a change made while the menu is open", async () => {
   const { changes } = renderButton();
   open();
@@ -97,7 +118,7 @@ it("brings back the net of the change that is chosen", async () => {
   open();
 
   await listed();
-  const first = () => screen.getByRole("menuitem", { name: "12:00:01" });
+  const first = () => screen.getByRole("menuitem", { name: /12:00:01/ });
   fireEvent.pointerDown(first());
   await waitFor(() => expect(first().dataset.highlighted).toBe(""));
   fireEvent.click(first());

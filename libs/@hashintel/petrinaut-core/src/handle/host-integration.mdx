@@ -112,6 +112,28 @@ Core has the functions an adapter needs, all exported from
 | `invertPatches(patches)`               | The patches that undo them.                                                                                   |
 | `applicablePatches(net, patches)`      | Those of the patches that still make sense on a net somebody else changed since.                              |
 
+## Who made a change
+
+`apply` takes the patches and what is known of the change, and the handle keeps
+both. `NetChange` gives it back, in `log` and in each event:
+
+```ts
+handle.apply(patches, {
+  author: { id: "7d1f…", name: "Ada" },
+  action: "updatePlacePosition",
+});
+```
+
+- **`author`** is the `author` prop of `<Petrinaut>`, which the host sets to who
+  is signed in. An [assistant](doc:ui.plugins/writing-a-plugin) signs its edits
+  with the id and the name of its plugin. Without the prop, the changes of a
+  user name nobody.
+- **`action`** is the name of the mutation or of the command, or `undo`, `redo`
+  or `restore`.
+
+**Recent changes** shows both. Nothing checks them: a host that lets several
+people write to one store decides there what it believes.
+
 ## Requirements a custom handle must keep
 
 The editor relies on these, and the type does not express them. A violation
@@ -137,6 +159,9 @@ proper.
 - **A change has an id that nothing else has**, in `NetChange.id`. A handle
   over a store that names its changes uses those names: the Automerge handle
   gives the hash of the change.
+- **`details` stay with their change.** What `apply` is given comes back on the
+  `NetChange`, for every reader and after a reload. A change that says nothing
+  of itself, such as one another program made, has neither field.
 - **A handle exists once its net does.** There is no loading state: the host
   opens its document, then makes the handle.
 - **`id` is unique per document and immutable for the handle's lifetime.**
@@ -325,6 +350,7 @@ import {
   diffNets,
   generatePetrinautId,
   normalizeSDCPN,
+  type ChangeDetails,
   type DocChangeEvent,
   type NetChange,
   type PetrinautDocHandle,
@@ -340,18 +366,24 @@ const createWorkflowHandle = (
 ): WorkflowHandle => {
   let net = normalizeSDCPN(toSDCPN(initialGraph));
   let graph = initialGraph;
-  let latest: NetChange = { id: generatePetrinautId(), time: Date.now() };
+  const newChange = (details?: ChangeDetails): NetChange => ({
+    ...details,
+    id: generatePetrinautId(),
+    time: Date.now(),
+  });
+  let latest = newChange();
   const subscribers = new Set<(event: DocChangeEvent) => void>();
 
   const change = (
     source: DocChangeEvent["source"],
     patches: DocChangeEvent["patches"],
+    details?: ChangeDetails,
   ): NetChange | null => {
     if (patches.length === 0) {
       return null;
     }
     net = applyPatches(net, patches);
-    latest = { id: generatePetrinautId(), time: Date.now() };
+    latest = newChange(details);
     for (const subscriber of subscribers) {
       subscriber({ source, changes: [latest], patches, next: net });
     }
@@ -362,8 +394,8 @@ const createWorkflowHandle = (
     id: initialGraph.id,
     doc: () => net,
     version: () => [latest.id],
-    apply: (patches) => {
-      const made = change("local", patches);
+    apply: (patches, details) => {
+      const made = change("local", patches, details);
       if (made !== null) {
         graph = fromSDCPN(net, graph);
         onGraphChange(graph);
@@ -436,6 +468,7 @@ full prop list, from `petrinaut/src/ui/petrinaut.tsx`:
 | `handle`                                                                      | The document handle. Required; all other props are optional.                                                                             |
 | `title`, `setTitle`                                                           | Host-owned title shown in the top bar.                                                                                                   |
 | `readonly`                                                                    | Disables editing. ORed with `capabilities.readonly` from the handle.                                                                     |
+| `author`                                                                      | Who edits the net here: `{ id, name }`. Kept with each change and shown in **Recent changes**.                                           |
 | `hideNetManagementControls`                                                   | `"except-title"` hides the net-management menu items (New, Open, Import, Load example); `"all"` also hides the title.                    |
 | `existingNets`, `createNewNet`, `loadPetriNet`                                | Multi-net management hooks backing the burger menu. Omit them when the host owns navigation.                                             |
 | `navigation`                                                                  | Host-controlled, router-neutral app location. Omitted: Petrinaut keeps its location internally. See Router integration.                  |

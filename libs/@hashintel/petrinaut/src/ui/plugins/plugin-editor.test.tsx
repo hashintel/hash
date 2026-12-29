@@ -65,6 +65,21 @@ const useEditorPlugin: PluginHook<typeof EditorPlugin> = (api) => ({
 
 const editorPlugin = EditorPlugin(useEditorPlugin);
 
+const AssistantPlugin = definePetrinautPlugin({
+  id: "test.assistant",
+  name: "Test assistant",
+  assistant: true,
+  access: { document: "write" },
+  provides: pluginService<PluginDocument>(),
+});
+
+const useAssistantPlugin: PluginHook<typeof AssistantPlugin> = (api) => ({
+  assistant: { content: null },
+  provides: api.document,
+});
+
+const assistantPlugin = AssistantPlugin(useAssistantPlugin);
+
 /** What the view's probe last saw: the plugins' services and the editor's mode setter. */
 const probe: {
   document?: PluginDocument;
@@ -136,6 +151,42 @@ describe("plugin editor", () => {
     ).toEqual({ applied: true, value: undefined });
     expect(instance.definition.get().places).toHaveLength(0);
     expect(instance.definition.get().scenarios).toHaveLength(1);
+  });
+
+  it("signs an assistant's edits as its own, and another plugin's as the user's", () => {
+    let assistantDocument: PluginDocument | undefined;
+    const AssistantProbe = () => {
+      const document = usePluginService(AssistantPlugin);
+      useLayoutEffect(() => {
+        assistantDocument = document;
+      });
+      return null;
+    };
+    const { instance } = renderPlugins(
+      [documentPlugin, assistantPlugin],
+      <>
+        <Probe />
+        <AssistantProbe />
+      </>,
+    );
+
+    documentOf().edit.addPlace(place);
+    assistantDocument!.edit.addPlace({ ...place, id: "p2", name: "Other" });
+
+    expect(
+      instance.handle
+        .log!.changes.get()
+        .slice(-2)
+        .map(({ author, action }) => [author, action]),
+    ).toEqual([
+      [undefined, "addPlace"],
+      [{ id: "test.assistant", name: "Test assistant" }, "addPlace"],
+    ]);
+    // One history: the user undoes what the assistant did.
+    instance.history!.undo();
+    expect(instance.definition.get().places.map(({ name }) => name)).toEqual([
+      "Place",
+    ]);
   });
 
   it("refuses an edit beyond composing, in an editor that only composes", () => {

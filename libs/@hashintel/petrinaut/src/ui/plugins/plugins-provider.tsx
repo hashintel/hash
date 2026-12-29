@@ -51,7 +51,7 @@ const usePluginApi = (
   // It calls no hook, which `infer` mode would skip.
   "use memo";
   const errors = editor.errorsFor(manifest.id);
-  const access = accessApi(editor.families, manifest.access ?? {});
+  const access = accessApi(editor.familiesFor(manifest), manifest.access ?? {});
 
   return {
     errors,

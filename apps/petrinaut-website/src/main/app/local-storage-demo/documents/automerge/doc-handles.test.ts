@@ -98,6 +98,21 @@ describe.each(Object.entries(handles))("%s", (_name, open) => {
     expect(handle.doc().places[1]).toBe(before.places[1]);
   });
 
+  it("keeps who made a change and what they did", async () => {
+    const handle = await open(net);
+    const details = {
+      author: { id: "someone", name: 'Ada "the first"' },
+      action: "updatePlacePosition",
+    };
+    const patches = editNet(handle.doc(), (draft) => {
+      draft.places[0]!.x = 40;
+    });
+
+    expect(handle.apply(patches, details)).toMatchObject(details);
+    expect(handle.log!.changes.get().at(-1)).toMatchObject(details);
+    expect(moveA(handle, 50)).not.toHaveProperty("author");
+  });
+
   it("makes no change out of no patch", async () => {
     const handle = await open(net);
     const listener = vi.fn();

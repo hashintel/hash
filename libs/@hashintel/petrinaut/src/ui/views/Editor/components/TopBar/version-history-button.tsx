@@ -5,6 +5,7 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { UndoRedoContext } from "../../../../../react/document/undo-redo-context";
 import { constantStore, useStore } from "../../../../../react/shared/use-store";
+import { describeChange } from "./version-history-button/describe-change";
 
 import type { NetChange } from "@hashintel/petrinaut-core";
 
@@ -22,10 +23,22 @@ const formatTime = (time: number): string => {
   });
 };
 
+/** Who made a change and when: what is known of the two. */
+const byLineOf = ({ author, time }: NetChange): string =>
+  // An imported net starts at no time of its own.
+  [author?.name, time > 0 && formatTime(time)].filter(Boolean).join(" · ");
+
 /** How many changes the menu lists. A document can hold every one ever made. */
 const listLimit = 50;
 
-const menuMaxHeightStyle = css({ maxHeight: "[310px]", minWidth: "[170px]" });
+const menuMaxHeightStyle = css({ maxHeight: "[310px]", minWidth: "[210px]" });
+
+/** Under what a change did: who made it, and when. */
+const byLineStyle = css({
+  display: "block",
+  textStyle: "xs",
+  color: "neutral.s90",
+});
 
 const noChanges = constantStore<readonly NetChange[]>([]);
 
@@ -52,11 +65,17 @@ export const VersionHistoryButton = () => {
   const menuItems = changes
     .slice(-listLimit)
     .reverse()
-    .map(({ id, time }, index): MenuItem => {
+    .map((change, index): MenuItem => {
+      const { id } = change;
       const isLatest = index === 0;
       return {
         id,
-        text: formatTime(time),
+        text: (
+          <span>
+            {describeChange(change, change === changes[0])}
+            <span className={byLineStyle}>{byLineOf(change)}</span>
+          </span>
+        ),
         suffix: isLatest && <Icon name="check" size="xs" />,
         selected: isLatest,
         tone: isLatest ? "brand" : "neutral",

@@ -146,8 +146,11 @@ const validateNewlyPastedItems = (
   }
 };
 
+/** The name of a command. */
+export type CommandName = keyof CommandHelperFunctions;
+
 export function createPetrinautCommands(
-  mutate: (fn: (sdcpn: SDCPN) => void) => void,
+  mutate: (fn: (sdcpn: SDCPN) => void, action: CommandName) => void,
   read: () => SDCPN,
   extensions: PetrinautExtensionSettings = DEFAULT_PETRINAUT_EXTENSIONS,
 ): CommandHelperFunctions {
@@ -169,7 +172,7 @@ export function createPetrinautCommands(
           isSelectionTypeAvailableForExtensions(item.type, extensions),
         );
         validateNewlyPastedItems(targetNet, newItemIds);
-      });
+      }, "applyClipboardPaste");
       return { newItemIds, renamedItems };
     },
 
@@ -220,7 +223,7 @@ export function createPetrinautCommands(
             commitCount += 1;
           }
         }
-      });
+      }, "applyAutoLayout");
 
       return { commitCount };
     },

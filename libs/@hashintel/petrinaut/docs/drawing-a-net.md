@@ -78,7 +78,7 @@ Spans the full editor width and has three sections.
 **Right**
 
 - **Active experiments** -- a flask icon with a count (e.g. "2 active") that appears only when [Monte Carlo experiments](experiments.md) are initializing or running. Clicking it opens a popover; clicking a row jumps to that experiment in Simulate mode.
-- **Recent changes** (clock icon) -- a dropdown listing the last changes made to the net, the latest first, each with its time. Click one to bring the net back as it was right after it. See [Undo / Redo](#undo--redo).
+- **Recent changes** (clock icon) -- a dropdown listing the last changes made to the net, the latest first, each with what it did, who made it and when. Click one to bring the net back as it was right after it. See [Undo / Redo](#undo--redo).
 - The host application, or its plugins, may add buttons or items here (login, share, ...).
 
 ## Global modes
@@ -304,9 +304,9 @@ the Petri net. Use Petrinaut's Undo / Redo commands for document changes.
 
 Use the **Cmd+Z** / **Ctrl+Z** shortcut to undo the last action. Use the **Cmd+Shift+Z** / **Ctrl+Shift+Z** shortcut to redo the last action.
 
-Undo and redo act on your own changes. When somebody else edits the same net, or you have it open in another tab, undoing leaves their changes in place. A value they changed after you is left as they set it.
+Undo and redo act on your own changes and on those an AI assistant makes for you. When somebody else edits the same net, or you have it open in another tab, undoing leaves their changes in place. A value they changed after you is left as they set it.
 
-**Recent changes**, the clock icon in the top-right corner, lists the last changes made to the net by anybody. Click one to bring the net back as it was right after it. That is a change like any other: it joins the list, what came in between stays listed, and one undo reverses it.
+**Recent changes**, the clock icon in the top-right corner, lists the last changes made to the net by anybody, with what each one did and when. An edit by an AI assistant carries the assistant's name, and an edit by a person carries theirs where the application knows it. Click one to bring the net back as it was right after it. That is a change like any other: it joins the list, what came in between stays listed, and one undo reverses it.
 
 ## Keyboard shortcuts
 

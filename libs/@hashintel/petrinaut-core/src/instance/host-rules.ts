@@ -6,8 +6,8 @@
 
 import { mutationActionInputSchemas } from "../actions/action-schemas";
 
-import type { MutationHelperFunctions } from "../actions/actions";
-import type { CommandHelperFunctions } from "../actions/commands";
+import type { MutationHelperFunctions, MutationName } from "../actions/actions";
+import type { CommandHelperFunctions, CommandName } from "../actions/commands";
 import type { ComponentReference } from "../types/sdcpn";
 import type { z } from "zod";
 
@@ -21,9 +21,6 @@ export type PetrinautRules = {
    */
   readonly edit?: "all" | "compose";
 };
-
-type MutationName = keyof MutationHelperFunctions;
-type CommandName = keyof CommandHelperFunctions;
 
 /** Whether the rules keep an instance to composing. */
 export const composesOnly = (rules: PetrinautRules): boolean =>

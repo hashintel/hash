@@ -6,6 +6,7 @@ import {
 
 import { createReadableStore } from "@hashintel/petrinaut-core";
 
+import { messageOf } from "./change-message";
 import { createAutomergeDocHandle } from "./create-automerge-doc-handle";
 import { findDocument } from "./find-document";
 import { documentUrlOf, netIdOf } from "./net-address";
@@ -214,9 +215,12 @@ export const openNetLibrary = async (
       readTitle: () => document.doc()?.title ?? "",
       rename: (title) => {
         document
-          .change((draft) => {
-            draft.title = title;
-          })
+          .change(
+            (draft) => {
+              draft.title = title;
+            },
+            { message: messageOf({ action: "setTitle" }) },
+          )
           .catch((cause: unknown) => {
             // eslint-disable-next-line no-console -- nothing awaits this write, so its failure has no caller to reach
             console.error("The browser did not save the net's title", cause);

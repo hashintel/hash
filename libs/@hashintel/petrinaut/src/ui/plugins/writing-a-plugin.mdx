@@ -207,6 +207,10 @@ assistant icon, Settings › General or the command palette, and the editor
 shows the first until they do. Without an assistant, the editor shows none of
 its entry points.
 
+What the plugin changes through `api.document` is recorded under its `id` and
+`name`, so **Recent changes** tells its edits from the user's. Both are in one
+undo history: the user undoes an edit of the assistant like one of their own.
+
 Only the shown assistant's `content` mounts, so its effects start when the
 user chooses it and clean up when they choose another.
 
