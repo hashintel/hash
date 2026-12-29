@@ -14,7 +14,7 @@ test("the manifest fingerprints the agent's guidance and Ledger, and a changed s
     expect.arrayContaining([
       "apps/brunch-agent/src/agents/petrinaut/agent.ts",
       "apps/brunch-agent/src/agents/petrinaut/prompts/system.md",
-      "libs/@hashintel/brunch-agent/src/ledger/commits.ts",
+      "libs/@hashintel/brunch-agent/src/contracts/conversation/ledger/commits.ts",
       "yarn.lock",
     ]),
   );

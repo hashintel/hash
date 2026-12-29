@@ -3,9 +3,12 @@ import { z } from "zod";
 import type {
   VoiceBriefFields,
   VoiceLine,
-} from "../../../shared/voice-mediation";
-import type { PetrinautAiMessage } from "../../../ui/chat/ai-assistant-panel";
-import type { FlueConversationState } from "@flue/sdk";
+} from "../../../contracts/voice/voice-mediation";
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
+import type {
+  CommittedMessage,
+  RecordedSettlement,
+} from "../../session/server-record";
 
 const lineSchema = z.object({
   text: z.string().max(32_000),
@@ -178,7 +181,14 @@ export class VoiceMediationHistory {
     this.#publish();
   };
 
-  public sync(snapshot: FlueConversationState | undefined): void {
+  public sync(
+    snapshot:
+      | {
+          readonly messages: readonly CommittedMessage[];
+          readonly settlements?: readonly RecordedSettlement[];
+        }
+      | undefined,
+  ): void {
     if (!snapshot) return;
     let changed = false;
     for (const turn of this.#turns.values()) {
@@ -192,7 +202,7 @@ export class VoiceMediationHistory {
         changed = true;
       }
       const responseSubmissionId =
-        snapshot.settlements.find(
+        (snapshot.settlements ?? []).find(
           (settlement) => settlement.submissionId === turn.submissionId,
         )?.answeredBySubmissionId ?? turn.submissionId;
       const responseIds = snapshot.messages

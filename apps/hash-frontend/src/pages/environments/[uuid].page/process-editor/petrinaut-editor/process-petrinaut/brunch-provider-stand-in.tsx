@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
  * calls `useSession` in a child mounted while there is a session, so the
  * hook's effects see the session mount and unmount. When Brunch is shown is
  * the real provider's rule, pinned by its own tests in
- * `libs/@hashintel/brunch-agent/src/ui/brunch-provider.test.tsx`.
+ * `libs/@hashintel/brunch-agent/src/client/ui/panel/brunch-provider.test.tsx`.
  */
 export const brunchProviderStandIn = ({
   useSession,

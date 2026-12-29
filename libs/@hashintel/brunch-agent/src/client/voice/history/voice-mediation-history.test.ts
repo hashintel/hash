@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 
 import { VoiceMediationHistory } from "./voice-mediation-history";
 
-import type { PetrinautAiMessage } from "../../../ui/chat/ai-assistant-panel";
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 
 test("partial input is display-only and only admitted final briefs survive reload", () => {
   const data = new Map<string, string>();
@@ -219,7 +219,6 @@ test("reopens local captions against canonical submission identities without pha
   history.begin({ id: "never-admitted", text: "Pending" });
   const restored = new VoiceMediationHistory("conversation", storage);
   restored.sync({
-    conversationId: "conversation",
     settlements: [],
     messages: [
       {

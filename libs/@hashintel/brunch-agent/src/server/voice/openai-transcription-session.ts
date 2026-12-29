@@ -1,12 +1,12 @@
 import {
   createVoiceRequestId,
   voiceDurationMs,
-} from "../../shared/voice-diagnostics.js";
-import { buildVoiceTranscriptionPrompt } from "../../shared/voice-transcription.js";
+} from "../../contracts/voice/voice-diagnostics.js";
+import { buildVoiceTranscriptionPrompt } from "../../contracts/voice/voice-transcription.js";
 import {
   decodeVoiceWords,
   voiceWordsHeader,
-} from "../../shared/voice-words.js";
+} from "../../contracts/voice/voice-words.js";
 import { getVoiceProvider } from "./openai-voice-config.js";
 import { getOpenAIVoiceAvailability } from "./openai-voice-policy.js";
 import { readBoundedBody } from "./read-bounded-body.js";

@@ -18,6 +18,11 @@ import {
   ordinaryConstructionConversationIdFrom,
 } from "@hashintel/brunch-agent/client";
 import {
+  composerField,
+  pressInComposer,
+  replaceComposerText,
+} from "@hashintel/brunch-agent/testing/composer-field";
+import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadMonaco,
@@ -30,6 +35,7 @@ import {
   saveNetInStorage,
   startEmptyNetInStorage,
 } from "./use-local-storage-sdcpns";
+import { voicePreferenceStorageKey } from "./voice-preference";
 import { wordsPreferenceStorageKey } from "./words-preference";
 
 import type { PetrinautProps } from "@hashintel/petrinaut/ui";
@@ -83,14 +89,41 @@ beforeAll(preloadMonaco, 30_000);
 // server starts lazily and can finish loading after the editor unmounts.
 afterEach(cleanup);
 
+/**
+ * The snapshot Flue's observation gives while the conversation is not stored:
+ * one object, as the SDK keeps its snapshot until the observation changes.
+ */
+const absentObservation = { phase: "absent" } as const;
+
 // The panel drops a definitely refused message, so tests that read the sent
 // prompt on screen fail admission ambiguously instead.
 const ambiguousAdmissionFailure = () =>
   new FlueApiError(503, "Prompt test admission unavailable");
-const ambiguousNotice =
-  "The agent may have accepted the message, but admission could not be confirmed. Reopen the conversation before trying again.";
+// What the thread says under a message whose admission, repeated once under
+// the same key, still went unconfirmed.
+const ambiguousNotice = "May not have been sent";
 
-test("empty-canvas and composer text share one Brunch conversation and its budget and words", async () => {
+/**
+ * The messages a Flue client was asked to admit, each once: Brunch repeats a
+ * send whose admission went unconfirmed once, under the same key and payload.
+ */
+type SendInput = Parameters<FlueClient["send"]>[0];
+const sentMessages = (send: { mock: { calls: [SendInput][] } }) => {
+  const byKey = new Map<string | undefined, SendInput[]>();
+  for (const [input] of send.mock.calls) {
+    byKey.set(input.idempotencyKey, [
+      ...(byKey.get(input.idempotencyKey) ?? []),
+      input,
+    ]);
+  }
+  return [...byKey.values()].flatMap(([first, ...repeats]) => {
+    expect(repeats.length).toBeLessThanOrEqual(1);
+    for (const repeat of repeats) expect(repeat).toEqual(first);
+    return first === undefined ? [] : [first];
+  });
+};
+
+test("empty-canvas and composer text share one Brunch conversation and its budget while Voice is disabled", async () => {
   const entries = new Map<string, string>();
   vi.stubGlobal("localStorage", {
     get length() {
@@ -139,7 +172,7 @@ test("empty-canvas and composer text share one Brunch conversation and its budge
     send,
     observe: () => ({
       close: vi.fn(),
-      getSnapshot: () => ({ phase: "absent" }),
+      getSnapshot: () => absentObservation,
       refresh: vi.fn(),
       subscribe: () => () => undefined,
     }),
@@ -162,9 +195,9 @@ test("empty-canvas and composer text share one Brunch conversation and its budge
       screen.getByRole("button", { name: "Send first AI assistant message" }),
     ),
   );
-  await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(sentMessages(send)).toHaveLength(1));
   const initialBody = parsePetrinautUserMessageBody(
-    send.mock.calls[0]?.[0].message.body ?? "",
+    sentMessages(send)[0]?.message.body ?? "",
   );
   expect(initialBody).toMatchObject({
     kind: "contextual",
@@ -176,10 +209,14 @@ test("empty-canvas and composer text share one Brunch conversation and its budge
         asked: 0,
         remaining: 3,
       },
-      words: ["RelayDesk"],
     },
   });
-  expect(send.mock.calls[0]?.[0].initialData).toMatchObject({
+  expect(
+    initialBody.kind === "contextual"
+      ? initialBody.submissionContext?.words
+      : undefined,
+  ).toBeUndefined();
+  expect(sentMessages(send)[0]?.initialData).toMatchObject({
     binding: { documentId: netId, conversationId },
   });
   expect(await screen.findByText(ambiguousNotice)).toBeTruthy();
@@ -190,22 +227,14 @@ test("empty-canvas and composer text share one Brunch conversation and its budge
   await act(async () =>
     fireEvent.click(screen.getByRole("button", { name: "Show AI assistant" })),
   );
-  expect(send).toHaveBeenCalledOnce();
+  expect(sentMessages(send)).toHaveLength(1);
   expect(screen.getByText("Model RelayDesk", { selector: "div" })).toBeTruthy();
 
-  fireEvent.change(
-    screen.getByRole("textbox", { name: "Message AI assistant" }),
-    { target: { value: "Add a queue" } },
-  );
-  await act(async () =>
-    fireEvent.keyDown(
-      screen.getByRole("textbox", { name: "Message AI assistant" }),
-      { key: "Enter", code: "Enter" },
-    ),
-  );
-  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  await replaceComposerText(composerField(), "Add a queue");
+  await pressInComposer(composerField(), "Enter", { code: "Enter" });
+  await vi.waitFor(() => expect(sentMessages(send)).toHaveLength(2));
   expect(
-    parsePetrinautUserMessageBody(send.mock.calls[1]?.[0].message.body ?? ""),
+    parsePetrinautUserMessageBody(sentMessages(send)[1]?.message.body ?? ""),
   ).toMatchObject({
     kind: "contextual",
     userText: "Add a queue",
@@ -214,8 +243,8 @@ test("empty-canvas and composer text share one Brunch conversation and its budge
         ? initialBody.submissionContext
         : undefined,
   });
-  expect(send.mock.calls[1]?.[0].initialData).toEqual(
-    send.mock.calls[0]?.[0].initialData,
+  expect(sentMessages(send)[1]?.initialData).toEqual(
+    sentMessages(send)[0]?.initialData,
   );
   expect(client.create).toHaveBeenCalledOnce();
 });
@@ -270,7 +299,7 @@ const refusingFlueClient = (
     send,
     observe: () => ({
       close: vi.fn(),
-      getSnapshot: () => ({ phase: "absent" }),
+      getSnapshot: () => absentObservation,
       refresh: vi.fn(),
       subscribe: () => () => undefined,
     }),
@@ -315,7 +344,7 @@ const sendFirstPrompt = async (text: string) => {
 };
 
 const bindingOf = (send: ReturnType<typeof refusingFlueClient>, call: number) =>
-  (send.mock.calls[call]?.[0].initialData as { binding?: unknown } | undefined)
+  (sentMessages(send)[call]?.initialData as { binding?: unknown } | undefined)
     ?.binding;
 
 test("a saved Brunch choice makes Brunch's plugin the editor's assistant, with Petrinaut AI beside it", async () => {
@@ -386,7 +415,7 @@ test("opening another net gives it its own Brunch conversation, without resendin
   render(<Shell initialNetId={firstNetId} />);
 
   await sendFirstPrompt("Model the first queue");
-  await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(sentMessages(send)).toHaveLength(1));
   expect(bindingOf(send, 0)).toMatchObject({ documentId: firstNetId });
   expect(await screen.findByText(ambiguousNotice)).toBeTruthy();
 
@@ -397,7 +426,7 @@ test("opening another net gives it its own Brunch conversation, without resendin
   // The shell shows its loading state while the next net's handle opens, so
   // the editor mounts afresh on it: panel closed, the empty-net prompt shown.
   await sendFirstPrompt("Model the second queue");
-  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(sentMessages(send)).toHaveLength(2));
   expect(bindingOf(send, 1)).toMatchObject({ documentId: secondNetId });
   expect(
     screen.getByText("Model the second queue", { selector: "div" }),
@@ -413,7 +442,7 @@ test("opening another net gives it its own Brunch conversation, without resendin
   expect(
     screen.queryByText("Model the second queue", { selector: "div" }),
   ).toBeNull();
-  expect(send).toHaveBeenCalledTimes(2);
+  expect(sentMessages(send)).toHaveLength(2);
   // One client per opened net: the first net's conversation again, not the
   // second's.
   const clientUrls = client.create.mock.calls.map(
@@ -431,10 +460,10 @@ test("switching to Petrinaut AI and back through the palette hands the panel ove
   const send = refusingFlueClient(ambiguousAdmissionFailure());
   render(<Shell initialNetId={netId} />);
   await sendFirstPrompt("Model a queue");
-  await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(sentMessages(send)).toHaveLength(1));
   expect(await screen.findByText(ambiguousNotice)).toBeTruthy();
-  // The refusal is an editor notification, which outlives the assistant; the
-  // conversation is the panel's.
+  // The unconfirmed send is the conversation's, shown in the panel with the
+  // question it carries.
   const panel = () =>
     screen.getByRole("complementary", { hidden: true, name: "AI assistant" });
   expect(
@@ -461,5 +490,30 @@ test("switching to Petrinaut AI and back through the palette hands the panel ove
   await vi.waitFor(() =>
     expect(within(panel()).getByRole("tab", { name: /Ledger/u })).toBeTruthy(),
   );
-  expect(send).toHaveBeenCalledOnce();
+  expect(sentMessages(send)).toHaveLength(1);
+});
+
+test("does not offer Voice or fetch Voice capability on the mounted demo host even when preferences are on", async () => {
+  stubBrowser({ voice: true });
+  const { id: netId } = startEmptyNetInStorage(localStorage);
+  localStorage.setItem(assistantSelectionStorageKey, "brunch");
+  localStorage.setItem(voicePreferenceStorageKey, "true");
+  localStorage.setItem(wordsPreferenceStorageKey, "true");
+  refusingFlueClient();
+  render(<Shell initialNetId={netId} />);
+
+  await screen.findByRole("textbox", {
+    name: "Describe the process you want to create",
+  });
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Show AI assistant" })),
+  );
+  const panel = screen.getByRole("complementary", { name: "AI assistant" });
+  expect(
+    within(panel).getByRole("textbox", { name: "Message AI assistant" }),
+  ).toBeTruthy();
+  expect(within(panel).queryByRole("button", { name: /voice/i })).toBeNull();
+  expect(within(panel).queryByRole("tab", { name: /voice/i })).toBeNull();
+  expect(within(panel).queryByRole("button", { name: /words/i })).toBeNull();
+  expect(globalThis.fetch).not.toHaveBeenCalled();
 });

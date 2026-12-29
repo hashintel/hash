@@ -9,6 +9,13 @@
       "autoPort": true
     },
     {
+      "name": "@hashintel/brunch-agent (sandbox)",
+      "runtimeExecutable": "turbo",
+      "runtimeArgs": ["run", "dev", "--filter", "@hashintel/brunch-agent"],
+      "port": 61001,
+      "autoPort": true
+    },
+    {
       "name": "@apps/petrinaut-website",
       "runtimeExecutable": "yarn",
       "runtimeArgs": ["workspace", "@apps/petrinaut-website", "dev"],
