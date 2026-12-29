@@ -6,6 +6,11 @@
  * that serves the editor, or inside a `data:` URL, loads at once, and any
  * other waits until the person allows its host, once for the session.
  *
+ * That host may learn that the document was opened, and nothing of what the
+ * net holds. So what it is asked for, and when, must not depend on what a scene
+ * shows: a scene asks for all of its files there at once, they load in slots of
+ * their own, and one that finds no room is not fetched again.
+ *
  * Only the permission outlives the last picture using a file.
  */
 import { Box3, LoadingManager, Matrix4, Texture, Vector3 } from "three";
@@ -57,8 +62,9 @@ const allowedHosts = new Set<string>();
 // Zero for a first load. A retry waits for its last estimate to fit, without
 // holding the file in memory. The fresh response is checked again before parsing.
 const queued = new Map<string, number>();
+/** For this site and for all others, each. */
 const maxConcurrentLoads = 2;
-let activeLoads = 0;
+const activeLoads = { here: 0, elsewhere: 0 };
 let reservedBytes = 0;
 
 const setState = (url: string, state: ModelState): void => {
@@ -143,7 +149,25 @@ const disposeModel = ({ primitives }: LoadedModel): void => {
   }
 };
 
-/** The files each picture shows now. It can keep others that it showed before. */
+/** The host of `url` when it is another site's, or `null`. Throws for a URL that is invalid on this page. */
+const otherHost = (url: string): string | null => {
+  if (/^\s*data:/iu.test(url)) {
+    return null;
+  }
+  const { origin, host } = new URL(url, document.baseURI);
+  return origin === window.location.origin ? null : host;
+};
+
+/** Whether loading `url` tells another site about it. */
+export const isOnOtherSite = (url: string): boolean => {
+  try {
+    return otherHost(url) !== null;
+  } catch {
+    return false;
+  }
+};
+
+/** The files each picture asks for now. It can keep others that it asked for before. */
 const shown = new Map<() => void, ReadonlySet<string>>();
 
 const isShown = (url: string): boolean =>
@@ -193,6 +217,11 @@ const load = async (url: string): Promise<void> => {
     );
     signal.throwIfAborted();
     if (!canFit(url, bytes)) {
+      if (isOnOtherSite(url)) {
+        throw new Error(
+          "There is not enough memory for it. Close other scenes or use smaller models, then open this scene again.",
+        );
+      }
       queued.set(url, bytes);
       throw new Error(
         "Petrinaut will try again when there is enough memory. Close another scene or use a smaller model.",
@@ -233,22 +262,25 @@ const load = async (url: string): Promise<void> => {
 };
 
 const startNext = (): void => {
-  if (activeLoads >= maxConcurrentLoads) {
-    return;
-  }
-  const next = Array.from(queued).find(([url, bytes]) => canFit(url, bytes));
-  if (!next) {
-    return;
-  }
-  const [url, bytes] = next;
-  queued.delete(url);
-  activeLoads += 1;
-  void load(url).finally(() => {
-    activeLoads -= 1;
-    startNext();
-  });
-  if (bytes > 0) {
-    setState(url, { status: "loading" });
+  for (const site of ["here", "elsewhere"] as const) {
+    const next =
+      activeLoads[site] < maxConcurrentLoads &&
+      Array.from(queued).find(
+        ([url, bytes]) =>
+          isOnOtherSite(url) === (site === "elsewhere") && canFit(url, bytes),
+      );
+    if (next) {
+      const [url, bytes] = next;
+      queued.delete(url);
+      activeLoads[site] += 1;
+      void load(url).finally(() => {
+        activeLoads[site] -= 1;
+        startNext();
+      });
+      if (bytes > 0) {
+        setState(url, { status: "loading" });
+      }
+    }
   }
 };
 
@@ -260,15 +292,8 @@ const enqueue = (url: string): void => {
 
 /** The host the person must allow before `url` is fetched, or `null` when it loads freely. */
 const hostToAllow = (url: string): string | null => {
-  const resolved = new URL(url, document.baseURI);
-  if (
-    resolved.protocol === "data:" ||
-    resolved.origin === window.location.origin ||
-    allowedHosts.has(resolved.host)
-  ) {
-    return null;
-  }
-  return resolved.host;
+  const host = otherHost(url);
+  return host !== null && allowedHosts.has(host) ? null : host;
 };
 
 export const modelStore = {

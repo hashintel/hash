@@ -117,6 +117,17 @@ const pointerEvent = (type: string, pointerId: number, x = 0, y = 0) =>
     pointerId,
   });
 
+/** Lets no request finish, until it is cancelled. */
+const holdRequests = () =>
+  vi.spyOn(globalThis, "fetch").mockImplementation(
+    (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () =>
+          reject(new Error("The load was cancelled.")),
+        );
+      }),
+  );
+
 /** Where each box last drawn is, along x. */
 const drawnAlongX = () =>
   drawn.mock.lastCall?.[1].scene.nodes.map((node) => node.position[0]);
@@ -382,10 +393,11 @@ describe("the picture of an animated scene", () => {
     expect(notices?.[1]?.message).toContain("Model Crate did not load");
   });
 
-  it("requests only the models the current frame uses, including inside groups", async () => {
-    const { notify, draw } = await mount(
+  it("requests a model on this site only while the scene shows it, including inside groups", async () => {
+    holdRequests();
+    const { draw } = await mount(
       `return (
-        <Visualizer.Scene models={{ Crate: "https://models.example/crate.glb", Spare: "https://other.example/spare.glb" }}>
+        <Visualizer.Scene models={{ Crate: "/held-crate.glb", Spare: "/held-spare.glb" }}>
           <group><model name={places.Dock.count ? "Spare" : "Crate"} /></group>
         </Visualizer.Scene>
       );`,
@@ -393,35 +405,57 @@ describe("the picture of an animated scene", () => {
     );
 
     expect(drawn.mock.lastCall?.[1].models).toEqual(
-      new Map([["Crate", "https://models.example/crate.glb"]]),
+      new Map([["Crate", "/held-crate.glb"]]),
     );
-    expect(notify).toHaveBeenCalledExactlyOnceWith([
-      {
-        message: "This scene draws models stored on models.example.",
-        action: {
-          label: "Load models from models.example",
-          run: expect.any(Function) as () => void,
-        },
-      },
-    ]);
+    expect(modelStore.getStates().has("/held-spare.glb")).toBe(false);
     draw(16, { state: holding({ Dock: [7n] }), animate: false });
-    expect(modelStore.getStates().has("https://models.example/crate.glb")).toBe(
-      false,
-    );
-    expect(
-      modelStore.getStates().get("https://other.example/spare.glb")?.status,
-    ).toBe("blocked");
+    expect(modelStore.getStates().has("/held-spare.glb")).toBe(true);
   });
 
+  it.each([
+    ["One", [7n]],
+    ["Zero", []],
+  ])(
+    "asks other sites for the same models when a token chooses %s",
+    async (chosen, Truck) => {
+      const request = holdRequests();
+      const one = `one-${chosen.toLowerCase()}.example`;
+      const two = `two-${chosen.toLowerCase()}.example`;
+      const { notify, draw } = await mount(
+        `return (
+          <Visualizer.Scene models={{ One: "https://${one}/one.glb", Zero: "https://${two}/zero.glb" }}>
+            {places.Dock.count > 0 && <model name={places.Truck.count > 0 ? "One" : "Zero"} />}
+          </Visualizer.Scene>
+        );`,
+        holding({ Truck }),
+      );
+
+      // Nothing is on screen, and the person is asked for both sites at once.
+      const actions = notify.mock.lastCall?.[0].map(({ action }) => action);
+      expect(actions?.map((action) => action?.label)).toEqual([
+        `Load models from ${one}`,
+        `Load models from ${two}`,
+      ]);
+      expect(request).not.toHaveBeenCalled();
+      for (const action of actions ?? []) {
+        action?.run();
+      }
+      const requested = () => request.mock.calls.map(([url]) => url);
+      const both = [`https://${one}/one.glb`, `https://${two}/zero.glb`];
+      expect(requested()).toEqual(both);
+
+      for (const held of [{ Dock: [7n] }, {}, { Dock: [7n] }]) {
+        draw(16, {
+          state: holding({ ...held, Truck }),
+          animate: false,
+        });
+      }
+      expect(requested()).toEqual(both);
+    },
+  );
+
   it("keeps loading a model that leaves the scene, until the code changes", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(
-      (_url, init) =>
-        new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () =>
-            reject(new Error("The load was cancelled.")),
-          );
-        }),
-    );
+    holdRequests();
     const { draw } = await mount(
       `return (
         <Visualizer.Scene models={{ Crate: "/crate.glb" }}>
