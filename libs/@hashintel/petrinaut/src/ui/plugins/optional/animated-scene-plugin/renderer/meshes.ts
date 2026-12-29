@@ -25,10 +25,12 @@ import {
 import { colorOf } from "../color";
 import { modelFit } from "../model-store";
 import { cornersOf } from "../scene-camera";
+import { brushSteel } from "./brushed-steel";
 
 import type { DrawList, SolidDraw, SolidShape } from "../draw-list";
 import type { ModelPrimitive, ModelStates } from "../model-store";
 import type { Hoverable, SceneModels, SceneTooltip } from "../scene";
+import type { SceneLook } from "../scene-look";
 import type { Camera, Color, Intersection, Material, Raycaster } from "three";
 
 const unitGeometries: Record<SolidShape, BufferGeometry> = {
@@ -239,6 +241,7 @@ const isGlass = (material: Material): boolean =>
 export const createMeshes = () => {
   const group = new Group();
   const batches = new Map<string | ModelPrimitive, InstancedMesh>();
+  let brushed = false;
   /** What each batch draws, in the order of its instances. */
   let entriesOf = new Map<InstancedMesh, readonly Entry[]>();
   const release = (key: string | ModelPrimitive, mesh: InstancedMesh) => {
@@ -256,7 +259,19 @@ export const createMeshes = () => {
    * Under `sunlight`, the see-through parts of a model, such as the glass of
    * a window, cast no shadow. The faint shadows of studio light keep them.
    */
-  const update = ({ solids, instanced }: Draws, sunlight = false) => {
+  const update = (
+    { solids, instanced }: Draws,
+    { sunlight = false, brushedSteel = false }: Partial<SceneLook> = {},
+  ) => {
+    if (brushedSteel !== brushed) {
+      // A material is brushed as its batch is made, so make them again.
+      brushed = brushedSteel;
+      for (const [key, mesh] of batches) {
+        if (typeof key !== "string") {
+          release(key, mesh);
+        }
+      }
+    }
     for (const mesh of batches.values()) {
       mesh.count = 0;
     }
@@ -301,6 +316,11 @@ export const createMeshes = () => {
               : key.material.clone(),
             capacity,
           );
+          if (brushedSteel) {
+            for (const material of [mesh.material].flat()) {
+              brushSteel(material, key.geometry, key.matrix);
+            }
+          }
         } else if ("shape" in first) {
           const { opacity, shape, color } = first;
           mesh = new InstancedMesh(

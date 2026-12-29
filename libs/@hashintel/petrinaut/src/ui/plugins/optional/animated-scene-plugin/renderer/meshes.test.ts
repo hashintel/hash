@@ -2,6 +2,7 @@ import {
   type Camera,
   Box3,
   BoxGeometry,
+  type BufferGeometry,
   Color,
   InstancedMesh,
   Matrix4,
@@ -9,9 +10,12 @@ import {
   MeshStandardMaterial,
   OrthographicCamera,
   Raycaster,
+  ShaderLib,
+  Texture,
   Vector2,
   Vector3,
 } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { buildDrawList } from "../draw-list";
@@ -397,10 +401,96 @@ it("lets sunlight through the glass of a model and not through its frame", () =>
   };
   const shadows = () => picture.group.children.map((mesh) => mesh.castShadow);
 
-  picture.update(draws, true);
+  picture.update(draws, { sunlight: true });
   expect(shadows()).toEqual([false, false, true]);
   // The same meshes serve both lights.
-  picture.update(draws, false);
+  picture.update(draws);
   expect(shadows()).toEqual([true, true, true]);
   picture.dispose();
+});
+
+describe("brushed steel", () => {
+  const metal = { metalness: 1, roughness: 0.3 };
+  const drawsOfParts = (
+    parts: { geometry?: BufferGeometry; material: MeshStandardMaterial }[],
+  ) => ({
+    bounds: new Box3(),
+    solids: [],
+    instanced: new Map(
+      parts.map(({ geometry = new BoxGeometry(), material }) => [
+        { geometry, material, matrix: new Matrix4() },
+        [{ matrix: new Matrix4() }],
+      ]),
+    ),
+  });
+  const programsOf = (picture: ReturnType<typeof createMeshes>) =>
+    picture.group.children.map((mesh) =>
+      (
+        (mesh as InstancedMesh).material as MeshStandardMaterial
+      ).customProgramCacheKey(),
+    );
+
+  it("brushes the bare metal of a model and nothing else, until it is off", () => {
+    const picture = createMeshes();
+    const draws = drawsOfParts([
+      { material: new MeshStandardMaterial(metal) },
+      { material: new MeshStandardMaterial({ ...metal, metalness: 0.6 }) },
+      { material: new MeshStandardMaterial({ ...metal, transparent: true }) },
+      {
+        material: new MeshStandardMaterial({
+          ...metal,
+          roughnessMap: new Texture(),
+        }),
+      },
+    ]);
+    picture.update(draws);
+    const plain = programsOf(picture);
+
+    picture.update(draws, { brushedSteel: true });
+    expect(
+      programsOf(picture).map((program, at) => program !== plain[at]),
+    ).toEqual([true, false, false, false]);
+
+    picture.update(draws);
+    expect(programsOf(picture)).toEqual(plain);
+    picture.dispose();
+  });
+
+  it("runs the grain up a post and around anything wider", () => {
+    const picture = createMeshes();
+    const geometry = mergeGeometries([
+      new BoxGeometry(0.1, 2, 0.1),
+      new BoxGeometry(3, 4, 0.1),
+      new BoxGeometry(0.1, 0.1, 5),
+    ]);
+    picture.update(
+      drawsOfParts([{ geometry, material: new MeshStandardMaterial(metal) }]),
+      { brushedSteel: true },
+    );
+    const axes = geometry.getAttribute("grainAxis");
+    // The first face of a box looks along x: 4 of the 24 corners of each.
+    expect([0, 24 + 16, 48].map((corner) => axes.getX(corner))).toEqual([
+      1, 0, 2,
+    ]);
+    picture.dispose();
+  });
+
+  it("finds its place in the shaders of the 3D library", () => {
+    const picture = createMeshes();
+    picture.update(
+      drawsOfParts([{ material: new MeshStandardMaterial(metal) }]),
+      { brushedSteel: true },
+    );
+    const { material } = picture.group.children[0] as InstancedMesh;
+    const { vertexShader, fragmentShader } = ShaderLib.physical;
+    const shader = { uniforms: {}, vertexShader, fragmentShader };
+    (material as MeshStandardMaterial).onBeforeCompile(
+      shader as never,
+      undefined as never,
+    );
+    // Without these lines the metal would be drawn plain, and no error raised.
+    expect(shader.vertexShader).toContain("vGrainPoint = ");
+    expect(shader.fragmentShader).toContain("diffuseColor.rgb *= 1. + ");
+    picture.dispose();
+  });
 });

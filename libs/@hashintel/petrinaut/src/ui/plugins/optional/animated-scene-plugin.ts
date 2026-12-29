@@ -49,6 +49,12 @@ const AnimatedScenePlugin = definePetrinautPlugin({
       description:
         "Light 3D scenes with warm, low sun and longer shadows instead of soft studio light.",
     },
+    brushedSteel: {
+      type: "boolean",
+      default: false,
+      label: "Brushed steel",
+      description: "Show fine brushed lines on the bare metal of 3D models.",
+    },
     loadingScreen: {
       type: "boolean",
       default: false,
@@ -62,6 +68,10 @@ const AnimatedScenePlugin = definePetrinautPlugin({
       label: "Toggle sunlight in 3D scenes",
       keywords: ["light", "lighting", "shadows", "studio"],
     },
+    toggleBrushedSteel: {
+      label: "Toggle brushed steel in 3D scenes",
+      keywords: ["metal", "material", "finish", "texture"],
+    },
     toggleLoadingScreen: {
       label: "Toggle loading screen in 3D scenes",
       keywords: ["loader", "progress", "progressive", "models"],
@@ -74,22 +84,31 @@ const useAnimatedScenePlugin: PluginHook<typeof AnimatedScenePlugin> = (
   api,
 ) => {
   const sunlight = api.settings.get("sunlight");
+  const brushedSteel = api.settings.get("brushedSteel");
   const loadingScreen = api.settings.get("loadingScreen");
   // One visualizer for as long as the plugin runs: another one would start
   // every picture again and lose its camera.
   const [look] = useState(() =>
-    createReadableStore<SceneLook>({ sunlight, loadingScreen }),
+    createReadableStore<SceneLook>({
+      sunlight,
+      brushedSteel,
+      loadingScreen,
+    }),
   );
   const [visualizer] = useState(() => animatedScene(look));
   useLayoutEffect(
-    () => look.set({ sunlight, loadingScreen }),
-    [look, sunlight, loadingScreen],
+    () => look.set({ sunlight, brushedSteel, loadingScreen }),
+    [look, sunlight, brushedSteel, loadingScreen],
   );
 
   return {
     commands: {
       toggleSunlight: {
         run: () => api.settings.set("sunlight", !api.settings.get("sunlight")),
+      },
+      toggleBrushedSteel: {
+        run: () =>
+          api.settings.set("brushedSteel", !api.settings.get("brushedSteel")),
       },
       toggleLoadingScreen: {
         run: () =>
