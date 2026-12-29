@@ -95,3 +95,45 @@ it.each([
     });
   },
 );
+
+it("penalizes an SLA order still open past its deadline at the Friday cutoff", () => {
+  const scenario = definition.scenarios!.find(
+    (item) => item.name === "LateSugarSLAOrdersFirst",
+  )!;
+  const inputs = compileScenario(
+    scenario,
+    runtime.scenarioHirById[scenario.id]!,
+    definition.parameters,
+    definition.places,
+    definition.types,
+  );
+  if (!inputs.ok) {
+    throw new Error(JSON.stringify(inputs.errors));
+  }
+  const openOrders = definition.places.find(
+    (place) => place.name === "OpenOrders",
+  )!;
+  const simulate = (due: number) =>
+    model.simulate({
+      initialMarking: {
+        ...inputs.result.initialState,
+        [openOrders.id]: [
+          { order: 999, drink: 0, pallets: 26, due, sla: 1, gone: 0 },
+        ],
+      },
+      parameterValues: inputs.result.parameterValues,
+      seed: 42,
+      maxTime: 107,
+      simulator: { id: "js-adaptive", parameters: { tolerance: 1e-6 } },
+      metrics: ["CasesOnTime", "SLAsBroken", "CasesMinusSLAPenalty"],
+    });
+
+  const overdue = simulate(106);
+  expect(overdue.finalPlaceTokenCounts[openOrders.id]).toBe(1);
+  expect(overdue.metrics).toMatchObject({
+    SLAsBroken: 1,
+    CasesMinusSLAPenalty: overdue.metrics.CasesOnTime! - 50_000,
+  });
+
+  expect(simulate(108).metrics.SLAsBroken).toBe(0);
+});

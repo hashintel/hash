@@ -52,7 +52,7 @@ const tooltipsOf = (name: string, marking: Marking): string[] => {
   return [
     ...new Set(
       [...solids, ...models].flatMap(({ tooltip }) =>
-        tooltip ? [tooltip] : [],
+        tooltip ? [tooltip.text] : [],
       ),
     ),
   ];

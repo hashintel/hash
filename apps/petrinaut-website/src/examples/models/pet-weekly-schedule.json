@@ -15,6 +15,19 @@
   ],
   "types": [
     {
+      "id": "bb29c665-c951-544d-8b83-505005341faa",
+      "name": "Clock",
+      "iconSlug": "circle",
+      "displayColor": "#64748b",
+      "elements": [
+        {
+          "id": "b4f27926-f779-5c53-a2eb-4487d9095023",
+          "name": "hour",
+          "type": "real"
+        }
+      ]
+    },
+    {
       "id": "8bb823c2-4bf5-56ec-993f-0ea832b6873a",
       "name": "Tanker",
       "iconSlug": "circle",
@@ -1935,7 +1948,7 @@
           ],
           "lambdaType": "predicate",
           "lambdaCode": "export default Lambda((input, parameters) => {\n  return true;\n});",
-          "transitionKernelCode": "export default TransitionKernel((input, parameters) => {\n  return {\n    \"LineOpen\": [{ left: 16 }],\n    \"FillerIdle\": [{ left: 0, order: 0, drink: 0, todo: 0, done: 0, run: 0, rest: 0 }],\n  };\n});",
+          "transitionKernelCode": "export default TransitionKernel((input, parameters) => {\n  return {\n    \"LineOpen\": [{ left: parameters.shift_h }],\n    \"FillerIdle\": [{ left: 0, order: 0, drink: 0, todo: 0, done: 0, run: 0, rest: 0 }],\n  };\n});",
           "x": 2080,
           "y": -150
         }
@@ -2418,7 +2431,9 @@
           ],
           "showAsInitialState": true,
           "x": 6760,
-          "y": 600
+          "y": 600,
+          "isPort": true,
+          "portDirection": "out"
         },
         {
           "id": "470022a6-046c-5b0f-86fb-ed5c2a7f0b0b",
@@ -2581,6 +2596,16 @@
     }
   ],
   "places": [
+    {
+      "id": "26618a8e-5288-5603-b662-a0889bd16f67",
+      "name": "DispatchClock",
+      "description": "Hours since Monday 06:00.",
+      "colorId": "bb29c665-c951-544d-8b83-505005341faa",
+      "dynamicsEnabled": false,
+      "showAsInitialState": false,
+      "x": 2310,
+      "y": 350
+    },
     {
       "id": "9e8b2b14-59aa-549d-a10f-b2ca922c8c68",
       "name": "SugarTankerOnRoad",
@@ -2883,6 +2908,20 @@
     }
   ],
   "fusions": [
+    {
+      "id": "ab78a458-f6e4-4fdc-9d65-fb473f05f33b",
+      "members": [
+        {
+          "kind": "place",
+          "placeId": "26618a8e-5288-5603-b662-a0889bd16f67"
+        },
+        {
+          "kind": "componentPort",
+          "componentInstanceId": "289762f9-17e8-56f1-8fd3-1e1e87c4e233",
+          "portPlaceId": "26618a8e-5288-5603-b662-a0889bd16f67"
+        }
+      ]
+    },
     {
       "id": "394fbb1c-a31a-5b76-907a-9dda0e300c5d",
       "members": [
@@ -3317,8 +3356,8 @@
       "id": "6b272183-5261-56e1-8cde-025b78566ef9",
       "name": "SLAsBroken",
       "title": "SLAs broken",
-      "description": "Must stay 0. Counts SLA orders left out or late.",
-      "expression": "SUM(OrdersLeftOut, .sla) + SUM(OrdersOut, .sla * (1 - .on_time))"
+      "description": "Must stay 0. Counts SLA orders left out, dispatched late or still open past their deadline.",
+      "expression": "SUM(OrdersLeftOut, .sla) + SUM(OrdersOut, .sla * (1 - .on_time)) + SUM(FILTER(OpenOrders, .due < MAX(DispatchClock, .hour)), .sla)"
     },
     {
       "id": "aced192e-41bd-5cef-9fe9-f28c80c778b6",
