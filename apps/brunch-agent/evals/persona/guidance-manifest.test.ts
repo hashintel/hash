@@ -1,4 +1,6 @@
-import { expect, test } from "vitest";
+import { readFile } from "node:fs/promises";
+
+import { afterEach, expect, test, vi } from "vitest";
 
 import {
   guidanceManifest,
@@ -6,6 +8,25 @@ import {
   petrinautAgentGuidance,
   verifyGuidanceResume,
 } from "./guidance-manifest.ts";
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const original = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...original, readFile: vi.fn<typeof readFile>(original.readFile) };
+});
+const readUnchanged = vi.mocked(readFile).getMockImplementation();
+afterEach(() => {
+  if (readUnchanged) vi.mocked(readFile).mockImplementation(readUnchanged);
+});
+
+/** From here on, the file at `path` reads as if its source had changed. */
+const changeSource = (path: string) =>
+  vi
+    .mocked(readFile)
+    .mockImplementation(async (file) =>
+      typeof file === "string" && file.endsWith(`/${path}`)
+        ? "changed"
+        : (readUnchanged?.(file) ?? ""),
+    );
 
 test("the manifest fingerprints the agent's guidance and Ledger, and a changed source refuses resume", async () => {
   const manifest = await guidanceManifest(petrinautAgentGuidance);
@@ -103,3 +124,40 @@ test("of the HASH agent's guidance, the Petrinaut agent's manifest holds only th
     "libs/@hashintel/brunch-agent/src/server/guidance/hash/skills/petrinaut/references/expressions.md",
   ]);
 });
+
+const contracts = "libs/@hashintel/brunch-agent/src/contracts/hosts";
+test.each([
+  {
+    path: `${contracts}/petrinaut/recorded-net-changes.ts`,
+    readBy: ["petrinaut", "hash"],
+  },
+  {
+    path: `${contracts}/petrinaut/selection.ts`,
+    readBy: ["petrinaut", "hash"],
+  },
+  {
+    path: "libs/@hashintel/brunch-agent/src/server/guidance/hash.ts",
+    readBy: ["petrinaut", "hash"],
+  },
+  { path: `${contracts}/hash/evidenced-description.ts`, readBy: ["hash"] },
+])(
+  "changing $path changes the fingerprint of $readBy",
+  async ({ path, readBy }) => {
+    const agents = {
+      petrinaut: petrinautAgentGuidance,
+      hash: hashAgentGuidance,
+    };
+    const fingerprints = async () => ({
+      petrinaut: (await guidanceManifest(agents.petrinaut)).sha256,
+      hash: (await guidanceManifest(agents.hash)).sha256,
+    });
+    const before = await fingerprints();
+    changeSource(path);
+    const after = await fingerprints();
+    expect(
+      (["petrinaut", "hash"] as const).filter(
+        (agent) => before[agent] !== after[agent],
+      ),
+    ).toEqual(readBy);
+  },
+);

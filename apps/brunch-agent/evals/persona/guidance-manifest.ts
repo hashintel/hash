@@ -35,6 +35,10 @@ const sharedGuidance = {
     // Both agents' basis query selects its element and shows its trace through
     // the library's basis rules.
     `${library}/src/contracts/hosts/petrinaut/basis.ts`,
+    // The net changes the basis query traces.
+    `${library}/src/contracts/hosts/petrinaut/recorded-net-changes.ts`,
+    // Which selected elements the selection instruction lists.
+    `${library}/src/contracts/hosts/petrinaut/selection.ts`,
     "apps/brunch-agent/src/shared/petrinaut-tools.ts",
     "yarn.lock",
   ],
@@ -71,6 +75,8 @@ export const hashAgentGuidance: GuidanceSources = {
   files: [
     `${agents}/hash/agent.ts`,
     `${agents}/hash/guidance.ts`,
+    // Its meaning of `evidenced` in the Ledger's schema.
+    `${library}/src/contracts/hosts/hash/evidenced-description.ts`,
     // The library reads and trims the prompt it packages beside it.
     `${hashGuidance}.ts`,
     ...sharedGuidance.files,
