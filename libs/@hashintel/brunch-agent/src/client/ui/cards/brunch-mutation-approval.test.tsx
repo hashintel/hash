@@ -1619,6 +1619,28 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       coordinator.close();
     });
 
+    test("a Stop that lands as the confirmation resolves keeps no permission", async () => {
+      const coordinator = createBrunchMutationApprovalCoordinator();
+      const stop = new AbortController();
+      const decision = coordinator.request({
+        toolCallId: "call-1",
+        toolName: "removePlace",
+        signal: stop.signal,
+        confirmLease: () => {
+          const confirmed = Promise.resolve();
+          // Runs before the coordinator resumes from the same promise.
+          void confirmed.then(() => stop.abort());
+          return confirmed;
+        },
+      });
+      coordinator.resolve("call-1", "allow-always");
+
+      await expect(decision).resolves.toMatchObject({ decision: "deny" });
+      expect(coordinator.approvalState("call-1")).toBe("refused");
+      expect(nextRemovalAsks(coordinator)).toBe(true);
+      coordinator.close();
+    });
+
     test.each([false, true])(
       "closing the coordinator during the confirmation starts nothing and keeps no permission, with it reopened: %s",
       async (reopened) => {

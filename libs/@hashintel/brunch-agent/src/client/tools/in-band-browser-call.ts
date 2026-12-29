@@ -173,7 +173,8 @@ export const createInBandBrowserCalls = (
     let stale = false;
     const confirmLease: ConfirmLease = async () => {
       call.signal.throwIfAborted();
-      const sentAt = Date.now();
+      const sentAt = { wall: Date.now(), monotonic: performance.now() };
+      let confirmed = false;
       let cause: unknown;
       try {
         const response = await renew(
@@ -184,16 +185,21 @@ export const createInBandBrowserCalls = (
         );
         if (!response.ok)
           cause = `The renewal was refused (${response.status}).`;
-        // Timers can stop while the page is suspended, so the reply's age is
-        // read from the clock as well.
-        else if (Date.now() - sentAt >= leaseConfirmationMs)
-          cause = "The renewal's reply arrived too late.";
+        // The monotonic clock can stop while the page is suspended, and the
+        // wall clock can be set back, so the reply must be timely on both.
+        else if (
+          [
+            Date.now() - sentAt.wall,
+            performance.now() - sentAt.monotonic,
+          ].every((elapsed) => elapsed >= 0 && elapsed < leaseConfirmationMs)
+        )
+          confirmed = true;
+        else cause = "The renewal's reply could not be shown to be recent.";
       } catch (error) {
         cause = error;
       }
       call.signal.throwIfAborted();
-      if (cause !== undefined)
-        throw new Error(leaseUnconfirmedMessage, { cause });
+      if (!confirmed) throw new Error(leaseUnconfirmedMessage, { cause });
     };
     return {
       input: claimed.input,

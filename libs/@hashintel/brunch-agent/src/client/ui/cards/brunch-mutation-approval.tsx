@@ -152,6 +152,8 @@ export const createBrunchMutationApprovalCoordinator =
         if (alwaysAllow && offers(toolName, "allow-always"))
           return { decision: "allow" };
         const closingsBefore = closings;
+        // Read again after each await: a Stop can land as the lease is confirmed.
+        const aborted = () => signal.aborted;
         const answer = await new Promise<ApprovalAnswer>((resolve) => {
           const onAbort = () => {
             settle(toolCallId, stopped);
@@ -167,7 +169,7 @@ export const createBrunchMutationApprovalCoordinator =
         });
         if (answer.decision === "deny") return answer;
         await confirmLease();
-        if (closings !== closingsBefore) {
+        if (aborted() || closings !== closingsBefore) {
           refused.add(toolCallId);
           return stopped;
         }

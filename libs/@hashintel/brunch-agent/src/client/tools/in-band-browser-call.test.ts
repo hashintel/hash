@@ -382,17 +382,41 @@ test("a confirmed lease is renewed with the claim's own proof, and the call runs
   expect(posted).toEqual([callUrl]);
 });
 
-test("a renewal the server accepted but whose reply arrives late confirms nothing", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  const { posted, execute, run } = runConfirming(async () => {
-    // The clock moves on with no timer firing, as over a suspended page.
-    vi.setSystemTime(Date.now() + 60_000);
-    return Response.json({ renewed: true });
+test("a renewal that rejects with no reason confirms nothing", async () => {
+  const { posted, execute, run } = runConfirming(() => {
+    const { promise, reject } = Promise.withResolvers<Response>();
+    reject();
+    return promise;
   });
   await expect(run).rejects.toThrow(confirmationFailure);
   expect(execute).not.toHaveBeenCalled();
   expect(posted).toEqual([`${callUrl}/fail`]);
 });
+
+test.each([
+  // The wall clock moves on with no timer firing, as over a suspended page.
+  { change: "only the wall clock moved on", wall: 60_000, elapsed: 0 },
+  { change: "the wall clock was set back", wall: -60_000, elapsed: 0 },
+  {
+    change: "the wall clock was set back by the time that passed",
+    wall: 0,
+    elapsed: 60_000,
+  },
+])(
+  "a renewal the server accepted confirms nothing when $change before its reply",
+  async ({ wall, elapsed }) => {
+    vi.useFakeTimers({ toFake: ["Date", "performance"] });
+    const { posted, execute, run } = runConfirming(async () => {
+      const sentAt = Date.now();
+      vi.advanceTimersByTime(elapsed);
+      vi.setSystemTime(sentAt + wall);
+      return Response.json({ renewed: true });
+    });
+    await expect(run).rejects.toThrow(confirmationFailure);
+    expect(execute).not.toHaveBeenCalled();
+    expect(posted).toEqual([`${callUrl}/fail`]);
+  },
+);
 
 test("a renewal with no reply is given up on, and the call is unstarted", async () => {
   const timeout = new AbortController();
