@@ -637,7 +637,7 @@ test.each([
   ["accepted calls in one message", inOneMessage],
   ["accepted calls each after a user message", inTurnsOfTheirOwn],
   ["calls in one message that recorded nothing", recordingNothing],
-  ["calls that each resolve one shared comment ID", resolvingOneId],
+  ["updates naming one comment ID, which the first resolves", resolvingOneId],
   [
     "comments, resolutions, updates, claims with edges and rejected calls",
     mixed,

@@ -1907,3 +1907,73 @@ describe("a reflection on the size of Order, where Package has a size too", () =
     expect(answers([...changedOnes, named])).toEqual(all);
   });
 });
+
+test.each([
+  { recorded: false, disposition: "basis-absent" },
+  { recorded: true, disposition: "basis-recorded" },
+])(
+  "query_basis does not answer for a type's element from a reflection on another type's, where two type IDs are forms of one (change recorded: $recorded)",
+  ({ recorded, disposition }) => {
+    const sized = (id: string, elementName?: string) => ({
+      id,
+      name: id,
+      iconSlug: "circle",
+      displayColor: "#000",
+      elements:
+        elementName === undefined
+          ? []
+          : [{ id: "size", name: elementName, type: "real" }],
+    });
+    const netOf = (orderElement?: string) => ({
+      ...emptyNet,
+      types: [
+        sized("order", orderElement),
+        sized(toPetrinautId("order"), "height"),
+        sized("package", "length"),
+      ],
+    });
+    const parts = [
+      ...(recorded
+        ? [
+            readAt("read-bare", "revision-1", netOf()),
+            appliedChange(
+              "size-order",
+              "addTypeElement",
+              { before: "revision-1", after: "revision-2" },
+              netOf("width"),
+            ),
+          ]
+        : [readAt("read-sizes", "revision-1", netOf("width"))]),
+      committed(
+        "ledger-size",
+        1,
+        [
+          [
+            "reflection/create",
+            {
+              text: "Why sized.",
+              netElements: [{ id: "size", typeId: "package" }],
+            },
+          ],
+        ],
+        ["r1"],
+      ),
+    ];
+
+    const answer = queryBasis({
+      snapshot: {
+        ...snapshot,
+        messages: [user, { ...assistant, parts }],
+      } as FlueConversationSnapshot,
+      browser,
+      query: { kind: "typeElement", typeId: "order", name: "width" },
+    });
+
+    expect(answer).toMatchObject({
+      disposition,
+      target: { id: "size", typeId: "order" },
+      changes: recorded ? [{ toolCallId: "size-order" }] : [],
+    });
+    expect(answer.basis).toBeUndefined();
+  },
+);

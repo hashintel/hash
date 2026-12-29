@@ -172,7 +172,12 @@ export const queryBasis = (input: {
       addressNamesElement(address, named),
     );
   const chain = parentChainOf(netElementParentIn(latest.definition, element));
-  const stored = { ...element, parent: chain[0] };
+  // Naming the target reads its parent only when it is a type element, and
+  // then the target says which type.
+  const stored: NetElementParent =
+    element.typeId === undefined
+      ? element
+      : { ...element, parent: { kind: "type", id: element.typeId } };
   // A reflection joins the basis when one of its addresses names the target.
   const own = state.reflections.filter((reflection) =>
     names(reflection, stored),

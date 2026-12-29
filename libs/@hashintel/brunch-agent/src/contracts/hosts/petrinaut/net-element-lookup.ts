@@ -139,11 +139,9 @@ const lookups = new WeakMap<NetStructure, NetElementLookup>();
  * The lookup over one net's elements, a document's net or the structure a
  * read shows, indexed once per net object. An address names elements by the
  * rule of `addressNamesElement`, and its IDs may be ones the model invented.
- * Petrinaut refuses an action that gives an ID the document holds to another
- * object, but keeps an ID two objects already share, and it checks no ID when
- * it loads a stored document, a file or a share link: a place and a
- * transition, or two places, can hold one ID. An address without a `typeId`
- * names each of them, and no kind is preferred.
+ * Two objects can hold one ID: Petrinaut accepts one ID for elements of two
+ * types, and keeps an ID that objects in a document or file it loads share.
+ * An address without a `typeId` names each of them, and no kind is preferred.
  * Elements of one kind holding one ID are found once, as the editor selects
  * them by kind and ID.
  *
