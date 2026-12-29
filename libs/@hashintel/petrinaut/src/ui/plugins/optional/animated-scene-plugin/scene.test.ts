@@ -5,6 +5,7 @@ import { interpretViewHir, ViewElementValue } from "@hashintel/petrinaut-core";
 import { lowerScene, placesOf } from "./animated-scene.test-helpers";
 import {
   isSceneModelUrl,
+  maxSceneCameras,
   maxSceneModels,
   readSceneModels,
   readSceneNodes,
@@ -208,6 +209,27 @@ describe("the options of a scene", () => {
         ),
       ),
     ).toThrow("`target` of the camera `Side` takes three numbers");
+  });
+
+  it("take any name for a camera or a layer, and refuse more cameras than a menu holds", () => {
+    const { cameras } = readSceneOptions(
+      rootOf(
+        `return <Visualizer.Scene cameras={{ __proto__: { hide: { constructor: true } }, toString: {} }} />;`,
+      ),
+    );
+    expect([...(cameras?.keys() ?? [])]).toEqual(["__proto__", "toString"]);
+    expect(cameras?.get("__proto__")?.hide).toEqual(new Set(["constructor"]));
+    expect({}.constructor).toBe(Object);
+
+    const many = Array.from(
+      { length: maxSceneCameras + 1 },
+      (_, index) => `C${index}: {}`,
+    ).join(", ");
+    expect(() =>
+      readSceneOptions(
+        rootOf(`return <Visualizer.Scene cameras={{ ${many} }} />;`),
+      ),
+    ).toThrow(`A scene names at most ${maxSceneCameras} cameras`);
   });
 });
 

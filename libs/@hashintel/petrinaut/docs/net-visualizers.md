@@ -203,7 +203,7 @@ return (
 );
 ```
 
-- The picture opens on the first camera. With two or more, a **Camera** menu in its top right corner switches between them.
+- The picture opens on the first camera. With two or more, a **Camera** menu in its top right corner switches between them. A scene names at most 20 cameras.
 - Switching keeps the run where it is: moves go on, and no model loads again. It restores the view, as a double-click does.
 - A hidden element is left out of the picture and has no tooltip. Its model still loads, so switching back shows it at once.
 

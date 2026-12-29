@@ -9,7 +9,11 @@
  * A model's file is the one thing a scene loads. Its URL is read from the
  * code, never computed, so it cannot carry a token's values to another host.
  */
-import { VIEW_FRAGMENT_TAG, ViewElementValue } from "@hashintel/petrinaut-core";
+import {
+  getOwn,
+  VIEW_FRAGMENT_TAG,
+  ViewElementValue,
+} from "@hashintel/petrinaut-core";
 
 import { isSceneRoot } from "./language";
 
@@ -111,6 +115,9 @@ export type VisualizerScene = {
 
 /** The models a scene declares: where the file of each name is. */
 export type SceneModels = ReadonlyMap<string, string>;
+
+/** The most cameras one scene names: each is an option of a menu over the picture. */
+export const maxSceneCameras = 20;
 
 /** The most models one scene declares: each is a file to load and to hold. */
 export const maxSceneModels = 50;
@@ -328,8 +335,14 @@ class Attributes {
         if (!isObject(value)) {
           return null;
         }
+        const named = Object.entries(value);
+        if (named.length > maxSceneCameras) {
+          throw new Error(
+            `A scene names at most ${maxSceneCameras} cameras, and this one names ${named.length}.`,
+          );
+        }
         const cameras = new Map<string, SceneCamera>();
-        for (const [name, fields] of Object.entries(value)) {
+        for (const [name, fields] of named) {
           if (!isObject(fields)) {
             return null;
           }
@@ -342,7 +355,8 @@ class Attributes {
             ),
             `the camera \`${name}\``,
           );
-          const hide = fields.hide ?? null;
+          // A record can come with a prototype: read only what it holds itself.
+          const hide = getOwn(fields, "hide") ?? null;
           if (
             hide !== null &&
             (!isObject(hide) ||

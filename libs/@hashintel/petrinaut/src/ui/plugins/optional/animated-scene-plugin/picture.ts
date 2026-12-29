@@ -241,7 +241,9 @@ export const mountAnimatedScene = (
     const cameras = motion.options.cameras ?? new Map<string, SceneCamera>();
     const names = [...cameras.keys()];
     const selected = picked !== null && cameras.has(picked) ? picked : names[0];
-    const offering = names.length > 1 ? `${selected}\n${names.join("\n")}` : "";
+    // Names are the code's: any text, line breaks included.
+    const offering =
+      names.length > 1 ? JSON.stringify([selected, ...names]) : "";
     if (offering !== offered) {
       offered = offering;
       showChoice(
