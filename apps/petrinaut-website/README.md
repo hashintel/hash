@@ -141,7 +141,8 @@ The net decides orders, stops, stock, the silo and tanker loads, and when each
 truckload moves on. One load stands for 26 pallets. The hall, the infeed belt,
 the guard rail, individual bottle paths and the way vehicles drive in are
 illustrative. The tanker reverses in during the last half hour of its simulated
-countdown and stops when the net puts it at the bay.
+countdown and stops when the net puts it at the bay. Once it is empty, it drives
+off during the last five minutes that the net keeps it there.
 
 Every motion is a function of the net's own countdowns, so scrubbing shows the
 same picture as playback. The dispatch countdown covers the last pallet's trip on
