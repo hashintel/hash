@@ -224,6 +224,41 @@ const currentApproval = async () => {
   await page.context().close();
 };
 
+/** A net the person laid out: the agent's auto layout asks first, and the turn ends once allowed. */
+const layoutApproval = async () => {
+  const page = await openNet();
+  const allowed: PersonaAllowedEdit[] = [];
+  const answer = "The layout ran.";
+  faux.setResponses([
+    toolCall("getLatestNetDefinition", {}, "layout-read"),
+    toolCall("applyAutoLayout", { askUserFirst: true }, "layout-run"),
+    fauxAssistantMessage([fauxText(answer)]),
+  ]);
+  const result = await submitPersonaBrowserTurn(page, "Tidy the net up.", {
+    signal: AbortSignal.timeout(30_000),
+    onAllowedEdit: async (edit) => {
+      allowed.push(edit);
+    },
+  });
+  assert.equal(result.reply.text, answer);
+  assert.deepEqual(
+    allowed.map(({ kind }) => kind),
+    ["layout"],
+  );
+  assert.match(allowed[0]?.items.join("\n") ?? "", /^Run auto layout\?/u);
+  const layout = result.snapshot.messages
+    .flatMap(({ parts }) => parts)
+    .find(
+      (part) =>
+        part.type === "dynamic-tool" &&
+        part.toolCallId === openaiCallId("layout-run"),
+    );
+  assert(layout?.type === "dynamic-tool");
+  assert.equal(layout.state, "output-available");
+  assert.doesNotMatch(JSON.stringify(layout.output), /declined|stopped/u);
+  await page.context().close();
+};
+
 /** An unanswered panel can survive a failed stream, but must not poison the next persona turn. */
 const staleApprovalAfterDisconnect = async () => {
   const page = await openNet();
@@ -304,6 +339,7 @@ try {
     personaAdmission,
     dockedAnswers,
     currentApproval,
+    layoutApproval,
     staleApprovalAfterDisconnect,
   ]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Cases share the scripted provider queue.

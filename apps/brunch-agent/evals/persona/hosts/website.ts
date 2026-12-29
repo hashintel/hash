@@ -225,11 +225,17 @@ export const websiteHost = ({
               title: initialNet.title,
             },
           });
+          // Runs on every document load; after the first, the stored net is
+          // the one the run has changed.
           await page.addInitScript(
-            ({ value, storageKey }) => localStorage.setItem(storageKey, value),
+            ({ value, storageKey }) => {
+              if (localStorage.getItem(storageKey) === null)
+                localStorage.setItem(storageKey, value);
+            },
             { value: serialized, storageKey: netStorageKey },
           );
         }
+        // A setting the run holds fixed, so every document load sets it again.
         if (storage !== undefined)
           await page.addInitScript((entries) => {
             for (const [key, value] of Object.entries(entries))

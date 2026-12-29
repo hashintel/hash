@@ -1,12 +1,19 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import {
   documentIdFromInitialData,
   openRetainedPersonaBrowser,
+  websiteHost,
 } from "./website.ts";
 
 import type { PersonaBrowserSession } from "../browser-turn.ts";
 import type { Page } from "@playwright/test";
+
+vi.mock("./website/portless-alias.ts", () => ({
+  personaAliasName: () => "TEST.persona",
+  registerPortlessAlias: async () => undefined,
+}));
+afterEach(() => vi.unstubAllGlobals());
 
 const session: PersonaBrowserSession = {
   url: "https://panel.test/agents/petrinaut/conversation",
@@ -82,4 +89,46 @@ test("locates the bound Petrinaut document", () => {
     }),
   ).toBe("document-bound");
   expect(documentIdFromInitialData({})).toBeUndefined();
+});
+
+test("a reload keeps the net the run changed and sets the interview length again", async () => {
+  const stored = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+  });
+  // As in a browser, every document load runs the init scripts first.
+  const initScripts: (() => void)[] = [];
+  const loadDocument = async () => {
+    for (const script of initScripts) script();
+  };
+  const page = {
+    addInitScript: async (script: (value: unknown) => void, value: unknown) =>
+      initScripts.push(() => script(value)),
+    goto: loadDocument,
+    reload: loadDocument,
+    getByRole: () => ({ waitFor: async () => {}, click: async () => {} }),
+  } as unknown as Page;
+  const host = await websiteHost({ interviewLength: "quick" }).prepare({
+    environment: {},
+    run: "/TEST-run",
+    signal: new AbortController().signal,
+    report: () => {},
+  });
+  await host.open(page, {
+    name: "TEST",
+    initialNet: {
+      title: "Starting net",
+      sdcpn: storedNet.sdcpn,
+      sourceSha256: "TEST-sha256",
+    },
+  });
+  expect(stored.get("petrinaut-sdcpn")).toContain("Starting net");
+
+  stored.set("petrinaut-sdcpn", "the net the run changed");
+  stored.set("petrinaut-website:interview-budget", "deep");
+  await host.reload(page);
+
+  expect(stored.get("petrinaut-sdcpn")).toBe("the net the run changed");
+  expect(stored.get("petrinaut-website:interview-budget")).toBe("quick");
 });

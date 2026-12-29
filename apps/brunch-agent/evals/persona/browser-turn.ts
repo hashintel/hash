@@ -70,12 +70,13 @@ const approvalPanels = {
   "Approve destructive edits": "destructive-edit",
   /** HASH's agent saves a new version of the process only once allowed. */
   "Approve saving the net": "save",
+  "Approve auto layout": "layout",
 } as const;
 
 /** An approval the harness allowed, described as its panel showed it. */
 export interface PersonaAllowedEdit {
   readonly kind: (typeof approvalPanels)[keyof typeof approvalPanels];
-  /** The panel's listed edits, or a save card's text. */
+  /** The panel's listed edits, or the text of a card that lists none. */
   readonly items: readonly string[];
 }
 
@@ -102,9 +103,10 @@ export const allowDestructiveEdits = async (
       throw error;
     }
     const name = await panel.getAttribute("aria-label");
-    const kind =
-      Object.entries(approvalPanels).find(([label]) => label === name)?.[1] ??
-      "destructive-edit";
+    const kind = Object.entries(approvalPanels).find(
+      ([label]) => label === name,
+    )?.[1];
+    assert(kind, `The approval panel "${name}" is not one the launcher allows`);
     const listed = await panel.getByRole("listitem").allTextContents();
     const items =
       listed.length > 0 ? listed : [(await panel.innerText()).trim()];

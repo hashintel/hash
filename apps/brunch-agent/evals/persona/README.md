@@ -130,7 +130,7 @@ The [launcher](launch.ts):
 3. Opens the browser bridge, writes `bin/persona` and the private `persona-brief.md` (role, command guide, any objective, the opening message to send and the situation pack), then starts the agent.
 4. The agent's `persona open` sends the opening, and the launcher waits through browser-tool continuations for the completed reply.
 5. Types each `say` message into the ordinary composer, waits until every admitted continuation settles, and returns the reply. This uses selectors, not screenshot-based AI computer use.
-6. Clicks **Allow** on each approval panel during a turn: a destructive edit (any `remove*` net tool) and, in HASH, the agent's save of a new process version. The persona sees only reply prose and cannot answer either, and an unanswered panel holds the turn indefinitely. Each allowed approval is recorded in `bridge-log.jsonl`. It clicks Allow rather than Always allow so every request is recorded.
+6. Clicks **Allow** on each approval panel during a turn: a destructive edit (any `remove*` net tool), an auto layout that needs approval and, in HASH, the agent's save of a new process version. The persona sees only reply prose and cannot answer any of them, and an unanswered panel holds the turn indefinitely. Each allowed approval is recorded in `bridge-log.jsonl`. It clicks Allow rather than Always allow so every request is recorded.
 
 Chrome comes to the front only at the recording pause; after that it stays where you put it, so keystrokes meant for another window don't land in the composer. A reply Brunch gave reaches the persona even when the run's evidence could not be refreshed; the launcher reports that failure instead.
 
@@ -140,7 +140,7 @@ Ctrl-C in the launcher, closing its browser, `persona end`, or the foreground ag
 
 The agent's session and Brunch's interview are different conversations. The browser and the helper share **one Brunch conversation** and document binding; Brunch's canonical history remains authoritative. The persona sees only Brunch's reply prose, not the tool trace.
 
-The bridge only submits text, allows destructive-edit approvals, and observes completion. It neither fabricates results nor executes mutations independently, and it refuses to overwrite a nonempty composer draft. The panel's history-replay guard remains intact.
+The bridge only submits text, allows destructive-edit and auto-layout approvals, and observes completion. It neither fabricates results nor executes mutations independently, and it refuses to overwrite a nonempty composer draft. The panel's history-replay guard remains intact.
 
 ### Read-only browser observation
 
@@ -176,7 +176,7 @@ Each launch prints its directory under `apps/brunch-agent/.data-wipe-me/persona-
 - `session.json`: private native browser attachment, not a reusable template or public artifact.
 - `persona-brief.md`, `resume-brief.md` and `bin/persona`: the agent's private brief, latest resume notice and bridge helper (brief files are omitted on `--script` runs).
 - `script-<hash>.json` (`--script` runs only): immutable content-addressed copy of the exact preflight script bytes executed for that run (or resume).
-- `bridge-log.jsonl`: every utterance Brunch admitted, with `personaDriver` on each admitted utterance, used to reconcile resume; every destructive edit or save the launcher allowed, with what its approval panel showed; and any `script-step-failed` record if a scripted driver halted on an error.
+- `bridge-log.jsonl`: every utterance Brunch admitted, with `personaDriver` on each admitted utterance, used to reconcile resume; every destructive edit, auto layout (`layout-allowed`) or save the launcher allowed, with what its approval panel showed; and any `script-step-failed` record if a scripted driver halted on an error.
 - `net-capture-failed.json` (HASH only): written when capturing the editor's net fails and removed by the next capture that succeeds; while it stands, `evidence/net.json` may be out of date and resume refuses.
 - `evidence/`: canonical snapshot and derived transcript, tool trace, compiled `ledger.md` with its `ledger.json` commits, and `net.json`; refreshed after completed turns and on shutdown. On the website `net.json` is the bound document as the browser stores it. In HASH it is the net the editor holds, saved or not, taken through the editor's own **Export → JSON** (a download, so nothing the agent sees changes), and `saved-net.json` beside it is the process's latest saved version. Both have the website's shape, which the run packet reads.
 - `evidence/packet.json` and `packet.md`: the run packet, written on shutdown (see [Run packets](../petrinaut/README.md#run-packets)).
