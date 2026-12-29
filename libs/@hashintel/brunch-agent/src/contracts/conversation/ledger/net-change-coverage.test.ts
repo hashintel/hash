@@ -569,7 +569,7 @@ test("a listed ID names an element as stored, by its converted ID, or by its arc
   );
 });
 
-test("an entry naming an arc does not cover it when it sits on a transition, and a call entry covers only its own change", () => {
+test("an entry naming an arc does not cover it when it sits on a transition, and a call entry covers whatever its own call changed", () => {
   const serve = { kind: "transition", id: "serve" } as const;
   const arc = { kind: "arc", id: "queue-arc" } as const;
   const unestablished = (toolCallId: string): RecordedNetChange => ({
@@ -587,7 +587,7 @@ test("an entry naming an arc does not cover it when it sits on a transition, and
   expect(listed(unestablished("call-other"))).toBe(false);
   expect(
     listed(changed(arc, "user-1", { toolCallId: "call-arc", parent: serve })),
-  ).toBe(false);
+  ).toBe(true);
 });
 
 test("a reflection naming an ID a place and a type share names the changes to both", () => {

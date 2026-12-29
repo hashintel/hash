@@ -246,7 +246,9 @@ export const unexplainedChangesOf = (
  * Whether a list stands for a change, as a test made once for the list. An
  * entry stands for a change by its element, its call, or, for an element
  * stored on a parent, the parent's entry when it gives the element's ID; a
- * count alone stands for no element. An entry stands for its own element only
+ * count alone stands for no element. A call's entry stands for every change
+ * the call made: a recorded list can give the call alone where history now
+ * shows its elements. An entry stands for its own element only
  * when it gives that element's change: a parent listed only for what is
  * stored on it covers those elements, not a change to itself.
  */
@@ -287,8 +289,9 @@ export const listsChange = (
     }
   }
   return (change) => {
+    if (calls.has(change.toolCallId)) return true;
     const { element } = change;
-    if (element === undefined) return calls.has(change.toolCallId);
+    if (element === undefined) return false;
     const fields = countFieldsOf(element.kind);
     if (fields !== undefined && change.parent !== undefined)
       return (

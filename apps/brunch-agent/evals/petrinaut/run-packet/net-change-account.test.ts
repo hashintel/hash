@@ -474,6 +474,57 @@ const withSizedTypes = (sizeType: string) => ({
   })),
 });
 
+test("a constraint an old receipt or signal listed by its call alone counts as listed", () => {
+  const withConstraints = (...ids: string[]) => ({
+    ...one,
+    constraints: ids.map((id) => ({ id, name: id })),
+  });
+  const opening = user("user-1", "sub-1");
+  const listedInReceipt = [
+    read("r0", one),
+    change("add-first", "addConstraint", "r0", "r1", withConstraints("first")),
+  ];
+  const commit = committed(
+    [opening, assistant("assistant-1", "sub-1", listedInReceipt)],
+    "commit-1",
+    [entityEntry],
+  );
+  const accounts = netChangeAccountsOf({
+    messages: [
+      opening,
+      assistant("assistant-1", "sub-1", [
+        ...listedInReceipt,
+        {
+          ...commit,
+          output: {
+            ...commit.output,
+            unexplainedChanges: [
+              { operation: "addConstraint", toolCallId: "add-first" },
+            ],
+          },
+        },
+        change(
+          "add-second",
+          "addConstraint",
+          "r1",
+          "r2",
+          withConstraints("first", "second"),
+        ),
+      ]),
+      storedSignal("signal-1", "sub-1", [
+        { operation: "addConstraint", toolCallId: "add-second" },
+      ]),
+    ],
+  });
+  expect(accounts.get("sub-1")).toEqual({
+    ...zero,
+    elementsChanged: 2,
+    listedInReceipt: 1,
+    listedAtTurnEnd: 1,
+    turnEndSignals: 1,
+  });
+});
+
 test("type elements with one ID in two types count as two elements, each named or not by its own type", () => {
   const resized = [
     opened,
