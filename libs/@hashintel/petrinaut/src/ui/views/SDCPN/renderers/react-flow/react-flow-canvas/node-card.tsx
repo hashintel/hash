@@ -8,6 +8,8 @@ import {
 import type { ReactNode } from "react";
 
 interface NodeCardProps {
+  /** Ref of the outer element, from `useObjectView` */
+  ref: React.Ref<HTMLDivElement>;
   /** Class name for the outer card (nodeCardStyle plus the node's own styles) */
   cardClassName: string;
   /** Inline style overrides for the card (e.g. border/background colors) */
@@ -27,6 +29,7 @@ interface NodeCardProps {
 }
 
 export const NodeCard: React.FC<NodeCardProps> = ({
+  ref,
   cardClassName,
   cardStyle,
   cardRef,
@@ -37,7 +40,7 @@ export const NodeCard: React.FC<NodeCardProps> = ({
   children,
 }) => {
   return (
-    <div className={nodeContainerStyle}>
+    <div ref={ref} className={nodeContainerStyle}>
       <div ref={cardRef} className={cardClassName} style={cardStyle}>
         {iconContainer}
         <div className={nodeTextAreaStyle}>

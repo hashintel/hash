@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
+import { useObjectView } from "../../../../../object-views/use-object-view";
 import { useTransitionFrame } from "../../../canvas-frame-store-context";
 import { useFiringDelta } from "../../../hooks/use-firing-delta";
 import {
@@ -85,6 +86,7 @@ export const ClassicTransitionNode: React.FC<NodeProps<TransitionNodeType>> = ({
   positionAbsoluteY,
   selected,
 }: NodeProps<TransitionNodeType>) => {
+  const viewRef = useObjectView({ type: "transition", id });
   const label = withLabelWrapPoints(data.label);
   const subtitle =
     data.lambdaType === "none"
@@ -110,7 +112,7 @@ export const ClassicTransitionNode: React.FC<NodeProps<TransitionNodeType>> = ({
   const focus = selected ? "focused" : data.focus;
 
   return (
-    <div className={containerStyle}>
+    <div ref={viewRef} className={containerStyle}>
       <div
         ref={boxRef}
         className={`${nodeSurfaceStyle} ${nodeFocusStyle({ focus })} ${transitionSurfaceStyle} ${classicNodeBoxStyle} ${transitionBoxStyle}`}

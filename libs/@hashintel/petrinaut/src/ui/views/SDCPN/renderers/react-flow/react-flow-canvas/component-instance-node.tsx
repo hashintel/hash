@@ -5,6 +5,7 @@ import { css, cx } from "@hashintel/ds-helpers/css";
 import { componentInstanceHeaderHeight } from "@hashintel/petrinaut-core";
 
 import { useEditorActions } from "../../../../../../react/state/editor-context";
+import { useObjectView } from "../../../../../object-views/use-object-view";
 import { ComponentGlyph } from "../../../../../shared/component-glyph";
 import { nodeFocusStyle } from "../../../styles/focus";
 import {
@@ -229,6 +230,7 @@ export const ComponentInstanceNode: React.FC<
   isConnectable,
 }: NodeProps<ComponentInstanceNodeType>) => {
   const { toggleComponentInstanceFold } = useEditorActions();
+  const viewRef = useObjectView({ type: "componentInstance", id: data.id });
 
   // React Flow marks a node selected as a drag-selection is drawn, before the
   // change reaches the editor's own selection.
@@ -253,6 +255,7 @@ export const ComponentInstanceNode: React.FC<
 
   return (
     <div
+      ref={viewRef}
       className={nodeContainerStyle}
       onTransitionEnd={(event) => {
         if (event.propertyName === "top") {
