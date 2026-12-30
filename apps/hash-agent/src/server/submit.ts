@@ -1,15 +1,20 @@
 /**
  * Admission of one send to a conversation the request's actor owns: authorize against the stored binding without
- * claiming the storage, enforce ingress input size (`413` before storage, no cold create) and unsettled send cap (at
- * most 8 placed + queued; a ninth is refused `503 Retry-After`), count a new send against its actor's minute (`429 Retry-After`), store
- * the input under its client delivery key in one commit, and answer from the stored submission. Nothing here waits for
- * the model.
+ * claiming the storage, refuse an input too large (`413`), a ninth unsettled send (placed or queued, `503
+ * Retry-After`) and a new send past its actor's minute (`429 Retry-After`), store the input under its client delivery
+ * key in one commit, and answer from the stored submission. Nothing here waits for the model.
+ *
+ * With no writer open, a snapshot is read first, and a send new to it is counted before a writer is opened: one refused
+ * `413` or `429` there creates and opens nothing. The commit checks everything again and gives the answer. It also
+ * counts a new send that is not counted yet. A send counted but certainly not stored by its request is given back.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   InboxDoc,
+  type InboxState,
   type JsonObject,
   LiveDoc,
+  type LiveState,
   type ModelRef,
   SessionFailed,
   type SubmissionId,
@@ -44,7 +49,7 @@ import {
 } from "./shared/queued-inputs-doc.ts";
 import { receiptOf, type SubmitReceipt } from "./stored-sends.ts";
 
-import type { ReserveSend, SendReservation } from "./shared/send-budget.ts";
+import type { ReserveSend } from "./shared/send-budget.ts";
 import type { SubmitBody } from "./shared/user-input.ts";
 import type { Pool } from "pg";
 
@@ -70,6 +75,14 @@ export class ConversationUnavailable extends Error {
     this.name = "ConversationUnavailable";
   }
 }
+
+/** The inputs of `live`'s run and those queued in `inbox`: the sends that count towards `maxUnsettledSends`. */
+const unsettledSendCount = (
+  live: Readonly<LiveState>,
+  inbox: Readonly<InboxState>,
+) =>
+  (live.run?.inputs.length ?? 0) +
+  inbox.items.filter((item) => item.mode !== "write").length;
 
 type SendRefusal = Exclude<SubmitOutcome, { kind: "stored" | "forbidden" }>;
 
@@ -116,7 +129,7 @@ export type SubmitOptions = {
   readonly model: ModelRef;
   /** A new conversation's `maxTurns`: the tool rounds one run takes at most. */
   readonly maxTurns: number;
-  /** Counts a new send against its actor's budget, shared by all its conversations. */
+  /** Counts a send against its actor's budget, shared by all its conversations. */
   readonly reserveSend: ReserveSend;
 };
 
@@ -140,6 +153,8 @@ export const submitToConversation = async (
   const requestId = submitRequestId(clientDeliveryKey);
 
   const current = await conversations.peek(storageKey);
+  /** Whether the snapshot shows a send to count before its conversation is opened. */
+  let isNewToSnapshot = false;
   try {
     if (current !== undefined) {
       if (
@@ -149,39 +164,60 @@ export const submitToConversation = async (
         return { kind: "forbidden" };
       }
     } else {
+      const unstored = tooLarge ? "too-large" : "new";
       const cold = await readPostgresSnapshot(
         { pool, schema, key: storageKey },
         async (snapshot) => {
           const root = await snapshotRootFor(snapshot, binding);
           if (root === "absent") {
-            return tooLarge ? "too-large" : "allowed";
+            return unstored;
           }
           if (root === "forbidden") {
             return "forbidden";
           }
-          return tooLarge &&
-            (await snapshot.submissionByRequest(root.id, requestId)) ===
-              undefined
-            ? "too-large"
-            : "allowed";
+          if (
+            (await snapshot.submissionByRequest(root.id, requestId)) !==
+            undefined
+          ) {
+            return "stored";
+          }
+          // A saturated conversation is still opened, uncounted: that resumes work a restart cut off, so it can settle.
+          return !tooLarge &&
+            unsettledSendCount(
+              await snapshot.doc(LiveDoc, root.id),
+              await snapshot.doc(InboxDoc, root.id),
+            ) >= maxUnsettledSends
+            ? "saturated"
+            : unstored;
         },
       );
-      const verdict =
-        cold.kind === "absent"
-          ? tooLarge
-            ? "too-large"
-            : "allowed"
-          : cold.value;
-      if (verdict !== "allowed") {
+      const verdict = cold.kind === "absent" ? unstored : cold.value;
+      if (verdict === "forbidden" || verdict === "too-large") {
         return { kind: verdict };
       }
+      isNewToSnapshot = verdict === "new";
     }
   } catch (error) {
     throw unavailableOr(conversations, error, current);
   }
 
+  /** Counts this send, or throws its refusal. */
+  const reserve = () => {
+    const reserved = reserveSend(binding.actorKey);
+    if (!reserved.allowed) {
+      const { retryAfterSeconds } = reserved;
+      throw new SendRefused({ kind: "rate-limited", retryAfterSeconds });
+    }
+    return reserved;
+  };
+  let reservation: ReturnType<typeof reserve> | undefined;
   let writer: ConversationWriter | undefined;
+  /** The send's ID once this request's commit admitted it, whether or not that commit is then stored. */
+  let admittedId: SubmissionId | undefined;
   try {
+    if (isNewToSnapshot) {
+      reservation = reserve();
+    }
     writer = await conversations.acquire(storageKey);
     const { harness, storage } = writer;
     const root = await harness.root(context, {
@@ -195,9 +231,7 @@ export const submitToConversation = async (
         storage.identifyRoot({ conversationId, ...binding });
       },
     });
-    let reservation: SendReservation | undefined;
-    let admittedId: SubmissionId | undefined;
-    const admitting = root.commit(async (tx) => {
+    await root.commit(async (tx) => {
       // Absent, this read would create the document; the refusal discards that with the rest of the commit.
       if (
         !bindingAllows(await tx.doc(ConversationActorDoc, root.id), binding)
@@ -210,19 +244,15 @@ export const submitToConversation = async (
       if (tooLarge) {
         throw new SendRefused({ kind: "too-large" });
       }
-      const live = await tx.doc(LiveDoc, root.id);
-      const inboxBefore = await tx.doc(InboxDoc, root.id);
-      const queuedInputs = inboxBefore.items.filter(
-        (item) => item.mode !== "write",
-      ).length;
-      if ((live.run?.inputs.length ?? 0) + queuedInputs >= maxUnsettledSends) {
+      if (
+        unsettledSendCount(
+          await tx.doc(LiveDoc, root.id),
+          await tx.doc(InboxDoc, root.id),
+        ) >= maxUnsettledSends
+      ) {
         throw new SendRefused({ kind: "saturated" });
       }
-      reservation = reserveSend(binding.actorKey);
-      if (!reservation.allowed) {
-        const { retryAfterSeconds } = reservation;
-        throw new SendRefused({ kind: "rate-limited", retryAfterSeconds });
-      }
+      reservation ??= reserve();
       // Prune existing queued-input records before `root.admit` performs table writes.
       const hasQueuedDoc =
         (await storage.findDocument(
@@ -316,17 +346,6 @@ export const submitToConversation = async (
         (await tx.doc(QueuedInputsDoc, root.id)).inputs.push(queuedRecord);
       }
     }, context);
-    await admitting.catch((error: unknown) => {
-      // A send that may be stored stays counted; what fails after the commit never gives one back.
-      if (
-        reservation?.allowed === true &&
-        (admittedId === undefined ||
-          !storage.mayHaveStoredSubmission(admittedId))
-      ) {
-        reservation.refund();
-      }
-      throw error;
-    });
     const stored = await storage.ownedSubmissionByRequest(
       root.id,
       requestId,
@@ -356,5 +375,13 @@ export const submitToConversation = async (
       conversations.retire(writer);
     }
     throw unavailableOr(conversations, error, writer);
+  } finally {
+    // The one place a counted send is given back. One that is or may be stored stays counted, whatever failed after it.
+    if (
+      admittedId === undefined ||
+      writer?.storage.mayHaveStoredSubmission(admittedId) !== true
+    ) {
+      reservation?.refund();
+    }
   }
 };

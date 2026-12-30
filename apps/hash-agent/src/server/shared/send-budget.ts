@@ -1,6 +1,6 @@
 /**
  * How many new sends each actor may make a minute, across its conversations: Brunch's limit for HASH turns, counted here
- * because a send whose commit rolled back is given back. The windows live in this process's memory.
+ * because a send counted but not stored is given back. The windows live in this process's memory.
  */
 import {
   type TurnAdmission,

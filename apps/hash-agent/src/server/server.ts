@@ -11,7 +11,9 @@
  * delivery key > 256 encoded bytes, or invalid input/context/comments), conversation binding (403), then ingress input
  * bounds (413 for input JSON > 64 KiB or text > 32,000 code points, before storage) and unsettled-send cap (503 with
  * `Retry-After` at > 8 placed + queued), then, for a new send only, its actor's budget (429 with `Retry-After` past 30 a
- * minute over all its conversations). An already-admitted key returns its stored receipt (200), uncounted.
+ * minute over all its conversations). A key the conversation already holds returns its stored receipt (200), uncounted.
+ * With no writer open for the conversation, all but the cap is decided from a snapshot first, so such a refusal (403,
+ * 413 or 429) opens and creates nothing.
  *
  * An abort request is checked as a submit is as far as its body, which must be an empty JSON object (400 otherwise),
  * then the conversation's binding (403), before anything is claimed. It answers `200 {status}`: `stop-requested` when

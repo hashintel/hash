@@ -1,25 +1,46 @@
-/** The actors' send budget over HTTP and Postgres: what counts as a new send, and what a failed commit gives back. */
+/**
+ * The actors' send budget over HTTP and Postgres: what counts as a new send, what a send that was not stored gives
+ * back, and what a refused send leaves unopened.
+ */
 import { expect, test } from "vitest";
 
+import { createConversationRegistry } from "../../src/server/conversation-registry.ts";
+import { createSendBudget } from "../../src/server/shared/send-budget.ts";
+import {
+  ConversationUnavailable,
+  submitToConversation,
+} from "../../src/server/submit.ts";
 import { submitRequestId } from "../../src/shared/send-identity.ts";
 import {
   abort,
+  actorKeyOf,
   aliceIn,
   claimElsewhere,
+  gatedPool,
+  heldProvider,
   keyOf,
   observedFrame,
   runtimePool,
+  schema,
+  scriptedProvider,
   send,
   serveErrors,
+  settledFrame,
   setUpHashAgentFixture,
+  snapshotStart,
+  startServer,
+  storageRow,
+  storedDocuments,
   submissionCount,
   submit,
+  testDatabase,
   withServer,
 } from "./hash-agent-fixture.ts";
 import { interceptPool } from "./postgres-test-database.ts";
 
 import type { HashAgentServer } from "../../src/server/server.ts";
-import type { PoolClient } from "pg";
+import type { ReserveSend } from "../../src/server/shared/send-budget.ts";
+import type { Pool, PoolClient } from "pg";
 
 setUpHashAgentFixture();
 
@@ -194,3 +215,336 @@ test("a send whose commit rolled back or was fenced is given back; one that is o
     { pool, sendBudgetClock: () => 0 },
   );
 });
+
+/** Sends to new rooms, one after another, until one is refused 429: how many of the minute's places were left. */
+const placesLeft = async (server: HashAgentServer, prefix: string) => {
+  for (let count = 0; ; count += 1) {
+    const room = `${prefix}-${Math.floor(count / 8)}`;
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Sequential sends.
+    const answered = await sendTo(server, room, `place-${count}`);
+    if (answered !== 200) {
+      expect(answered).toMatch(/^429 after/u);
+      return count;
+    }
+  }
+};
+
+/** Stores `sends` sends in each of `rooms` on a server that closes while its model still holds the first of each. */
+const storeInterrupted = async (rooms: Record<string, number>) => {
+  const server = await startServer(heldProvider());
+  try {
+    for (const [room, sends] of Object.entries(rooms)) {
+      for (let index = 0; index < sends; index += 1) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Sequential sends.
+        expect(await sendTo(server, room, `${room}-${index}`)).toBe(200);
+      }
+    }
+  } finally {
+    await server.close();
+  }
+};
+
+const storageCount = async () =>
+  Number(
+    (
+      await runtimePool().query<{ count: string }>(
+        `SELECT count(*) FROM "${schema}".storages`,
+      )
+    ).rows[0]?.count,
+  );
+
+/** `submitToConversation` as the server calls it, on a registry of its own, for Alice's text send `key`. */
+const directSubmit = (reserveSend: ReserveSend, pool: Pool = runtimePool()) => {
+  const { models, model } = heldProvider();
+  const conversations = createConversationRegistry({
+    pool,
+    schema,
+    models,
+    onReport: () => {},
+    onCloseError: (_storageKey, error) => {
+      throw error;
+    },
+  });
+  return {
+    conversations,
+    submitDirectly: (conversationId: string, key: string) =>
+      submitToConversation(
+        { pool, schema, conversations, model, maxTurns: 1, reserveSend },
+        {
+          storageKey: keyOf(conversationId),
+          conversationId,
+          binding: {
+            actorKey: actorKeyOf("alice-session"),
+            webId: "web-alice",
+          },
+        },
+        {
+          clientDeliveryKey: key,
+          input: { kind: "text", text: key },
+          tooLarge: false,
+        },
+      ),
+  };
+};
+
+test("an actor out of budget stores and opens nothing with conversations never used, and is still answered what does not count", async () => {
+  await storeInterrupted({ "cold-room": 2, "cold-full": 8 });
+  await withServer(
+    async (server) => {
+      expect(await placesLeft(server, "spending")).toBe(30);
+      const storages = await storageCount();
+      const unused = Array.from({ length: 20 }, (_, index) => `new-${index}`);
+      expect(
+        await Promise.all(unused.map((room) => sendTo(server, room, "first"))),
+      ).toEqual(unused.map(() => "429 after 60"));
+      // Every other row belongs to a storage.
+      expect(await storageCount()).toBe(storages);
+
+      // The stored conversations are not open here: what is refused leaves them to the writer they had.
+      const owner = await storageRow(keyOf("cold-room"));
+      const body = send("long", "x".repeat(32_001));
+      expect(await sendTo(server, "cold-room", "long", { body })).toBe(413);
+      expect(await sendTo(server, "cold-room", "k", { webId: "other" })).toBe(
+        403,
+      );
+      expect(await sendTo(server, "cold-room", "k")).toBe("429 after 60");
+      expect(await storageRow(keyOf("cold-room"))).toEqual(owner);
+      expect(await sendTo(server, "cold-room", "cold-room-1")).toBe(200);
+      expect(await sendTo(server, "cold-full", "ninth")).toBe("503 after 1");
+    },
+    { provider: heldProvider(), sendBudgetClock: () => 0 },
+  );
+});
+
+test("a send refused for budget opens no writer, and one refused by a full conversation opens it uncounted", async () => {
+  await storeInterrupted({ "full-unopened": 8 });
+  let asked = 0;
+  const { conversations, submitDirectly } = directSubmit(() => {
+    asked += 1;
+    return { allowed: false, retryAfterSeconds: 7 };
+  });
+  try {
+    expect(await submitDirectly("never-opened", "first")).toEqual({
+      kind: "rate-limited",
+      retryAfterSeconds: 7,
+    });
+    expect([conversations.size, asked]).toEqual([0, 1]);
+    expect(await submitDirectly("full-unopened", "ninth")).toEqual({
+      kind: "saturated",
+    });
+    expect([conversations.size, asked]).toEqual([1, 1]);
+  } finally {
+    await conversations.close();
+  }
+});
+
+test("a full conversation a restart interrupted finishes its work though only a refused send reaches it", async () => {
+  await storeInterrupted({ resumed: 8 });
+  const scripted = scriptedProvider();
+  scripted.script(
+    Array.from({ length: 9 }, () => scripted.step("Answered.", { held: true })),
+  );
+  await withServer(
+    async (server) => {
+      // Nothing settles before the send is refused: the model is held until then.
+      expect(await sendTo(server, "resumed", "ninth")).toBe("503 after 1");
+      scripted.unblock();
+      const { record } = await settledFrame(server, aliceIn("resumed"), 8);
+      expect(new Set(record.settlements.map(({ outcome }) => outcome))).toEqual(
+        new Set(["completed"]),
+      );
+    },
+    { provider: scripted },
+  );
+});
+
+test("a send to a conversation that was full when read and has room when it commits is counted there", async () => {
+  await storeInterrupted({ drained: 8 });
+  const gated = gatedPool();
+  const scripted = scriptedProvider();
+  scripted.script(Array.from({ length: 60 }, () => scripted.step("Answered.")));
+  await withServer(
+    async (server) => {
+      const held = gated.hold(snapshotStart);
+      const late = sendTo(server, "drained", "late");
+      await held;
+      // Opens the conversation, which finishes its work while the late send still reads it as it was.
+      expect(await sendTo(server, "drained", "drained-0")).toBe(200);
+      await settledFrame(server, aliceIn("drained"), 8);
+      gated.release();
+      expect(await late).toBe(200);
+      expect(await placesLeft(server, "after-drained")).toBe(29);
+    },
+    { provider: scripted, pool: gated.pool, sendBudgetClock: () => 0 },
+  );
+});
+
+test("concurrent sends to different new conversations are admitted up to the budget, and the rest store nothing", async () => {
+  await withServer(
+    async (server) => {
+      const rooms = Array.from({ length: 40 }, (_, index) => `burst-${index}`);
+      const storages = await storageCount();
+      const answers = await Promise.all(
+        rooms.map((room) => sendTo(server, room, "first")),
+      );
+      expect(answers.filter((answered) => answered === 200)).toHaveLength(30);
+      expect(
+        answers.filter((answered) => answered === "429 after 60"),
+      ).toHaveLength(10);
+      expect(await storageCount()).toBe(storages + 30);
+    },
+    { provider: heldProvider(), sendBudgetClock: () => 0 },
+  );
+});
+
+test("a send counted before its conversation opened is given back once when the open, the root's creation or the commit fails", async () => {
+  let now = 0;
+  const { pool, setAround } = interceptPool(testDatabase().runtimePool());
+  await withServer(
+    async (server) => {
+      /** Runs `fault` in place of the statement `isMeant` picks, once, during a send to `room`; its answer. */
+      const sendFailing = async (
+        room: string,
+        isMeant: (
+          sql: string,
+          params: readonly unknown[],
+          client: PoolClient,
+        ) => boolean,
+        fault: (
+          run: () => Promise<unknown>,
+          client: PoolClient,
+        ) => Promise<unknown>,
+      ) => {
+        let hits = 0;
+        setAround((sql, run, client, params) => {
+          if (hits > 0 || !isMeant(sql, params, client)) {
+            return run();
+          }
+          hits += 1;
+          return fault(run, client);
+        });
+        const answered = await sendTo(server, room, "failing");
+        setAround((_sql, run) => run());
+        expect(hits).toBe(1);
+        serveErrors.splice(0);
+        return answered;
+      };
+      const refuse = (_run: () => Promise<unknown>, client: PoolClient) =>
+        client.query("SELECT 1 / 0");
+      const isOpenOf =
+        (room: string) => (sql: string, params: readonly unknown[]) =>
+          sql.includes("ON CONFLICT (storage_key)") &&
+          params.includes(keyOf(room));
+
+      expect(await sendFailing("unopened", isOpenOf("unopened"), refuse)).toBe(
+        500,
+      );
+      expect(await storageRow(keyOf("unopened"))).toBeUndefined();
+      expect(await placesLeft(server, "after-open")).toBe(30);
+
+      now += 60_000;
+      let creating: PoolClient | undefined;
+      const answered = await sendFailing(
+        "rootless",
+        (sql, _params, client) => {
+          if (sql.includes("INSERT INTO") && sql.includes(".conversations ")) {
+            creating = client;
+          }
+          return client === creating && sql === "COMMIT";
+        },
+        refuse,
+      );
+      expect([500, "503 after 1"]).toContain(answered);
+      expect(await storedDocuments(keyOf("rootless"))).toEqual({ root: false });
+      expect(await placesLeft(server, "after-root")).toBe(30);
+
+      // Stored by another process, so not open here. Its writer loses the storage as soon as it holds it.
+      now += 60_000;
+      await storeInterrupted({ fenced: 1 });
+      const isOpen = isOpenOf("fenced");
+      let opening: PoolClient | undefined;
+      expect(
+        await sendFailing(
+          "fenced",
+          (sql, params, client) => {
+            if (isOpen(sql, params)) {
+              opening = client;
+            }
+            return client === opening && sql === "COMMIT";
+          },
+          async (run) => {
+            const opened = await run();
+            await claimElsewhere(keyOf("fenced"));
+            return opened;
+          },
+        ),
+      ).toBe("503 after 1");
+      expect(await submissionCount(keyOf("fenced"))).toBe(1);
+      expect(await placesLeft(server, "after-fence")).toBe(30);
+    },
+    { provider: heldProvider(), pool, sendBudgetClock: () => now },
+  );
+});
+
+test("a send counted before the registry closed under its open is given back once", async () => {
+  const { pool, setAround } = interceptPool(testDatabase().runtimePool());
+  const reserveSend = createSendBudget(() => 0);
+  const { conversations, submitDirectly } = directSubmit(reserveSend, pool);
+  const opening = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  setAround(async (sql, run) => {
+    if (sql.includes("ON CONFLICT (storage_key)")) {
+      opening.resolve();
+      await release.promise;
+    }
+    return run();
+  });
+  const refused = expect(
+    submitDirectly("closed-meanwhile", "first"),
+  ).rejects.toBeInstanceOf(ConversationUnavailable);
+  await opening.promise;
+  const closing = conversations.close();
+  release.resolve();
+  await refused;
+  await closing;
+  const actorKey = actorKeyOf("alice-session");
+  const places = Array.from({ length: 32 }, () => reserveSend(actorKey));
+  expect(places.filter(({ allowed }) => allowed)).toHaveLength(30);
+});
+
+test.each([
+  { racing: "of one key", webs: ["web-alice", "web-alice"], and: 200 },
+  { racing: "from two webs", webs: ["web-alice", "web-other"], and: 403 },
+])(
+  "of two first sends $racing that both found no conversation, one is counted",
+  async ({ webs, and }) => {
+    const { pool, setAround } = interceptPool(testDatabase().runtimePool());
+    const room = `raced-${and}`;
+    await withServer(
+      async (server) => {
+        const bothCold = Promise.withResolvers<void>();
+        let coldReads = 0;
+        setAround(async (sql, run, _client, params) => {
+          const read = await run();
+          if (sql.includes(snapshotStart) && params.includes(keyOf(room))) {
+            coldReads += 1;
+            if (coldReads === 2) {
+              bothCold.resolve();
+            }
+            await bothCold.promise;
+          }
+          return read;
+        });
+        const answers = await Promise.all(
+          webs.map((webId) => sendTo(server, room, "first", { webId })),
+        );
+        setAround((_sql, run) => run());
+        expect(coldReads).toBe(2);
+        expect(answers.map(String).toSorted()).toEqual(["200", String(and)]);
+        expect(await submissionCount(keyOf(room))).toBe(1);
+        expect(await placesLeft(server, `after-${room}`)).toBe(29);
+      },
+      { provider: heldProvider(), pool, sendBudgetClock: () => 0 },
+    );
+  },
+);
