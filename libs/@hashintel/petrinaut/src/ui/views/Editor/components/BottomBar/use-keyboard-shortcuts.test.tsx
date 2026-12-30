@@ -7,7 +7,8 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { use, type ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { createPortal } from "react-dom";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
   createJsonDocHandle,
@@ -21,10 +22,13 @@ import {
 import { ActiveNetContext } from "../../../../../react/document/active-net-context";
 import { CompositionContext } from "../../../../../react/document/composition-context";
 import { PetrinautInstanceContext } from "../../../../../react/document/instance-context";
+import { SDCPNContext } from "../../../../../react/document/sdcpn-context";
 import { UndoRedoContext } from "../../../../../react/document/undo-redo-context";
 import { NotificationsContext } from "../../../../../react/notifications/context";
 import { constantStore } from "../../../../../react/shared/use-store";
 import { EditorContext } from "../../../../../react/state/editor-context";
+import { WindowFrame } from "../../shared/window-frame";
+import { WindowHostContext } from "../../shared/window-frame/window-host";
 import { useKeyboardShortcuts } from "./use-keyboard-shortcuts";
 
 const actions = vi.hoisted(() => ({
@@ -131,6 +135,51 @@ test.each([
     expect(actions.mode).not.toHaveBeenCalled();
   },
 );
+
+test("leaves the selection alone when a key is pressed in a floating window or in a popover it opened", () => {
+  actions.readOnly = false;
+  render(
+    <Selection>
+      <Shortcuts />
+      <WindowHostContext
+        value={{
+          size: { width: 400, height: 300 },
+          minSize: { width: 200, height: 150 },
+          openingStep: 0,
+          windowKey: "experiment:reorder",
+          leaving: false,
+          takesFocus: true,
+          announcer: null,
+          close: () => {},
+          bringToFront: () => {},
+        }}
+      >
+        <WindowFrame label="Reorder sweep">
+          <button type="button">Remove</button>
+          {createPortal(
+            <button type="button">Close popover</button>,
+            document.body,
+          )}
+        </WindowFrame>
+      </WindowHostContext>
+    </Selection>,
+  );
+
+  fireEvent.keyDown(screen.getByRole("button", { name: "Remove" }), {
+    key: "Delete",
+  });
+  fireEvent.keyDown(screen.getByRole("button", { name: "Close popover" }), {
+    key: "Delete",
+  });
+  fireEvent.keyDown(screen.getByRole("dialog", { name: "Reorder sweep" }), {
+    key: "n",
+  });
+  expect(actions.remove).not.toHaveBeenCalled();
+  expect(actions.mode).not.toHaveBeenCalled();
+
+  fireEvent.keyDown(document.body, { key: "Delete" });
+  expect(actions.remove).toHaveBeenCalledOnce();
+});
 
 test("the place and transition shortcuts do nothing in an editor that only composes", () => {
   actions.readOnly = false;
@@ -345,4 +394,83 @@ test("a paste that kept every name says nothing", async () => {
   });
 
   expect(addNotification).not.toHaveBeenCalled();
+});
+
+describe("while a visualizer is open", () => {
+  const visualizer = { id: "visualizer-floor", name: "Floor", code: "" };
+
+  /** The shortcuts of a net whose visualizer is selected, which opens its picture. */
+  const renderWithOpenPicture = () => {
+    actions.readOnly = false;
+    const writeText = vi.fn();
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText, readText: vi.fn() },
+    });
+    const editor = { clearSelection: vi.fn(), setSelection: vi.fn() };
+    const Wrapper = ({ children }: { children: ReactNode }) => (
+      <SDCPNContext
+        value={{
+          ...use(SDCPNContext),
+          petriNetDefinition: { ...emptyNet, visualizers: [visualizer] },
+        }}
+      >
+        <EditorContext
+          value={{
+            ...use(EditorContext),
+            ...editor,
+            hasSelection: true,
+            selection: new Map([
+              [visualizer.id, { type: "visualizer", id: visualizer.id }],
+            ]),
+          }}
+        >
+          {children}
+        </EditorContext>
+      </SDCPNContext>
+    );
+    render(<Shortcuts />, { wrapper: Wrapper });
+    return { ...editor, writeText };
+  };
+
+  /** Presses a key on the page, and says whether the browser may still act on it. */
+  const press = (key: KeyboardEventInit): boolean =>
+    fireEvent.keyDown(document.body, key);
+
+  test.each([
+    { key: "a", metaKey: true },
+    { key: "c", metaKey: true },
+    { key: "v", metaKey: true },
+    { key: "n" },
+    { key: "t" },
+    { key: "h" },
+    { key: "v" },
+  ])("leaves %j to the browser", (key) => {
+    const { setSelection, writeText } = renderWithOpenPicture();
+
+    expect(press(key)).toBe(true);
+
+    expect(setSelection).not.toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(actions.paste).not.toHaveBeenCalled();
+    expect(actions.mode).not.toHaveBeenCalled();
+  });
+
+  test("closes the picture on Escape", () => {
+    const { clearSelection } = renderWithOpenPicture();
+
+    expect(press({ key: "Escape" })).toBe(false);
+
+    expect(clearSelection).toHaveBeenCalledOnce();
+  });
+
+  test("deletes the visualizer on Delete", () => {
+    renderWithOpenPicture();
+
+    expect(press({ key: "Delete" })).toBe(false);
+
+    expect(actions.remove).toHaveBeenCalledExactlyOnceWith({
+      items: [{ type: "visualizer", id: visualizer.id }],
+    });
+  });
 });

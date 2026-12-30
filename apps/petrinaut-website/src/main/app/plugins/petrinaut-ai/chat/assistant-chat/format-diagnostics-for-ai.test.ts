@@ -134,6 +134,44 @@ describe("formatDiagnosticsForAi", () => {
     );
   });
 
+  test("names the visualizer a diagnostic belongs to, of the net or of a component", () => {
+    const withVisualizers: SDCPN = {
+      ...definition,
+      visualizers: [{ id: "visualizer__floor", name: "Floor", code: "" }],
+      components: [
+        {
+          id: "component__desk",
+          name: "Desk",
+          places: [],
+          transitions: [],
+          types: [],
+          differentialEquations: [],
+          parameters: [],
+          visualizers: [{ id: "visualizer__desk", name: "DeskView", code: "" }],
+        },
+      ],
+    };
+    const diagnosticsByUri = new Map<string, Diagnostic[]>(
+      ["visualizer__floor", "visualizer__desk", "visualizer__gone"].map(
+        (id) => [
+          `inmemory://sdcpn/net-visualizers/${id}.jsx`,
+          [diagnostic("Property 'Queu' does not exist.")],
+        ],
+      ),
+    );
+
+    expect(
+      formatDiagnosticsForAi({ definition: withVisualizers, diagnosticsByUri }),
+    ).toBe(
+      [
+        "Current TypeScript diagnostics (3 issues):",
+        "- Visualizer: Floor: error at Ln 2, Col 3: Property 'Queu' does not exist.",
+        "- Visualizer: DeskView: error at Ln 2, Col 3: Property 'Queu' does not exist.",
+        "- Visualizer: visualizer__gone: error at Ln 2, Col 3: Property 'Queu' does not exist.",
+      ].join("\n"),
+    );
+  });
+
   test("names the metric and the constraint a diagnostic belongs to", () => {
     const withMetricAndConstraint: SDCPN = {
       ...definition,

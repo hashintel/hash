@@ -13,6 +13,8 @@ import {
   type PetrinautNavigationState,
 } from "../../react/navigation/navigation";
 import { Petrinaut, type PetrinautProps } from "../petrinaut";
+import { menuPlugin } from "../plugins/optional/menu-plugin";
+import { storyNetsPlugin } from "./story-plugins";
 
 const emptySDCPN: SDCPN = {
   places: [],
@@ -79,6 +81,14 @@ export const PetrinautStoryProvider = ({
   return (
     <Petrinaut
       {...editorProps}
+      plugins={[
+        menuPlugin,
+        // A story that hides net management gets no item for nets either.
+        ...(editorProps.hideNetManagementControls === undefined
+          ? [storyNetsPlugin]
+          : []),
+        ...(editorProps.plugins ?? []),
+      ]}
       handle={currentNet.handle}
       title={currentNet.title}
       setTitle={(title) =>

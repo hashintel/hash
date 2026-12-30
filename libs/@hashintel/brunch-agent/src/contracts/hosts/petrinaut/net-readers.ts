@@ -10,6 +10,7 @@ import type {
   ComponentInstance,
   DifferentialEquation,
   Metric,
+  NetVisualizer,
   Scenario,
   SDCPN,
   Transition,
@@ -30,7 +31,7 @@ export const parseNetReaderInput = (value: unknown) =>
 
 export const netReaderDescriptions: Record<NetReaderLevel, string> = {
   outline:
-    "Read a compact outline of the current net: ids, names and core properties of places, transitions with their input and output arcs, token types, parameters, equations, scenarios, metrics, constraints, components and component instances. Code and expressions are left out: lambda, kernel, equation and metric code, the expression of a metric or a constraint, parameter overrides, component parameter values, and scenario initial states other than the shape of an ad-hoc one. Canvas positions, visual settings and host metadata are left out too. Returns { title, definition, extensions }.",
+    "Read a compact outline of the current net: ids, names and core properties of places, transitions with their input and output arcs, token types, parameters, equations, scenarios, metrics, constraints, visualizers, components and component instances. Code and expressions are left out: lambda, kernel, equation, metric and visualizer code, the expression of a metric or a constraint, parameter overrides, component parameter values, and scenario initial states other than the shape of an ad-hoc one. Canvas positions, visual settings and host metadata are left out too. Returns { title, definition, extensions }.",
   structure:
     "Read the current net's structure with every core property, including lambda, kernel, equation, scenario and metric code and the expression of each metric and constraint. Canvas positions, visualizer code, icons, colours and host metadata are left out. Returns { title, definition, extensions }.",
 };
@@ -168,11 +169,15 @@ const itemCollections = [
   "metrics",
   "constraints",
   "componentInstances",
+  "visualizers",
 ] as const satisfies readonly (keyof SDCPN)[];
 
 type ItemCollection = (typeof itemCollections)[number];
 
 type NetItem = NonNullable<SDCPN[ItemCollection]>[number];
+
+/** What both levels leave out of a visualizer: its code draws and models nothing. */
+const visualizerRules = omitAll<NetVisualizer>(["code"]);
 
 /** Code and expression fields the outline also leaves out, by collection. */
 const outlineItemRules: {
@@ -229,6 +234,7 @@ export const projectNetDefinition = (
       itemCollections.map((collection) => {
         const itemRules: FieldRules<NetItem> = {
           ...presentationalRules,
+          ...(collection === "visualizers" ? visualizerRules : {}),
           ...(level === "outline" ? outlineItemRules[collection] : {}),
         };
         return [collection, eachItem((item) => projectObject(item, itemRules))];

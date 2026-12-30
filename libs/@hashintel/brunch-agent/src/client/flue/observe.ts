@@ -10,8 +10,16 @@ import {
   readLiveToolStream,
 } from "@local/flue-aisdk-transport";
 
-import type { ObservationSnapshot } from "../session/server-record";
-import type { FlueClient, FlueConversationState } from "@flue/sdk";
+import type {
+  CommittedConversation,
+  CommittedObservation,
+  ObservationSnapshot,
+} from "../session/server-record";
+import type {
+  AgentConversationObservationSnapshot,
+  FlueClient,
+  FlueConversationState,
+} from "@flue/sdk";
 import type {
   LiveConversationProjectionOptions,
   LiveToolEvent,
@@ -32,6 +40,8 @@ export type ObservationSubscription = {
   readonly subscribe: (listener: () => void) => () => void;
   /** Asks the server again, as after a first send into an absent conversation. */
   readonly refresh: () => void;
+  /** The same observation's committed conversation, read before projection. */
+  readonly committed: CommittedConversation;
   readonly close: () => void;
 };
 
@@ -117,13 +127,21 @@ export const observeFlue = ({
    * gathered without it.
    */
   const takenEvents = new Map<string, Set<string>>();
-  /** Each call's input as last parsed, by `toolCallId`. */
+  /**
+   * Each pending call's input as last parsed, by `toolCallId`: always a
+   * prefix of the call's current text, since a call keeps it only while it
+   * stays pending on one connection, where its text only grows.
+   */
   const parsedInputs = new Map<
     string,
     { readonly inputText: string; readonly input: unknown }
   >();
   let liveInputs: LiveToolInputs = emptyLiveToolInputs;
-  let parsing: Promise<void> = Promise.resolve();
+  /** Whether a parse pass runs, and whether the input changed since it read it. */
+  let parseRunning = false;
+  let parseDirty = false;
+  /** The live input the snapshot last showed. */
+  let shownInputs = liveInputs;
 
   const snapshotOf = (): LiveObservationSnapshot => {
     const observed = observation.getSnapshot();
@@ -150,33 +168,79 @@ export const observeFlue = ({
 
   const publish = () => {
     if (closing.signal.aborted) return;
+    shownInputs = liveInputs;
     snapshot = snapshotOf();
     for (const listener of listeners) {
       listener();
     }
   };
 
-  /** Parses each pending call's input in arrival order, then shows it. */
+  /** Takes `next` as the live input, and forgets the parse of each call it no longer holds. */
+  const setLiveInputs = (next: LiveToolInputs) => {
+    liveInputs = next;
+    for (const toolCallId of parsedInputs.keys()) {
+      if (!next.pending.has(toolCallId)) parsedInputs.delete(toolCallId);
+    }
+  };
+
+  /**
+   * Parses each pending call's input whose text changed since its last parse,
+   * in arrival order, then shows it. One pass runs at a time: input that
+   * changes while it runs asks for one more pass over the latest input, not
+   * one per event. Each change replaces a call's pending entry, so a parse
+   * starts only for the entry the call holds now, and is kept only if the call
+   * still holds that entry when it ends: a parse of text the call has since
+   * left (grown past, started again or settled) never shows.
+   */
   const parsePending = () => {
-    parsing = parsing.then(async () => {
-      for (const input of liveInputs.pending.values()) {
-        if (parsedInputs.get(input.toolCallId)?.inputText === input.inputText) {
-          continue;
+    parseDirty = true;
+    if (parseRunning) return;
+    parseRunning = true;
+    const closed = () => closing.signal.aborted;
+    const pass = async () => {
+      let parsedAny = false;
+      try {
+        while (parseDirty && !closed()) {
+          parseDirty = false;
+          // Each change replaces `pending`, so this pass reads the input as it was asked to.
+          const { pending } = liveInputs;
+          for (const input of pending.values()) {
+            if (
+              liveInputs.pending.get(input.toolCallId) !== input ||
+              parsedInputs.get(input.toolCallId)?.inputText === input.inputText
+            ) {
+              continue;
+            }
+            // Each call's text parses after the one before it, in order.
+            // eslint-disable-next-line no-await-in-loop
+            const parsed = await parsePartialJson(input.inputText);
+            if (closed()) return;
+            if (liveInputs.pending.get(input.toolCallId) !== input) continue;
+            parsedInputs.set(input.toolCallId, {
+              inputText: input.inputText,
+              input: parsed.value,
+            });
+            parsedAny = true;
+          }
         }
-        // Each call's text parses after the one before it, in order.
-        // eslint-disable-next-line no-await-in-loop
-        const parsed = await parsePartialJson(input.inputText);
-        parsedInputs.set(input.toolCallId, {
-          inputText: input.inputText,
-          input: parsed.value,
-        });
+      } finally {
+        // Before any later change can ask for a pass, so none is lost.
+        parseRunning = false;
       }
-      publish();
-    });
+      if (parsedAny || shownInputs !== liveInputs) publish();
+    };
+    void pass();
   };
 
   /** Takes `event`, starting a new connection's input first when it is the connection's first event. */
   const acceptLive = (event: LiveToolEvent, firstOnConnection: boolean) => {
+    if (firstOnConnection) {
+      // The submission's input starts again: none of what an earlier connection gave is this one's.
+      for (const input of liveInputs.pending.values()) {
+        if (input.submissionId !== event.submissionId) continue;
+        parsedInputs.delete(input.toolCallId);
+      }
+    }
     const connected = firstOnConnection
       ? beginLiveToolConnection(liveInputs, event.submissionId)
       : liveInputs;
@@ -185,7 +249,7 @@ export const observeFlue = ({
       recordFactsOf(observation.getSnapshot().conversation),
     );
     if (next === liveInputs) return;
-    liveInputs = next;
+    setLiveInputs(next);
     parsePending();
   };
 
@@ -265,10 +329,28 @@ export const observeFlue = ({
   const unsubscribe = observation.subscribe(() => {
     const state = observation.getSnapshot().conversation;
     openLiveStreams(state);
-    liveInputs = admitLiveToolInputs(liveInputs, recordFactsOf(state));
+    setLiveInputs(admitLiveToolInputs(liveInputs, recordFactsOf(state)));
     publish();
   });
   openLiveStreams(observation.getSnapshot().conversation);
+
+  let committedSource: AgentConversationObservationSnapshot | undefined;
+  let committedSnapshot: CommittedObservation | undefined;
+  const committedSnapshotOf = (): CommittedObservation => {
+    const observed = observation.getSnapshot();
+    if (observed !== committedSource || committedSnapshot === undefined) {
+      committedSource = observed;
+      committedSnapshot = {
+        phase: observed.phase,
+        messages: observed.conversation?.messages,
+        ...(observed.conversation === undefined
+          ? {}
+          : { settlements: observed.conversation.settlements }),
+        error: observed.error,
+      };
+    }
+    return committedSnapshot;
+  };
 
   return {
     getSnapshot: () => snapshot,
@@ -279,10 +361,17 @@ export const observeFlue = ({
       };
     },
     refresh: () => observation.refresh(),
+    // Flue's own: it shows itself closed to its listeners once, then drops them.
+    committed: {
+      getSnapshot: committedSnapshotOf,
+      subscribe: (listener) => observation.subscribe(listener),
+    },
     close: () => {
+      if (closing.signal.aborted) return;
       closing.abort();
       for (const stream of liveStreams.values()) stream.stop.abort();
       liveStreams.clear();
+      parsedInputs.clear();
       unsubscribe();
       observation.close();
       listeners.clear();

@@ -9,9 +9,13 @@ import {
 import { css } from "@hashintel/ds-helpers/css";
 
 import { brunchEditorPlugin } from "../../hosts/petrinaut/editor-api";
+import { useLatest } from "../shared/use-latest";
 import { BrunchPanel } from "./panel";
+import { useTemporaryEditRefusal } from "./temporary-editor-compat";
 
-import type { PetrinautAiAssistant } from "./petrinaut";
+import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
+import type { SessionEditor } from "./editor-browser-calls";
+import type { BrunchPanelConfig } from "./petrinaut";
 import type { PluginHook } from "@hashintel/petrinaut/ui/plugin";
 
 /**
@@ -22,13 +26,13 @@ import type { PluginHook } from "@hashintel/petrinaut/ui/plugin";
  * that document only.
  */
 export interface BrunchAssistantHost {
-  /** Brunch's assistant, or `null` until the host binds its conversation. */
-  readonly assistant: PetrinautAiAssistant | null;
+  /** Brunch's panel configuration, or `null` until the host binds its conversation. */
+  readonly assistant: BrunchPanelConfig | null;
   /**
-   * Marks Brunch's assistant as shown on the document with `documentId`, and
+   * Marks Brunch's assistant as shown in `editor`, on its document, and
    * returns the call that unmarks it.
    */
-  readonly show: (documentId: string) => () => void;
+  readonly show: (editor: SessionEditor) => () => void;
 }
 
 export const BrunchAssistantContext = createContext<BrunchAssistantHost | null>(
@@ -43,22 +47,33 @@ const connectingStyle = css({
 
 /**
  * Brunch's panel content. The editor mounts it only while it shows Brunch's
- * assistant, so it marks Brunch as shown on `documentId` for the host, which
+ * assistant, so it marks Brunch as shown in its editor for the host, which
  * connects Brunch only then, and renders `children` once the host has bound
  * the conversation.
  */
 const BrunchAssistantContent = ({
-  documentId,
+  api,
   children,
 }: {
-  documentId: string;
-  children: (assistant: PetrinautAiAssistant) => ReactNode;
+  api: BrunchEditorApi;
+  children: (config: BrunchPanelConfig) => ReactNode;
 }) => {
   const host = use(BrunchAssistantContext);
-  // Optional so the hook below runs before the missing-provider throw.
+  // Optional so the hooks below run before the missing-provider throw.
   const show = host?.show;
+  // The refusal reads the editor's latest state, so the editor keeps one
+  // object for as long as its document does.
+  const latestEditRefusal = useLatest(useTemporaryEditRefusal());
+  const editorOf = (editorApi: BrunchEditorApi): SessionEditor => ({
+    api: editorApi,
+    editRefusal: (operation) => latestEditRefusal.current(operation),
+  });
+  const [editor, setEditor] = useState(() => editorOf(api));
+  if (editor.api.document !== api.document) {
+    setEditor(editorOf(api));
+  }
   // Before paint, so the host's assistant replaces this frame unseen.
-  useLayoutEffect(() => show?.(documentId), [show, documentId]);
+  useLayoutEffect(() => show?.(editor), [show, editor]);
 
   if (host === null) {
     throw new Error("BrunchAssistantContext has no provider above <Petrinaut>");
@@ -84,10 +99,10 @@ const useBrunchPlugin: PluginHook<typeof brunchEditorPlugin> = (api) => {
     provides: api,
     assistant: {
       content: (
-        <BrunchAssistantContent documentId={api.document.id}>
-          {(assistant) => (
+        <BrunchAssistantContent api={api}>
+          {(config) => (
             <BrunchPanel
-              aiAssistant={assistant}
+              config={config}
               api={api}
               initialMessage={promptText}
               onInitialMessageConsumed={() => setPromptText(null)}

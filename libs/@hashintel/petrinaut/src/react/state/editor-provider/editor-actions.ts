@@ -1,4 +1,14 @@
 import {
+  closeWindow,
+  type OpenWindow,
+  openWindow,
+  raiseWindow,
+  replaceWindow,
+  windowKey,
+  windowOf,
+} from "../open-windows";
+import { chooseCard, chooseSurface, takeBackView } from "../results-choices";
+import {
   simulateDrawerToNavigationOverlay,
   simulateDrawerToNavigationResource,
 } from "../simulate-drawer-location";
@@ -48,6 +58,16 @@ export const createEditorActions = ({
 }): EditorActions => {
   const patch = (changes: Partial<EditorState>) =>
     setState((prev) => ({ ...prev, ...changes }));
+
+  // A change that leaves the list as it was leaves the state as it was, so
+  // no reader renders.
+  const changeWindows = (
+    change: (windows: readonly OpenWindow[]) => readonly OpenWindow[],
+  ) =>
+    setState((prev) => {
+      const openWindows = change(prev.openWindows);
+      return openWindows === prev.openWindows ? prev : { ...prev, openWindows };
+    });
 
   const navigateTo: EditorActions["navigateTo"] = (target) => {
     const drawerChangesOverlay =
@@ -117,6 +137,13 @@ export const createEditorActions = ({
 
     // Mode, view, drawer and selection flow back in through `effectiveState`,
     // which derives them from navigation state on every render.
+
+    if (target.simulateDrawer?.type === "view-experiment") {
+      const { experimentId } = target.simulateDrawer;
+      changeWindows((windows) =>
+        raiseWindow(windows, windowKey({ kind: "experiment", experimentId })),
+      );
+    }
   };
 
   return {
@@ -251,5 +278,44 @@ export const createEditorActions = ({
     },
     setAssistantPlacement: (placement) =>
       patch({ assistantPlacement: placement }),
+    openWindow: (window) =>
+      changeWindows((windows) => openWindow(windows, window)),
+    closeWindow: (key) =>
+      setState((prev) => {
+        const openWindows = closeWindow(prev.openWindows, key);
+        return openWindows === prev.openWindows
+          ? prev
+          : {
+              ...prev,
+              openWindows,
+              resultsChoices: takeBackView(
+                prev.resultsChoices,
+                windowOf(prev.openWindows, key),
+              ),
+            };
+      }),
+    bringWindowToFront: (key) =>
+      changeWindows((windows) => raiseWindow(windows, key)),
+    chooseCard: (experimentId, metricId, change) =>
+      setState((prev) => ({
+        ...prev,
+        resultsChoices: chooseCard(
+          prev.resultsChoices,
+          experimentId,
+          metricId,
+          change,
+        ),
+      })),
+    chooseSurface: (experimentId, change) =>
+      setState((prev) => ({
+        ...prev,
+        resultsChoices: chooseSurface(
+          prev.resultsChoices,
+          experimentId,
+          change,
+        ),
+      })),
+    updateWindow: (window) =>
+      changeWindows((windows) => replaceWindow(windows, window)),
   };
 };

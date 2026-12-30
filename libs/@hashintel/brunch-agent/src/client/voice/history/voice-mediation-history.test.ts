@@ -219,7 +219,6 @@ test("reopens local captions against canonical submission identities without pha
   history.begin({ id: "never-admitted", text: "Pending" });
   const restored = new VoiceMediationHistory("conversation", storage);
   restored.sync({
-    conversationId: "conversation",
     settlements: [],
     messages: [
       {

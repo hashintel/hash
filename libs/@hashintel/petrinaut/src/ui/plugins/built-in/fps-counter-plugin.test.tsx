@@ -83,10 +83,10 @@ it("registers the palette command and shortcut without a toolbar button", () => 
     screen.queryByRole("button", { name: "Toggle browser FPS" }),
   ).toBeNull();
   expect(registry.list()).toMatchObject([
-    { id: "hash.fps.toggleFps", shortcut: "mod+shift+f" },
+    { id: "hash.fps.toggle-fps", shortcut: "mod+shift+f" },
   ]);
   act(() => {
-    registry.execute("hash.fps.toggleFps");
+    registry.execute("hash.fps.toggle-fps");
   });
   expect(
     screen.getByRole("region", { name: "Browser FPS counter" }),

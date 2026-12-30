@@ -35,6 +35,7 @@ const actions: ThreadActions = {
   stop: action("stop"),
   respondToApproval: action("respondToApproval"),
   retrySend: action("retrySend"),
+  reconnect: action("reconnect"),
   dismissNotice: action("dismissNotice"),
 };
 

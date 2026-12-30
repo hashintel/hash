@@ -24,9 +24,9 @@ import {
 } from "@hashintel/petrinaut-core";
 
 import { pendingCommentsFor } from "./comments";
-import { BrunchLedgerCommentsBar } from "./comments-bar";
-import { foldBrunchLedgerHistory } from "./history";
-import { BrunchLedgerPane, type LedgerCanvas } from "./pane";
+import { LedgerCommentsBar } from "./comments-bar";
+import { foldLedgerHistory } from "./history";
+import { LedgerPane, type LedgerCanvas } from "./pane";
 import {
   changedAgainWithoutReasoning,
   changedWithoutReasoning,
@@ -35,7 +35,7 @@ import {
   reflectionsSwitchLabel,
 } from "./wording";
 
-import type { PetrinautAiComposerControlContext } from "../../hosts/petrinaut/composer-control";
+import type { HostSend } from "../../flue/open-session";
 import type { SDCPN } from "@hashintel/petrinaut-core";
 
 // jsdom does not implement scrolling or layout.
@@ -133,12 +133,12 @@ const reservoirPlace = {
 
 test("renders accepted commits as a document whose records carry their addresses, not as visible IDs", () => {
   render(
-    <BrunchLedgerPane
+    <LedgerPane
       canvas={beside()}
-      history={foldBrunchLedgerHistory([assistant(commit("c1"))])}
+      history={foldLedgerHistory([assistant(commit("c1"))])}
     />,
   );
-  const document = screen.getByTestId("brunch-ledger-document");
+  const document = screen.getByTestId("ledger-document");
   expect(document.textContent).toContain("Hillcrest service reservoir");
   expect(document.textContent).not.toContain("e1");
   expect(document.querySelector('[data-ledger-address="e1"]')).not.toBeNull();
@@ -175,9 +175,9 @@ test("shows a threshold's stated timing beside the timing nobody has given yet",
     ],
   ];
   render(
-    <BrunchLedgerPane
+    <LedgerPane
       canvas={beside()}
-      history={foldBrunchLedgerHistory([
+      history={foldLedgerHistory([
         assistant(commit("ledger-1", {}, entries, ["e1", "c1", "c2"])),
       ])}
     />,
@@ -217,9 +217,9 @@ test("never shows refused, failed, pending or unbound commits", () => {
     }),
   ]) {
     const { container, unmount } = render(
-      <BrunchLedgerPane
+      <LedgerPane
         canvas={beside()}
-        history={foldBrunchLedgerHistory([assistant(part)])}
+        history={foldLedgerHistory([assistant(part)])}
       />,
     );
     expect(container.textContent).toContain(
@@ -254,16 +254,15 @@ test("counts accepted commits as activity, not net changes or reads", () => {
     },
   };
   expect(
-    foldBrunchLedgerHistory([
-      assistant(commit("c1"), settledChange, unchangedRead),
-    ]).activityIdentities,
+    foldLedgerHistory([assistant(commit("c1"), settledChange, unchangedRead)])
+      .activityIdentities,
   ).toEqual(["c1"]);
 });
 
 test("explains a selected net element from the reflection naming it, and marks the records behind it", () => {
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(reflected)}
+    <LedgerPane
+      history={foldLedgerHistory(reflected)}
       canvas={beside({ selection: [reservoirPlace] })}
     />,
   );
@@ -275,7 +274,7 @@ test("explains a selected net element from the reflection naming it, and marks t
   );
   expect(basis.textContent).toContain("The reservoir holds a day of supply.");
   expect(basis.textContent).toContain("“The reservoir holds a day of supply.”");
-  const document = screen.getByTestId("brunch-ledger-document");
+  const document = screen.getByTestId("ledger-document");
   expect(document.hasAttribute("data-tracing")).toBe(true);
   expect(scrollIntoView).toHaveBeenCalled();
   for (const address of ["e1", "c1"])
@@ -288,8 +287,8 @@ test("explains a selected net element from the reflection naming it, and marks t
 
 test("says no reasoning was recorded for a selected element no reflection names", () => {
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(reflected)}
+    <LedgerPane
+      history={foldLedgerHistory(reflected)}
       canvas={beside({
         selection: [{ type: "place", id: toPetrinautId("elsewhere") }],
       })}
@@ -300,19 +299,19 @@ test("says no reasoning was recorded for a selected element no reflection names"
       .textContent,
   ).toContain("Brunch recorded no reasoning for the selected net elements.");
   expect(
-    screen.getByTestId("brunch-ledger-document").querySelector("[data-traced]"),
+    screen.getByTestId("ledger-document").querySelector("[data-traced]"),
   ).toBeNull();
 });
 
 test("shows reflections under their entities only when switched on, and selects their net elements", async () => {
   const onSelectNetElements = vi.fn();
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(reflected)}
+    <LedgerPane
+      history={foldLedgerHistory(reflected)}
       canvas={beside({ select: onSelectNetElements })}
     />,
   );
-  const document = screen.getByTestId("brunch-ledger-document");
+  const document = screen.getByTestId("ledger-document");
   expect(document.querySelector('[data-ledger-address="r1"]')).toBeNull();
 
   fireEvent.click(
@@ -328,8 +327,8 @@ test("shows reflections under their entities only when switched on, and selects 
 
 test("offers no selection for a reflection whose element the open net lacks", async () => {
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(reflected)}
+    <LedgerPane
+      history={foldLedgerHistory(reflected)}
       canvas={beside({ net: { ...earlierVersion, places: [] } })}
     />,
   );
@@ -339,7 +338,7 @@ test("offers no selection for a reflection whose element the open net lacks", as
   await waitFor(() =>
     expect(
       screen
-        .getByTestId("brunch-ledger-document")
+        .getByTestId("ledger-document")
         .querySelector('[data-ledger-address="r1"]'),
     ).not.toBeNull(),
   );
@@ -435,12 +434,12 @@ const besideOverflow = (canvas: Partial<LedgerCanvas> = {}): LedgerCanvas =>
 
 test("marks reflections on elements the open version lacks, and leaves the records unchanged", async () => {
   const { rerender } = render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(reflectedAcrossVersions)}
+    <LedgerPane
+      history={foldLedgerHistory(reflectedAcrossVersions)}
       canvas={beside()}
     />,
   );
-  const document = screen.getByTestId("brunch-ledger-document");
+  const document = screen.getByTestId("ledger-document");
   fireEvent.click(
     screen.getByRole("checkbox", { name: reflectionsSwitchName }),
   );
@@ -452,8 +451,8 @@ test("marks reflections on elements the open version lacks, and leaves the recor
 
   // The open net alone marks nothing until another saved version is loaded.
   rerender(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(reflectedAcrossVersions)}
+    <LedgerPane
+      history={foldLedgerHistory(reflectedAcrossVersions)}
       canvas={beside()}
       versionLoaded
     />,
@@ -534,13 +533,13 @@ test("renders a history recorded with kinded addresses with all of its records",
     ),
   ];
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(messages)}
+    <LedgerPane
+      history={foldLedgerHistory(messages)}
       canvas={beside()}
       versionLoaded
     />,
   );
-  const document = screen.getByTestId("brunch-ledger-document");
+  const document = screen.getByTestId("ledger-document");
   expect(document.textContent).toContain("Overflow channel");
   expect(document.textContent).toContain("Hillcrest service reservoir");
   expect(document.textContent).toContain(
@@ -570,13 +569,13 @@ const selectText = (element: Element) => {
 test("comments on the records a selection touches, and keeps the comment pending under the first of them", async () => {
   const comments = pendingCommentsFor({}, "conversation");
   render(
-    <BrunchLedgerPane
+    <LedgerPane
       canvas={beside()}
-      history={foldBrunchLedgerHistory(reflected)}
+      history={foldLedgerHistory(reflected)}
       comments={comments}
     />,
   );
-  const document = screen.getByTestId("brunch-ledger-document");
+  const document = screen.getByTestId("ledger-document");
   const claim = document.querySelector('[data-ledger-address="c1"]');
   if (!claim) throw new Error("The claim is not rendered.");
 
@@ -623,28 +622,27 @@ test("Send uses the current edit without Save, keeps it on failure, and Cancel b
   const comments = pendingCommentsFor(net, "conversation");
   const added = comments.add({ records: ["c1"], text: "Only in winter." });
   let failSend = () => {};
-  const submitText = vi.fn<PetrinautAiComposerControlContext["submitText"]>(
+  const submitText = vi.fn<HostSend>(
     () =>
-      new Promise((_resolve, reject) => {
-        failSend = () => reject(new Error("offline"));
+      new Promise((resolve) => {
+        failSend = () => resolve("not-admitted");
       }),
   );
-  const context: PetrinautAiComposerControlContext = {
-    conversationId: "conversation",
-    messages: [],
-    status: "ready",
-    submitText,
-    stop: async () => {},
-  };
+  const context = { status: "ready" } as const;
   const view = (paneKey: string) => (
     <>
-      <BrunchLedgerPane
+      <LedgerPane
         canvas={beside()}
         key={paneKey}
-        history={foldBrunchLedgerHistory(reflected)}
+        history={foldLedgerHistory(reflected)}
         comments={comments}
       />
-      <BrunchLedgerCommentsBar context={context} net={net} />
+      <LedgerCommentsBar
+        context={context}
+        owner="conversation"
+        send={submitText}
+        net={net}
+      />
     </>
   );
   const { rerender } = render(view("original"));
@@ -697,9 +695,9 @@ test("shows a pending comment once, though its record appears under several enti
   const comments = pendingCommentsFor({}, "conversation");
   comments.add({ records: ["c1"], text: "Only in winter." });
   render(
-    <BrunchLedgerPane
+    <LedgerPane
       canvas={beside()}
-      history={foldBrunchLedgerHistory([
+      history={foldLedgerHistory([
         assistant(
           commit(
             "ledger-1",
@@ -736,7 +734,7 @@ test("shows a pending comment once, though its record appears under several enti
       comments={comments}
     />,
   );
-  const document = screen.getByTestId("brunch-ledger-document");
+  const document = screen.getByTestId("ledger-document");
   expect(document.querySelectorAll('[data-ledger-address="c1"]')).toHaveLength(
     2,
   );
@@ -776,13 +774,13 @@ test.each([false, true])(
       ),
     ];
     render(
-      <BrunchLedgerPane
+      <LedgerPane
         canvas={beside()}
-        history={foldBrunchLedgerHistory(messages)}
+        history={foldLedgerHistory(messages)}
         comments={comments}
       />,
     );
-    const document = screen.getByTestId("brunch-ledger-document");
+    const document = screen.getByTestId("ledger-document");
     expect(document.textContent).toContain(
       mergeBranches ? "Seasonal capacity" : "Summer capacity",
     );
@@ -797,15 +795,13 @@ test.each([false, true])(
 
 test("offers no comment on a selection outside the records", () => {
   render(
-    <BrunchLedgerPane
+    <LedgerPane
       canvas={beside()}
-      history={foldBrunchLedgerHistory(reflected)}
+      history={foldLedgerHistory(reflected)}
       comments={pendingCommentsFor({}, "conversation")}
     />,
   );
-  const heading = screen
-    .getByTestId("brunch-ledger-document")
-    .querySelector("h1");
+  const heading = screen.getByTestId("ledger-document").querySelector("h1");
   if (!heading) throw new Error("The title is not rendered.");
   selectText(heading);
   expect(screen.queryByRole("button", { name: "Comment" })).toBeNull();
@@ -828,9 +824,9 @@ test("marks the records of a sent comment until Brunch resolves it", () => {
     ],
   } satisfies LedgerHistoryMessage;
   const { unmount } = render(
-    <BrunchLedgerPane
+    <LedgerPane
       canvas={beside()}
-      history={foldBrunchLedgerHistory([...reflected, sent])}
+      history={foldLedgerHistory([...reflected, sent])}
     />,
   );
   expect(
@@ -841,9 +837,9 @@ test("marks the records of a sent comment until Brunch resolves it", () => {
   unmount();
 
   render(
-    <BrunchLedgerPane
+    <LedgerPane
       canvas={beside()}
-      history={foldBrunchLedgerHistory([
+      history={foldLedgerHistory([
         ...reflected,
         sent,
         assistant(
@@ -878,7 +874,7 @@ test("marks the records of a sent comment until Brunch resolves it", () => {
 const latestTurnMarks = () =>
   [
     ...screen
-      .getByTestId("brunch-ledger-document")
+      .getByTestId("ledger-document")
       .querySelectorAll<HTMLElement>("[data-ledger-change]"),
   ].map(({ dataset }) => `${dataset.ledgerAddress} ${dataset.ledgerChange}`);
 
@@ -946,13 +942,10 @@ test("marks every occurrence the latest turn added or changed, but not what a re
     "r2 added",
   ];
   const { unmount } = render(
-    <BrunchLedgerPane
-      canvas={beside()}
-      history={foldBrunchLedgerHistory(latestTurn)}
-    />,
+    <LedgerPane canvas={beside()} history={foldLedgerHistory(latestTurn)} />,
   );
   expect(latestTurnMarks()).toEqual(expected);
-  const document = screen.getByTestId("brunch-ledger-document");
+  const document = screen.getByTestId("ledger-document");
   // The superseded claim stays as struck-through context, without a mark.
   const superseded = [
     ...document.querySelectorAll<HTMLElement>('[data-ledger-address="c1"]'),
@@ -968,9 +961,9 @@ test("marks every occurrence the latest turn added or changed, but not what a re
 
   // A next turn clears the marks until it changes something.
   render(
-    <BrunchLedgerPane
+    <LedgerPane
       canvas={beside()}
-      history={foldBrunchLedgerHistory([
+      history={foldLedgerHistory([
         ...latestTurn,
         user("user-3", "That is all for now."),
       ])}
@@ -1004,12 +997,12 @@ const netOnly = [
 test("lists reflections that cite only net elements in their own section when switched on, and selects their net elements", async () => {
   const onSelectNetElements = vi.fn();
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(netOnly)}
+    <LedgerPane
+      history={foldLedgerHistory(netOnly)}
       canvas={besideOverflow({ select: onSelectNetElements })}
     />,
   );
-  const document = screen.getByTestId("brunch-ledger-document");
+  const document = screen.getByTestId("ledger-document");
   expect(document.querySelector('[data-ledger-address="r2"]')).toBeNull();
   expect(
     screen.queryByRole("heading", { name: reasoningAboutTheNetHeading }),
@@ -1037,10 +1030,7 @@ test("lists reflections that cite only net elements in their own section when sw
 
 test("has no section for reasoning about the net when every reflection sits under a record", async () => {
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(reflected)}
-      canvas={beside()}
-    />,
+    <LedgerPane history={foldLedgerHistory(reflected)} canvas={beside()} />,
   );
   fireEvent.click(
     screen.getByRole("checkbox", { name: reflectionsSwitchName }),
@@ -1048,7 +1038,7 @@ test("has no section for reasoning about the net when every reflection sits unde
   await waitFor(() =>
     expect(
       screen
-        .getByTestId("brunch-ledger-document")
+        .getByTestId("ledger-document")
         .querySelector('[data-ledger-address="r1"]'),
     ).not.toBeNull(),
   );
@@ -1062,8 +1052,8 @@ test("labels the reflections switch with how many reflections the Ledger holds a
     screen.getByRole("checkbox", { name: reflectionsSwitchLabel(count) });
 
   const { unmount } = render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory([assistant(commit("c1"))])}
+    <LedgerPane
+      history={foldLedgerHistory([assistant(commit("c1"))])}
       canvas={beside()}
     />,
   );
@@ -1071,16 +1061,13 @@ test("labels the reflections switch with how many reflections the Ledger holds a
   unmount();
 
   const { rerender } = render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(netOnly)}
-      canvas={beside()}
-    />,
+    <LedgerPane history={foldLedgerHistory(netOnly)} canvas={beside()} />,
   );
   expect(reflectionsSwitch({ held: 2, added: 1 })).toBeTruthy();
   // Once the user has moved past the latest turn, nothing is new.
   rerender(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(netOnly)}
+    <LedgerPane
+      history={foldLedgerHistory(netOnly)}
       canvas={beside()}
       highlightChanges={false}
     />,
@@ -1090,14 +1077,14 @@ test("labels the reflections switch with how many reflections the Ledger holds a
 
 test("announces a commit of reflections that cite no claim or entity where the Ledger shows them", async () => {
   // The tab's badge counts the commit as something new to read.
-  expect(foldBrunchLedgerHistory(netOnly).activityIdentities).toEqual([
-    ...foldBrunchLedgerHistory(reflected).activityIdentities,
+  expect(foldLedgerHistory(netOnly).activityIdentities).toEqual([
+    ...foldLedgerHistory(reflected).activityIdentities,
     "ledger-2",
   ]);
 
   const { rerender } = render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(reflected)}
+    <LedgerPane
+      history={foldLedgerHistory(reflected)}
       canvas={beside()}
       highlightChanges={false}
     />,
@@ -1106,8 +1093,8 @@ test("announces a commit of reflections that cite no claim or entity where the L
     name: reflectionsSwitchLabel({ held: 1, added: 0 }),
   });
   rerender(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(netOnly)}
+    <LedgerPane
+      history={foldLedgerHistory(netOnly)}
       canvas={besideOverflow()}
     />,
   );
@@ -1220,8 +1207,8 @@ const selectionBasis = () =>
 
 test("says which turn changed a selected element no reflection names, before the first commit", () => {
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(queueBuilt)}
+    <LedgerPane
+      history={foldLedgerHistory(queueBuilt)}
       canvas={beside({ selection: [queueItem] })}
     />,
   );
@@ -1235,8 +1222,8 @@ test("says which turn changed a selected element no reflection names, before the
 
 test("says once for each turn that changed selected elements no reflection names", () => {
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory([...queueBuilt, ...reflected])}
+    <LedgerPane
+      history={foldLedgerHistory([...queueBuilt, ...reflected])}
       canvas={beside({
         selection: [
           queueItem,
@@ -1279,8 +1266,8 @@ const serveReflected = [
 
 test("explains a selected arc through the reflection naming its transition, and says it names the transition", () => {
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory([...queueBuilt, ...serveReflected])}
+    <LedgerPane
+      history={foldLedgerHistory([...queueBuilt, ...serveReflected])}
       canvas={beside({ selection: [serveArcItem] })}
     />,
   );
@@ -1302,8 +1289,8 @@ test("finds what a selected element is stored on in the open net when history ne
     transitions: [serveTransition],
   }) as unknown as SDCPN;
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(serveReflected)}
+    <LedgerPane
+      history={foldLedgerHistory(serveReflected)}
       canvas={beside({ net: openNet, selection: [serveArcItem] })}
     />,
   );
@@ -1342,8 +1329,8 @@ test("explains a selected element inside a component through the reflection nami
     ),
   ];
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(deskReflected)}
+    <LedgerPane
+      history={foldLedgerHistory(deskReflected)}
       canvas={beside({
         net: openNet,
         selection: [{ type: "place", id: "tray" }],
@@ -1361,8 +1348,8 @@ test("explains a selected element inside a component through the reflection nami
 
 test("shows the reflections of a mixed selection, then the turns that changed the rest", () => {
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory([...queueBuilt, ...reflected])}
+    <LedgerPane
+      history={foldLedgerHistory([...queueBuilt, ...reflected])}
       canvas={beside({ selection: [reservoirPlace, queueItem] })}
     />,
   );
@@ -1425,8 +1412,8 @@ const serveReflectedThenReweighted = (reflectedAgain: boolean) => [
 
 test("says which turn changed a selected arc again after the reflection naming its transition, without recorded reasoning", () => {
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(serveReflectedThenReweighted(false))}
+    <LedgerPane
+      history={foldLedgerHistory(serveReflectedThenReweighted(false))}
       canvas={beside({ selection: [serveArcItem] })}
     />,
   );
@@ -1447,8 +1434,8 @@ test("says which turn changed a selected arc again after the reflection naming i
 
 test("says nothing of a selected arc's later change when a reflection naming its transition followed it", () => {
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(serveReflectedThenReweighted(true))}
+    <LedgerPane
+      history={foldLedgerHistory(serveReflectedThenReweighted(true))}
       canvas={beside({ selection: [serveArcItem] })}
     />,
   );
@@ -1498,8 +1485,8 @@ const queueReflectedThenRenamed = (renamed: boolean) => [
 
 test("says which turn changed a selected element again after the reflections it shows, without recorded reasoning", () => {
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(queueReflectedThenRenamed(true))}
+    <LedgerPane
+      history={foldLedgerHistory(queueReflectedThenRenamed(true))}
       canvas={beside({ selection: [queueItem] })}
     />,
   );
@@ -1514,8 +1501,8 @@ test("says which turn changed a selected element again after the reflections it 
 
 test("says nothing of later changes when none followed the reflections it shows", () => {
   render(
-    <BrunchLedgerPane
-      history={foldBrunchLedgerHistory(queueReflectedThenRenamed(false))}
+    <LedgerPane
+      history={foldLedgerHistory(queueReflectedThenRenamed(false))}
       canvas={beside({ selection: [queueItem] })}
     />,
   );
@@ -1540,15 +1527,12 @@ test("shows the Ledger's records and reflections without recorded changes when t
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
     render(
-      <BrunchLedgerPane
-        history={foldBrunchLedgerHistory([
-          ...queueBuiltFromUnreadNet,
-          ...reflected,
-        ])}
+      <LedgerPane
+        history={foldLedgerHistory([...queueBuiltFromUnreadNet, ...reflected])}
         canvas={beside({ selection: [reservoirPlace, queueItem] })}
       />,
     );
-    expect(screen.getByTestId("brunch-ledger-document").textContent).toContain(
+    expect(screen.getByTestId("ledger-document").textContent).toContain(
       "Hillcrest service reservoir",
     );
     const basis = selectionBasis();
@@ -1567,8 +1551,8 @@ test("shows the recorded change of a selected element and logs nothing when the 
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
     render(
-      <BrunchLedgerPane
-        history={foldBrunchLedgerHistory([...queueBuilt, ...reflected])}
+      <LedgerPane
+        history={foldLedgerHistory([...queueBuilt, ...reflected])}
         canvas={beside({ selection: [queueItem] })}
       />,
     );

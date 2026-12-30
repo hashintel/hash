@@ -92,6 +92,9 @@ const awaitingApproval = (
   },
 });
 
+/** A lease the server confirms as soon as it is asked. */
+const leaseConfirmed = async () => {};
+
 const destructiveInput = {
   items: [
     { type: "place", id: "queue" },
@@ -283,6 +286,24 @@ describe("Brunch destructive edit approval", () => {
     expect(screen.getByText("Remove fusion — Buffer")).not.toBeNull();
   });
 
+  test("names a removed visualizer of a net", () => {
+    const ApprovalWidget = createBrunchMutationApprovalWidget(
+      "removeNetVisualizer",
+    );
+    render(
+      <ApprovalWidget
+        args={{ visualizerId: "lanes" }}
+        net={netWith({
+          ...wiredNet,
+          visualizers: [{ id: "lanes", name: "Lanes", code: "return null;" }],
+        })}
+        {...awaitingApproval("removeNetVisualizer", "remove-1")}
+      />,
+    );
+
+    expect(screen.getByText("Remove visualizer — Lanes")).not.toBeNull();
+  });
+
   test("names the member a fusion replacement takes out, and the one that joins", () => {
     const ApprovalWidget = createBrunchMutationApprovalWidget(
       "replaceFusionMember",
@@ -404,6 +425,7 @@ describe("Brunch destructive edit approval", () => {
       toolCallId: "delete-1",
       toolName: "deleteItemsByIds",
       signal: new AbortController().signal,
+      confirmLease: leaseConfirmed,
     });
     // The equation is missing from the document, so its row shows the id.
     const net = netWith({
@@ -541,6 +563,7 @@ describe("Brunch destructive edit approval", () => {
       toolCallId: "delete-1",
       toolName: "deleteItemsByIds",
       signal: new AbortController().signal,
+      confirmLease: leaseConfirmed,
     });
     coordinator.resolve("delete-1", "allow-always");
     await expect(first).resolves.toEqual({ decision: "allow" });
@@ -549,6 +572,7 @@ describe("Brunch destructive edit approval", () => {
         toolCallId: "delete-2",
         toolName: "deleteItemsByIds",
         signal: new AbortController().signal,
+        confirmLease: leaseConfirmed,
       }),
     ).resolves.toEqual({ decision: "allow" });
 
@@ -558,6 +582,7 @@ describe("Brunch destructive edit approval", () => {
       toolCallId: "delete-3",
       toolName: "deleteItemsByIds",
       signal: controller.signal,
+      confirmLease: leaseConfirmed,
     });
     controller.abort();
     await expect(pending).resolves.toEqual({
@@ -574,6 +599,7 @@ describe("Brunch destructive edit approval", () => {
       toolCallId: "save-1",
       toolName: brunchTools.appSaveNet,
       signal: new AbortController().signal,
+      confirmLease: leaseConfirmed,
     });
     expect(coordinator.resolve("save-1", "allow-always")).toBe(false);
     expect(coordinator.approvalState("save-1")).toBe("awaiting");
@@ -582,6 +608,7 @@ describe("Brunch destructive edit approval", () => {
       toolCallId: "remove-1",
       toolName: "removePlace",
       signal: new AbortController().signal,
+      confirmLease: leaseConfirmed,
     });
     expect(coordinator.hasPending("remove-1")).toBe(true);
 
@@ -595,7 +622,13 @@ describe("Brunch destructive edit approval", () => {
     const request = (
       toolCallId: string,
       signal = new AbortController().signal,
-    ) => coordinator.request({ toolCallId, toolName: "removePlace", signal });
+    ) =>
+      coordinator.request({
+        toolCallId,
+        toolName: "removePlace",
+        signal,
+        confirmLease: leaseConfirmed,
+      });
 
     const allowed = request("allowed");
     const denied = request("denied");
@@ -622,7 +655,13 @@ describe("Brunch destructive edit approval", () => {
     const request = (
       toolCallId: string,
       signal = new AbortController().signal,
-    ) => coordinator.request({ toolCallId, toolName: "removePlace", signal });
+    ) =>
+      coordinator.request({
+        toolCallId,
+        toolName: "removePlace",
+        signal,
+        confirmLease: leaseConfirmed,
+      });
 
     const allowed = request("allowed");
     const denied = request("denied");
@@ -654,6 +693,7 @@ describe("Brunch destructive edit approval", () => {
       toolCallId: "delete-1",
       toolName: "deleteItemsByIds",
       signal: new AbortController().signal,
+      confirmLease: leaseConfirmed,
     });
     coordinator.close();
     await expect(waiting).resolves.toEqual({
@@ -665,6 +705,7 @@ describe("Brunch destructive edit approval", () => {
         toolCallId: "delete-2",
         toolName: "deleteItemsByIds",
         signal: new AbortController().signal,
+        confirmLease: leaseConfirmed,
       }),
     ).resolves.toMatchObject({ decision: "deny" });
 
@@ -673,6 +714,7 @@ describe("Brunch destructive edit approval", () => {
       toolCallId: "delete-3",
       toolName: "deleteItemsByIds",
       signal: new AbortController().signal,
+      confirmLease: leaseConfirmed,
     });
     expect(coordinator.hasPending("delete-3")).toBe(true);
   });
@@ -684,6 +726,7 @@ describe("Brunch destructive edit approval", () => {
       toolCallId: "remove-1",
       toolName: "removePlace",
       signal: new AbortController().signal,
+      confirmLease: leaseConfirmed,
     });
     const waiting = coordinator.getPendingSnapshot();
     expect(waiting).not.toBe(idle);
@@ -693,6 +736,7 @@ describe("Brunch destructive edit approval", () => {
       toolCallId: "remove-2",
       toolName: "removePlace",
       signal: new AbortController().signal,
+      confirmLease: leaseConfirmed,
     });
     const bothWaiting = coordinator.getPendingSnapshot();
     expect(bothWaiting).not.toBe(waiting);
@@ -718,6 +762,7 @@ describe("Brunch destructive edit approval", () => {
         toolName: "removePlace",
         input: {},
         signal: new AbortController().signal,
+        confirmLease: leaseConfirmed,
       }),
     ).rejects.toThrow();
     expect(request).not.toHaveBeenCalled();
@@ -751,6 +796,7 @@ describe("Brunch save approval card", () => {
       toolCallId: "save-1",
       toolName: brunchTools.appSaveNet,
       signal: new AbortController().signal,
+      confirmLease: leaseConfirmed,
     });
     const lastSavedTime = "2026-10-24T00:00:00.000Z";
     const readSaveState = vi.fn<ReadBrunchDocumentSaveState>(() => ({
@@ -797,6 +843,7 @@ describe("Brunch save approval card", () => {
       toolCallId: "save-1",
       toolName: brunchTools.appSaveNet,
       signal: new AbortController().signal,
+      confirmLease: leaseConfirmed,
     });
     const SaveCard = createBrunchSaveApprovalWidget(() => ({
       title: "Returns",
@@ -836,6 +883,7 @@ describe("Brunch save approval card", () => {
         toolName: brunchTools.appSaveNet,
         input: {},
         signal: new AbortController().signal,
+        confirmLease: leaseConfirmed,
       }),
     ).rejects.toThrow();
     expect(request).not.toHaveBeenCalled();
@@ -932,6 +980,7 @@ describe("Brunch auto layout approval", () => {
       toolName: "applyAutoLayout",
       input: { askUserFirst },
       signal: new AbortController().signal,
+      confirmLease: leaseConfirmed,
     });
 
   test("admits an auto layout the agent doesn't ask about without asking, on a net the agent built from empty", async () => {
@@ -1017,7 +1066,14 @@ describe("Brunch auto layout approval", () => {
         toolName: string,
         input: unknown,
         signal = new AbortController().signal,
-      ) => admit({ toolCallId, toolName, input, signal });
+      ) =>
+        admit({
+          toolCallId,
+          toolName,
+          input,
+          signal,
+          confirmLease: leaseConfirmed,
+        });
       /** Whether a layout with `askUserFirst: false` runs without a card. */
       const runsWithoutAsking = async (toolCallId: string) => {
         const admission = call(toolCallId, "applyAutoLayout", {
@@ -1149,6 +1205,7 @@ describe("Brunch auto layout approval", () => {
       toolCallId: "remove-1",
       toolName: "removePlace",
       signal: new AbortController().signal,
+      confirmLease: leaseConfirmed,
     });
     coordinator.resolve("remove-1", "allow-always");
     await removal;
@@ -1207,11 +1264,16 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     hostSave?: BrunchHostSave,
     /** The open document, as the admission reads it. */
     definition?: SDCPN,
+    /** The server's answer to a lease renewal. */
+    renewLease: () => Promise<Response> = async () =>
+      Response.json({ renewed: true }),
   ) => {
     const posted: unknown[] = [];
     vi.stubGlobal(
       "fetch",
-      vi.fn<typeof fetch>(async (_url, init) => {
+      vi.fn<typeof fetch>(async (url, init) => {
+        if (typeof url === "string" && url.endsWith("/lease"))
+          return renewLease();
         if (init?.method === "POST") {
           posted.push(
             typeof init.body === "string" ? JSON.parse(init.body) : init.body,
@@ -1355,6 +1417,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       toolCallId: "remove-1",
       toolName: "removePlace",
       signal: new AbortController().signal,
+      confirmLease: leaseConfirmed,
     });
     coordinator.resolve("remove-1", "allow-always");
     await expect(removal).resolves.toEqual({ decision: "allow" });
@@ -1373,6 +1436,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
         toolCallId: "remove-2",
         toolName: "removePlace",
         signal: new AbortController().signal,
+        confirmLease: leaseConfirmed,
       }),
     ).resolves.toEqual({ decision: "allow" });
   });
@@ -1398,6 +1462,226 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
         },
       }),
     ]);
+  });
+
+  describe("the lease behind an Allow", () => {
+    const layoutInput = { askUserFirst: true };
+    const removalInput = { placeId: "queue" };
+    const notRenewed = async () =>
+      Response.json({ error: "not-issued" }, { status: 409 });
+    const unreachable = () => Promise.reject(new TypeError("Failed to fetch"));
+
+    /** The call waiting for its answer, with inert spies for what it would run. */
+    const awaitingAnswer = async (
+      toolName: string,
+      input: unknown,
+      renewLease: () => Promise<Response>,
+    ) => {
+      const renew = vi.fn(renewLease);
+      const setup = issuedCalls(toolName, input, saveState(), undefined, renew);
+      const execute = vi.fn(async () => ({ applied: true }));
+      const stop = new AbortController();
+      const run = setup.calls.run(
+        { toolCallId: "call-1", toolName, input, signal: stop.signal },
+        execute,
+      );
+      // Handled here so a rejection is not reported before the test awaits it.
+      run.catch(() => {});
+      await vi.waitFor(() =>
+        expect(setup.coordinator.hasPending("call-1")).toBe(true),
+      );
+      return { ...setup, renew, execute, stop, run };
+    };
+
+    /** Whether the next removal waits for an answer of its own. */
+    const nextRemovalAsks = (
+      coordinator: ReturnType<typeof createBrunchMutationApprovalCoordinator>,
+    ) => {
+      void coordinator.request({
+        toolCallId: "next-removal",
+        toolName: "removePlace",
+        signal: new AbortController().signal,
+        confirmLease: leaseConfirmed,
+      });
+      return coordinator.hasPending("next-removal");
+    };
+
+    describe.each([
+      ["a removal", "removePlace", removalInput],
+      ["a save", brunchTools.appSaveNet, saveInput],
+      ["a requested auto layout", "applyAutoLayout", layoutInput],
+    ])("of %s", (_name, toolName, input) => {
+      test("is confirmed before the call is prepared and run", async () => {
+        const answer = Promise.withResolvers<Response>();
+        const { coordinator, renew, prepareInput, execute, run } =
+          await awaitingAnswer(toolName, input, () => answer.promise);
+        expect(renew).not.toHaveBeenCalled();
+
+        coordinator.resolve("call-1", "allow-once");
+        await vi.waitFor(() => expect(renew).toHaveBeenCalledOnce());
+        expect(prepareInput).not.toHaveBeenCalled();
+        expect(execute).not.toHaveBeenCalled();
+
+        answer.resolve(Response.json({ renewed: true }));
+        await run;
+        expect(prepareInput).toHaveBeenCalledOnce();
+        expect(execute).toHaveBeenCalledExactlyOnceWith(input);
+      });
+
+      test.each([
+        ["the server no longer holds the call", notRenewed],
+        ["the server can't be reached", unreachable],
+      ])("leaves the call unstarted when %s", async (_reason, renewLease) => {
+        const { coordinator, renew, prepareInput, execute, posted, run } =
+          await awaitingAnswer(toolName, input, renewLease);
+        coordinator.resolve("call-1", "allow-once");
+
+        await expect(run).rejects.toThrow(
+          "The browser call's lease could not be confirmed; the call was not started.",
+        );
+        expect(renew).toHaveBeenCalledOnce();
+        expect(prepareInput).not.toHaveBeenCalled();
+        expect(execute).not.toHaveBeenCalled();
+        expect(posted).toEqual([
+          expect.objectContaining({ disposition: "unstarted" }),
+        ]);
+      });
+    });
+
+    test("a Deny asks for no confirmation", async () => {
+      const { coordinator, renew, execute, run } = await awaitingAnswer(
+        "removePlace",
+        removalInput,
+        notRenewed,
+      );
+      coordinator.resolve("call-1", "reject-once");
+      await run;
+      expect(renew).not.toHaveBeenCalled();
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    test("an Always allow is kept once confirmed, and later removals run without asking or confirming", async () => {
+      const { calls, coordinator, renew, execute, run } = await awaitingAnswer(
+        "removePlace",
+        removalInput,
+        async () => Response.json({ renewed: true }),
+      );
+      coordinator.resolve("call-1", "allow-always");
+      await run;
+      await calls.run(
+        {
+          toolCallId: "call-2",
+          toolName: "removePlace",
+          input: removalInput,
+          signal: new AbortController().signal,
+        },
+        execute,
+      );
+      expect(execute).toHaveBeenCalledTimes(2);
+      expect(renew).toHaveBeenCalledOnce();
+    });
+
+    test.each([
+      ["refused", notRenewed],
+      ["unreachable", unreachable],
+    ])(
+      "an Always allow whose confirmation is %s is not kept: the next removal asks",
+      async (_reason, renewLease) => {
+        const { coordinator, execute, run } = await awaitingAnswer(
+          "removePlace",
+          removalInput,
+          renewLease,
+        );
+        coordinator.resolve("call-1", "allow-always");
+        await expect(run).rejects.toThrow("could not be confirmed");
+        expect(execute).not.toHaveBeenCalled();
+        expect(nextRemovalAsks(coordinator)).toBe(true);
+        coordinator.close();
+      },
+    );
+
+    test("a save whose confirmation fails leaves an earlier Always allow standing", async () => {
+      const { coordinator, run } = await awaitingAnswer(
+        brunchTools.appSaveNet,
+        saveInput,
+        notRenewed,
+      );
+      const removal = coordinator.request({
+        toolCallId: "earlier-removal",
+        toolName: "removePlace",
+        signal: new AbortController().signal,
+        confirmLease: leaseConfirmed,
+      });
+      coordinator.resolve("earlier-removal", "allow-always");
+      await removal;
+
+      coordinator.resolve("call-1", "allow-once");
+      await expect(run).rejects.toThrow("could not be confirmed");
+      expect(nextRemovalAsks(coordinator)).toBe(false);
+    });
+
+    test("a Stop during the confirmation starts nothing, reports nothing and keeps no permission", async () => {
+      const answer = Promise.withResolvers<Response>();
+      const { coordinator, renew, prepareInput, execute, posted, stop, run } =
+        await awaitingAnswer("removePlace", removalInput, () => answer.promise);
+      coordinator.resolve("call-1", "allow-always");
+      await vi.waitFor(() => expect(renew).toHaveBeenCalledOnce());
+      stop.abort();
+      answer.resolve(Response.json({ renewed: true }));
+
+      await run.catch(() => {});
+      expect(prepareInput).not.toHaveBeenCalled();
+      expect(execute).not.toHaveBeenCalled();
+      expect(posted).toEqual([]);
+      expect(nextRemovalAsks(coordinator)).toBe(true);
+      coordinator.close();
+    });
+
+    test("a Stop that lands as the confirmation resolves keeps no permission", async () => {
+      const coordinator = createBrunchMutationApprovalCoordinator();
+      const stop = new AbortController();
+      const decision = coordinator.request({
+        toolCallId: "call-1",
+        toolName: "removePlace",
+        signal: stop.signal,
+        confirmLease: () => {
+          const confirmed = Promise.resolve();
+          // Runs before the coordinator resumes from the same promise.
+          void confirmed.then(() => stop.abort());
+          return confirmed;
+        },
+      });
+      coordinator.resolve("call-1", "allow-always");
+
+      await expect(decision).resolves.toMatchObject({ decision: "deny" });
+      expect(coordinator.approvalState("call-1")).toBe("refused");
+      expect(nextRemovalAsks(coordinator)).toBe(true);
+      coordinator.close();
+    });
+
+    test.each([false, true])(
+      "closing the coordinator during the confirmation starts nothing and keeps no permission, with it reopened: %s",
+      async (reopened) => {
+        const answer = Promise.withResolvers<Response>();
+        const { coordinator, renew, execute, run } = await awaitingAnswer(
+          "removePlace",
+          removalInput,
+          () => answer.promise,
+        );
+        coordinator.resolve("call-1", "allow-always");
+        await vi.waitFor(() => expect(renew).toHaveBeenCalledOnce());
+        coordinator.close();
+        if (reopened) coordinator.open();
+        answer.resolve(Response.json({ renewed: true }));
+
+        await run;
+        expect(execute).not.toHaveBeenCalled();
+        expect(coordinator.approvalState("call-1")).toBe("refused");
+        coordinator.open();
+        expect(nextRemovalAsks(coordinator)).toBe(true);
+        coordinator.close();
+      },
+    );
   });
 
   test("a denied removal settles as not applied without running", async () => {

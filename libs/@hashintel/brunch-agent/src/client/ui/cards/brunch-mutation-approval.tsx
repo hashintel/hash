@@ -50,23 +50,38 @@ import type {
 import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
 import type { ApprovalOptionKind } from "../../thread/view";
 import type { ToolApprovalState } from "../../tools/approval-policy";
-import type { InBandBrowserCallAdmission } from "../../tools/in-band-browser-call";
+import type {
+  ConfirmLease,
+  InBandBrowserCallAdmission,
+} from "../../tools/in-band-browser-call";
 
 type BrunchMutationApprovalDecision =
   | { readonly decision: "allow" }
   | { readonly decision: "deny"; readonly reason: string };
 
+/** How a waiting call was answered; `always` asks for standing permission. */
+type ApprovalAnswer =
+  | { readonly decision: "allow"; readonly always: boolean }
+  | Extract<BrunchMutationApprovalDecision, { readonly decision: "deny" }>;
+
 type PendingApproval = {
   readonly toolName: string;
-  readonly resolve: (decision: BrunchMutationApprovalDecision) => void;
+  readonly resolve: (answer: ApprovalAnswer) => void;
   readonly removeAbortListener: () => void;
 };
 
 export interface BrunchMutationApprovalCoordinator {
+  /**
+   * Waits for the person's answer. One that allows the call takes effect,
+   * Always allow included, only once `confirmLease` resolves; when it
+   * rejects, so does the request. A call that standing permission already
+   * covers is allowed at once.
+   */
   request(params: {
     readonly toolCallId: string;
     readonly toolName: string;
     readonly signal: AbortSignal;
+    readonly confirmLease: ConfirmLease;
   }): Promise<BrunchMutationApprovalDecision>;
   /**
    * Answers a waiting call. Returns `false`, changing nothing, for a call that
@@ -107,38 +122,39 @@ export const createBrunchMutationApprovalCoordinator =
     const listeners = new Set<() => void>();
     let alwaysAllow = false;
     let closed = false;
+    let closings = 0;
     let pendingSnapshot: ReadonlySet<string> = new Set();
     const notify = () => {
       pendingSnapshot = new Set(pending.keys());
       listeners.forEach((listener) => listener());
     };
-    const settle = (
-      toolCallId: string,
-      decision: BrunchMutationApprovalDecision,
-    ) => {
+    const settle = (toolCallId: string, answer: ApprovalAnswer) => {
       const approval = pending.get(toolCallId);
       if (!approval) return false;
       pending.delete(toolCallId);
-      if (decision.decision === "deny") refused.add(toolCallId);
+      if (answer.decision === "deny") refused.add(toolCallId);
       approval.removeAbortListener();
-      approval.resolve(decision);
+      approval.resolve(answer);
       notify();
       return true;
     };
 
     return {
-      request: ({ toolCallId, toolName, signal }) => {
+      request: async ({ toolCallId, toolName, signal, confirmLease }) => {
         const stopped = {
           decision: "deny",
           reason: policyFor(toolName).stoppedReason,
         } as const;
         if (closed || signal.aborted) {
           refused.add(toolCallId);
-          return Promise.resolve(stopped);
+          return stopped;
         }
         if (alwaysAllow && offers(toolName, "allow-always"))
-          return Promise.resolve({ decision: "allow" });
-        return new Promise((resolve) => {
+          return { decision: "allow" };
+        const closingsBefore = closings;
+        // Read again after each await: a Stop can land as the lease is confirmed.
+        const aborted = () => signal.aborted;
+        const answer = await new Promise<ApprovalAnswer>((resolve) => {
           const onAbort = () => {
             settle(toolCallId, stopped);
           };
@@ -151,12 +167,19 @@ export const createBrunchMutationApprovalCoordinator =
           });
           notify();
         });
+        if (answer.decision === "deny") return answer;
+        await confirmLease();
+        if (aborted() || closings !== closingsBefore) {
+          refused.add(toolCallId);
+          return stopped;
+        }
+        if (answer.always) alwaysAllow = true;
+        return { decision: "allow" };
       },
       resolve: (toolCallId, kind) => {
         const approval = pending.get(toolCallId);
         if (!approval || closed || !offers(approval.toolName, kind))
           return false;
-        if (kind === "allow-always") alwaysAllow = true;
         if (kind === "reject-once") deniedByPerson.add(toolCallId);
         return settle(
           toolCallId,
@@ -165,7 +188,7 @@ export const createBrunchMutationApprovalCoordinator =
                 decision: "deny",
                 reason: policyFor(approval.toolName).deniedReason,
               }
-            : { decision: "allow" },
+            : { decision: "allow", always: kind === "allow-always" },
         );
       },
       hasPending: (toolCallId) => pending.has(toolCallId),
@@ -183,6 +206,7 @@ export const createBrunchMutationApprovalCoordinator =
       },
       close: () => {
         closed = true;
+        closings += 1;
         alwaysAllow = false;
         for (const [toolCallId, { toolName }] of pending)
           settle(toolCallId, {
@@ -258,6 +282,7 @@ type NetItems = Pick<
   | "types"
   | "differentialEquations"
   | "parameters"
+  | "visualizers"
   | "componentInstances"
   | "fusions"
 >;
@@ -271,6 +296,7 @@ const namedNetItemsOf = (
   ...net.types,
   ...net.differentialEquations,
   ...net.parameters,
+  ...(net.visualizers ?? []),
   ...(net.componentInstances ?? []),
   // A fusion has no name of its own: it goes by the place that leads it.
   ...(net.fusions ?? []).map((fusion) => ({
@@ -435,6 +461,10 @@ const canonicalRemovalDescriptions = (
         `Replace fusion member — ${nameOf(fusionId)} / ${endpointName(member, nameOf)} with ${endpointName(replacement, nameOf)}`,
       ];
     }
+    case "removeNetVisualizer":
+      return [
+        `Remove visualizer — ${nameOf(mutationActionInputSchemas.removeNetVisualizer.parse(input).visualizerId)}`,
+      ];
     case "deleteItemsByIds":
       return mutationActionInputSchemas.deleteItemsByIds
         .parse(input)
@@ -497,7 +527,7 @@ export const createBrunchMutationAdmission =
     readonly forgetModelChange: () => void;
     readonly hostSave?: BrunchHostSave;
   }): InBandBrowserCallAdmission =>
-  async ({ toolCallId, toolName, input, signal }) => {
+  async ({ toolCallId, toolName, input, signal, confirmLease }) => {
     if (toolName === saveToolName) {
       if (hostSave === undefined)
         throw new Error("This editor has no save for the agent to run.");
@@ -506,7 +536,12 @@ export const createBrunchMutationAdmission =
       );
       if (refusal !== null)
         return { admitted: false, output: saveNotStarted(refusal) };
-      const decision = await approval.request({ toolCallId, toolName, signal });
+      const decision = await approval.request({
+        toolCallId,
+        toolName,
+        signal,
+        confirmLease,
+      });
       return decision.decision === "allow"
         ? { admitted: true }
         : { admitted: false, output: saveNotStarted(decision.reason) };
@@ -522,7 +557,12 @@ export const createBrunchMutationAdmission =
       return { admitted: true };
     // An approval row renders only for inputs its schema accepts.
     parseIssuedInput(toolName, input);
-    const decision = await approval.request({ toolCallId, toolName, signal });
+    const decision = await approval.request({
+      toolCallId,
+      toolName,
+      signal,
+      confirmLease,
+    });
     if (decision.decision === "allow") return { admitted: true };
     if (toolName === layoutToolName) forgetModelChange();
     return {

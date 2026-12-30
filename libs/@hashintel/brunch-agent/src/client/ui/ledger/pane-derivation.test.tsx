@@ -2,8 +2,8 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { foldBrunchLedgerHistory } from "./history";
-import { BrunchLedgerPane, type LedgerCanvas } from "./pane";
+import { foldLedgerHistory } from "./history";
+import { LedgerPane, type LedgerCanvas } from "./pane";
 
 import type { LedgerHistoryMessage } from "@hashintel/brunch-agent";
 import type { SDCPN } from "@hashintel/petrinaut-core";
@@ -70,18 +70,18 @@ const settledChange = {
 test("a reply streaming text into history derives the recorded changes once, and again when a result settles", () => {
   const reply = "I added a queue where cases wait.".split(" ");
   const { rerender } = render(
-    <BrunchLedgerPane
+    <LedgerPane
       canvas={canvas}
-      history={foldBrunchLedgerHistory(history([settledChange]))}
+      history={foldLedgerHistory(history([settledChange]))}
     />,
   );
   const afterFirst = derivations.count;
   // Each streamed delta gives a new history array, as the conversation's observation does.
   for (const [index] of reply.entries())
     rerender(
-      <BrunchLedgerPane
+      <LedgerPane
         canvas={canvas}
-        history={foldBrunchLedgerHistory(
+        history={foldLedgerHistory(
           history([
             settledChange,
             {
@@ -96,9 +96,9 @@ test("a reply streaming text into history derives the recorded changes once, and
   expect(afterFirst).toBe(1);
   expect(derivations.count).toBe(1);
   rerender(
-    <BrunchLedgerPane
+    <LedgerPane
       canvas={canvas}
-      history={foldBrunchLedgerHistory(
+      history={foldLedgerHistory(
         history([
           settledChange,
           { type: "text", text: reply.join(" "), state: "done" },
@@ -129,21 +129,21 @@ test("a history whose recorded changes cannot be derived logs the failure once, 
   try {
     const before = derivations.count;
     const { rerender } = render(
-      <BrunchLedgerPane
+      <LedgerPane
         canvas={canvas}
-        history={foldBrunchLedgerHistory(history([unreadNet, settledChange]))}
+        history={foldLedgerHistory(history([unreadNet, settledChange]))}
       />,
     );
     rerender(
-      <BrunchLedgerPane
+      <LedgerPane
         canvas={canvas}
-        history={foldBrunchLedgerHistory(history([unreadNet, settledChange]))}
+        history={foldLedgerHistory(history([unreadNet, settledChange]))}
       />,
     );
     rerender(
-      <BrunchLedgerPane
+      <LedgerPane
         canvas={canvas}
-        history={foldBrunchLedgerHistory(
+        history={foldLedgerHistory(
           history([
             unreadNet,
             settledChange,
@@ -155,9 +155,9 @@ test("a history whose recorded changes cannot be derived logs the failure once, 
     expect(derivations.count - before).toBe(1);
     expect(consoleError).toHaveBeenCalledTimes(1);
     rerender(
-      <BrunchLedgerPane
+      <LedgerPane
         canvas={canvas}
-        history={foldBrunchLedgerHistory(
+        history={foldLedgerHistory(
           history([
             unreadNet,
             settledChange,

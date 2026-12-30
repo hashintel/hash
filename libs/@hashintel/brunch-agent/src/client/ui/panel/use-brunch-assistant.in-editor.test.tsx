@@ -31,8 +31,8 @@ import {
   brunchEvaluationConversationIdFrom,
   ordinaryConstructionConversationIdFrom,
 } from "../../hosts/petrinaut/document-conversation";
-import { BrunchAssistantContext, brunchPlugin } from "./editor-api-plugin";
-import { useBrunchAssistant } from "./use-brunch-assistant";
+import { BrunchProvider } from "./brunch-provider";
+import { brunchPlugin } from "./editor-api-plugin";
 
 import type { FlueClient, FlueConversationState } from "@flue/sdk";
 
@@ -70,28 +70,28 @@ vi.mock("../chat/markdown/code-highlighter", async (importOriginal) => {
 });
 
 const HookPanel = ({ handle }: { handle: PetrinautDocHandle }) => {
-  const openDocument = useMemo(
+  const session = useMemo(
     () => ({
-      documentId: "document",
-      editor: { handle, readTitle: () => "Queue" },
+      actorKey: "test-owner",
+      chatEndpoint: "/agents/petrinaut",
+      openDocument: {
+        documentId: "document",
+        editor: { handle, readTitle: () => "Queue" },
+      },
+      voice: { enabled: false, realtime: false },
+      interviewBudget: {
+        enabled: false,
+        level: "off" as const,
+        setLevel: () => {},
+      },
+      words: { enabled: false },
     }),
     [handle],
   );
-  const brunch = useBrunchAssistant({
-    actorKey: "test-owner",
-    chatEndpoint: "/agents/petrinaut",
-    selected: true,
-    openDocument,
-    voice: { enabled: false, realtime: false },
-    interviewBudget: { enabled: false, level: "off", setLevel: () => {} },
-    words: { enabled: false },
-  });
   return (
-    <BrunchAssistantContext
-      value={{ assistant: brunch.assistant, show: () => () => {} }}
-    >
+    <BrunchProvider session={session}>
       <Petrinaut handle={handle} plugins={[brunchPlugin]} />
-    </BrunchAssistantContext>
+    </BrunchProvider>
   );
 };
 
@@ -110,10 +110,16 @@ test("the shared Brunch hook and editor panel offer no demo starters by default"
     "fetch",
     vi.fn(async () => Response.json({ available: false })),
   );
+  const absentSnapshot = {
+    phase: "absent" as const,
+    conversation: undefined,
+    offset: undefined,
+    error: undefined,
+  };
   fixture.client = {
     observe: () => ({
       close: vi.fn(),
-      getSnapshot: () => ({ phase: "absent" }),
+      getSnapshot: () => absentSnapshot,
       refresh: vi.fn(),
       subscribe: () => () => undefined,
     }),
@@ -161,11 +167,17 @@ test("the shared Brunch hook and editor panel draw code plain and never load the
       },
     ],
   } as unknown as FlueConversationState;
+  const liveSnapshot = {
+    phase: "live" as const,
+    conversation,
+    offset: "1",
+    error: undefined,
+  };
   fixture.client = {
     history: async () => conversation,
     observe: () => ({
       close: vi.fn(),
-      getSnapshot: () => ({ phase: "live", conversation, offset: "1" }),
+      getSnapshot: () => liveSnapshot,
       refresh: vi.fn(),
       subscribe: () => () => undefined,
     }),
@@ -343,6 +355,14 @@ test.each(["Dismiss", "Run"] as const)(
         }
         if (target === "/api/voice/config")
           return Response.json({ available: false });
+        if (target.includes("/live-tool-inputs")) {
+          const signal = init?.signal;
+          return new Promise<Response>((_resolve, reject) => {
+            signal?.addEventListener("abort", () => reject(signal.reason), {
+              once: true,
+            });
+          });
+        }
         throw new Error(`Unexpected fetch ${target}`);
       }),
     );
@@ -351,6 +371,7 @@ test.each(["Dismiss", "Run"] as const)(
       display: "visible",
       role: "assistant",
       purpose: "assistant",
+      submissionId: "submission-1",
       parts: [
         {
           type: "dynamic-tool",
@@ -361,107 +382,89 @@ test.each(["Dismiss", "Run"] as const)(
         },
       ],
     };
-    let submissionCount = 0;
-    const send = vi.fn<FlueClient["send"]>(async () => ({
-      submissionId: `submission-${++submissionCount}`,
-      uid: "uid",
+    const listeners = new Set<() => void>();
+    let snapshot = {
+      phase: "live" as const,
+      conversation: history,
       offset: "1",
-      streamUrl: "http://local.test/stream",
-    }));
-    const wait = vi.fn<FlueClient["wait"]>(async (admission, options) => {
-      const submissionId = (admission as { submissionId: string }).submissionId;
-      const messageId = `message-${submissionId}`;
-      let index = 0;
-      const position = () => ({ batch: 1, index: index++ });
-      await options?.onEvent?.({
-        type: "message-started",
-        conversationId: binding.conversationId,
-        submissionId,
-        messageId,
-        turnId: messageId,
-        position: position(),
-      });
+      error: undefined,
+    };
+    const publish = (next: FlueConversationState) => {
+      history = next;
+      snapshot = {
+        phase: "live" as const,
+        conversation: history,
+        offset: "1",
+        error: undefined,
+      };
+      for (const listener of listeners) listener();
+    };
+    let submissionCount = 0;
+    const send = vi.fn<FlueClient["send"]>(async () => {
+      const submissionId = `submission-${++submissionCount}`;
       if (submissionId === "submission-1") {
-        await options?.onEvent?.({
-          type: "tool-input",
-          conversationId: binding.conversationId,
-          messageId,
-          toolCallId: "draft-1",
-          toolName: "draft_petrinaut_experiment",
-          input: proposal,
-          position: position(),
-        });
         // Flue history carries the in-flight call while its tool runs.
         const prior = history.messages;
-        history = {
-          ...history,
-          messages: [...prior, draftMessage],
-        } as FlueConversationState;
-        const settled = await draftResult.promise;
-        const output = {
-          brunchBrowserResult: true,
-          output: settled.output,
-        };
-        history = {
-          ...history,
-          messages: [
-            ...prior,
-            {
-              ...draftMessage,
-              parts: [
-                {
-                  ...draftMessage.parts[0],
-                  state: "output-available",
-                  output,
-                },
-              ],
-            },
-          ],
-        } as FlueConversationState;
-        await options?.onEvent?.({
-          type: "tool-output",
-          conversationId: binding.conversationId,
-          toolCallId: "draft-1",
-          output,
-          position: position(),
+        queueMicrotask(() => {
+          publish({
+            ...history,
+            messages: [...prior, draftMessage],
+          } as FlueConversationState);
         });
-        await options?.onEvent?.({
-          type: "message-delta",
-          conversationId: binding.conversationId,
-          messageId,
-          kind: "text",
-          delta: "Draft prepared, not run.",
-          position: position(),
+        void draftResult.promise.then((settled) => {
+          const output = {
+            brunchBrowserResult: true,
+            output: settled.output,
+          };
+          publish({
+            ...history,
+            settlements: [
+              ...history.settlements,
+              { submissionId, outcome: "completed" },
+            ],
+            messages: [
+              ...prior,
+              {
+                ...draftMessage,
+                parts: [
+                  {
+                    ...draftMessage.parts[0],
+                    state: "output-available",
+                    output,
+                  },
+                  {
+                    type: "text",
+                    text: "Draft prepared, not run.",
+                    state: "done",
+                  },
+                ],
+              },
+            ],
+          } as FlueConversationState);
         });
       }
-      await options?.onEvent?.({
-        type: "message-completed",
-        conversationId: binding.conversationId,
-        messageId,
-        position: position(),
-      });
-      await options?.onEvent?.({
-        type: "submission-settled",
-        conversationId: binding.conversationId,
+      return {
         submissionId,
-        outcome: "completed",
-        position: position(),
-      });
+        uid: "uid",
+        offset: "1",
+        streamUrl: "http://local.test/stream",
+      };
     });
     const client = {
       url: agentUrl,
       history: async () => history,
       send,
-      wait,
+      abort: vi.fn(async () => ({ aborted: true })),
       observe: () => ({
-        close() {},
-        getSnapshot: () => ({
-          phase: "live",
-          conversation: history,
-          offset: "1",
-        }),
+        close() {
+          listeners.clear();
+        },
+        getSnapshot: () => snapshot,
         refresh() {},
-        subscribe: () => () => {},
+        subscribe: (listener: () => void) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
       }),
     } as unknown as FlueClient;
     fixture.client = client;

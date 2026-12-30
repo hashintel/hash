@@ -61,3 +61,35 @@ export const promptToResend = (
   parentId: string | null,
 ): string | undefined =>
   parentId === null ? undefined : promptsOf(messages).get(parentId);
+
+const spokenLinePartTypes = new Set([
+  "data-voiceAgentReply",
+  "data-voiceAgentWrapUp",
+]);
+
+/**
+ * A host may project Live's spoken reply or wrap-up as its own assistant
+ * message. It is never Brunch's response, so it must not take over the
+ * running reply, its ending or the waiting row.
+ */
+export const isSpokenLine = (message: {
+  readonly role: string;
+  readonly parts: readonly { readonly type: string }[];
+}) =>
+  message.role === "assistant" &&
+  message.parts.length > 0 &&
+  message.parts.every((part) => spokenLinePartTypes.has(part.type));
+
+/**
+ * The index of the turn's response: the last message that is neither a
+ * system note nor a spoken line, since either can trail the reply they
+ * annotate while it streams. -1 for none.
+ */
+export const responseIndexOf = <
+  Message extends Parameters<typeof isSpokenLine>[0],
+>(
+  messages: readonly Message[],
+) =>
+  messages.findLastIndex(
+    (message) => message.role !== "system" && !isSpokenLine(message),
+  );

@@ -26,6 +26,7 @@ vi.mock("@hashintel/petrinaut", () => ({
   ErrorTrackerContext: createContext<ErrorTracker>({
     captureException: () => {},
   }),
+  menuPlugin: { id: "menu" },
   Petrinaut: () => null,
 }));
 

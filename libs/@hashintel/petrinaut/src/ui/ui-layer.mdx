@@ -17,7 +17,7 @@ It renders what the [React layer](layer:react) holds and calls its hooks to chan
 2. `PetrinautPresentationProvider`, which says what a profile shows: the editor, a review, or a preview. See [`ui.presentation`](layer:ui.presentation).
 3. `MonacoProvider`. See [Monaco](doc:ui.monaco/monaco).
 4. The `.petrinaut-root` element, which holds the next provider and, beside it, `ResolvingOverlay`.
-5. `PetrinautPluginsProvider`, which runs the [built-in plugins](layer:ui.plugins.built-in) and the host's. See [How the editor runs plugins](doc:ui.plugins/runtime).
+5. `PetrinautPluginsProvider`, which runs the [built-in plugins](layer:ui.plugins.built-in) and the host's, among them the [plugins the package offers](layer:ui.plugins.optional), such as the Menu. See [How the editor runs plugins](doc:ui.plugins/runtime).
 6. `EditorView`. See [The editor shell](doc:ui.views.editor/editor-shell).
 
 `PetrinautPreview` in [`ui.preview`](layer:ui.preview) mounts the same canvas without the shell, as [The preview](doc:ui.preview/preview) describes. It takes five components from inside the shell's folder: `SelectedItemProperties` for the properties of the selected item, `NetNavigationList` for the list of nets, `EventSimulationControls` and `EventTimeline` for a quick simulation, and `ActualTimeline` for Actual mode.

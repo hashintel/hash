@@ -6,6 +6,7 @@ import { observeFlue } from "./observe";
 import { frameUserSubmission } from "./submitted-user-message";
 
 import type { ServerAdapter } from "../session/server-adapter";
+import type { CommittedConversation } from "../session/server-record";
 import type { LocalSend } from "../session/transition";
 import type { ObserveFlueOptions } from "./observe";
 import type {
@@ -30,8 +31,14 @@ export type FlueServerAdapterOptions = ObserveFlueOptions &
     >;
   };
 
-/** A server adapter that also lets go of its observation. */
+/**
+ * A server adapter that also gives its observation's committed conversation
+ * and lets go of that observation.
+ */
 export type FlueServerAdapter = ServerAdapter<PetrinautSubmissionContext> & {
+  readonly committed: CommittedConversation;
+  /** Claims an issued call that a card runs itself, such as the draft. */
+  readonly claim: ReturnType<typeof createInBandBrowserCalls>["claim"];
   readonly close: () => void;
 };
 
@@ -56,6 +63,10 @@ const deliveryOf = (send: LocalSend<PetrinautSubmissionContext>) => {
           id: send.messageId,
           role: "user",
           parts: [{ type: "text", text: send.text }],
+          // Only a turn marked as comments is framed as the comment signal.
+          ...(send.ledgerComments === true
+            ? { metadata: { ledgerComments: true } }
+            : {}),
         },
       ],
       send.context,
@@ -78,7 +89,9 @@ const deliveryOf = (send: LocalSend<PetrinautSubmissionContext>) => {
  * names one, and refused as `unconfirmed` otherwise. After an admission while
  * the observation holds no record yet (absent, or its first read still in
  * flight), it asks the server once more, since the observation would not see
- * the conversation appear.
+ * the conversation appear. Flue's observation gives up on a 400 or a run of
+ * refused credentials, so an admission, an answered Stop and `reconnect` each
+ * start a failed one again, once; one still retrying by itself is left alone.
  *
  * Flue's abort takes no submission: it ends all of the conversation's work
  * as it stands. An abort before a send of this page is admitted would find
@@ -133,6 +146,10 @@ export const createFlueServerAdapter = (
     }
   };
 
+  const reconnect = () => {
+    if (observation.getSnapshot().phase === "error") observation.refresh();
+  };
+
   return {
     observe: (listener) => {
       const unsubscribe = observation.subscribe(() =>
@@ -145,15 +162,21 @@ export const createFlueServerAdapter = (
       const submissionId = await admit(deliveryOf(send));
       if (observation.getSnapshot().record === undefined) {
         observation.refresh();
+      } else {
+        reconnect();
       }
       return { submissionId };
     },
     stop: async ({ stillWanted }) => {
       if (!stillWanted()) return "withdrawn";
       const { aborted } = await client.abort();
+      reconnect();
       return aborted ? "stop-requested" : "already-settled";
     },
+    reconnect,
     browserCalls: { run: calls.run },
+    committed: observation.committed,
+    claim: calls.claim,
     close: () => observation.close(),
   };
 };
