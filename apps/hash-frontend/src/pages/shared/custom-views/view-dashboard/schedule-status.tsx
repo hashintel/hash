@@ -1,5 +1,5 @@
 import { Chip } from "@hashintel/ds-components";
-import { css, cx } from "@hashintel/ds-helpers/css";
+import { css } from "@hashintel/ds-helpers/css";
 
 import { hint } from "../styles";
 
@@ -20,7 +20,8 @@ export const ScheduleChip = ({ status }: { status: ScheduleStatus }) => (
 
 export const ScheduleNote = ({ status }: { status: ScheduleStatus }) =>
   status.note ? (
-    <span className={cx(hint, css({ whiteSpace: "nowrap" }))}>
-      {status.note}
+    <span className={hint}>
+      <span className={css({ whiteSpace: "nowrap" })}>{status.note}</span>
+      {status.unrecorded && ". No actual date recorded."}
     </span>
   ) : null;

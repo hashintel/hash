@@ -4,13 +4,13 @@ import { useEffect, useState } from "react";
 import { deserializeQueryEntitiesResponse } from "@local/hash-graph-sdk/entity";
 
 import { queryEntitiesQuery } from "../../../../graphql/queries/knowledge/entity.queries";
-import { compareWithSchedule, latestDate, loadFirstValues } from "../schedule";
+import { latestDate, loadFirstValues, scheduleStatus } from "../schedule";
 
 import type {
   QueryEntitiesQuery,
   QueryEntitiesQueryVariables,
 } from "../../../../graphql/api-types.gen";
-import type { Schedules } from "../model";
+import type { Schedule, Schedules } from "../model";
 import type { FirstValues, ScheduleStatus } from "../schedule";
 import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
 import type { HashEntity } from "@local/hash-graph-sdk/entity";
@@ -86,18 +86,23 @@ export const useScheduleStatus = (
       item: HashEntity,
       field: BaseUrl,
     ): ScheduleStatus | undefined => {
-      const schedule = schedules[field];
-      if (!schedule) {
-        return;
-      }
-      const firstValue = ({ entityId }: HashEntity) =>
-        response.firstValues?.get(entityId)?.get(schedule.property);
-      return compareWithSchedule(
-        item.properties[field],
-        schedule.linked
-          ? latestDate(linkedItems.map(firstValue))
-          : firstValue(item),
-        !schedule.linked && schedule.property === field,
+      const across = (
+        { linked }: Schedule,
+        read: (source: HashEntity) => unknown,
+      ) => (linked ? latestDate(linkedItems.map(read)) : read(item));
+      return scheduleStatus(
+        field,
+        schedules,
+        {
+          current: (property) => item.properties[property],
+          planned: (schedule) =>
+            across(schedule, ({ properties }) => properties[schedule.property]),
+          first: (schedule) =>
+            across(schedule, ({ entityId }) =>
+              response.firstValues?.get(entityId)?.get(schedule.property),
+            ),
+        },
+        new Date(),
       );
     },
   };

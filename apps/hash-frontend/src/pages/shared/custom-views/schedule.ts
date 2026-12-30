@@ -4,6 +4,7 @@ import {
   generateEntityIdFilter,
 } from "@local/hash-isomorphic-utils/graph-queries";
 
+import type { Schedule, Schedules } from "./model";
 import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
 import type {
   HashEntity,
@@ -30,6 +31,8 @@ export type ScheduleStatus = {
   kind: "late" | "early" | "onSchedule";
   label: string;
   note?: string;
+  /** There is no actual date, so the status is relative to today. */
+  unrecorded?: true;
 };
 
 /** Describes a date relative to the date it was first expected to be. */
@@ -58,6 +61,66 @@ export const compareWithSchedule = (
     }
   }
   return { kind: "onSchedule", label: "On schedule" };
+};
+
+const today = (like: string, now: Date) =>
+  calendarDate.test(like)
+    ? [
+        now.getFullYear(),
+        String(now.getMonth() + 1).padStart(2, "0"),
+        String(now.getDate()).padStart(2, "0"),
+      ].join("-")
+    : now.toISOString();
+
+const hasPassed = (date: unknown, now: Date) =>
+  isDate(date) && Date.parse(today(date, now)) > Date.parse(date);
+
+/** Decides the status of one date of an entity, if it has one. */
+export const scheduleStatus = (
+  field: BaseUrl,
+  schedules: Schedules,
+  dates: {
+    current: (field: BaseUrl) => unknown;
+    /** The latest and the first value of the date that a schedule names. */
+    planned: (schedule: Schedule) => unknown;
+    first: (schedule: Schedule) => unknown;
+  },
+  now: Date,
+): ScheduleStatus | undefined => {
+  const schedule = schedules[field];
+  if (!schedule) {
+    return;
+  }
+  const value = dates.current(field);
+  const expected = dates.first(schedule);
+  const isPlan = !schedule.linked && schedule.property === field;
+
+  if (value == null && !isPlan) {
+    // A missing date does not prove that nothing happened: it may not have been
+    // recorded. The status says so, because it would otherwise read as a fact.
+    const planned = dates.planned(schedule);
+    if (!isDate(planned) || !hasPassed(planned, now)) {
+      return;
+    }
+    const status = compareWithSchedule(today(planned, now), expected, false);
+    return status?.kind === "late"
+      ? { ...status, unrecorded: true }
+      : undefined;
+  }
+
+  const status = compareWithSchedule(value, expected, isPlan);
+  if (isPlan && status?.kind !== "late" && hasPassed(value, now)) {
+    // An unmoved plan says nothing about whether it was met once it has passed.
+    const isRecorded = Object.entries(schedules).some(
+      ([other, { property, linked }]) =>
+        other !== field &&
+        !linked &&
+        property === field &&
+        dates.current(other as BaseUrl) != null,
+    );
+    return isRecorded ? status : undefined;
+  }
+  return status;
 };
 
 export const latestDate = (values: unknown[]) =>

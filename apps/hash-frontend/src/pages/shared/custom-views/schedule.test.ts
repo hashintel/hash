@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { compareWithSchedule, latestDate, loadFirstValues } from "./schedule";
+import {
+  compareWithSchedule,
+  latestDate,
+  loadFirstValues,
+  scheduleStatus,
+} from "./schedule";
 
 import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
 import type {
@@ -66,6 +71,75 @@ describe("compareWithSchedule", () => {
     expect(note("2026-12-31", true)).toBe("was 2026-12-28");
     expect(note("2026-12-31", false)).toBe("expected 2026-12-28");
     expect(note("2026-12-28", true)).toBeUndefined();
+  });
+});
+
+describe("scheduleStatus", () => {
+  const [plan, actual] = ["plan", "actual"].map(
+    (name) =>
+      `https://example.com/@air/types/property-type/${name}/` as BaseUrl,
+  ) as [BaseUrl, BaseUrl];
+  const schedules = {
+    [plan]: { property: plan },
+    [actual]: { property: plan },
+  };
+  const statuses = (
+    values: { first: string; plan: string; actual?: string },
+    now = new Date(2026, 11, 30, 12),
+  ) =>
+    [plan, actual].map((field) =>
+      scheduleStatus(
+        field,
+        schedules,
+        {
+          current: (property) =>
+            property === plan ? values.plan : values.actual,
+          planned: () => values.plan,
+          first: () => values.first,
+        },
+        now,
+      ),
+    );
+
+  it("counts up to today when the plan has passed with no actual date", () => {
+    expect(statuses({ first: "2026-12-28", plan: "2026-12-28" })).toEqual([
+      undefined,
+      {
+        kind: "late",
+        label: "2 days late",
+        note: "expected 2026-12-28",
+        unrecorded: true,
+      },
+    ]);
+  });
+
+  it("does not count the planned day itself, or a day before it", () => {
+    for (const day of ["2026-12-30", "2026-12-31"]) {
+      expect(statuses({ first: day, plan: day })).toEqual([
+        { kind: "onSchedule", label: "On schedule" },
+        undefined,
+      ]);
+    }
+  });
+
+  it("waits for a moved plan to pass, then counts from the first plan", () => {
+    const moved = { first: "2026-12-28", plan: "2026-12-31" };
+    expect(statuses(moved).map((status) => status?.label)).toEqual([
+      "3 days late",
+      undefined,
+    ]);
+    expect(
+      statuses(moved, new Date(2027, 0, 2, 12)).map((status) => status?.label),
+    ).toEqual(["3 days late", "5 days late"]);
+  });
+
+  it("ignores today once an actual date is recorded", () => {
+    const day = "2026-12-28";
+    const onSchedule = { kind: "onSchedule", label: "On schedule" };
+    expect(statuses({ first: day, plan: day, actual: day })).toEqual([
+      onSchedule,
+      onSchedule,
+    ]);
   });
 });
 

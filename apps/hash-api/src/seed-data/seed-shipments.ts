@@ -13,8 +13,8 @@
  * already exists in the web.
  *
  * The other shipments cover the rest of the date statuses: a planned date that
- * moved earlier, and shipments that left and arrived early, late and on
- * schedule.
+ * moved earlier, shipments that left and arrived early, late and on schedule,
+ * and one that should have arrived but has no actual date.
  */
 
 import { createGraphClient } from "@local/hash-backend-utils/create-graph-client";
@@ -187,6 +187,14 @@ const shipments: Shipment[] = [
     quantity: kilograms(properties.deliveredQuantity, 1_200),
     planned: 4,
     rescheduled: 3,
+  },
+  {
+    number: "7000000005",
+    supplier: "Isar Cleaning Supplies GmbH",
+    material: { name: "Bottle rinse concentrate", number: "MAT-R0019" },
+    quantity: kilograms(properties.deliveredQuantity, 800),
+    departed: -4,
+    planned: -3,
   },
   {
     number: "7000000006",
