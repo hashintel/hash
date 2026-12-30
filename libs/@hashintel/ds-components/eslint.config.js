@@ -47,6 +47,14 @@ export default [
     },
   },
   {
+    // Fixtures are sample data for stories, so like stories they may import
+    // devDependencies.
+    files: ["src/**/*fixtures.ts{x,}"],
+    rules: {
+      "import/no-extraneous-dependencies": ["error", { devDependencies: true }],
+    },
+  },
+  {
     // Doc blocks ship compiled into dist/docs, but tsdown bundles their
     // devDependency imports (react-markdown, prism-react-renderer, …) into
     // those chunks, so like stories they may import devDependencies.
