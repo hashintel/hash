@@ -833,6 +833,26 @@ describe("the picture of an animated scene", () => {
       draw(16);
       expect(showProgress.mock.lastCall?.[0]?.cover).toBe(false);
     });
+
+    it("gives a file allowed later ten seconds of its own", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      statuses.set("/truck.glb", { status: "blocked", host: "models.example" });
+      const { draw, redraw, showProgress } = await mount(
+        twoModels,
+        holding({ Truck: [7n] }),
+        true,
+      );
+      arrive("/tank.glb");
+      draw(16);
+      statuses.set("/truck.glb", { status: "loading" });
+      draw(16);
+      expect(showProgress.mock.lastCall?.[0]?.cover).toBe(true);
+      redraw.mockClear();
+      vi.advanceTimersByTime(10_000);
+      expect(redraw).toHaveBeenCalledOnce();
+      draw(16);
+      expect(showProgress.mock.lastCall?.[0]?.cover).toBe(false);
+    });
   });
 
   it("turns the view with a drag and the wheel, and goes back on a double click", async () => {

@@ -9,7 +9,7 @@ import {
   motionAttributes,
 } from "./language";
 import {
-  maxSceneCameraNameLength,
+  cameraNameProblem,
   maxSceneCameras,
   readSceneModels,
   type SceneModels,
@@ -66,8 +66,8 @@ const motionWithoutKey = (node: ViewNode): VisualizerDiagnostic[] => {
 
 /**
  * What is wrong with the cameras a root writes out: more than its menu holds,
- * or a name the menu cannot show. Cameras the code computes are counted again
- * as each state is drawn; their names are always written out.
+ * or a name the menu cannot show. Cameras written elsewhere, as in a `const`,
+ * are checked as each state is drawn.
  */
 const cameraProblems = (node: ViewNode): VisualizerDiagnostic[] => {
   switch (node.kind) {
@@ -86,15 +86,10 @@ const cameraProblems = (node: ViewNode): VisualizerDiagnostic[] => {
               },
             ]
           : []),
-        ...entries
-          .filter(
-            ({ key }) =>
-              key.trim() === "" || key.length > maxSceneCameraNameLength,
-          )
-          .map(({ keySpan }) => ({
-            message: `A camera's name is what its menu shows: give it 1 to ${maxSceneCameraNameLength} characters.`,
-            span: keySpan,
-          })),
+        ...entries.flatMap(({ key, keySpan }) => {
+          const message = cameraNameProblem(key);
+          return message === null ? [] : [{ message, span: keySpan }];
+        }),
       ];
     }
     case "cond":

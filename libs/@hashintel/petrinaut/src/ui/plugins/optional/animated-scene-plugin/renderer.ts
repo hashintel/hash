@@ -233,7 +233,7 @@ export const drawScene = (
       : seeThrough
         ? null
         : colorOf(backgroundColor);
-  const lighting = rig.fit(room, sunlight, hall.sun);
+  const lighting = rig.fit(hall.bounds ?? room, sunlight, hall.sun);
   rig.scene.add(meshes.group);
   try {
     const states = [...frame.declared.values()].map(
