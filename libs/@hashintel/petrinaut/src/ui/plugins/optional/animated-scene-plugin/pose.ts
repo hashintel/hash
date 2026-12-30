@@ -89,7 +89,6 @@ const shapeOf = (node: SceneNode): number[] => {
   }
 };
 
-/** The pose of `node`, held by `holder`. */
 export const poseOf = (
   node: SceneNode,
   holder: Holder,
@@ -163,7 +162,6 @@ export const blendPoses = (
   };
 };
 
-/** Whether nothing leads from one pose to the other. */
 export const samePose = (one: Pose, other: Pose): boolean =>
   one.position.equals(other.position) &&
   one.quaternion.equals(other.quaternion) &&

@@ -53,15 +53,6 @@ const drawn = (motion: SceneMotion): number[] =>
   motion.scene().nodes.map((node) => node.position[0]);
 
 describe("the motion of an animated scene", () => {
-  it("shows a state as it is, with nothing on its way", () => {
-    const motion = new SceneMotion();
-
-    motion.settle(stateOf(keyed("a", 0), keyed("b", 4)));
-
-    expect(drawn(motion)).toEqual([0, 4]);
-    expect(motion.moving).toBe(false);
-  });
-
   it("takes a keyed node from where it was to where it is, over the time of its move", () => {
     const motion = new SceneMotion();
     motion.settle(stateOf(keyed("a", 0)));

@@ -124,7 +124,6 @@ const destinationOf = (track: Track): { node: SceneNode; pose: Pose } => {
   return last ? { node: last.node, pose: last.to } : track;
 };
 
-/** What a track shows now. */
 const shownOf = (track: Track): { node: SceneNode; pose: Pose } => {
   const [leg] = track.legs;
   if (!leg) {
@@ -174,7 +173,6 @@ export class SceneMotion {
     return this.state.fixed;
   }
 
-  /** Whether a node is still on its way. */
   get moving(): boolean {
     for (const track of this.tracks.values()) {
       if (track.legs.length > 0) {
