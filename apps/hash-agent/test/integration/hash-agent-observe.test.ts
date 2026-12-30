@@ -39,6 +39,7 @@ import {
   send,
   serveErrors,
   sessionCheckCount,
+  setHashApiStatus,
   setSessionWebId,
   settled,
   settledFrame,
@@ -1095,6 +1096,141 @@ test("an observation reuses the 30s session cache, then ends cleanly before subs
   } finally {
     clock.restore();
     setSessionWebId("recheck");
+    await server.close();
+  }
+  expectClean();
+});
+
+test("a session that ended, changed actor or cannot be checked while the first frame was prepared is refused with nothing of the conversation, and one still valid gets the frame", async () => {
+  await stored("first-frame");
+  const observer = { ...aliceIn("first-frame"), session: "first-frame" };
+  const gated = gatedPool();
+  const clock = spyClock();
+  /** An observation whose first snapshot is read before `meanwhile`, and answered after it. */
+  const observeAcross = async (meanwhile: () => void) => {
+    setSessionWebId("first-frame", "web-alice");
+    // A new server knows no session yet, so the first check is the admission's.
+    return withServer(
+      async (server) => {
+        try {
+          const holding = gated.hold();
+          const observing = observe(server, observer);
+          await holding;
+          const admittedAt = sessionCheckCount();
+          meanwhile();
+          gated.release();
+          const answered = await observing;
+          const rechecks = sessionCheckCount() - admittedAt;
+          if (answered.status === 200) {
+            await answered.frameWhen(() => true, 0);
+          }
+          answered.leave();
+          await answered.ended;
+          await waitFor(() => server.observing === 0);
+          return { answered, rechecks };
+        } finally {
+          gated.release();
+        }
+      },
+      { pool: gated.pool },
+    );
+  };
+  try {
+    for (const { end, status, error, retryAfter } of [
+      {
+        end: () => setSessionWebId("first-frame"),
+        status: 401,
+        error: "unauthorized",
+      },
+      {
+        end: () => setSessionWebId("first-frame", "web-bob"),
+        status: 403,
+        error: "forbidden",
+      },
+      {
+        end: () => setHashApiStatus(500),
+        status: 503,
+        error: "unavailable",
+        retryAfter: "1",
+      },
+    ]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Each case changes the one session and clock.
+      const { answered, rechecks } = await observeAcross(() => {
+        end();
+        clock.advance(31_000);
+      });
+      setHashApiStatus(200);
+      expect(answered.status).toBe(status);
+      expect(answered.headers["content-type"]).toBe("application/json");
+      expect(answered.headers["retry-after"]).toBe(retryAfter);
+      // The whole answer, so nothing of the conversation is in it.
+      expect(answered.received()).toBe(JSON.stringify({ error }));
+      expect(rechecks).toBe(1);
+    }
+
+    for (const { elapsed, checks } of [
+      { elapsed: 31_000, checks: 1 },
+      { elapsed: 10_000, checks: 0 },
+    ]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Each case moves the one clock.
+      const { answered, rechecks } = await observeAcross(() =>
+        clock.advance(elapsed),
+      );
+      expect(answered.status).toBe(200);
+      expect(answered.frames[0]?.record.sendReceipts.first).toBeDefined();
+      expect(rechecks).toBe(checks);
+    }
+  } finally {
+    clock.restore();
+    setHashApiStatus(200);
+    setSessionWebId("first-frame");
+  }
+  expectClean();
+});
+
+test("an observation left, or whose server closes, while its session is checked again before its first frame sends no frame and leaves nothing running", async () => {
+  await stored("held-recheck");
+  const gated = gatedPool();
+  const clock = spyClock();
+  /** Runs `end` once an observation's first frame is ready and the check that follows it is held at hash-api. */
+  const duringRecheck = async (
+    server: RunningServer,
+    end: (observing: ReturnType<typeof pendingObserve>) => Promise<void>,
+  ) => {
+    const holding = gated.hold();
+    const observing = pendingObserve(server, "held-recheck");
+    await holding;
+    clock.advance(31_000);
+    const checks = holdSessionChecks();
+    try {
+      gated.release();
+      expect(await settlesWithin(checks.held, 5_000)).toBe(true);
+      expect(server.observing).toBe(1);
+      const statements = gated.statementCount();
+      // The check is still held when the observation ends.
+      await end(observing);
+      expect(server.observing).toBe(0);
+      expect(poolIsIdle()).toBe(true);
+      expect(gated.statementCount()).toBe(statements);
+    } finally {
+      gated.release();
+      checks.release();
+    }
+  };
+  const server = await startServer(provider, { pool: gated.pool });
+  try {
+    await duringRecheck(server, async (observing) => {
+      observing.leave();
+      expect(await observing.closed).toBe(true);
+      await waitFor(() => server.observing === 0);
+      expect(await observing.answered).toBeUndefined();
+    });
+    await duringRecheck(server, async (observing) => {
+      expect(await settlesWithin(server.close(), 2_000)).toBe(true);
+      expect(await observing.answered).toBe(503);
+    });
+  } finally {
+    clock.restore();
     await server.close();
   }
   expectClean();

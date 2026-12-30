@@ -22,10 +22,11 @@
  *
  * An observe request is checked as far as the session, the conversation ID and `x-hash-web-id`, as a submit is, then
  * the conversation's binding: 403 before any byte of the stream, and 503 with `Retry-After` when its writer is found
- * stale. Only then do the `200` headers go out, with the first frame. Each frame is written only once the previous one
- * was taken by the connection (`drain`), and the next is pulled from the observation only then. A client that leaves,
- * or the server's close, ends its observation whatever it awaits, the session lookup included: the observation stops
- * waiting for it, and starts nothing after it.
+ * stale. Once the first frame is ready the session is checked again: 401 or 503 as before, and 403 when it is now
+ * another actor's. Only then do the `200` headers go out, with the first frame. Each frame is written only once the
+ * previous one was taken by the connection (`drain`), and the next is pulled from the observation only then. A client
+ * that leaves, or the server's close, ends its observation whatever it awaits, a session lookup included: the
+ * observation stops waiting for it, and starts nothing after it.
  *
  * `close()` first seals the conversations, synchronously, so no writer opens and no send is admitted once it began; then
  * ends every observation, stops accepting connections, and waits for the observations' ends and every writer's close;
@@ -150,6 +151,17 @@ const unavailable = (response: ServerResponse) =>
     { "Retry-After": String(retryAfterSeconds) },
   );
 
+/** Refuses a request for its session: none (401), another actor's (403), or one that cannot be checked now (503). */
+const refuseSession = (response: ServerResponse, status: 401 | 403 | 503) => {
+  if (status === 503) {
+    unavailable(response);
+  } else {
+    answer(response, status, {
+      error: status === 401 ? "unauthorized" : "forbidden",
+    });
+  }
+};
+
 /**
  * Whether the request declares a JSON body this server reads: `application/json`, with no charset or `utf-8`. JSON
  * exchanged between systems is UTF-8; a body declared in another charset is refused rather than misread.
@@ -271,11 +283,7 @@ export const startHashAgentServer = async ({
       return undefined;
     }
     if (session.kind === "refused") {
-      if (session.status === 503) {
-        unavailable(response);
-      } else {
-        answer(response, 401, { error: "unauthorized" });
-      }
+      refuseSession(response, session.status);
       return undefined;
     }
     const conversationId = conversationIdOf(encodedConversationId);
@@ -370,14 +378,26 @@ export const startHashAgentServer = async ({
         }
         return;
       }
-      const stillAdmitted = async () => {
+      /** The status to refuse the observation with as its session stands now, or 503 once it is ending. */
+      const sessionRefusal = async () => {
         const session = await untilAborted(entry.actorOf(request), signal);
-        return (
-          !signal.aborted &&
-          session?.kind === "actor" &&
-          session.actor.actorKey === admitted.binding.actorKey
-        );
+        if (signal.aborted || session === undefined) {
+          return 503;
+        }
+        if (session.kind === "refused") {
+          return session.status;
+        }
+        return session.actor.actorKey === admitted.binding.actorKey
+          ? undefined
+          : 403;
       };
+      const refusal = await sessionRefusal();
+      if (refusal !== undefined) {
+        if (!response.destroyed) {
+          refuseSession(response, refusal);
+        }
+        return;
+      }
       response.writeHead(200, {
         "Content-Type": "text/event-stream; charset=utf-8",
       });
@@ -393,7 +413,7 @@ export const startHashAgentServer = async ({
             throw error;
           }
           // oxlint-disable-next-line eslint/no-await-in-loop -- Re-check after backpressure before pulling again.
-          if (!(await stillAdmitted())) {
+          if ((await sessionRefusal()) !== undefined) {
             break;
           }
         }
@@ -404,7 +424,7 @@ export const startHashAgentServer = async ({
         const pulled = await frames.next();
         frame =
           // oxlint-disable-next-line eslint/no-await-in-loop -- Re-check before each subsequent data or heartbeat write.
-          pulled.done !== true && (await stillAdmitted())
+          pulled.done !== true && (await sessionRefusal()) === undefined
             ? pulled.value
             : undefined;
       }

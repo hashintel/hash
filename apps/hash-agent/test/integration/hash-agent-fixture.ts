@@ -90,6 +90,12 @@ let sessionChecks = 0;
 let sessionCheckGate: Promise<void> | undefined;
 let sessionCheckHeld = Promise.withResolvers<void>();
 
+/** The status the stand-in hash-api answers session checks with; the shared resolver reads any but 200 as unavailable. */
+let hashApiStatus = 200;
+export const setHashApiStatus = (status: number) => {
+  hashApiStatus = status;
+};
+
 /** How many session checks the stand-in hash-api has received. */
 export const sessionCheckCount = () => sessionChecks;
 
@@ -147,7 +153,9 @@ export const setUpHashAgentFixture = () => {
         )?.[1];
         const webId = token === undefined ? undefined : sessions.get(token);
         request.resume();
-        response.writeHead(200, { "Content-Type": "application/json" });
+        response.writeHead(hashApiStatus, {
+          "Content-Type": "application/json",
+        });
         response.end(
           JSON.stringify(
             webId === undefined
