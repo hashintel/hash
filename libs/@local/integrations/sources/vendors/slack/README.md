@@ -6,7 +6,7 @@ Every table with its columns, and a diagram of how the tables refer to each othe
 
 ## Tables
 
-This describes `source.v1.yaml`: 3 tables, 118 columns and 5 references. It has run against one Slack developer sandbox: 9 channels, 10 users, and the 81 messages of 4 channels with their 34 replies, in 20 requests.
+This describes `source.v1.yaml`: 3 tables, 116 columns and 5 references. It has run against one Slack developer sandbox: 9 channels, 10 users, and the 81 messages of 4 channels with their 34 replies, in 20 requests.
 
 | Table      | Read from                                                                                   | Key                | Refers to                 |
 | ---------- | ------------------------------------------------------------------------------------------- | ------------------ | ------------------------- |
@@ -18,6 +18,7 @@ This describes `source.v1.yaml`: 3 tables, 118 columns and 5 references. It has 
 
 - **`text` is Slack's own text, or the text of the message's blocks when Slack's is empty.** An app can post a message as blocks alone. `history.py` then joins what is written in the blocks, a line for each piece, and leaves pictures and buttons out.
 - **The blocks are not collected,** and neither is `root`, the copy of a thread's first message in a reply that was also sent to the channel. Slack gives a block a new ID in each answer, so the same message would differ from one collection to the next.
+- **The reactions of a message and the list of the users who replied are not collected.** Slack returns both in an order that changes with the request, so the same message would differ from one collection to the next. The count of replies, the count of the users who replied and the time of the latest reply are columns.
 
 ## Where the columns come from
 
@@ -46,7 +47,7 @@ Slack cannot be asked what changed. `history.py` keeps a position for each chann
 | The last 30 days again          | Always, from the second collection on  |
 
 - **The position finds new messages.** It is kept per channel, so a channel that the bot joins later is read from its start.
-- **The 30 days find what happened to a message that is already held.** A reply to a message is not in the channel's history. It only shows on the message, as its count of replies and the time of its latest reply. An edit and a reaction show on the message too, and a deleted message is no longer returned.
+- **The 30 days find what happened to a message that is already held.** A reply to a message is not in the channel's history. It only shows on the message, as its count of replies and the time of its latest reply. An edit shows on the message too, and a deleted message is no longer returned.
 - **A thread is read when its message says that its latest reply is newer than the position.** It is then read in full, and its replies are rows of `messages` that name their message by `thread_ts`. On a channel's first collection every thread is read.
 - **The position is when the collection began, not the newest row it read.** A channel is read in many requests: its history, and then one thread after the other. A reply that arrives in a thread after the history was read is not read by that collection, and a later thread can give a row that is newer than it. A position at that row would tell the next collection that the thread has nothing new, and the reply would stay unread until the thread gets another one. Nothing that a collection missed is older than its start.
 - **A thread that got a reply while its channel was read is read again by the next collection.** That is what the position at the start costs.
@@ -55,12 +56,12 @@ Slack cannot be asked what changed. `history.py` keeps a position for each chann
 
 What each version finds:
 
-|                                                   | Version 1: collecting on a schedule | Version 2: with Slack's Events API                   |
-| ------------------------------------------------- | ----------------------------------- | ---------------------------------------------------- |
-| A new message                                     | The position of its channel         | The position, as before                              |
-| A reply, an edit, a reaction, a deletion: 30 days | The 30 days that are read again     | An event, as it happens                              |
-| The same on a message that is older               | Not found                           | An event, as it happens                              |
-| The 30 days that are read again                   | On every collection                 | A few days, or less often, to repair what was missed |
+|                                       | Version 1: collecting on a schedule | Version 2: with Slack's Events API                   |
+| ------------------------------------- | ----------------------------------- | ---------------------------------------------------- |
+| A new message                         | The position of its channel         | The position, as before                              |
+| A reply, an edit, a deletion: 30 days | The 30 days that are read again     | An event, as it happens                              |
+| The same on a message that is older   | Not found                           | An event, as it happens                              |
+| The 30 days that are read again       | On every collection                 | A few days, or less often, to repair what was missed |
 
 - **The second version keeps the position.** It is still how a first collection, a new channel and a gap are read.
 - **The second version keeps a short time that is read again.** Slack sends a failed event again for about five minutes, or for a day when delayed events are turned on, and cannot be asked for past events, so an event that was missed is found by reading again.
@@ -78,13 +79,13 @@ Not defined either:
 
 - **The members of a channel.** By pull it is one request per channel on every collection.
 - **Private channels and direct messages.** They need further scopes and a decision of their own.
-- **Reactions, files, pins and bookmarks as tables.** Reactions and files are columns of a message. Pins and bookmarks are one request per channel.
+- **Reactions, files, pins and bookmarks as tables.** Files are a column of a message, and reactions are not collected. Pins and bookmarks are one request per channel.
 
 ## Limits
 
 - **A refused request is recognised by its text.** `failed` names the status 200 and the text `"ok":false`, as Slack writes a refusal today. Slack documents the field `ok`, and not how an answer is written.
-- **What happens to a reply is found only when its thread gets a new reply.** An edit of a reply, a reaction to it or its deletion does not show on the message, so the thread is not read again for it.
-- **What happens to a message that is older than 30 days is not found:** a reply to it, an edit, a reaction or its deletion.
+- **What happens to a reply is found only when its thread gets a new reply.** An edit of a reply or its deletion does not show on the message, so the thread is not read again for it.
+- **What happens to a message that is older than 30 days is not found:** a reply to it, an edit or its deletion.
 - **A deleted message is not removed.** It is a row that the last collection of its channel did not write again, within the 30 days. A reply is only written when its thread is read, so the deletion of a reply cannot be derived this way.
 - **The first collection reads the whole history of a channel.** It cannot be given a date to start from.
 - **No direct messages,** and no channel that the bot is not a member of.

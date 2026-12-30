@@ -76,7 +76,16 @@ tables:
 #
 # The blocks of a message are not collected. Its `text` holds what is written in them, and
 # `root` is a copy of a thread's first message with its blocks.
-skip: [user_groups, user_group_users, messages.blocks, messages.root]
+#
+# The reactions of a message and the users who replied to it are not collected either. Slack
+# returns both lists in an order that changes with the request.
+skip:
+  - user_groups
+  - user_group_users
+  - messages.blocks
+  - messages.root
+  - messages.reactions
+  - messages.reply_users
 
 # The references that the description does not state. Slack names a user by the id alone, in a
 # field that does not end in `_id`. The two references of `user_group_users` follow from its
