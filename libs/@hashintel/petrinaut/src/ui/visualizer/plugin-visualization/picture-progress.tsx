@@ -56,7 +56,9 @@ export const PictureProgress: React.FC<{
   progress: VisualizerProgress;
   /** How far up the label stands, in pixels, clear of what is in the corner. */
   bottom: number;
-}> = ({ progress: { label, done, total, cover = false }, bottom }) => {
+  /** How much of the width the label leaves free on its right, in pixels. */
+  right: number;
+}> = ({ progress: { label, done, total, cover = false }, bottom, right }) => {
   const [labelled, setLabelled] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setLabelled(true), labelDelay);
@@ -72,7 +74,9 @@ export const PictureProgress: React.FC<{
       aria-valuenow={done}
       aria-valuetext={`${done} of ${total}`}
       className={cx(labelStyle, cover ? undefined : cornerStyle)}
-      style={cover ? undefined : { bottom }}
+      style={
+        cover ? undefined : { bottom, maxWidth: `calc(100% - ${8 + right}px)` }
+      }
     >
       {`${label}, ${done} of ${total}`}
       <div className={trackStyle}>

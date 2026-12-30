@@ -5,26 +5,33 @@ import { pictureTone } from "./picture-tone";
 
 import type { VisualizerViewControls } from "../../plugins/plugin-visualizer";
 
-/** The corner that progress and notices leave free. */
+/** A stack in the corner that progress and notices leave free, as the canvas has its own. */
 const cornerStyle = css({
   position: "absolute",
   right: "[8px]",
   bottom: "[8px]",
   display: "flex",
+  flexDirection: "column",
+  // A picture too short for one column under its menu gets another beside it.
+  flexWrap: "wrap-reverse",
+  maxHeight: "[calc(100% - 50px)]",
   gap: "[2px]",
-  padding: "[2px]",
-  borderRadius: "[8px]",
   // Button's own colours are for a light page. These show on either tone.
-  "& button": { color: "[inherit]" },
+  "& button": {
+    color: "[inherit]",
+    background: "[var(--picture-control-backing)]",
+    borderColor: "[var(--picture-control-border)]",
+    backdropFilter: "[blur(10px)]",
+  },
   "& button:not([aria-disabled=true]):hover": {
-    background: "[rgba(128, 128, 128, 0.2)]",
-    borderColor: "[transparent]",
+    background:
+      "[linear-gradient(rgba(128, 128, 128, 0.2), rgba(128, 128, 128, 0.2)), var(--picture-control-backing)]",
   },
   // Named with its hover too, which would otherwise win and look not pressed.
   "& button[aria-pressed='true'], & button[aria-pressed='true']:not([aria-disabled=true]):hover":
     {
-      background: "[rgba(128, 128, 128, 0.55)]",
-      borderColor: "[transparent]",
+      background:
+        "[linear-gradient(rgba(128, 128, 128, 0.55), rgba(128, 128, 128, 0.55)), var(--picture-control-backing)]",
     },
   "& button:focus-visible": { outlineColor: "[currentColor]" },
   opacity: "[0]",
@@ -50,36 +57,40 @@ export const PictureViewControls: React.FC<{
     data-picture-view-controls
   >
     <Button
-      size="xs"
-      variant="ghost"
+      size="sm"
+      variant="subtle"
       iconName="hand"
       aria-label="Drag to move"
       aria-pressed={dragMoves}
       tooltip="Drag to move"
+      tooltipOptions={{ position: "left" }}
       onClick={() => setDragMoves(!dragMoves)}
     />
     <Button
-      size="xs"
-      variant="ghost"
-      iconName="zoomOut"
-      aria-label="Zoom out"
-      tooltip="Zoom out"
-      onClick={zoomOut}
-    />
-    <Button
-      size="xs"
-      variant="ghost"
-      iconName="zoomIn"
+      size="sm"
+      variant="subtle"
+      iconName="plus"
       aria-label="Zoom in"
       tooltip="Zoom in"
+      tooltipOptions={{ position: "left" }}
       onClick={zoomIn}
     />
     <Button
-      size="xs"
-      variant="ghost"
+      size="sm"
+      variant="subtle"
+      iconName="dash"
+      aria-label="Zoom out"
+      tooltip="Zoom out"
+      tooltipOptions={{ position: "left" }}
+      onClick={zoomOut}
+    />
+    <Button
+      size="sm"
+      variant="subtle"
       iconName="collapse"
       aria-label="Reset view"
       tooltip="Reset view"
+      tooltipOptions={{ position: "left" }}
       // `disabled` would drop the focus of a person who resets with the keyboard.
       aria-disabled={reset === null}
       className={idleStyle}

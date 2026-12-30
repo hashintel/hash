@@ -82,17 +82,12 @@ const PictureStatusNotice: React.FC<{
 };
 
 /**
- * Where the progress label stands. A view that has moved can show its axes in
- * the same corner, and a narrow picture has its buttons beside it.
+ * How far the buttons reach from the right edge of a picture, in pixels, with
+ * a gap beside them. It counts the columns that `PictureViewControls` wraps them into.
  */
-const progressBottom = (
-  controls: VisualizerViewControls | null,
-  width: number,
-): number => {
-  if (controls?.reset) {
-    return 80;
-  }
-  return controls && width < 340 ? 44 : 8;
+const viewControlsReach = (pictureHeight: number): number => {
+  const inColumn = Math.max(1, Math.floor((pictureHeight - 48) / 28));
+  return 14 + Math.ceil(4 / inColumn) * 28;
 };
 
 export interface PluginPictureProps {
@@ -209,7 +204,9 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
       {progress ? (
         <PictureProgress
           progress={progress}
-          bottom={progressBottom(viewControls, width)}
+          // A view that has moved can show its axes in the same corner.
+          bottom={viewControls?.reset ? 80 : 8}
+          right={viewControls ? viewControlsReach(height) : 8}
         />
       ) : null}
       <div className={overlayStyle}>

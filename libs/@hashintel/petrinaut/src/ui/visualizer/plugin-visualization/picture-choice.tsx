@@ -10,17 +10,19 @@ const cornerStyle = css({
   top: "[8px]",
   right: "[8px]",
   maxWidth: "[calc(100% - 16px)]",
-  borderRadius: "[6px]",
+  borderRadius: "[8px]",
+  backgroundColor: "[var(--picture-control-backing)]",
+  backdropFilter: "[blur(10px)]",
   // Select paints itself white with dark text. Let the backing show instead.
   "& div": {
     color: "[inherit]",
     "--base-input-background-color": "transparent",
-    "--base-input-border-color": "transparent",
+    "--base-input-border-color": "var(--picture-control-border)",
     "--base-input-focus-color": "currentColor",
   },
   "& div:not(.layer-style_disabled):hover": {
     "--base-input-background-color": "rgba(128, 128, 128, 0.2)",
-    "--base-input-border-hover-color": "transparent",
+    "--base-input-border-hover-color": "var(--picture-control-border)",
   },
   "& div::after": { color: "[inherit]" },
   "& span": { color: "[inherit]", opacity: "[0.75]" },
@@ -32,7 +34,7 @@ export const PictureChoice: React.FC<{ choice: VisualizerChoice }> = ({
 }) => (
   <div className={cx(cornerStyle, pictureTone({ dark }))} data-picture-choice>
     <Select
-      size="xs"
+      size="sm"
       required
       width="fitContent"
       prefix={{ text: label }}
