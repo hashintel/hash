@@ -158,6 +158,62 @@ describe("ad-hoc session diagnostics", () => {
     expect(diagnostics.join("\n")).toContain("boolean");
   });
 
+  it("accepts a UUID string in a uuid cell and in the value its column shares, and rejects a boolean", () => {
+    const net = createSDCPN({
+      types: [
+        {
+          id: "c1",
+          elements: [
+            { name: "id", type: "uuid" },
+            { name: "batch", type: "uuid" },
+          ],
+        },
+      ],
+      places: [{ id: "pl1", name: "Parts", colorId: "c1" }],
+    });
+    const uuid = {
+      expression: '"ba18fe91-efe2-4bcd-8354-f166209e2e20"',
+      optimize: null,
+    };
+    const server = new SDCPNLanguageServer();
+    server.syncFiles(net);
+    server.syncAdHocFiles(net, {
+      sessionId: SESSION_ID,
+      state: {
+        variables: [],
+        netParameters: [],
+        places: {
+          pl1: {
+            kind: "coloured",
+            variables: [],
+            rows: [
+              { kind: "fixed", cells: [uuid] },
+              {
+                kind: "fixed",
+                cells: [{ expression: "true", optimize: null }],
+              },
+            ],
+            sharedColumns: { batch: uuid },
+          },
+        },
+      },
+    });
+    const diagnosticsOf = (target: AdHocSlot["target"]): string[] =>
+      slotDiagnostics(server, { target, part: "expression" });
+
+    expect(
+      diagnosticsOf({ kind: "cell", placeId: "pl1", row: 0, column: 0 }),
+    ).toEqual([]);
+    expect(
+      diagnosticsOf({ kind: "column", placeId: "pl1", column: 1 }),
+    ).toEqual([]);
+    expect(
+      diagnosticsOf({ kind: "cell", placeId: "pl1", row: 1, column: 0 }).join(
+        "\n",
+      ),
+    ).toContain("boolean");
+  });
+
   it("rejects an unknown identifier", () => {
     const state = makeState();
     const place = state.places["pl1"];
