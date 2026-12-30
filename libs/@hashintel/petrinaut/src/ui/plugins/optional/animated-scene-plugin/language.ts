@@ -90,7 +90,6 @@ const viewFields = {
   target: "vector",
 } as const satisfies Fields;
 
-/** How long a change takes and how it runs. */
 const timingFields = {
   duration: "number",
   delay: "number",
