@@ -67,21 +67,32 @@ it("draws the axes only while the view is not the one the code declares", () => 
   canvas.width = 400;
   canvas.height = 200;
   const fillText = vi.fn();
-  vi.spyOn(canvas, "getContext").mockReturnValue({
+  const discs: unknown[] = [];
+  const context = {
     fillStyle: "",
     ...Object.fromEntries(
-      ["drawImage", "beginPath", "arc", "fill", "moveTo", "lineTo"].map(
-        (name) => [name, () => {}],
-      ),
+      ["drawImage", "beginPath", "arc", "moveTo", "lineTo"].map((name) => [
+        name,
+        () => {},
+      ]),
     ),
+    fill: () => discs.push(context.fillStyle),
     stroke: () => {},
     fillText,
-  } as unknown as CanvasRenderingContext2D);
-  const lettersFor = (orbit: Orbit) => {
+  };
+  vi.spyOn(canvas, "getContext").mockReturnValue(
+    context as unknown as CanvasRenderingContext2D,
+  );
+  const lettersFor = (orbit: Orbit, backgroundColor?: string) => {
     fillText.mockClear();
+    discs.length = 0;
     drawScene(canvas, {
       scene: {
-        options: { navigation: "orbit", projection: "perspective" },
+        options: {
+          navigation: "orbit",
+          projection: "perspective",
+          backgroundColor,
+        },
         nodes: [],
       },
       models: new Map(),
@@ -99,7 +110,16 @@ it("draws the axes only while the view is not the one the code declares", () => 
   };
 
   expect(lettersFor({ ...homeOrbit })).toEqual([]);
-  expect(lettersFor({ ...homeOrbit, pan: [1, 0, 0] })).toEqual(["X", "Y", "Z"]);
+  const moved = { ...homeOrbit, pan: [1, 0, 0] as const };
+  expect(lettersFor(moved)).toEqual(["X", "Y", "Z"]);
+
+  // The disc behind them is light on a light scene, and dark on a dark one.
+  const light = "rgba(255, 255, 255, 0.6)";
+  expect(discs[0]).toBe(light);
+  lettersFor(moved, "#05070d");
+  expect(discs[0]).toBe("rgba(51, 60, 72, 0.6)");
+  lettersFor(moved, "#ffffff");
+  expect(discs[0]).toBe(light);
 });
 
 it("finds a tooltip, and the area it is for, from the top left corner of the canvas", () => {

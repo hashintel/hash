@@ -84,18 +84,25 @@ const drawLabels = (
 /** Muted, so that the axes do not draw the eye from the scene. */
 const axisColors = { X: "#b87a78", Y: "#789a80", Z: "#7389ab" };
 
+/** Whether a colour is darker than the middle grey the eye sees. */
+const isDark = ({ r, g, b }: Color): boolean =>
+  0.2126 * r + 0.7152 * g + 0.0722 * b < 0.18;
+
 /** Draws which way the scene's axes point, in the lower left corner. */
 const drawAxes = (
   context: CanvasRenderingContext2D,
   camera: Camera,
   height: number,
   pixelRatio: number,
+  dark: boolean,
 ): void => {
   const middle = { x: 40 * pixelRatio, y: height - 40 * pixelRatio };
   const length = 22 * pixelRatio;
   context.beginPath();
   context.arc(middle.x, middle.y, 32 * pixelRatio, 0, Math.PI * 2);
-  context.fillStyle = "rgba(255, 255, 255, 0.82)";
+  context.fillStyle = dark
+    ? "rgba(51, 60, 72, 0.6)"
+    : "rgba(255, 255, 255, 0.6)";
   context.fill();
   context.textAlign = "center";
   context.textBaseline = "middle";
@@ -382,7 +389,15 @@ export const drawScene = (
   );
   // The view the code declares is a picture as its author made it.
   if (!isHomeOrbit(orbit)) {
-    drawAxes(context, camera, canvas.height, frame.pixelRatio);
+    // What shows through a background is the page, which is light.
+    const behind = rig.scene.background;
+    drawAxes(
+      context,
+      camera,
+      canvas.height,
+      frame.pixelRatio,
+      behind instanceof Color && isDark(behind),
+    );
   }
   return tooManyModels
     ? "This scene draws too many copies of its models. A box stands in for each."
