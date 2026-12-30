@@ -269,7 +269,6 @@ export const mountAnimatedScene = (
   let dragged: { pointer: number; x: number; y: number } | null = null;
   /** Where the pointer rests over the picture, in the browser's window. */
   let pointed: { x: number; y: number } | null = null;
-  /** Says what is under the pointer in the frame last drawn. */
   const describePointed = () => {
     if (!pointed || dragged) {
       showTooltip(null);

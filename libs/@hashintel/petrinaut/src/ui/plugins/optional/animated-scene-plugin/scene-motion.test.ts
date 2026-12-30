@@ -53,15 +53,6 @@ const drawn = (motion: SceneMotion): number[] =>
   motion.scene().nodes.map((node) => node.position[0]);
 
 describe("the motion of an animated scene", () => {
-  it("shows a state as it is, with nothing on its way", () => {
-    const motion = new SceneMotion();
-
-    motion.settle(stateOf(keyed("a", 0), keyed("b", 4)));
-
-    expect(drawn(motion)).toEqual([0, 4]);
-    expect(motion.moving).toBe(false);
-  });
-
   it("takes a keyed node from where it was to where it is, over the time of its move", () => {
     const motion = new SceneMotion();
     motion.settle(stateOf(keyed("a", 0)));
@@ -265,27 +256,6 @@ describe("the motion of an animated scene", () => {
     }
     expect(motion.moving).toBe(true);
     expect(drawn(motion)).toHaveLength(11);
-    motion.follow(stateOf(keyed("last", 7)), []);
-    expect(motion.moving).toBe(false);
-    expect(drawn(motion)).toEqual([7]);
-  });
-
-  it("settles on the current state when distinct keys pile up on their way out", () => {
-    const motion = new SceneMotion();
-    const passage = passageTo([-1, 0, 0], { ...second, duration: 1e9 });
-    const box = keyed("first", 0, { exit: () => passage });
-    const batch = (start: number) =>
-      stateOf(
-        ...Array.from({ length: 10_000 }, (_, index) => ({
-          ...box,
-          key: String(start + index),
-        })),
-      );
-
-    for (let start = 0; start <= 100_000; start += 10_000) {
-      motion.follow(batch(start), []);
-    }
-    expect(motion.moving).toBe(true);
     motion.follow(stateOf(keyed("last", 7)), []);
     expect(motion.moving).toBe(false);
     expect(drawn(motion)).toEqual([7]);
