@@ -95,6 +95,9 @@ test("a listed field that is missing or malformed is left out, and the rest show
     unexplainedChanges: [{ kind: "transition", id: "t-1", arcs: 1 }],
   });
   expect(shown({ status, commitId, ids })).toEqual({ status, commitId, ids });
+  // A refusal never shows that it applied.
+  const { applied: _applied, ...refusal } = refused;
+  expect(shown({ ...refused, applied: true })).toEqual(refusal);
 });
 
 test("a refusal's retired code, an element's retired kind and an unknown status are shown as stored", () => {

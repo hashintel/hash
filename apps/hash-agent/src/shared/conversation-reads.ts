@@ -89,7 +89,7 @@ export type ConversationSnapshot = {
   ): Promise<ReadonlyMap<EntryId, readonly EntryRecord[]>>;
   /**
    * The entries `conversationId`'s Ledger is folded from, oldest first, in one query: its placed sends, and its
-   * non-error `ledger_commit` results, each with the assistant entry that issued the call.
+   * non-error `ledger_commit` results, each with the ID of the assistant entry that issued the call.
    */
   ledgerEntries(conversationId: ConversationId): Promise<
     readonly {

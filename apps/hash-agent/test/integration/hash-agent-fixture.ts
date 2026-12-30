@@ -653,7 +653,7 @@ export const gatedPool = () => {
         .filter((statement) => statement.checkout === checkout)
         .map(({ text, rowBytes, rowCount }) => ({ text, rowBytes, rowCount }));
     },
-    /** What each statement of the snapshot read on `checkout` returned to Node, after the statement that began it. */
+    /** What each statement of the snapshot read on `checkout` returned to Node, its lookup of the storage left out. */
     returnedOn: (checkout: number) =>
       statements
         .filter(

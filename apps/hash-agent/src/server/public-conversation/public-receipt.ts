@@ -37,7 +37,7 @@ const recordedFields = {
 };
 
 const refusedFields = {
-  applied: optionalField(v.boolean()),
+  applied: optionalField(v.literal(false)),
   code: optionalField(v.string()),
   message: optionalField(v.string()),
   revision: optionalField(v.number()),

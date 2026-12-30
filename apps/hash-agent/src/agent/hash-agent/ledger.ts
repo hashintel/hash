@@ -155,8 +155,8 @@ const ledgerFactsFrom = (
 
 /**
  * The Ledger's facts as `reads` holds them for `conversationId`, in two queries whatever its length: every placed send
- * joined to its native stored `submission.entry`, and every non-error `ledger_commit` result with its issuing assistant
- * entry.
+ * joined to its native stored `submission.entry`, and every non-error `ledger_commit` result with the ID of its issuing
+ * assistant entry.
  */
 export const readLedgerFacts = async (
   reads: LedgerSnapshotReads,

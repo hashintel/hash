@@ -117,8 +117,9 @@ const checkout = async (
 
 /**
  * Run `run` in one transaction on a client of `pool`. `onCommit` runs as `COMMIT` is about to be sent: from then on a
- * rejection leaves the outcome unknown. A client whose `ROLLBACK` fails is destroyed rather than returned to the pool.
- * `signal` ends a checkout still waited for (`checkout`).
+ * rejection leaves the outcome unknown, unless PostgreSQL refused the `COMMIT` (`isRefusedCommit`). A client whose
+ * `ROLLBACK` fails is destroyed rather than returned to the pool. `signal` ends a checkout still waited for
+ * (`checkout`).
  */
 export const inTransaction = async <T>(
   pool: Pool,

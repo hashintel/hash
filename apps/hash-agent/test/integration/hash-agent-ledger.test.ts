@@ -1585,7 +1585,7 @@ test("a Ledger call returns the same rows and bytes to Node whatever else its co
   };
   const [longQuery, longCommit] = await measure(long);
   const [bareQuery, bareCommit] = await measure(bare);
-  // The Ledger's entries (three sends and a commit), the input submissions, and COMMIT.
+  // BEGIN, the Ledger's entries (three sends and a commit), the input submissions, and COMMIT.
   expect(longQuery?.map(({ rowCount }) => rowCount)).toEqual([0, 4, 3, 0]);
   expect(longQuery).toEqual(bareQuery);
 
@@ -1605,7 +1605,7 @@ test("a Ledger call returns the same rows and bytes to Node whatever else its co
 
 /**
  * Stores a conversation of one settled send with a recorded commit (`e1` and `r1`) and a refused one, then gives the
- * commit `of` that status the details `change` makes of its own; both tasks' IDs.
+ * commit `of` that status the details `change` makes of its own. Gives that commit's task ID and the receipt it had.
  */
 const seedCommits = async (
   alice: ReturnType<typeof aliceIn>,
