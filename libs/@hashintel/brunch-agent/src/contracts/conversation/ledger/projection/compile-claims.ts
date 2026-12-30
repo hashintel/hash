@@ -202,8 +202,10 @@ export const compileClaims = (claims: readonly ClaimRecord[]) => {
     if (kind === "refines" && replacedBy.has(base) && !replacedBy.has(address))
       return "was reconciled";
     const fails =
-      (kind === "refines" ? conflicts : failing).has(base) &&
-      !areJoint(base, address);
+      (kind === "refines"
+        ? conflicts.has(base) ||
+          (on.status === "conflicted" && !replacedBy.has(base))
+        : failing.has(base)) && !areJoint(base, address);
     if (fails && conflicts.has(base)) return "is in a conflict";
     if (goneStale.has(base)) return "is stale";
     if (!fails) return undefined;

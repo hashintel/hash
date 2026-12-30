@@ -1339,6 +1339,37 @@ test("recorded calls keep the claims and statuses new calls may no longer write"
   expect(questions.map(({ kind }) => kind)).toEqual(["conflicted"]);
 });
 
+test("a claim that refines a recorded conflicted claim is stale, and one that partly answers an open question is not", () => {
+  const { sections, questions } = projectLedger(
+    ledgerOf(
+      [
+        { status: "conflicted" as const },
+        { refines: ["c1"] },
+        { refines: ["c2"] },
+        { status: "open" as const },
+        { refines: ["c4"] },
+      ].map((fields, index) => claimRecord(index, fields)),
+    ),
+  );
+  expect(sections[0]?.kinds[0]?.entities[0]?.claims).toEqual([]);
+  expect(
+    questions.map(({ kind, claims }) => [
+      kind,
+      ...claims.map(outline),
+      ...claims.flatMap(({ stale }) =>
+        stale.map(({ rests, on, problem }) =>
+          [rests, on.address, problem].join(" "),
+        ),
+      ),
+    ]),
+  ).toEqual([
+    ["conflicted", "c1"],
+    ["stale", "c2 stale", "refines c1 has conflicting accounts"],
+    ["stale", "c3 stale", "refines c2 is stale"],
+    ["open", "c4(c5)"],
+  ]);
+});
+
 test("a confirmed reconciliation is an update in the latest turn, a proposed one is new", () => {
   expect(
     Object.fromEntries(
@@ -1710,7 +1741,9 @@ test("any claim graph puts each claim in the one place the rules give it", () =>
           namedBy("refines", address).some((base) =>
             isRetired(base)
               ? statusOf(base) !== "open"
-              : (isFolded(base) && !isFolded(address)) ||
+              : (isFolded(base)
+                  ? !isFolded(address)
+                  : statusOf(base) === "conflicted") ||
                 (isUnderConflict(base) && !areJoint(base, address)) ||
                 isStale(base, on),
           ) ||
