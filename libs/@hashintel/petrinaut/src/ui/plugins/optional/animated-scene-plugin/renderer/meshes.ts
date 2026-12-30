@@ -385,9 +385,12 @@ export const createMeshes = (grainCorners = maxGrainCorners) => {
             if (!brush || !(material instanceof MeshStandardMaterial)) {
               continue;
             }
-            brush(material, key.geometry, key.matrix);
-            coat(material);
-            reflections.add(material, isGlass(material) ? 0.4 : 1);
+            const isPane = isGlass(material);
+            if (!isPane) {
+              brush(material, key.geometry, key.matrix);
+              coat(material);
+            }
+            reflections.add(material, isPane ? 0.4 : 1);
           }
         } else if ("shape" in first) {
           const { opacity, shape, color } = first;
@@ -406,7 +409,7 @@ export const createMeshes = (grainCorners = maxGrainCorners) => {
                     transparent: opacity < 1,
                     depthWrite: opacity === 1,
                   });
-          if (brush && (surface ? surface === "floor" : isOpaque)) {
+          if (brush && (!surface || surface === "floor")) {
             reflections.add(material, 1);
           }
           mesh = new InstancedMesh(unitGeometries[shape], material, capacity);

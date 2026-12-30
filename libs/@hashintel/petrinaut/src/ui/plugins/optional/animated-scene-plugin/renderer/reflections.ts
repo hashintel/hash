@@ -2,8 +2,8 @@
  * The scene as its own metal, glass and floor reflect it, in place of the
  * studio every scene reflects otherwise. It is taken from one point, once the
  * models are there, and shows only what stays in place. It is taken again when
- * the light, the models, the room or the code change, and not as the view or
- * the colours of a state do. A scene that is no room keeps the studio.
+ * the light, the models, the hidden layers, the room or the code change, and
+ * not as the camera or the colours of a state do. A scene that is no room keeps the studio.
  */
 import {
   CubeCamera,
@@ -98,7 +98,7 @@ export const createReflections = () => {
 
   /**
    * Takes the reflection of `scene`, unless the one there is `of` the same
-   * light and models of the same `code`, in about the same room. `prepare`
+   * light, layers and models of the same `code`, in about the same room. `prepare`
    * gives what to draw in place of `moving`, without `glass`, and where from.
    * Without a room there is none.
    */

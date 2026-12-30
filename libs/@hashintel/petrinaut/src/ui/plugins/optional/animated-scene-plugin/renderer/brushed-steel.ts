@@ -27,14 +27,29 @@ export const maxGrainCorners = 1_000_000;
  */
 const markPieces = (geometry: BufferGeometry, corners: number): void => {
   const { index } = geometry;
-  const { position } = geometry.attributes;
+  const { position, normal } = geometry.attributes;
   if (!position) {
     return;
   }
   const { count } = position;
   const parents = new Uint32Array(count);
+  // Without an index every triangle has corners of its own. The ones in one
+  // place that face one way are one, as an index would have them.
+  const cornerIn = index ? null : new Map<string, number>();
   for (let vertex = 0; vertex < count; vertex++) {
     parents[vertex] = vertex;
+    if (cornerIn) {
+      let place = `${position.getX(vertex)},${position.getY(vertex)},${position.getZ(vertex)}`;
+      if (normal) {
+        place += `,${normal.getX(vertex)},${normal.getY(vertex)},${normal.getZ(vertex)}`;
+      }
+      const first = cornerIn.get(place);
+      if (first === undefined) {
+        cornerIn.set(place, vertex);
+      } else {
+        parents[vertex] = first;
+      }
+    }
   }
   const pieceOf = (vertex: number): number => {
     let at = vertex;
@@ -233,7 +248,8 @@ export const createBrush = (corners: number) => {
     const drawn = geometry.index?.count ?? vertices;
     // Many meshes of a file can share one long list of vertices and each draw
     // a few. Going through the list for each adds up, so it counts as well.
-    const work = Math.max(vertices, drawn);
+    // Without an index, finding the corners in one place takes far longer.
+    const work = Math.max(vertices, drawn) * (geometry.index ? 1 : 30);
     if (!geometry.hasAttribute("grainPiece") && work <= cornersLeft) {
       cornersLeft -= work;
       markPieces(geometry, drawn);

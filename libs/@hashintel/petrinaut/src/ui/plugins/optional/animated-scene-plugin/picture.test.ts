@@ -265,6 +265,7 @@ describe("the picture of an animated scene", () => {
       );
     expect(leaves(drawn.mock.lastCall?.[1].scene.nodes)).toEqual([2]);
     expect(leaves(drawn.mock.lastCall?.[1].fitTo)).toEqual([]);
+    expect(drawn.mock.lastCall?.[1].hidden).toEqual(new Set(["walls"]));
     expect(showChoice.mock.lastCall?.[0]?.selected).toBe("Truck close up");
     play(1);
     expect(leaves(drawn.mock.lastCall?.[1].scene.nodes)).toEqual([4]);

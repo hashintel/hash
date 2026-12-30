@@ -512,6 +512,35 @@ describe("brushed steel", () => {
     picture.dispose();
   });
 
+  it("leaves glass as its file has it, and has see-through things reflect the hall", () => {
+    const picture = createMeshes();
+    const glass = { color: "#aaccdd", roughness: 0.8, transmission: 0.9 };
+    const draws = {
+      ...drawsOfParts([
+        { material: new MeshPhysicalMaterial(glass) },
+        { material: new MeshPhysicalMaterial({ ...glass, metalness: 0.8 }) },
+      ]),
+      solids: [box(0, "#aaccdd", 0.5), box(1, "#aaccdd")],
+    };
+    picture.update(draws, { realisticMaterials: true });
+    const programs = programsOf(picture);
+    expect(programs.every((name) => name.includes("reflections"))).toBe(true);
+    expect(programs.map((name) => /detail-|brushed-steel/.test(name))).toEqual([
+      false,
+      true,
+      false,
+      false,
+    ]);
+    expect(
+      picture.group.children.map(
+        (mesh) =>
+          ((mesh as InstancedMesh).material as MeshStandardMaterial)
+            .envMapIntensity,
+      ),
+    ).toEqual([1, 1, 0.4, 0.4]);
+    picture.dispose();
+  });
+
   it("tells what a model is made of from its colour and roughness", () => {
     const picture = createMeshes();
     const looks: [number, number, number, number, number][] = [
@@ -644,27 +673,34 @@ describe("brushed steel", () => {
     picture.dispose();
   });
 
-  it("turns the grain of a disc around its own middle, and not that of a plate", () => {
-    const picture = createMeshes();
-    const disc = new CircleGeometry(1, 48).rotateX(-Math.PI / 2);
-    const geometry = mergeGeometries([
-      disc.translate(4, 0, -3),
-      new PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
-    ]);
-    picture.update(
-      drawsOfParts([{ geometry, material: new MeshStandardMaterial(metal) }]),
-      { realisticMaterials: true },
-    );
-    const turns = geometry.getAttribute("grainTurn");
-    const last = turns.count - 1;
-    expect([turns.getX(0), turns.getY(0), turns.getZ(0)]).toEqual([
-      expect.closeTo(4),
-      expect.closeTo(-3),
-      1,
-    ]);
-    expect(turns.getZ(last)).toBe(0);
-    picture.dispose();
-  });
+  it.each([
+    ["with", true],
+    ["without", false],
+  ])(
+    "turns the grain of a disc around its own middle, and not that of a plate, %s an index",
+    (_, isIndexed) => {
+      const picture = createMeshes();
+      const disc = new CircleGeometry(1, 48).rotateX(-Math.PI / 2);
+      const indexed = mergeGeometries([
+        disc.translate(4, 0, -3),
+        new PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+      ]);
+      const geometry = isIndexed ? indexed : indexed.toNonIndexed();
+      picture.update(
+        drawsOfParts([{ geometry, material: new MeshStandardMaterial(metal) }]),
+        { realisticMaterials: true },
+      );
+      const turns = geometry.getAttribute("grainTurn");
+      const last = turns.count - 1;
+      expect([turns.getX(0), turns.getY(0), turns.getZ(0)]).toEqual([
+        expect.closeTo(4),
+        expect.closeTo(-3),
+        1,
+      ]);
+      expect(turns.getZ(last)).toBe(0);
+      picture.dispose();
+    },
+  );
 
   it("stops marking pieces when a picture has gone through enough of them", () => {
     const picture = createMeshes();
@@ -680,6 +716,24 @@ describe("brushed steel", () => {
     ).toEqual([true, false, true]);
     // What is left over is drawn all the same.
     expect(new Set(programsOf(picture)).size).toBe(1);
+    picture.dispose();
+  });
+
+  it("counts a mesh without an index for more, as it takes longer", () => {
+    const picture = createMeshes();
+    const parts = [0.04, 0.02].map((share) => {
+      const geometry = new BufferGeometry();
+      const vertices = Math.floor(maxGrainCorners * share);
+      geometry.setAttribute(
+        "position",
+        new BufferAttribute(new Int8Array(vertices * 3), 3),
+      );
+      return { geometry, material: new MeshStandardMaterial(metal) };
+    });
+    picture.update(drawsOfParts(parts), { realisticMaterials: true });
+    expect(
+      parts.map(({ geometry }) => geometry.hasAttribute("grainPiece")),
+    ).toEqual([false, true]);
     picture.dispose();
   });
 

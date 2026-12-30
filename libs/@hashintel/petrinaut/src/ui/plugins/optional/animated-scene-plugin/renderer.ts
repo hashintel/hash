@@ -183,9 +183,8 @@ export const drawScene = (
   );
   const modelStates = tooManyModels ? noModel : frame.modelStates;
   const draws = drawsOf(list, models, modelStates, frame.arriving);
-  const fixed = fitTo
-    ? drawsOf(buildDrawList(fitTo), models, modelStates)
-    : draws;
+  const fixedList = fitTo ? buildDrawList(fitTo) : list;
+  const fixed = fitTo ? drawsOf(fixedList, models, modelStates) : draws;
   const fit = fitTo && fixed.bounds;
   const camera = sceneCamera({
     options: scene.options,
@@ -248,7 +247,12 @@ export const drawScene = (
       const fixedHall = findHall(fixed.solids, fixed.bounds, isPale);
       const isRoom = [...fixedHall.surfaces.values()].includes("wall");
       meshes.reflections.take(renderer, rig.scene, {
-        of: `${sunlight}:${ready}`,
+        of: JSON.stringify([
+          sunlight,
+          ready,
+          [...(frame.hidden ?? [])].sort(),
+          [...new Set(fixedList.models.map(({ name }) => name))].sort(),
+        ]),
         code: frame.declared,
         room: fitTo && isRoom ? fixed.bounds : null,
         moving: meshes.group,
@@ -318,6 +322,8 @@ type SceneFrame = {
    * move, so that the view does not follow them.
    */
   fitTo?: readonly SceneNode[];
+  /** The layers the camera leaves out of `scene` and `fitTo`. */
+  hidden?: ReadonlySet<string>;
   /** The file of each model on screen. */
   models: SceneModels;
   /** The file of each model the code declares: another map once it is edited. */
