@@ -541,6 +541,56 @@ describe("brushed steel", () => {
     picture.dispose();
   });
 
+  it("gives a part the look its file names, and keeps guards clear", () => {
+    const picture = createMeshes();
+    const pane = { color: "#cfe0e4", opacity: 0.16, transparent: true };
+    const parts = [
+      { name: "rolled-plate", look: { color: "#dddddd" } },
+      { name: "windscreen", look: { color: "#223344" } },
+      { name: "guard", look: pane },
+      { name: undefined, look: pane },
+    ].map(({ name, look }) => {
+      const material = new MeshStandardMaterial(look);
+      material.userData = { realisticMaterial: name };
+      return { material };
+    });
+    // Without alpha, a pane of a guard would be drawn solid.
+    const solid = new MeshPhysicalMaterial({ transmission: 1 });
+    solid.userData = { realisticMaterial: "guard" };
+    parts.push({ material: solid });
+    const draws = drawsOfParts(parts);
+    picture.update(draws);
+    const plain = programsOf(picture);
+    expect(plain.join()).not.toMatch(/detail-|guard/);
+
+    picture.update(draws, { realisticMaterials: true });
+    expect(
+      programsOf(picture).map(
+        (program) => /detail-\w+|guard/.exec(program)?.[0],
+      ),
+    ).toEqual([
+      "detail-plate",
+      "detail-windscreen",
+      "guard",
+      undefined,
+      undefined,
+    ]);
+    const guard = (picture.group.children[2] as InstancedMesh)
+      .material as MeshStandardMaterial;
+    const { vertexShader, fragmentShader } = ShaderLib.physical;
+    const shader = { uniforms: {}, vertexShader, fragmentShader };
+    guard.onBeforeCompile(shader as never, undefined as never);
+    // Without this line the pane would be drawn as before, and no error raised.
+    expect(shader.fragmentShader).toContain("float glare = ");
+
+    // The file's own material is shared, and stays as it was.
+    expect(parts[2]?.material.roughness).toBe(1);
+
+    picture.update(draws);
+    expect(programsOf(picture)).toEqual(plain);
+    picture.dispose();
+  });
+
   it("draws a part its file keeps for realistic materials only while they are on", () => {
     const picture = createMeshes();
     const bolts = new MeshStandardMaterial({ color: "#334455" });

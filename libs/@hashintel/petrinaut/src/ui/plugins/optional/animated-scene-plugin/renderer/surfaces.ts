@@ -132,6 +132,26 @@ const details = {
     diffuseColor.rgb = vec3(.085, .1, .108) * max(.62 + .6 * bend + .5 * own - .4 * seam, 0.);
     roughnessFactor = clamp(.3 + .16 * own + .2 * seam, .12, 1.);
   `,
+  // Painted plate rolled into a tank: no sheet is quite flat, so the sheen drifts
+  // around it. It goes by the way the plate faces, which has no seam.
+  plate: `
+    #ifdef FLAT_SHADED
+      vec3 out3 = cross(dFdx(vWorldPoint), dFdy(vWorldPoint));
+    #else
+      vec3 out3 = (vec4(vNormal, 0.) * viewMatrix).xyz;
+    #endif
+    out3 /= max(length(out3), 1e-9);
+    vec2 around = out3.xz * 2.3 + vWorldPoint.y * vec2(.55, -.4);
+    float sheen = .65 * cloud(around) + .35 * cloud(around * 2.7 + 9.);
+    diffuseColor.rgb *= 1. + .07 * sheen;
+    ${paint}
+    roughnessFactor = clamp(.3 + .3 * sheen, .12, 1.);
+  `,
+  // Tinted glass with a dark cab behind it.
+  windscreen: `
+    diffuseColor.rgb = vec3(.014, .022, .026);
+    roughnessFactor = .04;
+  `,
   // Rubber: matt, greyer where it is dry.
   rubber: `${onFace}
     float bloom = .5 * cloud(at * 5.) + .5 * cloud(at * 45.) * shows(.022, step);
@@ -227,7 +247,44 @@ const named = new Map<unknown, keyof typeof details>([
   ["modular-belt", "belt"],
   ["strip-curtain", "curtain"],
   ["rubber", "rubber"],
+  ["rolled-plate", "plate"],
+  ["windscreen", "windscreen"],
 ]);
+
+/**
+ * Has the clear pane of a machine guard show what it reflects, more so at a
+ * slant, and takes no light itself, so the sun does not turn it to milk. What
+ * it reflects is held down, so the machine behind it stays easy to see.
+ * Returns whether the material is such a pane.
+ */
+export const glaze = (material: MeshStandardMaterial): boolean => {
+  // Glass that lets light through without alpha would turn solid.
+  if (
+    !material.transparent ||
+    material.userData.realisticMaterial !== "guard"
+  ) {
+    return false;
+  }
+  Object.assign(material, { metalness: 0, roughness: 0.05 });
+  alterShader(material, "guard", (shader) => {
+    Object.assign(shader, {
+      fragmentShader: shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `{
+          vec3 mirrored = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
+          float shown = min(diffuseColor.a * 9., 1.);
+          float glare = min(max(mirrored.r, max(mirrored.g, mirrored.b)), .2) * shown;
+          float tint = diffuseColor.a * .3;
+          diffuseColor.a = glare + tint * (1. - glare);
+          outgoingLight = (min(mirrored, vec3(1.)) * glare + vec3(.3, .42, .42) * tint * (1. - glare))
+            / max(diffuseColor.a, 1e-4);
+        }
+        #include <opaque_fragment>`,
+      ),
+    });
+  });
+  return true;
+};
 
 /**
  * What a material that is not bare metal looks to be made of. A file says only
