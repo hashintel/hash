@@ -18,6 +18,7 @@ import {
 } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import { archiveDataType } from "../../../ontology/primitive/data-type";
+import { activeCurrencies } from "../currencies";
 import * as util from "../util";
 import flowTypesMigration from "./024-add-flow-types.migration";
 import supplyChainMigration from "./026-add-supply-chain-types.migration";
@@ -35,6 +36,7 @@ import migrate, {
   upgradedPropertyTypeKeys,
   upgradedUnitKeys,
 } from "./039-move-supply-chain-types-to-current-units.migration";
+import migrateCurrencies from "./043-update-supply-chain-currencies.migration";
 
 import type { MigrationFunction, MigrationState } from "../types";
 import type {
@@ -111,7 +113,6 @@ const nextVersionOf = (typeId: VersionedUrl) => {
   );
 };
 
-/** The version before a type's version in the registry, which holds the version 039 creates. */
 const previousVersionOf = (typeId: VersionedUrl) => {
   const { baseUrl, version } = componentsFromVersionedUrl(typeId);
   return versionedUrlFromComponents(
@@ -137,7 +138,7 @@ const typeMigrations = [
   openInputRequestsMigration,
 ];
 
-/** Every version of the property and entity types those migrations, then 039, create. */
+/** Every version of the property and entity types created by the migrations under test. */
 type OntologyTypes = {
   propertyTypes: Map<VersionedUrl, PropertyType>;
   entityTypes: Map<VersionedUrl, EntityType>;
@@ -325,12 +326,14 @@ const dataTypeReferences = (schema: PropertyType) =>
 const upgradedPropertyTypeIds = upgradedPropertyTypeKeys.map(
   (key) => systemPropertyTypes[key].propertyTypeId,
 );
-const upgradedEntityTypeIds: VersionedUrl[] = upgradedEntityTypeKeys.map(
-  (key) =>
-    key in systemLinkEntityTypes
-      ? systemLinkEntityTypes[key as keyof typeof systemLinkEntityTypes]
-          .linkEntityTypeId
-      : systemEntityTypes[key as keyof typeof systemEntityTypes].entityTypeId,
+// Migration 039 creates v2 of the supply chain types and v3 of Flow Schedule.
+const upgradedEntityTypeIds = upgradedEntityTypeKeys.map((key) =>
+  versionedUrlFromComponents(
+    key === "storedAt"
+      ? systemLinkEntityTypes.storedAt.linkEntityTypeBaseUrl
+      : systemEntityTypes[key].entityTypeBaseUrl,
+    makeOntologyTypeVersion({ major: key === "flowSchedule" ? 3 : 2 }),
+  ),
 );
 
 /** The state before 039: units at the versions 034 created, other types at the versions 024 to 033 leave. */
@@ -736,5 +739,156 @@ describe("moving types to current units", () => {
         ).toBe(false);
       }
     }
+  });
+});
+
+describe("moving supply chain types to current currencies", () => {
+  const currencyIds = activeCurrencies.map(
+    ({ code }) =>
+      systemDataTypes[code.toLowerCase() as keyof typeof systemDataTypes]
+        .dataTypeId,
+  );
+
+  const setup = async () => {
+    const types = await readTypes();
+    const migrationState = await runMigration(types);
+    for (const currencyId of currencyIds) {
+      const { baseUrl, version } = componentsFromVersionedUrl(currencyId);
+      migrationState.dataTypeVersions[baseUrl] = version;
+    }
+    vi.clearAllMocks();
+
+    const upgrade = (state = migrationState) =>
+      migrateCurrencies({
+        context: {} as Parameters<MigrationFunction>[0]["context"],
+        authentication:
+          {} as Parameters<MigrationFunction>[0]["authentication"],
+        migrationState: state,
+      });
+    return { types, migrationState, upgrade };
+  };
+
+  it("offers current currencies first and accepts each historical version once", async () => {
+    const { types, upgrade } = await setup();
+    const original = structuredClone(types.propertyTypes);
+    const registry = new Set<VersionedUrl>(
+      Object.values(systemPropertyTypes).map(
+        ({ propertyTypeId }) => propertyTypeId,
+      ),
+    );
+    await upgrade();
+
+    const monetaryProperties = [...original.values()].filter((schema) =>
+      dataTypeReferences(schema).includes(
+        "https://hash.ai/@h/types/data-type/usd/v/1",
+      ),
+    );
+    expect(monetaryProperties).toHaveLength(5);
+    expect(util.updateSystemPropertyType).toHaveBeenCalledTimes(5);
+    for (const schema of monetaryProperties) {
+      expect(types.propertyTypes.get(schema.$id)).toEqual(schema);
+      const nextId = nextVersionOf(schema.$id);
+      expect(types.propertyTypes.get(nextId)).toEqual({
+        ...schema,
+        $id: nextId,
+        oneOf: [
+          ...new Set([...currencyIds, ...dataTypeReferences(schema)]),
+        ].map(($ref) => ({ $ref })),
+      });
+      expect(registry.has(nextId), nextId).toBe(true);
+    }
+  });
+
+  it("upgrades all dependent types in order and keeps the unit references from 039", async () => {
+    const { types, migrationState, upgrade } = await setup();
+    const previous = structuredClone(types.entityTypes);
+    await upgrade();
+
+    const created = new Set(previous.keys());
+    const replacements = new Map<VersionedUrl, VersionedUrl>();
+    for (const [, , { currentPropertyTypeId }] of vi.mocked(
+      util.updateSystemPropertyType,
+    ).mock.calls) {
+      replacements.set(
+        currentPropertyTypeId,
+        nextVersionOf(currentPropertyTypeId),
+      );
+    }
+
+    const updates = vi.mocked(util.updateSystemEntityType).mock.calls;
+    expect(updates).toHaveLength(10);
+    for (const [, , { currentEntityTypeId, newSchema }] of updates) {
+      for (const reference of entityTypeReferences(newSchema)) {
+        if (migrationState.entityTypeVersions[extractBaseUrl(reference)]) {
+          expect(
+            created.has(reference),
+            `${currentEntityTypeId} -> ${reference}`,
+          ).toBe(true);
+        }
+      }
+      const nextId = nextVersionOf(currentEntityTypeId);
+      created.add(nextId);
+      replacements.set(currentEntityTypeId, nextId);
+      expect(types.entityTypes.get(currentEntityTypeId)).toEqual(
+        previous.get(currentEntityTypeId),
+      );
+    }
+
+    const registry = new Set<VersionedUrl>([
+      ...Object.values(systemEntityTypes).map(
+        ({ entityTypeId }) => entityTypeId,
+      ),
+      ...Object.values(systemLinkEntityTypes).map(
+        ({ linkEntityTypeId }) => linkEntityTypeId,
+      ),
+    ]);
+    const currentId = (id: VersionedUrl) => replacements.get(id) ?? id;
+    for (const id of upgradedEntityTypeIds) {
+      const before = previous.get(id)!;
+      const after = types.entityTypes.get(currentId(id))!;
+      expect(registry.has(after.$id), after.$id).toBe(true);
+      expect(propertyReferences(after), id).toEqual(
+        propertyReferences(before).map(currentId),
+      );
+      expect(entityTypeReferences(after), id).toEqual(
+        entityTypeReferences(before).map(currentId),
+      );
+    }
+  });
+
+  it("resumes from the last saved state after writing the currency properties", async () => {
+    const uninterrupted = await setup();
+    const expected = await uninterrupted.upgrade();
+
+    const { types, migrationState, upgrade } = await setup();
+    const saved = structuredClone(migrationState);
+    vi.mocked(util.updateSystemEntityType).mockRejectedValueOnce(
+      new Error("Interrupted"),
+    );
+    await expect(upgrade()).rejects.toThrow("Interrupted");
+    expect(migrationState.propertyTypeVersions).not.toEqual(
+      saved.propertyTypeVersions,
+    );
+    const written = new Map(types.propertyTypes);
+
+    const actual = await vi.importActual<typeof util>("../util");
+    vi.mocked(util.updateSystemPropertyType).mockImplementation(
+      actual.updateSystemPropertyType,
+    );
+    expect(await upgrade(saved)).toEqual(expected);
+    expect(types.propertyTypes).toEqual(uninterrupted.types.propertyTypes);
+    expect(types.entityTypes).toEqual(uninterrupted.types.entityTypes);
+    for (const [id, schema] of written) {
+      expect(types.propertyTypes.get(id)).toBe(schema);
+    }
+  });
+
+  it("leaves all versions unchanged when retried", async () => {
+    const { upgrade } = await setup();
+    await upgrade();
+    vi.clearAllMocks();
+    await upgrade();
+    expect(util.updateSystemPropertyType).not.toHaveBeenCalled();
+    expect(util.updateSystemEntityType).not.toHaveBeenCalled();
   });
 });

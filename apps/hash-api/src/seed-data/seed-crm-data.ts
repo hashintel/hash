@@ -77,6 +77,10 @@ import { getUser } from "../graph/knowledge/system-types/user";
 import { createEntityType } from "../graph/ontology/primitive/entity-type";
 import { createPropertyType } from "../graph/ontology/primitive/property-type";
 import { logger } from "../logger";
+import {
+  getLatestUsdDataTypeId,
+  usdProperty,
+} from "./seed-crm-data/usd-property";
 
 import type { ImpureGraphFunction } from "../graph/context-types";
 import type {
@@ -464,7 +468,7 @@ const seedCrmData = async () => {
     datetime: systemDataTypes.datetime.dataTypeId,
     uri: systemDataTypes.uri.dataTypeId,
     email: systemDataTypes.email.dataTypeId,
-    usd: systemDataTypes.usd.dataTypeId,
+    usd: await getLatestUsdDataTypeId(graphApi, authentication),
     percentage: systemDataTypes.percentage.dataTypeId,
   } as const;
 
@@ -1263,10 +1267,7 @@ const seedCrmData = async () => {
     (name) =>
       makeEntity(salesRepType.schema.$id, {
         ...personValueProps(name),
-        [quotaProp.metadata.recordId.baseUrl]: value(
-          dt.usd,
-          randInt(250, 2_000) * 1_000,
-        ),
+        ...usdProperty(quotaProp.schema, randInt(250, 2_000) * 1_000),
         [hireDateProp.metadata.recordId.baseUrl]: value(
           dt.date,
           generateDate(2010, 2024),
@@ -1313,10 +1314,7 @@ const seedCrmData = async () => {
           dt.text,
           faker.string.alphanumeric({ length: 8, casing: "upper" }),
         ),
-        [listPriceProp.metadata.recordId.baseUrl]: value(
-          dt.usd,
-          randInt(50, 50_000),
-        ),
+        ...usdProperty(listPriceProp.schema, randInt(50, 50_000)),
         [isActiveProp.metadata.recordId.baseUrl]: value(
           dt.boolean,
           chance(0.9),
@@ -1341,10 +1339,7 @@ const seedCrmData = async () => {
           dt.date,
           generateDate(2022, 2025),
         ),
-        [budgetProp.metadata.recordId.baseUrl]: value(
-          dt.usd,
-          randInt(5, 500) * 1_000,
-        ),
+        ...usdProperty(budgetProp.schema, randInt(5, 500) * 1_000),
         [isActiveProp.metadata.recordId.baseUrl]: value(
           dt.boolean,
           chance(0.6),
@@ -1366,10 +1361,7 @@ const seedCrmData = async () => {
       dt.number,
       randInt(1, 250_000),
     ),
-    [annualRevenueProp.metadata.recordId.baseUrl]: value(
-      dt.usd,
-      randInt(1, 5_000) * 100_000,
-    ),
+    ...usdProperty(annualRevenueProp.schema, randInt(1, 5_000) * 100_000),
     [foundedDateProp.metadata.recordId.baseUrl]: value(
       dt.date,
       generateDate(1950, 2023),
@@ -1514,10 +1506,7 @@ const seedCrmData = async () => {
             dt.number,
             randInt(0, 100),
           ),
-          [estimatedValueProp.metadata.recordId.baseUrl]: value(
-            dt.usd,
-            randInt(1, 500) * 1_000,
-          ),
+          ...usdProperty(estimatedValueProp.schema, randInt(1, 500) * 1_000),
         },
         [
           {
@@ -1542,10 +1531,7 @@ const seedCrmData = async () => {
         dt.number,
         randInt(1, 500),
       ),
-      [unitPriceProp.metadata.recordId.baseUrl]: value(
-        dt.usd,
-        randInt(50, 50_000),
-      ),
+      ...usdProperty(unitPriceProp.schema, randInt(50, 50_000)),
       [discountProp.metadata.recordId.baseUrl]: value(
         dt.percentage,
         randInt(0, 40),
@@ -1565,8 +1551,8 @@ const seedCrmData = async () => {
         dt.text,
         paragraph(randInt(2, 5)),
       ),
-      [amountProp.metadata.recordId.baseUrl]: value(
-        dt.usd,
+      ...usdProperty(
+        amountProp.schema,
         overrides.amount ?? randInt(5, 5_000) * 1_000,
       ),
       [probabilityProp.metadata.recordId.baseUrl]: value(
@@ -1806,10 +1792,7 @@ const seedCrmData = async () => {
           dt.number,
           randInt(1, 100),
         ),
-        [unitPriceProp.metadata.recordId.baseUrl]: value(
-          dt.usd,
-          randInt(50, 50_000),
-        ),
+        ...usdProperty(unitPriceProp.schema, randInt(50, 50_000)),
         [discountProp.metadata.recordId.baseUrl]: value(
           dt.percentage,
           randInt(0, 40),
