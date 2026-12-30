@@ -207,13 +207,11 @@ test.concurrent.each([
   },
 );
 
-test.concurrent("a turn whose context can never be read fails unsent, telling its observers no more, and later sends are answered with their own", async () => {
+test.concurrent("a turn whose context can never be read fails unsent, telling its observers no more, and the next send is answered alone with its own sections", async () => {
   const id = "unread-always";
   const faulty = faultyPool();
   const scripted = scriptedProvider();
-  scripted.script(
-    ["One.", "Behind.", "Third."].map((answer) => scripted.step(answer)),
-  );
+  scripted.script(["One.", "Third."].map((answer) => scripted.step(answer)));
   await withServer(
     async (server) => {
       const first = await sendTurn(server, id, "first", firstContext);
@@ -228,13 +226,17 @@ test.concurrent("a turn whose context can never be read fails unsent, telling it
       expect(await outcomeOf(server, id, second)).toBe("failed");
       expect(scripted.requests).toHaveLength(1);
       const { record } = await observation.frameWhen(
-        ({ settlements }) => settlements.length === 2,
+        ({ settlements }) => settlements.length === 3,
       );
       observation.leave();
       await observation.ended;
-      // The failed turn has no answer row, and the send behind it stays queued until another send.
+      // The failed turn has no answer row, and the send behind it is withdrawn with it.
       expect(record.state).toBe("idle");
-      expect(record.sendReceipts.behind?.status).toBe("queued");
+      expect(record.sendReceipts.behind?.status).toBe("withdrawn");
+      expect(record.settlements).toContainEqual({
+        submissionId: behind,
+        outcome: "failed",
+      });
       expect(record.messages.map((message) => message.id)).toEqual([
         `send:${first}`,
         `answer:${first}`,
@@ -248,21 +250,18 @@ test.concurrent("a turn whose context can never be read fails unsent, telling it
       const third = await sendTurn(server, id, "third", {
         words: ["Third Word"],
       });
-      expect(await outcomeOf(server, id, behind)).toBe("completed");
       expect(await outcomeOf(server, id, third)).toBe("completed");
+      expect(await outcomeOf(server, id, behind)).toBe("failed");
     },
     { provider: scripted, pool: faulty.pool, checkIdle: false },
   );
-  expect(scripted.requests).toHaveLength(3);
-  expect(scripted.requests.slice(1).map(turnSectionsOf)).toEqual([
-    ["words"],
-    ["words"],
-  ]);
-  expect(
-    scripted.requests
-      .slice(1)
-      .map((sent) => replaySectionsOf(sent).get("words")?.split("\n").at(-2)),
-  ).toEqual(['["Behind Word"]', '["Third Word"]']);
+  expect(scripted.requests).toHaveLength(2);
+  const answered = scripted.requests[1];
+  expect(turnSectionsOf(answered)).toEqual(["words"]);
+  expect(replaySectionsOf(answered).get("words")?.split("\n").at(-2)).toBe(
+    '["Third Word"]',
+  );
+  expect(JSON.stringify(answered)).not.toContain("Text of behind");
   // Pi's three retries follow the first attempt.
   expect(await storedErrors(id)).toEqual(
     Array.from({ length: 4 }, () => refusal),

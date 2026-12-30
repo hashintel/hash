@@ -135,6 +135,9 @@ export const createConversationRegistry = ({
           onReport: (report) => {
             onReport(key, report);
           },
+          // Sends queued behind a failed run settle with it. A run whose task faults skips this: they stay queued, and
+          // the next send places them.
+          settings: { afterFailedRun: "withdraw" },
         },
         withConversationSnapshotReader(
           postgresSnapshotReader(storage),
