@@ -114,29 +114,31 @@ export const EventPlaybackProvider: React.FC<EventPlaybackProviderProps> = ({
       );
     }
   }
-  const limitsKey = JSON.stringify(
-    [...speedLimits].sort(([one], [other]) => one.localeCompare(other)),
-  );
-  // Read again from the events whenever the run or the limits change.
+  const limitedPlacesKey = JSON.stringify([...speedLimits.keys()].sort());
+  // Read again from the events whenever the run or the limited places change.
+  // A new speed for the same places reads nothing again: a picture can compute
+  // its limits from the state, and change them at every firing.
   const [speedLimitSpans, setSpeedLimitSpans] = useState<{
     simulation: typeof eventSimulation;
-    limitsKey: string;
-    find: ReturnType<typeof createSpeedLimitSpans> | null;
-  }>({ simulation: null, limitsKey: "[]", find: null });
+    limitedPlacesKey: string;
+    findAt: ReturnType<typeof createSpeedLimitSpans> | null;
+  }>({ simulation: null, limitedPlacesKey: "[]", findAt: null });
   if (
     speedLimitSpans.simulation !== eventSimulation ||
-    speedLimitSpans.limitsKey !== limitsKey
+    speedLimitSpans.limitedPlacesKey !== limitedPlacesKey
   ) {
     setSpeedLimitSpans({
       simulation: eventSimulation,
-      limitsKey,
-      find:
+      limitedPlacesKey,
+      findAt:
         eventSimulation && speedLimits.size > 0
-          ? createSpeedLimitSpans(eventSimulation, speedLimits)
+          ? createSpeedLimitSpans(eventSimulation, speedLimits.keys())
           : null,
     });
   }
-  const findSpeedLimitSpansRef = useLatest(speedLimitSpans.find);
+  const findSpeedLimitSpansRef = useLatest(
+    speedLimitSpans.findAt?.(speedLimits),
+  );
 
   const simulationDoneRef = useLatest(simulationDone);
   const coveredTimeRef = useLatest(coveredTime);
@@ -192,7 +194,7 @@ export const EventPlaybackProvider: React.FC<EventPlaybackProviderProps> = ({
         currentTime: now,
         coveredTime: coveredTimeRef.current,
         simulationDone: simulationDoneRef.current,
-        speedLimits: findSpeedLimitSpansRef.current ?? undefined,
+        speedLimits: findSpeedLimitSpansRef.current,
       });
       if (playback.state.get().playState === "Playing") {
         frame = requestAnimationFrame(loop);

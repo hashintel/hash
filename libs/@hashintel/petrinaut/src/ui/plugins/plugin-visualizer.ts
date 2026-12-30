@@ -220,7 +220,8 @@ export interface VisualizerSurface {
    * token, in place of the limits asked for before. An empty list asks for
    * none. Play eases down before such a step and back up after it. The
    * fastest speed ignores them, and where several pictures limit one place,
-   * the lowest limit applies.
+   * the lowest limit applies. Ask before the step begins: play looks ahead
+   * for the step, at the limits it was last given.
    */
   readonly limitSpeed: (limits: readonly VisualizerSpeedLimit[]) => void;
 }

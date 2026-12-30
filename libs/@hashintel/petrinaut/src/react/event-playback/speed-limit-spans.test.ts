@@ -39,8 +39,7 @@ describe("createSpeedLimitSpans", () => {
 
   it("finds each stretch while a limited place holds a token", () => {
     const { run } = runOf(events);
-    const find = createSpeedLimitSpans(
-      run,
+    const find = createSpeedLimitSpans(run, ["crate", "truck"])(
       new Map([
         ["crate", 0.01],
         ["truck", 0.5],
@@ -65,13 +64,17 @@ describe("createSpeedLimitSpans", () => {
       { time: 2, crate: 1, truck: 0 },
       { time: 3, crate: 0, truck: 0 },
     ]);
-    const find = createSpeedLimitSpans(run, new Map([["crate", 0.01]]));
+    const find = createSpeedLimitSpans(run, ["crate"])(
+      new Map([["crate", 0.01]]),
+    );
     expect([...find(0, 5)]).toEqual([{ start: 2, end: 3, speed: 0.01 }]);
   });
 
   it("reads the events only as far as a lookup reaches", () => {
     const { run, read } = runOf(events);
-    const find = createSpeedLimitSpans(run, new Map([["crate", 0.01]]));
+    const find = createSpeedLimitSpans(run, ["crate"])(
+      new Map([["crate", 0.01]]),
+    );
 
     // Up to 1.5 the stretch from 1 has not ended.
     expect([...find(0, 1.5)]).toEqual([
@@ -80,5 +83,19 @@ describe("createSpeedLimitSpans", () => {
     expect(read).toEqual([0, 1]);
     expect([...find(0, 5)]).toEqual([{ start: 1, end: 4, speed: 0.01 }]);
     expect(read).toEqual([0, 1, 2, 3]);
+  });
+
+  it("reads no event again when a limit changes its speed", () => {
+    const { run, read } = runOf(events);
+    const findAt = createSpeedLimitSpans(run, ["crate"]);
+
+    expect([...findAt(new Map([["crate", 0.01]]))(0, 5)]).toEqual([
+      { start: 1, end: 4, speed: 0.01 },
+    ]);
+    const readOnce = [...read];
+    expect([...findAt(new Map([["crate", 0.5]]))(0, 5)]).toEqual([
+      { start: 1, end: 4, speed: 0.5 },
+    ]);
+    expect(read).toEqual(readOnce);
   });
 });

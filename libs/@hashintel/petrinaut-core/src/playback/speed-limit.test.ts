@@ -60,9 +60,16 @@ describe("limitedAdvance", () => {
   });
 
   it("does not jump into a step on a long frame", () => {
-    // Five seconds away from the tab at 120x, one simulated second short of it.
-    const advance = limitedAdvance(4, 120, 5, spansOf(labelling));
-    expect(advance).toBeCloseTo(1 + labelling.speed * 5, 9);
+    // Two seconds away from the tab at 1x, one simulated second short of it:
+    // one second gets play there, which leaves one to cross it.
+    expect(limitedAdvance(4, 1, 2, spansOf(labelling))).toBeCloseTo(
+      1 + labelling.speed,
+      9,
+    );
+    expect(limitedAdvance(4, 120, 5, spansOf(labelling))).toBeCloseTo(
+      1 + labelling.speed * (5 - 1 / 120),
+      9,
+    );
   });
 
   it("speeds back up after a step, to the chosen speed", () => {

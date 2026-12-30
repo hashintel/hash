@@ -7,7 +7,6 @@ import type {
 /** The stretches over which one place holds a token, in time order. */
 type PlaceSpans = {
   readonly placeId: string;
-  readonly speed: number;
   readonly starts: number[];
   /** `Infinity` for a stretch the run has not ended yet. */
   readonly ends: number[];
@@ -30,21 +29,22 @@ const firstEndingAtOrAfter = (ends: readonly number[], time: number) => {
 
 /**
  * The stretches of `simulation` that play crosses slowly: each while a place
- * of `limits`, a speed by run place id, holds a token.
+ * of `placeIds` holds a token. The answer takes the speed of each of those
+ * places, by its run place id, and finds the stretches at them.
  *
- * The events are read once, and only as far as a lookup asks: the run grows
- * while it plays, and a lookup near the start reads none of what lies past it.
+ * The events are read once, whatever the speeds change to, and only as far
+ * as a lookup asks: the run grows while it plays, and a lookup near the start
+ * reads none of what lies past it.
  */
 export const createSpeedLimitSpans = (
   simulation: Pick<
     EventSimulation,
     "getEvent" | "getEventState" | "findEventIndexAt"
   >,
-  limits: ReadonlyMap<string, number>,
-): FindSpeedLimitSpans => {
-  const places: PlaceSpans[] = [...limits].map(([placeId, speed]) => ({
+  placeIds: Iterable<string>,
+): ((speeds: ReadonlyMap<string, number>) => FindSpeedLimitSpans) => {
+  const places: PlaceSpans[] = [...placeIds].map((placeId) => ({
     placeId,
-    speed,
     starts: [],
     ends: [],
   }));
@@ -79,20 +79,25 @@ export const createSpeedLimitSpans = (
     }
   };
 
-  return function* find(from, to): Generator<SpeedLimitSpan> {
-    readUpTo(to);
-    for (const place of places) {
-      for (
-        let index = firstEndingAtOrAfter(place.ends, from);
-        index < place.starts.length && place.starts[index]! <= to;
-        index++
-      ) {
-        yield {
-          start: place.starts[index]!,
-          end: place.ends[index]!,
-          speed: place.speed,
-        };
+  return (speeds) =>
+    function* find(from, to): Generator<SpeedLimitSpan> {
+      readUpTo(to);
+      for (const place of places) {
+        const speed = speeds.get(place.placeId);
+        if (speed === undefined) {
+          continue;
+        }
+        for (
+          let index = firstEndingAtOrAfter(place.ends, from);
+          index < place.starts.length && place.starts[index]! <= to;
+          index++
+        ) {
+          yield {
+            start: place.starts[index]!,
+            end: place.ends[index]!,
+            speed,
+          };
+        }
       }
-    }
-  };
+    };
 };

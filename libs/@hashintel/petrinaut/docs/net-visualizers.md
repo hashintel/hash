@@ -226,6 +226,7 @@ return (
 
 - While that camera is picked, play eases down before the step and back up after it, so the rest of the run keeps the chosen speed. The chosen speed is the most play goes, and **Max** ignores the limits.
 - If several pictures on screen limit speeds, the lowest limit applies.
+- A limit computed from the net's state is worked out from the state on screen, not from the step ahead. Play cannot ease into a limit that is low only once the step has begun, and can pass a short step before it applies. To be sure play slows in time, give the place a fixed number, such as `maxSpeed: { Dock: 0.01 }`.
 - Turn the limits off with **Automatic slow motion** in **User settings → General → 3D scene**, or run **Toggle automatic slow motion in 3D scenes** from the command palette. It is on by default. Switching it during play takes effect at once and keeps the camera.
 
 A model is a binary glTF file (`.glb`) made in another tool. The net stores its URL and not the file.

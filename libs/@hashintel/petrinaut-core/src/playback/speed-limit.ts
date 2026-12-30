@@ -86,9 +86,12 @@ export const limitedAdvance = (
       (span.speed + distanceTo(time, span) / SPEED_LIMIT_EASE) * wallSeconds,
     );
     // A frame longer than the ease, such as one after the tab was away,
-    // would otherwise jump into the stretch.
+    // would otherwise jump into the stretch. It has only the time left once
+    // play got there, at the chosen speed at best.
     if (span.start > time) {
-      advance = Math.min(advance, span.start - time + span.speed * wallSeconds);
+      const ahead = span.start - time;
+      const wallSecondsLeft = Math.max(0, wallSeconds - ahead / chosen);
+      advance = Math.min(advance, ahead + span.speed * wallSecondsLeft);
     }
   }
   return advance;
