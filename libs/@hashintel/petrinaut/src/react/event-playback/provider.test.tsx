@@ -216,6 +216,33 @@ describe("EventPlaybackProvider", () => {
     expect(source.demand).toHaveBeenCalledTimes(demandsSoFar);
   });
 
+  it("asks for more ahead at a high speed while a picture limits the speed, for play to ease in time", () => {
+    const source = runningSource();
+    const { playback } = mount({
+      state: "Paused",
+      playbackSource: source,
+      eventSimulation: runOf("continuous"),
+    });
+    const usual = EVENT_PLAY_MODE_LEAD.computeBuffer;
+
+    act(() => playback().setPlaybackSpeed(120));
+    expect(source.demand).toHaveBeenLastCalledWith(usual);
+
+    let release = () => {};
+    act(() => {
+      release = playback().limitSpeed(new Map([["dock", 0.01]]));
+    });
+    expect(source.demand).toHaveBeenLastCalledWith(60);
+    act(() => playback().setPlaybackSpeed(1));
+    expect(source.demand).toHaveBeenLastCalledWith(usual);
+    act(() => playback().setPlaybackSpeed(Number.POSITIVE_INFINITY));
+    expect(source.demand).toHaveBeenLastCalledWith(usual);
+
+    act(() => playback().setPlaybackSpeed(120));
+    act(() => release());
+    expect(source.demand).toHaveBeenLastCalledWith(usual);
+  });
+
   it("views a continuous run at any time it covers", () => {
     const { playback } = mount({
       state: "Paused",

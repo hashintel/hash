@@ -9,6 +9,7 @@ import {
   createEventPlayback,
   EVENT_PLAY_MODE_LEAD,
   PETRINAUT_DEFAULT_SEED,
+  SPEED_LIMIT_EASE,
   type EventPlayback,
   type EventTraceSummary,
   type PlaybackSpeed,
@@ -27,6 +28,13 @@ import {
 import { findRestingTime } from "./resting-time";
 import { createSpeedLimitSpans } from "./speed-limit-spans";
 import { findStepTargetIndex } from "./step-target";
+
+/**
+ * Wall-clock seconds of play a run with speed limits computes ahead. Easing
+ * looks `SPEED_LIMIT_EASE` ahead; as much again covers the wait for the
+ * worker's next batch.
+ */
+const SPEED_LIMIT_LOOK_AHEAD = 2 * SPEED_LIMIT_EASE;
 
 /** Simulated seconds the demand must move by before the worker hears of it. */
 const DEMAND_STEP = 1 / 60;
@@ -135,16 +143,23 @@ export const EventPlaybackProvider: React.FC<EventPlaybackProviderProps> = ({
   const eventSimulationRef = useLatest(eventSimulation);
   const modeRef = useLatest(mode);
 
+  // Play can only ease into a step the run has reached, so limits need a
+  // longer lead at a high speed. Max ignores them.
+  const limitLead =
+    speedLimits.size > 0 && Number.isFinite(speed)
+      ? speed * SPEED_LIMIT_LOOK_AHEAD
+      : 0;
+
   // The run computes ahead of the viewed time by the mode's lead, and not at
   // all in view-only mode. Re-issued as the viewed time moves forward; a
   // demand that moved by less than a frame's worth of simulated time is not
-  // worth a message. A change of mode demands afresh, which is what takes
-  // the worker's target back down from the max mode's.
+  // worth a message. A change of mode or of the limits' lead demands afresh,
+  // which is what takes the worker's target back down from a longer lead.
   useEffect(() => {
     if (!playbackSource || mode === "viewOnly") {
       return;
     }
-    const lead = EVENT_PLAY_MODE_LEAD[mode];
+    const lead = Math.max(EVENT_PLAY_MODE_LEAD[mode], limitLead);
     let demanded = Number.NEGATIVE_INFINITY;
     const demand = (snapshot: { time: number }) => {
       const target = snapshot.time + lead;
@@ -155,7 +170,7 @@ export const EventPlaybackProvider: React.FC<EventPlaybackProviderProps> = ({
     };
     demand(playback.state.get());
     return playback.state.subscribe(demand);
-  }, [mode, playback, playbackSource]);
+  }, [limitLead, mode, playback, playbackSource]);
 
   // Discarding the run returns playback to the start. A run is only ever
   // replaced through a discard, so this also covers a new run; starting one

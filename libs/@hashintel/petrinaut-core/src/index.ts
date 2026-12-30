@@ -792,6 +792,7 @@ export {
   EVENT_PLAY_MODE_LEAD,
   formatPlaybackSpeed,
   PLAYBACK_SPEEDS,
+  SPEED_LIMIT_EASE,
 } from "./playback";
 export type {
   EventPlayback,

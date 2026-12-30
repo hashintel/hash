@@ -64,7 +64,8 @@ Pressing Play with nothing started:
    no bound in `computeMax`. In `viewOnly` it demands nothing, so the run
    computes nothing more. `event-playback/provider.test.tsx` holds both.
    Where a picture asked for a limit through `limitSpeed`, the viewed time
-   advances no faster than it while its place holds a token.
+   advances no faster than it while its place holds a token, and the lead is
+   at least half a second of play at the chosen speed, unless that is Max.
 6. `ExecutionFrameProvider` publishes the run's state at the viewed time.
 
 Stochastic mode differs from step 5 on. The experiment computes freely, and

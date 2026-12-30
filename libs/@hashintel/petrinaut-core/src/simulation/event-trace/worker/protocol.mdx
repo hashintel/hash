@@ -163,6 +163,11 @@ in [playback](layer:core.playback):
 | `computeBuffer` | 2                 | Sent again once the target has moved by a sixtieth of a unit.                            |
 | `computeMax`    | positive infinity | Sent with every change of the playback state: the worker computes to the end of the run. |
 
+While a picture limits the speed of play, the lead of `computeBuffer` is at
+least half the chosen speed, so that play finds a limited step in time to ease
+into it. At Max, which ignores the limits, it stays 2. A change of that lead
+sends a demand afresh.
+
 A change to a compute mode sends a demand afresh. That takes the worker's
 target back down when the mode goes from `computeMax` to `computeBuffer`. A
 change to `viewOnly` sends none: the provider pauses the run, and the worker
