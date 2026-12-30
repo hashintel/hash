@@ -67,6 +67,38 @@ const fittingDistance = (
 export type SceneView = {
   camera: PerspectiveCamera | OrthographicCamera;
   target: Vector3;
+  /** The point it looks at in the view the code declares. */
+  home: Vector3;
+  /** The ball around everything drawn. */
+  everything: Sphere;
+};
+
+/**
+ * `next` with the point the viewer looks at held inside the ball around
+ * everything drawn, so that no drag loses the scene. A viewer already further
+ * out, because the code looks there or the scene shrank, is not pulled in: it
+ * moves no further out than in `from`.
+ */
+export const keepInReach = (
+  { home, everything }: SceneView,
+  from: Orbit,
+  next: Orbit,
+): Orbit => {
+  const { center, radius } = everything;
+  const fromCenter = ({ pan }: Orbit) =>
+    home
+      .clone()
+      .add(new Vector3(...pan))
+      .sub(center);
+  const reach = Math.max(
+    radius,
+    home.distanceTo(center),
+    fromCenter(from).length(),
+  );
+  const moved = fromCenter(next);
+  return moved.length() <= reach
+    ? next
+    : { ...next, pan: moved.setLength(reach).add(center).sub(home).toArray() };
 };
 
 /**
@@ -134,7 +166,7 @@ export const sceneCamera = ({
     ? new Vector3(...options.target)
     : sphere.center.clone();
 
-  const home = options.camera
+  const stand = options.camera
     ? new Vector3(...options.camera).sub(target)
     : homeDirection
         .clone()
@@ -147,13 +179,14 @@ export const sceneCamera = ({
             options.projection,
           ),
         );
-  if (home.lengthSq() === 0) {
-    home.copy(homeDirection).multiplyScalar(radius * 3);
+  if (stand.lengthSq() === 0) {
+    stand.copy(homeDirection).multiplyScalar(radius * 3);
   }
 
   // The person turns about what they moved to.
+  const home = target.clone();
   target.add(new Vector3(...orbit.pan));
-  const turned = new Spherical().setFromVector3(home);
+  const turned = new Spherical().setFromVector3(stand);
   turned.theta -= orbit.yaw;
   turned.phi = Math.min(
     Math.PI - poleMargin,
@@ -180,7 +213,7 @@ export const sceneCamera = ({
     camera.position.setFromSpherical(turned).add(target);
     camera.lookAt(target);
     camera.updateMatrixWorld();
-    return { camera, target };
+    return { camera, target, home, everything };
   }
 
   turned.radius = distance / orbit.zoom;
@@ -193,5 +226,5 @@ export const sceneCamera = ({
   camera.position.setFromSpherical(turned).add(target);
   camera.lookAt(target);
   camera.updateMatrixWorld();
-  return { camera, target };
+  return { camera, target, home, everything };
 };

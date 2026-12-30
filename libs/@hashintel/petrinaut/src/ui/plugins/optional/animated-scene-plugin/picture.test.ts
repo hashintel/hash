@@ -21,6 +21,7 @@ import type {
 } from "../../plugin-visualizer";
 import type { AnimatedSceneProgram } from "./compile";
 import type { ModelState } from "./model-store";
+import type { Orbit } from "./orbit";
 import type { SceneNode } from "./scene";
 
 // The renderer needs WebGL, and reads colours through a canvas. Neither is
@@ -29,6 +30,11 @@ vi.mock("./renderer", () => ({
   drawScene: vi.fn(),
   disposeScene: vi.fn(),
   tooltipAt: vi.fn(() => null),
+  // A scene that reaches one unit from where the code looks.
+  withinReach: vi.fn((_canvas, _from, next: Orbit) => ({
+    ...next,
+    pan: next.pan.map((moved) => Math.min(1, Math.max(-1, moved))),
+  })),
   viewOffsetAt: vi.fn((_canvas, x: number, y: number) => [x, y, 0]),
 }));
 vi.mock("./color", async () => {
@@ -969,6 +975,21 @@ describe("the picture of an animated scene", () => {
       expect(orbit()?.zoom).toBeCloseTo(apart);
       expect(orbit()?.pan[0]).toBeCloseTo(0.5 * (1 - 1 / apart));
       expect(orbit()?.pan[1]).toBeCloseTo(-0.05 + 0.55 * (1 - 1 / apart));
+    });
+
+    it("stops at the edge of the scene, and comes back from there at once", async () => {
+      const { canvas, draw } = await mountSquare();
+      canvas.dispatchEvent(
+        Object.assign(new MouseEvent("pointerdown", { button: 2 }), {
+          pointerId: 1,
+        }),
+      );
+      canvas.dispatchEvent(pointerEvent("pointermove", 1, 500, 0));
+      draw(16);
+      expect(orbit()?.pan[0]).toBe(-1);
+      canvas.dispatchEvent(pointerEvent("pointermove", 1, 480, 0));
+      draw(16);
+      expect(orbit()?.pan[0]).toBeCloseTo(-0.8);
     });
 
     it("lets no finger join the drag of a mouse", async () => {

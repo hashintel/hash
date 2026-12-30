@@ -231,7 +231,7 @@ To look around a scene with `navigation="orbit"`:
 
 Buttons show in the bottom right corner while the pointer is over the scene, and always on a touch screen. The hand makes a plain drag move the view, and a drag with Shift turn it. The others zoom and reset the view.
 
-Once you leave the view the code declares, the bottom left corner shows which way the X, Y and Z axes point.
+Once you leave the view the code declares, the bottom left corner shows which way the X, Y and Z axes point. The view moves no further than the edge of the scene.
 
 In **Load example → PET Bottling Line**, open **Rotary filler** and start the simulation. Follow a bottle through rinsing, filling and capping. Drag the timeline back to see its fill level at an earlier time.
 

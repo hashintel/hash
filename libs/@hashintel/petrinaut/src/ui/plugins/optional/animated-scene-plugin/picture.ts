@@ -19,7 +19,13 @@ import {
   zoomOrbit,
 } from "./orbit";
 import { readSceneState } from "./read-scene-state";
-import { disposeScene, drawScene, tooltipAt, viewOffsetAt } from "./renderer";
+import {
+  disposeScene,
+  drawScene,
+  tooltipAt,
+  viewOffsetAt,
+  withinReach,
+} from "./renderer";
 import { SceneMotion } from "./scene-motion";
 
 import type {
@@ -30,6 +36,7 @@ import type {
   VisualizerSurface,
 } from "../../plugin-visualizer";
 import type { AnimatedSceneProgram } from "./compile";
+import type { Orbit } from "./orbit";
 import type {
   SceneCamera,
   SceneModels,
@@ -164,6 +171,9 @@ export const mountAnimatedScene = (
   const { style } = canvas;
   const motion = new SceneMotion();
   let orbit = homeOrbit;
+  const moveTo = (next: Orbit) => {
+    orbit = withinReach(canvas, orbit, next);
+  };
   const navigable = () => motion.options.navigation === "orbit";
 
   let last: VisualizerFrame<AnimatedSceneProgram> | null = null;
@@ -307,7 +317,7 @@ export const mountAnimatedScene = (
     }
     controlled = controlling;
     const zoomBy = (factor: number) => {
-      orbit = zoomOrbit(orbit, factor);
+      moveTo(zoomOrbit(orbit, factor));
       redraw();
     };
     showViewControls(
@@ -342,7 +352,7 @@ export const mountAnimatedScene = (
     return viewOffsetAt(canvas, (x - left) / width, (y - top) / height);
   };
   const panBetween = (from: Point, to: Point) => {
-    orbit = panOrbit(orbit, offsetAt(from), offsetAt(to));
+    moveTo(panOrbit(orbit, offsetAt(from), offsetAt(to)));
   };
   /** Where the pointer rests over the picture, in the browser's window. */
   let pointed: { x: number; y: number } | null = null;
@@ -473,7 +483,7 @@ export const mountAnimatedScene = (
         const before = Math.hypot(from.x - other.x, from.y - other.y);
         const after = Math.hypot(to.x - other.x, to.y - other.y);
         if (before > 0 && after > 0) {
-          orbit = zoomOrbit(orbit, after / before, offsetAt(middle));
+          moveTo(zoomOrbit(orbit, after / before, offsetAt(middle)));
         }
       } else if (panning) {
         panBetween(from, to);
@@ -519,10 +529,12 @@ export const mountAnimatedScene = (
     (event) => {
       if (navigable()) {
         event.preventDefault();
-        orbit = wheelOrbit(
-          orbit,
-          event,
-          offsetAt({ x: event.clientX, y: event.clientY }),
+        moveTo(
+          wheelOrbit(
+            orbit,
+            event,
+            offsetAt({ x: event.clientX, y: event.clientY }),
+          ),
         );
         redraw();
       }

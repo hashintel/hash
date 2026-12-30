@@ -81,6 +81,20 @@ const PictureStatusNotice: React.FC<{
   }
 };
 
+/**
+ * Where the progress label stands. A view that has moved can show its axes in
+ * the same corner, and a narrow picture has its buttons beside it.
+ */
+const progressBottom = (
+  controls: VisualizerViewControls | null,
+  width: number,
+): number => {
+  if (controls?.reset) {
+    return 80;
+  }
+  return controls && width < 340 ? 44 : 8;
+};
+
 export interface PluginPictureProps {
   pluginId: string;
   pluginName: string;
@@ -192,7 +206,12 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
       {/* The loading screen covers the choice and the controls with the picture. */}
       {choice ? <PictureChoice choice={choice} /> : null}
       {viewControls ? <PictureViewControls controls={viewControls} /> : null}
-      {progress ? <PictureProgress progress={progress} /> : null}
+      {progress ? (
+        <PictureProgress
+          progress={progress}
+          bottom={progressBottom(viewControls, width)}
+        />
+      ) : null}
       <div className={overlayStyle}>
         {driver ? (
           <Suspense fallback={<VisualizerLoading />}>

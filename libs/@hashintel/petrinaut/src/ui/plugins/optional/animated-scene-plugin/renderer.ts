@@ -31,7 +31,12 @@ import { findHall, noHall } from "./renderer/hall";
 import { createMeshes, drawsOf, isPale } from "./renderer/meshes";
 import { northLight } from "./renderer/north-light";
 import { createPostProcess } from "./renderer/post-process";
-import { axesInView, offsetInView, sceneCamera } from "./scene-camera";
+import {
+  axesInView,
+  keepInReach,
+  offsetInView,
+  sceneCamera,
+} from "./scene-camera";
 
 import type { VisualizerArea } from "../../plugin-visualizer";
 import type { LabelDraw } from "./draw-list";
@@ -90,7 +95,7 @@ const drawAxes = (
   const length = 22 * pixelRatio;
   context.beginPath();
   context.arc(middle.x, middle.y, 32 * pixelRatio, 0, Math.PI * 2);
-  context.fillStyle = "rgba(255, 255, 255, 0.6)";
+  context.fillStyle = "rgba(255, 255, 255, 0.82)";
   context.fill();
   context.textAlign = "center";
   context.textBaseline = "middle";
@@ -210,6 +215,16 @@ export const viewOffsetAt = (
 ): ViewOffset => {
   const picture = pictures.get(canvas);
   return picture ? offsetInView(picture.view, picture.zoom, x, y) : [0, 0, 0];
+};
+
+/** `next`, moved from `from` no further than the edge of what the last draw shows. */
+export const withinReach = (
+  canvas: HTMLCanvasElement,
+  from: Orbit,
+  next: Orbit,
+): Orbit => {
+  const picture = pictures.get(canvas);
+  return picture ? keepInReach(picture.view, from, next) : next;
 };
 
 export const drawScene = (

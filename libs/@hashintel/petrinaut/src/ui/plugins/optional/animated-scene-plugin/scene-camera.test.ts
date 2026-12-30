@@ -2,7 +2,12 @@ import { Box3, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 
 import { homeOrbit, panOrbit, zoomOrbit } from "./orbit";
-import { axesInView, offsetInView, sceneCamera } from "./scene-camera";
+import {
+  axesInView,
+  keepInReach,
+  offsetInView,
+  sceneCamera,
+} from "./scene-camera";
 
 import type { VisualizerSceneOptions } from "./scene";
 import type { Camera } from "three";
@@ -145,6 +150,44 @@ describe("sceneCamera", () => {
       expect(zoomOrbit(closest, 2, at)).toEqual(closest);
     },
   );
+
+  it("moves the view no further than the edge of the scene", () => {
+    const viewFrom = (target?: [number, number, number]) =>
+      sceneCamera({
+        options: { ...options, target },
+        bounds,
+        orbit: homeOrbit,
+        aspect: 2,
+      });
+    const near = { ...homeOrbit, pan: [5, 0, 0] as const };
+    expect(keepInReach(viewFrom(), homeOrbit, near)).toBe(near);
+
+    // The line reaches 6.26 from its middle, corner to corner.
+    const far = keepInReach(viewFrom(), homeOrbit, {
+      ...homeOrbit,
+      yaw: 1,
+      pan: [100, 0, 0],
+    });
+    expect(far.yaw).toBe(1);
+    expect(rounded(new Vector3(...far.pan))).toEqual([
+      Math.round(Math.hypot(6, 1, 1.5) * 1e6) / 1e6,
+      0,
+      0,
+    ]);
+
+    // Code that looks past the scene keeps its view, and moves back in freely.
+    const outside = viewFrom([20, 1, 0]);
+    expect(keepInReach(outside, homeOrbit, homeOrbit)).toBe(homeOrbit);
+    const back = { ...homeOrbit, pan: [-15, 0, 0] as const };
+    expect(keepInReach(outside, homeOrbit, back)).toBe(back);
+
+    // A scene that shrank, as when a truck arrives, does not pull the view in.
+    const left = { ...homeOrbit, pan: [-25, 0, 0] as const };
+    const closer = { ...left, zoom: 2 };
+    expect(keepInReach(viewFrom(), left, closer)).toBe(closer);
+    const further = { ...left, pan: [-30, 0, 0] as const };
+    expect(keepInReach(viewFrom(), left, further).pan[0]).toBeCloseTo(-25);
+  });
 
   it("says which way the axes point in the picture, the furthest first", () => {
     const seen = (yaw: number) =>
