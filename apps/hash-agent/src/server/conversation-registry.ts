@@ -13,6 +13,7 @@ import {
 
 import { hashAgent } from "../agent/hash-agent.ts";
 import { withConversationSnapshotReader } from "../shared/conversation-reads.ts";
+import { refusingModels } from "../shared/refused-request.ts";
 import { postgresSnapshotReader } from "../storage/postgres/postgres-conversation-reads.ts";
 import {
   openPostgresStorage,
@@ -129,7 +130,7 @@ export const createConversationRegistry = ({
       harness = await Harness.open(
         storage,
         {
-          models,
+          models: refusingModels(models),
           registry,
           onReport: (report) => {
             onReport(key, report);
