@@ -123,7 +123,7 @@ Positions are `[x, y, z]` in units of your choosing, with `y` pointing up. Rotat
 | `<model>`              | A model the scene declares under `models`                | `name`, and `size`                                      |
 | `<label>`              | Text at a point, facing the viewer                       | `fontSize` in pixels, default 12. Its children are text |
 
-Solids, groups and models take `position` and `rotation` as three numbers in an array. Use `scale` with one number for uniform scaling or `[x, y, z]` to scale each axis separately. Solids and labels take `color`, any CSS colour. Solids take `opacity`, from 0 to 1. A label takes `position` and is drawn over the scene, in front of everything. A label with a `fontSize` of zero or less is hidden.
+Solids, groups and models take `position` and `rotation` as three numbers in an array. Use `scale` with one number for uniform scaling or `[x, y, z]` to scale each axis separately. Solids and labels take `color`, any CSS colour. Solids multiply the colour's alpha by `opacity`, from 0 to 1. A label takes `position` and is drawn over the scene, in front of everything. A label with a `fontSize` of zero or less is hidden.
 
 Four attributes say how an element moves:
 

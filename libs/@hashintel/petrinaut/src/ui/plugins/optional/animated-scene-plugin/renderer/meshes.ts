@@ -1,7 +1,7 @@
 /**
- * The meshes of one picture, kept from one frame to the next: an instanced
- * mesh for every shape, finish and opacity, whose matrices and colours each
- * frame writes again.
+ * The meshes of one picture, kept from one frame to the next. Opaque solids
+ * share a batch per shape and finish; translucent solids each get one
+ * sortable object, so Three orders them for every camera and render pass.
  */
 import {
   Box3,
@@ -16,7 +16,7 @@ import {
   Vector3,
 } from "three";
 
-import { colorOf } from "../color";
+import { colorAlpha, colorOf } from "../color";
 import { modelFit } from "../model-store";
 
 import type { DrawList, SolidDraw, SolidShape } from "../draw-list";
@@ -139,20 +139,27 @@ export const createMeshes = () => {
     for (const mesh of batches.values()) {
       mesh.count = 0;
     }
-    // A fade changes opacity every frame. Use its slot, not the current
-    // alpha, as the persistent batch key. Opaque batches always use slot 0.
-    // Opacity goes in hundredths, as the editor's scenes draw it, so
-    // staggered fades share at most a hundred batches.
-    const slots = new Map([[1, 0]]);
+    // A fade changes opacity every frame. Keep each translucent solid in a
+    // stable slot, never batch it with another: Three sorts objects, not
+    // instances, including across different shapes, finishes and opacities.
+    const slots = new Map<string, number>();
     const buckets = new Map<string, SolidDraw[]>();
     for (const drawn of solids) {
+      const color = colorOf(drawn.color);
       const solid = {
         ...drawn,
-        opacity: Math.round(drawn.opacity * 100) / 100,
+        opacity: drawn.opacity * colorAlpha(color),
       };
-      const slot = slots.get(solid.opacity) ?? slots.size;
-      slots.set(solid.opacity, slot);
-      const key = `${solid.shape}:${finishOf(colorOf(solid.color))}:${slot}`;
+      if (solid.opacity === 0) {
+        continue;
+      }
+      const finish = `${solid.shape}:${finishOf(color)}`;
+      const slot = slots.get(finish) ?? 0;
+      const key =
+        solid.opacity === 1 ? `${finish}:opaque` : `${finish}:${slot}`;
+      if (solid.opacity < 1) {
+        slots.set(finish, slot + 1);
+      }
       const bucket = buckets.get(key) ?? [];
       bucket.push(solid);
       buckets.set(key, bucket);
