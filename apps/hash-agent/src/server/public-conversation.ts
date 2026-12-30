@@ -24,7 +24,6 @@ import {
 
 import { brunchTools, type LedgerComment } from "@hashintel/brunch-agent";
 
-import { hashToolNames } from "../agent/hash-agent.ts";
 import {
   assistantTextOf,
   readCommitDetails,
@@ -32,6 +31,7 @@ import {
   toolCallIdOf,
   visibleReplyOf,
 } from "../agent/hash-agent/ledger.ts";
+import { hashToolNames } from "../shared/tool-names.ts";
 import {
   canonicalAnswerSubmission,
   receiptOf,
@@ -456,7 +456,7 @@ type DoneInput = Extract<
 const isDoneInput = (record: SubmissionRecord): record is DoneInput =>
   record.type === "input" && record.status === "done";
 
-const allowedToolNames = new Set<string>(hashToolNames);
+const publicToolNames = new Set<string>(hashToolNames);
 
 type ToolResultRange = Parameters<PostgresSnapshot["completedToolResults"]>[0];
 
@@ -476,7 +476,7 @@ async function* completedCalls(
           entry.byTaskId === undefined ||
           message?.role !== "toolResult" ||
           typeof message.toolName !== "string" ||
-          !allowedToolNames.has(message.toolName) ||
+          !publicToolNames.has(message.toolName) ||
           !isPlainObject(message.details)
         ) {
           continue;

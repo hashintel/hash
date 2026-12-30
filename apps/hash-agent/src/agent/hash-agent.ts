@@ -17,7 +17,8 @@ import {
  * The HASH agent: the extension a HASH conversation selects, providing HASH's shared system prompt with a note of what
  * this host mounts, the catalogue of the shared skills it offers, per-round host-context sections (`allowance`,
  * `words`, `selection`), first-seen `versionLoadNote` projection on placed entries (`beforeRequest`), skill tools
- * (`activate_skill`, `read_skill_resource`), and Ledger tools (`./hash-agent/ledger.ts`).
+ * (`activate_skill`, and `read_skill_resource` when an offered skill has resources), and Ledger tools
+ * (`./hash-agent/ledger.ts`).
  */
 import {
   brunchTools,
@@ -28,6 +29,7 @@ import {
 } from "@hashintel/brunch-agent";
 import {
   activateHashSkill,
+  type HashSkill,
   hashSkills,
   hashSystemPrompt,
   interviewBudgetInstruction,
@@ -50,128 +52,135 @@ import type { Message } from "@earendil-works/pi-ai";
 /** The agent's extension name, stored by name in every conversation that selects it. */
 export const hashAgentName = "hash-agent/hash";
 
-/** The tools the agent offers, by their shared names. */
-export const hashToolNames = [
-  brunchTools.activateSkill,
-  brunchTools.readSkillResource,
-  brunchTools.ledgerCommit,
-  brunchTools.ledgerQuery,
-] as const;
-
 const text = (value: string) => [{ type: "text" as const, text: value }];
 
-/**
- * The shared skills this host offers: those whose work its tools can carry out. The catalogue, activation and resource
- * reads all go by this list.
- */
-const offeredSkills = hashSkills.filter(({ name }) => name === "eliciting");
+const isOfferedSkill = (skills: readonly HashSkill[], name: string) =>
+  skills.some((skill) => skill.name === name);
 
-const isOfferedSkill = (name: string) =>
-  offeredSkills.some((skill) => skill.name === name);
+const hasResources = ({ name }: HashSkill) =>
+  (activateHashSkill(name)?.resources.length ?? 0) > 0;
+
+const codeList = (names: readonly string[]) =>
+  new Intl.ListFormat("en-GB").format(names.map((name) => `\`${name}\``));
 
 /** What this host mounts, where the shared guidance describes hosts that mount more. */
-const hostNote = `## This host
+const hostNoteOf = (
+  skills: readonly HashSkill[],
+  toolNames: readonly string[],
+) => {
+  const skillNames = codeList(skills.map(({ name }) => name));
+  const onlySkills =
+    skills.length === 1
+      ? `${skillNames} is the only skill`
+      : `${skillNames} are the only skills`;
+  const resourceRule = skills.some(hasResources)
+    ? "; read only resource paths its activation lists"
+    : "";
+  return `## This host
 
-This section overrides any other instruction, here or in a skill, that names a tool or skill this host does not mount. In this conversation the only tools mounted are \`${brunchTools.ledgerCommit}\`, \`${brunchTools.ledgerQuery}\`, \`${brunchTools.activateSkill}\` and \`${brunchTools.readSkillResource}\`. \`eliciting\` is the only skill; read only resource paths its activation lists. You have no access to the HASH graph or to the editor: you cannot look up records, or read, build, change, check or run a net. Interview the _user_ and keep the Ledger; when they ask for anything else, say it is not possible here, and never claim it was done.`;
+This section overrides any other instruction, here or in a skill, that names a tool or skill this host does not mount. In this conversation the only tools mounted are ${codeList(toolNames)}. ${onlySkills}${resourceRule}. You have no access to the HASH graph or to the editor: you cannot look up records, or read, build, change, check or run a net. Interview the _user_ and keep the Ledger; when they ask for anything else, say it is not possible here, and never claim it was done.`;
+};
 
 /** A resource's advertised path: its skill's name, then its path relative to the skill. */
 const resourcePath = (skillName: string, resource: string) =>
   `${skillName}/${resource}`;
 
-const activateSkill = defineTool({
-  name: brunchTools.activateSkill,
-  description:
-    "Load the full instructions for one available skill before performing work that matches its description. Supporting resources remain lazy until explicitly read.",
-  parameters: {
-    type: "object",
-    properties: {
-      name: { type: "string", description: "Name of the skill to activate" },
-    },
-    required: ["name"],
-    additionalProperties: false,
-  } as const,
-  replay: "safe",
-  prepareArguments: preparePlainToolArguments,
-  execute: async (args: { name: string }) => {
-    const details = { name: args.name };
-    const skill = isOfferedSkill(args.name)
-      ? activateHashSkill(args.name)
-      : undefined;
-    if (skill === undefined) {
-      return {
-        output: text(
-          `No skill is named ${JSON.stringify(args.name)}. Available skills: ${offeredSkills.map(({ name }) => name).join(", ")}.`,
-        ),
-        isError: true,
-        details,
-      };
-    }
-    const parts = [
-      `Run the skill named "${skill.name}".`,
-      "",
-      "<skill_instructions>",
-      skill.instructions,
-      "</skill_instructions>",
-    ];
-    if (skill.resources.length > 0) {
-      parts.push(
-        "",
-        "Supporting skill resources are available but are not loaded into context unless needed:",
-        "<skill_resources>",
-        ...skill.resources.map(
-          (resource) =>
-            `- ${resource} → ${brunchTools.readSkillResource} ${resourcePath(skill.name, resource)}`,
-        ),
-        "</skill_resources>",
-      );
-    }
-    return { output: text(parts.join("\n")), details };
-  },
-});
-
-const readSkillResource = defineTool({
-  name: brunchTools.readSkillResource,
-  description:
-    "Read a skill's supporting resource by the path its activation advertised.",
-  parameters: {
-    type: "object",
-    properties: {
-      path: {
-        type: "string",
-        description:
-          "The resource's advertised path: the skill's name, a slash, and the resource",
+const activateSkillTool = (skills: readonly HashSkill[]) =>
+  defineTool({
+    name: brunchTools.activateSkill,
+    description: `Load the full instructions for one available skill before performing work that matches its description.${skills.some(hasResources) ? " Supporting resources remain lazy until explicitly read." : ""}`,
+    parameters: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Name of the skill to activate" },
       },
+      required: ["name"],
+      additionalProperties: false,
+    } as const,
+    replay: "safe",
+    prepareArguments: preparePlainToolArguments,
+    execute: async (args: { name: string }) => {
+      const details = { name: args.name };
+      const skill = isOfferedSkill(skills, args.name)
+        ? activateHashSkill(args.name)
+        : undefined;
+      if (skill === undefined) {
+        return {
+          output: text(
+            `No skill is named ${JSON.stringify(args.name)}. Available skills: ${skills.map(({ name }) => name).join(", ")}.`,
+          ),
+          isError: true,
+          details,
+        };
+      }
+      const parts = [
+        `Run the skill named "${skill.name}".`,
+        "",
+        "<skill_instructions>",
+        skill.instructions,
+        "</skill_instructions>",
+      ];
+      if (skill.resources.length > 0) {
+        parts.push(
+          "",
+          "Supporting skill resources are available but are not loaded into context unless needed:",
+          "<skill_resources>",
+          ...skill.resources.map(
+            (resource) =>
+              `- ${resource} → ${brunchTools.readSkillResource} ${resourcePath(skill.name, resource)}`,
+          ),
+          "</skill_resources>",
+        );
+      }
+      return { output: text(parts.join("\n")), details };
     },
-    required: ["path"],
-    additionalProperties: false,
-  } as const,
-  replay: "safe",
-  prepareArguments: preparePlainToolArguments,
-  execute: async (args: { path: string }) => {
-    const details = { path: args.path };
-    const separator = args.path.indexOf("/");
-    const skillName = args.path.slice(0, Math.max(separator, 0));
-    const content = isOfferedSkill(skillName)
-      ? readHashSkillResource(skillName, args.path.slice(separator + 1))
-      : undefined;
-    if (content === undefined) {
-      return {
-        output: text(
-          `No skill resource is at ${JSON.stringify(args.path)}. Read a resource by the path its skill's activation lists.`,
-        ),
-        isError: true,
-        details,
-      };
-    }
-    return { output: text(content), details };
-  },
-});
+  });
 
-const skillCatalogue = [
-  "Skills hold instructions for particular kinds of work. Before doing work that matches a skill's description, load its instructions with the activate_skill tool.",
-  "",
-  ...offeredSkills.map(({ name, description }) => `- ${name}: ${description}`),
-].join("\n");
+const readSkillResourceTool = (skills: readonly HashSkill[]) =>
+  defineTool({
+    name: brunchTools.readSkillResource,
+    description:
+      "Read a skill's supporting resource by the path its activation advertised.",
+    parameters: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description:
+            "The resource's advertised path: the skill's name, a slash, and the resource",
+        },
+      },
+      required: ["path"],
+      additionalProperties: false,
+    } as const,
+    replay: "safe",
+    prepareArguments: preparePlainToolArguments,
+    execute: async (args: { path: string }) => {
+      const details = { path: args.path };
+      const separator = args.path.indexOf("/");
+      const skillName = args.path.slice(0, Math.max(separator, 0));
+      const content = isOfferedSkill(skills, skillName)
+        ? readHashSkillResource(skillName, args.path.slice(separator + 1))
+        : undefined;
+      if (content === undefined) {
+        return {
+          output: text(
+            `No skill resource is at ${JSON.stringify(args.path)}. Read a resource by the path its skill's activation lists.`,
+          ),
+          isError: true,
+          details,
+        };
+      }
+      return { output: text(content), details };
+    },
+  });
+
+const skillCatalogueOf = (skills: readonly HashSkill[]) =>
+  [
+    "Skills hold instructions for particular kinds of work. Before doing work that matches a skill's description, load its instructions with the activate_skill tool.",
+    "",
+    ...skills.map(({ name, description }) => `- ${name}: ${description}`),
+  ].join("\n");
 
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -382,25 +391,47 @@ const versionLoadNotesHook = hook(GenerationTask, {
   },
 });
 
-export const hashAgent = defineExtension({
-  name: hashAgentName,
-  tools: [activateSkill, readSkillResource, ledgerCommit, ledgerQuery],
-  sections: [
-    section("system", () => `${hashSystemPrompt}\n\n${hostNote}`, {
-      tag: false,
-    }),
-    section("skills", () => skillCatalogue),
-    section("allowance", async (input, context) =>
-      interviewBudgetInstruction(
-        (await readTurnContext(input, context)).allowance,
+/** The agent offering `skills`: its skill tools, note, catalogue, activation and resource reads all go by that list. */
+export const hashAgentWith = ({
+  skills,
+}: {
+  readonly skills: readonly HashSkill[];
+}) => {
+  const ledgerTools = [ledgerCommit, ledgerQuery];
+  const skillTools = [
+    activateSkillTool(skills),
+    ...(skills.some(hasResources) ? [readSkillResourceTool(skills)] : []),
+  ];
+  const hostNote = hostNoteOf(
+    skills,
+    [...ledgerTools, ...skillTools].map(({ name }) => name),
+  );
+  const skillCatalogue = skillCatalogueOf(skills);
+  return defineExtension({
+    name: hashAgentName,
+    tools: [...skillTools, ...ledgerTools],
+    sections: [
+      section("system", () => `${hashSystemPrompt}\n\n${hostNote}`, {
+        tag: false,
+      }),
+      section("skills", () => skillCatalogue),
+      section("allowance", async (input, context) =>
+        interviewBudgetInstruction(
+          (await readTurnContext(input, context)).allowance,
+        ),
       ),
-    ),
-    section("words", async (input, context) =>
-      wordsInstruction((await readTurnContext(input, context)).words),
-    ),
-    section("selection", async (input, context) =>
-      selectionSection((await readTurnContext(input, context)).selection),
-    ),
-  ],
-  hooks: [versionLoadNotesHook],
+      section("words", async (input, context) =>
+        wordsInstruction((await readTurnContext(input, context)).words),
+      ),
+      section("selection", async (input, context) =>
+        selectionSection((await readTurnContext(input, context)).selection),
+      ),
+    ],
+    hooks: [versionLoadNotesHook],
+  });
+};
+
+/** The agent this host runs, offering the shared skills whose work its tools can carry out. */
+export const hashAgent = hashAgentWith({
+  skills: hashSkills.filter(({ name }) => name === "eliciting"),
 });

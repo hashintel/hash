@@ -26,7 +26,6 @@ import {
   AgentDoc,
   type AgentState,
   type ConversationId,
-  createRegistry,
   type JsonObject,
   type Report,
   ROOT_CONVERSATION_ID,
@@ -35,7 +34,6 @@ import { afterAll, beforeAll, expect } from "vitest";
 
 import { conversationInstanceId } from "@hashintel/brunch-agent/server/http";
 
-import { hashAgent } from "../../src/agent/hash-agent.ts";
 import { ConversationActorDoc } from "../../src/server/hash-entry/conversation-actor-doc.ts";
 import {
   type PublicConversation,
@@ -480,12 +478,6 @@ export const storedDocuments = async (key: string) => {
     },
   );
   return result.kind === "absent" ? undefined : result.value;
-};
-
-export const hashRegistry = () => {
-  const registry = createRegistry();
-  registry.install(hashAgent);
-  return registry;
 };
 
 /**
@@ -1136,6 +1128,18 @@ export const replaySectionsOf = (
     }
   }
   return shown;
+};
+
+/** The names of the tools offered to the model after `messages`, sorted. */
+export const offeredToolsOf = (messages: readonly Message[] | undefined) => {
+  const offered = new Set<string>();
+  for (const message of messages ?? []) {
+    if (message.role === "system") {
+      for (const { name } of message.toolsRemoved ?? []) offered.delete(name);
+      for (const { name } of message.toolsAdded ?? []) offered.add(name);
+    }
+  }
+  return [...offered].toSorted();
 };
 
 export const toolRows = (record: PublicConversation) =>

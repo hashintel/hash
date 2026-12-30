@@ -4,7 +4,7 @@
  * runtime role only reads and writes rows of, with a scripted provider.
  */
 import { fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import { Harness, LiveDoc } from "@earendil-works/pi-durable";
+import { createRegistry, Harness, LiveDoc } from "@earendil-works/pi-durable";
 import { expect, test } from "vitest";
 
 import {
@@ -14,7 +14,8 @@ import {
   readHashSkillResource,
 } from "@hashintel/brunch-agent/agent/hash-guidance";
 
-import { hashAgent } from "../../src/agent/hash-agent.ts";
+import { hashAgent, hashAgentWith } from "../../src/agent/hash-agent.ts";
+import { withLedgerSnapshotReader } from "../../src/agent/hash-agent/ledger.ts";
 import { ConversationActorDoc } from "../../src/server/hash-entry/conversation-actor-doc.ts";
 import {
   frameBudgetBytes,
@@ -32,12 +33,12 @@ import {
   crashAt,
   escaped,
   gatedPool,
-  hashRegistry,
   keyOf,
   minuteEachSend,
   type Observation,
   observe,
   observedFrame,
+  offeredToolsOf,
   readStored,
   replaySectionsOf,
   runtimePool,
@@ -74,18 +75,84 @@ const expectWellFormed = (observation: Observation) => {
   }
 };
 
+/** Stores a conversation of `alice`'s by running `agent` in a Harness of the test's own, with no server. */
+const seedConversation = async (
+  alice: ReturnType<typeof aliceIn>,
+  scripted: ReturnType<typeof scriptedProvider>,
+  agent: typeof hashAgent,
+  run: (conversation: {
+    readonly admit: (
+      clientDeliveryKey: string,
+      text: string,
+    ) => Promise<unknown>;
+    readonly done: (clientDeliveryKey: string) => Promise<void>;
+  }) => Promise<void>,
+) => {
+  const storage = await openPostgresStorage({
+    pool: runtimePool(),
+    schema,
+    key: keyOf(alice.conversationId),
+  });
+  const registry = createRegistry();
+  registry.install(agent);
+  const harness = await Harness.open(
+    storage,
+    {
+      models: scripted.models,
+      registry,
+      settings: { followUpMode: "all" },
+    },
+    withLedgerSnapshotReader(storage, context),
+  );
+  harness.resume();
+  try {
+    const root = await harness.root(context, {
+      agent: { model: scripted.model, extensions: [agent] },
+      init: async (tx, id) => {
+        const actor = await tx.doc(ConversationActorDoc, id);
+        actor.actorKey = actorKeyOf(alice.session);
+        actor.webId = alice.webId;
+      },
+    });
+    await run({
+      admit: (clientDeliveryKey, text) =>
+        root.commit(
+          (tx) =>
+            root.admit(tx, {
+              type: "input",
+              content: text,
+              requestId: submitRequestId(clientDeliveryKey),
+              entry: { kind: userInputEntryKind, data: { clientDeliveryKey } },
+            }),
+          context,
+        ),
+      done: (clientDeliveryKey) =>
+        waitFor(
+          async () =>
+            (
+              await storage.ownedSubmissionByRequest(
+                root.id,
+                submitRequestId(clientDeliveryKey),
+                context,
+              )
+            )?.submission.status === "done",
+        ),
+    });
+  } finally {
+    scripted.unblock();
+    await harness.close(context);
+  }
+};
+
 /** A legal send taking ~60 KiB of JSON (10,000 * 6 bytes). */
 const legalLargeText = escaped(10_000, 2);
 
-test("a skill turn activates eliciting and is refused another skill's resource: the model gets both results, frames get only the calls", async () => {
+test("a skill turn activates eliciting and is refused another skill: the model gets both results, frames get only the calls", async () => {
   const scripted = scriptedProvider();
-  const resourcePath = "modelling/references/checks.md";
-  const resource = readHashSkillResource("modelling", "references/checks.md");
   const skill = activateHashSkill("eliciting");
-  if (resource === undefined || skill === undefined) {
-    throw new Error(
-      "The eliciting skill or the modelling resource is missing.",
-    );
+  const refused = activateHashSkill("modelling");
+  if (skill === undefined || refused === undefined) {
+    throw new Error("The eliciting or the modelling skill is missing.");
   }
   scripted.script([
     scripted.step(
@@ -97,8 +164,8 @@ test("a skill turn activates eliciting and is refused another skill's resource: 
     ),
     scripted.step(
       () => [
-        fauxText("Now the modelling checks."),
-        fauxToolCall("read_skill_resource", { path: resourcePath }),
+        fauxText("Now the modelling skill."),
+        fauxToolCall("activate_skill", { name: "modelling" }),
       ],
       { tools: true },
     ),
@@ -144,8 +211,8 @@ test("a skill turn activates eliciting and is refused another skill's resource: 
               {
                 type: "toolCall",
                 toolCallId: toolRows(stepped.record)[1]?.id,
-                toolName: "read_skill_resource",
-                input: { path: resourcePath },
+                toolName: "activate_skill",
+                input: { name: "modelling" },
               },
               {
                 type: "toolResult",
@@ -158,7 +225,7 @@ test("a skill turn activates eliciting and is refused another skill's resource: 
         expect(stepped.record.state).toBe("running");
         const rows = toolRows(stepped.record);
 
-        // The model got the skill's instructions, with no resources to advertise, then the refusal without the resource.
+        // The model got the skill's instructions, with no resources to advertise, then the refusal without the other skill.
         await waitFor(() => scripted.waiting === 1);
         const [, second, third] = scripted.requests;
         const activation = toolResultsOf(second ?? [])[0];
@@ -167,11 +234,9 @@ test("a skill turn activates eliciting and is refused another skill's resource: 
         expect(activation?.text).not.toContain("<skill_resources>");
         expect(activation?.text).not.toContain("/.flue/");
         expect(toolResultsOf(third ?? [])[1]).toMatchObject({
-          toolName: "read_skill_resource",
+          toolName: "activate_skill",
           isError: true,
-          text: expect.stringContaining(
-            `No skill resource is at "${resourcePath}".`,
-          ) as string,
+          text: 'No skill is named "modelling". Available skills: eliciting.',
         });
 
         await scripted.release();
@@ -195,7 +260,7 @@ test("a skill turn activates eliciting and is refused another skill's resource: 
         expect(toolRows(answered.record)).toEqual(rows);
         const received = watching.received();
         expect(received).not.toContain(skill.instructions.slice(0, 200));
-        expect(received).not.toContain(resource.slice(0, 200));
+        expect(received).not.toContain(refused.instructions.slice(0, 200));
         expect(received).not.toContain("Let me load the eliciting skill.");
         expectWellFormed(watching);
         return rows;
@@ -214,14 +279,14 @@ test("a skill turn activates eliciting and is refused another skill's resource: 
       expect(steppedRows).toHaveLength(2);
       expect(toolRows(cold.record)).toEqual(steppedRows);
       expect(cold.frame).not.toContain(skill.instructions.slice(0, 200));
-      expect(cold.frame).not.toContain(resource.slice(0, 200));
+      expect(cold.frame).not.toContain(refused.instructions.slice(0, 200));
       expect(cold.frame).not.toContain("Let me load the eliciting skill.");
     },
     { provider: scripted },
   );
 });
 
-test("only eliciting is advertised and executable: the other shared skills and their real resources are refused by name", async () => {
+test("only eliciting is advertised and executable: the other shared skills are refused by name, and no tool is offered for the resources it does not have", async () => {
   const unmounted = hashSkills
     .map(({ name }) => name)
     .filter((name) => name !== "eliciting");
@@ -233,14 +298,10 @@ test("only eliciting is advertised and executable: the other shared skills and t
       content: readHashSkillResource(skill?.name ?? "", resource),
     })),
   );
-  // Every refused path names a file the shared package really serves, so only this host's selection can refuse it.
+  // These paths name files the shared package really serves, so only this host's selection can refuse them.
   expect(resources.length).toBeGreaterThan(0);
   expect(resources.every(({ content }) => content !== undefined)).toBe(true);
-  const paths = [
-    ...resources.map(({ path }) => path),
-    "eliciting/SKILL.md",
-    "eliciting/../modelling/references/checks.md",
-  ];
+  const paths = [...resources.map(({ path }) => path), "eliciting/SKILL.md"];
 
   const scripted = scriptedProvider(2_000_000);
   scripted.script([
@@ -260,11 +321,22 @@ test("only eliciting is advertised and executable: the other shared skills and t
       expect(
         (await submit(server, { ...alice, body: send("first") })).status,
       ).toBe(200);
-      await settledFrame(server, alice, 1);
+      const { record } = await settledFrame(server, alice, 1);
+      expect(toolRows(record).map((row) => callOf(row).toolName)).toEqual(
+        ["eliciting", ...unmounted].map(() => "activate_skill"),
+      );
     },
     { provider: scripted },
   );
 
+  expect(offeredToolsOf(scripted.requests[0])).toEqual([
+    "activate_skill",
+    "ledger_commit",
+    "ledger_query",
+  ]);
+  const sent = JSON.stringify(scripted.requests[0]);
+  expect(sent).not.toContain("read_skill_resource");
+  expect(sent).not.toContain("Supporting resources");
   const sections = replaySectionsOf(scripted.requests[0]);
   const catalogue = sections.get("skills") ?? "";
   expect(catalogue.match(/^- [\w-]+(?=:)/gmu)).toEqual(["- eliciting"]);
@@ -272,9 +344,10 @@ test("only eliciting is advertised and executable: the other shared skills and t
   expect(system.startsWith(hashSystemPrompt)).toBe(true);
   const hostNote = system.slice(hashSystemPrompt.length);
   expect(hostNote).toContain(
-    "the only tools mounted are `ledger_commit`, `ledger_query`, `activate_skill` and `read_skill_resource`",
+    "the only tools mounted are `ledger_commit`, `ledger_query` and `activate_skill`.",
   );
-  expect(hostNote).toContain("`eliciting` is the only skill");
+  expect(hostNote).toContain("`eliciting` is the only skill.");
+  expect(hostNote).not.toContain("resource");
   expect(hostNote).toContain("no access to the HASH graph or to the editor");
   expect(hostNote).toContain("overrides");
 
@@ -298,12 +371,114 @@ test("only eliciting is advertised and executable: the other shared skills and t
       isError: true,
       text: `No skill is named "${name}". Available skills: eliciting.`,
     })),
-    ...paths.map((path) => ({
+    ...paths.map(() => ({
       toolName: "read_skill_resource",
       isError: true,
-      text: `No skill resource is at "${path}". Read a resource by the path its skill's activation lists.`,
+      text: expect.stringContaining(
+        "Tool read_skill_resource is not available",
+      ) as string,
     })),
   ]);
+});
+
+test("a skill that has resources brings its resource tool, note and reads, and the stored call stays public on a server that does not offer the tool", async () => {
+  const skills = hashSkills.filter(({ name }) => name === "modelling");
+  const path = "modelling/references/checks.md";
+  const content = readHashSkillResource("modelling", "references/checks.md");
+  if (content === undefined) {
+    throw new Error("The modelling resource is missing.");
+  }
+  // Neither is a resource of an offered skill: one is the skill's instructions, the other a file of a skill not offered.
+  const refusedPaths = ["modelling/SKILL.md", "petrinaut/references/docs.md"];
+  expect(
+    readHashSkillResource("petrinaut", "references/docs.md"),
+  ).toBeDefined();
+  const alice = aliceIn("skill-with-resources");
+  const scripted = scriptedProvider(2_000_000);
+  scripted.script([
+    scripted.step(
+      () => [
+        fauxToolCall("activate_skill", { name: "modelling" }),
+        fauxToolCall("read_skill_resource", { path }),
+        ...refusedPaths.map((refused) =>
+          fauxToolCall("read_skill_resource", { path: refused }),
+        ),
+      ],
+      { tools: true },
+    ),
+    scripted.step(() => "Done."),
+  ]);
+  await seedConversation(
+    alice,
+    scripted,
+    hashAgentWith({ skills }),
+    async ({ admit, done }) => {
+      await admit("first", "First");
+      await done("first");
+    },
+  );
+
+  expect(offeredToolsOf(scripted.requests[0])).toEqual([
+    "activate_skill",
+    "ledger_commit",
+    "ledger_query",
+    "read_skill_resource",
+  ]);
+  expect(JSON.stringify(scripted.requests[0])).toContain(
+    "Supporting resources remain lazy until explicitly read.",
+  );
+  const sections = replaySectionsOf(scripted.requests[0]);
+  expect(sections.get("skills")?.match(/^- [\w-]+(?=:)/gmu)).toEqual([
+    "- modelling",
+  ]);
+  const hostNote = (sections.get("system") ?? "").slice(
+    hashSystemPrompt.length,
+  );
+  expect(hostNote).toContain(
+    "the only tools mounted are `ledger_commit`, `ledger_query`, `activate_skill` and `read_skill_resource`.",
+  );
+  expect(hostNote).toContain(
+    "`modelling` is the only skill; read only resource paths its activation lists.",
+  );
+  expect(toolResultsOf(scripted.requests[1])).toMatchObject([
+    {
+      toolName: "activate_skill",
+      isError: false,
+      text: expect.stringContaining(`read_skill_resource ${path}`) as string,
+    },
+    { toolName: "read_skill_resource", isError: false, text: content },
+    ...refusedPaths.map((refused) => ({
+      toolName: "read_skill_resource",
+      isError: true,
+      text: `No skill resource is at "${refused}". Read a resource by the path its skill's activation lists.`,
+    })),
+  ]);
+
+  await withServer(
+    async (server) => {
+      const cold = await observedFrame(server, alice);
+      expect(
+        toolRows(cold.record).map(({ parts: [call, result] }) => ({
+          call,
+          result,
+        })),
+      ).toMatchObject([
+        {
+          call: { toolName: "activate_skill", input: { name: "modelling" } },
+          result: { isError: false },
+        },
+        {
+          call: { toolName: "read_skill_resource", input: { path } },
+          result: { isError: false },
+        },
+        ...refusedPaths.map((refused) => ({
+          call: { toolName: "read_skill_resource", input: { path: refused } },
+          result: { isError: true },
+        })),
+      ]);
+    },
+    { provider: scriptedProvider() },
+  );
 });
 
 test("two calls a provider gives one ID both run as its first: their rows, issued, completed and reloaded, name the call that runs as prepared, and a frame's reads never overlap on their client", async () => {
@@ -312,11 +487,7 @@ test("two calls a provider gives one ID both run as its first: their rows, issue
     scripted.step(
       () => [
         fauxToolCall("activate_skill", { name: "eliciting" }, { id: "one" }),
-        fauxToolCall(
-          "read_skill_resource",
-          { name: "eliciting" },
-          { id: "one" },
-        ),
+        fauxToolCall("activate_skill", { name: "modelling" }, { id: "one" }),
       ],
       { tools: true },
     ),
@@ -715,46 +886,12 @@ test("a writer lost after storing a call's intent leaves the call issued in Post
   );
 });
 
-const seedSharedAnswer = async (
+const seedSharedAnswer = (
   alice: ReturnType<typeof aliceIn>,
   sharedScript: ReturnType<typeof scriptedProvider>,
   sharedKeys: readonly (readonly [string, string])[],
-) => {
-  const storage = await openPostgresStorage({
-    pool: runtimePool(),
-    schema,
-    key: keyOf(alice.conversationId),
-  });
-  const harness = await Harness.open(
-    storage,
-    {
-      models: sharedScript.models,
-      registry: hashRegistry(),
-      settings: { followUpMode: "all" },
-    },
-    context,
-  );
-  harness.resume();
-  try {
-    const root = await harness.root(context, {
-      agent: { model: sharedScript.model, extensions: [hashAgent] },
-      init: async (tx, id) => {
-        const actor = await tx.doc(ConversationActorDoc, id);
-        actor.actorKey = actorKeyOf(alice.session);
-        actor.webId = alice.webId;
-      },
-    });
-    const admit = (clientDeliveryKey: string, text: string) =>
-      root.commit(
-        (tx) =>
-          root.admit(tx, {
-            type: "input",
-            content: text,
-            requestId: submitRequestId(clientDeliveryKey),
-            entry: { kind: userInputEntryKind, data: { clientDeliveryKey } },
-          }),
-        context,
-      );
+) =>
+  seedConversation(alice, sharedScript, hashAgent, async ({ admit, done }) => {
     await admit("primer", "Primer");
     await waitFor(() => sharedScript.waiting === 1);
     for (const [deliveryKey, text] of sharedKeys) {
@@ -762,22 +899,8 @@ const seedSharedAnswer = async (
       await admit(deliveryKey, text);
     }
     await sharedScript.release();
-    const lastKey = sharedKeys.at(-1)?.[0] ?? "primer";
-    await waitFor(
-      async () =>
-        (
-          await storage.ownedSubmissionByRequest(
-            root.id,
-            submitRequestId(lastKey),
-            context,
-          )
-        )?.submission.status === "done",
-    );
-  } finally {
-    sharedScript.unblock();
-    await harness.close(context);
-  }
-};
+    await done(sharedKeys.at(-1)?.[0] ?? "primer");
+  });
 
 test("shared answers name the canonical send on followers and optional history stops at a nonfitting shared answer", async () => {
   const alice = aliceIn("shared-prefix-stop");
