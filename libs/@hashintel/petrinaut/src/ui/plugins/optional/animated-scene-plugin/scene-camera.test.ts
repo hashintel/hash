@@ -162,24 +162,28 @@ describe("sceneCamera", () => {
     const near = { ...homeOrbit, pan: [5, 0, 0] as const };
     expect(keepInReach(viewFrom(), homeOrbit, near)).toBe(near);
 
-    // The line reaches 6.26 from its middle, corner to corner.
+    // A vertical drag can lose the whole line well inside its bounding sphere.
+    const above = keepInReach(viewFrom(), homeOrbit, {
+      ...homeOrbit,
+      pan: [0, 6, 0],
+    });
+    expect(above.pan[1]).toBeCloseTo(1);
+
     const far = keepInReach(viewFrom(), homeOrbit, {
       ...homeOrbit,
       yaw: 1,
       pan: [100, 0, 0],
     });
     expect(far.yaw).toBe(1);
-    expect(rounded(new Vector3(...far.pan))).toEqual([
-      Math.round(Math.hypot(6, 1, 1.5) * 1e6) / 1e6,
-      0,
-      0,
-    ]);
+    expect(rounded(new Vector3(...far.pan))).toEqual([6, 0, 0]);
 
     // Code that looks past the scene keeps its view, and moves back in freely.
     const outside = viewFrom([20, 1, 0]);
     expect(keepInReach(outside, homeOrbit, homeOrbit)).toBe(homeOrbit);
     const back = { ...homeOrbit, pan: [-15, 0, 0] as const };
     expect(keepInReach(outside, homeOrbit, back)).toBe(back);
+
+    expect(keepInReach(outside, back, homeOrbit).pan[0]).toBeCloseTo(-14);
 
     // A scene that shrank, as when a truck arrives, does not pull the view in.
     const left = { ...homeOrbit, pan: [-25, 0, 0] as const };
