@@ -7,6 +7,7 @@ import type { SelectionItem } from "@hashintel/petrinaut-core";
 export const ObjectViewsContext = createContext<ObjectViewRegistry>({
   register: () => () => {},
   elementsOf: () => [],
+  highlight: () => () => {},
 });
 
 /**

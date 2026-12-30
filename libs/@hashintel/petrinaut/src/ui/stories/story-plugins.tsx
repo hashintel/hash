@@ -9,7 +9,7 @@ import {
 } from "../plugins/define-petrinaut-plugin";
 import { describeRefusal } from "../plugins/plugin-access";
 import { textEditScope, writeUntilChecked } from "../plugins/text-edit";
-import { EchoChat, PlaceCount } from "./story-plugin-parts";
+import { EchoChat, PlaceCount, TransitionList } from "./story-plugin-parts";
 
 import type { TextEditReply, TextEditRequest } from "../plugins/text-edit";
 
@@ -120,6 +120,26 @@ const useStoryNetsPlugin: PluginHook<typeof StoryNetsPlugin> = (api) => {
 /** New and Open in the menu, as a host that stores nets would add them. */
 export const storyNetsPlugin = StoryNetsPlugin(useStoryNetsPlugin);
 
+const TransitionsPlugin = definePetrinautPlugin({
+  id: "story.transitions",
+  name: "Transitions",
+  description: "Lists the transitions, and highlights the one pointed at.",
+  author: "Storybook",
+  access: { document: "read", editor: "write" },
+  bottomPanelViews: { transitions: { title: "Transitions" } },
+});
+
+const useTransitionsPlugin: PluginHook<typeof TransitionsPlugin> = ({
+  document,
+  editor,
+}) => ({
+  bottomPanelViews: {
+    transitions: {
+      content: <TransitionList document={document} editor={editor} />,
+    },
+  },
+});
+
 const BrokenPlugin = definePetrinautPlugin({
   id: "story.broken",
   name: "Broken example",
@@ -197,6 +217,8 @@ export const pluginsWithOneBroken = [
   ...contributingPlugins,
   BrokenPlugin(useBrokenPlugin),
 ];
+
+export const transitionsPlugin = TransitionsPlugin(useTransitionsPlugin);
 
 export const echoAssistantPlugin = EchoAssistantPlugin({
   assistant: { content: <EchoChat /> },

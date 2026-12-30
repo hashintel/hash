@@ -116,7 +116,7 @@ access: {
 | ------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
 | `document`    | `PluginDocumentReader`: `id`, `handle`, `net`, `imports`, `title` and `diagnostics` (stores), `extensions`, `diagnose()` | `PluginDocument`: `edit.*` (including `applyAutoLayout`), `setTitle()` |
 | `experiments` | `PluginExperimentsReader`: `records`, `optimizationUnavailableReason` (stores)                                           | `PluginExperiments`: `run()`                                           |
-| `editor`      | `PluginEditorReader`: `navigation` (store)                                                                               | `PluginEditor`: `navigate()`, `reveal()`                               |
+| `editor`      | `PluginEditorReader`: `navigation` (store)                                                                               | `PluginEditor`: `navigate()`, `reveal()`, `highlight()`                |
 | `nets`        | `PluginNetsReader`: `existing` (store)                                                                                   | `PluginNets`: `create()`, `open()`                                     |
 | `windows`     | `PluginWindowsReader`: `list` (store)                                                                                    | `PluginWindows`: `open()`, `update()`, `close()`                       |
 
@@ -198,11 +198,12 @@ editor mounts.
 
 ### `api.editor`
 
-| Member             | Level | Notes                                                                       |
-| ------------------ | ----- | --------------------------------------------------------------------------- |
-| `navigation`       | read  | `ReadableStore<PetrinautNavigationState>`: where the editor is.             |
-| `navigate(update)` | write | Moves the editor: a partial state, or an updater of the current one.        |
-| `reveal(target)`   | write | `{ kind: "selection", item }` or `{ kind: "simulateView", mode, itemId? }`. |
+| Member             | Level | Notes                                                                                 |
+| ------------------ | ----- | ------------------------------------------------------------------------------------- |
+| `navigation`       | read  | `ReadableStore<PetrinautNavigationState>`: where the editor is.                       |
+| `navigate(update)` | write | Moves the editor: a partial state, or an updater of the current one.                  |
+| `reveal(target)`   | write | `{ kind: "selection", item }` or `{ kind: "simulateView", mode, itemId? }`.           |
+| `highlight(items)` | write | Highlights objects wherever the editor shows them. Returns the function that ends it. |
 
 `navigation` holds the mode, the edit and Simulate views, the open Simulate
 record, the scenario, the component, the selection and the overlay, as the
@@ -211,6 +212,13 @@ host's navigation sees them. It is set only when one of them changes.
 `navigate` is normalized as the host's navigation is: an unknown id, or a
 resource of another section, is resolved and never refused. `reveal` selects
 `item`, or opens Simulate's `mode` view with the record `itemId` open.
+
+`highlight` takes `SelectionItem`s, such as `{ type: "place", id }`, and
+leaves the selection and the camera as they are. An object the editor does not
+show is highlighted once it does, and one named by two calls stays highlighted
+until both end. A component ends its highlight by returning the function from
+an effect. What a plugin leaves highlighted ends when the plugin is switched
+off or fails, and when another net opens.
 
 ### `api.windows`
 

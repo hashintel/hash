@@ -155,6 +155,7 @@ export const createTestEditorApi = (
       navigation: createReadableStore(restingNavigation),
       navigate: () => {},
       reveal,
+      highlight: () => () => {},
     },
     experiments: {
       records,

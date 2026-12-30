@@ -16,6 +16,7 @@ import {
   useEditorState,
 } from "../../react/state/editor-context";
 import { useRevealInEditor } from "../../react/state/use-reveal-in-editor";
+import { ObjectViewsContext } from "../object-views/use-object-view";
 import {
   createPluginEditor,
   PluginEditorContext,
@@ -106,15 +107,17 @@ const PluginEditorSync = ({
  */
 export const PluginEditorProvider = ({ children }: { children: ReactNode }) => {
   const instance = useCoreInstance();
+  const objectViews = use(ObjectViewsContext);
   const [canvas] = useState(createCanvasRegistration);
   const snapshot = usePluginEditorSnapshot();
+  const parts = { instance, canvas, objectViews, snapshot };
   const [editor, setEditor] = useState(() =>
-    createPluginEditor(0, instance, canvas, snapshot),
+    createPluginEditor({ generation: 0, ...parts }),
   );
   // A new instance for the same document (the host toggled `readonly`).
   if (editor.instance !== instance) {
     setEditor(
-      createPluginEditor(editor.generation + 1, instance, canvas, snapshot),
+      createPluginEditor({ generation: editor.generation + 1, ...parts }),
     );
   }
 

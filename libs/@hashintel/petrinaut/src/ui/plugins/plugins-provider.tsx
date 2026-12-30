@@ -19,6 +19,7 @@ import { PluginBoundary } from "./plugin-boundary";
 import { PluginCommandRegistrations } from "./plugin-commands";
 import { type PluginEditorRuntime, usePluginEditor } from "./plugin-editor";
 import { PluginEditorProvider } from "./plugin-editor-provider";
+import { createPluginLeases, type PluginLeases } from "./plugin-leases";
 import { type PluginSettings, usePluginSettings } from "./plugin-settings";
 import {
   type PluginStatusEntry,
@@ -37,23 +38,40 @@ import type {
   PetrinautPlugin,
   PetrinautPluginManifest,
 } from "./define-petrinaut-plugin";
+import type { SelectionItem } from "@hashintel/petrinaut-core";
 
 /**
  * One plugin's `api`: a new object only when its settings snapshot changes.
- * Its family objects come from the host's editor, so they never change while
- * the host is mounted. The cast erases the type the manifest gives it, for the
- * hook's erased parameter.
+ * Its family objects come from the host's editor and its leases, so they never
+ * change while the host is mounted. The cast erases the type the manifest gives
+ * it, for the hook's erased parameter.
  */
 const usePluginApi = (
   manifest: PetrinautPluginManifest,
   editor: PluginEditorRuntime,
   settings: PluginSettings | undefined,
+  leases: PluginLeases,
 ): never => {
   // It calls no hook, which `infer` mode would skip.
   "use memo";
   const errors = editor.errorsFor(manifest.id);
+  const { read, write } = editor.families.editor;
   const access = accessApi(
-    { ...editor.families, windows: editor.windowsFor(manifest) },
+    {
+      ...editor.families,
+      // What the plugin highlights ends with its host, which holds the only
+      // functions that end it.
+      editor: {
+        read,
+        write: {
+          ...write,
+          highlight: leases.leased((items: readonly SelectionItem[]) =>
+            write.highlight(items),
+          ),
+        },
+      },
+      windows: editor.windowsFor(manifest),
+    },
     manifest.access ?? {},
   );
 
@@ -79,7 +97,13 @@ const PluginHostBody = ({
   "use no memo";
   const { manifest } = plugin;
   const settings = usePluginSettings(manifest);
-  const api = usePluginApi(manifest, editor, manifest.settings && settings);
+  const [leases] = useState(createPluginLeases);
+  const api = usePluginApi(
+    manifest,
+    editor,
+    manifest.settings && settings,
+    leases,
+  );
   const useHook = plugin[pluginRuntime].hook;
   const contributions = useHook(api);
 
@@ -93,6 +117,8 @@ const PluginHostBody = ({
     () => () => store.withdraw(manifest.id),
     [store, manifest.id],
   );
+  // A plugin that is switched off or fails leaves nothing highlighted.
+  useLayoutEffect(() => () => leases.endAll(), [leases]);
 
   return (
     <PluginCommandRegistrations
