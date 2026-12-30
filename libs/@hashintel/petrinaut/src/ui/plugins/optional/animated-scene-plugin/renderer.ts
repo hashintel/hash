@@ -119,7 +119,7 @@ const drawAxes = (
     context.arc(end.x, end.y, 7 * pixelRatio, 0, Math.PI * 2);
     context.fillStyle = axisColors[name];
     context.fill();
-    context.fillStyle = "#ffffff";
+    context.fillStyle = "#000000";
     context.fillText(name, end.x, end.y);
   }
 };
@@ -131,6 +131,8 @@ const pictures = new Map<
     meshes: ReturnType<typeof createMeshes>;
     view: SceneView;
     zoom: number;
+    /** Whether its background is dark. */
+    dark: boolean;
   }
 >();
 const background = new Color(0xe1e5e6);
@@ -224,6 +226,10 @@ export const viewOffsetAt = (
   return picture ? offsetInView(picture.view, picture.zoom, x, y) : [0, 0, 0];
 };
 
+/** Whether the last draw has a dark background, which what stands over it matches. */
+export const isDarkScene = (canvas: HTMLCanvasElement): boolean =>
+  pictures.get(canvas)?.dark ?? false;
+
 /** `next`, moved from `from` no further than the edge of what the last draw shows. */
 export const withinReach = (
   canvas: HTMLCanvasElement,
@@ -274,7 +280,8 @@ export const drawScene = (
   stage ??= createStage();
   const { renderer, rig, post } = stage;
   const meshes = pictures.get(canvas)?.meshes ?? createMeshes();
-  pictures.set(canvas, { meshes, view, zoom: orbit.zoom });
+  const picture = { meshes, view, zoom: orbit.zoom, dark: false };
+  pictures.set(canvas, picture);
   const { sunlight, realisticMaterials } = frame.look;
   // An entering truck can start well off screen. Keep shadow texels and
   // occlusion distances stable while it approaches the fixed scenery.
@@ -310,6 +317,9 @@ export const drawScene = (
       : seeThrough
         ? null
         : colorOf(backgroundColor);
+  // What shows through a background is the page, which is light.
+  const behind = rig.scene.background;
+  picture.dark = behind instanceof Color && isDark(behind);
   const lighting = rig.fit(hall.bounds ?? room, sunlight, hall.sun);
   rig.scene.add(meshes.group);
   try {
@@ -389,15 +399,7 @@ export const drawScene = (
   );
   // The view the code declares is a picture as its author made it.
   if (!isHomeOrbit(orbit)) {
-    // What shows through a background is the page, which is light.
-    const behind = rig.scene.background;
-    drawAxes(
-      context,
-      camera,
-      canvas.height,
-      frame.pixelRatio,
-      behind instanceof Color && isDark(behind),
-    );
+    drawAxes(context, camera, canvas.height, frame.pixelRatio, picture.dark);
   }
   return tooManyModels
     ? "This scene draws too many copies of its models. A box stands in for each."

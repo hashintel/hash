@@ -139,6 +139,8 @@ export interface VisualizerChoice {
   readonly selected: string;
   /** Called with the option the person picks. */
   readonly select: (option: string) => void;
+  /** Whether the picture behind is dark, so that it shows light on dark. */
+  readonly dark?: boolean;
 }
 
 /** The ways to move the view of a picture that the editor shows as buttons. */
@@ -150,6 +152,8 @@ export interface VisualizerViewControls {
   readonly zoomOut: () => void;
   /** Gives back the view the code declares. `null` while it is in view. */
   readonly reset: (() => void) | null;
+  /** Whether the picture behind is dark, so that the buttons show light on dark. */
+  readonly dark?: boolean;
 }
 
 /** What a picture draws on, and what it can ask of the editor. */

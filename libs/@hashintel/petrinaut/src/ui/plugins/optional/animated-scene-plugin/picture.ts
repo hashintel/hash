@@ -22,6 +22,7 @@ import { readSceneState } from "./read-scene-state";
 import {
   disposeScene,
   drawScene,
+  isDarkScene,
   tooltipAt,
   viewOffsetAt,
   withinReach,
@@ -275,14 +276,19 @@ export const mountAnimatedScene = (
   let picked: string | null = null;
   /** The choice of cameras last offered, to offer it again only when it changes. */
   let offered = "";
-  /** The camera to look through: `undefined` for the root's view. Offers the others. */
-  const chooseCamera = (): SceneCamera | undefined => {
-    const cameras = motion.options.cameras ?? new Map<string, SceneCamera>();
-    const names = [...cameras.keys()];
-    const selected = picked !== null && cameras.has(picked) ? picked : names[0];
+  /** The name of the camera to look through: `undefined` for the root's view. */
+  const cameraInUse = (): string | undefined => {
+    const { cameras } = motion.options;
+    return picked !== null && cameras?.has(picked)
+      ? picked
+      : cameras?.keys().next().value;
+  };
+  const offerCameras = (dark: boolean) => {
+    const names = [...(motion.options.cameras?.keys() ?? [])];
+    const selected = cameraInUse();
     // Names are the code's: any text, line breaks included.
     const offering =
-      names.length > 1 ? JSON.stringify([selected, ...names]) : "";
+      names.length > 1 ? JSON.stringify([dark, selected, ...names]) : "";
     if (offering !== offered) {
       offered = offering;
       showChoice(
@@ -291,6 +297,7 @@ export const mountAnimatedScene = (
               label: "Camera",
               options: names,
               selected,
+              dark,
               select: (name) => {
                 picked = name;
                 orbit = homeOrbit;
@@ -300,7 +307,6 @@ export const mountAnimatedScene = (
           : null,
       );
     }
-    return selected === undefined ? undefined : cameras.get(selected);
   };
 
   /** Whether a plain drag moves the view, and one with Shift turns it. */
@@ -309,9 +315,9 @@ export const mountAnimatedScene = (
     navigable() ? (dragMoves ? "move" : "grab") : "";
   /** What the view controls last offered show, to offer them again only when it changes. */
   let controlled = "";
-  const offerViewControls = () => {
+  const offerViewControls = (dark: boolean) => {
     const moved = navigable() ? !isHomeOrbit(orbit) : null;
-    const controlling = moved === null ? "" : `${moved} ${dragMoves}`;
+    const controlling = moved === null ? "" : `${moved} ${dragMoves} ${dark}`;
     if (controlling === controlled) {
       return;
     }
@@ -324,6 +330,7 @@ export const mountAnimatedScene = (
       moved === null
         ? null
         : {
+            dark,
             dragMoves,
             setDragMoves: (moves) => {
               dragMoves = moves;
@@ -675,8 +682,11 @@ export const mountAnimatedScene = (
     covered = tellProgress(urls);
     // The loading screen lifts from models that are all there, not on their way in.
     fadeIn(urls, now, animate && !covered && !wasCovered);
-    const camera = chooseCamera();
-    offerViewControls();
+    const cameraName = cameraInUse();
+    const camera =
+      cameraName === undefined
+        ? undefined
+        : motion.options.cameras?.get(cameraName);
     undrawn = drawScene(canvas, {
       scene: throughCamera(scene, camera),
       // A viewer the code does not place stands back for what stays, so the
@@ -691,6 +701,9 @@ export const mountAnimatedScene = (
       look: look.get(),
       pixelRatio: size.pixelRatio,
     });
+    const dark = isDarkScene(canvas);
+    offerCameras(dark);
+    offerViewControls(dark);
     tell(models, compiled.models, missingModel);
     // The state, the camera or a move can have changed what the pointer is on.
     describePointed();

@@ -8,7 +8,7 @@ import { compileScene, placesOf } from "./animated-scene.test-helpers";
 import { modelStore } from "./model-store";
 import { homeOrbit } from "./orbit";
 import { mountAnimatedScene } from "./picture";
-import { disposeScene, drawScene, tooltipAt } from "./renderer";
+import { disposeScene, drawScene, isDarkScene, tooltipAt } from "./renderer";
 
 import type {
   VisualizerChoice,
@@ -29,6 +29,7 @@ import type { SceneNode } from "./scene";
 vi.mock("./renderer", () => ({
   drawScene: vi.fn(),
   disposeScene: vi.fn(),
+  isDarkScene: vi.fn(() => false),
   tooltipAt: vi.fn(() => null),
   // A scene that reaches one unit from where the code looks.
   withinReach: vi.fn((_canvas, _from, next: Orbit) => ({
@@ -1037,6 +1038,23 @@ describe("the picture of an animated scene", () => {
       expect(controls()?.reset).toBeNull();
       // Said when it changes, and not with every draw.
       expect(showViewControls).toHaveBeenCalledTimes(3);
+    });
+
+    it("offers its menu and buttons again when the scene turns dark", async () => {
+      const { draw, showChoice, showViewControls } = await mount(
+        `return <Visualizer.Scene navigation="orbit" cameras={{ A: {}, B: {} }}><box /></Visualizer.Scene>;`,
+        holding({}),
+      );
+      expect(showChoice.mock.lastCall?.[0]?.dark).toBe(false);
+      expect(showViewControls.mock.lastCall?.[0]?.dark).toBe(false);
+      // The draw is what finds out, and the offers of the same draw say so.
+      drawn.mockImplementationOnce(() => {
+        vi.mocked(isDarkScene).mockReturnValueOnce(true);
+        return null;
+      });
+      draw(16);
+      expect(showChoice.mock.lastCall?.[0]?.dark).toBe(true);
+      expect(showViewControls.mock.lastCall?.[0]?.dark).toBe(true);
     });
 
     it("moves with a plain drag, and turns with Shift, once the button says so", async () => {

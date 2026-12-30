@@ -3,7 +3,7 @@ import { type Box3, Color } from "three";
 import { expect, it, vi } from "vitest";
 
 import { homeOrbit } from "./orbit";
-import { drawScene, tooltipAt } from "./renderer";
+import { drawScene, isDarkScene, tooltipAt } from "./renderer";
 
 import type { Orbit } from "./orbit";
 
@@ -118,8 +118,10 @@ it("draws the axes only while the view is not the one the code declares", () => 
   expect(discs[0]).toBe(light);
   lettersFor(moved, "#05070d");
   expect(discs[0]).toBe("rgba(51, 60, 72, 0.6)");
+  expect(isDarkScene(canvas)).toBe(true);
   lettersFor(moved, "#ffffff");
   expect(discs[0]).toBe(light);
+  expect(isDarkScene(canvas)).toBe(false);
 });
 
 it("finds a tooltip, and the area it is for, from the top left corner of the canvas", () => {
