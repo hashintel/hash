@@ -519,7 +519,13 @@ describe("brushed steel", () => {
     chain.userData = { realisticMaterial: "steel-chain" };
     const other = new MeshStandardMaterial(painted);
     other.userData = { realisticMaterial: "cheese" };
-    const draws = drawsOfParts([{ material: chain }, { material: other }]);
+    const belt = new MeshStandardMaterial({ ...painted, metalness: 1 });
+    belt.userData = { realisticMaterial: "modular-belt" };
+    const draws = drawsOfParts([
+      { material: chain },
+      { material: other },
+      { material: belt },
+    ]);
     const drawn = () =>
       picture.group.children.map((mesh) => {
         const material = (mesh as InstancedMesh)
@@ -530,10 +536,11 @@ describe("brushed steel", () => {
     expect(drawn()).toEqual([
       [0.1, "334455"],
       [0.1, "334455"],
+      [1, "334455"],
     ]);
 
     picture.update(draws, { realisticMaterials: true });
-    expect(drawn().map(([metalness]) => metalness)).toEqual([1, 0]);
+    expect(drawn().map(([metalness]) => metalness)).toEqual([1, 0, 0]);
     expect(drawn()[0]?.[1]).not.toBe("334455");
 
     picture.update(draws);

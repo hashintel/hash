@@ -357,21 +357,23 @@ const makeOf = ({
 };
 
 /** Gives an opaque part that is not bare metal the detail of what it is made of. */
-export const coat = (material: MeshStandardMaterial): void => {
+export const coat = (material: MeshStandardMaterial): boolean => {
+  const name: unknown = material.userData.realisticMaterial;
+  const detail = named.get(name);
   if (
     !material.transparent &&
-    material.metalness < bareMetalness &&
+    name !== "steel-chain" &&
+    (detail !== undefined || material.metalness < bareMetalness) &&
     !material.map &&
     !material.roughnessMap &&
     !material.normalMap
   ) {
     // Nothing is half a metal. As one, a white cover mirrors a dark roof.
     Object.assign(material, { metalness: 0 });
-    addDetail(
-      material,
-      named.get(material.userData.realisticMaterial) ?? makeOf(material),
-    );
+    addDetail(material, detail ?? makeOf(material));
+    return true;
   }
+  return false;
 };
 
 /**

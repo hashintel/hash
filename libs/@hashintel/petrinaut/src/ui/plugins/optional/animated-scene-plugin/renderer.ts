@@ -240,7 +240,7 @@ export const drawScene = (
   );
   const target = scene.options.target
     ? new Vector3(...scene.options.target)
-    : lighting.center;
+    : room.getCenter(new Vector3());
   rig.scene.add(meshes.group);
   try {
     const states = [...frame.declared.values()].map(

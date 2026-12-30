@@ -391,8 +391,9 @@ export const createMeshes = (grainCorners = maxGrainCorners) => {
             if (isGlass(material)) {
               reflections.add(material, glaze(material) ? 1 : 0.4);
             } else {
-              brush(material, key.geometry, key.matrix);
-              coat(material);
+              if (!coat(material)) {
+                brush(material, key.geometry, key.matrix);
+              }
               reflections.add(material, 1);
             }
           }

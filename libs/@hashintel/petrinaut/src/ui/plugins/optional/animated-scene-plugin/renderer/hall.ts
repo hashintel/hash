@@ -186,7 +186,10 @@ const siteOf = (
   const ground = boxOf(floor);
   const within = ground.clone();
   const middle = new Vector3();
-  const slack = ground.getSize(new Vector3()).multiplyScalar(0.1);
+  const extent = ground.getSize(new Vector3());
+  const span = Math.max(extent.x, extent.z);
+  const size = new Vector3();
+  const slack = extent.multiplyScalar(0.1);
   for (const { shape, opacity, matrix } of solids) {
     if (shape !== "box" || opacity < 1) {
       continue;
@@ -200,7 +203,22 @@ const siteOf = (
       middle.z > ground.min.z - slack.z &&
       middle.z < ground.max.z + slack.z
     ) {
-      within.union(box);
+      // When the camera fits only a small part of the hall, use the
+      // perimeter walls for its height. A passing crane can dwarf them.
+      box.getSize(size);
+      const thin = size.x < size.z ? "x" : "z";
+      const edge = Math.min(
+        Math.abs(middle[thin] - ground.min[thin]),
+        Math.abs(middle[thin] - ground.max[thin]),
+      );
+      if (
+        !isLarger ||
+        (edge < slack[thin] &&
+          size[thin] < size.y * 0.1 &&
+          Math.max(size.x, size.z) > span * 0.3)
+      ) {
+        within.union(box);
+      }
     }
   }
   if (!isLarger) {
