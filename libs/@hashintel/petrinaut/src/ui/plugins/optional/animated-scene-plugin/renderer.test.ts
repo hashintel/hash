@@ -5,6 +5,8 @@ import { expect, it, vi } from "vitest";
 import { homeOrbit } from "./orbit";
 import { drawScene, tooltipAt } from "./renderer";
 
+import type { Orbit } from "./orbit";
+
 // Where a tooltip is needs the camera and the meshes of a draw, and no WebGL.
 vi.mock("three", async (importOriginal) => ({
   ...(await importOriginal<typeof import("three")>()),
@@ -44,10 +46,61 @@ const canvasOf = (width: number, height: number) => {
   Object.assign(canvas, { width, height });
   vi.spyOn(canvas, "getContext").mockReturnValue({
     fillStyle: "",
-    drawImage: () => {},
+    ...Object.fromEntries(
+      [
+        "drawImage",
+        "beginPath",
+        "arc",
+        "fill",
+        "moveTo",
+        "lineTo",
+        "stroke",
+        "fillText",
+      ].map((name) => [name, () => {}]),
+    ),
   } as unknown as CanvasRenderingContext2D);
   return canvas;
 };
+
+it("draws the axes only while the view is not the one the code declares", () => {
+  const canvas = document.createElement("canvas");
+  canvas.width = 400;
+  canvas.height = 200;
+  const fillText = vi.fn();
+  vi.spyOn(canvas, "getContext").mockReturnValue({
+    fillStyle: "",
+    ...Object.fromEntries(
+      ["drawImage", "beginPath", "arc", "fill", "moveTo", "lineTo"].map(
+        (name) => [name, () => {}],
+      ),
+    ),
+    stroke: () => {},
+    fillText,
+  } as unknown as CanvasRenderingContext2D);
+  const lettersFor = (orbit: Orbit) => {
+    fillText.mockClear();
+    drawScene(canvas, {
+      scene: {
+        options: { navigation: "orbit", projection: "perspective" },
+        nodes: [],
+      },
+      models: new Map(),
+      declared: new Map(),
+      modelStates: new Map(),
+      orbit,
+      look: {
+        sunlight: false,
+        realisticMaterials: false,
+        loadingScreen: false,
+      },
+      pixelRatio: 1,
+    });
+    return fillText.mock.calls.map(([letter]) => String(letter)).sort();
+  };
+
+  expect(lettersFor({ ...homeOrbit })).toEqual([]);
+  expect(lettersFor({ ...homeOrbit, pan: [1, 0, 0] })).toEqual(["X", "Y", "Z"]);
+});
 
 it("finds a tooltip, and the area it is for, from the top left corner of the canvas", () => {
   const canvas = canvasOf(400, 200);

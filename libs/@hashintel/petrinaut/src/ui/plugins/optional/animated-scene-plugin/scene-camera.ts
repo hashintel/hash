@@ -1,6 +1,6 @@
 /**
  * The viewer of a scene: where the code puts it, or far enough back to see
- * everything drawn, then turned by however far the person has orbited.
+ * everything drawn, then moved by however far the person has orbited.
  */
 import {
   Box3,
@@ -11,8 +11,9 @@ import {
   Vector3,
 } from "three";
 
-import type { Orbit } from "./orbit";
+import type { Orbit, ViewOffset } from "./orbit";
 import type { VisualizerSceneOptions } from "./scene";
+import type { Camera } from "three";
 
 /** The vertical field of view, in degrees: narrow, so a small scene keeps its shape. */
 const fieldOfView = 35;
@@ -62,6 +63,50 @@ const fittingDistance = (
   return distance * margin;
 };
 
+/** A viewer, and the point it looks at. */
+export type SceneView = {
+  camera: PerspectiveCamera | OrthographicCamera;
+  target: Vector3;
+};
+
+/**
+ * From the middle of the picture to the point `x` by `y` of it, counted from
+ * the top left corner in fractions of its size. Both are as deep in the scene
+ * as what the viewer looks at. `zoom` is the one `view` was made with.
+ */
+export const offsetInView = (
+  { camera, target }: SceneView,
+  zoom: number,
+  x: number,
+  y: number,
+): ViewOffset => {
+  const depth = target.clone().project(camera).z;
+  return new Vector3(x * 2 - 1, 1 - y * 2, depth)
+    .unproject(camera)
+    .sub(target)
+    .multiplyScalar(zoom)
+    .toArray();
+};
+
+/**
+ * The scene's axes as `camera` sees them, the furthest first. Each has a
+ * length of 1, and is as long in the picture as it lies across the view.
+ */
+export const axesInView = (camera: Camera) =>
+  (
+    [
+      ["X", new Vector3(1, 0, 0)],
+      ["Y", new Vector3(0, 1, 0)],
+      ["Z", new Vector3(0, 0, 1)],
+    ] as const
+  )
+    .map(([name, axis]) => {
+      const { x, y, z } = axis.transformDirection(camera.matrixWorldInverse);
+      return { name, x, y, depth: z };
+    })
+    .sort((one, other) => one.depth - other.depth)
+    .map(({ name, x, y }) => ({ name, x, y }));
+
 export const sceneCamera = ({
   options,
   bounds,
@@ -80,7 +125,7 @@ export const sceneCamera = ({
   fit?: Box3;
   orbit: Orbit;
   aspect: number;
-}): PerspectiveCamera | OrthographicCamera => {
+}): SceneView => {
   const drawn = bounds.isEmpty() ? unitBox : bounds;
   const box = fit === undefined || fit.isEmpty() ? drawn : fit;
   const sphere = box.getBoundingSphere(new Sphere());
@@ -106,6 +151,8 @@ export const sceneCamera = ({
     home.copy(homeDirection).multiplyScalar(radius * 3);
   }
 
+  // The person turns about what they moved to.
+  target.add(new Vector3(...orbit.pan));
   const turned = new Spherical().setFromVector3(home);
   turned.theta -= orbit.yaw;
   turned.phi = Math.min(
@@ -133,7 +180,7 @@ export const sceneCamera = ({
     camera.position.setFromSpherical(turned).add(target);
     camera.lookAt(target);
     camera.updateMatrixWorld();
-    return camera;
+    return { camera, target };
   }
 
   turned.radius = distance / orbit.zoom;
@@ -146,5 +193,5 @@ export const sceneCamera = ({
   camera.position.setFromSpherical(turned).add(target);
   camera.lookAt(target);
   camera.updateMatrixWorld();
-  return camera;
+  return { camera, target };
 };

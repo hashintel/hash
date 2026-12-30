@@ -54,6 +54,7 @@ export type {
   VisualizerState,
   VisualizerSurface,
   VisualizerTooltip,
+  VisualizerViewControls,
   VisualizerArea,
 } from "./plugins/plugin-visualizer";
 export { describeRefusal } from "./plugins/plugin-access";

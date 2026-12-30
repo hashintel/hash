@@ -79,7 +79,7 @@ return (
 );
 ```
 
-Drag the blue box to turn the view, scroll to zoom and double-click to reset it.
+Drag the blue box to turn the view, drag with the right mouse button to move it, scroll to zoom and double-click to reset it.
 
 To animate a part, use a net with places named `Dock` and `Truck` and a transition named `Load` that moves a part between them. Both places need a token type with a **UUID** dimension named `id`. Have `Load` pass that `id` through unchanged so the scene can follow the same part. Replace the code with:
 
@@ -167,15 +167,15 @@ return (
 
 The scene's own properties set the view:
 
-| Property          | Default         | Purpose                                                                                                        |
-| ----------------- | --------------- | -------------------------------------------------------------------------------------------------------------- |
-| `backgroundColor` | `#e1e5e6`       | Fill the whole picture.                                                                                        |
-| `camera`          | Automatic       | Where the viewer stands, as `[x, y, z]`.                                                                       |
-| `target`          | Automatic       | The point the viewer looks at.                                                                                 |
-| `projection`      | `"perspective"` | Use `"orthographic"` for a view with no vanishing point.                                                       |
-| `navigation`      | `"none"`        | Use `"orbit"` to turn the scene: drag to turn it, scroll to zoom, and double-click to restore the view.        |
-| `models`          | None            | The models the scene draws, each a name and the URL of a file: `{{ Truck: "https://example.com/truck.glb" }}`. |
-| `cameras`         | None            | Other views of the same scene, each with a name, which you pick from a menu on the picture.                    |
+| Property          | Default         | Purpose                                                                                                                        |
+| ----------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `backgroundColor` | `#e1e5e6`       | Fill the whole picture.                                                                                                        |
+| `camera`          | Automatic       | Where the viewer stands, as `[x, y, z]`.                                                                                       |
+| `target`          | Automatic       | The point the viewer looks at.                                                                                                 |
+| `projection`      | `"perspective"` | Use `"orthographic"` for a view with no vanishing point.                                                                       |
+| `navigation`      | `"none"`        | Use `"orbit"` to turn the scene: drag to turn it, right-drag to move it, scroll to zoom, and double-click to restore the view. |
+| `models`          | None            | The models the scene draws, each a name and the URL of a file: `{{ Truck: "https://example.com/truck.glb" }}`.                 |
+| `cameras`         | None            | Other views of the same scene, each with a name, which you pick from a menu on the picture.                                    |
 
 With no `camera`, the view fits the elements that have no key, so it stays still while the others move. If every element has a key, the view fits what is on screen and can move with it. Set `camera` and `target` to keep the view fixed.
 
@@ -218,7 +218,20 @@ A model is a binary glTF file (`.glb`) made in another tool. The net stores its 
 - The file must hold its meshes and textures itself, be no larger than 16 MB, and be on a site that lets other sites read it. Its textures must be PNG or JPEG, each no larger than 2,048 × 2,048 pixels and together no more than six of 1,024 × 1,024. Files using GPU instancing or compressed with Draco, Meshopt or Basis Universal are not supported, and animations inside a file do not play. A model that cannot be loaded shows the reason on the picture.
 - A scene declares at most 50 models, and one file places at most 5,000 meshes. A scene whose copies come to more than 50,000 meshes or 50,000,000 vertices shows a box for each model, and says so over the picture.
 
-The scene uses soft lighting and faint shadows. For warm, low sun and longer shadows, turn on **Sunlight** in **User settings → General → 3D scene**, or run **Toggle sunlight in 3D scenes** from the command palette. In a hall, which is a floor with walls of opaque boxes along its edges, the sun shines in through the windows: pale, thin boxes that lie on a wall. **Realistic materials**, next to it, gives things the surface of what they are made of. Bare metal of models gets fine brushed lines: the opaque parts whose material is at least 70% metallic and has no roughness or normal texture of its own. Other parts look like paint, rubber, timber or concrete, by their colour and roughness. In a hall, the floor, metal, paint and glass also reflect the parts of the scene that stay in place. Its command is **Toggle realistic materials in 3D scenes**. **Loading screen** covers a scene as it opens until its models are ready, for ten seconds at most, instead of showing each one as it arrives. Its command is **Toggle loading screen in 3D scenes**. These choices are yours, in this browser: they apply to every 3D scene and do not change the net. Other tabs that are already open follow after a reload. Drag to orbit a scene with `navigation="orbit"`, scroll to zoom and double-click to reset the camera. With a keyboard, press Tab to focus the scene, then use the arrow keys to rotate, `+` and `-` to zoom, and Home to reset.
+The scene uses soft lighting and faint shadows. For warm, low sun and longer shadows, turn on **Sunlight** in **User settings → General → 3D scene**, or run **Toggle sunlight in 3D scenes** from the command palette. In a hall, which is a floor with walls of opaque boxes along its edges, the sun shines in through the windows: pale, thin boxes that lie on a wall. **Realistic materials**, next to it, gives things the surface of what they are made of. Bare metal of models gets fine brushed lines: the opaque parts whose material is at least 70% metallic and has no roughness or normal texture of its own. Other parts look like paint, rubber, timber or concrete, by their colour and roughness. In a hall, the floor, metal, paint and glass also reflect the parts of the scene that stay in place. Its command is **Toggle realistic materials in 3D scenes**. **Loading screen** covers a scene as it opens until its models are ready, for ten seconds at most, instead of showing each one as it arrives. Its command is **Toggle loading screen in 3D scenes**. These choices are yours, in this browser: they apply to every 3D scene and do not change the net. Other tabs that are already open follow after a reload.
+
+To look around a scene with `navigation="orbit"`:
+
+| To    | Mouse                                              | Touch                 | Keyboard, after Tab to the scene |
+| ----- | -------------------------------------------------- | --------------------- | -------------------------------- |
+| Turn  | Drag                                               | Drag with one finger  | Arrow keys                       |
+| Move  | Drag with the right button, or hold Shift and drag | Drag with two fingers | Shift and arrow keys             |
+| Zoom  | Scroll, towards the pointer                        | Pinch                 | `+` and `-`                      |
+| Reset | Double-click                                       | **Reset view**        | Home                             |
+
+Buttons show in the bottom right corner while the pointer is over the scene, and always on a touch screen. The hand makes a plain drag move the view, and a drag with Shift turn it. The others zoom and reset the view.
+
+Once you leave the view the code declares, the bottom left corner shows which way the X, Y and Z axes point.
 
 In **Load example → PET Bottling Line**, open **Rotary filler** and start the simulation. Follow a bottle through rinsing, filling and capping. Drag the timeline back to see its fill level at an earlier time.
 

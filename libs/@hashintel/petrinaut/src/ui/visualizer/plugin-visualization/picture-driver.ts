@@ -18,6 +18,7 @@ import type {
   VisualizerChoice,
   VisualizerProgress,
   VisualizerTooltip,
+  VisualizerViewControls,
 } from "../../plugins/plugin-visualizer";
 import type { NetState } from "../net-state";
 
@@ -77,6 +78,7 @@ export const createPictureDriver = ({
   onTooltip,
   onProgress,
   onChoice,
+  onViewControls,
 }: {
   visualizer: Pick<PluginVisualizer, "mount">;
   /** What holds the canvas. */
@@ -87,6 +89,7 @@ export const createPictureDriver = ({
   onTooltip: (tooltip: VisualizerTooltip | null) => void;
   onProgress: (progress: VisualizerProgress | null) => void;
   onChoice: (choice: VisualizerChoice | null) => void;
+  onViewControls: (controls: VisualizerViewControls | null) => void;
 }): PictureDriver => {
   // What the picture draws from.
   let size: VisualizerCanvasSize | null = null;
@@ -122,6 +125,7 @@ export const createPictureDriver = ({
     onTooltip(null);
     onProgress(null);
     onChoice(null);
+    onViewControls(null);
     onStatus({ kind: "plugin", error });
   };
 
@@ -218,6 +222,11 @@ export const createPictureDriver = ({
           showChoice: (choice) => {
             if (!signal.aborted) {
               onChoice(choice);
+            }
+          },
+          showViewControls: (controls) => {
+            if (!signal.aborted) {
+              onViewControls(controls);
             }
           },
         });

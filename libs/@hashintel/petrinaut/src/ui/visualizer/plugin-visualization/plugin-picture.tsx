@@ -21,6 +21,7 @@ import {
 import { PictureNotice } from "./picture-notice";
 import { PictureProgress } from "./picture-progress";
 import { PictureTooltip } from "./picture-tooltip";
+import { PictureViewControls } from "./picture-view-controls";
 
 import type {
   PluginVisualizer,
@@ -28,6 +29,7 @@ import type {
   VisualizerNotice,
   VisualizerProgress,
   VisualizerTooltip,
+  VisualizerViewControls,
 } from "../../plugins/plugin-visualizer";
 import type { VisualizedNet } from "../net-state";
 import type { VisualizerSize } from "../place-state-visualization/render-visualizer-hir";
@@ -116,6 +118,8 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
   const [tooltip, setTooltip] = useState<VisualizerTooltip | null>(null);
   const [progress, setProgress] = useState<VisualizerProgress | null>(null);
   const [choice, setChoice] = useState<VisualizerChoice | null>(null);
+  const [viewControls, setViewControls] =
+    useState<VisualizerViewControls | null>(null);
 
   // A callback of another identity ends the picture and starts one, which
   // loses what the plugin kept in it. The compiler does not know that, so
@@ -141,6 +145,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
             JSON.stringify(shown) === JSON.stringify(next) ? shown : next,
           ),
         onChoice: setChoice,
+        onViewControls: setViewControls,
       });
       setDriver(created);
       return () => {
@@ -151,6 +156,7 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
         setTooltip(null);
         setProgress(null);
         setChoice(null);
+        setViewControls(null);
       };
     },
     [visualizer],
@@ -183,8 +189,9 @@ export const PluginPicture: React.FC<PluginPictureProps> = ({
         role="group"
         aria-label={`Visualizer drawn by the ${pluginName} plugin`}
       />
-      {/* The loading screen covers the choice with the picture. */}
+      {/* The loading screen covers the choice and the controls with the picture. */}
       {choice ? <PictureChoice choice={choice} /> : null}
+      {viewControls ? <PictureViewControls controls={viewControls} /> : null}
       {progress ? <PictureProgress progress={progress} /> : null}
       <div className={overlayStyle}>
         {driver ? (

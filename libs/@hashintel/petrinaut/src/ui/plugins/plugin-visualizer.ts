@@ -141,6 +141,17 @@ export interface VisualizerChoice {
   readonly select: (option: string) => void;
 }
 
+/** The ways to move the view of a picture that the editor shows as buttons. */
+export interface VisualizerViewControls {
+  /** Whether a drag moves the view sideways, in place of turning it. */
+  readonly dragMoves: boolean;
+  readonly setDragMoves: (dragMoves: boolean) => void;
+  readonly zoomIn: () => void;
+  readonly zoomOut: () => void;
+  /** Gives back the view the code declares. `null` while it is in view. */
+  readonly reset: (() => void) | null;
+}
+
 /** What a picture draws on, and what it can ask of the editor. */
 export interface VisualizerSurface {
   /**
@@ -184,6 +195,11 @@ export interface VisualizerSurface {
    * with the new `selected` once it changed.
    */
   readonly showChoice: (choice: VisualizerChoice | null) => void;
+  /**
+   * Shows buttons that move, zoom and reset the view over the picture, in place of
+   * the ones before. `null` takes them away, for a view that does not move.
+   */
+  readonly showViewControls: (controls: VisualizerViewControls | null) => void;
 }
 
 /** One state of the net. */

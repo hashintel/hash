@@ -14,6 +14,7 @@ import type {
   VisualizerState,
   VisualizerSurface,
   VisualizerTooltip,
+  VisualizerViewControls,
 } from "../../plugins/plugin-visualizer";
 import type { PictureStatus, PictureView } from "./picture-driver";
 
@@ -66,6 +67,7 @@ const recorder = (
   const tooltips: (VisualizerTooltip | null)[] = [];
   const progress: (VisualizerProgress | null)[] = [];
   const choices: (VisualizerChoice | null)[] = [];
+  const viewControls: (VisualizerViewControls | null)[] = [];
   const element = document.createElement("div");
   const driver = createPictureDriver({
     visualizer: {
@@ -80,6 +82,7 @@ const recorder = (
     onTooltip: (tooltip) => tooltips.push(tooltip),
     onProgress: (said) => progress.push(said),
     onChoice: (offered) => choices.push(offered),
+    onViewControls: (offered) => viewControls.push(offered),
   });
   return {
     driver,
@@ -91,6 +94,7 @@ const recorder = (
     tooltips,
     progress,
     choices,
+    viewControls,
     drawn: () => frames.map(inShort),
   };
 };
@@ -302,6 +306,7 @@ describe("createPictureDriver", () => {
       tooltips,
       progress,
       choices,
+      viewControls,
       drawn,
     } = recorder((draw) => (frame) => {
       if (frame.compiled === "bad") {
@@ -329,6 +334,14 @@ describe("createPictureDriver", () => {
       select: () => {},
     });
     expect(choices).toEqual([null]);
+    surfaces[0]?.showViewControls({
+      dragMoves: false,
+      setDragMoves: () => {},
+      zoomIn: () => {},
+      zoomOut: () => {},
+      reset: null,
+    });
+    expect(viewControls).toEqual([null]);
 
     // Nothing but other code gives it another chance.
     driver.show(passed(2));

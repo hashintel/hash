@@ -2,7 +2,7 @@
  * The picture of an animated scene on one canvas.
  *
  * It reads each state it is given into `SceneMotion`, and asks for another
- * draw for as long as a node is on its way. It takes the pointer to turn the
+ * draw for as long as a node is on its way. It takes the pointer to move the
  * view, and to say what the element under it has as its tooltip.
  *
  * This module brings the 3D library with it: the plugin loads it with the
@@ -10,9 +10,16 @@
  */
 import { colorOf } from "./color";
 import { isOnOtherSite, modelNotices, modelStore } from "./model-store";
-import { dragOrbit, homeOrbit, wheelOrbit } from "./orbit";
+import {
+  dragOrbit,
+  homeOrbit,
+  isHomeOrbit,
+  panOrbit,
+  wheelOrbit,
+  zoomOrbit,
+} from "./orbit";
 import { readSceneState } from "./read-scene-state";
-import { disposeScene, drawScene, tooltipAt } from "./renderer";
+import { disposeScene, drawScene, tooltipAt, viewOffsetAt } from "./renderer";
 import { SceneMotion } from "./scene-motion";
 
 import type {
@@ -41,6 +48,19 @@ const longestStep = 0.1;
 
 /** How long a model that arrives takes to fade in, in seconds. */
 const fadeTime = 0.25;
+
+type Point = { readonly x: number; readonly y: number };
+
+/** How much closer one press of a zoom button moves. */
+const zoomStep = 1.5;
+
+/** How far each arrow key moves the view, in pixels. */
+const arrows: ReadonlyMap<string, Point> = new Map([
+  ["ArrowLeft", { x: -40, y: 0 }],
+  ["ArrowRight", { x: 40, y: 0 }],
+  ["ArrowUp", { x: 0, y: -40 }],
+  ["ArrowDown", { x: 0, y: 40 }],
+]);
 
 /**
  * The longest the loading screen stays, in milliseconds. A file can take
@@ -123,6 +143,11 @@ const throughCamera = (
       }
     : scene;
 
+const betweenOf = (one: Point, other: Point): Point => ({
+  x: (one.x + other.x) / 2,
+  y: (one.y + other.y) / 2,
+});
+
 export const mountAnimatedScene = (
   {
     canvas,
@@ -132,6 +157,7 @@ export const mountAnimatedScene = (
     showTooltip,
     showProgress,
     showChoice,
+    showViewControls,
   }: VisualizerSurface,
   look: ReadableStore<SceneLook>,
 ): DrawVisualizer<AnimatedSceneProgram> => {
@@ -267,11 +293,61 @@ export const mountAnimatedScene = (
     return selected === undefined ? undefined : cameras.get(selected);
   };
 
-  let dragged: { pointer: number; x: number; y: number } | null = null;
+  /** Whether a plain drag moves the view, and one with Shift turns it. */
+  let dragMoves = false;
+  const restingCursor = () =>
+    navigable() ? (dragMoves ? "move" : "grab") : "";
+  /** What the view controls last offered show, to offer them again only when it changes. */
+  let controlled = "";
+  const offerViewControls = () => {
+    const moved = navigable() ? !isHomeOrbit(orbit) : null;
+    const controlling = moved === null ? "" : `${moved} ${dragMoves}`;
+    if (controlling === controlled) {
+      return;
+    }
+    controlled = controlling;
+    const zoomBy = (factor: number) => {
+      orbit = zoomOrbit(orbit, factor);
+      redraw();
+    };
+    showViewControls(
+      moved === null
+        ? null
+        : {
+            dragMoves,
+            setDragMoves: (moves) => {
+              dragMoves = moves;
+              redraw();
+            },
+            zoomIn: () => zoomBy(zoomStep),
+            zoomOut: () => zoomBy(1 / zoomStep),
+            reset: moved
+              ? () => {
+                  orbit = homeOrbit;
+                  redraw();
+                }
+              : null,
+          },
+    );
+  };
+
+  /** Where each pointer that drags is, in the browser's window. */
+  const dragging = new Map<number, Point>();
+  /** Whether the drag is of fingers. Only a finger joins it, and only one. */
+  let touching = false;
+  /** Whether a drag of one pointer moves the view sideways, and does not turn it. */
+  let panning = false;
+  const offsetAt = ({ x, y }: Point) => {
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    return viewOffsetAt(canvas, (x - left) / width, (y - top) / height);
+  };
+  const panBetween = (from: Point, to: Point) => {
+    orbit = panOrbit(orbit, offsetAt(from), offsetAt(to));
+  };
   /** Where the pointer rests over the picture, in the browser's window. */
   let pointed: { x: number; y: number } | null = null;
   const describePointed = () => {
-    if (!pointed || dragged) {
+    if (!pointed || dragging.size > 0) {
       showTooltip(null);
       return;
     }
@@ -314,6 +390,14 @@ export const mountAnimatedScene = (
       ) {
         return;
       }
+      const arrow = arrows.get(event.key);
+      if (arrow && event.shiftKey) {
+        panBetween(arrow, { x: 0, y: 0 });
+        event.preventDefault();
+        event.stopPropagation();
+        redraw();
+        return;
+      }
       switch (event.key) {
         case "ArrowLeft":
         case "ArrowRight":
@@ -345,15 +429,19 @@ export const mountAnimatedScene = (
   canvas.addEventListener(
     "pointerdown",
     (event) => {
-      if (!navigable() || event.button !== 0 || dragged) {
+      const touch = event.pointerType === "touch";
+      const joins = touch && touching && dragging.size === 1;
+      if (
+        !navigable() ||
+        (event.button !== 0 && event.button !== 2) ||
+        (dragging.size > 0 && !joins)
+      ) {
         return;
       }
       canvas.setPointerCapture(event.pointerId);
-      dragged = {
-        pointer: event.pointerId,
-        x: event.clientX,
-        y: event.clientY,
-      };
+      dragging.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      touching = touch;
+      panning = event.button === 2 || event.shiftKey !== dragMoves;
       style.cursor = "grabbing";
       describePointed();
     },
@@ -362,20 +450,36 @@ export const mountAnimatedScene = (
   canvas.addEventListener(
     "pointermove",
     (event) => {
-      if (dragged && dragged.pointer !== event.pointerId) {
+      const from = dragging.get(event.pointerId);
+      if (dragging.size > 0 && !from) {
         return;
       }
+      const to = { x: event.clientX, y: event.clientY };
       // A finger does not hover, and covers what it is on.
       if (event.pointerType !== "touch") {
-        pointed = { x: event.clientX, y: event.clientY };
+        pointed = to;
       }
-      if (!dragged) {
+      if (!from) {
         describePointed();
         return;
       }
-      const { pointer, x, y } = dragged;
-      orbit = dragOrbit(orbit, event.clientX - x, event.clientY - y);
-      dragged = { pointer, x: event.clientX, y: event.clientY };
+      dragging.set(event.pointerId, to);
+      const other = [...dragging].find(([id]) => id !== event.pointerId)?.[1];
+      if (other) {
+        // Two fingers hold the scene between them: it follows their middle,
+        // and grows as they part.
+        const middle = betweenOf(to, other);
+        panBetween(betweenOf(from, other), middle);
+        const before = Math.hypot(from.x - other.x, from.y - other.y);
+        const after = Math.hypot(to.x - other.x, to.y - other.y);
+        if (before > 0 && after > 0) {
+          orbit = zoomOrbit(orbit, after / before, offsetAt(middle));
+        }
+      } else if (panning) {
+        panBetween(from, to);
+      } else {
+        orbit = dragOrbit(orbit, to.x - from.x, to.y - from.y);
+      }
       redraw();
     },
     listening,
@@ -391,10 +495,22 @@ export const mountAnimatedScene = (
   // It comes after `pointerup` and `pointercancel` alike.
   canvas.addEventListener(
     "lostpointercapture",
-    () => {
-      dragged = null;
-      style.cursor = navigable() ? "grab" : "";
+    (event) => {
+      dragging.delete(event.pointerId);
+      if (dragging.size === 0) {
+        style.cursor = restingCursor();
+      }
       describePointed();
+    },
+    listening,
+  );
+  // The right button moves the view, so its menu would open over every drag.
+  canvas.addEventListener(
+    "contextmenu",
+    (event) => {
+      if (navigable()) {
+        event.preventDefault();
+      }
     },
     listening,
   );
@@ -403,7 +519,11 @@ export const mountAnimatedScene = (
     (event) => {
       if (navigable()) {
         event.preventDefault();
-        orbit = wheelOrbit(orbit, event);
+        orbit = wheelOrbit(
+          orbit,
+          event,
+          offsetAt({ x: event.clientX, y: event.clientY }),
+        );
         redraw();
       }
     },
@@ -495,7 +615,7 @@ export const mountAnimatedScene = (
         canvas.setAttribute("role", "application");
         canvas.setAttribute(
           "aria-label",
-          "3D scene. Use arrow keys to rotate, plus and minus to zoom, and Home to reset.",
+          "3D scene. Use arrow keys to rotate, Shift with arrow keys to move, plus and minus to zoom, and Home to reset.",
         );
       } else {
         canvas.removeAttribute("tabindex");
@@ -505,14 +625,14 @@ export const mountAnimatedScene = (
     }
     if (!navigable()) {
       orbit = homeOrbit;
-      if (dragged) {
-        canvas.releasePointerCapture(dragged.pointer);
-        dragged = null;
+      for (const pointer of dragging.keys()) {
+        canvas.releasePointerCapture(pointer);
       }
+      dragging.clear();
     }
     style.touchAction = navigable() ? "none" : "";
-    if (!dragged) {
-      style.cursor = navigable() ? "grab" : "";
+    if (dragging.size === 0) {
+      style.cursor = restingCursor();
     }
     // Read the displayed frame, including departing models until their exit ends.
     const scene = motion.scene();
@@ -544,6 +664,7 @@ export const mountAnimatedScene = (
     // The loading screen lifts from models that are all there, not on their way in.
     fadeIn(urls, now, animate && !covered && !wasCovered);
     const camera = chooseCamera();
+    offerViewControls();
     undrawn = drawScene(canvas, {
       scene: throughCamera(scene, camera),
       // A viewer the code does not place stands back for what stays, so the

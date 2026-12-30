@@ -518,6 +518,12 @@ editor shows a menu over the picture and calls `select` with the option the
 person picks. Offer the choice again with the new `selected`, and `null` to take
 it away.
 
+A picture whose view moves offers buttons for it with
+`showViewControls({ dragMoves, setDragMoves, zoomIn, zoomOut, reset })`.
+`dragMoves` says whether a drag moves the view in place of turning it. Pass `null` as `reset` while the
+view is the one the code declares, and `null` in place of the controls when the
+view does not move.
+
 What a picture cannot show it says with `notify`: a state the code cannot
 draw, a file that did not load. The editor shows the notices over the picture.
 A `mount` or a `draw` that throws ends the picture: the editor reports the
