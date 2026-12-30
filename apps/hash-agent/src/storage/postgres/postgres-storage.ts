@@ -448,9 +448,10 @@ export class PostgresStorage implements Storage {
   /**
    * Commit `batches` in one transaction, each with its own seq. Each batch is checked against the state the earlier
    * ones left before it writes anything; the first one Durable's rules refuse ends the call, and the transaction commits
-   * the ones before it. A database failure before `COMMIT` was sent rejects the call and rolls all of it back; one
-   * while `COMMIT` is sent or its reply awaited rejects with the outcome unknown, the batches stored or not, and is
-   * never retried. `receive` runs only once `COMMIT` returned.
+   * the ones before it. A database failure before `COMMIT` was sent, or PostgreSQL's refusal of the `COMMIT`, rejects the
+   * call and rolls all of it back; any other failure while `COMMIT` is sent or its reply awaited rejects with the outcome
+   * unknown, the batches stored or not. Neither is retried once `COMMIT` was sent. `receive` runs only once `COMMIT`
+   * returned.
    */
   async commit(
     batches: readonly (readonly StorageWrite[])[],
@@ -1010,8 +1011,9 @@ export class PostgresStorage implements Storage {
   }
 
   /**
-   * A fresh ID from the local watermark, without a database round trip. Rejects `PostgresStorageFenced` once a commit
-   * found the fence; before that, a storage whose key a later open took returns a candidate it can never store.
+   * A fresh ID from the local watermark, without a database round trip. Rejects `PostgresStorageFenced` once a commit or
+   * a read of the token found the fence; before that, a storage whose key a later open took returns a candidate it can
+   * never store.
    */
   async mintId<I extends Id<string>>(): Promise<I> {
     this.#assertOwned();
