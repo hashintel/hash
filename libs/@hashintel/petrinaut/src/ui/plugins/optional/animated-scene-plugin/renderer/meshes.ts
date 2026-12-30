@@ -422,28 +422,34 @@ export const createMeshes = () => {
     }
     // This runs on every frame drawn under the pointer. Go through the boxes
     // the ray enters from the nearest on, and stop at the first that starts
-    // behind what was met.
-    const entered: { mesh: InstancedMesh; entry: Entry; distance: number }[] =
-      [];
+    // behind what was met. Of surfaces in one place, the first drawn counts.
+    const entered: {
+      mesh: InstancedMesh;
+      entry: Entry;
+      index: number;
+      order: number;
+      distance: number;
+    }[] = [];
     const { origin } = ray.ray;
+    const matrix = new Matrix4();
     const inverse = new Matrix4();
     const localRay = new Ray();
     const point = new Vector3();
-    for (const [mesh, entries] of entriesOf) {
+    for (const mesh of batches.values()) {
       const box = boxOf(mesh.geometry);
-      for (const entry of entries) {
+      for (const [index, entry] of (entriesOf.get(mesh) ?? []).entries()) {
+        mesh.getMatrixAt(index, matrix);
         // Scaled to nothing, it has no inside for the ray to enter.
-        if (entry.matrix.determinant() === 0) {
+        if (matrix.determinant() === 0) {
           continue;
         }
-        localRay
-          .copy(ray.ray)
-          .applyMatrix4(inverse.copy(entry.matrix).invert());
+        localRay.copy(ray.ray).applyMatrix4(inverse.copy(matrix).invert());
+        const order = entered.length;
         if (box.containsPoint(localRay.origin)) {
-          entered.push({ mesh, entry, distance: 0 });
+          entered.push({ mesh, entry, index, order, distance: 0 });
         } else if (localRay.intersectBox(box, point)) {
-          const distance = point.applyMatrix4(entry.matrix).distanceTo(origin);
-          entered.push({ mesh, entry, distance });
+          const distance = point.applyMatrix4(matrix).distanceTo(origin);
+          entered.push({ mesh, entry, index, order, distance });
         }
       }
     }
@@ -452,20 +458,23 @@ export const createMeshes = () => {
     const probe = new Mesh<BufferGeometry, Material | Material[]>();
     const hits: Intersection[] = [];
     let nearest = Infinity;
+    let nearestOrder = Infinity;
     let found: SceneTooltip | null = null;
-    for (const { mesh, entry, distance } of entered) {
-      if (distance > nearest) {
+    for (const { mesh, entry, index, order, distance } of entered) {
+      // A box and a surface in one place can differ by a rounding error.
+      if (distance > nearest * (1 + 1e-6)) {
         break;
       }
       const { geometry, boxes } = runsOf(mesh.geometry);
       probe.geometry = geometry;
       probe.material = mesh.material;
-      probe.matrixWorld = entry.matrix;
-      localRay.copy(ray.ray).applyMatrix4(inverse.copy(entry.matrix).invert());
+      mesh.getMatrixAt(index, matrix);
+      probe.matrixWorld = matrix;
+      localRay.copy(ray.ray).applyMatrix4(inverse.copy(matrix).invert());
       hits.length = 0;
-      for (const [index, box] of boxes.entries()) {
+      for (const [run, box] of boxes.entries()) {
         if (localRay.intersectsBox(box)) {
-          geometry.setDrawRange(index * runLength, runLength);
+          geometry.setDrawRange(run * runLength, runLength);
           probe.raycast(ray, hits);
         }
       }
@@ -473,8 +482,12 @@ export const createMeshes = () => {
         const met = Array.isArray(mesh.material)
           ? mesh.material[hit.face?.materialIndex ?? 0]
           : mesh.material;
-        if (hit.distance < nearest && (entry.tooltip || !met?.transparent)) {
+        const first =
+          hit.distance < nearest ||
+          (hit.distance === nearest && order < nearestOrder);
+        if (first && (entry.tooltip || !met?.transparent)) {
           nearest = hit.distance;
+          nearestOrder = order;
           found = entry.tooltip ?? null;
         }
       }
