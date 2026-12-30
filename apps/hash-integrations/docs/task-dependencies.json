@@ -1,8 +1,14 @@
 {
   "package": "hash-integrations",
   "dependencies": [
+    "error-stack",
+    "hash-crypto",
     "hash-doc-mermaid",
-    "hash-telemetry"
+    "hash-graph-store",
+    "hash-graph-temporal-versioning",
+    "hash-middleware",
+    "hash-telemetry",
+    "type-system"
   ],
   "tasks": {
     "doc:dependency-diagram": {

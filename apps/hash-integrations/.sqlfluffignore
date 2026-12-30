@@ -1,0 +1,2 @@
+# SQLFluff's DuckDB dialect cannot parse CREATE SECRET.
+minio.sql

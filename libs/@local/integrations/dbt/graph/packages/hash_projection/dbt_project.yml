@@ -1,0 +1,9 @@
+name: hash_projection
+version: "1.0.0"
+info_schema: { version: 1 }
+models:
+  hash_projection:
+    gold:
+      +materialized: table
+      +schema: gold
+      +tags: [gold]

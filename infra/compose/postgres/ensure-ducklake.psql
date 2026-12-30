@@ -1,0 +1,25 @@
+-- Run against an existing PostgreSQL volume as well as a fresh one.
+\getenv catalog CATALOG_NAME
+\getenv owner CATALOG_USER
+\getenv password CATALOG_PASSWORD
+
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'owner', :'password')
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'owner')
+\gexec
+
+SELECT format('CREATE DATABASE %I OWNER %I', :'catalog', :'owner')
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'catalog')
+\gexec
+
+-- Refuse to attach to a different application's database or use an elevated role.
+SELECT EXISTS (
+    SELECT FROM pg_database d JOIN pg_roles r ON d.datdba = r.oid
+    WHERE d.datname = :'catalog' AND r.rolname = :'owner'
+      AND r.rolcanlogin AND NOT (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole)
+) AS dedicated
+\gset
+\if :dedicated
+    REVOKE ALL ON DATABASE :"catalog" FROM PUBLIC;
+\else
+    DO $$ BEGIN RAISE EXCEPTION 'Expected a dedicated DuckLake database and owner'; END $$;
+\endif

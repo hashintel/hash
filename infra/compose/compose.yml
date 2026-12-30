@@ -9,6 +9,34 @@ volumes:
   mimir_data:
   pyroscope_data:
   grafana_data:
+  integrations-progress:
+
+x-integrations-build: &integrations-build
+  context: ../..
+  dockerfile: apps/hash-integrations/Dockerfile
+
+x-integrations-storage: &integrations-storage
+  PGHOST: postgres
+  PGPORT: "5432"
+  PGDATABASE: &catalog-name ${HASH_DUCKLAKE_DATABASE:-integrations_ducklake}
+  PGUSER: &catalog-user integrations_ducklake
+  PGPASSWORD: &catalog-password ${HASH_DUCKLAKE_PASSWORD:-integrations_ducklake}
+  PGSSLMODE: disable
+  HASH_S3_ENDPOINT: minio:9000
+  HASH_S3_USE_SSL: "false"
+  HASH_S3_BUCKET: hash-integrations
+  AWS_REGION: us-east-1
+  DBT_ENV_SECRET_S3_KEY: ${AWS_S3_UPLOADS_ACCESS_KEY_ID:-dev-s3-access-key-id}
+  DBT_ENV_SECRET_S3_SECRET: ${AWS_S3_UPLOADS_SECRET_ACCESS_KEY:-dev-s3-secret-access-key}
+  HASH_INSTANCE: ${HASH_INSTANCE:-}
+  HASH_DBT_BRONZE_SCHEMA: ${HASH_DBT_BRONZE_SCHEMA:-bronze}
+
+x-integrations-worker: &integrations-worker
+  profiles: [integrations]
+  restart: unless-stopped
+  init: true
+  logging:
+    driver: local
 
 services:
   postgres:
@@ -16,6 +44,7 @@ services:
       - dev
       - hgres
       - hash
+      - integrations
     build:
       context: ./postgres
     deploy:
@@ -390,6 +419,7 @@ services:
     profiles:
       - dev
       - hash
+      - integrations
     image: ghcr.io/hashdeps/minio:RELEASE.2025-09-07T16-13-09Z@sha256:4540607af09abe822599885ce8e70b6c552ce7e4a8f5dd8ed35a5236951ea827
     command: server /data --console-address ":9001"
     environment:
@@ -411,6 +441,7 @@ services:
     profiles:
       - dev
       - hash
+      - integrations
     image: ghcr.io/hashdeps/minio:RELEASE.2025-09-07T16-13-09Z@sha256:4540607af09abe822599885ce8e70b6c552ce7e4a8f5dd8ed35a5236951ea827
     depends_on:
       minio:
@@ -426,7 +457,8 @@ services:
       /bin/sh -c '
       mc alias set myminio http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD &&
       echo "Creating bucket $$AWS_S3_UPLOADS_BUCKET" &&
-      mc mb myminio/$$AWS_S3_UPLOADS_BUCKET --ignore-existing
+      mc mb myminio/$$AWS_S3_UPLOADS_BUCKET --ignore-existing &&
+      mc mb myminio/hash-integrations --ignore-existing
       '
 
   vault:
@@ -889,3 +921,80 @@ services:
       HASH_VAULT_PORT: "8200"
       HASH_VAULT_ROOT_TOKEN: "${HASH_VAULT_ROOT_TOKEN:-dev_root_token}"
       HASH_VAULT_MOUNT_PATH: "secret"
+
+  # Optional dbt and Graph workers share the development PostgreSQL server and MinIO.
+  integrations-lake:
+    profiles: [integrations]
+    build:
+      <<: *integrations-build
+      target: lake
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio-ensure-bucket-exists: { condition: service_completed_successfully }
+    environment:
+      <<: *integrations-storage
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      CATALOG_NAME: *catalog-name
+      CATALOG_USER: *catalog-user
+      CATALOG_PASSWORD: *catalog-password
+    volumes:
+      - ./postgres/ensure-ducklake.psql:/ensure-ducklake.psql:ro
+    entrypoint: [/bin/bash, -ec]
+    command:
+      - |
+        PGPASSWORD="$$POSTGRES_PASSWORD" psql -X -U "$$POSTGRES_USER" -d postgres \
+          --set=ON_ERROR_STOP=1 --file=/ensure-ducklake.psql
+        unset POSTGRES_USER POSTGRES_PASSWORD
+        exec duckdb -no-agent -no-init -bail -cmd ".read /hash/apps/hash-integrations/minio.sql" <<'SQL'
+        ATTACH 'ducklake:postgres:' AS lake (DATA_PATH ('s3://hash-integrations/' || getenv('PGDATABASE') || '/'));
+        CALL lake.set_option('data_inlining_row_limit', 0);
+        SQL
+
+  integrations-dbt:
+    <<: *integrations-worker
+    build:
+      <<: *integrations-build
+      target: project
+    depends_on:
+      integrations-lake: { condition: service_completed_successfully }
+    environment:
+      <<: *integrations-storage
+      DBT_TARGET: shared_s3
+      DBT_POLL_SECONDS: ${DBT_POLL_SECONDS:-5}
+    volumes:
+      - type: bind
+        source: ${HASH_DBT_PROJECT:-../../libs/@local/integrations/dbt/work/project}
+        target: /project
+        read_only: true
+        bind: { create_host_path: false }
+      - ../../libs/@local/integrations/dbt/graph/packages:/graph/packages:ro
+      - integrations-progress:/state
+    entrypoint: [python, /hash/apps/hash-integrations/watch_dbt.py]
+    healthcheck:
+      test: ["CMD", "test", "-f", "/hash/published"]
+      interval: 3s
+      start_period: 2m
+      retries: 5
+
+  integrations-sink:
+    <<: *integrations-worker
+    build:
+      <<: *integrations-build
+      target: sink
+    depends_on:
+      integrations-dbt: { condition: service_healthy }
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      <<: *integrations-storage
+      HASH_GRAPH_HTTP_PORT: ${HASH_GRAPH_HTTP_PORT:-4000}
+      HASH_SERVICE_SECRET: ${HASH_GRAPH_SERVICE_SECRET:-hash-svc-local-dev-secret}
+      HASH_WEB_ID: ${HASH_WEB_ID:-}
+      HASH_ACTOR_ID: ${HASH_ACTOR_ID:-}
+    entrypoint:
+      - /bin/bash
+      - -ec
+      - |
+        : "$${HASH_WEB_ID:?Set HASH_WEB_ID}" "$${HASH_ACTOR_ID:?Set HASH_ACTOR_ID}" "$${HASH_INSTANCE:?Set HASH_INSTANCE}"
+        socat TCP4-LISTEN:4000,bind=127.0.0.1,reuseaddr,fork TCP4:host.docker.internal:$$HASH_GRAPH_HTTP_PORT &
+        exec hash-integrations sink --dbt-snapshots --watch --catalog postgres: --port 4000 --instance "$$HASH_INSTANCE"
