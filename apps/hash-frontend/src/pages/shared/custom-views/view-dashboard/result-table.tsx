@@ -7,10 +7,12 @@ import { useSlideStack } from "../../slide-stack";
 import { hint, surface } from "../styles";
 import { displayValue } from "./display-value";
 import { numericUnit } from "./metrics";
+import { ScheduleChip, ScheduleNote } from "./schedule-status";
 import { EditableItem, Reorder } from "./sortable";
 import { groupTableRows } from "./table-rows";
 
 import type { TableSettings } from "../model";
+import type { ScheduleStatus } from "../schedule";
 import type { Result } from "./metrics";
 import type { BaseUrl } from "@blockprotocol/type-system";
 import type { ReactNode } from "react";
@@ -94,6 +96,7 @@ export const ResultTable = ({
   titleFor,
   results,
   maximum,
+  statusFor,
   onColumnsChange,
   renderColumnEditor,
   onEntityDbChange,
@@ -107,6 +110,10 @@ export const ResultTable = ({
   results: Result[];
   settings?: TableSettings;
   maximum?: number;
+  statusFor: (
+    item: Result["item"],
+    field: BaseUrl,
+  ) => ScheduleStatus | undefined;
   renderColumnEditor: (field: BaseUrl) => ReactNode;
   onColumnsChange?: (fields: BaseUrl[]) => void;
   onEntityDbChange: () => void;
@@ -203,6 +210,7 @@ export const ResultTable = ({
                   </td>
                   {columns.map((field) => {
                     const value = item.properties[field];
+                    const status = statusFor(item, field);
                     return (
                       <td key={field} data-numeric={field === metric}>
                         {field === metric &&
@@ -235,6 +243,12 @@ export const ResultTable = ({
                           )}
                         {displayValue(value, field)}{" "}
                         {numericUnit(item, field)?.label}
+                        {status && (
+                          <>
+                            <ScheduleChip status={status} />{" "}
+                            <ScheduleNote status={status} />
+                          </>
+                        )}
                       </td>
                     );
                   })}

@@ -6,7 +6,7 @@ import {
 
 import { viewId } from "./model";
 
-import type { Lookup, Metric, View, ViewTarget } from "./model";
+import type { Lookup, Metric, Schedules, View, ViewTarget } from "./model";
 import type { BaseUrl } from "@blockprotocol/type-system";
 
 type Property = { propertyTypeBaseUrl: BaseUrl };
@@ -16,6 +16,7 @@ type BuiltInView = {
   metrics?: Metric[];
   detail: string;
   highlights: Property[];
+  schedules?: Schedules;
   related?: Lookup;
 };
 
@@ -232,6 +233,18 @@ const layouts = new Map<BaseUrl, BuiltInView>([
         properties.actualShipmentEndDate,
         properties.route,
       ],
+      schedules: {
+        [properties.actualDepartureDate.propertyTypeBaseUrl]: {
+          property: properties.plannedGoodsIssueDate.propertyTypeBaseUrl,
+          linked: true,
+        },
+        [properties.plannedShipmentEndDate.propertyTypeBaseUrl]: {
+          property: properties.plannedShipmentEndDate.propertyTypeBaseUrl,
+        },
+        [properties.actualShipmentEndDate.propertyTypeBaseUrl]: {
+          property: properties.plannedShipmentEndDate.propertyTypeBaseUrl,
+        },
+      },
       related: {
         typeBaseUrl: types.delivery.entityTypeBaseUrl,
         direction: "outgoing",
@@ -244,6 +257,14 @@ const layouts = new Map<BaseUrl, BuiltInView>([
           properties.plannedGoodsIssueDate,
           properties.actualGoodsIssueDate,
         ]),
+        columnSchedules: {
+          [properties.scheduledDeliveryDate.propertyTypeBaseUrl]: {
+            property: properties.scheduledDeliveryDate.propertyTypeBaseUrl,
+          },
+          [properties.actualGoodsIssueDate.propertyTypeBaseUrl]: {
+            property: properties.plannedGoodsIssueDate.propertyTypeBaseUrl,
+          },
+        },
       },
     },
   ],
@@ -284,7 +305,11 @@ export const builtInViews = (target: ViewTarget): View[] => {
               metrics: definition.metrics,
             },
           }
-        : { fields: urls(definition.highlights), lookup: definition.related },
+        : {
+            fields: urls(definition.highlights),
+            fieldSchedules: definition.schedules,
+            lookup: definition.related,
+          },
     },
   ];
 };

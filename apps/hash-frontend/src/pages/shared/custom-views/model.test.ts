@@ -11,6 +11,7 @@ import {
   layoutSchema,
   selectDefaultView,
   updateLabels,
+  updateSchedules,
   viewId,
   viewScope,
   viewTargets,
@@ -567,5 +568,39 @@ describe("views supplied by HASH", () => {
   });
   it("does not match a user type with the same name", () => {
     expect(builtInViews(targetsFor(airport)[0]!)).toEqual([]);
+  });
+});
+
+describe("updateSchedules", () => {
+  const [start, end] = ["start", "end"].map(
+    (name) =>
+      `https://example.com/@air/types/property-type/${name}/` as BaseUrl,
+  ) as [BaseUrl, BaseUrl];
+  const own = { property: start };
+  const linked = { property: end, linked: true as const };
+
+  it("keeps the setting with its property and drops it on removal", () => {
+    expect(updateSchedules([end, start], { [start]: own })).toEqual({
+      [start]: own,
+    });
+    expect(updateSchedules([end], { [start]: own })).toBeUndefined();
+  });
+
+  it("applies an edit to one property", () => {
+    expect(
+      updateSchedules(
+        [start, end],
+        { [start]: own },
+        { field: end, schedule: linked },
+      ),
+    ).toEqual({ [start]: own, [end]: linked });
+    expect(
+      updateSchedules([start], { [start]: own }, { field: start }),
+    ).toBeUndefined();
+  });
+
+  it("is kept when a layout is read", () => {
+    const layout = { fields: [start], fieldSchedules: { [start]: linked } };
+    expect(layoutSchema.parse(layout)).toEqual(layout);
   });
 });

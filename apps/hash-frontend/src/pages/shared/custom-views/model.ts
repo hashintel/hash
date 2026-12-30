@@ -28,6 +28,18 @@ const baseUrl = z.custom<BaseUrl>(
 const label = z.string().trim().min(1).max(64);
 const labels = z.record(baseUrl, label);
 
+// Compares a date with the first value recorded for `property`, which can be
+// the same property, or belong to the entities that the view looks up.
+const schedule = z.object({
+  property: baseUrl,
+  linked: z.literal(true).optional(),
+});
+export type Schedule = z.infer<typeof schedule>;
+const schedules = z
+  .record(baseUrl, schedule)
+  .refine((value) => Object.keys(value).length <= 7);
+export type Schedules = z.infer<typeof schedules>;
+
 const ranking = z.enum(["highest", "lowest"]);
 const metricSchema = z.union([
   z.object({
@@ -134,6 +146,7 @@ export const layoutSchema = z.object({
     .optional(),
   fields: boundedList(baseUrl, 6),
   fieldLabels: labels.optional(),
+  fieldSchedules: schedules.optional(),
   lookup: z
     .object({
       typeBaseUrl: baseUrl,
@@ -152,6 +165,7 @@ export const layoutSchema = z.object({
       ...conditions,
       columns: boundedList(baseUrl, 7),
       columnLabels: labels.optional(),
+      columnSchedules: schedules.optional(),
       metrics: boundedList(metricSchema, 6).optional(),
       showTable: z.boolean().optional(),
       table: z
@@ -220,6 +234,21 @@ export const updateLabels = (
   const next: Record<BaseUrl, string> = {};
   for (const field of fields) {
     const value = edit?.field === field ? edit.label : previous?.[field];
+    if (value) {
+      next[field] = value;
+    }
+  }
+  return Object.keys(next).length ? next : undefined;
+};
+
+export const updateSchedules = (
+  fields: BaseUrl[],
+  previous?: Schedules,
+  edit?: { field: BaseUrl; schedule?: Schedule },
+) => {
+  const next: Schedules = {};
+  for (const field of fields) {
+    const value = edit?.field === field ? edit.schedule : previous?.[field];
     if (value) {
       next[field] = value;
     }

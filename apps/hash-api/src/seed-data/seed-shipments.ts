@@ -8,9 +8,13 @@
  *   yarn workspace @apps/hash-api dev:seed-shipments
  *
  * Dates fall in the week of the run. Shipment S-184, a sugar delivery, was
- * planned for Monday and its delivery is now scheduled for Thursday, while 12
- * orders are due between Monday and Friday. The script does nothing if S-184
+ * planned for Monday and is then moved to Thursday, while 12 orders
+ * are due between Monday and Friday. The script does nothing if S-184
  * already exists in the web.
+ *
+ * The other shipments cover the rest of the date statuses: a planned date that
+ * moved earlier, and shipments that left and arrived early, late and on
+ * schedule.
  */
 
 import { createGraphClient } from "@local/hash-backend-utils/create-graph-client";
@@ -26,7 +30,10 @@ import {
   systemPropertyTypes as properties,
 } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
-import { createEntity } from "../graph/knowledge/primitive/entity";
+import {
+  createEntity,
+  getLatestEntityById,
+} from "../graph/knowledge/primitive/entity";
 import { getOrgByShortname } from "../graph/knowledge/system-types/org";
 import { getUser } from "../graph/knowledge/system-types/user";
 import { logger } from "../logger";
@@ -156,11 +163,30 @@ const shipments: Shipment[] = [
     arrived: -3,
   },
   {
+    number: "7000000002",
+    supplier: "Donau Preform GmbH",
+    material: { name: "PET preforms, 500 ml", number: "MAT-R0014" },
+    quantity: units(properties.deliveredQuantity, 260_000),
+    departed: -6,
+    planned: -4,
+    arrived: -5,
+  },
+  {
+    number: "7000000003",
+    supplier: "Bodensee Packaging GmbH",
+    material: { name: "Shrink film, 24-pack", number: "MAT-R0015" },
+    quantity: kilograms(properties.deliveredQuantity, 900),
+    departed: -4,
+    planned: -4,
+    arrived: -2,
+  },
+  {
     number: "7000000004",
     supplier: "Alpenrohstoff Ingredients AG",
     material: { name: "Caramel colour E150d", number: "MAT-R0008" },
     quantity: kilograms(properties.deliveredQuantity, 1_200),
     planned: 4,
+    rescheduled: 3,
   },
   {
     number: "7000000006",
@@ -270,6 +296,20 @@ const seedShipments = async () => {
     return entity.metadata.recordId.entityId;
   };
 
+  const update = async (entityId: EntityId, values: Value[]) => {
+    const entity = await getLatestEntityById(context, authentication, {
+      entityId,
+    });
+    await entity.patch(graphApi, authentication, {
+      provenance,
+      propertyPatches: values.map(([property, content]) => ({
+        op: "replace",
+        path: [property.propertyTypeBaseUrl],
+        property: content,
+      })),
+    });
+  };
+
   const { name } = blockProtocolPropertyTypes;
   const createMaterial = (material: { name: string; number: string }) =>
     create(types.material, [
@@ -345,17 +385,20 @@ const seedShipments = async () => {
       types.delivery,
       [
         text(properties.deliveryNumber, `DEL-${shipment.number}`),
-        day(properties.scheduledDeliveryDate, rescheduled ?? planned),
-        day(
-          properties.plannedGoodsIssueDate,
-          departed ?? (rescheduled ?? planned) - 1,
-        ),
+        day(properties.scheduledDeliveryDate, planned),
+        day(properties.plannedGoodsIssueDate, planned - 1),
         ...(departed === undefined
           ? []
           : [day(properties.actualGoodsIssueDate, departed)]),
       ],
       [[links.hasLineItem, item]],
     );
+    if (rescheduled !== undefined) {
+      await update(delivery, [
+        day(properties.scheduledDeliveryDate, rescheduled),
+        day(properties.plannedGoodsIssueDate, rescheduled - 1),
+      ]);
+    }
     const shipmentItem = await create(
       types.shipmentItem,
       [
@@ -364,7 +407,7 @@ const seedShipments = async () => {
       ],
       [[links.transports, delivery]],
     );
-    await create(
+    const shipmentId = await create(
       types.shipment,
       [
         text(properties.shipmentNumber, shipment.number),
@@ -379,6 +422,11 @@ const seedShipments = async () => {
       ],
       [[links.hasLineItem, shipmentItem]],
     );
+    if (rescheduled !== undefined) {
+      await update(shipmentId, [
+        day(properties.plannedShipmentEndDate, rescheduled),
+      ]);
+    }
   }
 
   logger.info(
