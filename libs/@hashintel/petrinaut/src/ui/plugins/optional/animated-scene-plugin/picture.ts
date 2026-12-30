@@ -174,6 +174,7 @@ export const mountAnimatedScene = (
       // Files that wait for the person's word come later, behind the screen too.
       opened ||= !statuses.includes("blocked");
       clearTimeout(coverTimer);
+      coverTimer = undefined;
       showProgress(null);
       return false;
     }

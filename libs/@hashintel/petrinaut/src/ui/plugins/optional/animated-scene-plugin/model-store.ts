@@ -345,6 +345,7 @@ export const modelStore = {
     const update = (urls: Iterable<string>, keep: boolean) => {
       const next = new Set(urls);
       const kept = new Set(next);
+      const before = shown.get(listener);
       shown.set(listener, next);
       for (const url of current) {
         if (next.has(url)) {
@@ -354,7 +355,8 @@ export const modelStore = {
         if (!users?.has(listener)) {
           continue; // It made room for another file.
         }
-        if (!isShown(url)) {
+        // One that was hidden already keeps its place in line.
+        if (before?.has(url) && !isShown(url)) {
           touch(url);
         }
         const status = states.get(url)?.status;
@@ -397,7 +399,10 @@ export const modelStore = {
         }
       }
     };
-    clearTimeout(releaseUnused);
+    // A picture that ended before it began shows nothing, and never ends again.
+    if (!signal.aborted) {
+      clearTimeout(releaseUnused);
+    }
     signal.addEventListener(
       "abort",
       () => {
