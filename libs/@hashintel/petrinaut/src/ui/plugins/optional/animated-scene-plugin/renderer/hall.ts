@@ -24,6 +24,11 @@ export type Hall = {
 
 export const noHall: Hall = { surfaces: new Map(), openWalls: [], sun: null };
 
+// This runs on every frame, and a scene can hold thousands of thin boxes. One
+// with more to look through or to cut than this gets no windows.
+const maxWallPanePairs = 500;
+const maxWallPieces = 500;
+
 type Slab = { solid: SolidDraw; box: Box3; size: Vector3 };
 type Level = "x" | "z";
 
@@ -60,8 +65,8 @@ const matrixOf = (box: Box3): Matrix4 =>
     .makeTranslation(box.getCenter(new Vector3()))
     .scale(box.getSize(new Vector3()));
 
-/** The boxes left of `wall` once each pane is cut out of it. */
-const cutOpen = (wall: Slab, panes: readonly Slab[]): Box3[] => {
+/** The boxes left of `wall` once each pane is cut out of it, unless they are too many. */
+const cutOpen = (wall: Slab, panes: readonly Slab[]): Box3[] | null => {
   const long = longAxis(wall);
   let pieces = [wall.box];
   for (const { box: pane } of panes) {
@@ -87,6 +92,9 @@ const cutOpen = (wall: Slab, panes: readonly Slab[]): Box3[] => {
         (left) => left.max[long] > left.min[long] && left.max.y > left.min.y,
       );
     });
+    if (pieces.length > maxWallPieces) {
+      return null;
+    }
   }
   return pieces;
 };
@@ -170,11 +178,17 @@ export const findHall = (
     );
   });
   const panes = upright.filter(({ solid }) => isPale(solid.color));
+  for (const { solid } of walls) {
+    surfaces.set(solid, "wall");
+  }
+  const withoutWindows = { ...noHall, surfaces: new Map(surfaces) };
+  if (walls.length * panes.length > maxWallPanePairs) {
+    return withoutWindows;
+  }
   const openWalls: Matrix4[] = [];
   let sun: Vector3 | null = null;
   let mostGlass = 0;
   for (const wall of walls) {
-    surfaces.set(wall.solid, "wall");
     const found = panes.filter((pane) => liesOn(pane, wall));
     const glass = found.reduce((sum, pane) => sum + faceOf(pane), 0);
     // Less than this is a sign on the wall, or on a fence that passes for one.
@@ -182,11 +196,15 @@ export const findHall = (
     for (const { solid } of own) {
       surfaces.set(solid, "window");
     }
-    openWalls.push(...cutOpen(wall, own).map(matrixOf));
+    const pieces = cutOpen(wall, own);
+    if (!pieces) {
+      return withoutWindows;
+    }
+    openWalls.push(...pieces.map(matrixOf));
     if (own.length && glass > mostGlass) {
       mostGlass = glass;
       sun = sunThrough(wall, own, bounds);
     }
   }
-  return sun ? { surfaces, openWalls, sun } : { ...noHall, surfaces };
+  return sun ? { surfaces, openWalls, sun } : withoutWindows;
 };

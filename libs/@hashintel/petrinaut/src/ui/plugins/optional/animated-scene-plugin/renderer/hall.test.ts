@@ -115,6 +115,28 @@ it("knows a floor with nothing on it", () => {
   expect(surfaces.get(floor)).toBe("floor");
 });
 
+it.each([
+  ["looks through too many walls", 400, 6],
+  ["cuts a wall into too many pieces", 1, 300],
+])(
+  "keeps the walls and leaves out the windows before it %s",
+  (_, high, wide) => {
+    const isCrowdOfWalls = high > 1;
+    const walls = Array.from({ length: high }, () => wall);
+    const panes = Array.from({ length: wide }, (__, index) =>
+      slab(
+        [-29 + (58 * index) / wide, 6, -19.8],
+        isCrowdOfWalls ? [4, 4, 0.1] : [0.1, 4, 0.004],
+        "pale",
+      ),
+    );
+    const solids = [floor, ...walls.map((solid) => ({ ...solid })), ...panes];
+    const { surfaces, sun } = findHall(solids, boundsOf(solids), isPale);
+    expect(new Set(surfaces.values())).toEqual(new Set(["floor", "wall"]));
+    expect(sun).toBeNull();
+  },
+);
+
 it("has no sun of its own for a scene without windows", () => {
   const solids = [floor, wall];
   expect(findHall(solids, boundsOf(solids), isPale)).toMatchObject({
