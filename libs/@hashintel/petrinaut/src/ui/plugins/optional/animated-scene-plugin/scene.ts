@@ -291,7 +291,6 @@ class Attributes {
   }
 }
 
-/** The options the root of a scene states. */
 export const readSceneOptions = (
   root: ViewElementValue,
 ): VisualizerSceneOptions => {

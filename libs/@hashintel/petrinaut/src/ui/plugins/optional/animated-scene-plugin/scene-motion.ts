@@ -152,7 +152,6 @@ const cutFrom = (
   return { timing, elapsed: Math.min(elapsed, timing.delay), continued: false };
 };
 
-/** What a track shows now. */
 const shownOf = (track: Track): { node: SceneNode; pose: Pose } => {
   const { leg } = track;
   if (!leg) {
@@ -186,7 +185,6 @@ export class SceneMotion {
     return this.state.fixed;
   }
 
-  /** Whether a node is still on its way. */
   get moving(): boolean {
     for (const track of this.tracks.values()) {
       if (track.leg) {

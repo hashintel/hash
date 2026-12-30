@@ -89,7 +89,6 @@ const shapeOf = (node: SceneNode): number[] => {
   }
 };
 
-/** The pose of `node`, held by `holder`. */
 export const poseOf = (
   node: SceneNode,
   holder: Holder,

@@ -19,14 +19,12 @@ import type {
   ViewLanguageElement,
 } from "@hashintel/petrinaut-core";
 
-/** The root of an animated scene, as the code writes it. */
 export const animatedSceneTag = "Visualizer.Scene";
 export const legacySceneTag = "Animated.Scene";
 
 export const isSceneRoot = (tag: string) =>
   tag === animatedSceneTag || tag === legacySceneTag;
 
-/** The attributes that say how an element moves. */
 export const motionAttributes: ReadonlySet<string> = new Set([
   "move",
   "enter",
@@ -67,7 +65,6 @@ const elementAttributes: Readonly<Record<string, Fields>> = {
   label: { position: "vector", color: "color", fontSize: "number" },
 };
 
-/** How long a change takes and how it runs. */
 const timingFields = {
   duration: "number",
   delay: "number",
