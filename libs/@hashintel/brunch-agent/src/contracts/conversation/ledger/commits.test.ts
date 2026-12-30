@@ -205,7 +205,7 @@ const retiredKinds = {
   threshold: "constraint",
   limit: "constraint",
   direction: "objective",
-  target: "objective",
+  target: "constraint",
   optimum: "lever",
   externality: "metric",
   flow: "sequence",
