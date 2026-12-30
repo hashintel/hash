@@ -4,7 +4,12 @@
  * runtime role only reads and writes rows of, with a scripted provider.
  */
 import { fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import { createRegistry, Harness, LiveDoc } from "@earendil-works/pi-durable";
+import {
+  createRegistry,
+  Harness,
+  type JsonObject,
+  LiveDoc,
+} from "@earendil-works/pi-durable";
 import { expect, test } from "vitest";
 
 import {
@@ -67,6 +72,30 @@ const callOf = (row: PublicMessage | undefined) => {
   return part;
 };
 
+/** The whole public row of the call that tool task `taskId` runs, with its result once `isError` says how it ended. */
+const callRow = (
+  taskId: number | undefined,
+  toolName: string,
+  input: JsonObject,
+  isError?: boolean,
+) => {
+  const id = `tool:${taskId}`;
+  return {
+    id,
+    role: "assistant",
+    parts: [
+      { type: "toolCall", toolCallId: id, toolName, input },
+      ...(isError === undefined
+        ? []
+        : [{ type: "toolResult", toolCallId: id, isError }]),
+    ],
+  };
+};
+
+/** The start of `text` as a JSON string holds it, to look for in a frame. */
+const startInJson = (text: string) =>
+  JSON.stringify(text.slice(0, 200)).slice(1, -1);
+
 /** Every frame has unique row IDs; optional-bounded frames stay within budget unless mandatory active state exceeds it. */
 const expectWellFormed = (observation: Observation) => {
   expect(observation.frames.length).toBeGreaterThan(0);
@@ -88,9 +117,10 @@ const seedConversation = async (
     ) => Promise<unknown>;
     readonly done: (clientDeliveryKey: string) => Promise<void>;
   }) => Promise<void>,
+  pool = runtimePool(),
 ) => {
   const storage = await openPostgresStorage({
-    pool: runtimePool(),
+    pool,
     schema,
     key: keyOf(alice.conversationId),
   });
@@ -260,8 +290,8 @@ test("a skill turn activates eliciting and is refused another skill: the model g
         ]);
         expect(toolRows(answered.record)).toEqual(rows);
         const received = watching.received();
-        expect(received).not.toContain(skill.instructions.slice(0, 200));
-        expect(received).not.toContain(refused.instructions.slice(0, 200));
+        expect(received).not.toContain(startInJson(skill.instructions));
+        expect(received).not.toContain(startInJson(refused.instructions));
         expect(received).not.toContain("Let me load the eliciting skill.");
         expectWellFormed(watching);
         return rows;
@@ -279,8 +309,8 @@ test("a skill turn activates eliciting and is refused another skill: the model g
       expect(cold.record.state).toBe("idle");
       expect(steppedRows).toHaveLength(2);
       expect(toolRows(cold.record)).toEqual(steppedRows);
-      expect(cold.frame).not.toContain(skill.instructions.slice(0, 200));
-      expect(cold.frame).not.toContain(refused.instructions.slice(0, 200));
+      expect(cold.frame).not.toContain(startInJson(skill.instructions));
+      expect(cold.frame).not.toContain(startInJson(refused.instructions));
       expect(cold.frame).not.toContain("Let me load the eliciting skill.");
     },
     { provider: scripted },
@@ -389,11 +419,20 @@ test("a skill that has resources brings its resource tool, note and reads, and t
   if (content === undefined) {
     throw new Error("The modelling resource is missing.");
   }
-  // Neither is a resource of an offered skill: one is the skill's instructions, the other a file of a skill not offered.
-  const refusedPaths = ["modelling/SKILL.md", "petrinaut/references/docs.md"];
-  expect(
-    readHashSkillResource("petrinaut", "references/docs.md"),
-  ).toBeDefined();
+  const instructions = activateHashSkill("modelling")?.instructions ?? "";
+  const unoffered = readHashSkillResource("petrinaut", "references/docs.md");
+  if (instructions === "" || unoffered === undefined) {
+    throw new Error(
+      "The modelling skill or the petrinaut resource is missing.",
+    );
+  }
+  // Each names a real file that is no resource of the offered skill: its instructions, then another skill's resource, by
+  // its own path and by one that leaves the offered skill's directory.
+  const refusedPaths = [
+    "modelling/SKILL.md",
+    "petrinaut/references/docs.md",
+    "modelling/../petrinaut/references/docs.md",
+  ];
   const alice = aliceIn("skill-with-resources");
   const scripted = scriptedProvider(2_000_000);
   scripted.script([
@@ -458,31 +497,31 @@ test("a skill that has resources brings its resource tool, note and reads, and t
   await withServer(
     async (server) => {
       const cold = await observedFrame(server, alice);
-      expect(
-        toolRows(cold.record).map(({ parts: [call, result] }) => ({
-          call,
-          result,
-        })),
-      ).toMatchObject([
-        {
-          call: { toolName: "activate_skill", input: { name: "modelling" } },
-          result: { isError: false },
-        },
-        {
-          call: { toolName: "read_skill_resource", input: { path } },
-          result: { isError: false },
-        },
-        ...refusedPaths.map((refused) => ({
-          call: { toolName: "read_skill_resource", input: { path: refused } },
-          result: { isError: true },
-        })),
+      const tasks = await storedToolTasks(keyOf(alice.conversationId));
+      expect(toolRows(cold.record)).toEqual([
+        callRow(tasks[0]?.id, "activate_skill", { name: "modelling" }, false),
+        callRow(tasks[1]?.id, "read_skill_resource", { path }, false),
+        ...refusedPaths.map((refused, index) =>
+          callRow(
+            tasks[index + 2]?.id,
+            "read_skill_resource",
+            { path: refused },
+            true,
+          ),
+        ),
       ]);
+      const modelSaw = JSON.stringify(scripted.requests[1]);
+      for (const privateText of [content, instructions]) {
+        expect(modelSaw).toContain(startInJson(privateText));
+        expect(cold.frame).not.toContain(startInJson(privateText));
+      }
+      expect(modelSaw).not.toContain(startInJson(unoffered));
     },
     { provider: scriptedProvider() },
   );
 });
 
-test("two calls a provider gives one ID both run as its first: their rows, issued, completed and reloaded, name the call that runs as prepared, and a frame's reads never overlap on their client", async () => {
+test("two calls to one tool that a provider gives one ID both run as its first: their rows, issued, completed and reloaded, name the call that runs as prepared, and a frame's reads never overlap on their client", async () => {
   const scripted = scriptedProvider();
   scripted.script([
     scripted.step(
@@ -580,6 +619,85 @@ test("two calls a provider gives one ID both run as its first: their rows, issue
       expect(toolRows(cold.record)).toHaveLength(2);
     },
     { provider: scripted },
+  );
+});
+
+test("two calls to different tools that a provider gives one ID both show the tool that ran, not the one proposed: issued, completed and reloaded", async () => {
+  const path = "modelling/references/checks.md";
+  const ran = { name: "modelling" };
+  const scripted = scriptedProvider(2_000_000);
+  scripted.script([
+    scripted.step(
+      () => [
+        fauxToolCall("activate_skill", ran, { id: "one" }),
+        fauxToolCall("read_skill_resource", { path }, { id: "one" }),
+      ],
+      { tools: true },
+    ),
+    scripted.step(() => "Done.", { held: true }),
+  ]);
+  const gated = gatedPool();
+  const alice = aliceIn("shared-call-id-two-tools");
+  const key = keyOf(alice.conversationId);
+  await withServer(
+    async (server) => {
+      const rowsNow = async () =>
+        toolRows((await observedFrame(server, alice)).record);
+      await seedConversation(
+        alice,
+        scripted,
+        hashAgentWith({
+          skills: hashSkills.filter(({ name }) => name === "modelling"),
+        }),
+        async ({ admit, done }) => {
+          try {
+            const firstResult = gated.hold(
+              "entries (storage_id",
+              "pi.tool-result",
+            );
+            await admit("first", "First");
+            await firstResult;
+            const tasks = await storedToolTasks(key);
+            expect(
+              tasks.map(({ status, phase }) => ({ status, phase })),
+            ).toEqual([
+              { status: "running", phase: "execute" },
+              { status: "running", phase: "execute" },
+            ]);
+            expect(await rowsNow()).toEqual(
+              tasks.map(({ id }) => callRow(id, "activate_skill", ran)),
+            );
+            gated.release();
+            await waitFor(() => scripted.waiting === 1);
+            const completed = tasks.map(({ id }) =>
+              callRow(id, "activate_skill", ran, false),
+            );
+            expect(await rowsNow()).toEqual(completed);
+            await scripted.release();
+            await done("first");
+            expect(await rowsNow()).toEqual(completed);
+          } finally {
+            gated.release();
+          }
+        },
+        gated.pool,
+      );
+    },
+    { provider: scriptedProvider() },
+  );
+
+  // Reloaded from Postgres alone by another server, the settled turn shows the same rows.
+  await withServer(
+    async (reloaded) => {
+      const cold = await observedFrame(reloaded, alice);
+      expect(cold.record.state).toBe("idle");
+      const tasks = await storedToolTasks(key);
+      expect(tasks).toHaveLength(2);
+      expect(toolRows(cold.record)).toEqual(
+        tasks.map(({ id }) => callRow(id, "activate_skill", ran, false)),
+      );
+    },
+    { provider: scriptedProvider() },
   );
 });
 

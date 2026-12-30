@@ -1,7 +1,7 @@
 /**
  * Admission of one send to a conversation the request's actor owns: authorize against the stored binding without
- * claiming the storage, enforce ingress input size (`413` before storage, no cold create) and unsettled send cap
- * (`<= 8` placed + queued -> `503 Retry-After`), count a new send against its actor's minute (`429 Retry-After`), store
+ * claiming the storage, enforce ingress input size (`413` before storage, no cold create) and unsettled send cap (at
+ * most 8 placed + queued; a ninth is refused `503 Retry-After`), count a new send against its actor's minute (`429 Retry-After`), store
  * the input under its client delivery key in one commit, and answer from the stored submission. Nothing here waits for
  * the model.
  */

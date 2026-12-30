@@ -14,10 +14,11 @@
  *   raises the local ID watermark past every ID its batches claim before its `COMMIT` is sent, so no mint, from a
  *   receipt or after an unknown outcome, returns an ID it stored.
  * - **Records stay JSON text** (`JSON.stringify` and `JSON.parse`), so values holding escaped NUL or lone surrogates
- *   round-trip, and every read returns a fresh object. The indexed strings (task `kind`, submission `request_id`,
- *   document `kind` and key) are plain text, compared exactly: the Session admits only well-formed text without NUL
- *   there. Pi Durable does not bound their length, so the indexes over them key a hash of the text (`hashTextKey`), and
- *   every lookup compares the text as well. No query decodes a record with PostgreSQL's `json` operators, which refuse
+ *   round-trip, and every read returns a fresh object. The strings queries select by (task `kind`, submission
+ *   `request_id`, document `kind` and key) are plain text, compared exactly: the Session admits only well-formed text
+ *   without NUL there. Pi Durable does not bound their length, so the indexes over `request_id` and over a document's
+ *   `kind` and key hold a hash of the text (`hashTextKey`), and every lookup through them compares the text as well.
+ *   Task `kind` has no index. No query decodes a record with PostgreSQL's `json` operators, which refuse
  *   those escapes: record payloads are parsed in Node.
  * - **Failures.** Pi Durable fails the Session on any error a method throws, except an invalid read request
  *   (`StorageRequestError`) and a read whose context was aborted. So the storage retries a transient failure of the

@@ -2,7 +2,7 @@
  * The HASH agent server's integration fixture: a disposable database migrated by the real `migrate` script with a
  * role granted only row access, a local stand-in for hash-api's GraphQL endpoint (the shared resolver itself is not
  * replaced), a controlled provider that holds each generation until the test lets it go, and clients for the server's
- * two routes over TCP.
+ * three routes (submit, abort and observe) over TCP.
  */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
