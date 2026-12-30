@@ -8,6 +8,7 @@
 import { Color, MeshStandardMaterial } from "three";
 
 import { alterShader } from "./alter-shader";
+import { bareMetalness } from "./brushed-steel";
 
 import type { Surface } from "./hall";
 
@@ -168,7 +169,7 @@ const makeOf = ({
 export const coat = (material: MeshStandardMaterial): void => {
   if (
     !material.transparent &&
-    material.metalness < 0.9 &&
+    material.metalness < bareMetalness &&
     !material.map &&
     !material.roughnessMap &&
     !material.normalMap

@@ -198,13 +198,19 @@ const fragmentBody = `
 `;
 
 /**
- * Whether a material of a model is bare metal: opaque, all metal, and without
- * a surface texture of its own. A coated panel is part metal.
+ * The least metalness of bare metal. A file can give plain steel 0.74, and
+ * parts that are not bare metal, such as a white cover, up to 0.63.
+ */
+export const bareMetalness = 0.7;
+
+/**
+ * Whether a material of a model is bare metal: opaque, mostly metal, and
+ * without a surface texture of its own.
  */
 const isBareMetal = (material: Material): material is MeshStandardMaterial =>
   material instanceof MeshStandardMaterial &&
   !material.transparent &&
-  material.metalness >= 0.9 &&
+  material.metalness >= bareMetalness &&
   !material.roughnessMap &&
   !material.normalMap;
 

@@ -483,7 +483,8 @@ describe("brushed steel", () => {
     const picture = createMeshes();
     const draws = drawsOfParts([
       { material: new MeshStandardMaterial(metal) },
-      { material: new MeshStandardMaterial({ ...metal, metalness: 0.6 }) },
+      { material: new MeshStandardMaterial({ ...metal, metalness: 0.74 }) },
+      { material: new MeshStandardMaterial({ ...metal, metalness: 0.63 }) },
       { material: new MeshStandardMaterial({ ...metal, transparent: true }) },
       {
         material: new MeshStandardMaterial({
@@ -498,7 +499,13 @@ describe("brushed steel", () => {
     picture.update(draws, { realisticMaterials: true });
     expect(
       programsOf(picture).map((program) => program.includes("brushed-steel")),
-    ).toEqual([true, false, false, false]);
+    ).toEqual([true, true, false, false, false]);
+    expect(
+      picture.group.children.map(
+        (mesh) =>
+          ((mesh as InstancedMesh).material as MeshStandardMaterial).metalness,
+      ),
+    ).toEqual([1, 0.74, 0, 1, 1]);
 
     picture.update(draws);
     expect(programsOf(picture)).toEqual(plain);
