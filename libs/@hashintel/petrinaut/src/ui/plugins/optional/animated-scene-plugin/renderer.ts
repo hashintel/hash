@@ -233,6 +233,9 @@ export const drawScene = (
         ? null
         : colorOf(backgroundColor);
   const lighting = rig.fit(hall.bounds ?? room, sunlight, hall.sun);
+  const target = scene.options.target
+    ? new Vector3(...scene.options.target)
+    : lighting.center;
   rig.scene.add(meshes.group);
   try {
     const states = [...frame.declared.values()].map(
@@ -267,9 +270,6 @@ export const drawScene = (
             orbit: homeOrbit,
             aspect: width / height,
           });
-          const target = scene.options.target
-            ? new Vector3(...scene.options.target)
-            : lighting.center;
           return {
             // Halfway to what the view looks at, which is seldom inside a machine.
             eye: home.position.clone().lerp(target, 0.5),
@@ -280,7 +280,13 @@ export const drawScene = (
         },
       });
     }
-    post.render(rig.scene, camera, lighting, { width, height });
+    post.render(
+      rig.scene,
+      camera,
+      lighting,
+      { width, height },
+      realisticMaterials ? target : null,
+    );
   } finally {
     rig.scene.remove(meshes.group);
   }

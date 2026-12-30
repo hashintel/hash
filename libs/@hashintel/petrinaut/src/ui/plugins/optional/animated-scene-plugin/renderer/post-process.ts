@@ -49,7 +49,7 @@ const common = `
 const ambient = `${common}
   uniform sampler2D depthMap;
   uniform mat4 unproject, world;
-  uniform float radius, spread, base;
+  uniform float radius, spread, base, floorReach, touch;
   vec3 positionAt(vec2 uv) {
     vec4 p = unproject * vec4(uv * 2. - 1., texture2D(depthMap, inFrame(uv)).r * 2. - 1., 1.);
     return p.xyz / (p.w * radius);
@@ -84,8 +84,8 @@ const ambient = `${common}
     // at y = 0.
     float height = (world * vec4(p * radius, 1.)).y - base;
     float upward = (mat3(world) * normal).y;
-    float floorMask = smoothstep(.96, 1., upward) * (1. - smoothstep(.21, .32, height / radius));
-    float shade = max(.108, 1. - occ * .128) * max(.4, 1. - contact * .09);
+    float floorMask = smoothstep(.96, 1., upward) * (1. - smoothstep(.21, .32, height / floorReach));
+    float shade = max(.108, 1. - occ * .128) * max(.4, 1. - contact * .09 * touch);
     gl_FragColor = vec4(shade, p.z, normal.z, mix(1., .67, floorMask));
   }`;
 
@@ -140,6 +140,8 @@ export const createPostProcess = (renderer: WebGLRenderer) => {
     size: { value: new Vector2() },
     used: { value: new Vector2(1, 1) },
     radius: { value: 1 },
+    floorReach: { value: 1 },
+    touch: { value: 1 },
     spread: { value: 1 },
   };
   const pass = (fragmentShader: string) =>
@@ -158,6 +160,11 @@ export const createPostProcess = (renderer: WebGLRenderer) => {
     camera: OrthographicCamera | PerspectiveCamera,
     { extent, center, base }: { extent: number; center: Vector3; base: number },
     { width, height }: { width: number; height: number },
+    /**
+     * What the view looks at, for shade that stays close to where things touch
+     * and is stronger there.
+     */
+    focus: Vector3 | null,
   ) => {
     const shared = renderer.domElement;
     for (const target of [image, occlusion]) {
@@ -176,13 +183,20 @@ export const createPostProcess = (renderer: WebGLRenderer) => {
     uniforms.unproject.value.copy(camera.projectionMatrixInverse);
     uniforms.world.value.copy(camera.matrixWorld);
     uniforms.base.value = base;
-    const radius = extent * 0.12;
     const span =
       "top" in camera
         ? camera.top - camera.bottom
-        : camera.getViewSize(camera.position.distanceTo(center), new Vector2())
-            .y;
+        : camera.getViewSize(
+            camera.position.distanceTo(focus ?? center),
+            new Vector2(),
+          ).y;
+    const reach = extent * 0.12;
+    // Shade gathers within a set share of the view, so a close view has none
+    // of the wide dark outlines that suit a whole hall.
+    const radius = focus ? Math.min(reach, span * 0.09) : reach;
     uniforms.radius.value = radius;
+    uniforms.floorReach.value = reach;
+    uniforms.touch.value = focus ? 3 : 1;
     uniforms.spread.value = Math.min(
       125,
       Math.max(9, (height * radius) / span),

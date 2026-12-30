@@ -39,6 +39,13 @@ const onFace = `
     float step = max(length(dFdx(at)), length(dFdy(at)));
 `;
 
+/** White paint gives back about two thirds of the light, not all of it. */
+const paint = `
+    float white = smoothstep(.35, .75, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));
+    diffuseColor.rgb *= mix(1., .66, white);
+    roughnessFactor = max(roughnessFactor - .08 * white, .12);
+`;
+
 /** Changes `diffuseColor` and `roughnessFactor`. */
 const details = {
   // The tone drifts as in a slab poured in one go. No stains and no joints:
@@ -48,19 +55,24 @@ const details = {
     float step = max(length(dFdx(at)), length(dFdy(at)));
     float pour = .5 * cloud(at * .23) + .3 * cloud(at * 1.1 + 7.)
                + .2 * cloud(at * 4.7) * shows(.21, step);
-    float grit = cloud(at * 55.) * shows(.018, step);
-    diffuseColor.rgb *= 1. + .16 * pour + .07 * grit;
-    roughnessFactor = clamp(roughnessFactor + .22 * pour + .1 * grit, .2, 1.);
+    // Ground and sealed: stone shows in the paste, and the seal has worn uneven.
+    float stone = cloud(at * 120.) * shows(.0085, step);
+    float worn = cloud(at * .31 + 19.);
+    diffuseColor.rgb *= vec3(.76, .757, .745)
+      * (1. + .16 * pour + .06 * stone + .03 * worn);
+    roughnessFactor = clamp(.27 + .14 * worn + .08 * stone, .16, 1.);
   `,
   // Upright ribs of folded sheet, half a metre apart.
   wall: `
-    vec3 facing = abs(cross(dFdx(vWorldPoint), dFdy(vWorldPoint)));
-    float along = facing.z > facing.x ? vWorldPoint.x : vWorldPoint.z;
+    float along = dot(vWorldPoint, vBoxAlong);
     float step = fwidth(along);
     float rib = abs(fract(along / .5) - .5) * .5;
     float groove = (1. - smoothstep(.02, .035 + step, rib)) * shows(.2, step);
     diffuseColor.rgb *= 1. - .2 * groove
       + .05 * cloud(vec2(along * .4, vWorldPoint.y * .12));
+    // Less light reaches the foot of a wall.
+    diffuseColor.rgb *= vec3(1.02, 1.03, 1.04)
+      * (.86 + .14 * smoothstep(0., .5, vBoxUp));
   `,
   // The fine orange peel of powder coat, seen from close by, and the slight
   // drift in tone of a large sheet.
@@ -69,18 +81,20 @@ const details = {
     float sheet = cloud(at * 1.7 + 3.);
     diffuseColor.rgb *= 1. + .05 * peel + .05 * sheet;
     roughnessFactor = clamp(roughnessFactor + .2 * peel + .12 * sheet, .05, 1.);
+    ${paint}
   `,
   // Gloss paint, film and moulded plastic: smooth, and never quite even.
   gloss: `${onFace}
     float sheet = .6 * cloud(at * 1.3 + 5.) + .4 * cloud(at * 6.) * shows(.16, step);
     diffuseColor.rgb *= 1. + .03 * sheet;
+    ${paint}
     roughnessFactor = clamp(roughnessFactor + .14 * sheet, .04, 1.);
   `,
   // Cast concrete: coarser than the floor, and as clean.
   concrete: `${onFace}
     float pour = .6 * cloud(at * .9) + .4 * cloud(at * 3.7 + 11.);
     float grit = cloud(at * 70.) * shows(.014, step);
-    diffuseColor.rgb *= 1. + .22 * pour + .16 * grit;
+    diffuseColor.rgb *= .72 * (1. + .22 * pour + .16 * grit);
   `,
   // Sawn softwood: the grain runs level, in streaks as wide as a year's growth.
   timber: `${onFace}
@@ -132,15 +146,53 @@ export const surfaceMaterial = (surface: Surface): MeshStandardMaterial => {
         metalness: 0,
       });
       addDetail(material, "wall");
+      // The sheet is folded, so each rib has a lit and a shaded side.
+      alterShader(material, "ribs", (shader) => {
+        Object.assign(shader, {
+          fragmentShader: shader.fragmentShader.replace(
+            "#include <normal_fragment_maps>",
+            `#include <normal_fragment_maps>
+            {
+              float along = dot(vWorldPoint, vBoxAlong);
+              float at = fract(along / .5), px = fwidth(along) / .5;
+              float slope = smoothstep(.0, .05 + px, at) * (1. - smoothstep(.11, .16 + px, at))
+                          - smoothstep(.5, .55 + px, at) * (1. - smoothstep(.61, .66 + px, at));
+              slope *= 1. - smoothstep(.12, .4, px);
+              normal = normalize(normal + .55 * slope * (viewMatrix * vec4(vBoxAlong, 0.)).xyz);
+            }`,
+          ),
+        });
+      });
       return material;
     }
-    case "window":
-      return new MeshStandardMaterial({
-        color: new Color(0.2, 0.2, 0.2),
-        roughness: 0.3,
+    case "window": {
+      const material = new MeshStandardMaterial({
+        color: new Color(0.03, 0.035, 0.04),
+        roughness: 0.12,
         metalness: 0,
-        emissive: new Color(0.86, 0.96, 1.06),
       });
+      // Panes of cellular daylight panel: brighter towards the sky, with fine
+      // upright cells, so there is glass to see and nothing behind it to watch.
+      alterShader(material, "daylight-panel", (shader) => {
+        Object.assign(shader, {
+          fragmentShader: `${noise}${shader.fragmentShader.replace(
+            "#include <emissivemap_fragment>",
+            `{
+              float along = dot(vWorldPoint, vBoxAlong);
+              float px = fwidth(along);
+              float up = smoothstep(0., 1., vBoxUp);
+              float sheet = speck(vec2(floor(along / 1.2), step(.5, vBoxUp))) - .5;
+              float cell = (abs(fract(along / .05) - .5) - .25) * shows(.05, px);
+              float seam = (1. - smoothstep(.006, .012 + px, abs(fract(along / 1.2) - .5) * 1.2)) * shows(.03, px);
+              vec3 day = mix(vec3(.6, .665, .69), vec3(.9, .97, 1.04), up);
+              totalEmissiveRadiance = day * (1. + .05 * sheet + .12 * cell - .12 * seam
+                + .05 * cloud(vec2(along * .16, vWorldPoint.y * .3)));
+            }`,
+          )}`,
+        });
+      });
+      return material;
+    }
   }
 };
 

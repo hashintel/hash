@@ -158,17 +158,28 @@ const fragmentHead = `
     seed += dot(seed, seed.yzx + 33.33);
     return fract((seed.x + seed.y) * seed.z);
   }
-  // \`p\` is along and across the grain, in metres. \`lines\` go to a metre.
-  float grainLines(vec2 p, float lines) {
-    p *= lines * vec2(.004, 1.);
+  // From -.5 to .5, one bump to a unit.
+  float grainCloud(vec2 p) {
     vec2 cell = floor(p), f = fract(p);
     f = f * f * (3. - 2. * f);
     return mix(mix(grainHash(cell), grainHash(cell + vec2(1., 0.)), f.x),
                mix(grainHash(cell + vec2(0., 1.)), grainHash(cell + 1.), f.x), f.y) - .5;
   }
+  // \`p\` is along and across the grain, in metres. \`lines\` go to a metre.
+  float grainLines(vec2 p, float lines) {
+    return grainCloud(p * lines * vec2(.004, 1.));
+  }
 `;
 
-const fragmentBody = `
+// Each slat of a chain has worn a little differently, which shows from close by.
+const slats = `
+      float worn = (grainHash(floor(vGrainTurn.xy * 25. + .25)) - .5)
+                 * (1. - smoothstep(.004, .012, length(climb)));
+      diffuseColor.rgb *= 1. + .1 * worn;
+      roughnessFactor = clamp(roughnessFactor + .1 * worn, 0., 1.);
+`;
+
+const fragmentBody = (isChain: boolean) => `
   {
     vec3 stepX = dFdx(vGrainPoint), stepY = dFdy(vGrainPoint);
     vec3 facing = cross(stepX, stepY);
@@ -193,14 +204,26 @@ const fragmentBody = `
     // The finest lines are a few pixels apart. Each size fades into the next as
     // the view comes closer.
     float size = clamp(log2(.18 / max(length(climb), 1e-7)), 3., 9.);
-    // Broad lines on a plate that lies flat would look like planks.
-    float lines = exp2(floor(size)) * (lying ? 2.5 : 1.);
-    float middle = grainLines(grainAt, lines);
-    float grain = .5 * (middle + mix(grainLines(grainAt, lines * .5),
-                                     grainLines(grainAt, lines * 2.), fract(size)));
-    // From afar strong lines would look like dents.
-    grain *= mix(.14, 1.9, smoothstep(3.5, 7., size));
-    if (lying) grain *= .4;
+    float grain;
+    if (lying && vGrainTurn.z < .5) {
+      // Broad lines on a plate that lies flat would look like planks. It is
+      // sanded in short, fine strokes that blur into a satin sheen.
+      float fine = grainCloud(grainAt * vec2(9., 260.))
+                 * (1. - smoothstep(.25, .8, length(climb) * 260.));
+      float hand = grainCloud(grainAt * vec2(2.3, 3.1));
+      grain = .16 * fine;
+      diffuseColor.rgb *= 1.12 + .05 * hand;
+      roughnessFactor = clamp(roughnessFactor + .06 + .1 * hand, 0., 1.);
+      ${isChain ? slats : ""}
+    } else {
+      // Rings on a disc that lies flat are finer and fainter.
+      float lines = exp2(floor(size)) * (lying ? 2.5 : 1.);
+      float middle = grainLines(grainAt, lines);
+      grain = .5 * (middle + mix(grainLines(grainAt, lines * .5),
+                                 grainLines(grainAt, lines * 2.), fract(size)));
+      // From afar strong lines would look like dents.
+      grain *= mix(.14, 1.9, smoothstep(3.5, 7., size)) * (lying ? .4 : 1.);
+    }
     diffuseColor.rgb *= 1. + .45 * grain;
     // Never smoother than the metal was: a mirror shows the lamps as dots.
     roughnessFactor = min(roughnessFactor + .04 + .3 * max(grain, 0.), 1.);
@@ -229,6 +252,19 @@ const isBareMetal = (material: Material): material is MeshStandardMaterial =>
   !material.roughnessMap &&
   !material.normalMap;
 
+/**
+ * Whether the file of a model says that a part is the steel chain of a
+ * conveyor, with `"extras": { "realisticMaterial": "steel-chain" }` on its
+ * material. Its own colour is for when realistic materials are off. A part
+ * with textures keeps the look they give it.
+ */
+const isSteelChain = (material: Material): material is MeshStandardMaterial =>
+  material instanceof MeshStandardMaterial &&
+  material.userData.realisticMaterial === "steel-chain" &&
+  !material.map &&
+  !material.roughnessMap &&
+  !material.normalMap;
+
 /** Brushes the bare metal of one picture, going through `corners` at most. */
 export const createBrush = (corners: number) => {
   let cornersLeft = corners;
@@ -241,6 +277,11 @@ export const createBrush = (corners: number) => {
     geometry: BufferGeometry,
     place: Matrix4,
   ): void => {
+    const isChain = isSteelChain(material);
+    if (isChain) {
+      material.color.setRGB(0.26, 0.28, 0.298);
+      Object.assign(material, { metalness: 1, roughness: 0.36 });
+    }
     if (!isBareMetal(material)) {
       return;
     }
@@ -254,18 +295,22 @@ export const createBrush = (corners: number) => {
       cornersLeft -= work;
       markPieces(geometry, drawn);
     }
-    alterShader(material, "brushed-steel", (shader) => {
-      Object.assign(shader.uniforms, { grainPlace: { value: place } });
-      Object.assign(shader, {
-        vertexShader: `${vertexHead}${shader.vertexShader.replace(
-          "#include <begin_vertex>",
-          `#include <begin_vertex>${vertexBody}`,
-        )}`,
-        fragmentShader: `${fragmentHead}${shader.fragmentShader.replace(
-          "#include <normal_fragment_maps>",
-          `#include <normal_fragment_maps>${fragmentBody}`,
-        )}`,
-      });
-    });
+    alterShader(
+      material,
+      isChain ? "brushed-chain" : "brushed-steel",
+      (shader) => {
+        Object.assign(shader.uniforms, { grainPlace: { value: place } });
+        Object.assign(shader, {
+          vertexShader: `${vertexHead}${shader.vertexShader.replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>${vertexBody}`,
+          )}`,
+          fragmentShader: `${fragmentHead}${shader.fragmentShader.replace(
+            "#include <normal_fragment_maps>",
+            `#include <normal_fragment_maps>${fragmentBody(isChain)}`,
+          )}`,
+        });
+      },
+    );
   };
 };

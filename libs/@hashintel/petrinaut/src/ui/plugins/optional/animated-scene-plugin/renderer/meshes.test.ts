@@ -512,6 +512,35 @@ describe("brushed steel", () => {
     picture.dispose();
   });
 
+  it("makes a part its file calls a steel chain of steel, until it is off", () => {
+    const picture = createMeshes();
+    const painted = { color: "#334455", metalness: 0.1, roughness: 0.42 };
+    const chain = new MeshStandardMaterial(painted);
+    chain.userData = { realisticMaterial: "steel-chain" };
+    const other = new MeshStandardMaterial(painted);
+    other.userData = { realisticMaterial: "cheese" };
+    const draws = drawsOfParts([{ material: chain }, { material: other }]);
+    const drawn = () =>
+      picture.group.children.map((mesh) => {
+        const material = (mesh as InstancedMesh)
+          .material as MeshStandardMaterial;
+        return [material.metalness, material.color.getHexString()];
+      });
+    picture.update(draws);
+    expect(drawn()).toEqual([
+      [0.1, "334455"],
+      [0.1, "334455"],
+    ]);
+
+    picture.update(draws, { realisticMaterials: true });
+    expect(drawn().map(([metalness]) => metalness)).toEqual([1, 0]);
+    expect(drawn()[0]?.[1]).not.toBe("334455");
+
+    picture.update(draws);
+    expect(drawn()[0]).toEqual([0.1, "334455"]);
+    picture.dispose();
+  });
+
   it("leaves glass as its file has it, and has see-through things reflect the hall", () => {
     const picture = createMeshes();
     const glass = { color: "#aaccdd", roughness: 0.8, transmission: 0.9 };
