@@ -186,6 +186,62 @@ const layouts = new Map<BaseUrl, BuiltInView>([
       },
     },
   ],
+  [
+    types.salesOrder.entityTypeBaseUrl,
+    {
+      directory: "Sales orders",
+      columns: [
+        properties.orderDate,
+        properties.requestedDeliveryDate,
+        properties.netValue,
+      ],
+      detail: "Order and line items",
+      highlights: [
+        properties.salesOrderNumber,
+        properties.orderDate,
+        properties.requestedDeliveryDate,
+        properties.netValue,
+        properties.currencyCode,
+      ],
+      related: {
+        typeBaseUrl: types.salesOrderItem.entityTypeBaseUrl,
+        direction: "outgoing",
+        columns: urls([
+          properties.itemNumber,
+          properties.orderQuantity,
+          properties.netValue,
+        ]),
+      },
+    },
+  ],
+  [
+    types.shipment.entityTypeBaseUrl,
+    {
+      directory: "Shipments",
+      columns: [
+        properties.actualDepartureDate,
+        properties.plannedShipmentEndDate,
+        properties.actualShipmentEndDate,
+        properties.route,
+      ],
+      detail: "Shipment and items",
+      highlights: [
+        properties.shipmentNumber,
+        properties.actualDepartureDate,
+        properties.plannedShipmentEndDate,
+        properties.actualShipmentEndDate,
+        properties.route,
+      ],
+      related: {
+        typeBaseUrl: types.shipmentItem.entityTypeBaseUrl,
+        direction: "outgoing",
+        columns: urls([
+          properties.shipmentItemNumber,
+          properties.deliveryNumber,
+        ]),
+      },
+    },
+  ],
 ]);
 
 // Use the same stable ID as a stored view so links survive the first shared edit.

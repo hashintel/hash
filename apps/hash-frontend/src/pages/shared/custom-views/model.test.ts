@@ -481,13 +481,15 @@ describe("views supplied by HASH", () => {
         "flight",
         "studyRecord",
         "purchaseOrder",
+        "salesOrder",
+        "shipment",
       ] as const) {
         const type = makeType(key);
         type.metadata.recordId.baseUrl =
           systemEntityTypes[key].entityTypeBaseUrl;
         const [target] = viewTargets({ type, entityTypes: [], parentIds: {} });
         expect(builtInViews(target!)).toHaveLength(
-          key === "purchaseOrder" ? 1 : 0,
+          ["purchaseOrder", "salesOrder", "shipment"].includes(key) ? 1 : 0,
         );
       }
     } finally {
@@ -503,6 +505,8 @@ describe("views supplied by HASH", () => {
     "academicPaper",
     "studyRecord",
     "purchaseOrder",
+    "salesOrder",
+    "shipment",
   ] as const)("provides overridable layouts for %s", (key) => {
     const system = systemEntityTypes[key];
     const type = makeType(key);
@@ -520,6 +524,29 @@ describe("views supplied by HASH", () => {
       expect(views?.[0]?.name).toBe("New label");
       expect(readViews(target, [])).toEqual([original]);
     }
+  });
+  it.each([
+    ["salesOrder", "salesOrderItem"],
+    ["shipment", "shipmentItem"],
+  ] as const)("lists the linked records of a %s", (key, linkedKey) => {
+    const type = makeType(key);
+    type.metadata.recordId.baseUrl = systemEntityTypes[key].entityTypeBaseUrl;
+    const [directory, detail] = viewTargets({
+      type,
+      entityTypes: [],
+      parentIds: {},
+    }).map((target) => builtInViews(target)[0]?.layout);
+    for (const layout of [directory, detail]) {
+      expect(layoutSchema.safeParse(layout).success).toBe(true);
+    }
+    expect(directory?.lookup).toMatchObject({
+      direction: "instances",
+      typeBaseUrl: systemEntityTypes[key].entityTypeBaseUrl,
+    });
+    expect(detail?.lookup).toMatchObject({
+      direction: "outgoing",
+      typeBaseUrl: systemEntityTypes[linkedKey].entityTypeBaseUrl,
+    });
   });
   it("does not match a user type with the same name", () => {
     expect(builtInViews(targetsFor(airport)[0]!)).toEqual([]);
