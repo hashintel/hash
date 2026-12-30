@@ -68,6 +68,14 @@ const follow = (
 describe("a discrete run", () => {
   const run = runOf(100);
 
+  it("settles a forward step before the first play", () => {
+    const follower = createRunFollower(run, true, false);
+    follower({ ...putAt(0), playState: "Stopped" });
+    expect(inShort(follower({ ...onTo(1), playState: "Stopped" }))).toBe(
+      "1 at once",
+    );
+  });
+
   it("shows the first view at once, however the run came to it", () => {
     expect(follow(run, [onTo(3.5)])).toEqual(["3 at once"]);
   });

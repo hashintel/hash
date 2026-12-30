@@ -87,8 +87,9 @@ export const createRunFollower = (
     // The last tick can pause the run. A speed change at that same
     // position must let the final move finish.
     const pausedStep =
-      shown?.view.playState === "Paused" &&
-      view.playState === "Paused" &&
+      shown !== null &&
+      shown.view.playState !== "Playing" &&
+      view.playState !== "Playing" &&
       (view.time !== shown.view.time || event !== shown.event);
     const goesOn =
       shown !== null &&
