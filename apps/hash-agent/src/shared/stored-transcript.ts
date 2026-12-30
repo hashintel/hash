@@ -56,8 +56,8 @@ export const recordedCommitMessageOf = (
 };
 
 /**
- * A stored `ledger_commit` result's details: exactly the input the call ran with and its receipt. The public row's size
- * is computed from the details' stored length on that shape, so any other shape is broken storage.
+ * A stored `ledger_commit` result's details: exactly the input the call ran with and its receipt. Any other shape is
+ * broken storage.
  */
 export const readCommitDetails = (
   details: unknown,
@@ -106,7 +106,7 @@ export const visibleReplyOf = (entry: EntryRecord): string | undefined => {
   return text.trim() === "" ? undefined : text;
 };
 
-/** The first toolCall block for `callId` in `assistant`, as Pi reads it. */
+/** The first toolCall block for `callId` in the message of `assistant`. */
 export const toolCallBlockOf = (
   assistant: EntryRecord | undefined,
   callId: unknown,

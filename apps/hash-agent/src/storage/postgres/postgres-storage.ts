@@ -8,11 +8,11 @@
  *   `SELECT`, `INSERT`, `UPDATE` and `DELETE` on those tables. The caller owns the `pg` pool: `close()` leaves it open.
  * - **One writer per storage.** `openPostgresStorage` stamps the storage row with a fresh `owner_token`, in a
  *   transaction that waits out a commit holding the row. Each commit locks that row and compares the token before it
- *   writes anything, so a storage whose key a later open took can no longer write: its next commit, or
- *   `confirmOwnerToken`, fails `PostgresStorageFenced`, and from then on it refuses to commit or mint. `mintId` asks
- *   the database nothing: until one of those finds the fence it returns a local candidate, which no commit of this
- *   storage can store. A commit raises the local ID watermark past every ID its batches claim before its `COMMIT` is
- *   sent, so no mint, from a receipt or after an unknown outcome, returns an ID it stored.
+ *   writes anything, so a storage whose key a later open took can no longer write: its next commit, or read that checks
+ *   the token (`confirmOwnerToken`, `ownedSubmissionByRequest`), fails `PostgresStorageFenced`, and from then on it
+ *   refuses to commit or mint. `mintId` asks the database nothing: until one of those finds the fence it returns a
+ *   local candidate, which no commit of this storage can store. A commit raises the local ID watermark past every ID
+ *   it stores before its `COMMIT` is sent, so no mint, from a receipt or after an unknown outcome, returns one of them.
  * - **Records stay JSON text** (`JSON.stringify` and `JSON.parse`), so values holding escaped NUL or lone surrogates
  *   round-trip, and every read returns a fresh object. No query decodes a record with PostgreSQL's `json` operators,
  *   which refuse those escapes: records are parsed in Node. The queries of `Storage`'s own methods select by columns
@@ -30,8 +30,8 @@
  *   (`StorageRequestError`) and a read whose context was aborted. So the storage retries a transient failure, of the
  *   connection or of a transaction PostgreSQL rolled back whole, for a few seconds (`retrying`): any read, and a commit
  *   only while its `COMMIT` was not yet sent, since PostgreSQL rolls back a transaction it never got a `COMMIT` for. A
- *   commit that fails once `COMMIT` was sent rejects and is never retried, its outcome unknown unless PostgreSQL itself
- *   answered `COMMIT` with an error.
+ *   commit that fails once `COMMIT` was sent rejects and is never retried, its outcome unknown unless PostgreSQL
+ *   refused the `COMMIT` (`isRefusedCommit`).
  *
  * Derived from MIT-licensed Pi Durable; see `NOTICE.md` at the app root for its copyright and permission notice.
  */

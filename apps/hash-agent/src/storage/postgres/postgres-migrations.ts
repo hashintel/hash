@@ -41,12 +41,14 @@
  *   column while the record keeps it. No kind this app writes holds either.
  * - `tasks` adds `assistant_id`, the assistant entry a model-issued `pi.tool` task answers (`taskAssistantId`), and
  *   `submissions` adds `type` and `answer_id`, the answer a `done` input shares (`submissionAnswerId`).
- * - `document_revisions` holds what a document is rebuilt from, not records: at each commit `seq` that changed it, its
- *   whole value (a `base`) or the operations on the one before (a `delta`), with the `version` of the document's
- *   definition. The primary key finds the newest revision, and those after a base in order.
+ * - `document_revisions` holds what a document is rebuilt from, not records: whole values (a `base`) and operations on
+ *   the revision before (a `delta`), each at the `seq` of the commit that wrote it, with the `version` of the
+ *   document's definition. A document that keeps only its current state loses its older revisions at each new base and
+ *   all of them when it is retired. The primary key finds the newest revision, and those after a base in order.
  * - Tool results are read by assistant entry, newest first (`completedToolResults`). Over a long range,
  *   `tasks_by_assistant` and `entries_by_task` together let PostgreSQL stop once it has a page; with either alone it
- *   still reads the whole range of the other table.
+ *   still reads the whole range of the other table. Over a short range they gain little, and can make the read slower
+ *   by a fraction of a millisecond.
  * - No index leads to these filters, which are applied to the rows another condition selects: `owner_conversation_id`
  *   of `conversations`; `kind` and the record's text of `entries`; `kind`, `abort_requested` and `background` of
  *   `tasks`; `type` of `submissions`; and, in a scan, `kind`, `created_at` and `retired_at` of `documents`.
