@@ -11,6 +11,7 @@ import {
   layoutSchema,
   selectDefaultView,
   updateLabels,
+  updateSchedules,
   viewId,
   viewScope,
   viewTargets,
@@ -481,13 +482,15 @@ describe("views supplied by HASH", () => {
         "flight",
         "studyRecord",
         "purchaseOrder",
+        "salesOrder",
+        "shipment",
       ] as const) {
         const type = makeType(key);
         type.metadata.recordId.baseUrl =
           systemEntityTypes[key].entityTypeBaseUrl;
         const [target] = viewTargets({ type, entityTypes: [], parentIds: {} });
         expect(builtInViews(target!)).toHaveLength(
-          key === "purchaseOrder" ? 1 : 0,
+          ["purchaseOrder", "salesOrder", "shipment"].includes(key) ? 1 : 0,
         );
       }
     } finally {
@@ -503,6 +506,8 @@ describe("views supplied by HASH", () => {
     "academicPaper",
     "studyRecord",
     "purchaseOrder",
+    "salesOrder",
+    "shipment",
   ] as const)("provides overridable layouts for %s", (key) => {
     const system = systemEntityTypes[key];
     const type = makeType(key);
@@ -521,7 +526,81 @@ describe("views supplied by HASH", () => {
       expect(readViews(target, [])).toEqual([original]);
     }
   });
+  it.each([
+    ["salesOrder", "salesOrderItem"],
+    ["shipment", "delivery"],
+  ] as const)("lists the linked records of a %s", (key, linkedKey) => {
+    const type = makeType(key);
+    type.metadata.recordId.baseUrl = systemEntityTypes[key].entityTypeBaseUrl;
+    const [directory, detail] = viewTargets({
+      type,
+      entityTypes: [],
+      parentIds: {},
+    }).map((target) => builtInViews(target)[0]?.layout);
+    for (const layout of [directory, detail]) {
+      expect(layoutSchema.safeParse(layout).success).toBe(true);
+    }
+    expect(directory?.lookup).toMatchObject({
+      direction: "instances",
+      typeBaseUrl: systemEntityTypes[key].entityTypeBaseUrl,
+    });
+    expect(detail?.lookup).toMatchObject({
+      direction: "outgoing",
+      typeBaseUrl: systemEntityTypes[linkedKey].entityTypeBaseUrl,
+    });
+  });
+  it("finds a shipment's deliveries through its shipment items", () => {
+    const type = makeType("shipment");
+    type.metadata.recordId.baseUrl =
+      systemEntityTypes.shipment.entityTypeBaseUrl;
+    const [, detail] = viewTargets({ type, entityTypes: [], parentIds: {} });
+    const lookup = builtInViews(detail!)[0]?.layout.lookup;
+    expect(lookup?.through).toEqual({
+      typeBaseUrl: systemEntityTypes.shipmentItem.entityTypeBaseUrl,
+      direction: "outgoing",
+    });
+    for (const direction of ["instances", "matching"] as const) {
+      expect(
+        layoutSchema.safeParse({ fields: [], lookup: { ...lookup, direction } })
+          .success,
+      ).toBe(false);
+    }
+  });
   it("does not match a user type with the same name", () => {
     expect(builtInViews(targetsFor(airport)[0]!)).toEqual([]);
+  });
+});
+
+describe("updateSchedules", () => {
+  const [start, end] = ["start", "end"].map(
+    (name) =>
+      `https://example.com/@air/types/property-type/${name}/` as BaseUrl,
+  ) as [BaseUrl, BaseUrl];
+  const own = { property: start };
+  const linked = { property: end, linked: true as const };
+
+  it("keeps the setting with its property and drops it on removal", () => {
+    expect(updateSchedules([end, start], { [start]: own })).toEqual({
+      [start]: own,
+    });
+    expect(updateSchedules([end], { [start]: own })).toBeUndefined();
+  });
+
+  it("applies an edit to one property", () => {
+    expect(
+      updateSchedules(
+        [start, end],
+        { [start]: own },
+        { field: end, schedule: linked },
+      ),
+    ).toEqual({ [start]: own, [end]: linked });
+    expect(
+      updateSchedules([start], { [start]: own }, { field: start }),
+    ).toBeUndefined();
+  });
+
+  it("is kept when a layout is read", () => {
+    const layout = { fields: [start], fieldSchedules: { [start]: linked } };
+    expect(layoutSchema.parse(layout)).toEqual(layout);
   });
 });

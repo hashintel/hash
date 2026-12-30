@@ -1,17 +1,35 @@
 import { useRef, useState } from "react";
 
-import { Button, Form, Popover, TextInput } from "@hashintel/ds-components";
+import {
+  Button,
+  Form,
+  Popover,
+  Select,
+  TextInput,
+} from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { hint, stack } from "../styles";
 
+import type { Schedule } from "../model";
 import type { BaseUrl } from "@blockprotocol/type-system";
+
+export type ScheduleOption = { schedule: Schedule; text: string };
+
+const noSchedule = "none";
+const scheduleKey = (schedule?: Schedule) =>
+  schedule
+    ? JSON.stringify([schedule.property, !!schedule.linked])
+    : noSchedule;
 
 export const EditItem = ({
   kind,
   item,
   alternatives,
   label,
+  schedule,
+  scheduleOptions,
+  isDate,
   titleFor,
   sampleFor,
   onApply,
@@ -20,12 +38,22 @@ export const EditItem = ({
   item: BaseUrl;
   alternatives: BaseUrl[];
   label?: string;
+  schedule?: Schedule;
+  scheduleOptions: ScheduleOption[];
+  isDate: (value: BaseUrl) => boolean;
   titleFor: (value: BaseUrl) => string;
   sampleFor: (value: BaseUrl) => string;
-  onApply: (value: BaseUrl, label?: string) => void;
+  onApply: (
+    value: BaseUrl,
+    options: { label?: string; schedule?: Schedule },
+  ) => void;
 }) => {
   const trigger = useRef<HTMLButtonElement>(null);
-  const [draft, setDraft] = useState<{ value: BaseUrl; name: string }>();
+  const [draft, setDraft] = useState<{
+    value: BaseUrl;
+    name: string;
+    schedule?: Schedule;
+  }>();
   const [search, setSearch] = useState("");
   const selected = draft?.value ?? item;
   const options = [item, ...alternatives];
@@ -37,10 +65,21 @@ export const EditItem = ({
     setSearch("");
   };
   const name = draft?.name.trim() ? draft.name.trim() : undefined;
-  const changed = selected !== item || name !== label;
+  const comparisons: ScheduleOption[] = [
+    { schedule: { property: selected }, text: "Its first recorded date" },
+    ...scheduleOptions.filter(
+      (option) =>
+        option.schedule.linked ?? option.schedule.property !== selected,
+    ),
+  ];
+  const nextSchedule = isDate(selected) ? draft?.schedule : undefined;
+  const changed =
+    selected !== item ||
+    name !== label ||
+    scheduleKey(nextSchedule) !== scheduleKey(schedule);
   const apply = () => {
     if (changed) {
-      onApply(selected, name);
+      onApply(selected, { label: name, schedule: nextSchedule });
     }
     close();
   };
@@ -56,7 +95,9 @@ export const EditItem = ({
         tooltip={`Edit ${kind} ${label ?? titleFor(item)}`}
         aria-expanded={!!draft}
         onClick={() =>
-          draft ? close() : setDraft({ value: item, name: label ?? "" })
+          draft
+            ? close()
+            : setDraft({ value: item, name: label ?? "", schedule })
         }
       />
       {draft && (
@@ -86,6 +127,31 @@ export const EditItem = ({
                     }}
                   />
                 </Form.Field>
+                {isDate(selected) && (
+                  <Form.Field size="sm" label="Compare with">
+                    <Select
+                      size="sm"
+                      required
+                      width="fullWidth"
+                      items={[
+                        { value: noSchedule, text: "Nothing" },
+                        ...comparisons.map((option) => ({
+                          value: scheduleKey(option.schedule),
+                          text: option.text,
+                        })),
+                      ]}
+                      value={scheduleKey(draft.schedule)}
+                      onChange={(value) =>
+                        setDraft({
+                          ...draft,
+                          schedule: comparisons.find(
+                            (option) => scheduleKey(option.schedule) === value,
+                          )?.schedule,
+                        })
+                      }
+                    />
+                  </Form.Field>
+                )}
                 {options.length > 8 && (
                   <TextInput
                     size="sm"
@@ -134,7 +200,9 @@ export const EditItem = ({
                             {sampleFor(value)}
                           </span>
                         }
-                        onClick={() => setDraft({ ...draft, value })}
+                        onClick={() =>
+                          setDraft({ ...draft, value, schedule: undefined })
+                        }
                       >
                         {titleFor(value)}
                       </Button>

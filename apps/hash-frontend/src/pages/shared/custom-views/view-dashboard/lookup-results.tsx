@@ -10,7 +10,12 @@ import {
   isMatchValue,
   summarizeValues,
 } from "../lookup";
-import { lookupParts, metricKey, updateLabels } from "../model";
+import {
+  lookupParts,
+  metricKey,
+  updateLabels,
+  updateSchedules,
+} from "../model";
 import { stack, row, heading, hint, surface } from "../styles";
 import { AddItems } from "./add-items";
 import { displayValue } from "./display-value";
@@ -24,9 +29,10 @@ import { ResultTable } from "./result-table";
 import { Stats } from "./stats";
 import { TableControls } from "./table-controls";
 import { useLookupPage } from "./use-lookup-page";
+import { useScheduleStatus } from "./use-schedule-status";
 
 import type { Editing } from "../editing-dashboard";
-import type { Lookup, Metric } from "../model";
+import type { Lookup, Metric, Schedule } from "../model";
 import type { MetricMode, MetricContext } from "./metrics";
 import type { Panel } from "./panel-grid";
 import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
@@ -60,6 +66,7 @@ export const LookupResults = ({
   sourceValue,
   fromType,
   titleFor,
+  isDate,
 }: {
   lookup: Lookup;
   editing?: Editing;
@@ -67,6 +74,7 @@ export const LookupResults = ({
   sourceValue?: unknown;
   fromType?: BaseUrl;
   titleFor: (field: BaseUrl) => string;
+  isDate: (field: BaseUrl) => boolean;
 }) => {
   const [builder, setBuilder] = useState<{ mode: MetricMode; key?: string }>();
   const { latestEntityTypes } = useLatestEntityTypesOptional({
@@ -107,6 +115,10 @@ export const LookupResults = ({
     skip || !separateTable || incompleteTable,
   );
   const tablePage = separateTable ? filteredPage : viewPage;
+  const schedule = useScheduleStatus(
+    tablePage.results.map(({ item }) => item),
+    showTable ? lookup.columnSchedules : undefined,
+  );
   const { data, results, hasMore, loading, error } = viewPage;
   const refresh = () => {
     viewPage.refresh();
@@ -117,7 +129,7 @@ export const LookupResults = ({
   const title = type?.titlePlural ?? type?.title ?? "Results";
   const setParts = (
     parts: Partial<Lookup>,
-    columnEdit?: { field: BaseUrl; label?: string },
+    columnEdit?: { field: BaseUrl; label?: string; schedule?: Schedule },
   ) => {
     if (!editing) {
       return;
@@ -133,6 +145,11 @@ export const LookupResults = ({
         columnLabels: updateLabels(
           parts.columns ?? columns,
           lookup.columnLabels,
+          columnEdit,
+        ),
+        columnSchedules: updateSchedules(
+          parts.columns ?? columns,
+          lookup.columnSchedules,
           columnEdit,
         ),
       },
@@ -169,6 +186,13 @@ export const LookupResults = ({
     refresh,
   };
   const describeScope = () => {
+    if (lookup.through) {
+      const { typeBaseUrl } = lookup.through;
+      const middle = latestEntityTypes?.find(
+        ({ metadata }) => metadata.recordId.baseUrl === typeBaseUrl,
+      )?.schema;
+      return `Linked through ${middle?.titlePlural ?? middle?.title ?? "another entity"}`;
+    }
     switch (lookup.direction) {
       case "instances":
         return lookup.filters?.length
@@ -312,21 +336,30 @@ export const LookupResults = ({
               kind="column"
               item={field}
               label={lookup.columnLabels?.[field]}
+              schedule={lookup.columnSchedules?.[field]}
+              scheduleOptions={(editing?.columns ?? [])
+                .filter(({ url }) => isDate(url))
+                .map(({ url, title: text }) => ({
+                  schedule: { property: url },
+                  text,
+                }))}
+              isDate={isDate}
               alternatives={availableColumns.map(({ url }) => url)}
               titleFor={titleFor}
               sampleFor={columnSample}
-              onApply={(next, label) =>
+              onApply={(next, options) =>
                 setParts(
                   {
                     columns: columns.map((other) =>
                       other === field ? next : other,
                     ),
                   },
-                  { field: next, label },
+                  { field: next, ...options },
                 )
               }
             />
           )}
+          statusFor={schedule.statusFor}
           onEntityDbChange={refresh}
           results={tablePage.results}
           maximum={summary === "mixed" ? undefined : summary?.maximum}
@@ -335,6 +368,11 @@ export const LookupResults = ({
           }
           fromType={fromType}
         />
+      )}
+      {schedule.error && (
+        <p className={hint} role="status">
+          Could not compare these dates with their schedule.
+        </p>
       )}
       {separateTable && tablePage.hasMore && (
         <>

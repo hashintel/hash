@@ -2,7 +2,9 @@ import { Button, Icon } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
 import { hint, surface } from "../styles";
+import { ScheduleChip, ScheduleNote } from "./schedule-status";
 
+import type { ScheduleStatus } from "../schedule";
 import type { IconName } from "@hashintel/ds-components";
 import type { ReactNode } from "react";
 
@@ -11,6 +13,7 @@ export const Stat = ({
   value,
   icon,
   detail,
+  status,
   editing,
   onOpen,
 }: {
@@ -18,6 +21,7 @@ export const Stat = ({
   value: string;
   icon?: IconName;
   detail?: string;
+  status?: ScheduleStatus;
   editing?: boolean;
   onOpen?: () => void;
 }) => (
@@ -45,7 +49,15 @@ export const Stat = ({
       })}
     >
       {icon && <Icon name={icon} size="sm" />}
-      {label}
+      <span>
+        {label}
+        {status && (
+          <>
+            {" "}
+            <ScheduleChip status={status} />
+          </>
+        )}
+      </span>
     </div>
     <div
       className={cx(
@@ -67,6 +79,7 @@ export const Stat = ({
         value
       )}
     </div>
+    {status && <ScheduleNote status={status} />}
     {detail && <span className={hint}>{detail}</span>}
   </div>
 );

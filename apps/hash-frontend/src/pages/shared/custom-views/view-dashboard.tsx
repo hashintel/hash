@@ -1,25 +1,44 @@
 import { useMemo } from "react";
 
+import { extractBaseUrl } from "@blockprotocol/type-system";
 import { Button, SegmentedControl } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
+import {
+  systemDataTypes,
+  systemEntityTypes,
+} from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import { usePropertyTypes } from "../../../shared/property-types-context";
 import { DsComponentsScope } from "../ds-components-scope";
-import { updateLabels, hasLookupContent } from "./model";
+import { updateLabels, updateSchedules, hasLookupContent } from "./model";
+import { hint } from "./styles";
 import { AddItems } from "./view-dashboard/add-items";
 import { displayValue } from "./view-dashboard/display-value";
 import { EditItem } from "./view-dashboard/edit-item";
 import { FilePreviews } from "./view-dashboard/file-previews";
+import { LinkPath } from "./view-dashboard/link-path";
 import { LookupFilters } from "./view-dashboard/lookup-filters";
 import { LookupResults } from "./view-dashboard/lookup-results";
 import { PropertyMatch } from "./view-dashboard/property-match";
 import { EditableItem, Reorder } from "./view-dashboard/sortable";
 import { Stat, Stats } from "./view-dashboard/stats";
+import { useLookupPage } from "./view-dashboard/use-lookup-page";
+import { useScheduleStatus } from "./view-dashboard/use-schedule-status";
 
 import type { Editing } from "./editing-dashboard";
-import type { Lookup, View } from "./model";
+import type { Lookup, Schedule, View } from "./model";
 import type { BaseUrl } from "@blockprotocol/type-system";
 import type { HashEntity } from "@local/hash-graph-sdk/entity";
+
+const dateTypes = [systemDataTypes.date, systemDataTypes.datetime].map(
+  ({ dataTypeBaseUrl }) => dataTypeBaseUrl,
+);
+
+const emptyLookup: Lookup = {
+  typeBaseUrl: systemEntityTypes.user.entityTypeBaseUrl,
+  direction: "instances",
+  columns: [],
+};
 
 export const ViewDashboard = ({
   view,
@@ -44,6 +63,22 @@ export const ViewDashboard = ({
       ),
     [propertyTypes],
   );
+  const dates = useMemo(
+    () =>
+      new Set(
+        Object.values(propertyTypes ?? {})
+          .filter(({ schema }) =>
+            schema.oneOf.some(
+              (value) =>
+                "$ref" in value &&
+                dateTypes.includes(extractBaseUrl(value.$ref)),
+            ),
+          )
+          .map(({ metadata }) => metadata.recordId.baseUrl),
+      ),
+    [propertyTypes],
+  );
+  const isDate = (field: BaseUrl) => dates.has(field);
   const titleFor = (field: BaseUrl) =>
     titles.get(field) ??
     field.split("/").at(-2)?.replaceAll("-", " ") ??
@@ -51,22 +86,55 @@ export const ViewDashboard = ({
   const { layout } = view;
   const { fields, lookup } = layout;
   const update = editing?.editor.updateLayout;
+  const sourceValue =
+    lookup?.comparison?.source && entity?.properties[lookup.comparison.source];
+  const usesLinkedDates = Object.values(layout.fieldSchedules ?? {}).some(
+    ({ linked }) => linked,
+  );
+  const linkedPage = useLookupPage(
+    lookup ? { ...lookup, table: undefined } : emptyLookup,
+    entity?.entityId,
+    sourceValue,
+    !usesLinkedDates || !lookup || !entity,
+  );
+  const schedule = useScheduleStatus(
+    entity ? [entity] : [],
+    layout.fieldSchedules,
+    linkedPage.hasMore ? [] : linkedPage.results.map(({ item }) => item),
+  );
   const availableFields =
     editing?.fields.filter((field) => !fields.includes(field.url)) ?? [];
   const fieldSample = (url: BaseUrl) =>
     displayValue(entity?.properties[url], url);
   const setFields = update
-    ? (next: BaseUrl[], edit?: { field: BaseUrl; label?: string }) =>
+    ? (
+        next: BaseUrl[],
+        edit?: { field: BaseUrl; label?: string; schedule?: Schedule },
+      ) =>
         update({
           ...layout,
           fields: next,
           fieldLabels: updateLabels(next, layout.fieldLabels, edit),
+          fieldSchedules: updateSchedules(next, layout.fieldSchedules, edit),
         })
     : undefined;
   const setLookup = (next?: Lookup) => update?.({ ...layout, lookup: next });
   const tableType = editing?.choices.find(
     (item) => item.metadata.recordId.baseUrl === lookup?.typeBaseUrl,
   );
+  const lookupTitle =
+    tableType?.schema.titlePlural ?? tableType?.schema.title ?? "Results";
+  const scheduleOptions = [
+    ...(editing?.fields ?? [])
+      .filter(({ url }) => isDate(url))
+      .map(({ url, title }) => ({ schedule: { property: url }, text: title })),
+    ...(lookup ? (editing?.columns ?? []) : [])
+      .filter(({ url }) => isDate(url))
+      .map(({ url, title }) => ({
+        schedule: { property: url, linked: true as const },
+        text: `${lookupTitle}: ${title}`,
+      })),
+  ];
   return (
     <DsComponentsScope>
       <div
@@ -108,6 +176,7 @@ export const ViewDashboard = ({
                         editing={!!editing}
                         label={title}
                         value={fieldSample(field)}
+                        status={entity && schedule.statusFor(entity, field)}
                       />
                     );
                     return setFields ? (
@@ -120,15 +189,18 @@ export const ViewDashboard = ({
                             kind="property"
                             item={field}
                             label={label}
+                            schedule={layout.fieldSchedules?.[field]}
+                            scheduleOptions={scheduleOptions}
+                            isDate={isDate}
                             alternatives={availableFields.map(({ url }) => url)}
                             titleFor={titleFor}
                             sampleFor={fieldSample}
-                            onApply={(next, name) =>
+                            onApply={(next, options) =>
                               setFields(
                                 fields.map((value) =>
                                   value === field ? next : value,
                                 ),
-                                { field: next, label: name },
+                                { field: next, ...options },
                               )
                             }
                           />
@@ -145,6 +217,11 @@ export const ViewDashboard = ({
                   })}
                 </Stats>
               </Reorder>
+            )}
+            {(schedule.error || linkedPage.error || linkedPage.hasMore) && (
+              <p className={hint} role="status">
+                Could not compare all of these dates with their schedule.
+              </p>
             )}
             <FilePreviews
               items={layout.filePreviews ?? []}
@@ -172,6 +249,7 @@ export const ViewDashboard = ({
                     onAdd: () =>
                       setLookup({
                         direction: lookup?.direction ?? "outgoing",
+                        through: lookup?.through,
                         typeBaseUrl: item.metadata.recordId.baseUrl,
                         columns: [],
                       }),
@@ -196,6 +274,10 @@ export const ViewDashboard = ({
                         setLookup({
                           ...lookup,
                           direction,
+                          through:
+                            direction === "matching"
+                              ? undefined
+                              : lookup.through,
                           comparison: undefined,
                         })
                       }
@@ -214,6 +296,15 @@ export const ViewDashboard = ({
             )}
           </>
         )}
+        {editing &&
+          (lookup?.direction === "outgoing" ||
+            lookup?.direction === "incoming") && (
+            <LinkPath
+              lookup={lookup}
+              choices={editing.choices}
+              onChange={setLookup}
+            />
+          )}
         {editing && lookup?.direction === "matching" && (
           <PropertyMatch
             lookup={lookup}
@@ -232,21 +323,22 @@ export const ViewDashboard = ({
         {lookup && (
           <LookupResults
             key={
-              String(entity?.entityId) + lookup.typeBaseUrl + lookup.direction
+              String(entity?.entityId) +
+              lookup.typeBaseUrl +
+              lookup.direction +
+              JSON.stringify(lookup.through)
             }
             lookup={lookup}
             editing={editing}
             entityId={entity?.entityId}
-            sourceValue={
-              lookup.comparison?.source &&
-              entity?.properties[lookup.comparison.source]
-            }
+            sourceValue={sourceValue}
             fromType={
               view.kind === "type"
                 ? view.type.metadata.recordId.baseUrl
                 : undefined
             }
             titleFor={titleFor}
+            isDate={isDate}
           />
         )}
       </div>

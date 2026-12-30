@@ -6,7 +6,7 @@ import {
 
 import { viewId } from "./model";
 
-import type { Lookup, Metric, View, ViewTarget } from "./model";
+import type { Lookup, Metric, Schedules, View, ViewTarget } from "./model";
 import type { BaseUrl } from "@blockprotocol/type-system";
 
 type Property = { propertyTypeBaseUrl: BaseUrl };
@@ -16,6 +16,7 @@ type BuiltInView = {
   metrics?: Metric[];
   detail: string;
   highlights: Property[];
+  schedules?: Schedules;
   related?: Lookup;
 };
 
@@ -186,6 +187,87 @@ const layouts = new Map<BaseUrl, BuiltInView>([
       },
     },
   ],
+  [
+    types.salesOrder.entityTypeBaseUrl,
+    {
+      directory: "Sales orders",
+      columns: [
+        properties.orderDate,
+        properties.requestedDeliveryDate,
+        properties.netValue,
+      ],
+      detail: "Order and line items",
+      highlights: [
+        properties.salesOrderNumber,
+        properties.orderDate,
+        properties.requestedDeliveryDate,
+        properties.netValue,
+        properties.currencyCode,
+      ],
+      related: {
+        typeBaseUrl: types.salesOrderItem.entityTypeBaseUrl,
+        direction: "outgoing",
+        columns: urls([
+          properties.itemNumber,
+          properties.orderQuantity,
+          properties.netValue,
+        ]),
+      },
+    },
+  ],
+  [
+    types.shipment.entityTypeBaseUrl,
+    {
+      directory: "Shipments",
+      columns: [
+        properties.actualDepartureDate,
+        properties.plannedShipmentEndDate,
+        properties.actualShipmentEndDate,
+        properties.route,
+      ],
+      detail: "Shipment and deliveries",
+      highlights: [
+        properties.shipmentNumber,
+        properties.actualDepartureDate,
+        properties.plannedShipmentEndDate,
+        properties.actualShipmentEndDate,
+        properties.route,
+      ],
+      schedules: {
+        [properties.actualDepartureDate.propertyTypeBaseUrl]: {
+          property: properties.plannedGoodsIssueDate.propertyTypeBaseUrl,
+          linked: true,
+        },
+        [properties.plannedShipmentEndDate.propertyTypeBaseUrl]: {
+          property: properties.plannedShipmentEndDate.propertyTypeBaseUrl,
+        },
+        [properties.actualShipmentEndDate.propertyTypeBaseUrl]: {
+          property: properties.plannedShipmentEndDate.propertyTypeBaseUrl,
+        },
+      },
+      related: {
+        typeBaseUrl: types.delivery.entityTypeBaseUrl,
+        direction: "outgoing",
+        through: {
+          typeBaseUrl: types.shipmentItem.entityTypeBaseUrl,
+          direction: "outgoing",
+        },
+        columns: urls([
+          properties.scheduledDeliveryDate,
+          properties.plannedGoodsIssueDate,
+          properties.actualGoodsIssueDate,
+        ]),
+        columnSchedules: {
+          [properties.scheduledDeliveryDate.propertyTypeBaseUrl]: {
+            property: properties.scheduledDeliveryDate.propertyTypeBaseUrl,
+          },
+          [properties.actualGoodsIssueDate.propertyTypeBaseUrl]: {
+            property: properties.plannedGoodsIssueDate.propertyTypeBaseUrl,
+          },
+        },
+      },
+    },
+  ],
 ]);
 
 // Use the same stable ID as a stored view so links survive the first shared edit.
@@ -223,7 +305,11 @@ export const builtInViews = (target: ViewTarget): View[] => {
               metrics: definition.metrics,
             },
           }
-        : { fields: urls(definition.highlights), lookup: definition.related },
+        : {
+            fields: urls(definition.highlights),
+            fieldSchedules: definition.schedules,
+            lookup: definition.related,
+          },
     },
   ];
 };
