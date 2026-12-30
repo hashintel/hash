@@ -79,7 +79,6 @@ const timingOf = (fields: Fields | null): Timing => ({
 const isSceneKey = (key: HirValue | undefined): key is SceneKey =>
   typeof key === "string" || typeof key === "number" || typeof key === "bigint";
 
-/** What reading a state gives. */
 export type SceneReading = {
   state: SceneState;
   /** Keys that more than one element has. Only the first element of each moves. */
