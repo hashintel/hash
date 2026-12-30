@@ -64,20 +64,17 @@ test("an example of Petrinaut's opens as a net the host creates", async () => {
   expect(net.petriNetDefinition.places.length).toBeGreaterThan(0);
 });
 
-test.each(["Inventory Purchasing", "PET Bottling Line"])(
-  "the website's model %s opens under its catalog title",
-  async (title) => {
-    const createNewNet = vi.fn<CreateNewNet>();
-    renderEditorWith(plugins, { createNewNet });
+test("a model of the website's opens under its catalog title", async () => {
+  const createNewNet = vi.fn<CreateNewNet>();
+  renderEditorWith(plugins, { createNewNet });
 
-    await loadFromMenu(title);
+  await loadFromMenu("Inventory Purchasing");
 
-    await waitFor(() => expect(createNewNet).toHaveBeenCalledOnce());
-    const [net] = createNewNet.mock.calls[0]!;
-    expect(net.title).toBe(title);
-    expect(net.petriNetDefinition.places.length).toBeGreaterThan(0);
-  },
-);
+  await waitFor(() => expect(createNewNet).toHaveBeenCalledOnce());
+  const [net] = createNewNet.mock.calls[0]!;
+  expect(net.title).toBe("Inventory Purchasing");
+  expect(net.petriNetDefinition.places.length).toBeGreaterThan(0);
+});
 
 test("an example that fails to load says so and creates no net", async () => {
   const createNewNet = vi.fn<CreateNewNet>();

@@ -64,7 +64,6 @@ type ModelInstance = Hoverable & {
   color?: undefined;
 };
 
-/** What one instance of a batch draws. */
 type Entry = Hoverable & { matrix: Matrix4 };
 
 /** A draw list whose models are looked up. */

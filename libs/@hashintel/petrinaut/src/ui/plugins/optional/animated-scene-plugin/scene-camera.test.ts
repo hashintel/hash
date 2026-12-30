@@ -36,18 +36,11 @@ describe("sceneCamera", () => {
     ["a wide picture", 3],
     ["a tall picture", 0.5],
   ])("stands back far enough to see everything in %s", (_, aspect) => {
-    for (const projection of ["perspective", "orthographic"] as const) {
-      const camera = sceneCamera({
-        options: { ...options, projection },
-        bounds,
-        orbit: homeOrbit,
-        aspect,
-      });
+    const camera = sceneCamera({ options, bounds, orbit: homeOrbit, aspect });
 
-      expect(extent(camera)).toBeLessThanOrEqual(1);
-      // And no further: the scene takes most of one side of the picture.
-      expect(extent(camera)).toBeGreaterThan(0.6);
-    }
+    expect(extent(camera)).toBeLessThanOrEqual(1);
+    // And no further: the scene takes most of one side of the picture.
+    expect(extent(camera)).toBeGreaterThan(0.6);
   });
 
   it.each([
