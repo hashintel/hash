@@ -562,11 +562,16 @@ describe("ownership", () => {
           id<EntryId>(5),
           id<EntryId>(9),
         ]);
-        const results = await snapshot.ledgerEntries(root, ["pi.tool-result"]);
+        const results = await snapshot.entriesByKinds(
+          root,
+          ["pi.tool-result"],
+          undefined,
+          id<EntryId>(Number.MAX_SAFE_INTEGER),
+        );
         const tasks = await snapshot.tasks([id<TaskId>(4), id<TaskId>(7)]);
         return {
           entries: [...entries.values()],
-          results: results.map(({ entry: found }) => found),
+          results,
           taskIds: [...tasks.keys()].toSorted((left, right) => left - right),
           sharing: await snapshot.doneSubmissionsAnswering(root, [
             id<EntryId>(9),

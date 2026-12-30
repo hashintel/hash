@@ -11,11 +11,20 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import {
   type ConversationId,
+  type EntryRecord,
   type JsonObject,
+  type SubmissionRecord,
 } from "@earendil-works/pi-durable";
 import { expect, test, vi } from "vitest";
 
-import { droppedKindsNote, foldCommits } from "@hashintel/brunch-agent";
+import {
+  brunchSignals,
+  droppedKindsNote,
+  foldCommits,
+  type LedgerComment,
+  ledgerCommentsMessage,
+  type LedgerHistory,
+} from "@hashintel/brunch-agent";
 
 import {
   ledgerCommit,
@@ -60,6 +69,9 @@ import {
 import type { HashAgentServer } from "../../src/server/server.ts";
 
 setUpHashAgentFixture();
+
+/** Text of the statement that reads the Ledger's entries, and of no other. */
+const ledgerRead = "UNION ALL";
 
 const partsOf = (row: PublicMessage | undefined) => {
   const [call, result] = row?.parts ?? [];
@@ -865,7 +877,7 @@ test("ledger_query uses a fixed O(1) snapshot query count independent of placed 
         // oxlint-disable-next-line eslint/no-await-in-loop -- Each turn settles before the next.
         await settledFrame(server, alice, turn);
       }
-      const largeHold = gated.hold("LEFT JOIN");
+      const largeHold = gated.hold(ledgerRead);
       expect(
         (await submit(server, { ...alice, body: send("u-7") })).status,
       ).toBe(200);
@@ -878,7 +890,7 @@ test("ledger_query uses a fixed O(1) snapshot query count independent of placed 
         (await submit(server, { ...smallAlice, body: send("solo-1") })).status,
       ).toBe(200);
       await settledFrame(server, smallAlice, 1);
-      const smallHold = gated.hold("LEFT JOIN");
+      const smallHold = gated.hold(ledgerRead);
       expect(
         (await submit(server, { ...smallAlice, body: send("solo-2") })).status,
       ).toBe(200);
@@ -909,7 +921,7 @@ test("ledger_query uses a fixed O(1) snapshot query count independent of placed 
     { provider: scripted, pool: gated.pool },
   );
 
-  // Fixed snapshot roundtrips: BEGIN, storages, entries LEFT JOIN tasks, submissions, COMMIT (5 statements) regardless of N.
+  // Fixed snapshot roundtrips: BEGIN, storages, entries, submissions, COMMIT (5 statements) regardless of N.
   expect(smallQueryStatements).toBe(5);
   expect(largeQueryStatements).toBe(5);
   expect(gated.mostInFlightOnReads()).toBe(1);
@@ -981,7 +993,7 @@ test("held ledger_query PG read does not hold the writer lock, keeps a stable sn
       ).toBe(200);
       await settledFrame(server, alice, 1);
 
-      const held = gated.hold("LEFT JOIN");
+      const held = gated.hold(ledgerRead);
       expect(
         (await submit(server, { ...alice, body: send("trigger-query") }))
           .status,
@@ -1023,7 +1035,7 @@ test("held ledger_query PG read does not hold the writer lock, keeps a stable sn
     const target = aliceIn(conversationId);
     const server = await startServer(heldProvider, { pool: heldPool.pool });
     try {
-      const held = heldPool.hold("LEFT JOIN");
+      const held = heldPool.hold(ledgerRead);
       expect(
         (await submit(server, { ...target, body: send("trigger") })).status,
       ).toBe(200);
@@ -1091,7 +1103,7 @@ test("held ledger_query PG read does not hold the writer lock, keeps a stable sn
     pool: retirePool.pool,
   });
   try {
-    const held = retirePool.hold("LEFT JOIN");
+    const held = retirePool.hold(ledgerRead);
     expect(
       (await submit(retireServer, { ...retireTarget, body: send("trigger") }))
         .status,
@@ -1191,4 +1203,392 @@ test("comment turns resolve Ledger comments without counting as spoken interview
     },
     { provider: scripted },
   );
+});
+
+/** The parsed records of `table` that `key`'s storage holds, in ID order. */
+const storedRecords = async <T>(
+  key: string,
+  table: "entries" | "submissions" | "tasks",
+) =>
+  (
+    await runtimePool().query<{ record: string }>(
+      `SELECT r.record FROM "${schema}".${table} r JOIN "${schema}".storages USING (storage_id)
+        WHERE storage_key = $1 ORDER BY r.id`,
+      [key],
+    )
+  ).rows.map(({ record }) => JSON.parse(record) as T);
+
+/** Stores `details` in place of the details of the `ledger_commit` result of task `taskId`. */
+const storeCommitDetails = async (
+  key: string,
+  taskId: number | undefined,
+  details: unknown,
+) => {
+  const entry = (await storedRecords<EntryRecord>(key, "entries")).find(
+    ({ byTaskId }) => byTaskId === taskId,
+  );
+  const [message] = entry?.model ?? [];
+  if (entry === undefined || message === undefined) {
+    throw new Error(`Task ${taskId} has no stored result.`);
+  }
+  const { rowCount } = await runtimePool().query(
+    `UPDATE "${schema}".entries SET record = $3
+      WHERE id = $2 AND storage_id = (SELECT storage_id FROM "${schema}".storages WHERE storage_key = $1)`,
+    [
+      key,
+      entry.id,
+      JSON.stringify({ ...entry, model: [{ ...message, details }] }),
+    ],
+  );
+  expect(rowCount).toBe(1);
+};
+
+/** The Ledger folded from every entry, task and submission `key` stores, each tool result under its assistant entry. */
+const foldEverything = async (key: string) => {
+  const [entries, tasks, submissions] = await Promise.all([
+    storedRecords<EntryRecord>(key, "entries"),
+    storedRecords<{ id: number; input?: { assistant?: number } }>(key, "tasks"),
+    storedRecords<SubmissionRecord>(key, "submissions"),
+  ]);
+  const partsBy = (assistantId: number) =>
+    tasks
+      .filter(({ input }) => input?.assistant === assistantId)
+      .flatMap(({ id }) => {
+        const message = entries.find(({ byTaskId }) => byTaskId === id)
+          ?.model?.[0];
+        if (message?.role !== "toolResult") {
+          return [];
+        }
+        const details = message.details as
+          | { input?: unknown; output?: unknown }
+          | undefined;
+        return [
+          {
+            type: "dynamic-tool",
+            toolName: message.toolName,
+            toolCallId: `tool:${id}`,
+            state: message.isError ? "output-error" : "output-available",
+            input: details?.input,
+            output: details?.output,
+          },
+        ];
+      });
+  return foldCommits({
+    messages: entries.flatMap((entry): LedgerHistory["messages"][number][] => {
+      if (entry.kind === "pi.assistant") {
+        return [
+          {
+            id: `assistant:${entry.id}`,
+            role: "assistant" as const,
+            parts: partsBy(entry.id),
+          },
+        ];
+      }
+      const message = entry.model?.[0];
+      if (entry.kind !== "hash-agent.user" || message?.role !== "user") {
+        return [];
+      }
+      const id = `send:${submissions.find((submission) => submission.entry === entry.id)?.id}`;
+      const { comments } = entry.data as {
+        comments?: readonly LedgerComment[];
+      };
+      return comments === undefined
+        ? [
+            {
+              id,
+              role: "user" as const,
+              parts: [{ type: "text", text: message.content }],
+            },
+          ]
+        : [
+            {
+              id,
+              role: "system" as const,
+              signal: { tagName: brunchSignals.ledgerComments },
+              parts: [
+                { type: "text", text: ledgerCommentsMessage(comments).body },
+              ],
+            },
+          ];
+    }),
+  });
+};
+
+test("the Ledger folds from its own entries as it does from every stored one, and only a reply in its own exchange lets a commit close it", async () => {
+  const alice = aliceIn("ledger-same-fold");
+  const key = keyOf(alice.conversationId);
+  const comment = {
+    id: "n1",
+    records: ["e1"],
+    quote: "Dryer",
+    text: "Call it the kiln",
+  } as const;
+  const kiln = {
+    entries: [
+      [
+        "entity/update/e1",
+        {
+          name: "Kiln",
+          kind: "resource",
+          origin: "stated",
+          status: "confirmed",
+          resolves: ["n1"],
+        },
+      ],
+    ],
+    endTurn: true,
+  } as const satisfies JsonObject;
+  const scripted = scriptedProvider();
+  // Every commit has the provider ID "same".
+  scripted.script([
+    // A reply, then a closing commit without one: the exchange has replied.
+    scripted.step([fauxText("Noted."), commit(dryer, "same")], { tools: true }),
+    scripted.step([commit(oneDryer, "same")], { tools: true }),
+    // Comments open an exchange of their own: the reply before them does not let its first commit close it.
+    scripted.step([commit(kiln, "same")], { tools: true }),
+    scripted.step([commit(refusedClosing, "same")], { tools: true }),
+    scripted.step(
+      [commit({ entries: [["claim/create", { name: "Dryer" }]] }, "same")],
+      { tools: true },
+    ),
+    scripted.step("Renamed."),
+    scripted.step([fauxText("Third."), commit(entityCommit("Oven"), "same")], {
+      tools: true,
+    }),
+  ]);
+  await withServer(
+    async (server) => {
+      const bodies = [
+        send("one"),
+        { clientDeliveryKey: "two", input: { comments: [comment] } },
+        send("three"),
+      ];
+      for (const [index, body] of bodies.entries()) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Each send settles before the next.
+        expect((await submit(server, { ...alice, body })).status).toBe(200);
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Each send settles before the next.
+        await settledFrame(server, alice, index + 1);
+        expect(scripted.requests).toHaveLength([2, 6, 7][index]!);
+      }
+    },
+    { provider: scripted },
+  );
+
+  // The last commit's receipt names an ID its input does not yield, so the fold rejects it.
+  const commits = await storedCommits(key);
+  expect(
+    commits.map(({ isError, details }) =>
+      isError ? "error" : details?.output.status,
+    ),
+  ).toEqual([
+    "recorded",
+    "recorded",
+    "recorded",
+    "refused",
+    "error",
+    "recorded",
+  ]);
+  const last = commits.at(-1);
+  await storeCommitDetails(key, last?.taskId, {
+    ...last?.details,
+    output: { ...last?.details?.output, ids: ["e7"] },
+  });
+
+  const reopened = scriptedProvider();
+  reopened.script([
+    reopened.step(
+      [
+        fauxToolCall("ledger_query", {}, { id: "query" }),
+        commit(entityCommit("Press"), "same"),
+      ],
+      { tools: true },
+    ),
+    reopened.step("Fourth."),
+  ]);
+  await withServer(
+    async (server) => {
+      await submit(server, { ...alice, body: send("four") });
+      await settledFrame(server, alice, 4);
+    },
+    { provider: reopened },
+  );
+  const [queried, recorded] = toolResultsOf(reopened.requests[1]).slice(-2);
+  expect(queried?.parsed).toMatchObject({
+    revision: 3,
+    rejected: [`tool:${last?.taskId}`],
+  });
+  // The rejected commit keeps the ID its input yields.
+  expect(recorded?.parsed).toMatchObject({ revision: 4, ids: ["e3"] });
+
+  const folded = await readStored(key, readLedger);
+  const expected = await foldEverything(key);
+  expect(folded).toEqual(expected);
+  expect(expected).toMatchObject({
+    revision: 4,
+    rejected: [`tool:${last?.taskId}`],
+    state: {
+      entities: [
+        { address: "e1", name: "Kiln" },
+        { address: "e3", name: "Press" },
+      ],
+      claims: [{ address: "c1" }],
+      comments: [{ id: "n1", resolvedBy: "e1" }],
+    },
+  });
+  expect(expected.state.turns).toHaveLength(3);
+});
+
+/** Copies `from`'s storage to `to`, under the same IDs. */
+const copyStorage = async (from: string, to: string) => {
+  const pool = runtimePool();
+  const { rows } = await pool.query<{ source: string; copy: string }>(
+    `INSERT INTO "${schema}".storages (storage_key, owner_token, next_id, next_seq)
+      SELECT $2, owner_token, next_id, next_seq FROM "${schema}".storages WHERE storage_key = $1
+      RETURNING storage_id AS copy, (SELECT storage_id FROM "${schema}".storages WHERE storage_key = $1) AS source`,
+    [from, to],
+  );
+  const { rows: tables } = await pool.query<{ name: string; columns: string }>(
+    `SELECT table_name AS name, string_agg(column_name, ', ') AS columns FROM information_schema.columns
+      WHERE table_schema = $1 AND column_name <> 'storage_id'
+        AND table_name NOT IN ('storages', 'schema_version')
+      GROUP BY table_name`,
+    [schema],
+  );
+  await Promise.all(
+    tables.map(({ name, columns }) =>
+      pool.query(
+        `INSERT INTO "${schema}".${name} (storage_id, ${columns})
+          SELECT $2, ${columns} FROM "${schema}".${name} WHERE storage_id = $1`,
+        [rows[0]?.source, rows[0]?.copy],
+      ),
+    ),
+  );
+};
+
+test("a Ledger call returns the same rows and bytes to Node whatever else its conversation stores: queries, skills, earlier prose and writes", async () => {
+  const queries = 25;
+  const long = aliceIn("ledger-long-history");
+  const bare = aliceIn("ledger-bare-history");
+  const longKey = keyOf(long.conversationId);
+  const bareKey = keyOf(bare.conversationId);
+  const scripted = scriptedProvider(100_000_000);
+  const largeLedger = {
+    entries: [
+      ["entity/create", { name: "Dryer", kind: "resource" }],
+      ...Array.from({ length: 10 }, (_, index) => [
+        "claim/create",
+        { text: `${index} ${"dry ".repeat(990)}`, entities: ["$0"] },
+      ]),
+    ],
+    endTurn: true,
+  } as JsonObject;
+  scripted.script([
+    scripted.step([fauxText("Noted."), commit(largeLedger, "c-1")], {
+      tools: true,
+    }),
+    scripted.step(
+      [
+        fauxText("Earlier prose. ".repeat(1_000)),
+        ...Array.from({ length: queries }, (_, index) =>
+          fauxToolCall("ledger_query", {}, { id: `q-${index}` }),
+        ),
+        fauxToolCall("activate_skill", { name: "eliciting" }, { id: "s" }),
+      ],
+      { tools: true },
+    ),
+    scripted.step("Read it."),
+  ]);
+  await withServer(
+    async (server) => {
+      await submit(server, { ...long, body: send("one") });
+      await settledFrame(server, long, 1);
+      await submit(server, { ...long, body: send("two") });
+      await settledFrame(server, long, 2);
+    },
+    { provider: scripted },
+  );
+
+  // The copy lacks the second exchange's calls, their results and the prose beside them; the original gains writes.
+  await copyStorage(longKey, bareKey);
+  const storageId = `storage_id = (SELECT storage_id FROM "${schema}".storages WHERE storage_key = $1)`;
+  const removed = await runtimePool().query<{ kind: string; record: string }>(
+    `DELETE FROM "${schema}".entries WHERE ${storageId}
+        AND ((kind = 'pi.tool-result' AND NOT is_ledger_commit)
+          OR (kind = 'pi.assistant' AND strpos(record, 'Earlier prose.') > 0))
+      RETURNING kind, record`,
+    [bareKey],
+  );
+  expect(removed.rows).toHaveLength(queries + 2);
+  expect(
+    removed.rows.filter(
+      ({ kind, record }) =>
+        kind === "pi.tool-result" && Buffer.byteLength(record) > 38_000,
+    ),
+  ).toHaveLength(queries);
+  const written = await runtimePool().query(
+    `INSERT INTO "${schema}".submissions (storage_id, id, conversation_id, type, status, record)
+      SELECT storage_id, 1000000 + n, conversation_id, 'write', 'done',
+        json_build_object('id', 1000000 + n, 'conversationId', 1, 'type', 'write', 'status', 'done', 'entry', 1)::text
+      FROM (SELECT * FROM "${schema}".submissions WHERE ${storageId} LIMIT 1) AS input
+        CROSS JOIN generate_series(1, 50) AS n`,
+    [longKey],
+  );
+  expect(written.rowCount).toBe(50);
+
+  /** What a query and then a commit, each in its own exchange, return to Node. */
+  const measure = async (target: typeof long) => {
+    const gated = gatedPool();
+    const measured = scriptedProvider(100_000_000);
+    measured.script([
+      measured.step([fauxToolCall("ledger_query", {}, { id: "q" })], {
+        tools: true,
+      }),
+      measured.step("Queried."),
+      measured.step([fauxText("Third."), commit(entityCommit("Oven"), "c")], {
+        tools: true,
+      }),
+    ]);
+    const returned: ReturnType<typeof gated.returnedOn>[] = [];
+    await withServer(
+      async (server) => {
+        for (const [index, name] of ["query", "commit"].entries()) {
+          const held = gated.hold(ledgerRead);
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Each send settles before the next.
+          await submit(server, { ...target, body: send(name) });
+          // oxlint-disable-next-line eslint/no-await-in-loop -- The call's read, once it reaches the statement.
+          const checkout = await held;
+          gated.release();
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Each send settles before the next.
+          await settledFrame(server, target, index + 3);
+          returned.push(gated.returnedOn(checkout));
+        }
+      },
+      { provider: measured, pool: gated.pool },
+    );
+    expect(toolResultsOf(measured.requests[1]).at(-1)?.parsed).toMatchObject({
+      revision: 1,
+    });
+    expect(
+      (await storedCommits(keyOf(target.conversationId))).at(-1),
+    ).toMatchObject({ details: { output: { revision: 2, ids: ["e2"] } } });
+    return returned;
+  };
+  const [longQuery, longCommit] = await measure(long);
+  const [bareQuery, bareCommit] = await measure(bare);
+  // The Ledger's entries (three sends and a commit), the input submissions, and COMMIT.
+  expect(longQuery?.map(({ rowCount }) => rowCount)).toEqual([0, 4, 3, 0]);
+  expect(longQuery).toEqual(bareQuery);
+
+  // A commit also reads its task first, and the one assistant entry of its exchange last. That entry holds its
+  // request's token usage, which does grow with the history, so its bytes are left out.
+  expect(longCommit?.map(({ rowCount }) => rowCount)).toEqual([
+    0, 1, 5, 4, 1, 0,
+  ]);
+  const besidesExchange = (read: typeof longCommit) =>
+    read?.map(({ text, rowBytes, rowCount }) =>
+      text.includes("opened_id")
+        ? { text, rowCount }
+        : { text, rowBytes, rowCount },
+    );
+  expect(besidesExchange(longCommit)).toEqual(besidesExchange(bareCommit));
 });

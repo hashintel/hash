@@ -653,6 +653,15 @@ export const gatedPool = () => {
         .filter((statement) => statement.checkout === checkout)
         .map(({ text, rowBytes, rowCount }) => ({ text, rowBytes, rowCount }));
     },
+    /** What each statement of the snapshot read on `checkout` returned to Node, after the statement that began it. */
+    returnedOn: (checkout: number) =>
+      statements
+        .filter(
+          (statement) =>
+            statement.checkout === checkout &&
+            !statement.text.includes(snapshotStart),
+        )
+        .map(({ text, rowBytes, rowCount }) => ({ text, rowBytes, rowCount })),
     /** The rows each statement containing `matching` returned, in order. */
     rowCounts: (matching: string) =>
       statements.flatMap((s) => (s.text.includes(matching) ? s.rowCount : [])),

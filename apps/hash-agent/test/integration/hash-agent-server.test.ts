@@ -18,6 +18,7 @@ import {
 import {
   AssistantEntry,
   createRegistry,
+  type EntryId,
   Harness,
   InboxDoc,
   LiveDoc,
@@ -633,11 +634,15 @@ test("an answer longer than a frame is shown as a marked excerpt of its head, ke
       ).toBeLessThanOrEqual(maxDisplayedProseBytes);
 
       // Storage keeps the answer whole, its reasoning beside it.
-      const stored = await readStored(
-        key,
-        async (snapshot, rootId) =>
-          (await snapshot.ledgerEntries(rootId, [AssistantEntry.kind])).at(-1)
-            ?.entry,
+      const stored = await readStored(key, async (snapshot, rootId) =>
+        (
+          await snapshot.entriesByKinds(
+            rootId,
+            [AssistantEntry.kind],
+            undefined,
+            Number.MAX_SAFE_INTEGER as EntryId,
+          )
+        ).at(-1),
       );
       expect(stored !== undefined && AssistantEntry.is(stored)).toBe(true);
       expect(stored?.model?.[0]).toMatchObject({
@@ -1547,7 +1552,17 @@ test("versionLoad advances only on placed entries across queued withdrawal, queu
       });
       const snap = await readStored(key, async (snapshot) => ({
         load: await currentPlacedVersionLoad(snapshot, ROOT_CONVERSATION_ID),
-        all: await snapshot.submissions(ROOT_CONVERSATION_ID),
+        writes: (
+          await snapshot.scanSubmissionsDescending(
+            {
+              conversationId: ROOT_CONVERSATION_ID,
+              statuses: ["done"],
+              types: ["write"],
+            },
+            1,
+            undefined,
+          )
+        ).items,
         inputs: (
           await snapshot.scanSubmissionsDescending(
             {
@@ -1561,9 +1576,7 @@ test("versionLoad advances only on placed entries across queued withdrawal, queu
         ).items,
       }));
       expect(snap.load).toEqual(load2);
-      expect(
-        snap.all.some((sub) => sub.type === "write" && sub.status === "done"),
-      ).toBe(true);
+      expect(snap.writes).toMatchObject([{ type: "write", status: "done" }]);
       expect(snap.inputs).toHaveLength(13);
       const store = await openPostgresStorage({
         pool: runtimePool(),

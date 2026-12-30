@@ -80,22 +80,18 @@ export type ConversationSnapshot = {
     readonly next?: CompletedToolCursor;
   }>;
   /**
-   * For each answer ID in `answerIds`, all `pi.assistant` entries in its exchange (strictly after the latest `userKind`
-   * entry `< answerId`, up to and including `answerId`) in ascending entry order, in one bounded CTE query.
+   * For each assistant entry ID in `answerIds`, all `pi.assistant` entries in its exchange (strictly after the latest
+   * placed send `< answerId`, up to and including `answerId`) in ascending entry order, in one bounded CTE query.
    */
   exchangeAssistants(
     conversationId: ConversationId,
-    userKind: string,
     answerIds: readonly EntryId[],
   ): Promise<ReadonlyMap<EntryId, readonly EntryRecord[]>>;
   /**
-   * `conversationId`'s entries of one of `kinds`, oldest first, each paired with its issuing task's `assistant_id`
-   * when present: one query, no pagination or `jsonb` record casts.
+   * The entries `conversationId`'s Ledger is folded from, oldest first, in one query: its placed sends, and its
+   * non-error `ledger_commit` results, each with the assistant entry that issued the call.
    */
-  ledgerEntries(
-    conversationId: ConversationId,
-    kinds: readonly string[],
-  ): Promise<
+  ledgerEntries(conversationId: ConversationId): Promise<
     readonly {
       readonly entry: EntryRecord;
       readonly assistantId?: EntryId;
@@ -126,8 +122,8 @@ export type ConversationSnapshot = {
     conversationId: ConversationId,
     at?: EntryId,
   ): Promise<EntryRecord | undefined>;
-  /** All submissions of `conversationId`, oldest first, in one query. */
-  submissions(
+  /** `conversationId`'s submissions of type `input`, whatever their status, oldest first, in one query. */
+  inputSubmissions(
     conversationId: ConversationId,
   ): Promise<readonly SubmissionRecord[]>;
   /** `conversationId`'s tasks not yet terminal, in ID order. */

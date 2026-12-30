@@ -296,7 +296,7 @@ export const readPostgresSnapshot = async <T>(
                     },
                   };
             },
-            exchangeAssistants: async (conversationId, userKind, answerIds) => {
+            exchangeAssistants: async (conversationId, answerIds) => {
               const grouped = new Map<EntryId, EntryRecord[]>();
               if (answerIds.length === 0) {
                 return grouped;
@@ -309,7 +309,7 @@ export const readPostgresSnapshot = async <T>(
                       COALESCE(
                         (SELECT MAX(u.id) FROM ${tables.entries} u
                           WHERE u.storage_id = $1 AND u.conversation_id = $2
-                            AND u.kind = $4 AND u.id < t.answer_id),
+                            AND u.is_send AND u.id < t.answer_id),
                         0
                       ) AS opened_id
                     FROM targets t
@@ -318,15 +318,9 @@ export const readPostgresSnapshot = async <T>(
                   FROM bounds b
                   JOIN ${tables.entries} e
                     ON e.storage_id = $1 AND e.conversation_id = $2
-                      AND e.kind = $5 AND e.id > b.opened_id AND e.id <= b.answer_id
+                      AND e.kind = $4 AND e.id > b.opened_id AND e.id <= b.answer_id
                   ORDER BY b.answer_id ASC, e.id ASC`,
-                [
-                  storageId,
-                  conversationId,
-                  answerIds,
-                  userKind,
-                  AssistantEntry.kind,
-                ],
+                [storageId, conversationId, answerIds, AssistantEntry.kind],
               );
               for (const { answer_id, record } of rows) {
                 const key = idFromNumber<EntryId>(Number(answer_id));
@@ -340,20 +334,24 @@ export const readPostgresSnapshot = async <T>(
               }
               return grouped;
             },
-            ledgerEntries: async (conversationId, kinds) => {
+            ledgerEntries: async (conversationId) => {
               const rows = await all<{
                 record: string;
                 assistant_id: string | null;
               }>(
                 client,
-                `SELECT e.record, t.assistant_id
+                `SELECT id, record, NULL::bigint AS assistant_id
+                  FROM ${tables.entries}
+                  WHERE storage_id = $1 AND conversation_id = $2 AND is_send
+                  UNION ALL
+                  SELECT e.id, e.record, t.assistant_id
                   FROM ${tables.entries} e
-                  LEFT JOIN ${tables.tasks} t
+                  JOIN ${tables.tasks} t
                     ON t.storage_id = e.storage_id AND t.id = e.by_task_id
                   WHERE e.storage_id = $1 AND e.conversation_id = $2
-                    AND e.kind = ANY($3::text[])
-                  ORDER BY e.id ASC`,
-                [storageId, conversationId, kinds],
+                    AND e.is_ledger_commit AND t.assistant_id IS NOT NULL
+                  ORDER BY id ASC`,
+                [storageId, conversationId],
               );
               return rows.map(({ record, assistant_id }) => {
                 const entry = parseJson<EntryRecord>(record);
@@ -365,10 +363,10 @@ export const readPostgresSnapshot = async <T>(
                     };
               });
             },
-            submissions: (conversationId) =>
+            inputSubmissions: (conversationId) =>
               queryRecords<SubmissionRecord>(
                 `SELECT record FROM ${tables.submissions}
-                  WHERE storage_id = $1 AND conversation_id = $2
+                  WHERE storage_id = $1 AND conversation_id = $2 AND type = 'input'
                   ORDER BY id ASC`,
                 [storageId, conversationId],
               ),

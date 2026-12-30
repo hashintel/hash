@@ -1,11 +1,14 @@
 /**
- * The Ledger's history and closing rules over constructed facts: the shared history shape the Brunch library folds; a
- * call's arguments read and judged as `ledger_commit` takes them; and whether an exchange has replied. Storage, the
- * tools' runs and their public rows are proved in the integration tests.
+ * The Ledger's facts and history over constructed records: each placed send's submission, the shared history shape the
+ * Brunch library folds, and a call's arguments read and judged as `ledger_commit` takes them. Storage, the tools' runs
+ * and their public rows are proved in the integration tests.
  */
 import {
   type EntryId,
+  type EntryRecord,
   type JsonObject,
+  ROOT_CONVERSATION_ID,
+  type SubmissionRecord,
   type TaskId,
 } from "@earendil-works/pi-durable";
 import { expect, test } from "vitest";
@@ -20,7 +23,7 @@ import {
   type LedgerFacts,
   ledgerHistoryOf,
   prepareLedgerAppend,
-  repliedInExchange,
+  readLedgerFacts,
 } from "./ledger.ts";
 
 const entry = (id: number) => id as EntryId;
@@ -64,7 +67,6 @@ const recorded = (
 
 const opened: LedgerFacts = {
   users: [{ entryId: entry(1), submissionId: 1, text: "A dryer." }],
-  assistants: [],
   results: [],
 };
 
@@ -192,24 +194,29 @@ test("a call's arguments drop a net element address's kind before the shared sch
   ).toThrow(/well-formed field name without NUL at entries\.0\.1/);
 });
 
-test("an exchange has replied once an assistant entry since its send, up to the issuing one, holds visible text", () => {
-  const facts: LedgerFacts = {
-    users: [
-      { entryId: entry(1), submissionId: 1, text: "One." },
-      { entryId: entry(4), submissionId: 2, text: "Two." },
-    ],
-    assistants: [
-      { entryId: entry(2), replied: true },
-      { entryId: entry(3), replied: false },
-      { entryId: entry(5), replied: false },
-      { entryId: entry(6), replied: true },
-      { entryId: entry(7), replied: false },
-    ],
-    results: [],
-  };
-  expect(repliedInExchange(facts, entry(3))).toBe(true);
-  // A reply before the latest send is another exchange's.
-  expect(repliedInExchange(facts, entry(5))).toBe(false);
-  expect(repliedInExchange(facts, entry(6))).toBe(true);
-  expect(repliedInExchange(facts, entry(7))).toBe(true);
+test("a placed send without its submission, or whose submission has another request ID, fails the read", async () => {
+  const placed = {
+    id: 2,
+    kind: "hash-agent.user",
+    data: { clientDeliveryKey: "k" },
+    model: [{ role: "user", content: "A dryer.", timestamp: 0 }],
+  } as unknown as EntryRecord;
+  const factsWith = (submissions: readonly Record<string, unknown>[]) =>
+    readLedgerFacts(
+      {
+        ledgerEntries: () => Promise.resolve([{ entry: placed }]),
+        inputSubmissions: () =>
+          Promise.resolve(submissions as unknown as SubmissionRecord[]),
+      },
+      ROOT_CONVERSATION_ID,
+    );
+  const submission = { id: 1, entry: 2, requestId: "hash-agent.submit:k" };
+  expect((await factsWith([submission])).users).toEqual([
+    { entryId: 2, submissionId: 1, text: "A dryer." },
+  ]);
+  const failure = "User entry 2 is no submission's placed send.";
+  await expect(factsWith([])).rejects.toThrow(failure);
+  await expect(
+    factsWith([{ ...submission, requestId: "hash-agent.submit:other" }]),
+  ).rejects.toThrow(failure);
 });

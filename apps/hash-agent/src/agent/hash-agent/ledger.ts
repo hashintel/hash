@@ -6,7 +6,6 @@
  * reads, rebuilt from the conversation's placed sends and those stored results.
  */
 import {
-  AssistantEntry,
   type ConversationId,
   defineTool,
   type EntryId,
@@ -14,7 +13,6 @@ import {
   type JsonObject,
   type SubmissionRecord,
   type TaskId,
-  ToolResultEntry,
 } from "@earendil-works/pi-durable";
 import { toJsonSchema } from "@valibot/to-json-schema";
 
@@ -72,11 +70,6 @@ export type LedgerFacts = {
     readonly text: string;
     readonly comments?: readonly LedgerComment[];
   }[];
-  readonly assistants: readonly {
-    readonly entryId: EntryId;
-    readonly replied: boolean;
-    readonly entry?: EntryRecord;
-  }[];
   readonly results: readonly {
     readonly taskId: TaskId;
     readonly assistantId: EntryId;
@@ -88,17 +81,11 @@ export type LedgerFacts = {
 /** The reads the facts take from one fixed-query `ConversationSnapshot`. */
 export type LedgerSnapshotReads = Pick<
   ConversationSnapshot,
-  "ledgerEntries" | "submissions"
+  "inputSubmissions" | "ledgerEntries"
 >;
 
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-
-const ledgerEntryKinds = [
-  userInputEntryKind,
-  AssistantEntry.kind,
-  ToolResultEntry.kind,
-] as const;
 
 const ledgerFactsFrom = (
   entries: readonly {
@@ -114,7 +101,6 @@ const ledgerFactsFrom = (
     }
   }
   const users: LedgerFacts["users"][number][] = [];
-  const assistants: LedgerFacts["assistants"][number][] = [];
   const results: LedgerFacts["results"][number][] = [];
   for (const { entry, assistantId } of entries) {
     if (entry.kind === userInputEntryKind) {
@@ -147,12 +133,6 @@ const ledgerFactsFrom = (
         text: message.content,
         ...(comments === undefined ? {} : { comments }),
       });
-    } else if (AssistantEntry.is(entry)) {
-      assistants.push({
-        entryId: entry.id,
-        replied: visibleReplyOf(entry) !== undefined,
-        entry,
-      });
     } else {
       const message = recordedCommitMessageOf(entry);
       if (
@@ -168,20 +148,20 @@ const ledgerFactsFrom = (
       }
     }
   }
-  return { users, assistants, results };
+  return { users, results };
 };
 
 /**
- * The Ledger's facts as `reads` holds them for `conversationId`, in two fixed queries independent of conversation
- * length: every placed send joined to its native stored `submission.entry`, every assistant entry's reply, and every
- * non-error `ledger_commit` result with its issuing assistant entry.
+ * The Ledger's facts as `reads` holds them for `conversationId`, in two queries whatever its length: every placed send
+ * joined to its native stored `submission.entry`, and every non-error `ledger_commit` result with its issuing assistant
+ * entry.
  */
 export const readLedgerFacts = async (
   reads: LedgerSnapshotReads,
   conversationId: ConversationId,
 ): Promise<LedgerFacts> => {
-  const entries = await reads.ledgerEntries(conversationId, ledgerEntryKinds);
-  const submissions = await reads.submissions(conversationId);
+  const entries = await reads.ledgerEntries(conversationId);
+  const submissions = await reads.inputSubmissions(conversationId);
   return ledgerFactsFrom(entries, submissions);
 };
 
@@ -267,19 +247,6 @@ export const ledgerHistoryOf = (
       .toSorted((left, right) => left.entryId - right.entryId)
       .map(({ message }) => message),
   };
-};
-
-/**
- * Whether the exchange `assistantId` is in has replied by it: some assistant entry after the latest send placed before
- * it, up to and including it, holds visible text that is not blank.
- */
-export const repliedInExchange = (facts: LedgerFacts, assistantId: EntryId) => {
-  const opened =
-    facts.users.findLast(({ entryId }) => entryId < assistantId)?.entryId ?? 0;
-  return facts.assistants.some(
-    ({ entryId, replied }) =>
-      replied && entryId > opened && entryId <= assistantId,
-  );
 };
 
 /** Enforce well-formed non-NUL strings and max byte size on a plain tool's arguments. */
@@ -381,7 +348,7 @@ export const ledgerCommit = defineTool({
     prepareLedgerAppend(args) as unknown as JsonObject,
   execute: async (args: JsonObject, api, context) => {
     const append = args as unknown as LedgerAppend;
-    const { facts, assistantId, proposed } = await conversationSnapshotReaderOf(
+    const { facts, assistantId, exchange } = await conversationSnapshotReaderOf(
       context,
     ).readSnapshot(async (snapshot) => {
       const task = (await snapshot.tasks([api.taskId])).get(api.taskId);
@@ -397,13 +364,13 @@ export const ledgerCommit = defineTool({
       }
       const assistant = input.assistant as EntryId;
       const facts = await readLedgerFacts(snapshot, api.conversationId);
-      const assistantEntry = facts.assistants.find(
-        ({ entryId }) => entryId === assistant,
-      )?.entry;
+      const exchanges = await snapshot.exchangeAssistants(api.conversationId, [
+        assistant,
+      ]);
       return {
         facts,
         assistantId: assistant,
-        proposed: toolCallBlockOf(assistantEntry, api.callId)?.arguments,
+        exchange: exchanges.get(assistant) ?? [],
       };
     }, context);
     const prepared = prepareAppend({
@@ -413,7 +380,10 @@ export const ledgerCommit = defineTool({
       toolCallId: toolCallIdOf(api.taskId),
       entries: append.entries,
     });
-    const dropped = droppedAddressKinds(proposed);
+    const issuing = exchange.find(({ id }) => id === assistantId);
+    const dropped = droppedAddressKinds(
+      toolCallBlockOf(issuing, api.callId)?.arguments,
+    );
     const output =
       prepared.status === "recorded" && dropped > 0
         ? {
@@ -428,7 +398,7 @@ export const ledgerCommit = defineTool({
         terminate:
           append.endTurn === true &&
           output.status === "recorded" &&
-          repliedInExchange(facts, assistantId),
+          exchange.some((entry) => visibleReplyOf(entry) !== undefined),
       },
     };
   },

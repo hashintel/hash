@@ -99,7 +99,7 @@ const scansOfRead = async (
   const { pool, setAround } = interceptPool(newRuntimePool());
   const sent: { sql: string; params: readonly unknown[] }[] = [];
   setAround((sql, run, _client, params) => {
-    if (sql.trimStart().startsWith("SELECT")) {
+    if (/^\s*(?:SELECT|WITH)\b/u.test(sql)) {
       sent.push({ sql, params });
     }
     return run();
@@ -135,14 +135,18 @@ test("the storages of a conversation ID, and of an actor in a web, are found by 
   ).toEqual(["storages_by_actor_web_hash"]);
 });
 
-test("a conversation's Ledger commits, sends and version loads are read by the index of their flag", async () => {
+test("the Ledger's sends and commits are read by the indexes of their flags, and an exchange's assistant entries from the send found before them", async () => {
+  expect(await scansOfRead((snapshot) => snapshot.ledgerEntries(root))).toEqual(
+    ["entries_ledger_commits", "entries_sends", "tasks_pkey"],
+  );
   expect(
-    await scansOf(
-      `SELECT record FROM ${entries} AND is_ledger_commit ORDER BY id`,
-      conversation,
-    ),
-  ).toEqual(["entries_ledger_commits"]);
+    await scansOfRead(async (snapshot) => [
+      ...(await snapshot.exchangeAssistants(root, [10_091 as EntryId])).keys(),
+    ]),
+  ).toEqual(["entries_pkey", "entries_sends"]);
+});
 
+test("a conversation's sends and version loads are read by the index of their flag", async () => {
   for (const { bound, params } of [
     { bound: "", params: conversation },
     { bound: "AND id < $3", params: [...conversation, 9_000] },

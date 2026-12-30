@@ -792,7 +792,6 @@ export const readConversationFrame = async (
   });
   const exchangeAssistants = await snapshot.exchangeAssistants(
     rootId,
-    userInputEntryKind,
     toolAnswerIds,
   );
   const answerTextOf = (answerId: EntryId): string => {
