@@ -26,7 +26,8 @@ import {
 import { colorOf } from "./color";
 import { buildDrawList } from "./draw-list";
 import { exceedsModelBudget } from "./model-store";
-import { createMeshes, drawsOf } from "./renderer/meshes";
+import { findHall, noHall } from "./renderer/hall";
+import { createMeshes, drawsOf, isPale } from "./renderer/meshes";
 import { northLight } from "./renderer/north-light";
 import { createPostProcess } from "./renderer/post-process";
 import { sceneCamera } from "./scene-camera";
@@ -193,7 +194,11 @@ export const drawScene = (
   const { renderer, rig, post } = stage;
   const meshes = pictures.get(canvas)?.meshes ?? createMeshes();
   pictures.set(canvas, { meshes, camera });
-  meshes.update(draws, frame.sunlight);
+  // An entering truck can start well off screen. Keep shadow texels and
+  // occlusion distances stable while it approaches the fixed scenery.
+  const room = fit && !fit.isEmpty() ? fit : draws.bounds;
+  const hall = frame.sunlight ? findHall(draws.solids, room, isPale) : noHall;
+  meshes.update(draws, frame.sunlight, hall);
   const shared = renderer.domElement;
   if (shared.width < width || shared.height < height) {
     // A wide picture and a tall one would grow the stage to a square that
@@ -220,12 +225,7 @@ export const drawScene = (
       : seeThrough
         ? null
         : colorOf(backgroundColor);
-  // An entering truck can start well off screen. Keep shadow texels and
-  // occlusion distances stable while it approaches the fixed scenery.
-  const lighting = rig.fit(
-    fit && !fit.isEmpty() ? fit : draws.bounds,
-    frame.sunlight,
-  );
+  const lighting = rig.fit(room, frame.sunlight, hall.sun);
   rig.scene.add(meshes.group);
   try {
     post.render(rig.scene, camera, lighting, { width, height });

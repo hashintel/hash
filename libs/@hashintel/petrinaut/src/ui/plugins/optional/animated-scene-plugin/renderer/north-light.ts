@@ -113,6 +113,14 @@ const looks = {
     bounce: 0.2,
     reflections: 0.75,
   },
+  /** Through the windows of a hall, whose own direction it takes. */
+  windowSun: {
+    key: { color: 0xffe2b6, intensity: 4.4 },
+    shadow: { radius: 1.2, intensity: 0.95 },
+    sky: { color: 0xeaf3ff, ground: 0xc6bcab, intensity: 0.6 },
+    bounce: 0.5,
+    reflections: 0.95,
+  },
 };
 
 export const northLight = (renderer: WebGLRenderer) => {
@@ -127,11 +135,24 @@ export const northLight = (renderer: WebGLRenderer) => {
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
   key.shadow.bias = -0.000129;
-  const fit = (bounds: Box3, sunlight: boolean) => {
-    const look = looks[sunlight ? "sunlight" : "studio"];
+  // Window bars are thin and their shadows long, so they need finer texels.
+  // Each has a map of its own, as scenes with and without windows draw in turn.
+  const plainShadow = key.shadow;
+  const windowShadow = key.shadow.clone();
+  windowShadow.mapSize.set(4096, 4096);
+  const fit = (
+    bounds: Box3,
+    sunlight: boolean,
+    windowSun: Vector3 | null = null,
+  ) => {
+    const sun = sunlight ? windowSun : null;
+    const plainLook = sunlight ? looks.sunlight : looks.studio;
+    const look = sun ? looks.windowSun : plainLook;
+    const direction = sun ?? plainLook.direction;
     // Pictures of several editors can share the rig, so every frame sets it.
     key.color.set(look.key.color);
     key.intensity = look.key.intensity;
+    key.shadow = sun ? windowShadow : plainShadow;
     Object.assign(key.shadow, look.shadow);
     sky.color.set(look.sky.color);
     sky.groundColor.set(look.sky.ground);
@@ -141,7 +162,7 @@ export const northLight = (renderer: WebGLRenderer) => {
     const { center, radius } = bounds.getBoundingSphere(new Sphere());
     const extent = Math.max(0.001, radius * 1.05);
     key.target.position.copy(center);
-    key.position.copy(center).addScaledVector(look.direction, extent * 2);
+    key.position.copy(center).addScaledVector(direction, extent * 2);
     key.shadow.normalBias = extent * 0.0009;
     const camera = key.shadow.camera;
     Object.assign(camera, {
@@ -160,7 +181,8 @@ export const northLight = (renderer: WebGLRenderer) => {
     fit,
     dispose: () => {
       map.dispose();
-      key.shadow.dispose();
+      plainShadow.dispose();
+      windowShadow.dispose();
     },
   };
 };

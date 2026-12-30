@@ -17,7 +17,8 @@ import { describe, expect, it, vi } from "vitest";
 import { buildDrawList } from "../draw-list";
 import { homeOrbit } from "../orbit";
 import { sceneCamera } from "../scene-camera";
-import { createMeshes, drawsOf } from "./meshes";
+import { findHall, noHall } from "./hall";
+import { createMeshes, drawsOf, isPale } from "./meshes";
 
 import type { ModelState, ModelStates } from "../model-store";
 import type { SceneNode } from "../scene";
@@ -403,4 +404,45 @@ it("lets sunlight through the glass of a model and not through its frame", () =>
   picture.update(draws, false);
   expect(shadows()).toEqual([true, true, true]);
   picture.dispose();
+});
+
+describe("a hall", () => {
+  const slab = (
+    [x, y, z]: [number, number, number],
+    size: [number, number, number],
+    color: string,
+  ) => ({
+    shape: "box" as const,
+    color,
+    opacity: 1,
+    matrix: new Matrix4().makeTranslation(x, y, z).scale(new Vector3(...size)),
+  });
+  const solids = [
+    slab([0, -0.1, 0], [40, 0.2, 40], "#c5caca"),
+    slab([0, 5, -20], [40, 10, 0.3], "#8f9597"),
+    slab([0, 5, -19.8], [40, 4, 0.1], "#e4ecef"),
+  ];
+  const bounds = new Box3(
+    new Vector3(-20, -0.2, -20.15),
+    new Vector3(20, 10, 20),
+  );
+  const draws = { bounds, solids, instanced: new Map() };
+  const hall = findHall(solids, bounds, isPale);
+  const casting = (picture: ReturnType<typeof createMeshes>) =>
+    picture.group.children
+      .filter((mesh) => mesh.castShadow)
+      .map((mesh) => (mesh as InstancedMesh).count)
+      .toSorted((left, right) => left - right);
+
+  it("lets the sun in through its windows, and is whole again in studio light", () => {
+    const picture = createMeshes();
+    picture.update(draws, true, hall);
+    // The floor, and the wall as the pieces above and below its window.
+    expect(casting(picture)).toEqual([1, 2]);
+    picture.update(draws, false, noHall);
+    // The floor and the wall share a finish.
+    expect(casting(picture)).toEqual([1, 2]);
+    expect(picture.group.children).toHaveLength(2);
+    picture.dispose();
+  });
 });
