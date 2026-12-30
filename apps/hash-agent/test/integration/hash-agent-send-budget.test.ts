@@ -216,9 +216,12 @@ test("a send whose commit rolled back or was fenced is given back; one that is o
   );
 });
 
-/** Sends to new rooms, one after another, until one is refused 429: how many of the minute's places were left. */
+/**
+ * Sends to new rooms, one after another, until one is refused 429: how many of the minute's places were left. Throws
+ * once 35 are stored, more than a minute admits.
+ */
 const placesLeft = async (server: HashAgentServer, prefix: string) => {
-  for (let count = 0; ; count += 1) {
+  for (let count = 0; count < 35; count += 1) {
     const room = `${prefix}-${Math.floor(count / 8)}`;
     // oxlint-disable-next-line eslint/no-await-in-loop -- Sequential sends.
     const answered = await sendTo(server, room, `place-${count}`);
@@ -227,6 +230,7 @@ const placesLeft = async (server: HashAgentServer, prefix: string) => {
       return count;
     }
   }
+  throw new Error(`35 sends to ${prefix} were stored and none refused.`);
 };
 
 /** Stores `sends` sends in each of `rooms` on a server that closes while its model still holds the first of each. */

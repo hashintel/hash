@@ -972,9 +972,8 @@ export const settledFrame = async (
   server: HashAgentServer,
   request: Parameters<typeof observedFrame>[1],
   count?: number,
-  attempts = 200,
 ) => {
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Polls until the sends settle.
     const observed = await observedFrame(server, request);
     if (

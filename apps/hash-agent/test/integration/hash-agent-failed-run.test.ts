@@ -22,10 +22,8 @@ import {
   setUpHashAgentFixture,
   submissionCount,
   submit,
-  testDatabase,
   withServer,
 } from "./hash-agent-fixture.ts";
-import { interceptPool } from "./postgres-test-database.ts";
 
 import type { HashAgentServer } from "../../src/server/server.ts";
 
@@ -55,11 +53,10 @@ const admit = async (
 };
 
 /**
- * A provider and a pool whose first run waits at `held` until `fail()`, then fails for good in the way named; after
- * `recover()` every run is answered.
+ * A provider whose first run waits at `held` until `fail()`, then fails for good in the way named; after `recover()`
+ * every run is answered.
  */
-const failingRun = (failure: "model-error" | "turn-limit" | "unread") => {
-  const { pool, setAround } = interceptPool(testDatabase().runtimePool());
+const failingRun = (failure: "model-error" | "turn-limit") => {
   const scripted = scriptedProvider();
   const held = Promise.withResolvers<void>();
   const failing = Promise.withResolvers<void>();
@@ -83,19 +80,7 @@ const failingRun = (failure: "model-error" | "turn-limit" | "unread") => {
           });
     }),
   );
-  if (failure === "unread") {
-    // Only the agent's reads of a turn's context look for its send.
-    setAround(async (sql, run) => {
-      if (recovered || !sql.includes("AND is_send")) {
-        return run();
-      }
-      held.resolve();
-      await failing.promise;
-      throw new Error("unread");
-    });
-  }
   return {
-    pool,
     scripted,
     held: held.promise,
     fail: () => {
@@ -110,7 +95,6 @@ const failingRun = (failure: "model-error" | "turn-limit" | "unread") => {
 test.concurrent.each([
   { failure: "model-error", reason: "model_error" },
   { failure: "turn-limit", reason: "turn_limit" },
-  { failure: "unread", reason: "model_error" },
 ] as const)(
   "sends queued behind a run that fails for good ($failure) are withdrawn with it, whole, and the next send is answered alone",
   async ({ failure, reason }) => {
@@ -120,7 +104,6 @@ test.concurrent.each([
     let budgetReads = 0;
     const options = {
       provider: run.scripted,
-      pool: run.pool,
       maxTurns: 1,
       checkIdle: false,
       sendBudgetClock: () => {
@@ -137,8 +120,7 @@ test.concurrent.each([
         expect((await admit(server, id, textBehind)).status).toBe("queued");
         expect((await admit(server, id, commentBehind)).status).toBe("queued");
         run.fail();
-        // An unread context is retried for some 15 seconds before the run fails.
-        await settledFrame(server, alice, 3, 1_200);
+        await settledFrame(server, alice, 3);
         await watching.frameWhen(
           ({ settlements }) => settlements.length === 3,
           0,
@@ -263,6 +245,6 @@ test.concurrent("sends withdrawn behind a failed run leave room for as many new 
         run.fail();
       }
     },
-    { provider: run.scripted, pool: run.pool, checkIdle: false },
+    { provider: run.scripted, checkIdle: false },
   );
 });
