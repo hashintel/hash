@@ -51,7 +51,6 @@ const placeholder = { color: "#94a3b8", opacity: 0.35 };
 /** One copy of a mesh of a model. */
 type ModelInstance = Hoverable & { matrix: Matrix4; color?: undefined };
 
-/** What one instance of a batch draws. */
 type Entry = Hoverable & { matrix: Matrix4 };
 
 /** A draw list whose models are looked up. */
