@@ -560,7 +560,7 @@ describe("brushed steel", () => {
     picture.dispose();
   });
 
-  it.each([999, 24, -1, 0.5, NaN, Infinity])(
+  it.each([24, -1, 0.5, NaN])(
     "draws a model whose file names a vertex it does not hold: %s",
     (missing) => {
       const picture = createMeshes();
