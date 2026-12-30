@@ -53,6 +53,6 @@ pub async fn collect(
 }
 
 /// Where the rows that `run` collected are, and dlt's cursors after it.
-fn place(run: RunId) -> String {
+pub(super) fn place(run: RunId) -> String {
     format!("runs/{run}/collect")
 }

@@ -80,6 +80,25 @@ Four rules for a stage follow from this:
 
 The reason must not hold a credential.
 
+## Capture
+
+`capture` reads the Parquet files that the run collected, `runs/{run}/collect/{table}/`, and adds a version to `history` for each row that changed. It is given the source file of the version that the run collected with.
+
+| The row                                    | Added as                    |
+| ------------------------------------------ | --------------------------- |
+| Not held, or held as deleted               | `create`                    |
+| Held with another hash                     | `update`                    |
+| Held with the same hash                    | nothing                     |
+| Reported as deleted by the vendor, if held | `delete`, with only the key |
+
+- **Rows are told apart by the `primary_key` of the source file.**
+- **A run adds at most one version of a row.** A key can arrive more than once in a run: the row was collected twice, or it changed while the run collected. Then only the last row of the last file counts. The states in between are not stored, so `history` holds the state of a row per run and not every edit. dlt names a file after the time of its load, so the last file is the latest. Within a file, the last row is the latest only if the vendor returns its rows in that order.
+- **The hash covers the columns that are not empty,** each with its name, in the order of the names. A new column that is empty leaves the hash of a row as it was. A time is hashed as its count of microseconds, so the time zone of the connection does not change it. The same JSON with its keys in another order gives another hash.
+- **A vendor reports a deleted row with a column of its own,** which the source file marks with `hard_delete`. Capture reads that column from the files. It is not a column of the lake.
+- **All tables are written together, or none.** A capture that runs again for the same run adds nothing.
+
+A row that is missing from a list which was read in full gets no `delete`: nothing reports it.
+
 ## The lake
 
 > [!NOTE]

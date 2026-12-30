@@ -1,3 +1,4 @@
+use duckdb::Connection;
 use pretty_assertions::assert_eq;
 use type_system::{knowledge::entity::id::EntityUuid, principal::actor_group::WebId};
 use uuid::Uuid;
@@ -31,8 +32,8 @@ resources:
   - name: issue_ids
 ";
 
-/// Opens the lake as [`Lake::open`] does, with `MinIO` on `port` in place of the environment.
-async fn open(port: u16, storage: &Storage) -> Lake {
+/// Starts `DuckDB` as [`Lake::open`] does, with `MinIO` on `port` in place of the environment.
+pub(crate) fn connected(port: u16) -> Connection {
     let connection = connect().expect("should start DuckDB");
     connection
         .execute_batch(&format!(
@@ -42,7 +43,11 @@ async fn open(port: u16, storage: &Storage) -> Lake {
              SET s3_secret_access_key = 'minioadmin';"
         ))
         .expect("should give DuckDB the access to MinIO");
-    let mut lake = Lake::open_with(connection, storage)
+    connection
+}
+
+async fn open(port: u16, storage: &Storage) -> Lake {
+    let mut lake = Lake::open_with(connected(port), storage)
         .await
         .expect("should open the lake");
     let source = SourceFile::parse(SOURCE).expect("should be a source file");
@@ -51,7 +56,7 @@ async fn open(port: u16, storage: &Storage) -> Lake {
     lake
 }
 
-fn integration(port: u16) -> Storage {
+pub(crate) fn integration(port: u16) -> Storage {
     let web = WebId::new(Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0001));
     let integration = Integration::new(web, "linear", EntityUuid::new(Uuid::now_v7()))
         .expect("should be an integration");
@@ -66,7 +71,7 @@ fn run(lake: &Lake, statements: &str) {
 }
 
 /// The first column of each row that `query` returns.
-fn read(lake: &Lake, query: &str) -> Vec<String> {
+pub(crate) fn read(lake: &Lake, query: &str) -> Vec<String> {
     lake.connection
         .prepare(query)
         .expect("should be a query")

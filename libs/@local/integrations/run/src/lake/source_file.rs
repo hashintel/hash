@@ -45,6 +45,19 @@ impl Table {
             None => &[],
         }
     }
+
+    /// The columns that the lake keeps: all but the one that marks a row as deleted.
+    pub(super) fn kept(&self) -> impl Iterator<Item = (&String, &Column)> {
+        self.columns
+            .iter()
+            .filter(|(_, column)| !column.hard_delete)
+    }
+
+    /// The column in which `true` says that the vendor deleted the row, if the table has one.
+    pub(super) fn deleted(&self) -> Option<&String> {
+        let mut marked = self.columns.iter().filter(|(_, column)| column.hard_delete);
+        marked.next().map(|(name, _)| name)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -77,6 +90,19 @@ impl DataType {
             Self::Json => "JSON",
             Self::Text => "VARCHAR",
             Self::Timestamp => "TIMESTAMPTZ",
+        }
+    }
+
+    /// What the value of `column` adds to the hash of its row.
+    ///
+    /// A time is its count of microseconds. As text it would differ with the time zone of the
+    /// connection.
+    pub(super) fn hashed(self, column: &str) -> String {
+        match self {
+            Self::Timestamp => format!("epoch_us({column})"),
+            Self::Bigint | Self::Bool | Self::Date | Self::Double | Self::Json | Self::Text => {
+                format!("to_json({column})")
+            }
         }
     }
 }
