@@ -12,7 +12,6 @@ import * as v from "valibot";
 
 import {
   brunchTools,
-  ledgerAppendOutputSchema,
   type PetrinautSubmissionContext,
 } from "@hashintel/brunch-agent";
 
@@ -56,8 +55,21 @@ export const recordedCommitMessageOf = (
 };
 
 /**
- * A stored `ledger_commit` result's details: exactly the input the call ran with and its receipt. Any other shape is
- * broken storage.
+ * What the Ledger's fold needs of a recorded receipt. A stored receipt outlives the code that wrote it, so three schemas
+ * read one: `ledger_commit` checks each receipt against the shared `ledgerAppendOutputSchema` before it is stored; the
+ * fold needs only these fields of a stored one, so a change to any other cannot make a Ledger unreadable; and a public
+ * row shows only the fields its own list names.
+ */
+const foldedReceiptSchema = v.object({
+  status: v.literal("recorded"),
+  commitId: v.string(),
+  ids: v.array(v.string()),
+});
+
+/**
+ * A stored `ledger_commit` result's details: the input the call ran with and its receipt, as stored. Details without
+ * both, or a recorded receipt without what the fold needs, are broken storage: skipping a recorded commit would lose
+ * its records and could issue their IDs again. A receipt of any other status records nothing, whatever it holds.
  */
 export const readCommitDetails = (
   details: unknown,
@@ -65,10 +77,10 @@ export const readCommitDetails = (
 ): { readonly input: JsonObject; readonly output: JsonObject } => {
   if (
     !isObject(details) ||
-    Object.keys(details).length !== 2 ||
     !isObject(details.input) ||
     !isObject(details.output) ||
-    !v.is(ledgerAppendOutputSchema, details.output)
+    (details.output.status === "recorded" &&
+      !v.is(foldedReceiptSchema, details.output))
   ) {
     throw new Error(`${where} holds no ledger commit input and receipt.`);
   }

@@ -15,6 +15,7 @@ import {
   type TaskId,
 } from "@earendil-works/pi-durable";
 import { toJsonSchema } from "@valibot/to-json-schema";
+import * as v from "valibot";
 
 import {
   brunchSignals,
@@ -26,6 +27,7 @@ import {
   foldCommits,
   hashEvidencedDescription,
   type LedgerAppend,
+  ledgerAppendOutputSchema,
   ledgerAppendSchemaWith,
   type LedgerComment,
   ledgerCommentsMessage,
@@ -391,6 +393,11 @@ export const ledgerCommit = defineTool({
             notes: [...(prepared.notes ?? []), droppedKindsNote(dropped)],
           }
         : prepared;
+    if (!v.is(ledgerAppendOutputSchema, output)) {
+      throw new Error(
+        "The commit's receipt does not match the receipt schema, so nothing was recorded.",
+      );
+    }
     return {
       output: text(JSON.stringify(output)),
       details: { input: args, output: output as unknown as JsonValue },

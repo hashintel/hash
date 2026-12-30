@@ -24,6 +24,7 @@ import {
   type LedgerComment,
   ledgerCommentsMessage,
   type LedgerHistory,
+  prepareAppend,
 } from "@hashintel/brunch-agent";
 
 import {
@@ -67,6 +68,15 @@ import {
 } from "./hash-agent-fixture.ts";
 
 import type { HashAgentServer } from "../../src/server/server.ts";
+
+// The shared library as it is, `prepareAppend` replaceable for one call.
+vi.mock(import("@hashintel/brunch-agent"), async (importOriginal) => {
+  const library = await importOriginal();
+  return {
+    ...library,
+    prepareAppend: vi.fn<typeof prepareAppend>(library.prepareAppend),
+  };
+});
 
 setUpHashAgentFixture();
 
@@ -1591,4 +1601,324 @@ test("a Ledger call returns the same rows and bytes to Node whatever else its co
         : { text, rowBytes, rowCount },
     );
   expect(besidesExchange(longCommit)).toEqual(besidesExchange(bareCommit));
+});
+
+/**
+ * Stores a conversation of one settled send with a recorded commit (`e1` and `r1`) and a refused one, then gives the
+ * commit `of` that status the details `change` makes of its own; both tasks' IDs.
+ */
+const seedCommits = async (
+  alice: ReturnType<typeof aliceIn>,
+  of: "recorded" | "refused",
+  change: (details: { input: JsonObject; output: JsonObject }) => unknown,
+) => {
+  const scripted = scriptedProvider();
+  scripted.script([
+    scripted.step([commit(dryer, "a"), commit(refusedClosing, "b")], {
+      tools: true,
+    }),
+    scripted.step("Noted."),
+  ]);
+  await withServer(
+    async (server) => {
+      await submit(server, { ...alice, body: send("one") });
+      await settledFrame(server, alice, 1);
+    },
+    { provider: scripted },
+  );
+  const key = keyOf(alice.conversationId);
+  const commits = await storedCommits(key);
+  expect(commits.map(({ details }) => details?.output.status)).toEqual([
+    "recorded",
+    "refused",
+  ]);
+  const changed = commits[of === "recorded" ? 0 : 1];
+  if (changed?.details === undefined) {
+    throw new Error("The commit has no details.");
+  }
+  await storeCommitDetails(key, changed.taskId, change(changed.details));
+  return { changed: changed.taskId, output: changed.details.output };
+};
+
+/** A provider that queries the Ledger, then commits one entity, then answers. */
+const queryThenCommit = () => {
+  const scripted = scriptedProvider();
+  scripted.script([
+    scripted.step(
+      [
+        fauxToolCall("ledger_query", {}, { id: "query" }),
+        commit(entityCommit("Press"), "commit"),
+      ],
+      { tools: true },
+    ),
+    scripted.step("Checked."),
+  ]);
+  return scripted;
+};
+
+const legacy = { legacyField: "legacy value" };
+
+test.each<{
+  readonly name: string;
+  readonly of: "recorded" | "refused";
+  readonly change: (output: JsonObject) => JsonObject;
+  /** Fields stored beside the call's input and receipt. */
+  readonly beside?: JsonObject;
+  /** What the client sees of the changed receipt, given the one the code wrote. */
+  readonly shown: (output: JsonObject) => JsonObject;
+  /** The Ledger's revision and the next entity's ID, when the changed receipt no longer counts. */
+  readonly folded?: { readonly revision: number; readonly id: string };
+}>([
+  {
+    name: "no revision",
+    of: "recorded",
+    change: ({ revision: _revision, ...output }) => output,
+    shown: ({ revision: _revision, ...output }) => output,
+  },
+  {
+    name: "a retired refusal code",
+    of: "refused",
+    change: (output) => ({ ...output, code: "retired-code" }),
+    shown: (output) => ({ ...output, code: "retired-code" }),
+  },
+  {
+    name: "malformed optional fields",
+    of: "recorded",
+    change: (output) => ({ ...output, notes: 23, owed: [{ id: "o1" }] }),
+    shown: ({ notes: _notes, ...output }) => output,
+  },
+  {
+    name: "unknown fields at every depth",
+    of: "recorded",
+    change: (output) => ({
+      ...output,
+      ...legacy,
+      owed: [{ id: "o1", text: "Owed.", ...legacy }],
+      openComments: [{ id: "n1", text: "Open.", ...legacy }],
+      unexplainedChanges: [
+        { kind: "place", id: "p-1", change: "added", ...legacy },
+        { operation: "applyPatch", toolCallId: "tool:1", ...legacy },
+      ] as JsonObject[],
+    }),
+    shown: (output) => ({
+      ...output,
+      owed: [{ id: "o1", text: "Owed." }],
+      openComments: [{ id: "n1", text: "Open." }],
+      unexplainedChanges: [
+        { kind: "place", id: "p-1", change: "added" },
+        { operation: "applyPatch", toolCallId: "tool:1" },
+      ] as JsonObject[],
+    }),
+  },
+  {
+    name: "unknown fields of a refusal",
+    of: "refused",
+    change: (output) => ({ ...output, ...legacy }),
+    shown: (output) => output,
+  },
+  {
+    name: "an unknown field beside it",
+    of: "recorded",
+    change: (output) => output,
+    beside: legacy,
+    shown: (output) => output,
+  },
+  {
+    name: "an unknown status",
+    of: "recorded",
+    change: (output) => ({ ...output, ...legacy, status: "deferred" }),
+    shown: (output) => ({ ...output, status: "deferred" }),
+    folded: { revision: 0, id: "e1" },
+  },
+])(
+  "a stored receipt with $name breaks no query, commit or observation, and shows only listed fields",
+  async ({
+    name,
+    of,
+    change,
+    beside,
+    shown,
+    folded = { revision: 1, id: "e2" },
+  }) => {
+    const alice = aliceIn(`ledger-receipt-${name}`);
+    const { changed, output } = await seedCommits(alice, of, (details) => ({
+      ...details,
+      ...beside,
+      output: change(details.output),
+    }));
+    const scripted = queryThenCommit();
+    await withServer(
+      async (server) => {
+        const watching = await observe(server, alice);
+        try {
+          const cold = await watching.frameWhen(() => true, 0);
+          const receiptIn = (record: PublicConversation) =>
+            partsOf(toolRows(record).find(({ id }) => id === `tool:${changed}`))
+              .result;
+          const expected = {
+            type: "toolResult",
+            toolCallId: `tool:${changed}`,
+            isError: false,
+            output: shown(output),
+          };
+          expect(receiptIn(cold.record)).toEqual(expected);
+
+          await submit(server, { ...alice, body: send("two") });
+          const last = await watching.frameWhen(
+            ({ state, settlements }) =>
+              state === "idle" && settlements.length === 2,
+          );
+          expect(receiptIn(last.record)).toEqual(expected);
+          expect(watching.received()).not.toMatch(/legacy/u);
+        } finally {
+          watching.leave();
+        }
+        const [queried, recorded] = toolResultsOf(scripted.requests[1]).slice(
+          -2,
+        );
+        expect(queried).toMatchObject({
+          isError: false,
+          parsed: { revision: folded.revision, rejected: [] },
+        });
+        expect(recorded).toMatchObject({
+          isError: false,
+          parsed: {
+            status: "recorded",
+            revision: folded.revision + 1,
+            ids: [folded.id],
+          },
+        });
+      },
+      { provider: scripted },
+    );
+  },
+);
+
+test.each<{
+  readonly name: string;
+  readonly change: (details: {
+    input: JsonObject;
+    output: JsonObject;
+  }) => unknown;
+}>([
+  { name: "no input", change: ({ output }) => ({ output }) },
+  {
+    name: "an input that is no object",
+    change: ({ output }) => ({ input: [], output }),
+  },
+  { name: "no output", change: ({ input }) => ({ input }) },
+  {
+    name: "an output that is no object",
+    change: ({ input }) => ({ input, output: "recorded" }),
+  },
+  {
+    name: "a recorded receipt without a commit ID",
+    change: ({ input, output: { commitId: _commitId, ...output } }) => ({
+      input,
+      output,
+    }),
+  },
+  {
+    name: "a recorded receipt whose commit ID is no string",
+    change: ({ input, output }) => ({
+      input,
+      output: { ...output, commitId: 7 },
+    }),
+  },
+  {
+    name: "a recorded receipt without IDs",
+    change: ({ input, output: { ids: _ids, ...output } }) => ({
+      input,
+      output,
+    }),
+  },
+  {
+    name: "a recorded receipt with an ID that is no string",
+    change: ({ input, output }) => ({
+      input,
+      output: { ...output, ids: ["e1", 1] },
+    }),
+  },
+])(
+  "a stored commit with $name fails the query, the commit and the observation as broken storage",
+  async ({ name, change }) => {
+    const alice = aliceIn(`ledger-broken-${name}`);
+    const key = keyOf(alice.conversationId);
+    await seedCommits(alice, "recorded", change);
+    const scripted = queryThenCommit();
+    await withServer(
+      async (server) => {
+        const refusedObservation = await observe(server, alice);
+        expect(refusedObservation.status).toBe(500);
+        const failure = /holds no ledger commit input and receipt/u;
+        expect(serveErrors.splice(0)).toEqual([
+          expect.objectContaining({
+            message: expect.stringMatching(failure) as string,
+          }),
+        ]);
+
+        await submit(server, { ...alice, body: send("two") });
+        await waitFor(async () =>
+          (await storedRecords<SubmissionRecord>(key, "submissions")).every(
+            ({ status }) => status === "done",
+          ),
+        );
+        expect(toolResultsOf(scripted.requests[1]).slice(-2)).toEqual(
+          ["ledger_query", "ledger_commit"].map(
+            (toolName) =>
+              expect.objectContaining({
+                toolName,
+                isError: true,
+                text: expect.stringMatching(failure) as string,
+              }) as unknown,
+          ),
+        );
+      },
+      { provider: scripted },
+    );
+    expect((await storedCommits(key)).at(-1)).toMatchObject({ isError: true });
+  },
+);
+
+test("a commit whose own receipt does not match the live schema is a tool error and records nothing", async () => {
+  // No input makes the library write such a receipt, so one call's is replaced.
+  vi.mocked(prepareAppend).mockImplementationOnce(({ toolCallId }) => ({
+    status: "recorded",
+    commitId: toolCallId,
+    ids: ["e1"],
+    revision: "1" as unknown as number,
+  }));
+  const scripted = scriptedProvider();
+  scripted.script([
+    scripted.step([fauxText("First."), commit(entityCommit("Dryer"), "a")], {
+      tools: true,
+    }),
+    scripted.step([fauxText("Again."), commit(entityCommit("Dryer"), "b")], {
+      tools: true,
+    }),
+  ]);
+  const alice = aliceIn("ledger-live-receipt");
+  const key = keyOf(alice.conversationId);
+  await withServer(
+    async (server) => {
+      await submit(server, { ...alice, body: send("one") });
+      await settledFrame(server, alice, 1);
+    },
+    { provider: scripted },
+  );
+  expect(toolResultsOf(scripted.requests[1])).toMatchObject([
+    {
+      isError: true,
+      text: expect.stringContaining(
+        "The commit's receipt does not match the receipt schema, so nothing was recorded.",
+      ) as string,
+    },
+  ]);
+  const commits = await storedCommits(key);
+  expect(commits).toMatchObject([
+    { isError: true },
+    { isError: false, details: { output: { revision: 1, ids: ["e1"] } } },
+  ]);
+  expect(commits[0]?.details).toBeUndefined();
+  expect(await revisionOf(key)).toBe(1);
 });

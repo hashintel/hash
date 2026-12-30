@@ -33,6 +33,7 @@ import {
   visibleReplyOf,
 } from "../shared/stored-transcript.ts";
 import { hashToolNames } from "../shared/tool-names.ts";
+import { publicReceiptOf } from "./public-conversation/public-receipt.ts";
 import {
   QueuedInputsDoc,
   queuedInputTerminalRetention,
@@ -483,19 +484,19 @@ async function* completedCalls(
         ) {
           continue;
         }
-        const { input, output } =
+        const commit =
           message.toolName === brunchTools.ledgerCommit
             ? readCommitDetails(message.details, `Tool result ${entry.id}`)
-            : { input: message.details, output: undefined };
+            : undefined;
         yield toolCallRow(
           {
             taskId: entry.byTaskId,
             assistantId,
             toolName: message.toolName,
-            input,
+            input: commit?.input ?? message.details,
           },
           message.isError === true,
-          output,
+          commit === undefined ? undefined : publicReceiptOf(commit.output),
         );
       }
       cursor = page.next;
