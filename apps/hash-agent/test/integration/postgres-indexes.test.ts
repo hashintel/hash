@@ -199,7 +199,7 @@ test("the done submissions that share an answer are read by the index of answers
   ).toEqual(["submissions_by_answer"]);
 });
 
-test("an exchange's tool results are read from its first entry by the primary keys", async () => {
+test("tool results are read by the index of their assistant entries, and over a long range by that of their tasks too", async () => {
   const results = (
     range: Pick<
       Parameters<ConversationSnapshot["completedToolResults"]>[0],
@@ -216,16 +216,21 @@ test("an exchange's tool results are read from its first entry by the primary ke
           )
         ).items,
     );
-  // The newest hundred rounds, and an older exchange up to the send after it.
-  expect(await results({ minEntryId: 19_000 as EntryId })).toEqual([
+  // The newest hundred rounds, and a hundred older ones up to the send after them.
+  expect(await results({ minEntryId: 19_001 as EntryId })).toEqual([
     "entries_pkey",
-    "tasks_pkey",
+    "tasks_by_assistant",
   ]);
   expect(
     await results({
-      minEntryId: 5_001 as EntryId,
-      maxAssistantId: 5_091 as EntryId,
-      stopAtNextUser: { kind: "hash-agent.user", after: 5_091 as EntryId },
+      minEntryId: 9_001 as EntryId,
+      maxAssistantId: 9_991 as EntryId,
+      stopAtNextUser: { kind: "hash-agent.user", after: 9_991 as EntryId },
     }),
-  ).toEqual(["entries_pkey", "entries_pkey", "tasks_pkey"]);
+  ).toEqual(["entries_pkey", "entries_pkey", "tasks_by_assistant"]);
+  // The whole conversation: read in order, so a page ends the scan.
+  expect(await results({ minEntryId: 1 as EntryId })).toEqual([
+    "entries_by_task",
+    "tasks_by_assistant",
+  ]);
 });

@@ -8,20 +8,23 @@ import {
 import type { EntryRecord } from "@earendil-works/pi-durable";
 
 /**
- * What an entry is to HASH's reads, its derived flag columns, so that they can select entries without reading records.
- * Each is decided from the record alone by the predicates the reads share. The record stays the authority, and one of
- * any other shape is flagged `false`: none throws.
+ * An entry's derived flag columns: what its parsed record holds in its proper place, so that reads can select entries
+ * without parsing them. The record stays the authority. A part of the wrong shape sets no flag of its own and never
+ * throws, but takes none from the rest: a send whose data is malformed is still a send.
  */
 export const entryFlags = (entry: EntryRecord) => {
   const isSend = entry.kind === userInputEntryKind;
   return {
-    /** A placed send, spoken or comments. */
+    /** A placed send, whatever its data holds. */
     isSend,
-    /** A placed send of Ledger comments. Every other send is a spoken one. */
+    /** A placed send whose data holds a list of comments. Every other send counts as spoken. */
     isComment: isSend && isCommentSend(entry),
-    /** A placed send, spoken or comments, made with a `versionLoad`. */
+    /** A placed send, spoken or comments, whose context holds a `versionLoad` object. */
     hasVersionLoad: isSend && holdsVersionLoad(entry),
-    /** A non-error `ledger_commit` result, whatever its details hold. */
+    /**
+     * A task's `ledger_commit` result not marked an error, whatever its details hold. It does not say the Ledger uses
+     * the result: that also needs the assistant entry that issued the call, which the task holds.
+     */
     isLedgerCommit: recordedCommitMessageOf(entry) !== undefined,
   };
 };

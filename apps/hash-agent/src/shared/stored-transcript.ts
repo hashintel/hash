@@ -41,7 +41,7 @@ export const sendContextOf = (
 export const holdsVersionLoad = (entry: EntryRecord): boolean =>
   isObject(sendContextOf(entry)?.versionLoad);
 
-/** The message of a task's non-error `ledger_commit` result, one the Ledger is folded from; else `undefined`. */
+/** The message of a task's `ledger_commit` result not marked an error, its details unchecked; else `undefined`. */
 export const recordedCommitMessageOf = (
   entry: EntryRecord,
 ): JsonObject | undefined => {

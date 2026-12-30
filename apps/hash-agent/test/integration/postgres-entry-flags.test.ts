@@ -165,7 +165,7 @@ test("only a task's non-error ledger_commit result is flagged a commit, whatever
     [resultWith({ ...commitMessage, toolName: "ledger_commit\u0000" }), []],
     [resultWith({ ...commitMessage, toolName: "ledger_commit\ud800" }), []],
     [resultWith({ ...commitMessage, toolName: ["ledger_commit"] }), []],
-    // Results generation wrote itself have no task.
+    // A result committed outside any task has no task ID.
     [
       {
         kind: "pi.tool-result",

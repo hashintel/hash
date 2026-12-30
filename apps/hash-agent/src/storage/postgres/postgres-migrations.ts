@@ -7,37 +7,49 @@
  * only reads the version, in a read-only transaction, and refuses a schema that is absent or at another version than
  * this build's.
  *
- * The record tables follow Pi Durable's SQLite storage (`dist/storage/sqlite/migrations.js` in
- * `@earendil-works/pi-durable` 1.10.0): each row holds its record whole, led by `storage_id`, beside the columns that
- * queries filter, join or order by. Apart from `commit_seq`, the commit that stored the entry, those columns are copied
- * or derived from the record as it is written, and the record stays the authority. The statements below say what each
- * index is for.
+ * `schema_version` holds the version, in one row. The other tables follow Pi Durable's SQLite storage
+ * (`dist/storage/sqlite/migrations.js` in `@earendil-works/pi-durable` 1.10.0), each row led by the `storage_id` it
+ * belongs to. `conversations`, `entries`, `tasks`, `submissions` and `documents` hold each record whole, under a
+ * primary key that finds it by ID, beside columns copied or derived from it as it is written; the record stays the
+ * authority. The statements below say what each index is for.
  *
- * - `storages` is one row per storage: its key, the `storage_id` the other tables are scoped by, the `owner_token` of
- *   the storage open that may write it, and the ID and commit sequence counters. A commit locks this row to check the
- *   token, so the counters it advances share the lock rather than another row. Its `conversation_id`, `actor_key` and
- *   `web_id` say whose HASH conversation the storage holds: the ID the client names the conversation by, not the numeric
- *   Pi Durable ID the other tables call `conversation_id`, and the actor and web its `hash-agent.actor` document names.
- *   The commit that stores the root conversation writes them, once; they are null in a storage without a HASH root. The
- *   document stays the authority on who is admitted; the columns are for finding storages.
+ * - `storages` is one row per storage: its key, the `storage_id` (its primary key) the other tables are scoped by, the
+ *   `owner_token` of the storage open that may write it, and the ID and commit sequence counters. A commit locks this
+ *   row to check the token, so the counters it advances share the lock rather than another row.
+ * - The `conversation_id`, `actor_key` and `web_id` of `storages` say whose HASH conversation the storage holds: the ID
+ *   the client names the conversation by, not the numeric Pi Durable ID the other tables call `conversation_id`, and
+ *   the actor and web its `hash-agent.actor` document names. The commit that stores the root conversation writes them,
+ *   once; they are null in a storage without a HASH root. The document stays the authority on who is admitted; the
+ *   columns are for finding storages. The two agree for well-formed text without NUL. The server checks the
+ *   conversation and web IDs for that and takes the actor's account ID from hash-api, a UUID, as it is: a lone
+ *   surrogate in one would be stored as U+FFFD in the column alone, and a NUL would fail the commit.
+ * - `record_ids` says which type of record holds each ID. IDs are unique across the types, and a commit looks up the
+ *   IDs it claims here, by primary key, to refuse one that another record holds. A task or submission keeps its ID when
+ *   it is written again.
  * - Records stay JSON text, checked with `IS JSON`: raw provider proposals, private thinking and prose may hold the
  *   `\u0000` and lone-surrogate escapes `JSON.stringify` writes, which `jsonb` refuses, and `pg` would parse a `json`
  *   column on read.
  * - Conversation IDs, actor keys, web IDs, request IDs, document kinds and document keys have no length limit here, and
  *   a B-tree entry holds at most about 2.7 kB, so the indexes over them key a 64-bit hash (`hashTextKey`); lookups
- *   compare the text itself as well. `storage_key`, a hash of fixed length, is indexed as it is.
- * - `entries` adds to Pi Durable's columns `kind`, `by_task_id` (the task a tool result is joined to) and four flags
- *   that say what the entry is to HASH's reads (`postgres-entry-flags.ts`): `is_send`, `is_comment`, `has_version_load`
- *   and `is_ledger_commit`. They are booleans because a tool name is whatever the model sent, of any length. `kind` is
- *   plain text, so an entry whose kind contains NUL fails to store, where Pi Durable's SQLite storage, which keeps the
- *   kind in the record alone, accepts it. No kind this app writes contains NUL.
+ *   compare the text itself as well. `storage_key` is indexed as it is, which bounds its length: this app passes a
+ *   SHA-256 hash.
+ * - `entries` adds to Pi Durable's columns `kind`, `by_task_id` (the task that wrote the entry) and four flags that say
+ *   what its record holds (`postgres-entry-flags.ts`): `is_send`, `is_comment`, `has_version_load` and
+ *   `is_ledger_commit`. They are booleans because a tool name is whatever the model sent, of any length. `commit_seq`
+ *   is the commit's, not the record's. `kind` is plain text, where Pi Durable's SQLite storage keeps it in the record
+ *   alone: an entry whose kind contains NUL fails to store, and a lone surrogate in one is stored as U+FFFD in the
+ *   column while the record keeps it. No kind this app writes holds either.
  * - `tasks` adds `assistant_id`, the assistant entry a model-issued `pi.tool` task answers (`taskAssistantId`), and
  *   `submissions` adds `type` and `answer_id`, the answer a `done` input shares (`submissionAnswerId`).
- * - The scans' optional filters have no index of their own: `owner_conversation_id` of `conversations`; `kind`,
- *   `abort_requested` and `background` of `tasks`; `kind`, `created_at` and `retired_at` in a scan of `documents`.
- * - Tool results by assistant entry (`completedToolResults`) have none either. The read is bounded by entry ID, so the
- *   primary keys of `entries` and `tasks` serve it. Indexes on `assistant_id` and `by_task_id` make it no faster at the
- *   sizes an exchange reaches, and every tool call would pay for them.
+ * - `document_revisions` holds what a document is rebuilt from, not records: at each commit `seq` that changed it, its
+ *   whole value (a `base`) or the operations on the one before (a `delta`), with the `version` of the document's
+ *   definition. The primary key finds the newest revision, and those after a base in order.
+ * - Tool results are read by assistant entry, newest first (`completedToolResults`). Over a long range,
+ *   `tasks_by_assistant` and `entries_by_task` together let PostgreSQL stop once it has a page; with either alone it
+ *   still reads the whole range of the other table.
+ * - No index leads to these filters, which are applied to the rows another condition selects: `owner_conversation_id`
+ *   of `conversations`; `kind` and the record's text of `entries`; `kind`, `abort_requested` and `background` of
+ *   `tasks`; `type` of `submissions`; and, in a scan, `kind`, `created_at` and `retired_at` of `documents`.
  *
  * Derived from MIT-licensed Pi Durable; see `NOTICE.md` at the app root for its copyright and permission notice.
  */
@@ -184,9 +196,11 @@ const migrations: readonly PostgresMigration[] = [
       // would read every send.
       `CREATE INDEX entries_version_loads ON ${tables.entries} (storage_id, conversation_id, id)
         WHERE has_version_load`,
-      // The results the Ledger is folded from: non-error `ledger_commit` results in ID order.
+      // Tasks' non-error `ledger_commit` results in ID order, for the Ledger fold.
       `CREATE INDEX entries_ledger_commits ON ${tables.entries} (storage_id, conversation_id, id)
         WHERE is_ledger_commit`,
+      // The result of each tool task that `tasks_by_assistant` finds: `completedToolResults`.
+      `CREATE INDEX entries_by_task ON ${tables.entries} (storage_id, by_task_id) WHERE by_task_id IS NOT NULL`,
       `CREATE TABLE ${tables.tasks} (
         storage_id BIGINT NOT NULL,
         id BIGINT NOT NULL,
@@ -208,6 +222,9 @@ const migrations: readonly PostgresMigration[] = [
       // server left.
       `CREATE INDEX tasks_unfinished ON ${tables.tasks} (storage_id, conversation_id, id)
         WHERE status <> 'terminal'`,
+      // Model-issued tool tasks by assistant entry, newest first: `completedToolResults`.
+      `CREATE INDEX tasks_by_assistant ON ${tables.tasks} (storage_id, assistant_id DESC, id DESC)
+        WHERE assistant_id IS NOT NULL`,
       `CREATE TABLE ${tables.submissions} (
         storage_id BIGINT NOT NULL,
         id BIGINT NOT NULL,

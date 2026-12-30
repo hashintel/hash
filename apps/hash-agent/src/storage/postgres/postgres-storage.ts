@@ -1,34 +1,37 @@
 /**
  * Pi Durable 1.10.0's `Storage` over the app's PostgreSQL schema (`postgres-migrations.ts`): every storage shares the
- * schema's tables, its own rows scoped by the `storage_id` of its `storages` row, which every statement here names.
- * The ID and sequence bookkeeping and the document rules follow Pi Durable's own SQLite storage
+ * schema's tables, its own rows scoped by the `storage_id` of its `storages` row, which every statement after the open
+ * names. The ID and sequence bookkeeping and the document rules follow Pi Durable's own SQLite storage
  * (`dist/storage/sqlite/{storage,commit}.js`); where this one differs, the comment says why.
  *
  * - **No DDL.** The storage only reads and writes rows of a schema `migrate` created, so it needs no privilege beyond
  *   `SELECT`, `INSERT`, `UPDATE` and `DELETE` on those tables. The caller owns the `pg` pool: `close()` leaves it open.
  * - **One writer per storage.** `openPostgresStorage` stamps the storage row with a fresh `owner_token`, in a
  *   transaction that waits out a commit holding the row. Each commit locks that row and compares the token before it
- *   writes anything, so a storage whose key a later open took can no longer write: its first commit after the open
- *   fails `PostgresStorageFenced`, and from then on it refuses to commit or mint. `mintId` asks the database nothing:
- *   until a commit finds the fence it returns a local candidate, which no commit of this storage can store. A commit
- *   raises the local ID watermark past every ID its batches claim before its `COMMIT` is sent, so no mint, from a
- *   receipt or after an unknown outcome, returns an ID it stored.
+ *   writes anything, so a storage whose key a later open took can no longer write: its next commit, or
+ *   `confirmOwnerToken`, fails `PostgresStorageFenced`, and from then on it refuses to commit or mint. `mintId` asks
+ *   the database nothing: until one of those finds the fence it returns a local candidate, which no commit of this
+ *   storage can store. A commit raises the local ID watermark past every ID its batches claim before its `COMMIT` is
+ *   sent, so no mint, from a receipt or after an unknown outcome, returns an ID it stored.
  * - **Records stay JSON text** (`JSON.stringify` and `JSON.parse`), so values holding escaped NUL or lone surrogates
  *   round-trip, and every read returns a fresh object. No query decodes a record with PostgreSQL's `json` operators,
- *   which refuse those escapes: records are parsed in Node, and what this storage's queries select by is a column
- *   written beside the record, copied from it or derived (`entryFlags`, `taskAssistantId`, `submissionAnswerId`).
- * - **Text columns** are plain text, compared exactly. For a task's `kind`, a submission's `request_id` and a document's
- *   `kind` and key, Pi Durable admits only well-formed text without NUL. It does not check an entry's `kind`: one
- *   containing NUL fails the commit here, where Pi Durable's SQLite storage, which has no such column, stores it. No
- *   kind this app writes contains NUL. The indexes over text of unbounded length hold a hash of it (`hashTextKey`), and
- *   every lookup through them compares the text as well.
+ *   which refuse those escapes: records are parsed in Node. The queries of `Storage`'s own methods select by columns
+ *   alone, never by a record's text.
+ * - **Text columns** are plain text, compared exactly. For a task's `kind`, a submission's `request_id` and a
+ *   document's `kind` and key, Pi Durable admits only well-formed text without NUL. It does not check an entry's
+ *   `kind`, and its SQLite storage has no such column: here a kind containing NUL fails the commit, and a lone
+ *   surrogate in one is stored as U+FFFD in the column while the record keeps it. No kind this app writes holds either.
+ *   The indexes over text of unbounded length hold a hash of it (`hashTextKey`), and every lookup through them compares
+ *   the text as well.
  * - **Whose conversation it is.** `identifyRoot` names the HASH conversation, actor and web, and the batch that stores
- *   the root conversation writes them to the storage's row (`conversation_id`, `actor_key`, `web_id`) with it.
+ *   the root conversation writes them to the storage's row (`conversation_id`, `actor_key`, `web_id`) with it. As with
+ *   an entry's `kind`, a NUL in one fails that commit and a lone surrogate is stored as U+FFFD; none is checked here.
  * - **Failures.** Pi Durable fails the Session on any error a method throws, except an invalid read request
- *   (`StorageRequestError`) and a read whose context was aborted. So the storage retries a transient failure of the
- *   connection itself, for a few seconds (`retrying`): any read, and a commit only while its `COMMIT` was not yet sent,
- *   since PostgreSQL rolls back a transaction it never got a `COMMIT` for. A commit that fails once `COMMIT` was sent
- *   rejects, its outcome unknown, and is never retried.
+ *   (`StorageRequestError`) and a read whose context was aborted. So the storage retries a transient failure, of the
+ *   connection or of a transaction PostgreSQL rolled back whole, for a few seconds (`retrying`): any read, and a commit
+ *   only while its `COMMIT` was not yet sent, since PostgreSQL rolls back a transaction it never got a `COMMIT` for. A
+ *   commit that fails once `COMMIT` was sent rejects and is never retried, its outcome unknown unless PostgreSQL itself
+ *   answered `COMMIT` with an error.
  *
  * Derived from MIT-licensed Pi Durable; see `NOTICE.md` at the app root for its copyright and permission notice.
  */
