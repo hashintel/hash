@@ -239,9 +239,9 @@ test("creates and updates recorded with retired kinds fold with the same IDs und
       ),
     ),
   ];
-  // Two along, so that each update changes the current kind too.
+  // Four along, so that each update changes the current kind too.
   const updatedKind = (index: number) =>
-    names[(index + 2) % names.length] ?? "";
+    names[(index + 4) % names.length] ?? "";
   const updated = [
     ...created,
     user("user-2"),
