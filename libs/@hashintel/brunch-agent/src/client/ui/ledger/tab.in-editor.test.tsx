@@ -197,7 +197,26 @@ test("clicking a record ID in a reply opens the Ledger at that record", async ()
     question,
     reply("assistant-1", "submission-0", [
       ...ledgerReply.parts,
-      { type: "text", state: "done", text: "The place follows r1, not r9." },
+      ledgerCommit(
+        "ledger-2",
+        [
+          [
+            "claim/create",
+            {
+              text: "How fast does it drain?",
+              origin: "inferred",
+              status: "open",
+              entities: ["e1"],
+            },
+          ],
+        ],
+        ["c1"],
+      ),
+      {
+        type: "text",
+        state: "done",
+        text: "The place follows r1, not r9, and c1 is still open.",
+      },
     ]),
   ];
   await page.publish({ messages: answered, settlements: [firstSettled] });
@@ -206,6 +225,9 @@ test("clicking a record ID in a reply opens the Ledger at that record", async ()
   const link = await screen.findByRole("button", {
     name: "Show r1 in the Ledger",
   });
+  expect(
+    screen.getByRole("button", { name: "Show c1 in the Ledger" }),
+  ).not.toBeNull();
   expect(
     screen.queryByRole("button", { name: "Show r9 in the Ledger" }),
   ).toBeNull();
