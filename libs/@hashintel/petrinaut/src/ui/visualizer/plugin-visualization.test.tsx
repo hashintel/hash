@@ -512,6 +512,7 @@ describe("a visualizer that names a plugin", () => {
     );
     expect(menu()?.textContent).toContain("Camera");
     expect(menu()?.textContent).toContain("Close up");
+    expect(screen.getByRole("combobox", { name: "Camera" })).toBeDefined();
     act(() => surfaces[0]?.showChoice(null));
     expect(menu()).toBeNull();
   });
