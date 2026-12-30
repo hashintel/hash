@@ -45,7 +45,8 @@ it("tells the floor, the walls and the windows from what stands between them", (
   const column = slab([-10, 6, -19.6], [0.6, 12, 0.4]);
   const pad = slab([0, 0.02, 0], [20, 0.04, 10]);
   const solids = [floor, wall, pane, door, cabinet, column, pad];
-  const { surfaces } = findHall(solids, boundsOf(solids), isPale);
+  const { surfaces, ground } = findHall(solids, boundsOf(solids), isPale);
+  expect(ground).toBeCloseTo(0);
   expect(solids.map((solid) => surfaces.get(solid))).toEqual([
     "floor",
     "wall",
@@ -174,10 +175,19 @@ it("takes no panel among machines for a wall, with or without a floor", () => {
   const conveyor = slab([0, 0.5, 0], [10, 1, 1]);
   const panel = slab([0, 1, -1], [4, 2, 0.05]);
   const sign = slab([0, 1.4, -0.97], [1.2, 0.5, 0.01], "pale");
-  const ground = slab([0, -0.05, 0], [12, 0.1, 6]);
+  // Sunk into the ground, so its top is not the lowest point of the scene.
+  const slabFloor = slab([0, -0.25, 0], [12, 0.1, 6]);
   const line = [conveyor, panel, sign];
-  for (const solids of [line, [...line, ground]]) {
-    const { surfaces, sun } = findHall(solids, boundsOf(solids), isPale);
+  for (const [solids, top] of [
+    [line, null],
+    [[...line, slabFloor], -0.2],
+  ] as const) {
+    const { surfaces, sun, ground } = findHall(
+      solids,
+      boundsOf(solids),
+      isPale,
+    );
+    expect(ground).toEqual(top === null ? null : expect.closeTo(top));
     expect(line.some((solid) => surfaces.has(solid))).toBe(false);
     expect(sun).toBeNull();
   }

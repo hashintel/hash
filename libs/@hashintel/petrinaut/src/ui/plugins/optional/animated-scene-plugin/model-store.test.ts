@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import {
   Box3,
+  BoxGeometry,
   BufferGeometry,
   Material,
   Matrix4,
@@ -73,6 +74,29 @@ describe("modelStore", () => {
     } finally {
       picture.abort();
       vi.unstubAllGlobals();
+    }
+  });
+
+  it("sizes a model by what always shows, and not by parts kept for realistic materials", async () => {
+    const picture = new AbortController();
+    const cover = new Mesh(new BoxGeometry(2, 1, 1));
+    const bolts = new Mesh(
+      new BoxGeometry(4, 4, 4),
+      new MeshStandardMaterial({ userData: { realisticOnly: true } }),
+    );
+    // A part can hang under the one it is on.
+    parseFile.mockResolvedValue({ scene: cover.add(bolts) });
+    try {
+      modelStore.subscribe(vi.fn(), picture.signal)(["/bolted.glb"]);
+      await vi.waitFor(() =>
+        expect(modelStore.getStates().get("/bolted.glb")?.status).toBe("ready"),
+      );
+      const state = modelStore.getStates().get("/bolted.glb");
+      const model = state?.status === "ready" ? state.model : null;
+      expect(model?.primitives).toHaveLength(2);
+      expect(model?.box.getSize(new Vector3()).toArray()).toEqual([2, 1, 1]);
+    } finally {
+      picture.abort();
     }
   });
 

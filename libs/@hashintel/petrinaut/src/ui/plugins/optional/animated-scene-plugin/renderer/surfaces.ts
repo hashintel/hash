@@ -81,6 +81,11 @@ const details = {
     float sheet = cloud(at * 1.7 + 3.);
     diffuseColor.rgb *= 1. + .05 * peel + .05 * sheet;
     roughnessFactor = clamp(roughnessFactor + .2 * peel + .12 * sheet, .05, 1.);
+    // The texture of a dark coat catches the light, so it is seen from further off.
+    float dark = 1. - smoothstep(.06, .16, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
+    float bead = cloud(at * 95.) * shows(.0105, step) + .5 * cloud(at * 21.) * shows(.048, step);
+    diffuseColor.rgb *= 1. + dark * (.3 * bead + .16 * sheet);
+    roughnessFactor = clamp(roughnessFactor + dark * (.1 + .3 * bead), .05, 1.);
     ${paint}
   `,
   // Gloss paint, film and moulded plastic: smooth, and never quite even.
@@ -105,6 +110,27 @@ const details = {
     float fibre = cloud(vec2(grain.x * 12., grain.y * 520.)) * shows(.002, step);
     float board = cloud(floor(grain / vec2(4., .1)) + .5);
     diffuseColor.rgb *= 1. + .8 * ring + .25 * fibre + .3 * board;
+  `,
+  // A belt of moulded plastic links: ribs across it, and joints in a bond.
+  belt: `${onFace}
+    vec2 link = vec2(at.x / .05, at.y / .15);
+    link.y += .5 * mod(floor(link.x), 2.);
+    vec2 side = abs(fract(link) - .5);
+    float rib = (1. - smoothstep(.3, .5, side.x)) * shows(.05, step);
+    float joint = smoothstep(.485, .5, side.y) * shows(.02, step);
+    float used = cloud(floor(link) * 7.3) * shows(.1, step);
+    diffuseColor.rgb = vec3(.052, .056, .06) * (.8 + .45 * rib - .45 * joint + .3 * used)
+      + .012 * cloud(at * vec2(.7, 5.));
+    roughnessFactor = clamp(.55 - .16 * rib + .1 * used, .3, 1.);
+  `,
+  // Upright strips of heavy film that hang side by side and lap over.
+  curtain: `${onFace}
+    float strip = (facing.x > facing.z ? vOwnPoint.z : vOwnPoint.x) / .12;
+    float lap = fract(strip), own = speck(vec2(floor(strip), 3.)) - .5;
+    float bend = lap * (1. - lap) * 4.;
+    float seam = 1. - smoothstep(.0, .1 + step / .12, lap);
+    diffuseColor.rgb = vec3(.085, .1, .108) * max(.62 + .6 * bend + .5 * own - .4 * seam, 0.);
+    roughnessFactor = clamp(.3 + .16 * own + .2 * seam, .12, 1.);
   `,
   // Rubber: matt, greyer where it is dry.
   rubber: `${onFace}
@@ -196,6 +222,13 @@ export const surfaceMaterial = (surface: Surface): MeshStandardMaterial => {
   }
 };
 
+/** What the file of a model can say a part is made of, as `realisticMaterial`. */
+const named = new Map<unknown, keyof typeof details>([
+  ["modular-belt", "belt"],
+  ["strip-curtain", "curtain"],
+  ["rubber", "rubber"],
+]);
+
 /**
  * What a material that is not bare metal looks to be made of. A file says only
  * how rough it is and its colour, so a name is not asked for.
@@ -228,7 +261,10 @@ export const coat = (material: MeshStandardMaterial): void => {
   ) {
     // Nothing is half a metal. As one, a white cover mirrors a dark roof.
     Object.assign(material, { metalness: 0 });
-    addDetail(material, makeOf(material));
+    addDetail(
+      material,
+      named.get(material.userData.realisticMaterial) ?? makeOf(material),
+    );
   }
 };
 

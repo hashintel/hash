@@ -541,6 +541,27 @@ describe("brushed steel", () => {
     picture.dispose();
   });
 
+  it("draws a part its file keeps for realistic materials only while they are on", () => {
+    const picture = createMeshes();
+    const bolts = new MeshStandardMaterial({ color: "#334455" });
+    bolts.userData = { realisticOnly: true };
+    const cover = new MeshStandardMaterial({ color: "#ddeeff" });
+    const draws = drawsOfParts([{ material: cover }, { material: bolts }]);
+    const drawn = () =>
+      picture.group.children.map((mesh) =>
+        (
+          (mesh as InstancedMesh).material as MeshStandardMaterial
+        ).color.getHexString(),
+      );
+    picture.update(draws);
+    expect(drawn()).toEqual(["ddeeff"]);
+    picture.update(draws, { realisticMaterials: true });
+    expect(drawn()).toEqual(["ddeeff", "334455"]);
+    picture.update(draws);
+    expect(drawn()).toEqual(["ddeeff"]);
+    picture.dispose();
+  });
+
   it("leaves glass as its file has it, and has see-through things reflect the hall", () => {
     const picture = createMeshes();
     const glass = { color: "#aaccdd", roughness: 0.8, transmission: 0.9 };

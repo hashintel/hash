@@ -85,13 +85,18 @@ export const createReflections = () => {
     alterShader(material, "reflections", (shader) => {
       Object.assign(shader.uniforms, uniforms);
       Object.assign(shader, {
-        fragmentShader: shader.fragmentShader.replace(
-          "#include <envmap_physical_pars_fragment>",
-          `${inRoom}${ShaderChunk.envmap_physical_pars_fragment.replace(
-            reflectRay,
-            `${reflectRay}\nreflectVec = inRoom( reflectVec );`,
-          )}`,
-        ),
+        fragmentShader: shader.fragmentShader
+          .replace(
+            "#include <lights_fragment_end>",
+            "iblIrradiance *= .55;\n#include <lights_fragment_end>",
+          )
+          .replace(
+            "#include <envmap_physical_pars_fragment>",
+            `${inRoom}${ShaderChunk.envmap_physical_pars_fragment.replace(
+              reflectRay,
+              `${reflectRay}\nreflectVec = inRoom( reflectVec );`,
+            )}`,
+          ),
       });
     });
   };

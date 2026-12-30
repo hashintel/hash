@@ -144,6 +144,8 @@ export const northLight = (renderer: WebGLRenderer) => {
     bounds: Box3,
     sunlight: boolean,
     windowSun: Vector3 | null = null,
+    /** Less light from all around than from one side, so that things have a lit and a shaded side. */
+    isDeep = false,
   ) => {
     const sun = sunlight ? windowSun : null;
     const plainLook = sunlight ? looks.sunlight : looks.studio;
@@ -151,13 +153,13 @@ export const northLight = (renderer: WebGLRenderer) => {
     const direction = sun ?? plainLook.direction;
     // Pictures of several editors can share the rig, so every frame sets it.
     key.color.set(look.key.color);
-    key.intensity = look.key.intensity;
+    key.intensity = look.key.intensity * (isDeep ? (sun ? 0.75 : 1.6) : 1);
     key.shadow = sun ? windowShadow : plainShadow;
     Object.assign(key.shadow, look.shadow);
     sky.color.set(look.sky.color);
     sky.groundColor.set(look.sky.ground);
-    sky.intensity = look.sky.intensity;
-    bounce.intensity = look.bounce;
+    sky.intensity = look.sky.intensity * (isDeep ? 0.5 : 1);
+    bounce.intensity = look.bounce * (isDeep ? 0.35 : 1);
     scene.environmentIntensity = look.reflections;
     const { center, radius } = bounds.getBoundingSphere(new Sphere());
     const extent = Math.max(0.001, radius * 1.05);

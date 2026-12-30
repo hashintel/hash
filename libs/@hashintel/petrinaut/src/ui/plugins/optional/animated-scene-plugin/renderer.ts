@@ -232,7 +232,12 @@ export const drawScene = (
       : seeThrough
         ? null
         : colorOf(backgroundColor);
-  const lighting = rig.fit(hall.bounds ?? room, sunlight, hall.sun);
+  const lighting = rig.fit(
+    hall.bounds ?? room,
+    sunlight,
+    hall.sun,
+    realisticMaterials,
+  );
   const target = scene.options.target
     ? new Vector3(...scene.options.target)
     : lighting.center;
@@ -283,7 +288,7 @@ export const drawScene = (
     post.render(
       rig.scene,
       camera,
-      lighting,
+      { ...lighting, ground: hall.ground },
       { width, height },
       realisticMaterials ? target : null,
     );
