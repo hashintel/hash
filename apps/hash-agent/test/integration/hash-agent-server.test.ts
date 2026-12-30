@@ -542,6 +542,84 @@ test("HTTP ingress bounds reject 400/413 before storage without cold-creating or
   });
 });
 
+test("a send with an array for an object, or an unlisted key at any level whatever its name, is refused 400 and stores nothing, while the same names are stored as text", async () => {
+  const load = '"id":"v1","decisionTime":"2026-01-01T00:00:00.000Z"';
+  const budget = '"level":"quick","questionCap":4,"asked":1,"remaining":3';
+  const comment = '"id":"n1","records":["e1"],"text":"Rename it"';
+  const kinds = {
+    spoken: '"text":"Hi"',
+    comments: `"comments":[{${comment}}]`,
+  };
+  const inBody = (input: string) =>
+    `{"clientDeliveryKey":"malformed","input":{${input}}}`;
+  const refused = [inBody(`"comments":[{${comment},"constructor":1}]`)];
+  for (const input of Object.values(kinds)) {
+    const contexts = ["[]", "[1]", '{"netId":"n"}'];
+    for (const name of [
+      "constructor",
+      "toString",
+      "hasOwnProperty",
+      "__proto__",
+    ]) {
+      const key = `"${name}":{"words":["x"]}`;
+      refused.push(
+        `{"clientDeliveryKey":"malformed","input":{${input}},${key}}`,
+        inBody(`${input},${key}`),
+      );
+      contexts.push(
+        `{${key}}`,
+        `{"versionLoad":{${load},${key}}}`,
+        `{"interviewBudget":{${budget},${key}}}`,
+        `{"selection":[{"type":"place","id":"p1",${key}}]}`,
+      );
+    }
+    refused.push(
+      ...contexts.map((value) => inBody(`${input},"context":${value}`)),
+    );
+  }
+
+  const alice = aliceIn("malformed");
+  const key = keyOf("malformed");
+  await withServer(async (server) => {
+    const expectAllRefused = async () => {
+      for (const json of refused) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Sequential refusal probes.
+        const response = await submit(server, {
+          ...alice,
+          rawBody: new TextEncoder().encode(json),
+        });
+        expect(response, json).toMatchObject({
+          status: 400,
+          body: { error: "invalid-body" },
+        });
+      }
+    };
+    await expectAllRefused();
+    expect(await storageRow(key)).toBeUndefined();
+
+    const named = await submit(server, {
+      ...alice,
+      body: {
+        clientDeliveryKey: "__proto__",
+        input: {
+          text: "constructor",
+          context: { selection: [{ type: "place", id: "toString" }] },
+        },
+      },
+    });
+    expect(named).toMatchObject({
+      status: 200,
+      body: { clientDeliveryKey: "__proto__" },
+    });
+    const { record } = await observedFrame(server, alice);
+    expect(textOf(record.messages[0]?.parts).text).toBe("constructor");
+
+    // Nor is anything added to a stored conversation, its writer open.
+    await expectAllRefused();
+    expect(await submissionCount(key)).toBe(1);
+  });
+});
+
 test("at most 8 unsettled placed+queued sends are admitted: the 9th is refused 503 with Retry-After, retries still return 200, and settlement reopens capacity", async () => {
   const alice = aliceIn("saturated");
   const key = keyOf("saturated");

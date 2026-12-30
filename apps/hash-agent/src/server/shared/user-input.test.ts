@@ -186,3 +186,163 @@ test.each([
 ])("%s is rejected as invalid", (_name, value) => {
   expect(parseSubmitBody(value)).toMatchObject({ kind: "invalid" });
 });
+
+const spokenContext = {
+  interviewBudget: validBudget,
+  words: ["Triage"],
+  versionLoad: validLoad,
+  selection: [{ type: "place", id: "p1" }],
+};
+/** A valid body of each input kind, filling every level a submit body has. */
+const wholeBodies = {
+  spoken: body({ text: "Hi", context: spokenContext }),
+  comments: body({
+    comments: [validComment, { ...validComment, id: "n2" }],
+    context: spokenContext,
+  }),
+};
+const contextLevels = [
+  [],
+  ["input"],
+  ["input", "context"],
+  ["input", "context", "interviewBudget"],
+  ["input", "context", "versionLoad"],
+  ["input", "context", "selection", "0"],
+];
+const atLevel = (kind: "spoken" | "comments", path: readonly string[]) => ({
+  kind,
+  path,
+  at: path.join(".") || "the body",
+});
+const levels = [
+  ...contextLevels.map((path) => atLevel("spoken", path)),
+  ...contextLevels.map((path) => atLevel("comments", path)),
+  atLevel("comments", ["input", "comments", "1"]),
+];
+
+/** The `kind` body as JSON, with what `path` leads to replaced by `replace` of its JSON. */
+const bodyJsonWith = (
+  kind: keyof typeof wholeBodies,
+  path: readonly string[],
+  replace: (json: string) => string,
+) => {
+  const marker = "replaced here";
+  const copy = { root: structuredClone(wholeBodies[kind]) as unknown };
+  let parent: Record<string, unknown> = copy;
+  let last = "root";
+  for (const key of path) {
+    parent = parent[last] as Record<string, unknown>;
+    last = key;
+  }
+  const json = JSON.stringify(parent[last]);
+  parent[last] = marker;
+  return JSON.stringify(copy.root).replace(JSON.stringify(marker), () =>
+    replace(json),
+  );
+};
+
+const inheritedNames = Object.getOwnPropertyNames(Object.prototype);
+
+test.each(levels)(
+  "a $kind body with a key named like an inherited member at $at is refused, naming the key",
+  ({ kind, path }) => {
+    expect(
+      parseSubmitBody(JSON.parse(bodyJsonWith(kind, path, (json) => json))),
+    ).toMatchObject({ kind: "body" });
+    expect(inheritedNames).toEqual(
+      expect.arrayContaining([
+        "__proto__",
+        "constructor",
+        "hasOwnProperty",
+        "toString",
+      ]),
+    );
+    for (const name of inheritedNames) {
+      const json = bodyJsonWith(
+        kind,
+        path,
+        (level) => `{${JSON.stringify(name)}:"private",${level.slice(1)}`,
+      );
+      expect(parseSubmitBody(JSON.parse(json)), name).toEqual({
+        kind: "invalid",
+        message: `Unexpected key at ${[...path, name].join(".")}.`,
+      });
+    }
+  },
+);
+
+test.each(levels)(
+  "a $kind body with an array for the object at $at is refused",
+  ({ kind, path }) => {
+    for (const array of ["[]", "[1]"]) {
+      expect(
+        parseSubmitBody(JSON.parse(bodyJsonWith(kind, path, () => array))),
+        array,
+      ).toMatchObject({ kind: "invalid" });
+    }
+  },
+);
+
+test("a refused key's value is not entered, however deep it is", () => {
+  const depth = 200_000;
+  const deep = `${"[".repeat(depth)}${"]".repeat(depth)}`;
+  expect(
+    parseSubmitBody(
+      JSON.parse(
+        `{"clientDeliveryKey":"k","input":{"text":"Hi","context":{"constructor":${deep}}}}`,
+      ),
+    ),
+  ).toEqual({
+    kind: "invalid",
+    message: "Unexpected key at input.context.constructor.",
+  });
+});
+
+test.each(["constructor", "toString", "hasOwnProperty", "__proto__"])(
+  "%s is accepted wherever a send holds text",
+  (name) => {
+    const versionLoad = { ...validLoad, id: name };
+    expect(
+      parseSubmitBody({
+        clientDeliveryKey: name,
+        input: {
+          text: name,
+          context: {
+            words: [name],
+            versionLoad,
+            selection: [{ type: "place", id: name }],
+          },
+        },
+      }),
+    ).toEqual({
+      kind: "body",
+      body: {
+        clientDeliveryKey: name,
+        tooLarge: false,
+        input: {
+          kind: "text",
+          text: name,
+          context: {
+            words: [name],
+            versionLoad,
+            selection: [{ type: "place", id: name }],
+          },
+        },
+      },
+    });
+    const comment = { id: "n1", records: [name], quote: name, text: name };
+    expect(
+      parseSubmitBody({
+        clientDeliveryKey: name,
+        input: { comments: [comment], context: { versionLoad } },
+      }),
+    ).toEqual({
+      kind: "body",
+      body: {
+        clientDeliveryKey: name,
+        tooLarge: false,
+        input: { kind: "comments", comments: [comment], versionLoad },
+      },
+    });
+  },
+);

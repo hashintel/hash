@@ -166,13 +166,46 @@ type ParsedSubmitBody =
   | { readonly kind: "body"; readonly body: SubmitBody }
   | { readonly kind: "invalid"; readonly message: string };
 
+/**
+ * The path of the first key in `value`, at any depth, that names a member of `Object.prototype`. Valibot's
+ * `strictObject` takes such a key for a listed one and drops it. An object's own keys are checked before its values are
+ * entered, so in a value the schema accepted only listed keys are ever followed.
+ */
+const inheritedKeyPath = (value: unknown): string | undefined => {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const inherited = Object.keys(value).find((key) => key in Object.prototype);
+  if (inherited !== undefined) {
+    return inherited;
+  }
+  for (const [key, child] of Object.entries(value)) {
+    const path = inheritedKeyPath(child);
+    if (path !== undefined) {
+      return `${key}.${path}`;
+    }
+  }
+  return undefined;
+};
+
 /** A submit request's parsed JSON body as a send, or why it is not one. */
 export const parseSubmitBody = (value: unknown): ParsedSubmitBody => {
   const parsed = v.safeParse(submitBodySchema, value);
   if (!parsed.success) {
     return { kind: "invalid", message: v.summarize(parsed.issues) };
   }
+  const unlisted = inheritedKeyPath(value);
+  if (unlisted !== undefined) {
+    return { kind: "invalid", message: `Unexpected key at ${unlisted}.` };
+  }
   const rawInput = (value as { readonly input: Record<string, unknown> }).input;
+  // `strictObject` takes an array for an object; only `context`, whose fields are all optional, lets an empty one by.
+  if (Array.isArray(rawInput.context)) {
+    return {
+      kind: "invalid",
+      message: "Expected an object at input.context, not an array.",
+    };
+  }
   const tooLarge = sendTooLarge(rawInput);
   const { clientDeliveryKey, input } = parsed.output;
   if ("text" in input) {

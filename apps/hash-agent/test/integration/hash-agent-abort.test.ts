@@ -118,6 +118,12 @@ test("a stop of nothing to stop is already settled and stores or claims nothing;
       await abort(cold, { ...idle, body: { submissionId: "1" } }),
     ).toMatchObject({ status: 400, body: { error: "invalid-body" } });
     expect(
+      await abort(cold, {
+        ...idle,
+        rawBody: new TextEncoder().encode('{"__proto__":1}'),
+      }),
+    ).toMatchObject({ status: 400, body: { error: "invalid-body" } });
+    expect(
       (await abort(cold, { ...idle, rawBody: new TextEncoder().encode("{") }))
         .status,
     ).toBe(400);
