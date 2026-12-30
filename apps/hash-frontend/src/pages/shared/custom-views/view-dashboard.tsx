@@ -10,6 +10,7 @@ import { AddItems } from "./view-dashboard/add-items";
 import { displayValue } from "./view-dashboard/display-value";
 import { EditItem } from "./view-dashboard/edit-item";
 import { FilePreviews } from "./view-dashboard/file-previews";
+import { LinkPath } from "./view-dashboard/link-path";
 import { LookupFilters } from "./view-dashboard/lookup-filters";
 import { LookupResults } from "./view-dashboard/lookup-results";
 import { PropertyMatch } from "./view-dashboard/property-match";
@@ -172,6 +173,7 @@ export const ViewDashboard = ({
                     onAdd: () =>
                       setLookup({
                         direction: lookup?.direction ?? "outgoing",
+                        through: lookup?.through,
                         typeBaseUrl: item.metadata.recordId.baseUrl,
                         columns: [],
                       }),
@@ -196,6 +198,10 @@ export const ViewDashboard = ({
                         setLookup({
                           ...lookup,
                           direction,
+                          through:
+                            direction === "matching"
+                              ? undefined
+                              : lookup.through,
                           comparison: undefined,
                         })
                       }
@@ -214,6 +220,15 @@ export const ViewDashboard = ({
             )}
           </>
         )}
+        {editing &&
+          (lookup?.direction === "outgoing" ||
+            lookup?.direction === "incoming") && (
+            <LinkPath
+              lookup={lookup}
+              choices={editing.choices}
+              onChange={setLookup}
+            />
+          )}
         {editing && lookup?.direction === "matching" && (
           <PropertyMatch
             lookup={lookup}
@@ -232,7 +247,10 @@ export const ViewDashboard = ({
         {lookup && (
           <LookupResults
             key={
-              String(entity?.entityId) + lookup.typeBaseUrl + lookup.direction
+              String(entity?.entityId) +
+              lookup.typeBaseUrl +
+              lookup.direction +
+              JSON.stringify(lookup.through)
             }
             lookup={lookup}
             editing={editing}

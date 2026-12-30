@@ -527,7 +527,7 @@ describe("views supplied by HASH", () => {
   });
   it.each([
     ["salesOrder", "salesOrderItem"],
-    ["shipment", "shipmentItem"],
+    ["shipment", "delivery"],
   ] as const)("lists the linked records of a %s", (key, linkedKey) => {
     const type = makeType(key);
     type.metadata.recordId.baseUrl = systemEntityTypes[key].entityTypeBaseUrl;
@@ -547,6 +547,23 @@ describe("views supplied by HASH", () => {
       direction: "outgoing",
       typeBaseUrl: systemEntityTypes[linkedKey].entityTypeBaseUrl,
     });
+  });
+  it("finds a shipment's deliveries through its shipment items", () => {
+    const type = makeType("shipment");
+    type.metadata.recordId.baseUrl =
+      systemEntityTypes.shipment.entityTypeBaseUrl;
+    const [, detail] = viewTargets({ type, entityTypes: [], parentIds: {} });
+    const lookup = builtInViews(detail!)[0]?.layout.lookup;
+    expect(lookup?.through).toEqual({
+      typeBaseUrl: systemEntityTypes.shipmentItem.entityTypeBaseUrl,
+      direction: "outgoing",
+    });
+    for (const direction of ["instances", "matching"] as const) {
+      expect(
+        layoutSchema.safeParse({ fields: [], lookup: { ...lookup, direction } })
+          .success,
+      ).toBe(false);
+    }
   });
   it("does not match a user type with the same name", () => {
     expect(builtInViews(targetsFor(airport)[0]!)).toEqual([]);

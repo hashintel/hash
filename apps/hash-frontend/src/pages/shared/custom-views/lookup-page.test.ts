@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { loadLookupPage } from "./lookup-page";
+import { hasMorePages, loadLookupPage } from "./lookup-page";
 
 import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
 import type {
@@ -282,5 +282,133 @@ describe("linked dashboard pagination", () => {
     await expect(loadLookupPage(read, lookup, source)).rejects.toThrow(
       "offline",
     );
+  });
+});
+
+describe("lookups through another type", () => {
+  const middleType =
+    "https://example.com/types/entity-type/shipment-item/" as BaseUrl;
+  const through = {
+    ...lookup,
+    direction: "outgoing" as const,
+    through: { typeBaseUrl: middleType, direction: "outgoing" as const },
+  };
+  const connect = (left: number, right: number) =>
+    ({
+      linkData: { leftEntityId: id(left), rightEntityId: id(right) },
+    }) as HashEntity;
+  const uuidOf = (index: number) => id(index).split("~")[1]!;
+
+  it("follows links only from middle entities that the viewer can read", async () => {
+    const read = mockQuery()
+      .mockResolvedValueOnce({ entities: [connect(0, 1), connect(0, 2)] })
+      .mockResolvedValueOnce({ entities: [row(1)] })
+      .mockResolvedValueOnce({ entities: [connect(1, 10), connect(2, 20)] })
+      .mockResolvedValueOnce({ entities: [row(10)] });
+    const result = await loadLookupPage(read, through, source);
+    expect(result.entities).toEqual([row(10)]);
+    expect(hasMorePages(result)).toBe(false);
+    const filters = read.mock.calls.map(([{ filter }]) =>
+      JSON.stringify(filter),
+    );
+    expect(filters).toHaveLength(4);
+    expect(filters[1]).toContain(middleType);
+    expect(filters[2]).toContain(uuidOf(1));
+    expect(filters[2]).not.toContain(uuidOf(2));
+    expect(filters[3]).toContain(through.typeBaseUrl);
+    expect(filters[3]).not.toContain(uuidOf(20));
+  });
+
+  it("follows an incoming second link and leaves out the starting entity", async () => {
+    const read = mockQuery()
+      .mockResolvedValueOnce({ entities: [connect(0, 1)] })
+      .mockResolvedValueOnce({ entities: [row(1)] })
+      .mockResolvedValueOnce({ entities: [connect(0, 1), connect(10, 1)] })
+      .mockResolvedValueOnce({ entities: [row(10)] });
+    const siblings = {
+      ...through,
+      through: { typeBaseUrl: middleType, direction: "incoming" as const },
+    };
+    const result = await loadLookupPage(read, siblings, source);
+    expect(result.entities).toEqual([row(10)]);
+    expect(JSON.stringify(read.mock.calls[3]![0].filter)).not.toContain(
+      uuidOf(0),
+    );
+  });
+
+  it("stops when no middle entity is readable", async () => {
+    const read = mockQuery()
+      .mockResolvedValueOnce({ entities: [connect(0, 1)] })
+      .mockResolvedValueOnce({ entities: [] });
+    const result = await loadLookupPage(read, through, source);
+    expect(result.entities).toEqual([]);
+    expect(hasMorePages(result)).toBe(false);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("lists a result reached through two middle entities once across pages", async () => {
+    const read = mockQuery()
+      .mockResolvedValueOnce({ entities: [connect(0, 1)], cursor: ["first"] })
+      .mockResolvedValueOnce({ entities: [row(1)] })
+      .mockResolvedValueOnce({ entities: [connect(1, 10)], cursor: ["second"] })
+      .mockResolvedValueOnce({ entities: [row(10)] })
+      .mockResolvedValueOnce({ entities: [connect(1, 11)] })
+      .mockResolvedValueOnce({ entities: [row(11)] })
+      .mockResolvedValueOnce({ entities: [connect(0, 2)] })
+      .mockResolvedValueOnce({ entities: [row(2)] })
+      .mockResolvedValueOnce({ entities: [connect(2, 10), connect(2, 12)] })
+      .mockResolvedValueOnce({ entities: [row(12)] });
+    let page = await loadLookupPage(read, through, source);
+    for (let loads = 1; loads < 3; loads++) {
+      expect(hasMorePages(page)).toBe(true);
+      page = await loadLookupPage(read, through, source, undefined, page);
+    }
+    expect(page.entities).toEqual([row(10), row(11), row(12)]);
+    expect(hasMorePages(page)).toBe(false);
+    expect(read.mock.calls.map(([request]) => request.cursor)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      ["second"],
+      undefined,
+      ["first"],
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("resumes a count after the request budget without counting a result twice", async () => {
+    const read = mockQuery()
+      .mockResolvedValueOnce({ entities: [connect(0, 1)], cursor: ["more"] })
+      .mockResolvedValueOnce({ entities: [row(1)] })
+      .mockResolvedValueOnce({ entities: [connect(1, 10)] })
+      .mockResolvedValueOnce({ entities: [connect(0, 2)] })
+      .mockResolvedValueOnce({ entities: [row(2)] })
+      .mockResolvedValueOnce({ entities: [connect(2, 10), connect(2, 11)] });
+    const count = vi.fn().mockResolvedValue(1);
+    const summary = { only: true, count };
+    const first = await loadLookupPage(
+      read,
+      through,
+      source,
+      undefined,
+      undefined,
+      summary,
+    );
+    expect(first.total).toBe(1);
+    expect(hasMorePages(first)).toBe(true);
+    const last = await loadLookupPage(
+      read,
+      through,
+      source,
+      undefined,
+      first,
+      summary,
+    );
+    expect(last.total).toBe(2);
+    expect(hasMorePages(last)).toBe(false);
+    expect(JSON.stringify(count.mock.calls[1])).not.toContain(uuidOf(10));
   });
 });

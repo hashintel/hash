@@ -31,17 +31,31 @@ const maxLinkedRequestsPerLoad = 6;
 
 export type LookupRequest = Lookup & { linkType?: BaseUrl };
 
+type Pending = {
+  ids: EntityId[];
+  cursor?: QueryEntitiesResponse["cursor"];
+};
+
 export type LookupPage = QueryEntitiesResponse & {
   snapshot: ReturnType<typeof lookupSnapshot>;
   total?: number;
   countedIds?: Set<EntityId>;
   // A link page and its endpoints have independent cursors. Keep the exact
   // authorized IDs when resuming partway through an endpoint query.
-  pendingEndpoints?: {
-    ids: EntityId[];
-    cursor?: QueryEntitiesResponse["cursor"];
-  };
+  pendingEndpoints?: Pending;
+  // For a lookup through another type: the entities found by the first link,
+  // then those the viewer can read, whose own links are still to be followed.
+  pendingThrough?: Pending;
+  pendingSources?: Pending;
 };
+
+export const hasMorePages = ({
+  cursor,
+  pendingEndpoints,
+  pendingThrough,
+  pendingSources,
+}: Partial<LookupPage>) =>
+  !!(cursor ?? pendingEndpoints ?? pendingThrough ?? pendingSources);
 
 const append = (
   previous: QueryEntitiesResponse | undefined,
@@ -69,7 +83,7 @@ export const loadLookupPage = async (
     ) => Promise<number>;
   },
 ): Promise<LookupPage> => {
-  const { direction } = lookup;
+  const { direction, through } = lookup;
   const snapshot = previous?.snapshot ?? lookupSnapshot();
   const page = { ...defaults, temporalAxes: snapshot };
   let cursor = previous?.cursor;
@@ -95,8 +109,16 @@ export const loadLookupPage = async (
   const seen = new Set(
     previous?.countedIds ?? previous?.entities.map((item) => item.entityId),
   );
+  if (through) {
+    // The second link can lead back to the entity the lookup started from.
+    seen.add(entityId);
+  }
   let total = previous?.total ?? 0;
-  let pendingEndpoints = previous?.pendingEndpoints;
+  let { pendingEndpoints, pendingThrough, pendingSources } = previous ?? {};
+  const unseen = (ids: EntityId[]): Pending | undefined => {
+    const remaining = ids.filter((id) => !seen.has(id));
+    return remaining.length ? { ids: remaining } : undefined;
+  };
   let rows: QueryEntitiesResponse | undefined;
   for (let requests = 0; requests < maxLinkedRequestsPerLoad; requests++) {
     if (pendingEndpoints && summary?.only) {
@@ -122,19 +144,59 @@ export const loadLookupPage = async (
       pendingEndpoints = next.cursor
         ? { ids: pendingEndpoints.ids, cursor: next.cursor }
         : undefined;
+    } else if (through && pendingSources) {
+      const { ids } = pendingSources;
+      const links = await read({
+        ...page,
+        cursor: pendingSources.cursor,
+        filter: visibleLinkFilter(through.direction, ids, lookup.linkType),
+      });
+      pendingSources = links.cursor ? { ids, cursor: links.cursor } : undefined;
+      pendingEndpoints = unseen(
+        linkedEndpoints(through.direction, ids, links.entities),
+      );
+    } else if (through && pendingThrough) {
+      // Reading a link does not imply permission to read the entity it leads to.
+      const { ids } = pendingThrough;
+      const readable = await read({
+        ...page,
+        cursor: pendingThrough.cursor,
+        filter: lookupFilter(
+          { direction, typeBaseUrl: through.typeBaseUrl, columns: [] },
+          entityId,
+          undefined,
+          ids,
+        ),
+      });
+      pendingThrough = readable.cursor
+        ? { ids, cursor: readable.cursor }
+        : undefined;
+      pendingSources = readable.entities.length
+        ? { ids: readable.entities.map((item) => item.entityId) }
+        : undefined;
     } else {
       const links = await read({
         ...page,
         cursor,
-        filter: visibleLinkFilter(direction, entityId, lookup.linkType),
+        filter: visibleLinkFilter(
+          direction,
+          entityId,
+          through ? undefined : lookup.linkType,
+        ),
       });
       cursor = links.cursor;
-      const ids = linkedEndpoints(direction, entityId, links.entities).filter(
-        (id) => !seen.has(id),
-      );
-      pendingEndpoints = ids.length ? { ids } : undefined;
+      const ids = linkedEndpoints(direction, entityId, links.entities);
+      if (through) {
+        pendingThrough = ids.length ? { ids } : undefined;
+      } else {
+        pendingEndpoints = unseen(ids);
+      }
     }
-    if (!pendingEndpoints && (!cursor || rows?.entities.length)) {
+    if (
+      !pendingEndpoints &&
+      (rows?.entities.length ||
+        !hasMorePages({ cursor, pendingThrough, pendingSources }))
+    ) {
       break;
     }
   }
@@ -143,6 +205,8 @@ export const loadLookupPage = async (
     ...result,
     cursor,
     pendingEndpoints,
+    pendingThrough,
+    pendingSources,
     snapshot,
     ...(summary?.only ? { total, countedIds: seen } : {}),
   };

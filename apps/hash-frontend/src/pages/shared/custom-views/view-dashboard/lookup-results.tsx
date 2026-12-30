@@ -169,6 +169,13 @@ export const LookupResults = ({
     refresh,
   };
   const describeScope = () => {
+    if (lookup.through) {
+      const { typeBaseUrl } = lookup.through;
+      const middle = latestEntityTypes?.find(
+        ({ metadata }) => metadata.recordId.baseUrl === typeBaseUrl,
+      )?.schema;
+      return `Linked through ${middle?.titlePlural ?? middle?.title ?? "another entity"}`;
+    }
     switch (lookup.direction) {
       case "instances":
         return lookup.filters?.length

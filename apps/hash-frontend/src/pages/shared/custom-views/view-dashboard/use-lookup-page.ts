@@ -12,6 +12,7 @@ import {
   summarizeEntitiesQuery,
 } from "../../../../graphql/queries/knowledge/entity.queries";
 import {
+  hasMorePages,
   loadLookupPage,
   type LookupPage,
   type LookupRequest,
@@ -59,8 +60,15 @@ export const useLookupPage = (
     },
     [client],
   );
-  const { direction, linkType, typeBaseUrl, filters, match, comparison } =
-    lookup;
+  const {
+    direction,
+    through,
+    linkType,
+    typeBaseUrl,
+    filters,
+    match,
+    comparison,
+  } = lookup;
   const tableFilters = lookup.table?.filters;
   const tableMatch = lookup.table?.match;
   // Editing labels or moving a column leaves the query and loaded pages intact.
@@ -68,6 +76,7 @@ export const useLookupPage = (
     () => ({
       lookup: {
         direction,
+        through,
         linkType,
         typeBaseUrl,
         filters,
@@ -84,6 +93,7 @@ export const useLookupPage = (
     }),
     [
       direction,
+      through,
       linkType,
       typeBaseUrl,
       filters,
@@ -185,7 +195,7 @@ export const useLookupPage = (
         left.label.localeCompare(right.label, undefined, { numeric: true }),
       );
   }, [data]);
-  const hasMore = !!(data?.cursor ?? data?.pendingEndpoints);
+  const hasMore = !!data && hasMorePages(data);
   const connections = useMemo(
     () =>
       data && !hasMore

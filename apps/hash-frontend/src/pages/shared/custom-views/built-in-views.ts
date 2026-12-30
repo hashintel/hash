@@ -224,7 +224,7 @@ const layouts = new Map<BaseUrl, BuiltInView>([
         properties.actualShipmentEndDate,
         properties.route,
       ],
-      detail: "Shipment and items",
+      detail: "Shipment and deliveries",
       highlights: [
         properties.shipmentNumber,
         properties.actualDepartureDate,
@@ -233,11 +233,16 @@ const layouts = new Map<BaseUrl, BuiltInView>([
         properties.route,
       ],
       related: {
-        typeBaseUrl: types.shipmentItem.entityTypeBaseUrl,
+        typeBaseUrl: types.delivery.entityTypeBaseUrl,
         direction: "outgoing",
+        through: {
+          typeBaseUrl: types.shipmentItem.entityTypeBaseUrl,
+          direction: "outgoing",
+        },
         columns: urls([
-          properties.shipmentItemNumber,
-          properties.deliveryNumber,
+          properties.scheduledDeliveryDate,
+          properties.plannedGoodsIssueDate,
+          properties.actualGoodsIssueDate,
         ]),
       },
     },

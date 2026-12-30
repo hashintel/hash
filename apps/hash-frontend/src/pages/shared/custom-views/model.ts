@@ -138,6 +138,14 @@ export const layoutSchema = z.object({
     .object({
       typeBaseUrl: baseUrl,
       direction: z.enum(["instances", "outgoing", "incoming", "matching"]),
+      // `direction` finds entities of this type, whose own links in the
+      // direction given here lead to the results.
+      through: z
+        .object({
+          typeBaseUrl: baseUrl,
+          direction: z.enum(["outgoing", "incoming"]),
+        })
+        .optional(),
       comparison: z
         .object({ source: baseUrl.optional(), target: baseUrl })
         .optional(),
@@ -171,6 +179,10 @@ export const layoutSchema = z.object({
         7,
       ).optional(),
     })
+    .refine(
+      ({ direction, through }) =>
+        !through || direction === "outgoing" || direction === "incoming",
+    )
     .optional(),
 });
 

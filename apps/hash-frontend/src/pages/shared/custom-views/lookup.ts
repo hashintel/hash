@@ -35,14 +35,21 @@ export const isMatchValue = (
 
 export const visibleLinkFilter = (
   direction: Lookup["direction"],
-  entityId: EntityId,
+  source: EntityId | EntityId[],
   linkType?: BaseUrl,
 ): Filter => {
-  const [webId, uuid] = splitEntityId(entityId);
   const endpoint = direction === "outgoing" ? "leftEntity" : "rightEntity";
+  const endpointIs = (entityId: EntityId): Filter[] => {
+    const [webId, uuid] = splitEntityId(entityId);
+    return [
+      { equal: [{ path: [endpoint, "webId"] }, { parameter: webId }] },
+      { equal: [{ path: [endpoint, "uuid"] }, { parameter: uuid }] },
+    ];
+  };
   const all: Filter[] = [
-    { equal: [{ path: [endpoint, "webId"] }, { parameter: webId }] },
-    { equal: [{ path: [endpoint, "uuid"] }, { parameter: uuid }] },
+    ...(Array.isArray(source)
+      ? [{ any: source.map((id) => ({ all: endpointIs(id) })) }]
+      : endpointIs(source)),
     { equal: [{ path: ["archived"] }, { parameter: false }] },
   ];
   if (linkType) {
@@ -55,18 +62,20 @@ export const visibleLinkFilter = (
 
 export const linkedEndpoints = (
   direction: Lookup["direction"],
-  entityId: EntityId,
+  source: EntityId | EntityId[],
   links: { linkData?: LinkData }[],
 ) => {
+  const sources = new Set([source].flat());
   const ids = new Set<EntityId>();
   for (const { linkData } of links) {
-    if (direction === "outgoing" && linkData?.leftEntityId === entityId) {
-      ids.add(linkData.rightEntityId);
-    } else if (
-      direction === "incoming" &&
-      linkData?.rightEntityId === entityId
-    ) {
-      ids.add(linkData.leftEntityId);
+    if (!linkData) {
+      continue;
+    }
+    const { leftEntityId, rightEntityId } = linkData;
+    if (direction === "outgoing" && sources.has(leftEntityId)) {
+      ids.add(rightEntityId);
+    } else if (direction === "incoming" && sources.has(rightEntityId)) {
+      ids.add(leftEntityId);
     }
   }
   return [...ids];
