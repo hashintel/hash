@@ -158,7 +158,6 @@ const otherHost = (url: string): string | null => {
   return origin === window.location.origin ? null : host;
 };
 
-/** Whether loading `url` tells another site about it. */
 export const isOnOtherSite = (url: string): boolean => {
   try {
     return otherHost(url) !== null;

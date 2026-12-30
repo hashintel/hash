@@ -9,7 +9,6 @@
  */
 import { readImageSize } from "./read-glb/image-size";
 
-/** The largest file a scene loads. */
 export const maxModelBytes = 16 * 1024 * 1024;
 
 /** Shared by all files being parsed or held by open pictures. */

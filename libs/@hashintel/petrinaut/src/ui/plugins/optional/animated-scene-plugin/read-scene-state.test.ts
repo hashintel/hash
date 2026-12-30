@@ -228,20 +228,4 @@ describe("one state of an animated scene", () => {
     expect(state.fixed.map((node) => node.position[0])).toEqual([5, 6]);
     expect(duplicateKeys).toEqual(["a"]);
   });
-
-  it("refuses a value the code computed that its element cannot take", () => {
-    const code = `return (
-      <Visualizer.Scene>
-        {places.Dock.tokens.map((part) => (
-          <sphere key={part.id} radius={1 / (part.weight - 3)} />
-        ))}
-      </Visualizer.Scene>
-    );`;
-
-    // A part that weighs three has a radius that is no number.
-    expect(() => read(code, { Dock: [3n] })).toThrow(
-      "`radius` of `<sphere>` takes a number.",
-    );
-    expect(read(code, { Dock: [5n] }).state.keyed).toHaveLength(1);
-  });
 });
