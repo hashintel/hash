@@ -51,6 +51,7 @@ import {
   type EntryRecord,
   type Id,
   type Page,
+  ROOT_CONVERSATION_ID,
   type Seq,
   type Storage,
   StorageRequestError,
@@ -125,6 +126,14 @@ export type PostgresStorageOptions = {
   readonly schema: string;
   /** The storage within the schema. */
   readonly key: string;
+};
+
+/** Whose conversation a storage holds, as its `storages` row records it. */
+type RootIdentity = {
+  /** The ID the client names the conversation by, not Pi Durable's numeric `ConversationId`. */
+  readonly conversationId: string;
+  readonly actorKey: string;
+  readonly webId: string;
 };
 
 const seqFromNumber = (value: number) => value as Seq;
@@ -402,6 +411,8 @@ export class PostgresStorage implements Storage {
   readonly #storageId: string;
   readonly #ownerToken: string;
   #nextId: number;
+  /** What the commit that stores the root conversation records on the storage's row; see `identifyRoot`. */
+  #rootIdentity: RootIdentity | undefined;
   /** The newest submission a commit stored, or may have stored when its `COMMIT` outcome is unknown. */
   #newestStorableSubmission = 0;
   #fenced: PostgresStorageFenced | undefined;
@@ -469,6 +480,16 @@ export class PostgresStorage implements Storage {
         ? { kind: "stored", stored: seqs.length }
         : { kind: "refused", stored: seqs.length, refused: refused.error };
     });
+  }
+
+  /**
+   * Say whose conversation the root being created is, from inside the transaction that creates it. The commit that
+   * stores the root conversation writes it to the storage's row, so both are stored or neither is; a root is stored
+   * once, so it never changes afterwards. An identity whose transaction was discarded is replaced by the next one's.
+   * Not a Pi Durable `Storage` method: the host calls it directly.
+   */
+  identifyRoot(identity: RootIdentity): void {
+    this.#rootIdentity = identity;
   }
 
   #noteStorable(batches: readonly (readonly StorageWrite[])[]) {
@@ -887,6 +908,16 @@ export class PostgresStorage implements Storage {
         `INSERT INTO ${tables.conversations} (storage_id, id, owner_conversation_id, owner_task_id, record)
           SELECT $1, * FROM unnest($2::bigint[], $3::bigint[], $4::bigint[], $5::text[])`,
         [storageId, ...columns(conversations, 4)],
+      );
+    }
+    const identity = this.#rootIdentity;
+    if (
+      identity !== undefined &&
+      conversations.some(([id]) => id === ROOT_CONVERSATION_ID)
+    ) {
+      await client.query(
+        `UPDATE ${tables.storages} SET conversation_id = $2, actor_key = $3, web_id = $4 WHERE storage_id = $1`,
+        [storageId, identity.conversationId, identity.actorKey, identity.webId],
       );
     }
     if (entries.length > 0) {

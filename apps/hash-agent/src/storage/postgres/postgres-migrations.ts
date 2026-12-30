@@ -13,7 +13,11 @@
  *
  * - `storages` is one row per storage: its key, the `storage_id` the other tables are scoped by, the `owner_token` of
  *   the storage open that may write it, and the ID and commit sequence counters. A commit locks this row to check the
- *   token, so the counters it advances share the lock rather than another row.
+ *   token, so the counters it advances share the lock rather than another row. Its `conversation_id`, `actor_key` and
+ *   `web_id` say whose HASH conversation the storage holds: the ID the client names the conversation by, not the numeric
+ *   Pi Durable ID the other tables call `conversation_id`, and the actor and web its `hash-agent.actor` document names.
+ *   The commit that stores the root conversation writes them, once; they are null in a storage without a HASH root. The
+ *   document stays the authority on who is admitted; the columns are for finding storages.
  * - Records stay JSON text, checked with `IS JSON`: raw provider proposals, private thinking and prose may hold the
  *   `\u0000` and lone-surrogate escapes `JSON.stringify` writes, which `jsonb` refuses, and `pg` would parse a `json`
  *   column on read.
@@ -113,8 +117,15 @@ const migrations: readonly PostgresMigration[] = [
         storage_key TEXT NOT NULL UNIQUE,
         owner_token TEXT NOT NULL,
         next_id BIGINT NOT NULL CHECK (next_id > 0),
-        next_seq BIGINT NOT NULL CHECK (next_seq > 0)
+        next_seq BIGINT NOT NULL CHECK (next_seq > 0),
+        conversation_id TEXT,
+        actor_key TEXT,
+        web_id TEXT,
+        CHECK (num_nulls(conversation_id, actor_key, web_id) IN (0, 3))
       )`,
+      `CREATE INDEX storages_by_conversation_hash ON ${tables.storages} ((${hashTextKey("conversation_id")}))`,
+      `CREATE INDEX storages_by_actor_web_hash
+        ON ${tables.storages} ((${hashTextKey("actor_key")}), (${hashTextKey("web_id")}))`,
       `CREATE TABLE ${tables.recordIds} (
         storage_id BIGINT NOT NULL,
         id BIGINT NOT NULL,

@@ -120,14 +120,21 @@ export type SubmitOptions = {
   readonly reserveSend: ReserveSend;
 };
 
+/** The conversation a send is addressed to, and who asks. */
+type AddressedConversation = {
+  readonly storageKey: string;
+  /** The ID the client names it by, which its storage key hashes. */
+  readonly conversationId: string;
+  readonly binding: ConversationBinding;
+};
+
 /**
  * Admit `body` to the conversation stored under `storageKey` for `binding`'s actor, or refuse it. Throws
  * `ConversationUnavailable` when the writer or the registry cannot serve now, and any other failure as it is.
  */
 export const submitToConversation = async (
   { pool, schema, conversations, model, maxTurns, reserveSend }: SubmitOptions,
-  storageKey: string,
-  binding: ConversationBinding,
+  { storageKey, conversationId, binding }: AddressedConversation,
   { clientDeliveryKey, input, tooLarge }: SubmitBody,
 ): Promise<SubmitOutcome> => {
   const requestId = submitRequestId(clientDeliveryKey);
@@ -179,10 +186,13 @@ export const submitToConversation = async (
     const { harness, storage } = writer;
     const root = await harness.root(context, {
       agent: { model, extensions: [hashAgent], maxTurns },
-      init: async (tx, conversationId) => {
-        const actor = await tx.doc(ConversationActorDoc, conversationId);
+      // Runs only in the commit that creates the root, one commit at a time: a racing send for another web waits for
+      // this commit and then finds the root, so the storage's identity and the document are one send's.
+      init: async (tx, rootId) => {
+        const actor = await tx.doc(ConversationActorDoc, rootId);
         actor.actorKey = binding.actorKey;
         actor.webId = binding.webId;
+        storage.identifyRoot({ conversationId, ...binding });
       },
     });
     let reservation: SendReservation | undefined;

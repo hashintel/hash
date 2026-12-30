@@ -492,8 +492,7 @@ export const startHashAgentServer = async ({
 
     const outcome = await submitToConversation(
       submitOptions,
-      storageKey,
-      binding,
+      admitted,
       parsed.body,
     );
     switch (outcome.kind) {
