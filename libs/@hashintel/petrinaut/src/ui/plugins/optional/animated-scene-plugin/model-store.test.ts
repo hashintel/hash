@@ -80,6 +80,9 @@ describe("modelStore", () => {
   it("sizes a model by what always shows, and not by parts kept for realistic materials", async () => {
     const picture = new AbortController();
     const cover = new Mesh(new BoxGeometry(2, 1, 1));
+    // The bounds a file states are taken as they are: reading every vertex again
+    // for each part would hold the page up.
+    cover.geometry.boundingBox = new Box3(new Vector3(), new Vector3(3, 1, 1));
     const bolts = new Mesh(
       new BoxGeometry(4, 4, 4),
       new MeshStandardMaterial({ userData: { realisticOnly: true } }),
@@ -94,7 +97,7 @@ describe("modelStore", () => {
       const state = modelStore.getStates().get("/bolted.glb");
       const model = state?.status === "ready" ? state.model : null;
       expect(model?.primitives).toHaveLength(2);
-      expect(model?.box.getSize(new Vector3()).toArray()).toEqual([2, 1, 1]);
+      expect(model?.box.getSize(new Vector3()).toArray()).toEqual([3, 1, 1]);
     } finally {
       picture.abort();
     }

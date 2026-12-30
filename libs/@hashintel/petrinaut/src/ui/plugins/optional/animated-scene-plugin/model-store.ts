@@ -116,7 +116,11 @@ const boxAround = (
   }
   const box = new Box3();
   for (const { geometry, matrix } of lasting) {
-    geometry.computeBoundingBox();
+    // The loader reads the bounds from the file. Many parts can share one long
+    // list of vertices, so going through it again for each can hold the page up.
+    if (!geometry.boundingBox) {
+      geometry.computeBoundingBox();
+    }
     if (geometry.boundingBox) {
       box.union(geometry.boundingBox.clone().applyMatrix4(matrix));
     }
