@@ -11,6 +11,7 @@ import { useEditorActions } from "../../../../../react/state/editor-context";
 import { CollapsibleGroup } from "./collapsible-group";
 import { EventTimeControls } from "./event-time-controls";
 import { PlaybackSettingsMenu } from "./playback-settings-menu";
+import { SlowedSpeed } from "./slowed-speed";
 import { StochasticRunStatus } from "./stochastic-run-status";
 import { ToolbarButton } from "./toolbar-button";
 import { ToolbarDivider } from "./toolbar-divider";
@@ -102,6 +103,9 @@ export const EventSimulationControls: React.FC<
       >
         <PlaybackIcon playing={isPlaying} duration={200} />
       </ToolbarButton>
+
+      {/* Outside the group: it says why play is slow, also when that folds. */}
+      <SlowedSpeed />
 
       <CollapsibleGroup>
         {hasSimulation && (

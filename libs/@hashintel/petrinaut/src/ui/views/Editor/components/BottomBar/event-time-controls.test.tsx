@@ -24,19 +24,14 @@ afterEach(() => {
   stepToEvent.mockClear();
 });
 
-const playback = (
-  time: number,
-  coveredTime: number,
-  { playState = "Paused", actualSpeed = 1 } = {},
-) =>
+const playback = (time: number, coveredTime: number) =>
   ({
     coveredTime,
     eventCount: 1,
     playbackStore: constantStore({
-      playState,
+      playState: "Paused",
       time,
       speed: 1,
-      actualSpeed,
       mode: "computeBuffer",
       continues: false,
     }),
@@ -50,22 +45,13 @@ const renderControls = (
   {
     coveredTime = 12,
     showEventSteppers,
-    playState,
-    actualSpeed,
-  }: {
-    coveredTime?: number;
-    showEventSteppers?: boolean;
-    playState?: string;
-    actualSpeed?: number;
-  } = {},
+  }: { coveredTime?: number; showEventSteppers?: boolean } = {},
 ) =>
   render(
     <SimulationContext
       value={{ ...DEFAULT_SIMULATION_CONTEXT, clock, continuity }}
     >
-      <EventPlaybackContext
-        value={playback(3.4, coveredTime, { playState, actualSpeed })}
-      >
+      <EventPlaybackContext value={playback(3.4, coveredTime)}>
         <EventTimeControls
           disabled={false}
           showEventSteppers={showEventSteppers}
@@ -141,22 +127,5 @@ describe("EventTimeControls", () => {
       { key: "ArrowRight" },
     );
     expect(stepToEvent).not.toHaveBeenCalled();
-  });
-
-  it("shows the speed play is slowed to while it plays, and nothing otherwise", () => {
-    renderControls("time", "continuous", {
-      playState: "Playing",
-      actualSpeed: 0.00452,
-    });
-    expect(screen.getByTitle("Slowed down for a fast step").textContent).toBe(
-      "0.0045x",
-    );
-    cleanup();
-
-    renderControls("time", "continuous", {
-      playState: "Paused",
-      actualSpeed: 0.00452,
-    });
-    expect(screen.queryByTitle("Slowed down for a fast step")).toBeNull();
   });
 });

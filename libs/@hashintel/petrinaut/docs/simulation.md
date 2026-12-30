@@ -240,7 +240,7 @@ Choose a playback speed multiplier via playback settings: **1x**, **2x**, **5x**
 
 For a run in [steps](#steps) the section reads **Steps per second**, with the same values.
 
-A 3D scene's camera can slow play down through a step that would otherwise pass in a few frames, such as bottles at a labeller (see [net visualizers](net-visualizers.md)). While that camera is picked, play eases down before each limited step and back up after it, and the actual speed shows next to the time, such as `0.0045x`. Turn this off with **Automatic slow motion** in **User settings → General → 3D scene**. The speed you chose stays the most play goes, and **Max** ignores the limits. Pausing, stepping and scrubbing work as usual.
+A 3D scene's camera can slow play down through a step that would otherwise pass in a few frames, such as bottles at a labeller (see [net visualizers](net-visualizers.md)). While that camera is picked, play eases down before each limited step and back up after it, and the actual speed shows next to the pause button, such as `0.0045x`. Turn this off with **Automatic slow motion** in **User settings → General → 3D scene**. The speed you chose stays the most play goes, and **Max** ignores the limits. Pausing, stepping and scrubbing work as usual.
 
 ### Play mode
 
