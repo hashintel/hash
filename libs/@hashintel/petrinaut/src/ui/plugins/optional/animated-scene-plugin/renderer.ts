@@ -26,18 +26,24 @@ import {
 import { colorOf } from "./color";
 import { buildDrawList } from "./draw-list";
 import { exceedsModelBudget } from "./model-store";
-import { homeOrbit } from "./orbit";
+import { homeOrbit, isHomeOrbit } from "./orbit";
 import { findHall, noHall } from "./renderer/hall";
 import { createMeshes, drawsOf, isPale } from "./renderer/meshes";
 import { northLight } from "./renderer/north-light";
 import { createPostProcess } from "./renderer/post-process";
-import { sceneCamera } from "./scene-camera";
+import {
+  axesInView,
+  keepInReach,
+  offsetInView,
+  sceneCamera,
+} from "./scene-camera";
 
 import type { VisualizerArea } from "../../plugin-visualizer";
 import type { LabelDraw } from "./draw-list";
 import type { ModelStates } from "./model-store";
-import type { Orbit } from "./orbit";
+import type { Orbit, ViewOffset } from "./orbit";
 import type { SceneModels, SceneNode, VisualizerScene } from "./scene";
+import type { SceneView } from "./scene-camera";
 import type { SceneLook } from "./scene-look";
 import type { Camera } from "three";
 
@@ -75,10 +81,59 @@ const drawLabels = (
   }
 };
 
-/** What each canvas shows: its meshes, and the camera they were last drawn from. */
+/** Muted, so that the axes do not draw the eye from the scene. */
+const axisColors = { X: "#b87a78", Y: "#789a80", Z: "#7389ab" };
+
+/** Whether a colour is darker than the middle grey the eye sees. */
+const isDark = ({ r, g, b }: Color): boolean =>
+  0.2126 * r + 0.7152 * g + 0.0722 * b < 0.18;
+
+/** Draws which way the scene's axes point, in the lower left corner. */
+const drawAxes = (
+  context: CanvasRenderingContext2D,
+  camera: Camera,
+  height: number,
+  pixelRatio: number,
+  dark: boolean,
+): void => {
+  const middle = { x: 40 * pixelRatio, y: height - 40 * pixelRatio };
+  const length = 22 * pixelRatio;
+  context.beginPath();
+  context.arc(middle.x, middle.y, 32 * pixelRatio, 0, Math.PI * 2);
+  context.fillStyle = dark
+    ? "rgba(51, 60, 72, 0.6)"
+    : "rgba(255, 255, 255, 0.6)";
+  context.fill();
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.lineWidth = 1.5 * pixelRatio;
+  context.font = `600 ${9 * pixelRatio}px system-ui, sans-serif`;
+  for (const { name, x, y } of axesInView(camera)) {
+    const end = { x: middle.x + x * length, y: middle.y - y * length };
+    context.beginPath();
+    context.moveTo(middle.x, middle.y);
+    context.lineTo(end.x, end.y);
+    context.strokeStyle = axisColors[name];
+    context.stroke();
+    context.beginPath();
+    context.arc(end.x, end.y, 7 * pixelRatio, 0, Math.PI * 2);
+    context.fillStyle = axisColors[name];
+    context.fill();
+    context.fillStyle = "#000000";
+    context.fillText(name, end.x, end.y);
+  }
+};
+
+/** What each canvas shows: its meshes, and the view they were last drawn from. */
 const pictures = new Map<
   HTMLCanvasElement,
-  { meshes: ReturnType<typeof createMeshes>; camera: Camera }
+  {
+    meshes: ReturnType<typeof createMeshes>;
+    view: SceneView;
+    zoom: number;
+    /** Whether its background is dark. */
+    dark: boolean;
+  }
 >();
 const background = new Color(0xe1e5e6);
 const maxPixels = 3.15e6;
@@ -137,13 +192,14 @@ export const tooltipAt = (
   if (!picture) {
     return null;
   }
-  raycaster.setFromCamera(new Vector2(x * 2 - 1, 1 - y * 2), picture.camera);
+  const { camera } = picture.view;
+  raycaster.setFromCamera(new Vector2(x * 2 - 1, 1 - y * 2), camera);
   const tooltip = picture.meshes.tooltipAlong(raycaster);
   if (tooltip === null) {
     return null;
   }
   const { text } = tooltip;
-  const area = picture.meshes.areaOf(tooltip, picture.camera);
+  const area = picture.meshes.areaOf(tooltip, camera);
   return area
     ? {
         text,
@@ -155,6 +211,33 @@ export const tooltipAt = (
         },
       }
     : { text };
+};
+
+/**
+ * From the middle of what the last draw shows to a point of the canvas,
+ * counted from its top left corner in fractions of its width and height.
+ */
+export const viewOffsetAt = (
+  canvas: HTMLCanvasElement,
+  x: number,
+  y: number,
+): ViewOffset => {
+  const picture = pictures.get(canvas);
+  return picture ? offsetInView(picture.view, picture.zoom, x, y) : [0, 0, 0];
+};
+
+/** Whether the last draw has a dark background, which what stands over it matches. */
+export const isDarkScene = (canvas: HTMLCanvasElement): boolean =>
+  pictures.get(canvas)?.dark ?? false;
+
+/** `next`, moved from `from` no further than the edge of what the last draw shows. */
+export const withinReach = (
+  canvas: HTMLCanvasElement,
+  from: Orbit,
+  next: Orbit,
+): Orbit => {
+  const picture = pictures.get(canvas);
+  return picture ? keepInReach(picture.view, from, next) : next;
 };
 
 export const drawScene = (
@@ -186,17 +269,19 @@ export const drawScene = (
   const fixedList = fitTo ? buildDrawList(fitTo) : list;
   const fixed = fitTo ? drawsOf(fixedList, models, modelStates) : draws;
   const fit = fitTo && fixed.bounds;
-  const camera = sceneCamera({
+  const view = sceneCamera({
     options: scene.options,
     bounds: draws.bounds,
     fit,
     orbit,
     aspect: width / height,
   });
+  const { camera } = view;
   stage ??= createStage();
   const { renderer, rig, post } = stage;
   const meshes = pictures.get(canvas)?.meshes ?? createMeshes();
-  pictures.set(canvas, { meshes, camera });
+  const picture = { meshes, view, zoom: orbit.zoom, dark: false };
+  pictures.set(canvas, picture);
   const { sunlight, realisticMaterials } = frame.look;
   // An entering truck can start well off screen. Keep shadow texels and
   // occlusion distances stable while it approaches the fixed scenery.
@@ -232,15 +317,15 @@ export const drawScene = (
       : seeThrough
         ? null
         : colorOf(backgroundColor);
+  // What shows through a background is the page, which is light.
+  const behind = rig.scene.background;
+  picture.dark = behind instanceof Color && isDark(behind);
   const lighting = rig.fit(
     hall.bounds ?? room,
     sunlight,
     hall.sun,
     realisticMaterials,
   );
-  const target = scene.options.target
-    ? new Vector3(...scene.options.target)
-    : room.getCenter(new Vector3());
   rig.scene.add(meshes.group);
   try {
     const states = [...frame.declared.values()].map(
@@ -277,7 +362,7 @@ export const drawScene = (
           });
           return {
             // Halfway to what the view looks at, which is seldom inside a machine.
-            eye: home.position.clone().lerp(target, 0.5),
+            eye: home.camera.position.clone().lerp(home.target, 0.5),
             group: still.group,
             glass: still.glass(),
             dispose: still.dispose,
@@ -290,7 +375,7 @@ export const drawScene = (
       camera,
       { ...lighting, ground: hall.ground },
       { width, height },
-      realisticMaterials ? target : null,
+      realisticMaterials ? view.target : null,
     );
   } finally {
     rig.scene.remove(meshes.group);
@@ -320,6 +405,10 @@ export const drawScene = (
     canvas.height,
     frame.pixelRatio,
   );
+  // The view the code declares is a picture as its author made it.
+  if (!isHomeOrbit(orbit)) {
+    drawAxes(context, camera, canvas.height, frame.pixelRatio, picture.dark);
+  }
   return tooManyModels
     ? "This scene draws too many copies of its models. A box stands in for each."
     : null;

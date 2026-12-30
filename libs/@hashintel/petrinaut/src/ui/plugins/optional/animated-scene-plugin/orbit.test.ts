@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dragOrbit, homeOrbit, wheelOrbit } from "./orbit";
+import { dragOrbit, homeOrbit, isHomeOrbit, wheelOrbit } from "./orbit";
 
 describe("the orbit of a scene", () => {
   it("turns all the way round, and tilts a quarter turn at most", () => {
@@ -22,6 +22,17 @@ describe("the orbit of a scene", () => {
     expect(wheelOrbit(closer, { deltaY: 32, deltaMode: 0 }).zoom).toBeCloseTo(
       1,
     );
+  });
+
+  it("is still home after input that moves nothing, such as a sideways scroll", () => {
+    const scrolled = wheelOrbit(
+      homeOrbit,
+      { deltaY: 0, deltaMode: 0 },
+      [3, 2, 1],
+    );
+    expect(isHomeOrbit(dragOrbit(scrolled, 0, 0))).toBe(true);
+    expect(isHomeOrbit(dragOrbit(homeOrbit, 1, 0))).toBe(false);
+    expect(isHomeOrbit({ ...homeOrbit, pan: [0, 0, 1] })).toBe(false);
   });
 
   it("keeps the zoom within reach of the scene", () => {
