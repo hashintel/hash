@@ -79,7 +79,9 @@ loop. A state that no firing led to, as in a net with dynamics, goes through
 
 The person viewing a scene chooses between studio light and sunlight, with the
 plugin's `sunlight` setting, and whether the bare metal of models is brushed,
-with `realisticMaterials`. With `loadingScreen`, a scene that opens stays covered
+with `realisticMaterials`. Sunlight needs nothing from the scene: `renderer/hall.ts`
+tells its floor, walls and windows by their size and place, and the sun of a scene
+without windows shines on all of it. With `loadingScreen`, a scene that opens stays covered
 until its models are ready. The settings are not part of the net, and changing one
 redraws the pictures on screen without mounting them again.
 

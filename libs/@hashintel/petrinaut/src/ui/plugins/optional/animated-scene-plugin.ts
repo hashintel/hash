@@ -47,7 +47,7 @@ const AnimatedScenePlugin = definePetrinautPlugin({
       default: false,
       label: "Sunlight",
       description:
-        "Light 3D scenes with warm, low sun and longer shadows instead of soft studio light.",
+        "Light 3D scenes with warm, low sun instead of soft studio light. In a hall, it shines in through the windows.",
     },
     realisticMaterials: {
       type: "boolean",
