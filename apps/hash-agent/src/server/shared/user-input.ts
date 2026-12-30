@@ -175,6 +175,16 @@ const inheritedKeyPath = (value: unknown): string | undefined => {
   if (typeof value !== "object" || value === null) {
     return undefined;
   }
+  if (Array.isArray(value)) {
+    // JSON gives an array no keys but its indexes, and a body can hold millions: only its elements are looked at.
+    for (const [index, child] of value.entries()) {
+      const path = inheritedKeyPath(child);
+      if (path !== undefined) {
+        return `${index}.${path}`;
+      }
+    }
+    return undefined;
+  }
   const inherited = Object.keys(value).find((key) => key in Object.prototype);
   if (inherited !== undefined) {
     return inherited;

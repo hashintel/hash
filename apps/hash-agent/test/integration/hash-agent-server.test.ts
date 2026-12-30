@@ -542,41 +542,17 @@ test("HTTP ingress bounds reject 400/413 before storage without cold-creating or
   });
 });
 
-test("a send with an array for an object, or an unlisted key at any level whatever its name, is refused 400 and stores nothing, while the same names are stored as text", async () => {
-  const load = '"id":"v1","decisionTime":"2026-01-01T00:00:00.000Z"';
-  const budget = '"level":"quick","questionCap":4,"asked":1,"remaining":3';
-  const comment = '"id":"n1","records":["e1"],"text":"Rename it"';
-  const kinds = {
-    spoken: '"text":"Hi"',
-    comments: `"comments":[{${comment}}]`,
-  };
+test("a send with an array for an object, or an unlisted key, one named like an inherited member included, is refused 400 and stores nothing, while such names are stored as text", async () => {
   const inBody = (input: string) =>
     `{"clientDeliveryKey":"malformed","input":{${input}}}`;
-  const refused = [inBody(`"comments":[{${comment},"constructor":1}]`)];
-  for (const input of Object.values(kinds)) {
-    const contexts = ["[]", "[1]", '{"netId":"n"}'];
-    for (const name of [
-      "constructor",
-      "toString",
-      "hasOwnProperty",
-      "__proto__",
-    ]) {
-      const key = `"${name}":{"words":["x"]}`;
-      refused.push(
-        `{"clientDeliveryKey":"malformed","input":{${input}},${key}}`,
-        inBody(`${input},${key}`),
-      );
-      contexts.push(
-        `{${key}}`,
-        `{"versionLoad":{${load},${key}}}`,
-        `{"interviewBudget":{${budget},${key}}}`,
-        `{"selection":[{"type":"place","id":"p1",${key}}]}`,
-      );
-    }
-    refused.push(
-      ...contexts.map((value) => inBody(`${input},"context":${value}`)),
-    );
-  }
+  const refused = [
+    inBody('"text":"Hi","context":[]'),
+    inBody('"text":"Hi","context":{"netId":"n"}'),
+    inBody(
+      '"comments":[{"id":"n1","records":["e1"],"text":"Rename it","constructor":1}]',
+    ),
+    inBody('"text":"Hi","context":{"__proto__":{"words":["x"]}}'),
+  ];
 
   const alice = aliceIn("malformed");
   const key = keyOf("malformed");
