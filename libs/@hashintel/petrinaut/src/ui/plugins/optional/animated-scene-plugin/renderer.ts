@@ -320,7 +320,12 @@ export const drawScene = (
   // What shows through a background is the page, which is light.
   const behind = rig.scene.background;
   picture.dark = behind instanceof Color && isDark(behind);
-  const lighting = rig.fit(hall.bounds ?? room, sunlight, hall.sun);
+  const lighting = rig.fit(
+    hall.bounds ?? room,
+    sunlight,
+    hall.sun,
+    realisticMaterials,
+  );
   rig.scene.add(meshes.group);
   try {
     const states = [...frame.declared.values()].map(
@@ -355,12 +360,9 @@ export const drawScene = (
             orbit: homeOrbit,
             aspect: width / height,
           });
-          const target = scene.options.target
-            ? new Vector3(...scene.options.target)
-            : lighting.center;
           return {
             // Halfway to what the view looks at, which is seldom inside a machine.
-            eye: home.camera.position.clone().lerp(target, 0.5),
+            eye: home.camera.position.clone().lerp(home.target, 0.5),
             group: still.group,
             glass: still.glass(),
             dispose: still.dispose,
@@ -368,7 +370,13 @@ export const drawScene = (
         },
       });
     }
-    post.render(rig.scene, camera, lighting, { width, height });
+    post.render(
+      rig.scene,
+      camera,
+      { ...lighting, ground: hall.ground },
+      { width, height },
+      realisticMaterials ? view.target : null,
+    );
   } finally {
     rig.scene.remove(meshes.group);
   }
