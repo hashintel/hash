@@ -486,6 +486,19 @@ describe("a visualizer that names a plugin", () => {
     expect(bar.getAttribute("aria-valuenow")).toBe("3");
     expect(covered()).toBeNull();
 
+    // A view that has moved shows its axes in the corner the label was in.
+    expect(bar.style.bottom).toBe("8px");
+    act(() =>
+      surfaces[0]?.showViewControls({
+        dragMoves: false,
+        setDragMoves: () => {},
+        zoomIn: () => {},
+        zoomOut: () => {},
+        reset: () => {},
+      }),
+    );
+    expect(bar.style.bottom).toBe("80px");
+
     show({ ...loading, cover: true });
     expect(covered()?.textContent).toBe("Loading models, 3 of 12");
     show(null);

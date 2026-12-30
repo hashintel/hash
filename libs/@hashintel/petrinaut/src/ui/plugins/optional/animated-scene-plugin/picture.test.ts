@@ -6,8 +6,9 @@ import { createReadableStore } from "@hashintel/petrinaut-core";
 
 import { compileScene, placesOf } from "./animated-scene.test-helpers";
 import { modelStore } from "./model-store";
+import { homeOrbit } from "./orbit";
 import { mountAnimatedScene } from "./picture";
-import { disposeScene, drawScene, tooltipAt } from "./renderer";
+import { disposeScene, drawScene, isDarkScene, tooltipAt } from "./renderer";
 
 import type {
   VisualizerChoice,
@@ -16,9 +17,11 @@ import type {
   VisualizerProgress,
   VisualizerState,
   VisualizerTooltip,
+  VisualizerViewControls,
 } from "../../plugin-visualizer";
 import type { AnimatedSceneProgram } from "./compile";
 import type { ModelState } from "./model-store";
+import type { Orbit } from "./orbit";
 import type { SceneNode } from "./scene";
 
 // The renderer needs WebGL, and reads colours through a canvas. Neither is
@@ -26,7 +29,14 @@ import type { SceneNode } from "./scene";
 vi.mock("./renderer", () => ({
   drawScene: vi.fn(),
   disposeScene: vi.fn(),
+  isDarkScene: vi.fn(() => false),
   tooltipAt: vi.fn(() => null),
+  // A scene that reaches one unit from where the code looks.
+  withinReach: vi.fn((_canvas, _from, next: Orbit) => ({
+    ...next,
+    pan: next.pan.map((moved) => Math.min(1, Math.max(-1, moved))),
+  })),
+  viewOffsetAt: vi.fn((_canvas, x: number, y: number) => [x, y, 0]),
 }));
 vi.mock("./color", async () => {
   const { Color } = await import("three");
@@ -90,6 +100,8 @@ const mount = async (
   const showTooltip = vi.fn<(tooltip: VisualizerTooltip | null) => void>();
   const showProgress = vi.fn<(progress: VisualizerProgress | null) => void>();
   const showChoice = vi.fn<(choice: VisualizerChoice | null) => void>();
+  const showViewControls =
+    vi.fn<(controls: VisualizerViewControls | null) => void>();
   const redraw = vi.fn();
   const controller = new AbortController();
   ending.push(controller);
@@ -107,6 +119,7 @@ const mount = async (
       showTooltip,
       showProgress,
       showChoice,
+      showViewControls,
     },
     look,
   );
@@ -128,6 +141,7 @@ const mount = async (
     showTooltip,
     showProgress,
     showChoice,
+    showViewControls,
     redraw,
     look,
     end: () => controller.abort(),
@@ -405,6 +419,7 @@ describe("the picture of an animated scene", () => {
         showTooltip: vi.fn(),
         showProgress: vi.fn(),
         showChoice: vi.fn(),
+        showViewControls: vi.fn(),
       },
       look,
     );
@@ -885,7 +900,194 @@ describe("the picture of an animated scene", () => {
 
     canvas.dispatchEvent(new MouseEvent("dblclick"));
     draw(16);
-    expect(orbit()).toEqual({ yaw: 0, pitch: 0, zoom: 1 });
+    expect(orbit()).toEqual(homeOrbit);
+  });
+
+  describe("moving the view", () => {
+    const orbit = () => drawn.mock.lastCall?.[1].orbit;
+    /** The dock and truck on a canvas of 100 by 100, away from the window's corner. */
+    const mountSquare = async () => {
+      const mounted = await mount(dockAndTruck, holding({ Dock: [7n] }));
+      vi.spyOn(mounted.canvas, "getBoundingClientRect").mockReturnValue(
+        DOMRect.fromRect({ x: 200, y: 300, width: 100, height: 100 }),
+      );
+      return mounted;
+    };
+
+    it.each([
+      ["the right button", { button: 2 }],
+      ["Shift held", { shiftKey: true }],
+    ])("moves it with a drag with %s, and does not turn it", async (_, how) => {
+      const { canvas, draw } = await mountSquare();
+      canvas.dispatchEvent(
+        Object.assign(
+          new MouseEvent("pointerdown", { clientX: 10, clientY: 10, ...how }),
+          { pointerId: 1 },
+        ),
+      );
+      canvas.dispatchEvent(pointerEvent("pointermove", 1, 60, 30));
+      canvas.dispatchEvent(pointerEvent("lostpointercapture", 1));
+      draw(16);
+      expect(orbit()).toMatchObject({ yaw: 0, pitch: 0, zoom: 1 });
+      expect(orbit()?.pan[0]).toBeCloseTo(-0.5);
+      expect(orbit()?.pan[1]).toBeCloseTo(-0.2);
+      const menu = new MouseEvent("contextmenu", { cancelable: true });
+      canvas.dispatchEvent(menu);
+      expect(menu.defaultPrevented).toBe(true);
+    });
+
+    it("moves and zooms it with two fingers, and turns it with the one that stays", async () => {
+      const { canvas, draw } = await mountSquare();
+      const touch = (type: string, id: number, x: number, y: number) =>
+        canvas.dispatchEvent(
+          Object.assign(pointerEvent(type, id, x, y), { pointerType: "touch" }),
+        );
+      touch("pointerdown", 1, 40, 50);
+      touch("pointerdown", 2, 60, 50);
+      // A third finger does nothing.
+      touch("pointerdown", 3, 0, 0);
+      touch("pointermove", 3, 90, 90);
+      touch("pointermove", 1, 30, 50);
+      touch("pointermove", 2, 70, 50);
+      draw(16);
+      expect(orbit()?.zoom).toBeCloseTo(2);
+      expect(orbit()?.yaw).toBe(0);
+
+      touch("lostpointercapture", 2, 70, 50);
+      expect(canvas.style.cursor).toBe("grabbing");
+      touch("pointermove", 1, 130, 50);
+      draw(16);
+      expect(orbit()?.yaw).toBeCloseTo(0.8);
+      expect(orbit()?.zoom).toBeCloseTo(2);
+    });
+
+    it("follows the middle of two fingers, and zooms about it", async () => {
+      const { canvas, draw } = await mountSquare();
+      const touch = (type: string, id: number, x: number, y: number) =>
+        canvas.dispatchEvent(
+          Object.assign(pointerEvent(type, id, x, y), { pointerType: "touch" }),
+        );
+      touch("pointerdown", 1, 240, 350);
+      touch("pointerdown", 2, 260, 350);
+      // Straight down: the middle goes from 0.5 to 0.55, and they part a little.
+      touch("pointermove", 1, 240, 360);
+      const apart = Math.hypot(20, 10) / 20;
+      draw(16);
+      expect(orbit()?.zoom).toBeCloseTo(apart);
+      expect(orbit()?.pan[0]).toBeCloseTo(0.5 * (1 - 1 / apart));
+      expect(orbit()?.pan[1]).toBeCloseTo(-0.05 + 0.55 * (1 - 1 / apart));
+    });
+
+    it("stops at the edge of the scene, and comes back from there at once", async () => {
+      const { canvas, draw } = await mountSquare();
+      canvas.dispatchEvent(
+        Object.assign(new MouseEvent("pointerdown", { button: 2 }), {
+          pointerId: 1,
+        }),
+      );
+      canvas.dispatchEvent(pointerEvent("pointermove", 1, 500, 0));
+      draw(16);
+      expect(orbit()?.pan[0]).toBe(-1);
+      canvas.dispatchEvent(pointerEvent("pointermove", 1, 480, 0));
+      draw(16);
+      expect(orbit()?.pan[0]).toBeCloseTo(-0.8);
+    });
+
+    it("lets no finger join the drag of a mouse", async () => {
+      const { canvas, draw } = await mountSquare();
+      canvas.dispatchEvent(
+        Object.assign(new MouseEvent("pointerdown", { button: 2 }), {
+          pointerId: 1,
+        }),
+      );
+      canvas.dispatchEvent(
+        Object.assign(pointerEvent("pointerdown", 2, 50, 50), {
+          pointerType: "touch",
+        }),
+      );
+      canvas.dispatchEvent(pointerEvent("pointermove", 1, 50, 0));
+      draw(16);
+      expect(orbit()).toMatchObject({ yaw: 0, zoom: 1 });
+      expect(orbit()?.pan[0]).toBeCloseTo(-0.5);
+    });
+
+    it("moves it with Shift and the arrow keys", async () => {
+      const { canvas, draw } = await mountSquare();
+      canvas.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true }),
+      );
+      draw(16);
+      expect(orbit()?.yaw).toBe(0);
+      expect(orbit()?.pan[0]).toBeCloseTo(0.4);
+    });
+
+    it("offers buttons that zoom, and one that resets once the view has moved", async () => {
+      const { draw, showViewControls } = await mountSquare();
+      const controls = () => showViewControls.mock.lastCall?.[0];
+      expect(controls()?.reset).toBeNull();
+      controls()?.zoomIn();
+      draw(16);
+      expect(orbit()?.zoom).toBeGreaterThan(1);
+      controls()?.zoomOut();
+      controls()?.zoomOut();
+      draw(16);
+      expect(orbit()?.zoom).toBeLessThan(1);
+      controls()?.reset?.();
+      draw(16);
+      expect(orbit()).toEqual(homeOrbit);
+      expect(controls()?.reset).toBeNull();
+      // Said when it changes, and not with every draw.
+      expect(showViewControls).toHaveBeenCalledTimes(3);
+    });
+
+    it("offers its menu and buttons again when the scene turns dark", async () => {
+      const { draw, showChoice, showViewControls } = await mount(
+        `return <Visualizer.Scene navigation="orbit" cameras={{ A: {}, B: {} }}><box /></Visualizer.Scene>;`,
+        holding({}),
+      );
+      expect(showChoice.mock.lastCall?.[0]?.dark).toBe(false);
+      expect(showViewControls.mock.lastCall?.[0]?.dark).toBe(false);
+      // The draw is what finds out, and the offers of the same draw say so.
+      drawn.mockImplementationOnce(() => {
+        vi.mocked(isDarkScene).mockReturnValueOnce(true);
+        return null;
+      });
+      draw(16);
+      expect(showChoice.mock.lastCall?.[0]?.dark).toBe(true);
+      expect(showViewControls.mock.lastCall?.[0]?.dark).toBe(true);
+    });
+
+    it("moves with a plain drag, and turns with Shift, once the button says so", async () => {
+      const { canvas, draw, showViewControls } = await mountSquare();
+      const drag = (shiftKey: boolean) => {
+        canvas.dispatchEvent(
+          Object.assign(new MouseEvent("pointerdown", { shiftKey }), {
+            pointerId: 1,
+          }),
+        );
+        canvas.dispatchEvent(pointerEvent("pointermove", 1, 50, 0));
+        canvas.dispatchEvent(pointerEvent("lostpointercapture", 1));
+        draw(16);
+      };
+      showViewControls.mock.lastCall?.[0]?.setDragMoves(true);
+      draw(16);
+      expect(showViewControls.mock.lastCall?.[0]?.dragMoves).toBe(true);
+      expect(canvas.style.cursor).toBe("move");
+      drag(false);
+      expect(orbit()?.pan[0]).toBeCloseTo(-0.5);
+      expect(orbit()?.yaw).toBe(0);
+      drag(true);
+      expect(orbit()?.pan[0]).toBeCloseTo(-0.5);
+      expect(orbit()?.yaw).toBeCloseTo(0.4);
+    });
+
+    it("offers no buttons for a scene that does not move", async () => {
+      const { showViewControls } = await mount(
+        `return <Visualizer.Scene><box /></Visualizer.Scene>;`,
+        holding({}),
+      );
+      expect(showViewControls).not.toHaveBeenCalled();
+    });
   });
 
   it("offers orbit keys only while navigation is enabled", async () => {
@@ -913,7 +1115,7 @@ describe("the picture of an animated scene", () => {
     expect(orbit()?.zoom).toBeGreaterThan(1);
     press("Home");
     draw(16);
-    expect(orbit()).toEqual({ yaw: 0, pitch: 0, zoom: 1 });
+    expect(orbit()).toEqual(homeOrbit);
     draw(16, loaded(holding({})));
     expect(canvas.hasAttribute("tabindex")).toBe(false);
     expect(canvas.hasAttribute("aria-label")).toBe(false);
@@ -934,11 +1136,7 @@ describe("the picture of an animated scene", () => {
     canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -32 }));
 
     draw(16, loaded(holding({})));
-    expect(drawn.mock.lastCall?.[1].orbit).toEqual({
-      yaw: 0,
-      pitch: 0,
-      zoom: 1,
-    });
+    expect(drawn.mock.lastCall?.[1].orbit).toEqual(homeOrbit);
     expect(release).toHaveBeenCalledWith(1);
     expect(canvas.style.cursor).toBe("");
     canvas.dispatchEvent(pointerEvent("pointermove", 1, 200, 50));

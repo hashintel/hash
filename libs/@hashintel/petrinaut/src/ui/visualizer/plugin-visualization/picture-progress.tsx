@@ -21,7 +21,6 @@ const labelStyle = css({
 const cornerStyle = css({
   position: "absolute",
   left: "[8px]",
-  bottom: "[8px]",
   padding: "[6px 8px]",
   borderRadius: "[6px]",
   backgroundColor: "[rgba(255, 255, 255, 0.82)]",
@@ -53,9 +52,13 @@ const barStyle = css({
 });
 
 /** How far a picture is with loading: a label in its corner, or a screen over it. */
-export const PictureProgress: React.FC<{ progress: VisualizerProgress }> = ({
-  progress: { label, done, total, cover = false },
-}) => {
+export const PictureProgress: React.FC<{
+  progress: VisualizerProgress;
+  /** How far up the label stands, in pixels, clear of what is in the corner. */
+  bottom: number;
+  /** How much of the width the label leaves free on its right, in pixels. */
+  right: number;
+}> = ({ progress: { label, done, total, cover = false }, bottom, right }) => {
   const [labelled, setLabelled] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setLabelled(true), labelDelay);
@@ -71,6 +74,9 @@ export const PictureProgress: React.FC<{ progress: VisualizerProgress }> = ({
       aria-valuenow={done}
       aria-valuetext={`${done} of ${total}`}
       className={cx(labelStyle, cover ? undefined : cornerStyle)}
+      style={
+        cover ? undefined : { bottom, maxWidth: `calc(100% - ${8 + right}px)` }
+      }
     >
       {`${label}, ${done} of ${total}`}
       <div className={trackStyle}>
