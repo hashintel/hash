@@ -674,7 +674,10 @@ describe("brushed steel", () => {
       drawn.onBeforeCompile(shader as never, undefined as never);
       expect(drawn.metalness).toBe(0);
       expect(shader.vertexShader).toContain("vOwnPoint = ");
-      expect(shader.fragmentShader).toContain("vec2 at = facing.y");
+      expect(shader.fragmentShader).toContain("vec3 relief(");
+      expect(shader.fragmentShader).toContain(
+        "normal = relief(normal, vOwnPoint,",
+      );
     }
     // The file's own material is shared, and stays as it was.
     expect(materials.at(-1)?.metalness).toBe(0.6);

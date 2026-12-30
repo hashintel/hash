@@ -31,22 +31,38 @@ const noise = `
   }
 `;
 
+const relief = `
+  // Project a slope in the material's own axes onto the visible surface.
+  // Take derivatives of position only: the slope can itself be pixel-filtered.
+  vec3 relief(vec3 n, vec3 point, vec3 slope) {
+    vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+    vec3 u = cross(dy, n), v = cross(n, dx);
+    float area = dot(dx, u);
+    vec3 fall = u * dot(dFdx(point), slope) + v * dot(dFdy(point), slope);
+    return normalize(n - sign(area) * fall / max(abs(area), 1e-12));
+  }
+  vec2 ripple(vec2 p) {
+    return vec2(cloud(p), cloud(p + 17.3));
+  }
+`;
+
 /** The point on a face of an object that `at` is, whichever way it faces. */
 const onFace = `
     vec3 facing = abs(cross(dFdx(vOwnPoint), dFdy(vOwnPoint)));
-    vec2 at = facing.y > max(facing.x, facing.z) ? vOwnPoint.xz
-            : facing.x > facing.z ? vOwnPoint.zy : vOwnPoint.xy;
-    float step = max(length(dFdx(at)), length(dFdy(at)));
+    vec3 along = facing.x > max(facing.y, facing.z) ? vec3(0., 0., 1.) : vec3(1., 0., 0.);
+    vec3 across = facing.y > max(facing.x, facing.z) ? vec3(0., 0., 1.) : vec3(0., 1., 0.);
+    vec2 at = vec2(dot(vOwnPoint, along), dot(vOwnPoint, across));
+    float step = max(length(dFdx(vOwnPoint)), length(dFdy(vOwnPoint)));
 `;
 
-/** White paint gives back about two thirds of the light, not all of it. */
+/** Leave headroom for reflections on white enamel. */
 const paint = `
     float white = smoothstep(.35, .75, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));
-    diffuseColor.rgb *= mix(1., .66, white);
-    roughnessFactor = max(roughnessFactor - .08 * white, .12);
+    diffuseColor.rgb *= mix(1., .55, white);
+    roughnessFactor = max(roughnessFactor - .14 * white, .12);
 `;
 
-/** Changes `diffuseColor` and `roughnessFactor`. */
+/** Changes the colour, roughness and direction in which the surface catches light. */
 const details = {
   // The tone drifts as in a slab poured in one go. No stains and no joints:
   // a scene draws its own joints.
@@ -58,9 +74,11 @@ const details = {
     // Ground and sealed: stone shows in the paste, and the seal has worn uneven.
     float stone = cloud(at * 120.) * shows(.0085, step);
     float worn = cloud(at * .31 + 19.);
-    diffuseColor.rgb *= vec3(.76, .757, .745)
-      * (1. + .16 * pour + .06 * stone + .03 * worn);
-    roughnessFactor = clamp(.27 + .14 * worn + .08 * stone, .16, 1.);
+    diffuseColor.rgb *= vec3(.63, .623, .602)
+      * (1. + .29 * pour + .1 * stone + .06 * worn);
+    roughnessFactor = clamp(.25 + .18 * worn + .09 * stone, .17, 1.);
+    vec2 slope = .024 * ripple(at * 2.7) + .028 * ripple(at * 24.) * shows(.042, step);
+    normal = relief(normal, vWorldPoint, vec3(slope.x, 0., slope.y));
   `,
   // Upright ribs of folded sheet, half a metre apart.
   wall: `
@@ -86,12 +104,16 @@ const details = {
     float bead = cloud(at * 95.) * shows(.0105, step) + .5 * cloud(at * 21.) * shows(.048, step);
     diffuseColor.rgb *= 1. + dark * (.3 * bead + .16 * sheet);
     roughnessFactor = clamp(roughnessFactor + dark * (.1 + .3 * bead), .05, 1.);
+    vec2 slope = .035 * ripple(at * 2.3) + (.07 + .12 * dark) * ripple(at * 95.) * shows(.0105, step);
+    normal = relief(normal, vOwnPoint, along * slope.x + across * slope.y);
     ${paint}
   `,
   // Gloss paint, film and moulded plastic: smooth, and never quite even.
   gloss: `${onFace}
     float sheet = .6 * cloud(at * 1.3 + 5.) + .4 * cloud(at * 6.) * shows(.16, step);
     diffuseColor.rgb *= 1. + .03 * sheet;
+    vec2 slope = .024 * ripple(at * 3.5);
+    normal = relief(normal, vOwnPoint, along * slope.x + across * slope.y);
     ${paint}
     roughnessFactor = clamp(roughnessFactor + .14 * sheet, .04, 1.);
   `,
@@ -100,16 +122,18 @@ const details = {
     float pour = .6 * cloud(at * .9) + .4 * cloud(at * 3.7 + 11.);
     float grit = cloud(at * 70.) * shows(.014, step);
     diffuseColor.rgb *= .72 * (1. + .22 * pour + .16 * grit);
+    vec2 slope = .24 * ripple(at * 70.) * shows(.014, step);
+    normal = relief(normal, vOwnPoint, along * slope.x + across * slope.y);
   `,
   // Sawn softwood: the grain runs level, in streaks as wide as a year's growth.
   timber: `${onFace}
-    vec2 grain = facing.x > max(facing.y, facing.z) ? vOwnPoint.zy
-               : facing.y > facing.z ? vOwnPoint.xz : vOwnPoint.xy;
+    vec2 grain = at;
     float bow = .02 * cloud(grain * vec2(3., 9.));
     float ring = cloud(vec2(grain.x * 1.6, (grain.y + bow) * 45.)) * shows(.022, step);
     float fibre = cloud(vec2(grain.x * 12., grain.y * 520.)) * shows(.002, step);
     float board = cloud(floor(grain / vec2(4., .1)) + .5);
     diffuseColor.rgb *= 1. + .8 * ring + .25 * fibre + .3 * board;
+    normal = relief(normal, vOwnPoint, across * (.12 * ring + .25 * fibre));
   `,
   // A belt of moulded plastic links: ribs across it, and joints in a bond.
   belt: `${onFace}
@@ -122,6 +146,8 @@ const details = {
     diffuseColor.rgb = vec3(.052, .056, .06) * (.8 + .45 * rib - .45 * joint + .3 * used)
       + .012 * cloud(at * vec2(.7, 5.));
     roughnessFactor = clamp(.55 - .16 * rib + .1 * used, .3, 1.);
+    float edge = smoothstep(.25, .45, side.x) * (1. - smoothstep(.45, .5, side.x));
+    normal = relief(normal, vOwnPoint, .45 * along * edge * sign(.5 - fract(link.x)) * shows(.05, step));
   `,
   // Upright strips of heavy film that hang side by side and lap over.
   curtain: `${onFace}
@@ -131,18 +157,15 @@ const details = {
     float seam = 1. - smoothstep(.0, .1 + step / .12, lap);
     diffuseColor.rgb = vec3(.085, .1, .108) * max(.62 + .6 * bend + .5 * own - .4 * seam, 0.);
     roughnessFactor = clamp(.3 + .16 * own + .2 * seam, .12, 1.);
+    normal = relief(normal, vOwnPoint, .36 * along * (.5 - lap) * shows(.12, step));
   `,
   // Painted plate rolled into a tank: no sheet is quite flat, so the sheen drifts
   // around it. It goes by the way the plate faces, which has no seam.
   plate: `
-    #ifdef FLAT_SHADED
-      vec3 out3 = cross(dFdx(vWorldPoint), dFdy(vWorldPoint));
-    #else
-      vec3 out3 = (vec4(vNormal, 0.) * viewMatrix).xyz;
-    #endif
-    out3 /= max(length(out3), 1e-9);
+    vec3 out3 = (vec4(normal, 0.) * viewMatrix).xyz;
     vec2 around = out3.xz * 2.3 + vWorldPoint.y * vec2(.55, -.4);
     float sheen = .65 * cloud(around) + .35 * cloud(around * 2.7 + 9.);
+    normal = relief(normal, vWorldPoint, .075 * sheen * vec3(-out3.z, 0., out3.x));
     diffuseColor.rgb *= 1. + .07 * sheen;
     ${paint}
     roughnessFactor = clamp(.3 + .3 * sheen, .12, 1.);
@@ -157,6 +180,8 @@ const details = {
     float bloom = .5 * cloud(at * 5.) + .5 * cloud(at * 45.) * shows(.022, step);
     diffuseColor.rgb = diffuseColor.rgb * (1. + .5 * bloom) + .008 + .01 * bloom;
     roughnessFactor = clamp(roughnessFactor + .16 * bloom, .5, 1.);
+    vec2 slope = .15 * ripple(at * 45.) * shows(.022, step);
+    normal = relief(normal, vOwnPoint, along * slope.x + across * slope.y);
   `,
 };
 
@@ -166,10 +191,12 @@ const addDetail = (
 ): void =>
   alterShader(material, `detail-${detail}`, (shader) => {
     Object.assign(shader, {
-      fragmentShader: `${noise}${shader.fragmentShader.replace(
-        "#include <roughnessmap_fragment>",
-        `#include <roughnessmap_fragment>\n{${details[detail]}}`,
-      )}`,
+      fragmentShader: shader.fragmentShader
+        .replace("void main() {", `${noise}${relief}\nvoid main() {`)
+        .replace(
+          "#include <normal_fragment_maps>",
+          `#include <normal_fragment_maps>\n{${details[detail]}}`,
+        ),
     });
   });
 
