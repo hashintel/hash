@@ -26,6 +26,7 @@ import {
 import { colorOf } from "./color";
 import { buildDrawList } from "./draw-list";
 import { exceedsModelBudget } from "./model-store";
+import { homeOrbit } from "./orbit";
 import { findHall, noHall } from "./renderer/hall";
 import { createMeshes, drawsOf, isPale } from "./renderer/meshes";
 import { northLight } from "./renderer/north-light";
@@ -182,8 +183,10 @@ export const drawScene = (
   );
   const modelStates = tooManyModels ? noModel : frame.modelStates;
   const draws = drawsOf(list, models, modelStates, frame.arriving);
-  const fit =
-    fitTo && drawsOf(buildDrawList(fitTo), models, modelStates).bounds;
+  const fixed = fitTo
+    ? drawsOf(buildDrawList(fitTo), models, modelStates)
+    : draws;
+  const fit = fitTo && fixed.bounds;
   const camera = sceneCamera({
     options: scene.options,
     bounds: draws.bounds,
@@ -195,12 +198,14 @@ export const drawScene = (
   const { renderer, rig, post } = stage;
   const meshes = pictures.get(canvas)?.meshes ?? createMeshes();
   pictures.set(canvas, { meshes, camera });
+  const { sunlight, realisticMaterials } = frame.look;
   // An entering truck can start well off screen. Keep shadow texels and
   // occlusion distances stable while it approaches the fixed scenery.
   const room = fit && !fit.isEmpty() ? fit : draws.bounds;
-  const hall = frame.look.sunlight
-    ? findHall(draws.solids, room, isPale)
-    : noHall;
+  const hall =
+    sunlight || realisticMaterials
+      ? findHall(draws.solids, room, isPale)
+      : noHall;
   meshes.update(draws, frame.look, hall);
   const shared = renderer.domElement;
   if (shared.width < width || shared.height < height) {
@@ -228,9 +233,49 @@ export const drawScene = (
       : seeThrough
         ? null
         : colorOf(backgroundColor);
-  const lighting = rig.fit(room, frame.look.sunlight, hall.sun);
+  const lighting = rig.fit(room, sunlight, hall.sun);
   rig.scene.add(meshes.group);
   try {
+    const states = [...frame.declared.values()].map(
+      (url) => modelStates.get(url)?.status,
+    );
+    if (
+      realisticMaterials &&
+      !frame.arriving?.size &&
+      !states.includes("loading")
+    ) {
+      const ready = states.filter((status) => status === "ready").length;
+      const fixedHall = findHall(fixed.solids, fixed.bounds, isPale);
+      const isRoom = [...fixedHall.surfaces.values()].includes("wall");
+      meshes.reflections.take(renderer, rig.scene, {
+        of: `${sunlight}:${ready}`,
+        code: frame.declared,
+        room: fitTo && isRoom ? fixed.bounds : null,
+        moving: meshes.group,
+        prepare: () => {
+          // The grain of metal is too fine for a reflection to look for more.
+          const still = createMeshes(0);
+          still.update(fixed, frame.look, fixedHall);
+          const home = sceneCamera({
+            options: scene.options,
+            bounds: draws.bounds,
+            fit,
+            orbit: homeOrbit,
+            aspect: width / height,
+          });
+          const target = scene.options.target
+            ? new Vector3(...scene.options.target)
+            : lighting.center;
+          return {
+            // Halfway to what the view looks at, which is seldom inside a machine.
+            eye: home.position.clone().lerp(target, 0.5),
+            group: still.group,
+            glass: still.glass(),
+            dispose: still.dispose,
+          };
+        },
+      });
+    }
     post.render(rig.scene, camera, lighting, { width, height });
   } finally {
     rig.scene.remove(meshes.group);
@@ -273,8 +318,10 @@ type SceneFrame = {
    * move, so that the view does not follow them.
    */
   fitTo?: readonly SceneNode[];
-  /** The file of each model the scene declares. */
+  /** The file of each model on screen. */
   models: SceneModels;
+  /** The file of each model the code declares: another map once it is edited. */
+  declared: SceneModels;
   modelStates: ModelStates;
   /** How much of each model that has just arrived shows, by its file. */
   arriving?: ReadonlyMap<string, number>;

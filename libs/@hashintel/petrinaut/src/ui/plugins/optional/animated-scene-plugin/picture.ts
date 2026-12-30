@@ -550,6 +550,7 @@ export const mountAnimatedScene = (
       // view holds still while the rest moves.
       fitTo: camera ? withoutLayers(motion.fixed, camera.hide) : motion.fixed,
       models,
+      declared: compiled.models,
       modelStates: modelStore.getStates(),
       arriving,
       orbit,

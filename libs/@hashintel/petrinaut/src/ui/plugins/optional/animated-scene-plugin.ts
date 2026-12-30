@@ -54,7 +54,7 @@ const AnimatedScenePlugin = definePetrinautPlugin({
       default: false,
       label: "Realistic materials",
       description:
-        "Show surface detail on 3D models: fine brushed lines on bare metal.",
+        "Give things in 3D scenes the surface of what they are made of, such as brushed steel, paint, rubber, timber or concrete. In a hall, the floor, metal, paint and glass reflect the room.",
     },
     loadingScreen: {
       type: "boolean",

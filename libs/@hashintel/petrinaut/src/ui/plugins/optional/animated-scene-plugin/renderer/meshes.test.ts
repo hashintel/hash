@@ -3,7 +3,8 @@ import {
   Box3,
   BoxGeometry,
   BufferAttribute,
-  type BufferGeometry,
+  BufferGeometry,
+  CircleGeometry,
   Color,
   Float32BufferAttribute,
   InstancedMesh,
@@ -11,6 +12,7 @@ import {
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   OrthographicCamera,
+  PlaneGeometry,
   Raycaster,
   ShaderLib,
   Texture,
@@ -459,11 +461,77 @@ describe("brushed steel", () => {
 
     picture.update(draws, { realisticMaterials: true });
     expect(
-      programsOf(picture).map((program, at) => program !== plain[at]),
+      programsOf(picture).map((program) => program.includes("brushed-steel")),
     ).toEqual([true, false, false, false]);
 
     picture.update(draws);
     expect(programsOf(picture)).toEqual(plain);
+    picture.dispose();
+  });
+
+  it("tells what a model is made of from its colour and roughness", () => {
+    const picture = createMeshes();
+    const looks: [number, number, number, number, number][] = [
+      [0.43, 0.255, 0.118, 0.8, 0],
+      [0.46, 0.47, 0.47, 0.88, 0],
+      [0.012, 0.014, 0.016, 0.82, 0],
+      [0.03, 0.125, 0.125, 0.3, 0],
+      // White paper on a roll, which its file says is mostly metal.
+      [0.66, 0.67, 0.672, 0.42, 0.6],
+    ];
+    const materials = looks.map(
+      ([r, g, b, roughness, metalness]) =>
+        new MeshStandardMaterial({
+          color: new Color(r, g, b),
+          roughness,
+          metalness,
+        }),
+    );
+    picture.update(drawsOfParts(materials.map((material) => ({ material }))), {
+      realisticMaterials: true,
+    });
+    expect(
+      programsOf(picture).map(
+        (program) => /detail-(?<make>\w+)/.exec(program)?.groups?.make,
+      ),
+    ).toEqual(["timber", "concrete", "rubber", "gloss", "coat"]);
+    const { vertexShader, fragmentShader } = ShaderLib.physical;
+    for (const mesh of picture.group.children) {
+      const drawn = (mesh as InstancedMesh).material as MeshStandardMaterial;
+      const shader = { uniforms: {}, vertexShader, fragmentShader };
+      drawn.onBeforeCompile(shader as never, undefined as never);
+      expect(drawn.metalness).toBe(0);
+      expect(shader.vertexShader).toContain("vOwnPoint = ");
+      expect(shader.fragmentShader).toContain("vec2 at = facing.y");
+    }
+    // The file's own material is shared, and stays as it was.
+    expect(materials.at(-1)?.metalness).toBe(0.6);
+    picture.dispose();
+  });
+
+  it("makes pipes of steel and paints the other plain shapes, until it is off", () => {
+    const picture = createMeshes();
+    const grey = box(0, "#c0c4c6");
+    const draws = {
+      bounds: new Box3(),
+      solids: [
+        grey,
+        { ...grey, shape: "cylinder" as const },
+        { ...grey, shape: "cylinder" as const, color: "orange" },
+      ],
+      instanced: new Map(),
+    };
+    const metalness = () =>
+      picture.group.children.map(
+        (mesh) =>
+          ((mesh as InstancedMesh).material as MeshStandardMaterial).metalness,
+      );
+    picture.update(draws);
+    const plain = metalness();
+    picture.update(draws, { realisticMaterials: true });
+    expect(metalness()).toEqual([0, 1, 0]);
+    picture.update(draws);
+    expect(metalness()).toEqual(plain);
     picture.dispose();
   });
 
@@ -514,17 +582,44 @@ describe("brushed steel", () => {
     },
   );
 
-  it("does not go through vertices a mesh leaves out", () => {
+  it("counts the vertices of a long list that many meshes draw a few of", () => {
     const picture = createMeshes();
-    const geometry = new BoxGeometry(0.1, 2, 0.1);
-    const read = vi.spyOn(geometry.getAttribute("position"), "getX");
-    geometry.setIndex([0, 1, 2]);
+    const parts = [0.6, 0.6, 0.3].map((share) => {
+      const geometry = new BufferGeometry();
+      const vertices = Math.floor(maxGrainCorners * share);
+      geometry.setAttribute(
+        "position",
+        new BufferAttribute(new Int8Array(vertices * 3), 3),
+      );
+      geometry.setIndex([0, 1, 2]);
+      return { geometry, material: new MeshStandardMaterial(metal) };
+    });
+    picture.update(drawsOfParts(parts), { realisticMaterials: true });
+    expect(
+      parts.map(({ geometry }) => geometry.hasAttribute("grainPiece")),
+    ).toEqual([true, false, true]);
+    picture.dispose();
+  });
+
+  it("turns the grain of a disc around its own middle, and not that of a plate", () => {
+    const picture = createMeshes();
+    const disc = new CircleGeometry(1, 48).rotateX(-Math.PI / 2);
+    const geometry = mergeGeometries([
+      disc.translate(4, 0, -3),
+      new PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+    ]);
     picture.update(
       drawsOfParts([{ geometry, material: new MeshStandardMaterial(metal) }]),
       { realisticMaterials: true },
     );
-    expect(read).not.toHaveBeenCalled();
-    expect(picture.group.children).toHaveLength(1);
+    const turns = geometry.getAttribute("grainTurn");
+    const last = turns.count - 1;
+    expect([turns.getX(0), turns.getY(0), turns.getZ(0)]).toEqual([
+      expect.closeTo(4),
+      expect.closeTo(-3),
+      1,
+    ]);
+    expect(turns.getZ(last)).toBe(0);
     picture.dispose();
   });
 
@@ -560,7 +655,9 @@ describe("brushed steel", () => {
       brushed.onBeforeCompile(shader as never, undefined as never);
       return shader.uniforms;
     });
-    expect(placed).toEqual(places.map((value) => ({ grainPlace: { value } })));
+    expect(placed).toMatchObject(
+      places.map((value) => ({ grainPlace: { value } })),
+    );
     picture.dispose();
   });
 
@@ -580,6 +677,10 @@ describe("brushed steel", () => {
     // Without these lines the metal would be drawn plain, and no error raised.
     expect(shader.vertexShader).toContain("vGrainPoint = ");
     expect(shader.fragmentShader).toContain("diffuseColor.rgb *= 1. + ");
+    expect(shader.fragmentShader).toContain(
+      "reflectVec = inRoom( reflectVec )",
+    );
+    expect(shader.vertexShader).toContain("vWorldPoint = ");
     picture.dispose();
   });
 });
@@ -621,6 +722,26 @@ describe("a hall", () => {
     // The floor and the wall share a finish.
     expect(casting(picture)).toEqual([1, 2]);
     expect(picture.group.children).toHaveLength(2);
+    picture.dispose();
+  });
+
+  it("finds its place in the shaders of the 3D library for each surface", () => {
+    const picture = createMeshes();
+    picture.update(draws, { realisticMaterials: true }, hall);
+    const { vertexShader, fragmentShader } = ShaderLib.physical;
+    const changed = picture.group.children.map((mesh) => {
+      const material = (mesh as InstancedMesh).material as MeshStandardMaterial;
+      const shader = { uniforms: {}, vertexShader, fragmentShader };
+      material.onBeforeCompile(shader as never, undefined as never);
+      return ["float pour", "float rib", "inRoom( reflectVec )"].map((line) =>
+        shader.fragmentShader.includes(line),
+      );
+    });
+    expect(changed).toEqual([
+      [true, false, true],
+      [false, true, false],
+      [false, false, false],
+    ]);
     picture.dispose();
   });
 });

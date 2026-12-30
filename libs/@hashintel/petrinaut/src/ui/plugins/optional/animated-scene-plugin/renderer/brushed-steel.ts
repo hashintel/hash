@@ -1,6 +1,7 @@
 /**
  * The grain of brushed steel, drawn on the bare metal of a model: fine lines
- * along the length of each piece that catch the light one by one.
+ * along the length of each piece, or in rings on a disc, that catch the light
+ * one by one.
  *
  * The grain is worked out from where a point is in its model, so it needs no
  * texture and stays on a part that moves. Its lines are drawn at a size the
@@ -8,6 +9,8 @@
  * hall, because lines finer than a pixel would only flicker.
  */
 import { BufferAttribute, MeshStandardMaterial } from "three";
+
+import { alterShader } from "./alter-shader";
 
 import type { BufferGeometry, Material, Matrix4 } from "three";
 
@@ -68,23 +71,53 @@ const markPieces = (geometry: BufferGeometry, corners: number): void => {
       high[piece + axis] = Math.max(high[piece + axis] ?? value, value);
     }
   }
-  const sizes = new Float32Array(count * 3);
+  const middleOf = (piece: number, axis: number) =>
+    ((high[piece + axis] ?? 0) + (low[piece + axis] ?? 0)) / 2;
+  const sizeOf = (piece: number, axis: number) =>
+    (high[piece + axis] ?? 0) - (low[piece + axis] ?? 0);
+  // How far a piece reaches from its upright axis, squared, by its number.
+  const reach = new Float32Array(count);
   for (let vertex = 0; vertex < count; vertex++) {
-    const piece = pieceOf(vertex) * 3;
+    const piece = pieceOf(vertex);
+    reach[piece] = Math.max(
+      reach[piece] ?? 0,
+      (position.getX(vertex) - middleOf(piece * 3, 0)) ** 2 +
+        (position.getZ(vertex) - middleOf(piece * 3, 2)) ** 2,
+    );
+  }
+  const sizes = new Float32Array(count * 3);
+  const turns = new Float32Array(count * 3);
+  for (let vertex = 0; vertex < count; vertex++) {
+    const number = pieceOf(vertex);
+    const piece = number * 3;
     for (let axis = 0; axis < 3; axis++) {
-      sizes[vertex * 3 + axis] =
-        (high[piece + axis] ?? 0) - (low[piece + axis] ?? 0);
+      sizes[vertex * 3 + axis] = sizeOf(piece, axis);
     }
+    // A disc is as wide as deep and has no corners past its rim.
+    const wide = sizeOf(piece, 0);
+    const deep = sizeOf(piece, 2);
+    const isRound =
+      Math.abs(wide - deep) < 0.04 * wide &&
+      Math.sqrt(reach[number] ?? 0) < 0.56 * wide;
+    turns[vertex * 3] = middleOf(piece, 0);
+    turns[vertex * 3 + 1] = middleOf(piece, 2);
+    turns[vertex * 3 + 2] = isRound ? 1 : 0;
   }
   geometry.setAttribute("grainPiece", new BufferAttribute(sizes, 3));
+  geometry.setAttribute("grainTurn", new BufferAttribute(turns, 3));
 };
 
 // A rolled sheet is brushed around, so a piece is brushed upright only when it
-// is much taller than wide, as a post is. The axis is 0, 1 or 2 for x, y or z of
-// the model. Metal without marks has a size of zero, and its grain runs level.
+// is much taller than wide, as a post is, and along z only when it is much
+// deeper than wide: the parts of one plate then run the same way. The axis is
+// 0, 1 or 2 for x, y or z of the model. Metal without marks has a size of zero,
+// and its grain runs level.
 const vertexHead = `
   attribute vec3 grainPiece;
+  // The axis a round piece was turned on, x and z, and whether it is round.
+  attribute vec3 grainTurn;
   uniform mat4 grainPlace;
+  varying vec3 vGrainTurn;
   varying vec3 vGrainPoint;
   varying float vGrainAxis;
 `;
@@ -95,12 +128,16 @@ const vertexBody = `
                  + abs(grainPlace[1].xyz) * grainPiece.y
                  + abs(grainPlace[2].xyz) * grainPiece.z;
   vGrainAxis = grainSize.y > 3. * max(grainSize.x, grainSize.z) ? 1.
-             : grainSize.x >= grainSize.z ? 0. : 2.;
+             : 3. * grainSize.x >= grainSize.z ? 0. : 2.;
+  // A part laid on its side is not a disc that faces up.
+  vGrainTurn = vec3((grainPlace * vec4(grainTurn.x, position.y, grainTurn.y, 1.)).xz,
+                    grainTurn.z * step(.99, abs(normalize(grainPlace[1].xyz).y)));
 `;
 
 const fragmentHead = `
   varying vec3 vGrainPoint;
   varying float vGrainAxis;
+  varying vec3 vGrainTurn;
   float grainHash(vec2 p) {
     vec3 seed = fract(p.xyx * vec3(.1031, .103, .0973));
     seed += dot(seed, seed.yzx + 33.33);
@@ -130,16 +167,25 @@ const fragmentBody = `
               : !lying ? up
               : vGrainAxis < .5 ? vec3(0., 0., 1.) : vec3(1., 0., 0.);
     vec2 grainAt = vec2(dot(vGrainPoint, along), dot(vGrainPoint, over));
+    if (lying && vGrainTurn.z > .5) {
+      // Turned on a lathe: the lines are rings around the axis.
+      vec2 out2 = vGrainPoint.xz - vGrainTurn.xy;
+      float ring = max(length(out2), 1e-4);
+      over = vec3(out2.x, 0., out2.y) / ring;
+      grainAt = vec2(0., ring);
+    }
     vec2 climb = vec2(dot(stepX, over), dot(stepY, over));
     // The finest lines are a few pixels apart. Each size fades into the next as
     // the view comes closer.
     float size = clamp(log2(.18 / max(length(climb), 1e-7)), 3., 9.);
-    float lines = exp2(floor(size));
+    // Broad lines on a plate that lies flat would look like planks.
+    float lines = exp2(floor(size)) * (lying ? 2.5 : 1.);
     float middle = grainLines(grainAt, lines);
     float grain = .5 * (middle + mix(grainLines(grainAt, lines * .5),
                                      grainLines(grainAt, lines * 2.), fract(size)));
     // From afar strong lines would look like dents.
     grain *= mix(.14, 1.9, smoothstep(3.5, 7., size));
+    if (lying) grain *= .4;
     diffuseColor.rgb *= 1. + .45 * grain;
     // Never smoother than the metal was: a mirror shows the lamps as dots.
     roughnessFactor = min(roughnessFactor + .04 + .3 * max(grain, 0.), 1.);
@@ -162,9 +208,9 @@ const isBareMetal = (material: Material): material is MeshStandardMaterial =>
   !material.roughnessMap &&
   !material.normalMap;
 
-/** Brushes the bare metal of one picture. */
-export const createBrush = () => {
-  let cornersLeft = maxGrainCorners;
+/** Brushes the bare metal of one picture, going through `corners` at most. */
+export const createBrush = (corners: number) => {
+  let cornersLeft = corners;
   /**
    * Brushes `material`, which `geometry` is drawn with, when it is bare metal.
    * `place` puts the mesh in its model.
@@ -178,32 +224,26 @@ export const createBrush = () => {
       return;
     }
     const vertices = geometry.attributes.position?.count ?? 0;
-    const corners = geometry.index?.count ?? vertices;
+    const drawn = geometry.index?.count ?? vertices;
     // Many meshes of a file can share one long list of vertices and each draw
-    // a few. Those go unmarked, as going through the list for each adds up.
-    if (
-      !geometry.hasAttribute("grainPiece") &&
-      vertices <= corners &&
-      corners <= cornersLeft
-    ) {
-      cornersLeft -= corners;
-      markPieces(geometry, corners);
+    // a few. Going through the list for each adds up, so it counts as well.
+    const work = Math.max(vertices, drawn);
+    if (!geometry.hasAttribute("grainPiece") && work <= cornersLeft) {
+      cornersLeft -= work;
+      markPieces(geometry, drawn);
     }
-    Object.assign(material, {
-      customProgramCacheKey: () => "brushed-steel",
-      onBeforeCompile: (shader: Parameters<Material["onBeforeCompile"]>[0]) => {
-        Object.assign(shader.uniforms, { grainPlace: { value: place } });
-        Object.assign(shader, {
-          vertexShader: `${vertexHead}${shader.vertexShader.replace(
-            "#include <begin_vertex>",
-            `#include <begin_vertex>${vertexBody}`,
-          )}`,
-          fragmentShader: `${fragmentHead}${shader.fragmentShader.replace(
-            "#include <normal_fragment_maps>",
-            `#include <normal_fragment_maps>${fragmentBody}`,
-          )}`,
-        });
-      },
+    alterShader(material, "brushed-steel", (shader) => {
+      Object.assign(shader.uniforms, { grainPlace: { value: place } });
+      Object.assign(shader, {
+        vertexShader: `${vertexHead}${shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>${vertexBody}`,
+        )}`,
+        fragmentShader: `${fragmentHead}${shader.fragmentShader.replace(
+          "#include <normal_fragment_maps>",
+          `#include <normal_fragment_maps>${fragmentBody}`,
+        )}`,
+      });
     });
   };
 };
