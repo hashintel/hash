@@ -119,6 +119,17 @@ describe("checkGlb", () => {
     expect(() => checkGlb(glbOf(json))).toThrow("GPU instancing");
   });
 
+  it.each([
+    {
+      meshes: [{ primitives: [{ targets: [{ POSITION: 0 }] }], weights: [1] }],
+    },
+    { meshes: [{ primitives: [{ targets: [{ POSITION: 0 }] }] }] },
+    { nodes: [{ mesh: 0, skin: 0 }] },
+    { skins: [{ joints: [0] }] },
+  ])("refuses deformation that flattening cannot preserve: %j", (json) => {
+    expect(() => checkGlb(glbOf(json))).toThrow("morph targets or skinning");
+  });
+
   it("accepts a file that holds its buffers and its textures itself", () => {
     expect(() =>
       checkGlb(
@@ -154,6 +165,14 @@ describe("checkGlb", () => {
       expect(() => checkGlb(textured(imageOf(2049, 2048)))).toThrow(
         "2,049 × 2,048",
       );
+      expect(() => checkGlb(textured(imageOf(4096, 1024)))).toThrow(
+        "4,096 × 1,024",
+      );
+      expect(() => checkGlb(textured(imageOf(1024, 4096)))).toThrow(
+        "1,024 × 4,096",
+      );
+      expect(() => checkGlb(textured(imageOf(2048, 1)))).not.toThrow();
+      expect(() => checkGlb(textured(imageOf(1, 2048)))).not.toThrow();
     });
 
     it("refuses images that are too large together", () => {
@@ -297,7 +316,74 @@ describe("checkGlb", () => {
 });
 
 describe("fetchGlb", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("times out before headers, aborting the request", async () => {
+    vi.useFakeTimers();
+    const request = vi.fn<typeof fetch>(
+      (_url, options) =>
+        new Promise<Response>((_resolve, reject) => {
+          options?.signal?.addEventListener("abort", () =>
+            reject(new Error("Aborted")),
+          );
+        }),
+    );
+    vi.stubGlobal("fetch", request);
+    const result = expect(fetchGlb("model.glb")).rejects.toThrow("timed out");
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    await result;
+  });
+
+  it("applies one deadline across headers and a stalled response body", async () => {
+    vi.useFakeTimers();
+    const headers = Promise.withResolvers<Response>();
+    const cancel = vi.fn();
+    vi.stubGlobal("fetch", () => headers.promise);
+    const result = expect(fetchGlb("model.glb")).rejects.toThrow("timed out");
+    await vi.advanceTimersByTimeAsync(20_000);
+    headers.resolve(new Response(new ReadableStream({ cancel })));
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(cancel).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await result;
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("cancels a stalled body immediately when its last consumer leaves", async () => {
+    const cancel = vi.fn();
+    const started = Promise.withResolvers<void>();
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream({
+            pull: () => started.resolve(),
+            cancel,
+          }),
+        ),
+      ),
+    );
+    const controller = new AbortController();
+    const result = expect(
+      fetchGlb("model.glb", controller.signal),
+    ).rejects.toThrow();
+    await started.promise;
+    controller.abort();
+    await result;
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("does not request a model whose consumer already left", async () => {
+    const request = vi.fn();
+    vi.stubGlobal("fetch", request);
+    const controller = new AbortController();
+    controller.abort();
+    await expect(fetchGlb("model.glb", controller.signal)).rejects.toThrow();
+    expect(request).not.toHaveBeenCalled();
+  });
 
   it("does not follow a redirect to a site the viewer has not allowed", async () => {
     const request = vi
@@ -339,12 +425,14 @@ describe("fetchGlb", () => {
   };
 
   it("gives the whole of a file that comes in parts", async () => {
+    vi.useFakeTimers();
     const file = new Uint8Array(glbOf({ asset: { version: "2.0" } }));
     answerWith(file, 1);
 
     const { data, bytes } = await fetchGlb("model.glb");
     expect(new Uint8Array(data)).toEqual(file);
     expect(bytes).toBe(file.byteLength);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("stops reading a file that says no length once it is too large", async () => {
