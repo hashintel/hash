@@ -62,6 +62,12 @@ const paint = `
     roughnessFactor = max(roughnessFactor - .14 * white, .12);
 `;
 
+// A curved wall seen edge-on, for either camera projection.
+const rim = `
+    vec3 eye = isOrthographic ? vec3(0., 0., 1.) : normalize(vViewPosition);
+    float rim = 1. - clamp(abs(dot(normal, eye)), 0., 1.);
+`;
+
 /** Changes the colour, roughness and direction in which the surface catches light. */
 const details = {
   // The tone drifts as in a slab poured in one go. No stains and no joints:
@@ -175,6 +181,13 @@ const details = {
     diffuseColor.rgb = vec3(.014, .022, .026);
     roughnessFactor = .04;
   `,
+  // Light travels further through the centre of a drink than at its edges.
+  // The upward-facing lip catches light wherever the fill level is.
+  liquid: `${rim}
+    float up = (vec4(normal, 0.) * viewMatrix).y;
+    diffuseColor.rgb *= .8 + 1.55 * rim * rim + .65 * smoothstep(.45, .95, up);
+    roughnessFactor = .12;
+  `,
   // Rubber: matt, greyer where it is dry.
   rubber: `${onFace}
     float bloom = .5 * cloud(at * 5.) + .5 * cloud(at * 45.) * shows(.022, step);
@@ -276,35 +289,44 @@ const named = new Map<unknown, keyof typeof details>([
   ["rubber", "rubber"],
   ["rolled-plate", "plate"],
   ["windscreen", "windscreen"],
+  ["liquid", "liquid"],
 ]);
 
+const pet = `${rim}
+    diffuseColor.a *= .15 + .85 * rim * rim;
+    outgoingLight = vec3(.27, .34, .36) + min(mirrored, vec3(1.));
+`;
+
+const guard = `
+    float shown = min(diffuseColor.a * 9., 1.);
+    float glare = min(max(mirrored.r, max(mirrored.g, mirrored.b)), .2) * shown;
+    float tint = diffuseColor.a * .3;
+    diffuseColor.a = glare + tint * (1. - glare);
+    outgoingLight = (min(mirrored, vec3(1.)) * glare + vec3(.3, .42, .42) * tint * (1. - glare))
+      / max(diffuseColor.a, 1e-4);
+`;
+
 /**
- * Has the clear pane of a machine guard show what it reflects, more so at a
- * slant, and takes no light itself, so the sun does not turn it to milk. What
- * it reflects is held down, so the machine behind it stays easy to see.
- * Returns whether the material is such a pane.
+ * Gives clear PET and machine guards their own reflections. Both leave the
+ * contents visible in direct sun. Returns whether the material was treated.
  */
 export const glaze = (material: MeshStandardMaterial): boolean => {
   // Glass that lets light through without alpha would turn solid.
-  if (
-    !material.transparent ||
-    material.userData.realisticMaterial !== "guard"
-  ) {
+  const finish: unknown = material.userData.realisticMaterial;
+  if (!material.transparent || (finish !== "guard" && finish !== "pet")) {
     return false;
   }
-  Object.assign(material, { metalness: 0, roughness: 0.05 });
-  alterShader(material, "guard", (shader) => {
+  Object.assign(material, {
+    metalness: 0,
+    roughness: finish === "pet" ? 0.085 : 0.05,
+  });
+  alterShader(material, finish, (shader) => {
     Object.assign(shader, {
       fragmentShader: shader.fragmentShader.replace(
         "#include <opaque_fragment>",
         `{
           vec3 mirrored = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
-          float shown = min(diffuseColor.a * 9., 1.);
-          float glare = min(max(mirrored.r, max(mirrored.g, mirrored.b)), .2) * shown;
-          float tint = diffuseColor.a * .3;
-          diffuseColor.a = glare + tint * (1. - glare);
-          outgoingLight = (min(mirrored, vec3(1.)) * glare + vec3(.3, .42, .42) * tint * (1. - glare))
-            / max(diffuseColor.a, 1e-4);
+          ${finish === "pet" ? pet : guard}
         }
         #include <opaque_fragment>`,
       ),

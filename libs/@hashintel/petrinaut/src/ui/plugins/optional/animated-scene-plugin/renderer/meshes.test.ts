@@ -548,6 +548,8 @@ describe("brushed steel", () => {
       { name: "rolled-plate", look: { color: "#dddddd" } },
       { name: "windscreen", look: { color: "#223344" } },
       { name: "guard", look: pane },
+      { name: "pet", look: { ...pane, metalness: 0.75 } },
+      { name: "liquid", look: { color: "#762813" } },
       { name: undefined, look: pane },
     ].map(({ name, look }) => {
       const material = new MeshStandardMaterial(look);
@@ -561,17 +563,19 @@ describe("brushed steel", () => {
     const draws = drawsOfParts(parts);
     picture.update(draws);
     const plain = programsOf(picture);
-    expect(plain.join()).not.toMatch(/detail-|guard/);
+    expect(plain.join()).not.toMatch(/detail-|guard|\|pet/);
 
     picture.update(draws, { realisticMaterials: true });
     expect(
       programsOf(picture).map(
-        (program) => /detail-\w+|guard/.exec(program)?.[0],
+        (program) => /detail-\w+|guard|pet/.exec(program)?.[0],
       ),
     ).toEqual([
       "detail-plate",
       "detail-windscreen",
       "guard",
+      "pet",
+      "detail-liquid",
       undefined,
       undefined,
     ]);

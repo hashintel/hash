@@ -241,7 +241,7 @@ export const createPostProcess = (renderer: WebGLRenderer) => {
     uniforms.base.value = floor ?? base;
     uniforms.level.value = floor === null ? 0 : 1;
     uniforms.floorReach.value = floor === null ? reach : reach * 0.1;
-    uniforms.touch.value = focus ? 3 : 1;
+    uniforms.touch.value = focus ? 4 : 1;
     // A few pixels: about a centimetre where a scene is drawn in metres.
     uniforms.bevel.value = focus
       ? Math.min(3, Math.max(1.2, (height * 0.008) / span))

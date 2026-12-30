@@ -2,5 +2,5 @@
 "@hashintel/petrinaut": patch
 ---
 
-With **Realistic materials** on, a model in a 3D scene can name the painted plate of a tank, the windscreen of a vehicle and the clear panes of a machine guard.
+With **Realistic materials** on, a 3D model can specify finishes for painted tanks, windscreens, machine guards, clear PET bottles and their liquid contents.
 Brushed steel, painted panels, conveyor belts and concrete floors catch the light differently as you move around the scene.

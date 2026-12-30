@@ -222,6 +222,8 @@ The scene uses soft lighting and faint shadows. For warm, low sun and longer sha
 
 With **Realistic materials** on, orbit the scene to see how the light catches the grain of brushed steel, the ribs of a conveyor belt and the uneven finish of painted panels and sealed concrete. Fine detail fades as you zoom out.
 
+For a clear bottle, set `realisticMaterial` to `pet` on a material with `"alphaMode": "BLEND"` and to `liquid` on the separate opaque, non-metallic fill. The bottle catches light around its edges and the drink looks darker through its centre. In the weekly PET example, the framed amber gauge on the sugar silo shows stock in tonnes. Hover over the silo for the exact reading.
+
 In **Load example → PET Bottling Line**, open **Rotary filler** and start the simulation. Follow a bottle through rinsing, filling and capping. Drag the timeline back to see its fill level at an earlier time.
 
 ## Names and files
