@@ -2,6 +2,7 @@ import {
   type Camera,
   Box3,
   BoxGeometry,
+  BufferGeometry,
   Color,
   InstancedMesh,
   Matrix4,
@@ -253,6 +254,42 @@ describe("the tooltip along a ray", () => {
     expect(read(1.8)).toBe("cube");
     expect(read(0)).toBe("ball");
     expect(scene([ball, cube(1.8, 0.75, {})])(1.8)).toBeNull();
+  });
+
+  it("is that of the first drawn of two surfaces in one place", () => {
+    const picture = createMeshes();
+    const ray = new Raycaster(new Vector3(0.5, 0, 9), new Vector3(0, 0, -1));
+    // A step: the ray meets its lower half, in the plane of the zone's front,
+    // while the box around it starts at the upper half, nearer than the zone.
+    const step = {
+      geometry: new BufferGeometry().setFromPoints([
+        new Vector3(-2, -1, 1),
+        new Vector3(0, -1, 1),
+        new Vector3(-1, 1, 1),
+        new Vector3(0, -1, 0),
+        new Vector3(2, -1, 0),
+        new Vector3(0.5, 1, 0),
+      ]),
+      material: new MeshStandardMaterial(),
+      matrix: new Matrix4(),
+    };
+    const zone = (x: number) => ({
+      ...box(x, "blue", 0),
+      matrix: new Matrix4().makeTranslation(x, 0, -0.5),
+      tooltip: { text: "zone" },
+    });
+    const show = (...solids: ReturnType<typeof zone>[]) =>
+      picture.update({
+        bounds: new Box3(),
+        solids,
+        instanced: new Map([[step, [{ matrix: new Matrix4() }]]]),
+      });
+    show(zone(0.5));
+    expect(picture.tooltipAlong(ray)?.text).toBe("zone");
+    // The batch of zones is made again to hold more, and is now drawn after
+    // the step.
+    show(zone(0.5), zone(5), zone(8));
+    expect(picture.tooltipAlong(ray)).toBeNull();
   });
 
   it("has an area around every part it is for, on screen", () => {
