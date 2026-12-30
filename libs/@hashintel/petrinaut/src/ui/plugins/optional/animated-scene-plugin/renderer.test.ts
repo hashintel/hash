@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { Color } from "three";
+import { type Box3, Color } from "three";
 import { expect, it, vi } from "vitest";
 
 import { homeOrbit } from "./orbit";
@@ -14,23 +14,30 @@ vi.mock("three", async (importOriginal) => ({
     setSize = () => {};
   },
 }));
+const { fit } = vi.hoisted(() => ({
+  fit: vi.fn((_bounds: Box3) => ({})),
+}));
 vi.mock("./renderer/north-light", async () => {
   const { Scene } = await import("three");
-  return { northLight: () => ({ scene: new Scene(), fit: () => ({}) }) };
+  return { northLight: () => ({ scene: new Scene(), fit }) };
 });
 vi.mock("./renderer/post-process", () => ({
   createPostProcess: () => ({ render: () => {} }),
 }));
 vi.mock("./color", () => ({ colorOf: (css: string) => new Color(css) }));
 
-it("finds a tooltip, and the area it is for, from the top left corner of the canvas", () => {
+const canvasOf = (width: number, height: number) => {
   const canvas = document.createElement("canvas");
-  canvas.width = 400;
-  canvas.height = 200;
+  Object.assign(canvas, { width, height });
   vi.spyOn(canvas, "getContext").mockReturnValue({
     fillStyle: "",
     drawImage: () => {},
   } as unknown as CanvasRenderingContext2D);
+  return canvas;
+};
+
+it("finds a tooltip, and the area it is for, from the top left corner of the canvas", () => {
+  const canvas = canvasOf(400, 200);
   drawScene(canvas, {
     scene: {
       options: {
@@ -69,4 +76,41 @@ it("finds a tooltip, and the area it is for, from the top left corner of the can
   expect(found?.around?.top).toBeCloseTo((1 - 1.5 / up) / 2);
   expect(found?.around?.bottom).toBeCloseTo((1 - 0.5 / up) / 2);
   expect(tooltipAt(canvas, (1 - 3 / across) / 2, (1 + 1 / up) / 2)).toBeNull();
+});
+
+it("lights the whole of a hall that is larger than what the view fits", () => {
+  const box = (
+    position: [number, number, number],
+    size: [number, number, number],
+    color: string,
+  ) => ({
+    kind: "box" as const,
+    position,
+    rotation: [0, 0, 0] as const,
+    scale: [1, 1, 1] as const,
+    size,
+    color,
+    opacity: 1,
+  });
+  const kiosk = box([0, 0.5, 0], [1, 1, 1], "#336699");
+  drawScene(canvasOf(400, 200), {
+    scene: {
+      options: { navigation: "none", projection: "perspective" },
+      nodes: [
+        kiosk,
+        box([0, -0.1, 0], [40, 0.2, 40], "#c5caca"),
+        box([0, 5, -20], [40, 10, 0.3], "#8f9597"),
+        box([0, 5, -19.8], [36, 4, 0.1], "#e4ecef"),
+      ],
+    },
+    fitTo: [kiosk],
+    models: new Map(),
+    modelStates: new Map(),
+    orbit: homeOrbit,
+    sunlight: true,
+    pixelRatio: 1,
+  });
+  const lit = fit.mock.lastCall?.[0];
+  expect(lit?.min.toArray()).toEqual([-20, -0.2, -20.15]);
+  expect(lit?.max.toArray()).toEqual([20, 10, 20]);
 });

@@ -225,7 +225,7 @@ export const drawScene = (
       : seeThrough
         ? null
         : colorOf(backgroundColor);
-  const lighting = rig.fit(room, frame.sunlight, hall.sun);
+  const lighting = rig.fit(hall.bounds ?? room, frame.sunlight, hall.sun);
   rig.scene.add(meshes.group);
   try {
     post.render(rig.scene, camera, lighting, { width, height });

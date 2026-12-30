@@ -20,9 +20,16 @@ export type Hall = {
   openWalls: readonly Matrix4[];
   /** Towards the sun that shines in through most of the windows, if any. */
   sun: Vector3 | null;
+  /** Around a hall with windows that is larger than the box it was looked for in. */
+  bounds: Box3 | null;
 };
 
-export const noHall: Hall = { surfaces: new Map(), openWalls: [], sun: null };
+export const noHall: Hall = {
+  surfaces: new Map(),
+  openWalls: [],
+  sun: null,
+  bounds: null,
+};
 
 // This runs on every frame, and a scene can hold thousands of thin boxes. One
 // with more to look through or to cut than this gets no windows.
@@ -126,13 +133,91 @@ const sunThrough = (
   return sun.normalize();
 };
 
+const footprintOf = (box: Box3): number =>
+  (box.max.x - box.min.x) * (box.max.z - box.min.z);
+
+/**
+ * How a hall is turned, and the box to compare its parts with, along its own
+ * walls. That is `bounds`, unless the broadest thing that lies flat is turned
+ * or is larger: then it is what stands on that floor.
+ */
+const siteOf = (
+  solids: readonly SolidDraw[],
+  bounds: Box3,
+): { turn: Matrix4 | null; within: Box3; isLarger: boolean } => {
+  let floor: Matrix4 | null = null;
+  let area = footprintOf(bounds) * 0.25;
+  const [along, up, across] = [new Vector3(), new Vector3(), new Vector3()];
+  for (const { shape, opacity, matrix } of solids) {
+    if (shape !== "box" || opacity < 1) {
+      continue;
+    }
+    matrix.extractBasis(along, up, across);
+    const [wide, high, deep] = [along.length(), up.length(), across.length()];
+    if (
+      wide * deep > area &&
+      high < Math.min(wide, deep) * 0.05 &&
+      Math.abs(up.y) > high * 0.999
+    ) {
+      floor = matrix;
+      area = wide * deep;
+    }
+  }
+  if (!floor) {
+    return { turn: null, within: bounds, isLarger: false };
+  }
+  floor.extractBasis(along, up, across);
+  const quarter = Math.PI / 2;
+  const angle = Math.atan2(-along.z, along.x);
+  const turned = angle - Math.round(angle / quarter) * quarter;
+  const turn =
+    Math.abs(turned) > 1e-3 ? new Matrix4().makeRotationY(turned) : null;
+  const isLarger = area > footprintOf(bounds) * 1.01;
+  if (!turn && !isLarger) {
+    return { turn, within: bounds, isLarger };
+  }
+  const back = turn ? turn.clone().invert() : new Matrix4();
+  const place = new Matrix4();
+  const boxOf = (matrix: Matrix4) =>
+    unitBox.clone().applyMatrix4(place.multiplyMatrices(back, matrix));
+  const ground = boxOf(floor);
+  const within = ground.clone();
+  const middle = new Vector3();
+  const slack = ground.getSize(new Vector3()).multiplyScalar(0.1);
+  for (const { shape, opacity, matrix } of solids) {
+    if (shape !== "box" || opacity < 1) {
+      continue;
+    }
+    const box = boxOf(matrix);
+    box.getCenter(middle);
+    // What is on its way in or out does not make the hall larger.
+    if (
+      middle.x > ground.min.x - slack.x &&
+      middle.x < ground.max.x + slack.x &&
+      middle.z > ground.min.z - slack.z &&
+      middle.z < ground.max.z + slack.z
+    ) {
+      within.union(box);
+    }
+  }
+  if (!isLarger) {
+    // A crane that drives by does not make the walls low.
+    within.min.y = bounds.min.y;
+    within.max.y = bounds.max.y;
+  }
+  return { turn, within, isLarger };
+};
+
 /** `isPale` tells whether a colour is light enough for the pane of a window. */
 export const findHall = (
   solids: readonly SolidDraw[],
   bounds: Box3,
   isPale: (color: string) => boolean,
 ): Hall => {
-  const whole = bounds.getSize(new Vector3());
+  const { turn, within, isLarger } = siteOf(solids, bounds);
+  const back = turn?.clone().invert();
+  const place = new Matrix4();
+  const whole = within.getSize(new Vector3());
   const surfaces = new Map<SolidDraw, Surface>();
   const tall: Slab[] = [];
   const upright: Slab[] = [];
@@ -141,7 +226,11 @@ export const findHall = (
     if (solid.shape !== "box" || solid.opacity < 1) {
       continue;
     }
-    const box = unitBox.clone().applyMatrix4(solid.matrix);
+    const box = unitBox
+      .clone()
+      .applyMatrix4(
+        back ? place.multiplyMatrices(back, solid.matrix) : solid.matrix,
+      );
     const size = box.getSize(new Vector3());
     const thin = Math.min(size.x, size.z);
     const long = Math.max(size.x, size.z);
@@ -149,7 +238,7 @@ export const findHall = (
       size.y < thin * 0.05 &&
       size.x * size.z > whole.x * whole.z * 0.5 &&
       // Low for the scene, or for its own width where nothing tall stands.
-      box.max.y < bounds.min.y + Math.max(whole.y * 0.1, thin * 0.05)
+      box.max.y < within.min.y + Math.max(whole.y * 0.1, thin * 0.05)
     ) {
       surfaces.set(solid, "floor");
       ground.union(box);
@@ -167,17 +256,34 @@ export const findHall = (
   // A panel among machines is as tall as they are, and no wall: a wall stands
   // along a good part of a floor, at its edge.
   const extent = ground.getSize(new Vector3());
-  const walls = tall.filter((slab) => {
+  const edges = tall.filter((slab) => {
     const thin = thinAxis(slab);
     const at = slab.box.getCenter(new Vector3())[thin];
     const inside = Math.min(at - ground.min[thin], ground.max[thin] - at);
     return (
       !ground.isEmpty() &&
       slab.size[longAxis(slab)] > Math.max(extent.x, extent.z) * 0.3 &&
-      inside < extent[thin] * 0.1
+      Math.abs(inside) < extent[thin] * 0.1
     );
   });
-  const panes = upright.filter(({ solid }) => isPale(solid.color));
+  // A window can be as tall as a wall is, and then lies on a larger one.
+  const paleTall = tall.filter(
+    ({ solid, size }) =>
+      isPale(solid.color) &&
+      Math.min(size.x, size.z) <
+        Math.min(size.y, Math.max(size.x, size.z)) * 0.05,
+  );
+  const lowPanes = upright.filter(({ solid }) => isPale(solid.color));
+  const tallPanes =
+    edges.length * paleTall.length > maxWallPanePairs
+      ? []
+      : paleTall.filter((pane) =>
+          edges.some(
+            (wall) => faceOf(pane) < faceOf(wall) * 0.8 && liesOn(pane, wall),
+          ),
+        );
+  const walls = edges.filter((slab) => !tallPanes.includes(slab));
+  const panes = [...lowPanes, ...tallPanes];
   for (const { solid } of walls) {
     surfaces.set(solid, "wall");
   }
@@ -186,8 +292,11 @@ export const findHall = (
     return withoutWindows;
   }
   const openWalls: Matrix4[] = [];
-  let sun: Vector3 | null = null;
-  let mostGlass = 0;
+  /** The glass on each side of the floor, and the wall there with most of it. */
+  const sides = new Map<
+    string,
+    { glass: number; panes: Slab[]; wall: Slab; most: number }
+  >();
   for (const wall of walls) {
     const found = panes.filter((pane) => liesOn(pane, wall));
     const glass = found.reduce((sum, pane) => sum + faceOf(pane), 0);
@@ -201,10 +310,41 @@ export const findHall = (
       return withoutWindows;
     }
     openWalls.push(...pieces.map(matrixOf));
-    if (own.length && glass > mostGlass) {
-      mostGlass = glass;
-      sun = sunThrough(wall, own, bounds);
+    if (own.length) {
+      const thin = thinAxis(wall);
+      const isFar =
+        wall.box.min[thin] + wall.box.max[thin] >
+        ground.min[thin] + ground.max[thin];
+      const key = `${thin}:${isFar}`;
+      const side = sides.get(key) ?? { glass: 0, panes: [], wall, most: glass };
+      sides.set(key, {
+        glass: side.glass + glass,
+        panes: [...side.panes, ...own],
+        ...(glass > side.most
+          ? { wall, most: glass }
+          : { wall: side.wall, most: side.most }),
+      });
     }
   }
-  return sun ? { surfaces, openWalls, sun } : withoutWindows;
+  const [sunny] = [...sides.values()].sort(
+    (one, other) => other.glass - one.glass,
+  );
+  if (!sunny) {
+    return withoutWindows;
+  }
+  const sun = sunThrough(sunny.wall, sunny.panes, within);
+  if (turn) {
+    sun.applyMatrix4(turn);
+    for (const matrix of openWalls) {
+      matrix.premultiply(turn);
+    }
+    within.applyMatrix4(turn);
+  }
+  // The light reaches what the view fits as well, wherever that stands.
+  return {
+    surfaces,
+    openWalls,
+    sun,
+    bounds: isLarger ? within.union(bounds) : null,
+  };
 };
