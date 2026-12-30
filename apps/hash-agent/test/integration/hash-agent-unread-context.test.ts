@@ -20,6 +20,7 @@ import {
   setUpHashAgentFixture,
   submit,
   testDatabase,
+  waitFor,
   withServer,
 } from "./hash-agent-fixture.ts";
 import { interceptPool } from "./postgres-test-database.ts";
@@ -39,9 +40,9 @@ const refusal =
 const secret = "SELECT secret FROM private at 10.0.0.1";
 
 /**
- * A pool of its own, one of whose statements can be failed or held: `on(fragment, around)` runs `around` in place of
- * each statement containing `fragment` in a transaction that found a turn's send, told how many came before it. Only
- * the agent's context reads find that send, so nothing else can take the fault.
+ * A pool of its own, whose context reads can be failed or held: `on(fragment, around)` runs `around` in place of each
+ * statement containing `fragment` in a transaction that has looked for a turn's send, told how many came before it.
+ * No turn here calls a tool, so only the agent's context reads look for one and nothing else can take the fault.
  */
 const faultyPool = () => {
   const { pool, setAround } = interceptPool(testDatabase().runtimePool());
@@ -148,19 +149,20 @@ const reportsOf = (conversationId: string) =>
     storageKey === keyOf(conversationId) ? [report] : [],
   );
 
-/** The phase the conversation's latest generation is stored at. */
-const generationPhaseOf = async (conversationId: string) =>
+/** The status and phase the conversation's latest generation is stored at. */
+const storedGenerationOf = async (conversationId: string) =>
   (
-    await runtimePool().query<{ record: string }>(
-      `SELECT t.record FROM "${schema}".tasks t JOIN "${schema}".storages USING (storage_id)
+    await runtimePool().query<{ status: string; record: string }>(
+      `SELECT t.status, t.record FROM "${schema}".tasks t JOIN "${schema}".storages USING (storage_id)
         WHERE storage_key = $1 AND t.kind = 'pi.generation' ORDER BY t.id DESC LIMIT 1`,
       [keyOf(conversationId)],
     )
-  ).rows.map(
-    ({ record }) =>
-      (JSON.parse(record) as { state: { checkpoint?: { phase?: string } } })
-        .state.checkpoint?.phase,
-  )[0];
+  ).rows.map(({ status, record }) => ({
+    status,
+    phase: (
+      JSON.parse(record) as { state: { checkpoint?: { phase?: string } } }
+    ).state.checkpoint?.phase,
+  }))[0];
 
 const failRead = () => Promise.reject(new Error(secret));
 
@@ -289,6 +291,10 @@ test.concurrent("a request whose sections failed to render is refused when a reo
       await sendTurn(server, id, "second");
       await held.promise;
       const closing = server.close();
+      // The close has stopped the request once its task is stored as pending, so the read cannot reach a decision.
+      await waitFor(
+        async () => (await storedGenerationOf(id))?.status === "pending",
+      );
       release.resolve();
       await closing;
       expect(reads.hits()).toBe(2);
@@ -296,7 +302,7 @@ test.concurrent("a request whose sections failed to render is refused when a reo
     { provider: scripted, pool: faulty.pool, checkIdle: false },
   );
   expect(scripted.requests).toHaveLength(1);
-  expect(await generationPhaseOf(id)).toBe("request");
+  expect((await storedGenerationOf(id))?.phase).toBe("request");
   expect(await storedErrors(id)).toEqual([]);
 
   const reopened = scriptedProvider();
@@ -342,16 +348,14 @@ test.concurrent("a request whose version loads could not be read is not sent wit
 test.concurrent("a compaction is sent while its conversation's turn cannot read its context", async () => {
   const id = "unread-compaction";
   const faulty = faultyPool();
-  let reads: { readonly hits: () => number } | undefined;
+  let compacting = false;
   let answers = 0;
-  /** How many times the third turn's context had been read as each compaction was sent. */
-  const compactedAfter: (number | undefined)[] = [];
   // The window and the first two answers make the third turn start a background compaction.
   const scripted = scriptedProvider(75_000);
   scripted.script(
     Array.from({ length: 8 }, () => (ctx) => {
       if (JSON.stringify(ctx.messages).includes("<conversation>")) {
-        compactedAfter.push(reads?.hits());
+        compacting = true;
         return fauxAssistantMessage("Summary.");
       }
       answers += 1;
@@ -368,9 +372,10 @@ test.concurrent("a compaction is sent while its conversation's turn cannot read 
         // oxlint-disable-next-line eslint/no-await-in-loop -- Each turn answers before the next.
         expect(await outcomeOf(server, id, turn)).toBe("completed");
       }
-      // Both reads of the first attempt fail; the next attempt follows Pi's backoff.
-      reads = faulty.on(turnRead, (index, run) =>
-        index < 2 ? failRead() : run(),
+      expect(compacting).toBe(false);
+      // The third turn can be answered only once a compaction has reached the provider during the fault.
+      faulty.on(turnRead, (index, run) =>
+        index < 2 || !compacting ? failRead() : run(),
       );
       const third = await sendTurn(server, id, "third");
       expect(await outcomeOf(server, id, third)).toBe("completed");
@@ -378,8 +383,7 @@ test.concurrent("a compaction is sent while its conversation's turn cannot read 
     { provider: scripted, pool: faulty.pool, checkIdle: false },
   );
   expect(answers).toBe(3);
-  expect(compactedAfter[0]).toBeOneOf([1, 2]);
-  expect(await storedErrors(id)).toEqual([refusal]);
+  expect(new Set(await storedErrors(id))).toEqual(new Set([refusal]));
 });
 
 test.concurrent("an abort while a request's context is read is an abort, not a refusal", async () => {
@@ -401,8 +405,9 @@ test.concurrent("an abort while a request's context is read is an abort, not a r
       const first = await sendTurn(server, id, "first");
       await held.promise;
       expect((await abort(server, aliceIn(id))).status).toBe(200);
-      release.resolve();
+      // The stop settles the send while the read is still held.
       expect(await outcomeOf(server, id, first)).toBe("aborted");
+      release.resolve();
     },
     { provider: scripted, pool: faulty.pool, checkIdle: false },
   );

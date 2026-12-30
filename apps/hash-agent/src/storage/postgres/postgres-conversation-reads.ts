@@ -56,7 +56,7 @@ import type {
   PostgresStorageOptions,
 } from "./postgres-storage.ts";
 
-/** The flag columns that select each kind of placed send, as the partial indexes on them are declared. */
+/** The condition on the flag columns that selects each kind of placed send, each within a partial index's. */
 const placedSendFlags: Readonly<Record<PlacedSends, string>> = {
   any: "is_send",
   spoken: "is_send AND NOT is_comment",

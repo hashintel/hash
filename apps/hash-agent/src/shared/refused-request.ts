@@ -3,6 +3,7 @@
  * refusal in place of the request's messages, and the `Models` its Harness is opened with fails that request instead of
  * passing it to the provider. Each refusal is a message made for one request, so it cannot refuse another.
  */
+import { withClientIdentity } from "@earendil-works/pi-ai";
 import { lazyStream } from "@earendil-works/pi-ai/api/lazy";
 
 import type { Message, Models } from "@earendil-works/pi-ai";
@@ -38,24 +39,18 @@ export const refusalOf = (
  * streamed, not thrown: Pi retries a failed attempt, but ends the run at once when `streamSimple` throws.
  */
 export const refusingModels = (models: Models): Models => {
-  const streamSimple: Models["streamSimple"] = (model, context, options) =>
-    refusalOf(context.messages) === undefined
-      ? models.streamSimple(model, context, options)
-      : lazyStream(
-          model,
-          () => Promise.reject(new Error(refusedRequestError)),
-          undefined,
-          options?.signal,
-        );
-  return new Proxy(models, {
-    get: (target, property) => {
-      if (property === "streamSimple") {
-        return streamSimple;
-      }
-      const value: unknown = Reflect.get(target, property, target);
-      return typeof value === "function"
-        ? (value as (...args: unknown[]) => unknown).bind(target)
-        : value;
-    },
-  });
+  // An empty identity leaves each request's own as it is.
+  const delegating = withClientIdentity(models, {});
+  return {
+    ...delegating,
+    streamSimple: (model, context, options) =>
+      refusalOf(context.messages) === undefined
+        ? delegating.streamSimple(model, context, options)
+        : lazyStream(
+            model,
+            () => Promise.reject(new Error(refusedRequestError)),
+            undefined,
+            options?.signal,
+          ),
+  };
 };
