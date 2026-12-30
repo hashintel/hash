@@ -28,6 +28,13 @@ const countsAt = (
 };
 
 describe("PET labeller outage", () => {
+  it("offers the embed a scenario that leaves initialization to Prime", () => {
+    expect(definition.scenarios?.[0]).toMatchObject({
+      name: "Startup",
+      initialState: { type: "adhoc", content: { places: {} } },
+    });
+  });
+
   it.each([0.01, 0.02, 0.05])(
     "indexes twelve pitches in 1.8 seconds at dt=%s",
     (dt) => {
