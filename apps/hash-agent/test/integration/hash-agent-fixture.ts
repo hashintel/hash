@@ -48,6 +48,7 @@ import {
   type QueuedInput,
   QueuedInputsDoc,
 } from "../../src/server/shared/queued-inputs-doc.ts";
+import { postgresVariables } from "../../src/storage/postgres/postgres-config.ts";
 import { readPostgresSnapshot } from "../../src/storage/postgres/postgres-conversation-reads.ts";
 import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage.ts";
 import { useTestDatabase } from "./postgres-test-database.ts";
@@ -131,6 +132,28 @@ export const runtimePool = () => {
     throw new Error("The runtime pool was not opened.");
   }
   return dbFixture.runtimePool();
+};
+
+/**
+ * The whole environment of a server process on the test's database (`src/main.ts`), listening on a free port. It names
+ * no provider credential: the process finishes whatever turns the database holds unfinished, and none may be paid for.
+ */
+export const mainEnvironment = (): NodeJS.ProcessEnv => {
+  const { host, port } = testDatabase().runtimePoolConfig();
+  return {
+    PATH: process.env.PATH,
+    HOME: process.env.HOME,
+    [postgresVariables.host]: host,
+    [postgresVariables.port]: String(port),
+    [postgresVariables.database]: testDatabase().name,
+    [postgresVariables.user]: testDatabase().runtimeRole,
+    [postgresVariables.password]: testDatabase().runtimePassword,
+    API_ORIGIN: apiOrigin,
+    HASH_AGENT_CORS_ALLOWED_ORIGINS: pageOrigin,
+    HASH_AGENT_MODEL: "openai/gpt-6.1-sol",
+    HASH_AGENT_HOST: "127.0.0.1",
+    PORT: "0",
+  };
 };
 
 /**
@@ -247,7 +270,7 @@ export const startServer = (
   options: Partial<
     Pick<
       HashAgentServerOptions,
-      "pool" | "observeHeartbeatMs" | "maxTurns" | "sendBudgetClock"
+      "pool" | "observeHeartbeatMs" | "maxTurns" | "sendBudgetClock" | "recover"
     >
   > = {},
 ) =>

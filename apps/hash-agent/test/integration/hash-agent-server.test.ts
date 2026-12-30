@@ -54,8 +54,8 @@ import {
   context,
   documentCount,
   gatedPool,
-  hashApiOrigin,
   keyOf,
+  mainEnvironment,
   minuteEachSend,
   observe,
   observedFrame,
@@ -82,7 +82,6 @@ import {
   submissionCount,
   submit,
   submitReleasing,
-  testDatabase,
   textOf,
   waitFor,
   withServer,
@@ -978,29 +977,10 @@ test("a writer is unavailable the moment it is retired or the registry starts cl
 });
 
 test("the package's start script refuses an unmigrated schema before listening, and serves and stops on a migrated one with row-only credentials", async () => {
-  const database = testDatabase();
-  const runtime = database.runtimePoolConfig();
-  const environment: NodeJS.ProcessEnv = { ...process.env };
-  for (const variable of Object.values(postgresVariables)) {
-    delete environment[variable];
-  }
-  Object.assign(environment, {
-    [postgresVariables.host]: runtime.host,
-    [postgresVariables.port]: String(runtime.port),
-    [postgresVariables.database]: database.name,
-    [postgresVariables.user]: database.runtimeRole,
-    [postgresVariables.password]: database.runtimePassword,
-    API_ORIGIN: hashApiOrigin(),
-    HASH_AGENT_CORS_ALLOWED_ORIGINS: pageOrigin,
-    HASH_AGENT_MODEL: "openai/gpt-6.1-sol",
-    HASH_AGENT_HOST: "127.0.0.1",
-    PORT: "0",
-  });
-
   const run = (variables: NodeJS.ProcessEnv) => {
     const child = spawn("yarn", ["workspace", "@apps/hash-agent", "start"], {
       cwd: repositoryRoot,
-      env: { ...environment, ...variables },
+      env: { ...mainEnvironment(), ...variables },
       detached: true,
     });
     let stdout = "";

@@ -28,9 +28,12 @@
  * that leaves, or the server's close, ends its observation whatever it awaits, a session lookup included: the
  * observation stops waiting for it, and starts nothing after it.
  *
+ * Once it listens, it opens the conversations it was told to recover, in the background (`recover-conversations.ts`).
+ * It looks for none itself: any other conversation is opened only by a send, or by a stop that finds work.
+ *
  * `close()` first seals the conversations, synchronously, so no writer opens and no send is admitted once it began; then
- * ends every observation, stops accepting connections, and waits for the observations' ends and every writer's close;
- * the caller owns the pool.
+ * ends every observation, stops accepting connections, and waits for the observations' ends and every writer's close,
+ * one still opening included; the caller owns the pool.
  */
 import { once } from "node:events";
 import {
@@ -52,6 +55,7 @@ import {
   webIdHeader,
 } from "./hash-entry.ts";
 import { ObserveForbidden, observeConversation } from "./observe.ts";
+import { recoverConversations } from "./recover-conversations.ts";
 import { createSendBudget } from "./shared/send-budget.ts";
 import { parseSubmitBody } from "./shared/user-input.ts";
 import { ConversationUnavailable, submitToConversation } from "./submit.ts";
@@ -116,6 +120,12 @@ export type HashAgentServerOptions = HashEntryConfig & {
   readonly onReport: (storageKey: string, report: Report) => void;
   /** Told an unexpected error a request was answered 500 for, or a retired writer's detached close failed with. */
   readonly onServeError: (error: unknown) => void;
+  /** The conversations to open once listening, to finish the work a stopped server left; none when absent. */
+  readonly recover?: {
+    readonly storageKeys: readonly string[];
+    /** Told each one that failed to open, with its storage key. */
+    readonly onError: (storageKey: string, error: unknown) => void;
+  };
   /** How long an observation waits without a change before it sends a heartbeat comment; 15 s when absent. */
   readonly observeHeartbeatMs?: number;
   /** The clock of the actors' send budget, in milliseconds; a monotonic one when absent. */
@@ -237,6 +247,7 @@ export const startHashAgentServer = async ({
   logWarning,
   onReport,
   onServeError,
+  recover,
   observeHeartbeatMs = defaultObserveHeartbeatMs,
   sendBudgetClock,
 }: HashAgentServerOptions): Promise<HashAgentServer> => {
@@ -568,6 +579,13 @@ export const startHashAgentServer = async ({
   } catch (error) {
     await conversations.close();
     throw error;
+  }
+  if (recover !== undefined) {
+    void recoverConversations(
+      conversations,
+      recover.storageKeys,
+      recover.onError,
+    );
   }
   const address = server.address() as AddressInfo;
   const authority =

@@ -2,7 +2,8 @@
  * The process's writers: at most one writable Harness per conversation storage, sharing one `Registry` of the HASH
  * agent. Two concurrent cold opens for one key share a single open; retired, closing or failed writers become
  * unavailable synchronously and each Harness closes once. Followers (`follow`) are notified synchronously when a
- * writer opens, before it resumes work.
+ * writer opens, before it resumes work: whatever its storage holds unfinished, whether a request or the server's start
+ * (`recover-conversations.ts`) opened it.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {

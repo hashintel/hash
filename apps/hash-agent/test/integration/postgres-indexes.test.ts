@@ -8,9 +8,11 @@ import { beforeAll, expect, test } from "vitest";
 
 import { readPostgresSnapshot } from "../../src/storage/postgres/postgres-conversation-reads.ts";
 import { hashTextKey } from "../../src/storage/postgres/postgres-migrations.ts";
+import { unfinishedStorageKeys } from "../../src/storage/postgres/postgres-unfinished-storages.ts";
 import { interceptPool, useTestDatabase } from "./postgres-test-database.ts";
 
 import type { ConversationSnapshot } from "../../src/shared/conversation-reads.ts";
+import type { Client } from "pg";
 
 const schema = "hash_agent";
 const root = ROOT_CONVERSATION_ID;
@@ -256,6 +258,24 @@ test("unfinished tasks, of one conversation and of every storage, are read by th
       [],
     ),
   ).toEqual(["tasks_unfinished"]);
+
+  const sent: string[] = [];
+  const { rows } = await ownerClient().query<{ storage_key: string }>(
+    `SELECT storage_key FROM "${schema}".storages WHERE storage_id % 100 = 50 ORDER BY storage_id`,
+  );
+  expect(
+    await unfinishedStorageKeys(
+      {
+        query: ((sql: string, params: unknown[]) => {
+          sent.push(sql);
+          return ownerClient().query(sql, params);
+        }) as Client["query"],
+      },
+      schema,
+    ),
+  ).toEqual(rows.map(({ storage_key: storageKey }) => storageKey));
+  expect(sent).toHaveLength(1);
+  expect(await scansOf(sent[0]!, [])).toContain("tasks_unfinished");
 });
 
 test("the done submissions that share an answer are read by the index of answers", async () => {

@@ -12,7 +12,11 @@
  *   was created with.
  * - The Postgres connection, `HASH_AGENT_POSTGRES_*` (`postgres-config.ts`): credentials that only read and write
  *   rows. Before listening it checks, reading only, that the schema is at exactly the version this build needs, and
- *   exits 1 without listening when it is not or anything else fails.
+ *   lists the conversations with unfinished work. It exits 1 without listening when the schema is at another version or
+ *   anything fails.
+ *
+ * Once it listens it opens the listed conversations, which finishes the work a stopped server left. That assumes the
+ * previous server has stopped: opening takes each conversation from it.
  *
  * Logs one JSON line on stderr per event, and on stdout `hash-agent.listening` with its URL once it listens and
  * `hash-agent.stopped` once a SIGTERM or SIGINT has closed the listener, every conversation and the pool.
@@ -31,6 +35,7 @@ import {
   loadPostgresConfig,
 } from "./storage/postgres/postgres-config.ts";
 import { verifyPostgresSchema } from "./storage/postgres/postgres-migrations.ts";
+import { unfinishedStorageKeys } from "./storage/postgres/postgres-unfinished-storages.ts";
 
 const defaultHost = "127.0.0.1";
 const defaultPort = 4324;
@@ -106,8 +111,10 @@ const start = async (): Promise<HashAgentServer & { readonly pool: Pool }> => {
   });
   try {
     const client = await pool.connect();
+    let storageKeys: readonly string[];
     try {
       await verifyPostgresSchema(client, postgres.schema);
+      storageKeys = await unfinishedStorageKeys(client, postgres.schema);
     } finally {
       client.release();
     }
@@ -136,6 +143,17 @@ const start = async (): Promise<HashAgentServer & { readonly pool: Pool }> => {
           report,
           error: errorText(error),
         });
+      },
+      recover: {
+        storageKeys,
+        onError: (storageKey, error) => {
+          logLine({
+            level: "error",
+            event: "hash-agent.recover-failed",
+            storageKey,
+            error: errorText(error),
+          });
+        },
       },
       onServeError: (error) => {
         logLine({
