@@ -33,7 +33,7 @@ Runs are numbered from 1, and a run that starts later has a higher number. `curr
 2. Each stage does its work, first collect and then capture.
 3. `complete` ends the run after its last stage, so that the next one can start.
 
-`run_stage` is the same for every stage: it checks that the stage may run, does the work it is given, and records how that ended. What a stage does is in a module of its own below `stage`, such as `collect`. A new stage needs a place in the order of `Stage` and such a module.
+`run_stage` is the same for every stage: it checks that the stage may run, does the work it is given, and records how that ended. What a stage does is in a module of its own below `stage`, such as `collect`. A new stage needs a place in `Stage::ALL`, such a module, and its line in `Runner::step`.
 
 The crate does not retry by itself. Its errors tell the caller what helps:
 
@@ -50,6 +50,22 @@ Until the next run completes, every call can be repeated: a `start` that was int
 A run that failed for good stays active and blocks its integration. To continue it, remove `failure` from its `run.json` by hand and run the stage again.
 
 To give a run up instead, set `active` to `null` in `current.json` by hand. The next run collects its rows again, because it starts from the cursors of the last completed run.
+
+## One entry point
+
+A caller that only orders the steps, such as a workflow engine, needs nothing but `Runner`:
+
+```rust,ignore
+let runner = Runner::new(bucket, sources, program, arguments);
+for step in Step::all() {
+    runner.step(&request, step).await?;
+}
+```
+
+- **`Runner` holds what one machine has:** the bucket, the folder of the sources, and the program that collects.
+- **`RunRequest` names the run:** the web, the vendor, the integration, the run's ID and the version of the source file. It is plain data, so it can be sent to another machine.
+- **`Step::all()` is start, every stage in order, and complete.** A step that finished before does nothing, so every step can be done again.
+- **`StepError` says what the caller can do:** `Retryable` means the same step again, `Stopped` means a person has to look. The table above says what helps for the error below it in the report.
 
 ## What a stage is given
 

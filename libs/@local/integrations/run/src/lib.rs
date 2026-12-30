@@ -7,6 +7,7 @@ extern crate alloc;
 
 mod lake;
 mod run;
+mod runner;
 mod stage;
 mod storage;
 #[cfg(test)]
@@ -20,6 +21,7 @@ pub use self::{
         Failure, FinishedStage, Input, RunError, RunId, RunRecord, Stage, StartInput, complete,
         start,
     },
+    runner::{RunRequest, Runner, Step, StepError},
     stage::{StageError, WorkError, capture, collect, run_stage},
     storage::{Integration, Storage, StorageError},
 };

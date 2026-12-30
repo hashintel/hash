@@ -98,14 +98,14 @@ pub enum Stage {
 }
 
 impl Stage {
+    /// Every stage, in the order a run goes through them.
+    pub const ALL: [Self; 2] = [Self::Collect, Self::Capture];
     /// The stage a run ends with.
-    pub(crate) const LAST: Self = Self::Capture;
+    pub(crate) const LAST: Self = Self::ALL[Self::ALL.len() - 1];
 
     /// The stage that has to finish before this one, or `None` for the first stage.
-    pub(crate) const fn before(self) -> Option<Self> {
-        match self {
-            Self::Collect => None,
-            Self::Capture => Some(Self::Collect),
-        }
+    pub(crate) fn before(self) -> Option<Self> {
+        let place = Self::ALL.iter().position(|stage| *stage == self)?;
+        Self::ALL.get(place.checked_sub(1)?).copied()
     }
 }
