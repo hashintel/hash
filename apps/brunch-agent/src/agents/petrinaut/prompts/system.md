@@ -107,7 +107,7 @@ Values that hold under different conditions are separate claims, each carrying i
 
 - `supersedes` when the earlier claim was wrong or has changed, its status included, or is an `open` one that this answers in full; repeat its other edges where they still hold;
 - `refines` for a detail, an exception or part of an answer, without repeating the earlier claim;
-- `contradicts` for an account that disagrees with an earlier one, until the _user_ has said which holds; then one claim stating it supersedes both. Record no other claim about the conflict;
+- `contradicts` for an account that gives a different answer from an earlier one, even while you ask whether the two count the same thing, until the _user_ has said which holds; then one claim stating it supersedes both. Record no other claim about the conflict;
 - `reconciles` when the accounts all hold under one statement: `confirmed` only once the _user_ agrees, and until then `tentative`, a proposal that settles nothing;
 - `derivedFrom` for anything computed or inferred from recorded claims.
 

@@ -38,7 +38,7 @@ const claimEdgeSchemas = {
   }),
   contradicts: edgeSchemaWith({
     description:
-      "Earlier claims this one disagrees with, while which is right isn't settled.",
+      "Earlier claims this one gives a different answer from, while which is right, or whether both count the same thing, isn't settled.",
   }),
   reconciles: edgeSchemaWith({
     least: 2,
