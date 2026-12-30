@@ -1544,7 +1544,9 @@ test("versionLoad advances only on placed entries across queued withdrawal, queu
       expect(gated.rowCounts("AND id >= $4 AND id <= $5")).toEqual(
         rounds.map((texts) => texts.length - 1),
       );
-      expect(new Set(gated.rowCounts("AND kind = $3"))).toEqual(new Set([1]));
+      for (const flag of ["AND is_send", "AND has_version_load"]) {
+        expect(new Set(gated.rowCounts(flag)), flag).toEqual(new Set([1]));
+      }
       const final = await observedFrame(server, alice);
       expect(final.record.settlements).toContainEqual({
         submissionId: final.record.sendReceipts["vl-5"]?.submissionId,

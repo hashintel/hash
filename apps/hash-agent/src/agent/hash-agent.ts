@@ -189,15 +189,12 @@ const isObject = (value: unknown): value is JsonObject =>
 
 /** The latest placed `versionLoad` in `conversationId` (strictly before `before` when given). */
 export const currentPlacedVersionLoad = async (
-  snapshot: Pick<ConversationSnapshot, "latestEntry">,
+  snapshot: Pick<ConversationSnapshot, "latestSend">,
   conversationId: ConversationId,
   before?: EntryId,
 ): Promise<VersionLoad | undefined> =>
   sendContextOf(
-    await snapshot.latestEntry(conversationId, userInputEntryKind, {
-      before,
-      withKey: "versionLoad",
-    }),
+    await snapshot.latestSend(conversationId, "withVersionLoad", before),
   )?.versionLoad;
 
 type TurnContext = {
@@ -256,16 +253,16 @@ const readTurnContext = (
       }
       const before =
         cutoff === undefined ? undefined : ((cutoff + 1) as EntryId);
-      const latest = await reads.latestEntry(
+      const latest = await reads.latestSend(
         input.conversationId,
-        userInputEntryKind,
-        { before },
+        "any",
+        before,
       );
       if (latest !== undefined && isCommentSend(latest)) {
-        const spoken = await reads.latestEntry(
+        const spoken = await reads.latestSend(
           input.conversationId,
-          userInputEntryKind,
-          { before, withoutKey: "comments" },
+          "spoken",
+          before,
         );
         return { words: sendContextOf(spoken)?.words ?? [], selection: [] };
       }

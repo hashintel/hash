@@ -24,6 +24,9 @@ const longStorage = 150;
 const storages = 300;
 const rounds = 60;
 const longRounds = 2_000;
+/** A storage of one spoken send with a version load, then `trailingComments` sends of comments. */
+const commentedStorage = 301;
+const trailingComments = 3_000;
 
 /**
  * Each storage holds one conversation of tool rounds, ten IDs a round: a send opens every tenth round, every fourth of
@@ -38,7 +41,14 @@ beforeAll(async () => {
   await owner.query(
     `INSERT INTO "${schema}".storages (storage_key, owner_token, next_id, next_seq, conversation_id, actor_key, web_id)
       SELECT 'key-' || s, 'token', 1000000, 2, 'conversation-' || s, 'actor-' || s % 100, 'web-' || s % 150
-      FROM generate_series(1, ${storages}) AS s ORDER BY s`,
+      FROM generate_series(1, ${commentedStorage}) AS s ORDER BY s`,
+  );
+  await owner.query(
+    `INSERT INTO "${schema}".entries (storage_id, id, conversation_id, commit_seq, kind, is_send, is_comment,
+        has_version_load, record)
+      SELECT ${commentedStorage}, id, 1, 1, 'hash-agent.user', true, id > 1, id = 1,
+        json_build_object('id', id, 'text', ${filler})::text
+      FROM generate_series(1, ${trailingComments + 1}) AS id`,
   );
   await owner.query(
     `INSERT INTO "${schema}".entries (storage_id, id, conversation_id, commit_seq, kind, by_task_id, is_send, is_comment,
@@ -73,6 +83,8 @@ beforeAll(async () => {
 type PlanNode = {
   "Node Type": string;
   "Index Name"?: string;
+  "Actual Rows"?: number;
+  "Rows Removed by Filter"?: number;
   Plans?: PlanNode[];
 };
 
@@ -81,20 +93,30 @@ const nodesOf = (node: PlanNode): PlanNode[] => [
   ...(node.Plans ?? []).flatMap(nodesOf),
 ];
 
-/** How the plan chosen for `sql` reads its tables: each index it scans, or the type of a scan without one. */
-const scansOf = async (sql: string, params: readonly unknown[]) => {
+/** The scans of the plan chosen for `sql`; `analyze` runs it, for the rows each read. */
+const scanNodesOf = async (
+  sql: string,
+  params: readonly unknown[],
+  { analyze = false }: { readonly analyze?: boolean } = {},
+) => {
   const { rows } = await ownerClient().query<{
     "QUERY PLAN": [{ Plan: PlanNode }];
-  }>(`EXPLAIN (FORMAT JSON) ${sql}`, [...params]);
-  return nodesOf(rows[0]!["QUERY PLAN"][0].Plan)
-    .filter((node) => node["Node Type"].includes("Scan"))
-    .map((node) => node["Index Name"] ?? node["Node Type"])
-    .toSorted();
+  }>(`EXPLAIN (FORMAT JSON${analyze ? ", ANALYZE" : ""}) ${sql}`, [...params]);
+  return nodesOf(rows[0]!["QUERY PLAN"][0].Plan).filter((node) =>
+    node["Node Type"].includes("Scan"),
+  );
 };
 
-/** The scans of the one statement `read` sends after its snapshot's first. */
-const scansOfRead = async (
+/** How the plan chosen for `sql` reads its tables: each index it scans, or the type of a scan without one. */
+const scansOf = async (sql: string, params: readonly unknown[]) =>
+  (await scanNodesOf(sql, params))
+    .map((node) => node["Index Name"] ?? node["Node Type"])
+    .toSorted();
+
+/** The one statement `read` sends after its snapshot's first. */
+const statementOf = async (
   read: (snapshot: ConversationSnapshot) => Promise<unknown>,
+  storage = longStorage,
 ) => {
   const { pool, setAround } = interceptPool(newRuntimePool());
   const sent: { sql: string; params: readonly unknown[] }[] = [];
@@ -105,13 +127,20 @@ const scansOfRead = async (
     return run();
   });
   await readPostgresSnapshot(
-    { pool, schema, key: `key-${longStorage}` },
+    { pool, schema, key: `key-${storage}` },
     async (snapshot) => {
       expect(await read(snapshot)).not.toHaveLength(0);
     },
   );
   expect(sent).toHaveLength(2);
-  return scansOf(sent[1]!.sql, sent[1]!.params);
+  return sent[1]!;
+};
+
+const scansOfRead = async (
+  read: (snapshot: ConversationSnapshot) => Promise<unknown>,
+) => {
+  const { sql, params } = await statementOf(read);
+  return scansOf(sql, params);
 };
 
 const entries = `"${schema}".entries WHERE storage_id = $1 AND conversation_id = $2`;
@@ -147,22 +176,33 @@ test("the Ledger's sends and commits are read by the indexes of their flags, and
 });
 
 test("a conversation's sends and version loads are read by the index of their flag", async () => {
-  for (const { bound, params } of [
-    { bound: "", params: conversation },
-    { bound: "AND id < $3", params: [...conversation, 9_000] },
-  ]) {
-    for (const { flag, index } of [
-      { flag: "is_send", index: "entries_sends" },
-      { flag: "is_send AND NOT is_comment", index: "entries_sends" },
-      { flag: "has_version_load", index: "entries_version_loads" },
+  for (const { sends, index, newest, before9000 } of [
+    { sends: "any", index: "entries_sends", newest: 20_000, before9000: 8_900 },
+    {
+      sends: "spoken",
+      index: "entries_sends",
+      newest: 19_900,
+      before9000: 8_900,
+    },
+    {
+      sends: "withVersionLoad",
+      index: "entries_version_loads",
+      newest: 20_000,
+      before9000: 5_000,
+    },
+  ] as const) {
+    for (const { before, id } of [
+      { before: undefined, id: newest },
+      { before: 9_000 as EntryId, id: before9000 },
     ]) {
       expect(
         // oxlint-disable-next-line eslint/no-await-in-loop -- One client explains one query at a time.
-        await scansOf(
-          `SELECT record FROM ${entries} AND ${flag} ${bound} ORDER BY id DESC LIMIT 1`,
-          params,
-        ),
-        `${flag} ${bound}`,
+        await scansOfRead(async (snapshot) => {
+          const latest = await snapshot.latestSend(root, sends, before);
+          expect(latest?.id, `${sends} before ${before}`).toBe(id);
+          return [latest];
+        }),
+        `${sends} before ${before}`,
       ).toEqual([index]);
     }
   }
@@ -181,6 +221,29 @@ test("a conversation's sends and version loads are read by the index of their fl
       ])
     ).filter((scan) => scan !== "Subquery Scan"),
   ).toEqual(["entries_sends"]);
+});
+
+test("behind thousands of comments, the newest send and the newest version load are each read as one row", async () => {
+  for (const { sends, id } of [
+    { sends: "any", id: trailingComments + 1 },
+    { sends: "withVersionLoad", id: 1 },
+  ] as const) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- One client explains one query at a time.
+    const { sql, params } = await statementOf(async (snapshot) => {
+      const latest = await snapshot.latestSend(root, sends);
+      expect(latest?.id, sends).toBe(id);
+      return [latest];
+    }, commentedStorage);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- One client explains one query at a time.
+    const scans = await scanNodesOf(sql, params, { analyze: true });
+    expect(
+      scans.map((node) => [
+        node["Actual Rows"],
+        node["Rows Removed by Filter"] ?? 0,
+      ]),
+      sends,
+    ).toEqual([[1, 0]]);
+  }
 });
 
 test("unfinished tasks, of one conversation and of every storage, are read by the index of unfinished tasks", async () => {

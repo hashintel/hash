@@ -48,12 +48,20 @@ import {
 import type {
   ConversationSnapshot,
   ConversationSnapshotReader,
+  PlacedSends,
   StoredTask,
 } from "../../shared/conversation-reads.ts";
 import type {
   PostgresStorage,
   PostgresStorageOptions,
 } from "./postgres-storage.ts";
+
+/** The flag columns that select each kind of placed send, as the partial indexes on them are declared. */
+const placedSendFlags: Readonly<Record<PlacedSends, string>> = {
+  any: "is_send",
+  spoken: "is_send AND NOT is_comment",
+  withVersionLoad: "has_version_load",
+};
 
 const documentValue = <T extends JsonObject>(
   { definition }: ConversationDocToken<T>,
@@ -181,26 +189,14 @@ export const readPostgresSnapshot = async <T>(
                   ORDER BY id ASC`,
                 [storageId, conversationId, kinds, from ?? 0, through],
               ),
-            latestEntry: async (
-              conversationId,
-              kind,
-              { before, withKey, withoutKey },
-            ) => {
-              const params: unknown[] = [storageId, conversationId, kind];
+            latestSend: async (conversationId, sends, before) => {
+              const params: unknown[] = [storageId, conversationId];
               const below =
                 before === undefined ? "" : `AND id < ${bind(params, before)}`;
-              const having =
-                withKey === undefined
-                  ? ""
-                  : `AND strpos(record, ${bind(params, `${JSON.stringify(withKey)}:`)}) > 0`;
-              const lacking =
-                withoutKey === undefined
-                  ? ""
-                  : `AND strpos(record, ${bind(params, `${JSON.stringify(withoutKey)}:`)}) = 0`;
               const [latest] = await queryRecords<EntryRecord>(
                 `SELECT record FROM ${tables.entries}
-                  WHERE storage_id = $1 AND conversation_id = $2 AND kind = $3
-                    ${below} ${having} ${lacking}
+                  WHERE storage_id = $1 AND conversation_id = $2
+                    AND ${placedSendFlags[sends]} ${below}
                   ORDER BY id DESC LIMIT 1`,
                 params,
               );

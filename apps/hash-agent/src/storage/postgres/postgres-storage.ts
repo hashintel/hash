@@ -15,8 +15,8 @@
  *   it stores before its `COMMIT` is sent, so no mint, from a receipt or after an unknown outcome, returns one of them.
  * - **Records stay JSON text** (`JSON.stringify` and `JSON.parse`), so values holding escaped NUL or lone surrogates
  *   round-trip, and every read returns a fresh object. No query decodes a record with PostgreSQL's `json` operators,
- *   which refuse those escapes: records are parsed in Node. The queries of `Storage`'s own methods select by columns
- *   alone, never by a record's text.
+ *   which refuse those escapes: records are parsed in Node. Queries select by columns alone, never by a record's
+ *   text.
  * - **Text columns** are plain text, compared exactly. For a task's `kind`, a submission's `request_id` and a
  *   document's `kind` and key, Pi Durable admits only well-formed text without NUL. It does not check an entry's
  *   `kind`, and its SQLite storage has no such column: here a kind containing NUL fails the commit, and a lone

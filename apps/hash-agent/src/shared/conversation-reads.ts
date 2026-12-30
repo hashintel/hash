@@ -33,6 +33,9 @@ export type CompletedToolCursor = {
   readonly taskId: TaskId;
 };
 
+/** Which placed sends a read is for: any, those that are not comments, or those whose context has a `versionLoad`. */
+export type PlacedSends = "any" | "spoken" | "withVersionLoad";
+
 /**
  * One storage's records as one read-only repeatable-read transaction sees them: every read observes the same committed
  * state, the one `seq` and `ownerToken` name. Its methods are valid only while the read it was given to runs.
@@ -104,18 +107,11 @@ export type ConversationSnapshot = {
     from: EntryId | undefined,
     through: EntryId,
   ): Promise<readonly EntryRecord[]>;
-  /**
-   * `conversationId`'s newest entry of `kind`, strictly before `before` when given. `withKey` and `withoutKey` match a
-   * JSON object key at any depth, as serialized text: a quote inside a JSON string is escaped, so text never matches.
-   */
-  latestEntry(
+  /** `conversationId`'s newest placed send among `sends`, strictly before `before` when given. */
+  latestSend(
     conversationId: ConversationId,
-    kind: string,
-    query: {
-      readonly before?: EntryId;
-      readonly withKey?: string;
-      readonly withoutKey?: string;
-    },
+    sends: PlacedSends,
+    before?: EntryId,
   ): Promise<EntryRecord | undefined>;
   /** The newest head-marker entry of `conversationId` at or before `at` (any when absent). */
   latestHeadMarker(
