@@ -34,7 +34,10 @@ export type PetrinautPreviewQuickSimulation = {
   workerFactory?: WorkerFactory;
   /** Speeds offered by Preview's compact playback menu. */
   allowedPlaybackSpeeds?: readonly PlaybackSpeed[];
-  /** Initial playback speed. Must be one of `allowedPlaybackSpeeds`. */
+  /**
+   * Initial playback speed. Must be one of `allowedPlaybackSpeeds`. Defaults
+   * to the first of `allowedPlaybackSpeeds`, or to 1x when the host sets none.
+   */
   defaultPlaybackSpeed?: PlaybackSpeed;
   /** Safe UI bounds for scenario parameters, keyed by identifier. */
   parameterBounds?: SimulationParameterBoundsByIdentifier;
