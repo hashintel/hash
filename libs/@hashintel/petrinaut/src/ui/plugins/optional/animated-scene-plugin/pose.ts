@@ -192,7 +192,6 @@ export const shiftPose = (pose: Pose, from: Pose, to: Pose): Pose => ({
         ),
       ),
   scale: pose.scale.clone().add(to.scale).sub(from.scale),
-  // A node of another kind has other numbers, which nothing leads to.
   shape:
     pose.shape.length === to.shape.length &&
     from.shape.length === to.shape.length
@@ -215,7 +214,6 @@ export const shiftPose = (pose: Pose, from: Pose, to: Pose): Pose => ({
   opacity: pose.opacity + to.opacity - from.opacity,
 });
 
-/** Whether nothing leads from one pose to the other. */
 export const samePose = (one: Pose, other: Pose): boolean =>
   one.position.equals(other.position) &&
   one.quaternion.equals(other.quaternion) &&

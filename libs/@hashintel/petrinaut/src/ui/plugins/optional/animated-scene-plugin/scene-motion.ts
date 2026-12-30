@@ -2,15 +2,8 @@
  * What moves in an animated scene: each node with a key, on its way from the
  * state it was in to the states that followed.
  *
- * A state says where every keyed node is. `follow` sends each of them from
- * where it is drawn to where it is now. A node that is told to move again
- * before it arrived is cut where it is, and goes on from there to its new
- * place: it does not reach the place it was on its way to, and it does not
- * ease into the new move or wait its delay again, since it is moving
- * already. One still waiting keeps the time it has waited. `drift` takes a
- * state that time alone made of the one before, and cuts nothing: every node
- * is carried along by as much as its place changed. `settle` ends every move
- * and shows a state as it is.
+ * A state says where every keyed node is. `follow` takes a state a firing led
+ * to, `drift` one that time alone made, and `settle` shows one at once.
  *
  * Time is given, never read: `advance` lets seconds of the run pass, and
  * `scene` is what to draw then.
@@ -294,8 +287,6 @@ export class SceneMotion {
           track.node = node;
         }
       } else if (going && !cut) {
-        // Time moved its place: it is carried along, and arrives when it
-        // would have.
         if (leg) {
           leg.from = shiftPose(leg.from, leg.to, pose);
           leg.to = pose;
@@ -308,7 +299,6 @@ export class SceneMotion {
         // Cut where it is drawn, and on its way to the new place from there.
         const from = shownOf(track).pose;
         if (samePose(from, pose)) {
-          // It is there already.
           track.leg = null;
           track.elapsed = 0;
           track.node = node;
