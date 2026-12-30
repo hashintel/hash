@@ -33,7 +33,12 @@ const DemoAssistantPlugin = definePetrinautPlugin({
   name: "Demo assistant",
   description: "A scripted conversation that runs real experiments.",
   author: "HASH",
-  access: { document: "write", experiments: "write", editor: "write" },
+  access: {
+    document: "write",
+    experiments: "write",
+    editor: "write",
+    tours: "write",
+  },
   assistant: true,
 });
 

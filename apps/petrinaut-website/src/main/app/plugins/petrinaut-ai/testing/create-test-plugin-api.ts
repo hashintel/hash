@@ -6,6 +6,7 @@ import {
   type Petrinaut,
 } from "@hashintel/petrinaut-core";
 
+import type { AssistantChatApi } from "../chat/assistant-chat/chat-api";
 import type { PetrinautNavigationState } from "@hashintel/petrinaut/ui";
 import type {
   AccessApi,
@@ -16,6 +17,7 @@ import type {
   PetrinautRevealTarget,
   PluginEdits,
   PluginExperiments,
+  PluginRunningTour,
 } from "@hashintel/petrinaut/ui/plugin";
 
 /** A record as `api.experiments.records` holds it. */
@@ -32,6 +34,10 @@ interface TestPluginApiOptions {
   readonly refusal?: () => EditRefusal | null;
   readonly requestDiagnostics?: LanguageClient["requestDiagnostics"];
   readonly reveal?: (target: PetrinautRevealTarget) => void;
+  /** What `tours.running` holds: a started tour, and what a test sets. */
+  readonly runningTour?: ReturnType<
+    typeof createReadableStore<PluginRunningTour | null>
+  >;
   readonly runExperiment?: PluginExperiments["run"];
   readonly records?: readonly ExperimentRecord[];
   readonly notify?: (input: AddNotificationInput) => string;
@@ -82,12 +88,13 @@ export const createTestPluginApi = (
     refusal = () => null,
     requestDiagnostics = noDiagnostics,
     reveal = () => {},
+    runningTour = createReadableStore<PluginRunningTour | null>(null),
     runExperiment = () => Promise.reject(new Error("Experiments unavailable")),
     records = [],
     notify = () => "",
     capture = () => {},
   }: TestPluginApiOptions = {},
-): AccessApi<{ document: "write"; experiments: "write"; editor: "write" }> => {
+): AssistantChatApi => {
   const titleStore = createReadableStore(title);
   const refused = (apply: () => void): EditResult => {
     const reason = refusal();
@@ -153,6 +160,25 @@ export const createTestPluginApi = (
       navigate: () => {},
       reveal,
       highlight: () => () => {},
+    },
+    tours: {
+      running: runningTour,
+      start: ({ title: tourTitle, startAt = 0 }) => {
+        const started = {
+          key: `tour:${tourTitle}`,
+          title: tourTitle,
+          step: startAt,
+          mine: true,
+        };
+        runningTour.set(started);
+
+        return { applied: true, value: started };
+      },
+      end: () => {
+        runningTour.set(null);
+
+        return { applied: true, value: undefined };
+      },
     },
     experiments: {
       records: createReadableStore(records),

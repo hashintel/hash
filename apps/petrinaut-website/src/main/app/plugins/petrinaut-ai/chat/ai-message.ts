@@ -1,3 +1,4 @@
+import type { ShowTourInput, showTourToolName } from "../tour/show-tour-tool";
 import type { AiToolOutput } from "./assistant-chat/tool-summaries";
 import type {
   createExperimentToolName,
@@ -52,6 +53,10 @@ export type PetrinautAiUiTools = {
   [readPetrinautDocToolName]: {
     input: PetrinautAiToolInput<typeof readPetrinautDocToolName>;
     output: string;
+  };
+  [showTourToolName]: {
+    input: ShowTourInput;
+    output: AiToolOutput;
   };
 };
 

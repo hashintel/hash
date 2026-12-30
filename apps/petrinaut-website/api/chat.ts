@@ -17,6 +17,10 @@ import {
   logAssistantFailure,
 } from "../src/main/app/plugins/petrinaut-ai/server/assistant-request-guard.js";
 import { petrinautAiPrompt } from "../src/main/app/plugins/petrinaut-ai/server/petrinaut-ai-prompt.js";
+import {
+  showTourTool,
+  showTourToolName,
+} from "../src/main/app/plugins/petrinaut-ai/tour/show-tour-tool.js";
 import { stockAssistantModel } from "../src/shared/stock-assistant-model.js";
 
 declare const process: {
@@ -28,8 +32,11 @@ const requestSchema = z.object({
   messages: z.unknown(),
 });
 
-const petrinautAiValidationTools = Object.fromEntries(
-  Object.entries(petrinautAiTools).map(([toolName, aiTool]) => [
+/** Petrinaut's tools, and the one of Petrinaut AI itself. */
+const tools = { ...petrinautAiTools, [showTourToolName]: showTourTool };
+
+const validationTools = Object.fromEntries(
+  Object.entries(tools).map(([toolName, aiTool]) => [
     toolName,
     {
       description: aiTool.description,
@@ -76,7 +83,7 @@ const fetch = async (request: Request): Promise<Response> => {
 
   const validatedMessages = await safeValidateUIMessages<UIMessage>({
     messages: parsed.data.messages,
-    tools: petrinautAiValidationTools,
+    tools: validationTools,
   });
 
   if (!validatedMessages.success) {
@@ -95,10 +102,8 @@ const fetch = async (request: Request): Promise<Response> => {
   const result = streamText({
     model: registry.languageModel(`openai:${modelId}`),
     system: petrinautAiPrompt,
-    messages: await convertToModelMessages(validatedMessages.data, {
-      tools: petrinautAiTools,
-    }),
-    tools: petrinautAiTools,
+    messages: await convertToModelMessages(validatedMessages.data, { tools }),
+    tools,
     providerOptions: {
       openai: {
         reasoningEffort:
