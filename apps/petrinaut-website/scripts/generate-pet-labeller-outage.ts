@@ -264,7 +264,18 @@ const model = {
   ],
   transitions,
   metrics: [],
-  scenarios: [],
+  scenarios: [
+    {
+      name: "Startup",
+      title: "Start empty",
+      scenarioParameters: [],
+      parameterOverrides: {},
+      initialState: {
+        type: "adhoc",
+        content: { variables: [], netParameters: [], places: {} },
+      },
+    },
+  ],
   visualizers: [
     {
       name: "Cell",

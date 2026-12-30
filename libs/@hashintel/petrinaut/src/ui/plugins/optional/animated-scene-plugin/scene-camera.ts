@@ -69,36 +69,29 @@ export type SceneView = {
   target: Vector3;
   /** The point it looks at in the view the code declares. */
   home: Vector3;
-  /** The ball around everything drawn. */
-  everything: Sphere;
+  /** The bounds of the current scene, before the camera fit. */
+  drawn: Box3;
 };
 
 /**
- * `next` with the point the viewer looks at held inside the ball around
- * everything drawn, so that no drag loses the scene. A viewer already further
- * out, because the code looks there or the scene shrank, is not pulled in: it
- * moves no further out than in `from`.
+ * Keep the target inside the scene on each axis. A sphere around a long
+ * line would still let the viewer pan completely above it. If the scene
+ * shrinks or starts out of view, allow the current position until we move in.
  */
 export const keepInReach = (
-  { home, everything }: SceneView,
+  { home, drawn }: SceneView,
   from: Orbit,
   next: Orbit,
 ): Orbit => {
-  const { center, radius } = everything;
-  const fromCenter = ({ pan }: Orbit) =>
-    home
-      .clone()
-      .add(new Vector3(...pan))
-      .sub(center);
-  const reach = Math.max(
-    radius,
-    home.distanceTo(center),
-    fromCenter(from).length(),
-  );
-  const moved = fromCenter(next);
-  return moved.length() <= reach
+  const targetOf = ({ pan }: Orbit) => new Vector3(...pan).add(home);
+  const allowed = drawn.clone().expandByPoint(targetOf(from));
+  const target = targetOf(next);
+  return allowed.containsPoint(target)
     ? next
-    : { ...next, pan: moved.setLength(reach).add(center).sub(home).toArray() };
+    : {
+        ...next,
+        pan: target.clamp(allowed.min, allowed.max).sub(home).toArray(),
+      };
 };
 
 /**
@@ -213,7 +206,7 @@ export const sceneCamera = ({
     camera.position.setFromSpherical(turned).add(target);
     camera.lookAt(target);
     camera.updateMatrixWorld();
-    return { camera, target, home, everything };
+    return { camera, target, home, drawn };
   }
 
   turned.radius = distance / orbit.zoom;
@@ -226,5 +219,5 @@ export const sceneCamera = ({
   camera.position.setFromSpherical(turned).add(target);
   camera.lookAt(target);
   camera.updateMatrixWorld();
-  return { camera, target, home, everything };
+  return { camera, target, home, drawn };
 };

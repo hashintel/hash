@@ -108,7 +108,7 @@ it.each([0, 90, 30])(
     const truck = slab([200, 2, 0], [12, 4, 3]);
     const kiosk = slab([50, 0.5, 0], [1, 1, 1]);
     const { surfaces, bounds } = findHall(
-      [...hall, truck, kiosk],
+      [...hall, truck, kiosk, slab([0, 11, 0], [2, 22, 2])],
       boundsOf([kiosk]),
       isPale,
     );
