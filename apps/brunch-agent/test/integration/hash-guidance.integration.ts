@@ -71,6 +71,8 @@ delete process.env.HASH_OTLP_ENDPOINT;
 
 const skillName = "modelling";
 const resourceName = "references/mapping.md";
+const eliciting = activateHashSkill("eliciting");
+assert(eliciting, "The package must ship the eliciting skill");
 const activation = activateHashSkill(skillName);
 const resource = readHashSkillResource(skillName, resourceName);
 assert(activation && resource, "The package must ship the modelling skill");
@@ -113,11 +115,10 @@ faux.setResponses([
     );
   },
   (context) => {
-    // Both agents advertise identical eliciting frontmatter, but only HASH gives this instruction.
     const elicited = toolResult(context, "elicit");
     assert(
-      elicited.includes("For the USER's HASH records, load `hash-graph`."),
-      `Activation must give HASH's eliciting instructions: ${elicited}`,
+      elicited.includes(eliciting.instructions),
+      `Activation must give the packaged eliciting instructions: ${elicited}`,
     );
     const activated = toolResult(context, "activate");
     assert(
