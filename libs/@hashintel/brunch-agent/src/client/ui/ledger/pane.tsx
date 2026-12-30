@@ -10,12 +10,10 @@ import {
 import {
   latestTurnChanges,
   netElementLookupOf,
-  projectLedger,
   recordedNetChanges,
   recordedNetChangesInputKey,
   turnIdsOf,
   type LedgerHistory,
-  type LedgerProjection,
   type RecordedNetChange,
 } from "@hashintel/brunch-agent";
 import { Button, TextArea, Toggle } from "@hashintel/ds-components";
@@ -23,7 +21,7 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { selectedLedgerAddresses } from "./comment-anchor";
 import { shortQuote } from "./comment-messages";
-import { LedgerDocument } from "./document";
+import { firstShownIn, LedgerDocument } from "./document";
 import {
   canvasSelectionBasis,
   reflectionsNotInNet,
@@ -289,29 +287,6 @@ export interface LedgerCanvas {
   readonly select: (items: SelectionItem[]) => void;
 }
 
-/** The addresses of the records `LedgerDocument` draws. */
-export const shownLedgerAddresses = (
-  projection: LedgerProjection,
-  showReflections: boolean,
-): ReadonlySet<string> => {
-  const entities = projection.sections
-    .flatMap(({ kinds }) => kinds)
-    .flatMap((group) => group.entities)
-    .concat(projection.excluded);
-  const records = [
-    ...entities.flatMap(({ record, claims, reflections }) => [
-      record,
-      ...claims.flatMap((claim) => [claim.record, ...claim.history]),
-      ...(showReflections ? reflections : []),
-    ]),
-    ...projection.questions.map(({ claim }) => claim),
-    ...projection.owed.map(({ record }) => record),
-    ...projection.met.flatMap((met) => [met.record, ...met.dischargedBy]),
-    ...(showReflections ? projection.otherReflections : []),
-  ];
-  return new Set(records.map(({ address }) => address));
-};
-
 /**
  * The Ledger compiled from conversation history, read as a document beside
  * the canvas. With a canvas selection, it shows why the selection is modelled
@@ -349,7 +324,7 @@ export const LedgerPane = ({
     comments?.subscribe ?? subscribeToNothing,
     comments?.get ?? readNoPending,
   );
-  const { ledger, messages } = history;
+  const { ledger, messages, projection } = history;
   const changed =
     highlightChanges && ledger
       ? latestTurnChanges({ messages }, ledger)
@@ -368,23 +343,25 @@ export const LedgerPane = ({
       }),
     [ledger, canvas.selection, changes, turns, canvas.net],
   );
-  const projection = ledger && projectLedger(ledger);
   const selectionKey = JSON.stringify(canvas.selection);
   // The latest citation, with the selection it marks its record under until it ends.
   const [cited, setCited] = useState<{
     citation?: LedgerCitation;
     selectionKey?: string;
   }>({});
-  const needsReflections = (address: string) =>
-    projection && !shownLedgerAddresses(projection, false).has(address);
-  const citedAddress = cited.selectionKey && cited.citation?.address;
+  const needsReflections = ({ address }: LedgerCitation) =>
+    projection && !firstShownIn(projection, false).has(address);
+  const activeCitation = cited.selectionKey ? cited.citation : undefined;
   if (citation !== cited.citation) {
     setCited({ citation, selectionKey });
-    if (citation && needsReflections(citation.address))
-      setShowReflections(true);
-  } else if (citedAddress && selectionKey !== cited.selectionKey) {
+    if (citation && needsReflections(citation)) setShowReflections(true);
+  } else if (activeCitation && selectionKey !== cited.selectionKey) {
     setCited({ citation });
   }
+  const traced = activeCitation
+    ? new Set([activeCitation.address])
+    : tracedAddresses(basis?.trace);
+  const tracedKey = [...traced].join(" ");
   const reflectionCount = {
     held: ledger?.reflections.length ?? 0,
     added:
@@ -398,12 +375,12 @@ export const LedgerPane = ({
       : undefined;
 
   useEffect(() => {
-    if (!citation) return;
-    paneRef.current?.focus({ preventScroll: true });
-    documentRef.current
-      ?.querySelector("[data-traced]")
-      ?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [citation]);
+    if (activeCitation) paneRef.current?.focus({ preventScroll: true });
+    documentRef.current?.querySelector("[data-traced]")?.scrollIntoView({
+      block: activeCitation ? "center" : "nearest",
+      behavior: "smooth",
+    });
+  }, [activeCitation, tracedKey]);
 
   useEffect(() => {
     if (!comments) return;
@@ -466,14 +443,14 @@ export const LedgerPane = ({
               value={showReflections}
               onChange={(show) => {
                 setShowReflections(show);
-                if (!show && citedAddress && needsReflections(citedAddress))
+                if (!show && activeCitation && needsReflections(activeCitation))
                   setCited({ citation });
               }}
             />
             <span id={`${id}-reflections`}>
               {reflectionsSwitchLabel(reflectionCount)}
             </span>
-            {citedAddress && (
+            {activeCitation && (
               <Button
                 size="xs"
                 variant="ghost"
@@ -491,9 +468,7 @@ export const LedgerPane = ({
             <LedgerDocument
               projection={projection}
               options={{
-                traced: citedAddress
-                  ? new Set([citedAddress])
-                  : tracedAddresses(basis?.trace),
+                traced,
                 changed: changed ?? new Map(),
                 showReflections,
                 ...(notInThisVersion ? { notInThisVersion } : {}),

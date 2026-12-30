@@ -12,7 +12,6 @@ import {
   browserExecutedToolNames,
   getInterviewBudget,
   latestLedgerTurnId,
-  projectLedger,
 } from "@hashintel/brunch-agent";
 import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 
@@ -39,8 +38,8 @@ import { BrunchExperimentFollowUp } from "../cards/draft-experiment/experiment-f
 import { WithBrunchEditorApi } from "../editor-api";
 import { showLedgerComments } from "../ledger/comment-messages";
 import { LedgerCommentsBar } from "../ledger/comments-bar";
+import { firstShownIn } from "../ledger/document";
 import { emptyLedgerHistory, foldLedgerHistory } from "../ledger/history";
-import { shownLedgerAddresses } from "../ledger/pane";
 import { LedgerTab } from "../ledger/tab";
 import { useLatest } from "../shared/use-latest";
 import { useVoiceMediationHistory } from "../voice/history/use-voice-mediation-history";
@@ -877,10 +876,10 @@ export const useBrunchAssistant = ({
         : foldLedgerHistory(ledgerMessages),
     [ledgerMessages],
   );
-  const ledger = ledgerHistory?.ledger;
+  const projection = ledgerHistory?.projection;
   const recordAddresses = useMemo(
-    () => ledger && shownLedgerAddresses(projectLedger(ledger), true),
-    [ledger],
+    () => projection && new Set(firstShownIn(projection, true).keys()),
+    [projection],
   );
   // `BrunchProvider` publishes this from a layout effect when it changes, which
   // renders the whole panel again with it.

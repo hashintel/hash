@@ -8,12 +8,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { projectLedger } from "@hashintel/brunch-agent";
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
-import { LedgerDocument } from "./document";
 import { foldLedgerHistory } from "./history";
-import { LedgerPane, shownLedgerAddresses, type LedgerCanvas } from "./pane";
+import { LedgerPane, type LedgerCanvas } from "./pane";
 import { reflectionsSwitchLabel } from "./wording";
 
 import type { LedgerCitation } from "../chat/markdown/ledger-record-link";
@@ -34,8 +32,14 @@ const claim = (
   entities: string[],
   {
     status = "confirmed",
-    supersedes,
-  }: { status?: string; supersedes?: string[] } = {},
+    ...edges
+  }: {
+    status?: string;
+    supersedes?: string[];
+    refines?: string[];
+    contradicts?: string[];
+    reconciles?: string[];
+  } = {},
 ) => [
   "claim/create",
   {
@@ -43,7 +47,7 @@ const claim = (
     entities,
     origin: "stated",
     status,
-    ...(supersedes ? { supersedes } : {}),
+    ...edges,
   },
 ];
 const obligation = (text: string) => [
@@ -55,70 +59,63 @@ const reflection = (text: string, references: Record<string, unknown>) => [
   { text, ...references },
 ];
 
-const history = foldLedgerHistory([
-  {
-    id: "user",
-    role: "user",
-    purpose: "user",
-    parts: [{ type: "text", text: "The reservoir holds a day of supply." }],
-  },
-  {
-    id: "assistant",
-    role: "assistant",
-    purpose: "assistant",
-    parts: [
-      {
-        type: "dynamic-tool",
-        toolName: "ledger_commit",
-        toolCallId: "ledger-1",
-        state: "output-available",
-        input: {
-          entries: [
-            entity("Reservoir"),
-            entity("Old pump", "out-of-scope"),
-            claim("It holds a day.", ["$0"]),
-            claim("It holds two days.", ["$0"], { supersedes: ["$2"] }),
-            claim("How fast does it drain?", ["$0"], { status: "open" }),
-            claim("It never overflows.", ["$0"]),
-            claim("Does it overflow?", [], {
-              status: "open",
-              supersedes: ["$5"],
-            }),
-            obligation("Run a dry day."),
-            obligation("Run a normal day."),
-            reflection("The normal day ran.", { discharges: ["$8"] }),
-            reflection("The place is the stored volume.", {
-              entities: ["$0"],
-              netElements: [{ id: "reservoir" }],
-            }),
-            reflection("The overflow is left out.", {
-              netElements: [{ id: "overflow" }],
-            }),
-          ],
+const recorded = (entries: unknown[], ids: string[]) =>
+  foldLedgerHistory([
+    {
+      id: "user",
+      role: "user",
+      purpose: "user",
+      parts: [{ type: "text", text: "The reservoir holds a day of supply." }],
+    },
+    {
+      id: "assistant",
+      role: "assistant",
+      purpose: "assistant",
+      parts: [
+        {
+          type: "dynamic-tool",
+          toolName: "ledger_commit",
+          toolCallId: "ledger-1",
+          state: "output-available",
+          input: {
+            entries,
+          },
+          output: {
+            status: "recorded",
+            commitId: "ledger-1",
+            revision: 1,
+            ids,
+          },
         },
-        output: {
-          status: "recorded",
-          commitId: "ledger-1",
-          revision: 1,
-          ids: [
-            "e1",
-            "e2",
-            "c1",
-            "c2",
-            "c3",
-            "c4",
-            "c5",
-            "o1",
-            "o2",
-            "r1",
-            "r2",
-            "r3",
-          ],
-        },
-      },
-    ],
-  },
-]);
+      ],
+    },
+  ]);
+
+const history = recorded(
+  [
+    entity("Reservoir"),
+    entity("Old pump", "out-of-scope"),
+    claim("It holds a day.", ["$0"]),
+    claim("It holds two days.", ["$0"], { supersedes: ["$2"] }),
+    claim("How fast does it drain?", ["$0"], { status: "open" }),
+    claim("It never overflows.", ["$0"]),
+    claim("Does it overflow?", [], {
+      status: "open",
+      supersedes: ["$5"],
+    }),
+    obligation("Run a dry day."),
+    obligation("Run a normal day."),
+    reflection("The normal day ran.", { discharges: ["$8"] }),
+    reflection("The place is the stored volume.", {
+      entities: ["$0"],
+      netElements: [{ id: "reservoir" }],
+    }),
+    reflection("The overflow is left out.", {
+      netElements: [{ id: "overflow" }],
+    }),
+  ],
+  ["e1", "e2", "c1", "c2", "c3", "c4", "c5", "o1", "o2", "r1", "r2", "r3"],
+);
 
 const selected = { type: "place", id: toPetrinautId("reservoir") } as const;
 
@@ -162,31 +159,74 @@ const reflectionsShown = () => reflectionsSwitch().checked;
 const clearControl = () =>
   screen.queryByRole("button", { name: "Clear highlight" });
 
+/** The record a cited one is drawn beneath. */
+const citedBeneath = () =>
+  document
+    .querySelector("[data-traced]")
+    ?.closest("li")
+    ?.parentElement?.closest("li")
+    ?.querySelector<HTMLElement>("[data-ledger-address]")?.dataset
+    .ledgerAddress;
+
+const disputed = recorded(
+  [
+    entity("Reservoir"),
+    claim("It holds a day.", ["$0"]),
+    claim("It holds two days.", ["$0"], {
+      status: "tentative",
+      contradicts: ["$1"],
+    }),
+    claim("It holds two days in winter.", ["$0"], {
+      status: "tentative",
+      reconciles: ["$1", "$2"],
+    }),
+    claim("Winter ends in March.", ["$0"], { refines: ["$3"] }),
+  ],
+  ["e1", "c1", "c2", "c3", "c4"],
+);
+const settled = recorded(
+  [
+    entity("Reservoir"),
+    claim("It holds a day.", ["$0"]),
+    claim("It holds two days.", ["$0"], { supersedes: ["$1"] }),
+  ],
+  ["e1", "c1", "c2"],
+);
+
 test.each([
-  [true, ["c1", "c2", "c3", "c5", "e1", "e2", "o1", "o2", "r1", "r2", "r3"]],
-  [false, ["c1", "c2", "c3", "c5", "e1", "e2", "o1", "o2", "r1"]],
+  ["a claim an open question replaced", history, "c4", "c5", true],
+  ["a detail of a proposed reconciliation", disputed, "c4", "c3", true],
+  ["a claim a standing one replaced", settled, "c1", "c2", false],
 ])(
-  "the shown addresses are those the document draws, reflections shown: %s",
-  (showReflections, expected) => {
-    if (!history.ledger) throw new Error("The commit was not recorded.");
-    const projection = projectLedger(history.ledger);
+  "marks %s, without showing reflections",
+  (_, ledgerHistory, address, beneath, hasQuestions) => {
     render(
-      <LedgerDocument
-        projection={projection}
-        options={{
-          traced: new Set(),
-          changed: new Map(),
-          showReflections,
-          onSelectNetElements: () => {},
-          openNetElements: () => [],
-        }}
+      <LedgerPane
+        history={ledgerHistory}
+        citation={{ address }}
+        canvas={canvas()}
       />,
     );
-    const drawn = new Set(addressesOf("[data-ledger-address]"));
-    expect(drawn).toEqual(new Set(expected));
-    expect(shownLedgerAddresses(projection, showReflections)).toEqual(drawn);
+    expect(traced()).toEqual([address]);
+    expect(citedBeneath()).toBe(beneath);
+    expect(reflectionsShown()).toBe(false);
+    expect(screen.queryByText("Open questions") !== null).toBe(hasQuestions);
   },
 );
+
+test("a canvas selection scrolls no further than it must, and clearing a citation without one scrolls nowhere", () => {
+  const { rerender } = render(pane(undefined, [selected]));
+  expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({
+    block: "nearest",
+    behavior: "smooth",
+  });
+
+  rerender(pane({ address: "c5" }));
+  scrollIntoView.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "Clear highlight" }));
+  expect(traced()).toEqual([]);
+  expect(scrollIntoView).not.toHaveBeenCalled();
+});
 
 test("marks and scrolls to the cited record, moves focus to the Ledger, and does so again for the same record", () => {
   const { rerender } = render(pane());
@@ -195,6 +235,10 @@ test("marks and scrolls to the cited record, moves focus to the Ledger, and does
   expect(traced()).toEqual(["c2"]);
   const ledger = screen.getByRole("region", { name: "Ledger" });
   expect(document.activeElement).toBe(ledger);
+  expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({
+    block: "center",
+    behavior: "smooth",
+  });
 
   scrollIntoView.mockClear();
   ledger.blur();
