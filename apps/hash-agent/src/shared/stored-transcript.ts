@@ -1,12 +1,20 @@
 /**
- * How the entries a HASH conversation stores read back: an assistant entry's visible text and tool calls, and a
- * recorded `ledger_commit` result. The agent folds the Ledger from them and the server shows them to the client.
+ * How the entries a HASH conversation stores read back: a placed send's kind and context, an assistant entry's visible
+ * text and tool calls, and a recorded `ledger_commit` result. The agent folds the Ledger and builds its prompt from
+ * them, the server shows them to the client, and the storage derives its entry flags by the same predicates.
  */
+import {
+  type EntryRecord,
+  type JsonObject,
+  ToolResultEntry,
+} from "@earendil-works/pi-durable";
 import * as v from "valibot";
 
-import { ledgerAppendOutputSchema } from "@hashintel/brunch-agent";
-
-import type { EntryRecord, JsonObject } from "@earendil-works/pi-durable";
+import {
+  brunchTools,
+  ledgerAppendOutputSchema,
+  type PetrinautSubmissionContext,
+} from "@hashintel/brunch-agent";
 
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -16,6 +24,36 @@ const isObject = (value: unknown): value is JsonObject =>
  * ID.
  */
 export const toolCallIdOf = (taskId: number) => `tool:${taskId}`;
+
+/** Whether a placed send holds Ledger comments rather than spoken text. */
+export const isCommentSend = (entry: EntryRecord): boolean =>
+  isObject(entry.data) && Array.isArray(entry.data.comments);
+
+/** The context a placed send was made with, if it holds one. */
+export const sendContextOf = (
+  entry: EntryRecord | undefined,
+): PetrinautSubmissionContext | undefined =>
+  isObject(entry?.data) && isObject(entry.data.context)
+    ? (entry.data.context as unknown as PetrinautSubmissionContext)
+    : undefined;
+
+/** Whether a placed send's context holds a `versionLoad` object. */
+export const holdsVersionLoad = (entry: EntryRecord): boolean =>
+  isObject(sendContextOf(entry)?.versionLoad);
+
+/** The message of a task's non-error `ledger_commit` result, one the Ledger is folded from; else `undefined`. */
+export const recordedCommitMessageOf = (
+  entry: EntryRecord,
+): JsonObject | undefined => {
+  const message: unknown = entry.model?.[0];
+  return ToolResultEntry.is(entry) &&
+    entry.byTaskId !== undefined &&
+    isObject(message) &&
+    message.toolName === brunchTools.ledgerCommit &&
+    message.isError !== true
+    ? message
+    : undefined;
+};
 
 /**
  * A stored `ledger_commit` result's details: exactly the input the call ran with and its receipt. The public row's size

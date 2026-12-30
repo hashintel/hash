@@ -14,12 +14,16 @@
  *   raises the local ID watermark past every ID its batches claim before its `COMMIT` is sent, so no mint, from a
  *   receipt or after an unknown outcome, returns an ID it stored.
  * - **Records stay JSON text** (`JSON.stringify` and `JSON.parse`), so values holding escaped NUL or lone surrogates
- *   round-trip, and every read returns a fresh object. The strings queries select by (task `kind`, submission
- *   `request_id`, document `kind` and key) are plain text, compared exactly: the Session admits only well-formed text
- *   without NUL there. Pi Durable does not bound their length, so the indexes over `request_id` and over a document's
- *   `kind` and key hold a hash of the text (`hashTextKey`), and every lookup through them compares the text as well.
- *   Task `kind` has no index. No query decodes a record with PostgreSQL's `json` operators, which refuse
- *   those escapes: record payloads are parsed in Node.
+ *   round-trip, and every read returns a fresh object. No query decodes a record with PostgreSQL's `json` operators,
+ *   which refuse those escapes: records are parsed in Node, and what this storage's queries select by is a column
+ *   written beside the record, copied from it or derived (`entryFlags`, `taskAssistantId`, `submissionAnswerId`).
+ * - **Text columns** are plain text, compared exactly. For a task's `kind`, a submission's `request_id` and a document's
+ *   `kind` and key, Pi Durable admits only well-formed text without NUL. It does not check an entry's `kind`: one
+ *   containing NUL fails the commit here, where Pi Durable's SQLite storage, which has no such column, stores it. No
+ *   kind this app writes contains NUL. The indexes over text of unbounded length hold a hash of it (`hashTextKey`), and
+ *   every lookup through them compares the text as well.
+ * - **Whose conversation it is.** `identifyRoot` names the HASH conversation, actor and web, and the batch that stores
+ *   the root conversation writes them to the storage's row (`conversation_id`, `actor_key`, `web_id`) with it.
  * - **Failures.** Pi Durable fails the Session on any error a method throws, except an invalid read request
  *   (`StorageRequestError`) and a read whose context was aborted. So the storage retries a transient failure of the
  *   connection itself, for a few seconds (`retrying`): any read, and a commit only while its `COMMIT` was not yet sent,
@@ -64,6 +68,7 @@ import {
   type TaskQuery,
 } from "@earendil-works/pi-durable";
 
+import { entryFlags } from "./postgres-entry-flags.ts";
 import {
   hashTextKey,
   postgresTables,
@@ -783,6 +788,10 @@ export class PostgresStorage implements Storage {
       number | null,
       string,
       number | null,
+      boolean,
+      boolean,
+      boolean,
+      boolean,
       string,
     ][] = [];
     // A task or submission written twice in a batch is written once, as last written.
@@ -808,16 +817,22 @@ export class PostgresStorage implements Storage {
             encodeJson(write.value),
           ]);
           break;
-        case "entry":
+        case "entry": {
+          const flags = entryFlags(write.value);
           entries.push([
             write.value.id,
             write.value.conversationId,
             write.value.head ?? null,
             write.value.kind,
             write.value.byTaskId ?? null,
+            flags.isSend,
+            flags.isComment,
+            flags.hasVersionLoad,
+            flags.isLedgerCommit,
             encodeJson(write.value),
           ]);
           break;
+        }
         case "task":
           tasks.set(write.value.id, [
             write.value.id,
@@ -922,9 +937,11 @@ export class PostgresStorage implements Storage {
     }
     if (entries.length > 0) {
       await client.query(
-        `INSERT INTO ${tables.entries} (storage_id, id, conversation_id, head, kind, by_task_id, record, commit_seq)
-          SELECT $1, *, $8 FROM unnest($2::bigint[], $3::bigint[], $4::bigint[], $5::text[], $6::bigint[], $7::text[])`,
-        [storageId, ...columns(entries, 6), seq],
+        `INSERT INTO ${tables.entries} (storage_id, id, conversation_id, head, kind, by_task_id, is_send, is_comment,
+            has_version_load, is_ledger_commit, record, commit_seq)
+          SELECT $1, *, $12 FROM unnest($2::bigint[], $3::bigint[], $4::bigint[], $5::text[], $6::bigint[],
+            $7::boolean[], $8::boolean[], $9::boolean[], $10::boolean[], $11::text[])`,
+        [storageId, ...columns(entries, 10), seq],
       );
     }
     if (tasks.size > 0) {

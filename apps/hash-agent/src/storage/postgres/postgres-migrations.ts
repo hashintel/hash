@@ -7,9 +7,11 @@
  * only reads the version, in a read-only transaction, and refuses a schema that is absent or at another version than
  * this build's.
  *
- * The record tables carry the columns and indexes of Pi Durable's SQLite storage (`dist/storage/sqlite/migrations.js`
- * in `@earendil-works/pi-durable` 1.10.0), led by `storage_id`, kept where a `Storage` or snapshot query filters or
- * orders by them:
+ * The record tables follow Pi Durable's SQLite storage (`dist/storage/sqlite/migrations.js` in
+ * `@earendil-works/pi-durable` 1.10.0): each row holds its record whole, led by `storage_id`, beside the columns that
+ * queries filter, join or order by. Apart from `commit_seq`, the commit that stored the entry, those columns are copied
+ * or derived from the record as it is written, and the record stays the authority. The statements below say what each
+ * index is for.
  *
  * - `storages` is one row per storage: its key, the `storage_id` the other tables are scoped by, the `owner_token` of
  *   the storage open that may write it, and the ID and commit sequence counters. A commit locks this row to check the
@@ -21,10 +23,21 @@
  * - Records stay JSON text, checked with `IS JSON`: raw provider proposals, private thinking and prose may hold the
  *   `\u0000` and lone-surrogate escapes `JSON.stringify` writes, which `jsonb` refuses, and `pg` would parse a `json`
  *   column on read.
- * - Pi Durable does not bound request ID, document kind or document key lengths, and a B-tree entry holds at most about
- *   2.7 kB, so the indexes over them key a 64-bit hash (`hashTextKey`); lookups compare the text itself as well.
- * - `entries` keeps `kind` and `by_task_id`, `tasks` keeps `assistant_id` (for model-issued `pi.tool` attribution), and
- *   `submissions` keeps `answer_id` (for `done` answer sharing), without duplicating record payloads.
+ * - Conversation IDs, actor keys, web IDs, request IDs, document kinds and document keys have no length limit here, and
+ *   a B-tree entry holds at most about 2.7 kB, so the indexes over them key a 64-bit hash (`hashTextKey`); lookups
+ *   compare the text itself as well. `storage_key`, a hash of fixed length, is indexed as it is.
+ * - `entries` adds to Pi Durable's columns `kind`, `by_task_id` (the task a tool result is joined to) and four flags
+ *   that say what the entry is to HASH's reads (`postgres-entry-flags.ts`): `is_send`, `is_comment`, `has_version_load`
+ *   and `is_ledger_commit`. They are booleans because a tool name is whatever the model sent, of any length. `kind` is
+ *   plain text, so an entry whose kind contains NUL fails to store, where Pi Durable's SQLite storage, which keeps the
+ *   kind in the record alone, accepts it. No kind this app writes contains NUL.
+ * - `tasks` adds `assistant_id`, the assistant entry a model-issued `pi.tool` task answers (`taskAssistantId`), and
+ *   `submissions` adds `type` and `answer_id`, the answer a `done` input shares (`submissionAnswerId`).
+ * - The scans' optional filters have no index of their own: `owner_conversation_id` of `conversations`; `kind`,
+ *   `abort_requested` and `background` of `tasks`; `kind`, `created_at` and `retired_at` in a scan of `documents`.
+ * - Tool results by assistant entry (`completedToolResults`) have none either. The read is bounded by entry ID, so the
+ *   primary keys of `entries` and `tasks` serve it. Indexes on `assistant_id` and `by_task_id` make it no faster at the
+ *   sizes an exchange reaches, and every tool call would pay for them.
  *
  * Derived from MIT-licensed Pi Durable; see `NOTICE.md` at the app root for its copyright and permission notice.
  */
@@ -123,7 +136,9 @@ const migrations: readonly PostgresMigration[] = [
         web_id TEXT,
         CHECK (num_nulls(conversation_id, actor_key, web_id) IN (0, 3))
       )`,
+      // The storages of one HASH conversation ID, whoever its actor is.
       `CREATE INDEX storages_by_conversation_hash ON ${tables.storages} ((${hashTextKey("conversation_id")}))`,
+      // The storages of one actor in one web.
       `CREATE INDEX storages_by_actor_web_hash
         ON ${tables.storages} ((${hashTextKey("actor_key")}), (${hashTextKey("web_id")}))`,
       `CREATE TABLE ${tables.recordIds} (
@@ -140,6 +155,7 @@ const migrations: readonly PostgresMigration[] = [
         record TEXT NOT NULL CHECK (record IS JSON),
         PRIMARY KEY (storage_id, id)
       )`,
+      // `scanConversations` by owner task.
       `CREATE INDEX conversations_by_owner_task ON ${tables.conversations} (storage_id, owner_task_id, id)`,
       `CREATE TABLE ${tables.entries} (
         storage_id BIGINT NOT NULL,
@@ -149,12 +165,28 @@ const migrations: readonly PostgresMigration[] = [
         commit_seq BIGINT NOT NULL,
         kind TEXT NOT NULL,
         by_task_id BIGINT,
+        is_send BOOLEAN NOT NULL DEFAULT false,
+        is_comment BOOLEAN NOT NULL DEFAULT false,
+        has_version_load BOOLEAN NOT NULL DEFAULT false,
+        is_ledger_commit BOOLEAN NOT NULL DEFAULT false,
         record TEXT NOT NULL CHECK (record IS JSON),
         PRIMARY KEY (storage_id, id)
       )`,
+      // A conversation's entries in ID order: `scanEntries` and the snapshot reads.
       `CREATE INDEX entries_by_conversation ON ${tables.entries} (storage_id, conversation_id, id)`,
+      // The newest entry with a `head`, at or before an ID: `findLatestHeadMarker` and `latestHeadMarker`.
       `CREATE INDEX entry_heads_by_conversation ON ${tables.entries} (storage_id, conversation_id, id)
         WHERE head IS NOT NULL`,
+      // Placed sends: the newest, or the newest spoken one (`NOT is_comment`), optionally before an ID; those in an ID range;
+      // the nearest one before or after an ID.
+      `CREATE INDEX entries_sends ON ${tables.entries} (storage_id, conversation_id, id) WHERE is_send`,
+      // The newest send with a `versionLoad`, optionally before an ID. Through `entries_sends`, a conversation without one
+      // would read every send.
+      `CREATE INDEX entries_version_loads ON ${tables.entries} (storage_id, conversation_id, id)
+        WHERE has_version_load`,
+      // The results the Ledger is folded from: non-error `ledger_commit` results in ID order.
+      `CREATE INDEX entries_ledger_commits ON ${tables.entries} (storage_id, conversation_id, id)
+        WHERE is_ledger_commit`,
       `CREATE TABLE ${tables.tasks} (
         storage_id BIGINT NOT NULL,
         id BIGINT NOT NULL,
@@ -168,8 +200,14 @@ const migrations: readonly PostgresMigration[] = [
         record TEXT NOT NULL CHECK (record IS JSON),
         PRIMARY KEY (storage_id, id)
       )`,
+      // `scanTasks` by status.
       `CREATE INDEX tasks_by_status ON ${tables.tasks} (storage_id, status, id)`,
+      // `scanTasks` by conversation.
       `CREATE INDEX tasks_by_conversation ON ${tables.tasks} (storage_id, conversation_id, id)`,
+      // Tasks that are not `terminal`: one conversation's (`liveTasks`), or every storage's, to find the work a stopped
+      // server left.
+      `CREATE INDEX tasks_unfinished ON ${tables.tasks} (storage_id, conversation_id, id)
+        WHERE status <> 'terminal'`,
       `CREATE TABLE ${tables.submissions} (
         storage_id BIGINT NOT NULL,
         id BIGINT NOT NULL,
@@ -181,10 +219,16 @@ const migrations: readonly PostgresMigration[] = [
         record TEXT NOT NULL CHECK (record IS JSON),
         PRIMARY KEY (storage_id, id)
       )`,
+      // `submissionByRequest`.
       `CREATE INDEX submissions_by_request_hash
         ON ${tables.submissions} (storage_id, conversation_id, (${hashTextKey("request_id")}))`,
+      // A conversation's submissions in ID order: `scanSubmissions`, `terminalSubmissionCutoff` and the snapshot reads.
       `CREATE INDEX submissions_by_conversation ON ${tables.submissions} (storage_id, conversation_id, id)`,
+      // `scanSubmissions` by status.
       `CREATE INDEX submissions_by_status ON ${tables.submissions} (storage_id, status, id)`,
+      // The `done` submissions that share an answer: `doneSubmissionsAnswering`.
+      `CREATE INDEX submissions_by_answer ON ${tables.submissions} (storage_id, conversation_id, answer_id)
+        WHERE answer_id IS NOT NULL`,
       `CREATE TABLE ${tables.documents} (
         storage_id BIGINT NOT NULL,
         id BIGINT NOT NULL,
@@ -198,8 +242,10 @@ const migrations: readonly PostgresMigration[] = [
         record TEXT NOT NULL CHECK (record IS JSON),
         PRIMARY KEY (storage_id, id)
       )`,
+      // A document by its address, current or as of a commit.
       `CREATE INDEX documents_by_address_hash ON ${tables.documents}
         (storage_id, (${hashTextKey("kind")}), scope_kind, owner_id, family, (${hashTextKey("key_value")}), created_at DESC)`,
+      // `scanDocuments`.
       `CREATE INDEX documents_by_scope ON ${tables.documents} (storage_id, scope_kind, owner_id, id)`,
       `CREATE TABLE ${tables.documentRevisions} (
         storage_id BIGINT NOT NULL,
@@ -210,6 +256,7 @@ const migrations: readonly PostgresMigration[] = [
         content TEXT NOT NULL CHECK (content IS JSON),
         PRIMARY KEY (storage_id, document_id, seq)
       )`,
+      // The newest base revision as of a commit, which a document is rebuilt from.
       `CREATE INDEX document_bases ON ${tables.documentRevisions} (storage_id, document_id, seq)
         WHERE kind = 'base'`,
     ],

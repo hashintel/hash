@@ -50,6 +50,7 @@ import {
 } from "../../shared/send-identity.ts";
 import {
   readCommitDetails,
+  recordedCommitMessageOf,
   toolCallBlockOf,
   toolCallIdOf,
   visibleReplyOf,
@@ -152,24 +153,19 @@ const ledgerFactsFrom = (
         replied: visibleReplyOf(entry) !== undefined,
         entry,
       });
-    } else if (
-      ToolResultEntry.is(entry) &&
-      entry.byTaskId !== undefined &&
-      assistantId !== undefined
-    ) {
-      const message: unknown = entry.model?.[0];
+    } else {
+      const message = recordedCommitMessageOf(entry);
       if (
-        !isObject(message) ||
-        message.toolName !== brunchTools.ledgerCommit ||
-        message.isError === true
+        message !== undefined &&
+        entry.byTaskId !== undefined &&
+        assistantId !== undefined
       ) {
-        continue;
+        results.push({
+          taskId: entry.byTaskId,
+          assistantId,
+          ...readCommitDetails(message.details, `Ledger result ${entry.id}`),
+        });
       }
-      results.push({
-        taskId: entry.byTaskId,
-        assistantId,
-        ...readCommitDetails(message.details, `Ledger result ${entry.id}`),
-      });
     }
   }
   return { users, assistants, results };

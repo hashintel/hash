@@ -3,7 +3,6 @@ import {
   defineExtension,
   defineTool,
   type EntryId,
-  type EntryRecord,
   GenerationTask,
   hook,
   type JsonObject,
@@ -42,6 +41,7 @@ import {
   conversationSnapshotReaderOf,
 } from "../shared/conversation-reads.ts";
 import { userInputEntryKind } from "../shared/send-identity.ts";
+import { isCommentSend, sendContextOf } from "../shared/stored-transcript.ts";
 import {
   ledgerCommit,
   ledgerQuery,
@@ -187,23 +187,13 @@ const skillCatalogueOf = (skills: readonly HashSkill[]) =>
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isCommentEntry = (entry: EntryRecord): boolean =>
-  isObject(entry.data) && Array.isArray(entry.data.comments);
-
-const entryContextOf = (
-  entry: EntryRecord | undefined,
-): PetrinautSubmissionContext | undefined =>
-  isObject(entry?.data) && isObject(entry.data.context)
-    ? (entry.data.context as unknown as PetrinautSubmissionContext)
-    : undefined;
-
 /** The latest placed `versionLoad` in `conversationId` (strictly before `before` when given). */
 export const currentPlacedVersionLoad = async (
   snapshot: Pick<ConversationSnapshot, "latestEntry">,
   conversationId: ConversationId,
   before?: EntryId,
 ): Promise<VersionLoad | undefined> =>
-  entryContextOf(
+  sendContextOf(
     await snapshot.latestEntry(conversationId, userInputEntryKind, {
       before,
       withKey: "versionLoad",
@@ -271,15 +261,15 @@ const readTurnContext = (
         userInputEntryKind,
         { before },
       );
-      if (latest !== undefined && isCommentEntry(latest)) {
+      if (latest !== undefined && isCommentSend(latest)) {
         const spoken = await reads.latestEntry(
           input.conversationId,
           userInputEntryKind,
           { before, withoutKey: "comments" },
         );
-        return { words: entryContextOf(spoken)?.words ?? [], selection: [] };
+        return { words: sendContextOf(spoken)?.words ?? [], selection: [] };
       }
-      const latestContext = entryContextOf(latest);
+      const latestContext = sendContextOf(latest);
       return {
         allowance: latestContext?.interviewBudget,
         words: latestContext?.words ?? [],
@@ -350,7 +340,7 @@ const versionLoadNotesHook = hook(GenerationTask, {
           if (entry.head === undefined) {
             contributors.push(
               entry.kind === userInputEntryKind
-                ? entryContextOf(entry)?.versionLoad
+                ? sendContextOf(entry)?.versionLoad
                 : undefined,
             );
           }
