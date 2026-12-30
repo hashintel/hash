@@ -1,0 +1,8 @@
+# Macro-only wrappers; the SQL is linted in graph/packages/hash_projection.
+examples/directory/models/projection/*.sql
+graph/packages/hash_projection/models/gold/*.sql
+# No rendered models, local catalogs, generated docs or isolated test projects.
+**/dbt_packages/
+**/target/
+**/work/
+**/logs/

@@ -1,0 +1,15 @@
+models:
+  - name: teams
+    config:
+      meta:
+        hash:
+          kind: entity
+          entity_type: https://hash.ai/@h/types/entity-type/institution/v/1
+          identity: [name]
+    columns:
+      - name: name
+        config:
+          meta:
+            hash:
+              property_type: https://blockprotocol.org/@blockprotocol/types/property-type/name/v/1
+              data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1

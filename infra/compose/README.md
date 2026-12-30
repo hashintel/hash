@@ -47,6 +47,10 @@ Start all development services:
 yarn compose up --wait
 ```
 
+### Optional dbt and Graph workers
+
+The [integrations profile](../../apps/hash-integrations/README.md#run-continuous-workers-in-the-development-stack) provisions a dedicated DuckLake database in the existing PostgreSQL server and a data prefix in MinIO. It runs a mounted dbt project and watches its publications for delivery to Graph. The profile requires a separate Bronze producer. Normal development startup leaves these workers off.
+
 ### Service Management
 
 Each service includes health checks and proper dependency management. Services will start in the correct order automatically.

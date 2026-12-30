@@ -1,0 +1,5 @@
+# The embedded engine and publisher both execute DuckDB SQL, not PostgreSQL.
+# As in the projection package, preserve named fields and column order.
+[sqlfluff]
+dialect = duckdb
+rules = layout,capitalisation,aliasing.table,ambiguous.join,ambiguous.order_by,structure.unused_cte,convention.not_equal

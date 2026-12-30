@@ -1,0 +1,9 @@
+# Optional CA for rustup and Cargo on a network with TLS inspection.
+services:
+  integrations-sink:
+    build:
+      secrets: [build_ca]
+
+secrets:
+  build_ca:
+    file: ${HASH_BUILD_CA_FILE:?Set the path to a trusted PEM certificate}

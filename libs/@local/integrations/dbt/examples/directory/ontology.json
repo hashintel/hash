@@ -1,0 +1,169 @@
+{
+  "dataTypes": [
+    {
+      "$id": "https://blockprotocol.org/@blockprotocol/types/data-type/boolean/v/1",
+      "allOf": [
+        {
+          "$ref": "https://blockprotocol.org/@blockprotocol/types/data-type/value/v/1"
+        }
+      ],
+      "title": "Boolean",
+      "type": "boolean"
+    },
+    {
+      "$id": "https://blockprotocol.org/@blockprotocol/types/data-type/number/v/1",
+      "allOf": [
+        {
+          "$ref": "https://blockprotocol.org/@blockprotocol/types/data-type/value/v/1"
+        }
+      ],
+      "title": "Number",
+      "type": "number"
+    },
+    {
+      "$id": "https://blockprotocol.org/@blockprotocol/types/data-type/object/v/1",
+      "allOf": [
+        {
+          "$ref": "https://blockprotocol.org/@blockprotocol/types/data-type/value/v/1"
+        }
+      ],
+      "title": "Object",
+      "type": "object"
+    },
+    {
+      "$id": "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1",
+      "allOf": [
+        {
+          "$ref": "https://blockprotocol.org/@blockprotocol/types/data-type/value/v/1"
+        }
+      ],
+      "title": "Text",
+      "type": "string"
+    },
+    {
+      "$id": "https://blockprotocol.org/@blockprotocol/types/data-type/value/v/1",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "array"
+        },
+        {
+          "type": "object"
+        }
+      ],
+      "title": "Value"
+    },
+    {
+      "$id": "https://hash.ai/@h/types/data-type/datetime/v/1",
+      "allOf": [
+        {
+          "$ref": "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1"
+        }
+      ],
+      "format": "date-time",
+      "title": "DateTime",
+      "type": "string"
+    },
+    {
+      "$id": "https://hash.ai/@h/types/data-type/integer/v/1",
+      "allOf": [
+        {
+          "$ref": "https://blockprotocol.org/@blockprotocol/types/data-type/number/v/1"
+        }
+      ],
+      "multipleOf": 1.0,
+      "title": "Integer",
+      "type": "number"
+    },
+    {
+      "$id": "https://hash.ai/@h/types/data-type/uri/v/1",
+      "allOf": [
+        {
+          "$ref": "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1"
+        }
+      ],
+      "format": "uri",
+      "title": "URI",
+      "type": "string"
+    }
+  ],
+  "propertyTypes": [
+    {
+      "$id": "https://blockprotocol.org/@blockprotocol/types/property-type/name/v/1",
+      "oneOf": [
+        {
+          "$ref": "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1"
+        }
+      ],
+      "title": "Name"
+    }
+  ],
+  "entityTypes": [
+    {
+      "$id": "https://blockprotocol.org/@blockprotocol/types/entity-type/link/v/1",
+      "title": "Link",
+      "type": "object",
+      "properties": {}
+    },
+    {
+      "$id": "https://hash.ai/@h/types/entity-type/affiliated-with/v/1",
+      "allOf": [
+        {
+          "$ref": "https://blockprotocol.org/@blockprotocol/types/entity-type/link/v/1"
+        }
+      ],
+      "title": "Affiliated With",
+      "type": "object",
+      "properties": {}
+    },
+    {
+      "$id": "https://hash.ai/@h/types/entity-type/institution/v/1",
+      "required": [
+        "https://blockprotocol.org/@blockprotocol/types/property-type/name/"
+      ],
+      "title": "Institution",
+      "type": "object",
+      "properties": {
+        "https://blockprotocol.org/@blockprotocol/types/property-type/name/": {
+          "$ref": "https://blockprotocol.org/@blockprotocol/types/property-type/name/v/1"
+        }
+      }
+    },
+    {
+      "$id": "https://hash.ai/@h/types/entity-type/person/v/1",
+      "required": [
+        "https://blockprotocol.org/@blockprotocol/types/property-type/name/"
+      ],
+      "title": "Person",
+      "type": "object",
+      "properties": {
+        "https://blockprotocol.org/@blockprotocol/types/property-type/name/": {
+          "$ref": "https://blockprotocol.org/@blockprotocol/types/property-type/name/v/1"
+        }
+      },
+      "links": {
+        "https://hash.ai/@h/types/entity-type/affiliated-with/v/1": {
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "https://hash.ai/@h/types/entity-type/institution/v/1"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      }
+    }
+  ]
+}

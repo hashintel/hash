@@ -1,0 +1,16 @@
+# Reuse the built images with isolated containers, ports and volumes.
+services:
+  integrations-lake:
+    image: hash-integrations-lake:latest
+  integrations-dbt:
+    image: hash-integrations-dbt:latest
+  integrations-sink:
+    image: hash-integrations-sink:latest
+  postgres:
+    image: hash-postgres:latest
+    ports: !reset []
+  minio:
+    ports: !reset []
+    volumes: !override [test-objects:/data]
+volumes:
+  test-objects:
