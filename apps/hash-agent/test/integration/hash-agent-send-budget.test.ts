@@ -1,6 +1,7 @@
 /** The actors' send budget over HTTP and Postgres: what counts as a new send, and what a failed commit gives back. */
 import { expect, test } from "vitest";
 
+import { submitRequestId } from "../../src/shared/send-identity.ts";
 import {
   abort,
   aliceIn,
@@ -18,6 +19,7 @@ import {
 import { interceptPool } from "./postgres-test-database.ts";
 
 import type { HashAgentServer } from "../../src/server/server.ts";
+import type { PoolClient } from "pg";
 
 setUpHashAgentFixture();
 
@@ -112,23 +114,49 @@ test("a send whose commit rolled back or was fenced is given back; one that is o
   await withServer(
     async (server) => {
       await fillRooms(server, "failing");
-      /** Sends `sendKey`, failing its transaction's `at` statement: refused by PostgreSQL, or its reply lost. */
+      /**
+       * Sends `sendKey`, failing one statement of its own, whatever else runs on the pool: the `INSERT` of its
+       * submission, the `COMMIT` on that same client, or the read of its receipt after it, on any client. PostgreSQL
+       * refuses the statement, or its reply is lost.
+       */
       const failAt = async (
         at: "INSERT" | "COMMIT" | "receipt",
         sendKey: string,
         replyLost = false,
       ) => {
-        let step = "";
+        const requestId = submitRequestId(sendKey);
+        let sender: PoolClient | undefined;
+        let committing = false;
         let failed = false;
-        setAround(async (sql, run, client) => {
-          if (sql.includes("INSERT INTO") && sql.includes(".submissions")) {
-            step = "INSERT";
-          } else if (step === "INSERT" && sql === "COMMIT") {
-            step = "COMMIT";
-          } else if (step === "COMMIT" && sql.includes("request_id =")) {
-            step = "receipt";
+        const stepOf = (
+          sql: string,
+          client: PoolClient,
+          params: readonly unknown[],
+        ) => {
+          if (sender === undefined) {
+            if (
+              sql.includes("INSERT INTO") &&
+              sql.includes(".submissions") &&
+              params.flat().includes(requestId)
+            ) {
+              sender = client;
+              return "INSERT";
+            }
+          } else if (!committing) {
+            if (client === sender && sql === "COMMIT") {
+              committing = true;
+              return "COMMIT";
+            }
+          } else if (
+            sql.includes("request_id =") &&
+            params.includes(requestId)
+          ) {
+            return "receipt";
           }
-          if (failed || step !== at) {
+          return undefined;
+        };
+        setAround(async (sql, run, client, params) => {
+          if (failed || stepOf(sql, client, params) !== at) {
             return run();
           }
           failed = true;

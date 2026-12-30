@@ -300,6 +300,8 @@ type Around = (
   sql: string,
   run: () => Promise<unknown>,
   client: PoolClient,
+  /** The statement's parameters, none when it has none. */
+  params: readonly unknown[],
 ) => Promise<unknown>;
 
 /** `pool`, with its statements going through the `around` it returns a setter for. */
@@ -315,7 +317,12 @@ export const interceptPool = (pool: Pool) => {
         ...args: unknown[]
       ) => Promise<unknown>;
       (client as unknown as { query: unknown }).query = (...args: unknown[]) =>
-        around(String(args[0]), () => query(...args), client);
+        around(
+          String(args[0]),
+          () => query(...args),
+          client,
+          Array.isArray(args[1]) ? args[1] : [],
+        );
     }
     return client;
   };
