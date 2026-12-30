@@ -31,7 +31,7 @@ export interface PictureRun {
 /** Where the view of a run is, and whether it went on to there. */
 export type RunView = Pick<
   EventPlaybackSnapshot,
-  "time" | "speed" | "continues" | "playState"
+  "time" | "actualSpeed" | "continues" | "playState"
 >;
 
 /**
@@ -83,7 +83,7 @@ export const createRunFollower = (
     if (event === null || (shown?.view === view && shown.event === event)) {
       return null;
     }
-    const animated = animations && Number.isFinite(view.speed);
+    const animated = animations && Number.isFinite(view.actualSpeed);
     // The last tick can pause the run. A speed change at that same
     // position must let the final move finish.
     const pausedStep =
@@ -118,6 +118,13 @@ export const createRunFollower = (
       return null;
     }
     shown = { view, event, state };
-    return { state, time: view.time, speed: view.speed, firings, animated };
+    // A picture's moves go at the speed play goes, slowed or not.
+    return {
+      state,
+      time: view.time,
+      speed: view.actualSpeed,
+      firings,
+      animated,
+    };
   };
 };

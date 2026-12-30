@@ -183,26 +183,36 @@ describe("the options of a scene", () => {
     });
   });
 
-  it("name cameras in the order the code writes them, each with the layers it hides", () => {
+  it("name cameras in the order the code writes them, each with the layers it hides and the speeds it limits", () => {
     const { cameras } = readSceneOptions(
       rootOf(
         `return <Visualizer.Scene cameras={{
           Overview: {},
-          "Dock close up": { camera: [1, places.Dock.count, 2], projection: "orthographic", hide: { walls: true, roof: false } },
+          "Dock close up": { camera: [1, places.Dock.count, 2], projection: "orthographic", hide: { walls: true, roof: false }, maxSpeed: { Dock: 0.01 / places.Dock.count } },
         }} />;`,
       ),
     );
     expect([...(cameras ?? [])]).toEqual([
-      ["Overview", { hide: new Set() }],
+      ["Overview", { hide: new Set(), maxSpeed: new Map() }],
       [
         "Dock close up",
         {
           camera: [1, 2, 2],
           projection: "orthographic",
           hide: new Set(["walls"]),
+          maxSpeed: new Map([["Dock", 0.005]]),
         },
       ],
     ]);
+    expect(() =>
+      readSceneOptions(
+        rootOf(
+          `return <Visualizer.Scene cameras={{ Side: { maxSpeed: { Dock: places.Truck.count } } }} />;`,
+        ),
+      ),
+    ).toThrow(
+      "The camera `Side` limits a place to a speed that is not a number above 0",
+    );
     expect(() =>
       readSceneOptions(
         rootOf(

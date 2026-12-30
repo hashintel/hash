@@ -83,6 +83,7 @@ const recorder = (
     onProgress: (said) => progress.push(said),
     onChoice: (offered) => choices.push(offered),
     onViewControls: (offered) => viewControls.push(offered),
+    onSpeedLimits: () => {},
   });
   return {
     driver,

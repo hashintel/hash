@@ -166,6 +166,7 @@ export const mountAnimatedScene = (
     showProgress,
     showChoice,
     showViewControls,
+    limitSpeed,
   }: VisualizerSurface,
   look: ReadableStore<SceneLook>,
 ): DrawVisualizer<AnimatedSceneProgram> => {
@@ -306,6 +307,27 @@ export const mountAnimatedScene = (
             }
           : null,
       );
+    }
+  };
+
+  /** The speed limits last asked for, to ask again only when they change. */
+  let limited = "[]";
+  /** Asks play to keep to the limits of the camera in use. */
+  const limitPlay = () => {
+    const name = cameraInUse();
+    const camera =
+      name === undefined ? undefined : motion.options.cameras?.get(name);
+    // Off, the scene asks for no limit: the camera keeps them for later.
+    const limits = look.get().slowMotion
+      ? [...(camera?.maxSpeed ?? [])].map(([place, speed]) => ({
+          place,
+          speed,
+        }))
+      : [];
+    const limiting = JSON.stringify(limits);
+    if (limiting !== limited) {
+      limited = limiting;
+      limitSpeed(limits);
     }
   };
 
@@ -564,7 +586,13 @@ export const mountAnimatedScene = (
   let elsewhere: readonly string[] = [];
   // The canvas can be gone by the time this module has loaded.
   if (!signal.aborted) {
-    signal.addEventListener("abort", look.subscribe(redraw), {
+    // The limits follow the look at once: a state that cannot be drawn
+    // would hold back the next draw.
+    const onLook = () => {
+      limitPlay();
+      redraw();
+    };
+    signal.addEventListener("abort", look.subscribe(onLook), {
       once: true,
     });
   }
@@ -687,6 +715,7 @@ export const mountAnimatedScene = (
       cameraName === undefined
         ? undefined
         : motion.options.cameras?.get(cameraName);
+    limitPlay();
     undrawn = drawScene(canvas, {
       scene: throughCamera(scene, camera),
       // A viewer the code does not place stands back for what stays, so the

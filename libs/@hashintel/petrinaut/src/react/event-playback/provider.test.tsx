@@ -37,7 +37,8 @@ const runningSource = () => ({
 
 /**
  * The run behind `runningSource`: the initial state, a firing at 1.5 s and
- * another at 3 s, then a reference frame where its coverage ends.
+ * another at 3 s, then a reference frame where its coverage ends. The place
+ * `dock` holds a token between the two firings.
  */
 const runOf = (continuity: RunContinuity): EventSimulation => {
   const events = [
@@ -53,8 +54,14 @@ const runOf = (continuity: RunContinuity): EventSimulation => {
     | "getEvent"
     | "findDiscreteEventAtOrBefore"
     | "findDiscreteEventAfter"
+    | "getEventState"
   > = {
     continuity,
+    getEventState: (index) =>
+      ({
+        getPlaceTokenCount: (placeId: string) =>
+          placeId === "dock" && index === 1 ? 1 : 0,
+      }) as unknown as ReturnType<EventSimulation["getEventState"]>,
     findEventIndexAt: (time) =>
       events.findLastIndex((event) => event.time <= time),
     getEvent: (index) =>
@@ -284,5 +291,39 @@ describe("EventPlaybackProvider", () => {
 
     update({ state: "NotRun", playbackSource: null });
     expect(playback().playbackStore.get().time).toBe(0);
+  });
+
+  it("plays a limited step at the lowest limit the pictures on screen ask for", async () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
+      frames.push(callback),
+    );
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    const { playback } = mount({
+      state: "Paused",
+      playbackSource: runningSource(),
+      eventSimulation: runOf("continuous"),
+    });
+
+    let releaseLowest = () => {};
+    act(() => {
+      playback().limitSpeed(new Map([["dock", 0.01]]));
+      releaseLowest = playback().limitSpeed(new Map([["dock", 0.005]]));
+    });
+
+    const viewed = () => playback().playbackStore.get();
+    const frameAt = (now: number) => act(() => frames.shift()?.(now));
+    act(() => playback().setTime(2));
+    await act(() => playback().play());
+    frameAt(0);
+    frameAt(1000);
+    expect(viewed().time).toBeCloseTo(2.005, 9);
+    expect(viewed()).toMatchObject({ speed: 1, actualSpeed: 0.005 });
+
+    act(() => releaseLowest());
+    frameAt(2000);
+    expect(viewed().time).toBeCloseTo(2.015, 9);
+    expect(viewed().actualSpeed).toBe(0.01);
+    vi.unstubAllGlobals();
   });
 });

@@ -25,6 +25,7 @@ import {
   type EventPlaybackContextValue,
 } from "./context";
 import { findRestingTime } from "./resting-time";
+import { createSpeedLimitSpans } from "./speed-limit-spans";
 import { findStepTargetIndex } from "./step-target";
 
 /** Simulated seconds the demand must move by before the worker hears of it. */
@@ -92,6 +93,43 @@ export const EventPlaybackProvider: React.FC<EventPlaybackProviderProps> = ({
       ? "computeBuffer"
       : requestedMode;
 
+  // Each picture's limits, under a key of its own; the lowest per place applies.
+  const [speedLimitSets, setSpeedLimitSets] = useState<
+    ReadonlyMap<symbol, ReadonlyMap<string, number>>
+  >(() => new Map());
+  const speedLimits = new Map<string, number>();
+  for (const limits of speedLimitSets.values()) {
+    for (const [placeId, limit] of limits) {
+      speedLimits.set(
+        placeId,
+        Math.min(limit, speedLimits.get(placeId) ?? limit),
+      );
+    }
+  }
+  const limitsKey = JSON.stringify(
+    [...speedLimits].sort(([one], [other]) => one.localeCompare(other)),
+  );
+  // Read again from the events whenever the run or the limits change.
+  const [speedLimitSpans, setSpeedLimitSpans] = useState<{
+    simulation: typeof eventSimulation;
+    limitsKey: string;
+    find: ReturnType<typeof createSpeedLimitSpans> | null;
+  }>({ simulation: null, limitsKey: "[]", find: null });
+  if (
+    speedLimitSpans.simulation !== eventSimulation ||
+    speedLimitSpans.limitsKey !== limitsKey
+  ) {
+    setSpeedLimitSpans({
+      simulation: eventSimulation,
+      limitsKey,
+      find:
+        eventSimulation && speedLimits.size > 0
+          ? createSpeedLimitSpans(eventSimulation, speedLimits)
+          : null,
+    });
+  }
+  const findSpeedLimitSpansRef = useLatest(speedLimitSpans.find);
+
   const simulationDoneRef = useLatest(simulationDone);
   const coveredTimeRef = useLatest(coveredTime);
   const eventSimulationRef = useLatest(eventSimulation);
@@ -139,6 +177,7 @@ export const EventPlaybackProvider: React.FC<EventPlaybackProviderProps> = ({
         currentTime: now,
         coveredTime: coveredTimeRef.current,
         simulationDone: simulationDoneRef.current,
+        speedLimits: findSpeedLimitSpansRef.current ?? undefined,
       });
       if (playback.state.get().playState === "Playing") {
         frame = requestAnimationFrame(loop);
@@ -151,7 +190,13 @@ export const EventPlaybackProvider: React.FC<EventPlaybackProviderProps> = ({
         cancelAnimationFrame(frame);
       }
     };
-  }, [coveredTimeRef, playState, playback, simulationDoneRef]);
+  }, [
+    coveredTimeRef,
+    findSpeedLimitSpansRef,
+    playState,
+    playback,
+    simulationDoneRef,
+  ]);
 
   // A discrete run is viewed at its events: a view put between two of them
   // rests on the earlier one. Playing still moves the viewed time through
@@ -284,6 +329,16 @@ export const EventPlaybackProvider: React.FC<EventPlaybackProviderProps> = ({
       playback.setSpeed(next),
     ),
     setPlayMode: useStableCallback(setPlayMode),
+    limitSpeed: useStableCallback((limits: ReadonlyMap<string, number>) => {
+      const key = Symbol("speed limits");
+      setSpeedLimitSets((sets) => new Map(sets).set(key, limits));
+      return () =>
+        setSpeedLimitSets((sets) => {
+          const next = new Map(sets);
+          next.delete(key);
+          return next;
+        });
+    }),
   };
 
   return <EventPlaybackContext value={value}>{children}</EventPlaybackContext>;

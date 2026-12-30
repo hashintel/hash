@@ -5,6 +5,7 @@ import { css, cva } from "@hashintel/ds-helpers/css";
 
 import { EventPlaybackContext } from "../../../../../react/event-playback/context";
 import { useEventPlaybackFrame } from "../../../../../react/event-playback/use-event-playback-frame";
+import { useStoreSelector } from "../../../../../react/shared/use-store";
 import { SimulationContext } from "../../../../../react/simulation/context";
 import { usePetrinautPresentation } from "../../../../presentation/presentation-context";
 import {
@@ -89,6 +90,25 @@ const scrubberStyle = cva({
   },
 });
 
+const slowedSpeedStyle = css({
+  flexShrink: "0",
+  paddingX: "1.5",
+  paddingY: "[1px]",
+  borderRadius: "md",
+  textStyle: "xxs",
+  fontWeight: "medium",
+  color: "blue.s100",
+  backgroundColor: "blue.s10",
+  fontVariantNumeric: "tabular-nums",
+  whiteSpace: "nowrap",
+});
+
+/** A speed below the chosen one, to two significant digits, as in `0.0045`. */
+const formatSlowedSpeed = (speed: number) =>
+  speed >= 10
+    ? String(Math.round(speed))
+    : String(Number(speed.toPrecision(2)));
+
 /** The event an arrow key on the scrubber moves towards, or null for another key. */
 const arrowDirection = (key: string): -1 | 1 | null =>
   key === "ArrowRight" || key === "ArrowUp"
@@ -116,6 +136,12 @@ export const EventTimeControls: React.FC<{
   const { coveredTime, playbackStore, setTime, stepToEvent } =
     use(EventPlaybackContext);
   const { time, hasPreviousEvent, hasNextEvent } = useEventPlaybackFrame();
+  // Shown only while a speed limit holds play below the chosen speed.
+  const slowedSpeed = useStoreSelector(playbackStore, (snapshot) =>
+    snapshot.playState === "Playing" && snapshot.actualSpeed < snapshot.speed
+      ? snapshot.actualSpeed
+      : null,
+  );
   const inSteps = clock === "steps";
   const elapsed = formatRunPosition(clock, time);
   const total = formatRunPosition(clock, coveredTime);
@@ -165,6 +191,14 @@ export const EventTimeControls: React.FC<{
           {inSteps ? null : " s"}
         </span>
       </div>
+
+      {slowedSpeed === null ? null : (
+        // Not a live region: it changes with every frame while play eases.
+        <span className={slowedSpeedStyle} title="Slowed down for a fast step">
+          {formatSlowedSpeed(slowedSpeed)}
+          {inSteps ? "/s" : "x"}
+        </span>
+      )}
 
       <div className={scrubberStyle({ compact: presentation.compactControls })}>
         <Slider

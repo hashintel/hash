@@ -63,6 +63,12 @@ const AnimatedScenePlugin = definePetrinautPlugin({
       description:
         "Cover a 3D scene as it opens until its models are ready, instead of showing each one as it arrives.",
     },
+    slowMotion: {
+      type: "boolean",
+      default: true,
+      label: "Automatic slow motion",
+      description: "Slow playback down during fast steps in close-up views.",
+    },
   },
   commands: {
     toggleSunlight: {
@@ -77,6 +83,10 @@ const AnimatedScenePlugin = definePetrinautPlugin({
       label: "Toggle loading screen in 3D scenes",
       keywords: ["loader", "progress", "progressive", "models"],
     },
+    toggleSlowMotion: {
+      label: "Toggle automatic slow motion in 3D scenes",
+      keywords: ["speed", "playback", "slow down", "close-up", "maxSpeed"],
+    },
   },
   visualizer: true,
 });
@@ -87,6 +97,7 @@ const useAnimatedScenePlugin: PluginHook<typeof AnimatedScenePlugin> = (
   const sunlight = api.settings.get("sunlight");
   const realisticMaterials = api.settings.get("realisticMaterials");
   const loadingScreen = api.settings.get("loadingScreen");
+  const slowMotion = api.settings.get("slowMotion");
   // One visualizer for as long as the plugin runs: another one would start
   // every picture again and lose its camera.
   const [look] = useState(() =>
@@ -94,12 +105,13 @@ const useAnimatedScenePlugin: PluginHook<typeof AnimatedScenePlugin> = (
       sunlight,
       realisticMaterials,
       loadingScreen,
+      slowMotion,
     }),
   );
   const [visualizer] = useState(() => animatedScene(look));
   useLayoutEffect(
-    () => look.set({ sunlight, realisticMaterials, loadingScreen }),
-    [look, sunlight, realisticMaterials, loadingScreen],
+    () => look.set({ sunlight, realisticMaterials, loadingScreen, slowMotion }),
+    [look, sunlight, realisticMaterials, loadingScreen, slowMotion],
   );
 
   return {
@@ -117,6 +129,10 @@ const useAnimatedScenePlugin: PluginHook<typeof AnimatedScenePlugin> = (
       toggleLoadingScreen: {
         run: () =>
           api.settings.set("loadingScreen", !api.settings.get("loadingScreen")),
+      },
+      toggleSlowMotion: {
+        run: () =>
+          api.settings.set("slowMotion", !api.settings.get("slowMotion")),
       },
     },
     visualizer,

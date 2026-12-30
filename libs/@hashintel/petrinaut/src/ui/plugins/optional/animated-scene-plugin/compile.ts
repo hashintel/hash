@@ -121,12 +121,12 @@ export const compileAnimatedScene: PluginVisualizer<AnimatedSceneProgram>["compi
         ],
       };
     }
-    let lowered = await lowerView(code, animatedSceneLanguage(net.transitions));
+    let lowered = await lowerView(code, animatedSceneLanguage(net));
     // Read saved scenes in their original language so source spans and labels stay intact.
     if (!lowered.ok && code.includes(legacySceneTag)) {
       const legacy = await lowerView(
         code,
-        animatedSceneLanguage(net.transitions, legacySceneTag),
+        animatedSceneLanguage(net, legacySceneTag),
       );
       if (legacy.ok) {
         lowered = legacy;

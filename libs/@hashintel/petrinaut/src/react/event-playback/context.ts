@@ -30,6 +30,10 @@ export type EventPlaybackContextValue = {
   playbackStore: ReadableStore<EventPlaybackSnapshot>;
 
   playbackState: PlaybackState;
+  /**
+   * The speed the person chose. Play can go slower where a speed limit
+   * applies: the store's `actualSpeed` says how fast it goes.
+   */
   playbackSpeed: PlaybackSpeed;
   playMode: PlayMode;
   /** True when there is a trace to view. */
@@ -55,12 +59,20 @@ export type EventPlaybackContextValue = {
   stop: () => void;
   setPlaybackSpeed: (speed: PlaybackSpeed) => void;
   setPlayMode: (mode: PlayMode) => void;
+  /**
+   * Has play cross the stretches of the run while a place holds a token no
+   * faster than its speed: `limits` maps a run place id to a speed. Where
+   * several limit one place, the lowest applies. The answer takes the
+   * limits back.
+   */
+  limitSpeed: (limits: ReadonlyMap<string, number>) => () => void;
 };
 
 const STOPPED_SNAPSHOT: EventPlaybackSnapshot = {
   playState: "Stopped",
   time: 0,
   speed: 1,
+  actualSpeed: 1,
   mode: "computeBuffer",
   continues: false,
 };
@@ -81,6 +93,7 @@ const DEFAULT_CONTEXT_VALUE: EventPlaybackContextValue = {
   stop: () => {},
   setPlaybackSpeed: () => {},
   setPlayMode: () => {},
+  limitSpeed: () => () => {},
 };
 
 export const EventPlaybackContext = createContext<EventPlaybackContextValue>(

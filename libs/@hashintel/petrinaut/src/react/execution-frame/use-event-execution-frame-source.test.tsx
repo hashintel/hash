@@ -36,6 +36,7 @@ it("keeps one function to read frames while playback moves", async () => {
     playState: "Playing",
     time: 0,
     speed: 1,
+    actualSpeed: 1,
     mode: "computeBuffer",
     continues: false,
   });

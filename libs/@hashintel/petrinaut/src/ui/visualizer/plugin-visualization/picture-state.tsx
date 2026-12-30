@@ -11,6 +11,7 @@ import { createRunFollower } from "./follow-run";
 import { pictureRunOf } from "./picture-run";
 
 import type { SimulationFrameReader } from "../../../react/simulation/context";
+import type { VisualizerSpeedLimit } from "../../plugins/plugin-visualizer";
 import type { PictureDriver } from "./picture-driver";
 import type { EventSimulation } from "@hashintel/petrinaut-core";
 
@@ -100,9 +101,36 @@ const ShownFrame: React.FC<PictureStateProps> = ({ driver, net, path }) => {
 
 /** Tells the driver what the picture shows: a run of events, or one state. */
 export const PictureState: React.FC<
-  PictureStateProps & { animateSteps: boolean }
-> = ({ driver, net, path, animateSteps }) => {
+  PictureStateProps & {
+    animateSteps: boolean;
+    speedLimits: readonly VisualizerSpeedLimit[];
+  }
+> = ({ driver, net, path, animateSteps, speedLimits }) => {
   const { eventSimulation } = use(SimulationContext);
+  const { limitSpeed } = use(EventPlaybackContext);
+  const stateIndex = useCompositionStateIndex();
+  // The run names a place by where it is in the composition. A later place
+  // of the same name wins, as it does where the state is read.
+  const limits = new Map<string, number>();
+  if (path !== null) {
+    for (const { place: name, speed } of speedLimits) {
+      const place = net.places.findLast((candidate) => candidate.name === name);
+      // A speed that is not above 0 would stop play, or turn it back.
+      if (place && speed > 0) {
+        const placeId = stateIndex.flatPlaceId(path, place.id);
+        limits.set(placeId, Math.min(speed, limits.get(placeId) ?? speed));
+      }
+    }
+  }
+  const limitsKey = JSON.stringify([...limits]);
+  const limitsOf = useEffectEvent(() => limits);
+  useEffect(() => {
+    if (limitsKey === "[]") {
+      return;
+    }
+    return limitSpeed(limitsOf());
+  }, [limitSpeed, limitsKey]);
+
   const inActualMode = useEditorState(
     (editor) => editor.globalMode === "actual",
   );

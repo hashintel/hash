@@ -24,3 +24,4 @@ export {
   type TickInput,
   type TickResult,
 } from "./playback";
+export type { FindSpeedLimitSpans, SpeedLimitSpan } from "./speed-limit";

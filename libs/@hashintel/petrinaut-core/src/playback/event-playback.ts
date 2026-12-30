@@ -1,4 +1,5 @@
 import { createReadableStore } from "../store";
+import { limitedAdvance, limitedSpeed } from "./speed-limit";
 
 import type { ReadableStore } from "../store";
 import type {
@@ -7,6 +8,7 @@ import type {
   PlaybackState,
   PlayMode,
 } from "./playback";
+import type { FindSpeedLimitSpans } from "./speed-limit";
 
 /**
  * Playback over an event trace holds a simulation time rather than a frame
@@ -17,7 +19,13 @@ export type EventPlaybackSnapshot = {
   playState: PlaybackState;
   /** The viewed simulation time, in seconds. */
   time: number;
+  /** The speed the person chose. */
   speed: PlaybackSpeed;
+  /**
+   * How fast play goes now, in simulated seconds per second: `speed`, or
+   * less while a speed limit slows it.
+   */
+  actualSpeed: number;
   mode: PlayMode;
   /**
    * Whether `time` goes on from the one viewed before it, by play or by a
@@ -34,6 +42,11 @@ export type EventTickInput = {
   coveredTime: number;
   /** True once the run has finished computing (complete or error). */
   simulationDone: boolean;
+  /**
+   * The stretches of the run that play crosses slowly. Without it, or at the
+   * Max speed, play goes at the chosen speed.
+   */
+  speedLimits?: FindSpeedLimitSpans;
 };
 
 export type EventTickResult = {
@@ -83,6 +96,7 @@ const DEFAULT_SNAPSHOT: EventPlaybackSnapshot = {
   playState: "Stopped",
   time: 0,
   speed: 1,
+  actualSpeed: 1,
   mode: "computeBuffer",
   continues: false,
 };
@@ -93,6 +107,7 @@ export function createEventPlayback(
   const store = createReadableStore<EventPlaybackSnapshot>({
     ...DEFAULT_SNAPSHOT,
     ...initial,
+    actualSpeed: initial?.speed ?? DEFAULT_SNAPSHOT.speed,
   });
   const update = (
     next: (previous: EventPlaybackSnapshot) => EventPlaybackSnapshot,
@@ -105,7 +120,14 @@ export function createEventPlayback(
       return;
     }
     const clamped = Math.max(0, Math.min(time, coveredTime));
-    update((prev) => ({ ...prev, time: clamped, continues }));
+    // While playing, the next tick works the speed out again; otherwise no
+    // limit holds the view back.
+    update((prev) => ({
+      ...prev,
+      time: clamped,
+      continues,
+      actualSpeed: prev.playState === "Playing" ? prev.actualSpeed : prev.speed,
+    }));
   };
 
   return {
@@ -123,7 +145,11 @@ export function createEventPlayback(
       if (disposed) {
         return;
       }
-      update((prev) => ({ ...prev, playState: "Paused" }));
+      update((prev) => ({
+        ...prev,
+        playState: "Paused",
+        actualSpeed: prev.speed,
+      }));
     },
 
     stop() {
@@ -135,6 +161,7 @@ export function createEventPlayback(
         ...prev,
         playState: "Stopped",
         time: 0,
+        actualSpeed: prev.speed,
         continues: false,
       }));
     },
@@ -146,7 +173,16 @@ export function createEventPlayback(
       if (disposed) {
         return;
       }
-      update((prev) => ({ ...prev, speed }));
+      // Play slowed by a limit stays slowed until the next tick works it out
+      // again: a picture that draws before that tick must not jump ahead.
+      update((prev) => ({
+        ...prev,
+        speed,
+        actualSpeed:
+          prev.actualSpeed < prev.speed
+            ? Math.min(speed, prev.actualSpeed)
+            : speed,
+      }));
     },
 
     setMode(mode) {
@@ -160,7 +196,7 @@ export function createEventPlayback(
       lastTickTime = null;
     },
 
-    tick({ currentTime, coveredTime, simulationDone }) {
+    tick({ currentTime, coveredTime, simulationDone, speedLimits }) {
       const snapshot = store.get();
       const previousTime = lastTickTime ?? currentTime;
       lastTickTime = currentTime;
@@ -173,11 +209,23 @@ export function createEventPlayback(
         };
       }
 
+      const wallSeconds = (currentTime - previousTime) / 1000;
       const elapsedSeconds =
         snapshot.speed === Number.POSITIVE_INFINITY
           ? Number.POSITIVE_INFINITY
-          : ((currentTime - previousTime) / 1000) * snapshot.speed;
+          : speedLimits
+            ? limitedAdvance(
+                snapshot.time,
+                snapshot.speed,
+                wallSeconds,
+                speedLimits,
+              )
+            : wallSeconds * snapshot.speed;
       const time = Math.min(snapshot.time + elapsedSeconds, coveredTime);
+      // What a picture moves at until the next tick.
+      const actualSpeed = speedLimits
+        ? limitedSpeed(time, snapshot.speed, speedLimits)
+        : snapshot.speed;
       const reachedEnd = time >= coveredTime;
       // At the end of what is computed, playback holds: it resumes on its own
       // when the trace grows, and pauses for good once the run is over.
@@ -187,12 +235,15 @@ export function createEventPlayback(
           : snapshot.playState;
 
       update((prev) =>
-        prev.time === time && prev.playState === playState
+        prev.time === time &&
+        prev.playState === playState &&
+        prev.actualSpeed === actualSpeed
           ? prev
           : {
               ...prev,
               time,
               playState,
+              actualSpeed,
               continues: prev.time === time ? prev.continues : true,
             },
       );

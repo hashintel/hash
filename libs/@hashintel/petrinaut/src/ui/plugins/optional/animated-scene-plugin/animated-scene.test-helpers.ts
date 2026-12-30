@@ -59,7 +59,7 @@ export const lowerScene = (code: string): ViewHir => {
   const lowered = lowerVisualizerToHir(
     code,
     netContext,
-    animatedSceneLanguage(netTransitions),
+    animatedSceneLanguage(compileContext.net),
   );
   if (!lowered.ok) {
     throw new Error(

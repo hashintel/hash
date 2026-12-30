@@ -82,9 +82,10 @@ plugin's `sunlight` setting, and whether surfaces have detail and, in a hall,
 reflect the room, with `realisticMaterials`. Neither needs anything from the
 scene: `renderer/hall.ts` tells its floor, walls and windows by their size and
 place, and the sun of a scene without windows shines on all of it. With
-`loadingScreen`, a scene that opens stays covered until its models are ready. The
-settings are not part of the net, and changing one redraws the pictures on screen
-without mounting them again.
+`loadingScreen`, a scene that opens stays covered until its models are ready, and
+with `slowMotion` a camera's `maxSpeed` slows play down. The settings are not
+part of the net, and changing one redraws the pictures on screen without
+mounting them again: a picture keeps its camera and asks for its limits again.
 
 A browser allows a handful of WebGL contexts, so every scene on the page is
 rendered through one and copied to its own canvas. The files of models are

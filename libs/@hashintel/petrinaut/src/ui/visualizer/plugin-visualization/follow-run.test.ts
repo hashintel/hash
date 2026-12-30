@@ -27,15 +27,15 @@ const runOf = (firings: number, continuous = false): PictureRun => {
   };
 };
 
-const onTo = (time: number, speed = 1): RunView => ({
+const onTo = (time: number, actualSpeed = 1): RunView => ({
   time,
-  speed,
+  actualSpeed,
   playState: "Playing",
   continues: true,
 });
 const putAt = (time: number): RunView => ({
   time,
-  speed: 1,
+  actualSpeed: 1,
   playState: "Paused",
   continues: false,
 });

@@ -12,4 +12,6 @@ export type SceneLook = {
   realisticMaterials: boolean;
   /** A screen over a scene that opens, until its models are ready. */
   loadingScreen: boolean;
+  /** Play slowed through the steps a camera limits with `maxSpeed`. */
+  slowMotion: boolean;
 };

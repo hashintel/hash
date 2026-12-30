@@ -49,7 +49,7 @@ describe("animatedScenePlugin", () => {
     ]);
   });
 
-  it("switches each look on, stores it, and keeps the pictures on screen", async () => {
+  it("switches each setting, stores it, and keeps the pictures on screen", async () => {
     const mountAnimatedScene =
       vi.fn<(surface: unknown, look: ReadableStore<SceneLook>) => void>();
     // Mocked for this test only: the others must see what the plugin loads.
@@ -80,6 +80,7 @@ describe("animatedScenePlugin", () => {
       sunlight: false,
       realisticMaterials: false,
       loadingScreen: false,
+      slowMotion: true,
     });
 
     act(() => {
@@ -92,20 +93,24 @@ describe("animatedScenePlugin", () => {
       registry.execute("hash.animated-scene.toggleLoadingScreen");
     });
 
+    act(() => {
+      registry.execute("hash.animated-scene.toggleSlowMotion");
+    });
+
     // The picture on screen is told.
-    expect(look?.get()).toEqual({
+    const switched = {
       sunlight: true,
       realisticMaterials: true,
       loadingScreen: true,
-    });
+      slowMotion: false,
+    };
+    expect(look?.get()).toEqual(switched);
 
-    expect(localStorage.getItem("petrinaut:plugin:hash.animated-scene")).toBe(
-      JSON.stringify({
-        sunlight: true,
-        realisticMaterials: true,
-        loadingScreen: true,
-      }),
-    );
+    expect(
+      JSON.parse(
+        localStorage.getItem("petrinaut:plugin:hash.animated-scene") ?? "",
+      ),
+    ).toEqual(switched);
     // Another visualizer would mount every picture again.
     expect(seen.size).toBe(1);
   });

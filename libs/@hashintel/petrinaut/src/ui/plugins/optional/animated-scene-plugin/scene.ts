@@ -44,6 +44,11 @@ export type SceneView = {
 export type SceneCamera = Partial<SceneView> & {
   /** The layers it leaves out. */
   hide: ReadonlySet<string>;
+  /**
+   * The most speed play goes while it is picked, by the name of a place:
+   * while that place holds a token.
+   */
+  maxSpeed: ReadonlyMap<string, number>;
 };
 
 export type VisualizerSceneOptions = SceneView & {
@@ -378,6 +383,18 @@ class Attributes {
           ) {
             return null;
           }
+          const maxSpeed = getOwn(fields, "maxSpeed") ?? null;
+          if (maxSpeed !== null && !isObject(maxSpeed)) {
+            return null;
+          }
+          const limits = Object.entries(maxSpeed ?? {});
+          if (
+            limits.some(([, speed]) => !isFiniteNumber(speed) || speed <= 0)
+          ) {
+            throw new Error(
+              `The camera \`${name}\` limits a place to a speed that is not a number above 0. Write \`maxSpeed\` as simulated seconds per second, such as \`{ Labelling: 0.01 }\`.`,
+            );
+          }
           cameras.set(name, {
             projection: camera.oneOf(
               "projection",
@@ -391,6 +408,7 @@ class Attributes {
                 .filter(([, hidden]) => hidden)
                 .map(([layer]) => layer),
             ),
+            maxSpeed: new Map(limits as [string, number][]),
           });
         }
         return cameras.size > 0 ? cameras : undefined;
