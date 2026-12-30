@@ -34,7 +34,10 @@ export type PetrinautPreviewQuickSimulation = {
   workerFactory?: WorkerFactory;
   /** Speeds offered by Preview's compact playback menu. */
   allowedPlaybackSpeeds?: readonly PlaybackSpeed[];
-  /** Initial playback speed. Must be one of `allowedPlaybackSpeeds`. */
+  /**
+   * Initial playback speed. Must be one of `allowedPlaybackSpeeds`. Defaults
+   * to the first of `allowedPlaybackSpeeds`, or to 1x when the host sets none.
+   */
   defaultPlaybackSpeed?: PlaybackSpeed;
   /** Safe UI bounds for scenario parameters, keyed by identifier. */
   parameterBounds?: SimulationParameterBoundsByIdentifier;
@@ -61,7 +64,9 @@ export const resolvePreviewPlaybackOptions = (
   const allowedPlaybackSpeeds =
     quickSimulation.allowedPlaybackSpeeds ?? PLAYBACK_SPEEDS;
   const defaultPlaybackSpeed =
-    quickSimulation.defaultPlaybackSpeed ?? allowedPlaybackSpeeds[0] ?? 1;
+    quickSimulation.defaultPlaybackSpeed ??
+    quickSimulation.allowedPlaybackSpeeds?.[0] ??
+    1;
 
   if (!allowedPlaybackSpeeds.includes(defaultPlaybackSpeed)) {
     throw new Error(
