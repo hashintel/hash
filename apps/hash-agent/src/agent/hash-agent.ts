@@ -37,15 +37,17 @@ import {
   wordsInstruction,
 } from "@hashintel/brunch-agent/agent/hash-guidance";
 
-import { userInputEntryKind } from "../server/stored-sends.ts";
+import {
+  type ConversationSnapshot,
+  conversationSnapshotReaderOf,
+} from "../shared/conversation-reads.ts";
+import { userInputEntryKind } from "../shared/send-identity.ts";
 import {
   ledgerCommit,
   ledgerQuery,
-  ledgerSnapshotReaderOf,
   preparePlainToolArguments,
 } from "./hash-agent/ledger.ts";
 
-import type { PostgresSnapshot } from "../storage/postgres/postgres-storage.ts";
 import type { Context } from "@earendil-works/chord/context";
 import type { Message } from "@earendil-works/pi-ai";
 
@@ -197,7 +199,7 @@ const entryContextOf = (
 
 /** The latest placed `versionLoad` in `conversationId` (strictly before `before` when given). */
 export const currentPlacedVersionLoad = async (
-  snapshot: Pick<PostgresSnapshot, "latestEntry">,
+  snapshot: Pick<ConversationSnapshot, "latestEntry">,
   conversationId: ConversationId,
   before?: EntryId,
 ): Promise<VersionLoad | undefined> =>
@@ -249,7 +251,7 @@ const readTurnContext = (
       context,
     );
     const runInputs = live?.run?.inputs ?? [];
-    return ledgerSnapshotReaderOf(context).readSnapshot(async (reads) => {
+    return conversationSnapshotReaderOf(context).readSnapshot(async (reads) => {
       let cutoff: EntryId | undefined;
       if (runInputs.length > 0) {
         const placed = await reads.submissionsByIds(runInputs);
@@ -312,7 +314,7 @@ const prependNote = (message: Message, note: string): Message => {
 
 const versionLoadNotesHook = hook(GenerationTask, {
   beforeRequest: async ({ messages }, api, context) => {
-    const state = await ledgerSnapshotReaderOf(context).readSnapshot(
+    const state = await conversationSnapshotReaderOf(context).readSnapshot(
       async (reads) => {
         const task = (await reads.tasks([api.taskId])).get(api.taskId);
         const checkpoint =

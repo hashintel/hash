@@ -38,6 +38,7 @@ import {
 
 import { type ModelRef, type Report } from "@earendil-works/pi-durable";
 
+import { isWellFormedText } from "../shared/well-formed-text.ts";
 import { abortConversation } from "./abort.ts";
 import { createConversationRegistry } from "./conversation-registry.ts";
 import {
@@ -48,9 +49,9 @@ import {
   webIdHeader,
 } from "./hash-entry.ts";
 import { ObserveForbidden, observeConversation } from "./observe.ts";
+import { createSendBudget } from "./shared/send-budget.ts";
+import { parseSubmitBody } from "./shared/user-input.ts";
 import { ConversationUnavailable, submitToConversation } from "./submit.ts";
-import { createSendBudget } from "./submit/send-budget.ts";
-import { isWellFormedText, parseSubmitBody } from "./submit/user-input.ts";
 
 import type { Models } from "@earendil-works/pi-ai";
 import type { SessionCheckWarning } from "@hashintel/brunch-agent/server/http";

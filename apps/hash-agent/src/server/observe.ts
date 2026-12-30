@@ -13,10 +13,7 @@
  * yields one `absent` frame then ends. A stale or ended followed writer throws `ConversationUnavailable` before the
  * first frame (retiring it if fenced) and ends the observation after it.
  */
-import {
-  type PostgresSnapshot,
-  readPostgresSnapshot,
-} from "../storage/postgres/postgres-storage.ts";
+import { readPostgresSnapshot } from "../storage/postgres/postgres-conversation-reads.ts";
 import {
   type ConversationRegistry,
   type ConversationWriter,
@@ -29,6 +26,7 @@ import {
 } from "./public-conversation.ts";
 import { ConversationUnavailable } from "./submit.ts";
 
+import type { ConversationSnapshot } from "../shared/conversation-reads.ts";
 import type { CommitObservation } from "@earendil-works/pi-durable";
 import type { Pool } from "pg";
 
@@ -69,7 +67,7 @@ const absentFrame = (conversationId: string) =>
   });
 
 const readObservation = async (
-  snapshot: PostgresSnapshot,
+  snapshot: ConversationSnapshot,
   conversationId: string,
   binding: ConversationBinding,
 ) => {

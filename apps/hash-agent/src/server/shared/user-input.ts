@@ -21,13 +21,11 @@ import {
   selectionItemTypes,
 } from "@hashintel/petrinaut-core/selection";
 
+import { isWellFormedText } from "../../shared/well-formed-text.ts";
+
 export const maxDeliveryKeyBytes = 256;
 export const maxInputJsonBytes = 65_536;
 export const maxInputTextCodePoints = 32_000;
-
-/** Whether `value` is well-formed UTF-16 text with no NUL code unit. */
-export const isWellFormedText = (value: string): boolean =>
-  value.isWellFormed() && !value.includes("\u0000");
 
 const jsonUtf8Bytes = (value: unknown): number =>
   Buffer.byteLength(JSON.stringify(value), "utf8");
@@ -52,7 +50,7 @@ export const sendTooLarge = (input: {
   (input.text !== undefined &&
     exceedsCodePoints(input.text, maxInputTextCodePoints));
 
-const wellFormedTextSchema = (label: string) =>
+const wellFormedTextSchemaWith = ({ label }: { readonly label: string }) =>
   v.pipe(
     v.string(),
     v.check(
@@ -62,7 +60,7 @@ const wellFormedTextSchema = (label: string) =>
   );
 
 const wordsSchema = v.pipe(
-  v.array(wellFormedTextSchema("a word")),
+  v.array(wellFormedTextSchemaWith({ label: "a word" })),
   v.rawTransform(({ dataset, addIssue, NEVER }) => {
     try {
       return validatePetrinautWordSpellings(dataset.value);
@@ -78,8 +76,13 @@ const wordsSchema = v.pipe(
 
 const versionLoadSchema = v.pipe(
   v.strictObject({
-    id: v.pipe(wellFormedTextSchema("a version load ID"), v.minLength(1)),
-    decisionTime: wellFormedTextSchema("a version load decision time"),
+    id: v.pipe(
+      wellFormedTextSchemaWith({ label: "a version load ID" }),
+      v.minLength(1),
+    ),
+    decisionTime: wellFormedTextSchemaWith({
+      label: "a version load decision time",
+    }),
   }),
   v.check(
     (value) => parseVersionLoad(value) !== undefined,
@@ -92,7 +95,7 @@ const selectionSchema = v.pipe(
     v.pipe(
       v.strictObject({
         type: v.picklist(selectionItemTypes),
-        id: wellFormedTextSchema("a selection ID"),
+        id: wellFormedTextSchemaWith({ label: "a selection ID" }),
       }),
       v.check((item) => isSelectionItem(item), "Invalid selection item."),
     ),
@@ -120,7 +123,7 @@ const wellFormedLedgerCommentSchema = v.pipe(
 );
 
 const spokenInputSchema = v.strictObject({
-  text: wellFormedTextSchema("input text"),
+  text: wellFormedTextSchemaWith({ label: "input text" }),
   context: v.optional(submissionContextSchema),
 });
 
@@ -131,7 +134,7 @@ const commentsInputSchema = v.strictObject({
 
 const submitBodySchema = v.strictObject({
   clientDeliveryKey: v.pipe(
-    wellFormedTextSchema("a delivery key"),
+    wellFormedTextSchemaWith({ label: "a delivery key" }),
     v.check(
       (value) => jsonUtf8Bytes(value) <= maxDeliveryKeyBytes,
       `Expected a delivery key of at most ${maxDeliveryKeyBytes} JSON-encoded UTF-8 bytes.`,

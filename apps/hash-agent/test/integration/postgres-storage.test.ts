@@ -24,10 +24,10 @@ import {
 import { commitWrites } from "@earendil-works/pi-durable/testing";
 import { describe, expect, test } from "vitest";
 
+import { readPostgresSnapshot } from "../../src/storage/postgres/postgres-conversation-reads.ts";
 import {
   openPostgresStorage,
   PostgresStorageFenced,
-  readPostgresSnapshot,
 } from "../../src/storage/postgres/postgres-storage.ts";
 import { interceptPool, useTestDatabase } from "./postgres-test-database.ts";
 

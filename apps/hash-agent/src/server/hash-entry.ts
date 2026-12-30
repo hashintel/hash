@@ -31,9 +31,9 @@ import {
   type SessionCheckWarning,
 } from "@hashintel/brunch-agent/server/http";
 
-import { ConversationActorDoc } from "./hash-entry/conversation-actor-doc.ts";
+import { ConversationActorDoc } from "./shared/conversation-actor-doc.ts";
 
-import type { PostgresSnapshot } from "../storage/postgres/postgres-storage.ts";
+import type { ConversationSnapshot } from "../shared/conversation-reads.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 /** The request header naming the conversation's target web. */
@@ -203,7 +203,7 @@ export const harnessRootFor = async (
 
 /** `snapshot`'s root conversation when `binding` may act on it; `absent` before the first commit, `forbidden` otherwise. */
 export const snapshotRootFor = async (
-  snapshot: PostgresSnapshot,
+  snapshot: ConversationSnapshot,
   binding: ConversationBinding,
 ): Promise<ConversationRecord | "absent" | "forbidden"> => {
   const root = await snapshot.conversation(ROOT_CONVERSATION_ID);

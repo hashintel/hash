@@ -34,7 +34,6 @@ import { afterAll, beforeAll, expect } from "vitest";
 
 import { conversationInstanceId } from "@hashintel/brunch-agent/server/http";
 
-import { ConversationActorDoc } from "../../src/server/hash-entry/conversation-actor-doc.ts";
 import {
   type PublicConversation,
   type PublicPart,
@@ -44,17 +43,16 @@ import {
   type HashAgentServerOptions,
   startHashAgentServer,
 } from "../../src/server/server.ts";
+import { ConversationActorDoc } from "../../src/server/shared/conversation-actor-doc.ts";
 import {
   type QueuedInput,
   QueuedInputsDoc,
-} from "../../src/server/submit/queued-inputs-doc.ts";
-import {
-  openPostgresStorage,
-  type PostgresSnapshot,
-  readPostgresSnapshot,
-} from "../../src/storage/postgres/postgres-storage.ts";
+} from "../../src/server/shared/queued-inputs-doc.ts";
+import { readPostgresSnapshot } from "../../src/storage/postgres/postgres-conversation-reads.ts";
+import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage.ts";
 import { useTestDatabase } from "./postgres-test-database.ts";
 
+import type { ConversationSnapshot } from "../../src/shared/conversation-reads.ts";
 import type { Message } from "@earendil-works/pi-ai";
 import type { Pool, PoolClient } from "pg";
 
@@ -485,7 +483,7 @@ export const storedDocuments = async (key: string) => {
  */
 export const readStored = async <T>(
   key: string,
-  read: (snapshot: PostgresSnapshot, rootId: ConversationId) => Promise<T>,
+  read: (snapshot: ConversationSnapshot, rootId: ConversationId) => Promise<T>,
 ) => {
   const result = await readPostgresSnapshot(
     { pool: runtimePool(), schema, key },

@@ -19,9 +19,11 @@ import { brunchSignals, ledgerCommentsMessage } from "@hashintel/brunch-agent";
 
 import { hashAgent } from "../agent/hash-agent.ts";
 import {
-  PostgresStorageFenced,
-  readPostgresSnapshot,
-} from "../storage/postgres/postgres-storage.ts";
+  submitRequestId,
+  userInputEntryKind,
+} from "../shared/send-identity.ts";
+import { readPostgresSnapshot } from "../storage/postgres/postgres-conversation-reads.ts";
+import { PostgresStorageFenced } from "../storage/postgres/postgres-storage.ts";
 import {
   type ConversationRegistry,
   ConversationRegistryClosed,
@@ -34,21 +36,16 @@ import {
   harnessRootFor,
   snapshotRootFor,
 } from "./hash-entry.ts";
-import { ConversationActorDoc } from "./hash-entry/conversation-actor-doc.ts";
-import {
-  receiptOf,
-  type SubmitReceipt,
-  submitRequestId,
-  userInputEntryKind,
-} from "./stored-sends.ts";
+import { ConversationActorDoc } from "./shared/conversation-actor-doc.ts";
 import {
   type QueuedInput,
   QueuedInputsDoc,
   queuedInputTerminalRetention,
-} from "./submit/queued-inputs-doc.ts";
+} from "./shared/queued-inputs-doc.ts";
+import { receiptOf, type SubmitReceipt } from "./stored-sends.ts";
 
-import type { ReserveSend, SendReservation } from "./submit/send-budget.ts";
-import type { SubmitBody } from "./submit/user-input.ts";
+import type { ReserveSend, SendReservation } from "./shared/send-budget.ts";
+import type { SubmitBody } from "./shared/user-input.ts";
 import type { Pool } from "pg";
 
 const context = BACKGROUND_CONTEXT;

@@ -1,16 +1,8 @@
 /**
- * How this server stores a send, and how a stored send reads to the client: the entry kind and request ID a send is
- * admitted under, the canonical send of a shared answer, and a send's receipt. Admission writes these formats and the
- * public conversation reads them back; both import them from here.
+ * How a stored send reads to the client: the canonical send of a shared answer, and a send's receipt. Admission answers
+ * with the receipt and the public conversation shows it; both import it from here.
  */
 import type { SubmissionRecord } from "@earendil-works/pi-durable";
-
-/** The entry kind a send is placed as; its data holds the client delivery key, its user message the text. */
-export const userInputEntryKind = "hash-agent.user";
-
-/** The request ID namespace of sends, so a client's key never collides with another request ID domain. */
-export const submitRequestId = (clientDeliveryKey: string) =>
-  `hash-agent.submit:${clientDeliveryKey}`;
 
 /** How a send settled, once terminal. */
 export type SendSettlement = {

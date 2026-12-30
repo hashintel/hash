@@ -24,30 +24,30 @@ import {
 
 import { brunchTools, type LedgerComment } from "@hashintel/brunch-agent";
 
+import { userInputEntryKind } from "../shared/send-identity.ts";
 import {
   assistantTextOf,
   readCommitDetails,
   toolCallBlockOf,
   toolCallIdOf,
   visibleReplyOf,
-} from "../agent/hash-agent/ledger.ts";
+} from "../shared/stored-transcript.ts";
 import { hashToolNames } from "../shared/tool-names.ts";
+import {
+  QueuedInputsDoc,
+  queuedInputTerminalRetention,
+} from "./shared/queued-inputs-doc.ts";
 import {
   canonicalAnswerSubmission,
   receiptOf,
   type SendSettlement,
   type SubmitReceipt,
-  userInputEntryKind,
 } from "./stored-sends.ts";
-import {
-  QueuedInputsDoc,
-  queuedInputTerminalRetention,
-} from "./submit/queued-inputs-doc.ts";
 
 import type {
   CompletedToolCursor,
-  PostgresSnapshot,
-} from "../storage/postgres/postgres-storage.ts";
+  ConversationSnapshot,
+} from "../shared/conversation-reads.ts";
 
 /** The optional older-history tail window budget, in encoded UTF-8 bytes including SSE framing. */
 export const frameBudgetBytes = 262_144;
@@ -458,11 +458,13 @@ const isDoneInput = (record: SubmissionRecord): record is DoneInput =>
 
 const publicToolNames = new Set<string>(hashToolNames);
 
-type ToolResultRange = Parameters<PostgresSnapshot["completedToolResults"]>[0];
+type ToolResultRange = Parameters<
+  ConversationSnapshot["completedToolResults"]
+>[0];
 
 // Pages completed tool calls across disjoint ranges already ordered by `(assistant_id DESC, by_task_id DESC)`.
 async function* completedCalls(
-  snapshot: PostgresSnapshot,
+  snapshot: ConversationSnapshot,
   ranges: readonly ToolResultRange[],
 ): AsyncGenerator<FrameRow, void, undefined> {
   for (const range of ranges) {
@@ -502,7 +504,7 @@ async function* completedCalls(
 }
 
 const mergeHistory = (
-  snapshot: PostgresSnapshot,
+  snapshot: ConversationSnapshot,
   nonCallRows: readonly FrameRow[],
   ranges: readonly ToolResultRange[],
 ): AsyncIterable<FrameRow> => ({
@@ -536,7 +538,7 @@ const mergeHistory = (
 
 /** Read and encode `conversationId`'s public SSE frame from one consistent PG snapshot. */
 export const readConversationFrame = async (
-  snapshot: PostgresSnapshot,
+  snapshot: ConversationSnapshot,
   rootId: ConversationId,
   conversationId: string,
   budgetBytes = frameBudgetBytes,

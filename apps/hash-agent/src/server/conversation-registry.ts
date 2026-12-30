@@ -12,7 +12,8 @@ import {
 } from "@earendil-works/pi-durable";
 
 import { hashAgent } from "../agent/hash-agent.ts";
-import { withLedgerSnapshotReader } from "../agent/hash-agent/ledger.ts";
+import { withConversationSnapshotReader } from "../shared/conversation-reads.ts";
+import { postgresSnapshotReader } from "../storage/postgres/postgres-conversation-reads.ts";
 import {
   openPostgresStorage,
   type PostgresStorage,
@@ -134,7 +135,10 @@ export const createConversationRegistry = ({
             onReport(key, report);
           },
         },
-        withLedgerSnapshotReader(storage, BACKGROUND_CONTEXT),
+        withConversationSnapshotReader(
+          postgresSnapshotReader(storage),
+          BACKGROUND_CONTEXT,
+        ),
       );
     } catch (error) {
       await storage.close(BACKGROUND_CONTEXT).catch(() => {

@@ -12,18 +12,16 @@
  *   fails `PostgresStorageFenced`, and from then on it refuses to commit or mint. `mintId` asks the database nothing:
  *   until a commit finds the fence it returns a local candidate, which no commit of this storage can store. A commit
  *   raises the local ID watermark past every ID its batches claim before its `COMMIT` is sent, so no mint, from a
- *   receipt or after an unknown outcome, returns an ID it stored. `readPostgresSnapshot` reads an existing storage
- *   without creating, claiming or writing anything.
+ *   receipt or after an unknown outcome, returns an ID it stored.
  * - **Records stay JSON text** (`JSON.stringify` and `JSON.parse`), so values holding escaped NUL or lone surrogates
  *   round-trip, and every read returns a fresh object. The indexed strings (task `kind`, submission `request_id`,
  *   document `kind` and key) are plain text, compared exactly: the Session admits only well-formed text without NUL
  *   there. Pi Durable does not bound their length, so the indexes over them key a hash of the text (`hashTextKey`), and
  *   every lookup compares the text as well. No query decodes a record with PostgreSQL's `json` operators, which refuse
- *   those escapes: `entries` indexes `kind` and `by_task_id`, `tasks` indexes `assistant_id`, and `submissions` indexes
- *   `answer_id`, while record payloads are parsed in Node.
+ *   those escapes: record payloads are parsed in Node.
  * - **Failures.** Pi Durable fails the Session on any error a method throws, except an invalid read request
  *   (`StorageRequestError`) and a read whose context was aborted. So the storage retries a transient failure of the
- *   connection itself, for up to `transientRetryMs`: any read, and a commit only while its `COMMIT` was not yet sent,
+ *   connection itself, for a few seconds (`retrying`): any read, and a commit only while its `COMMIT` was not yet sent,
  *   since PostgreSQL rolls back a transaction it never got a `COMMIT` for. A commit that fails once `COMMIT` was sent
  *   rejects, its outcome unknown, and is never retried.
  *
@@ -31,15 +29,10 @@
  */
 /* oxlint-disable eslint/no-await-in-loop -- A transaction's statements run in order on one client, a fork walk needs each parent before the next, and a retry follows the attempt before it. */
 import { randomUUID } from "node:crypto";
-import { performance } from "node:perf_hooks";
-import { setTimeout as sleep } from "node:timers/promises";
 
 import { awaitWithContext, type Context } from "@earendil-works/chord/context";
-import { apply } from "@earendil-works/chord/delta";
 import {
-  AssistantEntry,
   type CommitResult,
-  type ConversationDocToken,
   type ConversationId,
   type ConversationQuery,
   type ConversationRecord,
@@ -56,9 +49,7 @@ import {
   type EntryQuery,
   type EntryRecord,
   type Id,
-  type JsonObject,
   type Page,
-  type ScanOrder,
   type Seq,
   type Storage,
   StorageRequestError,
@@ -69,7 +60,6 @@ import {
   type SubmissionRecord,
   type TaskId,
   type TaskQuery,
-  ToolResultEntry,
 } from "@earendil-works/pi-durable";
 
 import {
@@ -79,8 +69,33 @@ import {
   submissionAnswerId,
   taskAssistantId,
 } from "./postgres-migrations.ts";
+import {
+  addressParts,
+  aliveSql,
+  all,
+  bind,
+  doneSubmissionsAnsweringOn,
+  type Executor,
+  findDocumentRowOn,
+  get,
+  idFromNumber,
+  isCurrentOnly,
+  materializeDocument,
+  page,
+  parseJson,
+  scanSql,
+  scanStart,
+  scopeColumns,
+  submissionByRequestOn,
+} from "./postgres-queries.ts";
+import {
+  inTransaction,
+  isRefusedCommit,
+  isTransientPostgresFailure,
+  retrying,
+} from "./postgres-transactions.ts";
 
-import type { Pool, PoolClient, QueryResultRow } from "pg";
+import type { Pool } from "pg";
 
 type StoredTask = NonNullable<Awaited<ReturnType<Storage["task"]>>>;
 type StoredEntry = NonNullable<Awaited<ReturnType<Storage["entry"]>>>;
@@ -88,7 +103,6 @@ type HeadMarker = NonNullable<
   Awaited<ReturnType<Storage["findLatestHeadMarker"]>>
 >;
 type RecordType = "conversation" | "entry" | "task" | "submission" | "document";
-type Executor = Pick<PoolClient, "query">;
 
 /** A storage whose key a later `openPostgresStorage` took: it can no longer commit or mint IDs. */
 export class PostgresStorageFenced extends Error {
@@ -112,244 +126,8 @@ export type PostgresStorageOptions = {
   readonly key: string;
 };
 
-/**
- * How long an operation keeps starting attempts after its first transient failure. A retry holds the Session's line,
- * so the window is short: long enough to ride out a dropped connection or a failover, short enough that an outage
- * fails the Session, which the host reopens.
- */
-const transientRetryMs = 5_000;
-const firstRetryDelayMs = 50;
-const maxRetryDelayMs = 500;
-
-const idFromNumber = <I extends Id<string>>(value: number) => value as I;
 const seqFromNumber = (value: number) => value as Seq;
-const parseJson = <T>(value: string) => JSON.parse(value) as T;
 const encodeJson = (value: unknown) => JSON.stringify(value);
-
-// --- Transient failures -------------------------------------------------------------------------------------------
-
-const socketErrorCodes = new Set([
-  "ECONNREFUSED",
-  "ECONNRESET",
-  "EPIPE",
-  "ETIMEDOUT",
-]);
-const brokenConnectionMessages = new Set([
-  "Connection terminated unexpectedly",
-  "Connection terminated",
-  "Client has encountered a connection error and is not queryable",
-  "timeout exceeded when trying to connect",
-]);
-/** Server shutdown, crash or start (`57P01`–`57P03`), too many connections, serialization failure and deadlock. */
-const transientSqlStates = new Set([
-  "57P01",
-  "57P02",
-  "57P03",
-  "53300",
-  "40001",
-  "40P01",
-]);
-
-/**
- * Whether `error` is a failure of the connection or of a transaction PostgreSQL rolled back as a whole, rather than of
- * the work: a pool that gave no connection in time, a broken socket, an ended session (SQLSTATE class `08` and the
- * codes above). Retrying such a failure is safe wherever it came before `COMMIT` was sent. Nothing else is transient:
- * a statement PostgreSQL rejected, a privilege, the fence, an invalid request.
- */
-const isTransientPostgresFailure = (error: unknown): boolean => {
-  if (!(error instanceof Error)) {
-    return false;
-  }
-  if (brokenConnectionMessages.has(error.message)) {
-    return true;
-  }
-  const code = (error as { code?: unknown }).code;
-  return (
-    typeof code === "string" &&
-    (socketErrorCodes.has(code) ||
-      transientSqlStates.has(code) ||
-      code.startsWith("08"))
-  );
-};
-
-/**
- * Whether PostgreSQL itself answered `COMMIT` with an error, which rolls the transaction back. A session it ended is
- * `FATAL`, and class `08` and `40003` say the outcome is unknown.
- */
-const isRefusedCommit = (error: unknown): boolean => {
-  const { severity, code } = error as { severity?: string; code?: string };
-  return (
-    severity === "ERROR" && code !== "40003" && code?.startsWith("08") === false
-  );
-};
-
-/** A checked-out client's connection error also rejects its pending query; unheard, it would crash the process. */
-const ignoreClientError = () => {};
-
-/**
- * A client of `pool` once one is free, unless `signal` aborts first. `pg` cannot withdraw a waiting checkout: after the
- * abort, the client it eventually hands over is released at once, unused, and the caller is not kept waiting for it.
- */
-const checkout = async (
-  pool: Pool,
-  signal: AbortSignal | undefined,
-): Promise<PoolClient> => {
-  signal?.throwIfAborted();
-  const connecting = pool.connect();
-  if (signal === undefined) {
-    return connecting;
-  }
-  return new Promise<PoolClient>((resolve, reject) => {
-    const onAbort = () => {
-      connecting.then(
-        (client) => {
-          client.release();
-        },
-        () => {
-          // No client to release.
-        },
-      );
-      reject(signal.reason);
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    connecting.then(
-      (client) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(client);
-      },
-      (error: unknown) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      },
-    );
-  });
-};
-
-/**
- * Run `run` in one transaction on a client of `pool`. `onCommit` runs as `COMMIT` is about to be sent: from then on a
- * rejection leaves the outcome unknown. A client whose `ROLLBACK` fails is destroyed rather than returned to the pool.
- * `signal` ends a checkout still waited for (`checkout`).
- */
-const inTransaction = async <T>(
-  pool: Pool,
-  begin: string,
-  run: (client: PoolClient) => Promise<T>,
-  onCommit: () => void = () => {},
-  signal?: AbortSignal,
-): Promise<T> => {
-  const client = await checkout(pool, signal);
-  client.on("error", ignoreClientError);
-  const release = (destroy: boolean) => {
-    client.removeListener("error", ignoreClientError);
-    client.release(destroy);
-  };
-  try {
-    await client.query(begin);
-    const result = await run(client);
-    onCommit();
-    await client.query("COMMIT");
-    release(false);
-    return result;
-  } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-      release(false);
-    } catch {
-      release(true);
-    }
-    throw error;
-  }
-};
-
-// --- Rows and queries ---------------------------------------------------------------------------------------------
-
-const all = async <Row extends QueryResultRow>(
-  executor: Executor,
-  sql: string,
-  params: unknown[],
-): Promise<Row[]> => (await executor.query<Row>(sql, params)).rows;
-
-const get = async <Row extends QueryResultRow>(
-  executor: Executor,
-  sql: string,
-  params: unknown[],
-): Promise<Row | undefined> => (await all<Row>(executor, sql, params))[0];
-
-/** Push one parameter and return its `$n` placeholder. */
-const bind = (params: unknown[], value: unknown) => {
-  params.push(value);
-  return `$${params.length}`;
-};
-
-type ScanStart = { order: ScanOrder; after: number | undefined };
-
-/**
- * A scan's order and position. A cursor continues in the order it was created with, whether the query repeats that
- * order or omits it; a different `order`, or a malformed cursor, is an invalid request.
- */
-const scanStart = (
-  requested: unknown,
-  cursor: Cursor | undefined,
-  fallback: ScanOrder,
-): ScanStart => {
-  if (
-    requested !== undefined &&
-    requested !== "ascending" &&
-    requested !== "descending"
-  ) {
-    throw new StorageRequestError(
-      `Invalid scan order: ${JSON.stringify(requested)}`,
-    );
-  }
-  if (cursor === undefined) {
-    return { order: requested ?? fallback, after: undefined };
-  }
-  const { after, order: stored } = cursor;
-  if (typeof after !== "number" || !Number.isSafeInteger(after)) {
-    throw new StorageRequestError("Invalid storage cursor");
-  }
-  if (
-    stored !== undefined &&
-    stored !== "ascending" &&
-    stored !== "descending"
-  ) {
-    throw new StorageRequestError("Invalid storage cursor");
-  }
-  const order = stored ?? fallback;
-  if (requested !== undefined && requested !== order) {
-    throw new StorageRequestError(
-      `The cursor continues a ${order} scan; the query asks for ${requested}`,
-    );
-  }
-  return { order, after };
-};
-
-const page = <T extends { readonly id: number }>(
-  values: readonly T[],
-  limit: number,
-  order: ScanOrder,
-): Page<T, Cursor> => {
-  const items = values.slice(0, limit);
-  const last = items.at(-1);
-  if (values.length <= limit || last === undefined) {
-    return { items };
-  }
-  return { items, next: { after: last.id, order } };
-};
-
-/** The ID condition and `ORDER BY` direction of a table scan. */
-const scanSql = (params: unknown[], start: ScanStart) => {
-  const direction = start.order === "ascending" ? "ASC" : "DESC";
-  // Without a cursor no bound: a sentinel would be an ID itself, and `MAX_SAFE_INTEGER` may be stored.
-  if (start.after === undefined) {
-    return { clause: "true", direction };
-  }
-  const after = bind(params, start.after);
-  return {
-    clause: start.order === "ascending" ? `id > ${after}` : `id < ${after}`,
-    direction,
-  };
-};
 
 // --- Documents ----------------------------------------------------------------------------------------------------
 
@@ -360,25 +138,6 @@ type DocumentAction = {
   retire: boolean;
 };
 
-const scopeColumns = (scope: DocumentRecord["scope"]) => {
-  switch (scope.kind) {
-    case "session":
-      return { scopeKind: "session", ownerId: 0 };
-    case "conversation":
-      return { scopeKind: "conversation", ownerId: scope.conversationId };
-    case "task":
-      return { scopeKind: "task", ownerId: scope.taskId };
-  }
-};
-
-/** A document address's columns, as `documents` stores and indexes them. */
-const addressParts = (address: DocumentAddress) => ({
-  kind: address.kind,
-  ...scopeColumns(address.scope),
-  family: address.key !== undefined,
-  keyValue: address.key ?? "",
-});
-
 const addressKey = (address: DocumentAddress) => {
   const parts = addressParts(address);
   return JSON.stringify([
@@ -388,188 +147,6 @@ const addressKey = (address: DocumentAddress) => {
     parts.family,
     parts.keyValue,
   ]);
-};
-
-/** `WHERE` conditions selecting one logical document address. */
-const addressSql = (params: unknown[], address: DocumentAddress) => {
-  const parts = addressParts(address);
-  const kind = bind(params, parts.kind);
-  const keyValue = bind(params, parts.keyValue);
-  // The hashes select through `documents_by_address_hash`; the text itself decides.
-  return [
-    `${hashTextKey("kind")} = ${hashTextKey(`${kind}::text`)}`,
-    `kind = ${kind}`,
-    `scope_kind = ${bind(params, parts.scopeKind)}`,
-    `owner_id = ${bind(params, parts.ownerId)}`,
-    `family = ${bind(params, parts.family)}`,
-    `${hashTextKey("key_value")} = ${hashTextKey(`${keyValue}::text`)}`,
-    `key_value = ${keyValue}`,
-  ].join(" AND ");
-};
-
-/** `WHERE` conditions selecting incarnations alive at one point. */
-const aliveSql = (params: unknown[], at: DocumentPoint) => {
-  if (at === "current") {
-    return "retired_at IS NULL";
-  }
-  const point = bind(params, at);
-  return `created_at <= ${point} AND (retired_at IS NULL OR retired_at > ${point})`;
-};
-
-const isAliveAt = (record: DocumentRecord, at: DocumentPoint) =>
-  at === "current"
-    ? record.retiredAt === undefined
-    : record.createdAt <= at &&
-      (record.retiredAt === undefined || at < record.retiredAt);
-
-/** Whether a document keeps only its current state: its revisions go at each new base and at retirement. */
-const isCurrentOnly = (record: DocumentRecord | DocumentCreate) =>
-  record.scope.kind !== "conversation" || record.history === "latest";
-
-/**
- * Document `id` of the storage `storageId` as it was at `at`, materialized from its base and the deltas after it, all
- * read through `executor`: one transaction's client, so every revision read observes one committed state.
- */
-const submissionByRequestOn = async (
-  executor: Executor,
-  tables: PostgresTables,
-  storageId: string,
-  conversationId: ConversationId,
-  requestId: string,
-): Promise<SubmissionRecord | undefined> => {
-  const row = await get<{ record: string }>(
-    executor,
-    `SELECT record FROM ${tables.submissions}
-      WHERE storage_id = $1 AND conversation_id = $2
-        AND ${hashTextKey("request_id")} = ${hashTextKey("$3::text")} AND request_id = $3`,
-    [storageId, conversationId, requestId],
-  );
-  return row === undefined
-    ? undefined
-    : parseJson<SubmissionRecord>(row.record);
-};
-
-const doneSubmissionsAnsweringOn = async (
-  executor: Executor,
-  tables: PostgresTables,
-  storageId: string,
-  conversationId: ConversationId,
-  answers: readonly EntryId[],
-): Promise<SubmissionRecord[]> =>
-  answers.length === 0
-    ? []
-    : (
-        await all<{ record: string }>(
-          executor,
-          `SELECT record FROM ${tables.submissions}
-            WHERE storage_id = $1 AND conversation_id = $2 AND status = 'done'
-              AND answer_id = ANY($3::bigint[])
-            ORDER BY id`,
-          [storageId, conversationId, answers],
-        )
-      ).map(({ record }) => parseJson<SubmissionRecord>(record));
-
-const findDocumentRowOn = <Row extends QueryResultRow>(
-  executor: Executor,
-  tables: PostgresTables,
-  storageId: string,
-  address: DocumentAddress,
-  at: DocumentPoint,
-  column: "id" | "record",
-): Promise<Row | undefined> => {
-  const params: unknown[] = [storageId];
-  return get<Row>(
-    executor,
-    `SELECT ${column} FROM ${tables.documents}
-      WHERE storage_id = $1 AND ${addressSql(params, address)} AND ${aliveSql(params, at)}
-      ORDER BY created_at DESC LIMIT 1`,
-    params,
-  );
-};
-
-const documentValue = <T extends JsonObject>(
-  { definition }: ConversationDocToken<T>,
-  stored: StoredDocument,
-): Readonly<T> => {
-  const { record, version, value } = stored;
-  if (record.kind !== definition.kind) {
-    throw new Error(
-      `Document ${record.id} is a ${record.kind}, not a ${definition.kind}.`,
-    );
-  }
-  if (version === definition.version) {
-    return value as T;
-  }
-  if (version > definition.version || definition.migrate === undefined) {
-    throw new Error(
-      `Document ${record.id} (${record.kind}) is at version ${version}, which version ${definition.version} cannot read.`,
-    );
-  }
-  return definition.migrate(value, version);
-};
-
-const materializeDocument = async (
-  executor: Executor,
-  tables: PostgresTables,
-  storageId: string,
-  id: DocumentId,
-  at: DocumentPoint,
-): Promise<StoredDocument | undefined> => {
-  const row = await get<{ record: string }>(
-    executor,
-    `SELECT record FROM ${tables.documents} WHERE storage_id = $1 AND id = $2`,
-    [storageId, id],
-  );
-  if (row === undefined) {
-    return undefined;
-  }
-  const record = parseJson<DocumentRecord>(row.record);
-  if (at !== "current" && isCurrentOnly(record)) {
-    throw new StorageRequestError(
-      `Document ${id} does not retain historical content`,
-    );
-  }
-  if (!isAliveAt(record, at)) {
-    return undefined;
-  }
-  const upper = at === "current" ? Number.MAX_SAFE_INTEGER : at;
-  type Revision = {
-    seq: string;
-    kind: "base" | "delta";
-    /** A `BIGINT`, which `pg` returns as text. */
-    version: string;
-    content: string;
-  };
-  const base = await get<Revision>(
-    executor,
-    `SELECT seq, kind, version, content FROM ${tables.documentRevisions}
-      WHERE storage_id = $1 AND document_id = $2 AND kind = 'base' AND seq <= $3 ORDER BY seq DESC LIMIT 1`,
-    [storageId, id, upper],
-  );
-  if (base === undefined) {
-    throw new Error(`Document ${id} is missing a required base`);
-  }
-  let value = parseJson<JsonObject>(base.content);
-  const tail = await all<Revision>(
-    executor,
-    `SELECT seq, kind, version, content FROM ${tables.documentRevisions}
-      WHERE storage_id = $1 AND document_id = $2 AND seq > $3 AND seq <= $4 ORDER BY seq`,
-    [storageId, id, base.seq, upper],
-  );
-  for (const revision of tail) {
-    if (revision.kind !== "delta" || revision.version !== base.version) {
-      throw new Error(
-        `Document ${id} crosses a stored version boundary without a base`,
-      );
-    }
-    value = apply(value, parseJson(revision.content));
-  }
-  return {
-    record,
-    version: Number(base.version),
-    value,
-    deltasSinceBase: tail.length,
-  };
 };
 
 /** The record ID a write claims and its table, if it claims one. */
@@ -811,34 +388,6 @@ export const openPostgresStorage = async (
     throw new Error("Claiming the Postgres storage returned no row");
   }
   return new PostgresStorage(options, tables, opened, ownerToken);
-};
-
-/**
- * Run `attempt` until it succeeds, or until it fails with an error `retryable` refuses, `transientRetryMs` after its
- * first failure, or once `context` is aborted.
- */
-const retrying = async <T>(
-  attempt: () => Promise<T>,
-  retryable: (error: unknown) => boolean,
-  context: Context | undefined,
-): Promise<T> => {
-  let deadline: number | undefined;
-  for (let delayMs = firstRetryDelayMs; ;) {
-    try {
-      return await attempt();
-    } catch (error) {
-      deadline ??= performance.now() + transientRetryMs;
-      if (
-        !retryable(error) ||
-        performance.now() + delayMs > deadline ||
-        context?.abortSignal?.aborted === true
-      ) {
-        throw error;
-      }
-      await sleep(delayMs);
-      delayMs = Math.min(delayMs * 2, maxRetryDelayMs);
-    }
-  }
 };
 
 // --- Storage ------------------------------------------------------------------------------------------------------
@@ -1774,7 +1323,7 @@ export class PostgresStorage implements Storage {
 
   /**
    * The `retain`-th newest terminal (`done` or `unanswered`) submission ID of `conversationId`, or `undefined` when
-   * fewer than `retain` terminal submissions exist. Used to prune withdrawn `QueuedInputsDoc` entries past the cohort.
+   * fewer than `retain` terminal submissions exist. Not a Pi Durable `Storage` method: the host calls it directly.
    */
   terminalSubmissionCutoff(
     conversationId: ConversationId,
@@ -1951,29 +1500,26 @@ export class PostgresStorage implements Storage {
   }
 
   /**
-   * Run `read` on one read-only repeatable-read snapshot of this storage, tracked under `close()`'s drain. Aborting
+   * Run `read`, a snapshot read of this storage on a client of its own, tracked under `close()`'s drain. Aborting
    * `context` rejects the caller promptly while `close()` still awaits the physical query unwind, `ROLLBACK`, and PG
    * client release.
    */
-  readSnapshot<T>(
-    read: (snapshot: PostgresSnapshot) => Promise<T>,
+  trackSnapshot<T>(
+    read: (
+      source: PostgresStorageOptions & {
+        readonly signal: AbortSignal | undefined;
+      },
+    ) => Promise<T>,
     context: Context,
   ): Promise<T> {
-    const reading = this.#admit(async () => {
-      const result = await readPostgresSnapshot(
-        {
-          pool: this.#pool,
-          schema: this.#schema,
-          key: this.key,
-          signal: context.abortSignal,
-        },
-        read,
-      );
-      if (result.kind === "absent") {
-        throw new Error(`No storage for ${JSON.stringify(this.key)}.`);
-      }
-      return result.value;
-    });
+    const reading = this.#admit(() =>
+      read({
+        pool: this.#pool,
+        schema: this.#schema,
+        key: this.key,
+        signal: context.abortSignal,
+      }),
+    );
     reading.catch(() => {
       // After an abort, `awaitWithContext` rejects the caller; ignore any later rollback rejection here.
     });
@@ -2092,488 +1638,3 @@ export class PostgresStorage implements Storage {
     return conversation;
   }
 }
-
-// --- Snapshots ----------------------------------------------------------------------------------------------------
-
-/** Keyset cursor for `PostgresSnapshot.completedToolResults`: descending `(assistantId, taskId)`. */
-export type CompletedToolCursor = {
-  readonly assistantId: EntryId;
-  readonly taskId: TaskId;
-};
-
-/**
- * One storage's records as one read-only repeatable-read transaction sees them: every read observes the same committed
- * state, the one `seq` and `ownerToken` name. Its methods are valid only while `readPostgresSnapshot`'s `read` runs.
- */
-export type PostgresSnapshot = {
-  /** The sequence of the newest commit stored; 0 before the first. */
-  readonly seq: number;
-  /** The token of the storage's current writer, as its last writable open stamped it. */
-  readonly ownerToken: string;
-  conversation(id: ConversationId): Promise<ConversationRecord | undefined>;
-  /** The entries of `ids` that exist, by ID. */
-  entries(ids: readonly EntryId[]): Promise<ReadonlyMap<EntryId, EntryRecord>>;
-  /** The submissions of `ids` that exist, by ID. */
-  submissionsByIds(
-    ids: readonly SubmissionId[],
-  ): Promise<ReadonlyMap<SubmissionId, SubmissionRecord>>;
-  submissionByRequest(
-    conversationId: ConversationId,
-    requestId: string,
-  ): Promise<SubmissionRecord | undefined>;
-  /** The tasks of `ids` that exist, by ID. */
-  tasks(ids: readonly TaskId[]): Promise<ReadonlyMap<TaskId, StoredTask>>;
-  /**
-   * `conversationId`'s `pi.tool-result` entries joined to `tasks.assistant_id`, ordered by `(assistant_id, by_task_id)`
-   * descending with keyset pagination: bounded by `e.id >= minEntryId` and `t.assistant_id >= minEntryId`, with
-   * optional `maxAssistantId` and inline first-user stop (`stopAtNextUser`) for pinned older exchanges.
-   */
-  completedToolResults(
-    query: {
-      readonly conversationId: ConversationId;
-      readonly minEntryId: EntryId;
-      readonly maxAssistantId?: EntryId;
-      readonly stopAtNextUser?: {
-        readonly kind: string;
-        readonly after: EntryId;
-      };
-    },
-    limit: number,
-    cursor: CompletedToolCursor | undefined,
-  ): Promise<{
-    readonly items: readonly {
-      readonly entry: EntryRecord;
-      readonly assistantId: EntryId;
-    }[];
-    readonly next?: CompletedToolCursor;
-  }>;
-  /**
-   * For each answer ID in `answerIds`, all `pi.assistant` entries in its exchange (strictly after the latest `userKind`
-   * entry `< answerId`, up to and including `answerId`) in ascending entry order, in one bounded CTE query.
-   */
-  exchangeAssistants(
-    conversationId: ConversationId,
-    userKind: string,
-    answerIds: readonly EntryId[],
-  ): Promise<ReadonlyMap<EntryId, readonly EntryRecord[]>>;
-  /**
-   * `conversationId`'s entries of one of `kinds`, oldest first, each paired with its issuing task's `assistant_id`
-   * when present: one query, no pagination or `jsonb` record casts.
-   */
-  ledgerEntries(
-    conversationId: ConversationId,
-    kinds: readonly string[],
-  ): Promise<
-    readonly {
-      readonly entry: EntryRecord;
-      readonly assistantId?: EntryId;
-    }[]
-  >;
-  /** `conversationId`'s entries of one of `kinds` from `from` (the first when absent) through `through`, oldest first. */
-  entriesByKinds(
-    conversationId: ConversationId,
-    kinds: readonly string[],
-    from: EntryId | undefined,
-    through: EntryId,
-  ): Promise<readonly EntryRecord[]>;
-  /**
-   * `conversationId`'s newest entry of `kind`, strictly before `before` when given. `withKey` and `withoutKey` match a
-   * JSON object key at any depth, as serialized text: a quote inside a JSON string is escaped, so text never matches.
-   */
-  latestEntry(
-    conversationId: ConversationId,
-    kind: string,
-    query: {
-      readonly before?: EntryId;
-      readonly withKey?: string;
-      readonly withoutKey?: string;
-    },
-  ): Promise<EntryRecord | undefined>;
-  /** The newest head-marker entry of `conversationId` at or before `at` (any when absent). */
-  latestHeadMarker(
-    conversationId: ConversationId,
-    at?: EntryId,
-  ): Promise<EntryRecord | undefined>;
-  /** All submissions of `conversationId`, oldest first, in one query. */
-  submissions(
-    conversationId: ConversationId,
-  ): Promise<readonly SubmissionRecord[]>;
-  /** `conversationId`'s tasks not yet terminal, in ID order. */
-  liveTasks(conversationId: ConversationId): Promise<readonly StoredTask[]>;
-  /** `conversationId`'s submissions of any of `statuses` (and `types` when given), newest first, a page at a time. */
-  scanSubmissionsDescending(
-    query: {
-      readonly conversationId: ConversationId;
-      readonly statuses: readonly SubmissionRecord["status"][];
-      readonly types?: readonly SubmissionRecord["type"][];
-    },
-    limit: number,
-    cursor: Cursor | undefined,
-  ): Promise<Page<SubmissionRecord, Cursor>>;
-  /** `conversationId`'s `done` submissions whose answer is one of `answers`, in ID order. */
-  doneSubmissionsAnswering(
-    conversationId: ConversationId,
-    answers: readonly EntryId[],
-  ): Promise<readonly SubmissionRecord[]>;
-  /** The current incarnation at `address`, materialized; `undefined` when none is alive. */
-  document(address: DocumentAddress): Promise<StoredDocument | undefined>;
-  /** The materialized value of `token` for `conversationId`, or its initial value when absent (creating nothing). */
-  doc<T extends JsonObject>(
-    token: ConversationDocToken<T>,
-    conversationId: ConversationId,
-  ): Promise<Readonly<T>>;
-};
-
-/**
- * Run `read` on one read-only repeatable-read snapshot of the storage `key`, on one client of the pool for the whole
- * transaction: `absent` when the storage has no row, which creates, claims or writes nothing. A transient failure
- * retries the whole transaction, `read` included, so `read` must only read.
- */
-export const readPostgresSnapshot = async <T>(
-  options: PostgresStorageOptions & {
-    /**
-     * Ends the read: a checkout still waited for is left (`checkout`), no statement starts after it, and a statement in
-     * flight is let finish, then the transaction is rolled back and its client released before the read rejects.
-     */
-    readonly signal?: AbortSignal;
-  },
-  read: (snapshot: PostgresSnapshot) => Promise<T>,
-): Promise<
-  { readonly kind: "absent" } | { readonly kind: "present"; readonly value: T }
-> => {
-  const tables = postgresTables(options.schema);
-  const { signal } = options;
-  return retrying(
-    () =>
-      inTransaction(
-        options.pool,
-        "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY",
-        async (rawClient) => {
-          // Every statement of the read is checked against the abort before it starts and once it ends.
-          const client: Executor = {
-            query: (async (...args: [string, unknown[]]) => {
-              signal?.throwIfAborted();
-              const result = await rawClient.query(...args);
-              signal?.throwIfAborted();
-              return result;
-            }) as Executor["query"],
-          };
-          // The transaction's snapshot is taken by this, its first statement.
-          const storage = await get<{
-            storage_id: string;
-            owner_token: string;
-            next_seq: string;
-          }>(
-            client,
-            `SELECT storage_id, owner_token, next_seq FROM ${tables.storages} WHERE storage_key = $1`,
-            [options.key],
-          );
-          if (storage === undefined) {
-            return { kind: "absent" } as const;
-          }
-          const storageId = storage.storage_id;
-          const queryRecords = async <R>(sql: string, params: unknown[]) =>
-            (await all<{ record: string }>(client, sql, params)).map((row) =>
-              parseJson<R>(row.record),
-            );
-          const recordMap = async <
-            Id extends number,
-            R extends { readonly id: Id },
-          >(
-            table: string,
-            ids: readonly Id[],
-          ): Promise<ReadonlyMap<Id, R>> =>
-            ids.length === 0
-              ? new Map()
-              : new Map(
-                  (
-                    await queryRecords<R>(
-                      `SELECT record FROM ${table} WHERE storage_id = $1 AND id = ANY($2::bigint[])`,
-                      [storageId, ids],
-                    )
-                  ).map((row) => [row.id, row]),
-                );
-          const readDocument = async (address: DocumentAddress) => {
-            const row = await findDocumentRowOn<{ id: string }>(
-              client,
-              tables,
-              storageId,
-              address,
-              "current",
-              "id",
-            );
-            return row === undefined
-              ? undefined
-              : materializeDocument(
-                  client,
-                  tables,
-                  storageId,
-                  idFromNumber<DocumentId>(Number(row.id)),
-                  "current",
-                );
-          };
-          const snapshot: PostgresSnapshot = {
-            seq: Number(storage.next_seq) - 1,
-            ownerToken: storage.owner_token,
-            submissionsByIds: (ids) =>
-              recordMap<SubmissionId, SubmissionRecord>(
-                tables.submissions,
-                ids,
-              ),
-            tasks: (ids) => recordMap<TaskId, StoredTask>(tables.tasks, ids),
-            entriesByKinds: (conversationId, kinds, from, through) =>
-              queryRecords<EntryRecord>(
-                `SELECT record FROM ${tables.entries}
-                  WHERE storage_id = $1 AND conversation_id = $2
-                    AND kind = ANY($3::text[]) AND id >= $4 AND id <= $5
-                  ORDER BY id ASC`,
-                [storageId, conversationId, kinds, from ?? 0, through],
-              ),
-            latestEntry: async (
-              conversationId,
-              kind,
-              { before, withKey, withoutKey },
-            ) => {
-              const params: unknown[] = [storageId, conversationId, kind];
-              const below =
-                before === undefined ? "" : `AND id < ${bind(params, before)}`;
-              const having =
-                withKey === undefined
-                  ? ""
-                  : `AND strpos(record, ${bind(params, `${JSON.stringify(withKey)}:`)}) > 0`;
-              const lacking =
-                withoutKey === undefined
-                  ? ""
-                  : `AND strpos(record, ${bind(params, `${JSON.stringify(withoutKey)}:`)}) = 0`;
-              const [latest] = await queryRecords<EntryRecord>(
-                `SELECT record FROM ${tables.entries}
-                  WHERE storage_id = $1 AND conversation_id = $2 AND kind = $3
-                    ${below} ${having} ${lacking}
-                  ORDER BY id DESC LIMIT 1`,
-                params,
-              );
-              return latest;
-            },
-            latestHeadMarker: async (conversationId, at) => {
-              const params: unknown[] = [storageId, conversationId];
-              const bound =
-                at === undefined ? "" : `AND id <= ${bind(params, at)}`;
-              const rows = await all<{ record: string }>(
-                client,
-                `SELECT record FROM ${tables.entries}
-                  WHERE storage_id = $1 AND conversation_id = $2
-                    AND head IS NOT NULL ${bound}
-                  ORDER BY id DESC LIMIT 1`,
-                params,
-              );
-              return rows[0] === undefined
-                ? undefined
-                : parseJson<EntryRecord>(rows[0].record);
-            },
-            conversation: async (id) =>
-              (
-                await recordMap<ConversationId, ConversationRecord>(
-                  tables.conversations,
-                  [id],
-                )
-              ).get(id),
-            entries: (ids) =>
-              recordMap<EntryId, EntryRecord>(tables.entries, ids),
-            submissionByRequest: (conversationId, requestId) =>
-              submissionByRequestOn(
-                client,
-                tables,
-                storageId,
-                conversationId,
-                requestId,
-              ),
-            completedToolResults: async (query, limit, cursor) => {
-              const params: unknown[] = [
-                storageId,
-                query.conversationId,
-                ToolResultEntry.kind,
-                query.minEntryId,
-              ];
-              const maxAssistant =
-                query.maxAssistantId === undefined
-                  ? ""
-                  : `AND t.assistant_id <= ${bind(params, query.maxAssistantId)}`;
-              const stopAtNextUser =
-                query.stopAtNextUser === undefined
-                  ? ""
-                  : `AND e.id < COALESCE((SELECT MIN(u.id) FROM ${tables.entries} u
-                      WHERE u.storage_id = $1 AND u.conversation_id = $2
-                        AND u.kind = ${bind(params, query.stopAtNextUser.kind)}
-                        AND u.id > ${bind(params, query.stopAtNextUser.after)}), 9223372036854775807::bigint)`;
-              const keyset =
-                cursor === undefined
-                  ? ""
-                  : `AND (t.assistant_id, e.by_task_id) < (${bind(params, cursor.assistantId)}, ${bind(params, cursor.taskId)})`;
-              const rows = await all<{
-                record: string;
-                assistant_id: string;
-              }>(
-                client,
-                `SELECT e.record, t.assistant_id
-                  FROM ${tables.entries} e
-                  JOIN ${tables.tasks} t
-                    ON t.storage_id = e.storage_id AND t.id = e.by_task_id
-                  WHERE e.storage_id = $1 AND e.conversation_id = $2
-                    AND e.kind = $3 AND e.id >= $4 AND t.assistant_id >= $4
-                    ${maxAssistant} ${stopAtNextUser} ${keyset}
-                  ORDER BY t.assistant_id DESC, e.by_task_id DESC
-                  LIMIT ${bind(params, limit + 1)}`,
-                params,
-              );
-              const items = rows
-                .slice(0, limit)
-                .map(({ record, assistant_id }) => ({
-                  entry: parseJson<EntryRecord>(record),
-                  assistantId: idFromNumber<EntryId>(Number(assistant_id)),
-                }));
-              const last = items.at(-1);
-              return rows.length <= limit ||
-                last === undefined ||
-                last.entry.byTaskId === undefined
-                ? { items }
-                : {
-                    items,
-                    next: {
-                      assistantId: last.assistantId,
-                      taskId: last.entry.byTaskId,
-                    },
-                  };
-            },
-            exchangeAssistants: async (conversationId, userKind, answerIds) => {
-              const grouped = new Map<EntryId, EntryRecord[]>();
-              if (answerIds.length === 0) {
-                return grouped;
-              }
-              const rows = await all<{ answer_id: string; record: string }>(
-                client,
-                `WITH targets(answer_id) AS (SELECT unnest($3::bigint[])),
-                  bounds AS (
-                    SELECT t.answer_id,
-                      COALESCE(
-                        (SELECT MAX(u.id) FROM ${tables.entries} u
-                          WHERE u.storage_id = $1 AND u.conversation_id = $2
-                            AND u.kind = $4 AND u.id < t.answer_id),
-                        0
-                      ) AS opened_id
-                    FROM targets t
-                  )
-                  SELECT b.answer_id, e.record
-                  FROM bounds b
-                  JOIN ${tables.entries} e
-                    ON e.storage_id = $1 AND e.conversation_id = $2
-                      AND e.kind = $5 AND e.id > b.opened_id AND e.id <= b.answer_id
-                  ORDER BY b.answer_id ASC, e.id ASC`,
-                [
-                  storageId,
-                  conversationId,
-                  answerIds,
-                  userKind,
-                  AssistantEntry.kind,
-                ],
-              );
-              for (const { answer_id, record } of rows) {
-                const key = idFromNumber<EntryId>(Number(answer_id));
-                const list = grouped.get(key);
-                const entry = parseJson<EntryRecord>(record);
-                if (list === undefined) {
-                  grouped.set(key, [entry]);
-                } else {
-                  list.push(entry);
-                }
-              }
-              return grouped;
-            },
-            ledgerEntries: async (conversationId, kinds) => {
-              const rows = await all<{
-                record: string;
-                assistant_id: string | null;
-              }>(
-                client,
-                `SELECT e.record, t.assistant_id
-                  FROM ${tables.entries} e
-                  LEFT JOIN ${tables.tasks} t
-                    ON t.storage_id = e.storage_id AND t.id = e.by_task_id
-                  WHERE e.storage_id = $1 AND e.conversation_id = $2
-                    AND e.kind = ANY($3::text[])
-                  ORDER BY e.id ASC`,
-                [storageId, conversationId, kinds],
-              );
-              return rows.map(({ record, assistant_id }) => {
-                const entry = parseJson<EntryRecord>(record);
-                return assistant_id === null
-                  ? { entry }
-                  : {
-                      entry,
-                      assistantId: idFromNumber<EntryId>(Number(assistant_id)),
-                    };
-              });
-            },
-            submissions: (conversationId) =>
-              queryRecords<SubmissionRecord>(
-                `SELECT record FROM ${tables.submissions}
-                  WHERE storage_id = $1 AND conversation_id = $2
-                  ORDER BY id ASC`,
-                [storageId, conversationId],
-              ),
-            liveTasks: (conversationId) =>
-              queryRecords<StoredTask>(
-                `SELECT record FROM ${tables.tasks}
-                  WHERE storage_id = $1 AND conversation_id = $2 AND status <> 'terminal'
-                  ORDER BY id`,
-                [storageId, conversationId],
-              ),
-            scanSubmissionsDescending: async (query, limit, cursor) => {
-              const start = scanStart("descending", cursor, "descending");
-              const params: unknown[] = [storageId];
-              const scan = scanSql(params, start);
-              const typeFilter =
-                query.types === undefined
-                  ? ""
-                  : `AND type = ANY(${bind(params, query.types)}::text[])`;
-              return page(
-                await queryRecords<SubmissionRecord>(
-                  `SELECT record FROM ${tables.submissions}
-                    WHERE storage_id = $1 AND conversation_id = ${bind(params, query.conversationId)}
-                      AND status = ANY(${bind(params, query.statuses)}::text[]) ${typeFilter} AND ${scan.clause}
-                    ORDER BY id DESC LIMIT ${bind(params, limit + 1)}`,
-                  params,
-                ),
-                limit,
-                "descending",
-              );
-            },
-            doneSubmissionsAnswering: (conversationId, answers) =>
-              doneSubmissionsAnsweringOn(
-                client,
-                tables,
-                storageId,
-                conversationId,
-                answers,
-              ),
-            document: readDocument,
-            doc: async (token, conversationId) => {
-              const stored = await readDocument({
-                kind: token.definition.kind,
-                scope: { kind: "conversation", conversationId },
-              });
-              return stored === undefined
-                ? token.definition.initial()
-                : documentValue(token, stored);
-            },
-          };
-          const value = await read(snapshot);
-          signal?.throwIfAborted();
-          return { kind: "present", value } as const;
-        },
-        undefined,
-        signal,
-      ),
-    (error) => signal?.aborted !== true && isTransientPostgresFailure(error),
-    undefined,
-  );
-};

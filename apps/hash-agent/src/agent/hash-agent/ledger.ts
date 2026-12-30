@@ -6,11 +6,6 @@
  * reads, rebuilt from the conversation's placed sends and those stored results.
  */
 import {
-  type Context,
-  createContextKey,
-  withContextValue,
-} from "@earendil-works/chord/context";
-import {
   AssistantEntry,
   type ConversationId,
   defineTool,
@@ -22,7 +17,6 @@ import {
   ToolResultEntry,
 } from "@earendil-works/pi-durable";
 import { toJsonSchema } from "@valibot/to-json-schema";
-import * as v from "valibot";
 
 import {
   brunchSignals,
@@ -34,7 +28,6 @@ import {
   foldCommits,
   hashEvidencedDescription,
   type LedgerAppend,
-  ledgerAppendOutputSchema,
   ledgerAppendSchemaWith,
   type LedgerComment,
   ledgerCommentsMessage,
@@ -48,27 +41,27 @@ import {
 } from "@hashintel/brunch-agent";
 
 import {
+  type ConversationSnapshot,
+  conversationSnapshotReaderOf,
+} from "../../shared/conversation-reads.ts";
+import {
   submitRequestId,
   userInputEntryKind,
-} from "../../server/stored-sends.ts";
-import { isWellFormedText } from "../../server/submit/user-input.ts";
+} from "../../shared/send-identity.ts";
+import {
+  readCommitDetails,
+  toolCallBlockOf,
+  toolCallIdOf,
+  visibleReplyOf,
+} from "../../shared/stored-transcript.ts";
+import { isWellFormedText } from "../../shared/well-formed-text.ts";
 
-import type {
-  PostgresSnapshot,
-  PostgresStorage,
-} from "../../storage/postgres/postgres-storage.ts";
 import type { JsonValue } from "@earendil-works/chord/json";
 
 /** HASH's Ledger batch schema: Brunch's, with origin's `evidenced` covering the records the agent reads from HASH. */
 const hashLedgerAppendSchema = ledgerAppendSchemaWith({
   origin: originSchemaWith({ evidencedDescription: hashEvidencedDescription }),
 });
-
-/**
- * A tool call's public ID, its row's and, for a commit, its identity: its native tool task's, never a provider's call
- * ID.
- */
-export const toolCallIdOf = (taskId: number) => `tool:${taskId}`;
 
 /** What the Ledger is folded from, in entry order. */
 export type LedgerFacts = {
@@ -91,88 +84,14 @@ export type LedgerFacts = {
   }[];
 };
 
-/** The reads the facts take from one fixed-query `PostgresSnapshot`. */
+/** The reads the facts take from one fixed-query `ConversationSnapshot`. */
 export type LedgerSnapshotReads = Pick<
-  PostgresSnapshot,
+  ConversationSnapshot,
   "ledgerEntries" | "submissions"
 >;
 
-/** Physical snapshot reader bound onto `context` at `Harness.open`. */
-type LedgerSnapshotReader = Pick<PostgresStorage, "readSnapshot">;
-
-const ledgerSnapshotReaderKey = createContextKey<LedgerSnapshotReader>(
-  "hash-agent.ledgerSnapshotReader",
-);
-
-/** Bind a physical storage's snapshot reader onto `context` for `Harness.open`. */
-export const withLedgerSnapshotReader = (
-  reader: LedgerSnapshotReader,
-  context: Context,
-): Context => withContextValue(ledgerSnapshotReaderKey, reader, context);
-
-export const ledgerSnapshotReaderOf = (
-  context: Context,
-): LedgerSnapshotReader => {
-  const reader = context.value(ledgerSnapshotReaderKey);
-  if (reader === undefined) {
-    throw new Error("Ledger snapshot reader is not bound to this Harness.");
-  }
-  return reader;
-};
-
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-
-/**
- * A stored `ledger_commit` result's details: exactly the input the call ran with and its receipt. The public row's size
- * is computed from the details' stored length on that shape, so any other shape is broken storage.
- */
-export const readCommitDetails = (
-  details: unknown,
-  where: string,
-): { readonly input: JsonObject; readonly output: JsonObject } => {
-  if (
-    !isObject(details) ||
-    Object.keys(details).length !== 2 ||
-    !isObject(details.input) ||
-    !isObject(details.output) ||
-    !v.is(ledgerAppendOutputSchema, details.output)
-  ) {
-    throw new Error(`${where} holds no ledger commit input and receipt.`);
-  }
-  return { input: details.input, output: details.output };
-};
-
-/** An assistant message's text blocks, joined; reasoning and anything else stay private. */
-export const assistantTextOf = (message: unknown): string => {
-  const content = isObject(message) ? message.content : undefined;
-  return Array.isArray(content)
-    ? content
-        .flatMap((block: unknown) =>
-          isObject(block) &&
-          block.type === "text" &&
-          typeof block.text === "string"
-            ? [block.text]
-            : [],
-        )
-        .join("")
-    : "";
-};
-
-/** Non-error, non-aborted visible assistant prose, or `undefined` when blank. */
-export const visibleReplyOf = (entry: EntryRecord): string | undefined => {
-  const message: unknown = entry.model?.[0];
-  if (
-    !isObject(message) ||
-    message.role !== "assistant" ||
-    message.stopReason === "error" ||
-    message.stopReason === "aborted"
-  ) {
-    return undefined;
-  }
-  const text = assistantTextOf(message);
-  return text.trim() === "" ? undefined : text;
-};
 
 const ledgerEntryKinds = [
   userInputEntryKind,
@@ -441,27 +360,12 @@ export const prepareLedgerAppend = (args: unknown): LedgerAppend => {
 };
 
 /** The batch schema as the model is shown it. */
-const { $schema: _schema, ...ledgerCommitParameters } = toJsonSchema(
+const { $schema: _schema, ...ledgerCommitInputJsonSchema } = toJsonSchema(
   hashLedgerAppendSchema,
   { errorMode: "ignore" },
 );
 
 const text = (value: string) => [{ type: "text" as const, text: value }];
-
-/** The first toolCall block for `callId` in `assistant`, as Pi reads it. */
-export const toolCallBlockOf = (
-  assistant: EntryRecord | undefined,
-  callId: unknown,
-): JsonObject | undefined => {
-  const message: unknown = assistant?.model?.[0];
-  const content = isObject(message) ? message.content : undefined;
-  return Array.isArray(content)
-    ? content.find(
-        (block): block is JsonObject =>
-          isObject(block) && block.type === "toolCall" && block.id === callId,
-      )
-    : undefined;
-};
 
 /**
  * `ledger_commit`: records one batch, or refuses it, after every commit before it. Its result is the Ledger's record:
@@ -473,7 +377,7 @@ export const toolCallBlockOf = (
 export const ledgerCommit = defineTool({
   name: brunchTools.ledgerCommit,
   description: commitToolDescription,
-  parameters: ledgerCommitParameters as JsonObject,
+  parameters: ledgerCommitInputJsonSchema as JsonObject,
   callers: ["model"],
   replay: "safe",
   executionMode: "sequential",
@@ -481,7 +385,7 @@ export const ledgerCommit = defineTool({
     prepareLedgerAppend(args) as unknown as JsonObject,
   execute: async (args: JsonObject, api, context) => {
     const append = args as unknown as LedgerAppend;
-    const { facts, assistantId, proposed } = await ledgerSnapshotReaderOf(
+    const { facts, assistantId, proposed } = await conversationSnapshotReaderOf(
       context,
     ).readSnapshot(async (snapshot) => {
       const task = (await snapshot.tasks([api.taskId])).get(api.taskId);
@@ -548,7 +452,7 @@ export const ledgerQuery = defineTool({
   executionMode: "sequential",
   prepareArguments: preparePlainToolArguments,
   execute: async (_args, api, context) => {
-    const facts = await ledgerSnapshotReaderOf(context).readSnapshot(
+    const facts = await conversationSnapshotReaderOf(context).readSnapshot(
       (snapshot) => readLedgerFacts(snapshot, api.conversationId),
       context,
     );

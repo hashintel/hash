@@ -15,16 +15,17 @@ import {
 } from "@hashintel/brunch-agent/agent/hash-guidance";
 
 import { hashAgent, hashAgentWith } from "../../src/agent/hash-agent.ts";
-import { withLedgerSnapshotReader } from "../../src/agent/hash-agent/ledger.ts";
-import { ConversationActorDoc } from "../../src/server/hash-entry/conversation-actor-doc.ts";
 import {
   frameBudgetBytes,
   type PublicMessage,
 } from "../../src/server/public-conversation.ts";
+import { ConversationActorDoc } from "../../src/server/shared/conversation-actor-doc.ts";
+import { withConversationSnapshotReader } from "../../src/shared/conversation-reads.ts";
 import {
   submitRequestId,
   userInputEntryKind,
-} from "../../src/server/stored-sends.ts";
+} from "../../src/shared/send-identity.ts";
+import { postgresSnapshotReader } from "../../src/storage/postgres/postgres-conversation-reads.ts";
 import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage.ts";
 import {
   actorKeyOf,
@@ -102,7 +103,7 @@ const seedConversation = async (
       registry,
       settings: { followUpMode: "all" },
     },
-    withLedgerSnapshotReader(storage, context),
+    withConversationSnapshotReader(postgresSnapshotReader(storage), context),
   );
   harness.resume();
   try {

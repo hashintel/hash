@@ -17,10 +17,8 @@ import {
 } from "@earendil-works/pi-durable";
 import { expect, test } from "vitest";
 
-import {
-  openPostgresStorage,
-  readPostgresSnapshot,
-} from "../../src/storage/postgres/postgres-storage.ts";
+import { readPostgresSnapshot } from "../../src/storage/postgres/postgres-conversation-reads.ts";
+import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage.ts";
 import { useTestDatabase } from "./postgres-test-database.ts";
 
 const context = BACKGROUND_CONTEXT;

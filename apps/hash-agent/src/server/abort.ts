@@ -36,11 +36,8 @@ import {
   type SubmissionRecord,
 } from "@earendil-works/pi-durable";
 
-import {
-  type PostgresSnapshot,
-  PostgresStorageFenced,
-  readPostgresSnapshot,
-} from "../storage/postgres/postgres-storage.ts";
+import { readPostgresSnapshot } from "../storage/postgres/postgres-conversation-reads.ts";
+import { PostgresStorageFenced } from "../storage/postgres/postgres-storage.ts";
 import {
   ConversationRegistryClosed,
   type ConversationWriter,
@@ -56,6 +53,8 @@ import {
   type SubmitOptions,
   unavailableOr,
 } from "./submit.ts";
+
+import type { ConversationSnapshot } from "../shared/conversation-reads.ts";
 
 const context = BACKGROUND_CONTEXT;
 
@@ -183,7 +182,7 @@ const queuedPageSize = 64;
  * whether a run is live (marked or not, running or interrupted) or an input queued.
  */
 const readColdStop = async (
-  snapshot: PostgresSnapshot,
+  snapshot: ConversationSnapshot,
   binding: ConversationBinding,
 ): Promise<"absent" | "forbidden" | "idle" | "work"> => {
   const root = await snapshotRootFor(snapshot, binding);

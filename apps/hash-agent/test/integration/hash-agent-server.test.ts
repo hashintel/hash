@@ -37,13 +37,13 @@ import {
   frameBudgetBytes,
   maxDisplayedProseBytes,
 } from "../../src/server/public-conversation.ts";
-import { submitRequestId } from "../../src/server/stored-sends.ts";
-import { maxUnsettledSends } from "../../src/server/submit.ts";
 import {
   maxDeliveryKeyBytes,
   maxInputJsonBytes,
   maxInputTextCodePoints,
-} from "../../src/server/submit/user-input.ts";
+} from "../../src/server/shared/user-input.ts";
+import { maxUnsettledSends } from "../../src/server/submit.ts";
+import { submitRequestId } from "../../src/shared/send-identity.ts";
 import { postgresVariables } from "../../src/storage/postgres/postgres-config.ts";
 import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage.ts";
 import {
