@@ -5,7 +5,7 @@ import {
   useEditorState,
 } from "../../../react/state/editor-context";
 import { windowKey } from "../../../react/state/open-windows";
-import { usePluginStatuses } from "../running-plugins";
+import { useRunningPluginIds } from "../running-plugins";
 
 /**
  * Closes the windows of a plugin that stopped: the user switched it off, its
@@ -16,9 +16,7 @@ import { usePluginStatuses } from "../running-plugins";
 export const StoppedPluginWindows = () => {
   const { closeWindow } = useEditorActions();
   const openWindows = useEditorState((editor) => editor.openWindows);
-  const runningIds = usePluginStatuses().flatMap(({ plugin, status }) =>
-    status === "on" ? [plugin.manifest.id] : [],
-  );
+  const runningIds = useRunningPluginIds();
   const stopped = openWindows.filter(
     ({ openedBy }) => openedBy !== undefined && !runningIds.includes(openedBy),
   );

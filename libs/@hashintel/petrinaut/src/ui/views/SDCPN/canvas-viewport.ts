@@ -5,6 +5,13 @@
 
 import { getMinZoomForBounds, ZOOM_PADDING } from "@hashintel/petrinaut-core";
 
+import {
+  BOTTOM_BAR_GAP,
+  BOTTOM_BAR_HEIGHT,
+  VIEWPORT_CONTROLS_CLEARANCE,
+} from "../../shared/ui-constants";
+
+import type { CanvasInsets } from "../../shared/use-canvas-insets";
 import type { CanvasViewport } from "./canvas-renderer";
 import type { Rect, Size } from "@hashintel/petrinaut-core";
 
@@ -14,6 +21,21 @@ export type CanvasViewportInsets = {
   readonly top?: number;
   readonly bottom?: number;
 };
+
+/** Screen pixels kept free around what is brought into view. */
+const margin = 32;
+
+/**
+ * What an object brought into view keeps clear of: the panels, the controls
+ * floating over the canvas, and a margin. The viewport controls run up the
+ * right edge, and the bottom bar sits above the bottom panel.
+ */
+export const clearanceOf = (insets: CanvasInsets): CanvasViewportInsets => ({
+  left: insets.left + margin,
+  top: margin,
+  right: insets.right + VIEWPORT_CONTROLS_CLEARANCE + margin,
+  bottom: insets.bottom + BOTTOM_BAR_GAP + BOTTOM_BAR_HEIGHT + margin,
+});
 
 /** The canvas never zooms in past this when fitting the net into view. */
 export const MAX_FIT_ZOOM = 1.1;
@@ -75,8 +97,19 @@ export const fitSceneViewport = (
         insets,
       );
 
+/** A rectangle by its edges, from the top left of the canvas container. */
+export type ScreenArea = {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+};
+
 /** The screen rectangle of the container that `insets` leave uncovered. */
-const uncoveredArea = (container: Size, insets: CanvasViewportInsets) => ({
+export const uncoveredArea = (
+  container: Size,
+  insets: CanvasViewportInsets,
+): ScreenArea => ({
   left: insets.left ?? 0,
   top: insets.top ?? 0,
   right: container.width - (insets.right ?? 0),

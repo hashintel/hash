@@ -18,6 +18,7 @@ import { useAssistantChoice } from "../../plugins/plugin-assistant";
 import { useCanvasRegistration } from "../../plugins/plugin-editor";
 import { PluginRoots } from "../../plugins/plugin-outlets";
 import { Stack } from "../../shared/stack";
+import { TourCardHostContext } from "../../tour/tour-card-host";
 import { NotebookView } from "../Notebook/notebook-view";
 import { PetrinautIconProvider } from "../shared/icon-provider";
 import { BottomBar } from "./components/BottomBar/bottom-bar";
@@ -76,6 +77,16 @@ const workspaceStyle = css({
   minHeight: "[0]",
 });
 
+// Over the layer of the windows, which would cover the card of a tour, and
+// under the menus, tooltips and dialogs.
+const tourCardHostStyle = css({
+  position: "absolute",
+  inset: "[0]",
+  overflow: "hidden",
+  pointerEvents: "none",
+  zIndex: "[calc(var(--z-index-sticky) + 5)]",
+});
+
 const editViewSelectorSpaceStyle = css({
   width: "[var(--edit-view-selector-width)]",
   flexShrink: "0",
@@ -108,6 +119,7 @@ const EditorViewContent = ({
   // every token.
   const hasAssistant = useAssistantChoice().shownId !== undefined;
 
+  const [tourCardHost, setTourCardHost] = useState<HTMLElement | null>(null);
   const [isEmptyNetPromptDismissed, setEmptyNetPromptDismissed] =
     useState(false);
 
@@ -153,17 +165,19 @@ const EditorViewContent = ({
                 <div className={canvasContainerStyle}>
                   <LeftSideBar />
                   <PropertiesPanel />
-                  <CanvasRegion
-                    onControllerChange={registerController}
-                    visualizerHeaderStart={
-                      showsViewSelector ? (
-                        <div
-                          aria-hidden
-                          className={editViewSelectorSpaceStyle}
-                        />
-                      ) : null
-                    }
-                  />
+                  <TourCardHostContext value={tourCardHost}>
+                    <CanvasRegion
+                      onControllerChange={registerController}
+                      visualizerHeaderStart={
+                        showsViewSelector ? (
+                          <div
+                            aria-hidden
+                            className={editViewSelectorSpaceStyle}
+                          />
+                        ) : null
+                      }
+                    />
+                  </TourCardHostContext>
                   {!isEmptyNetPromptDismissed && (
                     <EmptyNetPrompt
                       onDismiss={() => setEmptyNetPromptDismissed(true)}
@@ -193,6 +207,7 @@ const EditorViewContent = ({
         <EditorAssistantPanel />
         <EditorResizers canvasShows={canvasShows} />
         <EditorWindows kinds={windowKinds} />
+        <div ref={setTourCardHost} className={tourCardHostStyle} />
       </Stack>
     </>
   );

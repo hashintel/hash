@@ -1,34 +1,23 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 
-import {
-  getBoundsOfCenteredBoxes,
-  type SelectionMap,
-  type Size,
-} from "@hashintel/petrinaut-core";
+import { getBoundsOfCenteredBoxes, type Size } from "@hashintel/petrinaut-core";
 
 import { useEditorState } from "../../../../react/state/editor-context";
 import { usePanelTarget } from "../../../../react/state/use-selection";
 import { watch } from "../../../shared/readings";
 import {
-  BOTTOM_BAR_GAP,
-  BOTTOM_BAR_HEIGHT,
-  VIEWPORT_CONTROLS_CLEARANCE,
-} from "../../../shared/ui-constants";
-import {
   sameInsets,
   type CanvasInsets,
 } from "../../../shared/use-canvas-insets";
+import { nodesShowing } from "../canvas-scene";
 import {
+  clearanceOf,
   isScenePointInView,
   revealBounds,
-  type CanvasViewportInsets,
 } from "../canvas-viewport";
 
 import type { CanvasController } from "../canvas-renderer";
 import type { CanvasScene } from "../canvas-scene";
-
-/** Screen pixels kept free around a selection brought into view. */
-const margin = 32;
 
 /** The canvas's size and how much of each edge the panels cover. */
 type Frame = Size & CanvasInsets;
@@ -39,36 +28,6 @@ const sameFrame = (a: Frame, b: Frame) =>
   a.left === b.left &&
   a.right === b.right &&
   a.bottom === b.bottom;
-
-/**
- * What a selection in view keeps clear of: the panels, the controls floating
- * over the canvas, and a margin. The viewport controls run up the right edge,
- * and the bottom bar sits above the bottom panel.
- */
-const clearanceOf = (insets: CanvasInsets): CanvasViewportInsets => ({
-  left: insets.left + margin,
-  top: margin,
-  right: insets.right + VIEWPORT_CONTROLS_CLEARANCE + margin,
-  bottom: insets.bottom + BOTTOM_BAR_GAP + BOTTOM_BAR_HEIGHT + margin,
-});
-
-/**
- * The nodes a selection stands for on the canvas: the selected nodes, and both
- * ends of a selected arc or of a selected fusion's links, which have no
- * geometry of their own.
- */
-const selectedNodesOf = (scene: CanvasScene, selection: SelectionMap) => {
-  const ids = new Set(selection.keys());
-  const selectedLinks = [
-    ...scene.arcs.filter((arc) => selection.has(arc.id)),
-    ...scene.fusions.filter((link) => selection.has(link.fusionId)),
-  ];
-  for (const link of selectedLinks) {
-    ids.add(link.sourceId);
-    ids.add(link.targetId);
-  }
-  return scene.nodes.filter((node) => ids.has(node.id));
-};
 
 /**
  * Keeps the selection where the user can see it.
@@ -107,7 +66,7 @@ export const useKeepSelectionInView = ({
 
   /** `visibleIn` limits the move to a selection in view within that frame. */
   const reveal = useEffectEvent((frame: Frame, visibleIn?: Frame) => {
-    const bounds = getBoundsOfCenteredBoxes(selectedNodesOf(scene, selection));
+    const bounds = getBoundsOfCenteredBoxes(nodesShowing(scene, selection));
     if (!bounds) {
       return;
     }

@@ -68,6 +68,12 @@ export const PublishedContext = createContext<ReadableStore<Published>>(
 export const usePluginStatuses = (): readonly PluginStatusEntry[] =>
   use(PluginStatusesContext);
 
+/** The ids of the plugins that run: not switched off, not failed, and still passed by the host. */
+export const useRunningPluginIds = (): readonly string[] =>
+  usePluginStatuses().flatMap(({ plugin, status }) =>
+    status === "on" ? [plugin.manifest.id] : [],
+  );
+
 /**
  * A value selected from the running plugins, in the host's order; the caller
  * re-renders only when the selected value changes.

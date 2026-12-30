@@ -86,6 +86,14 @@ export type {
   WindowRefusal,
   WindowResult,
 } from "./plugins/plugin-windows";
+export type {
+  PluginRunningTour,
+  PluginTours,
+  PluginToursReader,
+  TourRefusal,
+  TourResult,
+} from "./plugins/plugin-tours";
+export type { Tour, TourStep } from "./tour/tour-player";
 export { usePluginService } from "./plugins/running-plugins";
 export {
   textEditMessages,

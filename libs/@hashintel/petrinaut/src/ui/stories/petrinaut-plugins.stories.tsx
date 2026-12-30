@@ -4,6 +4,7 @@ import { PetrinautStoryProvider } from "./petrinaut-story-provider";
 import {
   contributingPlugins,
   echoAssistantPlugin,
+  tourPlugin,
   transitionsPlugin,
   writingAssistantPlugin,
 } from "./story-plugins";
@@ -35,6 +36,11 @@ export const Contributions: Story = {
  */
 export const Highlight: Story = {
   args: { plugins: [transitionsPlugin] },
+};
+
+/** A tour started by a plugin: press "Show me around" in the top bar. */
+export const NetTour: Story = {
+  args: { plugins: [tourPlugin] },
 };
 
 /** An assistant from a plugin: its content and title bar in the editor's panel. */

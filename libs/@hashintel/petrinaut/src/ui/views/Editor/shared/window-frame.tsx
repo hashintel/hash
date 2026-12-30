@@ -13,6 +13,7 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { usePanelPresence } from "../../../../react/state/panel-presence-context";
 import { usePanelSizes } from "../../../../react/state/panel-sizes-context";
+import { markFloatingKey } from "../../../shared/floating-keys";
 import { useAnimationsEnabled } from "../../../shared/use-animations-enabled";
 import { FloatingResizeHandles } from "../../shared/floating-resize-handles";
 import { useFloatingPanel } from "./use-floating-panel";
@@ -28,7 +29,6 @@ import {
   useWindowHost,
   type WindowSize,
 } from "./window-frame/window-host";
-import { markWindowKey } from "./window-frame/window-keys";
 
 /** How far from the corner of the editor's row the first window opens, in pixels. */
 const firstOffset = 24;
@@ -204,7 +204,7 @@ export const WindowFrame = ({
         focusOnPress(event);
       }}
       onFocusCapture={bringToFront}
-      onKeyDownCapture={markWindowKey}
+      onKeyDownCapture={markFloatingKey}
     >
       <FloatingResizeHandles
         label={label}

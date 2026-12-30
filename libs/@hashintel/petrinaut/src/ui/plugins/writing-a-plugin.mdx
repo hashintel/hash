@@ -690,7 +690,7 @@ const usePlaceCountPlugin: PluginHook<typeof PlaceCountPlugin> = ({
 ## Read and edit the document
 
 Declare in `access` the families the plugin needs, `document`, `experiments`,
-`editor`, `nets` and `windows`, each at `"read"` or `"write"`. Only declared families appear on
+`editor`, `nets`, `tours` and `windows`, each at `"read"` or `"write"`. Only declared families appear on
 `api`; the reference lists [what each level gives](doc:ui.plugins/reference#access).
 `editor` holds where the editor is: its `navigation` store carries the mode,
 the views, the selection and the open overlay, and `navigate` moves them, so a
@@ -711,17 +711,57 @@ useEffect(
 );
 ```
 
+### Guide the person through the net
+
+`tours.start` explains the net in steps. Declare `access: { tours: "write" }`.
+The editor shows the text of each step on a card beside the objects it names,
+highlights them and brings them into view. The person moves with Next, Back or
+the arrow keys:
+
+```tsx
+<Button
+  onClick={() =>
+    tours.start({
+      title: "How an epidemic spreads",
+      steps: [
+        { text: "Every person is a token in one of three places.", items: [] },
+        {
+          text: "An infection takes one person from each of these places.",
+          items: [
+            { type: "place", id: susceptible.id },
+            { type: "place", id: infected.id },
+          ],
+        },
+      ],
+    })
+  }
+>
+  Show me around
+</Button>
+```
+
+- A step with `items: []` is about the whole net.
+- Start a tour from something the person pressed, because the card takes the
+  focus.
+- `tours.running` holds the step on screen. A plugin that lists the steps can
+  mark it:
+
+```tsx
+const running = useStore(tours.running);
+const current = running?.mine ? running.step : null;
+```
+
 ### Values, stores and actions
 
 - **Values**: `document.id`, `document.extensions`, `settings.get()`. Read
   them anywhere in the hook or its components.
 - **Stores**: `document.net`, `document.title`, `document.diagnostics`,
   `experiments.records`, `experiments.optimizationUnavailableReason`,
-  `editor.navigation`, `windows.list`. In render, read them with `useStore` or
+  `editor.navigation`, `tours.running`, `windows.list`. In render, read them with `useStore` or
   `useStoreSelector` in the component that shows the value. In handlers,
   effects and async code, call `.get()`.
 - **Actions**: `edit.*`, `setTitle`, `diagnose`, `run`, `navigate`, `reveal`,
-  `highlight`, `windows.open`, `windows.update`, `windows.close`,
+  `highlight`, `tours.start`, `tours.end`, `windows.open`, `windows.update`, `windows.close`,
   `notifications.add`, `errors.capture`, `settings.set`. They act on the
   editor as it is when called.
 
@@ -734,7 +774,7 @@ Rules:
 - After an `await`, read stores with `.get()` and change things through
   actions, never through values captured at render.
 - Give code that lives as long as the plugin the family objects
-  (`api.document`, `api.experiments`, `api.editor`, `api.windows`,
+  (`api.document`, `api.experiments`, `api.editor`, `api.tours`, `api.windows`,
   `api.errors`, `api.notifications`). They never change while the plugin is mounted, and
   `api` changes with every setting change.
 - Write hooks that tolerate extra runs. Editor changes never run a hook again,

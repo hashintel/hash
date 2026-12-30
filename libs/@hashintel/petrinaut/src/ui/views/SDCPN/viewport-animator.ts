@@ -56,6 +56,8 @@ export type ViewportAnimator = {
   animateTo: (target: CanvasViewport) => Promise<void>;
   /** Stops where the camera is, as when the user grabs the canvas. */
   cancel: () => void;
+  /** Ends the move under way on its target, as when the canvas goes away. */
+  land: () => void;
   isAnimating: () => boolean;
   /** Where the move under way is heading, or null at rest. */
   target: () => CanvasViewport | null;
@@ -108,6 +110,16 @@ export const createViewportAnimator = ({
     }
   };
 
+  const land = () => {
+    const final = target;
+    // At rest before the last write, so whatever the write notifies sees
+    // a camera that has stopped.
+    stop();
+    if (final) {
+      write(final);
+    }
+  };
+
   const tick = (time: number) => {
     frame = null;
     if (!state || !target) {
@@ -129,11 +141,7 @@ export const createViewportAnimator = ({
       ),
     };
     if (isSettled(next, target)) {
-      const final = target;
-      // At rest before the last write, so whatever the write notifies sees
-      // a camera that has stopped.
-      stop();
-      write(final);
+      land();
       return;
     }
     state = next;
@@ -169,6 +177,7 @@ export const createViewportAnimator = ({
       });
     },
     cancel: stop,
+    land,
     isAnimating: () => state !== null,
     target: () => target,
   };

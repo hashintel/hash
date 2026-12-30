@@ -25,6 +25,7 @@ import {
   type PluginStatusEntry,
   resolvePluginStatuses,
 } from "./plugin-statuses";
+import { StoppedPluginTour } from "./plugins-provider/stopped-plugin-tour";
 import { StoppedPluginWindows } from "./plugins-provider/stopped-plugin-windows";
 import {
   type ContributionsStore,
@@ -70,6 +71,7 @@ const usePluginApi = (
           ),
         },
       },
+      tours: editor.toursFor(manifest.id),
       windows: editor.windowsFor(manifest),
     },
     manifest.access ?? {},
@@ -261,6 +263,7 @@ export const PetrinautPluginsProvider = ({
               setFailedHostKeys((keys) => new Set(keys).add(hostKey))
             }
           />
+          <StoppedPluginTour />
           <StoppedPluginWindows />
           <ViewAfterHosts>
             <ReadOnlyActionProvider>{children}</ReadOnlyActionProvider>
