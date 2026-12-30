@@ -389,9 +389,8 @@ export const createMeshes = (grainCorners = maxGrainCorners) => {
               continue;
             }
             const isPane = isGlass(material);
-            if (!isPane) {
+            if (!isPane && !coat(material)) {
               brush(material, key.geometry, key.matrix);
-              coat(material);
             }
             reflections.add(material, isPane ? 0.4 : 1);
           }
