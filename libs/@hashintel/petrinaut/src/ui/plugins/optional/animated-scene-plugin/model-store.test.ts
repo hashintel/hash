@@ -181,6 +181,8 @@ describe("modelStore", () => {
     }
     edit([]);
     second.abort();
+    // A picture that ended before it began does not hold the file.
+    modelStore.subscribe(redraw, AbortSignal.abort());
     vi.advanceTimersByTime(59_000);
     for (const dispose of disposed) {
       expect(dispose).not.toHaveBeenCalled();
@@ -266,28 +268,36 @@ describe("modelStore", () => {
     }
   });
 
-  it("makes room by dropping the model that went unused first", async () => {
-    const picture = new AbortController();
-    const show = modelStore.subscribe(vi.fn(), picture.signal);
-    const status = (url: string) => modelStore.getStates().get(url)?.status;
-    fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 30 });
-    parseFile.mockImplementation(() => Promise.resolve({ scene: new Mesh() }));
-    try {
-      show(["/early"]);
-      await vi.waitFor(() => expect(status("/early")).toBe("ready"));
-      show(["/early", "/late"]);
-      await vi.waitFor(() => expect(status("/late")).toBe("ready"));
-      show(["/early"]);
-      show([]);
-      fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 50 });
-      show(["/new"]);
-      await vi.waitFor(() => expect(status("/new")).toBe("ready"));
-      expect(status("/late")).toBeUndefined();
-      expect(status("/early")).toBe("ready");
-    } finally {
-      picture.abort();
-    }
-  });
+  it.each([
+    ["lets go of", false],
+    ["keeps", true],
+  ])(
+    "makes room by dropping the model that went unused first, of those a picture %s",
+    async (_, keep) => {
+      const picture = new AbortController();
+      const show = modelStore.subscribe(vi.fn(), picture.signal);
+      const status = (url: string) => modelStore.getStates().get(url)?.status;
+      fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 30 });
+      parseFile.mockImplementation(() =>
+        Promise.resolve({ scene: new Mesh() }),
+      );
+      try {
+        show(["/early"]);
+        await vi.waitFor(() => expect(status("/early")).toBe("ready"));
+        show(["/early", "/late"]);
+        await vi.waitFor(() => expect(status("/late")).toBe("ready"));
+        show(["/early"], keep);
+        show([], keep);
+        fetchFile.mockResolvedValue({ data: new ArrayBuffer(1), bytes: 50 });
+        show(["/new"], keep);
+        await vi.waitFor(() => expect(status("/new")).toBe("ready"));
+        expect(status("/late")).toBeUndefined();
+        expect(status("/early")).toBe("ready");
+      } finally {
+        picture.abort();
+      }
+    },
+  );
 
   it("finishes a load that is kept while hidden, and shows it again without another", async () => {
     const picture = new AbortController();

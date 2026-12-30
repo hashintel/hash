@@ -5,6 +5,7 @@ import { interpretViewHir, ViewElementValue } from "@hashintel/petrinaut-core";
 import { lowerScene, placesOf } from "./animated-scene.test-helpers";
 import {
   isSceneModelUrl,
+  maxSceneCameraNameLength,
   maxSceneCameras,
   maxSceneModels,
   readSceneModels,
@@ -231,6 +232,20 @@ describe("the options of a scene", () => {
       ),
     ).toThrow(`A scene names at most ${maxSceneCameras} cameras`);
   });
+
+  it.each([" ", "x".repeat(maxSceneCameraNameLength + 1)])(
+    "refuse the camera name `%s`, which a menu cannot show, also from a `const`",
+    (name) => {
+      expect(() =>
+        readSceneOptions(
+          rootOf(
+            `const views = { "${name}": {}, Overview: {} };
+            return <Visualizer.Scene cameras={views} />;`,
+          ),
+        ),
+      ).toThrow("A camera's name is what its menu shows");
+    },
+  );
 });
 
 describe("the models of a scene", () => {

@@ -122,6 +122,12 @@ export const maxSceneCameras = 20;
 /** The longest name of a camera, which its menu shows. */
 export const maxSceneCameraNameLength = 40;
 
+/** What is wrong with the name of a camera, or `null` when its menu can show it. */
+export const cameraNameProblem = (name: string): string | null =>
+  name.trim() === "" || name.length > maxSceneCameraNameLength
+    ? `A camera's name is what its menu shows: give it 1 to ${maxSceneCameraNameLength} characters.`
+    : null;
+
 /** The most models one scene declares: each is a file to load and to hold. */
 export const maxSceneModels = 50;
 
@@ -346,6 +352,10 @@ class Attributes {
         }
         const cameras = new Map<string, SceneCamera>();
         for (const [name, fields] of named) {
+          const problem = cameraNameProblem(name);
+          if (problem !== null) {
+            throw new Error(problem);
+          }
           if (!isObject(fields)) {
             return null;
           }

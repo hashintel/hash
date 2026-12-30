@@ -22,6 +22,7 @@ export const PictureChoice: React.FC<{ choice: VisualizerChoice }> = ({
       required
       width="fitContent"
       prefix={{ text: label }}
+      aria-label={label}
       value={selected}
       items={options.map((option) => ({ value: option, text: option }))}
       // An option is its own text. Without this, Select looks each one up in
