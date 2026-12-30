@@ -49,7 +49,7 @@ export type HashEntryConfig = {
   readonly allowedOrigins: readonly string[];
 };
 
-export const hashEntryVariables = {
+const hashEntryVariables = {
   apiOrigin: "API_ORIGIN",
   allowedOrigins: "HASH_AGENT_CORS_ALLOWED_ORIGINS",
 } as const satisfies Record<keyof HashEntryConfig, string>;
@@ -90,11 +90,11 @@ export const singleHeaderOf = (
   return values?.length === 1 && values[0] !== "" ? values[0] : undefined;
 };
 
-export type EntryDecision =
+type EntryDecision =
   | { readonly kind: "continue" }
   | { readonly kind: "answered" };
 
-export type SessionActor = {
+type SessionActor = {
   readonly actorKey: string;
 };
 
@@ -166,8 +166,6 @@ export const createHashEntry = ({
     },
   };
 };
-
-export type HashEntry = ReturnType<typeof createHashEntry>;
 
 /** The storage key of `conversationId` for `actorKey`: never taken from the client. */
 export const conversationStorageKey = (

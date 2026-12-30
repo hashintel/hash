@@ -212,7 +212,7 @@ export const postgresSchemaVersion = migrations.at(-1)?.version ?? 0;
  * How long `migratePostgresSchema` waits for any one lock, the migration lock or a table's, before it fails: long
  * enough for a concurrent migration to finish, short enough that a lock held for another reason fails visibly.
  */
-export const migrationLockTimeoutMs = 30_000;
+const lockTimeoutMs = 30_000;
 
 const sqlState = (error: unknown): string | undefined =>
   typeof error === "object" &&
@@ -257,7 +257,7 @@ const readVersion = async (
   return rows[0]?.version;
 };
 
-export type MigrationResult = {
+type MigrationResult = {
   readonly schema: string;
   readonly from: number;
   readonly to: number;
@@ -272,11 +272,6 @@ export type MigrationResult = {
 export const migratePostgresSchema = async (
   client: ClientBase,
   schema: string,
-  {
-    lockTimeoutMs = migrationLockTimeoutMs,
-  }: {
-    readonly lockTimeoutMs?: number;
-  } = {},
 ): Promise<MigrationResult> => {
   const tables = postgresTables(schema);
   return inTransaction(client, "BEGIN", async () => {

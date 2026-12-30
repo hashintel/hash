@@ -60,7 +60,7 @@ import type {
 import type { JsonValue } from "@earendil-works/chord/json";
 
 /** HASH's Ledger batch schema: Brunch's, with origin's `evidenced` covering the records the agent reads from HASH. */
-export const hashLedgerAppendSchema = ledgerAppendSchemaWith({
+const hashLedgerAppendSchema = ledgerAppendSchemaWith({
   origin: originSchemaWith({ evidencedDescription: hashEvidencedDescription }),
 });
 
@@ -98,7 +98,7 @@ export type LedgerSnapshotReads = Pick<
 >;
 
 /** Physical snapshot reader bound onto `context` at `Harness.open`. */
-export type LedgerSnapshotReader = Pick<PostgresStorage, "readSnapshot">;
+type LedgerSnapshotReader = Pick<PostgresStorage, "readSnapshot">;
 
 const ledgerSnapshotReaderKey = createContextKey<LedgerSnapshotReader>(
   "hash-agent.ledgerSnapshotReader",
@@ -259,19 +259,13 @@ const ledgerFactsFrom = (
 /**
  * The Ledger's facts as `reads` holds them for `conversationId`, in two fixed queries independent of conversation
  * length: every placed send joined to its native stored `submission.entry`, every assistant entry's reply, and every
- * non-error `ledger_commit` result with its issuing assistant entry. With `before`, only entries strictly before it
- * are read.
+ * non-error `ledger_commit` result with its issuing assistant entry.
  */
 export const readLedgerFacts = async (
   reads: LedgerSnapshotReads,
   conversationId: ConversationId,
-  options: { readonly before?: EntryId } = {},
 ): Promise<LedgerFacts> => {
-  const entries = await reads.ledgerEntries(
-    conversationId,
-    ledgerEntryKinds,
-    options.before,
-  );
+  const entries = await reads.ledgerEntries(conversationId, ledgerEntryKinds);
   const submissions = await reads.submissions(conversationId);
   return ledgerFactsFrom(entries, submissions);
 };
@@ -279,13 +273,13 @@ export const readLedgerFacts = async (
 /**
  * The shared history shape the Brunch library folds, from `facts`: a user message per placed send (`send:<submission>`,
  * the public row's anchor), then one assistant message per issuing assistant entry holding its recorded results in call
- * order, the call running now (`own`) last as still running. With `before`, only what precedes that entry: the history
- * as it stood when it was issued, without its own batch.
+ * order, the call running now (`own`) last as still running.
  */
 export const ledgerHistoryOf = (
   facts: LedgerFacts,
-  options: {
-    readonly before?: EntryId;
+  {
+    own,
+  }: {
     readonly own?: {
       readonly taskId: TaskId;
       readonly assistantId: EntryId;
@@ -293,9 +287,6 @@ export const ledgerHistoryOf = (
     };
   } = {},
 ): LedgerHistory => {
-  const { before, own } = options;
-  const precedes = (entryId: EntryId) =>
-    before === undefined || entryId < before;
   const byAssistant = new Map<EntryId, { taskId: number; part: unknown }[]>();
   const add = (assistantId: EntryId, taskId: number, part: unknown) => {
     const parts = byAssistant.get(assistantId);
@@ -306,7 +297,7 @@ export const ledgerHistoryOf = (
     }
   };
   for (const result of facts.results) {
-    if (precedes(result.assistantId) && result.taskId !== own?.taskId) {
+    if (result.taskId !== own?.taskId) {
       add(result.assistantId, result.taskId, {
         type: "dynamic-tool",
         toolName: brunchTools.ledgerCommit,
@@ -317,7 +308,7 @@ export const ledgerHistoryOf = (
       });
     }
   }
-  if (own !== undefined && precedes(own.assistantId)) {
+  if (own !== undefined) {
     add(own.assistantId, own.taskId, {
       type: "dynamic-tool",
       toolName: brunchTools.ledgerCommit,
@@ -327,26 +318,24 @@ export const ledgerHistoryOf = (
     });
   }
   const messages: { entryId: EntryId; message: LedgerHistoryMessage }[] = [
-    ...facts.users
-      .filter(({ entryId }) => precedes(entryId))
-      .map(({ entryId, submissionId, text, comments }) => ({
-        entryId,
-        message:
-          comments === undefined
-            ? {
-                id: `send:${submissionId}`,
-                role: "user" as const,
-                parts: [{ type: "text", text }],
-              }
-            : {
-                id: `send:${submissionId}`,
-                role: "system" as const,
-                signal: { tagName: brunchSignals.ledgerComments },
-                parts: [
-                  { type: "text", text: ledgerCommentsMessage(comments).body },
-                ],
-              },
-      })),
+    ...facts.users.map(({ entryId, submissionId, text, comments }) => ({
+      entryId,
+      message:
+        comments === undefined
+          ? {
+              id: `send:${submissionId}`,
+              role: "user" as const,
+              parts: [{ type: "text", text }],
+            }
+          : {
+              id: `send:${submissionId}`,
+              role: "system" as const,
+              signal: { tagName: brunchSignals.ledgerComments },
+              parts: [
+                { type: "text", text: ledgerCommentsMessage(comments).body },
+              ],
+            },
+    })),
     ...[...byAssistant].map(([entryId, parts]) => ({
       entryId,
       message: {
@@ -386,10 +375,10 @@ export const preparePlainToolArguments = (args: unknown): JsonObject => {
 };
 
 /** Maximum JSON-encoded UTF-8 bytes for normalized public tool arguments. */
-export const maxToolArgumentsBytes = 65_536;
+const maxToolArgumentsBytes = 65_536;
 
 /** Rejects normalized public tool arguments exceeding `maxToolArgumentsBytes` JSON-encoded UTF-8 bytes. */
-export const assertToolArgumentsSize = (value: unknown): void => {
+const assertToolArgumentsSize = (value: unknown): void => {
   if (
     value !== undefined &&
     Buffer.byteLength(JSON.stringify(value), "utf8") > maxToolArgumentsBytes
@@ -401,7 +390,7 @@ export const assertToolArgumentsSize = (value: unknown): void => {
 };
 
 /** Rejects raw tool arguments with NUL or unpaired-surrogate strings or field names. */
-export const assertWellFormedToolArguments = (
+const assertWellFormedToolArguments = (
   value: unknown,
   path: readonly string[] = [],
 ): void => {

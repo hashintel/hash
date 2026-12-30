@@ -59,16 +59,13 @@ import {
 
 const context = BACKGROUND_CONTEXT;
 
-export type AbortStatus = "stop-requested" | "already-settled";
+type AbortStatus = "stop-requested" | "already-settled";
 
-export type AbortOutcome =
+type AbortOutcome =
   | { readonly kind: "decided"; readonly status: AbortStatus }
   | { readonly kind: "forbidden" };
 
-export type AbortOptions = Pick<
-  SubmitOptions,
-  "pool" | "schema" | "conversations"
->;
+type AbortOptions = Pick<SubmitOptions, "pool" | "schema" | "conversations">;
 
 /** Why this stop's wait for idleness was cancelled: its decision is known, and the unwinding is the writer's. */
 class StopDecided extends Error {
@@ -220,15 +217,7 @@ const readColdStop = async (
  */
 export const abortConversation = async (
   { pool, schema, conversations }: AbortOptions,
-  {
-    storageKey,
-    conversationId,
-  }: {
-    /** Where the conversation is stored. */
-    readonly storageKey: string;
-    /** The conversation's ID as its client names it, which a writer opened for the stop is bound to. */
-    readonly conversationId: string;
-  },
+  storageKey: string,
   binding: ConversationBinding,
 ): Promise<AbortOutcome> => {
   const settled = { kind: "decided", status: "already-settled" } as const;
@@ -255,7 +244,7 @@ export const abortConversation = async (
       if (read.kind === "absent" || read.value !== "work") {
         return settled;
       }
-      writer = await conversations.acquire(storageKey, conversationId);
+      writer = await conversations.acquire(storageKey);
     }
     const root = await harnessRootFor(writer.harness, binding, context);
     if (root === "forbidden") {

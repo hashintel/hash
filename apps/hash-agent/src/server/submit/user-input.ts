@@ -129,7 +129,7 @@ const commentsInputSchema = v.strictObject({
   context: v.optional(submissionContextSchema),
 });
 
-export const submitBodySchema = v.strictObject({
+const submitBodySchema = v.strictObject({
   clientDeliveryKey: v.pipe(
     wellFormedTextSchema("a delivery key"),
     v.check(
@@ -140,7 +140,7 @@ export const submitBodySchema = v.strictObject({
   input: v.union([spokenInputSchema, commentsInputSchema]),
 });
 
-export type SubmitInput =
+type SubmitInput =
   | {
       readonly kind: "text";
       readonly text: string;
@@ -159,7 +159,7 @@ export type SubmitBody = {
   readonly tooLarge: boolean;
 };
 
-export type ParsedSubmitBody =
+type ParsedSubmitBody =
   | { readonly kind: "body"; readonly body: SubmitBody }
   | { readonly kind: "invalid"; readonly message: string };
 

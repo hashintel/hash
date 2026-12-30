@@ -110,8 +110,6 @@ export type PostgresStorageOptions = {
   readonly schema: string;
   /** The storage within the schema. */
   readonly key: string;
-  /** How long an operation keeps retrying after its first transient failure; `defaultTransientRetryMs` when absent. */
-  readonly transientRetryMs?: number;
 };
 
 /**
@@ -119,7 +117,7 @@ export type PostgresStorageOptions = {
  * so the window is short: long enough to ride out a dropped connection or a failover, short enough that an outage
  * fails the Session, which the host reopens.
  */
-export const defaultTransientRetryMs = 5_000;
+const transientRetryMs = 5_000;
 const firstRetryDelayMs = 50;
 const maxRetryDelayMs = 500;
 
@@ -340,7 +338,7 @@ const page = <T extends { readonly id: number }>(
 };
 
 /** The ID condition and `ORDER BY` direction of a table scan. */
-const scanSql = (params: unknown[], start: ScanStart, column = "id") => {
+const scanSql = (params: unknown[], start: ScanStart) => {
   const direction = start.order === "ascending" ? "ASC" : "DESC";
   // Without a cursor no bound: a sentinel would be an ID itself, and `MAX_SAFE_INTEGER` may be stored.
   if (start.after === undefined) {
@@ -348,10 +346,7 @@ const scanSql = (params: unknown[], start: ScanStart, column = "id") => {
   }
   const after = bind(params, start.after);
   return {
-    clause:
-      start.order === "ascending"
-        ? `${column} > ${after}`
-        : `${column} < ${after}`,
+    clause: start.order === "ascending" ? `id > ${after}` : `id < ${after}`,
     direction,
   };
 };
@@ -790,7 +785,6 @@ export const openPostgresStorage = async (
 ): Promise<PostgresStorage> => {
   const tables = postgresTables(options.schema);
   const ownerToken = randomUUID();
-  const retryMs = options.transientRetryMs ?? defaultTransientRetryMs;
   const sql = `INSERT INTO ${tables.storages} (storage_key, owner_token, next_id, next_seq) VALUES ($1, $2, 2, 1)
     ON CONFLICT (storage_key) DO UPDATE SET owner_token = excluded.owner_token
     RETURNING storage_id, next_id`;
@@ -811,23 +805,21 @@ export const openPostgresStorage = async (
     // Retried only while `COMMIT` was not yet sent. A claim whose `COMMIT` outcome is unknown is not retried: it rejects,
     // and the caller may open again, which stamps another fresh token.
     (error) => !commitSent && isTransientPostgresFailure(error),
-    retryMs,
     undefined,
   );
   if (opened === undefined) {
     throw new Error("Claiming the Postgres storage returned no row");
   }
-  return new PostgresStorage(options, tables, opened, ownerToken, retryMs);
+  return new PostgresStorage(options, tables, opened, ownerToken);
 };
 
 /**
- * Run `attempt` until it succeeds, or until it fails with an error `retryable` refuses, `retryMs` after its first
- * failure, or once `context` is aborted.
+ * Run `attempt` until it succeeds, or until it fails with an error `retryable` refuses, `transientRetryMs` after its
+ * first failure, or once `context` is aborted.
  */
 const retrying = async <T>(
   attempt: () => Promise<T>,
   retryable: (error: unknown) => boolean,
-  retryMs: number,
   context: Context | undefined,
 ): Promise<T> => {
   let deadline: number | undefined;
@@ -835,7 +827,7 @@ const retrying = async <T>(
     try {
       return await attempt();
     } catch (error) {
-      deadline ??= performance.now() + retryMs;
+      deadline ??= performance.now() + transientRetryMs;
       if (
         !retryable(error) ||
         performance.now() + delayMs > deadline ||
@@ -859,7 +851,6 @@ export class PostgresStorage implements Storage {
   /** This storage's partition of the shared tables, as `pg` returns a `BIGINT`. */
   readonly #storageId: string;
   readonly #ownerToken: string;
-  readonly #retryMs: number;
   #nextId: number;
   /** The newest submission a commit stored, or may have stored when its `COMMIT` outcome is unknown. */
   #newestStorableSubmission = 0;
@@ -875,7 +866,6 @@ export class PostgresStorage implements Storage {
     tables: PostgresTables,
     opened: OpenedRow,
     ownerToken: string,
-    retryMs: number,
   ) {
     this.key = options.key;
     this.#pool = options.pool;
@@ -883,7 +873,6 @@ export class PostgresStorage implements Storage {
     this.#tables = tables;
     this.#storageId = opened.storage_id;
     this.#ownerToken = ownerToken;
-    this.#retryMs = retryMs;
     this.#nextId = Number(opened.next_id);
   }
 
@@ -914,7 +903,6 @@ export class PostgresStorage implements Storage {
           });
         },
         (error) => !commitSent && isTransientPostgresFailure(error),
-        this.#retryMs,
         undefined,
       ).catch((error: unknown) => {
         if (commitSent && !isRefusedCommit(error)) {
@@ -1969,7 +1957,7 @@ export class PostgresStorage implements Storage {
    */
   readSnapshot<T>(
     read: (snapshot: PostgresSnapshot) => Promise<T>,
-    context?: Context,
+    context: Context,
   ): Promise<T> {
     const reading = this.#admit(async () => {
       const result = await readPostgresSnapshot(
@@ -1977,8 +1965,7 @@ export class PostgresStorage implements Storage {
           pool: this.#pool,
           schema: this.#schema,
           key: this.key,
-          transientRetryMs: this.#retryMs,
-          signal: context?.abortSignal,
+          signal: context.abortSignal,
         },
         read,
       );
@@ -1987,9 +1974,6 @@ export class PostgresStorage implements Storage {
       }
       return result.value;
     });
-    if (context === undefined) {
-      return reading;
-    }
     reading.catch(() => {
       // After an abort, `awaitWithContext` rejects the caller; ignore any later rollback rejection here.
     });
@@ -2042,7 +2026,7 @@ export class PostgresStorage implements Storage {
    */
   #read<T>(context: Context | undefined, read: () => Promise<T>): Promise<T> {
     const reading = this.#admit(() =>
-      retrying(read, isTransientPostgresFailure, this.#retryMs, context),
+      retrying(read, isTransientPostgresFailure, context),
     );
     return context === undefined ? reading : awaitWithContext(reading, context);
   }
@@ -2173,13 +2157,12 @@ export type PostgresSnapshot = {
     answerIds: readonly EntryId[],
   ): Promise<ReadonlyMap<EntryId, readonly EntryRecord[]>>;
   /**
-   * `conversationId`'s entries of one of `kinds` (strictly before `before` when given), oldest first, each paired
-   * with its issuing task's `assistant_id` when present: one query, no pagination or `jsonb` record casts.
+   * `conversationId`'s entries of one of `kinds`, oldest first, each paired with its issuing task's `assistant_id`
+   * when present: one query, no pagination or `jsonb` record casts.
    */
   ledgerEntries(
     conversationId: ConversationId,
     kinds: readonly string[],
-    before?: EntryId,
   ): Promise<
     readonly {
       readonly entry: EntryRecord;
@@ -2505,12 +2488,7 @@ export const readPostgresSnapshot = async <T>(
               }
               return grouped;
             },
-            ledgerEntries: async (conversationId, kinds, before) => {
-              const params: unknown[] = [storageId, conversationId, kinds];
-              const below =
-                before === undefined
-                  ? ""
-                  : `AND e.id < ${bind(params, before)}`;
+            ledgerEntries: async (conversationId, kinds) => {
               const rows = await all<{
                 record: string;
                 assistant_id: string | null;
@@ -2521,9 +2499,9 @@ export const readPostgresSnapshot = async <T>(
                   LEFT JOIN ${tables.tasks} t
                     ON t.storage_id = e.storage_id AND t.id = e.by_task_id
                   WHERE e.storage_id = $1 AND e.conversation_id = $2
-                    AND e.kind = ANY($3::text[]) ${below}
+                    AND e.kind = ANY($3::text[])
                   ORDER BY e.id ASC`,
-                params,
+                [storageId, conversationId, kinds],
               );
               return rows.map(({ record, assistant_id }) => {
                 const entry = parseJson<EntryRecord>(record);
@@ -2596,7 +2574,6 @@ export const readPostgresSnapshot = async <T>(
         signal,
       ),
     (error) => signal?.aborted !== true && isTransientPostgresFailure(error),
-    options.transientRetryMs ?? defaultTransientRetryMs,
     undefined,
   );
 };

@@ -58,7 +58,7 @@ import type { AddressInfo } from "node:net";
 import type { Pool } from "pg";
 
 /** The largest request body read, as Brunch's HASH route allows; a transport bound, not a limit on a send's size. */
-export const maxBodyBytes = 16 * 1024 * 1024;
+const maxBodyBytes = 16 * 1024 * 1024;
 
 /** A new conversation's `maxTurns` unless the server is given one: the tool rounds one run takes at most. */
 export const defaultMaxTurns = 100;
@@ -466,7 +466,7 @@ export const startHashAgentServer = async ({
       answer(response, 400, { error: "invalid-json" });
       return;
     }
-    const { storageKey, conversationId, binding } = admitted;
+    const { storageKey, binding } = admitted;
     if (match[2] === "abort") {
       if (!isEmptyObject(json)) {
         answer(response, 400, {
@@ -475,11 +475,7 @@ export const startHashAgentServer = async ({
         });
         return;
       }
-      const stop = await abortConversation(
-        submitOptions,
-        { storageKey, conversationId },
-        binding,
-      );
+      const stop = await abortConversation(submitOptions, storageKey, binding);
       if (stop.kind === "forbidden") {
         answer(response, 403, { error: "forbidden" });
         return;
@@ -495,7 +491,7 @@ export const startHashAgentServer = async ({
 
     const outcome = await submitToConversation(
       submitOptions,
-      { storageKey, conversationId },
+      storageKey,
       binding,
       parsed.body,
     );

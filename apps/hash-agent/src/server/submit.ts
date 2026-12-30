@@ -56,9 +56,7 @@ const context = BACKGROUND_CONTEXT;
 /** Maximum unsettled submissions (`placed` + `queued`) allowed per conversation; the 9th is refused 503. */
 export const maxUnsettledSends = 8;
 
-export { bindingAllows, type ConversationBinding };
-
-export type SubmitOutcome =
+type SubmitOutcome =
   | { readonly kind: "stored"; readonly receipt: SubmitReceipt }
   | { readonly kind: "forbidden" }
   /** The send can fit no frame of the conversation, however empty: nothing was stored or claimed for it. */
@@ -131,15 +129,7 @@ export type SubmitOptions = {
  */
 export const submitToConversation = async (
   { pool, schema, conversations, model, maxTurns, reserveSend }: SubmitOptions,
-  {
-    storageKey,
-    conversationId,
-  }: {
-    /** Where the conversation is stored. */
-    readonly storageKey: string;
-    /** The conversation's ID as its client names it, which its public frames carry. */
-    readonly conversationId: string;
-  },
+  storageKey: string,
   binding: ConversationBinding,
   { clientDeliveryKey, input, tooLarge }: SubmitBody,
 ): Promise<SubmitOutcome> => {
@@ -188,7 +178,7 @@ export const submitToConversation = async (
 
   let writer: ConversationWriter | undefined;
   try {
-    writer = await conversations.acquire(storageKey, conversationId);
+    writer = await conversations.acquire(storageKey);
     const { harness, storage } = writer;
     const root = await harness.root(context, {
       agent: { model, extensions: [hashAgent], maxTurns },

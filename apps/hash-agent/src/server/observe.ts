@@ -33,7 +33,7 @@ import type { CommitObservation } from "@earendil-works/pi-durable";
 import type { Pool } from "pg";
 
 /** An SSE comment that keeps an idle stream's connection open; no client event. */
-export const heartbeatFrame = ": heartbeat\n\n";
+const heartbeatFrame = ": heartbeat\n\n";
 
 /** The conversation's binding refuses this observer; nothing about it was sent. */
 export class ObserveForbidden extends Error {
@@ -43,7 +43,7 @@ export class ObserveForbidden extends Error {
   }
 }
 
-export type ObserveOptions = {
+type ObserveOptions = {
   /** Where the conversation is stored. */
   readonly key: string;
   /** The conversation's ID as its client names it. */

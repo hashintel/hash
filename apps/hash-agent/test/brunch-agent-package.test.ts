@@ -120,7 +120,6 @@ test("this app's NodeNext compiler types the package from its emitted declaratio
     expect.arrayContaining([
       "dist/index.d.ts",
       "dist/agent/hash-guidance.d.ts",
-      "dist/agent/basis.d.ts",
       "dist/server/http.d.ts",
     ]),
   );

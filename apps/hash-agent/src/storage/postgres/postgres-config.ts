@@ -41,7 +41,7 @@ export type PostgresConfig = {
   readonly schema: string;
 };
 
-export const defaultPostgresSchema = "hash_agent";
+const defaultPostgresSchema = "hash_agent";
 
 /** Schema names are interpolated into SQL, so only plain lowercase identifiers are accepted. */
 const schemaNamePattern = /^[a-z_][a-z0-9_]{0,62}$/u;

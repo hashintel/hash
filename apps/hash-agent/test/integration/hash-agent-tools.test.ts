@@ -19,7 +19,6 @@ import { ConversationActorDoc } from "../../src/server/hash-entry/conversation-a
 import {
   frameBudgetBytes,
   type PublicMessage,
-  toolCallRow,
 } from "../../src/server/public-conversation.ts";
 import {
   submitRequestId,
@@ -344,15 +343,18 @@ test("two calls a provider gives one ID both run as its first: their rows, issue
         const held = await observedFrame(server, alice);
         // Each row is the call its task runs, named by its native task ID.
         expect(toolRows(held.record)).toEqual(
-          tasks.map(
-            ({ id }) =>
-              toolCallRow({
-                taskId: id,
-                assistantId: 0,
+          tasks.map(({ id }) => ({
+            id: `tool:${id}`,
+            role: "assistant",
+            parts: [
+              {
+                type: "toolCall",
+                toolCallId: `tool:${id}`,
                 toolName: "activate_skill",
                 input: ran,
-              }).message,
-          ),
+              },
+            ],
+          })),
         );
         gated.release();
 

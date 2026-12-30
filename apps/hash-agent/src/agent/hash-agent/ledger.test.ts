@@ -1,7 +1,7 @@
 /**
- * The Ledger's history and closing rules over constructed facts: the shared history shape the Brunch library folds,
- * cut as it stood before an issuing entry; a call's arguments read and judged as `ledger_commit` takes them; and
- * whether an exchange has replied. Storage, the tools' runs and their public rows are proved in the integration tests.
+ * The Ledger's history and closing rules over constructed facts: the shared history shape the Brunch library folds; a
+ * call's arguments read and judged as `ledger_commit` takes them; and whether an exchange has replied. Storage, the
+ * tools' runs and their public rows are proved in the integration tests.
  */
 import {
   type EntryId,
@@ -68,7 +68,7 @@ const opened: LedgerFacts = {
   results: [],
 };
 
-test("recorded commits fold in entry and call order, anchored to their sends; a cut before an issuing entry leaves out its whole batch", () => {
+test("recorded commits fold in entry and call order, anchored to their sends", () => {
   // Two calls of one assistant entry (2), stored out of task order, then a later exchange's commit (5).
   let facts = recorded(opened, 3, 2);
   facts = recorded(facts, 4, 2);
@@ -104,15 +104,6 @@ test("recorded commits fold in entry and call order, anchored to their sends; a 
     ["e2", "send:1"],
     ["e3", "send:7"],
   ]);
-
-  // As it stood when entry 6 was issued: without its batch, its send included.
-  expect(
-    foldCommits(ledgerHistoryOf(facts, { before: entry(6) })).revision,
-  ).toBe(2);
-  // As it stood when entry 2 was issued: no commit at all.
-  expect(
-    foldCommits(ledgerHistoryOf(facts, { before: entry(2) })).revision,
-  ).toBe(0);
 });
 
 test("the running call is last of its entry, after its settled siblings, and receives the next IDs", () => {

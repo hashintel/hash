@@ -853,20 +853,20 @@ test("the registry shares one cold open, peeks without opening, and closes a wri
   expect(await storageRow("registry-cold")).toBeUndefined();
 
   const [one, two] = await Promise.all([
-    conversations.acquire("registry-shared", "shared"),
-    conversations.acquire("registry-shared", "shared"),
+    conversations.acquire("registry-shared"),
+    conversations.acquire("registry-shared"),
   ]);
   expect(one).toBe(two);
   expect(await conversations.peek("registry-shared")).toBe(one);
 
   // Closing while an open is in flight: the open completes, its Harness is closed, and the acquire refuses.
-  const opening = conversations.acquire("registry-closing", "closing");
+  const opening = conversations.acquire("registry-closing");
   const closing = conversations.close();
   await expect(opening).rejects.toThrow("closed");
   await closing;
   await expect(one.harness.closed).resolves.toEqual({ kind: "closed" });
   expect(conversations.size).toBe(0);
-  await expect(conversations.acquire("registry-late", "late")).rejects.toThrow(
+  await expect(conversations.acquire("registry-late")).rejects.toThrow(
     "closed",
   );
   expect(await storageRow("registry-late")).toBeUndefined();
@@ -885,28 +885,19 @@ test("a writer is unavailable the moment it is retired or the registry starts cl
     },
   });
 
-  const retired = await conversations.acquire(
-    "registry-retired",
-    "registry-retired",
-  );
+  const retired = await conversations.acquire("registry-retired");
   expect(conversations.isAvailable(retired)).toBe(true);
   conversations.retire(retired);
   expect(conversations.isAvailable(retired)).toBe(false);
   expect(await conversations.peek("registry-retired")).toBeUndefined();
-  const replacement = await conversations.acquire(
-    "registry-retired",
-    "registry-retired",
-  );
+  const replacement = await conversations.acquire("registry-retired");
   expect(replacement.harness).not.toBe(retired.harness);
   await expect(retired.harness.closed).resolves.toEqual({ kind: "closed" });
   // The predecessor's close left its replacement in place.
   expect(await conversations.peek("registry-retired")).toBe(replacement);
 
   // A retired writer whose close fails: the failure is told, not left unhandled.
-  const failing = await conversations.acquire(
-    "registry-failing-close",
-    "registry-failing-close",
-  );
+  const failing = await conversations.acquire("registry-failing-close");
   const closeFailure = new Error("close failed");
   const realClose = failing.harness.close.bind(failing.harness);
   failing.harness.close = () => Promise.reject(closeFailure);

@@ -33,8 +33,6 @@ export class ConversationRegistryClosed extends Error {
 export type ConversationWriter = {
   readonly harness: Harness;
   readonly storage: PostgresStorage;
-  /** The conversation's ID as its client names it. */
-  readonly conversationId: string;
 };
 
 /** The writer awaited was retired or closed before the request could use it; a retry opens a new one. */
@@ -47,13 +45,12 @@ export class ConversationWriterUnavailable extends Error {
 
 type Entry = {
   readonly key: string;
-  readonly conversationId: string;
   readonly opening: Promise<ConversationWriter>;
   /** Its writer, once opened. */
   writer?: ConversationWriter;
 };
 
-export type ConversationRegistryOptions = {
+type ConversationRegistryOptions = {
   readonly pool: Pool;
   readonly schema: string;
   readonly models: Models;
@@ -123,7 +120,6 @@ export const createConversationRegistry = ({
 
   const open = async (
     key: string,
-    conversationId: string,
     entry: () => Entry,
   ): Promise<ConversationWriter> => {
     const storage = await openPostgresStorage({ pool, schema, key });
@@ -146,7 +142,7 @@ export const createConversationRegistry = ({
       });
       throw error;
     }
-    const writer = { harness, storage, conversationId };
+    const writer = { harness, storage };
     const opened = entry();
     entries.set(harness, opened);
     opened.writer = writer;
@@ -230,24 +226,15 @@ export const createConversationRegistry = ({
      * `ConversationWriterUnavailable` when the writer became unavailable while the request awaited it, and the open's
      * error when it fails.
      */
-    acquire: async (
-      key: string,
-      conversationId: string,
-    ): Promise<ConversationWriter> => {
+    acquire: async (key: string): Promise<ConversationWriter> => {
       if (sealed) {
         throw new ConversationRegistryClosed();
       }
       let entry = slots.get(key);
-      if (entry !== undefined && entry.conversationId !== conversationId) {
-        throw new Error(
-          `The writer of ${key} serves conversation ${JSON.stringify(entry.conversationId)}, not ${JSON.stringify(conversationId)}.`,
-        );
-      }
       if (entry === undefined) {
         const created: Entry = {
           key,
-          conversationId,
-          opening: open(key, conversationId, () => created),
+          opening: open(key, () => created),
         };
         created.opening.catch(() => {
           markUnavailable(created);

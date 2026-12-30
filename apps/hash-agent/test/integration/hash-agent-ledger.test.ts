@@ -1,9 +1,8 @@
 /**
  * HASH's Ledger tools through the real boundaries of `hash-agent-fixture.ts`: the production server over TCP, Pi
  * Durable's Harness and its tool tasks, and the Postgres storage the runtime role only reads and writes rows of, with
- * a scripted provider. The Ledger is read back from Postgres alone (`readLedger` over a read-only Harness's commit),
- * current and as it stood at an issuing entry; a server in its own process (`hash-agent-crash-child.ts`), killed
- * mid-commit, loses its writer for real.
+ * a scripted provider. The Ledger is read back from Postgres alone (`readLedger` over a read-only snapshot); a server
+ * in its own process (`hash-agent-crash-child.ts`), killed mid-commit, loses its writer for real.
  */
 import {
   fauxText,
@@ -12,7 +11,6 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import {
   type ConversationId,
-  type EntryId,
   type JsonObject,
 } from "@earendil-works/pi-durable";
 import { expect, test, vi } from "vitest";
@@ -114,63 +112,14 @@ const storedCommits = async (key: string) =>
     ];
   });
 
-/** `key`'s assistant entries, oldest first. */
-const assistantEntries = async (key: string) =>
-  (
-    await runtimePool().query<{ id: string }>(
-      `SELECT e.id FROM "${schema}".entries e JOIN "${schema}".storages USING (storage_id)
-        WHERE storage_key = $1 AND e.kind = 'pi.assistant' ORDER BY e.id`,
-      [key],
-    )
-  ).rows.map(({ id }) => Number(id) as EntryId);
-
 const readLedger = async (
   reads: LedgerSnapshotReads,
   conversationId: ConversationId,
-  options: { readonly before?: EntryId } = {},
-) =>
-  foldCommits(
-    ledgerHistoryOf(
-      await readLedgerFacts(reads, conversationId, options),
-      options,
-    ),
-  );
+) => foldCommits(ledgerHistoryOf(await readLedgerFacts(reads, conversationId)));
 
-/** The Ledger's revision as Postgres holds it: current, or as it stood before the entry `before`. */
-const revisionOf = async (key: string, before?: EntryId) =>
-  readStored(key, async (snapshot, rootId) => {
-    const folded = await readLedger(
-      snapshot,
-      rootId,
-      before === undefined ? {} : { before },
-    );
-    return folded.revision;
-  });
-
-/** The newest entry the fold as it stood before `before` reads: the cut is the storage read's, not only the fold's. */
-const newestEntryRead = async (key: string, before: EntryId) =>
-  readStored(key, async (snapshot, rootId) => {
-    let newest = 0;
-    await readLedger(
-      {
-        ledgerEntries: async (conversationId, kinds, cut) => {
-          const items = await snapshot.ledgerEntries(
-            conversationId,
-            kinds,
-            cut,
-          );
-          for (const { entry } of items) {
-            newest = Math.max(newest, entry.id);
-          }
-          return items;
-        },
-        submissions: (conversationId) => snapshot.submissions(conversationId),
-      },
-      rootId,
-      { before },
-    );
-    return newest;
-  });
+/** The Ledger's revision as Postgres holds it. */
+const revisionOf = async (key: string) =>
+  (await readStored(key, readLedger)).revision;
 
 const dryer = {
   entries: [
@@ -201,7 +150,7 @@ const nothing = { entries: [], endTurn: true } as const satisfies JsonObject;
 const commit = (input: JsonObject, id: string) =>
   fauxToolCall("ledger_commit", input, { id });
 
-test("ledger turns record, query and close from native results: receipts, refusals, invalid routes and closings, shown whole and folded from Postgres alone, current and as of an issuing entry", async () => {
+test("ledger turns record, query and close from native results: receipts, refusals, invalid routes and closings, shown whole and folded from Postgres alone", async () => {
   const scripted = scriptedProvider();
   scripted.script([
     // First exchange: a reply, then commit, query and a closing commit in one batch. The query never terminates, so
@@ -444,19 +393,7 @@ test("ledger turns record, query and close from native results: receipts, refusa
   expect(recorded.map(({ commitId }) => commitId)).toEqual(
     recorded.map(({ taskId }) => `tool:${taskId}`),
   );
-  const assistants = await assistantEntries(key);
   expect(await revisionOf(key)).toBe(5);
-  // As each issuing entry found it: without its own batch.
-  expect(await revisionOf(key, assistants[0])).toBe(0);
-  expect(await revisionOf(key, assistants[1])).toBe(2);
-  expect(await revisionOf(key, assistants[6])).toBe(4);
-  for (const before of [assistants[0], assistants[1], assistants[6]]) {
-    if (before === undefined) {
-      throw new Error("Too few assistant entries.");
-    }
-    // oxlint-disable-next-line eslint/no-await-in-loop -- One read at a time.
-    expect(await newestEntryRead(key, before)).toBeLessThan(before);
-  }
 
   // Reopened from Postgres alone, the conversation shows the same rows.
   await withServer(

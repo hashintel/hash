@@ -56,17 +56,17 @@ export const frameBudgetBytes = 262_144;
 export const maxDisplayedProseBytes = 32_768;
 
 /** Maximum retained terminal receipt+settlement pairs per frame. */
-export const maxTerminalSends = queuedInputTerminalRetention;
+const maxTerminalSends = queuedInputTerminalRetention;
 
 /** Stored input this projection has no public form for. */
-export class UnsupportedStoredInput extends Error {
+class UnsupportedStoredInput extends Error {
   constructor(what: string) {
     super(`The conversation stores input with no public form: ${what}.`);
     this.name = "UnsupportedStoredInput";
   }
 }
 
-export type PublicTextPart = {
+type PublicTextPart = {
   readonly type: "text";
   readonly text: string;
   readonly partial: boolean;
@@ -75,7 +75,7 @@ export type PublicTextPart = {
 };
 
 /** A tool call the server issued: its stable `tool:<task>` ID and whole input. */
-export type PublicToolCallPart = {
+type PublicToolCallPart = {
   readonly type: "toolCall";
   readonly toolCallId: string;
   readonly toolName: string;
@@ -83,7 +83,7 @@ export type PublicToolCallPart = {
 };
 
 /** That a call completed and whether as an error; typed client output (e.g. `ledger_commit` receipt) when present. */
-export type PublicToolResultPart = {
+type PublicToolResultPart = {
   readonly type: "toolResult";
   readonly toolCallId: string;
   readonly isError: boolean;
@@ -91,7 +91,7 @@ export type PublicToolResultPart = {
 };
 
 /** Typed Ledger review comments sent by the user (never a spoken text turn). */
-export type PublicLedgerCommentsPart = {
+type PublicLedgerCommentsPart = {
   readonly type: "ledgerComments";
   readonly comments: readonly LedgerComment[];
 };
@@ -114,11 +114,11 @@ export type PublicSendReceipt = {
   readonly status: "queued" | "placed" | "withdrawn";
 };
 
-export type PublicSettlement = SendSettlement & {
+type PublicSettlement = SendSettlement & {
   readonly submissionId: string;
 };
 
-export type PublicConversationState = "absent" | "idle" | "running";
+type PublicConversationState = "absent" | "idle" | "running";
 
 export type PublicConversation = {
   readonly conversationId: string;
@@ -130,7 +130,7 @@ export type PublicConversation = {
   readonly settlements: readonly PublicSettlement[];
 };
 
-export type RowOrder =
+type RowOrder =
   | { readonly entry: number; readonly sub?: number }
   | { readonly live: true }
   | { readonly unplaced: number };
