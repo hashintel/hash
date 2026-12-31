@@ -44,7 +44,7 @@ const patches = editNet(net, rename); // the edit, made on a copy
 const change = handle.apply(patches, { author, action }); // the store takes it
 if (change === null) return; // refused: nothing to undo
 
-done.push(patches); // what undo will reverse
+done.push({ patches, before: net }); // what undo will reverse
 ```
 
 `apply` is synchronous, so the canvas shows the edit in the same frame. What
@@ -56,7 +56,7 @@ net = applyPatches(net, patches);
 
 // In Automerge: the same patches, written into the document.
 document.change(
-  (draft) => writePatches(draft.petriNetDefinition, patches, updateText),
+  (draft) => writePatches(draft.petriNetDefinition, patches, spliceText),
   { message: messageOf(details) },
 );
 ```
@@ -72,13 +72,30 @@ points at another item as soon as somebody adds one above it. The value
 before makes a patch reversible, and lets undo see that somebody changed the
 same thing since.
 
+An edit to a piece of code or to a description is a patch of its own, which
+holds what was typed and where:
+
+```ts
+{
+  op: "text",
+  path: ["transitions", "91d4…", "lambdaCode"],
+  edits: [{ index: 7, removed: "1", inserted: "rate * 2" }],
+}
+```
+
+An index counts from the start of the text as it was before the patch. Core
+finds these ranges by comparing the two texts, so a mutation still sets the
+whole text. The Automerge handle writes the ranges alone, and two people who
+type in two parts of one function both keep what they typed.
+
 ## Undo
 
 ![You move a place, Ada renames another, and your undo is a third change that moves the place back and keeps the new name](./undo-as-a-change.d2)
 
 ```ts
-const last = done.pop();
-const back = applicablePatches(net, invertPatches(last)); // without what others changed since
+const { patches, before } = done.pop();
+const made = applyPatches(before, patches); // the net your edit made
+const back = applicablePatches(net, invertPatches(patches), made); // without what others changed since
 handle.apply(back, { author, action: "undo" });
 ```
 
@@ -86,6 +103,10 @@ handle.apply(back, { author, action: "undo" });
   assistant's included. A change from another tab is never on that list.
 - **No overwriting.** If somebody moved your place after you did, your undo
   leaves it where they put it and goes on to your edit before.
+- **Your part of a text.** If somebody typed in the same function after you
+  did, your undo compares the text your edit made with the text there is now,
+  and takes your part back from where it has moved to. If they changed the same
+  characters, it leaves that text alone.
 - **The same for both stores.** Undo is in the instance, so a new handle has it
   without writing any.
 
@@ -221,7 +242,9 @@ handle was not measured.
 
 - **An arc can lose its place** when one person deletes a place while another
   draws an arc to it.
-- **Undo leaves a whole text alone** once somebody else typed one letter in it.
+- **A code editor you are typing in does not show what somebody else types
+  there** until you leave it, and your next key writes your whole text over
+  theirs.
 - **An author is a claim.** Anybody who can write to the store can write any
   name.
 
