@@ -1,16 +1,27 @@
 import {
+  type Camera,
   Box3,
   BoxGeometry,
+  BufferGeometry,
   Color,
   InstancedMesh,
   Matrix4,
   MeshStandardMaterial,
+  OrthographicCamera,
   PerspectiveCamera,
+  Raycaster,
+  Vector2,
   Vector3,
 } from "three";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { createMeshes } from "./meshes";
+import { buildDrawList } from "../draw-list";
+import { homeOrbit } from "../orbit";
+import { sceneCamera } from "../scene-camera";
+import { createMeshes, drawsOf } from "./meshes";
+
+import type { ModelStates } from "../model-store";
+import type { SceneNode } from "../scene";
 
 vi.mock("../color", () => ({
   colorOf: (css: string) => new Color(css),
@@ -132,7 +143,7 @@ it("draws a model with a copy of its material, and lets go of the copy only", ()
   picture.update({
     bounds: new Box3(),
     solids: [],
-    instanced: new Map([[primitive, [new Matrix4()]]]),
+    instanced: new Map([[primitive, [{ matrix: new Matrix4() }]]]),
   });
   const [mesh] = picture.group.children;
   if (
@@ -148,4 +159,233 @@ it("draws a model with a copy of its material, and lets go of the copy only", ()
   picture.dispose();
   expect(copyLetGo).toHaveBeenCalledOnce();
   expect(modelLetGo).not.toHaveBeenCalled();
+});
+
+describe("the tooltip along a ray", () => {
+  const at = (x: number, z = 0) => ({
+    position: [x, 0, z] as const,
+    rotation: [0, 0, 0] as const,
+    scale: [1, 1, 1] as const,
+  });
+  const cube = (
+    x: number,
+    z: number,
+    rest: { tooltip?: string; opacity?: number },
+  ): Extract<SceneNode, { kind: "box" }> => ({
+    kind: "box",
+    ...at(x, z),
+    size: [1, 1, 1],
+    color: "#336699",
+    opacity: 1,
+    ...rest,
+    tooltip: rest.tooltip ? { text: rest.tooltip } : undefined,
+  });
+  const crate = (x: number, tooltip: string): SceneNode => ({
+    kind: "model",
+    ...at(x),
+    name: "Crate",
+    size: null,
+    tooltip: { text: tooltip },
+  });
+  const models = new Map([["Crate", "/crate.glb"]]);
+  /** An L of two boxes: the corner at the upper right is empty. */
+  const ready: ModelStates = new Map([
+    [
+      "/crate.glb",
+      {
+        status: "ready",
+        bytes: 0,
+        model: {
+          primitives: [
+            new Matrix4().makeTranslation(-0.5, 0, 0),
+            new Matrix4().makeTranslation(0.5, -1, 0),
+            new Matrix4().makeTranslation(-0.5, -1, 0),
+          ].map((matrix) => ({
+            geometry: new BoxGeometry(),
+            material: new MeshStandardMaterial(),
+            matrix,
+          })),
+          vertexCount: 0,
+          box: new Box3(new Vector3(-1, -1.5, -0.5), new Vector3(1, 0.5, 0.5)),
+        },
+      },
+    ],
+  ]);
+
+  /** Reads the tooltip where the camera sees a point of the scene. */
+  const scene = (
+    nodes: readonly SceneNode[],
+    projection: "perspective" | "orthographic" = "perspective",
+    states: ModelStates = ready,
+  ) => {
+    const picture = createMeshes();
+    const draws = drawsOf(buildDrawList(nodes), models, states);
+    picture.update(draws);
+    const camera: Camera = sceneCamera({
+      options: {
+        navigation: "none",
+        projection,
+        camera: [0, 0, 20],
+        target: [0, 0, 0],
+      },
+      bounds: draws.bounds,
+      orbit: homeOrbit,
+      aspect: 2,
+    });
+    return (x: number, y = 0) => {
+      const { x: across, y: up } = new Vector3(x, y, 0.5).project(camera);
+      const ray = new Raycaster();
+      ray.setFromCamera(new Vector2(across, up), camera);
+      return picture.tooltipAlong(ray)?.text ?? null;
+    };
+  };
+
+  it.each(["perspective", "orthographic"] as const)(
+    "tells apart copies of one shape and of one model in a %s view",
+    (projection) => {
+      const tooltip = scene(
+        [
+          cube(-6, 0, { tooltip: "left" }),
+          cube(-4, 0, { tooltip: "right" }),
+          crate(0, "first crate"),
+          crate(4, "second crate"),
+        ],
+        projection,
+      );
+      expect([-6, -4, -5, -0.5, 3.5].map((x) => tooltip(x))).toEqual([
+        "left",
+        "right",
+        null,
+        "first crate",
+        "second crate",
+      ]);
+      // The mesh counts, not the box around it.
+      expect(tooltip(0.5)).toBeNull();
+      expect(tooltip(0.5, -1)).toBe("first crate");
+    },
+  );
+
+  it("is that of the box that stands in for a model on its way", () => {
+    expect(scene([crate(0, "crate")], "perspective", new Map())(0, 0.5)).toBe(
+      "crate",
+    );
+  });
+
+  it("stops at what hides the rest, and not at what is see-through", () => {
+    const behind = cube(0, 0, { tooltip: "machine" });
+    expect(scene([behind, cube(0, 3, {})])(0)).toBeNull();
+    expect(scene([behind, cube(0, 3, { tooltip: "" })])(0)).toBeNull();
+    expect(scene([behind, cube(0, 3, { opacity: 0.4 })])(0)).toBe("machine");
+    expect(
+      scene([behind, cube(0, 3, { opacity: 0, tooltip: "zone" })])(0),
+    ).toBe("zone");
+  });
+
+  it("is that of the nearest surface, not of the nearest box around one", () => {
+    const ball: SceneNode = {
+      kind: "sphere",
+      ...at(0),
+      radius: 2,
+      color: "#336699",
+      opacity: 1,
+      tooltip: { text: "ball" },
+    };
+    // Near its rim the ball curves away behind the cube, while the box
+    // around the ball still starts in front of it.
+    const read = scene([ball, cube(1.8, 0.75, { tooltip: "cube" })]);
+    expect(read(1.8)).toBe("cube");
+    expect(read(0)).toBe("ball");
+    expect(scene([ball, cube(1.8, 0.75, {})])(1.8)).toBeNull();
+  });
+
+  it("is that of the first drawn of two surfaces in one place", () => {
+    const picture = createMeshes();
+    const ray = new Raycaster(new Vector3(0.5, 0, 9), new Vector3(0, 0, -1));
+    // A step: the ray meets its lower half, in the plane of the zone's front,
+    // while the box around it starts at the upper half, nearer than the zone.
+    const step = {
+      geometry: new BufferGeometry().setFromPoints([
+        new Vector3(-2, -1, 1),
+        new Vector3(0, -1, 1),
+        new Vector3(-1, 1, 1),
+        new Vector3(0, -1, 0),
+        new Vector3(2, -1, 0),
+        new Vector3(0.5, 1, 0),
+      ]),
+      material: new MeshStandardMaterial(),
+      matrix: new Matrix4(),
+    };
+    const zone = (x: number) => ({
+      ...box(x, "blue", 0),
+      matrix: new Matrix4().makeTranslation(x, 0, -0.5),
+      tooltip: { text: "zone" },
+    });
+    const show = (...solids: ReturnType<typeof zone>[]) =>
+      picture.update({
+        bounds: new Box3(),
+        solids,
+        instanced: new Map([[step, [{ matrix: new Matrix4() }]]]),
+      });
+    show(zone(0.5));
+    expect(picture.tooltipAlong(ray)?.text).toBe("zone");
+    // The batch of zones is made again to hold more, and is now drawn after
+    // the step.
+    show(zone(0.5), zone(5), zone(8));
+    expect(picture.tooltipAlong(ray)).toBeNull();
+  });
+
+  it("has an area around every part it is for, on screen", () => {
+    const picture = createMeshes();
+    const tooltip = { text: "machine" };
+    const draws = drawsOf(
+      buildDrawList([
+        { ...cube(-3, 0, {}), tooltip },
+        { ...cube(1, 0, {}), tooltip },
+        cube(6, 0, { tooltip: "machine" }),
+      ]),
+      models,
+      ready,
+    );
+    picture.update(draws);
+    const areaFrom = (z: number) => {
+      // Ten units from the middle to each side, and five up and down.
+      const camera = new OrthographicCamera(-10, 10, 5, -5, 0, 100);
+      camera.position.set(0, 0, z);
+      camera.updateMatrixWorld();
+      return picture.areaOf(tooltip, camera);
+    };
+    const area = areaFrom(20);
+    expect(area?.min.x).toBeCloseTo(-0.35);
+    expect(area?.max.x).toBeCloseTo(0.15);
+    expect(area?.min.y).toBeCloseTo(-0.1);
+    expect(area?.max.y).toBeCloseTo(0.1);
+    // Part of it is behind the camera.
+    expect(areaFrom(0)).toBeNull();
+  });
+
+  it("leaves the framing alone when it is on a solid that draws nothing", () => {
+    const boundsOf = (...nodes: SceneNode[]) =>
+      drawsOf(buildDrawList(nodes), models, ready).bounds;
+    const machine = cube(0, 0, {});
+    const without = boundsOf(machine);
+    expect(
+      boundsOf(machine, cube(9, 0, { opacity: 0, tooltip: "zone" })),
+    ).toEqual(without);
+    expect(boundsOf(cube(0, 0, { tooltip: "machine" }))).toEqual(without);
+    // Without a tooltip, an unseen solid keeps its place in the view.
+    expect(boundsOf(machine, cube(9, 0, { opacity: 0 })).max.x).toBe(9.5);
+  });
+
+  it("follows what the last frame drew", () => {
+    const picture = createMeshes();
+    const ray = new Raycaster(new Vector3(0, 0, 9), new Vector3(0, 0, -1));
+    const show = (...nodes: SceneNode[]) =>
+      picture.update(drawsOf(buildDrawList(nodes), models, ready));
+    show(cube(0, 0, { tooltip: "before" }));
+    expect(picture.tooltipAlong(ray)?.text).toBe("before");
+    show(cube(3, 0, { tooltip: "gone by" }), cube(0, 0, { tooltip: "after" }));
+    expect(picture.tooltipAlong(ray)?.text).toBe("after");
+    show(cube(3, 0, { tooltip: "gone by" }));
+    expect(picture.tooltipAlong(ray)).toBeNull();
+  });
 });

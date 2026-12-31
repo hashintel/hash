@@ -11,6 +11,7 @@ import type {
   VisualizerNotice,
   VisualizerState,
   VisualizerSurface,
+  VisualizerTooltip,
 } from "../../plugins/plugin-visualizer";
 import type { PictureStatus, PictureView } from "./picture-driver";
 
@@ -60,6 +61,7 @@ const recorder = (
   const frames: VisualizerFrame[] = [];
   const statuses: PictureStatus[] = [];
   const notices: (readonly VisualizerNotice[])[] = [];
+  const tooltips: (VisualizerTooltip | null)[] = [];
   const element = document.createElement("div");
   const driver = createPictureDriver({
     visualizer: {
@@ -71,6 +73,7 @@ const recorder = (
     element,
     onStatus: (status) => statuses.push(status),
     onNotices: (said) => notices.push(said),
+    onTooltip: (tooltip) => tooltips.push(tooltip),
   });
   return {
     driver,
@@ -79,6 +82,7 @@ const recorder = (
     frames,
     statuses,
     notices,
+    tooltips,
     drawn: () => frames.map(inShort),
   };
 };
@@ -282,7 +286,7 @@ describe("createPictureDriver", () => {
 
   it("ends a picture whose draw throws, and starts another with the next code", async () => {
     const error = new Error("no context");
-    const { driver, element, surfaces, statuses, drawn } = recorder(
+    const { driver, element, surfaces, statuses, tooltips, drawn } = recorder(
       (draw) => (frame) => {
         if (frame.compiled === "bad") {
           // The draw it asked for goes with it, and holds back no other.
@@ -298,6 +302,9 @@ describe("createPictureDriver", () => {
     await paint();
     expect(statuses.at(-1)).toEqual({ kind: "plugin", error });
     expect(surfaces[0]?.signal.aborted).toBe(true);
+    // What it said on hover goes too, and it says nothing more.
+    surfaces[0]?.showTooltip({ text: "Too late.", x: 0, y: 0 });
+    expect(tooltips).toEqual([null]);
 
     // Nothing but other code gives it another chance.
     driver.show(passed(2));

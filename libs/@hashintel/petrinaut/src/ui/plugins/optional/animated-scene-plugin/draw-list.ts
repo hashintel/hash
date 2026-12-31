@@ -5,7 +5,7 @@
  */
 import { Euler, Matrix4, Quaternion, Vector3 } from "three";
 
-import type { Placed, SceneNode, SceneVector } from "./scene";
+import type { Hoverable, Placed, SceneNode, SceneVector } from "./scene";
 
 export type SolidShape = "box" | "sphere" | "cylinder" | "cone";
 
@@ -13,14 +13,14 @@ export type SolidShape = "box" | "sphere" | "cylinder" | "cone";
  * A solid to draw. Its matrix carries its own dimensions, so every solid of
  * one shape is the same unit mesh under a different matrix.
  */
-export type SolidDraw = {
+export type SolidDraw = Hoverable & {
   shape: SolidShape;
   matrix: Matrix4;
   color: string;
   opacity: number;
 };
 
-export type ModelDraw = {
+export type ModelDraw = Hoverable & {
   name: string;
   matrix: Matrix4;
   size: number | null;
@@ -100,6 +100,7 @@ const collect = (
           name: node.name,
           matrix: placement(parent, node),
           size: node.size,
+          tooltip: node.tooltip,
         });
         break;
       default:
@@ -108,6 +109,7 @@ const collect = (
           matrix: placement(parent, node).scale(dimensionsOf(node)),
           color: node.color,
           opacity: node.opacity,
+          tooltip: node.tooltip,
         });
     }
   }

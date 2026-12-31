@@ -43,6 +43,8 @@ const placed = {
   scale: "size",
 } as const;
 const painted = { color: "color", opacity: "number" } as const;
+/** Text shown while the pointer is over the element, or over what a group holds. */
+const hoverable = { tooltip: "text" } as const;
 
 /**
  * What a scene draws, and the attributes of each. Shapes are centred on
@@ -50,17 +52,29 @@ const painted = { color: "color", opacity: "number" } as const;
  */
 const elementAttributes: Readonly<Record<string, Fields>> = {
   /** Moves, turns and scales everything inside it together. */
-  group: placed,
-  box: { ...placed, ...painted, size: "size" },
-  sphere: { ...placed, ...painted, radius: "number" },
-  cylinder: { ...placed, ...painted, radius: "number", height: "number" },
-  cone: { ...placed, ...painted, radius: "number", height: "number" },
+  group: { ...placed, ...hoverable },
+  box: { ...placed, ...painted, ...hoverable, size: "size" },
+  sphere: { ...placed, ...painted, ...hoverable, radius: "number" },
+  cylinder: {
+    ...placed,
+    ...painted,
+    ...hoverable,
+    radius: "number",
+    height: "number",
+  },
+  cone: {
+    ...placed,
+    ...painted,
+    ...hoverable,
+    radius: "number",
+    height: "number",
+  },
   /**
    * A model the root declares, by `name`. With `size`, it is scaled so that
    * its longest side has that length and stood on its position; without, it
    * keeps the units and the origin of its file.
    */
-  model: { ...placed, name: "text", size: "number" },
+  model: { ...placed, ...hoverable, name: "text", size: "number" },
   /** Text that faces the viewer, written as the element's children. */
   label: { position: "vector", color: "color", fontSize: "number" },
 };
@@ -95,7 +109,7 @@ const perTransition = (
 
 /**
  * The attributes of an element that a pose can state: the ones that hold a
- * number, a vector or a colour. The name of a model is none of them.
+ * number, a vector or a colour. The name of a model and a tooltip are none.
  */
 const poseFields = (attributes: Fields): Fields =>
   Object.fromEntries(

@@ -27,7 +27,7 @@ const halfTangent = Math.tan((fieldOfView * Math.PI) / 360);
 const vertical = new Vector3(0, 1, 0);
 const unitBox = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
 
-const cornersOf = ({ min, max }: Box3): Vector3[] =>
+export const cornersOf = ({ min, max }: Box3): Vector3[] =>
   [min.x, max.x].flatMap((x) =>
     [min.y, max.y].flatMap((y) =>
       [min.z, max.z].map((z) => new Vector3(x, y, z)),

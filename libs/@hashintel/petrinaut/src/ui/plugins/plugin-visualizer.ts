@@ -91,6 +91,30 @@ export interface VisualizerNotice {
   readonly action?: { readonly label: string; readonly run: () => void };
 }
 
+/** A rectangle of a picture, in CSS pixels from the top left corner of the canvas. */
+export interface VisualizerArea {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+/** Text about what the pointer is on in a picture. */
+export interface VisualizerTooltip {
+  /** Plain text. A line break in it starts a new line. */
+  readonly text: string;
+  /** Where the pointer is, in CSS pixels from the left edge of the canvas. */
+  readonly x: number;
+  /** Where the pointer is, in CSS pixels from the top edge of the canvas. */
+  readonly y: number;
+  /**
+   * What the text is about. The text goes above it, or below it, or to its
+   * side, whichever has room first, so that both can be seen. Without it, or
+   * without the room, the text goes beside the pointer.
+   */
+  readonly around?: VisualizerArea;
+}
+
 /** What a picture draws on, and what it can ask of the editor. */
 export interface VisualizerSurface {
   /**
@@ -117,6 +141,12 @@ export interface VisualizerSurface {
    * says nothing.
    */
   readonly notify: (notices: readonly VisualizerNotice[]) => void;
+  /**
+   * Shows text beside the pointer, in place of what it showed before. `null`
+   * hides it. The picture finds what the pointer is on, and says so again
+   * when a draw changes it.
+   */
+  readonly showTooltip: (tooltip: VisualizerTooltip | null) => void;
 }
 
 /** One state of the net. */

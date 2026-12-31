@@ -4,25 +4,31 @@
  * sortable object, so Three orders them for every camera and render pass.
  */
 import {
+  Box2,
   Box3,
   BoxGeometry,
+  BufferGeometry,
   ConeGeometry,
   CylinderGeometry,
   Group,
   InstancedMesh,
   Matrix4,
+  Mesh,
   MeshStandardMaterial,
+  Ray,
   SphereGeometry,
+  Vector2,
   Vector3,
 } from "three";
 
 import { colorAlpha, colorOf } from "../color";
 import { modelFit } from "../model-store";
+import { cornersOf } from "../scene-camera";
 
 import type { DrawList, SolidDraw, SolidShape } from "../draw-list";
 import type { ModelPrimitive, ModelStates } from "../model-store";
-import type { SceneModels } from "../scene";
-import type { BufferGeometry, Color } from "three";
+import type { Hoverable, SceneModels, SceneTooltip } from "../scene";
+import type { Camera, Color, Intersection, Material, Raycaster } from "three";
 
 const unitGeometries: Record<SolidShape, BufferGeometry> = {
   box: new BoxGeometry(1, 1, 1),
@@ -42,13 +48,21 @@ const unitBoxes: Record<SolidShape, Box3> = {
 /** What stands in for a model whose file has not arrived: a pale box its size. */
 const placeholder = { color: "#94a3b8", opacity: 0.35 };
 
+/** One copy of a mesh of a model. */
+type ModelInstance = Hoverable & { matrix: Matrix4; color?: undefined };
+
+type Entry = Hoverable & { matrix: Matrix4 };
+
 /** A draw list whose models are looked up. */
 type Draws = {
   /** The solids, with a box for each model that has not arrived. */
   solids: SolidDraw[];
   /** Every placement of each mesh of each model that has arrived. */
-  instanced: Map<ModelPrimitive, Matrix4[]>;
-  /** The box around it all, the labels too. */
+  instanced: Map<ModelPrimitive, ModelInstance[]>;
+  /**
+   * The box around it all, the labels too. A solid that draws nothing and is
+   * there for its tooltip is not in it, so it moves neither view nor light.
+   */
   bounds: Box3;
 };
 
@@ -60,7 +74,7 @@ export const drawsOf = (
   const bounds = new Box3();
   const scratchBox = new Box3();
   const solids: SolidDraw[] = [...list.solids];
-  const instanced = new Map<ModelPrimitive, Matrix4[]>();
+  const instanced = new Map<ModelPrimitive, ModelInstance[]>();
 
   for (const draw of list.models) {
     const url = models.get(draw.name);
@@ -71,9 +85,12 @@ export const drawsOf = (
         .multiply(modelFit(state.model, draw.size));
       bounds.union(scratchBox.copy(state.model.box).applyMatrix4(placed));
       for (const primitive of state.model.primitives) {
-        const matrices = instanced.get(primitive) ?? [];
-        matrices.push(placed.clone().multiply(primitive.matrix));
-        instanced.set(primitive, matrices);
+        const instances = instanced.get(primitive) ?? [];
+        instances.push({
+          matrix: placed.clone().multiply(primitive.matrix),
+          tooltip: draw.tooltip,
+        });
+        instanced.set(primitive, instances);
       }
     } else {
       const side = draw.size ?? 1;
@@ -84,10 +101,17 @@ export const drawsOf = (
           .multiply(new Matrix4().makeTranslation(0, side / 2, 0))
           .scale(new Vector3(side, side, side)),
         ...placeholder,
+        tooltip: draw.tooltip,
       });
     }
   }
   for (const solid of solids) {
+    if (
+      solid.tooltip &&
+      (solid.opacity === 0 || colorAlpha(colorOf(solid.color)) === 0)
+    ) {
+      continue;
+    }
     bounds.union(
       scratchBox.copy(unitBoxes[solid.shape]).applyMatrix4(solid.matrix),
     );
@@ -121,9 +145,59 @@ const finishOf = ({ r, g, b }: Color): keyof typeof finishes => {
   return peak < 0.8 ? "steel" : "panel";
 };
 
+const boxOf = (geometry: BufferGeometry): Box3 => {
+  if (!geometry.boundingBox) {
+    geometry.computeBoundingBox();
+  }
+  return geometry.boundingBox ?? new Box3();
+};
+
+/** How many corners of triangles share a box: 64 triangles. */
+const runLength = 64 * 3;
+
+type Runs = { geometry: BufferGeometry; boxes: Box3[] };
+const runs = new WeakMap<BufferGeometry, Runs>();
+
+/**
+ * The triangles of a geometry in runs, each with the box around it, so that a
+ * ray through a large model tests only the few it comes near. Triangles next
+ * to each other in a file are mostly next to each other in the model. A run is
+ * picked with the draw range of a second geometry that shares the corners, so
+ * the one on screen is left alone.
+ */
+const runsOf = (source: BufferGeometry): Runs => {
+  const known = runs.get(source);
+  if (known) {
+    return known;
+  }
+  const { index } = source;
+  const position = source.getAttribute("position");
+  const geometry = new BufferGeometry()
+    .setIndex(index)
+    .setAttribute("position", position);
+  geometry.groups = source.groups;
+  const boxes: Box3[] = [];
+  const corner = new Vector3();
+  const count = index?.count ?? position.count;
+  for (let start = 0; start < count; start += runLength) {
+    const box = new Box3();
+    for (let i = start; i < Math.min(start + runLength, count); i++) {
+      box.expandByPoint(
+        corner.fromBufferAttribute(position, index?.getX(i) ?? i),
+      );
+    }
+    boxes.push(box);
+  }
+  const made = { geometry, boxes };
+  runs.set(source, made);
+  return made;
+};
+
 export const createMeshes = () => {
   const group = new Group();
   const batches = new Map<string | ModelPrimitive, InstancedMesh>();
+  /** What each batch draws, in the order of its instances. */
+  let entriesOf = new Map<InstancedMesh, readonly Entry[]>();
   const release = (key: string | ModelPrimitive, mesh: InstancedMesh) => {
     group.remove(mesh);
     mesh.dispose();
@@ -139,6 +213,7 @@ export const createMeshes = () => {
     for (const mesh of batches.values()) {
       mesh.count = 0;
     }
+    entriesOf = new Map();
     // A fade changes opacity every frame. Keep each translucent solid in a
     // stable slot, never batch it with another: Three sorts objects, not
     // instances, including across different shapes, finishes and opacities.
@@ -150,16 +225,18 @@ export const createMeshes = () => {
         ...drawn,
         opacity: drawn.opacity * colorAlpha(color),
       };
-      if (solid.opacity === 0) {
+      if (solid.opacity === 0 && !solid.tooltip) {
         continue;
       }
       const finish = `${solid.shape}:${finishOf(color)}`;
-      const slot = slots.get(finish) ?? 0;
-      const key =
-        solid.opacity === 1 ? `${finish}:opaque` : `${finish}:${slot}`;
-      if (solid.opacity < 1) {
-        slots.set(finish, slot + 1);
+      // Invisible tooltip zones need picking but no depth sorting.
+      let slot = solid.opacity === 1 ? "opaque" : "hidden";
+      if (solid.opacity > 0 && solid.opacity < 1) {
+        const index = slots.get(finish) ?? 0;
+        slot = String(index);
+        slots.set(finish, index + 1);
       }
+      const key = `${finish}:${slot}`;
       const bucket = buckets.get(key) ?? [];
       bucket.push(solid);
       buckets.set(key, bucket);
@@ -210,14 +287,15 @@ export const createMeshes = () => {
       }
       if ("shape" in first && !Array.isArray(mesh.material)) {
         mesh.material.opacity = first.opacity;
+        // Nothing to draw, but the pointer still finds it.
+        mesh.visible = first.opacity > 0;
       }
       mesh.count = entries.length;
+      entriesOf.set(mesh, entries);
       for (const [index, entry] of entries.entries()) {
-        if ("shape" in entry) {
-          mesh.setMatrixAt(index, entry.matrix);
+        mesh.setMatrixAt(index, entry.matrix);
+        if (entry.color !== undefined) {
           mesh.setColorAt(index, colorOf(entry.color));
-        } else {
-          mesh.setMatrixAt(index, entry);
         }
       }
       mesh.instanceMatrix.needsUpdate = true;
@@ -234,9 +312,125 @@ export const createMeshes = () => {
       }
     }
   };
+
+  /**
+   * The tooltip of the first thing `ray` meets. What lets light through and
+   * has no tooltip, such as a window, does not hide what is behind it.
+   */
+  const tooltipAlong = (ray: Raycaster): SceneTooltip | null => {
+    if (
+      ![...entriesOf.values()].some((entries) =>
+        entries.some(({ tooltip }) => tooltip),
+      )
+    ) {
+      return null;
+    }
+    // This runs on every frame drawn under the pointer. Go through the boxes
+    // the ray enters from the nearest on, and stop at the first that starts
+    // behind what was met. Of surfaces in one place, the first drawn counts.
+    const entered: {
+      mesh: InstancedMesh;
+      entry: Entry;
+      index: number;
+      order: number;
+      distance: number;
+    }[] = [];
+    const { origin } = ray.ray;
+    const matrix = new Matrix4();
+    const inverse = new Matrix4();
+    const localRay = new Ray();
+    const point = new Vector3();
+    for (const mesh of batches.values()) {
+      const box = boxOf(mesh.geometry);
+      for (const [index, entry] of (entriesOf.get(mesh) ?? []).entries()) {
+        mesh.getMatrixAt(index, matrix);
+        // Scaled to nothing, it has no inside for the ray to enter.
+        if (matrix.determinant() === 0) {
+          continue;
+        }
+        localRay.copy(ray.ray).applyMatrix4(inverse.copy(matrix).invert());
+        const order = entered.length;
+        if (box.containsPoint(localRay.origin)) {
+          entered.push({ mesh, entry, index, order, distance: 0 });
+        } else if (localRay.intersectBox(box, point)) {
+          const distance = point.applyMatrix4(matrix).distanceTo(origin);
+          entered.push({ mesh, entry, index, order, distance });
+        }
+      }
+    }
+    entered.sort((one, other) => one.distance - other.distance);
+
+    const probe = new Mesh<BufferGeometry, Material | Material[]>();
+    const hits: Intersection[] = [];
+    let nearest = Infinity;
+    let nearestOrder = Infinity;
+    let found: SceneTooltip | null = null;
+    for (const { mesh, entry, index, order, distance } of entered) {
+      // A box and a surface in one place can differ by a rounding error.
+      if (distance > nearest * (1 + 1e-6)) {
+        break;
+      }
+      const { geometry, boxes } = runsOf(mesh.geometry);
+      probe.geometry = geometry;
+      probe.material = mesh.material;
+      mesh.getMatrixAt(index, matrix);
+      probe.matrixWorld = matrix;
+      localRay.copy(ray.ray).applyMatrix4(inverse.copy(matrix).invert());
+      hits.length = 0;
+      for (const [run, box] of boxes.entries()) {
+        if (localRay.intersectsBox(box)) {
+          geometry.setDrawRange(run * runLength, runLength);
+          probe.raycast(ray, hits);
+        }
+      }
+      for (const hit of hits) {
+        const met = Array.isArray(mesh.material)
+          ? mesh.material[hit.face?.materialIndex ?? 0]
+          : mesh.material;
+        const first =
+          hit.distance < nearest ||
+          (hit.distance === nearest && order < nearestOrder);
+        if (first && (entry.tooltip || !met?.transparent)) {
+          nearest = hit.distance;
+          nearestOrder = order;
+          found = entry.tooltip ?? null;
+        }
+      }
+    }
+    return found;
+  };
+
+  /**
+   * The rectangle, in the camera's -1 to 1, around everything `tooltip` is
+   * for: all parts of a machine, not only the one the pointer is on. `null`
+   * when some of it is behind the camera.
+   */
+  const areaOf = (tooltip: SceneTooltip, camera: Camera): Box2 | null => {
+    const area = new Box2();
+    const seen = new Vector3();
+    for (const mesh of batches.values()) {
+      const box = boxOf(mesh.geometry);
+      for (const entry of entriesOf.get(mesh) ?? []) {
+        if (entry.tooltip !== tooltip) {
+          continue;
+        }
+        for (const corner of cornersOf(box)) {
+          corner.applyMatrix4(entry.matrix);
+          if (seen.copy(corner).applyMatrix4(camera.matrixWorldInverse).z > 0) {
+            return null;
+          }
+          corner.project(camera);
+          area.expandByPoint(new Vector2(corner.x, corner.y));
+        }
+      }
+    }
+    return area;
+  };
   return {
     group,
     update,
+    tooltipAlong,
+    areaOf,
     dispose: () => {
       for (const [key, mesh] of batches) {
         release(key, mesh);

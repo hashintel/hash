@@ -15,6 +15,7 @@ import type {
   VisualizerCanvasSize,
   VisualizerFiring,
   VisualizerNotice,
+  VisualizerTooltip,
 } from "../../plugins/plugin-visualizer";
 import type { NetState } from "../net-state";
 
@@ -71,6 +72,7 @@ export const createPictureDriver = ({
   element,
   onStatus,
   onNotices,
+  onTooltip,
 }: {
   visualizer: Pick<PluginVisualizer, "mount">;
   /** What holds the canvas. */
@@ -78,6 +80,7 @@ export const createPictureDriver = ({
   /** Called each time the status changes. It is `ready` to begin with. */
   onStatus: (status: PictureStatus) => void;
   onNotices: (notices: readonly VisualizerNotice[]) => void;
+  onTooltip: (tooltip: VisualizerTooltip | null) => void;
 }): PictureDriver => {
   // What the picture draws from.
   let size: VisualizerCanvasSize | null = null;
@@ -110,6 +113,7 @@ export const createPictureDriver = ({
     jump();
     // What it said, and offered to do, goes with it.
     onNotices([]);
+    onTooltip(null);
     onStatus({ kind: "plugin", error });
   };
 
@@ -191,6 +195,11 @@ export const createPictureDriver = ({
           notify: (notices) => {
             if (!signal.aborted) {
               onNotices(notices);
+            }
+          },
+          showTooltip: (tooltip) => {
+            if (!signal.aborted) {
+              onTooltip(tooltip);
             }
           },
         });

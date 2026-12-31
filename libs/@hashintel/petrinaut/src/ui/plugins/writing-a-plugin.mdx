@@ -501,6 +501,13 @@ async mount({ canvas, signal, redraw }) {
 }
 ```
 
+A picture that says what the pointer is on listens on the canvas, finds what
+it drew there and calls `showTooltip({ text, x, y })`. The editor shows the
+text beside the pointer, or above the thing itself when you also give the
+area it covers as `around`. Say it again after a draw, since the state can change
+under a pointer that rests, and pass `null` when the pointer leaves or starts a
+drag.
+
 What a picture cannot show it says with `notify`: a state the code cannot
 draw, a file that did not load. The editor shows the notices over the picture.
 A `mount` or a `draw` that throws ends the picture: the editor reports the

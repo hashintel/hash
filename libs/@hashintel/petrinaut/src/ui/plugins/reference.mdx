@@ -231,7 +231,7 @@ and the editor only carries it to `draw`.
 ```ts
 const visualizer = defineVisualizer<Compiled>({
   compile(code, { net, lowerView }), // what to draw with, or what is wrong
-  mount({ canvas, signal, redraw, notify }), // a picture on screen: gives its `draw`
+  mount({ canvas, signal, redraw, notify, showTooltip }), // a picture on screen: gives its `draw`
 });
 ```
 
@@ -246,13 +246,14 @@ A diagnostic and a warning are `{ message, span? }`. `span` is
 `{ start, length }` in characters of the code, and one without it marks the
 first line.
 
-| `mount`                   | Type                                                                                                               |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `surface.canvas`          | The `HTMLCanvasElement` the picture draws on. No context was asked of it, and the editor sizes its drawing buffer. |
-| `surface.signal`          | An `AbortSignal` that aborts when the picture ends, also while `mount` still loads.                                |
-| `surface.redraw()`        | Asks for another draw with the next frame of the browser, once for however many calls.                             |
-| `surface.notify(notices)` | Shows `{ message, action? }` notices over the picture, in place of the ones before. An empty list clears them.     |
-| Returns                   | `draw(frame)`, or a promise of it.                                                                                 |
+| `mount`                        | Type                                                                                                                                                                                                                                                                   |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `surface.canvas`               | The `HTMLCanvasElement` the picture draws on. No context was asked of it, and the editor sizes its drawing buffer.                                                                                                                                                     |
+| `surface.signal`               | An `AbortSignal` that aborts when the picture ends, also while `mount` still loads.                                                                                                                                                                                    |
+| `surface.redraw()`             | Asks for another draw with the next frame of the browser, once for however many calls.                                                                                                                                                                                 |
+| `surface.notify(notices)`      | Shows `{ message, action? }` notices over the picture, in place of the ones before. An empty list clears them.                                                                                                                                                         |
+| `surface.showTooltip(tooltip)` | Shows `{ text, x, y, around? }` in place of the one before. `null` hides it. `x` and `y` say where the pointer is, and `around`, `{ left, top, right, bottom }`, what the text is about and stays clear of. All are CSS pixels from the top left corner of the canvas. |
+| Returns                        | `draw(frame)`, or a promise of it.                                                                                                                                                                                                                                     |
 
 | `frame`    | Type                                                                                                                              |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -318,7 +319,7 @@ the [plugins a host passes](layer:ui.plugins.optional).
   `TextEditMessage`.
 - Visualizers: `PluginVisualizer`, `VisualizerCompilation`,
   `VisualizerCompileContext`, `VisualizerDiagnostic`, `VisualizerNet`,
-  `VisualizerSurface`, `VisualizerNotice`, `DrawVisualizer`,
+  `VisualizerSurface`, `VisualizerNotice`, `VisualizerTooltip`, `VisualizerArea`, `DrawVisualizer`,
   `VisualizerFrame`, `VisualizerCanvasSize`, `VisualizerState`,
   `VisualizerFiring`.
 - Picture languages: `ViewLanguage`, `ViewLanguageElement`,

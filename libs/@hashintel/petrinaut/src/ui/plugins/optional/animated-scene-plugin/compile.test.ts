@@ -39,13 +39,13 @@ describe("the code of an animated scene", () => {
     }
   });
 
-  it("reads both the static and moving scenes in the user guide", async () => {
-    // The assistant answers from the guide, so its example has to read.
+  it("reads every scene in the user guide", async () => {
+    // The assistant answers from the guide, so its examples have to read.
     const section = guide.slice(guide.indexOf("## 3D scenes"));
     const examples = Array.from(
       section.matchAll(/```[jt]sx\n(?<code>[\s\S]*?)```/gu),
     );
-    expect(examples).toHaveLength(2);
+    expect(examples).toHaveLength(3);
     for (const example of examples) {
       const code = example.groups?.code ?? "";
       expect(code).toContain("<Visualizer.Scene");

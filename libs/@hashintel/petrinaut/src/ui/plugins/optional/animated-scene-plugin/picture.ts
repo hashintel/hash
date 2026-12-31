@@ -3,7 +3,7 @@
  *
  * It reads each state it is given into `SceneMotion`, and asks for another
  * draw for as long as a node is on its way. It takes the pointer to turn the
- * view.
+ * view, and to say what the element under it has as its tooltip.
  *
  * This module brings the 3D library with it: the plugin loads it with the
  * first canvas.
@@ -12,7 +12,7 @@ import { colorOf } from "./color";
 import { isOnOtherSite, modelNotices, modelStore } from "./model-store";
 import { dragOrbit, homeOrbit, wheelOrbit } from "./orbit";
 import { readSceneState } from "./read-scene-state";
-import { disposeScene, drawScene } from "./renderer";
+import { disposeScene, drawScene, tooltipAt } from "./renderer";
 import { SceneMotion } from "./scene-motion";
 
 import type {
@@ -71,6 +71,7 @@ export const mountAnimatedScene = ({
   signal,
   redraw,
   notify,
+  showTooltip,
 }: VisualizerSurface): DrawVisualizer<AnimatedSceneProgram> => {
   const { style } = canvas;
   const motion = new SceneMotion();
@@ -108,6 +109,38 @@ export const mountAnimatedScene = ({
   };
 
   let dragged: { pointer: number; x: number; y: number } | null = null;
+  /** Where the pointer rests over the picture, in the browser's window. */
+  let pointed: { x: number; y: number } | null = null;
+  const describePointed = () => {
+    if (!pointed || dragged) {
+      showTooltip(null);
+      return;
+    }
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    const x = pointed.x - left;
+    const y = pointed.y - top;
+    // A canvas that shrinks from under a resting pointer is not told it left.
+    const inside = x >= 0 && x < width && y >= 0 && y < height;
+    const tooltip = inside ? tooltipAt(canvas, x / width, y / height) : null;
+    if (!tooltip) {
+      showTooltip(null);
+      return;
+    }
+    const { text, around } = tooltip;
+    showTooltip({
+      text,
+      x,
+      y,
+      ...(around && {
+        around: {
+          left: around.left * width,
+          right: around.right * width,
+          top: around.top * height,
+          bottom: around.bottom * height,
+        },
+      }),
+    });
+  };
   const listening = { signal };
   const { ownerDocument } = canvas;
 
@@ -178,13 +211,22 @@ export const mountAnimatedScene = ({
         y: event.clientY,
       };
       style.cursor = "grabbing";
+      describePointed();
     },
     listening,
   );
   canvas.addEventListener(
     "pointermove",
     (event) => {
-      if (dragged?.pointer !== event.pointerId) {
+      if (dragged && dragged.pointer !== event.pointerId) {
+        return;
+      }
+      // A finger does not hover, and covers what it is on.
+      if (event.pointerType !== "touch") {
+        pointed = { x: event.clientX, y: event.clientY };
+      }
+      if (!dragged) {
+        describePointed();
         return;
       }
       const { pointer, x, y } = dragged;
@@ -194,12 +236,21 @@ export const mountAnimatedScene = ({
     },
     listening,
   );
+  canvas.addEventListener(
+    "pointerleave",
+    () => {
+      pointed = null;
+      describePointed();
+    },
+    listening,
+  );
   // It comes after `pointerup` and `pointercancel` alike.
   canvas.addEventListener(
     "lostpointercapture",
     () => {
       dragged = null;
       style.cursor = navigable() ? "grab" : "";
+      describePointed();
     },
     listening,
   );
@@ -349,6 +400,8 @@ export const mountAnimatedScene = ({
       pixelRatio: size.pixelRatio,
     });
     tell(models, compiled.models, missingModel);
+    // The state, the camera or a move can have changed what the pointer is on.
+    describePointed();
 
     movedAt = motion.moving && !ownerDocument.hidden ? now : null;
     if (motion.moving) {
