@@ -87,7 +87,8 @@ id of another plugin. `plugins/plugin-tours.ts` builds it.
 ## Pitfalls
 
 - A step of no net, such as one about the whole net or about a metric, shows the
-  net of the step before it, or else of the one after.
+  net of the step before it, or else of the one after. A tour of such steps alone
+  shows the main net.
 - A step can name an object the canvas does not draw, such as a parameter. Its
   row in the entity list is highlighted, the camera stays, and the card is
   docked at the bottom.

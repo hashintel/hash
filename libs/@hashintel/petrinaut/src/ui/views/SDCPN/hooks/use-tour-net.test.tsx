@@ -122,6 +122,16 @@ it("opens the net of each step, and at the end the one the tour found", () => {
   expect(open()).toBe(ids.store);
 });
 
+it("leaves an open component for a tour of the whole net, and goes back to it", () => {
+  const { open, openNet, start, end } = setup();
+  openNet(ids.desk);
+
+  start(about());
+  expect(open()).toBeNull();
+  end();
+  expect(open()).toBe(ids.desk);
+});
+
 it("leaves the person in the net they opened since the last step", () => {
   const { open, openNet, start, end } = setup();
 

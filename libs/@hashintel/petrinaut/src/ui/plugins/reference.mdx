@@ -250,7 +250,8 @@ off or fails, and when another net opens.
 - **`running` follows the person.** Its `step` changes with Next and Back, and
   it is `null` once they end the tour. `key` is new for each start.
 - **Each step opens the net of its objects**, the main net or a component. A step
-  that names none shows the net of the step before it, or else of the one after.
+  that names none shows the net of the step before it, or else of the one after,
+  and a tour that names none at all shows the main net.
 - **The end goes back.** The person returns to the view the tour found them in,
   such as Simulate, an open visualizer or a component, unless they have gone
   somewhere else since.
