@@ -69,13 +69,24 @@ type _EveryComponentKeyOrdered = AssertNever<
   Exclude<keyof Component, (typeof COMPONENT_KEY_ORDER)[number]>
 >;
 
+/**
+ * The lists a file leaves out when they are empty. The editor keeps the list
+ * once the last item is removed, and a file does not tell the two apart.
+ */
+const leftOutWhenEmpty: ReadonlySet<string> = new Set<
+  keyof SDCPN | keyof Component
+>(["imports", "implementations", "fusions", "constraints"]);
+
+const isLeftOut = (key: string, value: unknown): boolean =>
+  leftOutWhenEmpty.has(key) && Array.isArray(value) && value.length === 0;
+
 const pickInOrder = (
   value: Record<string, unknown>,
   order: readonly string[],
 ): Record<string, unknown> => {
   const ordered: Record<string, unknown> = {};
   for (const key of order) {
-    if (Object.hasOwn(value, key)) {
+    if (Object.hasOwn(value, key) && !isLeftOut(key, value[key])) {
       ordered[key] = value[key];
     }
   }

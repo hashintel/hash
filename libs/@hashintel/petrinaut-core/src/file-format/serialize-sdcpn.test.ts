@@ -4,6 +4,8 @@ import { toPetrinautId } from "../document/petrinaut-id";
 import { parseSDCPNDocument, parseSDCPNFile } from "./parse-sdcpn-file";
 import { serializeSDCPN } from "./serialize-sdcpn";
 
+import type { SDCPN } from "../types/sdcpn";
+
 const sourceDocument = {
   version: 1,
   meta: { generator: "Petrinaut" },
@@ -415,6 +417,30 @@ describe("serializeSDCPN", () => {
       format: "json",
     });
     expect(JSON.parse(text)).not.toHaveProperty("fusions");
+  });
+
+  it("leaves out an empty list that a file can come without", () => {
+    const objects = {
+      places: [],
+      transitions: [],
+      types: [],
+      differentialEquations: [],
+      parameters: [],
+    };
+    const component = { id: "stage", name: "Stage", ...objects };
+    const written = (petriNetDefinition: SDCPN) =>
+      serializeSDCPN({ petriNetDefinition, title: "Test Net" });
+
+    expect(
+      written({
+        ...objects,
+        components: [{ ...component, fusions: [] }],
+        imports: [],
+        implementations: [],
+        fusions: [],
+        constraints: [],
+      }),
+    ).toBe(written({ ...objects, components: [component] }));
   });
 
   it("reads a fusion that carries a key this build does not know", () => {

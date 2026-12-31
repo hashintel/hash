@@ -1,7 +1,7 @@
 import { deepEqual } from "../document/deep-equal";
 import { isObject, positionOf, valueAt, type Container } from "./net-values";
 
-import type { SDCPN } from "../types/sdcpn";
+import type { Component, SDCPN } from "../types/sdcpn";
 import type { NetPatch, NetPath } from "./net-patch";
 
 /** What the net holds at the end of `path`, or `undefined`. */
@@ -20,6 +20,36 @@ const read = (net: SDCPN, path: NetPath): unknown => {
   return value;
 };
 
+/** The lists a component can come without. */
+const componentLists: ReadonlySet<string> = new Set<keyof Component>([
+  "componentInstances",
+  "fusions",
+]);
+
+/**
+ * `value` without the empty lists of its components. A handle can keep a list
+ * that a component came without, and the component is the same with it.
+ */
+const withoutEmptyLists = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(withoutEmptyLists);
+  }
+  if (!isObject(value)) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(
+        ([key, held]) =>
+          !componentLists.has(key) || !Array.isArray(held) || held.length > 0,
+      )
+      .map(([key, held]) => [key, withoutEmptyLists(held)]),
+  );
+};
+
+const isSame = (held: unknown, expected: unknown): boolean =>
+  deepEqual(withoutEmptyLists(held), withoutEmptyLists(expected));
+
 /** Whether `net` holds what `patch` expects to find. */
 const applies = (net: SDCPN, patch: NetPatch): boolean => {
   const held = read(net, patch.path);
@@ -31,9 +61,9 @@ const applies = (net: SDCPN, patch: NetPatch): boolean => {
         read(net, patch.path.slice(0, -1)) !== undefined
       );
     case "remove":
-      return deepEqual(held, patch.value);
+      return isSame(held, patch.value);
     case "replace":
-      return deepEqual(held, patch.previous);
+      return isSame(held, patch.previous);
     case "move":
       return held !== undefined;
   }

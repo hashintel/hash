@@ -2342,7 +2342,7 @@ describe("Petrinaut core fusion actions", () => {
       fusionId: "f1",
       member: { kind: "place", placeId: "buffer" },
     });
-    expect(instance.definition.get().fusions).toBeUndefined();
+    expect(instance.definition.get().fusions).toEqual([]);
   });
 
   test("replaces a member in one change, keeping a fusion of two", () => {
@@ -2639,7 +2639,7 @@ describe("Petrinaut core fusion actions", () => {
     ]);
 
     instance.mutations.removeComponentInstance({ instanceId: "m2" });
-    expect(instance.definition.get().fusions).toBeUndefined();
+    expect(instance.definition.get().fusions).toEqual([]);
 
     instance.mutations.addFusion({
       id: "f2",
@@ -2650,7 +2650,7 @@ describe("Petrinaut core fusion actions", () => {
       targetComponentId: "machine",
       update: { isPort: false },
     });
-    expect(instance.definition.get().fusions).toBeUndefined();
+    expect(instance.definition.get().fusions).toEqual([]);
   });
 
   test("a fusion under an id another object of the document has is refused", () => {
@@ -2698,7 +2698,7 @@ describe("Petrinaut core fusion actions", () => {
     });
 
     const document = instance.definition.get();
-    expect(document.fusions).toBeUndefined();
+    expect(document.fusions).toEqual([]);
     expect(document.transitions[0]?.outputArcs).toEqual([]);
   });
 
@@ -2759,7 +2759,7 @@ describe("Petrinaut core fusion actions", () => {
       ],
     });
 
-    expect(instance.definition.get().fusions).toBeUndefined();
+    expect(instance.definition.get().fusions).toEqual([]);
     expect(instance.definition.get().componentInstances).toHaveLength(1);
   });
 
@@ -2956,7 +2956,7 @@ describe("Petrinaut core interface actions", () => {
       interfaceId: "stage",
       implementationId: null,
     });
-    expect(instance.definition.get().implementations).toBeUndefined();
+    expect(instance.definition.get().implementations).toEqual([]);
   });
 
   test("refuses a default that is not an implementation of the interface", () => {
@@ -3301,7 +3301,7 @@ describe("Petrinaut core interface actions", () => {
       componentId: "fast",
       update: { implements: undefined },
     });
-    expect(unticked.definition.get().implementations).toBeUndefined();
+    expect(unticked.definition.get().implementations).toEqual([]);
     expect(
       unticked.definition.get().componentInstances?.[0],
     ).not.toHaveProperty("implementation");
@@ -3319,7 +3319,7 @@ describe("Petrinaut core interface actions", () => {
       componentId: "stage",
       update: { interface: undefined },
     });
-    expect(demoted.definition.get().implementations).toBeUndefined();
+    expect(demoted.definition.get().implementations).toEqual([]);
     expect(demoted.definition.get().componentInstances?.[0]).not.toHaveProperty(
       "implementation",
     );
@@ -3338,7 +3338,7 @@ describe("Petrinaut core interface actions", () => {
 
     instance.mutations.removeComponent({ componentId: "fast" });
     const definition = instance.definition.get();
-    expect(definition.implementations).toBeUndefined();
+    expect(definition.implementations).toEqual([]);
     expect(definition.componentInstances?.[0]?.implementation).toBeUndefined();
 
     instance.mutations.removeComponent({ componentId: "stage" });
@@ -3408,7 +3408,7 @@ describe("Petrinaut core interface actions", () => {
       expect(componentOf("stage")).not.toHaveProperty("interface");
       // What rested on the interface goes with the flag, however it is cleared.
       expect(componentOf("fast")).not.toHaveProperty("implements");
-      expect(instance.definition.get().implementations).toBeUndefined();
+      expect(instance.definition.get().implementations).toEqual([]);
 
       callActionWithUnknownInput(
         instance.mutations.updateComponent,
@@ -3788,7 +3788,7 @@ describe("Petrinaut core import actions", () => {
       x: 0,
       y: 0,
     });
-    expect(definition.fusions).toBeUndefined();
+    expect(definition.fusions).toEqual([]);
     expect(definition.imports).toEqual([{ id: logistics.id }]);
   });
 

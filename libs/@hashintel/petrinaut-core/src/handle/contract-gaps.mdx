@@ -55,8 +55,16 @@ stand. What the contract does not settle:
   leaves alone.
 - **Two people can upgrade one old net at once.** A net that an older build
   stored is brought up to date with the first edit. Two first edits made apart
-  write the same upgrade twice, and an item the upgrade adds to a list would
-  then be there twice.
+  write the same upgrade twice. An item the upgrade adds to a list would then
+  be there twice, and of a list it adds, one of the two would be lost with the
+  items in it.
+- **A first value written whole can be lost.** Two people who each add a
+  first metric both keep theirs, because a net in Automerge has every list
+  from the start, empty or not. Any other store that merges has to keep the
+  empty lists too. A field that can still be absent is written whole the first
+  time, such as the interfaces a component implements, the dynamics of a place
+  or the metadata of an item. When two people each give it a first value, one
+  of the two is kept.
 - **An author is what a change says of itself.** Anybody who can write to the
   store can write any name. Knowing it for certain takes a signature on the
   change, or a server that sets the author.

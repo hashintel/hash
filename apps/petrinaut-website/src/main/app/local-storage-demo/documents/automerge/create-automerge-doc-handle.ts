@@ -15,8 +15,8 @@ import {
 
 import { Automerge } from "./automerge";
 import { detailsIn, messageOf } from "./change-message";
+import { type NetDocument, withEveryList } from "./net-document";
 
-import type { NetDocument } from "./net-document";
 import type {
   DocHandle,
   DocHandleChangePayload,
@@ -39,6 +39,10 @@ const netKey = "petriNetDefinition" satisfies keyof NetDocument;
 
 const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
+
+/** The net to show for a stored one: read the way Core reads any net. */
+const shownFor = (stored: SDCPN): SDCPN =>
+  withEveryList(normalizeSDCPN(stored));
 
 /**
  * What a stored net lacks to be the net shown for it: a key that an older
@@ -82,7 +86,7 @@ export const createAutomergeDocHandle = ({
   }
 
   /** The net as the editor last saw it, and the version of the document it is from. */
-  let net = normalizeSDCPN(current().petriNetDefinition);
+  let net = shownFor(current().petriNetDefinition);
   let version = Automerge.getHeads(current());
 
   /** The changes made since `earlier`, each after the ones it builds on. */
@@ -125,7 +129,7 @@ export const createAutomergeDocHandle = ({
       const source = applying ? "local" : "remote";
       let difference: NetPatch[];
       try {
-        const next = normalizeSDCPN(current().petriNetDefinition);
+        const next = shownFor(current().petriNetDefinition);
         difference = diffNets(net, next);
         // What did not change stays the same object.
         net = applyPatches(net, difference);
@@ -164,6 +168,8 @@ export const createAutomergeDocHandle = ({
     }
     const before = version;
     const missing = missingFrom(current().petriNetDefinition, net);
+    // A patch can bring a component without its lists, or take a list away.
+    const made = diffNets(net, withEveryList(applyPatches(net, patches)));
     const wasApplying = applying;
     applying = true;
     try {
@@ -172,7 +178,7 @@ export const createAutomergeDocHandle = ({
           (draft) =>
             writePatches(
               draft.petriNetDefinition,
-              [...missing, ...patches],
+              [...missing, ...made],
               (path, text) =>
                 Automerge.updateText(draft, [netKey, ...path], text),
             ),
@@ -214,7 +220,7 @@ export const createAutomergeDocHandle = ({
           earlier.every((changeId) =>
             readLog().some((change) => change.id === changeId),
           )
-            ? normalizeSDCPN(
+            ? shownFor(
                 Automerge.view(current(), [...earlier]).petriNetDefinition,
               )
             : undefined,

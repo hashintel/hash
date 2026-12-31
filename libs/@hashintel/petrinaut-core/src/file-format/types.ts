@@ -234,8 +234,8 @@ export const sdcpnSchema = z.object({
   imports: z.array(importSchema).optional(),
   components: z.array(componentSchema).default([]),
   componentInstances: z.array(componentInstanceSchema).default([]),
-  // A net without fusions carries no `fusions` key, here as in the editor, so
-  // a file that never had one exports as it was read.
+  // A file without fusions carries no `fusions` key, so one that never had any
+  // exports as it was read.
   fusions: z.array(fusionSchema).optional(),
   implementations: z
     .array(

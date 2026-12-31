@@ -12,7 +12,7 @@ import {
 
 import { Automerge } from "./automerge";
 import { createAutomergeDocHandle } from "./create-automerge-doc-handle";
-import { type NetDocument, netDocumentOf } from "./net-document";
+import { type NetDocument, netDocumentOf, withEveryList } from "./net-document";
 
 const netId = "6f0c1d1e-8a4b-4c57-9d53-2b1f0a7e4c11";
 const queueId = "11111111-1111-4111-8111-111111111111";
@@ -28,13 +28,13 @@ const place = (id: string, name: string, x: number) => ({
   y: 0,
 });
 
-const net: SDCPN = {
+const net: SDCPN = withEveryList({
   places: [place(queueId, "Queue", 0), place(serverId, "Server", 100)],
   transitions: [],
   types: [],
   parameters: [],
   differentialEquations: [],
-};
+});
 
 const open = async (
   definition: SDCPN = net,
@@ -410,5 +410,258 @@ describe("createAutomergeDocHandle", () => {
     expect(() => createAutomergeDocHandle({ id: netId, document })).toThrow(
       "holds no net",
     );
+  });
+});
+
+/** One net, open in the editors of two people who do not hear of each other until `sync`. */
+const openForTwo = async (definition: SDCPN) => {
+  const repos = [new Repo(), new Repo()] as const;
+  const first = await repos[0].create<NetDocument>(
+    netDocumentOf({ title: "Bakery", definition }),
+  );
+  const docId = first.documentId;
+  const second = await repos[1].import<NetDocument>(
+    Automerge.save(first.doc()!),
+    { docId },
+  );
+  const [ada, ben] = [first, second].map((document) => {
+    const { handle } = createAutomergeDocHandle({ id: netId, document });
+    return { handle, instance: createPetrinaut({ document: handle }) };
+  }) as [Editor, Editor];
+  return {
+    ada,
+    ben,
+    sync: async () => {
+      const [adas, bens] = [first, second].map((document) =>
+        Automerge.save(document.doc()!),
+      ) as [Uint8Array, Uint8Array];
+      await repos[0].import(bens, { docId });
+      await repos[1].import(adas, { docId });
+    },
+  };
+};
+type Editor = {
+  handle: PetrinautDocHandle;
+  instance: ReturnType<typeof createPetrinaut>;
+};
+
+describe("two people who each add the first item of a list", () => {
+  const ovenId = "44444444-4444-4444-8444-444444444444";
+  const portId = "55555555-5555-4555-8555-555555555555";
+  const ids = [
+    "66666666-6666-4666-8666-666666666666",
+    "77777777-7777-4777-8777-777777777777",
+  ] as const;
+
+  const component = (id: string, name: string) => ({
+    id,
+    name,
+    places: [{ ...place(portId, "In", 0), isPort: true }],
+    transitions: [],
+    types: [],
+    parameters: [],
+    differentialEquations: [],
+  });
+  const instanceOfOven = (id: string, name: string) => ({
+    id,
+    name,
+    component: { id: ovenId },
+    parameterValues: {},
+    x: 0,
+    y: 0,
+  });
+  const fusion = (id: string) => ({
+    id,
+    members: [
+      { kind: "place" as const, placeId: queueId },
+      { kind: "place" as const, placeId: serverId },
+    ],
+  });
+  const ovenOf = (draft: SDCPN) =>
+    draft.components!.find(({ id }) => id === ovenId)!;
+
+  /** How an edit adds an item to each list that a net can come without. */
+  const additions: Record<
+    string,
+    (draft: SDCPN, id: string, name: string) => unknown[]
+  > = {
+    scenarios: (draft, id, name) => {
+      draft.scenarios ??= [];
+      draft.scenarios.push({
+        id,
+        name,
+        scenarioParameters: [],
+        parameterOverrides: {},
+        initialState: { type: "per_place", content: {} },
+      });
+      return draft.scenarios;
+    },
+    metrics: (draft, id, name) => {
+      draft.metrics ??= [];
+      draft.metrics.push({ id, name, expression: "1" });
+      return draft.metrics;
+    },
+    constraints: (draft, id, name) => {
+      draft.constraints ??= [];
+      draft.constraints.push({ id, name, expression: "1 < 2" });
+      return draft.constraints;
+    },
+    imports: (draft, id) => {
+      draft.imports ??= [];
+      draft.imports.push({ id });
+      return draft.imports;
+    },
+    components: (draft, id, name) => {
+      draft.components ??= [];
+      draft.components.push(component(id, name));
+      return draft.components;
+    },
+    componentInstances: (draft, id, name) => {
+      draft.componentInstances ??= [];
+      draft.componentInstances.push(instanceOfOven(id, name));
+      return draft.componentInstances;
+    },
+    fusions: (draft, id) => {
+      draft.fusions ??= [];
+      draft.fusions.push(fusion(id));
+      return draft.fusions;
+    },
+    implementations: (draft, id) => {
+      draft.implementations ??= [];
+      draft.implementations.push({
+        interface: { id },
+        component: { id: ovenId },
+      });
+      return draft.implementations;
+    },
+    "componentInstances of a component": (draft, id, name) => {
+      const oven = ovenOf(draft);
+      oven.componentInstances ??= [];
+      oven.componentInstances.push(instanceOfOven(id, name));
+      return oven.componentInstances;
+    },
+    "fusions of a component": (draft, id) => {
+      const oven = ovenOf(draft);
+      oven.fusions ??= [];
+      oven.fusions.push(fusion(id));
+      return oven.fusions;
+    },
+  };
+
+  it.each(Object.entries(additions))("keeps both: %s", async (key, add) => {
+    const { ada, ben, sync } = await openForTwo(net);
+    if (key !== "components") {
+      // Added in the editor, so the document learns of the component from an edit.
+      edit(ada.handle, (draft) => {
+        draft.components = [
+          ...(draft.components ?? []),
+          component(ovenId, "Oven"),
+        ];
+      });
+      await sync();
+    }
+
+    edit(ada.handle, (draft) => add(draft, ids[0], "Adas"));
+    edit(ben.handle, (draft) => add(draft, ids[1], "Bens"));
+    await sync();
+
+    // What the list holds, read by adding one more to a copy.
+    const held = add(structuredClone(ada.handle.doc()), netId, "Third").slice(
+      0,
+      -1,
+    );
+    expect(held).toHaveLength(2);
+    expect(ben.handle.doc()).toEqual(ada.handle.doc());
+  });
+
+  it("keeps the one added while somebody else removed the last", async () => {
+    const { ada, ben, sync } = await openForTwo({
+      ...net,
+      components: [component(ovenId, "Oven")],
+      componentInstances: [instanceOfOven(doneId, "Oven1")],
+      fusions: [
+        {
+          id: ids[0],
+          members: [
+            { kind: "place", placeId: queueId },
+            {
+              kind: "componentPort",
+              componentInstanceId: doneId,
+              portPlaceId: portId,
+            },
+          ],
+        },
+      ],
+    });
+
+    ada.instance.mutations.removeFusion({ fusionId: ids[0] });
+    edit(ben.handle, (draft) => {
+      draft.fusions!.push(fusion(ids[1]));
+    });
+    await sync();
+
+    expect(ada.handle.doc().fusions?.map(({ id }) => id)).toEqual([ids[1]]);
+    expect(ben.handle.doc()).toEqual(ada.handle.doc());
+  });
+
+  it("undoes the one of this person, and keeps the other", async () => {
+    const { ada, ben, sync } = await openForTwo(net);
+    ada.instance.mutations.addMetric({
+      id: ids[0],
+      name: "Adas",
+      expression: "1",
+    });
+    ben.instance.mutations.addMetric({
+      id: ids[1],
+      name: "Bens",
+      expression: "2",
+    });
+    await sync();
+
+    expect(ada.instance.history!.undo()).toBe(true);
+    await sync();
+
+    expect(ben.handle.doc().metrics?.map(({ name }) => name)).toEqual(["Bens"]);
+  });
+
+  it("undoes and redoes the adding of a component that comes without its lists", async () => {
+    const { ada } = await openForTwo(net);
+    const before = ada.handle.doc();
+    ada.instance.mutations.addComponent(component(ovenId, "Oven"));
+    const after = ada.handle.doc();
+    expect(after.components).toHaveLength(1);
+
+    expect(ada.instance.history!.undo()).toBe(true);
+    expect(ada.handle.doc()).toEqual(before);
+
+    expect(ada.instance.history!.redo()).toBe(true);
+    expect(ada.handle.doc()).toEqual(after);
+  });
+
+  it("undoes the removal of the last one", async () => {
+    const { ada } = await openForTwo({
+      ...net,
+      components: [component(ovenId, "Oven")],
+      componentInstances: [instanceOfOven(doneId, "Oven1")],
+      fusions: [
+        {
+          id: ids[0],
+          members: [
+            { kind: "place", placeId: queueId },
+            {
+              kind: "componentPort",
+              componentInstanceId: doneId,
+              portPlaceId: portId,
+            },
+          ],
+        },
+      ],
+    });
+    const before = ada.handle.doc();
+
+    ada.instance.mutations.removeFusion({ fusionId: ids[0] });
+    expect(ada.instance.history!.undo()).toBe(true);
+
+    expect(ada.handle.doc()).toEqual(before);
   });
 });
