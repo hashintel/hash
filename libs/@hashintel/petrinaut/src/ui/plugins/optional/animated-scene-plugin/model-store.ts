@@ -65,7 +65,7 @@ const allowedHosts = new Set<string>();
 // Zero for a first load. A retry waits for its last estimate to fit, without
 // holding the file in memory. The fresh response is checked again before parsing.
 const queued = new Map<string, number>();
-/** For this site and for all others, each. */
+/** Local loads hold a slot through parsing; external slots cover only fetching. */
 const maxConcurrentLoads = 2;
 const activeLoads = { here: 0, elsewhere: 0 };
 let reservedBytes = 0;
@@ -241,16 +241,19 @@ const touch = (url: string): void => {
   }
 };
 
-const load = async (url: string): Promise<void> => {
+const load = async (url: string, fetched: () => void): Promise<void> => {
   const controller = new AbortController();
   pending.set(url, controller);
   const { signal } = controller;
   let reservation = 0;
   try {
-    const { data, bytes } = await fetchGlb(
-      new URL(url, document.baseURI).href,
-      signal,
-    );
+    let file: Awaited<ReturnType<typeof fetchGlb>>;
+    try {
+      file = await fetchGlb(new URL(url, document.baseURI).href, signal);
+    } finally {
+      fetched();
+    }
+    const { data, bytes } = file;
     signal.throwIfAborted();
     if (!canFit(url, bytes)) {
       if (isOnOtherSite(url)) {
@@ -309,10 +312,18 @@ const startNext = (): void => {
       const [url, bytes] = next;
       queued.delete(url);
       activeLoads[site] += 1;
-      void load(url).finally(() => {
+      const finished = () => {
         activeLoads[site] -= 1;
         startNext();
-      });
+      };
+      // Start the next external request before consulting shared decode memory
+      // or starting a parse. No downloaded file waits in a staging queue: it
+      // either reserves decoded memory immediately or fails without a refetch.
+      // Thus fetch buffers are bounded by the slots and maxModelBytes, while
+      // all in-progress parses and retained models share maxDecodedBytes.
+      void load(url, site === "elsewhere" ? finished : () => {}).finally(
+        site === "here" ? finished : startNext,
+      );
       if (bytes > 0) {
         setState(url, { status: "loading" });
       }

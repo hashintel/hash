@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { readHexColor } from "./animated-scene.test-helpers";
+import {
+  lowerScene,
+  placesOf,
+  readHexColor,
+} from "./animated-scene.test-helpers";
+import { colorAlpha, colorOf } from "./color";
 import { buildDrawList } from "./draw-list";
 import {
   blendPoses,
@@ -11,6 +16,8 @@ import {
   sceneHolder,
   shiftPose,
 } from "./pose";
+import { readSceneState } from "./read-scene-state";
+import { SceneMotion } from "./scene-motion";
 
 import type { SceneNode, SceneVector } from "./scene";
 
@@ -287,5 +294,108 @@ describe("the way from one pose to another", () => {
     expect(
       (placed.kind === "box" ? placed.rotation : []).every(Number.isFinite),
     ).toBe(true);
+  });
+});
+
+describe("CSS alpha in keyed poses", () => {
+  beforeAll(() => {
+    // Only normalize the CSS forms these cases use; no canvas exists in Node.
+    let fill = "";
+    const context = {
+      get fillStyle() {
+        return fill;
+      },
+      set fillStyle(css: string) {
+        fill =
+          css === "transparent"
+            ? "rgba(0, 0, 0, 0)"
+            : css.replace(/,\s*/gu, ", ");
+      },
+    };
+    vi.stubGlobal("document", {
+      createElement: () => ({ getContext: () => context }),
+    });
+  });
+  afterAll(() => vi.unstubAllGlobals());
+
+  const read = (element: string) =>
+    readSceneState(
+      lowerScene(`return <Visualizer.Scene>${element}</Visualizer.Scene>;`),
+      { places: placesOf({}), parameters: {}, width: 400, height: 300 },
+      [],
+      colorOf,
+    ).state;
+
+  it.each([
+    ["duration: 1", 0.125],
+    ["position: [2, 0, 0]", 0.125],
+    ["opacity: 0.8", 0.2],
+    ['color: "rgba(255, 0, 0, 0.5)"', 0.25],
+    ['color: "transparent", opacity: 0.8', 0],
+  ])(
+    "inherits the other attributes for enter/exit {{ %s }}",
+    (fields, opacity) => {
+      const state =
+        read(`<box key="a" color="rgba(255, 0, 0, 0.25)" opacity={0.5}
+      enter={{ ${fields} }} exit={{ ${fields} }} />`);
+      const [keyed] = state.keyed;
+      expect(keyed?.pose.opacity).toBe(0.125);
+      expect(keyed?.enter?.pose.opacity).toBeCloseTo(opacity);
+      expect(keyed?.exit([])?.pose.opacity).toBeCloseTo(opacity);
+    },
+  );
+
+  it("animates an alpha-only change and emits effective solid opacity", () => {
+    const motion = new SceneMotion();
+    motion.settle(read('<box key="a" color="transparent" opacity={0.5} />'));
+    motion.follow(
+      read(`<box key="a" color="rgba(0, 0, 0, 0.5)" opacity={0.5}
+      move={{ duration: 1, ease: "linear" }} />`),
+      [],
+    );
+    expect(motion.moving).toBe(true);
+    motion.advance(0.5);
+    expect(motion.scene().nodes[0]).toMatchObject({
+      color: "#000000",
+      opacity: 0.125,
+    });
+    motion.advance(0.5);
+    expect(motion.scene().nodes[0]).toMatchObject({
+      color: "#000000",
+      opacity: 0.25,
+    });
+    const [posed] = motion.scene().nodes;
+    if (!posed) {
+      throw new Error("Expected a solid");
+    }
+    expect(poseOf(posed, sceneHolder, colorOf).opacity).toBe(0.25);
+  });
+
+  it("retains label alpha at rest and through enter and exit", () => {
+    const motion = new SceneMotion();
+    const initial = read(`<label key="a" color="rgba(255, 0, 0, 0.5)"
+      enter={{ color: "transparent", duration: 1, ease: "linear" }}
+      exit={{ color: "transparent", duration: 1, ease: "linear" }}>Dock</label>`);
+    const alpha = () => {
+      const [label] = motion.scene().nodes;
+      if (label?.kind !== "label") {
+        throw new Error("Expected a label");
+      }
+      return colorAlpha(colorOf(label.color));
+    };
+    motion.settle(initial);
+    expect(alpha()).toBe(0.5);
+    motion.settle(read(""));
+    motion.follow(initial, []);
+    expect(alpha()).toBe(0);
+    motion.advance(0.5);
+    expect(alpha()).toBe(0.25);
+    motion.advance(0.5);
+    expect(alpha()).toBe(0.5);
+    motion.follow(read(""), []);
+    motion.advance(0.5);
+    expect(alpha()).toBe(0.25);
+    motion.advance(0.5);
+    expect(motion.scene().nodes).toEqual([]);
   });
 });

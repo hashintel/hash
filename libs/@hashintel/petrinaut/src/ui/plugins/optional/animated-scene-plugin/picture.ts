@@ -33,10 +33,7 @@ import type { SceneLook } from "./scene-look";
 import type { SceneKey, SceneState } from "./scene-motion";
 import type { ReadableStore } from "@hashintel/petrinaut-core";
 
-/**
- * The longest time one draw lets pass, in seconds. A draw that comes late, as
- * the first one of a tab that was away does, moves nothing further.
- */
+/** Limit a model's fade step, not the motion of the simulation. */
 const longestStep = 0.1;
 
 /** How long a model that arrives takes to fade in, in seconds. */
@@ -301,6 +298,21 @@ export const mountAnimatedScene = (
     });
   };
   const listening = { signal };
+  const { ownerDocument } = canvas;
+
+  // Background time is not a slow foreground frame. Resume the clock when
+  // the tab returns, without limiting how far an ordinary draw can advance.
+  ownerDocument.addEventListener(
+    "visibilitychange",
+    () => {
+      movedAt =
+        !ownerDocument.hidden && motion.moving ? performance.now() : null;
+      if (movedAt !== null) {
+        redraw();
+      }
+    },
+    listening,
+  );
 
   canvas.addEventListener(
     "keydown",
@@ -471,8 +483,9 @@ export const mountAnimatedScene = (
     if (!animate) {
       read(state, [], (scene) => motion.settle(scene));
     } else {
-      const passed = movedAt === null ? 0 : (now - movedAt) / 1000;
-      motion.advance(Math.min(passed, longestStep) * speed);
+      const passed =
+        movedAt === null || ownerDocument.hidden ? 0 : (now - movedAt) / 1000;
+      motion.advance(passed * speed);
       // Compare both sides of a firing at the same size. Otherwise the
       // first firing also animates anything the resize added or removed.
       const resized = size !== last?.size;
@@ -559,7 +572,7 @@ export const mountAnimatedScene = (
     // The state, the camera or a move can have changed what the pointer is on.
     describePointed();
 
-    movedAt = motion.moving ? now : null;
+    movedAt = motion.moving && !ownerDocument.hidden ? now : null;
     if (motion.moving || arriving.size > 0) {
       redraw();
     }
