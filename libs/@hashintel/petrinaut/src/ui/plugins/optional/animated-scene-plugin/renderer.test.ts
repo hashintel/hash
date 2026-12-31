@@ -24,7 +24,10 @@ vi.mock("./renderer/north-light", async () => {
 vi.mock("./renderer/post-process", () => ({
   createPostProcess: () => ({ render: () => {} }),
 }));
-vi.mock("./color", () => ({ colorOf: (css: string) => new Color(css) }));
+vi.mock("./color", () => ({
+  colorOf: (css: string) => new Color(css),
+  colorAlpha: () => 1,
+}));
 
 const canvasOf = (width: number, height: number) => {
   const canvas = document.createElement("canvas");

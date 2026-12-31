@@ -23,7 +23,7 @@ import {
   WebGLRenderer,
 } from "three";
 
-import { colorOf } from "./color";
+import { colorAlpha, colorOf } from "./color";
 import { buildDrawList } from "./draw-list";
 import { exceedsModelBudget } from "./model-store";
 import { findHall, noHall } from "./renderer/hall";
@@ -53,10 +53,15 @@ const drawLabels = (
   context.textBaseline = "middle";
   context.lineJoin = "round";
   context.strokeStyle = "rgba(255, 255, 255, 0.85)";
+  const previousAlpha = context.globalAlpha;
   const projected = new Vector3();
   for (const label of labels) {
     // Canvas ignores a negative font size and reuses the previous font.
     if (label.text === "" || label.fontSize <= 0) {
+      continue;
+    }
+    const alpha = colorAlpha(colorOf(label.color));
+    if (alpha === 0) {
       continue;
     }
     projected.copy(label.position).project(camera);
@@ -67,7 +72,10 @@ const drawLabels = (
     const y = ((1 - projected.y) / 2) * height;
     context.font = `500 ${label.fontSize * pixelRatio}px system-ui, sans-serif`;
     context.lineWidth = 3 * pixelRatio;
+    // Only the outline needs an explicit fade. The fill already has CSS alpha.
+    context.globalAlpha = previousAlpha * alpha;
     context.strokeText(label.text, x, y);
+    context.globalAlpha = previousAlpha;
     context.fillStyle = label.color;
     context.fillText(label.text, x, y);
   }
