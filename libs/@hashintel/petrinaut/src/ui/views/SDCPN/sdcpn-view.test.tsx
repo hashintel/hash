@@ -27,7 +27,7 @@ vi.mock("./renderers/react-flow/react-flow-canvas", async () => {
     });
     return (
       <output aria-label="Canvas">
-        {`mount ${mount}, ${scene.placement}, input at ${scene.nodes[0]?.position.x}${nodeOffsets ? ", moving" : ""}`}
+        {`mount ${mount}, ${scene.layout ? "automatic" : "stored"}, input at ${scene.nodes[0]?.position.x}${nodeOffsets ? ", moving" : ""}`}
       </output>
     );
   };

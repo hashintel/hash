@@ -109,9 +109,9 @@ const neighboursOf = (scene: CanvasScene, selection: SelectionMap) => {
  *   centres the selection instead, zoomed out to show the nodes one arc
  *   away as far as names can still be read. Turning that on centres what is
  *   selected.
- * - When the canvas starts or stops drawing the automatic layout, every node
- *   moves: the camera frames the whole net, or centres the selection while
- *   it follows it.
+ * - When the canvas starts or stops drawing the automatic layout, or draws a
+ *   layout worked out again after an edit, the nodes move: the camera frames
+ *   the whole net, or centres the selection while it follows it.
  *
  * Moves go through the controller's camera, which retargets, so a splitter
  * drag can ask for a new position on every frame without stutter. Each move
@@ -182,12 +182,12 @@ export const useKeepSelectionInView = ({
     }
   });
 
-  const { placement } = scene;
+  const { layout } = scene;
 
   const lastRef = useRef<{
     soleSelectedId: string | undefined;
     followsSelection: boolean;
-    placement: CanvasScene["placement"];
+    layout: CanvasScene["layout"];
     frame: Frame;
   } | null>(null);
 
@@ -195,14 +195,14 @@ export const useKeepSelectionInView = ({
   const follow = useEffectEvent(() => {
     const last = lastRef.current;
     const frame: Frame = { width, height, ...insets() };
-    lastRef.current = { soleSelectedId, followsSelection, placement, frame };
+    lastRef.current = { soleSelectedId, followsSelection, layout, frame };
     // What the canvas opened with stays put: the saved viewport already
     // frames that selection as the user left it.
     if (last === null) {
       return;
     }
     const startsFollowing = followsSelection && !last.followsSelection;
-    const rearranged = placement !== last.placement;
+    const rearranged = layout !== last.layout;
     if (rearranged && !(followsSelection && soleSelectedId !== undefined)) {
       void controller.fitView();
     } else if (
@@ -219,11 +219,11 @@ export const useKeepSelectionInView = ({
   });
 
   // A change React renders: the selection, whether the canvas follows it,
-  // which positions the nodes are drawn at, the canvas size, or which panels
-  // are open, which gives a new insets function.
+  // the layout the nodes are drawn in, the canvas size, or which panels are
+  // open, which gives a new insets function.
   useEffect(() => {
     follow();
-  }, [soleSelectedId, followsSelection, placement, width, height, insets]);
+  }, [soleSelectedId, followsSelection, layout, width, height, insets]);
 
   // A panel drag: the insets change and nothing renders.
   useEffect(() => watch(insets, () => follow(), sameInsets), [insets]);

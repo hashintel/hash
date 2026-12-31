@@ -204,11 +204,12 @@ export type CanvasScene = {
    */
   focusActive: boolean;
   /**
-   * Which positions the nodes are drawn at: the ones the net holds, or the
-   * ones the automatic layout gives. A node of an automatic placement cannot
-   * be moved: the layout decides where it goes.
+   * The automatic layout the nodes are drawn in, or null when they are drawn
+   * where the net holds them. A node drawn in a layout cannot be moved: the
+   * layout decides where it goes. A layout worked out again is another value,
+   * which tells a reader that the nodes were rearranged.
    */
-  placement: "stored" | "automatic";
+  layout: CanvasLayout | null;
 };
 
 /** Where each dragged node is shown until its drag ends and commits. */
@@ -595,6 +596,6 @@ export const buildCanvasScene = ({
     arcs,
     fusions,
     focusActive: focus.active,
-    placement: layout ? "automatic" : "stored",
+    layout,
   };
 };

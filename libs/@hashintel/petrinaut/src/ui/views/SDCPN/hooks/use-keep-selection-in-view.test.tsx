@@ -77,7 +77,8 @@ const setup = (
 
   let selection = select(...initialSelection);
   let followSelection = follows;
-  let placement: CanvasScene["placement"] = "stored";
+  let layout: CanvasScene["layout"] = null;
+  let nodes = scene.nodes;
   let width = 1200;
   const insets = motionValue({ left: 200, right: 0, bottom: 0 });
   const readInsets = () => insets.get();
@@ -85,7 +86,7 @@ const setup = (
     () =>
       useKeepSelectionInView({
         controller,
-        scene: { ...scene, placement },
+        scene: { ...scene, nodes, layout },
         containerSize: { width, height: 600 },
         insets: readInsets,
         minZoom: 0.1,
@@ -107,8 +108,18 @@ const setup = (
     setViewport,
     fitView,
     targets: () => setViewport.mock.calls.map(([viewport]) => viewport.x),
-    setPlacement: (next: CanvasScene["placement"]) => {
-      placement = next;
+    /**
+     * Draws the nodes in a layout worked out just now, which puts the nodes
+     * it names at another x, or in no layout.
+     */
+    setLayout: (xOf: Record<string, number> | null) => {
+      layout = xOf ? new Map() : null;
+      nodes = scene.nodes.map((drawn) => {
+        const x = xOf?.[drawn.id];
+        return x === undefined
+          ? drawn
+          : { ...drawn, position: { ...drawn.position, x } };
+      });
       rerender();
     },
     changeSelection: (...ids: string[]) => {
@@ -268,28 +279,28 @@ describe("useKeepSelectionInView", () => {
 
   describe("when the canvas starts or stops drawing the automatic layout", () => {
     it("frames the whole net", () => {
-      const { setViewport, fitView, setPlacement } = setup([]);
+      const { setViewport, fitView, setLayout } = setup([]);
 
-      setPlacement("automatic");
+      setLayout({});
       expect(fitView).toHaveBeenCalledOnce();
 
-      setPlacement("stored");
+      setLayout(null);
       expect(fitView).toHaveBeenCalledTimes(2);
       expect(setViewport).not.toHaveBeenCalled();
     });
 
     it("frames the whole net around a selection it does not follow", () => {
-      const { setViewport, fitView, setPlacement } = setup(["far"]);
-      setPlacement("automatic");
+      const { setViewport, fitView, setLayout } = setup(["far"]);
+      setLayout({});
       expect(fitView).toHaveBeenCalledOnce();
       expect(setViewport).not.toHaveBeenCalled();
     });
 
     it("centres the selection it follows instead", () => {
-      const { setViewport, fitView, setPlacement } = setup(["near"], {
+      const { setViewport, fitView, setLayout } = setup(["near"], {
         follows: true,
       });
-      setPlacement("automatic");
+      setLayout({});
 
       expect(fitView).not.toHaveBeenCalled();
       expect(setViewport).toHaveBeenCalledOnce();
@@ -298,17 +309,45 @@ describe("useKeepSelectionInView", () => {
     });
 
     it("frames the whole net under a multiple selection it follows", () => {
-      const { fitView, setPlacement } = setup(["near", "far"], {
+      const { fitView, setLayout } = setup(["near", "far"], {
         follows: true,
       });
-      setPlacement("automatic");
+      setLayout({});
       expect(fitView).toHaveBeenCalledOnce();
     });
 
-    it("leaves the camera alone while the placement stays", () => {
+    it("leaves the camera alone while the layout stays", () => {
       const { fitView, changeSelection } = setup([]);
       changeSelection("near");
       expect(fitView).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("when the automatic layout is worked out again", () => {
+    it("frames the whole net", () => {
+      const { setViewport, fitView, setLayout } = setup([]);
+      setLayout({});
+
+      setLayout({});
+      expect(fitView).toHaveBeenCalledTimes(2);
+      expect(setViewport).not.toHaveBeenCalled();
+    });
+
+    it("centres the selection it follows where the new layout puts it", () => {
+      const { setViewport, fitView, setLayout, changeSelection } = setup([], {
+        follows: true,
+      });
+      setLayout({});
+      // A node added under the layout is selected where it was dropped, and
+      // the layout that places it arrives later.
+      changeSelection("near");
+      expect(setViewport).toHaveBeenCalledOnce();
+
+      setLayout({ near: 2600 });
+      expect(fitView).toHaveBeenCalledOnce();
+      expect(setViewport).toHaveBeenCalledTimes(2);
+      const [viewport] = setViewport.mock.calls[1]!;
+      expect(2600 * viewport.zoom + viewport.x).toBeCloseTo(areaCentreX);
     });
   });
 });

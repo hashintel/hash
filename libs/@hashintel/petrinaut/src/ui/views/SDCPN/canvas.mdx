@@ -50,8 +50,8 @@ The `automaticLayout` setting changes where the canvas draws the nodes and write
 - `useAutomaticLayout` in `hooks/use-automatic-layout.ts` calls `calculateGraphLayout` of Core, the layout of the **Layout** command, and returns a position per node id.
 - The layout is worked out again when `layoutStructureOf(net)` changes: the nodes, the ends of the arcs and the members of the fusions. A rename, a move of a node or an edit of code leaves it.
 - The scene draws a node at its drag preview, else where the layout puts it, else at the position the net holds. Until a new layout arrives the scene draws the one before it, so a node added since is drawn where it was dropped.
-- `placement` of the scene is `"automatic"` while a layout is drawn, and `"stored"` otherwise. Under an automatic placement the renderer lets no node be dragged.
-- When the placement changes, `useKeepSelectionInView` fits the net, or centres the selection while the canvas follows it.
+- `layout` of the scene is the layout the nodes are drawn in, and `null` while they are drawn where the net holds them. The renderer lets no node of a layout be dragged.
+- When the scene's layout changes, `useKeepSelectionInView` fits the net, or centres the selection while the canvas follows it. That covers the setting turned on or off and a layout worked out again after an edit: the camera goes where a node added under the layout ends, not where it was dropped.
 - A net is first drawn once its layout is known, so the renderer opens on the viewport saved for that layout. `SDCPNView` holds that in `drawnNetKey`.
 - A net that `calculateGraphLayout` rejects, such as one with an arc to a place that is gone, is drawn at the positions the net holds.
 

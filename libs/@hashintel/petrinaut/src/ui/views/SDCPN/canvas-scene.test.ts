@@ -139,14 +139,12 @@ describe("buildCanvasScene", () => {
   });
 
   it("draws each node where the automatic layout puts it", () => {
-    const scene = buildCanvasScene({
-      ...input,
-      layout: new Map([
-        ["p1", { x: 500, y: 600 }],
-        ["t1", { x: 700, y: 600 }],
-      ]),
-    });
-    expect(scene.placement).toBe("automatic");
+    const layout = new Map([
+      ["p1", { x: 500, y: 600 }],
+      ["t1", { x: 700, y: 600 }],
+    ]);
+    const scene = buildCanvasScene({ ...input, layout });
+    expect(scene.layout).toBe(layout);
     expect(scene.nodes.find((node) => node.id === "p1")).toMatchObject({
       position: { x: 500, y: 600 },
       dragging: false,
@@ -179,14 +177,12 @@ describe("buildCanvasScene", () => {
     });
     expect(placeOf(moved.nodes, "t1")).toBe(placeOf(scene.nodes, "t1"));
     expect(moved.arcs).toBe(scene.arcs);
-    expect(moved.placement).toBe(scene.placement);
+    expect(moved.layout).toBe(scene.layout);
   });
 
   it("draws the positions the net holds without a layout", () => {
-    expect(buildCanvasScene(input).placement).toBe("stored");
-    expect(buildCanvasScene({ ...input, layout: null }).placement).toBe(
-      "stored",
-    );
+    expect(buildCanvasScene(input).layout).toBeNull();
+    expect(buildCanvasScene({ ...input, layout: null }).layout).toBeNull();
   });
 
   it("carries selection and focus roles per item", () => {

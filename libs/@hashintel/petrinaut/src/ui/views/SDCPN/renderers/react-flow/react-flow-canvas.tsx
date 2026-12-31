@@ -318,7 +318,7 @@ const ReactFlowCanvasInner: CanvasRenderer = ({
                 // The automatic layout places the nodes: none is dragged,
                 // nor is one on its way to its place.
                 nodesDraggable={
-                  !readonly && scene.placement === "stored" && !nodeOffsets
+                  !readonly && scene.layout === null && !nodeOffsets
                 }
                 nodesConnectable={!readonly}
                 elementsSelectable={!isAddMode}
