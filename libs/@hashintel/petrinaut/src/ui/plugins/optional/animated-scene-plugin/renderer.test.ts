@@ -23,8 +23,9 @@ vi.mock("./renderer/north-light", async () => {
   const { Scene } = await import("three");
   return { northLight: () => ({ scene: new Scene(), fit }) };
 });
+const { render } = vi.hoisted(() => ({ render: vi.fn() }));
 vi.mock("./renderer/post-process", () => ({
-  createPostProcess: () => ({ render: () => {} }),
+  createPostProcess: () => ({ render }),
 }));
 const { take } = vi.hoisted(() => ({
   take: vi.fn<
@@ -188,8 +189,8 @@ it("lights the whole of a hall that is larger than what the view fits", () => {
     color,
     opacity: 1,
   });
-  const kiosk = box([0, 0.5, 0], [1, 1, 1], "#336699");
-  drawScene(canvasOf(400, 200), {
+  const kiosk = box([9, 0.5, 0], [1, 1, 1], "#336699");
+  const frame: Parameters<typeof drawScene>[1] = {
     scene: {
       options: { navigation: "none", projection: "perspective" },
       nodes: [
@@ -204,12 +205,21 @@ it("lights the whole of a hall that is larger than what the view fits", () => {
     modelStates: new Map(),
     declared: new Map(),
     orbit: homeOrbit,
-    look: { sunlight: true, realisticMaterials: false, loadingScreen: false },
+    look: { sunlight: true, realisticMaterials: true, loadingScreen: false },
     pixelRatio: 1,
-  });
+  };
+  drawScene(canvasOf(400, 200), frame);
+  expect(render.mock.lastCall?.[4]).toMatchObject({ x: 9, y: 0.5, z: 0 });
   const lit = fit.mock.lastCall?.[0];
   expect(lit?.min.toArray()).toEqual([-20, -0.2, -20.15]);
   expect(lit?.max.toArray()).toEqual([20, 10, 20]);
+
+  // The shading is sized for what the viewer has moved to.
+  drawScene(canvasOf(400, 200), {
+    ...frame,
+    orbit: { ...homeOrbit, pan: [-4, 0, 2] },
+  });
+  expect(render.mock.lastCall?.[4]).toMatchObject({ x: 5, y: 0.5, z: 2 });
 });
 
 it("takes the reflections again for other layers or models, and not for a turn of the view", () => {

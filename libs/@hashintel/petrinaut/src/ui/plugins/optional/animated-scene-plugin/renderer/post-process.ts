@@ -49,7 +49,7 @@ const common = `
 const ambient = `${common}
   uniform sampler2D depthMap;
   uniform mat4 unproject, world;
-  uniform float radius, spread, base;
+  uniform float radius, spread, base, floorReach, touch, bevel, level;
   vec3 positionAt(vec2 uv) {
     vec4 p = unproject * vec4(uv * 2. - 1., texture2D(depthMap, inFrame(uv)).r * 2. - 1., 1.);
     return p.xyz / (p.w * radius);
@@ -65,6 +65,22 @@ const ambient = `${common}
     vec3 down = p - positionAt(vUv - dy), up = positionAt(vUv + dy) - p;
     vec3 normal = normalize(cross(abs(left.z) < abs(right.z) ? left : right,
                                   abs(down.z) < abs(up.z) ? down : up));
+    // An outer edge is never quite sharp: a narrow rounding catches the light.
+    float edge = 0.;
+    if (bevel > 0.) {
+      float pixel = max(min(length(left), length(right)), min(length(down), length(up)));
+      for (int i = 0; i < 8; i++) {
+        float turn = float(i) * .785398;
+        // From the middle of a pixel: depth read between two is off its face.
+        vec2 aside = floor(bevel * vec2(cos(turn), sin(turn)) + .5);
+        vec3 delta = positionAt(vUv + aside / size) - p;
+        float away = length(delta);
+        // Past an outline is something else, further off than a step across a face.
+        edge = max(edge, max(0., -dot(normal, delta) / (away + 1e-6) - .12)
+                         * (1. - smoothstep(4., 7., away / (pixel * bevel + 1e-6))));
+      }
+      edge = smoothstep(.0, .5, edge) * (.45 + .55 * smoothstep(-.2, .7, (mat3(world) * normal).y));
+    }
     float phase = hash(gl_FragCoord.xy) * 6.283185;
     vec2 dir = vec2(cos(phase), sin(phase));
     float occ = 0., contact = 0.;
@@ -84,13 +100,16 @@ const ambient = `${common}
     // at y = 0.
     float height = (world * vec4(p * radius, 1.)).y - base;
     float upward = (mat3(world) * normal).y;
-    float floorMask = smoothstep(.96, 1., upward) * (1. - smoothstep(.21, .32, height / radius));
-    float shade = max(.108, 1. - occ * .128) * max(.4, 1. - contact * .09);
-    gl_FragColor = vec4(shade, p.z, normal.z, mix(1., .67, floorMask));
+    // Where the floor is known, joints and low plinths on it are dimmed on all
+    // sides: a side left out would be a bright line around each.
+    float floorMask = max(level, smoothstep(.96, 1., upward)) * (1. - smoothstep(.21, .32, height / floorReach));
+    float shade = max(.108, 1. - occ * .128) * max(.4, 1. - contact * .09 * touch);
+    gl_FragColor = vec4(shade, p.z, normal.z, mix(1., .67, floorMask) * (1. + .55 * edge));
   }`;
 
 const composite = `${common}
   uniform sampler2D imageMap, ambientMap;
+  uniform float contrast;
   vec3 softClip(vec3 color) {
     float peak = max(max(color.r, color.g), color.b);
     if (peak < .685) return color;
@@ -112,7 +131,21 @@ const composite = `${common}
       sum += weight * sampleAo.x;
       total += weight;
     }
-    color *= center.w * pow(sum / total, .809);
+    float light = center.w;
+    if (contrast > 0.) {
+      // A bright edge is as smooth as the picture under it.
+      vec2 px = 1. / size;
+      light = .4 * light + .15 * (texture2D(ambientMap, inFrame(vUv + vec2(px.x, 0.))).w
+        + texture2D(ambientMap, inFrame(vUv - vec2(px.x, 0.))).w
+        + texture2D(ambientMap, inFrame(vUv + vec2(0., px.y))).w
+        + texture2D(ambientMap, inFrame(vUv - vec2(0., px.y))).w);
+    }
+    color *= light * pow(sum / total, .809);
+    if (contrast > 0.) {
+      float luma = max(dot(color, vec3(.2126, .7152, .0722)), .0001);
+      // Only what is dark: more light would burn out white covers.
+      color *= pow(min(luma / .42, 1.), contrast);
+    }
     color *= 1. - .155 * pow(length(vUv - .5) * 1.19, 2.);
     gl_FragColor = vec4(softClip(color * vec3(.994, 1., 1.012) * 1.01), 1.);
     #include <colorspace_fragment>
@@ -140,6 +173,11 @@ export const createPostProcess = (renderer: WebGLRenderer) => {
     size: { value: new Vector2() },
     used: { value: new Vector2(1, 1) },
     radius: { value: 1 },
+    floorReach: { value: 1 },
+    touch: { value: 1 },
+    bevel: { value: 0 },
+    level: { value: 0 },
+    contrast: { value: 0 },
     spread: { value: 1 },
   };
   const pass = (fragmentShader: string) =>
@@ -156,8 +194,18 @@ export const createPostProcess = (renderer: WebGLRenderer) => {
   const render = (
     scene: Scene,
     camera: OrthographicCamera | PerspectiveCamera,
-    { extent, center, base }: { extent: number; center: Vector3; base: number },
+    {
+      extent,
+      center,
+      base,
+      ground,
+    }: { extent: number; center: Vector3; base: number; ground: number | null },
     { width, height }: { width: number; height: number },
+    /**
+     * What the view looks at, for shade that stays close to where things touch
+     * and is stronger there.
+     */
+    focus: Vector3 | null,
   ) => {
     const shared = renderer.domElement;
     for (const target of [image, occlusion]) {
@@ -175,14 +223,30 @@ export const createPostProcess = (renderer: WebGLRenderer) => {
     uniforms.used.value.set(width / shared.width, height / shared.height);
     uniforms.unproject.value.copy(camera.projectionMatrixInverse);
     uniforms.world.value.copy(camera.matrixWorld);
-    uniforms.base.value = base;
-    const radius = extent * 0.12;
     const span =
       "top" in camera
         ? camera.top - camera.bottom
-        : camera.getViewSize(camera.position.distanceTo(center), new Vector2())
-            .y;
+        : camera.getViewSize(
+            camera.position.distanceTo(focus ?? center),
+            new Vector2(),
+          ).y;
+    const reach = extent * 0.12;
+    // Shade gathers within a set share of the view, so a close view has none
+    // of the wide dark outlines that suit a whole hall.
+    const radius = focus ? Math.min(reach, span * 0.09) : reach;
     uniforms.radius.value = radius;
+    // Where the floor is known, only what lies on it is dimmed, and not the top
+    // of every machine.
+    const floor = focus ? ground : null;
+    uniforms.base.value = floor ?? base;
+    uniforms.level.value = floor === null ? 0 : 1;
+    uniforms.floorReach.value = floor === null ? reach : reach * 0.1;
+    uniforms.touch.value = focus ? 3 : 1;
+    // A few pixels: about a centimetre where a scene is drawn in metres.
+    uniforms.bevel.value = focus
+      ? Math.min(3, Math.max(1.2, (height * 0.008) / span))
+      : 0;
+    uniforms.contrast.value = focus ? 0.16 : 0;
     uniforms.spread.value = Math.min(
       125,
       Math.max(9, (height * radius) / span),

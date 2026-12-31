@@ -94,6 +94,40 @@ const loader = new GLTFLoader(manager);
 const isMesh = (object: Object3D): object is Mesh =>
   (object as Partial<Mesh>).isMesh === true;
 
+/**
+ * Whether the file of a model keeps a part for realistic materials, such as
+ * bolts and seams, with `"extras": { "realisticOnly": true }` on its material.
+ */
+export const isRealisticOnly = (
+  material: ModelPrimitive["material"],
+): boolean =>
+  [material].flat().every(({ userData }) => userData.realisticOnly === true);
+
+/** What is drawn at times only has no say in the size or place of a model. */
+const boxAround = (
+  scene: Object3D,
+  primitives: readonly ModelPrimitive[],
+): Box3 => {
+  const lasting = primitives.filter(
+    ({ material }) => !isRealisticOnly(material),
+  );
+  if (lasting.length === 0 || lasting.length === primitives.length) {
+    return new Box3().setFromObject(scene);
+  }
+  const box = new Box3();
+  for (const { geometry, matrix } of lasting) {
+    // The loader reads the bounds from the file. Many parts can share one long
+    // list of vertices, so going through it again for each can hold the page up.
+    if (!geometry.boundingBox) {
+      geometry.computeBoundingBox();
+    }
+    if (geometry.boundingBox) {
+      box.union(geometry.boundingBox.clone().applyMatrix4(matrix));
+    }
+  }
+  return box;
+};
+
 const parseModel = async (data: ArrayBuffer): Promise<LoadedModel> => {
   const { scene } = await loader.parseAsync(data, "");
   scene.updateMatrixWorld(true);
@@ -113,7 +147,7 @@ const parseModel = async (data: ArrayBuffer): Promise<LoadedModel> => {
   if (primitives.length === 0) {
     throw new Error("The file holds no mesh.");
   }
-  return { primitives, vertexCount, box: new Box3().setFromObject(scene) };
+  return { primitives, vertexCount, box: boxAround(scene, primitives) };
 };
 
 const disposeModel = ({ primitives }: LoadedModel): void => {

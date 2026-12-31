@@ -22,6 +22,8 @@ export type Hall = {
   sun: Vector3 | null;
   /** Around a hall with windows that is larger than the box it was looked for in. */
   bounds: Box3 | null;
+  /** How high the top of the floor lies, if there is a floor. */
+  ground: number | null;
 };
 
 export const noHall: Hall = {
@@ -29,6 +31,7 @@ export const noHall: Hall = {
   openWalls: [],
   sun: null,
   bounds: null,
+  ground: null,
 };
 
 // This runs on every frame, and a scene can hold thousands of thin boxes. One
@@ -305,7 +308,12 @@ export const findHall = (
   for (const { solid } of walls) {
     surfaces.set(solid, "wall");
   }
-  const withoutWindows = { ...noHall, surfaces: new Map(surfaces) };
+  const top = ground.isEmpty() ? null : ground.max.y;
+  const withoutWindows = {
+    ...noHall,
+    surfaces: new Map(surfaces),
+    ground: top,
+  };
   if (walls.length * panes.length > maxWallPanePairs) {
     return withoutWindows;
   }
@@ -364,5 +372,6 @@ export const findHall = (
     openWalls,
     sun,
     bounds: isLarger ? within.union(bounds) : null,
+    ground: top,
   };
 };

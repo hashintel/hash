@@ -24,7 +24,7 @@ import {
 } from "three";
 
 import { colorAlpha, colorOf } from "../color";
-import { modelFit } from "../model-store";
+import { isRealisticOnly, modelFit } from "../model-store";
 import { cornersOf } from "../scene-camera";
 import { createBrush, maxGrainCorners } from "./brushed-steel";
 import { noHall } from "./hall";
@@ -370,7 +370,10 @@ export const createMeshes = (grainCorners = maxGrainCorners) => {
 
     for (const [key, entries] of [...buckets, ...instanced]) {
       const [first] = entries;
-      if (!first) {
+      if (
+        !first ||
+        (!brush && typeof key !== "string" && isRealisticOnly(key.material))
+      ) {
         continue;
       }
       let mesh = batches.get(key);
@@ -394,9 +397,8 @@ export const createMeshes = (grainCorners = maxGrainCorners) => {
               continue;
             }
             const isPane = isGlass(material);
-            if (!isPane) {
+            if (!isPane && !coat(material)) {
               brush(material, key.geometry, key.matrix);
-              coat(material);
             }
             reflections.add(material, isPane ? 0.4 : 1);
           }

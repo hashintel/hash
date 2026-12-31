@@ -39,6 +39,13 @@ const onFace = `
     float step = max(length(dFdx(at)), length(dFdy(at)));
 `;
 
+/** White paint gives back about two thirds of the light, not all of it. */
+const paint = `
+    float white = smoothstep(.35, .75, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));
+    diffuseColor.rgb *= mix(1., .66, white);
+    roughnessFactor = max(roughnessFactor - .08 * white, .12);
+`;
+
 /** Changes `diffuseColor` and `roughnessFactor`. */
 const details = {
   // The tone drifts as in a slab poured in one go. No stains and no joints:
@@ -48,19 +55,24 @@ const details = {
     float step = max(length(dFdx(at)), length(dFdy(at)));
     float pour = .5 * cloud(at * .23) + .3 * cloud(at * 1.1 + 7.)
                + .2 * cloud(at * 4.7) * shows(.21, step);
-    float grit = cloud(at * 55.) * shows(.018, step);
-    diffuseColor.rgb *= 1. + .16 * pour + .07 * grit;
-    roughnessFactor = clamp(roughnessFactor + .22 * pour + .1 * grit, .2, 1.);
+    // Ground and sealed: stone shows in the paste, and the seal has worn uneven.
+    float stone = cloud(at * 120.) * shows(.0085, step);
+    float worn = cloud(at * .31 + 19.);
+    diffuseColor.rgb *= vec3(.76, .757, .745)
+      * (1. + .16 * pour + .06 * stone + .03 * worn);
+    roughnessFactor = clamp(.27 + .14 * worn + .08 * stone, .16, 1.);
   `,
   // Upright ribs of folded sheet, half a metre apart.
   wall: `
-    vec3 facing = abs(cross(dFdx(vWorldPoint), dFdy(vWorldPoint)));
-    float along = facing.z > facing.x ? vWorldPoint.x : vWorldPoint.z;
+    float along = dot(vWorldPoint, vBoxAlong);
     float step = fwidth(along);
     float rib = abs(fract(along / .5) - .5) * .5;
     float groove = (1. - smoothstep(.02, .035 + step, rib)) * shows(.2, step);
     diffuseColor.rgb *= 1. - .2 * groove
       + .05 * cloud(vec2(along * .4, vWorldPoint.y * .12));
+    // Less light reaches the foot of a wall.
+    diffuseColor.rgb *= vec3(1.02, 1.03, 1.04)
+      * (.86 + .14 * smoothstep(0., .5, vBoxUp));
   `,
   // The fine orange peel of powder coat, seen from close by, and the slight
   // drift in tone of a large sheet.
@@ -69,18 +81,25 @@ const details = {
     float sheet = cloud(at * 1.7 + 3.);
     diffuseColor.rgb *= 1. + .05 * peel + .05 * sheet;
     roughnessFactor = clamp(roughnessFactor + .2 * peel + .12 * sheet, .05, 1.);
+    // The texture of a dark coat catches the light, so it is seen from further off.
+    float dark = 1. - smoothstep(.06, .16, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
+    float bead = cloud(at * 95.) * shows(.0105, step) + .5 * cloud(at * 21.) * shows(.048, step);
+    diffuseColor.rgb *= 1. + dark * (.3 * bead + .16 * sheet);
+    roughnessFactor = clamp(roughnessFactor + dark * (.1 + .3 * bead), .05, 1.);
+    ${paint}
   `,
   // Gloss paint, film and moulded plastic: smooth, and never quite even.
   gloss: `${onFace}
     float sheet = .6 * cloud(at * 1.3 + 5.) + .4 * cloud(at * 6.) * shows(.16, step);
     diffuseColor.rgb *= 1. + .03 * sheet;
+    ${paint}
     roughnessFactor = clamp(roughnessFactor + .14 * sheet, .04, 1.);
   `,
   // Cast concrete: coarser than the floor, and as clean.
   concrete: `${onFace}
     float pour = .6 * cloud(at * .9) + .4 * cloud(at * 3.7 + 11.);
     float grit = cloud(at * 70.) * shows(.014, step);
-    diffuseColor.rgb *= 1. + .22 * pour + .16 * grit;
+    diffuseColor.rgb *= .72 * (1. + .22 * pour + .16 * grit);
   `,
   // Sawn softwood: the grain runs level, in streaks as wide as a year's growth.
   timber: `${onFace}
@@ -91,6 +110,27 @@ const details = {
     float fibre = cloud(vec2(grain.x * 12., grain.y * 520.)) * shows(.002, step);
     float board = cloud(floor(grain / vec2(4., .1)) + .5);
     diffuseColor.rgb *= 1. + .8 * ring + .25 * fibre + .3 * board;
+  `,
+  // A belt of moulded plastic links: ribs across it, and joints in a bond.
+  belt: `${onFace}
+    vec2 link = vec2(at.x / .05, at.y / .15);
+    link.y += .5 * mod(floor(link.x), 2.);
+    vec2 side = abs(fract(link) - .5);
+    float rib = (1. - smoothstep(.3, .5, side.x)) * shows(.05, step);
+    float joint = smoothstep(.485, .5, side.y) * shows(.02, step);
+    float used = cloud(floor(link) * 7.3) * shows(.1, step);
+    diffuseColor.rgb = vec3(.052, .056, .06) * (.8 + .45 * rib - .45 * joint + .3 * used)
+      + .012 * cloud(at * vec2(.7, 5.));
+    roughnessFactor = clamp(.55 - .16 * rib + .1 * used, .3, 1.);
+  `,
+  // Upright strips of heavy film that hang side by side and lap over.
+  curtain: `${onFace}
+    float strip = (facing.x > facing.z ? vOwnPoint.z : vOwnPoint.x) / .12;
+    float lap = fract(strip), own = speck(vec2(floor(strip), 3.)) - .5;
+    float bend = lap * (1. - lap) * 4.;
+    float seam = 1. - smoothstep(.0, .1 + step / .12, lap);
+    diffuseColor.rgb = vec3(.085, .1, .108) * max(.62 + .6 * bend + .5 * own - .4 * seam, 0.);
+    roughnessFactor = clamp(.3 + .16 * own + .2 * seam, .12, 1.);
   `,
   // Rubber: matt, greyer where it is dry.
   rubber: `${onFace}
@@ -132,17 +172,62 @@ export const surfaceMaterial = (surface: Surface): MeshStandardMaterial => {
         metalness: 0,
       });
       addDetail(material, "wall");
+      // The sheet is folded, so each rib has a lit and a shaded side.
+      alterShader(material, "ribs", (shader) => {
+        Object.assign(shader, {
+          fragmentShader: shader.fragmentShader.replace(
+            "#include <normal_fragment_maps>",
+            `#include <normal_fragment_maps>
+            {
+              float along = dot(vWorldPoint, vBoxAlong);
+              float at = fract(along / .5), px = fwidth(along) / .5;
+              float slope = smoothstep(.0, .05 + px, at) * (1. - smoothstep(.11, .16 + px, at))
+                          - smoothstep(.5, .55 + px, at) * (1. - smoothstep(.61, .66 + px, at));
+              slope *= 1. - smoothstep(.12, .4, px);
+              normal = normalize(normal + .55 * slope * (viewMatrix * vec4(vBoxAlong, 0.)).xyz);
+            }`,
+          ),
+        });
+      });
       return material;
     }
-    case "window":
-      return new MeshStandardMaterial({
-        color: new Color(0.2, 0.2, 0.2),
-        roughness: 0.3,
+    case "window": {
+      const material = new MeshStandardMaterial({
+        color: new Color(0.03, 0.035, 0.04),
+        roughness: 0.12,
         metalness: 0,
-        emissive: new Color(0.86, 0.96, 1.06),
       });
+      // Panes of cellular daylight panel: brighter towards the sky, with fine
+      // upright cells, so there is glass to see and nothing behind it to watch.
+      alterShader(material, "daylight-panel", (shader) => {
+        Object.assign(shader, {
+          fragmentShader: `${noise}${shader.fragmentShader.replace(
+            "#include <emissivemap_fragment>",
+            `{
+              float along = dot(vWorldPoint, vBoxAlong);
+              float px = fwidth(along);
+              float up = smoothstep(0., 1., vBoxUp);
+              float sheet = speck(vec2(floor(along / 1.2), step(.5, vBoxUp))) - .5;
+              float cell = (abs(fract(along / .05) - .5) - .25) * shows(.05, px);
+              float seam = (1. - smoothstep(.006, .012 + px, abs(fract(along / 1.2) - .5) * 1.2)) * shows(.03, px);
+              vec3 day = mix(vec3(.6, .665, .69), vec3(.9, .97, 1.04), up);
+              totalEmissiveRadiance = day * (1. + .05 * sheet + .12 * cell - .12 * seam
+                + .05 * cloud(vec2(along * .16, vWorldPoint.y * .3)));
+            }`,
+          )}`,
+        });
+      });
+      return material;
+    }
   }
 };
+
+/** What the file of a model can say a part is made of, as `realisticMaterial`. */
+const named = new Map<unknown, keyof typeof details>([
+  ["modular-belt", "belt"],
+  ["strip-curtain", "curtain"],
+  ["rubber", "rubber"],
+]);
 
 /**
  * What a material that is not bare metal looks to be made of. A file says only
@@ -166,18 +251,23 @@ const makeOf = ({
 };
 
 /** Gives an opaque part that is not bare metal the detail of what it is made of. */
-export const coat = (material: MeshStandardMaterial): void => {
+export const coat = (material: MeshStandardMaterial): boolean => {
+  const name: unknown = material.userData.realisticMaterial;
+  const detail = named.get(name);
   if (
     !material.transparent &&
-    material.metalness < bareMetalness &&
+    name !== "steel-chain" &&
+    (detail !== undefined || material.metalness < bareMetalness) &&
     !material.map &&
     !material.roughnessMap &&
     !material.normalMap
   ) {
     // Nothing is half a metal. As one, a white cover mirrors a dark roof.
     Object.assign(material, { metalness: 0 });
-    addDetail(material, makeOf(material));
+    addDetail(material, detail ?? makeOf(material));
+    return true;
   }
+  return false;
 };
 
 /**
