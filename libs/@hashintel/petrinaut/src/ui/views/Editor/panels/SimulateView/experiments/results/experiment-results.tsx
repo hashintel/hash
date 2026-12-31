@@ -235,6 +235,10 @@ const metricTile = (
   id: spec.id,
   title: spec.label,
   metricName: null,
+  item:
+    spec.kind === "expression" && spec.modelMetricId !== undefined
+      ? { type: "metric", id: spec.modelMetricId }
+      : null,
   frames,
   outputType:
     spec.runOutput?.type === "distribution" ? "distribution" : "scalar",

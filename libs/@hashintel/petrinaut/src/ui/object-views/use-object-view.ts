@@ -10,7 +10,8 @@ export const ObjectViewsContext = createContext<ObjectViewRegistry>({
 });
 
 /**
- * The `ref` for the element that shows an object of the net:
+ * The `ref` for the element that shows an object of the net, or that shows
+ * none when `item` is null:
  *
  * ```tsx
  * <div ref={useObjectView({ type: "place", id })}>…</div>
@@ -18,14 +19,18 @@ export const ObjectViewsContext = createContext<ObjectViewRegistry>({
  *
  * The element is registered while it is mounted and its view is visible.
  */
-export const useObjectView = ({
-  type,
-  id,
-}: SelectionItem): RefCallback<Element> => {
+export const useObjectView = (
+  item: SelectionItem | null,
+): RefCallback<Element> => {
   // It calls no hook but `use`, which `infer` mode would skip. A new function
   // on each render would make React register the element again each time.
   "use memo";
   const { register } = use(ObjectViewsContext);
+  const type = item?.type;
+  const id = item?.id;
 
-  return (element) => (element ? register({ type, id }, element) : undefined);
+  return (element) =>
+    element && type !== undefined && id !== undefined
+      ? register({ type, id }, element)
+      : undefined;
 };
