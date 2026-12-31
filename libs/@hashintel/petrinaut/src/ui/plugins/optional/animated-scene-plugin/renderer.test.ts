@@ -37,7 +37,10 @@ vi.mock("./renderer/reflections", () => ({
     dispose: () => {},
   }),
 }));
-vi.mock("./color", () => ({ colorOf: (css: string) => new Color(css) }));
+vi.mock("./color", () => ({
+  colorOf: (css: string) => new Color(css),
+  colorAlpha: () => 1,
+}));
 
 const canvasOf = (width: number, height: number) => {
   const canvas = document.createElement("canvas");
