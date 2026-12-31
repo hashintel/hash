@@ -144,16 +144,18 @@ describe("buildMetricSpecs", () => {
     ]);
   });
 
-  it("labels an expression after its model metric, or with what was typed", () => {
-    const labels = buildMetricSpecs(
+  it("labels an expression after its model metric, or with what was typed, and names that metric", () => {
+    const specs = buildMetricSpecs(
       [
         draft({ kind: "expression", label: " Mine ", sourceMetricId: null }),
         draft({ kind: "expression", label: "Mine", sourceMetricId: "backlog" }),
       ],
       sdcpn,
-    ).map((spec) => spec.label);
+    );
 
-    expect(labels).toEqual(["Mine", "Backlog"]);
+    expect(specs.map((spec) => spec.label)).toEqual(["Mine", "Backlog"]);
+    expect(specs[0]).not.toHaveProperty("modelMetricId");
+    expect(specs[1]).toMatchObject({ modelMetricId: "backlog" });
   });
 
   it.each<[string, ExperimentMetricDraft[], string]>([

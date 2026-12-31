@@ -189,7 +189,10 @@ const ReactFlowCanvasInner: CanvasRenderer = ({
 
   const cameraScope = { controller, scene, containerSize, insets, minZoom };
   useKeepSelectionInView(cameraScope);
-  useTourCamera(cameraScope);
+  useTourCamera({
+    ...cameraScope,
+    canvas: () => flowStore.getState().domNode,
+  });
 
   const scenePositionOf = (event: { clientX: number; clientY: number }) =>
     controller.screenToScene({ x: event.clientX, y: event.clientY });

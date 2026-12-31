@@ -23,6 +23,7 @@ import {
   windowKey,
 } from "../../../../../../../react/state/open-windows";
 import { cardChoiceOf } from "../../../../../../../react/state/results-choices";
+import { useObjectView } from "../../../../../../object-views/use-object-view";
 import { WindowPlaceholder } from "../../../../shared/window-placeholder";
 import { ChartCard, ChartCardGrid, type ChartCardTone } from "./chart-card";
 import {
@@ -36,7 +37,10 @@ import { describeMetricView } from "./metric-timeline/describe-metric-view";
 import { ExperimentMetricTimeline } from "./metric-timeline/experiment-metric-timeline";
 import { MetricViewMenu } from "./metric-timeline/metric-view-menu";
 
-import type { MonteCarloUserDefinedMetricFrame } from "@hashintel/petrinaut-core";
+import type {
+  MonteCarloUserDefinedMetricFrame,
+  SelectionItem,
+} from "@hashintel/petrinaut-core";
 import type { ReactNode } from "react";
 
 /** One metric timeline card. */
@@ -49,6 +53,8 @@ export type MetricTile = {
    * the title says something else; null when the title is the metric.
    */
   metricName: string | null;
+  /** The metric of the net it charts; null for a metric of the experiment alone. */
+  item: SelectionItem | null;
   frames: readonly MonteCarloUserDefinedMetricFrame[];
   outputType: MonteCarloUserDefinedMetricFrame["outputType"];
 };
@@ -103,9 +109,11 @@ const MetricTileCard = ({
     view: settings,
   };
   const key = windowKey(cardWindow);
+  const viewRef = useObjectView(tile.item);
 
   return (
     <ChartCard
+      ref={viewRef}
       title={tile.title}
       subtitle={
         tile.metricName === null ? view : `${tile.metricName} · ${view}`

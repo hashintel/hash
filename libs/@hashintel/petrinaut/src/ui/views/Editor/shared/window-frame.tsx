@@ -2,6 +2,7 @@ import { motionValue } from "motion";
 import {
   type PointerEvent,
   type ReactNode,
+  use,
   useEffect,
   useLayoutEffect,
   useState,
@@ -16,6 +17,7 @@ import { usePanelSizes } from "../../../../react/state/panel-sizes-context";
 import { markFloatingKey } from "../../../shared/floating-keys";
 import { useAnimationsEnabled } from "../../../shared/use-animations-enabled";
 import { FloatingResizeHandles } from "../../shared/floating-resize-handles";
+import { WindowFramesContext } from "../../shared/window-frames";
 import { useFloatingPanel } from "./use-floating-panel";
 import {
   isPressOnBar,
@@ -172,6 +174,14 @@ export const WindowFrame = ({
       }
     },
   };
+
+  // A window on its way back covers nothing.
+  const { register } = use(WindowFramesContext);
+  useLayoutEffect(() => {
+    const frame = panelRef.current;
+
+    return frame === null || leaving ? undefined : register(frame);
+  }, [panelRef, register, leaving]);
 
   useEffect(() => {
     if (takesFocus) {
