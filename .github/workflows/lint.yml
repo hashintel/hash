@@ -42,6 +42,11 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           rust: false
 
+      - name: Check Vercel build inputs
+        run: |
+          node scripts/vercel-inputs.mjs
+          node --test scripts/vercel-ignore.test.mjs
+
       - name: Determine changed packages
         id: packages
         run: |
