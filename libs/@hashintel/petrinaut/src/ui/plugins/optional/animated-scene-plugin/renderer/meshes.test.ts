@@ -8,6 +8,7 @@ import {
   Color,
   Float32BufferAttribute,
   InstancedMesh,
+  LatheGeometry,
   Matrix4,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
@@ -613,6 +614,69 @@ describe("brushed steel", () => {
 
     picture.update(draws);
     expect(drawn()[0]).toEqual([0.1, "334455"]);
+    picture.dispose();
+  });
+
+  it("cuts a turned drink at its fill level instead of squashing it", () => {
+    const picture = createMeshes();
+    const outline = (rings: number, shoulder = 0.022) =>
+      [
+        [0, 0],
+        [0.024, 0],
+        [0.03, 0.008],
+        ...Array.from({ length: rings }, (_, i) => [0.03, 0.02 + i * 0.001]),
+        [shoulder, 0.171],
+        [0.019, 0.169],
+        [0, 0.169],
+      ].map(([x = 0, y = 0]) => new Vector2(x, y));
+    const liquid = () => {
+      const material = new MeshStandardMaterial({ color: "#762813" });
+      material.userData = { realisticMaterial: "liquid" };
+      return material;
+    };
+    const turned = (points: Vector2[]) => new LatheGeometry(points, 14);
+    const draws = drawsOfParts(
+      [
+        turned(outline(1)),
+        turned(outline(1, 0.026)),
+        // Open at the top: there is no lid to close the cut with.
+        turned(outline(1).slice(0, -1)),
+        // Too many rings to trace in a shader.
+        turned(outline(40)),
+        // A ring below the centre of its foot.
+        turned([new Vector2(0.02, -0.004), ...outline(1)]),
+        // Not turned about the upright axis.
+        turned(outline(1)).scale(1.2, 1, 1),
+        // Its foot is not at its origin.
+        turned(outline(1)).translate(0, 0.01, 0),
+      ].map((geometry) => ({ geometry, material: liquid() })),
+    );
+    picture.update(draws);
+    expect(programsOf(picture).join()).not.toMatch(/fill-/);
+
+    picture.update(draws, { realisticMaterials: true });
+    const keys = programsOf(picture);
+    expect(keys.map((key) => key.includes("|fill-"))).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    // Each outline is its own program.
+    expect(keys[0]).not.toBe(keys[1]);
+    const vertexOf = (index: number) => {
+      const { vertexShader, fragmentShader } = ShaderLib.physical;
+      const shader = { uniforms: {}, vertexShader, fragmentShader };
+      (
+        (picture.group.children[index] as InstancedMesh)
+          .material as MeshStandardMaterial
+      ).onBeforeCompile(shader as never, undefined as never);
+      return shader.vertexShader;
+    };
+    expect(vertexOf(0)).not.toBe(vertexOf(2));
     picture.dispose();
   });
 

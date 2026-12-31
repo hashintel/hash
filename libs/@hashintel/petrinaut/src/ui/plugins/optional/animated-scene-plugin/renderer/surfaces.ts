@@ -11,6 +11,7 @@ import { alterShader } from "./alter-shader";
 import { bareMetalness } from "./brushed-steel";
 
 import type { Surface } from "./hall";
+import type { BufferGeometry } from "three";
 
 const noise = `
   float speck(vec2 p) {
@@ -356,8 +357,142 @@ const makeOf = ({
   return roughness < 0.32 ? "gloss" : "coat";
 };
 
-/** Gives an opaque part that is not bare metal the detail of what it is made of. */
-export const coat = (material: MeshStandardMaterial): boolean => {
+/** A drink's outline has a few dozen points; more is not a drink. */
+const maxProfilePoints = 4096;
+const maxProfileRows = 32;
+
+/**
+ * The outline of a drink that turns about its upright axis, from its foot at
+ * height 0 to its top: the radius of each ring of points, and the height of
+ * the centre of its lid. A lid and a foot are each a fan about the axis.
+ * Anything else, or anything too detailed to trace, has no outline.
+ */
+const profileOf = (geometry: BufferGeometry) => {
+  const points = geometry.getAttribute("position");
+  if (points.count > maxProfilePoints) {
+    return null;
+  }
+  const rows = new Map<number, { outer: number; axis: boolean }>();
+  for (let i = 0; i < points.count; i++) {
+    const height = Math.round(points.getY(i) * 1e5) / 1e5;
+    const out = Math.hypot(points.getX(i), points.getZ(i));
+    const row = rows.get(height) ?? { outer: out, axis: false };
+    if (out >= 1e-5 && Math.abs(out - row.outer) > 1e-4 && row.outer >= 1e-5) {
+      // A row whose points are not on one circle does not turn about the axis.
+      return null;
+    }
+    rows.set(height, {
+      outer: Math.max(row.outer, out),
+      axis: row.axis || out < 1e-5,
+    });
+    if (rows.size > maxProfileRows) {
+      return null;
+    }
+  }
+  const sorted = [...rows].sort(([one], [other]) => one - other);
+  const axes = sorted.filter(([, row]) => row.axis);
+  const [foot, lid] = axes;
+  const [top, { outer: rimRadius }] = sorted.at(-1) ?? [0, { outer: 0 }];
+  if (
+    axes.length !== 2 ||
+    sorted[0] !== foot ||
+    foot?.[0] !== 0 ||
+    !lid ||
+    lid[0] >= top
+  ) {
+    return null;
+  }
+  // The centre of the lid shares its height with a ring. Keep the foot and
+  // the rim in the outline, but not the recessed centre of the lid.
+  const wall = sorted.filter(([height]) => height !== lid[0]);
+  if (
+    wall.length < 2 ||
+    rimRadius <= 0 ||
+    wall.some(([, row]) => row.outer <= 0)
+  ) {
+    return null;
+  }
+  return {
+    heights: wall.map(([height]) => height),
+    radii: wall.map(([, row]) => row.outer),
+    top,
+    rimRadius,
+    lid: lid[0],
+  };
+};
+
+/**
+ * A scene fills a drink by stretching it upwards from its foot. Stretched, its
+ * shoulder and lip would sit halfway up a half-full bottle. Cut it at that
+ * level instead: below it keeps its own outline, and above it closes into the
+ * level top it has when full. A full or empty drink is drawn as it is.
+ */
+const fillTo = (material: MeshStandardMaterial, geometry: BufferGeometry) => {
+  const profile = profileOf(geometry);
+  if (!profile) {
+    return;
+  }
+  const { heights, radii, top, rimRadius, lid } = profile;
+  const list = (values: number[]) =>
+    values.map((value) => value.toFixed(5)).join(",");
+  const count = heights.length;
+  const glsl = (value: number) => value.toFixed(5);
+  alterShader(
+    material,
+    `fill-${list(heights)}-${list(radii)}-${glsl(lid)}`,
+    (shader) => {
+      Object.assign(shader, {
+        vertexShader: shader.vertexShader
+          .replace(
+            "#include <beginnormal_vertex>",
+            `#include <beginnormal_vertex>
+            vec3 filled = position;
+            {
+              const float heights[${count}] = float[](${list(heights)});
+              const float radii[${count}] = float[](${list(radii)});
+              #ifdef USE_INSTANCING
+                mat4 own = instanceMatrix;
+              #else
+                mat4 own = modelMatrix;
+              #endif
+              float full = length(own[1].xyz) / max(length(own[0].xyz), 1e-6);
+              if (full > 0. && full < 1.) {
+                float level = ${glsl(top)} * full, wall = radii[0];
+                for (int i = 1; i < ${count}; i++) {
+                  wall = level > heights[i - 1] ? mix(radii[i - 1], radii[i],
+                    clamp((level - heights[i - 1]) / (heights[i] - heights[i - 1]), 0., 1.)) : wall;
+                }
+                float below = ${glsl(top)} - position.y;
+                if (below <= ${glsl(top - lid)} + 1e-5) {
+                  // Ease in the recess, and keep it to half the depth of the drink,
+                  // so that it cannot cross the foot at first fill.
+                  float recess = min(below * smoothstep(0., heights[1], level), .5 * level);
+                  filled = vec3(position.xz * wall / ${glsl(rimRadius)}, level - recess).xzy;
+                } else if (position.y > level) {
+                  filled = vec3(length(position.xz) > 1e-5 ? normalize(position.xz) * wall : vec2(0.), level).xzy;
+                }
+                filled.y /= full;
+                objectNormal.y *= full;
+              }
+            }`,
+          )
+          .replace(
+            "#include <begin_vertex>",
+            "#include <begin_vertex>\ntransformed = filled;",
+          ),
+      });
+    },
+  );
+};
+
+/**
+ * Gives an opaque part that is not bare metal the detail of what it is made
+ * of. A drink also keeps its outline as it fills. Returns whether it did.
+ */
+export const coat = (
+  material: MeshStandardMaterial,
+  geometry: BufferGeometry,
+): boolean => {
   const name: unknown = material.userData.realisticMaterial;
   const detail = named.get(name);
   if (
@@ -371,6 +506,9 @@ export const coat = (material: MeshStandardMaterial): boolean => {
     // Nothing is half a metal. As one, a white cover mirrors a dark roof.
     Object.assign(material, { metalness: 0 });
     addDetail(material, detail ?? makeOf(material));
+    if (name === "liquid") {
+      fillTo(material, geometry);
+    }
     return true;
   }
   return false;
