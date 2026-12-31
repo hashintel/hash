@@ -8,6 +8,7 @@ import {
   Color,
   Float32BufferAttribute,
   InstancedMesh,
+  LatheGeometry,
   Matrix4,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
@@ -616,6 +617,123 @@ describe("brushed steel", () => {
     picture.dispose();
   });
 
+  it("cuts a turned drink at its fill level instead of squashing it", () => {
+    const picture = createMeshes();
+    const outline = (rings: number, shoulder = 0.022) =>
+      [
+        [0, 0],
+        [0.024, 0],
+        [0.03, 0.008],
+        ...Array.from({ length: rings }, (_, i) => [0.03, 0.02 + i * 0.001]),
+        [shoulder, 0.171],
+        [0.019, 0.169],
+        [0, 0.169],
+      ].map(([x = 0, y = 0]) => new Vector2(x, y));
+    const liquid = () => {
+      const material = new MeshStandardMaterial({ color: "#762813" });
+      material.userData = { realisticMaterial: "liquid" };
+      return material;
+    };
+    const turned = (points: Vector2[]) => new LatheGeometry(points, 14);
+    const draws = drawsOfParts(
+      [
+        turned(outline(1)),
+        turned(outline(1, 0.026)),
+        // Open at the top: there is no lid to close the cut with.
+        turned(outline(1).slice(0, -1)),
+        // Too many rings to trace in a shader.
+        turned(outline(40)),
+        // A ring below the centre of its foot.
+        turned([new Vector2(0.02, -0.004), ...outline(1)]),
+        // Not turned about the upright axis.
+        turned(outline(1)).scale(1.2, 1, 1),
+        // Its foot is not at its origin.
+        turned(outline(1)).translate(0, 0.01, 0),
+      ].map((geometry) => ({ geometry, material: liquid() })),
+    );
+    picture.update(draws);
+    expect(programsOf(picture).join()).not.toMatch(/fill-/);
+
+    picture.update(draws, { realisticMaterials: true });
+    const keys = programsOf(picture);
+    expect(keys.map((key) => key.includes("|fill-"))).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    // Each outline is its own program.
+    expect(keys[0]).not.toBe(keys[1]);
+    const vertexOf = (index: number) => {
+      const { vertexShader, fragmentShader } = ShaderLib.physical;
+      const shader = { uniforms: {}, vertexShader, fragmentShader };
+      (
+        (picture.group.children[index] as InstancedMesh)
+          .material as MeshStandardMaterial
+      ).onBeforeCompile(shader as never, undefined as never);
+      return shader.vertexShader;
+    };
+    expect(vertexOf(0)).not.toBe(vertexOf(2));
+    picture.dispose();
+  });
+
+  it("gives a part the look its file names, and keeps guards clear", () => {
+    const picture = createMeshes();
+    const pane = { color: "#cfe0e4", opacity: 0.16, transparent: true };
+    const parts = [
+      { name: "rolled-plate", look: { color: "#dddddd" } },
+      { name: "windscreen", look: { color: "#223344" } },
+      { name: "guard", look: pane },
+      { name: "pet", look: { ...pane, metalness: 0.75 } },
+      { name: "liquid", look: { color: "#762813" } },
+      { name: undefined, look: pane },
+    ].map(({ name, look }) => {
+      const material = new MeshStandardMaterial(look);
+      material.userData = { realisticMaterial: name };
+      return { material };
+    });
+    // Without alpha, a pane of a guard would be drawn solid.
+    const solid = new MeshPhysicalMaterial({ transmission: 1 });
+    solid.userData = { realisticMaterial: "guard" };
+    parts.push({ material: solid });
+    const draws = drawsOfParts(parts);
+    picture.update(draws);
+    const plain = programsOf(picture);
+    expect(plain.join()).not.toMatch(/detail-|guard|\|pet/);
+
+    picture.update(draws, { realisticMaterials: true });
+    expect(
+      programsOf(picture).map(
+        (program) => /detail-\w+|guard|pet/.exec(program)?.[0],
+      ),
+    ).toEqual([
+      "detail-plate",
+      "detail-windscreen",
+      "guard",
+      "pet",
+      "detail-liquid",
+      undefined,
+      undefined,
+    ]);
+    const guard = (picture.group.children[2] as InstancedMesh)
+      .material as MeshStandardMaterial;
+    const { vertexShader, fragmentShader } = ShaderLib.physical;
+    const shader = { uniforms: {}, vertexShader, fragmentShader };
+    guard.onBeforeCompile(shader as never, undefined as never);
+    // Without this line the pane would be drawn as before, and no error raised.
+    expect(shader.fragmentShader).toContain("float glare = ");
+
+    // The file's own material is shared, and stays as it was.
+    expect(parts[2]?.material.roughness).toBe(1);
+
+    picture.update(draws);
+    expect(programsOf(picture)).toEqual(plain);
+    picture.dispose();
+  });
+
   it("draws a part its file keeps for realistic materials only while they are on", () => {
     const picture = createMeshes();
     const bolts = new MeshStandardMaterial({ color: "#334455" });
@@ -699,7 +817,10 @@ describe("brushed steel", () => {
       drawn.onBeforeCompile(shader as never, undefined as never);
       expect(drawn.metalness).toBe(0);
       expect(shader.vertexShader).toContain("vOwnPoint = ");
-      expect(shader.fragmentShader).toContain("vec2 at = facing.y");
+      expect(shader.fragmentShader).toContain("vec3 relief(");
+      expect(shader.fragmentShader).toContain(
+        "normal = relief(normal, vOwnPoint,",
+      );
     }
     // The file's own material is shared, and stays as it was.
     expect(materials.at(-1)?.metalness).toBe(0.6);

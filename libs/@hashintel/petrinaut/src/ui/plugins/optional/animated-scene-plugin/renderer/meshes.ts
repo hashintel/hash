@@ -29,7 +29,7 @@ import { cornersOf } from "../scene-camera";
 import { createBrush, maxGrainCorners } from "./brushed-steel";
 import { noHall } from "./hall";
 import { createReflections } from "./reflections";
-import { coat, shapeMaterial, surfaceMaterial } from "./surfaces";
+import { coat, glaze, shapeMaterial, surfaceMaterial } from "./surfaces";
 
 import type { DrawList, SolidDraw, SolidShape } from "../draw-list";
 import type { ModelPrimitive, ModelStates } from "../model-store";
@@ -396,11 +396,14 @@ export const createMeshes = (grainCorners = maxGrainCorners) => {
             if (!brush || !(material instanceof MeshStandardMaterial)) {
               continue;
             }
-            const isPane = isGlass(material);
-            if (!isPane && !coat(material)) {
-              brush(material, key.geometry, key.matrix);
+            if (isGlass(material)) {
+              reflections.add(material, glaze(material) ? 1 : 0.4);
+            } else {
+              if (!coat(material, key.geometry)) {
+                brush(material, key.geometry, key.matrix);
+              }
+              reflections.add(material, 1);
             }
-            reflections.add(material, isPane ? 0.4 : 1);
           }
         } else if ("shape" in first) {
           const { opacity, shape, color } = first;

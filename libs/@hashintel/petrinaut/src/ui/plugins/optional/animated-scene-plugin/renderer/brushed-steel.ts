@@ -176,7 +176,7 @@ const slats = `
       float worn = (grainHash(floor(vGrainTurn.xy * 25. + .25)) - .5)
                  * (1. - smoothstep(.004, .012, length(climb)));
       diffuseColor.rgb *= 1. + .1 * worn;
-      roughnessFactor = clamp(roughnessFactor + .1 * worn, 0., 1.);
+      roughnessFactor = clamp(roughnessFactor + .045 * worn, 0., 1.);
 `;
 
 const fragmentBody = (isChain: boolean) => `
@@ -211,9 +211,11 @@ const fragmentBody = (isChain: boolean) => `
       float fine = grainCloud(grainAt * vec2(9., 260.))
                  * (1. - smoothstep(.25, .8, length(climb) * 260.));
       float hand = grainCloud(grainAt * vec2(2.3, 3.1));
-      grain = .16 * fine;
-      diffuseColor.rgb *= 1.12 + .05 * hand;
-      roughnessFactor = clamp(roughnessFactor + .06 + .1 * hand, 0., 1.);
+      float stroke = grainCloud(grainAt * vec2(5., 38.))
+                   * (1. - smoothstep(.2, .7, length(climb) * 38.));
+      grain = .42 * fine + .14 * stroke + .12 * hand;
+      diffuseColor.rgb *= .86 + .08 * hand;
+      roughnessFactor = clamp(roughnessFactor + .09 * hand + .045 * stroke, 0., 1.);
       ${isChain ? slats : ""}
     } else {
       // Rings on a disc that lies flat are finer and fainter.
@@ -279,8 +281,8 @@ export const createBrush = (corners: number) => {
   ): void => {
     const isChain = isSteelChain(material);
     if (isChain) {
-      material.color.setRGB(0.26, 0.28, 0.298);
-      Object.assign(material, { metalness: 1, roughness: 0.36 });
+      material.color.setRGB(0.17, 0.185, 0.2);
+      Object.assign(material, { metalness: 1, roughness: 0.34 });
     }
     if (!isBareMetal(material)) {
       return;
