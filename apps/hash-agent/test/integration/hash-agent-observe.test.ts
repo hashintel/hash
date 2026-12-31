@@ -3,6 +3,7 @@
  * its conversation's stored state, over TCP, as writers in the same process store commits, and how each observation
  * ends. A pool whose snapshot reads can be held (`gatedPool`) places commits between a snapshot and its frame.
  */
+import { randomUUID } from "node:crypto";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import {
   IncomingMessage,
@@ -1106,7 +1107,10 @@ test("a session that ended, changed actor or cannot be checked while the first f
   const observer = { ...aliceIn("first-frame"), session: "first-frame" };
   const gated = gatedPool();
   const clock = spyClock();
-  /** An observation whose first snapshot is read before `meanwhile`, and answered after it. */
+  /**
+   * An observation whose first snapshot is read before `meanwhile`, and answered after it. A writer opened while it
+   * waits closes only once the observation no longer follows the conversation.
+   */
   const observeAcross = async (meanwhile: () => void) => {
     setSessionWebId("first-frame", "web-alice");
     // A new server knows no session yet, so the first check is the admission's.
@@ -1116,6 +1120,11 @@ test("a session that ended, changed actor or cannot be checked while the first f
           const holding = gated.hold();
           const observing = observe(server, observer);
           await holding;
+          expect(
+            (await settleAs(server, aliceIn("first-frame"), randomUUID()))
+              .status,
+          ).toBe(200);
+          expect(server.writers).toBe(1);
           const admittedAt = sessionCheckCount();
           meanwhile();
           gated.release();
@@ -1127,12 +1136,13 @@ test("a session that ended, changed actor or cannot be checked while the first f
           answered.leave();
           await answered.ended;
           await waitFor(() => server.observing === 0);
+          await waitFor(() => server.writers === 0);
           return { answered, rechecks };
         } finally {
           gated.release();
         }
       },
-      { pool: gated.pool },
+      { pool: gated.pool, idleSweepMs: 20 },
     );
   };
   try {

@@ -1,6 +1,10 @@
 /** What the model is sent, over HTTP and Postgres, when a turn's context cannot be read. */
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
-import { AssistantEntry, type EntryId } from "@earendil-works/pi-durable";
+import {
+  AssistantEntry,
+  type EntryId,
+  LiveDoc,
+} from "@earendil-works/pi-durable";
 import { expect, test } from "vitest";
 
 import { versionLoadNote } from "@hashintel/brunch-agent";
@@ -224,6 +228,13 @@ test.concurrent("a turn whose context can never be read fails unsent, telling it
         words: ["Behind Word"],
       });
       expect(await outcomeOf(server, id, second)).toBe("failed");
+      expect(
+        await readStored(
+          keyOf(id),
+          async (snapshot, rootId) =>
+            (await snapshot.doc(LiveDoc, rootId)).runFailure,
+        ),
+      ).toMatchObject({ reason: "model_error", detail: refusal });
       expect(scripted.requests).toHaveLength(1);
       const { record } = await observation.frameWhen(
         ({ settlements }) => settlements.length === 3,

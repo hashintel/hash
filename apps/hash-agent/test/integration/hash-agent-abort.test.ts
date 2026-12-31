@@ -469,34 +469,40 @@ test("a stop whose writer's close begins while its decision is confirmed is refu
   expect(serveErrors).toEqual([]);
 });
 
-test("a stop whose server begins to close while its session is checked is refused 503, whether or not its conversation exists, and reads or claims nothing", async () => {
-  const stored = aliceIn("closing-stored");
-  await withServer(async (setup) => {
-    await submitReleasing(setup, { ...stored, body: send("done") }, settled);
-  });
-  const before = await storageState(keyOf("closing-stored"));
+test.each(["stored", "absent"])(
+  "a stop whose server begins to close while its session is checked is refused 503, its conversation %s, and reads or claims nothing",
+  async (conversation) => {
+    const stopped = aliceIn(`closing-${conversation}`);
+    if (conversation === "stored") {
+      await withServer(async (setup) => {
+        await submitReleasing(
+          setup,
+          { ...stopped, body: send("done") },
+          settled,
+        );
+      });
+    }
+    const before = await storageState(keyOf(stopped.conversationId));
+    expect(before !== undefined).toBe(conversation === "stored");
 
-  const server = await startServer();
-  const checks = holdSessionChecks();
-  try {
-    const stops = [
-      abort(server, stored),
-      abort(server, aliceIn("closing-absent")),
-    ];
-    await checks.held;
-    const closing = server.close();
-    checks.release();
-    for (const refused of await Promise.all(stops)) {
+    const server = await startServer();
+    const checks = holdSessionChecks();
+    try {
+      // The server's one request: the session check held is its own, so it has arrived when the close begins.
+      const stopping = abort(server, stopped);
+      await checks.held;
+      const closing = server.close();
+      checks.release();
+      const refused = await stopping;
       expect(refused.status).toBe(503);
       expect(refused.headers.get("retry-after")).toBe("1");
+      await closing;
+    } finally {
+      checks.release();
+      await server.close();
     }
-    await closing;
-  } finally {
-    checks.release();
-    await server.close();
-  }
-  expect(await storageState(keyOf("closing-stored"))).toEqual(before);
-  expect(await storageState(keyOf("closing-absent"))).toBeUndefined();
-  expect(poolIsIdle()).toBe(true);
-  expect(serveErrors).toEqual([]);
-});
+    expect(await storageState(keyOf(stopped.conversationId))).toEqual(before);
+    expect(poolIsIdle()).toBe(true);
+    expect(serveErrors).toEqual([]);
+  },
+);

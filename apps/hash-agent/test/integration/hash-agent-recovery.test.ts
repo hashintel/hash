@@ -304,9 +304,9 @@ test("a turn recovered with nobody watching is finished, and its conversation th
   await withServer(
     async (server) => {
       await waitFor(() => scripted.waiting === 1);
+      expect(server.writers).toBe(1);
       // Finished and unused, the other conversation closes: the recovered one was looked at meanwhile, and kept.
       await submitted(server, "beside-unwatched", "first");
-      expect(server.writers).toBe(2);
       await waitFor(() => server.writers === 1);
       expect(await unfinished()).toEqual([keyOf("unwatched")]);
       await scripted.release();

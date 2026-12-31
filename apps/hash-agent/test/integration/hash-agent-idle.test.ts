@@ -739,6 +739,28 @@ test("a send that arrives while its conversation's writer closes waits for the c
   });
 });
 
+test("a send after a stale writer was given up opens another at once, though the stale one is still closing", async () => {
+  await withLooks(async (server) => {
+    await answered(server, "stale");
+    await claimElsewhere(keyOf("stale"));
+    const release = holdClose("stale");
+    try {
+      expect((await sendTo(server, "stale", "second")).status).toBe(503);
+      expect(openOf("stale")).toEqual([]);
+      const from = events.length;
+      const sending = sendTo(server, "stale", "third");
+      await waitFor(() => eventsOf("stale", from).length > 0);
+      expect((await sending).status).toBe(200);
+      expect(eventsOf("stale", from)).toEqual(["claim"]);
+      expect(server.writers).toBe(2);
+      release();
+      await waitFor(() => server.writers === 1);
+    } finally {
+      release();
+    }
+  });
+});
+
 test("a stop with work to do that arrives while its conversation's writer closes waits for the close, then stops the work", async () => {
   await storeBlocked("closing-stop");
   await withLooks(
@@ -777,6 +799,34 @@ test("a stop with work to do that arrives while its conversation's writer closes
       },
     },
   );
+});
+
+test("a use that ends while another of its conversation is under way leaves that one its writer", async () => {
+  const { conversations } = createRegistry();
+  const key = keyOf("overlap");
+  const [first, second] = [
+    Promise.withResolvers<void>(),
+    Promise.withResolvers<void>(),
+  ];
+  try {
+    const writer = await conversations.acquire(key);
+    await finished("overlap");
+    const [ending, staying] = [first, second].map(({ promise }) =>
+      conversations.use(key, () => promise),
+    );
+    first.resolve();
+    await ending;
+    await look();
+    await look();
+    expect(conversations.isAvailable(writer)).toBe(true);
+    second.resolve();
+    await staying;
+    await look();
+    await look();
+    expect(conversations.isAvailable(writer)).toBe(false);
+  } finally {
+    await conversations.close();
+  }
 });
 
 test("two acquires during an idle writer's close share one open after it; a failed close is told once with its key and the open goes ahead", async () => {

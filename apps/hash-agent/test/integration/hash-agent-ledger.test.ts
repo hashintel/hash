@@ -176,7 +176,7 @@ test("ledger turns record, query and close from native results: receipts, refusa
   const scripted = scriptedProvider();
   scripted.script([
     // First exchange: a reply, then commit, query and a closing commit in one batch. The query never terminates, so
-    // the round goes on; a textless closing commit then ends it, repairing no refusal: its answer is empty.
+    // the round goes on; a textless closing commit then ends it: its answer shows the reply of the round before.
     scripted.step(
       [
         fauxText("Noted the dryer."),
@@ -279,7 +279,7 @@ test("ledger turns record, query and close from native results: receipts, refusa
         });
 
         // Four rows, each named by its task; a commit's row shows its validated input and whole receipt, whose commit
-        // ID is the row's. The textless closing answer repaired no refused closing, so it shows its own empty text.
+        // ID is the row's. The closing answer has no text of its own, so it shows the reply of the round before.
         const rows = toolRows(first.record);
         expect(rows.map((row) => partsOf(row).call.toolName)).toEqual([
           "ledger_commit",

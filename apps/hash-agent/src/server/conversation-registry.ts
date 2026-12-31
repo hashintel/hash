@@ -204,7 +204,7 @@ export const createConversationRegistry = ({
             onReport(key, report);
           },
           // Sends queued behind a failed run settle with it. A run whose task faults skips this: they stay queued, and
-          // the next send places them.
+          // the next send starts them, oldest first.
           settings: { afterFailedRun: "withdraw" },
         },
         withConversationSnapshotReader(
